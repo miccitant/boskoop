@@ -1,0 +1,10 @@
+[Unit]
+Description=Akku-Ladelimit (SMC BCLM)
+After=multi-user.target suspend.target hibernate.target hybrid-sleep.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/akku-limit-apply
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target

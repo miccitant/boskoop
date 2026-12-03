@@ -1,0 +1,11 @@
+[Unit]
+Description=Apple-Tastatur erkennen und Mac-Layout einstellen
+After=systemd-udev-settle.service systemd-udev-trigger.service
+Before=display-manager.service lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mac-tastatur
+
+[Install]
+WantedBy=multi-user.target

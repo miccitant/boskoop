@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Akku-Limit: kleines Fenster zum Einstellen des Ladelimits."""
+import subprocess
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib
+
+BAT = "/sys/class/power_supply/BAT0/"
+CONF = "/etc/akku-limit.conf"
+STATUS_DE = {"Charging": "Lädt", "Discharging": "Entlädt (Akkubetrieb)",
+             "Full": "Voll", "Not charging": "Wird gehalten (Limit erreicht)",
+             "Unknown": "Wird gehalten"}
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def saved_limit():
+    v = read(CONF, "80")
+    return int(v) if v.isdigit() else 80
+
+
+class Win(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Akku-Limit")
+        self.set_border_width(18)
+        self.set_resizable(False)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_icon_name("battery")
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(box)
+
+        self.big = Gtk.Label()
+        box.pack_start(self.big, False, False, 0)
+        self.info = Gtk.Label()
+        self.info.get_style_context().add_class("dim-label")
+        box.pack_start(self.info, False, False, 0)
+
+        box.pack_start(Gtk.Separator(), False, False, 4)
+
+        lbl = Gtk.Label(xalign=0)
+        lbl.set_markup("<b>Maximal laden bis</b>")
+        box.pack_start(lbl, False, False, 0)
+
+        self.adj = Gtk.Adjustment(value=saved_limit(), lower=50, upper=100,
+                                  step_increment=5, page_increment=10)
+        self.scale = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=self.adj)
+        self.scale.set_digits(0)
+        self.scale.set_size_request(320, -1)
+        for m in (50, 60, 70, 80, 90, 100):
+            self.scale.add_mark(m, Gtk.PositionType.BOTTOM, f"{m}%")
+        self.scale.connect("format-value", lambda s, v: f"{int(v)} %")
+        self.scale.connect("value-changed", self.snap)
+        box.pack_start(self.scale, False, False, 0)
+
+        btns = Gtk.Box(spacing=8)
+        b80 = Gtk.Button(label="Schonen (80 %)")
+        b80.connect("clicked", lambda *_: self.apply(80))
+        b100 = Gtk.Button(label="Voll laden (100 %)")
+        b100.connect("clicked", lambda *_: self.apply(100))
+        bset = Gtk.Button(label="Übernehmen")
+        bset.get_style_context().add_class("suggested-action")
+        bset.connect("clicked", lambda *_: self.apply(int(self.adj.get_value())))
+        for b in (b80, b100):
+            btns.pack_start(b, True, True, 0)
+        btns.pack_end(bset, True, True, 0)
+        box.pack_start(btns, False, False, 0)
+
+        self.msg = Gtk.Label()
+        box.pack_start(self.msg, False, False, 0)
+
+        self.refresh()
+        GLib.timeout_add_seconds(5, self.refresh)
+
+    def snap(self, scale):
+        v = round(self.adj.get_value() / 5) * 5
+        if v != self.adj.get_value():
+            self.adj.set_value(v)
+
+    def refresh(self):
+        cap = read(BAT + "capacity", "?")
+        st = STATUS_DE.get(read(BAT + "status"), read(BAT + "status"))
+        cyc = read(BAT + "cycle_count", "?")
+        try:
+            health = round(100 * int(read(BAT + "charge_full")) / int(read(BAT + "charge_full_design")))
+            health = f"{health} %"
+        except (ValueError, ZeroDivisionError):
+            health = "?"
+        self.big.set_markup(f"<span size='xx-large' weight='bold'>{cap} %</span>")
+        self.info.set_text(f"{st}  ·  Limit: {saved_limit()} %\n"
+                           f"Zustand: {health}  ·  Ladezyklen: {cyc}")
+        self.info.set_justify(Gtk.Justification.CENTER)
+        return True
+
+    def apply(self, value):
+        self.adj.set_value(value)
+        self.msg.set_text("Wird gesetzt …")
+        r = subprocess.run(["pkexec", "/usr/local/bin/akku-limit-apply", str(value)],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            self.msg.set_markup(f"<span foreground='#2ea043'>✓ Limit auf {value} % gesetzt</span>")
+        else:
+            self.msg.set_markup("<span foreground='#d73a49'>Fehler beim Setzen</span>")
+        self.refresh()
+
+
+w = Win()
+w.connect("destroy", Gtk.main_quit)
+w.show_all()
+Gtk.main()

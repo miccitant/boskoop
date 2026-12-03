@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action>
+	<icon>Terminal</icon>
+	<name>Im Terminal öffnen</name>
+	<submenu></submenu>
+	<unique-id>1796187398996745-1</unique-id>
+	<command>exo-open --working-directory %f --launch TerminalEmulator</command>
+	<description>Terminal im gewähltem Ordner öffnen</description>
+	<range></range>
+	<patterns>*</patterns>
+	<directories/>
+</action>
+<action>
+	<icon>folder</icon>
+	<name>Als Systemverwalter öffnen</name>
+	<submenu></submenu>
+	<unique-id>1796187398997032-2</unique-id>
+	<command>pkexec thunar %F</command>
+	<description>Ordner mit Administratorrechten öffnen</description>
+	<range></range>
+	<patterns>*</patterns>
+	<directories/>
+</action>
+<action>
+	<icon>emblem-symbolic-link</icon>
+	<name>Verknüpfung anlegen</name>
+	<submenu></submenu>
+	<unique-id>1796187398997297-3</unique-id>
+	<command>ln -s %f  &apos;Link to %n&apos;</command>
+	<description>Eine symbolische Verknüpfung für jedes gewählte Objekt anlegen</description>
+	<range></range>
+	<patterns>*</patterns>
+	<directories/>
+	<other-files/>
+</action>
+<action>
+	<icon>application-certificate</icon>
+	<name>Prüfen</name>
+	<submenu></submenu>
+	<unique-id>1796187398997388-4</unique-id>
+	<command>mint-iso-verify %f</command>
+	<description>Überprüfen Sie die Echtheit und Unversehrtheit des Abbildes</description>
+	<range></range>
+	<patterns>*.iso;*.ISO</patterns>
+	<audio-files/>
+	<image-files/>
+	<other-files/>
+	<text-files/>
+	<video-files/>
+</action>
+<action>
+	<icon>gtk-find</icon>
+	<name>Suchen</name>
+	<submenu></submenu>
+	<unique-id>1796187398997701-5</unique-id>
+	<command>catfish %f</command>
+	<description>Nach Dateien suchen</description>
+	<range></range>
+	<patterns>*</patterns>
+	<directories/>
+</action>
+</actions>

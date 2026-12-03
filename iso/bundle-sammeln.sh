@@ -1,0 +1,254 @@
+#!/bin/sh
+# Sammelt das "MacBook-Revival"-Setup in build/bundle (OHNE sudo).
+# Quelle der Benutzer-Einstellungen ist ein fertig eingerichtetes Referenz-Konto (Standard: das eigene $HOME,
+# anderes mit QUELLE=/home/name). Toshy, WhiteSur-Theme und -Icons muessen dort schon installiert sein.
+# Nur eine Positivliste. Nichts Persoenliches: kein Browser, keine Passwoerter, keine Logins,
+# kein Claude, kein GitHub, keine Kinderkonten, keine Kindersicherung, kein Drucker.
+set -e
+S=${QUELLE:-$HOME}
+C=$(cd "$(dirname "$0")/.." && pwd)   # Repo-Ordner
+B=${BUNDLE:-$C/build/bundle}
+rm -rf "$B"; mkdir -p "$B/skel" "$B/root"
+K=$B/skel
+R=$B/root
+
+# ---------- Benutzer-Einstellungen (werden zu /etc/skel) ----------
+cp_dir() { [ -d "$S/$1" ] || return 0; mkdir -p "$K/$1"; rsync -a "$S/$1/" "$K/$1/"; }
+cp_dir .config/xfce4
+cp_dir .config/gtk-3.0
+cp_dir .config/plank
+cp_dir .config/touchegg
+cp_dir .config/toshy
+cp_dir .config/autostart
+cp_dir .config/systemd/user
+cp_dir .config/Thunar
+mkdir -p "$K/.local/bin" "$K/.local/share/applications" "$K/.config/keepassxc"
+cp -a "$S"/.local/bin/toshy-* "$K/.local/bin/"
+for f in app.toshy.preferences.desktop Toshy_Tray.desktop thunar.desktop org.keepassxc.KeePassXC.desktop; do
+    cp -a "$S/.local/share/applications/$f" "$K/.local/share/applications/"
+done
+# KeePassXC: nur die Sicherheits-Einstellungen, NICHT den privaten KeeShare-Schluessel
+awk '/^\[/{keep = ($0 !~ /^\[KeeShare\]/)} keep' "$S/.config/keepassxc/keepassxc.ini" > "$K/.config/keepassxc/keepassxc.ini"
+for f in .gtkrc-2.0 .gtkrc-xfce .config/gamemode.ini; do
+    [ -f "$S/$f" ] && install -D -m 644 "$S/$f" "$K/$f"
+done
+
+# Persoenliches / Geraeteabhaengiges raus
+rm -rf "$K/.config/toshy/"*.bak* "$K/.config/xfce4/xfce4-screenshooter" "$K/.config/toshy/keymapper-temp"
+rm -f  "$K/.config/xfce4/desktop/"icons.screen*.rc "$K/.config/gtk-3.0/bookmarks"
+X=$K/.config/xfce4/xfconf/xfce-perchannel-xml
+rm -f "$X/displays.xml" "$X/keyboard-layout.xml" "$X/xfce4-screenshooter.xml"   # Bildschirm/Tastatur waehlt jeder selbst
+rm -f  "$K/.config/autostart/tastatur-auto.desktop" "$K/.config/systemd/user/tastatur-auto.service" \
+       "$K/.config/systemd/user/default.target.wants/tastatur-auto.service"
+rm -f  "$K/.config/autostart/trackpad-richtung.desktop"
+rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
+find "$K" -name '__pycache__' -prune -exec rm -rf {} +
+
+# Dock: Finder, Firefox, Terminal, KeePassXC, Prism Launcher
+L=$K/.config/plank/dock1/launchers
+item() { printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$2" > "$L/$1.dockitem"; }
+item thunar @@HOME@@/.local/share/applications/thunar.desktop
+item firefox /usr/share/applications/firefox.desktop
+item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
+item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
+item prismlauncher /var/lib/flatpak/exports/share/applications/org.prismlauncher.PrismLauncher.desktop
+
+# Icons/Themes liegen im ISO systemweit -> Pfade umbiegen
+grep -rIl "$S/.local/share/icons" "$K" | while read -r f; do
+    sed -i "s#$S/.local/share/icons#/usr/share/icons#g" "$f"; done
+grep -rIl "$S/.themes" "$K" | while read -r f; do sed -i "s#$S/.themes#/usr/share/themes#g" "$f"; done
+# restliche Pfade ins Referenz-Home -> Platzhalter (wird beim ersten Anmelden ersetzt)
+grep -rIl "$S" "$K" | while read -r f; do sed -i "s#$S#@@HOME@@#g" "$f"; done
+find "$K" -type l | while read -r l; do
+    t=$(readlink "$l"); case "$t" in "$S"/*) ln -sfn "@@HOME@@${t#$S}" "$l";; esac
+done
+cat > "$K/.config/autostart/mac-erster-start.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Mac-Einstellungen uebernehmen
+Exec=/usr/local/bin/mac-erster-start
+X-GNOME-Autostart-Phase=Initialization
+NoDisplay=true
+EOF
+
+# ---------- System-Dateien (werden ins ISO-Wurzelverzeichnis kopiert) ----------
+put() { install -D -m "$3" "$1" "$R/$2"; }
+[ -x "$C/programme/akku-limit/smc-akku" ] || cc -O2 -o "$C/programme/akku-limit/smc-akku" "$C/programme/akku-limit/smc-akku.c"
+put $C/programme/akku-limit/smc-akku               usr/local/bin/smc-akku 755
+put $C/programme/akku-limit/akku-limit-apply       usr/local/bin/akku-limit-apply 755
+put $C/programme/akku-limit/akku-limit-gui         usr/local/bin/akku-limit-gui 755
+put $C/programme/akku-limit/akku-limit.service     etc/systemd/system/akku-limit.service 644
+put $C/programme/akku-limit/at.macfixer.akkulimit.policy usr/share/polkit-1/actions/at.macfixer.akkulimit.policy 644
+put $C/programme/akku-limit/akku-limit.desktop     usr/share/applications/akku-limit.desktop 644
+put $C/iso/erster-start.sh          usr/local/bin/mac-erster-start 755
+put $C/config/root/etc/X11/xorg.conf.d/30-touchpad.conf etc/X11/xorg.conf.d/30-touchpad.conf 644
+put $C/config/root/etc/default/zramswap                etc/default/zramswap 644
+put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644
+put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput.conf 644
+put $C/config/root/etc/mbpfan.conf etc/mbpfan.conf 644
+mkdir -p "$R/etc/polkit-1/rules.d"
+cat > "$R/etc/polkit-1/rules.d/50-gamemode-governor.rules" <<'EOF'
+// GameMode darf fuer angemeldete Benutzer den CPU-Modus auf "performance" stellen (nur waehrend eines Spiels)
+polkit.addRule(function(action, subject) {
+    if (action.id == "com.feralinteractive.GameMode.governor-helper" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+EOF
+mkdir -p "$R/usr/share/themes" "$R/usr/share/icons"
+rsync -a "$S/.themes/" "$R/usr/share/themes/"
+rsync -a --exclude eigene --exclude hicolor "$S/.local/share/icons/" "$R/usr/share/icons/"
+
+echo "--- Kontrolle ---"
+echo "Hinweise auf Referenz-Konto/Rechnername: $(grep -rIlE "$S|$(hostname)" "$B" | wc -l)  (soll 0 sein)"
+echo "Geheimes: $(find "$B" \( -name '*.kdbx' -o -name 'hosts.yml' -o -name 'accounts.json' -o -name 'Login Data' -o -name '*.keyring' \) | wc -l)  (soll 0 sein)"
+du -sh "$K" "$R"
+
+# ---------- dconf-Voreinstellungen (Dock, Theme, Schriften) ----------
+mkdir -p "$R/etc/dconf/db/local.d" "$R/etc/dconf/profile"
+printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
+cat > "$R/etc/dconf/db/local.d/10-macbook-revival" <<'EOT'
+[net/launchpad/plank/docks/dock1]
+dock-items=['thunar.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem']
+hide-mode='intelligent'
+icon-size=44
+theme='Transparent'
+zoom-enabled=false
+
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+font-name='Inter 10'
+gtk-theme='WhiteSur-Dark-solid'
+icon-theme='WhiteSur-dark'
+monospace-font-name='JetBrains Mono 10'
+
+[apps/light-locker]
+late-locking=false
+lock-after-screensaver=uint32 5
+lock-on-lid=false
+lock-on-suspend=true
+EOT
+echo "dconf-Voreinstellungen geschrieben."
+
+# Option-Taste als AltGr (fuer Toshy), egal welches Tastaturlayout beim Installieren gewaehlt wird
+mkdir -p "$R/etc/X11/xorg.conf.d"
+cat > "$R/etc/X11/xorg.conf.d/00-option-altgr.conf" <<'EOT'
+Section "InputClass"
+    Identifier "Option-Taste als AltGr"
+    MatchIsKeyboard "on"
+    Option "XkbOptions" "lv3:ralt_switch"
+EndSection
+EOT
+echo "Private Schluessel: $(grep -rIlE "PRIVATE KEY|PrivateKey|BEGIN OPENSSH" "$B" | wc -l)  (soll 0 sein)"
+
+# Mac-Tastatur automatisch erkennen (vor dem Anmeldebildschirm)
+put $C/programme/mac-tastatur/mac-tastatur.sh usr/local/sbin/mac-tastatur 755
+cat > "$R/etc/systemd/system/mac-tastatur.service" <<'EOT'
+[Unit]
+Description=Apple-Tastatur erkennen und Mac-Layout einstellen
+After=systemd-udev-settle.service systemd-udev-trigger.service
+Before=display-manager.service lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mac-tastatur
+
+[Install]
+WantedBy=multi-user.target
+EOT
+
+# ---------- Persoenliche Reste in den Einstellungen saeubern ----------
+python3 -I "$C/iso/panel-saeubern.py" "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfce4/helpers.rc"
+sed -i 's/^Name=Thunar File Manager$/Name=Finder/' "$K/.local/share/applications/thunar.desktop"
+sed -i 's/solange Minecraft laeuft/solange ein Spiel laeuft/' "$K/.config/gamemode.ini"
+echo "Chrome/Claude-Reste: $(grep -rIl -i -E 'google-chrome|anthropic|claude|tuxsitter' "$K" --exclude-dir=.venv --exclude-dir=toshy | wc -l)  (soll 0 sein)"
+
+# ---------- Willkommenstour + Mac-Extras ----------
+put $C/programme/willkommen/willkommen usr/local/bin/willkommen 755
+mkdir -p "$R/etc/macbook-revival" "$R/usr/share/applications" "$R/usr/share/xfce4/helpers"
+printf "%s\n" "Eingerichtet von MacFixer · powered by wauwauweb.com" > "$R/etc/macbook-revival/marke"
+cat > "$R/usr/share/applications/willkommen.desktop" <<'EOT'
+[Desktop Entry]
+Type=Application
+Name=Willkommen
+Comment=Tour durch dein MacBook und Mac-Extras ein- oder ausschalten
+Exec=willkommen
+Icon=user-home
+StartupWMClass=willkommen
+Categories=Settings;DesktopSettings;
+Terminal=false
+EOT
+cat > "$K/.config/autostart/willkommen.desktop" <<'EOT'
+[Desktop Entry]
+Type=Application
+Name=Willkommen
+Exec=sh -c "sleep 4; willkommen --einmal"
+NoDisplay=true
+EOT
+# Umzugsassistent "Daten vom Mac uebernehmen" (Time Machine, Mac-Festplatte, Ordner)
+U=$C/programme/daten-uebernehmen
+put $U/daten-uebernehmen usr/local/bin/daten-uebernehmen 755
+put $U/daten-uebernehmen.desktop usr/share/applications/daten-uebernehmen.desktop 644
+put $U/at.macfixer.daten-uebernehmen.policy usr/share/polkit-1/actions/at.macfixer.daten-uebernehmen.policy 644
+put $U/daten-uebernehmen.svg usr/share/icons/hicolor/scalable/apps/daten-uebernehmen.svg 644
+cat > "$R/usr/share/xfce4/helpers/nemo.desktop" <<'EOT'
+[Desktop Entry]
+Version=1.0
+Icon=system-file-manager
+Type=X-XFCE-Helper
+Name=Nemo
+X-XFCE-Category=FileManager
+X-XFCE-Commands=nemo
+X-XFCE-CommandsWithParameter=nemo "%s"
+EOT
+cat >> "$R/etc/dconf/db/local.d/10-macbook-revival" <<'EOT'
+
+[org/nemo/desktop]
+show-desktop-icons=false
+
+[org/nemo/preferences]
+show-hidden-files=false
+default-folder-viewer='icon-view'
+EOT
+
+# ---------- Verschiedene MacBooks (2012-2015): Skalierung, KeePassXC ----------
+put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
+put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
+sed -i 's#^Exec=env QT_SCALE_FACTOR=[0-9]* keepassxc#Exec=keepassxc-skaliert#' "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop"
+cat > "$K/.config/autostart/mac-skalierung.desktop" <<'EOT'
+[Desktop Entry]
+Type=Application
+Name=Bildschirm-Skalierung anpassen
+Exec=/usr/local/bin/mac-skalierung
+X-GNOME-Autostart-Phase=Initialization
+NoDisplay=true
+EOT
+# Akku-Limit: merken, ob dieses MacBook es unterstuetzt (fuer die Willkommenstour)
+sed -i 's#^exit \$RC$#mkdir -p /run/akku-limit; [ $RC = 0 ] \&\& echo ok > /run/akku-limit/status || echo nein > /run/akku-limit/status\nexit $RC#' "$R/usr/local/bin/akku-limit-apply"
+echo "KeePassXC-Start: $(grep -c '^Exec=keepassxc-skaliert' "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop")  (soll >=1)"
+echo "Akku-Status: $(grep -c run/akku-limit/status "$R/usr/local/bin/akku-limit-apply")  (soll 1)"
+
+# ---------- Aeltere Macs (2009-2011): Festplatten-Optimierung ----------
+mkdir -p "$R/etc/udev/rules.d" "$R/etc/systemd/system/preload.service.d" "$R/usr/local/sbin"
+cat > "$R/etc/udev/rules.d/60-festplatte-bfq.rules" <<'EOT'
+# Drehende Festplatten (HDD): BFQ-Planer, damit das System beim Kopieren nicht haengt
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+EOT
+cat > "$R/usr/local/sbin/ist-hdd" <<'EOT'
+#!/bin/sh
+# Erfolg (0), wenn das System auf einer drehenden Festplatte liegt
+src=$(findmnt -n -o SOURCE /); disk=$(lsblk -ndo PKNAME "$src" 2>/dev/null)
+[ -n "$disk" ] && [ "$(cat /sys/block/$disk/queue/rotational 2>/dev/null)" = 1 ]
+EOT
+chmod 755 "$R/usr/local/sbin/ist-hdd"
+cat > "$R/etc/systemd/system/preload.service.d/nur-hdd.conf" <<'EOT'
+[Service]
+# preload laedt oft genutzte Programme vor: lohnt sich nur bei langsamen Festplatten
+ExecCondition=/usr/local/sbin/ist-hdd
+EOT
+
+# ---------- Eigenes Hintergrundbild ----------
+put $C/iso/revival.png usr/share/backgrounds/macbook-revival/revival.png 644
+sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/macbook-revival/revival.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+echo "Hintergrund: $(grep -c macbook-revival/revival.png "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"

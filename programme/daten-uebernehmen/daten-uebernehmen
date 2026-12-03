@@ -1,0 +1,1971 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+"""Daten vom Mac übernehmen – der Umzugsassistent von MacBook-Revival.
+
+Holt Dokumente, Fotos, Musik, Filme, Mails, Kontakte, Kalender, Lesezeichen und
+iCloud-Drive-Dateien von
+  * einem Time Machine-Backup (HFS+),
+  * der Festplatte eines Macs (HFS+ oder APFS, auch alter Mac im Festplattenmodus),
+  * einem beliebigen Ordner oder USB-Stick.
+
+Sicherheit: Mac-Laufwerke werden nur lesend eingebunden. Der Helfer liest als root,
+schreibt aber ausschliesslich mit den Rechten des angemeldeten Benutzers in dessen
+Benutzerordner. Symbolische Links auf dem Mac-Laufwerk werden nie verfolgt.
+
+Aufruf:  daten-uebernehmen                 Fenster
+         daten-uebernehmen --helfer        interner Helfer (JSON ueber stdin/stdout)
+         daten-uebernehmen --test QUELLE --ziel ZIEL   alles ohne Fenster (zum Testen)
+"""
+import contextlib
+import email.parser
+import email.utils
+import glob
+import html
+import json
+import os
+import plistlib
+import pwd
+import queue
+import re
+import shutil
+import sqlite3
+import stat
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+
+SELF = os.path.realpath(__file__)
+MOUNTBASIS = "/run/mac-daten"
+MARKE = "/etc/macbook-revival/marke"
+MUELL = {".DS_Store", ".localized", "Icon\r", ".Trashes", ".fseventsd", ".Spotlight-V100",
+         ".TemporaryItems", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"}
+APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
+
+
+def ist_muell(name):
+    return name in MUELL or name.startswith("._")
+
+
+def groesse(b):
+    for einheit, f in (("TB", 1e12), ("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+        if b >= f:
+            return f"{b / f:.1f} {einheit}".replace(".", ",")
+    return f"{int(b)} Bytes"
+
+
+def zahl(n):
+    return f"{n:,}".replace(",", ".")
+
+
+def dateien(n, wort="Dateien", einzahl="Datei"):
+    return f"{zahl(n)} {einzahl if n == 1 else wort}"
+
+
+def ist_ordner(p):
+    return os.path.isdir(p) and not os.path.islink(p)
+
+
+class Abbruch(Exception):
+    pass
+
+
+# =========================================================================
+#  Kopierer: liest (ggf. als root), schreibt immer als Benutzer
+# =========================================================================
+class Kopierer:
+    def __init__(self, uid, zielhome, melde, abbruch, wurzeln):
+        pw = pwd.getpwuid(uid)
+        self.uid, self.gid = uid, pw.pw_gid
+        self.home = zielhome or pw.pw_dir
+        self.root = os.geteuid() == 0
+        self.melde = melde
+        self.abbruch = abbruch
+        self.wurzeln = wurzeln
+        self.bytes = 0
+        self.dateien = 0
+        self.gleich = 0
+        self.fehler = []
+        self._letzt = 0
+        self.xdg = self._xdg()
+
+    # --- Rechte -----------------------------------------------------------
+    @contextlib.contextmanager
+    def als_benutzer(self):
+        if not self.root:
+            yield
+            return
+        os.setegid(self.gid)
+        os.seteuid(self.uid)
+        try:
+            yield
+        finally:
+            os.seteuid(0)
+            os.setegid(0)
+
+    def _xdg(self):
+        d = {"DESKTOP": "Schreibtisch", "DOWNLOAD": "Downloads", "DOCUMENTS": "Dokumente",
+             "MUSIC": "Musik", "PICTURES": "Bilder", "VIDEOS": "Videos"}
+        d = {k: os.path.join(self.home, v) for k, v in d.items()}
+        try:
+            with self.als_benutzer(), open(os.path.join(self.home, ".config", "user-dirs.dirs"),
+                                           encoding="utf-8") as f:
+                for z in f:
+                    m = re.match(r'XDG_(\w+)_DIR="(.*)"', z.strip())
+                    if m and m.group(1) in d:
+                        p = m.group(2).replace("$HOME", self.home)
+                        if os.path.isabs(p) and p.rstrip("/") != self.home:
+                            d[m.group(1)] = p
+        except OSError:
+            pass
+        return d
+
+    def sicher(self, pfad):
+        """Liegt pfad wirklich auf dem Mac-Laufwerk (keine Links hinaus)?"""
+        if os.path.islink(pfad):
+            return False
+        echt = os.path.realpath(pfad)
+        return any(echt == w or echt.startswith(w.rstrip("/") + "/") for w in self.wurzeln)
+
+    # --- Fortschritt --------------------------------------------------------
+    def pruefe(self):
+        if self.abbruch.is_set():
+            raise Abbruch()
+
+    def fortschritt(self, n, name=""):
+        self.bytes += n
+        jetzt = time.monotonic()
+        if jetzt - self._letzt > 0.2:
+            self._letzt = jetzt
+            self.melde({"typ": "fortschritt", "bytes": self.bytes, "datei": os.path.basename(name)})
+
+    # --- Schreiben (immer als Benutzer) ---------------------------------------
+    def schreibe_text(self, ziel, text):
+        with self.als_benutzer():
+            os.makedirs(os.path.dirname(ziel), exist_ok=True)
+            with open(ziel, "w", encoding="utf-8") as f:
+                f.write(text)
+
+    def ordner(self, ziel):
+        with self.als_benutzer():
+            os.makedirs(ziel, exist_ok=True)
+
+    def _freier_name(self, dst, st):
+        """None = gleiche Datei ist schon da (ueberspringen)."""
+        kandidat, i = dst, 1
+        basis, endung = os.path.splitext(dst)
+        while os.path.lexists(kandidat):
+            try:
+                z = os.lstat(kandidat)
+                if stat.S_ISREG(z.st_mode) and z.st_size == st.st_size and int(z.st_mtime) == int(st.st_mtime):
+                    return None
+            except OSError:
+                pass
+            kandidat = f"{basis} (vom Mac{'' if i == 1 else ' ' + str(i)}){endung}"
+            i += 1
+        return kandidat
+
+    def datei(self, src, dst):
+        self.pruefe()
+        try:
+            st = os.lstat(src)
+        except OSError:
+            return
+        if not stat.S_ISREG(st.st_mode):
+            return
+        with self.als_benutzer():
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            ziel = self._freier_name(dst, st)
+        if ziel is None:
+            self.gleich += 1
+            self.fortschritt(st.st_size, src)
+            return
+        try:
+            fs = os.open(src, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError as e:
+            self.fehler.append(f"{src}: {e.strerror}")
+            return
+        try:
+            with self.als_benutzer():
+                try:
+                    with open(ziel, "xb") as out:
+                        while True:
+                            b = os.read(fs, 1 << 20)
+                            if not b:
+                                break
+                            out.write(b)
+                            self.fortschritt(len(b), src)
+                            self.pruefe()
+                    os.utime(ziel, (st.st_atime, st.st_mtime))
+                except Abbruch:
+                    with contextlib.suppress(OSError):
+                        os.remove(ziel)
+                    raise
+                except OSError as e:
+                    with contextlib.suppress(OSError):
+                        os.remove(ziel)
+                    self.fehler.append(f"{src}: {e.strerror}")
+                    if e.errno == 28:   # Platte voll
+                        raise
+                    return
+        finally:
+            os.close(fs)
+        self.dateien += 1
+
+    def lies(self, src):
+        """Ganze (kleine) Datei vom Mac lesen, ohne Links zu folgen."""
+        fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as f:
+            return f.read()
+
+    def baum(self, src, dst, ausschluss=None):
+        if not ist_ordner(src) or not self.sicher(src):
+            return
+        for wurzel, dirs, files in os.walk(src):
+            dirs[:] = sorted(d for d in dirs if not ist_muell(d)
+                             and not (ausschluss and ausschluss(os.path.join(wurzel, d))))
+            rel = os.path.relpath(wurzel, src)
+            for f in sorted(files):
+                if ist_muell(f) or (ausschluss and ausschluss(os.path.join(wurzel, f))):
+                    continue
+                self.datei(os.path.join(wurzel, f), os.path.normpath(os.path.join(dst, rel, f)))
+
+
+def messe_baum(src, ausschluss=None):
+    b = n = 0
+    if not ist_ordner(src):
+        return 0, 0
+    for wurzel, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if not ist_muell(d) and not (ausschluss and ausschluss(os.path.join(wurzel, d)))]
+        for f in files:
+            if ist_muell(f) or (ausschluss and ausschluss(os.path.join(wurzel, f))):
+                continue
+            try:
+                st = os.lstat(os.path.join(wurzel, f))
+            except OSError:
+                continue
+            if stat.S_ISREG(st.st_mode):
+                b += st.st_size
+                n += 1
+    return b, n
+
+
+# =========================================================================
+#  Kategorien
+# =========================================================================
+def J(*teile):
+    return os.path.join(*teile)
+
+
+# ---- einfache Ordner ------------------------------------------------------
+def _mediathek(pfad):
+    n = os.path.basename(pfad)
+    return (n.endswith(".photoslibrary") or n.startswith("iPhoto Library") or n == "Photo Booth Library"
+            or n.endswith(".migratedphotolibrary") or n.endswith(".photolibrary"))
+
+
+def _musik_db(pfad):
+    n = os.path.basename(pfad)
+    return (n.endswith(".musiclibrary") or n.endswith(".itl") or n.endswith(".itdb")
+            or n == "Album Artwork" or n.startswith("iTunes Library") and n.endswith(".xml"))
+
+
+def _icloud_platzhalter(pfad):
+    n = os.path.basename(pfad)
+    return n.startswith(".") and n.endswith(".icloud")
+
+
+EINFACH = {
+    # key: (Mac-Ordner, Ziel-XDG, Unterordner, Ausschluss)
+    "dokumente": ("Documents", "DOCUMENTS", "", None),
+    "schreibtisch": ("Desktop", "DESKTOP", "Vom Mac-Schreibtisch", None),
+    "downloads": ("Downloads", "DOWNLOAD", "Vom Mac", None),
+    "bilder": ("Pictures", "PICTURES", "", _mediathek),
+    "musik": ("Music", "MUSIC", "", _musik_db),
+    "filme": ("Movies", "VIDEOS", "", None),
+}
+ZIELNAME = {"DOCUMENTS": "Dokumente", "DESKTOP": "Schreibtisch", "DOWNLOAD": "Downloads",
+            "PICTURES": "Bilder", "MUSIC": "Musik", "VIDEOS": "Videos"}
+
+
+def einfach_messen(key, H):
+    ordner, _, _, aus = EINFACH[key]
+    return messe_baum(J(H, ordner), aus)
+
+
+def einfach_kopieren(key, kop, H):
+    ordner, xdg, unter, aus = EINFACH[key]
+    ziel = J(kop.xdg[xdg], unter) if unter else kop.xdg[xdg]
+    vorher = kop.dateien
+    kop.baum(J(H, ordner), ziel, aus)
+    n = kop.dateien - vorher
+    wo = ZIELNAME[xdg] + (f" › {unter}" if unter else "")
+    return f"{dateien(n)} → {wo}", []
+
+
+# ---- Fotos-Mediathek -------------------------------------------------------
+def foto_quellen(H):
+    erg, gesehen = [], set()
+    for lib in sorted(glob.glob(J(H, "Pictures", "*"))):
+        if not ist_ordner(lib) or not _mediathek(lib):
+            continue
+        name = os.path.basename(lib)
+        subs = ("Pictures",) if name == "Photo Booth Library" else ("originals", "Masters", "Originals")
+        for sub in subs:
+            q = J(lib, sub)
+            if ist_ordner(q):
+                ino = os.stat(q).st_ino
+                if (lib, ino) in gesehen:      # HFS+ unterscheidet Gross/klein nicht
+                    continue
+                gesehen.add((lib, ino))
+                erg.append((name, sub, q))
+    return erg
+
+
+def fotos_messen(H):
+    b = n = 0
+    for _, _, q in foto_quellen(H):
+        x, y = messe_baum(q)
+        b, n = b + x, n + y
+    return b, n
+
+
+def fotos_kopieren(kop, H):
+    quellen = foto_quellen(H)
+    libs = sorted({q[0] for q in quellen})
+    basis = J(kop.xdg["PICTURES"], "Fotos-Mediathek")
+    vorher = kop.dateien
+    for name, sub, q in quellen:
+        if not kop.sicher(q):
+            continue
+        ziel = basis if len(libs) == 1 else J(basis, re.sub(r"\.\w+$", "", name))
+        if sub == "originals":
+            # Fotos ab macOS 10.15: Dateien liegen in 0..F/UUID.heic → nach Jahr sortieren
+            for wurzel, dirs, files in os.walk(q):
+                dirs[:] = sorted(d for d in dirs if not ist_muell(d))
+                for f in sorted(files):
+                    if ist_muell(f):
+                        continue
+                    p = J(wurzel, f)
+                    try:
+                        jahr = str(datetime.fromtimestamp(os.lstat(p).st_mtime).year)
+                    except (OSError, ValueError):
+                        jahr = "Ohne Datum"
+                    kop.datei(p, J(ziel, jahr, f))
+        else:
+            kop.baum(q, ziel)
+    return f"{dateien(kop.dateien - vorher, 'Fotos und Videos', 'Foto bzw. Video')} → Bilder › Fotos-Mediathek", []
+
+
+# ---- Mails ----------------------------------------------------------------
+POSTFACH_NAMEN = {"INBOX": "Posteingang", "Sent Messages": "Gesendet", "Sent": "Gesendet",
+                  "Deleted Messages": "Papierkorb", "Trash": "Papierkorb", "Drafts": "Entwürfe",
+                  "Junk": "Werbung", "Archive": "Archiv", "Outbox": "Postausgang"}
+
+
+def mail_wurzel(H):
+    basis = J(H, "Library", "Mail")
+    vs = [p for p in glob.glob(J(basis, "V*")) if re.fullmatch(r"V\d+", os.path.basename(p)) and ist_ordner(p)]
+    vs.sort(key=lambda p: int(os.path.basename(p)[1:]), reverse=True)
+    for v in vs:
+        if any(glob.glob(J(v, "*", "*.mbox"))):
+            return v
+    return basis if ist_ordner(basis) else None
+
+
+def mail_konten(H):
+    w = mail_wurzel(H)
+    if not w:
+        return []
+    return [J(w, k) for k in sorted(os.listdir(w))
+            if ist_ordner(J(w, k)) and k not in ("MailData", "Bundles") and not k.startswith(".")
+            and glob.glob(J(w, k, "*.mbox"))]
+
+
+def emlx_in(mbox):
+    """Alle .emlx eines Postfachs, ohne die verschachtelten Unterpostfaecher."""
+    erg = []
+    for wurzel, dirs, files in os.walk(mbox):
+        dirs[:] = [d for d in dirs if not d.endswith(".mbox") and not ist_muell(d)]
+        erg += [J(wurzel, f) for f in files if f.endswith(".emlx")]
+    return sorted(erg)
+
+
+def mails_messen(H):
+    b = n = 0
+    for konto in mail_konten(H):
+        for wurzel, dirs, files in os.walk(konto):
+            for f in files:
+                if f.endswith(".emlx"):
+                    with contextlib.suppress(OSError):
+                        b += os.lstat(J(wurzel, f)).st_size
+                        n += 1
+    return b, n
+
+
+def emlx_zerlegen(daten):
+    nl = daten.find(b"\n")
+    try:
+        laenge = int(daten[:nl].strip())
+    except ValueError:
+        return None, None
+    nachricht = daten[nl + 1:nl + 1 + laenge]
+    datum = None
+    with contextlib.suppress(Exception):
+        datum = plistlib.loads(daten[nl + 1 + laenge:]).get("date-received")
+    if not datum:
+        with contextlib.suppress(Exception):
+            kopf = email.parser.BytesHeaderParser().parsebytes(nachricht)
+            datum = email.utils.parsedate_to_datetime(kopf["Date"]).timestamp()
+    return nachricht, datum
+
+
+def konto_name(kop, konto):
+    n = os.path.basename(konto)
+    if n == "Mailboxes":
+        return "Auf meinem Mac"
+    m = re.match(r"^(IMAP|POP|EWS|Exchange)-(.+)$", n)
+    if m:
+        return m.group(2)
+    if not re.fullmatch(r"[0-9A-Fa-f-]{36}", n):
+        return n
+    for mbox in ["INBOX.mbox", "Inbox.mbox"] + [os.path.basename(p) for p in glob.glob(J(konto, "*.mbox"))]:
+        for e in emlx_in(J(konto, mbox))[:3]:
+            with contextlib.suppress(Exception):
+                nachricht, _ = emlx_zerlegen(kop.lies(e))
+                kopf = email.parser.BytesHeaderParser().parsebytes(nachricht)
+                for feld in ("Delivered-To", "X-Original-To", "To"):
+                    adressen = email.utils.getaddresses(kopf.get_all(feld) or [])
+                    if adressen and "@" in adressen[0][1]:
+                        return adressen[0][1].lower()
+    return None
+
+
+def _tb_name(name):
+    return name.replace("/", "-").strip() or "Ohne Namen"
+
+
+def mails_kopieren(kop, H):
+    basis = J(kop.xdg["DOCUMENTS"], "Mails vom Mac")
+    konten = mail_konten(H)
+    gesamt = teil = postfaecher = 0
+    benutzt = set()
+
+    def schreibe(pfad, emlx):
+        nonlocal gesamt, teil, postfaecher
+        # Thunderbird-Aufbau: Datei "Name" + Ordner "Name.sbd" fuer Unterordner
+        teile = [_tb_name(x) for x in pfad]
+        ziel = basis
+        for t in teile[:-1]:
+            leer = J(ziel, t)
+            with kop.als_benutzer():
+                os.makedirs(ziel, exist_ok=True)
+                if not os.path.lexists(leer):
+                    open(leer, "a").close()
+            ziel = J(ziel, t + ".sbd")
+        ziel = J(ziel, teile[-1])
+        with kop.als_benutzer():
+            os.makedirs(os.path.dirname(ziel), exist_ok=True)
+            if os.path.lexists(ziel) and os.path.getsize(ziel) > 0:
+                return          # schon einmal uebernommen
+            out = open(ziel, "wb")
+        postfaecher += 1
+        with out:
+            for e in emlx:
+                kop.pruefe()
+                try:
+                    roh = kop.lies(e)
+                except OSError:
+                    continue
+                nachricht, datum = emlx_zerlegen(roh)
+                if nachricht is None:
+                    continue
+                zeit = time.asctime(time.gmtime(datum or 0))
+                text = nachricht.replace(b"\r\n", b"\n")
+                text = re.sub(rb"(?m)^(>*From )", rb">\1", text)
+                if not text.endswith(b"\n"):
+                    text += b"\n"
+                out.write(b"From MAILER-DAEMON " + zeit.encode() + b"\n" + text + b"\n")
+                gesamt += 1
+                if e.endswith(".partial.emlx"):
+                    teil += 1
+                kop.fortschritt(len(roh), "Mail")
+
+    def postfach_baum(ordner, pfad):
+        for e in sorted(os.listdir(ordner)):
+            p = J(ordner, e)
+            if e.endswith(".mbox") and ist_ordner(p) and kop.sicher(p):
+                name = e[:-5]
+                name = POSTFACH_NAMEN.get(name, name)
+                emlx = emlx_in(p)
+                hat_unter = any(x.endswith(".mbox") for x in os.listdir(p))
+                if emlx or hat_unter:
+                    schreibe(pfad + [name], emlx)
+                postfach_baum(p, pfad + [name])
+
+    for i, konto in enumerate(konten, 1):
+        name = konto_name(kop, konto) or f"Konto {i}"
+        while name in benutzt:
+            name += " (2)"
+        benutzt.add(name)
+        with kop.als_benutzer():
+            os.makedirs(basis, exist_ok=True)
+            if not os.path.lexists(J(basis, _tb_name(name))):
+                open(J(basis, _tb_name(name)), "a").close()
+        postfach_baum(konto, [name])
+    if konten:
+        kop.schreibe_text(J(basis, "LIES MICH.txt"), (
+            "Deine Mails vom Mac\n===================\n\n"
+            "Jeder Ordner hier ist ein Postfach im mbox-Format, das Thunderbird direkt lesen kann.\n\n"
+            "So siehst du sie in Thunderbird:\n"
+            "1. Thunderbird öffnen. Falls es nach einem Konto fragt, kannst du das überspringen.\n"
+            "2. Links „Lokale Ordner“ mit rechts anklicken > Einstellungen.\n"
+            "3. Unten bei „Lokaler Speicherordner“ auf „Durchsuchen“ klicken und diesen Ordner wählen:\n"
+            f"   {basis}\n"
+            "4. Thunderbird neu starten. Alle Mails erscheinen unter „Lokale Ordner“.\n\n"
+            "Mails, die noch auf dem Server liegen (IMAP, iCloud, Gmail ...), kommen von selbst wieder,\n"
+            "sobald du dein Mail-Konto in Thunderbird einrichtest.\n"))
+    hinweise = []
+    if gesamt:
+        hinweise.append("Mails: In Thunderbird bei „Lokale Ordner“ > Einstellungen den Speicherordner auf "
+                        "Dokumente › Mails vom Mac setzen (genaue Schritte in der Datei „LIES MICH“ dort).")
+    text = f"{dateien(gesamt, 'Mails', 'Mail')} aus {dateien(len(konten), 'Konten', 'Konto')} → Dokumente › Mails vom Mac"
+    if teil:
+        text += f" (bei {dateien(teil, 'Mails', 'Mail')} lagen die Anhänge nur auf dem Server)"
+    return text, hinweise
+
+
+# ---- Kontakte --------------------------------------------------------------
+def kontakt_dbs(H):
+    basis = J(H, "Library", "Application Support", "AddressBook")
+    dbs = glob.glob(J(basis, "AddressBook-v22.abcddb")) + glob.glob(J(basis, "Sources", "*", "AddressBook-v22.abcddb"))
+    return [d for d in dbs if os.path.isfile(d) and not os.path.islink(d)]
+
+
+def _db(pfad):
+    return sqlite3.connect("file:" + urllib.parse.quote(pfad) + "?mode=ro&immutable=1", uri=True)
+
+
+def _spalten(con, tabelle):
+    try:
+        return {r[1] for r in con.execute(f"PRAGMA table_info({tabelle})")}
+    except sqlite3.Error:
+        return set()
+
+
+def _vc(s):
+    return str(s).replace("\\", "\\\\").replace("\n", "\\n").replace(";", "\\;").replace(",", "\\,")
+
+
+def _art(label, standard):
+    m = re.search(r"<(.+?)>", label or "")
+    x = (m.group(1) if m else (label or "")).lower()
+    for schluessel, typ in (("mobile", "CELL"), ("iphone", "CELL"), ("homefax", "HOME,FAX"), ("workfax", "WORK,FAX"),
+                            ("fax", "FAX"), ("home", "HOME"), ("work", "WORK"), ("main", "VOICE"), ("pager", "PAGER")):
+        if schluessel in x:
+            return typ
+    return standard
+
+
+def kontakte_lesen(H):
+    personen = {}
+    for pfad in kontakt_dbs(H):
+        try:
+            con = _db(pfad)
+            sp = _spalten(con, "ZABCDRECORD")
+            felder = [f for f in ("ZFIRSTNAME", "ZLASTNAME", "ZMIDDLENAME", "ZTITLE", "ZSUFFIX", "ZNICKNAME",
+                                  "ZORGANIZATION", "ZDEPARTMENT", "ZJOBTITLE", "ZBIRTHDAY") if f in sp]
+            if "ZFIRSTNAME" not in felder:
+                continue
+            leute = {}
+            for row in con.execute(f"SELECT Z_PK, {','.join(felder)} FROM ZABCDRECORD"):
+                p = dict(zip(felder, row[1:]))
+                if not (p.get("ZFIRSTNAME") or p.get("ZLASTNAME") or p.get("ZORGANIZATION")):
+                    continue
+                p.update(tel=[], mail=[], adr=[], url=[], notiz="")
+                leute[row[0]] = p
+
+            def holen(tabelle, owner, cols):
+                s = _spalten(con, tabelle)
+                if owner not in s or not all(c in s for c in cols if not c.startswith("?")):
+                    return []
+                c2 = [c.lstrip("?") if c.lstrip("?") in s else "NULL" for c in cols]
+                return con.execute(f"SELECT {owner}, {','.join(c2)} FROM {tabelle}").fetchall()
+
+            for o, nr, lab in holen("ZABCDPHONENUMBER", "ZOWNER", ["ZFULLNUMBER", "?ZLABEL"]):
+                if o in leute and nr:
+                    leute[o]["tel"].append((nr, _art(lab, "VOICE")))
+            for o, ad, lab in holen("ZABCDEMAILADDRESS", "ZOWNER", ["ZADDRESS", "?ZLABEL"]):
+                if o in leute and ad:
+                    leute[o]["mail"].append((ad, _art(lab, "INTERNET")))
+            for o, st, ort, plz, land, reg, lab in holen("ZABCDPOSTALADDRESS", "ZOWNER",
+                                                         ["?ZSTREET", "?ZCITY", "?ZZIPCODE", "?ZCOUNTRYNAME", "?ZSTATE", "?ZLABEL"]):
+                if o in leute and (st or ort):
+                    leute[o]["adr"].append((st or "", ort or "", reg or "", plz or "", land or "", _art(lab, "HOME")))
+            for o, u in holen("ZABCDURLADDRESS", "ZOWNER", ["ZURL"]):
+                if o in leute and u:
+                    leute[o]["url"].append(u)
+            for o, t in holen("ZABCDNOTE", "ZCONTACT", ["ZTEXT"]):
+                if o in leute and t:
+                    leute[o]["notiz"] = t
+            con.close()
+        except sqlite3.Error:
+            continue
+        for p in leute.values():
+            schl = (p.get("ZFIRSTNAME"), p.get("ZLASTNAME"), p.get("ZORGANIZATION"),
+                    tuple(sorted(x[0] for x in p["mail"])), tuple(sorted(x[0] for x in p["tel"])))
+            personen.setdefault(schl, p)
+    return list(personen.values())
+
+
+def vcard(p):
+    vn, nn = p.get("ZFIRSTNAME") or "", p.get("ZLASTNAME") or ""
+    voll = " ".join(x for x in (p.get("ZTITLE"), vn, p.get("ZMIDDLENAME"), nn, p.get("ZSUFFIX")) if x) or p.get("ZORGANIZATION")
+    z = ["BEGIN:VCARD", "VERSION:3.0",
+         "N:" + ";".join(_vc(x or "") for x in (nn, vn, p.get("ZMIDDLENAME"), p.get("ZTITLE"), p.get("ZSUFFIX"))),
+         "FN:" + _vc(voll)]
+    if p.get("ZNICKNAME"):
+        z.append("NICKNAME:" + _vc(p["ZNICKNAME"]))
+    if p.get("ZORGANIZATION") or p.get("ZDEPARTMENT"):
+        z.append("ORG:" + _vc(p.get("ZORGANIZATION") or "") + (";" + _vc(p["ZDEPARTMENT"]) if p.get("ZDEPARTMENT") else ""))
+    if p.get("ZJOBTITLE"):
+        z.append("TITLE:" + _vc(p["ZJOBTITLE"]))
+    if p.get("ZBIRTHDAY") is not None:
+        with contextlib.suppress(Exception):
+            # Mac speichert Geburtstage als Sekunden seit 2001; Mittag nehmen, damit die Zeitzone den Tag nicht verschiebt
+            tag = (APPLE_EPOCH + timedelta(seconds=float(p["ZBIRTHDAY"]) + 43200)).date()
+            z.append("BDAY:" + tag.isoformat())
+    for nr, t in p["tel"]:
+        z.append(f"TEL;TYPE={t}:{_vc(nr)}")
+    for ad, t in p["mail"]:
+        z.append(f"EMAIL;TYPE={t}:{_vc(ad)}")
+    for st, ort, reg, plz, land, t in p["adr"]:
+        z.append(f"ADR;TYPE={t}:;;{_vc(st)};{_vc(ort)};{_vc(reg)};{_vc(plz)};{_vc(land)}")
+    for u in p["url"]:
+        z.append("URL:" + _vc(u))
+    if p["notiz"]:
+        z.append("NOTE:" + _vc(p["notiz"]))
+    z.append("END:VCARD")
+    return "\r\n".join(z) + "\r\n"
+
+
+def kontakte_messen(H):
+    dbs = kontakt_dbs(H)
+    if not dbs:
+        return 0, 0
+    try:
+        n = len(kontakte_lesen(H))
+    except Exception:
+        n = 0
+    return sum(os.path.getsize(d) for d in dbs), n
+
+
+def kontakte_kopieren(kop, H):
+    leute = kontakte_lesen(H)
+    if not leute:
+        return "Keine Kontakte gefunden", []
+    leute.sort(key=lambda p: ((p.get("ZLASTNAME") or p.get("ZORGANIZATION") or "").lower(), (p.get("ZFIRSTNAME") or "").lower()))
+    ziel = J(kop.xdg["DOCUMENTS"], "Vom Mac", "Kontakte.vcf")
+    kop.schreibe_text(ziel, "".join(vcard(p) for p in leute))
+    return (f"{dateien(len(leute), 'Kontakte', 'Kontakt')} → Dokumente › Vom Mac › Kontakte.vcf",
+            ["Kontakte: In Thunderbird im Adressbuch auf „Importieren“ klicken und die Datei "
+             "Dokumente › Vom Mac › Kontakte.vcf wählen. Am Handy geht sie per Doppelklick in jede Kontakte-App."])
+
+
+# ---- Kalender --------------------------------------------------------------
+def kalender_liste(H):
+    basis = J(H, "Library", "Calendars")
+    erg = []
+    if not ist_ordner(basis):
+        return erg
+    for wurzel, dirs, files in os.walk(basis):
+        dirs[:] = [d for d in dirs if not ist_muell(d)]
+        if wurzel.endswith(".calendar") and ist_ordner(J(wurzel, "Events")):
+            titel = os.path.basename(wurzel)[:-9]
+            with contextlib.suppress(Exception):
+                with open(J(wurzel, "Info.plist"), "rb") as f:
+                    titel = plistlib.load(f).get("Title") or titel
+            ics = sorted(glob.glob(J(wurzel, "Events", "*.ics")))
+            if ics:
+                erg.append((titel, ics))
+    return erg
+
+
+def kalender_messen(H):
+    b = n = 0
+    for _, ics in kalender_liste(H):
+        for f in ics:
+            with contextlib.suppress(OSError):
+                b += os.lstat(f).st_size
+                n += 1
+    return b, n
+
+
+def kalender_kopieren(kop, H):
+    basis = J(kop.xdg["DOCUMENTS"], "Vom Mac", "Kalender")
+    namen, termine, kals = set(), 0, 0
+    for titel, ics in kalender_liste(H):
+        teile, zonen = [], {}
+        for f in ics:
+            kop.pruefe()
+            try:
+                if os.path.islink(f):
+                    continue
+                zeilen = kop.lies(f).decode("utf-8", "replace").splitlines()
+            except OSError:
+                continue
+            tiefe, block, art = 0, [], None
+            for z in zeilen:
+                if z.startswith("BEGIN:"):
+                    tiefe += 1
+                    if tiefe == 2:
+                        block, art = [], z[6:].strip()
+                if tiefe >= 2:
+                    block.append(z)
+                if z.startswith("END:"):
+                    if tiefe == 2:
+                        if art == "VTIMEZONE":
+                            tzid = next((x for x in block if x.startswith("TZID")), str(len(zonen)))
+                            zonen.setdefault(tzid, block)
+                        else:
+                            teile.append(block)
+                            termine += art == "VEVENT"
+                    tiefe -= 1
+        if not teile:
+            continue
+        kals += 1
+        name = re.sub(r"[/\\:]", "-", titel).strip() or "Kalender"
+        while name in namen:
+            name += " (2)"
+        namen.add(name)
+        aus = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MacBook-Revival//Daten vom Mac//DE",
+               "X-WR-CALNAME:" + titel]
+        for b in list(zonen.values()) + teile:
+            aus += b
+        aus.append("END:VCALENDAR")
+        kop.schreibe_text(J(basis, name + ".ics"), "\r\n".join(aus) + "\r\n")
+    if not kals:
+        return "Keine lokal gespeicherten Kalender gefunden", []
+    return (f"{dateien(termine, 'Termine', 'Termin')} aus {dateien(kals, 'Kalendern', 'Kalender')} → Dokumente › Vom Mac › Kalender",
+            ["Kalender: In Thunderbird Termine > Kalender > Neuer Kalender anlegen, dann Datei > Öffnen > "
+             "Kalenderdatei und die .ics-Datei aus Dokumente › Vom Mac › Kalender wählen. "
+             "iCloud- und Google-Kalender erscheinen von selbst, sobald du das Konto einrichtest."])
+
+
+# ---- Lesezeichen & Firefox ---------------------------------------------------
+def firefox_profile(H):
+    return [p for p in sorted(glob.glob(J(H, "Library", "Application Support", "Firefox", "Profiles", "*")))
+            if ist_ordner(p) and os.path.exists(J(p, "prefs.js"))]
+
+
+def chrome_lesezeichen(H):
+    erg = []
+    for name, basis in (("Chrome", "Google/Chrome"), ("Edge", "Microsoft Edge"), ("Brave", "BraveSoftware/Brave-Browser")):
+        for f in sorted(glob.glob(J(H, "Library", "Application Support", basis, "*", "Bookmarks"))):
+            if os.path.isfile(f) and not os.path.islink(f):
+                erg.append((name, os.path.basename(os.path.dirname(f)), f))
+    return erg
+
+
+FF_AUSSCHLUSS = {"cache2", "startupCache", "lock", ".parentlock", "parent.lock", "thumbnails",
+                 "safebrowsing", "crashes", "minidumps", "shader-cache", "jumpListCache"}
+
+
+def lesezeichen_messen(H):
+    b = n = 0
+    safari = J(H, "Library", "Safari", "Bookmarks.plist")
+    if os.path.isfile(safari):
+        b += os.path.getsize(safari)
+        n += 1
+    for *_, f in chrome_lesezeichen(H):
+        b += os.path.getsize(f)
+        n += 1
+    for p in firefox_profile(H):
+        x, _ = messe_baum(p, lambda q: os.path.basename(q) in FF_AUSSCHLUSS)
+        b += x
+        n += 1
+    return b, n
+
+
+def _netscape(baum, titel):
+    aus = ["<!DOCTYPE NETSCAPE-Bookmark-file-1>",
+           '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+           f"<TITLE>{html.escape(titel)}</TITLE>", f"<H1>{html.escape(titel)}</H1>", "<DL><p>"]
+    anzahl = 0
+
+    def rek(knoten, tiefe):
+        nonlocal anzahl
+        e = "    " * tiefe
+        for k in knoten:
+            if k[0] == "link":
+                aus.append(f'{e}<DT><A HREF="{html.escape(k[2], True)}">{html.escape(k[1] or k[2])}</A>')
+                anzahl += 1
+            elif k[2]:
+                aus.append(f"{e}<DT><H3>{html.escape(k[1])}</H3>")
+                aus.append(f"{e}<DL><p>")
+                rek(k[2], tiefe + 1)
+                aus.append(f"{e}</DL><p>")
+    rek(baum, 1)
+    aus.append("</DL><p>")
+    return "\n".join(aus) + "\n", anzahl
+
+
+SAFARI_TITEL = {"BookmarksBar": "Favoritenleiste", "BookmarksMenu": "Lesezeichenmenü",
+                "com.apple.ReadingList": "Leseliste"}
+
+
+def safari_baum(knoten):
+    erg = []
+    for k in knoten.get("Children", []):
+        t = k.get("WebBookmarkType")
+        if t == "WebBookmarkTypeLeaf" and k.get("URLString"):
+            titel = (k.get("URIDictionary") or {}).get("title") or k.get("URLString")
+            erg.append(("link", titel, k["URLString"]))
+        elif t == "WebBookmarkTypeList":
+            titel = SAFARI_TITEL.get(k.get("Title"), k.get("Title") or "Ordner")
+            if k.get("Title") == "History":
+                continue
+            erg.append(("ordner", titel, safari_baum(k)))
+    return erg
+
+
+def chrome_baum(knoten):
+    erg = []
+    for k in knoten.get("children", []):
+        if k.get("type") == "url" and k.get("url"):
+            erg.append(("link", k.get("name"), k["url"]))
+        elif k.get("type") == "folder":
+            erg.append(("ordner", k.get("name") or "Ordner", chrome_baum(k)))
+    return erg
+
+
+def firefox_basis(kop):
+    for p in (J(kop.home, ".mozilla", "firefox"), J(kop.home, ".config", "mozilla", "firefox")):
+        if os.path.isdir(p):
+            return p
+    version = 0
+    with contextlib.suppress(Exception):
+        with open("/usr/lib/firefox/application.ini", encoding="utf-8") as f:
+            version = int(re.search(r"^Version=(\d+)", f.read(), re.M).group(1))
+    # Ab Firefox 147 liegen neue Profile nach XDG-Standard in ~/.config/mozilla
+    return J(kop.home, ".config", "mozilla", "firefox") if version >= 147 else J(kop.home, ".mozilla", "firefox")
+
+
+def lesezeichen_kopieren(kop, H):
+    ziel = J(kop.xdg["DOCUMENTS"], "Vom Mac", "Lesezeichen")
+    texte, hinweise, dateien = [], [], 0
+    safari = J(H, "Library", "Safari", "Bookmarks.plist")
+    if os.path.isfile(safari) and kop.sicher(safari):
+        with contextlib.suppress(Exception):
+            inhalt, n = _netscape(safari_baum(plistlib.loads(kop.lies(safari))), "Lesezeichen aus Safari")
+            if n:
+                kop.schreibe_text(J(ziel, "Safari.html"), inhalt)
+                texte.append(f"{zahl(n)} aus Safari")
+                dateien += 1
+    for browser, profil, f in chrome_lesezeichen(H):
+        if not kop.sicher(f):
+            continue
+        with contextlib.suppress(Exception):
+            roots = json.loads(kop.lies(f)).get("roots", {})
+            baum = [("ordner", t, chrome_baum(roots[k])) for k, t in
+                    (("bookmark_bar", "Lesezeichenleiste"), ("other", "Weitere Lesezeichen"),
+                     ("synced", "Mobile Lesezeichen")) if k in roots]
+            inhalt, n = _netscape(baum, f"Lesezeichen aus {browser}")
+            if n:
+                name = browser if profil == "Default" else f"{browser} ({profil})"
+                kop.schreibe_text(J(ziel, name + ".html"), inhalt)
+                texte.append(f"{zahl(n)} aus {name}")
+                dateien += 1
+    if dateien:
+        hinweise.append("Lesezeichen: In Firefox ⌘ ⇧ O drücken (Bibliothek) > Importieren und Sichern > "
+                        "Lesezeichen von HTML importieren, dann die Datei aus Dokumente › Vom Mac › Lesezeichen wählen.")
+    # Firefox-Profile komplett (Lesezeichen, Verlauf, Passwoerter, Erweiterungen)
+    profile = firefox_profile(H)
+    if profile:
+        fbasis = firefox_basis(kop)
+        ini = J(fbasis, "profiles.ini")
+        with kop.als_benutzer():
+            gab_ini = os.path.exists(ini)
+        neu = []
+        for p in profile:
+            if not kop.sicher(p):
+                continue
+            name = "vom-mac-" + os.path.basename(p)
+            if os.path.lexists(J(fbasis, name)):
+                continue
+            kop.baum(p, J(fbasis, name), lambda q: os.path.basename(q) in FF_AUSSCHLUSS)
+            neu.append(name)
+        if neu:
+            with kop.als_benutzer():
+                alt = open(ini, encoding="utf-8").read() if gab_ini else "[General]\nStartWithLastProfile=1\nVersion=2\n"
+                nummern = [int(x) for x in re.findall(r"^\[Profile(\d+)\]", alt, re.M)]
+                nr = max(nummern) + 1 if nummern else 0
+                zusatz = ""
+                for i, name in enumerate(neu):
+                    zusatz += (f"\n[Profile{nr + i}]\nName=Vom Mac{'' if i == 0 else ' ' + str(i + 1)}\n"
+                               f"IsRelative=1\nPath={name}\n" + ("Default=1\n" if not gab_ini and i == 0 else ""))
+                with open(ini, "w", encoding="utf-8") as f:
+                    f.write(alt.rstrip("\n") + "\n" + zusatz)
+            texte.append("Firefox komplett mit Passwörtern")
+            if gab_ini:
+                hinweise.append("Firefox: Dein Firefox vom Mac ist als Profil „Vom Mac“ da. In Firefox about:profiles "
+                                "eintippen und bei „Vom Mac“ auf „Als Standardprofil festlegen“ klicken.")
+            else:
+                hinweise.append("Firefox: Startet jetzt direkt mit deinem Firefox vom Mac, inklusive gespeicherter "
+                                "Passwörter, Lesezeichen und Erweiterungen.")
+    if not texte:
+        return "Keine Lesezeichen gefunden", []
+    return "Lesezeichen: " + ", ".join(texte), hinweise
+
+
+# ---- iCloud Drive (lokal gespeicherte Dateien) ----------------------------------
+def icloud_ordner(H):
+    return J(H, "Library", "Mobile Documents", "com~apple~CloudDocs")
+
+
+def icloud_messen(H):
+    return messe_baum(icloud_ordner(H), _icloud_platzhalter)
+
+
+def icloud_kopieren(kop, H):
+    q = icloud_ordner(H)
+    vorher = kop.dateien
+    kop.baum(q, J(kop.home, "iCloud Drive vom Mac"), _icloud_platzhalter)
+    nur_online = 0
+    for wurzel, dirs, files in os.walk(q):
+        nur_online += sum(1 for f in files if _icloud_platzhalter(f))
+    hinweise = []
+    if nur_online:
+        hinweise.append(f"iCloud Drive: {dateien(nur_online)} lag{'en' if nur_online != 1 else ''} nur in der iCloud, nicht auf dem Mac. "
+                        "Die holst du am einfachsten im Browser über icloud.com.")
+    return f"{dateien(kop.dateien - vorher)} → iCloud Drive vom Mac", hinweise
+
+
+# ---- Weitere Ordner ------------------------------------------------------------
+BEKANNT = {"Library", "Documents", "Desktop", "Downloads", "Pictures", "Music", "Movies", "Public",
+           "Applications", "Sites", ".Trash", "iCloud Drive (Archive)"}
+
+
+def weitere(H):
+    erg = []
+    with contextlib.suppress(OSError):
+        for e in sorted(os.listdir(H)):
+            if e in BEKANNT or e.startswith(".") or ist_muell(e) or os.path.islink(J(H, e)):
+                continue
+            erg.append(e)
+    return erg
+
+
+def weitere_messen(H):
+    b = n = 0
+    for e in weitere(H):
+        p = J(H, e)
+        if ist_ordner(p):
+            x, y = messe_baum(p)
+        elif os.path.isfile(p):
+            x, y = os.path.getsize(p), 1
+        else:
+            continue
+        b, n = b + x, n + y
+    return b, n
+
+
+def weitere_kopieren(kop, H):
+    ziel = J(kop.home, "Vom Mac")
+    vorher = kop.dateien
+    for e in weitere(H):
+        p = J(H, e)
+        if ist_ordner(p):
+            kop.baum(p, J(ziel, e))
+        else:
+            kop.datei(p, J(ziel, e))
+    return f"{dateien(kop.dateien - vorher)} → Persönlicher Ordner › Vom Mac", []
+
+
+# ---- Tabelle -------------------------------------------------------------------
+KATEGORIEN = [
+    # key, Titel, Beschreibung, Symbol, messen(H), kopieren(kop, H), standardmaessig an
+    ("dokumente", "Dokumente", "Alles aus dem Ordner „Dokumente“", "folder-documents",
+     lambda H: einfach_messen("dokumente", H), lambda k, H: einfach_kopieren("dokumente", k, H), True),
+    ("schreibtisch", "Schreibtisch", "Dateien, die auf dem Mac-Schreibtisch lagen", "user-desktop",
+     lambda H: einfach_messen("schreibtisch", H), lambda k, H: einfach_kopieren("schreibtisch", k, H), True),
+    ("fotos", "Fotos-Mediathek", "Alle Originalfotos und -videos aus „Fotos“ und iPhoto, nach Jahren", "folder-pictures",
+     fotos_messen, fotos_kopieren, True),
+    ("bilder", "Bilder", "Weitere Bilder aus dem Ordner „Bilder“", "image-x-generic",
+     lambda H: einfach_messen("bilder", H), lambda k, H: einfach_kopieren("bilder", k, H), True),
+    ("musik", "Musik", "Deine Musik aus iTunes bzw. der Musik-App", "folder-music",
+     lambda H: einfach_messen("musik", H), lambda k, H: einfach_kopieren("musik", k, H), True),
+    ("filme", "Filme", "Videos aus dem Ordner „Filme“", "folder-videos",
+     lambda H: einfach_messen("filme", H), lambda k, H: einfach_kopieren("filme", k, H), True),
+    ("mails", "Mails", "Alle E-Mails aus Apple Mail, bereit für Thunderbird", "internet-mail",
+     mails_messen, mails_kopieren, True),
+    ("kontakte", "Kontakte", "Dein Adressbuch als Kontakte-Datei (vCard)", "x-office-address-book",
+     kontakte_messen, kontakte_kopieren, True),
+    ("kalender", "Kalender", "Termine aus dem Kalender", "x-office-calendar",
+     kalender_messen, kalender_kopieren, True),
+    ("lesezeichen", "Lesezeichen & Firefox", "Safari- und Chrome-Lesezeichen; Firefox komplett mit Passwörtern",
+     "web-browser", lesezeichen_messen, lesezeichen_kopieren, True),
+    ("icloud", "iCloud Drive", "Dateien aus iCloud Drive, die auf dem Mac gespeichert waren", "folder-remote",
+     icloud_messen, icloud_kopieren, True),
+    ("downloads", "Downloads", "Der Download-Ordner (oft viel Unnötiges)", "folder-download",
+     lambda H: einfach_messen("downloads", H), lambda k, H: einfach_kopieren("downloads", k, H), False),
+    ("weitere", "Weitere Ordner", "Alles andere, was direkt im Benutzerordner lag", "folder",
+     weitere_messen, weitere_kopieren, True),
+]
+KAT = {k[0]: k for k in KATEGORIEN}
+
+
+# =========================================================================
+#  Quellen finden
+# =========================================================================
+def sieht_aus_wie_home(p):
+    return ist_ordner(p) and ist_ordner(J(p, "Library")) and (ist_ordner(J(p, "Desktop")) or ist_ordner(J(p, "Documents")))
+
+
+def echter_name(volume, name):
+    with contextlib.suppress(Exception):
+        with open(J(volume, "private", "var", "db", "dslocal", "nodes", "Default", "users", name + ".plist"), "rb") as f:
+            daten = plistlib.load(f)
+            rn = daten.get("realname") or daten.get("RealName")
+            if rn:
+                return rn[0] if isinstance(rn, list) else str(rn)
+    return None
+
+
+def benutzer_in(users):
+    erg = []
+    with contextlib.suppress(OSError):
+        for n in sorted(os.listdir(users)):
+            p = J(users, n)
+            if n.startswith(".") or n in ("Shared", "Guest", "Deleted Users") or not ist_ordner(p):
+                continue
+            if any(ist_ordner(J(p, x)) for x in ("Library", "Desktop", "Documents")):
+                erg.append(n)
+    return erg
+
+
+def finde_homes(basis):
+    """Liefert [(name, anzeige, pfad)] fuer alle Mac-Benutzerordner unter basis."""
+    erg, gesehen = [], set()
+
+    def neu(name, pfad, volume):
+        echt = os.path.realpath(pfad)
+        if echt in gesehen:
+            return
+        gesehen.add(echt)
+        rn = echter_name(volume, name) if volume else None
+        erg.append((name, f"{rn} ({name})" if rn and rn != name else name, pfad))
+
+    if sieht_aus_wie_home(basis):
+        neu(os.path.basename(basis.rstrip("/")) or "Benutzer", basis, None)
+    kandidaten = [basis] + [J(basis, d) for d in sorted(os.listdir(basis)) if ist_ordner(J(basis, d))] \
+        if ist_ordner(basis) else []
+    for vol in kandidaten:
+        users = J(vol, "Users")
+        if ist_ordner(users):
+            for n in benutzer_in(users):
+                neu(n, J(users, n), vol)
+        elif vol != basis and sieht_aus_wie_home(vol):
+            neu(os.path.basename(vol), vol, None)
+    return erg
+
+
+def tm_datum(s):
+    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)(\d\d)", s)
+    return f"{m.group(3)}.{m.group(2)}.{m.group(1)}, {m.group(4)}:{m.group(5)} Uhr" if m else s
+
+
+# =========================================================================
+#  Helfer (laeuft per pkexec als root, oder fuer Ordner als Benutzer)
+# =========================================================================
+class Helfer:
+    def __init__(self, melde, ziel=None):
+        self.root = os.geteuid() == 0
+        if self.root:
+            uid = os.environ.get("PKEXEC_UID")
+            if not uid:
+                raise SystemExit("Nur ueber pkexec starten.")
+            self.uid = int(uid)
+            os.setgroups([])
+        else:
+            self.uid = os.getuid()
+        self.ziel = None if self.root else ziel
+        self.melde = melde
+        self.abbruch = threading.Event()
+        self.wurzeln = []
+        self.mounts = []
+
+    def run(self, *cmd):
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    # --- einhaengen ---------------------------------------------------------
+    def _mountpunkt(self):
+        os.makedirs(MOUNTBASIS, mode=0o700, exist_ok=True)
+        p = J(MOUNTBASIS, str(len(self.mounts) + 1))
+        while os.path.exists(p):
+            p += "x"
+        os.makedirs(p)
+        return p
+
+    def _mount(self, *args):
+        mp = self._mountpunkt()
+        r = self.run("mount", *args, mp)
+        if r.returncode == 0:
+            self.mounts.append(mp)
+            return mp
+        os.rmdir(mp)
+        return None
+
+    def suchen(self):
+        if not self.root:
+            raise RuntimeError("Suche braucht Administratorrechte")
+        self.run("modprobe", "apfs")
+        r = self.run("lsblk", "-J", "-p", "-o", "PATH,FSTYPE,LABEL,SIZE,MOUNTPOINT,TYPE,PARTTYPENAME")
+        geraete = []
+
+        def flach(liste):
+            for d in liste:
+                geraete.append(d)
+                flach(d.get("children") or [])
+        flach(json.loads(r.stdout or "{}").get("blockdevices", []))
+        quellen, hinweise = [], []
+        for d in geraete:
+            fs, pt = (d.get("fstype") or ""), (d.get("parttypename") or "")
+            label = d.get("label") or ""
+            groesse_txt = d.get("size") or ""
+            if "core storage" in pt.lower() and not fs:
+                hinweise.append(f"Auf {d['path']} ({groesse_txt}) liegt ein mit FileVault verschlüsseltes Mac-Laufwerk. "
+                                "Bitte am Mac FileVault ausschalten (Systemeinstellungen > Sicherheit) und erneut versuchen.")
+                continue
+            if fs not in ("hfsplus", "apfs"):
+                continue
+            self.melde({"typ": "status", "text": f"Prüfe {label or d['path']} …"})
+            vols = []
+            if d.get("mountpoint"):
+                vols.append((d["mountpoint"], label))
+            elif fs == "hfsplus":
+                mp = self._mount("-t", "hfsplus", "-o", "ro", d["path"])
+                if mp:
+                    vols.append((mp, label))
+            else:
+                fehlversuche = 0
+                for v in range(8):
+                    mp = self._mount("-t", "apfs", "-o", f"ro,vol={v}", d["path"])
+                    if mp:
+                        vols.append((mp, label))
+                    else:
+                        fehlversuche += 1
+                if not vols:
+                    hinweise.append(f"Das APFS-Laufwerk {label or d['path']} ({groesse_txt}) ließ sich nicht öffnen. "
+                                    "Meist ist es mit FileVault verschlüsselt: Am Mac FileVault ausschalten, "
+                                    "oder die Daten am Mac auf einen USB-Stick kopieren.")
+            for mp, lab in vols:
+                self.wurzeln.append(os.path.realpath(mp))
+                gefunden = self._untersuche(mp, lab or d["path"], groesse_txt, quellen)
+                if not gefunden and fs == "apfs" and os.path.isdir(J(mp, ".timemachine")) or \
+                        not gefunden and fs == "apfs" and re.search(r"backup|time ?machine", lab, re.I):
+                    hinweise.append(f"„{lab}“ ist ein neueres Time Machine-Backup (APFS, ab macOS 11). Das kann "
+                                    "Linux noch nicht lesen. Bitte am Mac mit dem Migrationsassistenten oder "
+                                    "Time Machine die Dateien auf einen USB-Stick zurückholen und dann „Ordner oder USB-Stick“ wählen.")
+        self.melde({"typ": "quellen", "liste": quellen, "hinweise": list(dict.fromkeys(hinweise))})
+
+    def _untersuche(self, mp, label, groesse_txt, quellen):
+        db = J(mp, "Backups.backupdb")
+        if ist_ordner(db):
+            tm = mp
+            if shutil.which("tmfs"):
+                ziel = self._mountpunkt()
+                r = self.run("tmfs", mp, ziel, "-o", "ro,allow_other")
+                if r.returncode == 0:
+                    self.mounts.append(ziel)
+                    self.wurzeln.append(os.path.realpath(ziel))
+                    tm = ziel
+                else:
+                    os.rmdir(ziel)
+            if tm == mp:
+                tm = db      # ohne tmfs: Rohzugriff (aeltere Backups unvollstaendig)
+            n = 0
+            for maschine in sorted(os.listdir(tm)):
+                mpfad = J(tm, maschine)
+                if not ist_ordner(mpfad) or maschine.startswith("."):
+                    continue
+                staende = sorted((d for d in os.listdir(mpfad) if re.fullmatch(r"\d{4}-\d\d-\d\d-\d{6}", d)), reverse=True)
+                if not staende:
+                    continue
+                neuester = J(mpfad, staende[0])
+                benutzer = []
+                for vol in sorted(os.listdir(neuester)):
+                    users = J(neuester, vol, "Users")
+                    for name in benutzer_in(users):
+                        rn = echter_name(J(neuester, vol), name)
+                        benutzer.append({"name": name, "anzeige": f"{rn} ({name})" if rn and rn != name else name,
+                                         "muster": J(mpfad, "{datum}", vol, "Users", name)})
+                if benutzer:
+                    n += 1
+                    quellen.append({"art": "tm", "titel": f"Time Machine „{label}“ – {maschine}",
+                                    "benutzer": benutzer,
+                                    "staende": [{"datum": s, "anzeige": tm_datum(s)} for s in staende]})
+            return n > 0
+        homes = finde_homes(mp)
+        if homes:
+            quellen.append({"art": "platte", "titel": f"Mac-Festplatte „{label}“ ({groesse_txt})",
+                            "benutzer": [{"name": n, "anzeige": a, "pfad": p} for n, a, p in homes]})
+        return bool(homes)
+
+    def ordner(self, pfad):
+        if self.root:
+            raise RuntimeError("Ordner werden ohne Administratorrechte gelesen")
+        pfad = os.path.realpath(pfad)
+        self.wurzeln.append(pfad)
+        homes = finde_homes(pfad)
+        quellen = []
+        if homes:
+            quellen.append({"art": "ordner", "titel": f"Ordner „{os.path.basename(pfad) or pfad}“",
+                            "benutzer": [{"name": n, "anzeige": a, "pfad": p} for n, a, p in homes]})
+        else:
+            # Kein ganzer Benutzerordner: als "Benutzerordner" behandeln (z. B. Stick mit Dokumente, Bilder ...)
+            quellen.append({"art": "ordner", "titel": f"Ordner „{os.path.basename(pfad) or pfad}“",
+                            "benutzer": [{"name": os.path.basename(pfad), "anzeige": "Inhalt dieses Ordners",
+                                          "pfad": pfad, "lose": True}]})
+        self.melde({"typ": "quellen", "liste": quellen, "hinweise": []})
+
+    def _pruefe_home(self, H):
+        echt = os.path.realpath(H)
+        if not any(echt == w or echt.startswith(w.rstrip("/") + "/") for w in self.wurzeln):
+            raise RuntimeError("Dieser Ordner gehört zu keiner gefundenen Quelle")
+        if not ist_ordner(H):
+            raise RuntimeError("Diesen Benutzer gibt es in diesem Backup nicht")
+        return H
+
+    def analyse(self, H, lose=False):
+        H = self._pruefe_home(H)
+        for key, *_rest in KATEGORIEN:
+            if self.abbruch.is_set():
+                return
+            messen = KAT[key][4]
+            try:
+                b, n = messen(H)
+            except Exception:
+                b, n = 0, 0
+            self.melde({"typ": "analyse", "kat": key, "bytes": b, "anzahl": n})
+        if lose:
+            # Ordner ohne Mac-Aufbau: alles gilt als "weitere"
+            b, n = messe_baum(H)
+            self.melde({"typ": "analyse", "kat": "lose", "bytes": b, "anzahl": n})
+        kop = Kopierer(self.uid, self.ziel, self.melde, self.abbruch, self.wurzeln)
+        st = os.statvfs(kop.home)
+        self.melde({"typ": "analyse_fertig", "frei": st.f_bavail * st.f_frsize})
+
+    def kopieren(self, H, kategorien, lose=False):
+        H = self._pruefe_home(H)
+        kop = Kopierer(self.uid, self.ziel, self.melde, self.abbruch, self.wurzeln)
+        bericht, hinweise, abgebrochen, fehler = [], [], False, None
+        try:
+            if lose:
+                vorher = kop.dateien
+                kop.baum(H, J(kop.home, "Vom Mac", os.path.basename(H.rstrip("/")) or "Ordner"))
+                bericht.append({"kat": "lose", "text": f"{dateien(kop.dateien - vorher)} → Persönlicher Ordner › Vom Mac"})
+            for key in kategorien:
+                if key not in KAT:
+                    continue
+                self.melde({"typ": "kategorie", "kat": key, "titel": KAT[key][1]})
+                text, h = KAT[key][5](kop, H)
+                bericht.append({"kat": key, "text": text})
+                hinweise += h
+        except Abbruch:
+            abgebrochen = True
+        except OSError as e:
+            fehler = ("Auf diesem MacBook ist kein Platz mehr frei." if e.errno == 28 else str(e))
+        self.melde({"typ": "fertig", "bericht": bericht, "hinweise": hinweise, "abgebrochen": abgebrochen,
+                    "fehler": fehler, "dateien": kop.dateien, "gleich": kop.gleich,
+                    "probleme": kop.fehler[:20], "anzahl_probleme": len(kop.fehler), "home": kop.home})
+
+    def aushaengen(self):
+        for mp in reversed(self.mounts):
+            if self.run("umount", mp).returncode != 0:
+                self.run("umount", "-l", mp)
+            with contextlib.suppress(OSError):
+                os.rmdir(mp)
+        self.mounts = []
+
+
+def helfer_main(ziel=None):
+    sperre = threading.Lock()
+
+    def melde(obj):
+        with sperre:
+            sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+
+    h = Helfer(melde, ziel)
+    auftraege = queue.Queue()
+
+    def arbeiter():
+        while True:
+            a = auftraege.get()
+            if a is None:
+                return
+            h.abbruch.clear()
+            try:
+                c = a.get("cmd")
+                if c == "suchen":
+                    h.suchen()
+                elif c == "ordner":
+                    h.ordner(a["pfad"])
+                elif c == "analyse":
+                    h.analyse(a["home"], a.get("lose", False))
+                elif c == "kopieren":
+                    h.kopieren(a["home"], a.get("kategorien", []), a.get("lose", False))
+            except Exception as e:
+                melde({"typ": "fehler", "text": str(e)})
+
+    t = threading.Thread(target=arbeiter, daemon=True)
+    t.start()
+    melde({"typ": "bereit"})
+    for zeile in sys.stdin:
+        with contextlib.suppress(ValueError):
+            a = json.loads(zeile)
+            if a.get("cmd") == "abbrechen":
+                h.abbruch.set()
+            else:
+                auftraege.put(a)
+    h.abbruch.set()
+    auftraege.put(None)
+    t.join(timeout=30)
+    h.aushaengen()
+
+
+def test_main(quelle, ziel):
+    """Alles ohne Fenster: erste gefundene Quelle, alle Kategorien."""
+    def melde(o):
+        if o["typ"] != "fortschritt":
+            print(json.dumps(o, ensure_ascii=False))
+    h = Helfer(melde, ziel)
+    h.ordner(quelle)
+    homes = finde_homes(os.path.realpath(quelle))
+    H = homes[0][2] if homes else os.path.realpath(quelle)
+    h.analyse(H, lose=not homes)
+    h.kopieren(H, [k[0] for k in KATEGORIEN], lose=not homes)
+
+
+# =========================================================================
+#  Fenster
+# =========================================================================
+CSS = b"""
+.umzug { background-color: #1c1c1e; color: #f2f2f7; }
+.umzug label { color: #f2f2f7; }
+.titel { font-size: 28px; font-weight: 800; }
+.untertitel { font-size: 14px; color: #a1a1a6; }
+.klein { font-size: 12px; color: #8e8e93; }
+.kartentitel { font-weight: 700; font-size: 14px; }
+.blau { background-image: none; background-color: #0a84ff; color: #ffffff; border: none; border-radius: 999px;
+        padding: 9px 28px; font-weight: 700; font-size: 14px; box-shadow: none; text-shadow: none; }
+.blau:hover { background-color: #409cff; }
+.blau:disabled { background-color: #3a3a3c; }
+.blau label { color: #ffffff; }
+.grau { background-image: none; background-color: transparent; color: #0a84ff; border: none; box-shadow: none;
+        font-size: 14px; padding: 9px 18px; text-shadow: none; }
+.grau label { color: #0a84ff; }
+.grau:hover { background-color: #2c2c2e; border-radius: 999px; }
+.wahl { background-image: none; background-color: #2c2c2e; border: 2px solid #3a3a3c; border-radius: 14px;
+        padding: 16px; box-shadow: none; text-shadow: none; }
+.wahl:hover { background-color: #333336; border-color: #0a84ff; }
+.liste, .liste row { background-color: #2c2c2e; }
+.liste { border-radius: 12px; border: 1px solid #3a3a3c; }
+.liste row { padding: 8px 12px; border-bottom: 1px solid #3a3a3c; }
+.liste row:selected { background-color: #1f3a5f; }
+.hinweis { color: #ffd60a; font-size: 12px; }
+.gut { color: #30d158; }
+.marke { color: #636366; font-size: 11px; }
+.groesse { color: #a1a1a6; font-size: 13px; font-feature-settings: "tnum"; }
+progressbar trough { min-height: 10px; border-radius: 99px; background-color: #3a3a3c; border: none; }
+progressbar progress { min-height: 10px; border-radius: 99px; background-color: #0a84ff; border: none; }
+.karte { background-color: #2c2c2e; border-radius: 14px; padding: 14px; border: 1px solid #3a3a3c; }
+"""
+
+
+def gui_main(bilder=None):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib, Pango, Gdk
+
+    def lab(text, cls=None, wrap=True, xalign=0.0, ellips=False):
+        l = Gtk.Label(label=text)
+        l.set_xalign(xalign)
+        if wrap and not ellips:
+            l.set_line_wrap(True)
+            l.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        if ellips:
+            l.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        if cls:
+            for c in cls.split():
+                l.get_style_context().add_class(c)
+        return l
+
+    def knopf(text, cls, cb):
+        b = Gtk.Button(label=text)
+        b.get_style_context().add_class(cls)
+        b.connect("clicked", lambda *_: cb())
+        return b
+
+    class Verbindung:
+        def __init__(self, als_root, beim_melden):
+            cmd = (["pkexec", SELF, "--helfer"] if als_root else [sys.executable, SELF, "--helfer"])
+            self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+            self.cb = beim_melden
+            threading.Thread(target=self._lesen, daemon=True).start()
+
+        def _lesen(self):
+            for z in self.p.stdout:
+                with contextlib.suppress(ValueError):
+                    o = json.loads(z)
+                    GLib.idle_add(self.cb, o, self)
+            code = self.p.wait()
+            GLib.idle_add(self.cb, {"typ": "beendet", "code": code}, self)
+
+        def senden(self, **auftrag):
+            with contextlib.suppress(BrokenPipeError, OSError):
+                self.p.stdin.write(json.dumps(auftrag) + "\n")
+                self.p.stdin.flush()
+
+        def schliessen(self):
+            with contextlib.suppress(OSError):
+                self.p.stdin.close()
+
+    class Fenster(Gtk.Window):
+        def __init__(self):
+            super().__init__(title="Daten vom Mac übernehmen")
+            Gtk.Window.set_default_icon_name("daten-uebernehmen" if Gtk.IconTheme.get_default().has_icon("daten-uebernehmen") else "system-software-install")
+            self.set_default_size(860, 640)
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.get_style_context().add_class("umzug")
+            hb = Gtk.HeaderBar(show_close_button=True)
+            hb.set_title("Daten vom Mac übernehmen")
+            self.set_titlebar(hb)
+            self.verb = None
+            self.quelle = None       # gewaehlter Benutzer-Eintrag
+            self.messung = {}
+            self.laeuft = False
+            self.connect("delete-event", self.beim_schliessen)
+
+            aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            self.add(aussen)
+            self.stack = Gtk.Stack()
+            self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+            self.stack.set_transition_duration(300)
+            aussen.pack_start(self.stack, True, True, 0)
+            fuss = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            fuss.set_margin_start(28)
+            fuss.set_margin_end(28)
+            fuss.set_margin_bottom(18)
+            fuss.set_margin_top(8)
+            marke = ""
+            with contextlib.suppress(OSError):
+                marke = open(MARKE, encoding="utf-8").read().strip()
+            fuss.pack_start(lab(marke, "marke", wrap=False), False, False, 0)
+            self.knoepfe = Gtk.Box(spacing=8)
+            fuss.pack_end(self.knoepfe, False, False, 0)
+            aussen.pack_start(fuss, False, False, 0)
+            self.seite_start()
+
+        # ---- Seitenwechsel ------------------------------------------------
+        def zeige(self, name, inhalt, knoepfe=()):
+            alt = self.stack.get_child_by_name(name)
+            if alt:
+                self.stack.remove(alt)
+            inhalt.set_margin_start(44)
+            inhalt.set_margin_end(44)
+            inhalt.set_margin_top(18)
+            inhalt.show_all()
+            self.stack.add_named(inhalt, name)
+            self.stack.set_visible_child_name(name)
+            for k in self.knoepfe.get_children():
+                self.knoepfe.remove(k)
+            for k in knoepfe:
+                self.knoepfe.pack_start(k, False, False, 0)
+            self.knoepfe.show_all()
+
+        def seite_start(self):
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            b.pack_start(lab("Deine Daten vom Mac", "titel"), False, False, 0)
+            b.pack_start(lab("Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: "
+                             "Hol dir alles vom alten Mac oder aus dem Time Machine-Backup herüber. "
+                             "Auf dem Mac-Laufwerk wird dabei nichts verändert.", "untertitel"), False, False, 4)
+            for symbol, titel, text, cb in [
+                ("drive-harddisk", "Time Machine oder Mac-Festplatte",
+                 "Schließe jetzt das Time Machine-Laufwerk oder die Mac-Festplatte (z. B. im USB-Gehäuse) an. "
+                 "Du wirst nach deinem Passwort gefragt.", self.suche_platten),
+                ("folder", "Ordner oder USB-Stick",
+                 "Du hast deine Daten schon auf einen Stick oder eine externe Festplatte kopiert.", self.waehle_ordner),
+            ]:
+                k = Gtk.Button()
+                k.get_style_context().add_class("wahl")
+                z = Gtk.Box(spacing=16)
+                bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DIALOG)
+                bild.set_pixel_size(48)
+                z.pack_start(bild, False, False, 0)
+                t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                t.pack_start(lab(titel, "kartentitel"), False, False, 0)
+                t.pack_start(lab(text, "klein"), False, False, 0)
+                z.pack_start(t, True, True, 0)
+                k.add(z)
+                k.connect("clicked", lambda _w, c=cb: c())
+                b.pack_start(k, False, False, 4)
+            tipp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            tipp.get_style_context().add_class("karte")
+            tipp.pack_start(lab("Tipp: Der alte Mac läuft noch?", "kartentitel"), False, False, 0)
+            tipp.pack_start(lab("Verbinde ihn per Thunderbolt- oder FireWire-Kabel mit diesem MacBook und halte beim "
+                                "Einschalten die Taste T gedrückt. Dann erscheint er hier wie eine externe Festplatte. "
+                                "Bei Macs mit Apple-Chip: im Wiederherstellungsmodus „Laufwerk teilen“.", "klein"),
+                         False, False, 0)
+            b.pack_start(tipp, False, False, 8)
+            self.zeige("start", b, [knopf("Schließen", "grau", self.close)])
+
+        def seite_warten(self, text):
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+            b.set_valign(Gtk.Align.CENTER)
+            sp = Gtk.Spinner()
+            sp.set_size_request(48, 48)
+            sp.start()
+            b.pack_start(sp, False, False, 0)
+            self.warte_text = lab(text, "untertitel", xalign=0.5)
+            b.pack_start(self.warte_text, False, False, 0)
+            self.zeige("warten", b, [knopf("Zurück", "grau", self.zurueck_zum_start)])
+
+        def zurueck_zum_start(self):
+            if self.verb:
+                self.verb.schliessen()
+                self.verb = None
+            self.seite_start()
+
+        # ---- Quellen -------------------------------------------------------
+        def suche_platten(self):
+            self.seite_warten("Suche nach Mac-Laufwerken und Time Machine-Backups …")
+            self.verb = Verbindung(True, self.nachricht)
+            self.verb.senden(cmd="suchen")
+
+        def waehle_ordner(self):
+            d = Gtk.FileChooserDialog(title="Ordner mit deinen Mac-Daten wählen", parent=self,
+                                      action=Gtk.FileChooserAction.SELECT_FOLDER)
+            d.add_buttons("Abbrechen", Gtk.ResponseType.CANCEL, "Wählen", Gtk.ResponseType.OK)
+            if os.path.isdir("/media"):
+                d.set_current_folder("/media/" + pwd.getpwuid(os.getuid()).pw_name
+                                     if os.path.isdir("/media/" + pwd.getpwuid(os.getuid()).pw_name) else "/media")
+            antwort, pfad = d.run(), d.get_filename()
+            d.destroy()
+            if antwort != Gtk.ResponseType.OK or not pfad:
+                return
+            self.seite_warten("Schaue nach, was im Ordner liegt …")
+            self.verb = Verbindung(False, self.nachricht)
+            self.verb.senden(cmd="ordner", pfad=pfad)
+
+        def nachricht(self, o, verb):
+            if verb is not self.verb:
+                return
+            t = o.get("typ")
+            if t == "status" and hasattr(self, "warte_text"):
+                self.warte_text.set_text(o["text"])
+            elif t == "quellen":
+                self.seite_auswahl(o["liste"], o.get("hinweise", []))
+            elif t == "analyse":
+                self.analyse_eintrag(o)
+            elif t == "analyse_fertig":
+                self.frei = o["frei"]
+                self.analyse_fertig = True
+                self.summe_aktualisieren()
+            elif t == "kategorie":
+                self.kat_label.set_text(o["titel"])
+            elif t == "fortschritt":
+                self.fortschritt(o)
+            elif t == "fertig":
+                self.laeuft = False
+                self.seite_fertig(o)
+            elif t == "fehler":
+                self.fehler(o["text"])
+            elif t == "beendet":
+                self.verb = None
+                if self.laeuft:
+                    self.laeuft = False
+                    self.fehler("Die Übernahme wurde unerwartet beendet.")
+                elif o["code"] in (126, 127) and self.stack.get_visible_child_name() == "warten":
+                    self.seite_start()     # Passwortabfrage abgebrochen
+            return False
+
+        def fehler(self, text):
+            d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
+                                  buttons=Gtk.ButtonsType.OK, text="Das hat nicht geklappt")
+            d.format_secondary_text(text)
+            d.run()
+            d.destroy()
+
+        def seite_auswahl(self, quellen, hinweise):
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            eintraege = [(q, u) for q in quellen for u in q["benutzer"]]
+            if not eintraege:
+                b.pack_start(lab("Keine Mac-Daten gefunden", "titel"), False, False, 0)
+                b.pack_start(lab("Ist das Laufwerk angeschlossen und eingeschaltet? Bei einer ausgebauten Festplatte "
+                                 "kann es ein paar Sekunden dauern, bis sie erkannt wird.", "untertitel"), False, False, 4)
+            else:
+                b.pack_start(lab("Wessen Daten sollen herüber?", "titel"), False, False, 0)
+                b.pack_start(lab("Wähle den Mac-Benutzer. Bei Time Machine kannst du auch einen älteren Stand wählen.",
+                                 "untertitel"), False, False, 4)
+            for h in hinweise:
+                b.pack_start(lab("⚠  " + h, "hinweis"), False, False, 0)
+            self.zeilen = []
+            if eintraege:
+                sc = Gtk.ScrolledWindow()
+                sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+                sc.set_vexpand(True)
+                lb = Gtk.ListBox()
+                lb.get_style_context().add_class("liste")
+                for q, u in eintraege:
+                    z = Gtk.Box(spacing=14)
+                    bild = Gtk.Image.new_from_icon_name(
+                        "document-open-recent" if q["art"] == "tm" else ("folder" if q["art"] == "ordner" else "drive-harddisk"),
+                        Gtk.IconSize.DND)
+                    bild.set_pixel_size(36)
+                    z.pack_start(bild, False, False, 0)
+                    t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                    t.pack_start(lab(u["anzeige"], "kartentitel"), False, False, 0)
+                    t.pack_start(lab(q["titel"], "klein"), False, False, 0)
+                    z.pack_start(t, True, True, 0)
+                    combo = None
+                    if q["art"] == "tm":
+                        combo = Gtk.ComboBoxText()
+                        for i, s in enumerate(q["staende"]):
+                            combo.append(s["datum"], ("Neuester: " if i == 0 else "") + s["anzeige"])
+                        combo.set_active(0)
+                        combo.set_valign(Gtk.Align.CENTER)
+                        z.pack_end(combo, False, False, 0)
+                    lb.add(z)
+                    self.zeilen.append((q, u, combo))
+                lb.select_row(lb.get_row_at_index(0))
+                self.liste = lb
+                lb.connect("row-activated", lambda *_: self.weiter_zu_kategorien())
+                sc.add(lb)
+                b.pack_start(sc, True, True, 6)
+                kn = [knopf("Zurück", "grau", self.zurueck_zum_start), knopf("Weiter", "blau", self.weiter_zu_kategorien)]
+            else:
+                kn = [knopf("Zurück", "grau", self.zurueck_zum_start)]
+            self.zeige("auswahl", b, kn)
+
+        def weiter_zu_kategorien(self):
+            row = self.liste.get_selected_row()
+            if not row:
+                return
+            q, u, combo = self.zeilen[row.get_index()]
+            if q["art"] == "tm":
+                home = u["muster"].format(datum=combo.get_active_id())
+            else:
+                home = u["pfad"]
+            self.quelle = {"home": home, "lose": bool(u.get("lose")), "name": u["anzeige"], "titel": q["titel"]}
+            self.seite_kategorien()
+            self.verb.senden(cmd="analyse", home=home, lose=self.quelle["lose"])
+
+        # ---- Kategorien ------------------------------------------------------
+        def seite_kategorien(self):
+            self.messung, self.frei, self.analyse_fertig = {}, None, False
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            b.pack_start(lab("Was soll mit?", "titel"), False, False, 0)
+            b.pack_start(lab(f"Von {self.quelle['name']} · {self.quelle['titel']}", "untertitel"), False, False, 2)
+            sc = Gtk.ScrolledWindow()
+            sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            sc.set_vexpand(True)
+            lb = Gtk.ListBox()
+            lb.set_selection_mode(Gtk.SelectionMode.NONE)
+            lb.get_style_context().add_class("liste")
+            self.kat_zeilen = {}
+            kats = [(k[0], k[1], k[2], k[3], k[6]) for k in KATEGORIEN]
+            if self.quelle["lose"]:
+                kats = [("lose", "Alles aus diesem Ordner", "Kommt nach Persönlicher Ordner › Vom Mac", "folder", True)] + kats
+            for key, titel, text, symbol, an in kats:
+                z = Gtk.Box(spacing=12)
+                cb = Gtk.CheckButton()
+                cb.set_active(an)
+                cb.set_sensitive(False)
+                cb.connect("toggled", lambda *_: self.summe_aktualisieren())
+                z.pack_start(cb, False, False, 0)
+                bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DND)
+                bild.set_pixel_size(32)
+                z.pack_start(bild, False, False, 0)
+                t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+                t.pack_start(lab(titel, "kartentitel"), False, False, 0)
+                t.pack_start(lab(text, "klein"), False, False, 0)
+                z.pack_start(t, True, True, 0)
+                stapel = Gtk.Stack()
+                sp = Gtk.Spinner()
+                sp.start()
+                stapel.add_named(sp, "s")
+                gl = lab("", "groesse", wrap=False, xalign=1.0)
+                stapel.add_named(gl, "g")
+                stapel.set_visible_child_name("s")
+                z.pack_end(stapel, False, False, 0)
+                lb.add(z)
+                self.kat_zeilen[key] = (cb, stapel, gl, z.get_parent())
+            sc.add(lb)
+            b.pack_start(sc, True, True, 6)
+            # Passwoerter: geht nicht automatisch, darum klare Anleitung
+            pw = Gtk.Expander(label="Passwörter übernehmen: so geht's")
+            pw.add(lab("Gespeicherte Passwörter aus dem Schlüsselbund sind vom Mac verschlüsselt und lassen sich nur am Mac "
+                       "selbst herausholen:\n"
+                       "1. Am Mac: Safari > Einstellungen > Passwörter (ab macOS 15: App „Passwörter“) > ••• > "
+                       "„Alle Passwörter exportieren“. In Chrome: Einstellungen > Passwortmanager > Exportieren.\n"
+                       "2. Die CSV-Datei per USB-Stick herüberbringen.\n"
+                       "3. Hier in Firefox about:logins eintippen > ••• > „Aus Datei importieren“, "
+                       "oder in KeePassXC: Datenbank > Importieren > CSV.\n"
+                       "4. Die CSV-Datei danach unbedingt löschen, auch vom Stick: Darin stehen alle Passwörter lesbar.\n"
+                       "Firefox vom Mac nimmt seine Passwörter übrigens automatisch mit (Punkt „Lesezeichen & Firefox“).",
+                       "klein"))
+            b.pack_start(pw, False, False, 2)
+            self.summe = lab("Ich schaue nach, was da ist …", "untertitel")
+            b.pack_start(self.summe, False, False, 2)
+            self.los = knopf("Übernehmen", "blau", self.starte_kopieren)
+            self.los.set_sensitive(False)
+            self.zeige("kategorien", b, [knopf("Zurück", "grau", self.zurueck_zum_start), self.los])
+
+        def analyse_eintrag(self, o):
+            if o["kat"] not in self.kat_zeilen:
+                return
+            cb, stapel, gl, _row = self.kat_zeilen[o["kat"]]
+            self.messung[o["kat"]] = o
+            if o["anzahl"] == 0:
+                gl.set_text("nichts da")
+                cb.set_active(False)
+                cb.set_sensitive(False)
+            else:
+                einheit = {"kontakte": "Kontakte", "mails": "Mails", "kalender": "Termin-Dateien",
+                           "lesezeichen": "Quellen", "fotos": "Fotos"}.get(o["kat"], "Dateien")
+                gl.set_text(f"{zahl(o['anzahl'])} {einheit} · {groesse(o['bytes'])}")
+                cb.set_sensitive(True)
+            stapel.set_visible_child_name("g")
+            self.summe_aktualisieren()
+
+        def gewaehlt(self):
+            return [k for k, (cb, *_r) in self.kat_zeilen.items() if cb.get_active() and k in self.messung]
+
+        def summe_aktualisieren(self):
+            if not getattr(self, "analyse_fertig", False):
+                return
+            b = sum(self.messung[k]["bytes"] for k in self.gewaehlt())
+            self.gesamt = b
+            ok = b < (self.frei or 0) - 2e9
+            txt = f"Ausgewählt: {groesse(b)} · Frei auf diesem MacBook: {groesse(self.frei or 0)}"
+            if not ok and b:
+                txt += "\nDas passt nicht ganz. Lass etwas weg (z. B. Filme oder Downloads)."
+            self.summe.set_text(txt)
+            ctx = self.summe.get_style_context()
+            (ctx.remove_class if ok else ctx.add_class)("hinweis")
+            self.los.set_sensitive(ok and bool(self.gewaehlt()))
+
+        # ---- Kopieren -----------------------------------------------------
+        def starte_kopieren(self):
+            kats = self.gewaehlt()
+            lose = "lose" in kats
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            b.set_valign(Gtk.Align.CENTER)
+            b.pack_start(lab("Deine Daten kommen herüber …", "titel", xalign=0.5), False, False, 0)
+            b.pack_start(lab("Das kann je nach Menge eine Weile dauern. Lass das MacBook am besten am Netzteil.",
+                             "untertitel", xalign=0.5), False, False, 0)
+            self.balken = Gtk.ProgressBar()
+            self.balken.set_margin_top(18)
+            b.pack_start(self.balken, False, False, 0)
+            zeile = Gtk.Box()
+            self.kat_label = lab("Vorbereiten …", "kartentitel", wrap=False)
+            zeile.pack_start(self.kat_label, False, False, 0)
+            self.zahl_label = lab("", "groesse", wrap=False, xalign=1.0)
+            zeile.pack_end(self.zahl_label, False, False, 0)
+            b.pack_start(zeile, False, False, 0)
+            self.datei_label = lab("", "klein", ellips=True)
+            b.pack_start(self.datei_label, False, False, 0)
+            self.start_zeit = time.monotonic()
+            self.laeuft = True
+            self.zeige("kopieren", b, [knopf("Abbrechen", "grau", self.abbrechen)])
+            self.verb.senden(cmd="kopieren", home=self.quelle["home"],
+                             kategorien=[k for k in kats if k != "lose"], lose=lose)
+
+        def fortschritt(self, o):
+            if not self.laeuft:
+                return
+            g = max(self.gesamt, 1)
+            anteil = min(o["bytes"] / g, 1.0)
+            self.balken.set_fraction(anteil)
+            dauer = time.monotonic() - self.start_zeit
+            rest = ""
+            if anteil > 0.02 and dauer > 10:
+                sek = dauer / anteil - dauer
+                rest = (f" · noch etwa {int(sek // 3600)} Std. {int(sek % 3600 // 60)} Min." if sek >= 3600 else
+                        f" · noch etwa {max(1, int(sek // 60))} Min.")
+            self.zahl_label.set_text(f"{groesse(o['bytes'])} von {groesse(g)}{rest}")
+            self.datei_label.set_text(o.get("datei", ""))
+
+        def abbrechen(self):
+            if self.verb:
+                self.verb.senden(cmd="abbrechen")
+            self.kat_label.set_text("Wird abgebrochen …")
+
+        def beim_schliessen(self, *_):
+            if self.laeuft:
+                d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                      buttons=Gtk.ButtonsType.YES_NO, text="Übernahme abbrechen?")
+                d.format_secondary_text("Was schon herüberkopiert ist, bleibt erhalten. "
+                                        "Beim nächsten Mal geht es dort weiter.")
+                antwort = d.run()
+                d.destroy()
+                if antwort != Gtk.ResponseType.YES:
+                    return True
+                self.laeuft = False
+            if self.verb:
+                self.verb.senden(cmd="abbrechen")
+                self.verb.schliessen()
+            Gtk.main_quit()
+            return False
+
+        # ---- Fertig -------------------------------------------------------------
+        def seite_fertig(self, o):
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            if o.get("fehler"):
+                titel, text = "Übernahme unterbrochen", o["fehler"]
+            elif o.get("abgebrochen"):
+                titel, text = "Übernahme abgebrochen", "Was schon herüberkopiert war, ist da. Starte einfach erneut, dann geht es weiter."
+            else:
+                titel, text = "Fertig! Deine Daten sind da.", (
+                    f"{dateien(o['dateien'])} übernommen" + (f", {zahl(o['gleich'])} waren schon da." if o["gleich"] else "."))
+            b.pack_start(lab(titel, "titel"), False, False, 0)
+            b.pack_start(lab(text, "untertitel"), False, False, 2)
+            sc = Gtk.ScrolledWindow()
+            sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            sc.set_vexpand(True)
+            innen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            lb = Gtk.ListBox()
+            lb.set_selection_mode(Gtk.SelectionMode.NONE)
+            lb.get_style_context().add_class("liste")
+            titel_von = {k[0]: (k[1], k[3]) for k in KATEGORIEN}
+            titel_von["lose"] = ("Ordner", "folder")
+            for e in o["bericht"]:
+                z = Gtk.Box(spacing=12)
+                t, s = titel_von.get(e["kat"], (e["kat"], "folder"))
+                bild = Gtk.Image.new_from_icon_name(s, Gtk.IconSize.LARGE_TOOLBAR)
+                z.pack_start(bild, False, False, 0)
+                tb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                tb.pack_start(lab(t, "kartentitel"), False, False, 0)
+                tb.pack_start(lab(e["text"], "klein"), False, False, 0)
+                z.pack_start(tb, True, True, 0)
+                lb.add(z)
+            innen.pack_start(lb, False, False, 0)
+            if o.get("hinweise"):
+                k = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                k.get_style_context().add_class("karte")
+                k.pack_start(lab("Noch ein paar Handgriffe", "kartentitel"), False, False, 0)
+                for h in o["hinweise"]:
+                    k.pack_start(lab("•  " + h, "klein"), False, False, 0)
+                innen.pack_start(k, False, False, 4)
+            if o.get("anzahl_probleme"):
+                k = Gtk.Expander(label=f"{o['anzahl_probleme']} Dateien konnten nicht gelesen werden")
+                k.add(lab("\n".join(o["probleme"]), "klein"))
+                innen.pack_start(k, False, False, 4)
+            sc.add(innen)
+            b.pack_start(sc, True, True, 6)
+            home = o.get("home") or os.path.expanduser("~")
+            self.zeige("fertig", b, [
+                knopf("Persönlichen Ordner öffnen", "grau",
+                      lambda: subprocess.Popen(["xdg-open", home], start_new_session=True)),
+                knopf("Weitere Daten übernehmen", "grau", self.zurueck_zum_start),
+                knopf("Fertig", "blau", lambda: self.beim_schliessen() or self.destroy()),
+            ])
+
+    GLib.set_prgname("daten-uebernehmen")
+    GLib.set_application_name("Daten vom Mac übernehmen")
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    w = Fenster()
+    if bilder:
+        vorschau(w, bilder, Gtk)
+        return
+    w.show_all()
+    Gtk.main()
+
+
+def vorschau(w, ordner, Gtk):
+    """Alle Seiten mit Beispieldaten offscreen rendern (zum Pruefen, ohne Fenster)."""
+    os.makedirs(ordner, exist_ok=True)
+    kind = w.get_child()
+    w.remove(kind)
+    off = Gtk.OffscreenWindow()
+    off.get_style_context().add_class("umzug")
+    off.set_size_request(860, 600)
+    off.add(kind)
+    off.show_all()
+    w.stack.set_transition_duration(0)
+
+    class Dummy:
+        def senden(self, **_a):
+            pass
+
+        def schliessen(self):
+            pass
+
+    def foto(n):
+        for _ in range(80):
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+        off.get_pixbuf().savev(os.path.join(ordner, f"umzug-{n}.png"), "png", [], [])
+
+    foto(1)
+    w.verb = Dummy()
+    w.seite_auswahl([
+        {"art": "tm", "titel": "Time Machine „Backup“ – MacBook Pro von Anna",
+         "benutzer": [{"name": "anna", "anzeige": "Anna Muster (anna)", "muster": "/x/{datum}"}],
+         "staende": [{"datum": "2019-11-02-201500", "anzeige": "02.11.2019, 20:15 Uhr"},
+                     {"datum": "2019-10-01-090000", "anzeige": "01.10.2019, 09:00 Uhr"}]},
+        {"art": "platte", "titel": "Mac-Festplatte „Macintosh HD“ (500G)",
+         "benutzer": [{"name": "anna", "anzeige": "Anna Muster (anna)", "pfad": "/x"},
+                      {"name": "ben", "anzeige": "ben", "pfad": "/y"}]}],
+        ["Auf /dev/sdc2 (250G) liegt ein mit FileVault verschlüsseltes Mac-Laufwerk. Bitte am Mac FileVault ausschalten."])
+    foto(2)
+    w.quelle = {"home": "/x", "lose": False, "name": "Anna Muster (anna)",
+                "titel": "Time Machine „Backup“ – MacBook Pro von Anna"}
+    w.seite_kategorien()
+    beispiel = {"dokumente": (3.2e9, 4180), "schreibtisch": (2.1e8, 96), "fotos": (61.4e9, 23512), "bilder": (4.5e9, 1210),
+                "musik": (38.2e9, 7890), "filme": (22.0e9, 41), "mails": (5.6e9, 48211), "kontakte": (2e6, 412),
+                "kalender": (3e6, 2840), "lesezeichen": (1.2e8, 3), "icloud": (0, 0), "downloads": (9.7e9, 812),
+                "weitere": (1.1e9, 320)}
+    for k, (b, n) in beispiel.items():
+        w.analyse_eintrag({"kat": k, "bytes": b, "anzahl": n})
+    w.frei, w.analyse_fertig = 402e9, True
+    w.summe_aktualisieren()
+    foto(3)
+    w.starte_kopieren()
+    w.kat_label.set_text("Fotos-Mediathek")
+    w.start_zeit -= 600
+    w.fortschritt({"bytes": 41e9, "datei": "IMG_4711.HEIC"})
+    foto(4)
+    w.laeuft = False
+    w.seite_fertig({"bericht": [
+        {"kat": "dokumente", "text": "4.180 Dateien → Dokumente"},
+        {"kat": "fotos", "text": "23.512 Fotos und Videos → Bilder › Fotos-Mediathek"},
+        {"kat": "mails", "text": "48.211 Mails aus 3 Konten → Dokumente › Mails vom Mac"},
+        {"kat": "kontakte", "text": "412 Kontakte → Dokumente › Vom Mac › Kontakte.vcf"},
+        {"kat": "lesezeichen", "text": "Lesezeichen: 214 aus Safari, Firefox komplett mit Passwörtern"}],
+        "hinweise": ["Mails: In Thunderbird bei „Lokale Ordner“ > Einstellungen den Speicherordner auf "
+                     "Dokumente › Mails vom Mac setzen.",
+                     "Kontakte: In Thunderbird im Adressbuch auf „Importieren“ klicken."],
+        "abgebrochen": False, "fehler": None, "dateien": 76450, "gleich": 0, "probleme": [], "anzahl_probleme": 0,
+        "home": "/home/anna"})
+    foto(5)
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["--helfer"]:
+        helfer_main(a[a.index("--ziel") + 1] if "--ziel" in a and os.geteuid() != 0 else None)
+    elif a[:1] == ["--test"] and len(a) >= 4 and a[2] == "--ziel":
+        test_main(a[1], a[3])
+    elif a[:1] == ["--bilder"] and len(a) == 2:
+        gui_main(a[1])
+    elif not a:
+        gui_main()
+    else:
+        print(__doc__)

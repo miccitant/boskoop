@@ -1,0 +1,4 @@
+#!/bin/sh
+# Erfolg (0), wenn das System auf einer drehenden Festplatte liegt
+src=$(findmnt -n -o SOURCE /); disk=$(lsblk -ndo PKNAME "$src" 2>/dev/null)
+[ -n "$disk" ] && [ "$(cat /sys/block/$disk/queue/rotational 2>/dev/null)" = 1 ]

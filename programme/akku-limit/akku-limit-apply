@@ -1,0 +1,16 @@
+#!/bin/sh
+# Setzt das Akku-Ladelimit. Mit Zahl: speichern + setzen. Ohne Zahl: gespeicherten Wert setzen.
+CONF=/etc/akku-limit.conf
+if [ -n "$1" ]; then
+    case "$1" in *[!0-9]*) echo "Ungueltiger Wert" >&2; exit 1;; esac
+    if [ "$1" -lt 50 ] || [ "$1" -gt 100 ]; then echo "Wert 50-100" >&2; exit 1; fi
+    echo "$1" > "$CONF"
+fi
+VAL=$(cat "$CONF" 2>/dev/null)
+case "$VAL" in ''|*[!0-9]*) VAL=80;; esac
+FAN=0
+systemctl is-active --quiet mbpfan && FAN=1 && systemctl stop mbpfan
+/usr/local/bin/smc-akku set "$VAL"
+RC=$?
+[ $FAN = 1 ] && systemctl start mbpfan
+exit $RC

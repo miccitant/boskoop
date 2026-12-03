@@ -1,0 +1,74 @@
+# MacBook-Revival
+
+**Ein altes Intel-MacBook (ca. 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
+
+MacBook-Revival ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
+
+![Willkommenstour](docs/bilder/vm-livesystem.png)
+
+## Was drin ist
+
+- **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
+- **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
+- **Trackpad:** natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
+- **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
+- **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
+- **WLAN-Treiber** für Broadcom-Chips, APFS-Lesetreiber
+- **Willkommenstour** mit Geräte-Check: passt Effekte, Skalierung (Retina/normal) und Festplatten-Optimierung ans Modell an
+- **Umzugsassistent „Daten vom Mac übernehmen“:** Time Machine (HFS+), Mac-Festplatte (HFS+/APFS) oder Ordner; wandelt Apple Mail, Kontakte, Kalender und Lesezeichen um. Das Mac-Laufwerk wird nur gelesen.
+
+Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
+
+## Herunterladen
+
+Das fertige ISO (ca. 4 GB) gibt es unter **Releases** bzw. auf [macfixer.org](https://macfixer.org). Prüfsumme (SHA-256) steht beim Download dabei.
+
+## Aufbau des Repos
+
+| Ordner | Inhalt |
+|---|---|
+| `iso/` | ISO-Bau: `iso-bauen.sh` (entpackt das offizielle Mint-ISO, spielt das Setup ein, packt neu), `im-chroot.sh` (Pakete), `bundle-sammeln.sh` (sammelt die Einstellungen), `erster-start.sh` |
+| `programme/willkommen/` | Willkommenstour und Mac-Extras (Python/GTK) |
+| `programme/daten-uebernehmen/` | Umzugsassistent (Python/GTK, Helfer über polkit) |
+| `programme/akku-limit/` | `smc-akku.c`, Dienst und kleine Einstellungs-App |
+| `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
+| `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
+| `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
+| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning |
+
+## Einzelne Teile ohne ISO nutzen
+
+```sh
+# Akku-Limit (Intel-MacBook mit Apple-SMC)
+sudo apt install build-essential
+sudo sh programme/akku-limit/install.sh
+
+# Globales App-Menü in Xfce
+sudo apt install xfce4-appmenu-plugin appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar
+sh extras/globales-menue/einrichten.sh
+```
+
+## ISO selbst bauen
+
+Der Bau läuft auf einem Linux Mint 22.3 Xfce, auf dem ein **Referenz-Konto** schon fertig eingerichtet ist (Toshy, WhiteSur-Theme und -Icons installiert). `bundle-sammeln.sh` übernimmt von dort nur eine Positivliste an Einstellungen, nichts Persönliches (keine Browserdaten, Passwörter, Logins).
+
+```sh
+mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
+sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
+```
+
+Ergebnis: `build/MacBook-Revival-22.3.iso` mit `.sha256`.
+
+## Welche MacBooks?
+
+Getestet auf einem MacBook Pro 13" Ende 2013. Gedacht für Intel-MacBooks 2009–2015. Ab 2016 (Touch Bar, T1/T2) nicht empfohlen. Details in der [Anleitung](docs/ANLEITUNG.md#welche-macbooks).
+
+## Mitmachen
+
+Fehler und Ideen gerne als Issue. Rückmeldungen, auf welchem MacBook-Modell es (nicht) läuft, helfen besonders.
+
+## Lizenz
+
+Eigener Code: **GNU GPL v3** (siehe [LICENSE](LICENSE)). Mitgelieferte Fremdsoftware behält ihre Lizenz, siehe [THIRD-PARTY.md](THIRD-PARTY.md).
+
+MacBook-Revival ist ein unabhängiges Projekt und nicht mit Apple Inc. oder dem Linux-Mint-Team verbunden. „Mac“, „MacBook“ und „Time Machine“ sind Marken von Apple Inc.

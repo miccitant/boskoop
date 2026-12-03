@@ -1,0 +1,1105 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""MacBook-Revival: Willkommenstour und Mac-Extras (jedes Extra abwaehlbar).
+
+Aufruf:
+  willkommen                 Tour zeigen
+  willkommen --standard      beim ersten Anmelden: Standard-Extras einschalten (ohne Fenster)
+  willkommen --extra NAME an|aus
+  willkommen --bilder DIR    Bildschirmfotos aller Seiten speichern (zum Pruefen)
+"""
+import json, os, shutil, subprocess, sys, threading
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
+
+HOME = os.path.expanduser("~")
+CFG = os.path.join(HOME, ".config", "macbook-revival")
+STATE = os.path.join(CFG, "extras.json")
+APPS = os.path.join(HOME, ".local", "share", "applications")
+DOCK = os.path.join(HOME, ".config", "plank", "dock1", "launchers")
+ICONS = "/usr/share/icons/WhiteSur/apps/scalable"
+MARKE = "/etc/macbook-revival/marke"     # optional: Text unten links, z. B. Name des Haendlers
+
+
+# ---------------------------------------------------------------- Hilfen
+def run(*cmd, **kw):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, **kw)
+    except FileNotFoundError:
+        return None
+
+
+def start_bg(*cmd):
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except FileNotFoundError:
+        pass
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def remove(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def desktop_dir():
+    r = run("xdg-user-dir", "DESKTOP")
+    d = r.stdout.strip() if r and r.stdout.strip() else os.path.join(HOME, "Schreibtisch")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def xfconf(channel, prop, value, typ="string"):
+    run("xfconf-query", "-c", channel, "-p", prop, "-n", "-t", typ, "-s", value)
+
+
+def xfconf_reset(channel, prop):
+    run("xfconf-query", "-c", channel, "-p", prop, "-r")
+
+
+def dock_item(name, launcher):
+    write(os.path.join(DOCK, name + ".dockitem"),
+          "[PlankDockItemPreferences]\nLauncher=file://%s\n" % launcher)
+    items = dock_items()
+    if name + ".dockitem" not in items:
+        items.append(name + ".dockitem")
+        set_dock_items(items)
+
+
+def dock_remove(name):
+    remove(os.path.join(DOCK, name + ".dockitem"))
+    items = [i for i in dock_items() if i != name + ".dockitem"]
+    set_dock_items(items)
+
+
+SCHEMA = "net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/"
+
+
+def dock_items():
+    r = run("gsettings", "get", SCHEMA, "dock-items")
+    try:
+        txt = r.stdout.strip().replace("@as ", "")
+        return list(eval(txt, {"__builtins__": {}})) if txt else []
+    except Exception:
+        return []
+
+
+def set_dock_items(items):
+    run("gsettings", "set", SCHEMA, "dock-items", str(list(items)))
+
+
+def hide_app(desktop_id, hidden):
+    """Programm im Menue aus-/einblenden (nur fuer diesen Benutzer)."""
+    path = os.path.join(APPS, desktop_id)
+    if hidden:
+        for base in ("/usr/share/applications", "/var/lib/flatpak/exports/share/applications"):
+            src = os.path.join(base, desktop_id)
+            if os.path.exists(src):
+                with open(src, encoding="utf-8") as f:
+                    txt = f.read()
+                txt = txt.replace("[Desktop Entry]", "[Desktop Entry]\nNoDisplay=true\nHidden=true", 1)
+                write(path, txt)
+                return
+    else:
+        remove(path)
+
+
+def flatpak_desktop(app_id):
+    for base in ("/var/lib/flatpak/exports/share/applications",
+                 os.path.join(HOME, ".local/share/flatpak/exports/share/applications")):
+        p = os.path.join(base, app_id + ".desktop")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+# ---------------------------------------------------------------- Extras
+def spotlight(on):
+    auto = os.path.join(HOME, ".config", "autostart", "ulauncher.desktop")
+    if on:
+        sett = os.path.join(HOME, ".config", "ulauncher", "settings.json")
+        if not os.path.exists(sett):
+            write(sett, json.dumps({
+                "hotkey-show-app": "<Super>space", "show-indicator-icon": False, "theme-name": "dark",
+                "show-recent-apps": "3", "render-on-screen": "mouse-pointer-monitor",
+                "clear-previous-query": True, "grab-mouse-pointer": False}, indent=2))
+        write(auto, "[Desktop Entry]\nType=Application\nName=Spotlight-Suche (Ulauncher)\n"
+                    "Exec=env GDK_BACKEND=x11 ulauncher --hide-window\nX-GNOME-Autostart-enabled=true\n"
+                    "NoDisplay=true\n")
+        if not run("pgrep", "-x", "ulauncher").stdout.strip():
+            start_bg("env", "GDK_BACKEND=x11", "ulauncher", "--hide-window")
+    else:
+        remove(auto)
+        run("pkill", "-x", "ulauncher")
+
+
+def finder_desktop(exe):
+    write(os.path.join(APPS, "finder.desktop"),
+          "[Desktop Entry]\nType=Application\nName=Finder\nComment=Dateien und Ordner\n"
+          "Exec=%s %%U\nIcon=%s/file-manager.svg\nTerminal=false\nCategories=System;FileManager;\n"
+          "MimeType=inode/directory;\nStartupNotify=true\n" % (exe, ICONS))
+
+
+def vorschau(on):
+    exe = "nemo" if on and shutil.which("nemo") else "thunar"
+    finder_desktop(exe)
+    run("xdg-mime", "default", "%s.desktop" % exe, "inode/directory")
+    hp = os.path.join(HOME, ".config", "xfce4", "helpers.rc")
+    lines = []
+    if os.path.exists(hp):
+        with open(hp, encoding="utf-8") as f:
+            lines = [l for l in f.read().splitlines() if not l.startswith("FileManager=")]
+    lines.append("FileManager=" + ("nemo" if exe == "nemo" else "thunar"))
+    write(hp, "\n".join(lines) + "\n")
+    dock_item("thunar", os.path.join(APPS, "finder.desktop"))
+
+
+def airdrop(on):
+    app = "org.localsend.localsend_app"
+    if on:
+        hide_app(app + ".desktop", False)
+        d = flatpak_desktop(app)
+        if d:
+            dock_item("localsend", d)
+    else:
+        hide_app(app + ".desktop", True)
+        dock_remove("localsend")
+
+
+ICLOUD = [("icloud-fotos", "iCloud Fotos", "https://www.icloud.com/photos/", "image-x-generic"),
+          ("icloud-drive", "iCloud Drive", "https://www.icloud.com/iclouddrive/", "folder-cloud")]
+
+
+def icloud(on):
+    for key, name, url, icon in ICLOUD:
+        path = os.path.join(APPS, key + ".desktop")
+        if on:
+            write(path, "[Desktop Entry]\nType=Application\nName=%s\nComment=%s im Browser oeffnen\n"
+                        "Exec=firefox --new-window %s\nIcon=%s\nCategories=Network;\nTerminal=false\n"
+                        % (name, name, url, icon))
+            dock_item(key, path)
+        else:
+            remove(path)
+            dock_remove(key)
+
+
+def iphone(on):
+    xfconf("thunar-volman", "/autophoto/enabled", "true" if on else "false", "bool")
+    xfconf("thunar-volman", "/autophoto/command", "pix --import-photos")
+
+
+SHOTS = [("/commands/custom/Print", "-f"), ("/commands/custom/<Shift>Print", "-r"),
+         ("/commands/custom/<Alt>Print", "-w")]
+
+
+def bildschirmfoto(on):
+    d = desktop_dir()
+    for prop, flag in SHOTS:
+        cmd = "xfce4-screenshooter %s -s \"%s\"" % (flag, d) if on else "xfce4-screenshooter %s" % flag
+        if flag == "-f" and not on:
+            cmd = "xfce4-screenshooter"
+        xfconf("xfce4-keyboard-shortcuts", prop, cmd)
+
+
+TOUCHEGG = """<touchégg>
+  <settings>
+    <property name="animation_delay">150</property>
+    <property name="action_execute_threshold">20</property>
+    <property name="color">auto</property>
+    <property name="borderColor">auto</property>
+  </settings>
+  <application name="All">
+    <!-- Drei Finger nach oben: Mission Control -->
+    <gesture type="SWIPE" fingers="3" direction="UP">
+      <action type="RUN_COMMAND"><repeat>false</repeat><command>xfdashboard</command><on>begin</on></action>
+    </gesture>
+    <!-- Drei Finger nach unten: Schreibtisch zeigen -->
+    <gesture type="SWIPE" fingers="3" direction="DOWN">
+      <action type="SHOW_DESKTOP"><animate>true</animate></action>
+    </gesture>
+    <!-- Drei Finger seitlich: zwischen Schreibtischen wechseln -->
+    <gesture type="SWIPE" fingers="3" direction="LEFT">
+      <action type="CHANGE_DESKTOP"><direction>next</direction><animate>true</animate><animationPosition>right</animationPosition></action>
+    </gesture>
+    <gesture type="SWIPE" fingers="3" direction="RIGHT">
+      <action type="CHANGE_DESKTOP"><direction>previous</direction><animate>true</animate><animationPosition>left</animationPosition></action>
+    </gesture>
+    <!-- Vier Finger zusammenziehen: alle Programme (Launchpad) -->
+    <gesture type="PINCH" fingers="4" direction="IN">
+      <action type="RUN_COMMAND"><repeat>false</repeat><command>xfce4-popup-whiskermenu</command><on>begin</on></action>
+    </gesture>
+    <!-- Vier Finger spreizen: Schreibtisch zeigen -->
+    <gesture type="PINCH" fingers="4" direction="OUT">
+      <action type="SHOW_DESKTOP"><animate>true</animate></action>
+    </gesture>
+    <!-- Zwei Finger zoomen -->
+    <gesture type="PINCH" fingers="2" direction="IN">
+      <action type="SEND_KEYS"><repeat>true</repeat><modifiers>Control_L</modifiers><keys>KP_Subtract</keys><decreaseKeys>KP_Add</decreaseKeys></action>
+    </gesture>
+    <gesture type="PINCH" fingers="2" direction="OUT">
+      <action type="SEND_KEYS"><repeat>true</repeat><modifiers>Control_L</modifiers><keys>KP_Add</keys><decreaseKeys>KP_Subtract</decreaseKeys></action>
+    </gesture>
+  </application>
+</touchégg>
+"""
+
+
+def gesten(on):
+    p = os.path.join(HOME, ".config", "touchegg", "touchegg.conf")
+    if on:
+        write(p, TOUCHEGG)
+    else:
+        remove(p)
+
+
+def onlyoffice(on):
+    app = "org.onlyoffice.desktopeditors"
+    if on:
+        run("flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+            "https://dl.flathub.org/repo/flathub.flatpakrepo")
+        r = run("flatpak", "install", "--user", "-y", "--noninteractive", "flathub", app)
+        return r is not None and r.returncode == 0
+    run("flatpak", "uninstall", "--user", "-y", "--noninteractive", app)
+    return True
+
+
+# key, Titel, Beschreibung, Standard, Funktion, dauert lange?
+EXTRAS = [
+    ("spotlight", "Spotlight-Suche", "Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden.", True, spotlight, False),
+    ("vorschau", "Übersicht mit der Leertaste", "Im Finder eine Datei markieren und Leertaste drücken: schon siehst du sie groß.", True, vorschau, False),
+    ("gesten", "Mac-Gesten am Trackpad", "Drei Finger nach oben für Mission Control, seitlich zum Wechseln der Schreibtische.", True, gesten, False),
+    ("bildschirmfoto", "Bildschirmfotos wie am Mac", "⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem Schreibtisch.", True, bildschirmfoto, False),
+    ("airdrop", "AirDrop-Ersatz (LocalSend)", "Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen.", True, airdrop, False),
+    ("icloud", "iCloud Fotos und Drive im Dock", "Deine iCloud-Fotos und -Dateien direkt im Browser öffnen.", True, icloud, False),
+    ("iphone", "iPhone-Fotos importieren", "Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen werden sollen.", True, iphone, False),
+    ("onlyoffice", "OnlyOffice (Pages, Numbers, Keynote)", "Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. Lädt ca. 1 GB aus dem Internet.", False, onlyoffice, True),
+]
+BY_KEY = {e[0]: e for e in EXTRAS}
+
+
+def load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_state(st):
+    write(STATE, json.dumps(st, indent=2))
+
+
+def set_extra(key, on):
+    fn = BY_KEY[key][4]
+    ok = fn(on)
+    if ok is False:
+        return False
+    st = load_state()
+    st[key] = bool(on)
+    save_state(st)
+    return True
+
+
+def is_on(key):
+    st = load_state()
+    return st.get(key, BY_KEY[key][3] if not BY_KEY[key][5] else False)
+
+
+# ---------------------------------------------------------------- Geraete-Check und Profile
+MODELLE = {
+    "MacBook5,1": ("MacBook 13\" Aluminium", "Ende 2008"), "MacBook5,2": ("MacBook 13\" (weiß)", "2009"),
+    "MacBook6,1": ("MacBook 13\" Unibody (weiß)", "Ende 2009"), "MacBook7,1": ("MacBook 13\" (weiß)", "Mitte 2010"),
+    "MacBook8,1": ("MacBook 12\"", "2015"), "MacBook9,1": ("MacBook 12\"", "2016"), "MacBook10,1": ("MacBook 12\"", "2017"),
+    "MacBookAir2,1": ("MacBook Air 13\"", "Ende 2008 / 2009"), "MacBookAir3,1": ("MacBook Air 11\"", "Ende 2010"),
+    "MacBookAir3,2": ("MacBook Air 13\"", "Ende 2010"), "MacBookAir4,1": ("MacBook Air 11\"", "Mitte 2011"),
+    "MacBookAir4,2": ("MacBook Air 13\"", "Mitte 2011"), "MacBookAir5,1": ("MacBook Air 11\"", "Mitte 2012"),
+    "MacBookAir5,2": ("MacBook Air 13\"", "Mitte 2012"), "MacBookAir6,1": ("MacBook Air 11\"", "2013 / 2014"),
+    "MacBookAir6,2": ("MacBook Air 13\"", "2013 / 2014"), "MacBookAir7,1": ("MacBook Air 11\"", "2015"),
+    "MacBookAir7,2": ("MacBook Air 13\"", "2015 – 2017"),
+    "MacBookPro5,1": ("MacBook Pro 15\"", "Ende 2008"), "MacBookPro5,2": ("MacBook Pro 17\"", "2009"),
+    "MacBookPro5,3": ("MacBook Pro 15\"", "Mitte 2009"), "MacBookPro5,4": ("MacBook Pro 15\"", "Mitte 2009"),
+    "MacBookPro5,5": ("MacBook Pro 13\"", "Mitte 2009"), "MacBookPro6,1": ("MacBook Pro 17\"", "Mitte 2010"),
+    "MacBookPro6,2": ("MacBook Pro 15\"", "Mitte 2010"), "MacBookPro7,1": ("MacBook Pro 13\"", "Mitte 2010"),
+    "MacBookPro8,1": ("MacBook Pro 13\"", "2011"), "MacBookPro8,2": ("MacBook Pro 15\"", "2011"),
+    "MacBookPro8,3": ("MacBook Pro 17\"", "2011"), "MacBookPro9,1": ("MacBook Pro 15\"", "Mitte 2012"),
+    "MacBookPro9,2": ("MacBook Pro 13\"", "Mitte 2012"), "MacBookPro10,1": ("MacBook Pro 15\" Retina", "2012 / 2013"),
+    "MacBookPro10,2": ("MacBook Pro 13\" Retina", "Ende 2012 / 2013"), "MacBookPro11,1": ("MacBook Pro 13\" Retina", "Ende 2013 / 2014"),
+    "MacBookPro11,2": ("MacBook Pro 15\" Retina", "Ende 2013 / 2014"), "MacBookPro11,3": ("MacBook Pro 15\" Retina", "Ende 2013 / 2014"),
+    "MacBookPro11,4": ("MacBook Pro 15\" Retina", "Mitte 2015"), "MacBookPro11,5": ("MacBook Pro 15\" Retina", "Mitte 2015"),
+    "MacBookPro12,1": ("MacBook Pro 13\" Retina", "Anfang 2015"),
+    "Macmini3,1": ("Mac mini", "2009"), "Macmini4,1": ("Mac mini", "2010"), "Macmini5,1": ("Mac mini", "2011"),
+    "Macmini5,2": ("Mac mini", "2011"), "Macmini6,1": ("Mac mini", "2012"), "Macmini6,2": ("Mac mini", "2012"),
+    "Macmini7,1": ("Mac mini", "2014"),
+}
+
+
+def _read(p, default=""):
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def _jahr(text):
+    import re
+    m = re.findall(r"(20\d\d)", text)
+    return int(m[-1]) if m else 0
+
+
+def geraet():
+    """Erkennt Modell, Baujahr, RAM, Festplattenart und Grafik (alles ohne root lesbar)."""
+    if os.environ.get("REVIVAL_GERAET"):          # nur fuer Vorschaubilder
+        return json.loads(os.environ["REVIVAL_GERAET"])
+    ident = _read("/sys/class/dmi/id/product_name", "Unbekannt")
+    vendor = _read("/sys/class/dmi/id/sys_vendor")
+    name, jahrtext = MODELLE.get(ident, (("Mac (%s)" % ident) if "Apple" in vendor else ident, ""))
+    jahr = _jahr(jahrtext)
+    if not jahr and "Apple" in vendor:
+        # unbekanntes Apple-Modell: grob ueber die Generationsnummer schaetzen
+        import re
+        m = re.match(r"(MacBookPro|MacBookAir|MacBook|Macmini)(\d+),", ident)
+        if m:
+            basis = {"MacBookPro": 2003, "MacBookAir": 2006, "MacBook": 2004, "Macmini": 2006}[m.group(1)]
+            jahr = basis + int(m.group(2))
+    ram = 0
+    for line in _read("/proc/meminfo").splitlines():
+        if line.startswith("MemTotal:"):
+            ram = round(int(line.split()[1]) / 1024 / 1024)
+    ssd = True
+    r = run("findmnt", "-n", "-o", "SOURCE", "/")
+    src = r.stdout.strip() if r else ""
+    r = run("lsblk", "-ndo", "ROTA,PKNAME", src) if src.startswith("/dev/") else None
+    if r and r.stdout.strip():
+        parts = r.stdout.split()
+        disk = parts[1] if len(parts) > 1 else ""
+        rota = _read("/sys/block/%s/queue/rotational" % disk, parts[0]) if disk else parts[0]
+        ssd = rota.strip() == "0"
+    else:
+        # Live-System: die eingebaute Festplatte pruefen
+        for d in sorted(os.listdir("/sys/block")):
+            if d.startswith(("sd", "nvme")) and _read("/sys/block/%s/removable" % d) == "0":
+                ssd = _read("/sys/block/%s/queue/rotational" % d) == "0"
+                break
+    gpu = []
+    r = run("lspci")
+    for line in (r.stdout.splitlines() if r else []):
+        if " VGA " in line or "3D controller" in line or "Display controller" in line:
+            g = line.split(": ", 1)[-1]
+            for k, v in (("Intel", "Intel"), ("NVIDIA", "NVIDIA"), ("AMD", "AMD"), ("ATI", "AMD")):
+                if k in g:
+                    gpu.append(v)
+                    break
+    return {"id": ident, "name": name, "jahrtext": jahrtext, "jahr": jahr, "ram": ram, "ssd": ssd,
+            "gpu": sorted(set(gpu)) or ["andere"]}
+
+
+def empfehlung(g):
+    """'voll' fuer neuere Macs mit SSD und genug RAM, sonst 'sparsam'."""
+    if g["ram"] and g["ram"] < 4:
+        return "sparsam"
+    if g["jahr"] and g["jahr"] < 2012:
+        return "sparsam"
+    if not g["ssd"]:
+        return "sparsam"
+    return "voll"
+
+
+def tipps(g):
+    t = []
+    if not g["ssd"]:
+        t.append("Eine SSD statt der Festplatte macht dieses MacBook um ein Vielfaches schneller.")
+    if g["ram"] and g["ram"] < 4:
+        t.append("Mit 4 oder 8 GB Arbeitsspeicher laufen Browser und Programme deutlich flüssiger.")
+    if "NVIDIA" in g["gpu"] and g["jahr"] and g["jahr"] < 2012:
+        t.append("Die NVIDIA-Grafik läuft mit dem freien Treiber. Effekte bleiben aus, damit alles stabil läuft.")
+    if g["id"] in ("MacBookPro8,2", "MacBookPro8,3"):
+        t.append("Bei diesem Modell ist die AMD-Grafik oft altersschwach. Bei Bildfehlern bitte prüfen lassen.")
+    return t
+
+
+def profil_aktuell():
+    st = load_state()
+    return st.get("_profil")
+
+
+def set_profil(p):
+    """Sparmodus: keine Fenstereffekte und Animationen, Spotlight aus (braucht viel Speicher)."""
+    spar = p == "sparsam"
+    xfconf("xfwm4", "/general/use_compositing", "false" if spar else "true", "bool")
+    xfconf("xsettings", "/Gtk/EnableAnimations", "false" if spar else "true", "bool")
+    xfconf("xfwm4", "/general/box_move", "true" if spar else "false", "bool")
+    st = load_state()
+    st["_profil"] = p
+    save_state(st)
+    return True
+
+
+def apply_profile_default():
+    if profil_aktuell() is None:
+        p = empfehlung(geraet())
+        set_profil(p)
+        if p == "sparsam":
+            st = load_state()
+            st.setdefault("spotlight", False)
+            save_state(st)
+
+
+def apply_defaults():
+    apply_profile_default()
+    st = load_state()
+    for key, _t, _d, default, _fn, slow in EXTRAS:
+        if key not in st and default and not slow:
+            set_extra(key, True)
+
+
+# ---------------------------------------------------------------- Grafiken (eigene SVGs)
+BLUE = "#0a84ff"
+
+
+def svg_pixbuf(svg, w, h):
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.set_size(w, h)
+    loader.write(svg.encode("utf-8"))
+    loader.close()
+    return loader.get_pixbuf()
+
+
+def svg_laptop():
+    return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+<defs>
+ <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#5e5ce6"/><stop offset="0.55" stop-color="#0a84ff"/><stop offset="1" stop-color="#64d2ff"/>
+ </linearGradient>
+ <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+  <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="alu" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#d1d1d6"/><stop offset="1" stop-color="#8e8e93"/>
+ </linearGradient>
+</defs>
+<rect x="70" y="20" width="260" height="170" rx="12" fill="#1c1c1e" stroke="#48484a" stroke-width="2"/>
+<rect x="80" y="30" width="240" height="150" rx="4" fill="url(#sky)"/>
+<circle cx="200" cy="120" r="70" fill="url(#sun)"/>
+<path d="M80 150 Q140 120 200 140 T320 135 L320 180 L80 180 Z" fill="#30d158" opacity="0.55"/>
+<path d="M80 160 Q150 140 220 158 T320 152 L320 180 L80 180 Z" fill="#32ade6" opacity="0.6"/>
+<rect x="80" y="30" width="240" height="10" fill="#000" opacity="0.35"/>
+<rect x="150" y="160" width="100" height="14" rx="5" fill="#fff" opacity="0.35"/>
+<path d="M30 196 L370 196 L352 214 Q348 218 340 218 L60 218 Q52 218 48 214 Z" fill="url(#alu)"/>
+<rect x="170" y="196" width="60" height="6" rx="3" fill="#636366"/>
+</svg>"""
+
+
+def svg_trackpad(fingers, direction, label=""):
+    dots = ""
+    cx, cy = 100, 72
+    spread = 26
+    xs = [cx + (i - (fingers - 1) / 2) * spread for i in range(fingers)]
+    pinch = direction in ("in", "out")
+    for x in xs:
+        dots += '<circle cx="%d" cy="%d" r="8" fill="%s" opacity="0.95"/>' % (x, cy, BLUE)
+    lo, hi = min(xs) - 16, max(xs) + 16
+    arr = ""
+    a = 'stroke="#f2f2f7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"'
+    if direction == "up":
+        arr = '<path d="M100 52 L100 20 M88 32 L100 20 L112 32" %s/>' % a
+    elif direction == "down":
+        arr = '<path d="M100 92 L100 124 M88 112 L100 124 L112 112" %s/>' % a
+    elif direction == "left":
+        arr = '<path d="M%d 72 L%d 72 M%d 62 L%d 72 L%d 82" %s/>' % (lo, lo - 36, lo - 26, lo - 36, lo - 26, a)
+    elif direction == "right":
+        arr = '<path d="M%d 72 L%d 72 M%d 62 L%d 72 L%d 82" %s/>' % (hi, hi + 36, hi + 26, hi + 36, hi + 26, a)
+    elif direction == "in":
+        arr = ('<path d="M30 30 L62 52 M30 114 L62 92 M170 30 L138 52 M170 114 L138 92" %s/>'
+               '<path d="M50 52 L62 52 L62 40 M50 92 L62 92 L62 104 M150 52 L138 52 L138 40 M150 92 L138 92 L138 104" %s/>' % (a, a))
+    elif direction == "out":
+        arr = ('<path d="M62 52 L30 30 M62 92 L30 114 M138 52 L170 30 M138 92 L170 114" %s/>'
+               '<path d="M42 30 L30 30 L30 42 M42 114 L30 114 L30 102 M158 30 L170 30 L170 42 M158 114 L170 114 L170 102" %s/>' % (a, a))
+    elif direction == "tap":
+        arr = "".join('<circle cx="%d" cy="%d" r="14" stroke="%s" stroke-width="3" fill="none" opacity="0.55"/>'
+                      % (x, cy, BLUE) for x in xs)
+    return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 144">
+<rect x="10" y="6" width="180" height="132" rx="16" fill="#2c2c2e" stroke="#48484a" stroke-width="2"/>
+%s%s</svg>""" % (arr, dots)
+
+
+def svg_desktop():
+    return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 250">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#3a3a8c"/><stop offset="1" stop-color="#0a84ff"/></linearGradient></defs>
+<rect x="0" y="0" width="440" height="250" rx="14" fill="url(#bg)"/>
+<rect x="0" y="0" width="440" height="22" rx="0" fill="#1c1c1e" opacity="0.85"/>
+<text x="14" y="15" font-family="Inter" font-size="11" font-weight="700" fill="#fff">Finder</text>
+<text x="66" y="15" font-family="Inter" font-size="11" fill="#e5e5ea">Ablage   Bearbeiten   Darstellung   Fenster   Hilfe</text>
+<text x="388" y="15" font-family="Inter" font-size="11" fill="#e5e5ea">10:41</text>
+<rect x="60" y="44" width="230" height="140" rx="10" fill="#2c2c2e" stroke="#48484a"/>
+<circle cx="76" cy="58" r="5" fill="#ff5f57"/><circle cx="92" cy="58" r="5" fill="#febc2e"/><circle cx="108" cy="58" r="5" fill="#28c840"/>
+<rect x="72" y="74" width="60" height="98" rx="5" fill="#3a3a3c"/>
+<rect x="142" y="76" width="34" height="28" rx="4" fill="#64d2ff"/><rect x="186" y="76" width="34" height="28" rx="4" fill="#64d2ff"/><rect x="230" y="76" width="34" height="28" rx="4" fill="#ffd60a"/>
+<rect x="110" y="200" width="220" height="40" rx="12" fill="#ffffff" opacity="0.22"/>
+<rect x="122" y="206" width="28" height="28" rx="7" fill="#0a84ff"/>
+<rect x="158" y="206" width="28" height="28" rx="7" fill="#ff9f0a"/>
+<rect x="194" y="206" width="28" height="28" rx="7" fill="#1c1c1e"/>
+<rect x="230" y="206" width="28" height="28" rx="7" fill="#30d158"/>
+<rect x="266" y="206" width="28" height="28" rx="7" fill="#bf5af2"/>
+<rect x="302" y="206" width="20" height="28" rx="7" fill="#8e8e93" opacity="0.6"/>
+<text x="345" y="210" font-family="Inter" font-size="11" fill="#fff">Dock</text>
+<text x="300" y="38" font-family="Inter" font-size="11" fill="#fff">Menüleiste</text>
+</svg>"""
+
+
+def svg_check():
+    return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#30d158"/><stop offset="1" stop-color="#0a84ff"/></linearGradient></defs>
+<circle cx="60" cy="60" r="54" fill="url(#g)"/>
+<path d="M36 62 L53 79 L86 44" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>"""
+
+
+# ---------------------------------------------------------------- Aussehen
+CSS = b"""
+.tour { background-color: #1c1c1e; color: #f2f2f7; }
+.tour label { color: #f2f2f7; }
+.titel { font-size: 32px; font-weight: 800; }
+.untertitel { font-size: 15px; color: #a1a1a6; }
+.klein { font-size: 12px; color: #8e8e93; }
+.karte { background-color: #2c2c2e; border-radius: 14px; padding: 14px; border: 1px solid #3a3a3c; }
+.kartentitel { font-weight: 700; font-size: 14px; }
+.taste { background-image: linear-gradient(to bottom, #48484a, #3a3a3c); border: 1px solid #5a5a5e;
+         border-radius: 7px; padding: 4px 10px; min-width: 22px; font-weight: 700; font-size: 15px;
+         box-shadow: 0 2px 0 #111; color: #ffffff; }
+.plus { color: #8e8e93; font-size: 14px; }
+.blau { background-image: none; background-color: #0a84ff; color: #ffffff; border: none; border-radius: 999px;
+        padding: 9px 28px; font-weight: 700; font-size: 14px; box-shadow: none; text-shadow: none; }
+.blau:hover { background-color: #409cff; }
+.blau label { color: #ffffff; }
+.grau { background-image: none; background-color: transparent; color: #0a84ff; border: none; box-shadow: none;
+        font-size: 14px; padding: 9px 18px; text-shadow: none; }
+.grau label { color: #0a84ff; }
+.grau:hover { background-color: #2c2c2e; border-radius: 999px; }
+.punkt { background-color: #48484a; border-radius: 99px; min-width: 7px; min-height: 7px; }
+.punkt.aktiv { background-color: #f2f2f7; min-width: 22px; }
+.liste { background-color: #2c2c2e; border-radius: 12px; border: 1px solid #3a3a3c; }
+.zeile { padding: 10px 14px; }
+.trenner { background-color: #3a3a3c; min-height: 1px; }
+.hinweis { color: #ffd60a; font-size: 12px; }
+.marke { color: #636366; font-size: 11px; }
+.gross { font-size: 20px; }
+.chip { background-color: #3a3a3c; border-radius: 99px; padding: 3px 10px; font-size: 12px; color: #e5e5ea; }
+.badge { background-color: #0a84ff; border-radius: 99px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: #ffffff; }
+.wahl { background-image: none; background-color: #2c2c2e; border: 2px solid #3a3a3c; border-radius: 14px;
+        padding: 14px; box-shadow: none; text-shadow: none; }
+.wahl:checked { border-color: #0a84ff; background-color: #1f2a3a; }
+.wahl:hover { background-color: #333336; }
+"""
+
+
+def lab(text, cls=None, wrap=True, xalign=0.0, markup=False):
+    l = Gtk.Label()
+    if markup:
+        l.set_markup(text)
+    else:
+        l.set_text(text)
+    l.set_xalign(xalign)
+    if xalign == 0.5:
+        l.set_justify(Gtk.Justification.CENTER)
+    if wrap:
+        l.set_line_wrap(True)
+        l.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    if cls:
+        for c in cls.split():
+            l.get_style_context().add_class(c)
+    return l
+
+
+def img(svg, w, h):
+    return Gtk.Image.new_from_pixbuf(svg_pixbuf(svg, w, h))
+
+
+def keys(*caps):
+    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+    for i, c in enumerate(caps):
+        if i:
+            box.pack_start(lab("+", "plus", wrap=False), False, False, 0)
+        box.pack_start(lab(c, "taste", wrap=False, xalign=0.5), False, False, 0)
+    return box
+
+
+# ---------------------------------------------------------------- Seiten
+def page_hallo():
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    b.set_valign(Gtk.Align.CENTER)
+    b.set_halign(Gtk.Align.CENTER)
+    b.pack_start(img(svg_laptop(), 400, 260), False, False, 0)
+    b.pack_start(lab("Hallo.", "titel", xalign=0.5), False, False, 0)
+    b.pack_start(lab("Dein MacBook hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
+                     "In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu ist.",
+                     "untertitel", xalign=0.5), False, False, 0)
+    return b
+
+
+def page_tastatur():
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    b.pack_start(lab("Die Tastatur bleibt, wie du sie kennst", "titel"), False, False, 0)
+    b.pack_start(lab("Die ⌘-Taste funktioniert wie am Mac. Die Mac-Tastenbelegung hat sich beim ersten Start "
+                     "von selbst eingestellt.", "untertitel"), False, False, 6)
+    g = Gtk.Grid(column_spacing=18, row_spacing=10)
+    rows = [
+        (("⌘", "C"), "Kopieren"), (("⌘", "V"), "Einsetzen"),
+        (("⌘", "Z"), "Widerrufen"), (("⌘", "Q"), "Programm beenden"),
+        (("⌘", "Tab"), "Programm wechseln"), (("⌘", "W"), "Fenster schließen"),
+        (("⌘", "Leertaste"), "Spotlight-Suche"), (("⌘", "⇧", "4"), "Bildschirmfoto (Bereich)"),
+        (("⌥", "L"), "@ schreiben"), (("⌘", "⌫"), "In den Papierkorb"),
+    ]
+    for i, (k, t) in enumerate(rows):
+        col = (i % 2) * 2
+        row = i // 2
+        kb = keys(*k)
+        kb.set_halign(Gtk.Align.END)
+        kb.set_size_request(150, -1)
+        g.attach(kb, col, row, 1, 1)
+        g.attach(lab(t, wrap=False), col + 1, row, 1, 1)
+    card = Gtk.Box()
+    card.get_style_context().add_class("karte")
+    card.pack_start(g, True, True, 0)
+    b.pack_start(card, False, False, 10)
+    b.pack_start(lab("Tipp: Sonderzeichen wie @ € oder { } findest du mit der Option-Taste ⌥, genau wie am Mac.",
+                     "klein"), False, False, 0)
+    return b
+
+
+def gesture_card(svg, title, text):
+    c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    c.get_style_context().add_class("karte")
+    c.pack_start(img(svg, 150, 108), False, False, 0)
+    c.pack_start(lab(title, "kartentitel", xalign=0.5), False, False, 0)
+    c.pack_start(lab(text, "klein", xalign=0.5), False, False, 0)
+    return c
+
+
+def page_trackpad():
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    b.pack_start(lab("Das Trackpad versteht deine Finger", "titel"), False, False, 0)
+    b.pack_start(lab("Tippen statt Drücken, natürliches Scrollen und die Gesten, die du vom Mac kennst.",
+                     "untertitel"), False, False, 6)
+    g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+    cards = [
+        (svg_trackpad(1, "tap"), "Klicken", "Mit einem Finger tippen"),
+        (svg_trackpad(2, "tap"), "Rechtsklick", "Mit zwei Fingern tippen"),
+        (svg_trackpad(2, "down"), "Scrollen", "Zwei Finger bewegen, natürlich wie am iPhone"),
+        (svg_trackpad(2, "out"), "Zoomen", "Zwei Finger auseinander"),
+        (svg_trackpad(3, "up"), "Mission Control", "Drei Finger nach oben: alle Fenster"),
+        (svg_trackpad(3, "left"), "Schreibtisch wechseln", "Drei Finger zur Seite"),
+        (svg_trackpad(4, "in"), "Alle Programme", "Vier Finger zusammenziehen"),
+        (svg_trackpad(4, "out"), "Schreibtisch zeigen", "Vier Finger spreizen"),
+    ]
+    for i, (s, t, d) in enumerate(cards):
+        g.attach(gesture_card(s, t, d), i % 4, i // 4, 1, 1)
+    b.pack_start(g, False, False, 8)
+    return b
+
+
+def page_desktop():
+    b = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=26)
+    left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    left.set_valign(Gtk.Align.CENTER)
+    left.pack_start(lab("Alles an seinem Platz", "titel"), False, False, 0)
+    for title, text in [
+        ("Menüleiste oben", "Das Menü des aktiven Programms steht oben links, wie am Mac. Rechts: WLAN, Akku, Uhrzeit."),
+        ("Dock unten", "Deine Programme. Ein Klick startet sie, ein Rechtsklick zeigt mehr."),
+        ("Spotlight", "⌘ + Leertaste und lostippen: Programme, Dateien, sogar Rechnungen wie 12*7."),
+        ("Neue Programme", "Im „Software-Manager“ findest du tausende Programme, kostenlos und geprüft, wie im App Store."),
+    ]:
+        grp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        grp.pack_start(lab(title, "kartentitel"), False, False, 0)
+        grp.pack_start(lab(text, "untertitel"), False, False, 0)
+        left.pack_start(grp, False, False, 4)
+    b.pack_start(left, True, True, 0)
+    pic = img(svg_desktop(), 400, 228)
+    pic.set_valign(Gtk.Align.CENTER)
+    b.pack_start(pic, False, False, 0)
+    return b
+
+
+def page_finder():
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    b.pack_start(lab("Finder, Fotos und Dateien", "titel"), False, False, 0)
+    b.pack_start(lab("Deine Dateien liegen in deinem persönlichen Ordner: Dokumente, Bilder, Downloads, Schreibtisch.",
+                     "untertitel"), False, False, 6)
+    g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+    items = [
+        ("Übersicht", keys("Leertaste"), "Datei im Finder markieren und Leertaste drücken: große Vorschau, nochmal drücken schließt sie."),
+        ("Bildschirmfoto", keys("⌘", "⇧", "3"), "Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem Schreibtisch."),
+        ("AirDrop-Ersatz", lab("LocalSend", "taste", wrap=False, xalign=0.5), "Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach senden."),
+        ("iPhone-Fotos", lab("USB", "taste", wrap=False, xalign=0.5), "iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen."),
+    ]
+    for i, (t, w, d) in enumerate(items):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        c.get_style_context().add_class("karte")
+        c.pack_start(lab(t, "kartentitel"), False, False, 0)
+        w.set_halign(Gtk.Align.START)
+        c.pack_start(w, False, False, 0)
+        c.pack_start(lab(d, "klein"), False, False, 0)
+        g.attach(c, i % 2, i // 2, 1, 1)
+    b.pack_start(g, False, False, 8)
+    return b
+
+
+def page_akku():
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    b.pack_start(lab("Gut für Akku und Lüfter", "titel"), False, False, 0)
+    b.pack_start(lab("Ältere MacBooks haben oft einen müden Akku. Darum ist alles schon schonend eingestellt.",
+                     "untertitel"), False, False, 6)
+    g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+    try:
+        with open("/run/akku-limit/status", encoding="utf-8") as f:
+            akku_ok = f.read().strip() != "nein"
+    except OSError:
+        akku_ok = True
+    akku = (("Akku lädt bis 80 %", "Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du es in der App „Akku-Limit“ (Menü > Einstellungen) auf 100 %.")
+            if akku_ok else
+            ("Akku", "Dieses MacBook-Modell kann das Laden nicht begrenzen, der Akku lädt normal bis 100 %. Alles andere funktioniert wie gewohnt."))
+    items = [
+        akku,
+        ("Leise und kühl", "Der Lüfter wird wie am Mac gesteuert und springt früh genug an, bevor es heiß wird."),
+        ("Schnell trotz wenig Speicher", "Der Arbeitsspeicher wird komprimiert, so laufen auch mit 4 GB mehrere Programme flüssig."),
+        ("Sicher", "Die Firewall ist eingeschaltet. Updates kommen über die Aktualisierungsverwaltung (Schild-Symbol oben rechts)."),
+    ]
+    for i, (t, d) in enumerate(items):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        c.get_style_context().add_class("karte")
+        c.pack_start(lab(t, "kartentitel"), False, False, 0)
+        c.pack_start(lab(d, "klein"), False, False, 0)
+        g.attach(c, i % 2, i // 2, 1, 1)
+    b.pack_start(g, False, False, 8)
+    return b
+
+
+def page_umzug():
+    """Optional: Daten vom alten Mac oder aus Time Machine holen."""
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    b.pack_start(lab("Deine Daten vom Mac", "titel"), False, False, 0)
+    b.pack_start(lab("Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: "
+                     "Der Umzugsassistent holt alles vom alten Mac oder aus deinem Time Machine-Backup, "
+                     "auch wenn es sich über viele Jahre angesammelt hat.", "untertitel"), False, False, 6)
+    g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+    items = [
+        ("Time Machine", "Backup-Festplatte anstecken, Stand wählen, fertig. Auf dem Backup wird nichts verändert."),
+        ("Alter Mac", "Ausgebaute Festplatte im USB-Gehäuse, oder den Mac per Kabel im Festplattenmodus (Taste T)."),
+        ("Fotos und Mails", "Die Fotos-Mediathek kommt nach Jahren sortiert, Apple Mail wird für Thunderbird umgewandelt."),
+        ("Passwörter", "Firefox nimmt seine Passwörter mit. Für Safari zeigt dir der Assistent, wie es geht."),
+    ]
+    for i, (t, d) in enumerate(items):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        c.get_style_context().add_class("karte")
+        c.pack_start(lab(t, "kartentitel"), False, False, 0)
+        c.pack_start(lab(d, "klein"), False, False, 0)
+        g.attach(c, i % 2, i // 2, 1, 1)
+    b.pack_start(g, False, False, 8)
+    zeile = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+    k = Gtk.Button(label="Daten jetzt übernehmen …")
+    k.get_style_context().add_class("blau")
+    k.connect("clicked", lambda *_: start_bg("daten-uebernehmen"))
+    zeile.pack_start(k, False, False, 0)
+    zeile.pack_start(lab("Kein Mac zum Übernehmen? Einfach auf „Weiter“. Du findest den Assistenten "
+                         "jederzeit im Menü unter Zubehör > „Daten vom Mac übernehmen“.", "klein"), True, True, 0)
+    b.pack_start(zeile, False, False, 6)
+    return b
+
+
+class ExtrasPage(Gtk.Box):
+    def __init__(self, live=True):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.live = live
+        self.pack_start(lab("Wähle deine Extras", "titel"), False, False, 0)
+        self.pack_start(lab("Alles ist schon eingerichtet. Was du nicht brauchst, schaltest du einfach aus. "
+                            "Du kannst das jederzeit unter Menü > Einstellungen > Willkommen ändern.",
+                            "untertitel"), False, False, 6)
+        sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sc.set_min_content_height(330)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.get_style_context().add_class("liste")
+        for i, (key, title, desc, default, _fn, slow) in enumerate(EXTRAS):
+            if i:
+                sep = Gtk.Box()
+                sep.get_style_context().add_class("trenner")
+                box.pack_start(sep, False, False, 0)
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.get_style_context().add_class("zeile")
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            txt.pack_start(lab(title, "kartentitel"), False, False, 0)
+            txt.pack_start(lab(desc, "klein"), False, False, 0)
+            row.pack_start(txt, True, True, 0)
+            spin = Gtk.Spinner()
+            row.pack_start(spin, False, False, 0)
+            sw = Gtk.Switch()
+            sw.set_valign(Gtk.Align.CENTER)
+            sw.set_active(is_on(key) if live else (default and not slow))
+            sw.connect("state-set", self.toggled, key, spin)
+            row.pack_start(sw, False, False, 0)
+            box.pack_start(row, False, False, 0)
+        sc.add(box)
+        self.pack_start(sc, True, True, 4)
+
+    def toggled(self, sw, state, key, spin):
+        if not self.live:
+            return False
+        sw.set_sensitive(False)
+        spin.start()
+
+        def work():
+            ok = set_extra(key, state)
+            GLib.idle_add(done, ok)
+
+        def done(ok):
+            spin.stop()
+            sw.set_sensitive(True)
+            sw.set_state(state if ok else not state)
+            if not ok:
+                sw.set_active(not state)
+                d = Gtk.MessageDialog(transient_for=sw.get_toplevel(), modal=True,
+                                      message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.OK,
+                                      text="Das hat nicht geklappt.")
+                d.format_secondary_text("Bitte prüfe die Internetverbindung und versuche es nochmal.")
+                d.run()
+                d.destroy()
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
+
+class GeraetPage(Gtk.Box):
+    def __init__(self, live=True):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.live = live
+        g = geraet()
+        emp = empfehlung(g)
+        cur = (profil_aktuell() if live else None) or emp
+        self.pack_start(lab("Dein MacBook", "titel"), False, False, 0)
+        self.pack_start(lab("Wir haben dein Gerät geprüft und es passend eingestellt.", "untertitel"), False, False, 6)
+
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
+        top.get_style_context().add_class("karte")
+        top.pack_start(img(svg_laptop(), 150, 98), False, False, 0)
+        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        info.set_valign(Gtk.Align.CENTER)
+        info.pack_start(lab(g["name"], "kartentitel gross"), False, False, 0)
+        if g["jahrtext"]:
+            info.pack_start(lab(g["jahrtext"], "untertitel"), False, False, 0)
+        specs = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for t in ("%d GB Arbeitsspeicher" % g["ram"] if g["ram"] else "Arbeitsspeicher ?",
+                  "SSD" if g["ssd"] else "Festplatte (HDD)",
+                  "Grafik: " + " + ".join(g["gpu"])):
+            specs.pack_start(lab(t, "chip", wrap=False, xalign=0.5), False, False, 0)
+        info.pack_start(specs, False, False, 6)
+        top.pack_start(info, True, True, 0)
+        self.pack_start(top, False, False, 6)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
+        self.rb_voll = self.choice(row, None, "voll", "Volle Effekte",
+                                   "Weiche Animationen und Fenster-Effekte. Für MacBooks ab 2012 mit SSD.", emp)
+        self.rb_spar = self.choice(row, self.rb_voll, "sparsam", "Sparmodus",
+                                   "Ohne Effekte, dafür flott. Ideal für ältere MacBooks oder wenig Speicher.", emp)
+        (self.rb_voll if cur == "voll" else self.rb_spar).set_active(True)
+        self.pack_start(row, False, False, 6)
+
+        for t in tipps(g):
+            self.pack_start(lab("💡  " + t, "hinweis"), False, False, 0)
+
+    def choice(self, row, group, key, title, desc, emp):
+        rb = Gtk.RadioButton.new_from_widget(group)
+        rb.set_mode(False)
+        rb.get_style_context().add_class("wahl")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        head.pack_start(lab(title, "kartentitel", wrap=False), False, False, 0)
+        if key == emp:
+            head.pack_start(lab("Empfohlen", "badge", wrap=False, xalign=0.5), False, False, 0)
+        box.pack_start(head, False, False, 0)
+        box.pack_start(lab(desc, "klein"), False, False, 0)
+        rb.add(box)
+        rb.connect("toggled", self.on_toggle, key)
+        row.pack_start(rb, True, True, 0)
+        return rb
+
+    def on_toggle(self, rb, key):
+        if rb.get_active() and self.live:
+            set_profil(key)
+
+
+def page_fertig():
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    b.set_valign(Gtk.Align.CENTER)
+    b.set_halign(Gtk.Align.CENTER)
+    b.pack_start(img(svg_check(), 110, 110), False, False, 0)
+    b.pack_start(lab("Alles bereit.", "titel", xalign=0.5), False, False, 0)
+    b.pack_start(lab("Viel Freude mit deinem MacBook!\nDiese Tour findest du jederzeit wieder unter "
+                     "Menü > Einstellungen > Willkommen.", "untertitel", xalign=0.5), False, False, 0)
+    return b
+
+
+# ---------------------------------------------------------------- Fenster
+class Tour(Gtk.Window):
+    def __init__(self, live=True):
+        super().__init__(title="Willkommen")
+        self.set_default_size(940, 640)
+        self.set_resizable(False)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_icon_name("user-home")
+        self.get_style_context().add_class("tour")
+        hb = Gtk.HeaderBar(show_close_button=True)
+        hb.set_title("Willkommen")
+        self.set_titlebar(hb)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        outer.set_border_width(0)
+        self.add(outer)
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.stack.set_transition_duration(350)
+        self.pages = [page_hallo(), GeraetPage(live), page_tastatur(), page_trackpad(), page_desktop(), page_finder(),
+                      page_akku(), page_umzug(), ExtrasPage(live), page_fertig()]
+        for i, p in enumerate(self.pages):
+            p.set_margin_start(48)
+            p.set_margin_end(48)
+            p.set_margin_top(14)
+            self.stack.add_named(p, str(i))
+        outer.pack_start(self.stack, True, True, 0)
+
+        foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        foot.set_margin_start(32)
+        foot.set_margin_end(32)
+        foot.set_margin_bottom(22)
+        foot.set_margin_top(10)
+        marke = ""
+        try:
+            with open(MARKE, encoding="utf-8") as f:
+                marke = f.read().strip()
+        except OSError:
+            pass
+        foot.pack_start(lab(marke, "marke", wrap=False), False, False, 0)
+        self.dots = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.dots.set_valign(Gtk.Align.CENTER)
+        for _ in self.pages:
+            d = Gtk.Box()
+            d.get_style_context().add_class("punkt")
+            self.dots.pack_start(d, False, False, 0)
+        center = Gtk.Box()
+        center.set_center_widget(self.dots)
+        foot.pack_start(center, True, True, 0)
+        self.back = Gtk.Button(label="Zurück")
+        self.back.get_style_context().add_class("grau")
+        self.back.connect("clicked", lambda *_: self.go(self.idx - 1))
+        self.next = Gtk.Button(label="Weiter")
+        self.next.get_style_context().add_class("blau")
+        self.next.connect("clicked", self.on_next)
+        foot.pack_end(self.next, False, False, 0)
+        foot.pack_end(self.back, False, False, 0)
+        outer.pack_start(foot, False, False, 0)
+        self.idx = 0
+        self.go(0)
+        self.connect("key-press-event", self.on_key)
+
+    def go(self, i):
+        i = max(0, min(i, len(self.pages) - 1))
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT if i >= self.idx
+                                       else Gtk.StackTransitionType.SLIDE_RIGHT)
+        self.idx = i
+        self.stack.set_visible_child_name(str(i))
+        for n, d in enumerate(self.dots.get_children()):
+            ctx = d.get_style_context()
+            (ctx.add_class if n == i else ctx.remove_class)("aktiv")
+        self.back.set_opacity(0 if i == 0 else 1)
+        self.back.set_sensitive(i > 0)
+        self.next.set_label("Los geht's" if i == len(self.pages) - 1 else ("Starten" if i == 0 else "Weiter"))
+
+    def on_next(self, *_):
+        if self.idx == len(self.pages) - 1:
+            write(os.path.join(CFG, "tour-gesehen"), "1\n")
+            Gtk.main_quit()
+        else:
+            self.go(self.idx + 1)
+
+    def on_key(self, _w, ev):
+        if ev.keyval == Gdk.KEY_Right:
+            self.on_next()
+        elif ev.keyval == Gdk.KEY_Left:
+            self.go(self.idx - 1)
+        return False
+
+
+def css():
+    p = Gtk.CssProvider()
+    p.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p,
+                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def bilder(outdir):
+    """Jede Seite einzeln rendern und als PNG speichern, ohne ein Fenster zu zeigen."""
+    os.makedirs(outdir, exist_ok=True)
+    css()
+    t = Tour(live=False)
+    n = len(t.pages)
+    del t
+    for i in range(n):
+        t = Tour(live=False)
+        t.idx = i
+        t.stack.set_transition_duration(0)
+        t.go(i)
+        child = t.get_child()
+        t.remove(child)
+        off = Gtk.OffscreenWindow()
+        off.get_style_context().add_class("tour")
+        off.set_size_request(940, 600)
+        off.add(child)
+        off.show_all()
+        t.go(i)
+        for _ in range(60):
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+        pb = off.get_pixbuf()
+        pb.savev(os.path.join(outdir, "seite-%d.png" % (i + 1)), "png", [], [])
+        off.destroy()
+        t.destroy()
+
+
+def main():
+    GLib.set_prgname("willkommen")
+    GLib.set_application_name("Willkommen")
+    a = sys.argv[1:]
+    if a[:1] == ["--standard"]:
+        apply_defaults()
+        return
+    if a[:1] == ["--extra"] and len(a) == 3 and a[1] in BY_KEY:
+        sys.exit(0 if set_extra(a[1], a[2] == "an") else 1)
+    if a[:1] == ["--bilder"] and len(a) == 2:
+        bilder(a[1])
+        return
+    if a[:1] == ["--einmal"] and os.path.exists(os.path.join(CFG, "tour-gesehen")):
+        return
+    if a and a[0] not in ("--einmal",):
+        print(__doc__)
+        return
+    css()
+    w = Tour(live=True)
+    w.connect("destroy", Gtk.main_quit)
+    w.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

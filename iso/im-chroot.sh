@@ -1,0 +1,70 @@
+#!/bin/sh
+# Laeuft INNERHALB des entpackten Mint-Systems (chroot) waehrend iso-bauen.sh.
+set -e
+export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
+# Eigene Konfigurationsdateien (mbpfan, zramswap ...) behalten, ohne nachzufragen
+printf 'Dpkg::Options { "--force-confdef"; "--force-confold"; };\n' > /etc/apt/apt.conf.d/99-eigene-konfig
+trap 'echo "FEHLER im chroot in Zeile $LINENO"' EXIT
+
+# Paketquellen: Touchegg- und KeePassXC-PPA
+apt-get update
+apt-get install -y software-properties-common gpg curl
+add-apt-repository -y ppa:touchegg/stable || echo "HINWEIS: PPA touchegg/stable nicht hinzugefuegt"
+add-apt-repository -y ppa:phoerious/keepassxc || echo "HINWEIS: PPA phoerious/keepassxc nicht hinzugefuegt"
+add-apt-repository -y ppa:agornostal/ulauncher || echo "HINWEIS: PPA agornostal/ulauncher nicht hinzugefuegt"
+apt-get update
+
+# Programme unseres Setups
+apt-get install -y --no-install-recommends \
+    plank touchegg xfdashboard keepassxc mbpfan gamemode zram-tools ufw \
+    fonts-inter fonts-jetbrains-mono \
+    xfce4-appmenu-plugin appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar \
+    libdbusmenu-glib4 libdbusmenu-gtk3-4 libdbusmenu-qt5-2 \
+    python3-dbus python3-tk python3-venv python3-gi gir1.2-ayatanaappindicator3-0.1 \
+    libnotify-bin zenity input-utils libinput-tools acl wmctrl flatpak
+# Mac-Extras: Spotlight (Ulauncher), Finder mit Leertaste-Vorschau (Nemo), iPhone-Zugriff
+apt-get install -y nemo nemo-preview gvfs-backends gvfs-fuse libimobiledevice-utils ifuse
+apt-get install -y ulauncher || echo "HINWEIS: Ulauncher nicht installiert (Spotlight-Extra fehlt)"
+# Umzugsassistent: Mac-Laufwerke (HFS+, APFS) und Time Machine lesen, HEIC-Fotos anzeigen
+apt-get install -y hfsprogs tmfs heif-gdk-pixbuf heif-thumbnailer || echo "HINWEIS: Pakete fuer den Umzugsassistenten unvollstaendig"
+# Aeltere Macs mit Festplatte: Programme vorladen (startet nur bei HDD)
+apt-get install -y preload
+# Toshy braucht diese Bibliotheken zur Laufzeit (die Python-Umgebung liegt schon in /etc/skel)
+apt-get install -y --no-install-recommends libcairo2 libdbus-1-3 libxkbcommon0 libsystemd0 || true
+
+# WLAN-Treiber fuer aeltere MacBooks (Broadcom BCM43xx), fuer jeden installierten Kernel bauen
+KV=$(ls /lib/modules | sort -V | tail -1)
+apt-get install -y "linux-headers-$KV" broadcom-sta-dkms || echo "HINWEIS: Broadcom-Paket nicht installiert"
+# APFS-Treiber (nur lesen) fuer neuere Mac-Festplatten
+apt-get install -y apfs-dkms || echo "HINWEIS: apfs-dkms nicht installiert"
+dkms autoinstall -k "$KV" || true
+if ls /lib/modules/"$KV"/updates/dkms/apfs.ko* >/dev/null 2>&1; then echo "APFS-Treiber fuer $KV gebaut."
+else echo "HINWEIS: APFS-Treiber NICHT gebaut (Mac-Festplatten mit APFS nicht lesbar)"; dpkg --configure -a || true; fi
+# Neuere MacBooks (2015, BCM43602) nutzen den Kernel-Treiber brcmfmac: Firmware sicherstellen
+apt-get install -y linux-firmware-broadcom-wireless 2>/dev/null || true
+ls /lib/firmware/brcm/brcmfmac43602-pcie.bin* >/dev/null 2>&1 && echo "Firmware fuer BCM43602 vorhanden." || echo "HINWEIS: BCM43602-Firmware fehlt"
+ls /lib/modules/"$KV"/updates/dkms/wl.ko* >/dev/null 2>&1 && echo "Broadcom-WLAN-Treiber fuer $KV gebaut." || echo "HINWEIS: Broadcom-Treiber NICHT gebaut"
+
+# Prism Launcher (Minecraft) und Touche (Gesten-Einstellungen) systemweit
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
+    echo "HINWEIS: Flatpaks nicht installiert"
+
+# Dienste
+systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
+sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
+# LocalSend (AirDrop-Ersatz) im Heimnetz erlauben
+ufw allow 53317/tcp >/dev/null 2>&1 || sed -i '/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -j ACCEPT' /etc/ufw/user.rules
+ufw allow 53317/udp >/dev/null 2>&1 || true
+dconf update
+glib-compile-schemas /usr/share/glib-2.0/schemas
+gtk-update-icon-cache -f /usr/share/icons/WhiteSur 2>/dev/null || true
+gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+gtk-update-icon-cache -f /usr/share/icons/WhiteSur-dark 2>/dev/null || true
+
+# Aufraeumen
+apt-get clean
+rm -f /etc/apt/apt.conf.d/99-eigene-konfig
+rm -rf /var/lib/apt/lists/* /tmp/* /root/.bash_history
+trap - EXIT
+echo "chroot fertig."
