@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
-"""Daten vom Mac übernehmen – der Umzugsassistent von MacBook-Revival.
+"""Daten vom Mac übernehmen – der Umzugsassistent von Boskoop.
 
 Holt Dokumente, Fotos, Musik, Filme, Mails, Kontakte, Kalender, Lesezeichen und
 iCloud-Drive-Dateien von
@@ -39,7 +39,7 @@ from datetime import datetime, timedelta, timezone
 
 SELF = os.path.realpath(__file__)
 MOUNTBASIS = "/run/mac-daten"
-MARKE = "/etc/macbook-revival/marke"
+MARKE = "/etc/boskoop/marke"
 MUELL = {".DS_Store", ".localized", "Icon\r", ".Trashes", ".fseventsd", ".Spotlight-V100",
          ".TemporaryItems", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"}
 APPLE_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
@@ -740,7 +740,7 @@ def kalender_kopieren(kop, H):
         while name in namen:
             name += " (2)"
         namen.add(name)
-        aus = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MacBook-Revival//Daten vom Mac//DE",
+        aus = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Boskoop//Daten vom Mac//DE",
                "X-WR-CALNAME:" + titel]
         for b in list(zonen.values()) + teile:
             aus += b

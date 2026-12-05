@@ -1,8 +1,10 @@
-# MacBook-Revival
+<img src="iso/boskoop-logo.svg" width="96" alt="Boskoop-Logo">
+
+# Boskoop
 
 **Ein altes Intel-MacBook (ca. 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
 
-MacBook-Revival ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
+Boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
 
 ![Willkommenstour](docs/bilder/vm-livesystem.png)
 
@@ -16,6 +18,10 @@ MacBook-Revival ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks
 - **WLAN-Treiber** für Broadcom-Chips, APFS-Lesetreiber
 - **Willkommenstour** mit Geräte-Check: passt Effekte, Skalierung (Retina/normal) und Festplatten-Optimierung ans Modell an
 - **Umzugsassistent „Daten vom Mac übernehmen“:** Time Machine (HFS+), Mac-Festplatte (HFS+/APFS) oder Ordner; wandelt Apple Mail, Kontakte, Kalender und Lesezeichen um. Das Mac-Laufwerk wird nur gelesen.
+
+## Warum „Boskoop“?
+
+Der Macintosh ist nach einer Apfelsorte benannt. Boskoop ist auch eine: eine alte, robuste Sorte, die lange hält und immer noch schmeckt. Genau das soll aus einem alten MacBook werden.
 
 Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
@@ -57,7 +63,7 @@ mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
 sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
-Ergebnis: `build/MacBook-Revival-22.3.iso` mit `.sha256`.
+Ergebnis: `build/Boskoop-22.3.iso` mit `.sha256`.
 
 ## Welche MacBooks?
 
@@ -71,4 +77,4 @@ Fehler und Ideen gerne als Issue. Rückmeldungen, auf welchem MacBook-Modell es 
 
 Eigener Code: **GNU GPL v3** (siehe [LICENSE](LICENSE)). Mitgelieferte Fremdsoftware behält ihre Lizenz, siehe [THIRD-PARTY.md](THIRD-PARTY.md).
 
-MacBook-Revival ist ein unabhängiges Projekt und nicht mit Apple Inc. oder dem Linux-Mint-Team verbunden. „Mac“, „MacBook“ und „Time Machine“ sind Marken von Apple Inc.
+Boskoop ist ein unabhängiges Projekt und nicht mit Apple Inc. oder dem Linux-Mint-Team verbunden. „Mac“, „MacBook“ und „Time Machine“ sind Marken von Apple Inc.

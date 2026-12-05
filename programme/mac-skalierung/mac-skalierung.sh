@@ -2,9 +2,9 @@
 # Passt die Bildschirm-Skalierung an das MacBook an (bei jedem Anmelden):
 # Retina (2012-2015 Retina, 12" MacBook): 2-fach.  Normale Bildschirme (MacBook Air, MacBook Pro ohne Retina): 1-fach.
 # Hat der Benutzer die Skalierung selbst geaendert, bleibt seine Einstellung.
-MERK="$HOME/.config/macbook-revival/skalierung"
+MERK="$HOME/.config/boskoop/skalierung"
 # Hintergrundbild fuer jeden angeschlossenen Bildschirm, der noch keines hat
-BILD=/usr/share/backgrounds/macbook-revival/revival.png
+BILD=/usr/share/backgrounds/boskoop/boskoop.png
 for mon in $(xrandr --current 2>/dev/null | awk '/ connected/ {print $1}'); do
     for ws in 0 1 2 3; do
         p=/backdrop/screen0/monitor$mon/workspace$ws
