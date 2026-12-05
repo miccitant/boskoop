@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sammelt das "Boskoop"-Setup in build/bundle (OHNE sudo).
+# Sammelt das "boskoop"-Setup in build/bundle (OHNE sudo).
 # Quelle der Benutzer-Einstellungen ist ein fertig eingerichtetes Referenz-Konto (Standard: das eigene $HOME,
 # anderes mit QUELLE=/home/name). Toshy, WhiteSur-Theme und -Icons muessen dort schon installiert sein.
 # Nur eine Positivliste. Nichts Persoenliches: kein Browser, keine Passwoerter, keine Logins,
