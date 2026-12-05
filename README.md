@@ -23,6 +23,8 @@ Boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die ke
 
 Der Macintosh ist nach einer Apfelsorte benannt. Boskoop ist auch eine: eine alte, robuste Sorte, die lange hält und immer noch schmeckt. Genau das soll aus einem alten MacBook werden.
 
+Das Logo ist ein quer aufgeschnittener Apfel: Die Schale bildet einen Einschaltknopf, der Stiel seinen Strich, und in der Mitte liegt der Stern aus Kernen, den jeder Apfel innen hat. Ein Neustart für das, was im alten Gerät noch steckt. `iso/boskoop-logo.svg` ist das App-Symbol, `iso/boskoop-zeichen.svg` das Zeichen ohne Hintergrund.
+
 Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
 ## Herunterladen
