@@ -1,0 +1,10 @@
+#!/bin/sh
+# Zeigt das boskoop-Logo im Terminal, dazu ein paar Eckdaten des Geraets.
+LOGO=/usr/share/boskoop/boskoop.ans
+[ -f "$LOGO" ] || LOGO="$(dirname "$0")/boskoop.ans"
+cat "$LOGO"
+echo
+modell=$(cat /sys/devices/virtual/dmi/id/product_name 2>/dev/null)
+system=$(. /etc/os-release 2>/dev/null; echo "$PRETTY_NAME")
+ram=$(awk '/MemTotal/ {printf "%.1f GB", $2/1048576}' /proc/meminfo)
+printf '  Geraet:   %s\n  System:   %s\n  Kernel:   %s\n  Speicher: %s\n\n' "${modell:-unbekannt}" "$system" "$(uname -r)" "$ram"

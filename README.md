@@ -1,10 +1,10 @@
-<img src="iso/boskoop-logo.svg" width="96" alt="Boskoop-Logo">
+<img src="iso/boskoop-schriftzug-hell.svg" width="360" alt="boskoop">
 
-# Boskoop
+# boskoop
 
 **Ein altes Intel-MacBook (ca. 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
 
-Boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
+boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
 
 ![Willkommenstour](docs/bilder/vm-livesystem.png)
 
@@ -19,11 +19,51 @@ Boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die ke
 - **Willkommenstour** mit Geräte-Check: passt Effekte, Skalierung (Retina/normal) und Festplatten-Optimierung ans Modell an
 - **Umzugsassistent „Daten vom Mac übernehmen“:** Time Machine (HFS+), Mac-Festplatte (HFS+/APFS) oder Ordner; wandelt Apple Mail, Kontakte, Kalender und Lesezeichen um. Das Mac-Laufwerk wird nur gelesen.
 
-## Warum „Boskoop“?
+## Warum „boskoop“?
 
-Der Macintosh ist nach einer Apfelsorte benannt. Boskoop ist auch eine: eine alte, robuste Sorte, die lange hält und immer noch schmeckt. Genau das soll aus einem alten MacBook werden.
+Der Macintosh ist nach einer Apfelsorte benannt. Der Boskoop ist auch eine: eine alte, robuste Sorte, die lange hält und immer noch schmeckt. Genau das soll aus einem alten MacBook werden.
+
+Das Logo ist eine gestufte Raute wie in einem gewebten Kelim, darin ein Apfel aus denselben Stufen. Flach, in Gold, Orange und Rostrot, und ein bisschen pixelig, wie es sich für alte Computer gehört. Der Name wird klein geschrieben: **boskoop**. Dateien: `iso/boskoop-logo.svg` (App-Symbol), `iso/boskoop-zeichen.svg` (Zeichen), `iso/boskoop-schriftzug-hell.svg` und `-dunkel.svg` (Schriftzug).
 
 Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
+
+## Im Terminal
+
+`boskoop-info` zeigt das Logo in Farbe und ein paar Eckdaten des MacBooks.
+
+```text
+                              ##
+                            ######
+                          ####++####
+                        ####++++++####
+                      ####++++..++++####
+                    ####++++......++++####
+                  ####++++..........++++####
+                ####++++..............++++####
+              ####++++............@@@@..++++####
+            ####++++..........@@..@@@@....++++####
+          ####++++............@@@@@@........++++####
+        ####++++..............@@..............++++####
+      ####++++..........@@@@@@..@@@@@@..........++++####           _               _
+    ####++++..........@@@@@@@@@@@@@@@@@@..........++++####        | |__   ___  ___| | _____   ___  _ __
+  ####++++............@@@@@@@@@@@@@@@@@@............++++####      | '_ \ / _ \/ __| |/ / _ \ / _ \| '_ \
+####++++..............@@@@@@@@@@@@@@@@@@..............++++####    | |_) | (_) \__ \   < (_) | (_) | |_) |
+  ####++++............@@@@@@@@@@@@@@@@@@............++++####      |_.__/ \___/|___/_|\_\___/ \___/| .__/
+    ####++++..........@@@@@@@@@@@@@@@@@@..........++++####                                        |_|
+      ####++++..........@@@@@@@@@@@@@@..........++++####
+        ####++++..........@@@@..@@@@..........++++####              Linux für alte MacBooks
+          ####++++..........................++++####
+            ####++++......................++++####
+              ####++++..................++++####
+                ####++++..............++++####
+                  ####++++..........++++####
+                    ####++++......++++####
+                      ####++++..++++####
+                        ####++++++####
+                          ####++####
+                            ######
+                              ##
+```
 
 ## Herunterladen
 
@@ -40,7 +80,7 @@ Das fertige ISO (ca. 4 GB) gibt es unter **Releases** bzw. auf [macfixer.org](ht
 | `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
 | `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
 | `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
-| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning |
+| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`) |
 
 ## Einzelne Teile ohne ISO nutzen
 
@@ -63,7 +103,7 @@ mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
 sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
-Ergebnis: `build/Boskoop-22.3.iso` mit `.sha256`.
+Ergebnis: `build/boskoop-22.3.iso` mit `.sha256`.
 
 ## Welche MacBooks?
 
@@ -77,4 +117,4 @@ Fehler und Ideen gerne als Issue. Rückmeldungen, auf welchem MacBook-Modell es 
 
 Eigener Code: **GNU GPL v3** (siehe [LICENSE](LICENSE)). Mitgelieferte Fremdsoftware behält ihre Lizenz, siehe [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Boskoop ist ein unabhängiges Projekt und nicht mit Apple Inc. oder dem Linux-Mint-Team verbunden. „Mac“, „MacBook“ und „Time Machine“ sind Marken von Apple Inc.
+boskoop ist ein unabhängiges Projekt und nicht mit Apple Inc. oder dem Linux-Mint-Team verbunden. „Mac“, „MacBook“ und „Time Machine“ sind Marken von Apple Inc.

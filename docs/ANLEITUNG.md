@@ -1,4 +1,4 @@
-# Boskoop 22.3 (basierend auf Linux Mint Xfce) für ältere MacBooks
+# boskoop 22.3 (basierend auf Linux Mint Xfce) für ältere MacBooks
 
 Ein fertig eingerichtetes Linux Mint, das sich auf einem älteren Intel-MacBook (ca. 2011–2015) wie ein Mac anfühlt.
 

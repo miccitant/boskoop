@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sammelt das "Boskoop"-Setup in build/bundle (OHNE sudo).
+# Sammelt das "boskoop"-Setup in build/bundle (OHNE sudo).
 # Quelle der Benutzer-Einstellungen ist ein fertig eingerichtetes Referenz-Konto (Standard: das eigene $HOME,
 # anderes mit QUELLE=/home/name). Toshy, WhiteSur-Theme und -Icons muessen dort schon installiert sein.
 # Nur eine Positivliste. Nichts Persoenliches: kein Browser, keine Passwoerter, keine Logins,
@@ -251,5 +251,7 @@ EOT
 # ---------- Eigenes Hintergrundbild ----------
 put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644
 put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
+put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
+put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
 sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
 echo "Hintergrund: $(grep -c boskoop/boskoop.png "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"
