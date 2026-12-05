@@ -251,5 +251,7 @@ EOT
 # ---------- Eigenes Hintergrundbild ----------
 put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644
 put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
+put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
+put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
 sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
 echo "Hintergrund: $(grep -c boskoop/boskoop.png "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"

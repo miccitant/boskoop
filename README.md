@@ -27,6 +27,44 @@ Das Logo ist eine gestufte Raute wie in einem gewebten Kelim, darin ein Apfel au
 
 Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
+## Im Terminal
+
+`boskoop-info` zeigt das Logo in Farbe und ein paar Eckdaten des MacBooks.
+
+```text
+                              ##
+                            ######
+                          ####++####
+                        ####++++++####
+                      ####++++..++++####
+                    ####++++......++++####
+                  ####++++..........++++####
+                ####++++..............++++####
+              ####++++............@@@@..++++####
+            ####++++..........@@..@@@@....++++####
+          ####++++............@@@@@@........++++####
+        ####++++..............@@..............++++####
+      ####++++..........@@@@@@..@@@@@@..........++++####           _               _
+    ####++++..........@@@@@@@@@@@@@@@@@@..........++++####        | |__   ___  ___| | _____   ___  _ __
+  ####++++............@@@@@@@@@@@@@@@@@@............++++####      | '_ \ / _ \/ __| |/ / _ \ / _ \| '_ \
+####++++..............@@@@@@@@@@@@@@@@@@..............++++####    | |_) | (_) \__ \   < (_) | (_) | |_) |
+  ####++++............@@@@@@@@@@@@@@@@@@............++++####      |_.__/ \___/|___/_|\_\___/ \___/| .__/
+    ####++++..........@@@@@@@@@@@@@@@@@@..........++++####                                        |_|
+      ####++++..........@@@@@@@@@@@@@@..........++++####
+        ####++++..........@@@@..@@@@..........++++####              Linux für alte MacBooks
+          ####++++..........................++++####
+            ####++++......................++++####
+              ####++++..................++++####
+                ####++++..............++++####
+                  ####++++..........++++####
+                    ####++++......++++####
+                      ####++++..++++####
+                        ####++++++####
+                          ####++####
+                            ######
+                              ##
+```
+
 ## Herunterladen
 
 Das fertige ISO (ca. 4 GB) gibt es unter **Releases** bzw. auf [macfixer.org](https://macfixer.org). Prüfsumme (SHA-256) steht beim Download dabei.
@@ -42,7 +80,7 @@ Das fertige ISO (ca. 4 GB) gibt es unter **Releases** bzw. auf [macfixer.org](ht
 | `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
 | `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
 | `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
-| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning |
+| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`) |
 
 ## Einzelne Teile ohne ISO nutzen
 
