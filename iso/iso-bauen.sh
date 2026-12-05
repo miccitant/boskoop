@@ -1,5 +1,5 @@
 #!/bin/sh
-# Baut das "MacBook-Revival"-ISO aus dem offiziellen Linux Mint ISO + unserem Setup.
+# Baut das "Boskoop"-ISO aus dem offiziellen Linux Mint ISO + unserem Setup.
 # Start (im Repo-Ordner, als Benutzer mit dem fertig eingerichteten Referenz-Konto):
 #   sudo sh iso/iso-bauen.sh
 # Vorher das offizielle Linux Mint Xfce ISO nach build/ legen (oder MINT_ISO=/pfad/zur.iso setzen).
@@ -8,10 +8,10 @@ set -e
 C=$(cd "$(dirname "$0")/.." && pwd)
 D=$C/build
 BENUTZER=${SUDO_USER:?Bitte mit sudo als normaler Benutzer starten}
-W=${BAUORDNER:-/var/tmp/macbook-revival-bau}
+W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
-OUT=$D/MacBook-Revival-22.3.iso
+OUT=$D/Boskoop-22.3.iso
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
 [ -f "$ISO" ] || { echo "Mint-ISO fehlt in $D"; exit 1; }
 echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
@@ -60,12 +60,12 @@ mkdir -p "$W/neu/casper" "$W/neu/.disk"
 chroot "$R" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$W/neu/casper/filesystem.manifest"
 du -sx --block-size=1 "$R" | cut -f1 > "$W/neu/casper/filesystem.size"
 mksquashfs "$R" "$W/neu/casper/filesystem.squashfs" -noappend -comp xz -b 1M -mem 1G
-sed 's/^Linux Mint/MacBook-Revival (basierend auf Linux Mint)/' "$W/info" > "$W/neu/.disk/info"
-# Startmenue: "MacBook-Revival" statt "Linux Mint"
+sed 's/^Linux Mint/Boskoop (basierend auf Linux Mint)/' "$W/info" > "$W/neu/.disk/info"
+# Startmenue: "Boskoop" statt "Linux Mint"
 mkdir -p "$W/neu/boot/grub" "$W/neu/isolinux"
 for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
     if [ -f "$W/$(basename $f)" ]; then
-        sed -e 's/Linux Mint 22\.3 Xfce 64-bit/MacBook-Revival 22.3 (Linux Mint Xfce)/g' -e 's/Start Linux Mint\( \|$\)/Start MacBook-Revival\1/' "$W/$(basename $f)" > "$W/neu/$f"
+        sed -e 's/Linux Mint 22\.3 Xfce 64-bit/Boskoop 22.3 (Linux Mint Xfce)/g' -e 's/Start Linux Mint\( \|$\)/Start Boskoop\1/' "$W/$(basename $f)" > "$W/neu/$f"
     else cp /dev/null "$W/neu/$f.fehlt"; echo "HINWEIS: $f nicht im ISO"; fi
 done
 # Pruefsummen der geaenderten Dateien aktualisieren

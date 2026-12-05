@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sammelt das "MacBook-Revival"-Setup in build/bundle (OHNE sudo).
+# Sammelt das "Boskoop"-Setup in build/bundle (OHNE sudo).
 # Quelle der Benutzer-Einstellungen ist ein fertig eingerichtetes Referenz-Konto (Standard: das eigene $HOME,
 # anderes mit QUELLE=/home/name). Toshy, WhiteSur-Theme und -Icons muessen dort schon installiert sein.
 # Nur eine Positivliste. Nichts Persoenliches: kein Browser, keine Passwoerter, keine Logins,
@@ -107,7 +107,7 @@ du -sh "$K" "$R"
 # ---------- dconf-Voreinstellungen (Dock, Theme, Schriften) ----------
 mkdir -p "$R/etc/dconf/db/local.d" "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
-cat > "$R/etc/dconf/db/local.d/10-macbook-revival" <<'EOT'
+cat > "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 [net/launchpad/plank/docks/dock1]
 dock-items=['thunar.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem']
 hide-mode='intelligent'
@@ -166,8 +166,8 @@ echo "Chrome/Claude-Reste: $(grep -rIl -i -E 'google-chrome|anthropic|claude|tux
 
 # ---------- Willkommenstour + Mac-Extras ----------
 put $C/programme/willkommen/willkommen usr/local/bin/willkommen 755
-mkdir -p "$R/etc/macbook-revival" "$R/usr/share/applications" "$R/usr/share/xfce4/helpers"
-printf "%s\n" "Eingerichtet von MacFixer · powered by wauwauweb.com" > "$R/etc/macbook-revival/marke"
+mkdir -p "$R/etc/boskoop" "$R/usr/share/applications" "$R/usr/share/xfce4/helpers"
+printf "%s\n" "Eingerichtet von MacFixer · powered by wauwauweb.com" > "$R/etc/boskoop/marke"
 cat > "$R/usr/share/applications/willkommen.desktop" <<'EOT'
 [Desktop Entry]
 Type=Application
@@ -202,7 +202,7 @@ X-XFCE-Category=FileManager
 X-XFCE-Commands=nemo
 X-XFCE-CommandsWithParameter=nemo "%s"
 EOT
-cat >> "$R/etc/dconf/db/local.d/10-macbook-revival" <<'EOT'
+cat >> "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 
 [org/nemo/desktop]
 show-desktop-icons=false
@@ -249,6 +249,7 @@ ExecCondition=/usr/local/sbin/ist-hdd
 EOT
 
 # ---------- Eigenes Hintergrundbild ----------
-put $C/iso/revival.png usr/share/backgrounds/macbook-revival/revival.png 644
-sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/macbook-revival/revival.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
-echo "Hintergrund: $(grep -c macbook-revival/revival.png "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"
+put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644
+put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
+sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+echo "Hintergrund: $(grep -c boskoop/boskoop.png "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"
