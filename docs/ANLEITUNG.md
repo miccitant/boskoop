@@ -13,6 +13,7 @@ Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung fü
 - Trackpad: natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, langsames Scrollen, Gesten (Touchégg)
 - Akku-Ladelimit 80 % (App „Akku-Limit“ im Menü Einstellungen), schont alte Akkus
 - Lüftersteuerung für MacBooks (mbpfan), damit es nicht zu heiß wird
+- Leise / Power (Tacho-Symbol oben rechts): „Leise“ hält den Lüfter fast still, „Power“ gibt volle Leistung, z. B. für Spiele
 - WLAN-Treiber für Broadcom-Chips (die meisten MacBooks bis 2015)
 - Mehr Leistung bei wenig RAM: zram (komprimierter Arbeitsspeicher), GameMode für Spiele
 - Firewall eingeschaltet

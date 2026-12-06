@@ -240,6 +240,18 @@ cat > "$R/etc/systemd/system/preload.service.d/nur-hdd.conf" <<'EOT'
 ExecCondition=/usr/local/sbin/ist-hdd
 EOT
 
+# ---------- Leise / Power: leiser Lüfter oder volle Leistung (Symbol oben in der Leiste) ----------
+P=$C/programme/leise
+put $P/leise usr/local/bin/leise 755
+put $P/leise-power usr/local/bin/leise-power 755
+put $P/leise-leiste usr/local/bin/leise-leiste 755
+put $P/leise.conf etc/leise.conf 644
+put $P/leise.service etc/systemd/system/leise.service 644
+put $P/leise-resume.service etc/systemd/system/leise-resume.service 644
+put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.policy 644
+put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
+put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
+
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 

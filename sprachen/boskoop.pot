@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: https://github.com/miccitant/boskoop/issues\n"
-"POT-Creation-Date: 2026-12-06 23:35+0000\n"
+"POT-Creation-Date: 2026-12-06 23:43+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -870,6 +870,57 @@ msgstr ""
 msgid "Fertig"
 msgstr ""
 
+#: programme/leise/leise-leiste:52 programme/leise/leise-power:48
+msgid "Leise / Power"
+msgstr ""
+
+#: programme/leise/leise-leiste:54
+msgid "Leise  (Lüfter fast still)"
+msgstr ""
+
+#: programme/leise/leise-leiste:55
+msgid "Power  (volle Leistung)"
+msgstr ""
+
+#: programme/leise/leise-leiste:84 programme/leise/leise-power:58
+msgid "Leise"
+msgstr ""
+
+#: programme/leise/leise-leiste:84 programme/leise/leise-power:59
+msgid "Power"
+msgstr ""
+
+#: programme/leise/leise-leiste:88
+#, python-brace-format
+msgid "{temp} °C   ·   Lüfter {rpm} U/min"
+msgstr ""
+
+#: programme/leise/leise-power:58
+msgid ""
+"Lüfter fast still, MacBook etwas langsamer.\n"
+"Für Surfen, Mails, Filme."
+msgstr ""
+
+#: programme/leise/leise-power:59
+msgid ""
+"Volle Leistung, Lüfter darf laut werden.\n"
+"Für Spiele und große Aufgaben."
+msgstr ""
+
+#: programme/leise/leise-power:76
+msgid "Umschalten hat nicht geklappt."
+msgstr ""
+
+#: programme/leise/leise-power:83
+#, python-format
+msgid "Prozessor: %d °C"
+msgstr ""
+
+#: programme/leise/leise-power:85
+#, python-format
+msgid "Lüfter: %d U/min"
+msgstr ""
+
 #: programme/willkommen/willkommen:159
 msgid "Spotlight-Suche (Ulauncher)"
 msgstr ""
@@ -1257,8 +1308,8 @@ msgstr ""
 
 #: programme/willkommen/willkommen:829
 msgid ""
-"Der Lüfter wird wie am Mac gesteuert und springt früh genug an, bevor es "
-"heiß wird."
+"Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts "
+"wählst du „Leise“ oder „Power“ für volle Leistung."
 msgstr ""
 
 #: programme/willkommen/willkommen:829

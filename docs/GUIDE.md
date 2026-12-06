@@ -13,6 +13,7 @@ Never used Linux? Then read the [step-by-step guide for Mac users](HOW-TO.md) fi
 - Trackpad: natural scrolling, tap to click, two-finger right-click, slow scrolling, gestures (Touchégg)
 - Battery charge limit of 80 % (app "Battery Limit" in the Settings menu), spares old batteries
 - Fan control for MacBooks (mbpfan), so it doesn't get too hot
+- Quiet / Power (speedometer icon at the top right): "Quiet" keeps the fan almost silent, "Power" gives full performance, for example for games
 - Wi-Fi driver for Broadcom chips (most MacBooks up to 2015)
 - More performance with little RAM: zram (compressed memory), GameMode for games
 - Firewall switched on

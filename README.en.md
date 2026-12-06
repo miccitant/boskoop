@@ -38,6 +38,7 @@ e586c79d74fe389d712aafca13539ff6308cf2845311e68fb4dcc295872c6404  boskoop-22.3.i
 - **Trackpad:** natural scrolling, tap to click, two-finger right-click, gestures (Touchégg)
 - **Battery charge limit:** stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
 - **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games
+- **Quiet / Power:** speedometer icon at the top right. "Quiet" (default) throttles processor and graphics so the fan stays almost silent; "Power" gives full performance.
 - **Wi-Fi driver** for Broadcom chips, APFS read support
 - **Welcome tour** with a device check: adjusts effects, scaling (Retina or normal) and disk tuning to the model
 - **Migration assistant:** reads Time Machine (HFS+), the Mac disk (HFS+/APFS) or a folder; converts Apple Mail, contacts, calendars and bookmarks. The Mac drive is only read, never changed.

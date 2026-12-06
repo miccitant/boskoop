@@ -9,7 +9,8 @@ cd "$C"
 xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyword=anz:2,3 \
     --add-comments=Hinweis: --sort-by-file --package-name=boskoop --msgid-bugs-address="https://github.com/miccitant/boskoop/issues" \
     -o sprachen/boskoop.pot \
-    programme/willkommen/willkommen programme/daten-uebernehmen/daten-uebernehmen programme/akku-limit/akku-limit-gui
+    programme/willkommen/willkommen programme/daten-uebernehmen/daten-uebernehmen programme/akku-limit/akku-limit-gui \
+    programme/leise/leise-power programme/leise/leise-leiste
 for po in sprachen/*.po; do
     [ -f "$po" ] || continue
     msgmerge --quiet --update --backup=none --no-fuzzy-matching "$po" sprachen/boskoop.pot
