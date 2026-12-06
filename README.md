@@ -100,7 +100,7 @@ Das fertige ISO (ca. 4 GB) gibt es unter **Releases** bzw. auf [macfixer.org](ht
 | `programme/akku-limit/` | `smc-akku.c`, Dienst und kleine Einstellungs-App |
 | `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
 | `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
-| `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
+| `config/` | `root` = Systemdateien (die in `bundle-sammeln.sh` genannten gehen ins ISO); `skel` = Momentaufnahme der Benutzer-Einstellungen zum Nachlesen – beim Bau kommen sie frisch aus dem Referenz-Konto |
 | `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`) |
 
 ## Einzelne Teile ohne ISO nutzen
@@ -124,7 +124,17 @@ mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
 sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
-Ergebnis: `build/boskoop-22.3.iso` mit `.sha256`.
+Ergebnis: `build/boskoop-22.3.iso` mit `.sha256`. Das Bauprotokoll liegt in `build/bau-protokoll.txt`; Zeilen mit `HINWEIS:` zeigen, was nicht geklappt hat (z. B. ein fehlender Treiber).
+
+### Ausprobieren ohne ISO
+
+Automatische Tests gibt es nicht. Zum Prüfen auf einem Linux-Rechner:
+
+```sh
+programme/daten-uebernehmen/daten-uebernehmen --test /pfad/zum/mac-ordner --ziel /tmp/ziel   # Umzug ohne Fenster
+programme/daten-uebernehmen/daten-uebernehmen --bilder /tmp/bilder                           # Bildschirmfotos
+programme/willkommen/willkommen --bilder /tmp/bilder
+```
 
 ## Welche MacBooks?
 
