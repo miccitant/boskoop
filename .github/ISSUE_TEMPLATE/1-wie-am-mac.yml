@@ -1,0 +1,35 @@
+name: "🍏 Wie am Mac? / How do I … like on the Mac?"
+description: "Am Mac habe ich etwas so gemacht. Wie geht das in boskoop? / I did something on the Mac. How do I do it in boskoop?"
+title: "Wie am Mac / Like on the Mac: "
+labels: ["wie am Mac"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke! Schreib einfach in deinen eigenen Worten, Deutsch oder Englisch. Keine Linux-Kenntnisse nötig.
+        Thanks! Just write in your own words, in English or German. No Linux knowledge needed.
+  - type: textarea
+    id: am-mac
+    attributes:
+      label: "Was hast du am Mac gemacht? / What did you do on the Mac?"
+      placeholder: |
+        z. B.: Mit Cmd+Leertaste (Spotlight) habe ich Programme gestartet.
+        e.g.: I opened apps with Cmd+Space (Spotlight).
+    validations:
+      required: true
+  - type: textarea
+    id: in-boskoop
+    attributes:
+      label: "Was passiert in boskoop, oder was findest du nicht? / What happens in boskoop, or what can't you find?"
+      placeholder: |
+        z. B.: Ich weiß nicht, wo ich Programme suche.
+        e.g.: I don't know where to search for apps.
+    validations:
+      required: false
+  - type: input
+    id: modell
+    attributes:
+      label: "MacBook-Modell (wenn du es weißt) / MacBook model (if you know it)"
+      placeholder: "z. B. / e.g. MacBook Pro 13\" Ende/late 2013"
+    validations:
+      required: false

@@ -23,6 +23,8 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 **Jeden Schritt ausführlich erklärt: [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](docs/SO-GEHTS.md)**
 
+**Etwas geht nicht wie am Mac, oder dir fehlt etwas? [Wunsch oder Frage melden](https://github.com/miccitant/boskoop/issues/new/choose)** (kostenloses GitHub-Konto nötig)
+
 ## Was drin ist
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
@@ -166,7 +168,13 @@ Ergebnis: `build/boskoop-22.3.iso` mit `.sha256`.
 
 ## Mitmachen
 
-Fehler und Ideen gerne als Issue. Rückmeldungen, auf welchem MacBook-Modell es (nicht) läuft, helfen besonders.
+Du musst nicht programmieren können, um zu helfen. Über [**Wunsch oder Frage melden**](https://github.com/miccitant/boskoop/issues/new/choose) gibt es drei einfache Formulare:
+
+- **🍏 Wie am Mac?** „Am Mac habe ich das so gemacht, wie geht das in boskoop?“
+- **💡 Wunsch:** boskoop fehlt etwas, oder etwas könnte einfacher sein.
+- **🐞 Fehler:** etwas funktioniert nicht.
+
+Deutsch oder Englisch, ganz in deinen eigenen Worten. Rückmeldungen, auf welchem MacBook-Modell es (nicht) läuft, helfen besonders.
 
 ## Lizenz
 

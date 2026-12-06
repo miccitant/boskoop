@@ -1,0 +1,40 @@
+name: "🐞 Fehler / Something doesn't work"
+description: "Etwas funktioniert nicht oder stürzt ab. / Something doesn't work or crashes."
+title: "Fehler / Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Melden! Beschreib es so, wie du es einem Freund erzählen würdest.
+        Thanks for reporting! Describe it the way you'd tell a friend.
+  - type: textarea
+    id: fehler
+    attributes:
+      label: "Was ist passiert? / What happened?"
+      placeholder: |
+        z. B.: Nach dem Aufklappen bleibt der Bildschirm schwarz.
+        e.g.: After opening the lid, the screen stays black.
+    validations:
+      required: true
+  - type: textarea
+    id: erwartet
+    attributes:
+      label: "Was hättest du erwartet? (optional) / What did you expect? (optional)"
+    validations:
+      required: false
+  - type: input
+    id: modell
+    attributes:
+      label: "MacBook-Modell (wenn du es weißt) / MacBook model (if you know it)"
+      description: "Steht in der Willkommenstour beim Geräte-Check. / Shown in the welcome tour's device check."
+      placeholder: "z. B. / e.g. MacBook Air 11\" 2012"
+    validations:
+      required: false
+  - type: textarea
+    id: bilder
+    attributes:
+      label: "Bildschirmfoto (optional) / Screenshot (optional)"
+      description: "Einfach hier hineinziehen. / Just drag it in here."
+    validations:
+      required: false

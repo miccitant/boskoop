@@ -25,6 +25,8 @@ You don't need any Linux knowledge, and you don't have to type commands.
 
 **Every step explained in detail: [step-by-step guide for Mac users](docs/HOW-TO.md)** · Full description of all features: [guide](docs/GUIDE.md)
 
+**Something doesn't work like on the Mac, or something is missing? [Suggest a feature or ask a question](https://github.com/miccitant/boskoop/issues/new/choose)** (free GitHub account needed)
+
 SHA-256 checksum of the ISO:
 
 ```
@@ -59,7 +61,13 @@ The ISO is built by a shell script from the official Linux Mint ISO (`iso/iso-ba
 
 ## Contributing
 
-Bug reports and ideas are welcome as issues, in English or German. Reports of which MacBook models it does or doesn't run on help the most.
+You don't need to be a programmer to help. [**Suggest a feature or ask a question**](https://github.com/miccitant/boskoop/issues/new/choose) offers three simple forms:
+
+- **🍏 Like on the Mac?** "On the Mac I did it this way. How do I do it in boskoop?"
+- **💡 Feature request:** something is missing in boskoop, or could be easier.
+- **🐞 Something doesn't work:** a bug.
+
+English or German, in your own words. Reports of which MacBook models it does or doesn't run on help the most.
 
 Want boskoop in your language? The texts of boskoop's own apps are in `sprachen/` (gettext `.po` files). See [sprachen/README.md](sprachen/README.md) for how to add a language.
 
