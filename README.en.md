@@ -1,0 +1,65 @@
+<img src="iso/boskoop-schriftzug-hell.svg" width="360" alt="boskoop">
+
+# boskoop
+
+[Deutsch](README.md) · **English**
+
+**Give an old Intel MacBook (about 2009–2015) a second life with Linux, and keep the Mac feel.**
+
+boskoop is a ready-to-use Linux for MacBooks that no longer get a current macOS. It is based on Linux Mint 22.3 Xfce. It looks like a Mac, the keys work like on a Mac, and a migration assistant brings over your data from the old Mac or from a Time Machine backup.
+
+The user interface and the step-by-step guide are in German for now. An English version is planned.
+
+![Welcome tour](docs/bilder/vm-livesystem.png)
+
+## Getting boskoop
+
+You don't need any Linux knowledge, and you don't have to type commands.
+
+1. **Back up your data**, for example with Time Machine. Installing erases macOS.
+2. **Download boskoop:** [big green button on SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (about 4 GB).
+3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io).
+4. **Start from the stick:** turn on the MacBook, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
+5. **Install:** double-click "Linux Mint installieren" on the desktop and follow the questions.
+6. **Bring your data back** with the migration assistant in the welcome tour.
+
+SHA-256 checksum of the ISO:
+
+```
+e586c79d74fe389d712aafca13539ff6308cf2845311e68fb4dcc295872c6404  boskoop-22.3.iso
+```
+
+## What's inside
+
+- **Mac look:** WhiteSur theme (dark), dock at the bottom (Plank), top bar with a global app menu
+- **Mac shortcuts** with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option key for special characters. Apple keyboards get the Mac layout automatically on first start.
+- **Trackpad:** natural scrolling, tap to click, two-finger right-click, gestures (Touchégg)
+- **Battery charge limit:** stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
+- **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games
+- **Wi-Fi driver** for Broadcom chips, APFS read support
+- **Welcome tour** with a device check: adjusts effects, scaling (Retina or normal) and disk tuning to the model
+- **Migration assistant:** reads Time Machine (HFS+), the Mac disk (HFS+/APFS) or a folder; converts Apple Mail, contacts, calendars and bookmarks. The Mac drive is only read, never changed.
+
+## Which MacBooks?
+
+Tested on a 13" MacBook Pro, late 2013. Meant for Intel MacBooks from 2009 to 2015. Not recommended from 2016 on (Touch Bar, T1/T2 chip). Reports about other models are very welcome.
+
+## Why "boskoop"?
+
+The Macintosh is named after an apple variety. Boskoop is one too: an old, sturdy variety that keeps well and still tastes good. That's what an old MacBook should become.
+
+The logo is a stepped diamond like in a woven kilim, with a blocky pixel apple inside. The pixel apple is by **Heidi Trimmel**, thank you! The name is written in lowercase: **boskoop**.
+
+## For advanced users
+
+The ISO is built by a shell script from the official Linux Mint ISO (`iso/iso-bauen.sh`), so it is reproducible. Single parts, such as the battery limit or the global menu for Xfce, can also be installed on an existing Linux Mint Xfce. See the folder overview in the [German README](README.md#für-fortgeschrittene).
+
+## Contributing
+
+Bug reports and ideas are welcome as issues, in English or German. Reports of which MacBook models it does or doesn't run on help the most.
+
+## License
+
+Own code: **GNU GPL v3** (see [LICENSE](LICENSE)). Bundled third-party software keeps its own license, see [THIRD-PARTY.md](THIRD-PARTY.md).
+
+boskoop is an independent project. It is not affiliated with or endorsed by Apple Inc. or the Linux Mint team. "Mac", "MacBook" and "Time Machine" are trademarks of Apple Inc.
