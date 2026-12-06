@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Symbol oben in der Leiste: Leise / Power umschalten."""
+import gettext
+import os
+import re
+import signal
+import subprocess
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("AyatanaAppIndicator3", "0.1")
+from gi.repository import Gtk, GLib, AyatanaAppIndicator3 as AI
+
+
+# Ausgangstexte sind Deutsch, andere Sprachen aus /usr/share/locale/<sprache>/LC_MESSAGES/boskoop.mo
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+ICON = {"leise": "power-profile-power-saver-symbolic", "power": "power-profile-performance-symbolic"}
+
+
+def modus():
+    try:
+        return open("/var/lib/leise/modus").read().strip() or "leise"
+    except OSError:
+        return "leise"
+
+
+def werte():
+    try:
+        out = subprocess.run(["sensors"], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        return None, None
+    t = re.search(r"TC0P:\s*\+?([\d.]+)", out) or re.search(r"Package id 0:\s*\+?([\d.]+)", out)
+    r = re.search(r"(\d+) RPM", out)
+    return (round(float(t.group(1))) if t else None), (int(r.group(1)) if r else None)
+
+
+class Leiste:
+    def __init__(self):
+        self.ind = AI.Indicator.new("leise-power", ICON[modus()], AI.IndicatorCategory.HARDWARE)
+        self.ind.set_status(AI.IndicatorStatus.ACTIVE)
+        self.ind.set_title(_("Leise / Power"))
+        m = Gtk.Menu()
+        self.r_leise = Gtk.RadioMenuItem(label=_("Leise  (Lüfter fast still)"))
+        self.r_power = Gtk.RadioMenuItem(label=_("Power  (volle Leistung)"), group=self.r_leise)
+        self.info = Gtk.MenuItem(label="")
+        self.info.set_sensitive(False)
+        for w in (self.r_leise, self.r_power, Gtk.SeparatorMenuItem(), self.info):
+            m.append(w)
+        m.show_all()
+        self.ind.set_menu(m)
+        self.sperre = True
+        (self.r_power if modus() == "power" else self.r_leise).set_active(True)
+        self.sperre = False
+        self.r_leise.connect("toggled", self.umschalten)
+        self.aktualisieren()
+        GLib.timeout_add_seconds(3, self.aktualisieren)
+
+    def zeige_modus(self, mo):
+        self.sperre = True
+        (self.r_power if mo == "power" else self.r_leise).set_active(True)
+        self.sperre = False
+
+    def umschalten(self, _w):
+        if self.sperre:
+            return
+        arg = "an" if self.r_leise.get_active() else "aus"
+        if subprocess.run(["pkexec", "/usr/local/bin/leise", arg]).returncode != 0:
+            self.zeige_modus(modus())
+        self.aktualisieren()
+
+    def aktualisieren(self):
+        mo = modus()
+        self.ind.set_icon_full(ICON[mo], _("Leise") if mo == "leise" else _("Power"))
+        if (mo == "power") != self.r_power.get_active():
+            self.zeige_modus(mo)
+        t, rpm = werte()
+        self.info.set_label(_("{temp} °C   ·   Lüfter {rpm} U/min").format(temp=t or "?", rpm=rpm or "?"))
+        return True
+
+
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+Leiste()
+Gtk.main()

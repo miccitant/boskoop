@@ -1,7 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Akku-Limit
-Comment=Ladelimit des Akkus einstellen
+Name=Battery Limit
+Name[de]=Akku-Limit
+Comment=Set the battery charge limit
+Comment[de]=Ladelimit des Akkus einstellen
+Keywords=battery;charge;limit;
+Keywords[de]=Akku;Laden;Limit;Batterie;
 Exec=/usr/local/bin/akku-limit-gui
 Icon=battery
 Terminal=false

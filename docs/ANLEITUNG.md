@@ -1,5 +1,7 @@
 # boskoop 22.3 (basierend auf Linux Mint Xfce) für ältere MacBooks
 
+**Deutsch** · [English](GUIDE.md)
+
 Ein fertig eingerichtetes Linux Mint, das sich auf einem älteren Intel-MacBook (ca. 2009–2015) wie ein Mac anfühlt.
 
 Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](SO-GEHTS.md).
@@ -11,11 +13,13 @@ Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung fü
 - Trackpad: natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, langsames Scrollen, Gesten (Touchégg)
 - Akku-Ladelimit 80 % (App „Akku-Limit“ im Menü Einstellungen), schont alte Akkus
 - Lüftersteuerung für MacBooks (mbpfan), damit es nicht zu heiß wird
+- Leise / Power (Tacho-Symbol oben rechts): „Leise“ hält den Lüfter fast still, „Power“ gibt volle Leistung, z. B. für Spiele
 - WLAN-Treiber für Broadcom-Chips (die meisten MacBooks bis 2015)
 - Mehr Leistung bei wenig RAM: zram (komprimierter Arbeitsspeicher), GameMode für Spiele
 - Firewall eingeschaltet
 - KeePassXC (Passwörter ohne Cloud), Prism Launcher (Minecraft Java)
 - Umzugsassistent „Daten vom Mac übernehmen“ (siehe unten)
+- Deutsch und Englisch: Die eigenen Programme folgen der Sprache, die beim Installieren gewählt wurde
 
 Nicht dabei: Google Chrome und andere Programme, die man nicht weitergeben darf. Die installiert jeder selbst.
 

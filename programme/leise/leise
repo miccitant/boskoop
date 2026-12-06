@@ -1,0 +1,61 @@
+#!/bin/sh
+# leise: MacBook leise (gedrosselt) oder Power (volle Leistung)
+# leise: quiet (throttled) or power (full performance) MacBook
+# Aufruf / usage: leise an | aus | start | status        Werte / values: /etc/leise.conf
+# Ohne Angaben in leise.conf passt sich der Leise-Modus an das Geraet an:
+# 40 % der normalen Prozessor-Leistung (mind. 6 W), Grafik 60 % des Hoechsttakts.
+LEISE_PROZENT=40; GPU_PROZENT=60
+LEISE_LUEFTER="68 75 88"; POWER_LUEFTER="55 60 80"
+[ -r /etc/leise.conf ] && . /etc/leise.conf
+R=/sys/class/powercap/intel-rapl:0
+G=$(ls -d /sys/class/drm/card*/gt_max_freq_mhz 2>/dev/null | head -1)
+GD=$(dirname "$G" 2>/dev/null)
+MODUS=/var/lib/leise/modus
+case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esac
+sag() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
+schreib() { [ -w "$1" ] && echo "$2" > "$1"; }
+luefter() {  # ab / steigt / voll   (low high max)
+  [ -f /etc/mbpfan.conf ] || return 0
+  set -- $1
+  grep -q "^low_temp = $1\b" /etc/mbpfan.conf 2>/dev/null && grep -q "^max_temp = $3\b" /etc/mbpfan.conf && return
+  sed -i -E "s/^low_temp *=.*/low_temp = $1/; s/^high_temp *=.*/high_temp = $2/; s/^max_temp *=.*/max_temp = $3/" /etc/mbpfan.conf
+  systemctl --no-block try-restart mbpfan
+}
+MAXW=$(( $(cat $R/constraint_0_max_power_uw 2>/dev/null || echo 0) / 1000000 ))
+if [ -z "$PL1" ]; then
+  PL1=$(( MAXW * LEISE_PROZENT / 100 )); [ "$PL1" -lt 6 ] && PL1=6
+fi
+[ -z "$PL2" ] && PL2=$(( PL1 * 5 / 4 ))
+if [ -z "$GPU_MAX" ] && [ -n "$G" ]; then
+  GPU_MAX=$(( $(cat $GD/gt_RP0_freq_mhz 2>/dev/null || echo 0) * GPU_PROZENT / 100 ))
+  [ "$GPU_MAX" -lt 300 ] && GPU_MAX=
+fi
+case "$1" in
+  start) [ "$(cat $MODUS 2>/dev/null)" = power ] && exec "$0" aus; exec "$0" an;;
+  an)
+    schreib /sys/devices/system/cpu/intel_pstate/no_turbo 1
+    [ "$MAXW" -gt 0 ] && { schreib $R/constraint_0_power_limit_uw $((PL1*1000000)); schreib $R/constraint_1_power_limit_uw $((PL2*1000000)); }
+    [ -n "$G" ] && [ -n "$GPU_MAX" ] && { schreib $GD/gt_boost_freq_mhz $GPU_MAX; schreib $G $GPU_MAX; }
+    luefter "$LEISE_LUEFTER"
+    mkdir -p /var/lib/leise; echo leise > $MODUS
+    sag "Leise-Modus an (ohne Turbo, max. ${PL1} W${GPU_MAX:+, Grafik max. ${GPU_MAX} MHz})" \
+        "Quiet mode on (no turbo, max ${PL1} W${GPU_MAX:+, graphics max ${GPU_MAX} MHz})";;
+  aus)
+    schreib /sys/devices/system/cpu/intel_pstate/no_turbo 0
+    if [ "$MAXW" -gt 0 ]; then
+      MAX=$(cat $R/constraint_0_max_power_uw)
+      schreib $R/constraint_0_power_limit_uw $MAX
+      schreib $R/constraint_1_power_limit_uw $((MAX*5/4))
+    fi
+    [ -n "$G" ] && { RP0=$(cat $GD/gt_RP0_freq_mhz); schreib $G $RP0; schreib $GD/gt_boost_freq_mhz $RP0; }
+    luefter "$POWER_LUEFTER"
+    mkdir -p /var/lib/leise; echo power > $MODUS
+    sag "Power-Modus an (volle Leistung)" "Power mode on (full performance)";;
+  status|"")
+    sag "Modus: $(cat $MODUS 2>/dev/null || echo leise)" "Mode: $(cat $MODUS 2>/dev/null || echo leise)"
+    sag "Turbo aus: $(cat /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null)" "Turbo off: $(cat /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null)"
+    [ "$MAXW" -gt 0 ] && sag "CPU-Limit: $(( $(cat $R/constraint_0_power_limit_uw) / 1000000 )) W" "CPU limit: $(( $(cat $R/constraint_0_power_limit_uw) / 1000000 )) W"
+    [ -n "$G" ] && sag "Grafik max.: $(cat $G) MHz" "Graphics max: $(cat $G) MHz"
+    sensors 2>/dev/null | grep -E 'TC0P|Package id 0|RPM';;
+  *) sag "Aufruf: leise an | aus | start | status" "Usage: leise an (quiet) | aus (power) | start | status"; exit 1;;
+esac

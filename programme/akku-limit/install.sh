@@ -10,6 +10,8 @@ install -m 755 "$D/akku-limit-gui" /usr/local/bin/akku-limit-gui
 install -m 644 "$D/akku-limit.service" /etc/systemd/system/akku-limit.service
 install -m 644 "$D/at.macfixer.akkulimit.policy" /usr/share/polkit-1/actions/at.macfixer.akkulimit.policy
 install -m 644 "$D/akku-limit.desktop" /usr/share/applications/akku-limit.desktop
+# Uebersetzungen der App (Englisch usw.)
+python3 -I "$D/../../sprachen/mo-bauen.py" /usr/share/locale >/dev/null 2>&1 || true
 systemctl daemon-reload
 systemctl enable akku-limit.service
 systemctl restart akku-limit.service

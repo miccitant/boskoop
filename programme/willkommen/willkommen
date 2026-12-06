@@ -24,6 +24,27 @@ ICONS = "/usr/share/icons/WhiteSur/apps/scalable"
 MARKE = "/etc/boskoop/marke"     # optional: Text unten links, z. B. Name des Haendlers
 
 
+# ---------------------------------------------------------------- Sprache
+# Ausgangstexte sind Deutsch. Andere Sprachen kommen aus /usr/share/locale/<sprache>/LC_MESSAGES/boskoop.mo
+# (Quellen in sprachen/*.po). Fehlt eine Sprache, wird Englisch gezeigt.
+import gettext
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+DEUTSCH = SPRACHE == "de"
+_T = gettext.NullTranslations() if DEUTSCH else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_, N_ = _T.gettext, _T.ngettext
+
+
 # ---------------------------------------------------------------- Hilfen
 def run(*cmd, **kw):
     try:
@@ -133,9 +154,9 @@ def spotlight(on):
                 "hotkey-show-app": "<Super>space", "show-indicator-icon": False, "theme-name": "dark",
                 "show-recent-apps": "3", "render-on-screen": "mouse-pointer-monitor",
                 "clear-previous-query": True, "grab-mouse-pointer": False}, indent=2))
-        write(auto, "[Desktop Entry]\nType=Application\nName=Spotlight-Suche (Ulauncher)\n"
+        write(auto, "[Desktop Entry]\nType=Application\nName=%s\n"
                     "Exec=env GDK_BACKEND=x11 ulauncher --hide-window\nX-GNOME-Autostart-enabled=true\n"
-                    "NoDisplay=true\n")
+                    "NoDisplay=true\n" % _("Spotlight-Suche (Ulauncher)"))
         if not run("pgrep", "-x", "ulauncher").stdout.strip():
             start_bg("env", "GDK_BACKEND=x11", "ulauncher", "--hide-window")
     else:
@@ -145,9 +166,9 @@ def spotlight(on):
 
 def finder_desktop(exe):
     write(os.path.join(APPS, "finder.desktop"),
-          "[Desktop Entry]\nType=Application\nName=Finder\nComment=Dateien und Ordner\n"
+          "[Desktop Entry]\nType=Application\nName=Finder\nComment=%s\n"
           "Exec=%s %%U\nIcon=%s/file-manager.svg\nTerminal=false\nCategories=System;FileManager;\n"
-          "MimeType=inode/directory;\nStartupNotify=true\n" % (exe, ICONS))
+          "MimeType=inode/directory;\nStartupNotify=true\n" % (_("Dateien und Ordner"), exe, ICONS))
 
 
 def vorschau(on):
@@ -184,9 +205,9 @@ def icloud(on):
     for key, name, url, icon in ICLOUD:
         path = os.path.join(APPS, key + ".desktop")
         if on:
-            write(path, "[Desktop Entry]\nType=Application\nName=%s\nComment=%s im Browser oeffnen\n"
+            write(path, "[Desktop Entry]\nType=Application\nName=%s\nComment=%s\n"
                         "Exec=firefox --new-window %s\nIcon=%s\nCategories=Network;\nTerminal=false\n"
-                        % (name, name, url, icon))
+                        % (name, _("%s im Browser öffnen") % name, url, icon))
             dock_item(key, path)
         else:
             remove(path)
@@ -275,14 +296,14 @@ def onlyoffice(on):
 
 # key, Titel, Beschreibung, Standard, Funktion, dauert lange?
 EXTRAS = [
-    ("spotlight", "Spotlight-Suche", "Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden.", True, spotlight, False),
-    ("vorschau", "Übersicht mit der Leertaste", "Im Finder eine Datei markieren und Leertaste drücken: schon siehst du sie groß.", True, vorschau, False),
-    ("gesten", "Mac-Gesten am Trackpad", "Drei Finger nach oben für Mission Control, seitlich zum Wechseln der Schreibtische.", True, gesten, False),
-    ("bildschirmfoto", "Bildschirmfotos wie am Mac", "⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem Schreibtisch.", True, bildschirmfoto, False),
-    ("airdrop", "AirDrop-Ersatz (LocalSend)", "Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen.", True, airdrop, False),
-    ("icloud", "iCloud Fotos und Drive im Dock", "Deine iCloud-Fotos und -Dateien direkt im Browser öffnen.", True, icloud, False),
-    ("iphone", "iPhone-Fotos importieren", "Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen werden sollen.", True, iphone, False),
-    ("onlyoffice", "OnlyOffice (Pages, Numbers, Keynote)", "Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. Lädt ca. 1 GB aus dem Internet.", False, onlyoffice, True),
+    ("spotlight", _("Spotlight-Suche"), _("Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden."), True, spotlight, False),
+    ("vorschau", _("Übersicht mit der Leertaste"), _("Im Finder eine Datei markieren und Leertaste drücken: schon siehst du sie groß."), True, vorschau, False),
+    ("gesten", _("Mac-Gesten am Trackpad"), _("Drei Finger nach oben für Mission Control, seitlich zum Wechseln der Schreibtische."), True, gesten, False),
+    ("bildschirmfoto", _("Bildschirmfotos wie am Mac"), _("⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem Schreibtisch."), True, bildschirmfoto, False),
+    ("airdrop", _("AirDrop-Ersatz (LocalSend)"), _("Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."), True, airdrop, False),
+    ("icloud", _("iCloud Fotos und Drive im Dock"), _("Deine iCloud-Fotos und -Dateien direkt im Browser öffnen."), True, icloud, False),
+    ("iphone", _("iPhone-Fotos importieren"), _("Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen werden sollen."), True, iphone, False),
+    ("onlyoffice", _("OnlyOffice (Pages, Numbers, Keynote)"), _("Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. Lädt ca. 1 GB aus dem Internet."), False, onlyoffice, True),
 ]
 BY_KEY = {e[0]: e for e in EXTRAS}
 
@@ -343,6 +364,15 @@ MODELLE = {
 }
 
 
+def jahr_anzeige(t):
+    """Baujahr-Text der Modelltabelle in der Systemsprache."""
+    if DEUTSCH:
+        return t
+    for de, en in (("Anfang", "Early"), ("Mitte", "Mid"), ("Ende", "Late")):
+        t = t.replace(de, en)
+    return t
+
+
 def _read(p, default=""):
     try:
         with open(p, encoding="utf-8", errors="replace") as f:
@@ -361,7 +391,7 @@ def geraet():
     """Erkennt Modell, Baujahr, RAM, Festplattenart und Grafik (alles ohne root lesbar)."""
     if os.environ.get("BOSKOOP_GERAET"):          # nur fuer Vorschaubilder
         return json.loads(os.environ["BOSKOOP_GERAET"])
-    ident = _read("/sys/class/dmi/id/product_name", "Unbekannt")
+    ident = _read("/sys/class/dmi/id/product_name", _("Unbekannt"))
     vendor = _read("/sys/class/dmi/id/sys_vendor")
     name, jahrtext = MODELLE.get(ident, (("Mac (%s)" % ident) if "Apple" in vendor else ident, ""))
     jahr = _jahr(jahrtext)
@@ -400,8 +430,10 @@ def geraet():
                 if k in g:
                     gpu.append(v)
                     break
-    return {"id": ident, "name": name, "jahrtext": jahrtext, "jahr": jahr, "ram": ram, "ssd": ssd,
-            "gpu": sorted(set(gpu)) or ["andere"]}
+    if not DEUTSCH:
+        name = name.replace("(weiß)", "(white)").replace("Aluminium", "Aluminum")
+    return {"id": ident, "name": name, "jahrtext": jahr_anzeige(jahrtext), "jahr": jahr, "ram": ram, "ssd": ssd,
+            "gpu": sorted(set(gpu)) or [_("andere")]}
 
 
 def empfehlung(g):
@@ -418,13 +450,13 @@ def empfehlung(g):
 def tipps(g):
     t = []
     if not g["ssd"]:
-        t.append("Eine SSD statt der Festplatte macht dieses MacBook um ein Vielfaches schneller.")
+        t.append(_("Eine SSD statt der Festplatte macht dieses MacBook um ein Vielfaches schneller."))
     if g["ram"] and g["ram"] < 4:
-        t.append("Mit 4 oder 8 GB Arbeitsspeicher laufen Browser und Programme deutlich flüssiger.")
+        t.append(_("Mit 4 oder 8 GB Arbeitsspeicher laufen Browser und Programme deutlich flüssiger."))
     if "NVIDIA" in g["gpu"] and g["jahr"] and g["jahr"] < 2012:
-        t.append("Die NVIDIA-Grafik läuft mit dem freien Treiber. Effekte bleiben aus, damit alles stabil läuft.")
+        t.append(_("Die NVIDIA-Grafik läuft mit dem freien Treiber. Effekte bleiben aus, damit alles stabil läuft."))
     if g["id"] in ("MacBookPro8,2", "MacBookPro8,3"):
-        t.append("Bei diesem Modell ist die AMD-Grafik oft altersschwach. Bei Bildfehlern bitte prüfen lassen.")
+        t.append(_("Bei diesem Modell ist die AMD-Grafik oft altersschwach. Bei Bildfehlern bitte prüfen lassen."))
     return t
 
 
@@ -534,13 +566,14 @@ def svg_trackpad(fingers, direction, label=""):
 
 
 def svg_desktop():
-    return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 250">
+    from xml.sax.saxutils import escape
+    return ("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 250">
 <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
 <stop offset="0" stop-color="#3a3a8c"/><stop offset="1" stop-color="#0a84ff"/></linearGradient></defs>
 <rect x="0" y="0" width="440" height="250" rx="14" fill="url(#bg)"/>
 <rect x="0" y="0" width="440" height="22" rx="0" fill="#1c1c1e" opacity="0.85"/>
 <text x="14" y="15" font-family="Inter" font-size="11" font-weight="700" fill="#fff">Finder</text>
-<text x="66" y="15" font-family="Inter" font-size="11" fill="#e5e5ea">Ablage   Bearbeiten   Darstellung   Fenster   Hilfe</text>
+<text x="66" y="15" font-family="Inter" font-size="11" fill="#e5e5ea" xml:space="preserve">%s</text>
 <text x="388" y="15" font-family="Inter" font-size="11" fill="#e5e5ea">10:41</text>
 <rect x="60" y="44" width="230" height="140" rx="10" fill="#2c2c2e" stroke="#48484a"/>
 <circle cx="76" cy="58" r="5" fill="#ff5f57"/><circle cx="92" cy="58" r="5" fill="#febc2e"/><circle cx="108" cy="58" r="5" fill="#28c840"/>
@@ -554,8 +587,8 @@ def svg_desktop():
 <rect x="266" y="206" width="28" height="28" rx="7" fill="#bf5af2"/>
 <rect x="302" y="206" width="20" height="28" rx="7" fill="#8e8e93" opacity="0.6"/>
 <text x="345" y="210" font-family="Inter" font-size="11" fill="#fff">Dock</text>
-<text x="300" y="38" font-family="Inter" font-size="11" fill="#fff">Menüleiste</text>
-</svg>"""
+<text x="300" y="38" font-family="Inter" font-size="11" fill="#fff">%s</text>
+</svg>""" % (escape(_("Ablage   Bearbeiten   Darstellung   Fenster   Hilfe")), escape(_("Menüleiste"))))
 
 
 def svg_check():
@@ -642,25 +675,46 @@ def page_hallo():
     b.set_valign(Gtk.Align.CENTER)
     b.set_halign(Gtk.Align.CENTER)
     b.pack_start(img(svg_laptop(), 400, 260), False, False, 0)
-    b.pack_start(lab("Hallo.", "titel", xalign=0.5), False, False, 0)
-    b.pack_start(lab("Dein MacBook hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
-                     "In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu ist.",
+    b.pack_start(lab(_("Hallo."), "titel", xalign=0.5), False, False, 0)
+    b.pack_start(lab(_("Dein MacBook hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
+                       "In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu ist."),
                      "untertitel", xalign=0.5), False, False, 0)
     return b
 
 
+def at_tasten():
+    """Wo das @ liegt, haengt vom Tastaturlayout ab (Deutsch/Oesterreich: Option+L, Schweiz: Option+G).
+    Bei anderen Layouts None: dann zeigt die Tour ein anderes Kuerzel."""
+    r = run("setxkbmap", "-query")
+    layout = ""
+    for z in (r.stdout.splitlines() if r else []):
+        if z.startswith("layout:"):
+            layout = z.split()[-1].split(",")[0]
+    if not layout:
+        layout = "de" if DEUTSCH else "us"
+    if layout in ("de", "at"):
+        return ("⌥", "L")
+    if layout == "ch":
+        return ("⌥", "G")
+    if layout in ("us", "gb"):
+        return ("⇧", "2")
+    return None
+
+
 def page_tastatur():
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    b.pack_start(lab("Die Tastatur bleibt, wie du sie kennst", "titel"), False, False, 0)
-    b.pack_start(lab("Die ⌘-Taste funktioniert wie am Mac. Die Mac-Tastenbelegung hat sich beim ersten Start "
-                     "von selbst eingestellt.", "untertitel"), False, False, 6)
+    b.pack_start(lab(_("Die Tastatur bleibt, wie du sie kennst"), "titel"), False, False, 0)
+    b.pack_start(lab(_("Die ⌘-Taste funktioniert wie am Mac. Die Mac-Tastenbelegung hat sich beim ersten Start "
+                       "von selbst eingestellt."), "untertitel"), False, False, 6)
     g = Gtk.Grid(column_spacing=18, row_spacing=10)
+    leer = _("Leertaste")
     rows = [
-        (("⌘", "C"), "Kopieren"), (("⌘", "V"), "Einsetzen"),
-        (("⌘", "Z"), "Widerrufen"), (("⌘", "Q"), "Programm beenden"),
-        (("⌘", "Tab"), "Programm wechseln"), (("⌘", "W"), "Fenster schließen"),
-        (("⌘", "Leertaste"), "Spotlight-Suche"), (("⌘", "⇧", "4"), "Bildschirmfoto (Bereich)"),
-        (("⌥", "L"), "@ schreiben"), (("⌘", "⌫"), "In den Papierkorb"),
+        (("⌘", "C"), _("Kopieren")), (("⌘", "V"), _("Einsetzen")),
+        (("⌘", "Z"), _("Widerrufen")), (("⌘", "Q"), _("Programm beenden")),
+        (("⌘", "Tab"), _("Programm wechseln")), (("⌘", "W"), _("Fenster schließen")),
+        (("⌘", leer), _("Spotlight-Suche")), (("⌘", "⇧", "4"), _("Bildschirmfoto (Bereich)")),
+        ((at_tasten(), _("@ schreiben")) if at_tasten() else (("⌘", "A"), _("Alles auswählen"))),
+        (("⌘", "⌫"), _("In den Papierkorb")),
     ]
     for i, (k, t) in enumerate(rows):
         col = (i % 2) * 2
@@ -674,7 +728,7 @@ def page_tastatur():
     card.get_style_context().add_class("karte")
     card.pack_start(g, True, True, 0)
     b.pack_start(card, False, False, 10)
-    b.pack_start(lab("Tipp: Sonderzeichen wie @ € oder { } findest du mit der Option-Taste ⌥, genau wie am Mac.",
+    b.pack_start(lab(_("Tipp: Sonderzeichen wie € oder { } findest du mit der Option-Taste ⌥, genau wie am Mac."),
                      "klein"), False, False, 0)
     return b
 
@@ -690,19 +744,19 @@ def gesture_card(svg, title, text):
 
 def page_trackpad():
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    b.pack_start(lab("Das Trackpad versteht deine Finger", "titel"), False, False, 0)
-    b.pack_start(lab("Tippen statt Drücken, natürliches Scrollen und die Gesten, die du vom Mac kennst.",
+    b.pack_start(lab(_("Das Trackpad versteht deine Finger"), "titel"), False, False, 0)
+    b.pack_start(lab(_("Tippen statt Drücken, natürliches Scrollen und die Gesten, die du vom Mac kennst."),
                      "untertitel"), False, False, 6)
     g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
     cards = [
-        (svg_trackpad(1, "tap"), "Klicken", "Mit einem Finger tippen"),
-        (svg_trackpad(2, "tap"), "Rechtsklick", "Mit zwei Fingern tippen"),
-        (svg_trackpad(2, "down"), "Scrollen", "Zwei Finger bewegen, natürlich wie am iPhone"),
-        (svg_trackpad(2, "out"), "Zoomen", "Zwei Finger auseinander"),
-        (svg_trackpad(3, "up"), "Mission Control", "Drei Finger nach oben: alle Fenster"),
-        (svg_trackpad(3, "left"), "Schreibtisch wechseln", "Drei Finger zur Seite"),
-        (svg_trackpad(4, "in"), "Alle Programme", "Vier Finger zusammenziehen"),
-        (svg_trackpad(4, "out"), "Schreibtisch zeigen", "Vier Finger spreizen"),
+        (svg_trackpad(1, "tap"), _("Klicken"), _("Mit einem Finger tippen")),
+        (svg_trackpad(2, "tap"), _("Rechtsklick"), _("Mit zwei Fingern tippen")),
+        (svg_trackpad(2, "down"), _("Scrollen"), _("Zwei Finger bewegen, natürlich wie am iPhone")),
+        (svg_trackpad(2, "out"), _("Zoomen"), _("Zwei Finger auseinander")),
+        (svg_trackpad(3, "up"), "Mission Control", _("Drei Finger nach oben: alle Fenster")),
+        (svg_trackpad(3, "left"), _("Schreibtisch wechseln"), _("Drei Finger zur Seite")),
+        (svg_trackpad(4, "in"), _("Alle Programme"), _("Vier Finger zusammenziehen")),
+        (svg_trackpad(4, "out"), _("Schreibtisch zeigen"), _("Vier Finger spreizen")),
     ]
     for i, (s, t, d) in enumerate(cards):
         g.attach(gesture_card(s, t, d), i % 4, i // 4, 1, 1)
@@ -714,12 +768,12 @@ def page_desktop():
     b = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=26)
     left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     left.set_valign(Gtk.Align.CENTER)
-    left.pack_start(lab("Alles an seinem Platz", "titel"), False, False, 0)
+    left.pack_start(lab(_("Alles an seinem Platz"), "titel"), False, False, 0)
     for title, text in [
-        ("Menüleiste oben", "Das Menü des aktiven Programms steht oben links, wie am Mac. Rechts: WLAN, Akku, Uhrzeit."),
-        ("Dock unten", "Deine Programme. Ein Klick startet sie, ein Rechtsklick zeigt mehr."),
-        ("Spotlight", "⌘ + Leertaste und lostippen: Programme, Dateien, sogar Rechnungen wie 12*7."),
-        ("Neue Programme", "Im „Software-Manager“ findest du tausende Programme, kostenlos und geprüft, wie im App Store."),
+        (_("Menüleiste oben"), _("Das Menü des aktiven Programms steht oben links, wie am Mac. Rechts: WLAN, Akku, Uhrzeit.")),
+        (_("Dock unten"), _("Deine Programme. Ein Klick startet sie, ein Rechtsklick zeigt mehr.")),
+        ("Spotlight", _("⌘ + Leertaste und lostippen: Programme, Dateien, sogar Rechnungen wie 12*7.")),
+        (_("Neue Programme"), _("Im „Software-Manager“ findest du tausende Programme, kostenlos und geprüft, wie im App Store.")),
     ]:
         grp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         grp.pack_start(lab(title, "kartentitel"), False, False, 0)
@@ -734,15 +788,15 @@ def page_desktop():
 
 def page_finder():
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    b.pack_start(lab("Finder, Fotos und Dateien", "titel"), False, False, 0)
-    b.pack_start(lab("Deine Dateien liegen in deinem persönlichen Ordner: Dokumente, Bilder, Downloads, Schreibtisch.",
+    b.pack_start(lab(_("Finder, Fotos und Dateien"), "titel"), False, False, 0)
+    b.pack_start(lab(_("Deine Dateien liegen in deinem persönlichen Ordner: Dokumente, Bilder, Downloads, Schreibtisch."),
                      "untertitel"), False, False, 6)
     g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
     items = [
-        ("Übersicht", keys("Leertaste"), "Datei im Finder markieren und Leertaste drücken: große Vorschau, nochmal drücken schließt sie."),
-        ("Bildschirmfoto", keys("⌘", "⇧", "3"), "Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem Schreibtisch."),
-        ("AirDrop-Ersatz", lab("LocalSend", "taste", wrap=False, xalign=0.5), "Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach senden."),
-        ("iPhone-Fotos", lab("USB", "taste", wrap=False, xalign=0.5), "iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen."),
+        (_("Übersicht"), keys(_("Leertaste")), _("Datei im Finder markieren und Leertaste drücken: große Vorschau, nochmal drücken schließt sie.")),
+        (_("Bildschirmfoto"), keys("⌘", "⇧", "3"), _("Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem Schreibtisch.")),
+        (_("AirDrop-Ersatz"), lab("LocalSend", "taste", wrap=False, xalign=0.5), _("Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach senden.")),
+        (_("iPhone-Fotos"), lab("USB", "taste", wrap=False, xalign=0.5), _("iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen.")),
     ]
     for i, (t, w, d) in enumerate(items):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -758,8 +812,8 @@ def page_finder():
 
 def page_akku():
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    b.pack_start(lab("Gut für Akku und Lüfter", "titel"), False, False, 0)
-    b.pack_start(lab("Ältere MacBooks haben oft einen müden Akku. Darum ist alles schon schonend eingestellt.",
+    b.pack_start(lab(_("Gut für Akku und Lüfter"), "titel"), False, False, 0)
+    b.pack_start(lab(_("Ältere MacBooks haben oft einen müden Akku. Darum ist alles schon schonend eingestellt."),
                      "untertitel"), False, False, 6)
     g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
     try:
@@ -767,14 +821,14 @@ def page_akku():
             akku_ok = f.read().strip() != "nein"
     except OSError:
         akku_ok = True
-    akku = (("Akku lädt bis 80 %", "Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du es in der App „Akku-Limit“ (Menü > Einstellungen) auf 100 %.")
+    akku = ((_("Akku lädt bis 80 %"), _("Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du es in der App „Akku-Limit“ (Menü > Einstellungen) auf 100 %."))
             if akku_ok else
-            ("Akku", "Dieses MacBook-Modell kann das Laden nicht begrenzen, der Akku lädt normal bis 100 %. Alles andere funktioniert wie gewohnt."))
+            (_("Akku"), _("Dieses MacBook-Modell kann das Laden nicht begrenzen, der Akku lädt normal bis 100 %. Alles andere funktioniert wie gewohnt.")))
     items = [
         akku,
-        ("Leise und kühl", "Der Lüfter wird wie am Mac gesteuert und springt früh genug an, bevor es heiß wird."),
-        ("Schnell trotz wenig Speicher", "Der Arbeitsspeicher wird komprimiert, so laufen auch mit 4 GB mehrere Programme flüssig."),
-        ("Sicher", "Die Firewall ist eingeschaltet. Updates kommen über die Aktualisierungsverwaltung (Schild-Symbol oben rechts)."),
+        (_("Leise und kühl"), _("Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts wählst du „Leise“ oder „Power“ für volle Leistung.")),
+        (_("Schnell trotz wenig Speicher"), _("Der Arbeitsspeicher wird komprimiert, so laufen auch mit 4 GB mehrere Programme flüssig.")),
+        (_("Sicher"), _("Die Firewall ist eingeschaltet. Updates kommen über die Aktualisierungsverwaltung (Schild-Symbol oben rechts).")),
     ]
     for i, (t, d) in enumerate(items):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -789,16 +843,16 @@ def page_akku():
 def page_umzug():
     """Optional: Daten vom alten Mac oder aus Time Machine holen."""
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    b.pack_start(lab("Deine Daten vom Mac", "titel"), False, False, 0)
-    b.pack_start(lab("Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: "
-                     "Der Umzugsassistent holt alles vom alten Mac oder aus deinem Time Machine-Backup, "
-                     "auch wenn es sich über viele Jahre angesammelt hat.", "untertitel"), False, False, 6)
+    b.pack_start(lab(_("Deine Daten vom Mac"), "titel"), False, False, 0)
+    b.pack_start(lab(_("Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: "
+                       "Der Umzugsassistent holt alles vom alten Mac oder aus deinem Time Machine-Backup, "
+                       "auch wenn es sich über viele Jahre angesammelt hat."), "untertitel"), False, False, 6)
     g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
     items = [
-        ("Time Machine", "Backup-Festplatte anstecken, Stand wählen, fertig. Auf dem Backup wird nichts verändert."),
-        ("Alter Mac", "Ausgebaute Festplatte im USB-Gehäuse, oder den Mac per Kabel im Festplattenmodus (Taste T)."),
-        ("Fotos und Mails", "Die Fotos-Mediathek kommt nach Jahren sortiert, Apple Mail wird für Thunderbird umgewandelt."),
-        ("Passwörter", "Firefox nimmt seine Passwörter mit. Für Safari zeigt dir der Assistent, wie es geht."),
+        ("Time Machine", _("Backup-Festplatte anstecken, Stand wählen, fertig. Auf dem Backup wird nichts verändert.")),
+        (_("Alter Mac"), _("Ausgebaute Festplatte im USB-Gehäuse, oder den Mac per Kabel im Festplattenmodus (Taste T).")),
+        (_("Fotos und Mails"), _("Die Fotos-Mediathek kommt nach Jahren sortiert, Apple Mail wird für Thunderbird umgewandelt.")),
+        (_("Passwörter"), _("Firefox nimmt seine Passwörter mit. Für Safari zeigt dir der Assistent, wie es geht.")),
     ]
     for i, (t, d) in enumerate(items):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -808,12 +862,12 @@ def page_umzug():
         g.attach(c, i % 2, i // 2, 1, 1)
     b.pack_start(g, False, False, 8)
     zeile = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
-    k = Gtk.Button(label="Daten jetzt übernehmen …")
+    k = Gtk.Button(label=_("Daten jetzt übernehmen …"))
     k.get_style_context().add_class("blau")
     k.connect("clicked", lambda *_: start_bg("daten-uebernehmen"))
     zeile.pack_start(k, False, False, 0)
-    zeile.pack_start(lab("Kein Mac zum Übernehmen? Einfach auf „Weiter“. Du findest den Assistenten "
-                         "jederzeit im Menü unter Zubehör > „Daten vom Mac übernehmen“.", "klein"), True, True, 0)
+    zeile.pack_start(lab(_("Kein Mac zum Übernehmen? Einfach auf „Weiter“. Du findest den Assistenten "
+                           "jederzeit im Menü unter Zubehör > „Daten vom Mac übernehmen“."), "klein"), True, True, 0)
     b.pack_start(zeile, False, False, 6)
     return b
 
@@ -822,9 +876,9 @@ class ExtrasPage(Gtk.Box):
     def __init__(self, live=True):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.live = live
-        self.pack_start(lab("Wähle deine Extras", "titel"), False, False, 0)
-        self.pack_start(lab("Alles ist schon eingerichtet. Was du nicht brauchst, schaltest du einfach aus. "
-                            "Du kannst das jederzeit unter Menü > Einstellungen > Willkommen ändern.",
+        self.pack_start(lab(_("Wähle deine Extras"), "titel"), False, False, 0)
+        self.pack_start(lab(_("Alles ist schon eingerichtet. Was du nicht brauchst, schaltest du einfach aus. "
+                              "Du kannst das jederzeit unter Menü > Einstellungen > Willkommen ändern."),
                             "untertitel"), False, False, 6)
         sc = Gtk.ScrolledWindow()
         sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -871,8 +925,8 @@ class ExtrasPage(Gtk.Box):
                 sw.set_active(not state)
                 d = Gtk.MessageDialog(transient_for=sw.get_toplevel(), modal=True,
                                       message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.OK,
-                                      text="Das hat nicht geklappt.")
-                d.format_secondary_text("Bitte prüfe die Internetverbindung und versuche es nochmal.")
+                                      text=_("Das hat nicht geklappt."))
+                d.format_secondary_text(_("Bitte prüfe die Internetverbindung und versuche es nochmal."))
                 d.run()
                 d.destroy()
             return False
@@ -888,8 +942,8 @@ class GeraetPage(Gtk.Box):
         g = geraet()
         emp = empfehlung(g)
         cur = (profil_aktuell() if live else None) or emp
-        self.pack_start(lab("Dein MacBook", "titel"), False, False, 0)
-        self.pack_start(lab("Wir haben dein Gerät geprüft und es passend eingestellt.", "untertitel"), False, False, 6)
+        self.pack_start(lab(_("Dein MacBook"), "titel"), False, False, 0)
+        self.pack_start(lab(_("Wir haben dein Gerät geprüft und es passend eingestellt."), "untertitel"), False, False, 6)
 
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
         top.get_style_context().add_class("karte")
@@ -900,19 +954,19 @@ class GeraetPage(Gtk.Box):
         if g["jahrtext"]:
             info.pack_start(lab(g["jahrtext"], "untertitel"), False, False, 0)
         specs = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        for t in ("%d GB Arbeitsspeicher" % g["ram"] if g["ram"] else "Arbeitsspeicher ?",
-                  "SSD" if g["ssd"] else "Festplatte (HDD)",
-                  "Grafik: " + " + ".join(g["gpu"])):
+        for t in (_("%d GB Arbeitsspeicher") % g["ram"] if g["ram"] else _("Arbeitsspeicher ?"),
+                  "SSD" if g["ssd"] else _("Festplatte (HDD)"),
+                  _("Grafik: %s") % " + ".join(g["gpu"])):
             specs.pack_start(lab(t, "chip", wrap=False, xalign=0.5), False, False, 0)
         info.pack_start(specs, False, False, 6)
         top.pack_start(info, True, True, 0)
         self.pack_start(top, False, False, 6)
 
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
-        self.rb_voll = self.choice(row, None, "voll", "Volle Effekte",
-                                   "Weiche Animationen und Fenster-Effekte. Für MacBooks ab 2012 mit SSD.", emp)
-        self.rb_spar = self.choice(row, self.rb_voll, "sparsam", "Sparmodus",
-                                   "Ohne Effekte, dafür flott. Ideal für ältere MacBooks oder wenig Speicher.", emp)
+        self.rb_voll = self.choice(row, None, "voll", _("Volle Effekte"),
+                                   _("Weiche Animationen und Fenster-Effekte. Für MacBooks ab 2012 mit SSD."), emp)
+        self.rb_spar = self.choice(row, self.rb_voll, "sparsam", _("Sparmodus"),
+                                   _("Ohne Effekte, dafür flott. Ideal für ältere MacBooks oder wenig Speicher."), emp)
         (self.rb_voll if cur == "voll" else self.rb_spar).set_active(True)
         self.pack_start(row, False, False, 6)
 
@@ -927,7 +981,7 @@ class GeraetPage(Gtk.Box):
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         head.pack_start(lab(title, "kartentitel", wrap=False), False, False, 0)
         if key == emp:
-            head.pack_start(lab("Empfohlen", "badge", wrap=False, xalign=0.5), False, False, 0)
+            head.pack_start(lab(_("Empfohlen"), "badge", wrap=False, xalign=0.5), False, False, 0)
         box.pack_start(head, False, False, 0)
         box.pack_start(lab(desc, "klein"), False, False, 0)
         rb.add(box)
@@ -945,23 +999,23 @@ def page_fertig():
     b.set_valign(Gtk.Align.CENTER)
     b.set_halign(Gtk.Align.CENTER)
     b.pack_start(img(svg_check(), 110, 110), False, False, 0)
-    b.pack_start(lab("Alles bereit.", "titel", xalign=0.5), False, False, 0)
-    b.pack_start(lab("Viel Freude mit deinem MacBook!\nDiese Tour findest du jederzeit wieder unter "
-                     "Menü > Einstellungen > Willkommen.", "untertitel", xalign=0.5), False, False, 0)
+    b.pack_start(lab(_("Alles bereit."), "titel", xalign=0.5), False, False, 0)
+    b.pack_start(lab(_("Viel Freude mit deinem MacBook!\nDiese Tour findest du jederzeit wieder unter "
+                       "Menü > Einstellungen > Willkommen."), "untertitel", xalign=0.5), False, False, 0)
     return b
 
 
 # ---------------------------------------------------------------- Fenster
 class Tour(Gtk.Window):
     def __init__(self, live=True):
-        super().__init__(title="Willkommen")
+        super().__init__(title=_("Willkommen"))
         self.set_default_size(940, 640)
         self.set_resizable(False)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("user-home")
         self.get_style_context().add_class("tour")
         hb = Gtk.HeaderBar(show_close_button=True)
-        hb.set_title("Willkommen")
+        hb.set_title(_("Willkommen"))
         self.set_titlebar(hb)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -993,17 +1047,17 @@ class Tour(Gtk.Window):
         foot.pack_start(lab(marke, "marke", wrap=False), False, False, 0)
         self.dots = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.dots.set_valign(Gtk.Align.CENTER)
-        for _ in self.pages:
+        for _seite in self.pages:
             d = Gtk.Box()
             d.get_style_context().add_class("punkt")
             self.dots.pack_start(d, False, False, 0)
         center = Gtk.Box()
         center.set_center_widget(self.dots)
         foot.pack_start(center, True, True, 0)
-        self.back = Gtk.Button(label="Zurück")
+        self.back = Gtk.Button(label=_("Zurück"))
         self.back.get_style_context().add_class("grau")
         self.back.connect("clicked", lambda *_: self.go(self.idx - 1))
-        self.next = Gtk.Button(label="Weiter")
+        self.next = Gtk.Button(label=_("Weiter"))
         self.next.get_style_context().add_class("blau")
         self.next.connect("clicked", self.on_next)
         foot.pack_end(self.next, False, False, 0)
@@ -1024,7 +1078,7 @@ class Tour(Gtk.Window):
             (ctx.add_class if n == i else ctx.remove_class)("aktiv")
         self.back.set_opacity(0 if i == 0 else 1)
         self.back.set_sensitive(i > 0)
-        self.next.set_label("Los geht's" if i == len(self.pages) - 1 else ("Starten" if i == 0 else "Weiter"))
+        self.next.set_label(_("Los geht's") if i == len(self.pages) - 1 else (_("Starten") if i == 0 else _("Weiter")))
 
     def on_next(self, *_):
         if self.idx == len(self.pages) - 1:
@@ -1068,7 +1122,7 @@ def bilder(outdir):
         off.add(child)
         off.show_all()
         t.go(i)
-        for _ in range(60):
+        for _i in range(60):
             while Gtk.events_pending():
                 Gtk.main_iteration_do(False)
         pb = off.get_pixbuf()
@@ -1079,7 +1133,7 @@ def bilder(outdir):
 
 def main():
     GLib.set_prgname("willkommen")
-    GLib.set_application_name("Willkommen")
+    GLib.set_application_name(_("Willkommen"))
     a = sys.argv[1:]
     if a[:1] == ["--standard"]:
         apply_defaults()

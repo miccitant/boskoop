@@ -21,7 +21,7 @@ apt-get install -y --no-install-recommends \
     xfce4-appmenu-plugin appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar \
     libdbusmenu-glib4 libdbusmenu-gtk3-4 libdbusmenu-qt5-2 \
     python3-dbus python3-tk python3-venv python3-gi gir1.2-ayatanaappindicator3-0.1 \
-    libnotify-bin zenity input-utils libinput-tools acl wmctrl flatpak
+    libnotify-bin zenity input-utils libinput-tools acl wmctrl flatpak lm-sensors
 # Mac-Extras: Spotlight (Ulauncher), Finder mit Leertaste-Vorschau (Nemo), iPhone-Zugriff
 apt-get install -y nemo nemo-preview gvfs-backends gvfs-fuse libimobiledevice-utils ifuse
 apt-get install -y ulauncher || echo "HINWEIS: Ulauncher nicht installiert (Spotlight-Extra fehlt)"
@@ -52,6 +52,7 @@ flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLaun
 
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
+systemctl enable leise.service leise-resume.service 2>/dev/null || true
 sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
 # LocalSend (AirDrop-Ersatz) im Heimnetz erlauben
 ufw allow 53317/tcp >/dev/null 2>&1 || sed -i '/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -j ACCEPT' /etc/ufw/user.rules

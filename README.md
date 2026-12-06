@@ -30,9 +30,11 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Trackpad:** natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
+- **Leise / Power:** Tacho-Symbol oben rechts. „Leise“ (Standard) drosselt Prozessor und Grafik, damit der Lüfter fast still bleibt; „Power“ gibt volle Leistung.
 - **WLAN-Treiber** für Broadcom-Chips, APFS-Lesetreiber
 - **Willkommenstour** mit Geräte-Check: passt Effekte, Skalierung (Retina/normal) und Festplatten-Optimierung ans Modell an
 - **Umzugsassistent „Daten vom Mac übernehmen“:** Time Machine (HFS+), Mac-Festplatte (HFS+/APFS) oder Ordner; wandelt Apple Mail, Kontakte, Kalender und Lesezeichen um. Das Mac-Laufwerk wird nur gelesen.
+- **Deutsch und Englisch:** Die eigenen Programme sprechen die Sprache, die beim Installieren gewählt wurde. Bei anderen Sprachen erscheinen sie auf Englisch, der Rest des Systems (Linux Mint) in der gewählten Sprache.
 
 ## Warum „boskoop“?
 
@@ -66,8 +68,10 @@ Dieser Teil ist für Leute, die schon mit Linux arbeiten. Zum Installieren brauc
 | `programme/willkommen/` | Willkommenstour und Mac-Extras (Python/GTK) |
 | `programme/daten-uebernehmen/` | Umzugsassistent (Python/GTK, Helfer über polkit) |
 | `programme/akku-limit/` | `smc-akku.c`, Dienst und kleine Einstellungs-App |
+| `programme/leise/` | Leise / Power: Drossel, Lüfterkurve, Fenster und Symbol in der Leiste |
 | `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
 | `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
+| `sprachen/` | Übersetzungen der eigenen Programme (`en.po`); Anleitung für neue Sprachen in `sprachen/README.md` |
 | `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
 | `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`) |
 
@@ -79,6 +83,9 @@ Wer schon ein Linux Mint Xfce hat und nur das Akku-Limit oder das Mac-Menü oben
 # Akku-Limit (Intel-MacBook mit Apple-SMC)
 sudo apt install build-essential
 sudo sh programme/akku-limit/install.sh
+
+# Leise / Power
+sudo sh programme/leise/install.sh
 
 # Globales App-Menü in Xfce
 sudo apt install xfce4-appmenu-plugin appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar

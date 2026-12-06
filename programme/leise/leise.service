@@ -1,0 +1,12 @@
+[Unit]
+Description=Leise-Modus (Turbo aus, Strom- und Grafik-Limit)
+After=sysinit.target
+Before=thermald.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/leise start
+
+[Install]
+WantedBy=multi-user.target

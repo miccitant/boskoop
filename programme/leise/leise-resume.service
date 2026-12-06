@@ -1,0 +1,10 @@
+[Unit]
+Description=Leise-Modus nach Aufwachen erneut setzen
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/leise start
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

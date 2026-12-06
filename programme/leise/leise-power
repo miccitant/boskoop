@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Leise / Power: umschalten zwischen leisem und schnellem MacBook."""
+import gettext
+import os
+import re
+import subprocess
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib
+
+
+# Ausgangstexte sind Deutsch, andere Sprachen aus /usr/share/locale/<sprache>/LC_MESSAGES/boskoop.mo
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+
+def read(p, d=""):
+    try:
+        with open(p) as f:
+            return f.read().strip()
+    except OSError:
+        return d
+
+
+def werte():
+    """Prozessor-Temperatur (Apple-SMC, sonst Intel) und Luefter-Drehzahl."""
+    try:
+        out = subprocess.run(["sensors"], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        return None, None
+    t = re.search(r"TC0P:\s*\+?([\d.]+)", out) or re.search(r"Package id 0:\s*\+?([\d.]+)", out)
+    r = re.search(r"(\d+) RPM", out)
+    return (round(float(t.group(1))) if t else None), (int(r.group(1)) if r else None)
+
+
+class Win(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=_("Leise / Power"))
+        self.set_border_width(18)
+        self.set_resizable(False)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_icon_name("preferences-system-power")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(box)
+        self.leise = Gtk.RadioButton.new_with_label(None, "")
+        self.power = Gtk.RadioButton.new_with_label_from_widget(self.leise, "")
+        for b, titel, text in (
+                (self.leise, _("Leise"), _("Lüfter fast still, MacBook etwas langsamer.\nFür Surfen, Mails, Filme.")),
+                (self.power, _("Power"), _("Volle Leistung, Lüfter darf laut werden.\nFür Spiele und große Aufgaben."))):
+            b.get_child().set_markup("<big><b>%s</b></big>\n<small>%s</small>"
+                                     % (GLib.markup_escape_text(titel), GLib.markup_escape_text(text)))
+            box.pack_start(b, False, False, 0)
+        self.info = Gtk.Label(xalign=0)
+        box.pack_start(self.info, False, False, 6)
+        (self.power if read("/var/lib/leise/modus") == "power" else self.leise).set_active(True)
+        self.leise.connect("toggled", self.umschalten)
+        self.aktualisieren()
+        GLib.timeout_add_seconds(2, self.aktualisieren)
+
+    def umschalten(self, _b):
+        if not self.leise.get_active() and not self.power.get_active():
+            return
+        arg = "an" if self.leise.get_active() else "aus"
+        r = subprocess.run(["pkexec", "/usr/local/bin/leise", arg], capture_output=True, text=True)
+        if r.returncode != 0:
+            self.info.set_text(_("Umschalten hat nicht geklappt."))
+        self.aktualisieren()
+
+    def aktualisieren(self):
+        t, rpm = werte()
+        txt = []
+        if t:
+            txt.append(_("Prozessor: %d °C") % t)
+        if rpm:
+            txt.append(_("Lüfter: %d U/min") % rpm)
+        self.info.set_text("    ".join(txt))
+        return True
+
+
+w = Win()
+w.connect("destroy", Gtk.main_quit)
+w.show_all()
+Gtk.main()
