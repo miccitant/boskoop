@@ -2,33 +2,39 @@
 <actions>
 <action>
 	<icon>Terminal</icon>
-	<name>Im Terminal öffnen</name>
+	<name>Open Terminal Here</name>
+	<name xml:lang="de">Im Terminal öffnen</name>
 	<submenu></submenu>
 	<unique-id>1796187398996745-1</unique-id>
 	<command>exo-open --working-directory %f --launch TerminalEmulator</command>
-	<description>Terminal im gewähltem Ordner öffnen</description>
+	<description>Open a terminal in the selected folder</description>
+	<description xml:lang="de">Terminal im gewähltem Ordner öffnen</description>
 	<range></range>
 	<patterns>*</patterns>
 	<directories/>
 </action>
 <action>
 	<icon>folder</icon>
-	<name>Als Systemverwalter öffnen</name>
+	<name>Open as Administrator</name>
+	<name xml:lang="de">Als Systemverwalter öffnen</name>
 	<submenu></submenu>
 	<unique-id>1796187398997032-2</unique-id>
 	<command>pkexec thunar %F</command>
-	<description>Ordner mit Administratorrechten öffnen</description>
+	<description>Open the folder with administrator rights</description>
+	<description xml:lang="de">Ordner mit Administratorrechten öffnen</description>
 	<range></range>
 	<patterns>*</patterns>
 	<directories/>
 </action>
 <action>
 	<icon>emblem-symbolic-link</icon>
-	<name>Verknüpfung anlegen</name>
+	<name>Create Link</name>
+	<name xml:lang="de">Verknüpfung anlegen</name>
 	<submenu></submenu>
 	<unique-id>1796187398997297-3</unique-id>
 	<command>ln -s %f  &apos;Link to %n&apos;</command>
-	<description>Eine symbolische Verknüpfung für jedes gewählte Objekt anlegen</description>
+	<description>Create a symbolic link for each selected item</description>
+	<description xml:lang="de">Eine symbolische Verknüpfung für jedes gewählte Objekt anlegen</description>
 	<range></range>
 	<patterns>*</patterns>
 	<directories/>
@@ -36,11 +42,13 @@
 </action>
 <action>
 	<icon>application-certificate</icon>
-	<name>Prüfen</name>
+	<name>Verify</name>
+	<name xml:lang="de">Prüfen</name>
 	<submenu></submenu>
 	<unique-id>1796187398997388-4</unique-id>
 	<command>mint-iso-verify %f</command>
-	<description>Überprüfen Sie die Echtheit und Unversehrtheit des Abbildes</description>
+	<description>Verify the authenticity and integrity of the image</description>
+	<description xml:lang="de">Überprüfen Sie die Echtheit und Unversehrtheit des Abbildes</description>
 	<range></range>
 	<patterns>*.iso;*.ISO</patterns>
 	<audio-files/>
@@ -51,11 +59,13 @@
 </action>
 <action>
 	<icon>gtk-find</icon>
-	<name>Suchen</name>
+	<name>Search</name>
+	<name xml:lang="de">Suchen</name>
 	<submenu></submenu>
 	<unique-id>1796187398997701-5</unique-id>
 	<command>catfish %f</command>
-	<description>Nach Dateien suchen</description>
+	<description>Search for files</description>
+	<description xml:lang="de">Nach Dateien suchen</description>
 	<range></range>
 	<patterns>*</patterns>
 	<directories/>

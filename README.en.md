@@ -8,7 +8,7 @@
 
 boskoop is a ready-to-use Linux for MacBooks that no longer get a current macOS. It is based on Linux Mint 22.3 Xfce. It looks like a Mac, the keys work like on a Mac, and a migration assistant brings over your data from the old Mac or from a Time Machine backup.
 
-The user interface and the step-by-step guide are in German for now. An English version is planned.
+boskoop speaks **English and German**: its own apps follow the language you choose during installation. With any other language they appear in English, while the rest of the system (Linux Mint) uses your language.
 
 ![Welcome tour](docs/bilder/vm-livesystem.png)
 
@@ -20,8 +20,10 @@ You don't need any Linux knowledge, and you don't have to type commands.
 2. **Download boskoop:** [big green button on SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (about 4 GB).
 3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io).
 4. **Start from the stick:** turn on the MacBook, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
-5. **Install:** double-click "Linux Mint installieren" on the desktop and follow the questions.
+5. **Install:** double-click "Install Linux Mint" on the desktop and follow the questions.
 6. **Bring your data back** with the migration assistant in the welcome tour.
+
+**Every step explained in detail: [step-by-step guide for Mac users](docs/HOW-TO.md)** · Full description of all features: [guide](docs/GUIDE.md)
 
 SHA-256 checksum of the ISO:
 
@@ -57,6 +59,8 @@ The ISO is built by a shell script from the official Linux Mint ISO (`iso/iso-ba
 ## Contributing
 
 Bug reports and ideas are welcome as issues, in English or German. Reports of which MacBook models it does or doesn't run on help the most.
+
+Want boskoop in your language? The texts of boskoop's own apps are in `sprachen/` (gettext `.po` files). See [sprachen/README.md](sprachen/README.md) for how to add a language.
 
 ## License
 

@@ -1,0 +1,109 @@
+# Installing boskoop: step by step for Mac users
+
+[Deutsch](SO-GEHTS.md) · **English**
+
+This guide is for you if you have only ever used a Mac and have never touched Linux. You don't need any prior knowledge, and you don't have to type any commands.
+
+**What is boskoop?** A free operating system for old MacBooks, in other words a replacement for macOS. It is Linux, but it looks like a Mac and works like one: Dock at the bottom, menu bar at the top, Cmd+C and Cmd+V as usual.
+
+**Time needed:** about an hour, plus the download.
+
+**Language:** boskoop speaks English and German. It uses the language you choose during installation. For any other language, boskoop's own apps are shown in English, while the rest of the system (Linux Mint) is in your language.
+
+## What you need
+
+- Your old MacBook (Intel, made roughly 2009 to 2015), plugged in
+- A **USB stick with at least 8 GB**. Everything on it will be erased.
+- A computer with internet for the download. This can be the old MacBook itself, as long as it still starts.
+- For MacBooks from 2015 with USB-C only: an adapter for the stick
+- Your Wi-Fi password, for Wi-Fi during setup
+
+Not sure which MacBook you have? On the Mac, click the Apple menu at the top left and choose "About This Mac". It says something like "MacBook Pro (13-inch, Late 2013)".
+
+## Step 1: Back up your data
+
+**Important:** Installing erases macOS and all data on the MacBook. So back up everything you want to keep first.
+
+- The easiest way is **Time Machine** to an external drive (System Preferences › Time Machine).
+- Or copy photos, documents and music by hand to an external drive or a second stick.
+- Passwords from Safari: Safari › Preferences › Passwords › Export. Keep the file safe and delete it later.
+
+Later, the built-in migration assistant brings your data back from the backup.
+
+## Step 2: Download boskoop
+
+1. Open this page: **[sourceforge.net/projects/boskoop](https://sourceforge.net/projects/boskoop/)**
+2. Click the big green **"Download"** button.
+3. The file is called `boskoop-22.3.iso` and is about 4 GB. Depending on your internet, this takes half an hour or longer.
+
+An "ISO" is a kind of package that holds the whole system. Don't open it with a double-click; it goes onto the stick in the next step.
+
+## Step 3: Prepare the USB stick
+
+There is a free app for this called **balenaEtcher**.
+
+1. Download balenaEtcher for your computer from **[etcher.balena.io](https://etcher.balena.io)** and open it. On a Mac: open the file and drag the app into the "Applications" folder.
+2. Plug in the USB stick.
+3. In balenaEtcher:
+   - Click **"Flash from file"** and choose `boskoop-22.3.iso` from the "Downloads" folder.
+   - Click **"Select target"** and choose your USB stick. Make sure it really is the stick and not an external drive.
+   - Click **"Flash!"** and enter your password when the Mac asks for it.
+4. Wait until "Flash Complete" appears (about 10 minutes). Afterwards the Mac may say it can't read the stick. That's normal, just click "Eject".
+
+## Step 4: Start the MacBook from the stick
+
+1. Turn off the MacBook and plug in the stick.
+2. Turn it on and **immediately hold down the Option key (⌥, also "alt")** until icons appear.
+3. Click the yellow **"EFI Boot"** icon (or choose it with the arrow keys and press Enter).
+4. A menu with white text appears. Choose **"Start boskoop"** and press Enter. After a minute or two you see the boskoop desktop.
+
+Now boskoop runs from the stick only. Nothing on the MacBook has changed yet. Take your time to check that Wi-Fi, sound and the trackpad work. If you change your mind: turn it off, pull out the stick, and your Mac starts as before.
+
+The screen stays black? Start again and choose "compatibility mode" in the white menu.
+
+## Step 5: Install boskoop
+
+1. On the desktop, double-click **"Install Linux Mint"**. (boskoop is built on Linux Mint, which is why the icon has that name.)
+2. Choose your language, for example **English**, then "Continue". boskoop's own apps will use this language too.
+3. Keyboard: just choose your country's layout, for example "English (US)" or "English (UK)". The Mac keyboard variant sets itself up later.
+4. Connect to Wi-Fi when asked.
+5. Tick **"Install multimedia codecs"**. This makes videos and music work later.
+6. When asked for the installation type, choose **"Erase disk and install Linux Mint"** and confirm. From here on, macOS is erased.
+7. Choose your location (click on the map).
+8. Enter your name, a name for the computer and a **password**. Remember the password well, you will need it later for updates.
+9. Wait until the installation is finished (about 15 to 30 minutes). Then click **"Restart Now"** and pull out the stick when asked.
+
+## Step 6: The first start
+
+1. Log in with your password.
+2. boskoop briefly sets itself up: Mac keyboard, screen size and battery protection to match your MacBook.
+3. If asked, **log out and log in again once**.
+4. The **Welcome tour** opens. It shows you the most important things and offers to bring over your data from the Mac.
+
+## Getting your data back
+
+In the Welcome tour, or in the menu under Accessories › **"Import Data from Mac"**. Connect your Time Machine drive or the drive with your backups and follow the steps. The assistant brings over documents, photos, music, mail, contacts, calendars and bookmarks. Your backup is only read, never changed.
+
+One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or later yet. In that case, copy the data to a drive or stick by hand on a Mac.
+
+## What's where: from Mac to boskoop
+
+| On the Mac | In boskoop |
+|---|---|
+| Finder | File manager (folder icon in the Dock) |
+| App Store | Software Manager (in the menu) |
+| System Preferences | Settings (in the menu) |
+| Safari | Firefox |
+| Mail | Thunderbird |
+| Pages, Numbers, Keynote | LibreOffice Writer, Calc, Impress |
+| Software Update | Update Manager (shield icon at the top right) |
+
+The keyboard shortcuts are the same as on a Mac: Cmd+C copy, Cmd+V paste, Cmd+Q quit, Cmd+Tab switch apps. Special characters work as usual with the Option key.
+
+## Updates
+
+Every now and then a shield icon appears at the top right. Click it, choose "Install Updates" and enter your password. That's all you need to do.
+
+## Help
+
+The full description of all features and a list of MacBook models is in the [guide](GUIDE.md). You can ask questions and report problems on [macfixer.org](https://macfixer.org) or as an [issue on GitHub](https://github.com/miccitant/boskoop/issues), in English or German. Please say which MacBook you have.

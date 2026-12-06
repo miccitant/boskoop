@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Akku-Limit: kleines Fenster zum Einstellen des Ladelimits."""
+import gettext
+import os
 import subprocess
 import gi
 gi.require_version("Gtk", "3.0")
@@ -7,9 +9,25 @@ from gi.repository import Gtk, GLib
 
 BAT = "/sys/class/power_supply/BAT0/"
 CONF = "/etc/akku-limit.conf"
-STATUS_DE = {"Charging": "Lädt", "Discharging": "Entlädt (Akkubetrieb)",
-             "Full": "Voll", "Not charging": "Wird gehalten (Limit erreicht)",
-             "Unknown": "Wird gehalten"}
+
+
+# Ausgangstexte sind Deutsch, andere Sprachen aus /usr/share/locale/<sprache>/LC_MESSAGES/boskoop.mo
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+STATUS = {"Charging": _("Lädt"), "Discharging": _("Entlädt (Akkubetrieb)"),
+          "Full": _("Voll"), "Not charging": _("Wird gehalten (Limit erreicht)"),
+          "Unknown": _("Wird gehalten")}
 
 
 def read(path, default=""):
@@ -27,7 +45,7 @@ def saved_limit():
 
 class Win(Gtk.Window):
     def __init__(self):
-        super().__init__(title="Akku-Limit")
+        super().__init__(title=_("Akku-Limit"))
         self.set_border_width(18)
         self.set_resizable(False)
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -45,7 +63,7 @@ class Win(Gtk.Window):
         box.pack_start(Gtk.Separator(), False, False, 4)
 
         lbl = Gtk.Label(xalign=0)
-        lbl.set_markup("<b>Maximal laden bis</b>")
+        lbl.set_markup("<b>%s</b>" % _("Maximal laden bis"))
         box.pack_start(lbl, False, False, 0)
 
         self.adj = Gtk.Adjustment(value=saved_limit(), lower=50, upper=100,
@@ -60,11 +78,11 @@ class Win(Gtk.Window):
         box.pack_start(self.scale, False, False, 0)
 
         btns = Gtk.Box(spacing=8)
-        b80 = Gtk.Button(label="Schonen (80 %)")
+        b80 = Gtk.Button(label=_("Schonen (80 %)"))
         b80.connect("clicked", lambda *_: self.apply(80))
-        b100 = Gtk.Button(label="Voll laden (100 %)")
+        b100 = Gtk.Button(label=_("Voll laden (100 %)"))
         b100.connect("clicked", lambda *_: self.apply(100))
-        bset = Gtk.Button(label="Übernehmen")
+        bset = Gtk.Button(label=_("Übernehmen"))
         bset.get_style_context().add_class("suggested-action")
         bset.connect("clicked", lambda *_: self.apply(int(self.adj.get_value())))
         for b in (b80, b100):
@@ -85,7 +103,7 @@ class Win(Gtk.Window):
 
     def refresh(self):
         cap = read(BAT + "capacity", "?")
-        st = STATUS_DE.get(read(BAT + "status"), read(BAT + "status"))
+        st = STATUS.get(read(BAT + "status"), read(BAT + "status"))
         cyc = read(BAT + "cycle_count", "?")
         try:
             health = round(100 * int(read(BAT + "charge_full")) / int(read(BAT + "charge_full_design")))
@@ -93,20 +111,22 @@ class Win(Gtk.Window):
         except (ValueError, ZeroDivisionError):
             health = "?"
         self.big.set_markup(f"<span size='xx-large' weight='bold'>{cap} %</span>")
-        self.info.set_text(f"{st}  ·  Limit: {saved_limit()} %\n"
-                           f"Zustand: {health}  ·  Ladezyklen: {cyc}")
+        self.info.set_text(_("{status}  ·  Limit: {limit} %\nZustand: {zustand}  ·  Ladezyklen: {zyklen}").format(
+            status=st, limit=saved_limit(), zustand=health, zyklen=cyc))
         self.info.set_justify(Gtk.Justification.CENTER)
         return True
 
     def apply(self, value):
         self.adj.set_value(value)
-        self.msg.set_text("Wird gesetzt …")
+        self.msg.set_text(_("Wird gesetzt …"))
         r = subprocess.run(["pkexec", "/usr/local/bin/akku-limit-apply", str(value)],
                            capture_output=True, text=True)
         if r.returncode == 0:
-            self.msg.set_markup(f"<span foreground='#2ea043'>✓ Limit auf {value} % gesetzt</span>")
+            # xgettext: no-python-format
+            fertig = _("Limit auf {wert} % gesetzt").format(wert=value)
+            self.msg.set_markup("<span foreground='#2ea043'>✓ %s</span>" % fertig)
         else:
-            self.msg.set_markup("<span foreground='#d73a49'>Fehler beim Setzen</span>")
+            self.msg.set_markup("<span foreground='#d73a49'>%s</span>" % _("Fehler beim Setzen"))
         self.refresh()
 
 

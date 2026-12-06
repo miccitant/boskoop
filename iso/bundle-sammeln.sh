@@ -22,6 +22,8 @@ cp_dir .config/toshy
 cp_dir .config/autostart
 cp_dir .config/systemd/user
 cp_dir .config/Thunar
+# Thunar-Rechtsklick-Aktionen zweisprachig (Englisch + Deutsch) statt der Sprache des Referenz-Kontos
+install -D -m 644 "$C/config/skel/.config/Thunar/uca.xml" "$K/.config/Thunar/uca.xml"
 mkdir -p "$K/.local/bin" "$K/.local/share/applications" "$K/.config/keepassxc"
 cp -a "$S"/.local/bin/toshy-* "$K/.local/bin/"
 for f in app.toshy.preferences.desktop Toshy_Tray.desktop thunar.desktop org.keepassxc.KeePassXC.desktop; do
@@ -168,17 +170,7 @@ echo "Chrome/Claude-Reste: $(grep -rIl -i -E 'google-chrome|anthropic|claude|tux
 put $C/programme/willkommen/willkommen usr/local/bin/willkommen 755
 mkdir -p "$R/etc/boskoop" "$R/usr/share/applications" "$R/usr/share/xfce4/helpers"
 printf "%s\n" "Eingerichtet von MacFixer · powered by wauwauweb.com" > "$R/etc/boskoop/marke"
-cat > "$R/usr/share/applications/willkommen.desktop" <<'EOT'
-[Desktop Entry]
-Type=Application
-Name=Willkommen
-Comment=Tour durch dein MacBook und Mac-Extras ein- oder ausschalten
-Exec=willkommen
-Icon=user-home
-StartupWMClass=willkommen
-Categories=Settings;DesktopSettings;
-Terminal=false
-EOT
+put $C/programme/willkommen/willkommen.desktop usr/share/applications/willkommen.desktop 644
 cat > "$K/.config/autostart/willkommen.desktop" <<'EOT'
 [Desktop Entry]
 Type=Application
@@ -247,6 +239,9 @@ cat > "$R/etc/systemd/system/preload.service.d/nur-hdd.conf" <<'EOT'
 # preload laedt oft genutzte Programme vor: lohnt sich nur bei langsamen Festplatten
 ExecCondition=/usr/local/sbin/ist-hdd
 EOT
+
+# ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
+python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 
 # ---------- Eigenes Hintergrundbild ----------
 put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644

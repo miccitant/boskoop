@@ -1,10 +1,14 @@
 # boskoop installieren: Schritt für Schritt für Mac-Umsteiger
 
+**Deutsch** · [English](HOW-TO.md)
+
 Diese Anleitung ist für dich, wenn du bisher nur einen Mac benutzt hast und noch nie mit Linux zu tun hattest. Du brauchst keine Vorkenntnisse und musst keine Befehle eintippen.
 
 **Was ist boskoop?** Ein kostenloses Betriebssystem für alte MacBooks, also ein Ersatz für macOS. Es heißt Linux, sieht aber aus wie ein Mac und lässt sich auch so bedienen: Dock unten, Menüleiste oben, Cmd+C und Cmd+V wie gewohnt.
 
 **Dauer:** etwa eine Stunde, plus Zeit fürs Herunterladen.
+
+**Sprache:** boskoop spricht Deutsch und Englisch, je nachdem, welche Sprache du beim Installieren wählst.
 
 ## Was du brauchst
 
@@ -60,7 +64,7 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 ## Schritt 5: boskoop fest installieren
 
 1. Auf dem Schreibtisch doppelt auf **„Linux Mint installieren“** klicken. (boskoop baut auf Linux Mint auf, darum heißt das Symbol so.)
-2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“.
+2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“. Diese Sprache gilt auch für die boskoop-Programme wie die Willkommenstour.
 3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
 4. Mit dem WLAN verbinden, wenn gefragt.
 5. Den Haken bei **„Multimedia-Codecs installieren“** setzen. Damit laufen später Videos und Musik.

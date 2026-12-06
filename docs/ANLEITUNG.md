@@ -1,5 +1,7 @@
 # boskoop 22.3 (basierend auf Linux Mint Xfce) für ältere MacBooks
 
+**Deutsch** · [English](GUIDE.md)
+
 Ein fertig eingerichtetes Linux Mint, das sich auf einem älteren Intel-MacBook (ca. 2009–2015) wie ein Mac anfühlt.
 
 Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](SO-GEHTS.md).
@@ -16,6 +18,7 @@ Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung fü
 - Firewall eingeschaltet
 - KeePassXC (Passwörter ohne Cloud), Prism Launcher (Minecraft Java)
 - Umzugsassistent „Daten vom Mac übernehmen“ (siehe unten)
+- Deutsch und Englisch: Die eigenen Programme folgen der Sprache, die beim Installieren gewählt wurde
 
 Nicht dabei: Google Chrome und andere Programme, die man nicht weitergeben darf. Die installiert jeder selbst.
 

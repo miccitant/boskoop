@@ -33,6 +33,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **WLAN-Treiber** für Broadcom-Chips, APFS-Lesetreiber
 - **Willkommenstour** mit Geräte-Check: passt Effekte, Skalierung (Retina/normal) und Festplatten-Optimierung ans Modell an
 - **Umzugsassistent „Daten vom Mac übernehmen“:** Time Machine (HFS+), Mac-Festplatte (HFS+/APFS) oder Ordner; wandelt Apple Mail, Kontakte, Kalender und Lesezeichen um. Das Mac-Laufwerk wird nur gelesen.
+- **Deutsch und Englisch:** Die eigenen Programme sprechen die Sprache, die beim Installieren gewählt wurde. Bei anderen Sprachen erscheinen sie auf Englisch, der Rest des Systems (Linux Mint) in der gewählten Sprache.
 
 ## Warum „boskoop“?
 
@@ -68,6 +69,7 @@ Dieser Teil ist für Leute, die schon mit Linux arbeiten. Zum Installieren brauc
 | `programme/akku-limit/` | `smc-akku.c`, Dienst und kleine Einstellungs-App |
 | `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
 | `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
+| `sprachen/` | Übersetzungen der eigenen Programme (`en.po`); Anleitung für neue Sprachen in `sprachen/README.md` |
 | `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
 | `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`) |
 

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Sammelt alle Texte der boskoop-Programme in sprachen/boskoop.pot und gleicht die
+# Uebersetzungen (sprachen/*.po) damit ab. Braucht das Paket "gettext" (sudo apt install gettext).
+# Collects all texts of the boskoop programs into sprachen/boskoop.pot and merges the
+# translations (sprachen/*.po). Needs the "gettext" package.
+set -e
+C=$(cd "$(dirname "$0")/.." && pwd)
+cd "$C"
+xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyword=anz:2,3 \
+    --add-comments=Hinweis: --sort-by-file --package-name=boskoop --msgid-bugs-address="https://github.com/miccitant/boskoop/issues" \
+    -o sprachen/boskoop.pot \
+    programme/willkommen/willkommen programme/daten-uebernehmen/daten-uebernehmen programme/akku-limit/akku-limit-gui
+for po in sprachen/*.po; do
+    [ -f "$po" ] || continue
+    msgmerge --quiet --update --backup=none --no-fuzzy-matching "$po" sprachen/boskoop.pot
+    printf '%s: ' "$po"; msgfmt --check --statistics -o /dev/null "$po"
+done
