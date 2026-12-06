@@ -1,0 +1,25 @@
+name: "💡 Wunsch / Feature request"
+description: "boskoop fehlt etwas, oder etwas könnte einfacher sein. / Something is missing in boskoop, or could be easier."
+title: "Wunsch / Request: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke für deine Idee! Ein, zwei Sätze reichen.
+        Thanks for your idea! One or two sentences are enough.
+  - type: textarea
+    id: wunsch
+    attributes:
+      label: "Was wünschst du dir? / What would you like?"
+      placeholder: |
+        z. B.: Ein Programm wie „Vorschau“, mit dem ich PDFs unterschreiben kann.
+        e.g.: An app like "Preview" that lets me sign PDFs.
+    validations:
+      required: true
+  - type: textarea
+    id: warum
+    attributes:
+      label: "Wofür brauchst du es? (optional) / What do you need it for? (optional)"
+    validations:
+      required: false
