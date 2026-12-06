@@ -88,7 +88,11 @@ Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
 ## Herunterladen
 
-Das fertige ISO (ca. 4 GB) gibt es unter **Releases** bzw. auf [macfixer.org](https://macfixer.org). Prüfsumme (SHA-256) steht beim Download dabei.
+Das fertige ISO (ca. 4 GB) gibt es auf **SourceForge**: [boskoop-22.3.iso herunterladen](https://sourceforge.net/projects/boskoop/files/latest/download). Prüfsumme (SHA-256):
+
+```
+e586c79d74fe389d712aafca13539ff6308cf2845311e68fb4dcc295872c6404  boskoop-22.3.iso
+```
 
 ## Aufbau des Repos
 
