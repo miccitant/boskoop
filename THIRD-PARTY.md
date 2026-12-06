@@ -18,4 +18,8 @@ Das ISO enthält, unverändert oder nur konfiguriert, Software anderer Projekte.
 | apfs-fuse/linux-apfs-rw (apfs-dkms) | GPL-2.0 | https://github.com/linux-apfs/linux-apfs-rw |
 | broadcom-sta (WLAN-Treiber) | proprietär, über Ubuntu „restricted“ weitergebbar | Ubuntu-Archiv |
 
+## Grafik
+
+Der Pixel-Apfel im boskoop-Logo und App-Symbol stammt von **Heidi Trimmel**.
+
 Nicht enthalten: Google Chrome und andere Programme, die nicht weitergegeben werden dürfen.
