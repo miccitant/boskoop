@@ -11,7 +11,8 @@ BENUTZER=${SUDO_USER:?Bitte mit sudo als normaler Benutzer starten}
 W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
-OUT=$D/boskoop-22.3.iso
+VERSION=${VERSION:-22.3.1}   # 22.3.1: Deutsch/Englisch, Leise/Power
+OUT=$D/boskoop-$VERSION.iso
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
 [ -f "$ISO" ] || { echo "Mint-ISO fehlt in $D"; exit 1; }
 echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
@@ -40,6 +41,7 @@ echo "== 3/6 Unser Setup hineinkopieren"
 rsync -a --chown=root:root "$D/bundle/root/" "$R/"
 rsync -a --chown=root:root "$D/bundle/skel/" "$R/etc/skel/"
 echo 80 > "$R/etc/akku-limit.conf"
+mkdir -p "$R/etc/boskoop"; echo "$VERSION" > "$R/etc/boskoop/version"
 # Akku-Limit nur auf Macs mit Apple-SMC starten
 sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"
 install -m 755 "$C/iso/im-chroot.sh" "$R/tmp/im-chroot.sh"
@@ -65,7 +67,7 @@ sed 's/^Linux Mint/boskoop (basierend auf Linux Mint)/' "$W/info" > "$W/neu/.dis
 mkdir -p "$W/neu/boot/grub" "$W/neu/isolinux"
 for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
     if [ -f "$W/$(basename $f)" ]; then
-        sed -e 's/Linux Mint 22\.3 Xfce 64-bit/boskoop 22.3 (Linux Mint Xfce)/g' -e 's/Start Linux Mint\( \|$\)/Start boskoop\1/' "$W/$(basename $f)" > "$W/neu/$f"
+        sed -e "s/Linux Mint 22\\.3 Xfce 64-bit/boskoop $VERSION (Linux Mint Xfce)/g" -e 's/Start Linux Mint\( \|$\)/Start boskoop\1/' "$W/$(basename $f)" > "$W/neu/$f"
     else cp /dev/null "$W/neu/$f.fehlt"; echo "HINWEIS: $f nicht im ISO"; fi
 done
 # Pruefsummen der geaenderten Dateien aktualisieren
