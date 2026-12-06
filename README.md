@@ -2,6 +2,8 @@
 
 # boskoop
 
+**Deutsch** · [English](README.en.md)
+
 **Ein altes Intel-MacBook (ca. 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
 
 boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
