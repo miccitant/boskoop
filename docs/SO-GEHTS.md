@@ -1,0 +1,105 @@
+# boskoop installieren: Schritt für Schritt für Mac-Umsteiger
+
+Diese Anleitung ist für dich, wenn du bisher nur einen Mac benutzt hast und noch nie mit Linux zu tun hattest. Du brauchst keine Vorkenntnisse und musst keine Befehle eintippen.
+
+**Was ist boskoop?** Ein kostenloses Betriebssystem für alte MacBooks, also ein Ersatz für macOS. Es heißt Linux, sieht aber aus wie ein Mac und lässt sich auch so bedienen: Dock unten, Menüleiste oben, Cmd+C und Cmd+V wie gewohnt.
+
+**Dauer:** etwa eine Stunde, plus Zeit fürs Herunterladen.
+
+## Was du brauchst
+
+- Dein altes MacBook (Intel, Baujahr etwa 2009 bis 2015), am Strom
+- Einen **USB-Stick mit mindestens 8 GB**. Alles, was darauf ist, wird gelöscht.
+- Einen Computer mit Internet zum Herunterladen. Das kann das alte MacBook selbst sein, solange es noch startet.
+- Bei MacBooks ab 2015 mit nur USB-C: einen Adapter für den Stick
+- Für WLAN während der Einrichtung: dein WLAN-Passwort
+
+Nicht sicher, welches MacBook du hast? Am Mac oben links auf das Apfel-Menü und „Über diesen Mac“ klicken. Dort steht zum Beispiel „MacBook Pro (13 Zoll, Ende 2013)“.
+
+## Schritt 1: Deine Daten sichern
+
+**Wichtig:** Beim Installieren wird macOS mit allen Daten vom MacBook gelöscht. Sichere deshalb vorher alles, was du behalten willst.
+
+- Am einfachsten mit **Time Machine** auf eine externe Festplatte (Systemeinstellungen › Time Machine).
+- Oder Fotos, Dokumente und Musik von Hand auf eine externe Festplatte oder einen zweiten Stick kopieren.
+- Passwörter aus Safari: Safari › Einstellungen › Passwörter › Exportieren. Die Datei gut aufheben und später wieder löschen.
+
+Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurück.
+
+## Schritt 2: boskoop herunterladen
+
+1. Diese Seite öffnen: **[sourceforge.net/projects/boskoop](https://sourceforge.net/projects/boskoop/)**
+2. Auf den großen grünen Knopf **„Download“** klicken.
+3. Die Datei heißt `boskoop-22.3.iso` und ist etwa 4 GB groß. Je nach Internet dauert das eine halbe Stunde oder länger.
+
+Eine „ISO“ ist eine Art Paket, in dem das ganze System steckt. Öffne sie nicht per Doppelklick, sie kommt im nächsten Schritt auf den Stick.
+
+## Schritt 3: Den USB-Stick vorbereiten
+
+Dafür gibt es das kostenlose Programm **balenaEtcher**.
+
+1. Auf **[etcher.balena.io](https://etcher.balena.io)** balenaEtcher für deinen Computer herunterladen und öffnen. Am Mac: die Datei öffnen und das Programm in den Ordner „Programme“ ziehen.
+2. Den USB-Stick einstecken.
+3. In balenaEtcher:
+   - **„Flash from file“** klicken und `boskoop-22.3.iso` aus dem Ordner „Downloads“ wählen.
+   - **„Select target“** klicken und deinen USB-Stick wählen. Achte darauf, dass es wirklich der Stick ist und nicht eine externe Festplatte.
+   - **„Flash!“** klicken und dein Passwort eingeben, wenn der Mac danach fragt.
+4. Warten, bis „Flash Complete“ erscheint (etwa 10 Minuten). Danach meldet der Mac vielleicht, dass er den Stick nicht lesen kann. Das ist normal, einfach auf „Auswerfen“ klicken.
+
+## Schritt 4: Das MacBook vom Stick starten
+
+1. Das MacBook ausschalten und den Stick einstecken.
+2. Einschalten und **sofort die Option-Taste (⌥, auch „alt“) gedrückt halten**, bis Symbole erscheinen.
+3. Das gelbe Symbol **„EFI Boot“** anklicken (oder mit den Pfeiltasten wählen und Enter drücken).
+4. Es erscheint ein Menü mit weißer Schrift. **„Start boskoop“** wählen und Enter drücken. Nach ein bis zwei Minuten siehst du den boskoop-Schreibtisch.
+
+Jetzt läuft boskoop nur vom Stick. Auf dem MacBook ist noch nichts verändert. Probier in Ruhe aus, ob WLAN, Ton und Trackpad gehen. Wenn du doch nicht willst: ausschalten, Stick abziehen, und dein Mac startet wie vorher.
+
+Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompatibilitätsmodus“ wählen.
+
+## Schritt 5: boskoop fest installieren
+
+1. Auf dem Schreibtisch doppelt auf **„Linux Mint installieren“** klicken. (boskoop baut auf Linux Mint auf, darum heißt das Symbol so.)
+2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“.
+3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
+4. Mit dem WLAN verbinden, wenn gefragt.
+5. Den Haken bei **„Multimedia-Codecs installieren“** setzen. Damit laufen später Videos und Musik.
+6. Bei der Frage nach der Installationsart **„Festplatte löschen und Linux Mint installieren“** wählen und bestätigen. Ab hier wird macOS gelöscht.
+7. Ort wählen (Klick auf die Karte bei Wien, Berlin oder Zürich).
+8. Deinen Namen, einen Namen für den Computer und ein **Passwort** eingeben. Das Passwort gut merken, du brauchst es später für Updates.
+9. Warten, bis die Installation fertig ist (etwa 15 bis 30 Minuten). Dann auf **„Jetzt neu starten“** klicken und den Stick abziehen, wenn du dazu aufgefordert wirst.
+
+## Schritt 6: Der erste Start
+
+1. Mit deinem Passwort anmelden.
+2. boskoop richtet sich kurz selbst ein: Mac-Tastatur, Bildschirmgröße und Akku-Schutz passend zu deinem MacBook.
+3. Wenn es darum bittet, **einmal abmelden und wieder anmelden**.
+4. Die **Willkommenstour** öffnet sich. Sie zeigt dir die wichtigsten Dinge und bietet an, deine Daten vom Mac zu übernehmen.
+
+## Deine Daten zurückholen
+
+In der Willkommenstour oder im Menü unter Zubehör › **„Daten vom Mac übernehmen“**. Schließ deine Time Machine-Festplatte oder die Festplatte mit deinen Sicherungen an und folge den Schritten. Der Assistent übernimmt Dokumente, Fotos, Musik, Mail, Kontakte, Kalender und Lesezeichen. Deine Sicherung wird dabei nur gelesen, nicht verändert.
+
+Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann boskoop noch nicht lesen. Kopiere die Daten dann am Mac von Hand auf eine Festplatte oder einen Stick.
+
+## Was wo ist: vom Mac zu boskoop
+
+| Am Mac | In boskoop |
+|---|---|
+| Finder | Dateimanager (Ordner-Symbol im Dock) |
+| App Store | Anwendungsverwaltung (im Menü) |
+| Systemeinstellungen | Einstellungen (im Menü) |
+| Safari | Firefox |
+| Mail | Thunderbird |
+| Pages, Numbers, Keynote | LibreOffice Writer, Calc, Impress |
+| Softwareupdate | Aktualisierungsverwaltung (Schild-Symbol oben rechts) |
+
+Die Tastenkürzel sind wie am Mac: Cmd+C kopieren, Cmd+V einfügen, Cmd+Q beenden, Cmd+Tab Programme wechseln. Umlaute und Sonderzeichen gehen wie gewohnt mit der Option-Taste.
+
+## Updates
+
+Ab und zu erscheint oben rechts ein Schild-Symbol. Draufklicken, „Updates installieren“ wählen und dein Passwort eingeben. Mehr musst du nicht tun.
+
+## Hilfe
+
+Die ausführliche Beschreibung aller Funktionen und eine Liste der MacBook-Modelle steht in der [Anleitung](ANLEITUNG.md). Fragen und Probleme kannst du auf [macfixer.org](https://macfixer.org) oder als [Issue auf GitHub](https://github.com/miccitant/boskoop/issues) melden. Schreib dazu, welches MacBook du hast.

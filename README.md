@@ -8,6 +8,19 @@ boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die ke
 
 ![Willkommenstour](docs/bilder/vm-livesystem.png)
 
+## So kommst du zu boskoop
+
+Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
+
+1. **Daten sichern**, zum Beispiel mit Time Machine. Beim Installieren wird macOS gelöscht.
+2. **boskoop herunterladen:** [großer grüner Knopf auf SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (ca. 4 GB).
+3. **Auf einen USB-Stick schreiben** (mind. 8 GB) mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io).
+4. **Vom Stick starten:** MacBook einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop“. Jetzt kannst du alles gefahrlos ausprobieren.
+5. **Installieren:** auf dem Schreibtisch „Linux Mint installieren“ doppelklicken und den Fragen folgen.
+6. **Daten zurückholen** mit dem Umzugsassistenten in der Willkommenstour.
+
+**Jeden Schritt ausführlich erklärt: [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](docs/SO-GEHTS.md)**
+
 ## Was drin ist
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
@@ -27,7 +40,63 @@ Das Logo ist eine gestufte Raute wie in einem gewebten Kelim, darin ein Pixel-Ap
 
 Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
-## Im Terminal
+## Herunterladen
+
+Das fertige ISO (ca. 4 GB) gibt es auf **SourceForge**: [boskoop-22.3.iso herunterladen](https://sourceforge.net/projects/boskoop/files/latest/download). Prüfsumme (SHA-256):
+
+```
+e586c79d74fe389d712aafca13539ff6308cf2845311e68fb4dcc295872c6404  boskoop-22.3.iso
+```
+
+## Welche MacBooks?
+
+Getestet auf einem MacBook Pro 13" Ende 2013. Gedacht für Intel-MacBooks 2009–2015. Ab 2016 (Touch Bar, T1/T2) nicht empfohlen. Details in der [Anleitung](docs/ANLEITUNG.md#welche-macbooks).
+
+## Für Fortgeschrittene
+
+Dieser Teil ist für Leute, die schon mit Linux arbeiten. Zum Installieren brauchst du ihn nicht.
+
+### Aufbau des Repos
+
+| Ordner | Inhalt |
+|---|---|
+| `iso/` | ISO-Bau: `iso-bauen.sh` (entpackt das offizielle Mint-ISO, spielt das Setup ein, packt neu), `im-chroot.sh` (Pakete), `bundle-sammeln.sh` (sammelt die Einstellungen), `erster-start.sh` |
+| `programme/willkommen/` | Willkommenstour und Mac-Extras (Python/GTK) |
+| `programme/daten-uebernehmen/` | Umzugsassistent (Python/GTK, Helfer über polkit) |
+| `programme/akku-limit/` | `smc-akku.c`, Dienst und kleine Einstellungs-App |
+| `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
+| `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
+| `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
+| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`) |
+
+### Einzelne Teile ohne ISO nutzen
+
+Wer schon ein Linux Mint Xfce hat und nur das Akku-Limit oder das Mac-Menü oben möchte, kann diese Teile einzeln installieren, statt neu aufzusetzen. Die Befehle kommen ins Terminal, im Repo-Ordner.
+
+```sh
+# Akku-Limit (Intel-MacBook mit Apple-SMC)
+sudo apt install build-essential
+sudo sh programme/akku-limit/install.sh
+
+# Globales App-Menü in Xfce
+sudo apt install xfce4-appmenu-plugin appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar
+sh extras/globales-menue/einrichten.sh
+```
+
+### ISO selbst bauen
+
+So entsteht die Download-Datei. Das brauchst du nur, wenn du boskoop verändern und daraus dein eigenes ISO machen willst.
+
+Der Bau läuft auf einem Linux Mint 22.3 Xfce, auf dem ein **Referenz-Konto** schon fertig eingerichtet ist (Toshy, WhiteSur-Theme und -Icons installiert). `bundle-sammeln.sh` übernimmt von dort nur eine Positivliste an Einstellungen, nichts Persönliches (keine Browserdaten, Passwörter, Logins).
+
+```sh
+mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
+sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
+```
+
+Ergebnis: `build/boskoop-22.3.iso` mit `.sha256`.
+
+### Logo im Terminal
 
 `boskoop-info` zeigt das Logo in Farbe und ein paar Eckdaten des MacBooks.
 
@@ -85,54 +154,6 @@ Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
                           Linux für alte MacBooks, mit Mac-Gefühl
 ```
-
-## Herunterladen
-
-Das fertige ISO (ca. 4 GB) gibt es auf **SourceForge**: [boskoop-22.3.iso herunterladen](https://sourceforge.net/projects/boskoop/files/latest/download). Prüfsumme (SHA-256):
-
-```
-e586c79d74fe389d712aafca13539ff6308cf2845311e68fb4dcc295872c6404  boskoop-22.3.iso
-```
-
-## Aufbau des Repos
-
-| Ordner | Inhalt |
-|---|---|
-| `iso/` | ISO-Bau: `iso-bauen.sh` (entpackt das offizielle Mint-ISO, spielt das Setup ein, packt neu), `im-chroot.sh` (Pakete), `bundle-sammeln.sh` (sammelt die Einstellungen), `erster-start.sh` |
-| `programme/willkommen/` | Willkommenstour und Mac-Extras (Python/GTK) |
-| `programme/daten-uebernehmen/` | Umzugsassistent (Python/GTK, Helfer über polkit) |
-| `programme/akku-limit/` | `smc-akku.c`, Dienst und kleine Einstellungs-App |
-| `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
-| `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
-| `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
-| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`) |
-
-## Einzelne Teile ohne ISO nutzen
-
-```sh
-# Akku-Limit (Intel-MacBook mit Apple-SMC)
-sudo apt install build-essential
-sudo sh programme/akku-limit/install.sh
-
-# Globales App-Menü in Xfce
-sudo apt install xfce4-appmenu-plugin appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar
-sh extras/globales-menue/einrichten.sh
-```
-
-## ISO selbst bauen
-
-Der Bau läuft auf einem Linux Mint 22.3 Xfce, auf dem ein **Referenz-Konto** schon fertig eingerichtet ist (Toshy, WhiteSur-Theme und -Icons installiert). `bundle-sammeln.sh` übernimmt von dort nur eine Positivliste an Einstellungen, nichts Persönliches (keine Browserdaten, Passwörter, Logins).
-
-```sh
-mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
-sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
-```
-
-Ergebnis: `build/boskoop-22.3.iso` mit `.sha256`.
-
-## Welche MacBooks?
-
-Getestet auf einem MacBook Pro 13" Ende 2013. Gedacht für Intel-MacBooks 2009–2015. Ab 2016 (Touch Bar, T1/T2) nicht empfohlen. Details in der [Anleitung](docs/ANLEITUNG.md#welche-macbooks).
 
 ## Mitmachen
 

@@ -1,6 +1,8 @@
 # boskoop 22.3 (basierend auf Linux Mint Xfce) für ältere MacBooks
 
-Ein fertig eingerichtetes Linux Mint, das sich auf einem älteren Intel-MacBook (ca. 2011–2015) wie ein Mac anfühlt.
+Ein fertig eingerichtetes Linux Mint, das sich auf einem älteren Intel-MacBook (ca. 2009–2015) wie ein Mac anfühlt.
+
+Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](SO-GEHTS.md).
 
 ## Was drin ist
 
@@ -26,7 +28,7 @@ Nicht dabei: Google Chrome und andere Programme, die man nicht weitergeben darf.
 
 1. Stick ins MacBook stecken, einschalten und sofort die **Option-Taste (Alt)** gedrückt halten.
 2. Das gelbe Symbol **„EFI Boot“** wählen.
-3. Im Startmenü „Start Linux Mint“ wählen. Jetzt läuft alles vom Stick und kann ausprobiert werden.
+3. Im Startmenü „Start boskoop“ wählen. Jetzt läuft alles vom Stick und kann ausprobiert werden.
 4. Auf dem Schreibtisch auf **„Linux Mint installieren“** doppelklicken: Sprache, Tastatur (einfach die Sprache wählen, z. B. „Deutsch“: die Mac-Variante stellt sich auf einem MacBook beim ersten Start selbst ein), WLAN, „Festplatte löschen und Linux Mint installieren“, Name und Passwort.
 5. Neu starten, Stick abziehen, anmelden. Beim ersten Anmelden richtet sich das Mac-Setup kurz selbst ein. Danach **einmal ab- und wieder anmelden**.
 
