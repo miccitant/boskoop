@@ -174,7 +174,7 @@ Du musst nicht programmieren können, um zu helfen. Über [**Wunsch oder Frage m
 - **💡 Wunsch:** boskoop fehlt etwas, oder etwas könnte einfacher sein.
 - **🐞 Fehler:** etwas funktioniert nicht.
 
-Deutsch oder Englisch, ganz in deinen eigenen Worten. Rückmeldungen, auf welchem MacBook-Modell es (nicht) läuft, helfen besonders.
+Deutsch oder Englisch, ganz in deinen eigenen Worten. Rückmeldungen, auf welchem MacBook-Modell es (nicht) läuft, helfen besonders: Trag es in die [Modell-Liste](docs/MODELLE.md) ein. Alle Wege zum Mitmachen, auch Übersetzen und Code: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Lizenz
 
