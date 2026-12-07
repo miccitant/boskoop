@@ -27,11 +27,13 @@ You don't need any Linux knowledge, and you don't have to type commands.
 
 **Something doesn't work like on the Mac, or something is missing? [Suggest a feature or ask a question](https://github.com/miccitant/boskoop/issues/new/choose)** (free GitHub account needed)
 
-SHA-256 checksum of the ISO:
+SHA-256 checksum of the ISO (version 22.3.1, German and English):
 
 ```
-e586c79d74fe389d712aafca13539ff6308cf2845311e68fb4dcc295872c6404  boskoop-22.3.iso
+bd3733764914501228fefd086107412e046e7a5f67ef132a8cd217454f72d278  boskoop-22.3.1.iso
 ```
+
+Older versions (such as 22.3, German only) stay in the [file list on SourceForge](https://sourceforge.net/projects/boskoop/files/).
 
 ## What's inside
 

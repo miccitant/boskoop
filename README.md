@@ -48,11 +48,13 @@ Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
 ## Herunterladen
 
-Das fertige ISO (ca. 4 GB) gibt es auf **SourceForge**: [boskoop-22.3.iso herunterladen](https://sourceforge.net/projects/boskoop/files/latest/download). Prüfsumme (SHA-256):
+Das fertige ISO (ca. 4 GB) gibt es auf **SourceForge**: [boskoop-22.3.1.iso herunterladen](https://sourceforge.net/projects/boskoop/files/latest/download). Prüfsumme (SHA-256):
 
 ```
-e586c79d74fe389d712aafca13539ff6308cf2845311e68fb4dcc295872c6404  boskoop-22.3.iso
+bd3733764914501228fefd086107412e046e7a5f67ef132a8cd217454f72d278  boskoop-22.3.1.iso
 ```
+
+Ältere Versionen (z. B. 22.3, nur Deutsch) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).
 
 ## Welche MacBooks?
 
@@ -105,7 +107,7 @@ mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
 sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
-Ergebnis: `build/boskoop-22.3.iso` mit `.sha256`.
+Ergebnis: `build/boskoop-22.3.1.iso` mit `.sha256`.
 
 ### Logo im Terminal
 
