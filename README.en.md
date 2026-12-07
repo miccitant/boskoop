@@ -38,7 +38,7 @@ Older versions (such as 22.3, German only) stay in the [file list on SourceForge
 ## What's inside
 
 - **Mac look:** WhiteSur theme (dark), dock at the bottom (Plank), top bar with a global app menu
-- **Mac shortcuts** with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option key for special characters. Apple keyboards get the Mac layout automatically on first start.
+- **Mac shortcuts** with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+power button to shut down; Option key for special characters. Apple keyboards get the Mac layout automatically on first start.
 - **Trackpad:** natural scrolling, tap to click, two-finger right-click, gestures (Touchégg)
 - **Battery charge limit:** stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
 - **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games

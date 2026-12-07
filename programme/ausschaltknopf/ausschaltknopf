@@ -1,0 +1,133 @@
+#!/usr/bin/python3 -I
+"""Ausschaltknopf wie am Mac: Ctrl+Option+Cmd+Ausschaltknopf faehrt sofort herunter.
+
+Der Ausschaltknopf allein macht weiter dasselbe wie vorher (Abmelde-Fenster).
+xfce4-power-manager faengt den Knopf mit jeder Zusatztaste ab und kennt keine
+Kombinationen. Darum liest dieses Programm den Knopf und die Tastaturen selbst mit
+(ohne sie zu sperren; Toshy bleibt unberuehrt) und stellt die Knopf-Aktion des
+power-managers auf 'nichts', solange es laeuft. Beim Beenden stellt es sie zurueck.
+
+Modifier werden an der echten Tastatur gelesen: Apple-Tastatur Ctrl+Option+Cmd,
+PC-Tastatur (Toshy: Alt = Cmd, Win = Option) Ctrl+Win+Alt. Beides ist Ctrl+Alt+Meta.
+(Claude, 2026-12-07)
+
+  ausschaltknopf            normal laufen (Autostart)
+  ausschaltknopf --probe    nichts ausfuehren, nur anzeigen (Taste F24 statt Knopf)
+"""
+import os, sys, struct, fcntl, select, time, signal, subprocess, glob
+
+EV_KEY = 1
+KEY_POWER, KEY_F24 = 116, 194
+CTRL = (29, 97); ALT = (56, 100); META = (125, 126)
+EVFMT = "llHHi"; EVSIZE = struct.calcsize(EVFMT)
+KANAL, PROP = "xfce4-power-manager", "/xfce4-power-manager/power-button-action"
+STAND_ALT = "3"   # Mint-Standard: fragen (Abmelde-Fenster)
+
+PROBE = "--probe" in sys.argv
+KNOPF = KEY_F24 if PROBE else KEY_POWER
+
+def ioc_read(nr, laenge):
+    return (2 << 30) | (laenge << 16) | (ord("E") << 8) | nr
+
+def tasten_bits(fd):
+    buf = bytearray(96); fcntl.ioctl(fd, ioc_read(0x21, 96), buf); return buf
+
+def tasten_jetzt(fd):
+    buf = bytearray(96); fcntl.ioctl(fd, ioc_read(0x18, 96), buf); return buf
+
+def hat(buf, code):
+    return bool(buf[code // 8] & (1 << (code % 8)))
+
+def geraete():
+    for p in sorted(glob.glob("/dev/input/event*")):
+        try:
+            fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            continue
+        try:
+            yield p, fd, tasten_bits(fd)
+        except OSError:
+            os.close(fd)
+
+def kombi_gedrueckt():
+    """Ctrl+Alt+Meta gleichzeitig auf irgendeiner Tastatur gehalten?"""
+    for p, fd, bits in geraete():
+        try:
+            if hat(bits, 29) and hat(bits, 30):   # hat Ctrl und A = Tastatur
+                s = tasten_jetzt(fd)
+                if all(any(hat(s, k) for k in g) for g in (CTRL, ALT, META)):
+                    return True
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+    return False
+
+def knopf_geraete():
+    fds = {}
+    for p, fd, bits in geraete():
+        if hat(bits, KNOPF):
+            fds[fd] = p
+        else:
+            os.close(fd)
+    return fds
+
+def xfconf(wert=None):
+    if wert is None:
+        r = subprocess.run(["xfconf-query", "-c", KANAL, "-p", PROP], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else None
+    subprocess.run(["xfconf-query", "-c", KANAL, "-p", PROP, "-n", "-t", "uint", "-s", wert])
+
+def aktion(text, befehl):
+    print(text, flush=True)
+    if not PROBE:
+        subprocess.Popen(befehl, start_new_session=True)
+
+def main():
+    vorher = None
+    if not PROBE:
+        vorher = xfconf()
+        if vorher in (None, "0"):
+            vorher = STAND_ALT   # nach Absturz steht hier noch 0
+        xfconf("0")
+    def ende(*_):
+        if vorher is not None:
+            xfconf(vorher)
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, ende)
+    signal.signal(signal.SIGHUP, ende)
+    signal.signal(signal.SIGINT, ende)
+    try:
+        fds = knopf_geraete()
+        print("lausche auf", ", ".join(fds.values()) or "nichts", flush=True)
+        zuletzt = 0.0
+        while True:
+            bereit, _, _ = select.select(list(fds), [], [], 30)
+            if not bereit:
+                for fd in fds: os.close(fd)
+                fds = knopf_geraete()
+                continue
+            for fd in bereit:
+                try:
+                    daten = os.read(fd, EVSIZE * 64)
+                except OSError:
+                    continue
+                for i in range(0, len(daten) - EVSIZE + 1, EVSIZE):
+                    _, _, t, code, v = struct.unpack(EVFMT, daten[i:i + EVSIZE])
+                    if t != EV_KEY or code != KNOPF or v != 1:
+                        continue
+                    if time.monotonic() - zuletzt < 1.5:
+                        continue
+                    zuletzt = time.monotonic()
+                    if kombi_gedrueckt():
+                        # sauber herunterfahren, offene Programme duerfen noch sichern
+                        aktion("Ctrl+Option+Cmd: herunterfahren",
+                               ["xfce4-session-logout", "--halt", "--fast"])
+                    else:
+                        aktion("Knopf allein: Abmelde-Fenster", ["xfce4-session-logout"])
+    finally:
+        if vorher is not None:
+            xfconf(vorher)
+
+if __name__ == "__main__":
+    main()

@@ -46,6 +46,10 @@ rm -f  "$K/.config/autostart/trackpad-richtung.desktop"
 # Persoenliche Autostarts aus dem Referenz-Konto (Leise/Power startet systemweit aus /etc/xdg/autostart;
 # eine gleichnamige Datei im Benutzerordner wuerde sie verdecken)
 rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-nach-strom.desktop"
+# Ausschaltknopf-Waechter startet systemweit aus /etc/xdg/autostart. Solange er laeuft, steht die
+# Knopf-Aktion des power-managers auf 0; der Wert des Referenz-Kontos darf nicht ins ISO (Mint-Standard: fragen)
+rm -f  "$K/.config/autostart/ausschaltknopf.desktop"
+sed -i '/name="power-button-action"/d' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml" 2>/dev/null || true
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
@@ -254,6 +258,10 @@ put $P/leise-resume.service etc/systemd/system/leise-resume.service 644
 put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.policy 644
 put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
 put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
+
+# ---------- Ausschaltknopf wie am Mac: Ctrl+Option+Cmd+Knopf faehrt sofort herunter ----------
+put $C/programme/ausschaltknopf/ausschaltknopf usr/local/bin/ausschaltknopf 755
+put $C/programme/ausschaltknopf/ausschaltknopf.desktop etc/xdg/autostart/ausschaltknopf.desktop 644
 
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
