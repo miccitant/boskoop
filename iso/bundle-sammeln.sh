@@ -43,6 +43,9 @@ rm -f "$X/displays.xml" "$X/keyboard-layout.xml" "$X/xfce4-screenshooter.xml"   
 rm -f  "$K/.config/autostart/tastatur-auto.desktop" "$K/.config/systemd/user/tastatur-auto.service" \
        "$K/.config/systemd/user/default.target.wants/tastatur-auto.service"
 rm -f  "$K/.config/autostart/trackpad-richtung.desktop"
+# Persoenliche Autostarts aus dem Referenz-Konto (Leise/Power startet systemweit aus /etc/xdg/autostart;
+# eine gleichnamige Datei im Benutzerordner wuerde sie verdecken)
+rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-nach-strom.desktop"
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
