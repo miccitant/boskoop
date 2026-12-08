@@ -2,6 +2,9 @@
 # Baut das "boskoop"-ISO aus dem offiziellen Linux Mint ISO + unserem Setup.
 # Start (im Repo-Ordner, als Benutzer mit dem fertig eingerichteten Referenz-Konto):
 #   sudo sh iso/iso-bauen.sh
+# Leichte Variante fuer alte MacBooks mit wenig Speicher (ohne Spiele, ohne Flatpaks):
+#   sudo VARIANTE=leicht sh iso/iso-bauen.sh
+# Jedes ISO startet auch auf MacBooks 2006-2008 mit 32-Bit-EFI (BOOTIA32.EFI, boskoop-efi32).
 # Vorher das offizielle Linux Mint Xfce ISO nach build/ legen (oder MINT_ISO=/pfad/zur.iso setzen).
 # Dauer: ca. 45-90 Minuten auf einem MacBook 2013. Ergebnis landet in build/.
 set -e
@@ -12,11 +15,14 @@ W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
 VERSION=${VERSION:-22.3.1}   # 22.3.1: Deutsch/Englisch, Leise/Power
-OUT=$D/boskoop-$VERSION.iso
+VARIANTE=${VARIANTE:-voll}
+case "$VARIANTE" in voll) OUT=$D/boskoop-$VERSION.iso; NAME="boskoop $VERSION";;
+    leicht) OUT=$D/boskoop-$VERSION-leicht.iso; NAME="boskoop $VERSION leicht";;
+    *) echo "VARIANTE muss voll oder leicht sein"; exit 1;; esac
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
 [ -f "$ISO" ] || { echo "Mint-ISO fehlt in $D"; exit 1; }
 echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
-sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
+sudo -u "$BENUTZER" env VARIANTE="$VARIANTE" sh "$C/iso/bundle-sammeln.sh" | tail -6
 [ -d "$D/bundle/skel" ] || { echo "bundle fehlt"; exit 1; }
 
 R=$W/root
@@ -27,6 +33,7 @@ trap 'echo "FEHLER in Zeile $LINENO"; aufraeumen' EXIT
 
 echo "== 1/6 Werkzeuge"
 command -v xorriso >/dev/null || apt-get install -y xorriso
+command -v mcopy >/dev/null && command -v mkfs.vfat >/dev/null || apt-get install -y mtools dosfstools
 
 echo "== 2/6 Mint entpacken"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"
@@ -45,6 +52,7 @@ mkdir -p "$R/etc/boskoop"; echo "$VERSION" > "$R/etc/boskoop/version"
 # Akku-Limit nur auf Macs mit Apple-SMC starten
 sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"
 install -m 755 "$C/iso/im-chroot.sh" "$R/tmp/im-chroot.sh"
+echo "$VARIANTE" > "$R/tmp/boskoop-variante"
 
 echo "== 4/6 Programme installieren (Internet noetig)"
 for m in proc sys dev dev/pts run; do mount --bind "/$m" "$R/$m"; done
@@ -54,8 +62,55 @@ printf '#!/bin/sh\nexit 101\n' > "$R/usr/sbin/policy-rc.d"; chmod 755 "$R/usr/sb
 chroot "$R" /bin/sh /tmp/im-chroot.sh 2>&1 | tee "$D/bau-protokoll.txt"
 [ "$(tail -1 "$D/bau-protokoll.txt")" = "chroot fertig." ] || { echo "Installation im ISO fehlgeschlagen, siehe bau-protokoll.txt"; exit 1; }
 rm -f "$R/usr/sbin/policy-rc.d" "$R/tmp/im-chroot.sh"
+rm -f "$W/BOOTIA32.EFI"; [ -f "$R/tmp/BOOTIA32.EFI" ] && mv "$R/tmp/BOOTIA32.EFI" "$W/BOOTIA32.EFI"
 rm -f "$R/etc/resolv.conf"; mv "$R/etc/resolv.conf.orig" "$R/etc/resolv.conf" 2>/dev/null || true
 aufraeumen
+
+# MacBooks 2006-2008 (32-Bit-EFI): BOOTIA32.EFI in die EFI-Startpartition des ISOs,
+# und nach der Installation GRUB fuer i386-efi einrichten (boskoop-efi32 via ubiquity/success_command)
+EXTRA=""; EXTRA_NACH_REPLAY=""; EFI_IM_BAUM=""; SEED=""
+efi32_einbauen() {
+    mkdir -p "$W/neu/.disk"
+    [ -f "$W/BOOTIA32.EFI" ] || { echo "HINWEIS: BOOTIA32.EFI fehlt, ISO startet nicht auf MacBooks 2006-2008"; return 0; }
+    if xorriso -osirrox on -indev "$ISO" -extract /boot/grub/efi.img "$W/efi-alt.img" >/dev/null 2>&1 && [ -s "$W/efi-alt.img" ]; then
+        EFI_IM_BAUM=boot/grub/efi.img
+    else
+        iv=$(xorriso -indev "$ISO" -report_el_torito as_mkisofs 2>/dev/null | \
+             sed -n "s/^-append_partition 2 0xef --interval:local_fs:\([0-9]*\)d-\([0-9]*\)d::.*/\1 \2/p" | head -1)
+        [ -n "$iv" ] || { echo "HINWEIS: EFI-Startpartition im Mint-ISO nicht gefunden (kein 32-Bit-EFI)"; return 0; }
+        set -- $iv
+        dd if="$ISO" of="$W/efi-alt.img" bs=512 skip="$1" count=$(( $2 - $1 + 1 )) status=none
+    fi
+    rm -rf "$W/efi-inhalt"; mkdir -p "$W/efi-inhalt"
+    mcopy -s -n -i "$W/efi-alt.img" '::/*' "$W/efi-inhalt/"
+    kb=$(( $(du -sk "$W/efi-inhalt" | cut -f1) + $(du -k "$W/BOOTIA32.EFI" | cut -f1) + 1024 ))
+    rm -f "$W/neu/efi.img"; mkfs.vfat -C -n BOSKOOP "$W/neu/efi.img" "$kb" >/dev/null
+    mcopy -s -i "$W/neu/efi.img" "$W/efi-inhalt"/* ::/
+    mmd -i "$W/neu/efi.img" ::/EFI ::/EFI/BOOT 2>/dev/null || true
+    mcopy -o -i "$W/neu/efi.img" "$W/BOOTIA32.EFI" ::/EFI/BOOT/BOOTIA32.EFI
+    echo "EFI-Startpartition ($kb KB):"; mdir -/ -b -i "$W/neu/efi.img" ::/EFI
+    if [ -n "$EFI_IM_BAUM" ]; then mkdir -p "$W/neu/boot/grub"; mv "$W/neu/efi.img" "$W/neu/$EFI_IM_BAUM"
+        EXTRA="$EXTRA -map $W/neu/$EFI_IM_BAUM /$EFI_IM_BAUM"
+    else EXTRA_NACH_REPLAY="-append_partition 2 0xef $W/neu/efi.img"; fi
+    # Auch im ISO-Baum (fuer DVD) und eine Markierung, an der BOOTIA32.EFI den Stick erkennt
+    mkdir -p "$W/neu/EFI/boot"; cp "$W/BOOTIA32.EFI" "$W/neu/EFI/boot/bootia32.efi"
+    echo "$NAME" > "$W/neu/.disk/boskoop-efi32"
+    EXTRA="$EXTRA -map $W/neu/EFI/boot/bootia32.efi /EFI/boot/bootia32.efi -map $W/neu/.disk/boskoop-efi32 /.disk/boskoop-efi32"
+    # Installer: nach der Installation boskoop-efi32 starten (tut nur auf 32-Bit-EFI etwas)
+    SEED=$(grep -o 'file=/cdrom/[^ ]*\.seed' "$W/grub.cfg" | head -1 | sed 's#^file=/cdrom/##')
+    if [ -n "$SEED" ] && xorriso -osirrox on -indev "$ISO" -extract "/$SEED" "$W/seed" >/dev/null 2>&1; then
+        mkdir -p "$W/neu/$(dirname "$SEED")"; cp "$W/seed" "$W/neu/$SEED"
+        CMD="/usr/local/sbin/boskoop-efi32 /target || true"
+        if grep -q 'ubiquity/success_command' "$W/neu/$SEED"; then
+            sed -i "s#\(ubiquity/success_command string \)#\1$CMD; #" "$W/neu/$SEED"
+        else echo "ubiquity ubiquity/success_command string $CMD" >> "$W/neu/$SEED"; fi
+        EXTRA="$EXTRA -map $W/neu/$SEED /$SEED"
+        echo "Installer-Befehl: $(grep success_command "$W/neu/$SEED")"
+    else
+        SEED=""; echo "HINWEIS: Preseed nicht gefunden, nach der Installation auf MacBooks 2006-2008 von Hand: sudo boskoop-efi32 /target"
+    fi
+}
+efi32_einbauen
 
 echo "== 5/6 System wieder einpacken (dauert am laengsten)"
 mkdir -p "$W/neu/casper" "$W/neu/.disk"
@@ -67,13 +122,14 @@ sed 's/^Linux Mint/boskoop (basierend auf Linux Mint)/' "$W/info" > "$W/neu/.dis
 mkdir -p "$W/neu/boot/grub" "$W/neu/isolinux"
 for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
     if [ -f "$W/$(basename $f)" ]; then
-        sed -e "s/Linux Mint 22\\.3 Xfce 64-bit/boskoop $VERSION (Linux Mint Xfce)/g" -e 's/Start Linux Mint\( \|$\)/Start boskoop\1/' "$W/$(basename $f)" > "$W/neu/$f"
+        sed -e "s/Linux Mint 22\\.3 Xfce 64-bit/$NAME (Linux Mint Xfce)/g" -e 's/Start Linux Mint\( \|$\)/Start boskoop\1/' "$W/$(basename $f)" > "$W/neu/$f"
     else cp /dev/null "$W/neu/$f.fehlt"; echo "HINWEIS: $f nicht im ISO"; fi
 done
+
 # Pruefsummen der geaenderten Dateien aktualisieren
 cp "$W/md5sum.txt" "$W/neu/md5sum.txt"
 for f in casper/filesystem.squashfs casper/filesystem.manifest casper/filesystem.size .disk/info \
-         boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
+         boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg $EFI_IM_BAUM $SEED; do
     [ -f "$W/neu/$f" ] || continue
     sum=$(md5sum "$W/neu/$f" | cut -d' ' -f1)
     sed -i "s#^[0-9a-f]*  \./$f\$#$sum  ./$f#" "$W/neu/md5sum.txt"
@@ -89,12 +145,14 @@ xorriso -indev "$ISO" -outdev "$OUT" -boot_image any replay \
     -map "$W/neu/md5sum.txt" /md5sum.txt \
     -map "$W/neu/boot/grub/grub.cfg" /boot/grub/grub.cfg \
     -map "$W/neu/boot/grub/loopback.cfg" /boot/grub/loopback.cfg \
-    -map "$W/neu/isolinux/live.cfg" /isolinux/live.cfg
+    -map "$W/neu/isolinux/live.cfg" /isolinux/live.cfg \
+    $EXTRA $EXTRA_NACH_REPLAY
 chown "$BENUTZER": "$OUT"
 sha256sum "$OUT" | sed "s#$D/##" > "$OUT.sha256"; chown "$BENUTZER": "$OUT.sha256"
 rm -rf "$W"
 trap - EXIT
 echo
 grep HINWEIS "$D/bau-protokoll.txt" || true
+echo "32-Bit-EFI (MacBooks 2006-2008): $(xorriso -indev "$OUT" -find /EFI/boot -name bootia32.efi 2>/dev/null | grep -c bootia32)  (soll 1)"
 echo "FERTIG: $OUT"
 ls -lh "$OUT"
