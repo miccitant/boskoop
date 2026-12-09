@@ -18,9 +18,15 @@ inst gir1.2-poppler-0.18 gir1.2-gst-plugins-base-1.0 gstreamer1.0-gtk3 xfce4-scr
 install -Dm755 -t /usr/local/bin "$D/spotlight/boskoop-spotlight" "$D/uebersicht/boskoop-uebersicht" \
     "$D/bildschirmfoto/boskoop-bildschirmfoto" "$D/mission-control/boskoop-mission-control" \
     "$D/mission-control/boskoop-ecken-einstellen"
-if ! cc -O2 -o /usr/local/bin/boskoop-ecken "$D/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr 2>/dev/null; then
-    inst gcc libc6-dev libx11-dev libxi-dev libxrandr-dev
-    cc -O2 -o /usr/local/bin/boskoop-ecken "$D/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr || echo "Hinweis: aktive Ecken nicht gebaut"
+# aktive Ecken und Mission Control werden hier gebaut (kleine C-Programme)
+bauen() {
+    cc -O2 -o /usr/local/bin/boskoop-ecken "$D/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr && \
+    cc -O2 -o /usr/local/bin/boskoop-mission "$D/mission-control/boskoop-mission.c" \
+        $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr) -lm
+}
+if ! bauen 2>/dev/null; then
+    inst gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev
+    bauen || echo "Hinweis: aktive Ecken / Mission Control nicht gebaut"
 fi
 install -Dm644 "$D/mission-control/ecken.conf" /etc/xdg/boskoop/ecken.conf
 install -Dm644 "$D/mission-control/boskoop-ecken.desktop" /etc/xdg/autostart/boskoop-ecken.desktop

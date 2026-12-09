@@ -18,8 +18,8 @@ NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
 [ -f "$ISO" ] || { echo "Mint-ISO fehlt in $D"; exit 1; }
 echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
-# aktive Ecken (boskoop-ecken) werden beim Einsammeln gebaut
-apt-get install -y --no-install-recommends gcc libc6-dev libx11-dev libxi-dev libxrandr-dev >/dev/null
+# aktive Ecken (boskoop-ecken) und Mission Control (boskoop-mission) werden beim Einsammeln gebaut
+apt-get install -y --no-install-recommends gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
 [ -d "$D/bundle/skel" ] || { echo "bundle fehlt"; exit 1; }
 

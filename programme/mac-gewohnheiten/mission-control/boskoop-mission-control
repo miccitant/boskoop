@@ -1,12 +1,17 @@
 #!/bin/sh
 # Mission Control und Freunde, fuer Tasten (F3, ⌃↑), Gesten (drei Finger nach oben) und aktive Ecken.
-#   boskoop-mission-control fenster        Mission Control: alle Fenster auf einen Blick (xfdashboard)
+#   boskoop-mission-control fenster        Mission Control: alle Fenster auf einen Blick (boskoop-mission)
 #   boskoop-mission-control schreibtisch   Schreibtisch zeigen / wieder Fenster
 #   boskoop-mission-control programme      alle Programme (wie Launchpad)
 #   boskoop-mission-control bildschirmschoner | sperren | spotlight
-# xfdashboard laeuft nur, solange es offen ist (kein Speicher im Hintergrund); nochmal aufrufen schliesst es.
+# Mission Control laeuft nur, solange es offen ist (kein Speicher im Hintergrund); nochmal aufrufen schliesst es.
 case "$1" in
     fenster|mission-control|"")
+        # boskoop-mission: eigenes Mission Control mit Animation (braucht Fenstereffekte);
+        # ohne Fenstereffekte (Sparmodus) xfdashboard als Ersatz
+        if command -v boskoop-mission >/dev/null; then
+            boskoop-mission; [ $? = 2 ] || exit 0
+        fi
         if pgrep -u "$(id -u)" -x xfdashboard >/dev/null; then exec xfdashboard -q; fi
         exec xfdashboard ;;
     schreibtisch)
