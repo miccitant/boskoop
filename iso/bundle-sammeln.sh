@@ -223,6 +223,8 @@ EOT
 # ---------- Verschiedene MacBooks (2012-2015): Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
+# Auch Starts ueber den Namen "keepassxc" (Sitzung wiederherstellen) skaliert
+put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc 755
 sed -i 's#^Exec=env QT_SCALE_FACTOR=[0-9]* keepassxc#Exec=keepassxc-skaliert#' "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop"
 cat > "$K/.config/autostart/mac-skalierung.desktop" <<'EOT'
 [Desktop Entry]
