@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Rechtsklick im Finder (Thunar) auf PDFs: Seiten ordnen/zusammenfuegen und Unterschreiben/Markieren.
   pdf-aktionen.py ~/.config/Thunar/uca.xml [--weg]"""
+import os
 import re
 import sys
 
@@ -31,6 +32,10 @@ AKTIONEN = """<action>
 	<other-files/>
 </action>
 """
+# Thunar zeigt sonst teils den Namen ohne Sprachangabe: Hauptname in der Sprache des Kontos
+if os.environ.get("LANG", "").startswith("de"):
+    AKTIONEN = re.sub(r"\t<(name|description)>([^<]*)</\1>\n\t<\1 xml:lang=\"de\">([^<]*)</\1>",
+                      r'\t<\1>\3</\1>\n\t<\1 xml:lang="en">\2</\1>', AKTIONEN)
 pfad = sys.argv[1]
 with open(pfad, encoding="utf-8") as f:
     xml = f.read()
