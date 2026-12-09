@@ -50,6 +50,14 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
     echo "HINWEIS: Flatpaks nicht installiert"
 
+# Startbildschirm: boskoop-Logo beim Hoch- und Herunterfahren (der Installer baut die Start-RAM-Disk neu)
+T=/usr/share/plymouth/themes/boskoop/boskoop.plymouth
+if [ -f "$T" ]; then
+    update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$T" 150
+    update-alternatives --set default.plymouth "$T"
+    [ -e "/boot/initrd.img-$KV" ] && update-initramfs -u -k "$KV" || true
+else echo "HINWEIS: boskoop-Startbild fehlt"; fi
+
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
 systemctl enable leise.service leise-resume.service 2>/dev/null || true

@@ -91,6 +91,8 @@ put $C/config/root/etc/default/zramswap                etc/default/zramswap 644
 put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644
 put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput.conf 644
 put $C/config/root/etc/mbpfan.conf etc/mbpfan.conf 644
+# Startbildschirm (Plymouth): boskoop-Logo statt Linux Mint
+for f in "$C"/extras/startbild/boskoop/*; do put "$f" "usr/share/plymouth/themes/boskoop/$(basename "$f")" 644; done
 mkdir -p "$R/etc/polkit-1/rules.d"
 cat > "$R/etc/polkit-1/rules.d/50-gamemode-governor.rules" <<'EOF'
 // GameMode darf fuer angemeldete Benutzer den CPU-Modus auf "performance" stellen (nur waehrend eines Spiels)
