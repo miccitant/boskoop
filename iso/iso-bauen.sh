@@ -2,8 +2,6 @@
 # Baut das "boskoop"-ISO aus dem offiziellen Linux Mint ISO + unserem Setup.
 # Start (im Repo-Ordner, als Benutzer mit dem fertig eingerichteten Referenz-Konto):
 #   sudo sh iso/iso-bauen.sh
-# Leichte Variante fuer alte MacBooks mit wenig Speicher (ohne Spiele, ohne Flatpaks):
-#   sudo VARIANTE=leicht sh iso/iso-bauen.sh
 # Jedes ISO startet auch auf MacBooks 2006-2008 mit 32-Bit-EFI (BOOTIA32.EFI, boskoop-efi32).
 # Vorher das offizielle Linux Mint Xfce ISO nach build/ legen (oder MINT_ISO=/pfad/zur.iso setzen).
 # Dauer: ca. 45-90 Minuten auf einem MacBook 2013. Ergebnis landet in build/.
@@ -15,14 +13,12 @@ W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
 VERSION=${VERSION:-22.3.1}   # 22.3.1: Deutsch/Englisch, Leise/Power
-VARIANTE=${VARIANTE:-voll}
-case "$VARIANTE" in voll) OUT=$D/boskoop-$VERSION.iso; NAME="boskoop $VERSION";;
-    leicht) OUT=$D/boskoop-$VERSION-leicht.iso; NAME="boskoop $VERSION leicht";;
-    *) echo "VARIANTE muss voll oder leicht sein"; exit 1;; esac
+OUT=$D/boskoop-$VERSION.iso
+NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
 [ -f "$ISO" ] || { echo "Mint-ISO fehlt in $D"; exit 1; }
 echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
-sudo -u "$BENUTZER" env VARIANTE="$VARIANTE" sh "$C/iso/bundle-sammeln.sh" | tail -6
+sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
 [ -d "$D/bundle/skel" ] || { echo "bundle fehlt"; exit 1; }
 
 R=$W/root
@@ -52,7 +48,6 @@ mkdir -p "$R/etc/boskoop"; echo "$VERSION" > "$R/etc/boskoop/version"
 # Akku-Limit nur auf Macs mit Apple-SMC starten
 sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"
 install -m 755 "$C/iso/im-chroot.sh" "$R/tmp/im-chroot.sh"
-echo "$VARIANTE" > "$R/tmp/boskoop-variante"
 
 echo "== 4/6 Programme installieren (Internet noetig)"
 for m in proc sys dev dev/pts run; do mount --bind "/$m" "$R/$m"; done

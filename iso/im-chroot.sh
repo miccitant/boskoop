@@ -5,9 +5,6 @@ export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # Eigene Konfigurationsdateien (mbpfan, zramswap ...) behalten, ohne nachzufragen
 printf 'Dpkg::Options { "--force-confdef"; "--force-confold"; };\n' > /etc/apt/apt.conf.d/99-eigene-konfig
 trap 'echo "FEHLER im chroot in Zeile $LINENO"' EXIT
-# Variante: "voll" (Standard) oder "leicht" (fuer alte MacBooks mit wenig Speicher: ohne Spiele und Flatpaks)
-VARIANTE=$(cat /tmp/boskoop-variante 2>/dev/null || echo voll)
-echo "Variante: $VARIANTE"
 
 # Paketquellen: Touchegg- und KeePassXC-PPA
 apt-get update
@@ -19,13 +16,12 @@ apt-get update
 
 # Programme unseres Setups
 apt-get install -y --no-install-recommends \
-    plank touchegg xfdashboard keepassxc mbpfan zram-tools ufw \
+    plank touchegg xfdashboard keepassxc mbpfan gamemode zram-tools ufw \
     fonts-inter fonts-jetbrains-mono \
     xfce4-appmenu-plugin appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar \
     libdbusmenu-glib4 libdbusmenu-gtk3-4 libdbusmenu-qt5-2 \
     python3-dbus python3-tk python3-venv python3-gi gir1.2-ayatanaappindicator3-0.1 \
     libnotify-bin zenity input-utils libinput-tools acl wmctrl flatpak lm-sensors
-[ "$VARIANTE" = leicht ] || apt-get install -y --no-install-recommends gamemode
 # Mac-Extras: Spotlight (Ulauncher), Finder mit Leertaste-Vorschau (Nemo), iPhone-Zugriff
 apt-get install -y nemo nemo-preview gvfs-backends gvfs-fuse libimobiledevice-utils ifuse
 apt-get install -y ulauncher || echo "HINWEIS: Ulauncher nicht installiert (Spotlight-Extra fehlt)"
@@ -49,14 +45,10 @@ apt-get install -y linux-firmware-broadcom-wireless 2>/dev/null || true
 ls /lib/firmware/brcm/brcmfmac43602-pcie.bin* >/dev/null 2>&1 && echo "Firmware fuer BCM43602 vorhanden." || echo "HINWEIS: BCM43602-Firmware fehlt"
 ls /lib/modules/"$KV"/updates/dkms/wl.ko* >/dev/null 2>&1 && echo "Broadcom-WLAN-Treiber fuer $KV gebaut." || echo "HINWEIS: Broadcom-Treiber NICHT gebaut"
 
-if [ "$VARIANTE" = leicht ]; then
-    echo "Leichte Variante: keine Flatpaks (Prism Launcher, Touche, LocalSend)"
-else
-    # Prism Launcher (Minecraft) und Touche (Gesten-Einstellungen) systemweit
-    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
-        echo "HINWEIS: Flatpaks nicht installiert"
-fi
+# Prism Launcher (Minecraft) und Touche (Gesten-Einstellungen) systemweit
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
+    echo "HINWEIS: Flatpaks nicht installiert"
 
 # MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
 # - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)

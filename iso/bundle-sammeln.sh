@@ -8,7 +8,6 @@ set -e
 S=${QUELLE:-$HOME}
 C=$(cd "$(dirname "$0")/.." && pwd)   # Repo-Ordner
 B=${BUNDLE:-$C/build/bundle}
-VARIANTE=${VARIANTE:-voll}   # "leicht": ohne Spiele (Prism Launcher, GameMode) fuer alte MacBooks
 rm -rf "$B"; mkdir -p "$B/skel" "$B/root"
 K=$B/skel
 R=$B/root
@@ -57,7 +56,7 @@ item thunar @@HOME@@/.local/share/applications/thunar.desktop
 item firefox /usr/share/applications/firefox.desktop
 item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
 item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
-[ "$VARIANTE" = leicht ] || item prismlauncher /var/lib/flatpak/exports/share/applications/org.prismlauncher.PrismLauncher.desktop
+item prismlauncher /var/lib/flatpak/exports/share/applications/org.prismlauncher.PrismLauncher.desktop
 
 # Icons/Themes liegen im ISO systemweit -> Pfade umbiegen
 grep -rIl "$S/.local/share/icons" "$K" | while read -r f; do
@@ -93,7 +92,6 @@ put $C/config/root/etc/default/zramswap                etc/default/zramswap 644
 put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644
 put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput.conf 644
 put $C/config/root/etc/mbpfan.conf etc/mbpfan.conf 644
-if [ "$VARIANTE" = leicht ]; then rm -f "$K/.config/gamemode.ini"; else
 mkdir -p "$R/etc/polkit-1/rules.d"
 cat > "$R/etc/polkit-1/rules.d/50-gamemode-governor.rules" <<'EOF'
 // GameMode darf fuer angemeldete Benutzer den CPU-Modus auf "performance" stellen (nur waehrend eines Spiels)
@@ -103,7 +101,6 @@ polkit.addRule(function(action, subject) {
     }
 });
 EOF
-fi
 mkdir -p "$R/usr/share/themes" "$R/usr/share/icons"
 rsync -a "$S/.themes/" "$R/usr/share/themes/"
 rsync -a --exclude eigene --exclude hicolor "$S/.local/share/icons/" "$R/usr/share/icons/"
@@ -137,7 +134,6 @@ lock-after-screensaver=uint32 5
 lock-on-lid=false
 lock-on-suspend=true
 EOT
-[ "$VARIANTE" = leicht ] && sed -i "s/, 'prismlauncher.dockitem'//" "$R/etc/dconf/db/local.d/10-boskoop"
 echo "dconf-Voreinstellungen geschrieben."
 
 # Option-Taste als AltGr (fuer Toshy), egal welches Tastaturlayout beim Installieren gewaehlt wird
@@ -171,7 +167,7 @@ EOT
 python3 -I "$C/iso/panel-saeubern.py" "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfce4/helpers.rc"
 sed -i 's/^Name=Thunar File Manager$/Name=Finder/' "$K/.local/share/applications/thunar.desktop"
-[ -f "$K/.config/gamemode.ini" ] && sed -i 's/solange Minecraft laeuft/solange ein Spiel laeuft/' "$K/.config/gamemode.ini"
+sed -i 's/solange Minecraft laeuft/solange ein Spiel laeuft/' "$K/.config/gamemode.ini"
 echo "Chrome/Claude-Reste: $(grep -rIl -i -E 'google-chrome|anthropic|claude|tuxsitter' "$K" --exclude-dir=.venv --exclude-dir=toshy | wc -l)  (soll 0 sein)"
 
 # ---------- Willkommenstour + Mac-Extras ----------
