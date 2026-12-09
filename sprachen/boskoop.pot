@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: https://github.com/miccitant/boskoop/issues\n"
-"POT-Creation-Date: 2026-12-06 23:43+0000\n"
+"POT-Creation-Date: 2026-12-09 19:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -77,6 +77,232 @@ msgstr ""
 
 #: programme/akku-limit/akku-limit-gui:129
 msgid "Fehler beim Setzen"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:85
+msgid "Threads"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:154
+#: programme/apfelmenue/boskoop-apfelmenue:102
+msgid "Über diesen Mac"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:176
+#: programme/apfelmenue/boskoop-apfel:266
+msgid "Grafik"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:176
+#: programme/apfelmenue/boskoop-apfel:265
+msgid "Prozessor"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:177
+#: programme/apfelmenue/boskoop-apfel:264
+msgid "Modell"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:177
+msgid "Speicher"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:182
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "System"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:183
+msgid "Weitere Infos …"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:210
+msgid "Festplatte"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:214
+#, python-format
+msgid "%s frei"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:225
+msgid "Akku-Kapazität"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:227
+msgid "Ladezyklen"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:229
+msgid "Ladestand"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:237
+msgid "WLAN"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:240
+msgid "vorhanden"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:249
+#, python-format
+msgid "%d Tage, "
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:253
+msgid "Systembericht"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:264
+msgid "Hardware"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:264
+msgid "Modell-Kennung"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:265
+msgid "Arbeitsspeicher"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:266
+msgid "Speicherplatz"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:267 programme/willkommen/willkommen:826
+msgid "Akku"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:268
+msgid "Netzwerk"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Grundlage"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Rechnername"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Software"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:270
+#: programme/daten-uebernehmen/daten-uebernehmen:1114
+msgid "Benutzer"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:270
+msgid "Eingeschaltet seit"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:308
+msgid "Programme sofort beenden"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:319
+msgid ""
+"Wenn ein Programm nicht mehr reagiert, wähle es aus und klicke auf „Sofort "
+"beenden“. Nicht gesicherte Änderungen gehen dabei verloren."
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:330
+#: programme/apfelmenue/boskoop-apfel:413
+#: programme/daten-uebernehmen/daten-uebernehmen:1611
+#: programme/daten-uebernehmen/daten-uebernehmen:1847
+msgid "Abbrechen"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:332
+msgid "Sofort beenden"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:397
+msgid "Möchtest du deinen Computer jetzt neu starten?"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:398
+#, python-format
+msgid "Der Computer wird in %d Sekunden automatisch neu gestartet."
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:399
+msgid "Neustart"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:400
+msgid "Möchtest du deinen Computer jetzt ausschalten?"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:401
+#, python-format
+msgid "Der Computer wird in %d Sekunden automatisch ausgeschaltet."
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:402
+msgid "Ausschalten"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:403
+#, python-format
+msgid "Möchtest du dich wirklich abmelden, %s?"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:404
+#, python-format
+msgid "Du wirst in %d Sekunden automatisch abgemeldet."
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfel:405
+msgid "Abmelden"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:104
+msgid "Systemeinstellungen …"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:105
+msgid "App Store …"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:106
+msgid "Softwareaktualisierung …"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:108
+msgid "Programme"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:110
+msgid "Benutzte Objekte"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:112
+msgid "Sofort beenden …"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:114
+msgid "Ruhezustand"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:115
+msgid "Neustart …"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:116
+msgid "Ausschalten …"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:118
+msgid "Bildschirm sperren"
+msgstr ""
+
+#: programme/apfelmenue/boskoop-apfelmenue:119
+#, python-format
+msgid "„%s“ abmelden …"
 msgstr ""
 
 #. Hinweis: kommt in Dateinamen vor, z. B. "Brief (vom Mac).pdf", wenn es die Datei schon gibt
@@ -498,10 +724,6 @@ msgstr ""
 msgid "Weitere Ordner"
 msgstr ""
 
-#: programme/daten-uebernehmen/daten-uebernehmen:1114
-msgid "Benutzer"
-msgstr ""
-
 #: programme/daten-uebernehmen/daten-uebernehmen:1179
 msgid "Suche braucht Administratorrechte"
 msgstr ""
@@ -644,11 +866,6 @@ msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1609
 msgid "Ordner mit deinen Mac-Daten wählen"
-msgstr ""
-
-#: programme/daten-uebernehmen/daten-uebernehmen:1611
-#: programme/daten-uebernehmen/daten-uebernehmen:1847
-msgid "Abbrechen"
 msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1611
@@ -1294,10 +1511,6 @@ msgstr ""
 msgid ""
 "Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du es "
 "in der App „Akku-Limit“ (Menü > Einstellungen) auf 100 %."
-msgstr ""
-
-#: programme/willkommen/willkommen:826
-msgid "Akku"
 msgstr ""
 
 #: programme/willkommen/willkommen:826

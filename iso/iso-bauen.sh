@@ -20,6 +20,7 @@ NAME="boskoop $VERSION"
 echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
 sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
 [ -d "$D/bundle/skel" ] || { echo "bundle fehlt"; exit 1; }
+mkdir -p "$D/bundle/root/etc/boskoop"; printf "%s\n" "$VERSION" > "$D/bundle/root/etc/boskoop/version"   # fuer "Ueber diesen Mac"
 
 R=$W/root
 aufraeumen() {

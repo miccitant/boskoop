@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: https://github.com/miccitant/boskoop/issues\n"
-"POT-Creation-Date: 2026-12-06 23:43+0000\n"
+"POT-Creation-Date: 2026-12-09 19:55+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -77,6 +77,234 @@ msgstr "Limit set to {wert} %"
 #: programme/akku-limit/akku-limit-gui:129
 msgid "Fehler beim Setzen"
 msgstr "Could not set the limit"
+
+#: programme/apfelmenue/boskoop-apfel:85
+msgid "Threads"
+msgstr "threads"
+
+#: programme/apfelmenue/boskoop-apfel:154
+#: programme/apfelmenue/boskoop-apfelmenue:102
+msgid "Über diesen Mac"
+msgstr "About This Mac"
+
+#: programme/apfelmenue/boskoop-apfel:176
+#: programme/apfelmenue/boskoop-apfel:266
+msgid "Grafik"
+msgstr "Graphics"
+
+#: programme/apfelmenue/boskoop-apfel:176
+#: programme/apfelmenue/boskoop-apfel:265
+msgid "Prozessor"
+msgstr "Processor"
+
+#: programme/apfelmenue/boskoop-apfel:177
+#: programme/apfelmenue/boskoop-apfel:264
+msgid "Modell"
+msgstr "Model"
+
+#: programme/apfelmenue/boskoop-apfel:177
+msgid "Speicher"
+msgstr "Memory"
+
+#: programme/apfelmenue/boskoop-apfel:182
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "System"
+msgstr "System"
+
+#: programme/apfelmenue/boskoop-apfel:183
+msgid "Weitere Infos …"
+msgstr "More Info…"
+
+#: programme/apfelmenue/boskoop-apfel:210
+msgid "Festplatte"
+msgstr "hard disk"
+
+#: programme/apfelmenue/boskoop-apfel:214
+#, python-format
+msgid "%s frei"
+msgstr "%s available"
+
+#: programme/apfelmenue/boskoop-apfel:225
+msgid "Akku-Kapazität"
+msgstr "Battery capacity"
+
+#: programme/apfelmenue/boskoop-apfel:227
+msgid "Ladezyklen"
+msgstr "Cycle count"
+
+#: programme/apfelmenue/boskoop-apfel:229
+msgid "Ladestand"
+msgstr "Charge"
+
+#: programme/apfelmenue/boskoop-apfel:237
+msgid "WLAN"
+msgstr "Wi-Fi"
+
+#: programme/apfelmenue/boskoop-apfel:240
+msgid "vorhanden"
+msgstr "available"
+
+#: programme/apfelmenue/boskoop-apfel:249
+#, python-format
+msgid "%d Tage, "
+msgstr "%d days, "
+
+#: programme/apfelmenue/boskoop-apfel:253
+msgid "Systembericht"
+msgstr "System Report"
+
+#: programme/apfelmenue/boskoop-apfel:264
+msgid "Hardware"
+msgstr "Hardware"
+
+#: programme/apfelmenue/boskoop-apfel:264
+msgid "Modell-Kennung"
+msgstr "Model Identifier"
+
+#: programme/apfelmenue/boskoop-apfel:265
+msgid "Arbeitsspeicher"
+msgstr "Memory"
+
+#: programme/apfelmenue/boskoop-apfel:266
+msgid "Speicherplatz"
+msgstr "Storage"
+
+#: programme/apfelmenue/boskoop-apfel:267 programme/willkommen/willkommen:826
+msgid "Akku"
+msgstr "Battery"
+
+#: programme/apfelmenue/boskoop-apfel:268
+msgid "Netzwerk"
+msgstr "Network"
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Grundlage"
+msgstr "Based on"
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Rechnername"
+msgstr "Computer name"
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Software"
+msgstr "Software"
+
+#: programme/apfelmenue/boskoop-apfel:270
+#: programme/daten-uebernehmen/daten-uebernehmen:1114
+msgid "Benutzer"
+msgstr "User"
+
+#: programme/apfelmenue/boskoop-apfel:270
+msgid "Eingeschaltet seit"
+msgstr "Uptime"
+
+#: programme/apfelmenue/boskoop-apfel:308
+msgid "Programme sofort beenden"
+msgstr "Force Quit Applications"
+
+#: programme/apfelmenue/boskoop-apfel:319
+msgid ""
+"Wenn ein Programm nicht mehr reagiert, wähle es aus und klicke auf „Sofort "
+"beenden“. Nicht gesicherte Änderungen gehen dabei verloren."
+msgstr ""
+"If an app doesn't respond, select it and click “Force Quit”. Unsaved changes "
+"will be lost."
+
+#: programme/apfelmenue/boskoop-apfel:330
+#: programme/apfelmenue/boskoop-apfel:413
+#: programme/daten-uebernehmen/daten-uebernehmen:1611
+#: programme/daten-uebernehmen/daten-uebernehmen:1847
+msgid "Abbrechen"
+msgstr "Cancel"
+
+#: programme/apfelmenue/boskoop-apfel:332
+msgid "Sofort beenden"
+msgstr "Force Quit"
+
+#: programme/apfelmenue/boskoop-apfel:397
+msgid "Möchtest du deinen Computer jetzt neu starten?"
+msgstr "Are you sure you want to restart your computer now?"
+
+#: programme/apfelmenue/boskoop-apfel:398
+#, python-format
+msgid "Der Computer wird in %d Sekunden automatisch neu gestartet."
+msgstr "Your computer will restart automatically in %d seconds."
+
+#: programme/apfelmenue/boskoop-apfel:399
+msgid "Neustart"
+msgstr "Restart"
+
+#: programme/apfelmenue/boskoop-apfel:400
+msgid "Möchtest du deinen Computer jetzt ausschalten?"
+msgstr "Are you sure you want to shut down your computer now?"
+
+#: programme/apfelmenue/boskoop-apfel:401
+#, python-format
+msgid "Der Computer wird in %d Sekunden automatisch ausgeschaltet."
+msgstr "Your computer will shut down automatically in %d seconds."
+
+#: programme/apfelmenue/boskoop-apfel:402
+msgid "Ausschalten"
+msgstr "Shut Down"
+
+#: programme/apfelmenue/boskoop-apfel:403
+#, python-format
+msgid "Möchtest du dich wirklich abmelden, %s?"
+msgstr "Are you sure you want to log out, %s?"
+
+#: programme/apfelmenue/boskoop-apfel:404
+#, python-format
+msgid "Du wirst in %d Sekunden automatisch abgemeldet."
+msgstr "You will be logged out automatically in %d seconds."
+
+#: programme/apfelmenue/boskoop-apfel:405
+msgid "Abmelden"
+msgstr "Log Out"
+
+#: programme/apfelmenue/boskoop-apfelmenue:104
+msgid "Systemeinstellungen …"
+msgstr "System Settings…"
+
+#: programme/apfelmenue/boskoop-apfelmenue:105
+msgid "App Store …"
+msgstr "App Store…"
+
+#: programme/apfelmenue/boskoop-apfelmenue:106
+msgid "Softwareaktualisierung …"
+msgstr "Software Update…"
+
+#: programme/apfelmenue/boskoop-apfelmenue:108
+msgid "Programme"
+msgstr "Applications"
+
+#: programme/apfelmenue/boskoop-apfelmenue:110
+msgid "Benutzte Objekte"
+msgstr "Recent Items"
+
+#: programme/apfelmenue/boskoop-apfelmenue:112
+msgid "Sofort beenden …"
+msgstr "Force Quit…"
+
+#: programme/apfelmenue/boskoop-apfelmenue:114
+msgid "Ruhezustand"
+msgstr "Sleep"
+
+#: programme/apfelmenue/boskoop-apfelmenue:115
+msgid "Neustart …"
+msgstr "Restart…"
+
+#: programme/apfelmenue/boskoop-apfelmenue:116
+msgid "Ausschalten …"
+msgstr "Shut Down…"
+
+#: programme/apfelmenue/boskoop-apfelmenue:118
+msgid "Bildschirm sperren"
+msgstr "Lock Screen"
+
+#: programme/apfelmenue/boskoop-apfelmenue:119
+#, python-format
+msgid "„%s“ abmelden …"
+msgstr "Log Out %s…"
 
 #. Hinweis: kommt in Dateinamen vor, z. B. "Brief (vom Mac).pdf", wenn es die Datei schon gibt
 #: programme/daten-uebernehmen/daten-uebernehmen:73
@@ -184,40 +412,49 @@ msgid ""
 "Deine Mails vom Mac\n"
 "===================\n"
 "\n"
-"Jeder Ordner hier ist ein Postfach im mbox-Format, das Thunderbird direkt lesen kann.\n"
+"Jeder Ordner hier ist ein Postfach im mbox-Format, das Thunderbird direkt "
+"lesen kann.\n"
 "\n"
 "So siehst du sie in Thunderbird:\n"
-"1. Thunderbird öffnen. Falls es nach einem Konto fragt, kannst du das überspringen.\n"
+"1. Thunderbird öffnen. Falls es nach einem Konto fragt, kannst du das "
+"überspringen.\n"
 "2. Links „Lokale Ordner“ mit rechts anklicken > Einstellungen.\n"
-"3. Unten bei „Lokaler Speicherordner“ auf „Durchsuchen“ klicken und diesen Ordner wählen:\n"
+"3. Unten bei „Lokaler Speicherordner“ auf „Durchsuchen“ klicken und diesen "
+"Ordner wählen:\n"
 "   {ordner}\n"
 "4. Thunderbird neu starten. Alle Mails erscheinen unter „Lokale Ordner“.\n"
 "\n"
-"Mails, die noch auf dem Server liegen (IMAP, iCloud, Gmail ...), kommen von selbst wieder,\n"
+"Mails, die noch auf dem Server liegen (IMAP, iCloud, Gmail ...), kommen von "
+"selbst wieder,\n"
 "sobald du dein Mail-Konto in Thunderbird einrichtest.\n"
 msgstr ""
 "Your mail from the Mac\n"
 "======================\n"
 "\n"
-"Each folder here is a mailbox in mbox format, which Thunderbird can read directly.\n"
+"Each folder here is a mailbox in mbox format, which Thunderbird can read "
+"directly.\n"
 "\n"
 "How to see it in Thunderbird:\n"
 "1. Open Thunderbird. If it asks for an account, you can skip that.\n"
 "2. Right-click \"Local Folders\" on the left > Settings.\n"
-"3. At the bottom, next to \"Local Directory\", click \"Browse\" and choose this folder:\n"
+"3. At the bottom, next to \"Local Directory\", click \"Browse\" and choose "
+"this folder:\n"
 "   {ordner}\n"
 "4. Restart Thunderbird. All mail appears under \"Local Folders\".\n"
 "\n"
-"Mail that is still on the server (IMAP, iCloud, Gmail ...) comes back by itself\n"
+"Mail that is still on the server (IMAP, iCloud, Gmail ...) comes back by "
+"itself\n"
 "as soon as you set up your mail account in Thunderbird.\n"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:574
 #: programme/daten-uebernehmen/daten-uebernehmen:2024
 #, python-brace-format
 msgid ""
-"Mails: In Thunderbird bei „Lokale Ordner“ > Einstellungen den Speicherordner auf {ordner} setzen (genaue Schritte in der Datei „LIES MICH“ dort)."
+"Mails: In Thunderbird bei „Lokale Ordner“ > Einstellungen den Speicherordner "
+"auf {ordner} setzen (genaue Schritte in der Datei „LIES MICH“ dort)."
 msgstr ""
-"Mail: In Thunderbird, go to \"Local Folders\" > Settings and set the local directory to {ordner} (step by step in the \"READ ME\" file there)."
+"Mail: In Thunderbird, go to \"Local Folders\" > Settings and set the local "
+"directory to {ordner} (step by step in the \"READ ME\" file there)."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:576
 #: programme/daten-uebernehmen/daten-uebernehmen:2018
@@ -271,9 +508,11 @@ msgstr[1] "%s contacts"
 #: programme/daten-uebernehmen/daten-uebernehmen:2027
 #, python-brace-format
 msgid ""
-"Kontakte: In Thunderbird im Adressbuch auf „Importieren“ klicken und die Datei {datei} wählen. Am Handy geht sie per Doppelklick in jede Kontakte-App."
+"Kontakte: In Thunderbird im Adressbuch auf „Importieren“ klicken und die "
+"Datei {datei} wählen. Am Handy geht sie per Doppelklick in jede Kontakte-App."
 msgstr ""
-"Contacts: In the Thunderbird address book, click \"Import\" and choose the file {datei}. On a phone, it opens in any contacts app."
+"Contacts: In the Thunderbird address book, click \"Import\" and choose the "
+"file {datei}. On a phone, it opens in any contacts app."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:753
 #: programme/daten-uebernehmen/daten-uebernehmen:785
@@ -308,9 +547,15 @@ msgstr[1] "%s calendars"
 #: programme/daten-uebernehmen/daten-uebernehmen:801
 #, python-brace-format
 msgid ""
-"Kalender: In Thunderbird Termine > Kalender > Neuer Kalender anlegen, dann Datei > Öffnen > Kalenderdatei und die .ics-Datei aus {ordner} wählen. iCloud- und Google-Kalender erscheinen von selbst, sobald du das Konto einrichtest."
+"Kalender: In Thunderbird Termine > Kalender > Neuer Kalender anlegen, dann "
+"Datei > Öffnen > Kalenderdatei und die .ics-Datei aus {ordner} wählen. "
+"iCloud- und Google-Kalender erscheinen von selbst, sobald du das Konto "
+"einrichtest."
 msgstr ""
-"Calendars: In Thunderbird, create a new calendar under Calendar > New Calendar, then choose File > Open > Calendar File and pick the .ics file from {ordner}. iCloud and Google calendars appear by themselves once you set up the account."
+"Calendars: In Thunderbird, create a new calendar under Calendar > New "
+"Calendar, then choose File > Open > Calendar File and pick the .ics file "
+"from {ordner}. iCloud and Google calendars appear by themselves once you set "
+"up the account."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:864
 msgid "Favoritenleiste"
@@ -364,9 +609,11 @@ msgstr "Mobile Bookmarks"
 #: programme/daten-uebernehmen/daten-uebernehmen:931
 #, python-brace-format
 msgid ""
-"Lesezeichen: In Firefox ⌘ ⇧ O drücken (Bibliothek) > Importieren und Sichern > Lesezeichen von HTML importieren, dann die Datei aus {ordner} wählen."
+"Lesezeichen: In Firefox ⌘ ⇧ O drücken (Bibliothek) > Importieren und Sichern "
+"> Lesezeichen von HTML importieren, dann die Datei aus {ordner} wählen."
 msgstr ""
-"Bookmarks: In Firefox, press ⌘ ⇧ O (Library) > Import and Backup > Import Bookmarks from HTML, then choose the file from {ordner}."
+"Bookmarks: In Firefox, press ⌘ ⇧ O (Library) > Import and Backup > Import "
+"Bookmarks from HTML, then choose the file from {ordner}."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:961
 #: programme/daten-uebernehmen/daten-uebernehmen:2023
@@ -375,15 +622,21 @@ msgstr "complete Firefox with passwords"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:963
 msgid ""
-"Firefox: Dein Firefox vom Mac ist als Profil „Vom Mac“ da. In Firefox about:profiles eintippen und bei „Vom Mac“ auf „Als Standardprofil festlegen“ klicken."
+"Firefox: Dein Firefox vom Mac ist als Profil „Vom Mac“ da. In Firefox about:"
+"profiles eintippen und bei „Vom Mac“ auf „Als Standardprofil festlegen“ "
+"klicken."
 msgstr ""
-"Firefox: Your Firefox from the Mac is here as the profile \"From Mac\". Type about:profiles in Firefox and click \"Set as default profile\" next to \"From Mac\"."
+"Firefox: Your Firefox from the Mac is here as the profile \"From Mac\". Type "
+"about:profiles in Firefox and click \"Set as default profile\" next to "
+"\"From Mac\"."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:966
 msgid ""
-"Firefox: Startet jetzt direkt mit deinem Firefox vom Mac, inklusive gespeicherter Passwörter, Lesezeichen und Erweiterungen."
+"Firefox: Startet jetzt direkt mit deinem Firefox vom Mac, inklusive "
+"gespeicherter Passwörter, Lesezeichen und Erweiterungen."
 msgstr ""
-"Firefox: Now starts right away with your Firefox from the Mac, including saved passwords, bookmarks and extensions."
+"Firefox: Now starts right away with your Firefox from the Mac, including "
+"saved passwords, bookmarks and extensions."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:969
 msgid "Keine Lesezeichen gefunden"
@@ -402,13 +655,17 @@ msgstr "iCloud Drive from Mac"
 #: programme/daten-uebernehmen/daten-uebernehmen:991
 #, python-format
 msgid ""
-"iCloud Drive: %s Datei lag nur in der iCloud, nicht auf dem Mac. Die holst du am einfachsten im Browser über icloud.com."
+"iCloud Drive: %s Datei lag nur in der iCloud, nicht auf dem Mac. Die holst "
+"du am einfachsten im Browser über icloud.com."
 msgid_plural ""
-"iCloud Drive: %s Dateien lagen nur in der iCloud, nicht auf dem Mac. Die holst du am einfachsten im Browser über icloud.com."
+"iCloud Drive: %s Dateien lagen nur in der iCloud, nicht auf dem Mac. Die "
+"holst du am einfachsten im Browser über icloud.com."
 msgstr[0] ""
-"iCloud Drive: %s file was only in iCloud, not on the Mac. The easiest way to get it is in the browser at icloud.com."
+"iCloud Drive: %s file was only in iCloud, not on the Mac. The easiest way to "
+"get it is in the browser at icloud.com."
 msgstr[1] ""
-"iCloud Drive: %s files were only in iCloud, not on the Mac. The easiest way to get them is in the browser at icloud.com."
+"iCloud Drive: %s files were only in iCloud, not on the Mac. The easiest way "
+"to get them is in the browser at icloud.com."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1042
 msgid "Alles aus dem Ordner „Dokumente“"
@@ -504,10 +761,6 @@ msgstr "Everything else that was directly in the home folder"
 msgid "Weitere Ordner"
 msgstr "Other folders"
 
-#: programme/daten-uebernehmen/daten-uebernehmen:1114
-msgid "Benutzer"
-msgstr "User"
-
 #: programme/daten-uebernehmen/daten-uebernehmen:1179
 msgid "Suche braucht Administratorrechte"
 msgstr "Searching needs administrator rights"
@@ -516,9 +769,12 @@ msgstr "Searching needs administrator rights"
 #: programme/daten-uebernehmen/daten-uebernehmen:1992
 #, python-brace-format
 msgid ""
-"Auf {geraet} ({groesse}) liegt ein mit FileVault verschlüsseltes Mac-Laufwerk. Bitte am Mac FileVault ausschalten (Systemeinstellungen > Sicherheit) und erneut versuchen."
+"Auf {geraet} ({groesse}) liegt ein mit FileVault verschlüsseltes Mac-"
+"Laufwerk. Bitte am Mac FileVault ausschalten (Systemeinstellungen > "
+"Sicherheit) und erneut versuchen."
 msgstr ""
-"{geraet} ({groesse}) is a Mac drive encrypted with FileVault. Please turn off FileVault on the Mac (System Settings > Security) and try again."
+"{geraet} ({groesse}) is a Mac drive encrypted with FileVault. Please turn "
+"off FileVault on the Mac (System Settings > Security) and try again."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1201
 #, python-format
@@ -528,16 +784,25 @@ msgstr "Checking %s …"
 #: programme/daten-uebernehmen/daten-uebernehmen:1218
 #, python-brace-format
 msgid ""
-"Das APFS-Laufwerk {name} ({groesse}) ließ sich nicht öffnen. Meist ist es mit FileVault verschlüsselt: Am Mac FileVault ausschalten, oder die Daten am Mac auf einen USB-Stick kopieren."
+"Das APFS-Laufwerk {name} ({groesse}) ließ sich nicht öffnen. Meist ist es "
+"mit FileVault verschlüsselt: Am Mac FileVault ausschalten, oder die Daten am "
+"Mac auf einen USB-Stick kopieren."
 msgstr ""
-"The APFS drive {name} ({groesse}) could not be opened. Usually it is encrypted with FileVault: turn off FileVault on the Mac, or copy the data to a USB stick on the Mac."
+"The APFS drive {name} ({groesse}) could not be opened. Usually it is "
+"encrypted with FileVault: turn off FileVault on the Mac, or copy the data to "
+"a USB stick on the Mac."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1227
 #, python-brace-format
 msgid ""
-"„{name}“ ist ein neueres Time Machine-Backup (APFS, ab macOS 11). Das kann Linux noch nicht lesen. Bitte am Mac mit dem Migrationsassistenten oder Time Machine die Dateien auf einen USB-Stick zurückholen und dann „Ordner oder USB-Stick“ wählen."
+"„{name}“ ist ein neueres Time Machine-Backup (APFS, ab macOS 11). Das kann "
+"Linux noch nicht lesen. Bitte am Mac mit dem Migrationsassistenten oder Time "
+"Machine die Dateien auf einen USB-Stick zurückholen und dann „Ordner oder "
+"USB-Stick“ wählen."
 msgstr ""
-"\"{name}\" is a newer Time Machine backup (APFS, macOS 11 or later). Linux cannot read these yet. Please use Migration Assistant or Time Machine on a Mac to restore the files to a USB stick, then choose \"Folder or USB stick\"."
+"\"{name}\" is a newer Time Machine backup (APFS, macOS 11 or later). Linux "
+"cannot read these yet. Please use Migration Assistant or Time Machine on a "
+"Mac to restore the files to a USB stick, then choose \"Folder or USB stick\"."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1266
 #: programme/daten-uebernehmen/daten-uebernehmen:1985
@@ -591,9 +856,13 @@ msgstr "Your data from the Mac"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1552
 msgid ""
-"Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: Hol dir alles vom alten Mac oder aus dem Time Machine-Backup herüber. Auf dem Mac-Laufwerk wird dabei nichts verändert."
+"Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: "
+"Hol dir alles vom alten Mac oder aus dem Time Machine-Backup herüber. Auf "
+"dem Mac-Laufwerk wird dabei nichts verändert."
 msgstr ""
-"Photos, music, movies, documents, mail, contacts, calendars and bookmarks: bring everything over from your old Mac or from a Time Machine backup. Nothing is changed on the Mac drive."
+"Photos, music, movies, documents, mail, contacts, calendars and bookmarks: "
+"bring everything over from your old Mac or from a Time Machine backup. "
+"Nothing is changed on the Mac drive."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1556
 msgid "Time Machine oder Mac-Festplatte"
@@ -601,9 +870,11 @@ msgstr "Time Machine or Mac drive"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1557
 msgid ""
-"Schließe jetzt das Time Machine-Laufwerk oder die Mac-Festplatte (z. B. im USB-Gehäuse) an. Du wirst nach deinem Passwort gefragt."
+"Schließe jetzt das Time Machine-Laufwerk oder die Mac-Festplatte (z. B. im "
+"USB-Gehäuse) an. Du wirst nach deinem Passwort gefragt."
 msgstr ""
-"Connect the Time Machine drive or the Mac drive now (for example in a USB enclosure). You will be asked for your password."
+"Connect the Time Machine drive or the Mac drive now (for example in a USB "
+"enclosure). You will be asked for your password."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1559
 msgid "Ordner oder USB-Stick"
@@ -611,7 +882,8 @@ msgstr "Folder or USB stick"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1560
 msgid ""
-"Du hast deine Daten schon auf einen Stick oder eine externe Festplatte kopiert."
+"Du hast deine Daten schon auf einen Stick oder eine externe Festplatte "
+"kopiert."
 msgstr "You have already copied your data to a stick or an external drive."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1577
@@ -620,9 +892,14 @@ msgstr "Tip: Your old Mac still works?"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1578
 msgid ""
-"Verbinde ihn per Thunderbolt- oder FireWire-Kabel mit diesem MacBook und halte beim Einschalten die Taste T gedrückt. Dann erscheint er hier wie eine externe Festplatte. Bei Macs mit Apple-Chip: im Wiederherstellungsmodus „Laufwerk teilen“."
+"Verbinde ihn per Thunderbolt- oder FireWire-Kabel mit diesem MacBook und "
+"halte beim Einschalten die Taste T gedrückt. Dann erscheint er hier wie eine "
+"externe Festplatte. Bei Macs mit Apple-Chip: im Wiederherstellungsmodus "
+"„Laufwerk teilen“."
 msgstr ""
-"Connect it to this MacBook with a Thunderbolt or FireWire cable and hold down the T key while it starts. It then shows up here like an external drive. On Macs with Apple silicon: use \"Share Disk\" in recovery mode."
+"Connect it to this MacBook with a Thunderbolt or FireWire cable and hold "
+"down the T key while it starts. It then shows up here like an external "
+"drive. On Macs with Apple silicon: use \"Share Disk\" in recovery mode."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1583
 msgid "Schließen"
@@ -643,11 +920,6 @@ msgstr "Looking for Mac drives and Time Machine backups …"
 #: programme/daten-uebernehmen/daten-uebernehmen:1609
 msgid "Ordner mit deinen Mac-Daten wählen"
 msgstr "Choose the folder with your Mac data"
-
-#: programme/daten-uebernehmen/daten-uebernehmen:1611
-#: programme/daten-uebernehmen/daten-uebernehmen:1847
-msgid "Abbrechen"
-msgstr "Cancel"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1611
 msgid "Wählen"
@@ -671,9 +943,11 @@ msgstr "No Mac data found"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1667
 msgid ""
-"Ist das Laufwerk angeschlossen und eingeschaltet? Bei einer ausgebauten Festplatte kann es ein paar Sekunden dauern, bis sie erkannt wird."
+"Ist das Laufwerk angeschlossen und eingeschaltet? Bei einer ausgebauten "
+"Festplatte kann es ein paar Sekunden dauern, bis sie erkannt wird."
 msgstr ""
-"Is the drive connected and switched on? A drive taken out of a Mac can take a few seconds to be detected."
+"Is the drive connected and switched on? A drive taken out of a Mac can take "
+"a few seconds to be detected."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1670
 msgid "Wessen Daten sollen herüber?"
@@ -681,7 +955,8 @@ msgstr "Whose data should come over?"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1671
 msgid ""
-"Wähle den Mac-Benutzer. Bei Time Machine kannst du auch einen älteren Stand wählen."
+"Wähle den Mac-Benutzer. Bei Time Machine kannst du auch einen älteren Stand "
+"wählen."
 msgstr ""
 "Choose the Mac user. With Time Machine you can also pick an older backup."
 
@@ -718,19 +993,31 @@ msgstr "Bringing over passwords: how it works"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1771
 msgid ""
-"Gespeicherte Passwörter aus dem Schlüsselbund sind vom Mac verschlüsselt und lassen sich nur am Mac selbst herausholen:\n"
-"1. Am Mac: Safari > Einstellungen > Passwörter (ab macOS 15: App „Passwörter“) > ••• > „Alle Passwörter exportieren“. In Chrome: Einstellungen > Passwortmanager > Exportieren.\n"
+"Gespeicherte Passwörter aus dem Schlüsselbund sind vom Mac verschlüsselt und "
+"lassen sich nur am Mac selbst herausholen:\n"
+"1. Am Mac: Safari > Einstellungen > Passwörter (ab macOS 15: App "
+"„Passwörter“) > ••• > „Alle Passwörter exportieren“. In Chrome: "
+"Einstellungen > Passwortmanager > Exportieren.\n"
 "2. Die CSV-Datei per USB-Stick herüberbringen.\n"
-"3. Hier in Firefox about:logins eintippen > ••• > „Aus Datei importieren“, oder in KeePassXC: Datenbank > Importieren > CSV.\n"
-"4. Die CSV-Datei danach unbedingt löschen, auch vom Stick: Darin stehen alle Passwörter lesbar.\n"
-"Firefox vom Mac nimmt seine Passwörter übrigens automatisch mit (Punkt „Lesezeichen & Firefox“)."
+"3. Hier in Firefox about:logins eintippen > ••• > „Aus Datei importieren“, "
+"oder in KeePassXC: Datenbank > Importieren > CSV.\n"
+"4. Die CSV-Datei danach unbedingt löschen, auch vom Stick: Darin stehen alle "
+"Passwörter lesbar.\n"
+"Firefox vom Mac nimmt seine Passwörter übrigens automatisch mit (Punkt "
+"„Lesezeichen & Firefox“)."
 msgstr ""
-"Passwords saved in the Keychain are encrypted by the Mac and can only be taken out on the Mac itself:\n"
-"1. On the Mac: Safari > Settings > Passwords (macOS 15 and later: the Passwords app) > ••• > \"Export All Passwords\". In Chrome: Settings > Password Manager > Export.\n"
+"Passwords saved in the Keychain are encrypted by the Mac and can only be "
+"taken out on the Mac itself:\n"
+"1. On the Mac: Safari > Settings > Passwords (macOS 15 and later: the "
+"Passwords app) > ••• > \"Export All Passwords\". In Chrome: Settings > "
+"Password Manager > Export.\n"
 "2. Bring the CSV file over on a USB stick.\n"
-"3. Here, type about:logins in Firefox > ••• > \"Import from a File\", or in KeePassXC: Database > Import > CSV.\n"
-"4. Be sure to delete the CSV file afterwards, also from the stick: it contains all passwords in readable form.\n"
-"By the way, Firefox from the Mac brings its passwords along automatically (item \"Bookmarks & Firefox\")."
+"3. Here, type about:logins in Firefox > ••• > \"Import from a File\", or in "
+"KeePassXC: Database > Import > CSV.\n"
+"4. Be sure to delete the CSV file afterwards, also from the stick: it "
+"contains all passwords in readable form.\n"
+"By the way, Firefox from the Mac brings its passwords along automatically "
+"(item \"Bookmarks & Firefox\")."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1782
 msgid "Ich schaue nach, was da ist …"
@@ -769,7 +1056,8 @@ msgstr "Selected: {menge} · Free on this MacBook: {frei}"
 #: programme/daten-uebernehmen/daten-uebernehmen:1819
 msgid "Das passt nicht ganz. Lass etwas weg (z. B. Filme oder Downloads)."
 msgstr ""
-"That does not quite fit. Leave something out (for example Movies or Downloads)."
+"That does not quite fit. Leave something out (for example Movies or "
+"Downloads)."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1831
 msgid "Deine Daten kommen herüber …"
@@ -777,9 +1065,11 @@ msgstr "Your data is coming over …"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1832
 msgid ""
-"Das kann je nach Menge eine Weile dauern. Lass das MacBook am besten am Netzteil."
+"Das kann je nach Menge eine Weile dauern. Lass das MacBook am besten am "
+"Netzteil."
 msgstr ""
-"Depending on the amount, this can take a while. Best keep the MacBook plugged in."
+"Depending on the amount, this can take a while. Best keep the MacBook "
+"plugged in."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1838
 msgid "Vorbereiten …"
@@ -810,7 +1100,8 @@ msgstr "Cancel the import?"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1875
 msgid ""
-"Was schon herüberkopiert ist, bleibt erhalten. Beim nächsten Mal geht es dort weiter."
+"Was schon herüberkopiert ist, bleibt erhalten. Beim nächsten Mal geht es "
+"dort weiter."
 msgstr "What has already been copied stays. Next time it continues from there."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1892
@@ -819,7 +1110,8 @@ msgstr "Import interrupted"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1894
 msgid ""
-"Was schon herüberkopiert war, ist da. Starte einfach erneut, dann geht es weiter."
+"Was schon herüberkopiert war, ist da. Starte einfach erneut, dann geht es "
+"weiter."
 msgstr ""
 "What was already copied is here. Just start again and it will continue."
 
@@ -946,7 +1238,8 @@ msgstr "Spotlight Search"
 
 #: programme/willkommen/willkommen:300
 msgid ""
-"Im Finder eine Datei markieren und Leertaste drücken: schon siehst du sie groß."
+"Im Finder eine Datei markieren und Leertaste drücken: schon siehst du sie "
+"groß."
 msgstr "Select a file in the Finder and press Space to see it large."
 
 #: programme/willkommen/willkommen:300
@@ -955,7 +1248,8 @@ msgstr "Quick Look with the Space bar"
 
 #: programme/willkommen/willkommen:301
 msgid ""
-"Drei Finger nach oben für Mission Control, seitlich zum Wechseln der Schreibtische."
+"Drei Finger nach oben für Mission Control, seitlich zum Wechseln der "
+"Schreibtische."
 msgstr "Three fingers up for Mission Control, sideways to switch desktops."
 
 #: programme/willkommen/willkommen:301
@@ -968,7 +1262,8 @@ msgstr "Screenshots like on a Mac"
 
 #: programme/willkommen/willkommen:302
 msgid ""
-"⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem Schreibtisch."
+"⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem "
+"Schreibtisch."
 msgstr ""
 "⌘ ⇧ 3 for everything, ⌘ ⇧ 4 for an area. The picture is saved on the desktop."
 
@@ -990,7 +1285,8 @@ msgstr "iCloud Photos and Drive in the Dock"
 
 #: programme/willkommen/willkommen:305
 msgid ""
-"Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen werden sollen."
+"Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen "
+"werden sollen."
 msgstr ""
 "When you plug in an iPhone, the computer asks whether to import the photos."
 
@@ -1000,9 +1296,11 @@ msgstr "Import iPhone photos"
 
 #: programme/willkommen/willkommen:306
 msgid ""
-"Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. Lädt ca. 1 GB aus dem Internet."
+"Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. "
+"Lädt ca. 1 GB aus dem Internet."
 msgstr ""
-"Office apps that also open Word, Excel and PowerPoint files cleanly. Downloads about 1 GB from the internet."
+"Office apps that also open Word, Excel and PowerPoint files cleanly. "
+"Downloads about 1 GB from the internet."
 
 #: programme/willkommen/willkommen:306
 msgid "OnlyOffice (Pages, Numbers, Keynote)"
@@ -1018,25 +1316,31 @@ msgstr "other"
 
 #: programme/willkommen/willkommen:453
 msgid ""
-"Eine SSD statt der Festplatte macht dieses MacBook um ein Vielfaches schneller."
+"Eine SSD statt der Festplatte macht dieses MacBook um ein Vielfaches "
+"schneller."
 msgstr "An SSD instead of the hard disk makes this MacBook many times faster."
 
 #: programme/willkommen/willkommen:455
 msgid ""
-"Mit 4 oder 8 GB Arbeitsspeicher laufen Browser und Programme deutlich flüssiger."
+"Mit 4 oder 8 GB Arbeitsspeicher laufen Browser und Programme deutlich "
+"flüssiger."
 msgstr "With 4 or 8 GB of memory, the browser and apps run much more smoothly."
 
 #: programme/willkommen/willkommen:457
 msgid ""
-"Die NVIDIA-Grafik läuft mit dem freien Treiber. Effekte bleiben aus, damit alles stabil läuft."
+"Die NVIDIA-Grafik läuft mit dem freien Treiber. Effekte bleiben aus, damit "
+"alles stabil läuft."
 msgstr ""
-"The NVIDIA graphics run with the free driver. Effects stay off so that everything runs stably."
+"The NVIDIA graphics run with the free driver. Effects stay off so that "
+"everything runs stably."
 
 #: programme/willkommen/willkommen:459
 msgid ""
-"Bei diesem Modell ist die AMD-Grafik oft altersschwach. Bei Bildfehlern bitte prüfen lassen."
+"Bei diesem Modell ist die AMD-Grafik oft altersschwach. Bei Bildfehlern "
+"bitte prüfen lassen."
 msgstr ""
-"On this model the AMD graphics chip often fails with age. If the picture shows glitches, have it checked."
+"On this model the AMD graphics chip often fails with age. If the picture "
+"shows glitches, have it checked."
 
 #: programme/willkommen/willkommen:591
 msgid "Ablage   Bearbeiten   Darstellung   Fenster   Hilfe"
@@ -1053,7 +1357,8 @@ msgstr "Hello."
 #: programme/willkommen/willkommen:679
 msgid ""
 "Dein MacBook hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
-"In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu ist."
+"In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu "
+"ist."
 msgstr ""
 "Your MacBook has a second life: fast, secure and free.\n"
 "In a few steps we show you what works like on a Mac and what is new."
@@ -1064,9 +1369,11 @@ msgstr "The keyboard works the way you know it"
 
 #: programme/willkommen/willkommen:707
 msgid ""
-"Die ⌘-Taste funktioniert wie am Mac. Die Mac-Tastenbelegung hat sich beim ersten Start von selbst eingestellt."
+"Die ⌘-Taste funktioniert wie am Mac. Die Mac-Tastenbelegung hat sich beim "
+"ersten Start von selbst eingestellt."
 msgstr ""
-"The ⌘ key works like on a Mac. The Mac keyboard layout was set up automatically at first start."
+"The ⌘ key works like on a Mac. The Mac keyboard layout was set up "
+"automatically at first start."
 
 #: programme/willkommen/willkommen:710 programme/willkommen/willkommen:796
 msgid "Leertaste"
@@ -1114,9 +1421,11 @@ msgstr "Move to Trash"
 
 #: programme/willkommen/willkommen:731
 msgid ""
-"Tipp: Sonderzeichen wie € oder { } findest du mit der Option-Taste ⌥, genau wie am Mac."
+"Tipp: Sonderzeichen wie € oder { } findest du mit der Option-Taste ⌥, genau "
+"wie am Mac."
 msgstr ""
-"Tip: You find special characters like € or { } with the Option key ⌥, just like on a Mac."
+"Tip: You find special characters like € or { } with the Option key ⌥, just "
+"like on a Mac."
 
 #: programme/willkommen/willkommen:747
 msgid "Das Trackpad versteht deine Finger"
@@ -1124,7 +1433,8 @@ msgstr "The trackpad understands your fingers"
 
 #: programme/willkommen/willkommen:748
 msgid ""
-"Tippen statt Drücken, natürliches Scrollen und die Gesten, die du vom Mac kennst."
+"Tippen statt Drücken, natürliches Scrollen und die Gesten, die du vom Mac "
+"kennst."
 msgstr ""
 "Tap to click, natural scrolling and the gestures you know from the Mac."
 
@@ -1194,9 +1504,11 @@ msgstr "Everything in its place"
 
 #: programme/willkommen/willkommen:773
 msgid ""
-"Das Menü des aktiven Programms steht oben links, wie am Mac. Rechts: WLAN, Akku, Uhrzeit."
+"Das Menü des aktiven Programms steht oben links, wie am Mac. Rechts: WLAN, "
+"Akku, Uhrzeit."
 msgstr ""
-"The menu of the active app is at the top left, like on a Mac. On the right: Wi-Fi, battery, clock."
+"The menu of the active app is at the top left, like on a Mac. On the right: "
+"Wi-Fi, battery, clock."
 
 #: programme/willkommen/willkommen:773
 msgid "Menüleiste oben"
@@ -1217,9 +1529,11 @@ msgstr "⌘ + Space and start typing: apps, files, even calculations like 12*7."
 
 #: programme/willkommen/willkommen:776
 msgid ""
-"Im „Software-Manager“ findest du tausende Programme, kostenlos und geprüft, wie im App Store."
+"Im „Software-Manager“ findest du tausende Programme, kostenlos und geprüft, "
+"wie im App Store."
 msgstr ""
-"In the \"Software Manager\" you find thousands of apps, free and checked, like in the App Store."
+"In the \"Software Manager\" you find thousands of apps, free and checked, "
+"like in the App Store."
 
 #: programme/willkommen/willkommen:776
 msgid "Neue Programme"
@@ -1231,15 +1545,18 @@ msgstr "Finder, photos and files"
 
 #: programme/willkommen/willkommen:792
 msgid ""
-"Deine Dateien liegen in deinem persönlichen Ordner: Dokumente, Bilder, Downloads, Schreibtisch."
+"Deine Dateien liegen in deinem persönlichen Ordner: Dokumente, Bilder, "
+"Downloads, Schreibtisch."
 msgstr ""
 "Your files are in your home folder: Documents, Pictures, Downloads, Desktop."
 
 #: programme/willkommen/willkommen:796
 msgid ""
-"Datei im Finder markieren und Leertaste drücken: große Vorschau, nochmal drücken schließt sie."
+"Datei im Finder markieren und Leertaste drücken: große Vorschau, nochmal "
+"drücken schließt sie."
 msgstr ""
-"Select a file in the Finder and press Space: big preview, press again to close it."
+"Select a file in the Finder and press Space: big preview, press again to "
+"close it."
 
 #: programme/willkommen/willkommen:796
 msgid "Übersicht"
@@ -1251,7 +1568,8 @@ msgstr "Screenshot"
 
 #: programme/willkommen/willkommen:797
 msgid ""
-"Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem Schreibtisch."
+"Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem "
+"Schreibtisch."
 msgstr ""
 "Whole screen. With ⌘ ⇧ 4 just an area. The picture is saved on the desktop."
 
@@ -1261,13 +1579,16 @@ msgstr "AirDrop alternative"
 
 #: programme/willkommen/willkommen:798
 msgid ""
-"Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach senden."
+"Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach "
+"senden."
 msgstr ""
-"Open LocalSend here and on the iPhone (free in the App Store), then just send."
+"Open LocalSend here and on the iPhone (free in the App Store), then just "
+"send."
 
 #: programme/willkommen/willkommen:799
 msgid ""
-"iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen."
+"iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden "
+"übernommen."
 msgstr ""
 "Plug in the iPhone, tap \"Trust\" on the iPhone, and the photos are imported."
 
@@ -1281,9 +1602,11 @@ msgstr "Easy on battery and fan"
 
 #: programme/willkommen/willkommen:816
 msgid ""
-"Ältere MacBooks haben oft einen müden Akku. Darum ist alles schon schonend eingestellt."
+"Ältere MacBooks haben oft einen müden Akku. Darum ist alles schon schonend "
+"eingestellt."
 msgstr ""
-"Older MacBooks often have a tired battery. So everything is already set up to go easy on it."
+"Older MacBooks often have a tired battery. So everything is already set up "
+"to go easy on it."
 
 #: programme/willkommen/willkommen:824
 msgid "Akku lädt bis 80 %"
@@ -1291,25 +1614,27 @@ msgstr "Battery charges to 80 %"
 
 #: programme/willkommen/willkommen:824
 msgid ""
-"Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du es in der App „Akku-Limit“ (Menü > Einstellungen) auf 100 %."
+"Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du es "
+"in der App „Akku-Limit“ (Menü > Einstellungen) auf 100 %."
 msgstr ""
-"That makes it last much longer. For a long trip, set it to 100 % in the \"Battery Limit\" app (Menu > Settings)."
-
-#: programme/willkommen/willkommen:826
-msgid "Akku"
-msgstr "Battery"
+"That makes it last much longer. For a long trip, set it to 100 % in the "
+"\"Battery Limit\" app (Menu > Settings)."
 
 #: programme/willkommen/willkommen:826
 msgid ""
-"Dieses MacBook-Modell kann das Laden nicht begrenzen, der Akku lädt normal bis 100 %. Alles andere funktioniert wie gewohnt."
+"Dieses MacBook-Modell kann das Laden nicht begrenzen, der Akku lädt normal "
+"bis 100 %. Alles andere funktioniert wie gewohnt."
 msgstr ""
-"This MacBook model cannot limit charging, so the battery charges to 100 % as usual. Everything else works normally."
+"This MacBook model cannot limit charging, so the battery charges to 100 % as "
+"usual. Everything else works normally."
 
 #: programme/willkommen/willkommen:829
 msgid ""
-"Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts wählst du „Leise“ oder „Power“ für volle Leistung."
+"Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts "
+"wählst du „Leise“ oder „Power“ für volle Leistung."
 msgstr ""
-"The fan is controlled like on a Mac. With the speedometer icon at the top right you choose \"Quiet\" or \"Power\" for full performance."
+"The fan is controlled like on a Mac. With the speedometer icon at the top "
+"right you choose \"Quiet\" or \"Power\" for full performance."
 
 #: programme/willkommen/willkommen:829
 msgid "Leise und kühl"
@@ -1317,7 +1642,8 @@ msgstr "Quiet and cool"
 
 #: programme/willkommen/willkommen:830
 msgid ""
-"Der Arbeitsspeicher wird komprimiert, so laufen auch mit 4 GB mehrere Programme flüssig."
+"Der Arbeitsspeicher wird komprimiert, so laufen auch mit 4 GB mehrere "
+"Programme flüssig."
 msgstr "Memory is compressed, so several apps run smoothly even with 4 GB."
 
 #: programme/willkommen/willkommen:830
@@ -1326,9 +1652,11 @@ msgstr "Fast with little memory"
 
 #: programme/willkommen/willkommen:831
 msgid ""
-"Die Firewall ist eingeschaltet. Updates kommen über die Aktualisierungsverwaltung (Schild-Symbol oben rechts)."
+"Die Firewall ist eingeschaltet. Updates kommen über die "
+"Aktualisierungsverwaltung (Schild-Symbol oben rechts)."
 msgstr ""
-"The firewall is on. Updates come through the Update Manager (shield icon at the top right)."
+"The firewall is on. Updates come through the Update Manager (shield icon at "
+"the top right)."
 
 #: programme/willkommen/willkommen:831
 msgid "Sicher"
@@ -1336,15 +1664,21 @@ msgstr "Secure"
 
 #: programme/willkommen/willkommen:847
 msgid ""
-"Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: Der Umzugsassistent holt alles vom alten Mac oder aus deinem Time Machine-Backup, auch wenn es sich über viele Jahre angesammelt hat."
+"Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: "
+"Der Umzugsassistent holt alles vom alten Mac oder aus deinem Time Machine-"
+"Backup, auch wenn es sich über viele Jahre angesammelt hat."
 msgstr ""
-"Photos, music, movies, documents, mail, contacts, calendars and bookmarks: the migration assistant brings everything over from your old Mac or your Time Machine backup, even if it has piled up over many years."
+"Photos, music, movies, documents, mail, contacts, calendars and bookmarks: "
+"the migration assistant brings everything over from your old Mac or your "
+"Time Machine backup, even if it has piled up over many years."
 
 #: programme/willkommen/willkommen:852
 msgid ""
-"Backup-Festplatte anstecken, Stand wählen, fertig. Auf dem Backup wird nichts verändert."
+"Backup-Festplatte anstecken, Stand wählen, fertig. Auf dem Backup wird "
+"nichts verändert."
 msgstr ""
-"Plug in the backup drive, pick a date, done. Nothing is changed on the backup."
+"Plug in the backup drive, pick a date, done. Nothing is changed on the "
+"backup."
 
 #: programme/willkommen/willkommen:853
 msgid "Alter Mac"
@@ -1352,15 +1686,19 @@ msgstr "Old Mac"
 
 #: programme/willkommen/willkommen:853
 msgid ""
-"Ausgebaute Festplatte im USB-Gehäuse, oder den Mac per Kabel im Festplattenmodus (Taste T)."
+"Ausgebaute Festplatte im USB-Gehäuse, oder den Mac per Kabel im "
+"Festplattenmodus (Taste T)."
 msgstr ""
-"The drive in a USB enclosure, or the Mac connected by cable in Target Disk Mode (T key)."
+"The drive in a USB enclosure, or the Mac connected by cable in Target Disk "
+"Mode (T key)."
 
 #: programme/willkommen/willkommen:854
 msgid ""
-"Die Fotos-Mediathek kommt nach Jahren sortiert, Apple Mail wird für Thunderbird umgewandelt."
+"Die Fotos-Mediathek kommt nach Jahren sortiert, Apple Mail wird für "
+"Thunderbird umgewandelt."
 msgstr ""
-"The Photos library arrives sorted by year, Apple Mail is converted for Thunderbird."
+"The Photos library arrives sorted by year, Apple Mail is converted for "
+"Thunderbird."
 
 #: programme/willkommen/willkommen:854
 msgid "Fotos und Mails"
@@ -1368,7 +1706,8 @@ msgstr "Photos and mail"
 
 #: programme/willkommen/willkommen:855
 msgid ""
-"Firefox nimmt seine Passwörter mit. Für Safari zeigt dir der Assistent, wie es geht."
+"Firefox nimmt seine Passwörter mit. Für Safari zeigt dir der Assistent, wie "
+"es geht."
 msgstr ""
 "Firefox brings its passwords along. For Safari, the assistant shows you how."
 
@@ -1382,9 +1721,11 @@ msgstr "Import data now …"
 
 #: programme/willkommen/willkommen:869
 msgid ""
-"Kein Mac zum Übernehmen? Einfach auf „Weiter“. Du findest den Assistenten jederzeit im Menü unter Zubehör > „Daten vom Mac übernehmen“."
+"Kein Mac zum Übernehmen? Einfach auf „Weiter“. Du findest den Assistenten "
+"jederzeit im Menü unter Zubehör > „Daten vom Mac übernehmen“."
 msgstr ""
-"No Mac to import from? Just click \"Continue\". You can find the assistant any time in the menu under Accessories > \"Import Data from Mac\"."
+"No Mac to import from? Just click \"Continue\". You can find the assistant "
+"any time in the menu under Accessories > \"Import Data from Mac\"."
 
 #: programme/willkommen/willkommen:879
 msgid "Wähle deine Extras"
@@ -1392,9 +1733,11 @@ msgstr "Choose your extras"
 
 #: programme/willkommen/willkommen:880
 msgid ""
-"Alles ist schon eingerichtet. Was du nicht brauchst, schaltest du einfach aus. Du kannst das jederzeit unter Menü > Einstellungen > Willkommen ändern."
+"Alles ist schon eingerichtet. Was du nicht brauchst, schaltest du einfach "
+"aus. Du kannst das jederzeit unter Menü > Einstellungen > Willkommen ändern."
 msgstr ""
-"Everything is already set up. Just switch off what you do not need. You can change this any time under Menu > Settings > Welcome."
+"Everything is already set up. Just switch off what you do not need. You can "
+"change this any time under Menu > Settings > Welcome."
 
 #: programme/willkommen/willkommen:928
 msgid "Das hat nicht geklappt."
@@ -1459,7 +1802,8 @@ msgstr "All set."
 #: programme/willkommen/willkommen:1003
 msgid ""
 "Viel Freude mit deinem MacBook!\n"
-"Diese Tour findest du jederzeit wieder unter Menü > Einstellungen > Willkommen."
+"Diese Tour findest du jederzeit wieder unter Menü > Einstellungen > "
+"Willkommen."
 msgstr ""
 "Enjoy your MacBook!\n"
 "You can find this tour again any time under Menu > Settings > Welcome."
@@ -1476,3 +1820,6 @@ msgstr "Let's go"
 #: programme/willkommen/willkommen:1081
 msgid "Starten"
 msgstr "Start"
+
+#~ msgid "Pixel-Apfel: Heidi Trimmel"
+#~ msgstr "Pixel apple: Heidi Trimmel"

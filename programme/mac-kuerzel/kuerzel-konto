@@ -1,0 +1,10 @@
+#!/bin/sh
+# Mac-Kuerzel fuer EIN Konto ein- oder ausschalten (laeuft als das Konto, mit dessen D-Bus).
+#   kuerzel-konto an|aus
+xfconf-query -c xsettings -l >/dev/null 2>&1 || { echo "$(id -un): Einstellungen nicht erreichbar"; exit 1; }
+alt=$(xfconf-query -c xsettings -p /Gtk/Modules 2>/dev/null)
+ohne=$(printf '%s' "$alt" | tr ':' '\n' | grep -v -x -e mac-kuerzel -e '' | paste -sd: -)
+if [ "$1" = an ]; then neu=${ohne:+$ohne:}mac-kuerzel; else neu=$ohne; fi
+if [ -n "$neu" ]; then xfconf-query -c xsettings -p /Gtk/Modules -n -t string -s "$neu"
+else xfconf-query -c xsettings -p /Gtk/Modules -r 2>/dev/null; fi
+echo "$(id -un): Mac-Kuerzel $1 (Gtk/Modules: ${neu:-leer})"
