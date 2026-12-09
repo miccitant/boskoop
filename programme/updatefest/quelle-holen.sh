@@ -8,12 +8,18 @@ set -e
 PAKET=$1 VERSION=$2 KOMP=$3 SUITES=$4; shift 4
 holen() { curl -fsSL --connect-timeout 20 --retry 2 -m 900 -o "$2" "$1"; }
 KEYS=""; for k in /usr/share/keyrings/*.gpg /etc/apt/trusted.gpg.d/*.gpg /etc/apt/keyrings/*.gpg; do
-    [ -f "$k" ] && KEYS="$KEYS --keyring $k"; done
+    # nur binaere Schluesselbunde (eine ASCII-Datei bringt gpgv durcheinander)
+    [ -f "$k" ] && [ "$(head -c 5 "$k")" != "-----" ] && KEYS="$KEYS --keyring $k"; done
 for BASIS in "$@"; do
   for s in $SUITES; do
-    rm -f InRelease Release Sources*
-    holen "$BASIS/dists/$s/InRelease" InRelease 2>/dev/null || continue
-    gpgv $KEYS --output Release InRelease >/dev/null 2>&1 || { echo "Unterschrift von $BASIS/$s ungueltig" >&2; continue; }
+    rm -f InRelease Release Release.gpg Sources*
+    if holen "$BASIS/dists/$s/InRelease" InRelease 2>/dev/null; then
+        gpgv $KEYS --output Release InRelease >/dev/null 2>&1 || { echo "Unterschrift von $BASIS/$s ungueltig" >&2; continue; }
+    else
+        # Linux Mint: Release mit getrennter Unterschrift
+        holen "$BASIS/dists/$s/Release" Release 2>/dev/null && holen "$BASIS/dists/$s/Release.gpg" Release.gpg 2>/dev/null || continue
+        gpgv $KEYS Release.gpg Release >/dev/null 2>&1 || { echo "Unterschrift von $BASIS/$s ungueltig" >&2; continue; }
+    fi
     for ext in xz gz; do
         f=$KOMP/source/Sources.$ext
         soll=$(awk -v f="$f" '/^SHA256:/{s=1;next} /^[^ ]/{s=0} s && $3==f {print $1}' Release)
@@ -28,7 +34,7 @@ for BASIS in "$@"; do
     awk '/^Checksums-Sha256:/{s=1;next} /^[^ ]/{s=0} s{print $1"  "$3}' eintrag > summen
     for f in $(awk '{print $2}' summen); do holen "$BASIS/$dir/$f" "$f"; done
     sha256sum --quiet -c summen >&2 || { echo "Pruefsumme falsch" >&2; exit 1; }
-    rm -f InRelease Release Sources* eintrag summen
+    rm -f InRelease Release Release.gpg Sources* eintrag summen
     ls *.dsc | head -1
     exit 0
   done
