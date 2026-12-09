@@ -1,0 +1,26 @@
+--- thunar/thunar-standard-view.c.orig
++++ thunar/thunar-standard-view.c
+@@ -4643,6 +4643,10 @@
+   background = thunar_file_get_metadata_setting (file, "highlight-color-background");
+   foreground = thunar_file_get_metadata_setting (file, "highlight-color-foreground");
+ 
++  /* boskoop: versteckte Dateien wie am Mac blass/grau darstellen */
++  if (foreground == NULL && thunar_file_is_hidden (file))
++    foreground = "rgba(140,140,140,0.95)";
++
+   /* since this function is being used for both icon & name renderers;
+    * we need to make sure the right properties are applied to the right renderers */
+   if (THUNAR_IS_TEXT_RENDERER (cell))
+--- thunar/thunar-icon-renderer.c.orig
++++ thunar/thunar-icon-renderer.c
+@@ -537,8 +537,8 @@
+         }
+       else if (thunar_file_is_hidden (icon_renderer->file))
+         {
+-          /* 75% translucent for hidden files */
+-          alpha = 0.75;
++          /* boskoop: hidden files 50% translucent, like macOS */
++          alpha = 0.50;
+         }
+       else
+         {

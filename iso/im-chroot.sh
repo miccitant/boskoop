@@ -50,6 +50,15 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
     echo "HINWEIS: Flatpaks nicht installiert"
 
+# Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen (festgehalten, sonst ersetzt ihn ein Ubuntu-Update)
+# und Thunar mit blassen versteckten Dateien (ein Mint-Update darf ihn ersetzen, dann nur ohne Blass-Effekt)
+neu=""
+for d in /tmp/debs/*.deb; do
+    p=$(dpkg-deb -f "$d" Package); dpkg -s "$p" >/dev/null 2>&1 && neu="$neu $d"
+done
+dpkg -i $neu && apt-mark hold xserver-xorg-input-libinput || echo "HINWEIS: eigene Pakete (Trackpad, Thunar) nicht installiert"
+dpkg -s xserver-xorg-input-libinput | grep -q '+langsam' || echo "HINWEIS: Trackpad-Treiber ist nicht der langsame"
+
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
 systemctl enable leise.service leise-resume.service 2>/dev/null || true

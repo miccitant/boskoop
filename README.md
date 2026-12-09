@@ -29,7 +29,8 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
-- **Trackpad:** natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
+- **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
+- **Finder (Thunar):** versteckte Dateien erscheinen blass wie am Mac
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
 - **Leise / Power:** Tacho-Symbol oben rechts. „Leise“ (Standard) drosselt Prozessor und Grafik, damit der Lüfter fast still bleibt; „Power“ gibt volle Leistung.

@@ -46,6 +46,12 @@ rm -f  "$K/.config/autostart/trackpad-richtung.desktop"
 # Persoenliche Autostarts aus dem Referenz-Konto (Leise/Power startet systemweit aus /etc/xdg/autostart;
 # eine gleichnamige Datei im Benutzerordner wuerde sie verdecken)
 rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-nach-strom.desktop"
+# Schwung startet systemweit aus /etc/xdg/autostart; KeePassXC-Autostart ist persoenlich (feste Skalierung);
+# light-locker abgeschaltet heisst ohne eigenen Bildschirmschoner: keine Bildschirmsperre
+rm -f  "$K/.config/autostart/schwung.desktop" "$K/.config/autostart/org.keepassxc.KeePassXC.desktop" \
+       "$K/.config/autostart/light-locker.desktop"
+# Blasses Thunar kommt im ISO als Paket; der Umweg ueber ~/.local/bin gilt nur fuer das Referenz-Konto
+rm -rf "$K/.config/systemd/user/thunar.service.d"
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
@@ -166,6 +172,12 @@ EOT
 python3 -I "$C/iso/panel-saeubern.py" "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfce4/helpers.rc"
 sed -i 's/^Name=Thunar File Manager$/Name=Finder/' "$K/.local/share/applications/thunar.desktop"
+# Finder: versteckte Dateien wie am Mac zuerst ausgeblendet, keine Fenstergroesse des Referenz-Kontos
+sed -i -E '/name="last-(show-hidden|window-width|window-height|window-maximized)"/d' \
+    "$K/.config/xfce4/xfconf/xfce-perchannel-xml/thunar.xml"
+# Bildabgleich (vblank) automatisch; erster-start.sh stellt auf Intel-Grafik "glx" ein
+sed -i 's#name="vblank_mode" type="string" value="[a-z]*"#name="vblank_mode" type="string" value="auto"#' \
+    "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
 sed -i 's/solange Minecraft laeuft/solange ein Spiel laeuft/' "$K/.config/gamemode.ini"
 echo "Chrome/Claude-Reste: $(grep -rIl -i -E 'google-chrome|anthropic|claude|tuxsitter' "$K" --exclude-dir=.venv --exclude-dir=toshy | wc -l)  (soll 0 sein)"
 
@@ -254,6 +266,12 @@ put $P/leise-resume.service etc/systemd/system/leise-resume.service 644
 put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.policy 644
 put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
 put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
+
+# ---------- Trackpad: Nachscrollen (Schwung) und weiches Scrollen im Browser aus ----------
+put $C/programme/schwung/schwung usr/local/bin/schwung 755
+put $C/programme/schwung/schwung.desktop etc/xdg/autostart/schwung.desktop 644
+# Firefox wuerde die Scroll-Schritte von Schwung noch einmal glaetten (Pause, dann zu langer Schwung)
+put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
 
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
