@@ -29,6 +29,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
 - **Startbild:** Beim Hoch- und Herunterfahren erscheint wie am Mac nur der helle Pixel-Apfel mit drei Ladepunkten (statt Linux Mint). Für schon installierte Systeme: `sudo sh extras/startbild/einrichten.sh`, zurück mit `zurueck.sh`.
+- **Finder-Symbol:** Der Dateimanager hat ein eigenes Symbol, ein zweifarbiges Pixel-Gesicht mit Sonnenbrille, statt des nachgezeichneten Apple-Finders. Für schon installierte Systeme: `sudo sh programme/finder-symbol/einrichten.sh`, zurück mit `zurueck.sh`.
 - **Apfel-Menü oben links** wie am Mac: Über diesen Mac, Systemeinstellungen, App Store, Programme, Sofort beenden ⌥⌘⎋, Ruhezustand, Neustart, Ausschalten, Sperren ⌃⌘Q, Abmelden ⇧⌘Q. Programme startest du am besten aus dem Dock (Symbol „Programme“, wie Launchpad).
 - **Kürzel wie am Mac in den Menüs:** ⌘S statt Strg+S, ⌥ statt Alt, ⇧ statt Umschalt
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+Ausschaltknopf zum Herunterfahren; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.

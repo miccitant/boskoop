@@ -183,6 +183,8 @@ EOT
 python3 -I "$C/iso/panel-saeubern.py" "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfce4/helpers.rc"
 sed -i 's/^Name=Thunar File Manager$/Name=Finder/' "$K/.local/share/applications/thunar.desktop"
+# Finder: eigenes Symbol (Pixel-Gesicht mit Sonnenbrille) statt des Apple-Finders aus WhiteSur
+sed -i 's#^Icon=.*#Icon=boskoop-finder#' "$K/.local/share/applications/thunar.desktop"
 # Finder: versteckte Dateien wie am Mac zuerst ausgeblendet, keine Fenstergroesse des Referenz-Kontos
 sed -i -E '/name="last-(show-hidden|window-width|window-height|window-maximized)"/d' \
     "$K/.config/xfce4/xfconf/xfce-perchannel-xml/thunar.xml"
@@ -317,6 +319,14 @@ python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 # ---------- Eigenes Hintergrundbild ----------
 put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644
 put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
+# Finder-Symbol: eigener Name, Thunars Fenstersymbol und WhiteSurs "file-manager" (dort der Apple-Finder)
+for n in boskoop-finder org.xfce.thunar Thunar; do
+    put $C/programme/finder-symbol/boskoop-finder.svg usr/local/share/icons/hicolor/scalable/apps/$n.svg 644
+done
+for t in "$R"/usr/share/icons/WhiteSur*; do
+    [ -e "$t/apps/scalable/file-manager.svg" ] || continue
+    put $C/programme/finder-symbol/boskoop-finder.svg "usr/local/share/icons/$(basename "$t")/apps/scalable/file-manager.svg" 644
+done
 # Apfel-Menue oben links (wie das Apple-Menue), Programme-Symbol im Dock; siehe programme/apfelmenue
 put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
 A=$C/programme/apfelmenue
