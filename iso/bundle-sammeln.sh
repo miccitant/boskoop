@@ -62,7 +62,7 @@ rm -rf "$K/.config/systemd/user/thunar.service.d"
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
-# Dock: Finder, Programme (wie Launchpad), Firefox, Terminal, KeePassXC, Prism Launcher
+# Dock: Finder, Programme (wie Launchpad), Firefox, Terminal, KeePassXC, Prism Launcher, ganz rechts Papierkorb
 L=$K/.config/plank/dock1/launchers
 item() { printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$2" > "$L/$1.dockitem"; }
 item thunar @@HOME@@/.local/share/applications/thunar.desktop
@@ -71,6 +71,8 @@ item firefox /usr/share/applications/firefox.desktop
 item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
 item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
 item prismlauncher /var/lib/flatpak/exports/share/applications/org.prismlauncher.PrismLauncher.desktop
+# Papierkorb: Plank's eingebautes Docklet (leer/voll, Dateien darauf ziehen, Rechtsklick leeren)
+printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$L/trash.dockitem"
 
 # Icons/Themes liegen im ISO systemweit -> Pfade umbiegen
 grep -rIl "$S/.local/share/icons" "$K" | while read -r f; do
@@ -131,7 +133,7 @@ mkdir -p "$R/etc/dconf/db/local.d" "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 cat > "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 [net/launchpad/plank/docks/dock1]
-dock-items=['thunar.dockitem', 'boskoop-programme.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem']
+dock-items=['thunar.dockitem', 'boskoop-programme.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem', 'trash.dockitem']
 hide-mode='intelligent'
 icon-size=44
 theme='Transparent'
@@ -317,6 +319,9 @@ printf -- '--keep-configuration\n' > "$R/etc/mintupdate-automatic-upgrades.conf"
 # einrichten.sh laeuft im chroot (braucht die installierten Programme), Konten gibt es dort noch keine
 mkdir -p "$R/usr/share/boskoop/mac-programme"
 rsync -a --exclude LIESMICH.md "$C/programme/mac-programme/" "$R/usr/share/boskoop/mac-programme/quelle/"
+# Papierkorb im Dock: deutsche Texte fuer Plank (im-chroot.sh richtet sie ein)
+mkdir -p "$R/usr/share/boskoop/papierkorb"
+rsync -a --exclude LIESMICH.md "$C/programme/papierkorb/" "$R/usr/share/boskoop/papierkorb/quelle/"
 
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
