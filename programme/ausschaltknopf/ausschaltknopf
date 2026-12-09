@@ -101,16 +101,33 @@ def main():
         fds = knopf_geraete()
         print("lausche auf", ", ".join(fds.values()) or "nichts", flush=True)
         zuletzt = 0.0
+        naechste_suche = time.monotonic() + 30
         while True:
-            bereit, _, _ = select.select(list(fds), [], [], 30)
-            if not bereit:
-                for fd in fds: os.close(fd)
-                fds = knopf_geraete()
-                continue
+            # Alle 30 s die Geraete neu suchen, auch wenn dauernd Ereignisse kommen.
+            # Ein abgestecktes Geraet wird sofort entfernt (sonst meldet select es
+            # endlos als lesbar und das Programm dreht mit voller CPU).
+            neu_suchen = False
+            warten = max(0.0, naechste_suche - time.monotonic())
+            if fds:
+                bereit, _, _ = select.select(list(fds), [], [], warten)
+            else:
+                time.sleep(warten)
+                bereit = []
             for fd in bereit:
                 try:
                     daten = os.read(fd, EVSIZE * 64)
+                except BlockingIOError:
+                    continue
                 except OSError:
+                    daten = b""
+                if not daten:
+                    # Geraet weg (ENODEV/Ende): schliessen, austragen, neu suchen
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                    fds.pop(fd, None)
+                    neu_suchen = True
                     continue
                 for i in range(0, len(daten) - EVSIZE + 1, EVSIZE):
                     _, _, t, code, v = struct.unpack(EVFMT, daten[i:i + EVSIZE])
@@ -125,6 +142,12 @@ def main():
                                ["xfce4-session-logout", "--halt", "--fast"])
                     else:
                         aktion("Knopf allein: Abmelde-Fenster", ["xfce4-session-logout"])
+            if neu_suchen or time.monotonic() >= naechste_suche:
+                for fd in fds: os.close(fd)
+                fds = knopf_geraete()
+                naechste_suche = time.monotonic() + 30
+                if neu_suchen:
+                    print("Geraet weg, lausche jetzt auf", ", ".join(fds.values()) or "nichts", flush=True)
     finally:
         if vorher is not None:
             xfconf(vorher)

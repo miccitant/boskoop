@@ -50,9 +50,44 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
     echo "HINWEIS: Flatpaks nicht installiert"
 
+# Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen und Thunar mit blassen versteckten Dateien.
+# Nicht festgehalten: ersetzt ein Update sie, baut die boskoop-Wache die neue Version gleich wieder an.
+neu=""
+for d in /tmp/debs/*.deb; do
+    p=$(dpkg-deb -f "$d" Package); dpkg -s "$p" >/dev/null 2>&1 && neu="$neu $d"
+done
+dpkg -i $neu || echo "HINWEIS: eigene Pakete (Trackpad, Thunar) nicht installiert"
+dpkg -s xserver-xorg-input-libinput | grep -q '+langsam' || echo "HINWEIS: Trackpad-Treiber ist nicht der langsame"
+# MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
+# - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)
+# - als Reserve die .deb, falls der Installer das Paket im neuen System weglaesst
+apt-get install -y --no-install-recommends grub-efi-ia32-bin mtools
+mkdir -p /usr/share/boskoop/efi32
+GV=$(dpkg-query -W -f='${Version}' grub-efi-ia32-bin)   # gleiche Version wie grub-common im System
+( cd /usr/share/boskoop/efi32 && apt-get download "grub-efi-ia32-bin=$GV" ) || echo "HINWEIS: grub-efi-ia32-bin.deb nicht geladen (Reserve fuer boskoop-efi32)"
+# Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeigt dessen normales Startmenue
+# (alle GRUB-Module eingebaut, sonst meldet "search" fehlende Dateisystem-Module)
+cat > /tmp/efi32-grub.cfg <<'EOT'
+search --no-floppy --set=root --file /.disk/boskoop-efi32
+if [ -z "$root" ]; then echo "boskoop-Stick nicht gefunden"; sleep 10; fi
+configfile ($root)/boot/grub/grub.cfg
+EOT
+grub-mkstandalone -O i386-efi -o /tmp/BOOTIA32.EFI \
+    --fonts="unicode" --locales="" --themes="" \
+    "boot/grub/grub.cfg=/tmp/efi32-grub.cfg" && echo "BOOTIA32.EFI gebaut." || echo "HINWEIS: BOOTIA32.EFI nicht gebaut"
+
+# Startbildschirm: Pixel-Apfel beim Hoch- und Herunterfahren (der Installer baut die Start-RAM-Disk neu)
+T=/usr/share/plymouth/themes/boskoop/boskoop.plymouth
+if [ -f "$T" ]; then
+    update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$T" 150
+    update-alternatives --set default.plymouth "$T"
+    [ -e "/boot/initrd.img-$KV" ] && update-initramfs -u -k "$KV" || true
+else echo "HINWEIS: boskoop-Startbild fehlt"; fi
+
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
 systemctl enable leise.service leise-resume.service 2>/dev/null || true
+systemctl enable boskoop-wache.timer 2>/dev/null || true
 sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
 # LocalSend (AirDrop-Ersatz) im Heimnetz erlauben
 ufw allow 53317/tcp >/dev/null 2>&1 || sed -i '/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -j ACCEPT' /etc/ufw/user.rules
@@ -66,6 +101,7 @@ gtk-update-icon-cache -f /usr/share/icons/WhiteSur-dark 2>/dev/null || true
 # Aufraeumen
 apt-get clean
 rm -f /etc/apt/apt.conf.d/99-eigene-konfig
-rm -rf /var/lib/apt/lists/* /tmp/* /root/.bash_history
+rm -rf /var/lib/apt/lists/* /root/.bash_history
+find /tmp -mindepth 1 ! -name BOOTIA32.EFI -delete
 trap - EXIT
 echo "chroot fertig."

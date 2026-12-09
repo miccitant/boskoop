@@ -16,6 +16,9 @@ R=$B/root
 cp_dir() { [ -d "$S/$1" ] || return 0; mkdir -p "$K/$1"; rsync -a "$S/$1/" "$K/$1/"; }
 cp_dir .config/xfce4
 cp_dir .config/gtk-3.0
+# Menues oben: 2. Klick aufs Symbol klappt zu (Menue-Schatten nur nach unten), auch wenn das Referenz-Konto es nicht hat
+G=$K/.config/gtk-3.0/gtk.css; mkdir -p "$(dirname "$G")"; touch "$G"
+grep -q 'menue-zuklappen BEGIN' "$G" || cat "$C/extras/menue-zuklappen/schatten.css" >> "$G"
 cp_dir .config/plank
 cp_dir .config/touchegg
 cp_dir .config/toshy
@@ -50,6 +53,12 @@ rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-
 # Knopf-Aktion des power-managers auf 0; der Wert des Referenz-Kontos darf nicht ins ISO (Mint-Standard: fragen)
 rm -f  "$K/.config/autostart/ausschaltknopf.desktop"
 sed -i '/name="power-button-action"/d' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml" 2>/dev/null || true
+# Schwung startet systemweit aus /etc/xdg/autostart; KeePassXC-Autostart ist persoenlich (feste Skalierung);
+# light-locker abgeschaltet heisst ohne eigenen Bildschirmschoner: keine Bildschirmsperre
+rm -f  "$K/.config/autostart/schwung.desktop" "$K/.config/autostart/org.keepassxc.KeePassXC.desktop" \
+       "$K/.config/autostart/light-locker.desktop"
+# Blasses Thunar kommt im ISO als Paket; der Umweg ueber ~/.local/bin gilt nur fuer das Referenz-Konto
+rm -rf "$K/.config/systemd/user/thunar.service.d"
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
@@ -90,11 +99,14 @@ put $C/programme/akku-limit/akku-limit.service     etc/systemd/system/akku-limit
 put $C/programme/akku-limit/at.macfixer.akkulimit.policy usr/share/polkit-1/actions/at.macfixer.akkulimit.policy 644
 put $C/programme/akku-limit/akku-limit.desktop     usr/share/applications/akku-limit.desktop 644
 put $C/iso/erster-start.sh          usr/local/bin/mac-erster-start 755
+put $C/iso/efi32-installieren.sh    usr/local/sbin/boskoop-efi32 755
 put $C/config/root/etc/X11/xorg.conf.d/30-touchpad.conf etc/X11/xorg.conf.d/30-touchpad.conf 644
 put $C/config/root/etc/default/zramswap                etc/default/zramswap 644
 put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644
 put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput.conf 644
 put $C/config/root/etc/mbpfan.conf etc/mbpfan.conf 644
+# Startbildschirm (Plymouth): Pixel-Apfel statt Linux Mint
+for f in "$C"/extras/startbild/boskoop/*; do put "$f" "usr/share/plymouth/themes/boskoop/$(basename "$f")" 644; done
 mkdir -p "$R/etc/polkit-1/rules.d"
 cat > "$R/etc/polkit-1/rules.d/50-gamemode-governor.rules" <<'EOF'
 // GameMode darf fuer angemeldete Benutzer den CPU-Modus auf "performance" stellen (nur waehrend eines Spiels)
@@ -170,6 +182,12 @@ EOT
 python3 -I "$C/iso/panel-saeubern.py" "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfce4/helpers.rc"
 sed -i 's/^Name=Thunar File Manager$/Name=Finder/' "$K/.local/share/applications/thunar.desktop"
+# Finder: versteckte Dateien wie am Mac zuerst ausgeblendet, keine Fenstergroesse des Referenz-Kontos
+sed -i -E '/name="last-(show-hidden|window-width|window-height|window-maximized)"/d' \
+    "$K/.config/xfce4/xfconf/xfce-perchannel-xml/thunar.xml"
+# Bildabgleich (vblank) automatisch; erster-start.sh stellt auf Intel-Grafik "glx" ein
+sed -i 's#name="vblank_mode" type="string" value="[a-z]*"#name="vblank_mode" type="string" value="auto"#' \
+    "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
 sed -i 's/solange Minecraft laeuft/solange ein Spiel laeuft/' "$K/.config/gamemode.ini"
 echo "Chrome/Claude-Reste: $(grep -rIl -i -E 'google-chrome|anthropic|claude|tuxsitter' "$K" --exclude-dir=.venv --exclude-dir=toshy | wc -l)  (soll 0 sein)"
 
@@ -262,6 +280,27 @@ put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
 # ---------- Ausschaltknopf wie am Mac: Ctrl+Option+Cmd+Knopf faehrt sofort herunter ----------
 put $C/programme/ausschaltknopf/ausschaltknopf usr/local/bin/ausschaltknopf 755
 put $C/programme/ausschaltknopf/ausschaltknopf.desktop etc/xdg/autostart/ausschaltknopf.desktop 644
+# ---------- Trackpad: Nachscrollen (Schwung) und weiches Scrollen im Browser aus ----------
+put $C/programme/schwung/schwung usr/local/bin/schwung 755
+put $C/programme/schwung/schwung.desktop etc/xdg/autostart/schwung.desktop 644
+# Firefox wuerde die Scroll-Schritte von Schwung noch einmal glaetten (Pause, dann zu langer Schwung)
+put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
+
+# ---------- boskoop-Wache: Anpassungen nach Updates pruefen und wiederherstellen ----------
+U=$C/programme/updatefest
+put $U/boskoop-wache          usr/local/sbin/boskoop-wache 755
+put $U/boskoop-wache.service  etc/systemd/system/boskoop-wache.service 644
+put $U/boskoop-wache.timer    etc/systemd/system/boskoop-wache.timer 644
+put $U/99boskoop-wache        etc/apt/apt.conf.d/99boskoop-wache 644
+put $U/wache.conf             etc/boskoop/wache.conf 644
+put $C/programme/trackpad-treiber/deb-bauen.sh   usr/local/share/boskoop/wache/trackpad-treiber/deb-bauen.sh 644
+put $C/programme/thunar-blass/deb-bauen.sh       usr/local/share/boskoop/wache/thunar-blass/deb-bauen.sh 644
+put $C/programme/thunar-blass/versteckt-blass.patch usr/local/share/boskoop/wache/thunar-blass/versteckt-blass.patch 644
+put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
+# zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
+put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
+# Automatische Updates (mintupdate) sollen eigene Einstellungsdateien behalten
+printf -- '--keep-configuration\n' > "$R/etc/mintupdate-automatic-upgrades.conf"
 
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"

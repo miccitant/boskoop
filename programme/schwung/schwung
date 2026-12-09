@@ -1,0 +1,180 @@
+#!/usr/bin/python3 -I
+"""Schwung: Nachscrollen (kinetisches Scrollen) fuer das Mac-Trackpad unter Xfce/X11.
+
+Der normale libinput-Treiber bleibt fuer Zeiger und Scrollen zustaendig. Dieses
+Programm liest das Trackpad nur mit (ohne es zu sperren). Wenn zwei Finger beim
+Scrollen mit Schwung losgelassen werden, schickt es ueber ein virtuelles Mausrad
+weiche Scroll-Schritte nach, die langsam auslaufen. Beruehrt man das Trackpad
+wieder, stoppt der Schwung sofort.
+Nur fuer das eingebaute Trackpad aelterer MacBooks (bcm5974, 2008-2015).
+Einstellungen (freiwillig): ~/.config/schwung.conf, eine Zeile pro Wert, z. B. "reibung = 0.998"
+(Namen siehe DEFAULTS). Danach ab- und wieder anmelden.
+"""
+import os, sys, struct, fcntl, select, time, math, subprocess
+
+DEFAULTS = {
+    "staerke": 1.0,      # Faktor fuer das Tempo des Nachscrollens
+    "reibung": 0.996,    # pro Millisekunde verbleibendes Tempo (Apple: 0.998; hoeher = laengerer Schwung)
+    "mindesttempo": 40,  # mm/s, darunter kein Nachscrollen
+    "natuerlich": 1,     # 1 = natuerliche Richtung wie am Mac
+    "pixelabstand": 100, # Grundtempo: libinput 'Scrolling Pixel Distance' (hoeher = langsamer)
+}
+
+EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
+ABS_X, ABS_Y = 0, 1
+BTN_LEFT, BTN_TOUCH, BTN_TOOL_DOUBLETAP = 0x110, 0x14a, 0x14d
+REL_X, REL_Y, REL_HWHEEL, REL_WHEEL = 0, 1, 6, 8
+REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES = 11, 12
+EVFMT = "llHHi"; EVSIZE = struct.calcsize(EVFMT)
+
+def lade_conf():
+    c = dict(DEFAULTS)
+    p = os.path.expanduser("~/.config/schwung.conf")
+    try:
+        for z in open(p):
+            if "=" in z and not z.strip().startswith("#"):
+                k, v = (s.strip() for s in z.split("=", 1))
+                if k in c: c[k] = float(v)
+    except FileNotFoundError:
+        pass
+    return c
+
+def finde_trackpad():
+    blk = open("/proc/bus/input/devices").read().split("\n\n")
+    for b in blk:
+        if 'Name="bcm5974"' in b:
+            for w in b.split():
+                if w.startswith("event"):
+                    return "/dev/input/" + w
+    return None
+
+def absinfo(fd, code):
+    buf = bytearray(24); fcntl.ioctl(fd, 0x80184540 + code, buf)
+    return struct.unpack("6i", buf)  # value,min,max,fuzz,flat,res
+
+class Rad:
+    """Virtuelles Mausrad ueber /dev/uinput."""
+    def __init__(self):
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        io = lambda req, v: fcntl.ioctl(self.fd, req, v)
+        io(0x40045564, EV_KEY); io(0x40045565, BTN_LEFT)
+        io(0x40045564, EV_REL)
+        for r in (REL_X, REL_Y, REL_WHEEL, REL_HWHEEL, REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES):
+            io(0x40045566, r)
+        name = b"Schwung (virtuell)"
+        setup = struct.pack("HHHH80sI", 6, 0x1, 0x1, 1, name, 0)
+        fcntl.ioctl(self.fd, 0x405c5503, setup)
+        fcntl.ioctl(self.fd, 0x5501)
+        self.rest = [0.0, 0.0]; self.klick = [0, 0]
+    def ev(self, t, c, v):
+        os.write(self.fd, struct.pack(EVFMT, 0, 0, t, c, v))
+    def scroll(self, dv, dh):
+        out = False
+        for i, (d, hr, lo) in enumerate(((dv, REL_WHEEL_HI_RES, REL_WHEEL), (dh, REL_HWHEEL_HI_RES, REL_HWHEEL))):
+            self.rest[i] += d
+            n = int(self.rest[i])
+            if n:
+                self.rest[i] -= n
+                self.ev(EV_REL, hr, n); out = True
+                self.klick[i] += n
+                k = int(self.klick[i] / 120)
+                if k:
+                    self.klick[i] -= k * 120
+                    self.ev(EV_REL, lo, k)
+        if out: self.ev(EV_SYN, 0, 0)
+    def stopp(self):
+        self.rest = [0.0, 0.0]; self.klick = [0, 0]
+
+def main():
+    c = lade_conf()
+    pfad = None
+    for _ in range(30):            # kein Mac-Trackpad (anderes Geraet): nach einer Minute aufgeben
+        pfad = finde_trackpad()
+        if pfad: break
+        time.sleep(2)
+    if not pfad:
+        return
+    setze_grundtempo(c)
+    fd = os.open(pfad, os.O_RDONLY | os.O_NONBLOCK)
+    resx = absinfo(fd, ABS_X)[5] or 92
+    resy = absinfo(fd, ABS_Y)[5] or 92
+    # Finger-mm -> Hi-Res-Radeinheiten (120 = 1 Rastung), wie libinput:
+    # 1 mm ~ 1000/25.4 normierte Pixel; pixelabstand Pixel = 1 Rastung
+    # libinput bremst Zwei-Finger-Scrollen am Touchpad konstant ab (TP_MAGIC_SLOWDOWN 0.2968)
+    mm2hr = 1000 / 25.4 * 0.2968 / c["pixelabstand"] * 120 * c["staerke"]
+    sign = 1 if c["natuerlich"] else -1
+    rad = Rad()
+    zwei = False; beruehrt = False
+    x = y = None; proben = []      # (t, x, y) waehrend Zwei-Finger
+    vx = vy = 0.0                  # mm/s fuer Nachscrollen
+    letzter = time.monotonic()
+    while True:
+        aktiv = abs(vx) > 1 or abs(vy) > 1
+        r, _, _ = select.select([fd], [], [], 0.01 if aktiv else None)
+        jetzt = time.monotonic()
+        if r:
+            try:
+                daten = os.read(fd, EVSIZE * 64)
+            except OSError:
+                os.close(fd); time.sleep(1)
+                pfad = None
+                while not pfad:
+                    pfad = finde_trackpad(); time.sleep(0 if pfad else 2)
+                fd = os.open(pfad, os.O_RDONLY | os.O_NONBLOCK); continue
+            for i in range(0, len(daten) - EVSIZE + 1, EVSIZE):
+                s, us, t, code, v = struct.unpack(EVFMT, daten[i:i + EVSIZE])
+                ts = s + us / 1e6
+                if t == EV_KEY and code == BTN_TOUCH:
+                    beruehrt = bool(v)
+                    if v: vx = vy = 0.0; rad.stopp()
+                elif t == EV_KEY and code == BTN_TOOL_DOUBLETAP:
+                    if v:
+                        zwei = True; proben = []; vx = vy = 0.0; rad.stopp()
+                    elif zwei:
+                        zwei = False
+                        vx, vy = tempo(proben, ts, resx, resy)
+                        if math.hypot(vx, vy) < c["mindesttempo"]:
+                            vx = vy = 0.0
+                        elif abs(vy) >= abs(vx): vx = 0.0
+                        else: vy = 0.0
+                        proben = []
+                elif t == EV_ABS and code == ABS_X: x = v
+                elif t == EV_ABS and code == ABS_Y: y = v
+                elif t == EV_SYN and code == 0 and zwei and x is not None and y is not None:
+                    proben.append((ts, x, y))
+                    if len(proben) > 40: del proben[:-40]
+        if (abs(vx) > 1 or abs(vy) > 1) and not beruehrt:
+            dt = jetzt - letzter
+            schritte = dt * 1000.0
+            rad.scroll(sign * vy * dt * mm2hr, -sign * vx * dt * mm2hr)
+            f = c["reibung"] ** schritte
+            vx *= f; vy *= f
+            if math.hypot(vx, vy) < 8:
+                vx = vy = 0.0; rad.stopp()
+        letzter = jetzt
+
+def setze_grundtempo(c):
+    """Grundtempo im Treiber setzen; nimmt den hoechsten Wert, den der Treiber annimmt."""
+    w = int(c["pixelabstand"])
+    for v in (w, 50):
+        r = subprocess.run(["xinput", "set-prop", "bcm5974", "libinput Scrolling Pixel Distance", str(v)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if r.returncode == 0:
+            c["pixelabstand"] = v
+            return
+
+def tempo(proben, ende, resx, resy):
+    """Tempo in mm/s aus den letzten ~70 ms vor dem Loslassen (letzte 12 ms ignoriert)."""
+    p = [q for q in proben if ende - 0.085 <= q[0] <= ende - 0.012]
+    if len(p) < 3 or p[-1][0] - p[0][0] < 0.02:
+        return 0.0, 0.0
+    if ende - p[-1][0] > 0.05:   # Finger stand schon still
+        return 0.0, 0.0
+    dt = p[-1][0] - p[0][0]
+    return (p[-1][1] - p[0][1]) / resx / dt, (p[-1][2] - p[0][2]) / resy / dt
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
