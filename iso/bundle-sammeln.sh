@@ -308,19 +308,19 @@ put $A/apfelmenue-konto usr/share/boskoop/apfelmenue/apfelmenue-konto 755
 put $A/boskoop-apfelmenue.desktop usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop 644
 put $A/autostart-boskoop-apfelmenue.desktop etc/xdg/autostart/boskoop-apfelmenue.desktop 644
 put $A/boskoop-programme.desktop usr/share/applications/boskoop-programme.desktop 644
-# Tastenkuerzel wie am Mac (Toshy: Cmd kommt als Strg, Ctrl als Super): ⌥⌘⎋ ⌃⌘Q ⇧⌘Q, Suche statt Whisker-Menue
+# Tastenkuerzel wie am Mac (Toshy: Cmd kommt als Strg, Ctrl als Super): ⌥⌘⎋ ⌃⌘Q ⇧⌘Q; Cmd allein ohne Belegung
 python3 -I - "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 p = sys.argv[1]; t = ET.parse(p); r = t.getroot()
 SOLL = {"<Primary><Alt>Escape": "boskoop-apfel beenden", "<Super><Primary>q": "xflock4",
-        "<Primary><Shift>q": "boskoop-apfel abmelden", "<Alt>F1": "boskoop-apfelmenue-zeigen",
-        "Super_L": "xfce4-appfinder -c"}
+        "<Primary><Shift>q": "boskoop-apfel abmelden", "<Alt>F1": "boskoop-apfelmenue-zeigen"}
+WEG = ("Super_L",)  # Cmd allein bleibt frei (sonst feuert es zusaetzlich bei Cmd+Leertaste)
 for cmd in r.findall("property"):
     if cmd.get("name") != "commands": continue
     for teil in cmd.findall("property"):
         if teil.get("name") != "custom": continue
         for c in list(teil):
-            if c.get("name") in SOLL: teil.remove(c)
+            if c.get("name") in SOLL or c.get("name") in WEG: teil.remove(c)
         for k, v in SOLL.items(): ET.SubElement(teil, "property", name=k, type="string", value=v)
 t.write(p, encoding="UTF-8", xml_declaration=True)
 PY

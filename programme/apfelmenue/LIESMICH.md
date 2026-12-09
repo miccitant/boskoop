@@ -12,7 +12,7 @@
 | Bildschirm sperren | ⌃⌘Q |
 | „Name“ abmelden … | ⇧⌘Q |
 
-Hauptanlaufstelle für Programme ist das Dock: das Symbol „Programme“ (wie Launchpad) zeigt alle Programme mit Suche. Dasselbe Fenster öffnet die Cmd-Taste allein (Suche) und das Zusammenziehen mit vier Fingern.
+Hauptanlaufstelle für Programme ist das Dock: das Symbol „Programme“ (wie Launchpad) zeigt alle Programme mit Suche. Dasselbe Fenster öffnet das Zusammenziehen mit vier Fingern.
 
 - `boskoop-apfelmenue`: das Menü (Python/GTK). Es startet beim Anmelden im Hintergrund (`/etc/xdg/autostart`), damit es ohne Wartezeit aufgeht. Der Knopf in der Leiste ist ein Xfce-Starter, der `boskoop-apfelmenue-zeigen` aufruft.
 - `boskoop-apfel`: die Fenster dahinter (Über diesen Mac, Sofort beenden, Nachfrage bei Neustart/Ausschalten/Abmelden).

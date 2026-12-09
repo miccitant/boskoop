@@ -63,7 +63,10 @@ if [ "$1" = an ]; then
     kurz "<Primary><Shift>q" "boskoop-apfel abmelden"          # ⇧⌘Q Abmelden
     kurz "<Alt>F1" "boskoop-apfelmenue-zeigen"
     # Suche (wie Spotlight) bzw. alle Programme (wie Launchpad) statt Whisker-Menue
-    kurz Super_L "xfce4-appfinder -c"
+    # Cmd allein bleibt frei: Toshy schickt fuer Cmd+Leertaste Super+Leertaste, ein Super_L-Kuerzel
+    # wuerde beim Loslassen zusaetzlich feuern. Alte Belegung (Whisker/Suche) daher entfernen.
+    case "$($K -p /commands/custom/Super_L 2>/dev/null)" in xfce4-popup-whiskermenu*|xfce4-appfinder*)
+        $K -p /commands/custom/Super_L -r ;; esac
     touch_conf xfce4-popup-whiskermenu xfce4-appfinder
     dock an
     # das Menue selbst startet beim Anmelden (Autostart) bzw. beim ersten Klick
@@ -76,7 +79,6 @@ else
     kurz_weg "<Super><Primary>q" xflock4
     kurz_weg "<Primary><Shift>q"
     $K -p "/commands/custom/<Alt>F1" -s xfce4-popup-applicationsmenu 2>/dev/null
-    $K -p "/commands/custom/Super_L" -s xfce4-popup-whiskermenu 2>/dev/null
     touch_conf xfce4-appfinder xfce4-popup-whiskermenu
     dock aus
     pkill -u "$(id -u)" -f 'boskoop-apfelmenue' 2>/dev/null
