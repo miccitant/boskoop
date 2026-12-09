@@ -28,6 +28,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 ## Was drin ist
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
+- **Startbild:** Beim Hoch- und Herunterfahren erscheint wie am Mac nur der helle Pixel-Apfel mit drei Ladepunkten (statt Linux Mint). Für schon installierte Systeme: `sudo sh extras/startbild/einrichten.sh`, zurück mit `zurueck.sh`.
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
 - **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
 - **Finder (Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme)
@@ -80,7 +81,7 @@ Dieser Teil ist für Leute, die schon mit Linux arbeiten. Zum Installieren brauc
 | `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
 | `sprachen/` | Übersetzungen der eigenen Programme (`en.po`); Anleitung für neue Sprachen in `sprachen/README.md` |
 | `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
-| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`) |
+| `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`), Startbild (`extras/startbild/`) |
 
 ### Einzelne Teile ohne ISO nutzen
 
@@ -111,6 +112,8 @@ sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
 Ergebnis: `build/boskoop-22.3.1.iso` mit `.sha256`.
+
+**MacBooks 2006–2008 (32-Bit-EFI, experimentell):** Diese Macs haben einen 64-Bit-Prozessor, starten aber nur 32-Bit-Startprogramme. Jedes ISO bringt deshalb `EFI/BOOT/BOOTIA32.EFI` mit (GRUB für i386-efi, zeigt das normale Startmenü). Nach der Installation richtet `boskoop-efi32` im neuen System GRUB für i386-efi ein; der Installer startet es selbst (`ubiquity/success_command`), auf anderen Macs tut es nichts. Falls nötig von Hand, in der Live-Sitzung nach der Installation: `sudo boskoop-efi32 /target`.
 
 ### Logo im Terminal
 
