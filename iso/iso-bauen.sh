@@ -22,6 +22,7 @@ echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
 apt-get install -y --no-install-recommends gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
 [ -d "$D/bundle/skel" ] || { echo "bundle fehlt"; exit 1; }
+mkdir -p "$D/bundle/root/etc/boskoop"; printf "%s\n" "$VERSION" > "$D/bundle/root/etc/boskoop/version"   # fuer "Ueber diesen Mac"
 
 R=$W/root
 aufraeumen() {

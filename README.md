@@ -29,7 +29,9 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
 - **Startbild:** Beim Hoch- und Herunterfahren erscheint wie am Mac nur der helle Pixel-Apfel mit drei Ladepunkten (statt Linux Mint). Für schon installierte Systeme: `sudo sh extras/startbild/einrichten.sh`, zurück mit `zurueck.sh`.
-- **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
+- **Apfel-Menü oben links** wie am Mac: Über diesen Mac, Systemeinstellungen, App Store, Programme, Sofort beenden ⌥⌘⎋, Ruhezustand, Neustart, Ausschalten, Sperren ⌃⌘Q, Abmelden ⇧⌘Q. Programme startest du am besten aus dem Dock (Symbol „Programme“, wie Launchpad).
+- **Kürzel wie am Mac in den Menüs:** ⌘S statt Strg+S, ⌥ statt Alt, ⇧ statt Umschalt
+- **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+Ausschaltknopf zum Herunterfahren; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
 - **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
 - **Finder (Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme)
 - **Mac-Gewohnheiten:** **⌘ Leertaste** Spotlight (Programme, Dateien, Rechnungen), **⇧⌘3/4/5** Bildschirmfotos auf den Schreibtisch, **Mission Control** mit drei Fingern, F3 oder aktiven Ecken, **LocalSend** statt AirDrop, Timeshift als **Time Machine** ([Details](programme/mac-gewohnheiten/LIESMICH.md))
@@ -46,7 +48,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 Der Macintosh ist nach einer Apfelsorte benannt. Der Boskoop ist auch eine: eine alte, robuste Sorte, die lange hält und immer noch schmeckt. Genau das soll aus einem alten MacBook werden.
 
-Das Logo ist eine gestufte Raute wie in einem gewebten Kelim, darin ein Pixel-Apfel aus groben Blöcken mit Stiel und Blatt. Flach, in Gold, Orange und Rostrot, und ein bisschen pixelig, wie es sich für alte Computer gehört. Der Pixel-Apfel stammt von **Heidi Trimmel**, danke! Der Name wird klein geschrieben: **boskoop**. Dateien: `iso/boskoop-logo.svg` (App-Symbol), `iso/boskoop-zeichen.svg` (Zeichen), `iso/boskoop-schriftzug-hell.svg` und `-dunkel.svg` (Schriftzug).
+Das Logo ist eine gestufte Raute wie in einem gewebten Kelim, darin ein Pixel-Apfel aus groben Blöcken mit Stiel und Blatt. Flach, in Gold, Orange und Rostrot, und ein bisschen pixelig, wie es sich für alte Computer gehört. Der Pixel-Apfel stammt von **Heidi Trimmel**, danke! Der Name wird klein geschrieben: **boskoop**. Dateien: `iso/boskoop-logo.svg` (App-Symbol), `iso/boskoop-zeichen.svg` (Zeichen), `iso/boskoop-apfel.svg` (nur der Pixel-Apfel, oben links in der Leiste), `iso/boskoop-schriftzug-hell.svg` und `-dunkel.svg` (Schriftzug).
 
 Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 

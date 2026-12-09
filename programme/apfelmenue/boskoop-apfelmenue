@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""boskoop-apfelmenue: das Apfel-Menue oben links, wie das Apple-Menue am Mac, mit Tastenkuerzeln.
+Laeuft im Hintergrund (Autostart), damit es sofort aufgeht. Der Knopf in der Leiste ruft
+boskoop-apfelmenue-zeigen auf; das schickt diesem Programm das Signal USR1.
+  boskoop-apfelmenue            im Hintergrund bereitstehen
+  boskoop-apfelmenue --zeigen   starten und das Menue gleich zeigen
+"""
+import gettext
+import os
+import pwd
+import signal
+import subprocess
+import sys
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib, Gio
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+PIDDATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-apfelmenue.pid")
+
+# Untermenue "Programme": Gruppen wie im Xfce-Menue (Name aus der .directory-Datei, also uebersetzt)
+GRUPPEN = [
+    ("xfce-accessories", ("Utility", "Accessibility", "Core", "Legacy")),
+    ("xfce-development", ("Development",)),
+    ("xfce-education", ("Education",)),
+    ("xfce-games", ("Game",)),
+    ("xfce-graphics", ("Graphics",)),
+    ("xfce-network", ("Network",)),
+    ("xfce-multimedia", ("Audio", "Video", "AudioVideo")),
+    ("xfce-office", ("Office",)),
+    ("xfce-science", ("Science",)),
+    ("xfce-settings", ("Settings",)),
+    ("xfce-system", ("System", "Emulator")),
+]
+SONSTIGE = "xfce-other"
+
+
+def gruppenname(datei, ersatz):
+    kf = GLib.KeyFile()
+    for d in GLib.get_system_data_dirs():
+        try:
+            kf.load_from_file(os.path.join(d, "desktop-directories", datei + ".directory"), GLib.KeyFileFlags.NONE)
+            return kf.get_locale_string("Desktop Entry", "Name", None)
+        except GLib.Error:
+            continue
+    return ersatz
+
+
+def starten(*befehl):
+    try:
+        subprocess.Popen(befehl, start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+class ApfelMenue:
+    def __init__(self):
+        self.menue = Gtk.Menu()
+        self.menue.get_style_context().add_class("boskoop-apfelmenue")
+        self.menue.set_reserve_toggle_size(False)
+        self.programme = Gtk.Menu(reserve_toggle_size=False)
+        self.bauen()
+        self.programme_fuellen()
+        Gio.AppInfoMonitor.get().connect("changed", lambda *_a: self.programme_fuellen())
+
+    # ---- Eintraege
+    def eintrag(self, text, aktion, kuerzel="", menue=None):
+        item = Gtk.MenuItem()
+        box = Gtk.Box(spacing=24)
+        box.pack_start(Gtk.Label(label=text, xalign=0), True, True, 0)
+        if kuerzel:
+            k = Gtk.Label(label=kuerzel, xalign=1)
+            k.get_style_context().add_class("dim-label")
+            k.get_style_context().add_class("accelerator")
+            box.pack_end(k, False, False, 0)
+        item.add(box)
+        if aktion:
+            item.connect("activate", lambda *_a: aktion())
+        (menue or self.menue).append(item)
+        return item
+
+    def trenner(self):
+        self.menue.append(Gtk.SeparatorMenuItem())
+
+    def bauen(self):
+        p = pwd.getpwuid(os.getuid())
+        name = p.pw_gecos.split(",")[0] or p.pw_name
+        self.eintrag(_("Über diesen Mac"), lambda: starten("boskoop-apfel", "ueber"))
+        self.trenner()
+        self.eintrag(_("Systemeinstellungen …"), lambda: starten("xfce4-settings-manager"))
+        self.eintrag(_("App Store …"), lambda: starten("mintinstall"))
+        self.eintrag(_("Softwareaktualisierung …"), lambda: starten("mintupdate"))
+        self.trenner()
+        prog = self.eintrag(_("Programme"), None)
+        prog.set_submenu(self.programme)
+        self.eintrag(_("Benutzte Objekte"), lambda: starten("thunar", "recent:///"))
+        self.trenner()
+        self.eintrag(_("Sofort beenden …"), lambda: starten("boskoop-apfel", "beenden"), "⌥⌘⎋")
+        self.trenner()
+        self.eintrag(_("Ruhezustand"), lambda: starten("xfce4-session-logout", "--suspend"))
+        self.eintrag(_("Neustart …"), lambda: starten("boskoop-apfel", "neustart"))
+        self.eintrag(_("Ausschalten …"), lambda: starten("boskoop-apfel", "ausschalten"))
+        self.trenner()
+        self.eintrag(_("Bildschirm sperren"), lambda: starten("xflock4"), "⌃⌘Q")
+        self.eintrag(_("„%s“ abmelden …") % name, lambda: starten("boskoop-apfel", "abmelden"), "⇧⌘Q")
+        self.menue.show_all()
+
+    def programme_fuellen(self):
+        for c in self.programme.get_children():
+            self.programme.remove(c)
+        gruppen = {g: [] for g, _k in GRUPPEN}
+        gruppen[SONSTIGE] = []
+        for app in Gio.AppInfo.get_all():
+            if not app.should_show() or not isinstance(app, Gio.DesktopAppInfo):
+                continue
+            if app.get_id() == "boskoop-programme.desktop":
+                continue
+            kat = set((app.get_categories() or "").split(";"))
+            ziel = next((g for g, ks in GRUPPEN if kat & set(ks)), SONSTIGE)
+            gruppen[ziel].append(app)
+        for g, _k in GRUPPEN + [(SONSTIGE, ())]:
+            apps = sorted(gruppen[g], key=lambda a: a.get_display_name().lower())
+            if not apps:
+                continue
+            unter = Gtk.Menu(reserve_toggle_size=False)
+            for app in apps:
+                item = Gtk.MenuItem(label=app.get_display_name())
+                item.connect("activate", lambda _i, a=app: a.launch([], None))
+                unter.append(item)
+            gruppe = Gtk.MenuItem(label=gruppenname(g, g))
+            gruppe.set_submenu(unter)
+            self.programme.append(gruppe)
+        self.programme.show_all()
+
+    # ---- Zeigen
+    def zeigen(self):
+        if self.menue.get_visible():
+            self.menue.popdown()
+            return True
+        anzeige = Gdk.Display.get_default()
+        seat = anzeige.get_default_seat()
+        _s, x, _y = seat.get_pointer().get_position()
+        monitor = anzeige.get_monitor_at_point(x, 0).get_geometry()
+        hoehe = leistenhoehe()
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = monitor.x, monitor.y, 1, hoehe
+        self.menue.popup_at_rect(Gdk.get_default_root_window(), rect,
+                                 Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+        return True
+
+
+def leistenhoehe():
+    try:
+        aus = subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", "/panels/panel-1/size"],
+                             capture_output=True, text=True, timeout=2).stdout.strip()
+        return int(aus) if aus else 26
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 26
+
+
+def laeuft_schon():
+    try:
+        pid = int(open(PIDDATEI).read().strip())
+        os.kill(pid, 0)
+        return pid != os.getpid() and open("/proc/%d/cmdline" % pid, "rb").read().find(b"boskoop-apfelmenue") >= 0
+    except (OSError, ValueError):
+        return False
+
+
+def main():
+    zeigen = "--zeigen" in sys.argv
+    if laeuft_schon():
+        if zeigen:
+            os.kill(int(open(PIDDATEI).read().strip()), signal.SIGUSR1)
+        return
+    with open(PIDDATEI, "w") as f:
+        f.write(str(os.getpid()))
+    m = ApfelMenue()
+    GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, m.zeigen)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, Gtk.main_quit)
+    if zeigen:
+        GLib.idle_add(lambda: m.zeigen() and False)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()
