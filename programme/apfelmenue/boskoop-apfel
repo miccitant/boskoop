@@ -33,7 +33,7 @@ _T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
     "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
 _ = _T.gettext
 
-APFEL = "/usr/share/icons/hicolor/scalable/apps/boskoop.svg"
+APFEL = "/usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg"
 
 # Modellkennung -> Name wie bei Apple (die haeufigsten Macs, auf denen boskoop laeuft)
 MODELLE = {
@@ -116,6 +116,30 @@ def system():
     return ("boskoop " + version).strip(), basis + " · Linux " + platform.release().split("-")[0]
 
 
+def akzentfarbe(widget):
+    """Farbe, die im Design als Hervorhebung gewaehlt ist (wie die Akzentfarbe am Mac)."""
+    ctx = widget.get_style_context()
+    for name in ("theme_selected_bg_color", "accent_bg_color", "selected_bg_color"):
+        ok, farbe = ctx.lookup_color(name)
+        if ok:
+            return "#%02x%02x%02x" % (int(farbe.red * 255), int(farbe.green * 255), int(farbe.blue * 255))
+    return "#3584e4"
+
+
+def apfel_bild(widget, groesse):
+    """Nur der Pixel-Apfel, eingefaerbt in der Akzentfarbe."""
+    try:
+        svg = open(APFEL, encoding="utf-8").read()
+        svg = re.sub(r'fill="#[0-9a-fA-F]{6}"', 'fill="%s"' % akzentfarbe(widget), svg)
+        lader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+        lader.set_size(groesse, groesse)
+        lader.write(svg.encode())
+        lader.close()
+        return Gtk.Image.new_from_pixbuf(lader.get_pixbuf())
+    except (OSError, GLib.Error):
+        return Gtk.Image.new_from_icon_name("computer", Gtk.IconSize.DIALOG)
+
+
 def zeile(grid, r, links, rechts):
     a = Gtk.Label(label=links, xalign=1)
     a.get_style_context().add_class("dim-label")
@@ -130,16 +154,13 @@ def ueber():
     w = Gtk.Window(title=_("Über diesen Mac"))
     w.set_resizable(False)
     w.set_position(Gtk.WindowPosition.CENTER)
-    w.set_icon_name("boskoop")
+    w.set_icon_name("computer")
     w.connect("destroy", Gtk.main_quit)
     w.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and w.destroy())
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=28)
     box.set_size_request(340, -1)
     w.add(box)
-    try:
-        bild = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(APFEL, 120, 120))
-    except GLib.Error:
-        bild = Gtk.Image.new_from_icon_name("computer", Gtk.IconSize.DIALOG)
+    bild = apfel_bild(w, 104)
     box.pack_start(bild, False, False, 8)
     name, zusatz, kennung = modell()
     titel = Gtk.Label(xalign=0.5)

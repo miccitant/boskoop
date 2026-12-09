@@ -15,8 +15,6 @@ install -Dm755 "$D/apfelmenue-konto" /usr/share/boskoop/apfelmenue/apfelmenue-ko
 install -Dm644 -t /usr/share/boskoop/apfelmenue/eintraege "$D"/eintraege/*.desktop
 install -Dm644 "$D/boskoop-programme.desktop" /usr/share/applications/boskoop-programme.desktop
 install -Dm644 "$(datei boskoop-apfel.svg iso/boskoop-apfel.svg)" /usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg
-[ -f /usr/share/icons/hicolor/scalable/apps/boskoop.svg ] || \
-    install -Dm644 "$(datei boskoop.svg iso/boskoop-logo.svg)" /usr/share/icons/hicolor/scalable/apps/boskoop.svg
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor 2>/dev/null || true
 # Englische Texte (die Programme sind Deutsch geschrieben)
 if [ -f "$B/sprachen/mo-bauen.py" ]; then python3 -I "$B/sprachen/mo-bauen.py" /usr/share/locale >/dev/null
