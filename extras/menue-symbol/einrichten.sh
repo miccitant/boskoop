@@ -1,13 +1,13 @@
 #!/bin/sh
-# boskoop-Zeichen statt Linux-Mint-Logo oben links (Knopf des Whisker-Menues),
+# Pixel-Apfel (boskoop) statt Linux-Mint-Logo oben links (Knopf des Whisker-Menues),
 # fuer alle Konten. Aufruf: sudo sh einrichten.sh     Rueckgaengig: sudo sh zurueck.sh
-SYMBOL=boskoop-zeichen
+SYMBOL=boskoop-apfel
 D=$(dirname "$(readlink -f "$0")")
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
 SICHER=/var/lib/boskoop/menue-symbol; mkdir -p "$SICHER"
 
 # Symbol systemweit (gehoert keinem Paket, Updates lassen es in Ruhe)
-SVG="$D/boskoop-zeichen.svg"; [ -f "$SVG" ] || SVG="$D/../../iso/boskoop-zeichen.svg"
+SVG="$D/boskoop-apfel.svg"; [ -f "$SVG" ] || SVG="$D/../../iso/boskoop-apfel.svg"
 install -Dm644 "$SVG" /usr/share/icons/hicolor/scalable/apps/$SYMBOL.svg
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor 2>/dev/null || true
 
@@ -26,7 +26,7 @@ for XML in /home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml; do
         ALT=$(python3 -I "$D/knopf-setzen.py" "$XML" $SYMBOL)
         [ -f "$SICHER/$KONTO" ] || printf '%s\n' "$ALT" > "$SICHER/$KONTO"
     fi
-    echo "$KONTO: boskoop-Zeichen gesetzt"
+    echo "$KONTO: Pixel-Apfel gesetzt"
 done
 # Neue Konten
 [ -f /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml ] && \
