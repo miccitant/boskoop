@@ -1,6 +1,6 @@
 # Apfel-Menü / Apple-style menu
 
-**Deutsch:** Oben links sitzt der Pixel-Apfel (von **Heidi Trimmel**). Ein Klick öffnet ein Menü wie das Apple-Menü am Mac:
+**Deutsch:** Oben links sitzt der Pixel-Apfel. Ein Klick öffnet ein Menü wie das Apple-Menü am Mac:
 Über diesen Mac · Systemeinstellungen … · App Store … · Softwareaktualisierung … · Programme ▸ · Benutzte Objekte · Sofort beenden … · Ruhezustand · Neustart … · Ausschalten … · Bildschirm sperren · Abmelden …
 
 Hauptanlaufstelle für Programme ist das Dock: das Symbol „Programme“ (wie Launchpad) zeigt alle Programme mit Suche. Dasselbe Fenster öffnet die Cmd-Taste allein (Suche) und das Zusammenziehen mit vier Fingern.
