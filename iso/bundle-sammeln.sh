@@ -16,6 +16,9 @@ R=$B/root
 cp_dir() { [ -d "$S/$1" ] || return 0; mkdir -p "$K/$1"; rsync -a "$S/$1/" "$K/$1/"; }
 cp_dir .config/xfce4
 cp_dir .config/gtk-3.0
+# Menues oben: 2. Klick aufs Symbol klappt zu (Menue-Schatten nur nach unten), auch wenn das Referenz-Konto es nicht hat
+G=$K/.config/gtk-3.0/gtk.css; mkdir -p "$(dirname "$G")"; touch "$G"
+grep -q 'menue-zuklappen BEGIN' "$G" || cat "$C/extras/menue-zuklappen/schatten.css" >> "$G"
 cp_dir .config/plank
 cp_dir .config/touchegg
 cp_dir .config/toshy
@@ -92,12 +95,13 @@ put $C/programme/akku-limit/akku-limit.service     etc/systemd/system/akku-limit
 put $C/programme/akku-limit/at.macfixer.akkulimit.policy usr/share/polkit-1/actions/at.macfixer.akkulimit.policy 644
 put $C/programme/akku-limit/akku-limit.desktop     usr/share/applications/akku-limit.desktop 644
 put $C/iso/erster-start.sh          usr/local/bin/mac-erster-start 755
+put $C/iso/efi32-installieren.sh    usr/local/sbin/boskoop-efi32 755
 put $C/config/root/etc/X11/xorg.conf.d/30-touchpad.conf etc/X11/xorg.conf.d/30-touchpad.conf 644
 put $C/config/root/etc/default/zramswap                etc/default/zramswap 644
 put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644
 put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput.conf 644
 put $C/config/root/etc/mbpfan.conf etc/mbpfan.conf 644
-# Startbildschirm (Plymouth): boskoop-Logo statt Linux Mint
+# Startbildschirm (Plymouth): Pixel-Apfel statt Linux Mint
 for f in "$C"/extras/startbild/boskoop/*; do put "$f" "usr/share/plymouth/themes/boskoop/$(basename "$f")" 644; done
 mkdir -p "$R/etc/polkit-1/rules.d"
 cat > "$R/etc/polkit-1/rules.d/50-gamemode-governor.rules" <<'EOF'

@@ -58,8 +58,25 @@ for d in /tmp/debs/*.deb; do
 done
 dpkg -i $neu || echo "HINWEIS: eigene Pakete (Trackpad, Thunar) nicht installiert"
 dpkg -s xserver-xorg-input-libinput | grep -q '+langsam' || echo "HINWEIS: Trackpad-Treiber ist nicht der langsame"
+# MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
+# - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)
+# - als Reserve die .deb, falls der Installer das Paket im neuen System weglaesst
+apt-get install -y --no-install-recommends grub-efi-ia32-bin mtools
+mkdir -p /usr/share/boskoop/efi32
+GV=$(dpkg-query -W -f='${Version}' grub-efi-ia32-bin)   # gleiche Version wie grub-common im System
+( cd /usr/share/boskoop/efi32 && apt-get download "grub-efi-ia32-bin=$GV" ) || echo "HINWEIS: grub-efi-ia32-bin.deb nicht geladen (Reserve fuer boskoop-efi32)"
+# Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeigt dessen normales Startmenue
+# (alle GRUB-Module eingebaut, sonst meldet "search" fehlende Dateisystem-Module)
+cat > /tmp/efi32-grub.cfg <<'EOT'
+search --no-floppy --set=root --file /.disk/boskoop-efi32
+if [ -z "$root" ]; then echo "boskoop-Stick nicht gefunden"; sleep 10; fi
+configfile ($root)/boot/grub/grub.cfg
+EOT
+grub-mkstandalone -O i386-efi -o /tmp/BOOTIA32.EFI \
+    --fonts="unicode" --locales="" --themes="" \
+    "boot/grub/grub.cfg=/tmp/efi32-grub.cfg" && echo "BOOTIA32.EFI gebaut." || echo "HINWEIS: BOOTIA32.EFI nicht gebaut"
 
-# Startbildschirm: boskoop-Logo beim Hoch- und Herunterfahren (der Installer baut die Start-RAM-Disk neu)
+# Startbildschirm: Pixel-Apfel beim Hoch- und Herunterfahren (der Installer baut die Start-RAM-Disk neu)
 T=/usr/share/plymouth/themes/boskoop/boskoop.plymouth
 if [ -f "$T" ]; then
     update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$T" 150
@@ -84,6 +101,7 @@ gtk-update-icon-cache -f /usr/share/icons/WhiteSur-dark 2>/dev/null || true
 # Aufraeumen
 apt-get clean
 rm -f /etc/apt/apt.conf.d/99-eigene-konfig
-rm -rf /var/lib/apt/lists/* /tmp/* /root/.bash_history
+rm -rf /var/lib/apt/lists/* /root/.bash_history
+find /tmp -mindepth 1 ! -name BOOTIA32.EFI -delete
 trap - EXIT
 echo "chroot fertig."
