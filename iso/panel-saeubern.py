@@ -14,6 +14,13 @@ for prop in r.iter("property"):
         for v in list(prop): prop.remove(v)
     elif n == "known-players":
         prop.set("value", "")
+# Knopf oben links (Whisker-Menue): boskoop-Zeichen statt Mint-Logo
+for plugins in r.findall("property"):
+    if plugins.get("name") != "plugins": continue
+    for pl in plugins.findall("property"):
+        if pl.get("value") != "whiskermenu": continue
+        for c in [c for c in pl.findall("property") if c.get("name") == "button-icon"]: pl.remove(c)
+        ET.SubElement(pl, "property", name="button-icon", type="string", value="boskoop-zeichen")
 for parent in r.iter("property"):
     for c in list(parent):
         if c.get("name") == "recent": parent.remove(c)
