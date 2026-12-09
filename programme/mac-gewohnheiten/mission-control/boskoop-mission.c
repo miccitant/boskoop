@@ -7,7 +7,14 @@
  * gezeichnet wird mit XRender (Grafikkarte), daher fluessig auch auf alten MacBooks.
  * Laeuft nur, solange die Uebersicht offen ist (wenige MB).
  *
- * Bauen: cc -O2 -o boskoop-mission boskoop-mission.c $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr) -lm
+ * Mit dem Trackpad (Touchegg): drei Finger nach oben oeffnet, und die Fenster folgen dabei den Fingern;
+ * drei Finger nach unten schliesst wieder, ebenfalls mit den Fingern.  Fensterinhalte bleiben live
+ * (Videos laufen weiter).
+ *   boskoop-mission          oeffnen (oder schliessen, wenn schon offen)
+ *   boskoop-mission --geste  von der Wisch-Geste aus: folgt den Fingern; ist es schon offen, nichts tun
+ *   boskoop-mission --offen  nur pruefen: Rueckgabe 0 wenn offen, sonst 3
+ *
+ * Bauen: cc -O2 -o boskoop-mission boskoop-mission.c $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
  */
 #define _GNU_SOURCE
 #include <X11/Xlib.h>
@@ -17,6 +24,8 @@
 #include <X11/extensions/Xcomposite.h>
 #include <X11/extensions/Xrender.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/extensions/Xdamage.h>
+#include <gio/gio.h>
 #include <X11/Xft/Xft.h>
 #include <math.h>
 #include <poll.h>
@@ -37,6 +46,7 @@ typedef struct {
   Rechteck von, nach;         /* Position auf dem Bildschirm / in der Uebersicht */
   Picture bild;
   Pixmap pix;
+  Damage schaden;
   int argb;
   char titel[256];
 } Fenster;
@@ -58,6 +68,13 @@ static Rechteck bereich;               /* Platz fuer die Fenster */
 static int anz_desk = 1, akt_desk = 0, ueber_desk = -1;
 static Rechteck desk[16];
 static char desk_name[16][64];
+/* Live-Inhalte und Trackpad-Geste */
+static int damage_ev = -1, neu_malen = 0;
+static double t_jetzt = 0;              /* 0 = Fenster am Platz, 1 = Uebersicht */
+static volatile int g_aktiv = 0, g_ende = 0, g_richtung = 0, g_finger = 0, g_zaehler = 0;
+static volatile double g_prozent = 0;
+static GDBusConnection *touchegg = NULL;
+static void glib_abarbeiten (void);
 
 static Atom A(const char *n) { return XInternAtom (d, n, False); }
 
@@ -184,6 +201,8 @@ static void fenster_sammeln (void)
       x->bild = XRenderCreatePicture (d, x->pix, pf, CPSubwindowMode, &pa);
       XRenderSetPictureFilter (d, x->bild, "good", NULL, 0);
       titel_holen (c, x->titel, sizeof x->titel);
+      if (damage_ev >= 0)
+        x->schaden = XDamageCreate (d, r, XDamageReportNonEmpty);
       n++;
     }
   if (liste) XFree (liste);
@@ -393,8 +412,10 @@ static void animieren (double von, double bis, double dauer, int oben)
       double s = jetzt ();
       bilder++;
       t = fmin (1, (s - start) / dauer);
-      malen (von + (bis - von) * weich (t), oben);
+      t_jetzt = von + (bis - von) * weich (t);
+      malen (t_jetzt, oben);
       XSync (d, False);
+      glib_abarbeiten ();
       double rest = 1000.0 / 60 - (jetzt () - s);
       if (rest > 0) usleep ((useconds_t) (rest * 1000));
     }
@@ -402,6 +423,99 @@ static void animieren (double von, double bis, double dauer, int oben)
   if (getenv ("BOSKOOP_MISSION_ZEIT"))   /* zum Messen: wie fluessig war die Animation? */
     fprintf (stderr, "boskoop-mission: %d Bilder in %.0f ms (%.1f Bilder/s), %d Fenster, %dx%d\n",
              bilder, jetzt () - start, bilder * 1000.0 / (jetzt () - start), n, W, H);
+}
+
+
+/* ---- Trackpad: Touchegg meldet die Wisch-Geste mit Fortschritt in Prozent (D-Bus) ---- */
+static void geste_signal (GDBusConnection *c, const gchar *sender, const gchar *pfad, const gchar *schnittstelle,
+                          const gchar *signal, GVariant *werte, gpointer daten)
+{
+  guint32 typ, richtung, geraet; gdouble prozent; gint32 finger; guint64 zeit;
+  (void) c; (void) sender; (void) pfad; (void) schnittstelle; (void) daten;
+  g_variant_get (werte, "(uudiut)", &typ, &richtung, &prozent, &finger, &geraet, &zeit);
+  if (typ != 1) return;                 /* nur Wischen */
+  g_richtung = richtung; g_finger = finger; g_prozent = prozent; g_zaehler++;
+  if (strcmp (signal, "OnGestureEnd") == 0) { g_ende = 1; g_aktiv = 0; }
+  else { g_aktiv = 1; g_ende = 0; }
+}
+
+static void touchegg_verbinden (void)
+{
+  GError *fehler = NULL;
+  touchegg = g_dbus_connection_new_for_address_sync ("unix:abstract=touchegg",
+               G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT, NULL, NULL, &fehler);
+  if (!touchegg) { if (fehler) g_error_free (fehler); return; }
+  g_dbus_connection_signal_subscribe (touchegg, NULL, "io.github.joseexposito.Touchegg", NULL,
+                                      "/io/github/joseexposito/Touchegg", NULL, G_DBUS_SIGNAL_FLAGS_NONE,
+                                      geste_signal, NULL, NULL);
+}
+
+static void glib_abarbeiten (void)
+{
+  while (g_main_context_iteration (NULL, FALSE)) ;
+}
+
+/* X-Ereignisse ohne Warten abholen: nur Damage (Fensterinhalt geaendert) */
+static void schaden_abholen (void)
+{
+  while (XPending (d))
+    {
+      XEvent e;
+      XPeekEvent (d, &e);
+      if (damage_ev >= 0 && e.type == damage_ev + XDamageNotify)
+        {
+          XNextEvent (d, &e);
+          XDamageSubtract (d, ((XDamageNotifyEvent *) &e)->damage, None, None);
+          neu_malen = 1;
+        }
+      else break;
+    }
+}
+
+/* Den Fingern folgen, bis die Geste endet.  zu: 0 = Oeffnen (nach oben), 1 = Schliessen (nach unten).
+ * Rueckgabe: 1 = Uebersicht bleibt offen, 0 = zu */
+static int folgen (int zu)
+{
+  double warte_bis = jetzt () + 300, letzt = jetzt ();
+  for (;;)
+    {
+      double s = jetzt (), ziel;
+      glib_abarbeiten ();
+      schaden_abholen ();
+      /* beim Oeffnen noch gar keine Meldung von Touchegg (Geste schon vorbei): normal oeffnen */
+      if (!zu && g_zaehler == 0 && s > warte_bis)
+        return 1;
+      ziel = fmin (1, fmax (0, g_prozent / 100.0));
+      if (zu) ziel = 1 - ziel;
+      t_jetzt += (ziel - t_jetzt) * fmin (1, (s - letzt) / 40.0);   /* weich hinterher */
+      letzt = s;
+      malen (t_jetzt, -1);
+      XSync (d, False);
+      if (g_ende)
+        break;
+      double rest = 1000.0 / 60 - (jetzt () - s);
+      if (rest > 0) usleep ((useconds_t) (rest * 1000));
+    }
+  g_ende = 0;
+  /* losgelassen: wie am Mac reicht ein Viertel des Wegs */
+  return zu ? (g_prozent < 25) : (g_prozent >= 25);
+}
+
+/* Schreibtisch gewechselt (drei Finger seitlich): Uebersicht mit den neuen Fenstern */
+static void neu_sammeln (void)
+{
+  int i;
+  for (i = 0; i < n; i++)
+    {
+      if (f[i].schaden) XDamageDestroy (d, f[i].schaden);
+      XRenderFreePicture (d, f[i].bild);
+      XFreePixmap (d, f[i].pix);
+    }
+  n = 0; ueber = -1;
+  fenster_sammeln ();
+  for (i = 0; i < n; i++) if (f[i].client == win) f[i] = f[--n];
+  anordnen ();
+  malen (1, -1);
 }
 
 /* ---- Aktionen ---- */
@@ -455,7 +569,7 @@ static int nachbar (int von, int dx, int dy)
 
 static void beenden (int gewaehlt)
 {
-  animieren (1, 0, SCHLIESSEN_MS, gewaehlt);
+  animieren (t_jetzt, 0, SCHLIESSEN_MS * fmax (0.4, t_jetzt), gewaehlt);
   if (gewaehlt >= 0)
     nachricht (f[gewaehlt].client, "_NET_ACTIVE_WINDOW", 2, CurrentTime, 0);
   XUngrabKeyboard (d, CurrentTime);
@@ -466,9 +580,13 @@ static void beenden (int gewaehlt)
 
 int main (int argc, char **argv)
 {
-  int ev, er, i;
+  int ev, er, i, geste = 0, nur_pruefen = 0;
   Atom auswahl;
-  (void) argc; (void) argv;
+  for (i = 1; i < argc; i++)
+    {
+      if (strcmp (argv[i], "--geste") == 0) geste = 1;
+      else if (strcmp (argv[i], "--offen") == 0) nur_pruefen = 1;
+    }
   if (!(d = XOpenDisplay (NULL))) { fprintf (stderr, "boskoop-mission: kein Bildschirm\n"); return 1; }
   scr = DefaultScreen (d);
   root = RootWindow (d, scr);
@@ -478,6 +596,9 @@ int main (int argc, char **argv)
   auswahl = A ("_BOSKOOP_MISSION_CONTROL");
   {
     Window alt = XGetSelectionOwner (d, auswahl);
+    if (nur_pruefen) return alt != None ? 0 : 3;
+    /* von der Geste aus und schon offen: das offene Mission Control folgt den Fingern selbst */
+    if (alt != None && geste) return 0;
     if (alt != None)
       {
         XEvent e; memset (&e, 0, sizeof e);
@@ -499,6 +620,11 @@ int main (int argc, char **argv)
     if (dpi && atof (dpi) > 0) skala = atof (dpi) / 96.0;
     if (skala < 1) skala = 1;
   }
+  {
+    int de, dfe;
+    if (XDamageQueryExtension (d, &de, &dfe)) damage_ev = de;
+  }
+  touchegg_verbinden ();   /* auch bei F3 / Ecke: zum Schliessen mit drei Fingern nach unten */
   schreibtische_holen ();
   fenster_sammeln ();
   hintergrund_holen ();
@@ -544,11 +670,19 @@ int main (int argc, char **argv)
   /* erstes Bild schon fertig malen, bevor das Fenster erscheint: kein Flackern */
   malen (0, -1);
   XMapRaised (d, win);
+  XSelectInput (d, root, PropertyChangeMask);
   XSetSelectionOwner (d, auswahl, win, CurrentTime);
   for (i = 0; i < 50 && XGrabKeyboard (d, win, True, GrabModeAsync, GrabModeAsync, CurrentTime) != GrabSuccess; i++)
     usleep (10000);
   XSync (d, False);
-  animieren (0, 1, OEFFNEN_MS, -1);
+  if (geste && touchegg)
+    {
+      if (folgen (0)) animieren (t_jetzt, 1, OEFFNEN_MS * fmax (0.35, 1 - t_jetzt), -1);
+      else beenden (-1);
+    }
+  else
+    animieren (0, 1, OEFFNEN_MS, -1);
+  g_zaehler = 0; g_aktiv = 0; g_ende = 0;
 
   {
     Window r, c; int px, py, wx, wy; unsigned int kn;
@@ -560,7 +694,29 @@ int main (int argc, char **argv)
   for (;;)
     {
       XEvent e;
+      if (!XPending (d))
+        {
+          struct pollfd pf = { ConnectionNumber (d), POLLIN, 0 };
+          /* waehrend Videos laufen oder eine Geste kommt: oefter schauen */
+          poll (&pf, 1, (neu_malen || g_aktiv) ? 16 : 40);
+          glib_abarbeiten ();
+          /* drei Finger nach unten: den Fingern folgend schliessen */
+          if (g_aktiv && g_finger >= 3 && g_richtung == 2)
+            {
+              if (folgen (1)) animieren (t_jetzt, 1, OEFFNEN_MS * 0.6, -1);
+              else beenden (-1);
+              g_zaehler = 0;
+            }
+          if (neu_malen && !XPending (d)) { neu_malen = 0; malen (1, -1); }
+          continue;
+        }
       XNextEvent (d, &e);
+      if (damage_ev >= 0 && e.type == damage_ev + XDamageNotify)
+        {
+          XDamageSubtract (d, ((XDamageNotifyEvent *) &e)->damage, None, None);
+          neu_malen = 1;
+          continue;
+        }
       switch (e.type)
         {
         case Expose:
@@ -598,6 +754,10 @@ int main (int argc, char **argv)
                 malen (1, -1);
               }
           }
+          break;
+        case PropertyNotify:
+          if (e.xproperty.window == root && e.xproperty.atom == A ("_NET_CURRENT_DESKTOP"))
+            neu_sammeln ();
           break;
         case ClientMessage:
           if (e.xclient.message_type == auswahl) beenden (-1);

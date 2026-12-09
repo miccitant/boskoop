@@ -210,7 +210,7 @@ put $U/daten-uebernehmen.svg usr/share/icons/hicolor/scalable/apps/daten-ueberne
 M=$C/programme/mac-gewohnheiten
 [ -x "$M/mission-control/boskoop-ecken" ] || cc -O2 -o "$M/mission-control/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr
 cc -O2 -o "$M/mission-control/boskoop-mission" "$M/mission-control/boskoop-mission.c" \
-    $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr) -lm
+    $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
 put $M/mission-control/boskoop-mission        usr/local/bin/boskoop-mission 755
 put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 755
 put $M/spotlight/boskoop-spotlight.desktop    usr/share/applications/boskoop-spotlight.desktop 644
