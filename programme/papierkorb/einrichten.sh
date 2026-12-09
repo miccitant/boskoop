@@ -21,11 +21,19 @@ for H in /home/*; do
     if [ -S /run/user/$KID/bus ] && pgrep -u "$KONTO" -x xfce4-session >/dev/null 2>&1; then
         runuser -u "$KONTO" -- env HOME="$H" DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus \
             XDG_RUNTIME_DIR=/run/user/$KID sh $K "${1:-an}"
+        # Dock neu starten, damit es die deutschen Texte liest
+        if pgrep -u "$KONTO" -x plank >/dev/null; then
+            SP=$(pgrep -u "$KONTO" -x xfce4-session | head -n1)
+            DSP=$(tr '\0' '\n' 2>/dev/null < /proc/$SP/environ | sed -n 's/^DISPLAY=//p')
+            XA=$(tr '\0' '\n' 2>/dev/null < /proc/$SP/environ | sed -n 's/^XAUTHORITY=//p')
+            pkill -u "$KONTO" -x plank; sleep 1
+            runuser -u "$KONTO" -- env HOME="$H" DISPLAY="${DSP:-:0}" XAUTHORITY="${XA:-$H/.Xauthority}" \
+                DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus XDG_RUNTIME_DIR=/run/user/$KID \
+                setsid plank >/dev/null 2>&1 &
+        fi
     else
         runuser -u "$KONTO" -- env HOME="$H" dbus-run-session -- sh $K "${1:-an}" >/dev/null 2>&1
         echo "$KONTO: abgemeldet, wirkt beim nächsten Anmelden"
     fi
 done
-# laufende Docks neu starten, damit sie die deutschen Texte lesen (Plank startet sich selbst neu)
-[ "${1:-an}" = an ] && pkill -x plank 2>/dev/null
 [ "${1:-an}" = an ] && echo "Fertig: Papierkorb rechts im Dock."
