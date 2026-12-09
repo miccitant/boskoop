@@ -13,7 +13,8 @@ B=/usr/local/share/boskoop/wache
 install -m 755 "$C/boskoop-wache" /usr/local/sbin/boskoop-wache
 install -m 644 "$C/boskoop-wache.service" "$C/boskoop-wache.timer" /etc/systemd/system/
 install -m 644 "$C/99boskoop-wache" /etc/apt/apt.conf.d/99boskoop-wache
-install -d "$B/trackpad-treiber" "$B/thunar-blass"
+install -d "$B/trackpad-treiber" "$B/thunar-blass" "$B/plank-stapel"
+install -m 644 "$P/plank-stapel/deb-bauen.sh" "$P/plank-stapel/stapel.patch" "$B/plank-stapel/"
 install -m 644 "$P/trackpad-treiber/deb-bauen.sh" "$B/trackpad-treiber/"
 install -m 644 "$P/thunar-blass/deb-bauen.sh" "$P/thunar-blass/versteckt-blass.patch" "$P/thunar-blass/uebersicht.patch" "$P/thunar-blass/umbenennen.patch" "$B/thunar-blass/"
 install -m 644 "$C/quelle-holen.sh" "$B/quelle-holen.sh"
@@ -25,6 +26,11 @@ if [ ! -f /etc/boskoop/wache.conf ]; then
     dpkg-query -W -f='${Version}' xserver-xorg-input-libinput 2>/dev/null | grep -q '+langsam' && tp=an || tp=aus
     { dpkg-query -W -f='${Version}' thunar 2>/dev/null | grep -q '+blass' || [ -x "$H/.local/bin/thunar" ]; } && th=an || th=aus
     printf '# boskoop-Wache: was nach Updates automatisch wiederhergestellt wird (an/aus)\ntrackpad=%s\nthunar=%s\n' "$tp" "$th" > /etc/boskoop/wache.conf
+fi
+# Dock mit Stapeln: nur wenn es schon das boskoop-Dock ist (plank-stapel/einrichten.sh schaltet es ein)
+if ! grep -qs '^plank=' /etc/boskoop/wache.conf; then
+    dpkg-query -W -f='${Version}' plank 2>/dev/null | grep -q '+stapel' && pl=an || pl=aus
+    echo "plank=$pl" >> /etc/boskoop/wache.conf
 fi
 # Der Trackpad-Treiber muss nicht mehr festgehalten werden: Sicherheits-Updates duerfen kommen,
 # die Wache passt die neue Version gleich wieder an

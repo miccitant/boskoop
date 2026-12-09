@@ -40,6 +40,11 @@ apt-get install -y --no-install-recommends dpkg-dev debhelper fakeroot quilt \
     libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev xfce4-dev-tools >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/trackpad-treiber/deb-bauen.sh" "$D/debs"
 sudo -u "$BENUTZER" sh "$C/programme/thunar-blass/deb-bauen.sh" "$D/debs"
+# Dock (Plank) mit Ordnern als Stapel wie am Mac
+apt-get install -y --no-install-recommends gnome-common valac libbamf3-dev libcairo2-dev libdbusmenu-gtk3-dev \
+    libgdk-pixbuf-2.0-dev libgee-0.8-dev libgnome-menu-3-dev libwnck-3-dev libxml2-utils libx11-dev \
+    valadoc at-spi2-core dbus-x11 xvfb >/dev/null
+sudo -u "$BENUTZER" sh "$C/programme/plank-stapel/deb-bauen.sh" "$D/debs"
 
 echo "== 2/6 Mint entpacken"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"
