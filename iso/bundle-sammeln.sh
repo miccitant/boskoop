@@ -319,6 +319,9 @@ printf -- '--keep-configuration\n' > "$R/etc/mintupdate-automatic-upgrades.conf"
 # einrichten.sh laeuft im chroot (braucht die installierten Programme), Konten gibt es dort noch keine
 mkdir -p "$R/usr/share/boskoop/mac-programme"
 rsync -a --exclude LIESMICH.md "$C/programme/mac-programme/" "$R/usr/share/boskoop/mac-programme/quelle/"
+# Papierkorb im Dock: deutsche Texte fuer Plank (im-chroot.sh richtet sie ein)
+mkdir -p "$R/usr/share/boskoop/papierkorb"
+rsync -a --exclude LIESMICH.md "$C/programme/papierkorb/" "$R/usr/share/boskoop/papierkorb/quelle/"
 
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
