@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: https://github.com/miccitant/boskoop/issues\n"
-"POT-Creation-Date: 2026-12-09 19:39+0000\n"
+"POT-Creation-Date: 2026-12-09 19:55+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -83,20 +83,22 @@ msgid "Threads"
 msgstr "threads"
 
 #: programme/apfelmenue/boskoop-apfel:154
-#: programme/apfelmenue/boskoop-apfel:184
 #: programme/apfelmenue/boskoop-apfelmenue:102
 msgid "Über diesen Mac"
 msgstr "About This Mac"
 
 #: programme/apfelmenue/boskoop-apfel:176
+#: programme/apfelmenue/boskoop-apfel:266
 msgid "Grafik"
 msgstr "Graphics"
 
 #: programme/apfelmenue/boskoop-apfel:176
+#: programme/apfelmenue/boskoop-apfel:265
 msgid "Prozessor"
 msgstr "Processor"
 
 #: programme/apfelmenue/boskoop-apfel:177
+#: programme/apfelmenue/boskoop-apfel:264
 msgid "Modell"
 msgstr "Model"
 
@@ -105,6 +107,7 @@ msgid "Speicher"
 msgstr "Memory"
 
 #: programme/apfelmenue/boskoop-apfel:182
+#: programme/apfelmenue/boskoop-apfel:269
 msgid "System"
 msgstr "System"
 
@@ -112,11 +115,94 @@ msgstr "System"
 msgid "Weitere Infos …"
 msgstr "More Info…"
 
-#: programme/apfelmenue/boskoop-apfel:206
+#: programme/apfelmenue/boskoop-apfel:210
+msgid "Festplatte"
+msgstr "hard disk"
+
+#: programme/apfelmenue/boskoop-apfel:214
+#, python-format
+msgid "%s frei"
+msgstr "%s available"
+
+#: programme/apfelmenue/boskoop-apfel:225
+msgid "Akku-Kapazität"
+msgstr "Battery capacity"
+
+#: programme/apfelmenue/boskoop-apfel:227
+msgid "Ladezyklen"
+msgstr "Cycle count"
+
+#: programme/apfelmenue/boskoop-apfel:229
+msgid "Ladestand"
+msgstr "Charge"
+
+#: programme/apfelmenue/boskoop-apfel:237
+msgid "WLAN"
+msgstr "Wi-Fi"
+
+#: programme/apfelmenue/boskoop-apfel:240
+msgid "vorhanden"
+msgstr "available"
+
+#: programme/apfelmenue/boskoop-apfel:249
+#, python-format
+msgid "%d Tage, "
+msgstr "%d days, "
+
+#: programme/apfelmenue/boskoop-apfel:253
+msgid "Systembericht"
+msgstr "System Report"
+
+#: programme/apfelmenue/boskoop-apfel:264
+msgid "Hardware"
+msgstr "Hardware"
+
+#: programme/apfelmenue/boskoop-apfel:264
+msgid "Modell-Kennung"
+msgstr "Model Identifier"
+
+#: programme/apfelmenue/boskoop-apfel:265
+msgid "Arbeitsspeicher"
+msgstr "Memory"
+
+#: programme/apfelmenue/boskoop-apfel:266
+msgid "Speicherplatz"
+msgstr "Storage"
+
+#: programme/apfelmenue/boskoop-apfel:267 programme/willkommen/willkommen:826
+msgid "Akku"
+msgstr "Battery"
+
+#: programme/apfelmenue/boskoop-apfel:268
+msgid "Netzwerk"
+msgstr "Network"
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Grundlage"
+msgstr "Based on"
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Rechnername"
+msgstr "Computer name"
+
+#: programme/apfelmenue/boskoop-apfel:269
+msgid "Software"
+msgstr "Software"
+
+#: programme/apfelmenue/boskoop-apfel:270
+#: programme/daten-uebernehmen/daten-uebernehmen:1114
+msgid "Benutzer"
+msgstr "User"
+
+#: programme/apfelmenue/boskoop-apfel:270
+msgid "Eingeschaltet seit"
+msgstr "Uptime"
+
+#: programme/apfelmenue/boskoop-apfel:308
 msgid "Programme sofort beenden"
 msgstr "Force Quit Applications"
 
-#: programme/apfelmenue/boskoop-apfel:217
+#: programme/apfelmenue/boskoop-apfel:319
 msgid ""
 "Wenn ein Programm nicht mehr reagiert, wähle es aus und klicke auf „Sofort "
 "beenden“. Nicht gesicherte Änderungen gehen dabei verloren."
@@ -124,54 +210,54 @@ msgstr ""
 "If an app doesn't respond, select it and click “Force Quit”. Unsaved changes "
 "will be lost."
 
-#: programme/apfelmenue/boskoop-apfel:228
-#: programme/apfelmenue/boskoop-apfel:311
+#: programme/apfelmenue/boskoop-apfel:330
+#: programme/apfelmenue/boskoop-apfel:413
 #: programme/daten-uebernehmen/daten-uebernehmen:1611
 #: programme/daten-uebernehmen/daten-uebernehmen:1847
 msgid "Abbrechen"
 msgstr "Cancel"
 
-#: programme/apfelmenue/boskoop-apfel:230
+#: programme/apfelmenue/boskoop-apfel:332
 msgid "Sofort beenden"
 msgstr "Force Quit"
 
-#: programme/apfelmenue/boskoop-apfel:295
+#: programme/apfelmenue/boskoop-apfel:397
 msgid "Möchtest du deinen Computer jetzt neu starten?"
 msgstr "Are you sure you want to restart your computer now?"
 
-#: programme/apfelmenue/boskoop-apfel:296
+#: programme/apfelmenue/boskoop-apfel:398
 #, python-format
 msgid "Der Computer wird in %d Sekunden automatisch neu gestartet."
 msgstr "Your computer will restart automatically in %d seconds."
 
-#: programme/apfelmenue/boskoop-apfel:297
+#: programme/apfelmenue/boskoop-apfel:399
 msgid "Neustart"
 msgstr "Restart"
 
-#: programme/apfelmenue/boskoop-apfel:298
+#: programme/apfelmenue/boskoop-apfel:400
 msgid "Möchtest du deinen Computer jetzt ausschalten?"
 msgstr "Are you sure you want to shut down your computer now?"
 
-#: programme/apfelmenue/boskoop-apfel:299
+#: programme/apfelmenue/boskoop-apfel:401
 #, python-format
 msgid "Der Computer wird in %d Sekunden automatisch ausgeschaltet."
 msgstr "Your computer will shut down automatically in %d seconds."
 
-#: programme/apfelmenue/boskoop-apfel:300
+#: programme/apfelmenue/boskoop-apfel:402
 msgid "Ausschalten"
 msgstr "Shut Down"
 
-#: programme/apfelmenue/boskoop-apfel:301
+#: programme/apfelmenue/boskoop-apfel:403
 #, python-format
 msgid "Möchtest du dich wirklich abmelden, %s?"
 msgstr "Are you sure you want to log out, %s?"
 
-#: programme/apfelmenue/boskoop-apfel:302
+#: programme/apfelmenue/boskoop-apfel:404
 #, python-format
 msgid "Du wirst in %d Sekunden automatisch abgemeldet."
 msgstr "You will be logged out automatically in %d seconds."
 
-#: programme/apfelmenue/boskoop-apfel:303
+#: programme/apfelmenue/boskoop-apfel:405
 msgid "Abmelden"
 msgstr "Log Out"
 
@@ -674,10 +760,6 @@ msgstr "Everything else that was directly in the home folder"
 #: programme/daten-uebernehmen/daten-uebernehmen:1066
 msgid "Weitere Ordner"
 msgstr "Other folders"
-
-#: programme/daten-uebernehmen/daten-uebernehmen:1114
-msgid "Benutzer"
-msgstr "User"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1179
 msgid "Suche braucht Administratorrechte"
@@ -1537,10 +1619,6 @@ msgid ""
 msgstr ""
 "That makes it last much longer. For a long trip, set it to 100 % in the "
 "\"Battery Limit\" app (Menu > Settings)."
-
-#: programme/willkommen/willkommen:826
-msgid "Akku"
-msgstr "Battery"
 
 #: programme/willkommen/willkommen:826
 msgid ""

@@ -181,11 +181,113 @@ def ueber():
     bos, basis = system()
     zeile(grid, r, _("System"), bos + "\n" + basis)
     knopf = Gtk.Button(label=_("Weitere Infos …"), halign=Gtk.Align.CENTER, margin_top=16)
-    knopf.connect("clicked", lambda _b: start(["xfce4-terminal", "--hold", "-T", _("Über diesen Mac"),
-                                              "-e", "sh -c 'boskoop-info 2>/dev/null || inxi -F'"]))
+    knopf.connect("clicked", lambda _b: bericht(w))
     box.pack_start(knopf, False, False, 0)
     w.show_all()
     Gtk.main()
+
+
+# ---------------------------------------------------------------- Weitere Infos (Systembericht)
+def befehl(*args):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=4).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def groesse(b):
+    for einheit in ("B", "KB", "MB", "GB", "TB"):
+        if b < 1000 or einheit == "TB":
+            return ("%.0f %s" if einheit in ("B", "KB") or b >= 100 else "%.1f %s") % (b, einheit)
+        b /= 1000.0
+
+
+def festplatte():
+    zeilen = []
+    for z in befehl("lsblk", "-dnbo", "NAME,SIZE,ROTA,TYPE,MODEL").splitlines():
+        t = z.split(None, 4)
+        if len(t) >= 4 and t[3] == "disk" and not t[0].startswith(("zram", "loop")) and int(t[1]) > 2e9:
+            art = _("Festplatte") if t[2] == "1" else "SSD"
+            zeilen.append("%s %s (%s)" % (t[4] if len(t) > 4 else "", groesse(int(t[1])), art))
+    st = os.statvfs("/")
+    frei = st.f_bavail * st.f_frsize
+    zeilen.append(_("%s frei") % groesse(frei))
+    return "\n".join(z.strip() for z in zeilen)
+
+
+def akku():
+    b = "/sys/class/power_supply/BAT0/"
+    if not os.path.isdir(b):
+        return []
+    zeilen = []
+    voll, neu = lies(b + "energy_full") or lies(b + "charge_full"), lies(b + "energy_full_design") or lies(b + "charge_full_design")
+    if voll and neu and int(neu) > 0:
+        zeilen.append((_("Akku-Kapazität"), "%d %%" % round(100 * int(voll) / int(neu))))
+    if lies(b + "cycle_count") not in ("", "0"):
+        zeilen.append((_("Ladezyklen"), lies(b + "cycle_count")))
+    if lies(b + "capacity"):
+        zeilen.append((_("Ladestand"), lies(b + "capacity") + " %"))
+    return zeilen
+
+
+def netz():
+    zeilen = []
+    for z in befehl("lspci").splitlines():
+        if "Network controller" in z or "Ethernet controller" in z:
+            zeilen.append((_("WLAN") if "Network" in z else "Ethernet",
+                           re.sub(r"\s*\(rev [^)]*\)", "", z.split(": ", 1)[-1]).replace("Corporation ", "")[:60]))
+    if os.path.isdir("/sys/class/bluetooth/hci0"):
+        zeilen.append(("Bluetooth", _("vorhanden")))
+    return zeilen
+
+
+def laufzeit():
+    s = int(float(lies("/proc/uptime", "0").split()[0]))
+    t, s = divmod(s, 86400)
+    h, s = divmod(s, 3600)
+    m = s // 60
+    return (_("%d Tage, ") % t if t else "") + "%d:%02d h" % (h, m)
+
+
+def bericht(eltern):
+    w = Gtk.Window(title=_("Systembericht"), transient_for=eltern)
+    w.set_default_size(520, 560)
+    w.set_icon_name("computer")
+    w.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and w.destroy())
+    rollen = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    w.add(rollen)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=22)
+    rollen.add(box)
+    name, zusatz, kennung = modell()
+    bos, basis = system()
+    gruppen = [
+        (_("Hardware"), [(_("Modell"), (name + " " + zusatz).strip()), (_("Modell-Kennung"), kennung),
+                         (_("Prozessor"), prozessor()), (_("Arbeitsspeicher"), speicher()),
+                         (_("Grafik"), grafik()), (_("Speicherplatz"), festplatte())]),
+        (_("Akku"), akku()),
+        (_("Netzwerk"), netz()),
+        (_("Software"), [(_("System"), bos), (_("Grundlage"), basis), (_("Rechnername"), platform.node()),
+                         (_("Benutzer"), pwd.getpwuid(os.getuid()).pw_name), (_("Eingeschaltet seit"), laufzeit())]),
+    ]
+    grid = Gtk.Grid(column_spacing=14, row_spacing=5)
+    box.pack_start(grid, False, False, 0)
+    r = 0
+    for titel, zeilen in gruppen:
+        zeilen = [(a, b) for a, b in zeilen if b]
+        if not zeilen:
+            continue
+        k = Gtk.Label(xalign=0, margin_top=12 if r else 0)
+        k.set_markup("<b>%s</b>" % GLib.markup_escape_text(titel))
+        grid.attach(k, 0, r, 2, 1)
+        grid.attach(Gtk.Separator(hexpand=True), 0, r + 1, 2, 1)
+        r += 2
+        for a, b in zeilen:
+            links = Gtk.Label(label=a, xalign=1, yalign=0)
+            links.get_style_context().add_class("dim-label")
+            grid.attach(links, 0, r, 1, 1)
+            grid.attach(Gtk.Label(label=b, xalign=0, wrap=True, max_width_chars=48), 1, r, 1, 1)
+            r += 1
+    w.show_all()
 
 
 def start(befehl):
