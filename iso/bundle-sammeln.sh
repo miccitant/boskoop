@@ -313,6 +313,8 @@ put $C/programme/thunar-blass/deb-bauen.sh       usr/local/share/boskoop/wache/t
 put $C/programme/thunar-blass/versteckt-blass.patch usr/local/share/boskoop/wache/thunar-blass/versteckt-blass.patch 644
 put $C/programme/thunar-blass/uebersicht.patch usr/local/share/boskoop/wache/thunar-blass/uebersicht.patch 644
 put $C/programme/thunar-blass/umbenennen.patch usr/local/share/boskoop/wache/thunar-blass/umbenennen.patch 644
+put $C/programme/plank-stapel/deb-bauen.sh      usr/local/share/boskoop/wache/plank-stapel/deb-bauen.sh 644
+put $C/programme/plank-stapel/stapel.patch      usr/local/share/boskoop/wache/plank-stapel/stapel.patch 644
 put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644

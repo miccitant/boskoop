@@ -50,7 +50,7 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
     echo "HINWEIS: Flatpaks nicht installiert"
 
-# Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen und Thunar mit blassen versteckten Dateien.
+# Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen, Thunar mit blassen versteckten Dateien, Dock mit Stapeln.
 # Nicht festgehalten: ersetzt ein Update sie, baut die boskoop-Wache die neue Version gleich wieder an.
 neu=""
 for d in /tmp/debs/*.deb; do
@@ -58,6 +58,7 @@ for d in /tmp/debs/*.deb; do
 done
 dpkg -i $neu || echo "HINWEIS: eigene Pakete (Trackpad, Thunar) nicht installiert"
 dpkg -s xserver-xorg-input-libinput | grep -q '+langsam' || echo "HINWEIS: Trackpad-Treiber ist nicht der langsame"
+dpkg -s plank | grep -q '+stapel' || echo "HINWEIS: Dock ohne Stapel (plank-stapel nicht installiert)"
 # MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
 # - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)
 # - als Reserve die .deb, falls der Installer das Paket im neuen System weglaesst

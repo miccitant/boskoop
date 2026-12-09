@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 # -*- coding: utf-8 -*-
-"""Plank's deutsche Uebersetzung um die Texte des Papierkorbs ergaenzen (Plank liefert sie nur Englisch).
-Adds German texts for Plank's trash docklet to Plank's German catalogue.
+"""Plank's deutsche Uebersetzung um die Texte des Papierkorbs und der Stapel ergaenzen (Plank liefert sie nur Englisch).
+Adds German texts for Plank's trash docklet and boskoop's stacks to Plank's German catalogue.
 Aufruf / usage:  plank-deutsch.py ORIGINAL.mo ZIEL.mo
 Bestehende Uebersetzungen bleiben, nur Fehlendes wird ergaenzt (Begriffe wie am Mac)."""
 import struct
@@ -21,6 +21,30 @@ PAPIERKORB = {
         "Die Objekte im Papierkorb werden sofort gelöscht. Das kann nicht widerrufen werden.",
     "_Cancel": "_Abbrechen",
 }
+
+# Ordner im Dock als Stapel wie am Mac (plank-stapel.patch)
+STAPEL = {
+    "Sort by": "Sortieren nach",
+    "Name": "Name",
+    "Date Added": "Hinzugefügt am",
+    "Date Modified": "Änderungsdatum",
+    "Date Created": "Erstellungsdatum",
+    "Kind": "Art",
+    "Display as": "Anzeigen als",
+    "Folder": "Ordner",
+    "Stack": "Stapel",
+    "View content as": "Inhalt anzeigen als",
+    "Automatic": "Automatisch",
+    "Fan": "Fächer",
+    "Grid": "Raster",
+    "List": "Liste",
+    "Open \u201c%s\u201d": "\u201e%s\u201c öffnen",
+    "Open in Finder": "Im Finder öffnen",
+    "%u more in Finder": "%u weitere im Finder",
+    "Back": "Zurück",
+    "Folder is empty": "Ordner ist leer",
+}
+PAPIERKORB.update(STAPEL)
 
 
 def lies_mo(pfad):
