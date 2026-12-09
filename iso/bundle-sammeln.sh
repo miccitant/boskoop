@@ -16,6 +16,9 @@ R=$B/root
 cp_dir() { [ -d "$S/$1" ] || return 0; mkdir -p "$K/$1"; rsync -a "$S/$1/" "$K/$1/"; }
 cp_dir .config/xfce4
 cp_dir .config/gtk-3.0
+# Menues oben: 2. Klick aufs Symbol klappt zu (Menue-Schatten nur nach unten), auch wenn das Referenz-Konto es nicht hat
+G=$K/.config/gtk-3.0/gtk.css; mkdir -p "$(dirname "$G")"; touch "$G"
+grep -q 'menue-zuklappen BEGIN' "$G" || cat "$C/extras/menue-zuklappen/schatten.css" >> "$G"
 cp_dir .config/plank
 cp_dir .config/touchegg
 cp_dir .config/toshy
