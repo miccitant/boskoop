@@ -17,7 +17,7 @@ fi
 for XML in /home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml; do
     [ -f "$XML" ] || continue
     KONTO=$(stat -c %U "$XML"); KID=$(id -u "$KONTO"); KH=$(getent passwd "$KONTO" | cut -d: -f6)
-    if pgrep -u "$KONTO" -x xfconfd >/dev/null 2>&1 && [ -S /run/user/$KID/bus ]; then
+    if { pgrep -u "$KONTO" -x xfce4-session || pgrep -u "$KONTO" -x xfce4-panel || pgrep -u "$KONTO" -x xfconfd; } >/dev/null 2>&1 && [ -S /run/user/$KID/bus ]; then
         runuser -u "$KONTO" -- env HOME="$KH" DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus sh "$D/kuerzel-konto" "${1:-an}"
     else
         runuser -u "$KONTO" -- env HOME="$KH" dbus-run-session -- sh "$D/kuerzel-konto" "${1:-an}" 2>/dev/null

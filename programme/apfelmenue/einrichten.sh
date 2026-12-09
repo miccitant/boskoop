@@ -14,8 +14,6 @@ install -Dm755 "$D/apfelmenue-konto" /usr/share/boskoop/apfelmenue/apfelmenue-ko
 install -Dm644 "$D/boskoop-apfelmenue.desktop" /usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop
 install -Dm644 "$D/autostart-boskoop-apfelmenue.desktop" /etc/xdg/autostart/boskoop-apfelmenue.desktop
 install -Dm644 "$D/boskoop-programme.desktop" /usr/share/applications/boskoop-programme.desktop
-# Reste der ersten Fassung (Xfce-Menuedatei) entfernen
-rm -rf /usr/share/boskoop/apfelmenue/eintraege /usr/share/boskoop/apfelmenue/apfelmenue.menu /usr/share/boskoop/apfelmenue/boskoop-programme.directory
 install -Dm644 "$(datei boskoop-apfel.svg iso/boskoop-apfel.svg)" /usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor 2>/dev/null || true
 # Englische Texte (die Programme sind Deutsch geschrieben)
@@ -29,7 +27,7 @@ KONTO_SKRIPT=/usr/share/boskoop/apfelmenue/apfelmenue-konto
 for XML in /home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml; do
     [ -f "$XML" ] || continue
     KONTO=$(stat -c %U "$XML"); KID=$(id -u "$KONTO"); KH=$(getent passwd "$KONTO" | cut -d: -f6)
-    if pgrep -u "$KONTO" -x xfconfd >/dev/null 2>&1 && [ -S /run/user/$KID/bus ]; then
+    if { pgrep -u "$KONTO" -x xfce4-session || pgrep -u "$KONTO" -x xfce4-panel || pgrep -u "$KONTO" -x xfconfd; } >/dev/null 2>&1 && [ -S /run/user/$KID/bus ]; then
         # angemeldet: in der laufenden Sitzung (wirkt sofort); Bildschirm der Sitzung fuer die Leiste
         SP=$(pgrep -u "$KONTO" -x xfce4-session | head -n1)
         DSP=$(tr '\0' '\n' 2>/dev/null < /proc/${SP:-0}/environ | sed -n 's/^DISPLAY=//p'); XA=$(tr '\0' '\n' 2>/dev/null < /proc/${SP:-0}/environ | sed -n 's/^XAUTHORITY=//p')
@@ -39,6 +37,7 @@ for XML in /home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml; do
     else
         # abgemeldet: mit eigenem D-Bus, Einstellungen werden direkt gespeichert
         runuser -u "$KONTO" -- env HOME="$KH" OFFLINE=1 dbus-run-session -- sh $KONTO_SKRIPT "${1:-an}" 2>/dev/null
+        echo "$KONTO ist abgemeldet: wirkt beim nächsten Anmelden."
     fi
 done
 [ "${1:-an}" = an ] && echo "Fertig. Oben links ist jetzt das Apfel-Menü, im Dock das Symbol „Programme“."
