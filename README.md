@@ -33,7 +33,8 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Kürzel wie am Mac in den Menüs:** ⌘S statt Strg+S, ⌥ statt Alt, ⇧ statt Umschalt
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+Ausschaltknopf zum Herunterfahren; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
 - **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
-- **Finder (Thunar):** versteckte Dateien erscheinen blass wie am Mac
+- **Finder (Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme)
+- **Mac-Gewohnheiten:** **⌘ Leertaste** Spotlight (Programme, Dateien, Rechnungen), **⇧⌘3/4/5** Bildschirmfotos auf den Schreibtisch, **Mission Control** mit drei Fingern, F3 oder aktiven Ecken, **LocalSend** statt AirDrop, Timeshift als **Time Machine** ([Details](programme/mac-gewohnheiten/LIESMICH.md))
 - **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasser Finder, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her (`sudo boskoop-wache --status` zeigt den Stand)
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele

@@ -1,0 +1,250 @@
+--- thunar/thunar-standard-view.h.orig
++++ thunar/thunar-standard-view.h
+@@ -177,6 +177,8 @@
+ void                thunar_standard_view_queue_popup           (ThunarStandardView       *standard_view,
+                                                                 GdkEventButton           *event);
+ void                thunar_standard_view_selection_changed     (ThunarStandardView       *standard_view);
++gboolean            thunar_standard_view_rename_inline         (ThunarStandardView       *standard_view,
++                                                                ThunarFile               *file);
+ void                thunar_standard_view_set_history           (ThunarStandardView       *standard_view,
+                                                                 ThunarHistory            *history);
+ ThunarHistory      *thunar_standard_view_get_history           (ThunarStandardView       *standard_view);
+--- thunar/thunar-standard-view.c.orig
++++ thunar/thunar-standard-view.c
+@@ -44,6 +44,7 @@
+ #include <thunar/thunar-gobject-extensions.h>
+ #include <thunar/thunar-gtk-extensions.h>
+ #include <thunar/thunar-history.h>
++#include <thunar/thunar-io-jobs.h>
+ #include <thunar/thunar-icon-renderer.h>
+ #include <thunar/thunar-text-renderer.h>
+ #include <thunar/thunar-marshal.h>
+@@ -61,6 +62,16 @@
+ #include <gdk/gdkx.h>
+ #endif
+ 
++/* boskoop: rename in place like the macOS Finder */
++static void thunar_standard_view_boskoop_edited          (GtkCellRendererText *renderer,
++                                                          const gchar         *path_string,
++                                                          const gchar         *new_text,
++                                                          ThunarStandardView  *standard_view);
++static void thunar_standard_view_boskoop_editing_started (GtkCellRenderer     *renderer,
++                                                          GtkCellEditable     *editable,
++                                                          const gchar         *path_string,
++                                                          ThunarStandardView  *standard_view);
++
+ 
+ 
+ /* Property identifiers */
+@@ -859,6 +870,10 @@
+   g_object_ref_sink (G_OBJECT (standard_view->name_renderer));
+   g_object_bind_property (G_OBJECT (standard_view->preferences), "misc-highlighting-enabled", G_OBJECT (standard_view->name_renderer), "highlighting-enabled", G_BINDING_SYNC_CREATE);
+ 
++  /* boskoop: rename in place like the macOS Finder */
++  g_signal_connect (G_OBJECT (standard_view->name_renderer), "edited", G_CALLBACK (thunar_standard_view_boskoop_edited), standard_view);
++  g_signal_connect (G_OBJECT (standard_view->name_renderer), "editing-started", G_CALLBACK (thunar_standard_view_boskoop_editing_started), standard_view);
++
+   /* this is required in order to disable foreground & background colors on the text renderers when the feature is disabled */
+   g_object_bind_property (G_OBJECT (standard_view->preferences), "misc-highlighting-enabled", G_OBJECT (standard_view->name_renderer), "foreground-set", G_BINDING_SYNC_CREATE);
+ 
+@@ -4718,3 +4733,177 @@
+ 
+   g_object_unref (file);
+ }
++
++
++
++/* boskoop: rename in place like the macOS Finder */
++static void
++thunar_standard_view_boskoop_rename_error (ExoJob             *job,
++                                           GError             *error,
++                                           ThunarStandardView *standard_view)
++{
++  GArray     *param_values;
++  ThunarFile *file;
++
++  param_values = thunar_simple_job_get_param_values (THUNAR_SIMPLE_JOB (job));
++  file = g_value_get_object (&g_array_index (param_values, GValue, 0));
++  thunar_dialogs_show_error (GTK_WIDGET (standard_view), error,
++                             _("Failed to rename \"%s\""),
++                             thunar_file_get_display_name (file));
++}
++
++
++
++static void
++thunar_standard_view_boskoop_rename_finished (ExoJob  *job,
++                                              gpointer user_data)
++{
++  g_object_unref (job);
++}
++
++
++
++static void
++thunar_standard_view_boskoop_edited (GtkCellRendererText *renderer,
++                                     const gchar         *path_string,
++                                     const gchar         *new_text,
++                                     ThunarStandardView  *standard_view)
++{
++  GtkTreePath *path;
++  GtkTreeIter  iter;
++  ThunarFile  *file;
++  ThunarJob   *job;
++
++  _thunar_return_if_fail (THUNAR_IS_STANDARD_VIEW (standard_view));
++
++  path = gtk_tree_path_new_from_string (path_string);
++  if (path == NULL)
++    return;
++
++  if (gtk_tree_model_get_iter (GTK_TREE_MODEL (standard_view->model), &iter, path))
++    {
++      file = thunar_list_model_get_file (standard_view->model, &iter);
++      if (file != NULL
++          && new_text != NULL && *new_text != '\0'
++          && strchr (new_text, '/') == NULL
++          && g_strcmp0 (thunar_file_get_display_name (file), new_text) != 0)
++        {
++          job = thunar_io_jobs_rename_file (file, new_text, THUNAR_OPERATION_LOG_OPERATIONS);
++          if (G_LIKELY (job != NULL))
++            {
++              g_signal_connect_object (job, "error", G_CALLBACK (thunar_standard_view_boskoop_rename_error), standard_view, 0);
++              g_signal_connect (job, "finished", G_CALLBACK (thunar_standard_view_boskoop_rename_finished), NULL);
++              exo_job_launch (EXO_JOB (job));
++            }
++        }
++      if (file != NULL)
++        g_object_unref (file);
++    }
++
++  gtk_tree_path_free (path);
++}
++
++
++
++static gboolean
++thunar_standard_view_boskoop_select_name (gpointer user_data)
++{
++  GtkEntry    *entry = GTK_ENTRY (user_data);
++  const gchar *text;
++  gchar       *ext;
++  glong        end = -1;
++
++  if (gtk_widget_get_realized (GTK_WIDGET (entry)))
++    {
++      text = gtk_entry_get_text (entry);
++      /* folders: whole name; files: the name without the extension, like the Finder */
++      if (!GPOINTER_TO_INT (g_object_get_data (G_OBJECT (entry), "boskoop-is-folder")))
++        {
++          ext = thunar_util_str_get_extension (text);
++          if (ext != NULL && ext > text)
++            end = g_utf8_pointer_to_offset (text, ext);
++        }
++      gtk_editable_select_region (GTK_EDITABLE (entry), 0, end);
++    }
++
++  g_object_unref (entry);
++  return G_SOURCE_REMOVE;
++}
++
++
++
++static void
++thunar_standard_view_boskoop_editing_started (GtkCellRenderer    *renderer,
++                                              GtkCellEditable    *editable,
++                                              const gchar        *path_string,
++                                              ThunarStandardView *standard_view)
++{
++  GtkTreePath *path;
++  GtkTreeIter  iter;
++  ThunarFile  *file;
++  gboolean     is_folder = FALSE;
++
++  if (!GTK_IS_ENTRY (editable))
++    return;
++
++  path = gtk_tree_path_new_from_string (path_string);
++  if (path != NULL && gtk_tree_model_get_iter (GTK_TREE_MODEL (standard_view->model), &iter, path))
++    {
++      file = thunar_list_model_get_file (standard_view->model, &iter);
++      if (file != NULL)
++        {
++          is_folder = thunar_file_is_directory (file);
++          g_object_unref (file);
++        }
++    }
++  if (path != NULL)
++    gtk_tree_path_free (path);
++
++  g_object_set_data (G_OBJECT (editable), "boskoop-is-folder", GINT_TO_POINTER (is_folder));
++  /* the entry selects everything when it gets the focus; select the name afterwards */
++  g_idle_add (thunar_standard_view_boskoop_select_name, g_object_ref (editable));
++}
++
++
++
++/**
++ * thunar_standard_view_rename_inline:
++ * @standard_view : a #ThunarStandardView.
++ * @file          : the #ThunarFile to rename.
++ *
++ * boskoop: starts editing the name of @file directly in the view,
++ * like the macOS Finder, instead of opening the rename dialog.
++ *
++ * Return value: %TRUE if editing started, %FALSE if the caller should
++ *               fall back to the rename dialog.
++ **/
++gboolean
++thunar_standard_view_rename_inline (ThunarStandardView *standard_view,
++                                    ThunarFile         *file)
++{
++  GList       *files;
++  GList       *paths;
++  GtkTreePath *path;
++
++  _thunar_return_val_if_fail (THUNAR_IS_STANDARD_VIEW (standard_view), FALSE);
++  _thunar_return_val_if_fail (THUNAR_IS_FILE (file), FALSE);
++
++  if (THUNAR_STANDARD_VIEW_GET_CLASS (standard_view)->set_cursor == NULL
++      || standard_view->priv->search_query != NULL
++      || !thunar_file_is_renameable (file))
++    return FALSE;
++
++  files = g_list_prepend (NULL, file);
++  paths = thunar_list_model_get_paths_for_files (standard_view->model, files);
++  g_list_free (files);
++  if (paths == NULL)
++    return FALSE;
++
++  path = paths->data;
++  g_object_set (G_OBJECT (standard_view->name_renderer), "editable", TRUE, NULL);
++  (*THUNAR_STANDARD_VIEW_GET_CLASS (standard_view)->set_cursor) (standard_view, path, TRUE);
++  g_object_set (G_OBJECT (standard_view->name_renderer), "editable", FALSE, NULL);
++
++  g_list_free_full (paths, (GDestroyNotify) gtk_tree_path_free);
++  return TRUE;
++}
+--- thunar/thunar-action-manager.c.orig
++++ thunar/thunar-action-manager.c
+@@ -52,6 +52,7 @@
+ #include <thunar/thunar-tree-view.h>
+ #include <thunar/thunar-util.h>
+ #include <thunar/thunar-window.h>
++#include <thunar/thunar-standard-view.h>
+ 
+ #include <libxfce4ui/libxfce4ui.h>
+ #include <libxfce4util/libxfce4util.h>
+@@ -2442,6 +2443,12 @@
+   /* start renaming if we have exactly one selected file */
+   if (g_list_length (action_mgr->files_to_process) == 1)
+     {
++      /* boskoop: rename in place like the macOS Finder when the files view has the focus */
++      GtkWidget *focus = GTK_IS_WINDOW (window) ? gtk_window_get_focus (GTK_WINDOW (window)) : NULL;
++      GtkWidget *view  = focus != NULL ? gtk_widget_get_ancestor (focus, THUNAR_TYPE_STANDARD_VIEW) : NULL;
++      if (view != NULL && thunar_standard_view_rename_inline (THUNAR_STANDARD_VIEW (view), THUNAR_FILE (action_mgr->files_to_process->data)))
++        return TRUE;
++
+       /* run the rename dialog */
+       job = thunar_dialogs_show_rename_file (GTK_WINDOW (window), THUNAR_FILE (action_mgr->files_to_process->data), THUNAR_OPERATION_LOG_OPERATIONS);
+       if (G_LIKELY (job != NULL))

@@ -52,6 +52,8 @@ neu_bauen() {
     case "$v" in *"+$kennung"*) log "OK: $name ($v)"; return 0;; esac
     if [ -n "$NUR_SCHAUEN" ]; then log "FEHLT: $name (installiert ist $v)"; return 0; fi
     log "$name wurde durch ein Update ersetzt ($v), baue die boskoop-Version ..."
+    # aeltere boskoop-Fassung (z. B. +blass2 statt +blass3): Quelle ist die Mint-Version davor
+    v=$(printf '%s' "$v" | sed -E "s/\+${kennung%%[0-9]*}[0-9]*\$//")
     fehlend=""; for w in "$@"; do installiert "$w" || fehlend="$fehlend $w"; done
     apt_inst --no-install-recommends "$@" || { melden "$name: Bauwerkzeuge liessen sich nicht installieren (kein Internet?). Ich versuche es morgen wieder."; return 1; }
     ziel=$S/pakete/$paket
@@ -83,8 +85,9 @@ an trackpad && neu_bauen "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-in
     trackpad-treiber/deb-bauen.sh dpkg-dev debhelper fakeroot quilt curl \
     libinput-dev libudev-dev xserver-xorg-dev x11proto-dev xutils-dev pkg-config
 
-# 2. Thunar (Finder) mit blassen versteckten Dateien
-an thunar && neu_bauen "Finder (blasse versteckte Dateien)" thunar blass \
+# 2. Thunar (Finder) mit blassen versteckten Dateien, Leertaste-Uebersicht und Umbenennen im Fenster
+#    ("blass3"; aeltere boskoop-Versionen "blass1/2" werden dabei auch nachgeruestet)
+an thunar && neu_bauen "Finder (blasse versteckte Dateien, Übersicht, Umbenennen)" thunar blass3 \
     thunar-blass/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
     libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
