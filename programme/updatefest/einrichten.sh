@@ -16,6 +16,7 @@ install -m 644 "$C/99boskoop-wache" /etc/apt/apt.conf.d/99boskoop-wache
 install -d "$B/trackpad-treiber" "$B/thunar-blass"
 install -m 644 "$P/trackpad-treiber/deb-bauen.sh" "$B/trackpad-treiber/"
 install -m 644 "$P/thunar-blass/deb-bauen.sh" "$P/thunar-blass/versteckt-blass.patch" "$B/thunar-blass/"
+install -m 644 "$C/quelle-holen.sh" "$B/quelle-holen.sh"
 
 # Was bewacht wird: nur was auf diesem Rechner auch eingerichtet ist
 install -d /etc/boskoop
@@ -45,13 +46,23 @@ echo "Wache eingerichtet. Erste Pruefung (kann beim ersten Mal 10-20 Minuten dau
 # Frueherer Umweg fuers blasse Thunar im Benutzerordner: nicht mehr noetig, wenn das Paket da ist
 if dpkg-query -W -f='${Version}' thunar 2>/dev/null | grep -q '+blass' && [ -n "$SUDO_USER" ]; then
     H=$(getent passwd "$SUDO_USER" | cut -d: -f6)
-    if [ -e "$H/.local/bin/thunar" ] || [ -d "$H/.config/systemd/user/thunar.service.d" ]; then
-        alt="$H/.local/share/boskoop/thunar-umweg-alt"
-        runuser -u "$SUDO_USER" -- mkdir -p "$alt"
-        [ -e "$H/.local/bin/thunar" ] && mv "$H/.local/bin/thunar" "$alt/"
-        [ -f "$H/.config/systemd/user/thunar.service.d/blass.conf" ] && mv "$H/.config/systemd/user/thunar.service.d/blass.conf" "$alt/"
-        rmdir "$H/.config/systemd/user/thunar.service.d" 2>/dev/null || true
-        chown -R "$SUDO_USER": "$alt"
+    alt="$H/.local/share/boskoop/thunar-umweg-alt"
+    weg=""
+    for f in "$H/.local/bin/thunar" "$H/.local/bin/Thunar" \
+             "$H/.config/systemd/user/thunar.service.d/blass.conf" \
+             "$H/.local/share/dbus-1/services/org.xfce.Thunar.service" \
+             "$H/.local/share/dbus-1/services/org.xfce.Thunar.FileManager1.service" \
+             "$H/.local/share/dbus-1/services/org.xfce.FileManager.service"; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        case "$f" in *dbus-1*) grep -qs '\.local/bin/' "$f" || continue;; esac
+        mkdir -p "$alt"; mv "$f" "$alt/"; weg=1
+    done
+    rmdir "$H/.config/systemd/user/thunar.service.d" 2>/dev/null || true
+    if [ -n "$weg" ]; then
+        chown -R "$SUDO_USER": "$H/.local/share/boskoop"
+        uid=$(id -u "$SUDO_USER")
+        runuser -u "$SUDO_USER" -- env DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+            sh -c 'systemctl --user daemon-reload; thunar -q; systemctl --user try-restart thunar.service' >/dev/null 2>&1 || true
         echo "Finder laeuft jetzt aus dem Systempaket (alter Umweg liegt in $alt)."
     fi
 fi
