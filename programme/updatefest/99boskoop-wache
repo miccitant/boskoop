@@ -1,0 +1,3 @@
+// boskoop-Wache nach jeder Installation/Aktualisierung anstossen (laeuft im Hintergrund,
+// wartet bis die Aktualisierung fertig ist). Abschalten: diese Datei loeschen.
+DPkg::Post-Invoke { "if [ -d /run/systemd/system ] && [ -x /usr/local/sbin/boskoop-wache ]; then systemctl start --no-block boskoop-wache.service 2>/dev/null || true; fi"; };

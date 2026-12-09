@@ -30,7 +30,9 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
 - **Startbild:** Beim Hoch- und Herunterfahren erscheint das boskoop-Logo mit drei Ladepunkten (statt Linux Mint). Für schon installierte Systeme: `sudo sh extras/startbild/einrichten.sh`, zurück mit `zurueck.sh`.
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
-- **Trackpad:** natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
+- **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
+- **Finder (Thunar):** versteckte Dateien erscheinen blass wie am Mac
+- **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasser Finder, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her (`sudo boskoop-wache --status` zeigt den Stand)
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
 - **Leise / Power:** Tacho-Symbol oben rechts. „Leise“ (Standard) drosselt Prozessor und Grafik, damit der Lüfter fast still bleibt; „Power“ gibt volle Leistung.
