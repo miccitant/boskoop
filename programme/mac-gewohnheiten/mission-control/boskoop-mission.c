@@ -8,7 +8,10 @@
  * alle ihr "×").  Ein Fenster auf einen Schreibtisch oben ziehen verschiebt es dorthin, auf das "+" gezogen
  * bekommt es einen neuen Schreibtisch.  Die Schreibtische oben zeigen ihre Fenster: der aktuelle live, die
  * anderen so, wie sie zuletzt in Mission Control zu sehen waren (kleine Bilder in $XDG_RUNTIME_DIR, nur im
- * RAM), sonst als Rahmen mit dem Programmsymbol.  Die Fensterinhalte kommen direkt vom Fenstermanager (XComposite),
+ * RAM), sonst als Rahmen mit dem Programmsymbol.  Schreibtische lassen sich mit der Maus umsortieren,
+ * ⌥-Klick wechselt und bleibt in Mission Control, Leertaste zeigt das Fenster unter der Maus gross,
+ * ⌃← ⌃→ wechselt den Schreibtisch, ⌃1..9 springt hin, ⌃↑ ⌃↓ schliesst.
+ * Alle Knoepfe und Rundungen sind selbst gezeichnet (keine fremden Grafiken), Schrift: Inter.  Die Fensterinhalte kommen direkt vom Fenstermanager (XComposite),
  * gezeichnet wird mit XRender (Grafikkarte), daher fluessig auch auf alten MacBooks.
  * Laeuft nur, solange die Uebersicht offen ist (wenige MB).
  *
@@ -88,6 +91,9 @@ typedef struct {
 static Mini mini[MAX_MINI];
 static int n_mini;
 static int nicht_kopieren = 0;
+static int gross = -1;                  /* Leertaste: dieses Fenster gross ansehen */
+static double gross_t = 0;
+static int desk_druck = -1, desk_ziehen = 0;
 static int alle_x = 0;                  /* ⌥ gedrueckt: alle "×" zeigen */
 static int druck_fenster = -1, ziehen = 0, druck_x, druck_y, zieh_x, zieh_y;
 /* Live-Inhalte und Trackpad-Geste */
@@ -97,6 +103,7 @@ static volatile int g_aktiv = 0, g_ende = 0, g_richtung = 0, g_finger = 0, g_zae
 static volatile double g_prozent = 0;
 static GDBusConnection *touchegg = NULL;
 static void glib_abarbeiten (void);
+static void rund_fuellen (Rechteck z, double r, double cr, double cg, double cb, double a);
 static void nachricht (Window w, const char *typ, long a0, long a1, long a2);
 
 static Atom A(const char *n) { return XInternAtom (d, n, False); }
@@ -542,14 +549,6 @@ static void schatten (Rechteck r, double a)
     fuellen (r.x - i * skala, r.y - i * skala + 3 * skala, r.w + 2 * i * skala, r.h + 2 * i * skala, 0, 0, 0, a * 0.10);
 }
 
-static void rahmen_linie (Rechteck r, double dicke, double cr, double cg, double cb)
-{
-  fuellen (r.x - dicke, r.y - dicke, r.w + 2 * dicke, dicke, cr, cg, cb, 1);
-  fuellen (r.x - dicke, r.y + r.h, r.w + 2 * dicke, dicke, cr, cg, cb, 1);
-  fuellen (r.x - dicke, r.y, dicke, r.h, cr, cg, cb, 1);
-  fuellen (r.x + r.w, r.y, dicke, r.h, cr, cg, cb, 1);
-}
-
 static void text_mitte (XftFont *fo, const char *t, double mx, double y, int pille)
 {
   XGlyphInfo gi; XftColor weiss; XRenderColor wc = { 0xffff, 0xffff, 0xffff, 0xffff };
@@ -566,7 +565,10 @@ static void text_mitte (XftFont *fo, const char *t, double mx, double y, int pil
       XftTextExtentsUtf8 (d, fo, (FcChar8 *) kurz, strlen (kurz), &gi);
     }
   if (pille)
-    fuellen (mx - gi.xOff / 2.0 - 10 * skala, y - fo->ascent - 5 * skala, gi.xOff + 20 * skala, fo->ascent + fo->descent + 10 * skala, 0.1, 0.1, 0.12, 0.85);
+    {
+      Rechteck z = { mx - gi.xOff / 2.0 - 12 * skala, y - fo->ascent - 6 * skala, gi.xOff + 24 * skala, fo->ascent + fo->descent + 12 * skala };
+      rund_fuellen (z, z.h / 2, 0.11, 0.11, 0.13, 0.82);
+    }
   XftColorAllocValue (d, DefaultVisual (d, scr), DefaultColormap (d, scr), &wc, &weiss);
   XftDrawStringUtf8 (xft, &weiss, fo, (int) lround (mx - gi.xOff / 2.0), (int) lround (y), (FcChar8 *) kurz, strlen (kurz));
   XftColorFree (d, DefaultVisual (d, scr), DefaultColormap (d, scr), &weiss);
@@ -575,6 +577,134 @@ static void text_mitte (XftFont *fo, const char *t, double mx, double y, int pil
 static Rechteck zwischen (Rechteck a, Rechteck b, double t)
 {
   return (Rechteck) { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.w + (b.w - a.w) * t, a.h + (b.h - a.h) * t };
+}
+
+/* ---- runde Formen (selbst gezeichnet, weich gekantet): Masken fuer XRender, zwischengespeichert ---- */
+enum { FORM_RECHTECK, FORM_RING, FORM_KREUZ, FORM_PLUS };
+typedef struct { int art, w, h, r10, d10; Picture p; } Form;
+#define MAX_FORM 48
+static Form formen[MAX_FORM];
+static int n_form, form_naechste;
+
+/* Abstand eines Punktes zu einem abgerundeten Rechteck (negativ = innen) */
+static double rund_abstand (double x, double y, double w, double h, double r)
+{
+  double qx = fabs (x - w / 2) - (w / 2 - r), qy = fabs (y - h / 2) - (h / 2 - r);
+  double ax = fmax (qx, 0), ay = fmax (qy, 0);
+  return sqrt (ax * ax + ay * ay) + fmin (fmax (qx, qy), 0) - r;
+}
+
+static double strecke_abstand (double px, double py, double ax, double ay, double bx, double by)
+{
+  double vx = bx - ax, vy = by - ay, t = ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy);
+  t = fmin (1, fmax (0, t));
+  return hypot (px - ax - t * vx, py - ay - t * vy);
+}
+
+static Picture form (int art, int w, int h, double r, double dicke)
+{
+  int i, x, y;
+  unsigned int *daten;
+  Form *fo;
+  if (w < 1 || h < 1) return None;
+  for (i = 0; i < n_form; i++)
+    if (formen[i].art == art && formen[i].w == w && formen[i].h == h &&
+        formen[i].r10 == (int) lround (r * 10) && formen[i].d10 == (int) lround (dicke * 10))
+      return formen[i].p;
+  daten = malloc ((size_t) w * h * 4);
+  for (y = 0; y < h; y++)
+    for (x = 0; x < w; x++)
+      {
+        double px = x + 0.5, py = y + 0.5, a = 0, dd;
+        switch (art)
+          {
+          case FORM_RECHTECK:
+            a = 0.5 - rund_abstand (px, py, w, h, fmin (r, fmin (w, h) / 2.0));
+            break;
+          case FORM_RING:
+            dd = rund_abstand (px, py, w, h, fmin (r, fmin (w, h) / 2.0));
+            a = fmin (0.5 - dd, 0.5 + dd + dicke);
+            break;
+          case FORM_KREUZ:   /* × mitten im Feld, Arme bis r vom Rand */
+            dd = fmin (strecke_abstand (px, py, r, r, w - r, h - r), strecke_abstand (px, py, w - r, r, r, h - r));
+            a = 0.5 - (dd - dicke / 2);
+            break;
+          case FORM_PLUS:
+            dd = fmin (strecke_abstand (px, py, w / 2.0, r, w / 2.0, h - r), strecke_abstand (px, py, r, h / 2.0, w - r, h / 2.0));
+            a = 0.5 - (dd - dicke / 2);
+            break;
+          }
+        a = fmin (1, fmax (0, a));
+        unsigned int v = (unsigned int) lround (a * 255);
+        daten[(size_t) y * w + x] = (v << 24) | (v << 16) | (v << 8) | v;
+      }
+  /* Platz im Zwischenspeicher: der Reihe nach ueberschreiben */
+  if (n_form < MAX_FORM) fo = &formen[n_form++];
+  else { fo = &formen[form_naechste]; form_naechste = (form_naechste + 1) % MAX_FORM; XRenderFreePicture (d, fo->p); }
+  fo->art = art; fo->w = w; fo->h = h; fo->r10 = (int) lround (r * 10); fo->d10 = (int) lround (dicke * 10);
+  fo->p = argb_bild (daten, w, h);
+  XRenderSetPictureFilter (d, fo->p, "fast", NULL, 0);
+  free (daten);
+  return fo->p;
+}
+
+static void mit_maske (Picture quelle, Picture maske, double x, double y, int w, int h)
+{
+  XRenderComposite (d, PictOpOver, quelle, maske, puffer_bild, 0, 0, 0, 0, (int) lround (x), (int) lround (y), w, h);
+}
+
+static Picture farbe (double r, double g, double b, double a)
+{
+  XRenderColor c = { (unsigned short) (r * a * 65535), (unsigned short) (g * a * 65535), (unsigned short) (b * a * 65535), (unsigned short) (a * 65535) };
+  return XRenderCreateSolidFill (d, &c);
+}
+
+/* abgerundetes Rechteck fuellen / als Linie */
+static void rund_fuellen (Rechteck z, double r, double cr, double cg, double cb, double a)
+{
+  int w = (int) lround (z.w), h = (int) lround (z.h);
+  Picture m = form (FORM_RECHTECK, w, h, r, 0), c;
+  if (!m || a <= 0) return;
+  c = farbe (cr, cg, cb, a);
+  mit_maske (c, m, z.x, z.y, w, h);
+  XRenderFreePicture (d, c);
+}
+
+static void rund_linie (Rechteck z, double r, double dicke, double cr, double cg, double cb, double a)
+{
+  int w = (int) lround (z.w + 2 * dicke), h = (int) lround (z.h + 2 * dicke);
+  Picture m = form (FORM_RING, w, h, r + dicke, dicke), c;
+  if (!m || a <= 0) return;
+  c = farbe (cr, cg, cb, a);
+  mit_maske (c, m, z.x - dicke, z.y - dicke, w, h);
+  XRenderFreePicture (d, c);
+}
+
+static void zeichen (int art, Rechteck z, double rand, double dicke, double cr, double cg, double cb, double a)
+{
+  int w = (int) lround (z.w), h = (int) lround (z.h);
+  Picture m = form (art, w, h, rand, dicke), c;
+  if (!m || a <= 0) return;
+  c = farbe (cr, cg, cb, a);
+  mit_maske (c, m, z.x, z.y, w, h);
+  XRenderFreePicture (d, c);
+}
+
+/* Bild (z.B. Hintergrund) mit runden Ecken */
+static void bild_rund (Picture p, Rechteck quelle, Rechteck ziel, double r)
+{
+  XTransform t;
+  int w = (int) lround (ziel.w), h = (int) lround (ziel.h);
+  Picture m = form (FORM_RECHTECK, w, h, r, 0);
+  if (!m) return;
+  memset (&t, 0, sizeof t);
+  t.matrix[0][0] = XDoubleToFixed (quelle.w / ziel.w);
+  t.matrix[1][1] = XDoubleToFixed (quelle.h / ziel.h);
+  t.matrix[2][2] = XDoubleToFixed (1);
+  t.matrix[0][2] = XDoubleToFixed (quelle.x);
+  t.matrix[1][2] = XDoubleToFixed (quelle.y);
+  XRenderSetPictureTransform (d, p, &t);
+  XRenderComposite (d, PictOpOver, p, m, puffer_bild, 0, 0, 0, 0, (int) lround (ziel.x), (int) lround (ziel.y), w, h);
 }
 
 /* Fenster im kleinen Schreibtisch i: aktueller live, andere als Bild oder Rahmen mit Symbol */
@@ -617,8 +747,24 @@ static void mini_zeichnen (int i, Rechteck r, double t)
 
 static Rechteck weg_knopf (int i)
 {
-  double g = 22 * skala;
-  return (Rechteck) { desk[i].x - g / 3, desk[i].y - g / 3, g, g };
+  double g = 24 * skala;
+  return (Rechteck) { desk[i].x - g * 0.35, desk[i].y - g * 0.35, g, g };
+}
+
+static void desk_zeichnen (int i, Rechteck r, double t)
+{
+  Rechteck voll = { 0, 0, W, H };
+  if (hintergrund) bild_rund (hintergrund, voll, r, 8 * skala);
+  else rund_fuellen (r, 8 * skala, 0.3, 0.3, 0.32, t);
+  mini_zeichnen (i, r, t);
+}
+
+/* beim Umsortieren: vor welchem Schreibtisch kaeme er hin (anz_desk = ganz hinten) */
+static int desk_einfuegen (int mx)
+{
+  int j;
+  for (j = 0; j < anz_desk; j++) if (mx < desk[j].x + desk[j].w / 2) return j;
+  return anz_desk;
 }
 
 /* t: 0 = Fenster an ihrem Platz, 1 = Uebersicht.  oben: Fenster, das beim Schliessen nach vorne kommt */
@@ -633,29 +779,44 @@ static void malen (double t, int oben)
   for (i = 0; i < anz_desk; i++)
     {
       Rechteck r = desk[i];
+      double ecke = 8 * skala;
+      if (desk_ziehen && i == desk_druck) continue;      /* wird unten an der Maus gezeichnet */
       r.y -= (1 - t) * (r.h + 30 * skala);
-      if (hintergrund) bild_zeichnen (hintergrund, 0, voll, r, t);
-      else fuellen (r.x, r.y, r.w, r.h, 0.3, 0.3, 0.32, t);
-      mini_zeichnen (i, r, t);
-      if (i == akt_desk) rahmen_linie (r, 2 * skala, 1, 1, 1);
-      else if (i == ueber_desk) rahmen_linie (r, 2 * skala, 0.04, 0.52, 1);
+      desk_zeichnen (i, r, t);
+      if (i == akt_desk) rund_linie (r, ecke, 2.5 * skala, 1, 1, 1, 0.95 * t);
+      else if (i == ueber_desk) rund_linie (r, ecke, 2.5 * skala, 0.04, 0.52, 1, t);
       if (t > 0.6) text_mitte (schrift_klein, desk_name[i], r.x + r.w / 2, r.y + r.h + 18 * skala, 0);
-      /* "×" zum Entfernen: nur unter der Maus und nur, wenn es mehr als einen gibt */
-      if (t >= 1 && anz_desk > 1 && (i == ueber_desk || alle_x) && !ziehen)
+      /* runder "×"-Knopf zum Entfernen: unter der Maus (mit ⌥ an allen), nur wenn es mehr als einen gibt */
+      if (t >= 1 && anz_desk > 1 && (i == ueber_desk || alle_x) && !ziehen && !desk_ziehen)
         {
           Rechteck k = weg_knopf (i);
-          if (ueber_weg == i) fuellen (k.x, k.y, k.w, k.h, 0.85, 0.2, 0.2, 0.95);
-          else fuellen (k.x, k.y, k.w, k.h, 0.12, 0.12, 0.14, 0.9);
-          text_mitte (schrift, "×", k.x + k.w / 2, k.y + k.h / 2 + schrift->ascent * 0.38, 0);
+          double hell = ueber_weg == i ? 0.38 : 0.2;
+          rund_fuellen (k, k.w / 2, hell, hell, hell + 0.02, 0.94);
+          rund_linie (k, k.w / 2, 1 * skala, 1, 1, 1, 0.22);
+          zeichen (FORM_KREUZ, k, k.w * 0.33, 1.7 * skala, 1, 1, 1, 0.95);
         }
+    }
+  if (desk_ziehen && desk_druck >= 0 && desk_druck < anz_desk)
+    {
+      /* Schreibtisch wird umsortiert: Einfuegestelle als Strich, er selbst folgt der Maus */
+      int j = desk_einfuegen (zieh_x);
+      double sx = j < anz_desk ? desk[j].x - 9 * skala : desk[anz_desk - 1].x + desk[anz_desk - 1].w + 9 * skala;
+      Rechteck r = desk[desk_druck];
+      rund_fuellen ((Rechteck) { sx - 2 * skala, r.y, 4 * skala, r.h }, 2 * skala, 1, 1, 1, 0.9);
+      r.x = zieh_x - r.w / 2;
+      r.y += 6 * skala;
+      schatten (r, 1);
+      desk_zeichnen (desk_druck, r, 1);
+      rund_linie (r, 8 * skala, 2.5 * skala, 0.04, 0.52, 1, 1);
     }
   if (anz_desk < DESK_MAX)
     {
       Rechteck r = plus_knopf;
+      double g = 30 * skala;
       r.y -= (1 - t) * (r.h + 30 * skala);
-      fuellen (r.x, r.y, r.w, r.h, 1, 1, 1, (ueber_plus ? 0.30 : 0.14) * t);
-      if (ueber_plus && ziehen) rahmen_linie (r, 2 * skala, 0.04, 0.52, 1);
-      if (t > 0.6) text_mitte (schrift_gross, "+", r.x + r.w / 2, r.y + r.h / 2 + schrift_gross->ascent * 0.36, 0);
+      rund_fuellen (r, 8 * skala, 1, 1, 1, (ueber_plus ? 0.28 : 0.13) * t);
+      if (ueber_plus && ziehen) rund_linie (r, 8 * skala, 2.5 * skala, 0.04, 0.52, 1, 1);
+      zeichen (FORM_PLUS, (Rechteck) { r.x + (r.w - g) / 2, r.y + (r.h - g) / 2, g, g }, 3 * skala, 2.2 * skala, 1, 1, 1, 0.9 * t);
     }
   for (i = 0; i < n; i++)
     {
@@ -682,8 +843,21 @@ static void malen (double t, int oben)
   else if (t >= 1 && ueber >= 0 && ueber < n)
     {
       Rechteck r = f[ueber].nach;
-      rahmen_linie (r, 4 * skala, 0.04, 0.52, 1);
+      rund_linie ((Rechteck) { r.x - 2 * skala, r.y - 2 * skala, r.w + 4 * skala, r.h + 4 * skala }, 10 * skala, 3.5 * skala, 0.04, 0.52, 1, 1);
       text_mitte (schrift, f[ueber].titel[0] ? f[ueber].titel : "–", r.x + r.w / 2, r.y + r.h + 30 * skala, 1);
+    }
+  if (gross >= 0 && gross < n && gross_t > 0)
+    {
+      /* Leertaste ueber einem Fenster: gross ansehen, wie am Mac */
+      Fenster *x = &f[gross];
+      double sk = fmin (1, fmin (bereich.w * 0.92 / x->von.w, bereich.h * 0.92 / x->von.h));
+      Rechteck ziel = { bereich.x + (bereich.w - x->von.w * sk) / 2, bereich.y + (bereich.h - x->von.h * sk) / 2, x->von.w * sk, x->von.h * sk };
+      Rechteck r = zwischen (x->nach, ziel, weich (gross_t));
+      fuellen (0, 0, W, H, 0, 0, 0, 0.45 * gross_t);
+      schatten (r, 1);
+      bild_zeichnen (x->bild, x->argb, (Rechteck) { 0, 0, x->von.w, x->von.h }, r, 1);
+      if (gross_t >= 1)
+        text_mitte (schrift, x->titel[0] ? x->titel : "–", r.x + r.w / 2, fmin (H - 20 * skala, r.y + r.h + 30 * skala), 1);
     }
   if (!nicht_kopieren) XCopyArea (d, puffer, win, DefaultGC (d, scr), 0, 0, W, H, 0, 0);
 }
@@ -903,6 +1077,50 @@ static int nachbar (int von, int dx, int dy)
   return beste < 0 ? von : beste;
 }
 
+static void gross_animieren (int auf)
+{
+  double start = jetzt (), von = gross_t, t;
+  do
+    {
+      double s = jetzt ();
+      t = fmin (1, (s - start) / 200.0);
+      gross_t = von + ((auf ? 1 : 0) - von) * t;
+      malen (1, -1);
+      XSync (d, False);
+      double rest = 1000.0 / 60 - (jetzt () - s);
+      if (rest > 0) usleep ((useconds_t) (rest * 1000));
+    }
+  while (t < 1);
+  if (!auf) { gross = -1; gross_t = 0; malen (1, -1); }
+}
+
+/* Schreibtisch von an Stelle nach schieben: alle Fenster bekommen ihre neue Nummer */
+static void schreibtische_umsortieren (int von, int nach)
+{
+  int alt_zu_neu[DESK_MAX], reihe[DESK_MAX], i, k = 0;
+  unsigned long anz, j; Window *liste;
+  for (i = 0; i < anz_desk; i++) if (i != von) reihe[k++] = i;
+  for (i = anz_desk - 1; i > nach; i--) reihe[i] = reihe[i - 1];
+  reihe[nach] = von;
+  for (i = 0; i < anz_desk; i++) alt_zu_neu[reihe[i]] = i;
+  liste = (Window *) eigenschaft (root, A ("_NET_CLIENT_LIST"), XA_WINDOW, &anz);
+  for (j = 0; liste && j < anz; j++)
+    {
+      long dk = karte (liste[j], "_NET_WM_DESKTOP", -1);
+      if (dk < 0 || dk >= anz_desk || alt_zu_neu[dk] == dk) continue;
+      nachricht (liste[j], "_NET_WM_DESKTOP", alt_zu_neu[dk], 2, 0);
+    }
+  if (liste) XFree (liste);
+  for (j = 0; j < (unsigned long) n_mini; j++)
+    if (mini[j].desk >= 0 && mini[j].desk < anz_desk) mini[j].desk = alt_zu_neu[mini[j].desk];
+  if (alt_zu_neu[akt_desk] != akt_desk)
+    {
+      akt_desk = alt_zu_neu[akt_desk];
+      nachricht (root, "_NET_CURRENT_DESKTOP", akt_desk, CurrentTime, 0);
+    }
+  XSync (d, False);
+}
+
 static void beenden (int gewaehlt)
 {
   animieren (t_jetzt, 0, SCHLIESSEN_MS * fmax (0.4, t_jetzt), gewaehlt);
@@ -1097,6 +1315,12 @@ int main (int argc, char **argv)
           break;
         case MotionNotify:
           {
+            if (desk_druck >= 0 && (e.xmotion.state & Button1Mask) && anz_desk > 1)
+              {
+                if (!desk_ziehen && abs (e.xmotion.x - druck_x) > 8 * skala) desk_ziehen = 1;
+                if (desk_ziehen) { zieh_x = e.xmotion.x; zieh_y = e.xmotion.y; malen (1, -1); break; }
+              }
+            if (gross >= 0) break;
             if (druck_fenster >= 0 && (e.xmotion.state & Button1Mask))
               {
                 if (!ziehen && hypot (e.xmotion.x - druck_x, e.xmotion.y - druck_y) > 8 * skala) ziehen = 1;
@@ -1122,10 +1346,31 @@ int main (int argc, char **argv)
           break;
         case ButtonPress:
           if (e.xbutton.button == 1)
-            { druck_fenster = fenster_bei (e.xbutton.x, e.xbutton.y); druck_x = e.xbutton.x; druck_y = e.xbutton.y; ziehen = 0; }
+            {
+              druck_fenster = gross >= 0 ? -1 : fenster_bei (e.xbutton.x, e.xbutton.y);
+              druck_x = e.xbutton.x; druck_y = e.xbutton.y; ziehen = 0; desk_ziehen = 0;
+              desk_druck = desk_bei (e.xbutton.x, e.xbutton.y);
+              if (ueber_weg >= 0 && in (weg_knopf (ueber_weg), e.xbutton.x, e.xbutton.y)) desk_druck = -1;
+            }
           break;
         case ButtonRelease:
           if (e.xbutton.button > 3) break;
+          if (desk_ziehen)
+            {
+              int von = desk_druck, j = desk_einfuegen (e.xbutton.x);
+              desk_ziehen = 0; desk_druck = -1;
+              if (j > von) j--;            /* Stelle nach dem Herausnehmen */
+              if (von >= 0 && j != von) schreibtische_umsortieren (von, j);
+              ueber_desk = -1; ueber_weg = -1;
+              malen (1, -1);
+              break;
+            }
+          desk_druck = -1;
+          if (gross >= 0)
+            {
+              /* in der Grossansicht: Klick holt dieses Fenster nach vorne */
+              beenden (gross);
+            }
           if (ziehen)
             {
               int ud = desk_bei (e.xbutton.x, e.xbutton.y), fz = druck_fenster;
@@ -1149,6 +1394,9 @@ int main (int argc, char **argv)
             if (in (plus_knopf, e.xbutton.x, e.xbutton.y)) { schreibtisch_dazu (); break; }
             if (ueber_weg >= 0 && anz_desk > 1 && in (weg_knopf (ueber_weg), e.xbutton.x, e.xbutton.y))
               { schreibtisch_weg (ueber_weg); ueber_weg = -1; ueber_desk = -1; break; }
+            /* ⌥-Klick: wechseln, aber in Mission Control bleiben */
+            if (ud >= 0 && (e.xbutton.state & Mod1Mask))
+              { if (ud != akt_desk) nachricht (root, "_NET_CURRENT_DESKTOP", ud, CurrentTime, 0); break; }
             /* Klick auf einen Schreibtisch: wie am Mac wird er gross und Mission Control geht zu */
             if (ud == akt_desk) beenden (-1);
             if (ud >= 0) schreibtisch_zoomen (ud);
@@ -1160,7 +1408,30 @@ int main (int argc, char **argv)
             KeySym k = XLookupKeysym (&e.xkey, 0);
             if (k == XK_Alt_L || k == XK_Alt_R || k == XK_Meta_L || k == XK_Meta_R)
               { alle_x = 1; malen (1, -1); break; }
-            if (k == XK_Escape || k == XK_space) beenden (-1);
+            /* ⌃ am Mac = Super hier (Toshy): ⌃← ⌃→ wechselt den Schreibtisch, ⌃↑ ⌃↓ schliesst, ⌃1..9 springt */
+            if (e.xkey.state & Mod4Mask)
+              {
+                if (k == XK_Left && akt_desk > 0) nachricht (root, "_NET_CURRENT_DESKTOP", akt_desk - 1, CurrentTime, 0);
+                else if (k == XK_Right && akt_desk < anz_desk - 1) nachricht (root, "_NET_CURRENT_DESKTOP", akt_desk + 1, CurrentTime, 0);
+                else if (k == XK_Up || k == XK_Down) beenden (-1);
+                else if (k >= XK_1 && k <= XK_9 && (int) (k - XK_1) < anz_desk)
+                  { if ((int) (k - XK_1) == akt_desk) beenden (-1); schreibtisch_zoomen ((int) (k - XK_1)); }
+                break;
+              }
+            if (k == XK_space)
+              {
+                /* Leertaste: Fenster unter der Maus gross ansehen, nochmal: wieder klein */
+                if (gross >= 0) gross_animieren (0);
+                else if (ueber >= 0) { gross = ueber; gross_animieren (1); }
+                break;
+              }
+            if (k == XK_Escape)
+              {
+                if (gross >= 0) gross_animieren (0);
+                else beenden (-1);
+                break;
+              }
+            if (gross >= 0 && (k == XK_Return || k == XK_KP_Enter)) beenden (gross);
             else if (k == XK_Return || k == XK_KP_Enter) beenden (ueber);
             else if (k == XK_Left || k == XK_Right || k == XK_Up || k == XK_Down || k == XK_Tab)
               {
