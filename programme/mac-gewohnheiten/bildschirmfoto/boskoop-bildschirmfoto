@@ -1,0 +1,21 @@
+#!/bin/sh
+# Bildschirmfotos wie am Mac: das Bild landet als "Bildschirmfoto 2026-12-09 um 20.15.30.png"
+# auf dem Schreibtisch (englisch: "Screenshot 2026-12-09 at 20.15.30.png").
+#   boskoop-bildschirmfoto ganz      ⇧⌘3  ganzer Bildschirm
+#   boskoop-bildschirmfoto bereich   ⇧⌘4  Bereich aufziehen (esc bricht ab)
+#   boskoop-bildschirmfoto fenster   ⇧⌘4 dann Leertaste am Mac; hier: aktives Fenster
+#   boskoop-bildschirmfoto menue     ⇧⌘5  Fenster mit allen Moeglichkeiten
+# Die Tasten belegt Toshy (Cmd+Shift+3/4/5 -> Print, Shift+Print, Ctrl+Print), Xfce ruft dann dies hier auf.
+case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in
+    de*) NAME="Bildschirmfoto $(date '+%Y-%m-%d um %H.%M.%S')";;
+    *)   NAME="Screenshot $(date '+%Y-%m-%d at %H.%M.%S')";;
+esac
+ZIEL=$(xdg-user-dir DESKTOP 2>/dev/null); [ -d "$ZIEL" ] || ZIEL=$HOME
+DATEI=$ZIEL/$NAME.png
+case "$1" in
+    ganz|"")  exec xfce4-screenshooter -f -s "$DATEI";;
+    bereich)  exec xfce4-screenshooter -r -s "$DATEI";;
+    fenster)  exec xfce4-screenshooter -w -s "$DATEI";;
+    menue)    exec xfce4-screenshooter;;
+    *) echo "Aufruf: boskoop-bildschirmfoto ganz|bereich|fenster|menue"; exit 1;;
+esac

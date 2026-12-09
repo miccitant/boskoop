@@ -146,22 +146,15 @@ def flatpak_desktop(app_id):
 
 # ---------------------------------------------------------------- Extras
 def spotlight(on):
-    auto = os.path.join(HOME, ".config", "autostart", "ulauncher.desktop")
+    """⌘ Leertaste (Toshy macht daraus Super+Leertaste) oeffnet boskoop-spotlight.
+    Es laeuft nur, solange das Suchfeld offen ist, darum auch im Sparmodus."""
     if on:
-        sett = os.path.join(HOME, ".config", "ulauncher", "settings.json")
-        if not os.path.exists(sett):
-            write(sett, json.dumps({
-                "hotkey-show-app": "<Super>space", "show-indicator-icon": False, "theme-name": "dark",
-                "show-recent-apps": "3", "render-on-screen": "mouse-pointer-monitor",
-                "clear-previous-query": True, "grab-mouse-pointer": False}, indent=2))
-        write(auto, "[Desktop Entry]\nType=Application\nName=%s\n"
-                    "Exec=env GDK_BACKEND=x11 ulauncher --hide-window\nX-GNOME-Autostart-enabled=true\n"
-                    "NoDisplay=true\n" % _("Spotlight-Suche (Ulauncher)"))
-        if not run("pgrep", "-x", "ulauncher").stdout.strip():
-            start_bg("env", "GDK_BACKEND=x11", "ulauncher", "--hide-window")
+        xfconf("xfce4-keyboard-shortcuts", "/commands/custom/<Super>space", "boskoop-spotlight")
     else:
-        remove(auto)
-        run("pkill", "-x", "ulauncher")
+        xfconf_reset("xfce4-keyboard-shortcuts", "/commands/custom/<Super>space")
+    # fruehere boskoop-Versionen nahmen Ulauncher (braucht viel Speicher im Hintergrund)
+    remove(os.path.join(HOME, ".config", "autostart", "ulauncher.desktop"))
+    run("pkill", "-x", "ulauncher")
 
 
 def finder_desktop(exe):
@@ -172,17 +165,21 @@ def finder_desktop(exe):
 
 
 def vorschau(on):
-    exe = "nemo" if on and shutil.which("nemo") else "thunar"
-    finder_desktop(exe)
-    run("xdg-mime", "default", "%s.desktop" % exe, "inode/directory")
+    """Leertaste im Finder (Thunar) zeigt die Uebersicht (boskoop-uebersicht).
+    Abschalten ueber die Datei ~/.config/Thunar/keine-uebersicht (gilt ab dem naechsten Finder-Start)."""
+    aus = os.path.join(HOME, ".config", "Thunar", "keine-uebersicht")
+    if on:
+        remove(aus)
+    else:
+        write(aus, "")
+    # fruehere boskoop-Versionen nahmen dafuer Nemo als Finder: zurueck zu Thunar
+    finder_desktop("thunar")
+    run("xdg-mime", "default", "thunar.desktop", "inode/directory")
     hp = os.path.join(HOME, ".config", "xfce4", "helpers.rc")
-    lines = []
     if os.path.exists(hp):
         with open(hp, encoding="utf-8") as f:
             lines = [l for l in f.read().splitlines() if not l.startswith("FileManager=")]
-    lines.append("FileManager=" + ("nemo" if exe == "nemo" else "thunar"))
-    write(hp, "\n".join(lines) + "\n")
-    dock_item("thunar", os.path.join(APPS, "finder.desktop"))
+        write(hp, "\n".join(lines + ["FileManager=thunar"]) + "\n")
 
 
 def airdrop(on):
@@ -219,17 +216,38 @@ def iphone(on):
     xfconf("thunar-volman", "/autophoto/command", "pix --import-photos")
 
 
-SHOTS = [("/commands/custom/Print", "-f"), ("/commands/custom/<Shift>Print", "-r"),
-         ("/commands/custom/<Alt>Print", "-w")]
+# ⇧⌘3/4/5 belegt Toshy mit Print, Shift+Print, Ctrl+Print (Mac-Tastaturen haben keine Drucktaste)
+SHOTS = [("/commands/custom/Print", "ganz"), ("/commands/custom/<Shift>Print", "bereich"),
+         ("/commands/custom/<Alt>Print", "fenster"), ("/commands/custom/<Primary>Print", "menue")]
 
 
 def bildschirmfoto(on):
-    d = desktop_dir()
-    for prop, flag in SHOTS:
-        cmd = "xfce4-screenshooter %s -s \"%s\"" % (flag, d) if on else "xfce4-screenshooter %s" % flag
-        if flag == "-f" and not on:
-            cmd = "xfce4-screenshooter"
-        xfconf("xfce4-keyboard-shortcuts", prop, cmd)
+    alt = {"ganz": "xfce4-screenshooter -f", "bereich": "xfce4-screenshooter -r",
+           "fenster": "xfce4-screenshooter -w", "menue": None}
+    for prop, art in SHOTS:
+        if on:
+            xfconf("xfce4-keyboard-shortcuts", prop, "boskoop-bildschirmfoto " + art)
+        elif alt[art]:
+            xfconf("xfce4-keyboard-shortcuts", prop, alt[art])
+        else:
+            xfconf_reset("xfce4-keyboard-shortcuts", prop)
+
+
+ECKEN = os.path.join(HOME, ".config", "boskoop", "ecken.conf")
+
+
+def ecken(on):
+    """Aktive Ecken (boskoop-ecken): an = Voreinstellung von boskoop (oder eigene Wahl), aus = keine Ecke."""
+    if on:
+        if os.path.exists(ECKEN):
+            with open(ECKEN, encoding="utf-8") as f:
+                werte = [z.split("=", 1)[1].strip() for z in f if "=" in z and not z.startswith("#")]
+            if all(w == "nichts" for w in werte):
+                remove(ECKEN)
+        if not run("pgrep", "-u", str(os.getuid()), "-x", "boskoop-ecken").stdout.strip():
+            start_bg("boskoop-ecken")
+    else:
+        write(ECKEN, "".join("%s=nichts\n" % e for e in ("oben-links", "oben-rechts", "unten-links", "unten-rechts")))
 
 
 TOUCHEGG = """<touchégg>
@@ -242,11 +260,11 @@ TOUCHEGG = """<touchégg>
   <application name="All">
     <!-- Drei Finger nach oben: Mission Control -->
     <gesture type="SWIPE" fingers="3" direction="UP">
-      <action type="RUN_COMMAND"><repeat>false</repeat><command>xfdashboard</command><on>begin</on></action>
+      <action type="RUN_COMMAND"><repeat>false</repeat><command>boskoop-mission-control fenster-geste</command><on>begin</on></action>
     </gesture>
-    <!-- Drei Finger nach unten: Schreibtisch zeigen -->
+    <!-- Drei Finger nach unten: Mission Control schliessen, sonst Schreibtisch zeigen -->
     <gesture type="SWIPE" fingers="3" direction="DOWN">
-      <action type="SHOW_DESKTOP"><animate>true</animate></action>
+      <action type="RUN_COMMAND"><repeat>false</repeat><command>boskoop-mission-control runter</command><on>begin</on></action>
     </gesture>
     <!-- Drei Finger seitlich: zwischen Schreibtischen wechseln -->
     <gesture type="SWIPE" fingers="3" direction="LEFT">
@@ -257,7 +275,7 @@ TOUCHEGG = """<touchégg>
     </gesture>
     <!-- Vier Finger zusammenziehen: alle Programme (Launchpad) -->
     <gesture type="PINCH" fingers="4" direction="IN">
-      <action type="RUN_COMMAND"><repeat>false</repeat><command>xfce4-popup-whiskermenu</command><on>begin</on></action>
+      <action type="RUN_COMMAND"><repeat>false</repeat><command>boskoop-mission-control programme</command><on>begin</on></action>
     </gesture>
     <!-- Vier Finger spreizen: Schreibtisch zeigen -->
     <gesture type="PINCH" fingers="4" direction="OUT">
@@ -299,6 +317,7 @@ EXTRAS = [
     ("spotlight", _("Spotlight-Suche"), _("Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden."), True, spotlight, False),
     ("vorschau", _("Übersicht mit der Leertaste"), _("Im Finder eine Datei markieren und Leertaste drücken: schon siehst du sie groß."), True, vorschau, False),
     ("gesten", _("Mac-Gesten am Trackpad"), _("Drei Finger nach oben für Mission Control, seitlich zum Wechseln der Schreibtische."), True, gesten, False),
+    ("ecken", _("Aktive Ecken"), _("Mauszeiger in die Ecke unten links: Mission Control. Unten rechts: Schreibtisch. Ändern unter „Aktive Ecken“."), True, ecken, False),
     ("bildschirmfoto", _("Bildschirmfotos wie am Mac"), _("⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem Schreibtisch."), True, bildschirmfoto, False),
     ("airdrop", _("AirDrop-Ersatz (LocalSend)"), _("Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."), True, airdrop, False),
     ("icloud", _("iCloud Fotos und Drive im Dock"), _("Deine iCloud-Fotos und -Dateien direkt im Browser öffnen."), True, icloud, False),
@@ -488,7 +507,7 @@ def spiele(zeigen):
 
 
 def set_profil(p):
-    """Sparmodus: keine Fenstereffekte und Animationen, keine Spiele, Spotlight aus (braucht viel Speicher)."""
+    """Sparmodus: keine Fenstereffekte und Animationen, keine Spiele (Spotlight bleibt: braucht nur Speicher, solange es offen ist)."""
     spar = p == "sparsam"
     spiele(not spar)
     xfconf("xfwm4", "/general/use_compositing", "false" if spar else "true", "bool")
@@ -504,10 +523,6 @@ def apply_profile_default():
     if profil_aktuell() is None:
         p = empfehlung(geraet())
         set_profil(p)
-        if p == "sparsam":
-            st = load_state()
-            st.setdefault("spotlight", False)
-            save_state(st)
 
 
 def apply_defaults():

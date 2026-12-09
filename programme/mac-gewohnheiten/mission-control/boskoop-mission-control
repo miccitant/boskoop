@@ -1,0 +1,43 @@
+#!/bin/sh
+# Mission Control und Freunde, fuer Tasten (F3, ⌃↑), Gesten (drei Finger nach oben) und aktive Ecken.
+#   boskoop-mission-control fenster        Mission Control: alle Fenster auf einen Blick (boskoop-mission)
+#   boskoop-mission-control fenster-geste  dasselbe, folgt dabei den Fingern (drei Finger nach oben)
+#   boskoop-mission-control runter         drei Finger nach unten: Mission Control zu oder Schreibtisch
+#   boskoop-mission-control schreibtisch   Schreibtisch zeigen / wieder Fenster
+#   boskoop-mission-control programme      alle Programme (wie Launchpad)
+#   boskoop-mission-control bildschirmschoner | sperren | spotlight
+# Mission Control laeuft nur, solange es offen ist (kein Speicher im Hintergrund); nochmal aufrufen schliesst es.
+case "$1" in
+    fenster|mission-control|"")
+        # boskoop-mission: eigenes Mission Control mit Animation (braucht Fenstereffekte);
+        # ohne Fenstereffekte (Sparmodus) xfdashboard als Ersatz
+        if command -v boskoop-mission >/dev/null; then
+            boskoop-mission; [ $? = 2 ] || exit 0
+        fi
+        if pgrep -u "$(id -u)" -x xfdashboard >/dev/null; then exec xfdashboard -q; fi
+        exec xfdashboard ;;
+    fenster-geste)
+        # drei Finger nach oben: Mission Control folgt den Fingern
+        if command -v boskoop-mission >/dev/null; then
+            boskoop-mission --geste; [ $? = 2 ] || exit 0
+        fi
+        exec "$0" fenster ;;
+    runter)
+        # drei Finger nach unten: ist Mission Control offen, schliesst es sich selbst mit den Fingern;
+        # sonst wie bisher den Schreibtisch zeigen
+        command -v boskoop-mission >/dev/null && boskoop-mission --offen && exit 0
+        exec "$0" schreibtisch ;;
+    schreibtisch)
+        if wmctrl -m 2>/dev/null | grep -q 'showing the desktop.*ON'; then exec wmctrl -k off; fi
+        exec wmctrl -k on ;;
+    programme)
+        [ -x /usr/local/bin/boskoop-apfelmenue-zeigen ] && [ -f /usr/share/applications/boskoop-programme.desktop ] && \
+            exec gtk-launch boskoop-programme
+        exec xfce4-appfinder ;;
+    bildschirmschoner)
+        command -v xfce4-screensaver-command >/dev/null && exec xfce4-screensaver-command -a
+        exec xset dpms force off ;;
+    sperren)    exec xflock4 ;;
+    spotlight)  exec boskoop-spotlight ;;
+    *) echo "Aufruf: boskoop-mission-control fenster|schreibtisch|programme|bildschirmschoner|sperren|spotlight"; exit 1 ;;
+esac

@@ -39,9 +39,12 @@ Older versions (such as 22.3, German only) stay in the [file list on SourceForge
 
 - **Mac look:** WhiteSur theme (dark), dock at the bottom (Plank), top bar with a global app menu
 - **Boot screen:** like on a Mac, just the light pixel apple with three loading dots appears while starting and shutting down (instead of Linux Mint). For systems already installed: `sudo sh extras/startbild/einrichten.sh`, undo with `zurueck.sh`.
-- **Mac shortcuts** with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option key for special characters. Apple keyboards get the Mac layout automatically on first start.
+- **Apple-style menu top left:** About This Mac, System Settings, App Store, Applications, Force Quit ⌥⌘⎋, Sleep, Restart, Shut Down, Lock Screen ⌃⌘Q, Log Out ⇧⌘Q. Start apps from the dock (“Applications” icon, like Launchpad).
+- **Mac-style shortcuts in menus:** ⌘S instead of Ctrl+S, ⌥ instead of Alt, ⇧ instead of Shift
+- **Mac shortcuts** with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+power button to shut down; Option key for special characters. Apple keyboards get the Mac layout automatically on first start.
 - **Trackpad:** natural scrolling, calmer than usual on Linux and with Mac-like momentum scrolling ("Schwung"), tap to click, two-finger right-click, gestures (Touchégg)
-- **Finder (Thunar):** hidden files are shown dimmed, like on a Mac. Its own icon, a two-tone pixel face with sunglasses, instead of a copy of the Apple Finder (for systems already installed: `sudo sh programme/finder-symbol/einrichten.sh`, undo with `zurueck.sh`)
+- **Finder (Thunar):** hidden files are shown dimmed, like on a Mac; **Space** shows Quick Look (images, PDFs, text, videos). Its own icon, a two-tone pixel face with sunglasses, instead of a copy of the Apple Finder (for systems already installed: `sudo sh programme/finder-symbol/einrichten.sh`, undo with `zurueck.sh`)
+- **Mac habits:** **⌘ Space** Spotlight (apps, files, calculations), **⇧⌘3/4/5** screenshots on the Desktop, **Mission Control** with three fingers, F3 or hot corners, **LocalSend** instead of AirDrop, Timeshift as **Time Machine** ([details](programme/mac-gewohnheiten/LIESMICH.md))
 - **Update-proof:** the boskoop guard checks after every update that the trackpad driver, dimmed Finder, boot logo, Wi-Fi driver and zram setting are still in place and restores them by itself (`sudo boskoop-wache --status` shows the state)
 - **Battery charge limit:** stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
 - **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games

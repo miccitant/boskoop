@@ -1,0 +1,8 @@
+#!/bin/sh
+# Klick auf den Apfel oben links: das bereitstehende Apfel-Menue aufklappen (sonst starten).
+P=$(cat "${XDG_RUNTIME_DIR:-/tmp}/boskoop-apfelmenue.pid" 2>/dev/null)
+if [ -n "$P" ] && grep -q boskoop-apfelmenue "/proc/$P/cmdline" 2>/dev/null; then
+    kill -USR1 "$P"
+else
+    exec boskoop-apfelmenue --zeigen
+fi

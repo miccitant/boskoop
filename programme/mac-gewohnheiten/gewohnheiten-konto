@@ -1,0 +1,78 @@
+#!/bin/sh
+# Mac-Gewohnheiten fuer EIN Konto (laeuft als dieser Benutzer, von einrichten.sh aufgerufen).
+#   gewohnheiten-konto an|aus
+# Tasten: ⌘ Leertaste Spotlight, ⇧⌘3/4/5 Bildschirmfotos, F3 und ⌃↑ Mission Control, F4 Programme.
+# Gesten: drei Finger nach oben Mission Control usw. (~/.config/touchegg/touchegg.conf).
+S=/usr/share/boskoop/mac-gewohnheiten
+K=xfce4-keyboard-shortcuts
+setz() { xfconf-query -c $K -p "/commands/custom/$1" -n -t string -s "$2"; }
+weg()  { xfconf-query -c $K -p "/commands/custom/$1" -r 2>/dev/null; }
+T=$HOME/.config/touchegg/touchegg.conf
+
+if [ "${1:-an}" = an ]; then
+    setz "<Super>space" "boskoop-spotlight"
+    setz "Print" "boskoop-bildschirmfoto ganz"
+    setz "<Shift>Print" "boskoop-bildschirmfoto bereich"
+    setz "<Alt>Print" "boskoop-bildschirmfoto fenster"
+    setz "<Primary>Print" "boskoop-bildschirmfoto menue"
+    setz "XF86LaunchA" "boskoop-mission-control fenster"
+    setz "<Super>Up" "boskoop-mission-control fenster"
+    setz "XF86LaunchB" "boskoop-mission-control programme"
+    # Super allein (Mac-Ctrl) darf nichts oeffnen: Xfce loest es sonst auch beim
+    # Loslassen von ⌘ Leertaste (Toshy schickt Super+Leertaste) aus. Alten Wert merken.
+    A=$(xfconf-query -c $K -p "/commands/custom/Super_L" 2>/dev/null)
+    if [ -n "$A" ]; then
+        mkdir -p "$HOME/.config/boskoop"; printf '%s\n' "$A" > "$HOME/.config/boskoop/super-l.vorher"
+        weg "Super_L"
+    fi
+    # Wie am Mac mit EINEM Schreibtisch anfangen (Xfce legt 4 an); weitere mit "+" in Mission Control.
+    # Nur einmal, damit selbst angelegte Schreibtische bleiben.
+    M=$HOME/.config/boskoop/ein-schreibtisch
+    if [ ! -e "$M" ]; then
+        xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 1
+        mkdir -p "$HOME/.config/boskoop"; touch "$M"
+    fi
+    # ⌃← ⌃→ und ⌃1..9 wechseln den Schreibtisch wie am Mac (⌃ kommt ueber Toshy als Super an).
+    # Nur freie Tasten belegen und merken, welche, damit "aus" genau diese wieder wegnimmt.
+    TL=$HOME/.config/boskoop/schreibtisch-tasten
+    mkdir -p "$HOME/.config/boskoop"
+    for paar in "Left left_workspace_key" "Right right_workspace_key" 1 2 3 4 5 6 7 8 9; do
+        set -- $paar; taste=$1; aktion=${2:-workspace_${1}_key}
+        p="/xfwm4/custom/<Super>$taste"
+        if ! xfconf-query -c $K -p "$p" >/dev/null 2>&1; then
+            xfconf-query -c $K -p "$p" -n -t string -s "$aktion" && echo "$p" >> "$TL"
+        fi
+    done
+    python3 -I $S/toshy-bildschirmfoto.py
+    # Gesten: eine eigene, fremde Datei vorher sichern
+    if [ -f "$T" ] && ! grep -q 'boskoop: Mac-Gesten' "$T"; then cp -p "$T" "$T.vor-boskoop"; fi
+    install -D -m 644 $S/touchegg.conf "$T"
+    # Finder-Rechtsklick "Mit LocalSend senden" (AirDrop-Ersatz), nur wenn LocalSend da ist
+    U=$HOME/.config/Thunar/uca.xml
+    if flatpak info org.localsend.localsend_app >/dev/null 2>&1 && [ -f "$U" ] && ! grep -q 'localsend_app' "$U"; then
+        python3 -I $S/localsend-aktion.py "$U"
+    fi
+    rm -f "$HOME/.config/Thunar/keine-uebersicht"
+else
+    for k in "<Super>space" "<Primary>Print" "XF86LaunchA" "<Super>Up" "XF86LaunchB"; do weg "$k"; done
+    setz "Print" "xfce4-screenshooter"
+    setz "<Shift>Print" "xfce4-screenshooter -r"
+    setz "<Alt>Print" "xfce4-screenshooter -w"
+    M=$HOME/.config/boskoop/ein-schreibtisch
+    if [ -e "$M" ]; then xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 4; rm -f "$M"; fi
+    TL=$HOME/.config/boskoop/schreibtisch-tasten
+    if [ -f "$TL" ]; then while read -r p; do xfconf-query -c $K -p "$p" -r 2>/dev/null; done < "$TL"; rm -f "$TL"; fi
+    V=$HOME/.config/boskoop/super-l.vorher
+    if [ -s "$V" ]; then setz "Super_L" "$(cat "$V")"; rm -f "$V"; fi
+    python3 -I $S/toshy-bildschirmfoto.py --weg
+    if [ -f "$T.vor-boskoop" ]; then mv "$T.vor-boskoop" "$T"; elif grep -qs 'boskoop: Mac-Gesten' "$T"; then rm -f "$T"; fi
+    U=$HOME/.config/Thunar/uca.xml
+    [ -f "$U" ] && python3 -I $S/localsend-aktion.py "$U" --weg
+fi
+# Toshy neu laden, damit die Tasten sofort gelten (nur in einer laufenden Sitzung)
+if [ -z "$OFFLINE" ]; then
+    systemctl --user try-restart toshy-config.service 2>/dev/null || \
+        { command -v toshy-config-restart >/dev/null && toshy-config-restart >/dev/null 2>&1 & } || \
+        { [ -x "$HOME/.local/bin/toshy-config-restart" ] && "$HOME/.local/bin/toshy-config-restart" >/dev/null 2>&1 & }
+fi
+exit 0

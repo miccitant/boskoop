@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""boskoop-spotlight: Suchfeld wie Spotlight am Mac (⌘ Leertaste).
+Findet Programme, Dateien im eigenen Ordner und rechnet (12*7, 3,5+2, 2^10, 15%).
+Laeuft nur, solange das Fenster offen ist (kein Speicher im Hintergrund).
+  boskoop-spotlight        Fenster oeffnen (nochmal aufrufen schliesst es wieder)
+Tasten: ↑ ↓ waehlen, ⏎ oeffnen, ⌘⏎ im Finder zeigen, ⌘C Ergebnis kopieren, esc schliessen.
+"""
+import ast
+import gettext
+import math
+import operator
+import os
+import re
+import subprocess
+import time
+import urllib.parse
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib, Gio, Pango
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+HOME = os.path.expanduser("~")
+MAX_PROGRAMME = 5
+MAX_DATEIEN = 8
+# Ordner, die live durchsucht werden (neue Dateien von heute, die plocate noch nicht kennt)
+LIVE = ["DESKTOP", "DOCUMENTS", "DOWNLOAD", "PICTURES"]
+
+CSS = b"""
+.spotlight { background-color: rgba(40,40,44,0.97); border-radius: 14px; border: 1px solid rgba(255,255,255,0.14); }
+.spotlight.eckig { border-radius: 0; }
+.spotlight entry { font-size: 20pt; background: transparent; border: none; box-shadow: none; color: #f2f2f2;
+                   padding: 6px 4px; caret-color: #0a84ff; }
+.spotlight .lupe { color: rgba(255,255,255,0.55); }
+.spotlight list { background: transparent; }
+.spotlight list row { padding: 4px 10px; border-radius: 7px; color: #ececec; }
+.spotlight list row:selected { background-color: #0a84ff; color: #ffffff; }
+.spotlight .art { color: rgba(255,255,255,0.5); font-size: 9pt; }
+.spotlight list row:selected .art { color: rgba(255,255,255,0.85); }
+.spotlight .ueberschrift { color: rgba(255,255,255,0.45); font-size: 9pt; font-weight: bold; padding: 6px 12px 2px 12px; }
+.spotlight .ergebnis { font-size: 18pt; }
+.spotlight separator { background-color: rgba(255,255,255,0.12); min-height: 1px; }
+"""
+
+# ---------------------------------------------------------------- Rechnen
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+        ast.Pow: operator.pow, ast.Mod: operator.mod, ast.FloorDiv: operator.floordiv,
+        ast.USub: operator.neg, ast.UAdd: operator.pos}
+_FUNK = {"sqrt": math.sqrt, "wurzel": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
+         "log": math.log10, "ln": math.log, "abs": abs, "round": round, "pi": math.pi, "e": math.e}
+
+
+def _werten(k):
+    if isinstance(k, ast.Expression):
+        return _werten(k.body)
+    if isinstance(k, ast.Constant) and isinstance(k.value, (int, float)):
+        return k.value
+    if isinstance(k, ast.BinOp) and type(k.op) in _OPS:
+        a, b = _werten(k.left), _werten(k.right)
+        if isinstance(k.op, ast.Pow) and abs(b) > 1000:
+            raise ValueError("zu gross")
+        return _OPS[type(k.op)](a, b)
+    if isinstance(k, ast.UnaryOp) and type(k.op) in _OPS:
+        return _OPS[type(k.op)](_werten(k.operand))
+    if isinstance(k, ast.Name) and k.id in ("pi", "e"):
+        return _FUNK[k.id]
+    if isinstance(k, ast.Call) and isinstance(k.func, ast.Name) and k.func.id in _FUNK and len(k.args) == 1:
+        return _FUNK[k.func.id](_werten(k.args[0]))
+    raise ValueError("nicht erlaubt")
+
+
+def rechnen(text):
+    """Ergebnis als Text oder None, wenn es keine Rechnung ist."""
+    t = text.strip().rstrip("=").strip()
+    if not t or not re.search(r"\d", t) or not re.search(r"[-+*/^%x×÷:()]|sqrt|wurzel|sin|cos|tan|log|ln", t):
+        return None
+    if re.fullmatch(r"[\d.,]+", t):
+        return None
+    t = t.replace("×", "*").replace("÷", "/").replace("^", "**").replace(":", "/")
+    t = re.sub(r"(?<=\d)\s*x\s*(?=\d)", "*", t)
+    t = re.sub(r"(\d+(?:[.,]\d+)?)\s*%", r"(\1/100)", t)          # 15% -> 0.15
+    # Komma als Dezimalzeichen (3,5), Punkt als Tausender nur bei 1.000-Form
+    if "," in t:
+        t = re.sub(r"(?<=\d)\.(?=\d{3}\b)", "", t).replace(",", ".")
+    if not re.fullmatch(r"[\d\s.+\-*/%()a-z_]+", t):
+        return None
+    try:
+        w = _werten(ast.parse(t, mode="eval"))
+    except Exception:
+        return None
+    if isinstance(w, float):
+        if math.isnan(w) or math.isinf(w):
+            return None
+        if w.is_integer() and abs(w) < 1e15:
+            w = int(w)
+    if isinstance(w, int):
+        s = "{:,}".format(w)
+    else:
+        s = "{:,.10g}".format(w) if abs(w) >= 1e-4 else "{:.6g}".format(w)
+    if SPRACHE == "de":
+        s = s.replace(",", " ").replace(".", ",").replace(" ", ".")
+    return s
+
+
+# ---------------------------------------------------------------- Programme
+def _norm(s):
+    return (s or "").casefold()
+
+
+def programme_laden():
+    liste = []
+    for a in Gio.AppInfo.get_all():
+        try:
+            if not a.should_show():
+                continue
+        except Exception:
+            continue
+        name = a.get_display_name() or a.get_name() or ""
+        extra = [a.get_generic_name() or "", a.get_executable() or ""]
+        if isinstance(a, Gio.DesktopAppInfo):
+            extra += a.get_keywords() or []
+            extra.append(a.get_string("Name") or "")      # englischer Name (z. B. "Files" findet den Finder)
+        liste.append((a, name, _norm(name), " ".join(_norm(x) for x in extra)))
+    return liste
+
+
+def programme_suchen(liste, frage):
+    f = _norm(frage)
+    treffer = []
+    for a, name, n, extra in liste:
+        if n.startswith(f):
+            p = 0
+        elif any(w.startswith(f) for w in n.split()):
+            p = 1
+        elif f in n:
+            p = 2
+        elif f in extra:
+            p = 3
+        else:
+            continue
+        treffer.append((p, len(name), name, a))
+    treffer.sort(key=lambda t: t[:3])
+    return [t[3] for t in treffer[:MAX_PROGRAMME]]
+
+
+# ---------------------------------------------------------------- Dateien
+def versteckt(pfad):
+    rest = pfad[len(HOME):] if pfad.startswith(HOME) else pfad
+    return any(teil.startswith(".") for teil in rest.split("/") if teil)
+
+
+def live_ordner():
+    ordner = []
+    for k in LIVE:
+        p = GLib.get_user_special_dir(getattr(GLib.UserDirectory, "DIRECTORY_" + k))
+        if p and os.path.isdir(p) and p != HOME and p not in ordner:
+            ordner.append(p)
+    return ordner
+
+
+def live_suchen(ordner, woerter, grenze=200):
+    """Die wichtigsten Ordner direkt durchsehen (2 Ebenen), fuer ganz neue Dateien."""
+    gefunden = []
+    for o in ordner:
+        stapel = [(o, 0)]
+        while stapel and len(gefunden) < grenze:
+            d, tiefe = stapel.pop()
+            try:
+                with os.scandir(d) as it:
+                    for e in it:
+                        if e.name.startswith("."):
+                            continue
+                        n = e.name.casefold()
+                        if all(w in n for w in woerter):
+                            gefunden.append(e.path)
+                        if tiefe < 1 and e.is_dir(follow_symlinks=False):
+                            stapel.append((e.path, tiefe + 1))
+            except OSError:
+                continue
+    return gefunden
+
+
+def datei_rang(pfad, woerter):
+    name = os.path.basename(pfad).casefold()
+    p = 0 if name.startswith(woerter[0]) else 1
+    try:
+        alter = time.time() - os.stat(pfad).st_mtime
+    except OSError:
+        return None
+    return (p, alter)
+
+
+# ---------------------------------------------------------------- Fenster
+class Spotlight(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="at.macfixer.boskoop.Spotlight", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.fenster = None
+        self.programme = None
+        self.suche_id = 0
+        self.prozess = None
+        self.zeilen = []
+
+    # zweiter Aufruf (⌘ Leertaste nochmal): schliessen
+    def do_activate(self):
+        if self.fenster:
+            self.quit()
+            return
+        self.bauen()
+
+    def bauen(self):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, 800)
+        w = Gtk.ApplicationWindow(application=self)
+        self.fenster = w
+        w.set_title("Spotlight")
+        w.set_decorated(False)
+        w.set_skip_taskbar_hint(True)
+        w.set_skip_pager_hint(True)
+        w.set_keep_above(True)
+        w.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        w.set_resizable(False)
+        bildschirm = w.get_screen()
+        visual = bildschirm.get_rgba_visual()
+        rund = visual is not None and bildschirm.is_composited()
+        if rund:
+            w.set_visual(visual)
+            w.set_app_paintable(True)
+        geo = self.monitor_geometrie()
+        breite = min(680, int(geo.width * 0.6))
+        w.set_size_request(breite, -1)
+
+        rahmen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        rahmen.get_style_context().add_class("spotlight")
+        if not rund:
+            rahmen.get_style_context().add_class("eckig")
+        w.add(rahmen)
+        kopf = Gtk.Box(spacing=8, margin_start=14, margin_end=14, margin_top=8, margin_bottom=8)
+        lupe = Gtk.Image.new_from_icon_name("edit-find-symbolic", Gtk.IconSize.DND)
+        lupe.get_style_context().add_class("lupe")
+        kopf.pack_start(lupe, False, False, 0)
+        self.eingabe = Gtk.Entry(placeholder_text=_("Spotlight-Suche"), hexpand=True)
+        self.eingabe.connect("changed", self.geaendert)
+        self.eingabe.connect("activate", lambda *_a: self.oeffnen(self.liste.get_selected_row(), False))
+        kopf.pack_start(self.eingabe, True, True, 0)
+        rahmen.pack_start(kopf, False, False, 0)
+        self.trenner = Gtk.Separator()
+        rahmen.pack_start(self.trenner, False, False, 0)
+        self.liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, margin=6)
+        self.liste.connect("row-activated", lambda _l, z: self.oeffnen(z, False))
+        self.liste.set_header_func(self.kopfzeile)
+        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
+                                         max_content_height=int(geo.height * 0.55))
+        self.scroll.add(self.liste)
+        rahmen.pack_start(self.scroll, True, True, 0)
+
+        w.connect("key-press-event", self.taste)
+        w.connect("focus-out-event", self.fokus_weg)
+        w.connect("size-allocate", lambda *_a: self.platzieren())
+        w.show_all()
+        self.trenner.hide()
+        self.scroll.hide()
+        self.platzieren()
+        w.present_with_time(Gtk.get_current_event_time() or GLib.get_monotonic_time() // 1000)
+        self.eingabe.grab_focus()
+        GLib.idle_add(self.vorladen)
+
+    def monitor_geometrie(self):
+        d = Gdk.Display.get_default()
+        m = None
+        try:
+            _s, x, y = d.get_default_seat().get_pointer().get_position()[0:3]
+            m = d.get_monitor_at_point(x, y)
+        except Exception:
+            pass
+        m = m or d.get_primary_monitor() or d.get_monitor(0)
+        return m.get_workarea()
+
+    def platzieren(self):
+        geo = self.monitor_geometrie()
+        b, _h = self.fenster.get_size()
+        self.fenster.move(geo.x + (geo.width - b) // 2, geo.y + int(geo.height * 0.18))
+
+    def vorladen(self):
+        if self.programme is None:
+            self.programme = programme_laden()
+            if self.eingabe.get_text():
+                self.geaendert(self.eingabe)
+        return False
+
+    def fokus_weg(self, *_a):
+        # kurz warten: beim Oeffnen eines Programms schliesst das Fenster ohnehin
+        GLib.timeout_add(150, lambda: (self.fenster and not self.fenster.is_active() and self.quit()) and False)
+        return False
+
+    def taste(self, _w, ev):
+        k = ev.keyval
+        strg = ev.state & Gdk.ModifierType.CONTROL_MASK
+        if k == Gdk.KEY_Escape:
+            if self.eingabe.get_text():
+                self.eingabe.set_text("")
+            else:
+                self.quit()
+            return True
+        if k in (Gdk.KEY_Down, Gdk.KEY_Up, Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+            zeilen = self.liste.get_children()
+            if not zeilen:
+                return True
+            z = self.liste.get_selected_row()
+            i = z.get_index() if z else -1
+            i = i - 1 if k in (Gdk.KEY_Up, Gdk.KEY_ISO_Left_Tab) else i + 1
+            i = max(0, min(len(zeilen) - 1, i))
+            self.liste.select_row(zeilen[i])
+            zeilen[i].grab_focus()
+            self.eingabe.grab_focus_without_selecting()
+            return True
+        if k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.oeffnen(self.liste.get_selected_row(), bool(strg))
+            return True
+        if strg and k in (Gdk.KEY_c, Gdk.KEY_C) and not self.eingabe.get_selection_bounds():
+            z = self.liste.get_selected_row()
+            if z and z.art == "rechnung":
+                self.kopieren(z.wert)
+                return True
+        return False
+
+    # ---- Suche
+    def geaendert(self, eingabe):
+        frage = eingabe.get_text().strip()
+        if self.suche_id:
+            GLib.source_remove(self.suche_id)
+            self.suche_id = 0
+        if self.prozess:
+            self.prozess.force_exit()
+            self.prozess = None
+        self.zeilen = []
+        if not frage:
+            self.zeigen()
+            return
+        erg = rechnen(frage)
+        if erg is not None:
+            self.zeilen.append(("rechnung", erg, frage))
+        if self.programme is not None:
+            for a in programme_suchen(self.programme, frage):
+                self.zeilen.append(("programm", a, None))
+        self.zeigen()
+        if len(frage) >= 2:
+            self.suche_id = GLib.timeout_add(140, self.dateien_suchen, frage)
+
+    def dateien_suchen(self, frage):
+        self.suche_id = 0
+        woerter = [w.casefold() for w in frage.split() if w]
+        self.live = live_suchen(live_ordner(), woerter)
+        befehl = ["plocate", "-i", "-b", "-l", "300", "--"] + woerter
+        try:
+            self.prozess = Gio.Subprocess.new(befehl, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+            self.prozess.communicate_utf8_async(None, None, self.dateien_da, (frage, woerter))
+        except GLib.Error:
+            self.dateien_da(None, None, (frage, woerter))
+        return False
+
+    def dateien_da(self, proz, res, daten):
+        frage, woerter = daten
+        if self.eingabe.get_text().strip() != frage:
+            return
+        ausgabe = ""
+        if proz is not None:
+            try:
+                _ok, ausgabe, _f = proz.communicate_utf8_finish(res)
+            except GLib.Error:
+                ausgabe = ""
+        self.prozess = None
+        pfade = set(self.live)
+        for p in (ausgabe or "").splitlines():
+            if p.startswith(HOME + "/") and not versteckt(p):
+                pfade.add(p)
+        bewertet = []
+        for p in pfade:
+            r = datei_rang(p, woerter)
+            if r is not None:
+                bewertet.append((r, p))
+        bewertet.sort()
+        self.zeilen = [z for z in self.zeilen if z[0] != "datei" and z[0] != "web"]
+        for _r, p in bewertet[:MAX_DATEIEN]:
+            self.zeilen.append(("datei", p, None))
+        self.zeilen.append(("web", frage, None))
+        self.zeigen()
+
+    # ---- Anzeige
+    def kopfzeile(self, zeile, davor):
+        titel = {"rechnung": _("Rechner"), "programm": _("Programme"), "datei": _("Dateien"),
+                 "web": _("Im Internet")}.get(zeile.art)
+        if davor is None or davor.art != zeile.art:
+            l = Gtk.Label(label=titel.upper(), xalign=0)
+            l.get_style_context().add_class("ueberschrift")
+            zeile.set_header(l)
+        else:
+            zeile.set_header(None)
+
+    def zeigen(self):
+        for k in self.liste.get_children():
+            self.liste.remove(k)
+        for art, wert, extra in self.zeilen:
+            self.liste.add(self.zeile(art, wert, extra))
+        sichtbar = bool(self.zeilen)
+        self.trenner.set_visible(sichtbar)
+        self.scroll.set_visible(sichtbar)
+        self.liste.show_all()
+        erste = self.liste.get_row_at_index(0)
+        if erste:
+            self.liste.select_row(erste)
+        self.fenster.resize(1, 1)
+
+    def zeile(self, art, wert, extra):
+        z = Gtk.ListBoxRow()
+        z.art, z.wert = art, wert
+        box = Gtk.Box(spacing=10)
+        if art == "rechnung":
+            bild = Gtk.Image.new_from_icon_name("accessories-calculator", Gtk.IconSize.DND)
+            text = "= " + wert
+            unter = _("⏎ kopiert das Ergebnis")
+        elif art == "programm":
+            bild = Gtk.Image.new_from_gicon(wert.get_icon() or Gio.ThemedIcon.new("application-x-executable"),
+                                            Gtk.IconSize.DND)
+            text = wert.get_display_name()
+            unter = wert.get_description() or ""
+        elif art == "datei":
+            typ, _u = Gio.content_type_guess(wert, None)
+            if os.path.isdir(wert):
+                typ = "inode/directory"
+            bild = Gtk.Image.new_from_gicon(Gio.content_type_get_icon(typ), Gtk.IconSize.DND)
+            text = os.path.basename(wert)
+            unter = "~" + os.path.dirname(wert)[len(HOME):] if wert.startswith(HOME) else os.path.dirname(wert)
+        else:
+            bild = Gtk.Image.new_from_icon_name("web-browser", Gtk.IconSize.DND)
+            text = _("„%s“ im Internet suchen") % wert
+            unter = ""
+        bild.set_pixel_size(32)
+        box.pack_start(bild, False, False, 0)
+        tb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        l = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
+        if art == "rechnung":
+            l.get_style_context().add_class("ergebnis")
+            l.set_selectable(False)
+        tb.pack_start(l, False, False, 0)
+        if unter:
+            u = Gtk.Label(label=unter, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            u.get_style_context().add_class("art")
+            tb.pack_start(u, False, False, 0)
+        box.pack_start(tb, True, True, 0)
+        z.add(box)
+        return z
+
+    # ---- Oeffnen
+    def kopieren(self, text):
+        cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        cb.set_text(text.replace(" ", ""), -1)
+        cb.store()
+
+    def oeffnen(self, z, im_finder):
+        if z is None:
+            return
+        zeit = Gtk.get_current_event_time()
+        ctx = Gdk.Display.get_default().get_app_launch_context()
+        ctx.set_timestamp(zeit)
+        try:
+            if z.art == "rechnung":
+                self.kopieren(z.wert)
+            elif z.art == "programm":
+                z.wert.launch([], ctx)
+            elif z.art == "datei":
+                if im_finder:
+                    self.im_finder(z.wert)
+                else:
+                    Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(z.wert).get_uri(), ctx)
+            elif z.art == "web":
+                url = "https://duckduckgo.com/?q=" + urllib.parse.quote(z.wert)
+                Gio.AppInfo.launch_default_for_uri(url, ctx)
+        except GLib.Error:
+            pass
+        self.quit()
+
+    def im_finder(self, pfad):
+        uri = Gio.File.new_for_path(pfad).get_uri()
+        try:
+            Gio.DBusProxy.new_for_bus_sync(
+                Gio.BusType.SESSION, Gio.DBusProxyFlags.NONE, None, "org.freedesktop.FileManager1",
+                "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", None
+            ).call_sync("ShowItems", GLib.Variant("(ass)", ([uri], "")), Gio.DBusCallFlags.NONE, 3000, None)
+        except GLib.Error:
+            subprocess.Popen(["xdg-open", os.path.dirname(pfad)], start_new_session=True)
+
+
+if __name__ == "__main__":
+    Spotlight().run(None)

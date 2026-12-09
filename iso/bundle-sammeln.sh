@@ -49,6 +49,10 @@ rm -f  "$K/.config/autostart/trackpad-richtung.desktop"
 # Persoenliche Autostarts aus dem Referenz-Konto (Leise/Power startet systemweit aus /etc/xdg/autostart;
 # eine gleichnamige Datei im Benutzerordner wuerde sie verdecken)
 rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-nach-strom.desktop"
+# Ausschaltknopf-Waechter startet systemweit aus /etc/xdg/autostart. Solange er laeuft, steht die
+# Knopf-Aktion des power-managers auf 0; der Wert des Referenz-Kontos darf nicht ins ISO (Mint-Standard: fragen)
+rm -f  "$K/.config/autostart/ausschaltknopf.desktop"
+sed -i '/name="power-button-action"/d' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml" 2>/dev/null || true
 # Schwung startet systemweit aus /etc/xdg/autostart; KeePassXC-Autostart ist persoenlich (feste Skalierung);
 # light-locker abgeschaltet heisst ohne eigenen Bildschirmschoner: keine Bildschirmsperre
 rm -f  "$K/.config/autostart/schwung.desktop" "$K/.config/autostart/org.keepassxc.KeePassXC.desktop" \
@@ -58,10 +62,11 @@ rm -rf "$K/.config/systemd/user/thunar.service.d"
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
-# Dock: Finder, Firefox, Terminal, KeePassXC, Prism Launcher
+# Dock: Finder, Programme (wie Launchpad), Firefox, Terminal, KeePassXC, Prism Launcher
 L=$K/.config/plank/dock1/launchers
 item() { printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$2" > "$L/$1.dockitem"; }
 item thunar @@HOME@@/.local/share/applications/thunar.desktop
+item boskoop-programme /usr/share/applications/boskoop-programme.desktop
 item firefox /usr/share/applications/firefox.desktop
 item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
 item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
@@ -126,7 +131,7 @@ mkdir -p "$R/etc/dconf/db/local.d" "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 cat > "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 [net/launchpad/plank/docks/dock1]
-dock-items=['thunar.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem']
+dock-items=['thunar.dockitem', 'boskoop-programme.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem']
 hide-mode='intelligent'
 icon-size=44
 theme='Transparent'
@@ -207,29 +212,35 @@ put $U/daten-uebernehmen usr/local/bin/daten-uebernehmen 755
 put $U/daten-uebernehmen.desktop usr/share/applications/daten-uebernehmen.desktop 644
 put $U/at.macfixer.daten-uebernehmen.policy usr/share/polkit-1/actions/at.macfixer.daten-uebernehmen.policy 644
 put $U/daten-uebernehmen.svg usr/share/icons/hicolor/scalable/apps/daten-uebernehmen.svg 644
-cat > "$R/usr/share/xfce4/helpers/nemo.desktop" <<'EOT'
-[Desktop Entry]
-Version=1.0
-Icon=system-file-manager
-Type=X-XFCE-Helper
-Name=Nemo
-X-XFCE-Category=FileManager
-X-XFCE-Commands=nemo
-X-XFCE-CommandsWithParameter=nemo "%s"
-EOT
-cat >> "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 
-[org/nemo/desktop]
-show-desktop-icons=false
-
-[org/nemo/preferences]
-show-hidden-files=false
-default-folder-viewer='icon-view'
-EOT
+# ---------- Mac-Gewohnheiten: Spotlight, Uebersicht, Bildschirmfotos, Mission Control, aktive Ecken ----------
+M=$C/programme/mac-gewohnheiten
+[ -x "$M/mission-control/boskoop-ecken" ] || cc -O2 -o "$M/mission-control/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr
+cc -O2 -o "$M/mission-control/boskoop-mission" "$M/mission-control/boskoop-mission.c" \
+    $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
+put $M/mission-control/boskoop-mission        usr/local/bin/boskoop-mission 755
+put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 755
+put $M/spotlight/boskoop-spotlight.desktop    usr/share/applications/boskoop-spotlight.desktop 644
+put $M/uebersicht/boskoop-uebersicht          usr/local/bin/boskoop-uebersicht 755
+put $M/bildschirmfoto/boskoop-bildschirmfoto  usr/local/bin/boskoop-bildschirmfoto 755
+put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
+put $M/mission-control/boskoop-ecken          usr/local/bin/boskoop-ecken 755
+put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
+put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
+put $M/mission-control/ecken.conf             etc/xdg/boskoop/ecken.conf 644
+put $M/mission-control/boskoop-ecken-einstellen.desktop usr/share/applications/boskoop-ecken-einstellen.desktop 644
+put $M/mission-control/mission-control.desktop usr/share/applications/mission-control.desktop 644
+for f in gewohnheiten-konto toshy-bildschirmfoto.py localsend-aktion.py; do
+    put $M/$f usr/share/boskoop/mac-gewohnheiten/$f 755; done
+put $M/touchegg.conf usr/share/boskoop/mac-gewohnheiten/touchegg.conf 644
+install -D -m 644 "$M/touchegg.conf" "$K/.config/touchegg/touchegg.conf"
+rm -f "$K/.config/touchegg/touchegg.conf.vor-boskoop" "$K/.config/Thunar/keine-uebersicht" "$K/.config/boskoop/ecken.conf"
 
 # ---------- Verschiedene MacBooks (2012-2015): Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
+# Auch Starts ueber den Namen "keepassxc" (Sitzung wiederherstellen) skaliert
+put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc 755
 sed -i 's#^Exec=env QT_SCALE_FACTOR=[0-9]* keepassxc#Exec=keepassxc-skaliert#' "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop"
 cat > "$K/.config/autostart/mac-skalierung.desktop" <<'EOT'
 [Desktop Entry]
@@ -275,6 +286,9 @@ put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.pol
 put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
 put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
 
+# ---------- Ausschaltknopf wie am Mac: Ctrl+Option+Cmd+Knopf faehrt sofort herunter ----------
+put $C/programme/ausschaltknopf/ausschaltknopf usr/local/bin/ausschaltknopf 755
+put $C/programme/ausschaltknopf/ausschaltknopf.desktop etc/xdg/autostart/ausschaltknopf.desktop 644
 # ---------- Trackpad: Nachscrollen (Schwung) und weiches Scrollen im Browser aus ----------
 put $C/programme/schwung/schwung usr/local/bin/schwung 755
 put $C/programme/schwung/schwung.desktop etc/xdg/autostart/schwung.desktop 644
@@ -291,6 +305,8 @@ put $U/wache.conf             etc/boskoop/wache.conf 644
 put $C/programme/trackpad-treiber/deb-bauen.sh   usr/local/share/boskoop/wache/trackpad-treiber/deb-bauen.sh 644
 put $C/programme/thunar-blass/deb-bauen.sh       usr/local/share/boskoop/wache/thunar-blass/deb-bauen.sh 644
 put $C/programme/thunar-blass/versteckt-blass.patch usr/local/share/boskoop/wache/thunar-blass/versteckt-blass.patch 644
+put $C/programme/thunar-blass/uebersicht.patch usr/local/share/boskoop/wache/thunar-blass/uebersicht.patch 644
+put $C/programme/thunar-blass/umbenennen.patch usr/local/share/boskoop/wache/thunar-blass/umbenennen.patch 644
 put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
@@ -311,6 +327,49 @@ for t in "$R"/usr/share/icons/WhiteSur*; do
     [ -e "$t/apps/scalable/file-manager.svg" ] || continue
     put $C/programme/finder-symbol/boskoop-finder.svg "usr/local/share/icons/$(basename "$t")/apps/scalable/file-manager.svg" 644
 done
+# Apfel-Menue oben links (wie das Apple-Menue), Programme-Symbol im Dock; siehe programme/apfelmenue
+put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
+A=$C/programme/apfelmenue
+put $A/boskoop-apfel usr/local/bin/boskoop-apfel 755
+put $A/boskoop-apfelmenue usr/local/bin/boskoop-apfelmenue 755
+put $A/boskoop-apfelmenue-zeigen usr/local/bin/boskoop-apfelmenue-zeigen 755
+put $A/apfelmenue-konto usr/share/boskoop/apfelmenue/apfelmenue-konto 755
+put $A/boskoop-apfelmenue.desktop usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop 644
+put $A/autostart-boskoop-apfelmenue.desktop etc/xdg/autostart/boskoop-apfelmenue.desktop 644
+put $A/boskoop-programme.desktop usr/share/applications/boskoop-programme.desktop 644
+# Tastenkuerzel wie am Mac (Toshy: Cmd kommt als Strg, Ctrl als Super): ⌥⌘⎋ ⌃⌘Q ⇧⌘Q; Cmd allein ohne Belegung
+python3 -I - "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+p = sys.argv[1]; t = ET.parse(p); r = t.getroot()
+SOLL = {"<Primary><Alt>Escape": "boskoop-apfel beenden", "<Super><Primary>q": "xflock4",
+        "<Primary><Shift>q": "boskoop-apfel abmelden", "<Alt>F1": "boskoop-apfelmenue-zeigen"}
+WEG = ("Super_L",)  # Cmd allein bleibt frei (sonst feuert es zusaetzlich bei Cmd+Leertaste)
+for cmd in r.findall("property"):
+    if cmd.get("name") != "commands": continue
+    for teil in cmd.findall("property"):
+        if teil.get("name") != "custom": continue
+        for c in list(teil):
+            if c.get("name") in SOLL or c.get("name") in WEG: teil.remove(c)
+        for k, v in SOLL.items(): ET.SubElement(teil, "property", name=k, type="string", value=v)
+t.write(p, encoding="UTF-8", xml_declaration=True)
+PY
+[ -f "$K/.config/touchegg/touchegg.conf" ] && sed -i 's#<command>xfce4-popup-whiskermenu</command>#<command>xfce4-appfinder</command>#' "$K/.config/touchegg/touchegg.conf"
+# Mac-Kuerzel in Menues (⌘S statt Strg+S): GTK-Modul bauen und in /etc/skel einschalten; siehe programme/mac-kuerzel
+GTKMOD=$(pkg-config --variable=libdir gtk+-3.0)/gtk-3.0/modules
+if gcc -shared -fPIC -O2 -o "$B/libmac-kuerzel.so" "$C/programme/mac-kuerzel/mac-kuerzel.c" $(pkg-config --cflags --libs gtk+-3.0); then
+    put "$B/libmac-kuerzel.so" "${GTKMOD#/}/libmac-kuerzel.so" 644; rm -f "$B/libmac-kuerzel.so"
+else echo "HINWEIS: Mac-Kuerzel nicht gebaut (sudo apt install gcc libgtk-3-dev)"; fi
+python3 -I - "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+def neu(m):
+    teile = [t for t in m.group(1).split(":") if t and t != "mac-kuerzel"] + ["mac-kuerzel"]
+    return 'name="Modules" type="string" value="%s"' % ":".join(teile)
+s2 = re.sub(r'name="Modules" type="string" value="([^"]*)"', neu, s)
+if s2 == s and "mac-kuerzel" not in s:
+    s2 = s.replace('<property name="Gtk" type="empty">', '<property name="Gtk" type="empty">\n    <property name="Modules" type="string" value="mac-kuerzel"/>', 1)
+open(p, "w", encoding="utf-8").write(s2)
+PY
 put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
 put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
 sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"

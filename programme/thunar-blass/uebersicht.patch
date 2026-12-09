@@ -1,0 +1,58 @@
+--- thunar/thunar-standard-view.c.orig
++++ thunar/thunar-standard-view.c
+@@ -2783,6 +2783,45 @@
+ }
+ 
+ 
++/* boskoop: Uebersicht wie am Mac.  Leertaste in der Dateiansicht (nicht im Adressfeld) zeigt die
++ * markierten Dateien mit boskoop-uebersicht; nochmal Leertaste schliesst sie.  Ohne das Programm
++ * (oder mit ~/.config/Thunar/keine-uebersicht) bleibt die Leertaste wie bisher. */
++static gboolean
++boskoop_uebersicht (ThunarStandardView *standard_view,
++                    GdkEventKey        *event)
++{
++  static gchar *programm = NULL;
++  static gint   aus = -1;
++  GPtrArray    *argv;
++  GList        *lp;
++  gchar        *datei;
++  gboolean      ok;
++
++  if (event->keyval != GDK_KEY_space || (event->state & gtk_accelerator_get_default_mod_mask ()) != 0)
++    return FALSE;
++  if (aus < 0)
++    {
++      datei = g_build_filename (g_get_user_config_dir (), "Thunar", "keine-uebersicht", NULL);
++      aus = g_file_test (datei, G_FILE_TEST_EXISTS) ? 1 : 0;
++      g_free (datei);
++      programm = g_find_program_in_path ("boskoop-uebersicht");
++    }
++  if (aus || programm == NULL)
++    return FALSE;
++  lp = thunar_component_get_selected_files (THUNAR_COMPONENT (standard_view));
++  if (lp == NULL)
++    return FALSE;
++  argv = g_ptr_array_new_with_free_func (g_free);
++  g_ptr_array_add (argv, g_strdup (programm));
++  for (; lp != NULL && argv->len <= 500; lp = lp->next)
++    g_ptr_array_add (argv, thunar_file_dup_uri (THUNAR_FILE (lp->data)));
++  g_ptr_array_add (argv, NULL);
++  ok = g_spawn_async (NULL, (gchar **) argv->pdata, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
++  g_ptr_array_unref (argv);
++  return ok;
++}
++
++
+ 
+ static gboolean
+ thunar_standard_view_key_press_event (GtkWidget          *view,
+@@ -2803,6 +2842,9 @@
+       return TRUE;
+     }
+ 
++  /* boskoop: Leertaste zeigt die Uebersicht */
++  if (boskoop_uebersicht (standard_view, event))
++    return TRUE;
+ 
+   if (standard_view->accel_group != NULL && 
+       xfce_gtk_handle_tab_accels (event, standard_view->accel_group, standard_view, thunar_standard_view_action_entries, THUNAR_STANDARD_VIEW_N_ACTIONS) == TRUE)
