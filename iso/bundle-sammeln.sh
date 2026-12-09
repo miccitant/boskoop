@@ -53,6 +53,10 @@ rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-
 # Knopf-Aktion des power-managers auf 0; der Wert des Referenz-Kontos darf nicht ins ISO (Mint-Standard: fragen)
 rm -f  "$K/.config/autostart/ausschaltknopf.desktop"
 sed -i '/name="power-button-action"/d' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml" 2>/dev/null || true
+# Bildschirmschoner und Zeiten fuer dunklen Bildschirm/Energiesparen sind persoenlich: Mint-Standard behalten
+rm -f "$X/xfce4-screensaver.xml"
+sed -i -E '/name="(blank-on-(ac|battery)|dpms-on-(ac|battery)-(off|sleep)|inactivity-on-(ac|battery)|inactivity-sleep-mode-on-(ac|battery))"/d' \
+    "$X/xfce4-power-manager.xml" 2>/dev/null || true
 # Schwung startet systemweit aus /etc/xdg/autostart; KeePassXC-Autostart ist persoenlich (feste Skalierung);
 # light-locker abgeschaltet heisst ohne eigenen Bildschirmschoner: keine Bildschirmsperre
 rm -f  "$K/.config/autostart/schwung.desktop" "$K/.config/autostart/org.keepassxc.KeePassXC.desktop" \
