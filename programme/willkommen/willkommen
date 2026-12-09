@@ -93,7 +93,11 @@ def dock_item(name, launcher):
           "[PlankDockItemPreferences]\nLauncher=file://%s\n" % launcher)
     items = dock_items()
     if name + ".dockitem" not in items:
-        items.append(name + ".dockitem")
+        # vor dem Papierkorb einreihen: der bleibt ganz rechts wie am Mac
+        if "trash.dockitem" in items:
+            items.insert(items.index("trash.dockitem"), name + ".dockitem")
+        else:
+            items.append(name + ".dockitem")
         set_dock_items(items)
 
 

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Papierkorb rechts im Dock fuer EIN Konto ein- oder ausschalten (laeuft als das Konto selbst).
+# Nimmt Plank's eingebautes Papierkorb-Docklet: zeigt leer/voll, Dateien darauf ziehen = loeschen,
+# Klick oeffnet den Papierkorb im Finder, Rechtsklick "Papierkorb leeren".
+#   papierkorb-konto an|aus
+S=/net/launchpad/plank/docks/dock1/dock-items
+L=$HOME/.config/plank/dock1/launchers
+F=$L/trash.dockitem
+command -v dconf >/dev/null || { echo "$(id -un): dconf fehlt"; exit 1; }
+
+if [ "${1:-an}" = an ]; then
+    mkdir -p "$L"
+    if [ ! -f "$F" ]; then
+        printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$F"
+        sleep 2   # ein laufendes Dock nimmt die neue Datei selbst auf (haengt sie hinten an)
+    fi
+    jetzt=$(dconf read $S)
+    case "$jetzt" in
+        *"'trash.dockitem'"*) ;;
+        ""|"@as []") exit 0 ;;   # keine Liste: das Dock nimmt die Datei von selbst (hinten)
+        *) dconf write $S "$(echo "$jetzt" | sed -E "s/\]$/, 'trash.dockitem']/")" ;;
+    esac
+    # immer ganz rechts, wie am Mac
+    jetzt=$(dconf read $S)
+    case "$jetzt" in *"'trash.dockitem']") ;; *)
+        dconf write $S "$(echo "$jetzt" | sed -E "s/'trash.dockitem'(, )?//; s/, \]$/]/; s/\]$/, 'trash.dockitem']/; s/\[, /[/")" ;;
+    esac
+else
+    rm -f "$F"
+    jetzt=$(dconf read $S)
+    [ -n "$jetzt" ] && dconf write $S "$(echo "$jetzt" | sed -E "s/, 'trash.dockitem'|'trash.dockitem'(, )?//")"
+fi
+echo "$(id -un): Papierkorb im Dock ${1:-an}"
