@@ -15,6 +15,6 @@ Was Mac-Umsteiger sofort vermissen, sparsam nachgebaut (nichts davon braucht Spe
 
 Einrichten auf einem laufenden System (alle Konten, auch angemeldete): `sudo sh einrichten.sh`, rückgängig: `sudo sh zurueck.sh`. Ohne LocalSend: `OHNE_LOCALSEND=1 sudo sh einrichten.sh`. Im ISO ist alles schon drin; die Willkommenstour schaltet die Teile einzeln an und aus.
 
-Die Leertaste im Finder braucht den boskoop-Thunar (Version `+blass2`); die boskoop-Wache baut ihn nach jedem Thunar-Update neu (auch ältere `+blass1` werden nachgerüstet). Abschalten pro Konto: Datei `~/.config/Thunar/keine-uebersicht` anlegen.
+Die Leertaste im Finder braucht den boskoop-Thunar (Version `+blass3`, dazu Umbenennen direkt im Fenster); die boskoop-Wache baut ihn nach jedem Thunar-Update neu (auch ältere `+blass1/2` werden nachgerüstet). Abschalten pro Konto: Datei `~/.config/Thunar/keine-uebersicht` anlegen.
 
 **English:** Spotlight on ⌘Space, Quick Look on Space in the Finder, Mac screenshot keys saved to the Desktop, Mission Control (three fingers up, F3, ⌃↑), hot corners, LocalSend as AirDrop replacement and Timeshift shown as “Time Machine”. Set up with `sudo sh einrichten.sh`, undo with `sudo sh zurueck.sh`.

@@ -17,7 +17,7 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | Ulauncher | GPL-3.0 | https://ulauncher.io |
 | apfs-fuse/linux-apfs-rw (apfs-dkms) | GPL-2.0 | https://github.com/linux-apfs/linux-apfs-rw |
 | xf86-input-libinput (Trackpad-Treiber), geändert: höhere Grenze für ScrollPixelDistance | MIT | Ubuntu-Quelle 1.4.0-1ubuntu24.04.1, Änderung in `programme/trackpad-treiber/deb-bauen.sh` |
-| Thunar (Dateimanager), geändert: versteckte Dateien blass, Leertaste für die Übersicht | GPL-2.0 | Linux-Mint-Quelle 4.18.8+mint1, Änderungen in `programme/thunar-blass/versteckt-blass.patch` und `uebersicht.patch` |
+| Thunar (Dateimanager), geändert: versteckte Dateien blass, Leertaste für die Übersicht, Umbenennen im Fenster | GPL-2.0 | Linux-Mint-Quelle 4.18.8+mint1, Änderungen in `programme/thunar-blass/versteckt-blass.patch` `uebersicht.patch` und `umbenennen.patch` |
 | broadcom-sta (WLAN-Treiber) | proprietär, über Ubuntu „restricted“ weitergebbar | Ubuntu-Archiv |
 
 ## Grafik
