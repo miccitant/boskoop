@@ -27,7 +27,7 @@ def lies_mo(pfad):
     daten = open(pfad, "rb").read()
     magic = struct.unpack("<I", daten[:4])[0]
     e = "<" if magic == 0x950412de else ">"
-    _, n, o_ids, o_strs = struct.unpack(e + "4I", daten[:16])
+    _, _, n, o_ids, o_strs = struct.unpack(e + "5I", daten[:20])
     eintraege = {}
     for i in range(n):
         la, pa = struct.unpack(e + "2I", daten[o_ids + 8 * i:o_ids + 8 * i + 8])
