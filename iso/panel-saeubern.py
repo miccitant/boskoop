@@ -14,17 +14,26 @@ for prop in r.iter("property"):
         for v in list(prop): prop.remove(v)
     elif n == "known-players":
         prop.set("value", "")
-# Knopf oben links: Apfel-Menue wie am Mac statt Whisker-Menue (siehe programme/apfelmenue)
-APFEL = {"custom-menu": ("bool", "true"), "custom-menu-file": ("string", "/usr/share/boskoop/apfelmenue/apfelmenue.menu"),
-         "button-icon": ("string", "boskoop-apfel"), "show-button-title": ("bool", "false"),
-         "show-menu-icons": ("bool", "false"), "show-tooltips": ("bool", "false"), "show-generic-names": ("bool", "false")}
+# Knopf oben links: Apfel-Menue wie am Mac (eigenes Menueprogramm hinter einem Starter), statt Whisker-Menue
+import os, shutil
 for plugins in r.findall("property"):
     if plugins.get("name") != "plugins": continue
     for pl in plugins.findall("property"):
-        if pl.get("value") not in ("whiskermenu", "applicationsmenu"): continue
+        if pl.get("value") not in ("whiskermenu", "applicationsmenu", "launcher"): continue
+        items = [v.get("value") for c in pl.findall("property") if c.get("name") == "items" for v in c]
+        if pl.get("value") == "launcher" and "boskoop-apfelmenue.desktop" not in items: continue
         for c in list(pl): pl.remove(c)
-        pl.set("type", "string"); pl.set("value", "applicationsmenu")
-        for n, (typ, v) in APFEL.items(): ET.SubElement(pl, "property", name=n, type=typ, value=v)
+        pl.set("type", "string"); pl.set("value", "launcher")
+        it = ET.SubElement(pl, "property", name="items", type="array")
+        ET.SubElement(it, "value", type="string", value="boskoop-apfelmenue.desktop")
+        for n, v in (("disable-tooltips", "true"), ("show-label", "false"), ("move-first", "false")):
+            ET.SubElement(pl, "property", name=n, type="bool", value=v)
+        starter = os.path.join(os.path.dirname(p), "..", "..", "panel", "launcher-" + pl.get("name").split("-")[-1])
+        os.makedirs(starter, exist_ok=True)
+        for alt in os.listdir(starter): os.remove(os.path.join(starter, alt))
+        quelle = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "programme", "apfelmenue", "boskoop-apfelmenue.desktop")
+        shutil.copy(quelle, os.path.join(starter, "boskoop-apfelmenue.desktop"))
+        break
 for parent in r.iter("property"):
     for c in list(parent):
         if c.get("name") == "recent": parent.remove(c)

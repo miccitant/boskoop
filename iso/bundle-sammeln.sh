@@ -300,15 +300,45 @@ put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 64
 put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
 A=$C/programme/apfelmenue
 put $A/boskoop-apfel usr/local/bin/boskoop-apfel 755
-put $A/apfelmenue.menu usr/share/boskoop/apfelmenue/apfelmenue.menu 644
-put $A/boskoop-programme.directory usr/share/boskoop/apfelmenue/boskoop-programme.directory 644
+put $A/boskoop-apfelmenue usr/local/bin/boskoop-apfelmenue 755
+put $A/boskoop-apfelmenue-zeigen usr/local/bin/boskoop-apfelmenue-zeigen 755
 put $A/apfelmenue-konto usr/share/boskoop/apfelmenue/apfelmenue-konto 755
-for f in $A/eintraege/*.desktop; do put $f usr/share/boskoop/apfelmenue/eintraege/${f##*/} 644; done
+put $A/boskoop-apfelmenue.desktop usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop 644
+put $A/autostart-boskoop-apfelmenue.desktop etc/xdg/autostart/boskoop-apfelmenue.desktop 644
 put $A/boskoop-programme.desktop usr/share/applications/boskoop-programme.desktop 644
-# Tastenkuerzel und Trackpad: Suche bzw. Programme statt Whisker-Menue
-sed -i 's#name="Super_L" type="string" value="xfce4-popup-whiskermenu"#name="Super_L" type="string" value="xfce4-appfinder -c"#' \
-    "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+# Tastenkuerzel wie am Mac (Toshy: Cmd kommt als Strg, Ctrl als Super): ⌥⌘⎋ ⌃⌘Q ⇧⌘Q, Suche statt Whisker-Menue
+python3 -I - "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+p = sys.argv[1]; t = ET.parse(p); r = t.getroot()
+SOLL = {"<Primary><Alt>Escape": "boskoop-apfel beenden", "<Super><Primary>q": "xflock4",
+        "<Primary><Shift>q": "boskoop-apfel abmelden", "<Alt>F1": "boskoop-apfelmenue-zeigen",
+        "Super_L": "xfce4-appfinder -c"}
+for cmd in r.findall("property"):
+    if cmd.get("name") != "commands": continue
+    for teil in cmd.findall("property"):
+        if teil.get("name") != "custom": continue
+        for c in list(teil):
+            if c.get("name") in SOLL: teil.remove(c)
+        for k, v in SOLL.items(): ET.SubElement(teil, "property", name=k, type="string", value=v)
+t.write(p, encoding="UTF-8", xml_declaration=True)
+PY
 [ -f "$K/.config/touchegg/touchegg.conf" ] && sed -i 's#<command>xfce4-popup-whiskermenu</command>#<command>xfce4-appfinder</command>#' "$K/.config/touchegg/touchegg.conf"
+# Mac-Kuerzel in Menues (⌘S statt Strg+S): GTK-Modul bauen und in /etc/skel einschalten; siehe programme/mac-kuerzel
+GTKMOD=$(pkg-config --variable=libdir gtk+-3.0)/gtk-3.0/modules
+if gcc -shared -fPIC -O2 -o "$B/libmac-kuerzel.so" "$C/programme/mac-kuerzel/mac-kuerzel.c" $(pkg-config --cflags --libs gtk+-3.0); then
+    put "$B/libmac-kuerzel.so" "${GTKMOD#/}/libmac-kuerzel.so" 644; rm -f "$B/libmac-kuerzel.so"
+else echo "HINWEIS: Mac-Kuerzel nicht gebaut (sudo apt install gcc libgtk-3-dev)"; fi
+python3 -I - "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+def neu(m):
+    teile = [t for t in m.group(1).split(":") if t and t != "mac-kuerzel"] + ["mac-kuerzel"]
+    return 'name="Modules" type="string" value="%s"' % ":".join(teile)
+s2 = re.sub(r'name="Modules" type="string" value="([^"]*)"', neu, s)
+if s2 == s and "mac-kuerzel" not in s:
+    s2 = s.replace('<property name="Gtk" type="empty">', '<property name="Gtk" type="empty">\n    <property name="Modules" type="string" value="mac-kuerzel"/>', 1)
+open(p, "w", encoding="utf-8").write(s2)
+PY
 put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
 put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
 sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"

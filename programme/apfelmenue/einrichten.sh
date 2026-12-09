@@ -1,6 +1,6 @@
 #!/bin/sh
 # Apfel-Menue oben links wie am Mac (Ueber diesen Mac, Systemeinstellungen, App Store, Programme,
-# Sofort beenden, Ruhezustand, Neustart, Ausschalten, Sperren, Abmelden) fuer ALLE Konten,
+# Sofort beenden ⌥⌘⎋, Ruhezustand, Neustart, Ausschalten, Sperren ⌃⌘Q, Abmelden ⇧⌘Q) fuer ALLE Konten,
 # dazu ein "Programme"-Symbol im Dock. Konten duerfen dabei angemeldet sein.
 #   sudo sh einrichten.sh        Rueckgaengig: sudo sh zurueck.sh
 D=$(dirname "$(readlink -f "$0")")
@@ -9,11 +9,13 @@ B=$D/../..   # Repo-Ordner (oder Ordner mit allen Dateien nebeneinander)
 datei() { for f in "$D/$1" "$B/$2"; do [ -f "$f" ] && { echo "$f"; return; }; done; echo "FEHLT: $1" >&2; }
 
 # Programmteile systemweit (gehoeren keinem Paket: Mint-Updates lassen sie in Ruhe)
-install -Dm755 "$D/boskoop-apfel" /usr/local/bin/boskoop-apfel
-install -Dm644 -t /usr/share/boskoop/apfelmenue "$D/apfelmenue.menu" "$D/boskoop-programme.directory"
+install -Dm755 -t /usr/local/bin "$D/boskoop-apfel" "$D/boskoop-apfelmenue" "$D/boskoop-apfelmenue-zeigen"
 install -Dm755 "$D/apfelmenue-konto" /usr/share/boskoop/apfelmenue/apfelmenue-konto
-install -Dm644 -t /usr/share/boskoop/apfelmenue/eintraege "$D"/eintraege/*.desktop
+install -Dm644 "$D/boskoop-apfelmenue.desktop" /usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop
+install -Dm644 "$D/autostart-boskoop-apfelmenue.desktop" /etc/xdg/autostart/boskoop-apfelmenue.desktop
 install -Dm644 "$D/boskoop-programme.desktop" /usr/share/applications/boskoop-programme.desktop
+# Reste der ersten Fassung (Xfce-Menuedatei) entfernen
+rm -rf /usr/share/boskoop/apfelmenue/eintraege /usr/share/boskoop/apfelmenue/apfelmenue.menu /usr/share/boskoop/apfelmenue/boskoop-programme.directory
 install -Dm644 "$(datei boskoop-apfel.svg iso/boskoop-apfel.svg)" /usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor 2>/dev/null || true
 # Englische Texte (die Programme sind Deutsch geschrieben)
@@ -40,3 +42,7 @@ for XML in /home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml; do
     fi
 done
 [ "${1:-an}" = an ] && echo "Fertig. Oben links ist jetzt das Apfel-Menü, im Dock das Symbol „Programme“."
+# Mac-Kuerzel in allen Programm-Menues (⌘S statt Strg+S)
+for k in "$D/mac-kuerzel/einrichten.sh" "$B/programme/mac-kuerzel/einrichten.sh"; do
+    [ -f "$k" ] && { sh "$k" "${1:-an}"; break; }
+done

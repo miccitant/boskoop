@@ -1,26 +1,37 @@
 #!/bin/sh
 # Apfel-Menue fuer EIN Konto ein- oder ausschalten. Laeuft als das Konto selbst, mit dessen D-Bus
-# (angemeldet: Sitzungs-Bus, abgemeldet: unter dbus-run-session). einrichten.sh ruft das fuer alle Konten auf.
+# (angemeldet: Sitzungs-Bus, abgemeldet: unter dbus-run-session mit OFFLINE=1).
+# einrichten.sh ruft das fuer alle Konten auf.
 #   apfelmenue-konto an|aus
-MENUE=/usr/share/boskoop/apfelmenue/apfelmenue.menu
 X="xfconf-query -c xfce4-panel"
 K="xfconf-query -c xfce4-keyboard-shortcuts"
+$X -l >/dev/null 2>&1 || { echo "$(id -un): Einstellungen nicht erreichbar"; exit 1; }
 
-# Knopf oben links: das Whisker-Menue bzw. unser Apfel-Menue finden
-P=$($X -l -v 2>/dev/null | awk '$2=="whiskermenu"{print $1; exit}')
-[ -n "$P" ] || P=$($X -l -v 2>/dev/null | awk '$2=="applicationsmenu"{print $1; exit}')
-[ -n "$P" ] || { echo "kein Menue-Knopf in der Leiste gefunden"; exit 1; }
+# Knopf oben links finden: Whisker-Menue, Xfce-Anwendungsmenue oder schon unser Apfel (Starter)
+P=""
+for typ in whiskermenu applicationsmenu launcher; do
+    for p in $($X -l -v | awk -v t=$typ '$2==t && $1 ~ /^\/plugins\/plugin-[0-9]+$/ {print $1}'); do
+        if [ $typ = launcher ]; then
+            $X -p "$p/items" 2>/dev/null | grep -q boskoop-apfelmenue.desktop || continue
+        fi
+        P=$p; break 2
+    done
+done
+[ -n "$P" ] || { echo "$(id -un): kein Menue-Knopf in der Leiste gefunden"; exit 1; }
+N=${P##*-}
+STARTER=$HOME/.config/xfce4/panel/launcher-$N
 
-kurz() { # Tastenkuerzel setzen (nur wenn es auf das alte Menue zeigt bzw. unser eigenes ist)
+kurz() { # Tastenkuerzel setzen; ueberschreibt nur Leeres oder Eigenes/Xfce-Standard
     alt=$($K -p "/commands/custom/$1" 2>/dev/null)
-    case "$alt" in ""|xfce4-popup-whiskermenu*|xfce4-appfinder*|xfce4-popup-applicationsmenu*)
+    case "$alt" in ""|xkill|xflock4|xfce4-popup-*|xfce4-appfinder*|boskoop-*|xfce4-session-logout*)
         $K -p "/commands/custom/$1" -n -t string -s "$2" ;; esac
 }
+kurz_weg() { alt=$($K -p "/commands/custom/$1" 2>/dev/null); case "$alt" in boskoop-*|"$2") $K -p "/commands/custom/$1" -r ;; esac; }
 dock() { # Programme-Symbol ins Dock (nach dem ersten Eintrag, wie Launchpad am Mac) bzw. wieder heraus
     command -v dconf >/dev/null || return 0
     S=/net/launchpad/plank/docks/dock1/dock-items
     L=$HOME/.config/plank/dock1/launchers
-    jetzt=$(dconf read $S); [ -n "$jetzt" ] || jetzt=$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ dock-items 2>/dev/null)
+    jetzt=$(dconf read $S)
     if [ "$1" = an ]; then
         mkdir -p "$L"
         printf '[PlankDockItemPreferences]\nLauncher=file:///usr/share/applications/boskoop-programme.desktop\n' > "$L/boskoop-programme.dockitem"
@@ -33,34 +44,43 @@ dock() { # Programme-Symbol ins Dock (nach dem ersten Eintrag, wie Launchpad am 
 }
 touch_conf() { # Vier-Finger-Zusammenziehen (Launchpad)
     T=$HOME/.config/touchegg/touchegg.conf
-    [ -f "$T" ] || return 0
-    sed -i "s#<command>$1</command>#<command>$2</command>#" "$T"
+    [ -f "$T" ] && sed -i "s#<command>$1</command>#<command>$2</command>#" "$T"
 }
+weg() { for e in "$@"; do $X -p "$P/$e" -r 2>/dev/null; done; }
 
 if [ "$1" = an ]; then
-    $X -p "$P" -s applicationsmenu
-    $X -p "$P/custom-menu" -n -t bool -s true
-    $X -p "$P/custom-menu-file" -n -t string -s "$MENUE"
-    $X -p "$P/button-icon" -n -t string -s boskoop-apfel
-    $X -p "$P/show-button-title" -n -t bool -s false
-    $X -p "$P/show-menu-icons" -n -t bool -s false
-    $X -p "$P/show-tooltips" -n -t bool -s false
-    $X -p "$P/show-generic-names" -n -t bool -s false
-    # Suche (wie Spotlight) statt Whisker-Menue
+    mkdir -p "$STARTER"
+    cp /usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop "$STARTER/"
+    weg custom-menu custom-menu-file button-icon show-button-title show-menu-icons show-tooltips show-generic-names
+    $X -p "$P" -s launcher
+    $X -p "$P/items" -n -a -t string -s boskoop-apfelmenue.desktop
+    $X -p "$P/disable-tooltips" -n -t bool -s true
+    $X -p "$P/show-label" -n -t bool -s false
+    $X -p "$P/move-first" -n -t bool -s false
+    # Kuerzel wie am Mac (Toshy: Cmd kommt als Strg, Ctrl als Super, Option als Alt)
+    kurz "<Primary><Alt>Escape" "boskoop-apfel beenden"        # ⌥⌘⎋ Sofort beenden
+    kurz "<Super><Primary>q" "xflock4"                         # ⌃⌘Q Bildschirm sperren
+    kurz "<Primary><Shift>q" "boskoop-apfel abmelden"          # ⇧⌘Q Abmelden
+    kurz "<Alt>F1" "boskoop-apfelmenue-zeigen"
+    # Suche (wie Spotlight) bzw. alle Programme (wie Launchpad) statt Whisker-Menue
     kurz Super_L "xfce4-appfinder -c"
-    kurz "<Alt>F1" "xfce4-popup-applicationsmenu"
     touch_conf xfce4-popup-whiskermenu xfce4-appfinder
     dock an
+    # das Menue selbst startet beim Anmelden (Autostart) bzw. beim ersten Klick
 else
+    weg items disable-tooltips show-label move-first custom-menu custom-menu-file button-icon show-button-title \
+        show-menu-icons show-tooltips show-generic-names
     $X -p "$P" -s whiskermenu
-    for e in custom-menu custom-menu-file show-button-title show-menu-icons show-tooltips show-generic-names; do
-        $X -p "$P/$e" -r 2>/dev/null; done
-    $X -p "$P/button-icon" -r 2>/dev/null
-    kurz Super_L xfce4-popup-whiskermenu
+    rm -rf "$STARTER"
+    $K -p "/commands/custom/<Primary><Alt>Escape" -s xkill 2>/dev/null
+    kurz_weg "<Super><Primary>q" xflock4
+    kurz_weg "<Primary><Shift>q"
+    $K -p "/commands/custom/<Alt>F1" -s xfce4-popup-applicationsmenu 2>/dev/null
+    $K -p "/commands/custom/Super_L" -s xfce4-popup-whiskermenu 2>/dev/null
     touch_conf xfce4-appfinder xfce4-popup-whiskermenu
     dock aus
+    pkill -u "$(id -u)" -f 'boskoop-apfelmenue' 2>/dev/null
 fi
 # Leiste neu laden: -r startet die LAUFENDE Leiste mit ihrer eigenen Umgebung neu (globales Menue bleibt)
-[ -n "$OFFLINE" ] || xfce4-panel -r 2>/dev/null || true
-# Das Dock uebernimmt neue Symbole selbst (es beobachtet den launchers-Ordner), die Reihenfolge ab der naechsten Anmeldung
+[ -z "$OFFLINE" ] && pgrep -u "$(id -u)" -x xfce4-panel >/dev/null && { timeout 15 xfce4-panel -r >/dev/null 2>&1 || true; }
 echo "$(id -un): Apfel-Menue $1"
