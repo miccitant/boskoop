@@ -273,6 +273,21 @@ put $C/programme/schwung/schwung.desktop etc/xdg/autostart/schwung.desktop 644
 # Firefox wuerde die Scroll-Schritte von Schwung noch einmal glaetten (Pause, dann zu langer Schwung)
 put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
 
+# ---------- boskoop-Wache: Anpassungen nach Updates pruefen und wiederherstellen ----------
+U=$C/programme/updatefest
+put $U/boskoop-wache          usr/local/sbin/boskoop-wache 755
+put $U/boskoop-wache.service  etc/systemd/system/boskoop-wache.service 644
+put $U/boskoop-wache.timer    etc/systemd/system/boskoop-wache.timer 644
+put $U/99boskoop-wache        etc/apt/apt.conf.d/99boskoop-wache 644
+put $U/wache.conf             etc/boskoop/wache.conf 644
+put $C/programme/trackpad-treiber/deb-bauen.sh   usr/local/share/boskoop/wache/trackpad-treiber/deb-bauen.sh 644
+put $C/programme/thunar-blass/deb-bauen.sh       usr/local/share/boskoop/wache/thunar-blass/deb-bauen.sh 644
+put $C/programme/thunar-blass/versteckt-blass.patch usr/local/share/boskoop/wache/thunar-blass/versteckt-blass.patch 644
+# zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
+put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
+# Automatische Updates (mintupdate) sollen eigene Einstellungsdateien behalten
+printf -- '--keep-configuration\n' > "$R/etc/mintupdate-automatic-upgrades.conf"
+
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 

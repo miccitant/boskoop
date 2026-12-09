@@ -1,0 +1,60 @@
+#!/bin/sh
+# boskoop-Wache einrichten (fuer schon installierte Systeme; das ISO bringt sie mit).
+# Sorgt dafuer, dass Updates die boskoop-Anpassungen nicht still entfernen:
+#  - Trackpad-Treiber und Finder (Thunar) werden nach einem Update automatisch neu angepasst
+#  - Startbild, WLAN-Treiber und zram-Einstellung werden geprueft und wiederhergestellt
+#  - automatische Updates behalten eigene Einstellungsdateien (--keep-configuration)
+# Start:  sudo sh einrichten.sh        Rueckgaengig:  sudo sh zurueck.sh
+set -e
+[ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
+C=$(cd "$(dirname "$0")" && pwd)
+P=$(cd "$C/.." && pwd)          # Ordner "programme"
+B=/usr/local/share/boskoop/wache
+install -m 755 "$C/boskoop-wache" /usr/local/sbin/boskoop-wache
+install -m 644 "$C/boskoop-wache.service" "$C/boskoop-wache.timer" /etc/systemd/system/
+install -m 644 "$C/99boskoop-wache" /etc/apt/apt.conf.d/99boskoop-wache
+install -d "$B/trackpad-treiber" "$B/thunar-blass"
+install -m 644 "$P/trackpad-treiber/deb-bauen.sh" "$B/trackpad-treiber/"
+install -m 644 "$P/thunar-blass/deb-bauen.sh" "$P/thunar-blass/versteckt-blass.patch" "$B/thunar-blass/"
+
+# Was bewacht wird: nur was auf diesem Rechner auch eingerichtet ist
+install -d /etc/boskoop
+if [ ! -f /etc/boskoop/wache.conf ]; then
+    H=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
+    dpkg-query -W -f='${Version}' xserver-xorg-input-libinput 2>/dev/null | grep -q '+langsam' && tp=an || tp=aus
+    { dpkg-query -W -f='${Version}' thunar 2>/dev/null | grep -q '+blass' || [ -x "$H/.local/bin/thunar" ]; } && th=an || th=aus
+    printf '# boskoop-Wache: was nach Updates automatisch wiederhergestellt wird (an/aus)\ntrackpad=%s\nthunar=%s\n' "$tp" "$th" > /etc/boskoop/wache.conf
+fi
+# Der Trackpad-Treiber muss nicht mehr festgehalten werden: Sicherheits-Updates duerfen kommen,
+# die Wache passt die neue Version gleich wieder an
+apt-mark unhold xserver-xorg-input-libinput >/dev/null 2>&1 || true
+
+# zram-Einstellung schuetzen (gehoert dem Paket zram-tools)
+if grep -qs '^PERCENT=' /etc/default/zramswap; then
+    install -D -m 644 /etc/default/zramswap /etc/boskoop/geschuetzt/etc/default/zramswap
+fi
+# Automatische Updates der Aktualisierungsverwaltung: eigene Einstellungsdateien behalten
+A=/etc/mintupdate-automatic-upgrades.conf
+grep -qs -- '--keep-configuration' "$A" || echo "--keep-configuration" >> "$A"
+
+systemctl daemon-reload
+systemctl enable --now boskoop-wache.timer >/dev/null 2>&1
+echo "Wache eingerichtet. Erste Pruefung (kann beim ersten Mal 10-20 Minuten dauern) ..."
+/usr/local/sbin/boskoop-wache || true
+
+# Frueherer Umweg fuers blasse Thunar im Benutzerordner: nicht mehr noetig, wenn das Paket da ist
+if dpkg-query -W -f='${Version}' thunar 2>/dev/null | grep -q '+blass' && [ -n "$SUDO_USER" ]; then
+    H=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+    if [ -e "$H/.local/bin/thunar" ] || [ -d "$H/.config/systemd/user/thunar.service.d" ]; then
+        alt="$H/.local/share/boskoop/thunar-umweg-alt"
+        runuser -u "$SUDO_USER" -- mkdir -p "$alt"
+        [ -e "$H/.local/bin/thunar" ] && mv "$H/.local/bin/thunar" "$alt/"
+        [ -f "$H/.config/systemd/user/thunar.service.d/blass.conf" ] && mv "$H/.config/systemd/user/thunar.service.d/blass.conf" "$alt/"
+        rmdir "$H/.config/systemd/user/thunar.service.d" 2>/dev/null || true
+        chown -R "$SUDO_USER": "$alt"
+        echo "Finder laeuft jetzt aus dem Systempaket (alter Umweg liegt in $alt)."
+    fi
+fi
+echo
+/usr/local/sbin/boskoop-wache --status | sed 's/^/  /'
+echo "Fertig. Die Wache prueft ab jetzt nach jedem Update und einmal am Tag."
