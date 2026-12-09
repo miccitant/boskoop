@@ -184,10 +184,6 @@ def ueber():
     knopf.connect("clicked", lambda _b: start(["xfce4-terminal", "--hold", "-T", _("Über diesen Mac"),
                                               "-e", "sh -c 'boskoop-info 2>/dev/null || inxi -F'"]))
     box.pack_start(knopf, False, False, 0)
-    dank = Gtk.Label(xalign=0.5, margin_top=12)
-    dank.set_markup("<small>%s</small>" % GLib.markup_escape_text(_("Pixel-Apfel: Heidi Trimmel")))
-    dank.get_style_context().add_class("dim-label")
-    box.pack_start(dank, False, False, 0)
     w.show_all()
     Gtk.main()
 
