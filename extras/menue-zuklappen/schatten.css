@@ -1,0 +1,8 @@
+/* menue-zuklappen BEGIN */
+/* Menue-Schatten nur nach unten. Der Schatten des WhiteSur-Themes ragte 34px
+   nach oben ueber die Leiste; ein 2. Klick aufs Symbol landete im (unsichtbaren)
+   Schatten des offenen Menues, zaehlte als Klick ins Menue und wurde verschluckt. */
+.csd.popup decoration, .xapp-status-icon-menu-window > decoration {
+  box-shadow: 0 10px 6px -8px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.75);
+}
+/* menue-zuklappen END */

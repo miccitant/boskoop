@@ -338,6 +338,13 @@ def is_on(key):
 
 # ---------------------------------------------------------------- Geraete-Check und Profile
 MODELLE = {
+    "MacBook1,1": ("MacBook 13\" (weiß)", "2006"), "MacBook2,1": ("MacBook 13\"", "Ende 2006 / 2007"),
+    "MacBook3,1": ("MacBook 13\"", "Ende 2007"), "MacBook4,1": ("MacBook 13\"", "Anfang 2008"),
+    "MacBookAir1,1": ("MacBook Air 13\"", "Anfang 2008"),
+    "MacBookPro1,1": ("MacBook Pro 15\"", "2006"), "MacBookPro1,2": ("MacBook Pro 17\"", "2006"),
+    "MacBookPro2,1": ("MacBook Pro 17\"", "Ende 2006"), "MacBookPro2,2": ("MacBook Pro 15\"", "Ende 2006"),
+    "MacBookPro3,1": ("MacBook Pro", "Mitte 2007"), "MacBookPro4,1": ("MacBook Pro", "Anfang 2008"),
+    "Macmini1,1": ("Mac mini", "2006"), "Macmini2,1": ("Mac mini", "2007"),
     "MacBook5,1": ("MacBook 13\" Aluminium", "Ende 2008"), "MacBook5,2": ("MacBook 13\" (weiß)", "2009"),
     "MacBook6,1": ("MacBook 13\" Unibody (weiß)", "Ende 2009"), "MacBook7,1": ("MacBook 13\" (weiß)", "Mitte 2010"),
     "MacBook8,1": ("MacBook 12\"", "2015"), "MacBook9,1": ("MacBook 12\"", "2016"), "MacBook10,1": ("MacBook 12\"", "2017"),
@@ -465,9 +472,25 @@ def profil_aktuell():
     return st.get("_profil")
 
 
+PRISM = "org.prismlauncher.PrismLauncher"
+
+
+def spiele(zeigen):
+    """Minecraft (Prism Launcher) im Dock und im Menue zeigen oder ausblenden (nur fuer diesen Benutzer)."""
+    p = flatpak_desktop(PRISM)
+    if not p:
+        return
+    hide_app(PRISM + ".desktop", not zeigen)
+    if zeigen:
+        dock_item("prismlauncher", p)
+    else:
+        dock_remove("prismlauncher")
+
+
 def set_profil(p):
-    """Sparmodus: keine Fenstereffekte und Animationen, Spotlight aus (braucht viel Speicher)."""
+    """Sparmodus: keine Fenstereffekte und Animationen, keine Spiele, Spotlight aus (braucht viel Speicher)."""
     spar = p == "sparsam"
+    spiele(not spar)
     xfconf("xfwm4", "/general/use_compositing", "false" if spar else "true", "bool")
     xfconf("xsettings", "/Gtk/EnableAnimations", "false" if spar else "true", "bool")
     xfconf("xfwm4", "/general/box_move", "true" if spar else "false", "bool")
@@ -966,7 +989,7 @@ class GeraetPage(Gtk.Box):
         self.rb_voll = self.choice(row, None, "voll", _("Volle Effekte"),
                                    _("Weiche Animationen und Fenster-Effekte. Für MacBooks ab 2012 mit SSD."), emp)
         self.rb_spar = self.choice(row, self.rb_voll, "sparsam", _("Sparmodus"),
-                                   _("Ohne Effekte, dafür flott. Ideal für ältere MacBooks oder wenig Speicher."), emp)
+                                   _("Ohne Effekte und Spiele, dafür flott. Ideal für ältere MacBooks oder wenig Speicher."), emp)
         (self.rb_voll if cur == "voll" else self.rb_spar).set_active(True)
         self.pack_start(row, False, False, 6)
 
