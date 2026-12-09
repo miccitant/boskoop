@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""boskoop-apfel: die Fenster hinter dem Apfel-Menue oben links.
+  boskoop-apfel ueber        "Ueber diesen Mac"
+  boskoop-apfel beenden      "Sofort beenden" (Programme hart beenden)
+  boskoop-apfel neustart     Nachfrage, dann Neustart (nach 60 s automatisch)
+  boskoop-apfel ausschalten  Nachfrage, dann Ausschalten (nach 60 s automatisch)
+  boskoop-apfel abmelden     Nachfrage, dann Abmelden (nach 60 s automatisch)
+"""
+import gettext
+import os
+import platform
+import pwd
+import re
+import signal
+import subprocess
+import sys
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib, Gdk, GdkPixbuf
+
+
+# Ausgangstexte sind Deutsch, andere Sprachen aus /usr/share/locale/<sprache>/LC_MESSAGES/boskoop.mo
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+APFEL = "/usr/share/icons/hicolor/scalable/apps/boskoop.svg"
+
+# Modellkennung -> Name wie bei Apple (die haeufigsten Macs, auf denen boskoop laeuft)
+MODELLE = {
+    "MacBook4,1": "MacBook (Anfang 2008)",
+    "MacBook5,1": "MacBook (13 Zoll, Aluminium, Ende 2008)",
+    "MacBook5,2": "MacBook (13 Zoll, 2009)",
+    "MacBook6,1": "MacBook (13 Zoll, Ende 2009)",
+    "MacBook7,1": "MacBook (13 Zoll, Mitte 2010)",
+    "MacBookAir3,2": "MacBook Air (13 Zoll, Ende 2010)",
+    "MacBookAir4,2": "MacBook Air (13 Zoll, Mitte 2011)",
+    "MacBookAir5,2": "MacBook Air (13 Zoll, Mitte 2012)",
+    "MacBookAir6,2": "MacBook Air (13 Zoll, 2013/2014)",
+    "MacBookAir7,2": "MacBook Air (13 Zoll, 2015/2017)",
+    "MacBookPro5,5": "MacBook Pro (13 Zoll, Mitte 2009)",
+    "MacBookPro7,1": "MacBook Pro (13 Zoll, Mitte 2010)",
+    "MacBookPro8,1": "MacBook Pro (13 Zoll, 2011)",
+    "MacBookPro9,2": "MacBook Pro (13 Zoll, Mitte 2012)",
+    "MacBookPro10,2": "MacBook Pro (Retina, 13 Zoll, 2012/2013)",
+    "MacBookPro11,1": "MacBook Pro (Retina, 13 Zoll, Ende 2013/2014)",
+    "MacBookPro12,1": "MacBook Pro (Retina, 13 Zoll, Anfang 2015)",
+}
+
+
+def lies(pfad, vorgabe=""):
+    try:
+        with open(pfad, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return vorgabe
+
+
+def modell():
+    kennung = lies("/sys/class/dmi/id/product_name")
+    name = MODELLE.get(kennung)
+    if name:
+        if SPRACHE != "de":
+            name = (name.replace("Zoll", "inch").replace("Anfang", "Early").replace("Mitte", "Mid")
+                    .replace("Ende", "Late").replace("Aluminium", "Aluminum"))
+        return name.split(" (")[0], "(" + name.split(" (", 1)[1] if " (" in name else "", kennung
+    return kennung or "Computer", "", ""
+
+
+def prozessor():
+    m = re.search(r"^model name\s*:\s*(.+)$", lies("/proc/cpuinfo"), re.M)
+    p = m.group(1) if m else platform.processor()
+    p = re.sub(r"\((R|TM)\)|CPU|Processor", "", p)
+    p = re.sub(r"\s+@\s+", " · ", p)
+    kerne = os.cpu_count() or 1
+    return "%s (%d %s)" % (re.sub(r"\s+", " ", p).strip(), kerne, _("Threads"))
+
+
+def speicher():
+    m = re.search(r"^MemTotal:\s*(\d+)", lies("/proc/meminfo"), re.M)
+    gb = round(int(m.group(1)) / 1024 / 1024) if m else 0
+    return "%d GB" % max(gb, 1)
+
+
+def grafik():
+    try:
+        aus = subprocess.run(["lspci"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    for z in aus.splitlines():
+        if "VGA" in z or "3D controller" in z:
+            g = z.split(": ", 1)[-1]
+            g = re.sub(r"\s*\(rev [^)]*\)", "", g)
+            g = re.sub(r"Corporation |Inc\. |\[AMD/ATI\] ", "", g)
+            return g[:60]
+    return ""
+
+
+def system():
+    info = {}
+    for z in lies("/etc/os-release").splitlines():
+        if "=" in z:
+            k, v = z.split("=", 1)
+            info[k] = v.strip('"')
+    basis = info.get("PRETTY_NAME", "Linux")
+    version = lies("/etc/boskoop/version")
+    return ("boskoop " + version).strip(), basis + " · Linux " + platform.release().split("-")[0]
+
+
+def zeile(grid, r, links, rechts):
+    a = Gtk.Label(label=links, xalign=1)
+    a.get_style_context().add_class("dim-label")
+    b = Gtk.Label(label=rechts, xalign=0)
+    b.set_line_wrap(True)
+    b.set_max_width_chars(40)
+    grid.attach(a, 0, r, 1, 1)
+    grid.attach(b, 1, r, 1, 1)
+
+
+def ueber():
+    w = Gtk.Window(title=_("Über diesen Mac"))
+    w.set_resizable(False)
+    w.set_position(Gtk.WindowPosition.CENTER)
+    w.set_icon_name("boskoop")
+    w.connect("destroy", Gtk.main_quit)
+    w.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and w.destroy())
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=28)
+    box.set_size_request(340, -1)
+    w.add(box)
+    try:
+        bild = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(APFEL, 120, 120))
+    except GLib.Error:
+        bild = Gtk.Image.new_from_icon_name("computer", Gtk.IconSize.DIALOG)
+    box.pack_start(bild, False, False, 8)
+    name, zusatz, kennung = modell()
+    titel = Gtk.Label(xalign=0.5)
+    titel.set_markup("<span size='x-large' weight='bold'>%s</span>" % GLib.markup_escape_text(name))
+    box.pack_start(titel, False, False, 0)
+    if zusatz:
+        z = Gtk.Label(label=zusatz, xalign=0.5)
+        z.get_style_context().add_class("dim-label")
+        box.pack_start(z, False, False, 0)
+    grid = Gtk.Grid(column_spacing=10, row_spacing=4, margin_top=14, halign=Gtk.Align.CENTER)
+    box.pack_start(grid, False, False, 0)
+    r = 0
+    for links, rechts in ((_("Prozessor"), prozessor()), (_("Grafik"), grafik()),
+                          (_("Speicher"), speicher()), (_("Modell"), kennung)):
+        if rechts:
+            zeile(grid, r, links, rechts)
+            r += 1
+    bos, basis = system()
+    zeile(grid, r, _("System"), bos + "\n" + basis)
+    knopf = Gtk.Button(label=_("Weitere Infos …"), halign=Gtk.Align.CENTER, margin_top=16)
+    knopf.connect("clicked", lambda _b: start(["xfce4-terminal", "--hold", "-T", _("Über diesen Mac"),
+                                              "-e", "sh -c 'boskoop-info 2>/dev/null || inxi -F'"]))
+    box.pack_start(knopf, False, False, 0)
+    dank = Gtk.Label(xalign=0.5, margin_top=12)
+    dank.set_markup("<small>%s</small>" % GLib.markup_escape_text(_("Pixel-Apfel: Heidi Trimmel")))
+    dank.get_style_context().add_class("dim-label")
+    box.pack_start(dank, False, False, 0)
+    w.show_all()
+    Gtk.main()
+
+
+def start(befehl):
+    try:
+        subprocess.Popen(befehl, start_new_session=True)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- Sofort beenden
+def beenden():
+    try:
+        gi.require_version("Wnck", "3.0")
+        from gi.repository import Wnck
+    except (ValueError, ImportError):
+        os.execvp("xfce4-taskmanager", ["xfce4-taskmanager"])
+    ich = os.getpid()
+    w = Gtk.Window(title=_("Programme sofort beenden"))
+    w.set_default_size(380, 340)
+    w.set_position(Gtk.WindowPosition.CENTER)
+    w.set_icon_name("process-stop")
+    w.set_keep_above(True)
+    w.connect("destroy", Gtk.main_quit)
+    w.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and w.destroy())
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=16)
+    w.add(box)
+    hinweis = Gtk.Label(xalign=0)
+    hinweis.set_line_wrap(True)
+    hinweis.set_text(_("Wenn ein Programm nicht mehr reagiert, wähle es aus und klicke auf „Sofort beenden“. "
+                       "Nicht gesicherte Änderungen gehen dabei verloren."))
+    box.pack_start(hinweis, False, False, 0)
+    liste = Gtk.ListStore(GdkPixbuf.Pixbuf, str, int)
+    ansicht = Gtk.TreeView(model=liste, headers_visible=False)
+    ansicht.append_column(Gtk.TreeViewColumn("", Gtk.CellRendererPixbuf(), pixbuf=0))
+    ansicht.append_column(Gtk.TreeViewColumn("", Gtk.CellRendererText(), text=1))
+    rollen = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
+    rollen.add(ansicht)
+    box.pack_start(rollen, True, True, 0)
+    knoepfe = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+    abbrechen = Gtk.Button(label=_("Abbrechen"))
+    abbrechen.connect("clicked", lambda _b: w.destroy())
+    los = Gtk.Button(label=_("Sofort beenden"))
+    los.get_style_context().add_class("destructive-action")
+    los.set_sensitive(False)
+    knoepfe.pack_start(abbrechen, False, False, 0)
+    knoepfe.pack_start(los, False, False, 0)
+    box.pack_start(knoepfe, False, False, 0)
+
+    bildschirm = Wnck.Screen.get_default()
+
+    def fuellen(*_a):
+        bildschirm.force_update()
+        gesehen = {}
+        for f in bildschirm.get_windows():
+            if f.get_window_type() != Wnck.WindowType.NORMAL or f.is_skip_tasklist():
+                continue
+            pid = f.get_pid()
+            if pid <= 0 or pid == ich or pid in gesehen:
+                continue
+            # Programmname wie im Dock (Fenstertitel nur als Notloesung)
+            name = f.get_class_group_name() or f.get_class_instance_name() or f.get_name()
+            gesehen[pid] = (f.get_mini_icon(), name)
+        auswahl = ansicht.get_selection().get_selected()
+        alt = auswahl[0].get_value(auswahl[1], 2) if auswahl[1] else None
+        liste.clear()
+        for pid, (icon, name) in sorted(gesehen.items(), key=lambda x: x[1][1].lower()):
+            it = liste.append([icon, name, pid])
+            if pid == alt:
+                ansicht.get_selection().select_iter(it)
+        return True
+
+    def gewaehlt(sel):
+        los.set_sensitive(sel.get_selected()[1] is not None)
+
+    def toeten(_b):
+        m, it = ansicht.get_selection().get_selected()
+        if not it:
+            return
+        pid = m.get_value(it, 2)
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+        def hart():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+            fuellen()
+            return False
+        GLib.timeout_add(1500, hart)
+
+    ansicht.get_selection().connect("changed", gewaehlt)
+    ansicht.connect("row-activated", lambda *_a: toeten(None))
+    los.connect("clicked", toeten)
+    fuellen()
+    GLib.timeout_add_seconds(2, fuellen)
+    w.show_all()
+    Gtk.main()
+
+
+# ---------------------------------------------------------------- Neustart / Ausschalten / Abmelden
+def nachfragen(was):
+    voller_name = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0] or pwd.getpwuid(os.getuid()).pw_name
+    texte = {
+        "neustart": (_("Möchtest du deinen Computer jetzt neu starten?"),
+                     _("Der Computer wird in %d Sekunden automatisch neu gestartet."),
+                     _("Neustart"), "--reboot", "system-reboot"),
+        "ausschalten": (_("Möchtest du deinen Computer jetzt ausschalten?"),
+                        _("Der Computer wird in %d Sekunden automatisch ausgeschaltet."),
+                        _("Ausschalten"), "--halt", "system-shutdown"),
+        "abmelden": (_("Möchtest du dich wirklich abmelden, %s?") % voller_name,
+                     _("Du wirst in %d Sekunden automatisch abgemeldet."),
+                     _("Abmelden"), "--logout", "system-log-out"),
+    }
+    frage, countdown, knopf, option, icon = texte[was]
+    d = Gtk.MessageDialog(message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE, text=frage)
+    d.set_title(knopf)
+    d.set_icon_name(icon)
+    d.set_keep_above(True)
+    d.set_position(Gtk.WindowPosition.CENTER)
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    ok = d.add_button(knopf, Gtk.ResponseType.OK)
+    ok.get_style_context().add_class("suggested-action")
+    d.set_default_response(Gtk.ResponseType.OK)
+    rest = [60]
+    d.format_secondary_text(countdown % rest[0])
+
+    def tick():
+        rest[0] -= 1
+        if rest[0] <= 0:
+            d.response(Gtk.ResponseType.OK)
+            return False
+        d.format_secondary_text(countdown % rest[0])
+        return True
+    GLib.timeout_add_seconds(1, tick)
+    antwort = d.run()
+    d.destroy()
+    if antwort == Gtk.ResponseType.OK:
+        os.execvp("xfce4-session-logout", ["xfce4-session-logout", option])
+
+
+def main():
+    was = sys.argv[1] if len(sys.argv) > 1 else "ueber"
+    if was == "ueber":
+        ueber()
+    elif was == "beenden":
+        beenden()
+    elif was in ("neustart", "ausschalten", "abmelden"):
+        nachfragen(was)
+    else:
+        print(__doc__)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

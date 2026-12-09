@@ -14,13 +14,17 @@ for prop in r.iter("property"):
         for v in list(prop): prop.remove(v)
     elif n == "known-players":
         prop.set("value", "")
-# Knopf oben links (Whisker-Menue): Pixel-Apfel statt Mint-Logo
+# Knopf oben links: Apfel-Menue wie am Mac statt Whisker-Menue (siehe programme/apfelmenue)
+APFEL = {"custom-menu": ("bool", "true"), "custom-menu-file": ("string", "/usr/share/boskoop/apfelmenue/apfelmenue.menu"),
+         "button-icon": ("string", "boskoop-apfel"), "show-button-title": ("bool", "false"),
+         "show-menu-icons": ("bool", "false"), "show-tooltips": ("bool", "false"), "show-generic-names": ("bool", "false")}
 for plugins in r.findall("property"):
     if plugins.get("name") != "plugins": continue
     for pl in plugins.findall("property"):
-        if pl.get("value") != "whiskermenu": continue
-        for c in [c for c in pl.findall("property") if c.get("name") == "button-icon"]: pl.remove(c)
-        ET.SubElement(pl, "property", name="button-icon", type="string", value="boskoop-apfel")
+        if pl.get("value") not in ("whiskermenu", "applicationsmenu"): continue
+        for c in list(pl): pl.remove(c)
+        pl.set("type", "string"); pl.set("value", "applicationsmenu")
+        for n, (typ, v) in APFEL.items(): ET.SubElement(pl, "property", name=n, type=typ, value=v)
 for parent in r.iter("property"):
     for c in list(parent):
         if c.get("name") == "recent": parent.remove(c)

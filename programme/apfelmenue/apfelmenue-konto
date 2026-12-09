@@ -1,0 +1,66 @@
+#!/bin/sh
+# Apfel-Menue fuer EIN Konto ein- oder ausschalten. Laeuft als das Konto selbst, mit dessen D-Bus
+# (angemeldet: Sitzungs-Bus, abgemeldet: unter dbus-run-session). einrichten.sh ruft das fuer alle Konten auf.
+#   apfelmenue-konto an|aus
+MENUE=/usr/share/boskoop/apfelmenue/apfelmenue.menu
+X="xfconf-query -c xfce4-panel"
+K="xfconf-query -c xfce4-keyboard-shortcuts"
+
+# Knopf oben links: das Whisker-Menue bzw. unser Apfel-Menue finden
+P=$($X -l -v 2>/dev/null | awk '$2=="whiskermenu"{print $1; exit}')
+[ -n "$P" ] || P=$($X -l -v 2>/dev/null | awk '$2=="applicationsmenu"{print $1; exit}')
+[ -n "$P" ] || { echo "kein Menue-Knopf in der Leiste gefunden"; exit 1; }
+
+kurz() { # Tastenkuerzel setzen (nur wenn es auf das alte Menue zeigt bzw. unser eigenes ist)
+    alt=$($K -p "/commands/custom/$1" 2>/dev/null)
+    case "$alt" in ""|xfce4-popup-whiskermenu*|xfce4-appfinder*|xfce4-popup-applicationsmenu*)
+        $K -p "/commands/custom/$1" -n -t string -s "$2" ;; esac
+}
+dock() { # Programme-Symbol ins Dock (nach dem ersten Eintrag, wie Launchpad am Mac) bzw. wieder heraus
+    command -v dconf >/dev/null || return 0
+    S=/net/launchpad/plank/docks/dock1/dock-items
+    L=$HOME/.config/plank/dock1/launchers
+    jetzt=$(dconf read $S); [ -n "$jetzt" ] || jetzt=$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ dock-items 2>/dev/null)
+    if [ "$1" = an ]; then
+        mkdir -p "$L"
+        printf '[PlankDockItemPreferences]\nLauncher=file:///usr/share/applications/boskoop-programme.desktop\n' > "$L/boskoop-programme.dockitem"
+        echo "$jetzt" | grep -q boskoop-programme || [ -z "$jetzt" ] || \
+            dconf write $S "$(echo "$jetzt" | sed -E "s/^\[('[^']*')(, )?/[\1, 'boskoop-programme.dockitem'\2/")"
+    else
+        rm -f "$L/boskoop-programme.dockitem"
+        [ -n "$jetzt" ] && dconf write $S "$(echo "$jetzt" | sed -E "s/, 'boskoop-programme.dockitem'|'boskoop-programme.dockitem'(, )?//")"
+    fi
+}
+touch_conf() { # Vier-Finger-Zusammenziehen (Launchpad)
+    T=$HOME/.config/touchegg/touchegg.conf
+    [ -f "$T" ] || return 0
+    sed -i "s#<command>$1</command>#<command>$2</command>#" "$T"
+}
+
+if [ "$1" = an ]; then
+    $X -p "$P" -s applicationsmenu
+    $X -p "$P/custom-menu" -n -t bool -s true
+    $X -p "$P/custom-menu-file" -n -t string -s "$MENUE"
+    $X -p "$P/button-icon" -n -t string -s boskoop-apfel
+    $X -p "$P/show-button-title" -n -t bool -s false
+    $X -p "$P/show-menu-icons" -n -t bool -s false
+    $X -p "$P/show-tooltips" -n -t bool -s false
+    $X -p "$P/show-generic-names" -n -t bool -s false
+    # Suche (wie Spotlight) statt Whisker-Menue
+    kurz Super_L "xfce4-appfinder -c"
+    kurz "<Alt>F1" "xfce4-popup-applicationsmenu"
+    touch_conf xfce4-popup-whiskermenu xfce4-appfinder
+    dock an
+else
+    $X -p "$P" -s whiskermenu
+    for e in custom-menu custom-menu-file show-button-title show-menu-icons show-tooltips show-generic-names; do
+        $X -p "$P/$e" -r 2>/dev/null; done
+    $X -p "$P/button-icon" -r 2>/dev/null
+    kurz Super_L xfce4-popup-whiskermenu
+    touch_conf xfce4-appfinder xfce4-popup-whiskermenu
+    dock aus
+fi
+# Leiste neu laden: -r startet die LAUFENDE Leiste mit ihrer eigenen Umgebung neu (globales Menue bleibt)
+[ -n "$OFFLINE" ] || xfce4-panel -r 2>/dev/null || true
+# Das Dock uebernimmt neue Symbole selbst (es beobachtet den launchers-Ordner), die Reihenfolge ab der naechsten Anmeldung
+echo "$(id -un): Apfel-Menue $1"

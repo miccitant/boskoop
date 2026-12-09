@@ -257,7 +257,7 @@ TOUCHEGG = """<touchégg>
     </gesture>
     <!-- Vier Finger zusammenziehen: alle Programme (Launchpad) -->
     <gesture type="PINCH" fingers="4" direction="IN">
-      <action type="RUN_COMMAND"><repeat>false</repeat><command>xfce4-popup-whiskermenu</command><on>begin</on></action>
+      <action type="RUN_COMMAND"><repeat>false</repeat><command>xfce4-appfinder</command><on>begin</on></action>
     </gesture>
     <!-- Vier Finger spreizen: Schreibtisch zeigen -->
     <gesture type="PINCH" fingers="4" direction="OUT">

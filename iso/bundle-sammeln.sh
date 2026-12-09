@@ -55,10 +55,11 @@ rm -rf "$K/.config/systemd/user/thunar.service.d"
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
-# Dock: Finder, Firefox, Terminal, KeePassXC, Prism Launcher
+# Dock: Finder, Programme (wie Launchpad), Firefox, Terminal, KeePassXC, Prism Launcher
 L=$K/.config/plank/dock1/launchers
 item() { printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$2" > "$L/$1.dockitem"; }
 item thunar @@HOME@@/.local/share/applications/thunar.desktop
+item boskoop-programme /usr/share/applications/boskoop-programme.desktop
 item firefox /usr/share/applications/firefox.desktop
 item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
 item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
@@ -120,7 +121,7 @@ mkdir -p "$R/etc/dconf/db/local.d" "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 cat > "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 [net/launchpad/plank/docks/dock1]
-dock-items=['thunar.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem']
+dock-items=['thunar.dockitem', 'boskoop-programme.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem']
 hide-mode='intelligent'
 icon-size=44
 theme='Transparent'
@@ -295,8 +296,19 @@ python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 # ---------- Eigenes Hintergrundbild ----------
 put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644
 put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
-# Knopf oben links in der Leiste (Whisker-Menue), siehe extras/menue-symbol
+# Apfel-Menue oben links (wie das Apple-Menue), Programme-Symbol im Dock; siehe programme/apfelmenue
 put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
+A=$C/programme/apfelmenue
+put $A/boskoop-apfel usr/local/bin/boskoop-apfel 755
+put $A/apfelmenue.menu usr/share/boskoop/apfelmenue/apfelmenue.menu 644
+put $A/boskoop-programme.directory usr/share/boskoop/apfelmenue/boskoop-programme.directory 644
+put $A/apfelmenue-konto usr/share/boskoop/apfelmenue/apfelmenue-konto 755
+for f in $A/eintraege/*.desktop; do put $f usr/share/boskoop/apfelmenue/eintraege/${f##*/} 644; done
+put $A/boskoop-programme.desktop usr/share/applications/boskoop-programme.desktop 644
+# Tastenkuerzel und Trackpad: Suche bzw. Programme statt Whisker-Menue
+sed -i 's#name="Super_L" type="string" value="xfce4-popup-whiskermenu"#name="Super_L" type="string" value="xfce4-appfinder -c"#' \
+    "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+[ -f "$K/.config/touchegg/touchegg.conf" ] && sed -i 's#<command>xfce4-popup-whiskermenu</command>#<command>xfce4-appfinder</command>#' "$K/.config/touchegg/touchegg.conf"
 put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
 put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
 sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"

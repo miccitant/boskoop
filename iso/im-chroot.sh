@@ -20,7 +20,7 @@ apt-get install -y --no-install-recommends \
     fonts-inter fonts-jetbrains-mono \
     xfce4-appmenu-plugin appmenu-gtk3-module appmenu-gtk2-module appmenu-registrar \
     libdbusmenu-glib4 libdbusmenu-gtk3-4 libdbusmenu-qt5-2 \
-    python3-dbus python3-tk python3-venv python3-gi gir1.2-ayatanaappindicator3-0.1 \
+    python3-dbus python3-tk python3-venv python3-gi gir1.2-ayatanaappindicator3-0.1 gir1.2-wnck-3.0 \
     libnotify-bin zenity input-utils libinput-tools acl wmctrl flatpak lm-sensors
 # Mac-Extras: Spotlight (Ulauncher), Finder mit Leertaste-Vorschau (Nemo), iPhone-Zugriff
 apt-get install -y nemo nemo-preview gvfs-backends gvfs-fuse libimobiledevice-utils ifuse

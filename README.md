@@ -28,6 +28,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 ## Was drin ist
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
+- **Apfel-Menü oben links** wie am Mac: Über diesen Mac, Systemeinstellungen, App Store, Programme, Sofort beenden, Ruhezustand, Neustart, Ausschalten, Sperren, Abmelden. Programme startest du am besten aus dem Dock (Symbol „Programme“, wie Launchpad).
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
 - **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
 - **Finder (Thunar):** versteckte Dateien erscheinen blass wie am Mac
