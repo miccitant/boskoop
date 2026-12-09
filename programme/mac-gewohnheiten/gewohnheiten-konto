@@ -25,6 +25,13 @@ if [ "${1:-an}" = an ]; then
         mkdir -p "$HOME/.config/boskoop"; printf '%s\n' "$A" > "$HOME/.config/boskoop/super-l.vorher"
         weg "Super_L"
     fi
+    # Wie am Mac mit EINEM Schreibtisch anfangen (Xfce legt 4 an); weitere mit "+" in Mission Control.
+    # Nur einmal, damit selbst angelegte Schreibtische bleiben.
+    M=$HOME/.config/boskoop/ein-schreibtisch
+    if [ ! -e "$M" ]; then
+        xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 1
+        mkdir -p "$HOME/.config/boskoop"; touch "$M"
+    fi
     python3 -I $S/toshy-bildschirmfoto.py
     # Gesten: eine eigene, fremde Datei vorher sichern
     if [ -f "$T" ] && ! grep -q 'boskoop: Mac-Gesten' "$T"; then cp -p "$T" "$T.vor-boskoop"; fi
@@ -40,6 +47,8 @@ else
     setz "Print" "xfce4-screenshooter"
     setz "<Shift>Print" "xfce4-screenshooter -r"
     setz "<Alt>Print" "xfce4-screenshooter -w"
+    M=$HOME/.config/boskoop/ein-schreibtisch
+    if [ -e "$M" ]; then xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 4; rm -f "$M"; fi
     V=$HOME/.config/boskoop/super-l.vorher
     if [ -s "$V" ]; then setz "Super_L" "$(cat "$V")"; rm -f "$V"; fi
     python3 -I $S/toshy-bildschirmfoto.py --weg

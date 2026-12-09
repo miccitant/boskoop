@@ -3,7 +3,12 @@
  * Alle Fenster des aktuellen Schreibtischs gleiten aus ihrer Position in eine Uebersicht,
  * der Hintergrund wird abgedunkelt, oben stehen die Schreibtische.  Klick auf ein Fenster holt es
  * nach vorne (es gleitet an seinen Platz zurueck), Klick daneben, esc oder nochmal aufrufen schliesst.
- * Pfeiltasten + Enter gehen auch.  Die Fensterinhalte kommen direkt vom Fenstermanager (XComposite),
+ * Pfeiltasten + Enter gehen auch.  Wie am Mac: oben rechts "+" legt einen weiteren Schreibtisch an,
+ * das "×" an einem Schreibtisch entfernt ihn (seine Fenster wandern auf den Schreibtisch davor; mit ⌥ zeigen
+ * alle ihr "×").  Ein Fenster auf einen Schreibtisch oben ziehen verschiebt es dorthin, auf das "+" gezogen
+ * bekommt es einen neuen Schreibtisch.  Die Schreibtische oben zeigen ihre Fenster: der aktuelle live, die
+ * anderen so, wie sie zuletzt in Mission Control zu sehen waren (kleine Bilder in $XDG_RUNTIME_DIR, nur im
+ * RAM), sonst als Rahmen mit dem Programmsymbol.  Die Fensterinhalte kommen direkt vom Fenstermanager (XComposite),
  * gezeichnet wird mit XRender (Grafikkarte), daher fluessig auch auf alten MacBooks.
  * Laeuft nur, solange die Uebersicht offen ist (wenige MB).
  *
@@ -34,6 +39,8 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <sys/stat.h>
 
 #define MAX_FENSTER 64
 #define OEFFNEN_MS 320.0
@@ -60,14 +67,28 @@ static Fenster f[MAX_FENSTER];
 static int n;
 static Picture puffer_bild, hintergrund = None;
 static Pixmap puffer;
-static XftFont *schrift, *schrift_klein;
+static XftFont *schrift, *schrift_klein, *schrift_gross;
 static XftDraw *xft;
 static int ueber = -1;                  /* Fenster unter der Maus / mit Tastatur gewaehlt */
 static Rechteck bereich;               /* Platz fuer die Fenster */
 /* Schreibtische oben */
-static int anz_desk = 1, akt_desk = 0, ueber_desk = -1;
-static Rechteck desk[16];
+static int anz_desk = 1, akt_desk = 0, ueber_desk = -1, ueber_plus = 0, ueber_weg = -1;
+static Rechteck desk[16], plus_knopf;
 static char desk_name[16][64];
+#define DESK_MAX 16
+/* Fenster in den kleinen Schreibtischen oben */
+typedef struct {
+  Window client;
+  long desk;
+  Rechteck von;
+  Picture bild, symbol;       /* zwischengespeichertes Bild / Programmsymbol (oder None) */
+  int bw, bh, sg;             /* Groesse von bild, Kantenlaenge von symbol */
+} Mini;
+#define MAX_MINI 128
+static Mini mini[MAX_MINI];
+static int n_mini;
+static int alle_x = 0;                  /* ⌥ gedrueckt: alle "×" zeigen */
+static int druck_fenster = -1, ziehen = 0, druck_x, druck_y, zieh_x, zieh_y;
 /* Live-Inhalte und Trackpad-Geste */
 static int damage_ev = -1, neu_malen = 0;
 static double t_jetzt = 0;              /* 0 = Fenster am Platz, 1 = Uebersicht */
@@ -75,6 +96,7 @@ static volatile int g_aktiv = 0, g_ende = 0, g_richtung = 0, g_finger = 0, g_zae
 static volatile double g_prozent = 0;
 static GDBusConnection *touchegg = NULL;
 static void glib_abarbeiten (void);
+static void nachricht (Window w, const char *typ, long a0, long a1, long a2);
 
 static Atom A(const char *n) { return XInternAtom (d, n, False); }
 
@@ -208,20 +230,210 @@ static void fenster_sammeln (void)
   if (liste) XFree (liste);
 }
 
+/* ---- kleine Bilder der Fenster fuer die Schreibtische oben (nur im RAM: $XDG_RUNTIME_DIR) ---- */
+static const char *zwischen_ordner (void)
+{
+  static char pfad[256];
+  if (!pfad[0])
+    {
+      const char *rt = getenv ("XDG_RUNTIME_DIR");
+      if (!rt || !*rt) return NULL;
+      snprintf (pfad, sizeof pfad, "%s/boskoop-mission", rt);
+      mkdir (pfad, 0700);
+    }
+  return pfad;
+}
+
+static void bild_merken (Fenster *x)
+{
+  const char *o = zwischen_ordner ();
+  char pfad[320]; FILE *fp;
+  int tw = (int) fmax (1, lround (x->von.w / 5)), th = (int) fmax (1, lround (x->von.h / 5));
+  XRenderPictFormat *argb = XRenderFindStandardFormat (d, PictStandardARGB32);
+  Pixmap pm; Picture pc; XImage *im; XTransform t;
+  if (!o || !x->bild) return;
+  pm = XCreatePixmap (d, root, tw, th, 32);
+  pc = XRenderCreatePicture (d, pm, argb, 0, NULL);
+  memset (&t, 0, sizeof t);
+  t.matrix[0][0] = XDoubleToFixed (x->von.w / tw);
+  t.matrix[1][1] = XDoubleToFixed (x->von.h / th);
+  t.matrix[2][2] = XDoubleToFixed (1);
+  XRenderSetPictureTransform (d, x->bild, &t);
+  XRenderComposite (d, PictOpSrc, x->bild, None, pc, 0, 0, 0, 0, 0, 0, tw, th);
+  im = XGetImage (d, pm, 0, 0, tw, th, AllPlanes, ZPixmap);
+  if (im)
+    {
+      snprintf (pfad, sizeof pfad, "%s/%lx", o, x->client);
+      if ((fp = fopen (pfad, "wb")))
+        {
+          int y, k[2] = { tw, th };
+          fwrite (k, sizeof k, 1, fp);
+          for (y = 0; y < th; y++)
+            {
+              int xx;
+              for (xx = 0; xx < tw; xx++)
+                {
+                  unsigned int px = (unsigned int) XGetPixel (im, xx, y);
+                  if (!x->argb) px |= 0xff000000u;
+                  fwrite (&px, 4, 1, fp);
+                }
+            }
+          fclose (fp);
+        }
+      XDestroyImage (im);
+    }
+  XRenderFreePicture (d, pc);
+  XFreePixmap (d, pm);
+}
+
+static Picture argb_bild (const unsigned int *daten, int w, int h)
+{
+  XRenderPictFormat *argb = XRenderFindStandardFormat (d, PictStandardARGB32);
+  Pixmap pm = XCreatePixmap (d, root, w, h, 32);
+  GC gc = XCreateGC (d, pm, 0, NULL);
+  char *kopie = malloc ((size_t) w * h * 4);
+  XImage *im;
+  Picture pc;
+  memcpy (kopie, daten, (size_t) w * h * 4);
+  im = XCreateImage (d, argb ? DefaultVisual (d, scr) : NULL, 32, ZPixmap, 0, kopie, w, h, 32, 0);
+  XPutImage (d, pm, gc, im, 0, 0, 0, 0, w, h);
+  XDestroyImage (im);
+  XFreeGC (d, gc);
+  pc = XRenderCreatePicture (d, pm, argb, 0, NULL);
+  XRenderSetPictureFilter (d, pc, "good", NULL, 0);
+  XFreePixmap (d, pm);
+  return pc;
+}
+
+static Picture bild_laden (Window c, int *bw, int *bh)
+{
+  const char *o = zwischen_ordner ();
+  char pfad[320]; FILE *fp; int k[2]; unsigned int *daten; Picture pc = None;
+  if (!o) return None;
+  snprintf (pfad, sizeof pfad, "%s/%lx", o, c);
+  if (!(fp = fopen (pfad, "rb"))) return None;
+  if (fread (k, sizeof k, 1, fp) == 1 && k[0] > 0 && k[1] > 0 && k[0] < 4000 && k[1] < 4000)
+    {
+      daten = malloc ((size_t) k[0] * k[1] * 4);
+      if (fread (daten, 4, (size_t) k[0] * k[1], fp) == (size_t) k[0] * k[1])
+        { pc = argb_bild (daten, k[0], k[1]); *bw = k[0]; *bh = k[1]; }
+      free (daten);
+    }
+  fclose (fp);
+  return pc;
+}
+
+/* Programmsymbol aus _NET_WM_ICON, moeglichst um 64 Pixel */
+static Picture symbol_laden (Window c, int *g)
+{
+  unsigned long anz, pos = 0, beste = 0; long bg = 0;
+  unsigned long *p = (unsigned long *) eigenschaft (c, A ("_NET_WM_ICON"), XA_CARDINAL, &anz);
+  Picture pc = None;
+  if (!p) return None;
+  while (pos + 2 < anz)
+    {
+      long w = p[pos], h = p[pos + 1];
+      if (w <= 0 || h <= 0 || pos + 2 + (unsigned long) (w * h) > anz) break;
+      if (w == h && (bg == 0 || labs (w - 64) < labs (bg - 64))) { bg = w; beste = pos; }
+      pos += 2 + w * h;
+    }
+  if (bg > 0)
+    {
+      unsigned int *daten = malloc ((size_t) bg * bg * 4);
+      long i;
+      for (i = 0; i < bg * bg; i++)
+        {
+          unsigned int v = (unsigned int) p[beste + 2 + i], a = v >> 24;
+          unsigned int r = ((v >> 16) & 0xff) * a / 255, gg = ((v >> 8) & 0xff) * a / 255, b = (v & 0xff) * a / 255;
+          daten[i] = (a << 24) | (r << 16) | (gg << 8) | b;     /* vormultipliert fuer XRender */
+        }
+      pc = argb_bild (daten, (int) bg, (int) bg);
+      *g = (int) bg;
+      free (daten);
+    }
+  XFree (p);
+  return pc;
+}
+
+static void mini_freigeben (void)
+{
+  int i;
+  for (i = 0; i < n_mini; i++)
+    {
+      if (mini[i].bild) XRenderFreePicture (d, mini[i].bild);
+      if (mini[i].symbol) XRenderFreePicture (d, mini[i].symbol);
+    }
+  n_mini = 0;
+}
+
+static void mini_sammeln (void)
+{
+  unsigned long anz, i;
+  Window *liste = (Window *) eigenschaft (root, A ("_NET_CLIENT_LIST_STACKING"), XA_WINDOW, &anz);
+  mini_freigeben ();
+  for (i = 0; liste && i < anz && n_mini < MAX_MINI; i++)
+    {
+      Window c = liste[i], r, wurzel; int x, y; unsigned int w, h, rb, tiefe;
+      long dk = karte (c, "_NET_WM_DESKTOP", -1);
+      Mini *m;
+      if (dk < 0 || dk == 0xFFFFFFFFL || dk >= DESK_MAX) continue;
+      if (hat_atom (c, "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN") ||
+          hat_atom (c, "_NET_WM_STATE", "_NET_WM_STATE_SKIP_TASKBAR") ||
+          hat_atom (c, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK") ||
+          hat_atom (c, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DESKTOP")) continue;
+      r = rahmen_von (c);
+      if (!r || !XGetGeometry (d, r, &wurzel, &x, &y, &w, &h, &rb, &tiefe) || w < 20 || h < 20) continue;
+      m = &mini[n_mini++];
+      memset (m, 0, sizeof *m);
+      m->client = c; m->desk = dk;
+      m->von = (Rechteck) { x, y, w + 2 * rb, h + 2 * rb };
+      if (dk != akt_desk)
+        {
+          m->bild = bild_laden (c, &m->bw, &m->bh);
+          if (!m->bild) m->symbol = symbol_laden (c, &m->sg);
+        }
+    }
+  if (liste) XFree (liste);
+}
+
+/* Bilder von Fenstern, die es nicht mehr gibt, wegraeumen */
+static void zwischen_aufraeumen (void)
+{
+  const char *o = zwischen_ordner ();
+  unsigned long anz, i; Window *liste; DIR *dir; struct dirent *e;
+  if (!o || !(dir = opendir (o))) return;
+  liste = (Window *) eigenschaft (root, A ("_NET_CLIENT_LIST"), XA_WINDOW, &anz);
+  while ((e = readdir (dir)))
+    {
+      unsigned long w; char *ende; int da = 0; char pfad[600];
+      if (e->d_name[0] == '.') continue;
+      w = strtoul (e->d_name, &ende, 16);
+      for (i = 0; liste && i < anz; i++) if (liste[i] == w) da = 1;
+      if (!da) { snprintf (pfad, sizeof pfad, "%s/%s", o, e->d_name); unlink (pfad); }
+    }
+  closedir (dir);
+  if (liste) XFree (liste);
+}
+
+static void alle_merken (void)
+{
+  int i;
+  for (i = 0; i < n; i++) bild_merken (&f[i]);
+}
+
 static void schreibtische_holen (void)
 {
-  unsigned long anz, i; char *p;
+  /* Namen wie am Mac: "Schreibtisch 1", "Schreibtisch 2" ... (Xfce-Namen wie "Arbeitsflaeche 1" nicht) */
+  const char *sp = getenv ("LC_ALL");
+  int i, deutsch;
+  if (!sp || !*sp) sp = getenv ("LC_MESSAGES");
+  if (!sp || !*sp) sp = getenv ("LANG");
+  deutsch = sp && strncmp (sp, "de", 2) == 0;
   anz_desk = karte (root, "_NET_NUMBER_OF_DESKTOPS", 1);
-  if (anz_desk > 16) anz_desk = 16;
-  for (i = 0; i < (unsigned long) anz_desk; i++) snprintf (desk_name[i], 64, "%lu", i + 1);
-  p = (char *) eigenschaft (root, A ("_NET_DESKTOP_NAMES"), A ("UTF8_STRING"), &anz);
-  if (p)
-    {
-      unsigned long pos = 0;
-      for (i = 0; i < (unsigned long) anz_desk && pos < anz; i++)
-        { if (p[pos]) snprintf (desk_name[i], 64, "%s", p + pos); pos += strlen (p + pos) + 1; }
-      XFree (p);
-    }
+  if (anz_desk > DESK_MAX) anz_desk = DESK_MAX;
+  if (anz_desk < 1) anz_desk = 1;
+  akt_desk = karte (root, "_NET_CURRENT_DESKTOP", 0);
+  for (i = 0; i < anz_desk; i++) snprintf (desk_name[i], 64, deutsch ? "Schreibtisch %d" : "Desktop %d", i + 1);
 }
 
 /* ---- Anordnung: Raster, das die Fenster moeglichst gross zeigt, Reihenfolge nach Lage ---- */
@@ -281,10 +493,12 @@ static void anordnen (void)
 static void schreibtisch_leiste (void)
 {
   int i;
-  double hoehe = (anz_desk > 1) ? 96 * skala : 0, b = hoehe * W / H, abst = 18 * skala;
+  double hoehe = 96 * skala, b = hoehe * W / H, abst = 18 * skala;
   double gesamt = anz_desk * b + (anz_desk - 1) * abst;
   for (i = 0; i < anz_desk; i++)
     desk[i] = (Rechteck) { (W - gesamt) / 2 + i * (b + abst), 16 * skala, b, hoehe };
+  /* "+" ganz rechts oben, wie am Mac */
+  plus_knopf = (Rechteck) { W - 24 * skala - 0.6 * b, 16 * skala, 0.6 * b, hoehe };
 }
 
 /* ---- Zeichnen ---- */
@@ -362,6 +576,50 @@ static Rechteck zwischen (Rechteck a, Rechteck b, double t)
   return (Rechteck) { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.w + (b.w - a.w) * t, a.h + (b.h - a.h) * t };
 }
 
+/* Fenster im kleinen Schreibtisch i: aktueller live, andere als Bild oder Rahmen mit Symbol */
+static void mini_zeichnen (int i, Rechteck r, double t)
+{
+  int j, k;
+  double fk = r.w / W;
+  XRectangle clip = { (short) lround (r.x), (short) lround (r.y), (unsigned short) lround (r.w), (unsigned short) lround (r.h) };
+  XRenderPictureAttributes ohne = { .clip_mask = None };
+  if (t <= 0.01) return;
+  XRenderSetPictureClipRectangles (d, puffer_bild, 0, 0, &clip, 1);
+  for (j = 0; j < n_mini; j++)
+    {
+      Mini *m = &mini[j];
+      if (m->desk != i) continue;
+      Rechteck z = { r.x + m->von.x * fk, r.y + m->von.y * fk, m->von.w * fk, m->von.h * fk };
+      if (i == akt_desk)
+        {
+          for (k = 0; k < n; k++)
+            if (f[k].client == m->client && !(ziehen && k == druck_fenster))
+              bild_zeichnen (f[k].bild, f[k].argb, (Rechteck) { 0, 0, f[k].von.w, f[k].von.h }, z, t);
+        }
+      else if (m->bild)
+        bild_zeichnen (m->bild, 1, (Rechteck) { 0, 0, m->bw, m->bh }, z, t);
+      else
+        {
+          double g;
+          fuellen (z.x, z.y, z.w, z.h, 0.93, 0.93, 0.95, 0.92 * t);
+          fuellen (z.x, z.y, z.w, fmax (1, 3 * skala * fk * 4), 0.78, 0.78, 0.8, t);
+          if (m->symbol)
+            {
+              g = fmin (fmin (z.w, z.h) * 0.6, 32 * skala);
+              bild_zeichnen (m->symbol, 1, (Rechteck) { 0, 0, m->sg, m->sg },
+                             (Rechteck) { z.x + (z.w - g) / 2, z.y + (z.h - g) / 2, g, g }, t);
+            }
+        }
+    }
+  XRenderChangePicture (d, puffer_bild, CPClipMask, &ohne);
+}
+
+static Rechteck weg_knopf (int i)
+{
+  double g = 22 * skala;
+  return (Rechteck) { desk[i].x - g / 3, desk[i].y - g / 3, g, g };
+}
+
 /* t: 0 = Fenster an ihrem Platz, 1 = Uebersicht.  oben: Fenster, das beim Schliessen nach vorne kommt */
 static void malen (double t, int oben)
 {
@@ -371,20 +629,36 @@ static void malen (double t, int oben)
   else fuellen (0, 0, W, H, 0.12, 0.12, 0.14, 1);
   fuellen (0, 0, W, H, 0, 0, 0, 0.42 * t);
   /* Schreibtische oben */
-  if (anz_desk > 1)
-    for (i = 0; i < anz_desk; i++)
-      {
-        Rechteck r = desk[i];
-        r.y -= (1 - t) * (r.h + 30 * skala);
-        if (hintergrund) bild_zeichnen (hintergrund, 0, voll, r, t);
-        else fuellen (r.x, r.y, r.w, r.h, 0.3, 0.3, 0.32, t);
-        if (i == akt_desk) rahmen_linie (r, 2 * skala, 1, 1, 1);
-        else if (i == ueber_desk) rahmen_linie (r, 2 * skala, 0.04, 0.52, 1);
-        if (t > 0.6) text_mitte (schrift_klein, desk_name[i], r.x + r.w / 2, r.y + r.h + 18 * skala, 0);
-      }
+  for (i = 0; i < anz_desk; i++)
+    {
+      Rechteck r = desk[i];
+      r.y -= (1 - t) * (r.h + 30 * skala);
+      if (hintergrund) bild_zeichnen (hintergrund, 0, voll, r, t);
+      else fuellen (r.x, r.y, r.w, r.h, 0.3, 0.3, 0.32, t);
+      mini_zeichnen (i, r, t);
+      if (i == akt_desk) rahmen_linie (r, 2 * skala, 1, 1, 1);
+      else if (i == ueber_desk) rahmen_linie (r, 2 * skala, 0.04, 0.52, 1);
+      if (t > 0.6) text_mitte (schrift_klein, desk_name[i], r.x + r.w / 2, r.y + r.h + 18 * skala, 0);
+      /* "×" zum Entfernen: nur unter der Maus und nur, wenn es mehr als einen gibt */
+      if (t >= 1 && anz_desk > 1 && (i == ueber_desk || alle_x) && !ziehen)
+        {
+          Rechteck k = weg_knopf (i);
+          if (ueber_weg == i) fuellen (k.x, k.y, k.w, k.h, 0.85, 0.2, 0.2, 0.95);
+          else fuellen (k.x, k.y, k.w, k.h, 0.12, 0.12, 0.14, 0.9);
+          text_mitte (schrift, "×", k.x + k.w / 2, k.y + k.h / 2 + schrift->ascent * 0.38, 0);
+        }
+    }
+  if (anz_desk < DESK_MAX)
+    {
+      Rechteck r = plus_knopf;
+      r.y -= (1 - t) * (r.h + 30 * skala);
+      fuellen (r.x, r.y, r.w, r.h, 1, 1, 1, (ueber_plus ? 0.30 : 0.14) * t);
+      if (ueber_plus && ziehen) rahmen_linie (r, 2 * skala, 0.04, 0.52, 1);
+      if (t > 0.6) text_mitte (schrift_gross, "+", r.x + r.w / 2, r.y + r.h / 2 + schrift_gross->ascent * 0.36, 0);
+    }
   for (i = 0; i < n; i++)
     {
-      if (i == oben) continue;
+      if (i == oben || (ziehen && i == druck_fenster)) continue;
       Rechteck r = zwischen (f[i].von, f[i].nach, t);
       schatten (r, t);
       bild_zeichnen (f[i].bild, f[i].argb, (Rechteck) { 0, 0, f[i].von.w, f[i].von.h }, r, 1);
@@ -394,7 +668,17 @@ static void malen (double t, int oben)
       Rechteck r = zwischen (f[oben].von, f[oben].nach, t);
       bild_zeichnen (f[oben].bild, f[oben].argb, (Rechteck) { 0, 0, f[oben].von.w, f[oben].von.h }, r, 1);
     }
-  if (t >= 1 && ueber >= 0 && ueber < n)
+  if (ziehen && druck_fenster >= 0 && druck_fenster < n)
+    {
+      /* gezogenes Fenster: folgt der Maus, ueber der Leiste oben wird es klein */
+      Fenster *x = &f[druck_fenster];
+      double sk = fmin (x->nach.w / x->von.w, x->nach.h / x->von.h) * 0.8;
+      if (zieh_y < desk[0].y + desk[0].h + 40 * skala) sk = fmin (sk, desk[0].h * 0.55 / x->von.h);
+      Rechteck r = { zieh_x - x->von.w * sk / 2, zieh_y - x->von.h * sk / 2, x->von.w * sk, x->von.h * sk };
+      schatten (r, 1);
+      bild_zeichnen (x->bild, x->argb, (Rechteck) { 0, 0, x->von.w, x->von.h }, r, 0.9);
+    }
+  else if (t >= 1 && ueber >= 0 && ueber < n)
     {
       Rechteck r = f[ueber].nach;
       rahmen_linie (r, 4 * skala, 0.04, 0.52, 1);
@@ -505,6 +789,7 @@ static int folgen (int zu)
 static void neu_sammeln (void)
 {
   int i;
+  alle_merken ();
   for (i = 0; i < n; i++)
     {
       if (f[i].schaden) XDamageDestroy (d, f[i].schaden);
@@ -514,8 +799,31 @@ static void neu_sammeln (void)
   n = 0; ueber = -1;
   fenster_sammeln ();
   for (i = 0; i < n; i++) if (f[i].client == win) f[i] = f[--n];
+  druck_fenster = -1; ziehen = 0;
+  mini_sammeln ();
   anordnen ();
   malen (1, -1);
+}
+
+/* Fenster i auf Schreibtisch ziel schieben (aus der Uebersicht nehmen) */
+static void fenster_verschieben (int i, long ziel)
+{
+  int j;
+  bild_merken (&f[i]);
+  nachricht (f[i].client, "_NET_WM_DESKTOP", ziel, 2, 0);
+  for (j = 0; j < n_mini; j++)
+    if (mini[j].client == f[i].client)
+      {
+        mini[j].desk = ziel;
+        if (!mini[j].bild) mini[j].bild = bild_laden (mini[j].client, &mini[j].bw, &mini[j].bh);
+      }
+  if (f[i].schaden) XDamageDestroy (d, f[i].schaden);
+  XRenderFreePicture (d, f[i].bild);
+  XFreePixmap (d, f[i].pix);
+  for (j = i; j < n - 1; j++) f[j] = f[j + 1];
+  n--;
+  ueber = -1;
+  anordnen ();
 }
 
 /* ---- Aktionen ---- */
@@ -543,10 +851,37 @@ static int fenster_bei (int x, int y)
 static int desk_bei (int x, int y)
 {
   int i;
-  if (anz_desk < 2) return -1;
   for (i = 0; i < anz_desk; i++)
     if (x >= desk[i].x && x < desk[i].x + desk[i].w && y >= desk[i].y && y < desk[i].y + desk[i].h) return i;
   return -1;
+}
+
+static int in (Rechteck r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+
+/* Schreibtisch dazu: Xfce merkt sich die Anzahl selbst (xfwm4 workspace_count) */
+static void schreibtisch_dazu (void)
+{
+  if (anz_desk >= DESK_MAX) return;
+  nachricht (root, "_NET_NUMBER_OF_DESKTOPS", anz_desk + 1, 0, 0);
+}
+
+/* Schreibtisch i entfernen: seine Fenster auf den davor (beim ersten: auf den naechsten), dahinter rueckt alles nach */
+static void schreibtisch_weg (int weg)
+{
+  unsigned long anz, j; Window *liste;
+  if (anz_desk < 2 || weg < 0 || weg >= anz_desk) return;
+  liste = (Window *) eigenschaft (root, A ("_NET_CLIENT_LIST"), XA_WINDOW, &anz);
+  for (j = 0; liste && j < anz; j++)
+    {
+      long dk = karte (liste[j], "_NET_WM_DESKTOP", -1);
+      if (dk < 0 || dk == 0xFFFFFFFFL || dk < weg) continue;     /* auf allen Schreibtischen / davor */
+      nachricht (liste[j], "_NET_WM_DESKTOP", dk == weg ? (weg > 0 ? weg - 1 : 0) : dk - 1, 2, 0);
+    }
+  if (liste) XFree (liste);
+  if (akt_desk >= weg && akt_desk > 0)
+    nachricht (root, "_NET_CURRENT_DESKTOP", akt_desk - 1, CurrentTime, 0);
+  nachricht (root, "_NET_NUMBER_OF_DESKTOPS", anz_desk - 1, 0, 0);
+  XSync (d, False);
 }
 
 /* naechstes Fenster in Pfeilrichtung */
@@ -575,6 +910,8 @@ static void beenden (int gewaehlt)
   XUngrabKeyboard (d, CurrentTime);
   XUnmapWindow (d, win);
   XSync (d, False);
+  alle_merken ();
+  XSync (d, False);
   exit (0);
 }
 
@@ -587,6 +924,7 @@ int main (int argc, char **argv)
       if (strcmp (argv[i], "--geste") == 0) geste = 1;
       else if (strcmp (argv[i], "--offen") == 0) nur_pruefen = 1;
     }
+  umask (077);
   if (!(d = XOpenDisplay (NULL))) { fprintf (stderr, "boskoop-mission: kein Bildschirm\n"); return 1; }
   scr = DefaultScreen (d);
   root = RootWindow (d, scr);
@@ -627,6 +965,8 @@ int main (int argc, char **argv)
   touchegg_verbinden ();   /* auch bei F3 / Ecke: zum Schliessen mit drei Fingern nach unten */
   schreibtische_holen ();
   fenster_sammeln ();
+  zwischen_aufraeumen ();
+  mini_sammeln ();
   hintergrund_holen ();
   /* Bereich fuer die Fenster: Bildschirm unter der Maus, oben Platz fuer die Schreibtische */
   {
@@ -638,7 +978,7 @@ int main (int argc, char **argv)
       if (px >= m[i].x && px < m[i].x + m[i].width && py >= m[i].y && py < m[i].y + m[i].height)
         mon = (Rechteck) { m[i].x, m[i].y, m[i].width, m[i].height };
     if (m) XRRFreeMonitors (m);
-    double oben = (anz_desk > 1 ? 150 : 50) * skala;
+    double oben = 150 * skala;
     bereich = (Rechteck) { mon.x + 50 * skala, mon.y + oben, mon.w - 100 * skala, mon.h - oben - 90 * skala };
   }
   schreibtisch_leiste ();
@@ -648,7 +988,7 @@ int main (int argc, char **argv)
     XSetWindowAttributes wa;
     wa.override_redirect = True;
     wa.background_pixmap = None;
-    wa.event_mask = ExposureMask | KeyPressMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
+    wa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
     win = XCreateWindow (d, root, 0, 0, W, H, 0, CopyFromParent, InputOutput, CopyFromParent,
                          CWOverrideRedirect | CWBackPixmap | CWEventMask, &wa);
     XStoreName (d, win, "Mission Control");
@@ -666,6 +1006,8 @@ int main (int argc, char **argv)
     schrift = XftFontOpenName (d, scr, muster);
     snprintf (muster, sizeof muster, "Inter,sans-serif:pixelsize=%d", (int) lround (12 * skala));
     schrift_klein = XftFontOpenName (d, scr, muster);
+    snprintf (muster, sizeof muster, "Inter,sans-serif:pixelsize=%d:weight=light", (int) lround (40 * skala));
+    schrift_gross = XftFontOpenName (d, scr, muster);
   }
   /* erstes Bild schon fertig malen, bevor das Fenster erscheint: kein Flackern */
   malen (0, -1);
@@ -724,14 +1066,59 @@ int main (int argc, char **argv)
           break;
         case MotionNotify:
           {
+            if (druck_fenster >= 0 && (e.xmotion.state & Button1Mask))
+              {
+                if (!ziehen && hypot (e.xmotion.x - druck_x, e.xmotion.y - druck_y) > 8 * skala) ziehen = 1;
+                if (ziehen)
+                  {
+                    zieh_x = e.xmotion.x; zieh_y = e.xmotion.y;
+                    ueber_desk = desk_bei (zieh_x, zieh_y);
+                    ueber_plus = in (plus_knopf, zieh_x, zieh_y);
+                    malen (1, -1);
+                    break;
+                  }
+              }
             int u = fenster_bei (e.xmotion.x, e.xmotion.y), ud = desk_bei (e.xmotion.x, e.xmotion.y);
-            if (u != ueber || ud != ueber_desk) { ueber = u; ueber_desk = ud; malen (1, -1); }
+            int up = in (plus_knopf, e.xmotion.x, e.xmotion.y), uw = -1;
+            /* das "×" ragt etwas ueber den Schreibtisch hinaus: dort zaehlt es noch als darueber */
+            if (ueber_desk >= 0 && anz_desk > 1 && in (weg_knopf (ueber_desk), e.xmotion.x, e.xmotion.y))
+              { uw = ueber_desk; ud = ueber_desk; }
+            if (alle_x && anz_desk > 1)
+              { int q; for (q = 0; q < anz_desk; q++) if (in (weg_knopf (q), e.xmotion.x, e.xmotion.y)) uw = q; }
+            if (u != ueber || ud != ueber_desk || up != ueber_plus || uw != ueber_weg)
+              { ueber = u; ueber_desk = ud; ueber_plus = up; ueber_weg = uw; malen (1, -1); }
           }
+          break;
+        case ButtonPress:
+          if (e.xbutton.button == 1)
+            { druck_fenster = fenster_bei (e.xbutton.x, e.xbutton.y); druck_x = e.xbutton.x; druck_y = e.xbutton.y; ziehen = 0; }
           break;
         case ButtonRelease:
           if (e.xbutton.button > 3) break;
+          if (ziehen)
+            {
+              int ud = desk_bei (e.xbutton.x, e.xbutton.y), fz = druck_fenster;
+              ziehen = 0; druck_fenster = -1;
+              if (fz >= 0 && fz < n && ud >= 0 && ud != akt_desk)
+                fenster_verschieben (fz, ud);
+              else if (fz >= 0 && fz < n && in (plus_knopf, e.xbutton.x, e.xbutton.y) && anz_desk < DESK_MAX)
+                {
+                  long neu = anz_desk;
+                  schreibtisch_dazu ();
+                  XSync (d, False);
+                  fenster_verschieben (fz, neu);
+                }
+              ueber_desk = -1; ueber_plus = 0;
+              malen (1, -1);
+              break;
+            }
+          druck_fenster = -1;
           {
             int ud = desk_bei (e.xbutton.x, e.xbutton.y);
+            if (in (plus_knopf, e.xbutton.x, e.xbutton.y)) { schreibtisch_dazu (); break; }
+            if (ueber_weg >= 0 && anz_desk > 1 && in (weg_knopf (ueber_weg), e.xbutton.x, e.xbutton.y))
+              { schreibtisch_weg (ueber_weg); ueber_weg = -1; ueber_desk = -1; break; }
+            if (ud == akt_desk) break;     /* auf den aktuellen Schreibtisch geklickt: offen lassen */
             if (ud >= 0 && ud != akt_desk)
               {
                 nachricht (root, "_NET_CURRENT_DESKTOP", ud, CurrentTime, 0);
@@ -745,6 +1132,8 @@ int main (int argc, char **argv)
         case KeyPress:
           {
             KeySym k = XLookupKeysym (&e.xkey, 0);
+            if (k == XK_Alt_L || k == XK_Alt_R || k == XK_Meta_L || k == XK_Meta_R)
+              { alle_x = 1; malen (1, -1); break; }
             if (k == XK_Escape || k == XK_space) beenden (-1);
             else if (k == XK_Return || k == XK_KP_Enter) beenden (ueber);
             else if (k == XK_Left || k == XK_Right || k == XK_Up || k == XK_Down || k == XK_Tab)
@@ -755,9 +1144,18 @@ int main (int argc, char **argv)
               }
           }
           break;
+        case KeyRelease:
+          {
+            KeySym k = XLookupKeysym (&e.xkey, 0);
+            if (k == XK_Alt_L || k == XK_Alt_R || k == XK_Meta_L || k == XK_Meta_R)
+              { alle_x = 0; ueber_weg = -1; malen (1, -1); }
+          }
+          break;
         case PropertyNotify:
-          if (e.xproperty.window == root && e.xproperty.atom == A ("_NET_CURRENT_DESKTOP"))
-            neu_sammeln ();
+          if (e.xproperty.window == root && e.xproperty.atom == A ("_NET_NUMBER_OF_DESKTOPS"))
+            { schreibtische_holen (); schreibtisch_leiste (); neu_sammeln (); }
+          else if (e.xproperty.window == root && e.xproperty.atom == A ("_NET_CURRENT_DESKTOP"))
+            { akt_desk = karte (root, "_NET_CURRENT_DESKTOP", 0); neu_sammeln (); }
           break;
         case ClientMessage:
           if (e.xclient.message_type == auswahl) beenden (-1);
