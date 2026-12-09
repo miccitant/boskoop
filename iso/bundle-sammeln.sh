@@ -95,6 +95,7 @@ put $C/programme/akku-limit/akku-limit.service     etc/systemd/system/akku-limit
 put $C/programme/akku-limit/at.macfixer.akkulimit.policy usr/share/polkit-1/actions/at.macfixer.akkulimit.policy 644
 put $C/programme/akku-limit/akku-limit.desktop     usr/share/applications/akku-limit.desktop 644
 put $C/iso/erster-start.sh          usr/local/bin/mac-erster-start 755
+put $C/iso/efi32-installieren.sh    usr/local/sbin/boskoop-efi32 755
 put $C/config/root/etc/X11/xorg.conf.d/30-touchpad.conf etc/X11/xorg.conf.d/30-touchpad.conf 644
 put $C/config/root/etc/default/zramswap                etc/default/zramswap 644
 put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644

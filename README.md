@@ -111,6 +111,8 @@ sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 
 Ergebnis: `build/boskoop-22.3.1.iso` mit `.sha256`.
 
+**MacBooks 2006–2008 (32-Bit-EFI, experimentell):** Diese Macs haben einen 64-Bit-Prozessor, starten aber nur 32-Bit-Startprogramme. Jedes ISO bringt deshalb `EFI/BOOT/BOOTIA32.EFI` mit (GRUB für i386-efi, zeigt das normale Startmenü). Nach der Installation richtet `boskoop-efi32` im neuen System GRUB für i386-efi ein; der Installer startet es selbst (`ubiquity/success_command`), auf anderen Macs tut es nichts. Falls nötig von Hand, in der Live-Sitzung nach der Installation: `sudo boskoop-efi32 /target`.
+
 ### Logo im Terminal
 
 `boskoop-info` zeigt das Logo in Farbe und ein paar Eckdaten des MacBooks.
