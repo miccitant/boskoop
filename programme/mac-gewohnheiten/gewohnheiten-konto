@@ -18,6 +18,13 @@ if [ "${1:-an}" = an ]; then
     setz "XF86LaunchA" "boskoop-mission-control fenster"
     setz "<Super>Up" "boskoop-mission-control fenster"
     setz "XF86LaunchB" "boskoop-mission-control programme"
+    # Super allein (Mac-Ctrl) darf nichts oeffnen: Xfce loest es sonst auch beim
+    # Loslassen von ⌘ Leertaste (Toshy schickt Super+Leertaste) aus. Alten Wert merken.
+    A=$(xfconf-query -c $K -p "/commands/custom/Super_L" 2>/dev/null)
+    if [ -n "$A" ]; then
+        mkdir -p "$HOME/.config/boskoop"; printf '%s\n' "$A" > "$HOME/.config/boskoop/super-l.vorher"
+        weg "Super_L"
+    fi
     python3 -I $S/toshy-bildschirmfoto.py
     # Gesten: eine eigene, fremde Datei vorher sichern
     if [ -f "$T" ] && ! grep -q 'boskoop: Mac-Gesten' "$T"; then cp -p "$T" "$T.vor-boskoop"; fi
@@ -33,6 +40,8 @@ else
     setz "Print" "xfce4-screenshooter"
     setz "<Shift>Print" "xfce4-screenshooter -r"
     setz "<Alt>Print" "xfce4-screenshooter -w"
+    V=$HOME/.config/boskoop/super-l.vorher
+    if [ -s "$V" ]; then setz "Super_L" "$(cat "$V")"; rm -f "$V"; fi
     python3 -I $S/toshy-bildschirmfoto.py --weg
     if [ -f "$T.vor-boskoop" ]; then mv "$T.vor-boskoop" "$T"; elif grep -qs 'boskoop: Mac-Gesten' "$T"; then rm -f "$T"; fi
     U=$HOME/.config/Thunar/uca.xml
