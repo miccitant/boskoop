@@ -50,6 +50,14 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
     echo "HINWEIS: Flatpaks nicht installiert"
 
+# Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen und Thunar mit blassen versteckten Dateien.
+# Nicht festgehalten: ersetzt ein Update sie, baut die boskoop-Wache die neue Version gleich wieder an.
+neu=""
+for d in /tmp/debs/*.deb; do
+    p=$(dpkg-deb -f "$d" Package); dpkg -s "$p" >/dev/null 2>&1 && neu="$neu $d"
+done
+dpkg -i $neu || echo "HINWEIS: eigene Pakete (Trackpad, Thunar) nicht installiert"
+dpkg -s xserver-xorg-input-libinput | grep -q '+langsam' || echo "HINWEIS: Trackpad-Treiber ist nicht der langsame"
 # MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
 # - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)
 # - als Reserve die .deb, falls der Installer das Paket im neuen System weglaesst
@@ -71,6 +79,7 @@ grub-mkstandalone -O i386-efi -o /tmp/BOOTIA32.EFI \
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
 systemctl enable leise.service leise-resume.service 2>/dev/null || true
+systemctl enable boskoop-wache.timer 2>/dev/null || true
 sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
 # LocalSend (AirDrop-Ersatz) im Heimnetz erlauben
 ufw allow 53317/tcp >/dev/null 2>&1 || sed -i '/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -j ACCEPT' /etc/ufw/user.rules

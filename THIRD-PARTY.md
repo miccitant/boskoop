@@ -1,6 +1,6 @@
 # Fremdsoftware im ISO
 
-Das ISO enthält, unverändert oder nur konfiguriert, Software anderer Projekte. Deren Lizenzen gelten weiter.
+Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konfiguriert (zwei kleine Änderungen sind unten vermerkt). Deren Lizenzen gelten weiter.
 
 | Projekt | Lizenz | Quelle |
 |---|---|---|
@@ -16,6 +16,8 @@ Das ISO enthält, unverändert oder nur konfiguriert, Software anderer Projekte.
 | LocalSend (Flatpak) | Apache-2.0 | https://localsend.org |
 | Ulauncher | GPL-3.0 | https://ulauncher.io |
 | apfs-fuse/linux-apfs-rw (apfs-dkms) | GPL-2.0 | https://github.com/linux-apfs/linux-apfs-rw |
+| xf86-input-libinput (Trackpad-Treiber), geändert: höhere Grenze für ScrollPixelDistance | MIT | Ubuntu-Quelle 1.4.0-1ubuntu24.04.1, Änderung in `programme/trackpad-treiber/deb-bauen.sh` |
+| Thunar (Dateimanager), geändert: versteckte Dateien blass | GPL-2.0 | Linux-Mint-Quelle 4.18.8+mint1, Änderung in `programme/thunar-blass/versteckt-blass.patch` |
 | broadcom-sta (WLAN-Treiber) | proprietär, über Ubuntu „restricted“ weitergebbar | Ubuntu-Archiv |
 
 ## Grafik

@@ -1,0 +1,11 @@
+[Unit]
+Description=boskoop-Wache: Anpassungen nach Updates pruefen und wiederherstellen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boskoop-wache
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=2h

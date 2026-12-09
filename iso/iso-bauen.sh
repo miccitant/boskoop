@@ -12,7 +12,7 @@ BENUTZER=${SUDO_USER:?Bitte mit sudo als normaler Benutzer starten}
 W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
-VERSION=${VERSION:-22.3.1}   # 22.3.1: Deutsch/Englisch, Leise/Power
+VERSION=${VERSION:-22.3.2}   # 22.3.2: langsameres Trackpad + Nachscrollen, blasse versteckte Dateien
 OUT=$D/boskoop-$VERSION.iso
 NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
@@ -27,9 +27,16 @@ aufraeumen() {
 }
 trap 'echo "FEHLER in Zeile $LINENO"; aufraeumen' EXIT
 
-echo "== 1/6 Werkzeuge"
+echo "== 1/6 Werkzeuge und eigene Pakete (Trackpad-Treiber, Thunar)"
 command -v xorriso >/dev/null || apt-get install -y xorriso
 command -v mcopy >/dev/null && command -v mkfs.vfat >/dev/null || apt-get install -y mtools dosfstools
+apt-get install -y --no-install-recommends dpkg-dev debhelper fakeroot quilt \
+    libinput-dev libudev-dev xserver-xorg-dev x11proto-dev xutils-dev pkg-config \
+    gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
+    libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
+    libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev xfce4-dev-tools >/dev/null
+sudo -u "$BENUTZER" sh "$C/programme/trackpad-treiber/deb-bauen.sh" "$D/debs"
+sudo -u "$BENUTZER" sh "$C/programme/thunar-blass/deb-bauen.sh" "$D/debs"
 
 echo "== 2/6 Mint entpacken"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"
@@ -48,6 +55,7 @@ mkdir -p "$R/etc/boskoop"; echo "$VERSION" > "$R/etc/boskoop/version"
 # Akku-Limit nur auf Macs mit Apple-SMC starten
 sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"
 install -m 755 "$C/iso/im-chroot.sh" "$R/tmp/im-chroot.sh"
+mkdir -p "$R/tmp/debs"; cp "$D"/debs/*.deb "$R/tmp/debs/"
 
 echo "== 4/6 Programme installieren (Internet noetig)"
 for m in proc sys dev dev/pts run; do mount --bind "/$m" "$R/$m"; done

@@ -17,3 +17,5 @@ systemctl --user restart toshy-session-monitor.service toshy-config.service tast
 (sleep 3; xfce4-panel -r; pkill -x plank; setsid -f plank) >/dev/null 2>&1 &
 # Mac-Extras mit Standardwerten einschalten (abwaehlbar in der Willkommenstour)
 /usr/local/bin/willkommen --standard 2>/dev/null
+# Intel-Grafik: Fensterbild mit GLX abgleichen (ruhiger als "auto" auf MacBooks mit Intel Iris/HD)
+[ -d /sys/module/i915 ] && xfconf-query -c xfwm4 -p /general/vblank_mode -s glx 2>/dev/null
