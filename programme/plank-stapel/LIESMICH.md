@@ -1,0 +1,31 @@
+# Ordner im Dock als Stapel (wie am Mac)
+
+Ordner, die man ins Dock zieht, verhalten sich wie Stapel am Mac:
+
+- **Klick** zeigt den Inhalt als **Fächer** (bis 12 Objekte, mit „Im Finder öffnen“ oben),
+  als **Raster** (Feld mit Pfeil zum Dock, Unterordner öffnen sich darin, „‹ Zurück“) oder als **Liste**
+  (Menü, Unterordner als Untermenüs). Klick auf ein Objekt öffnet es, Objekte lassen sich herausziehen.
+- **Rechtsklick**: *Sortieren nach* (Name, Hinzugefügt am, Änderungsdatum, Erstellungsdatum, Art),
+  *Anzeigen als* (Ordner, Stapel), *Inhalt anzeigen als* (Automatisch, Fächer, Raster, Liste),
+  *Im Dock behalten*, *„Ordner“ öffnen*.
+- Als **Stapel** zeigt das Dock-Symbol die obersten Objekte leicht verdreht übereinander, als **Ordner** das Ordnersymbol.
+- Dateien auf den Stapel ziehen legt sie in den Ordner.
+- Downloads ist wie am Mac nach „Hinzugefügt am“ sortiert, alles andere nach Name.
+  Linux merkt sich kein Hinzufüge-Datum; genommen wird die Zeit der letzten Statusänderung (setzt sich beim Hineinlegen).
+
+Einstellungen je Ordner: `~/.config/boskoop/stapel.ini`. Keine Apple-Grafiken: Symbole kommen aus dem Symbol-Thema,
+gezeichnet wird alles selbst. Läuft im Dock selbst mit, kein eigenes Programm (kein zusätzlicher Speicher).
+
+Technik: `stapel.patch` ändert Plank (`lib/Items/FileDockItem.vala`, zwei Zeilen in `HideManager.vala` und
+`DockWindow.vala`). `deb-bauen.sh` baut Plank aus der geprüften Ubuntu-Quelle mit dem Patch (Version `+stapel1`).
+Das ISO baut es mit (`iso/iso-bauen.sh`), die boskoop-Wache baut es nach Plank-Updates neu (`plank=an` in
+`/etc/boskoop/wache.conf`). Deutsche Texte: `programme/papierkorb/plank-deutsch.py`.
+
+Vorhandene Systeme: `sudo sh einrichten.sh` (baut, richtet Wache, Texte und Papierkorb ein). Rückgängig: `sudo sh zurueck.sh`.
+
+---
+
+**Stacks in the dock (EN):** folders in the dock work like macOS stacks: click shows fan, grid or list,
+right-click offers Sort by, Display as (Folder/Stack), View content as (Automatic/Fan/Grid/List). Implemented as a
+small patch to Plank, built from the verified Ubuntu source and rebuilt by boskoop-Wache after updates.
+`sudo sh einrichten.sh` installs it on an existing system.

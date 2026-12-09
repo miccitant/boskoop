@@ -1,0 +1,1142 @@
+
+--- lib/HideManager.vala
++++ lib/HideManager.vala
+@@ -233,7 +233,8 @@
+ 			}
+ 			
+ 			// disable hiding if menu is visible or drags are active
+-			var disabled = (window.menu_is_visible () || drag_manager.InternalDragActive || drag_manager.ExternalDragActive);
++			var disabled = (window.menu_is_visible () || drag_manager.InternalDragActive || drag_manager.ExternalDragActive
++				|| Stack.is_open ());
+ 			if (Disabled != disabled) {
+ 				Disabled = disabled;
+ 				update_needed = true;
+
+--- lib/Items/FileDockItem.vala
++++ lib/Items/FileDockItem.vala
+@@ -94,9 +94,9 @@
+ 			
+ 			Text = get_display_name (OwnedFile);
+ 			
+-			// pop up the dir contents on a left click too
++			// boskoop: folders are stacks like on the Mac, a left click opens the stack popup (on_clicked)
+ 			if (OwnedFile.query_file_type (0) == FileType.DIRECTORY) {
+-				Button = PopupButton.RIGHT | PopupButton.LEFT;
++				Button = PopupButton.RIGHT;
+ 				
+ 				try {
+ 					dir_monitor = OwnedFile.monitor_directory (0);
+@@ -172,6 +172,14 @@
+ 		 */
+ 		protected override void draw_icon (Surface surface)
+ 		{
++			if (is_valid () && OwnedFile.is_native () && OwnedFile.query_file_type (0) == FileType.DIRECTORY) {
++				if (Stack.get_setting (Prefs.Launcher, "display", Stack.DISPLAY_STACK) == Stack.DISPLAY_STACK)
++					Stack.draw_stack_icon (surface, OwnedFile, Prefs.Launcher);
++				else
++					base.draw_icon (surface);
++				return;
++			}
++			
+ 			if (!is_valid () || !has_default_icon_match ()) {
+ 				base.draw_icon (surface);
+ 				return;
+@@ -245,7 +253,11 @@
+ 				return AnimationType.BOUNCE;
+ 			}
+ 			
+-			// this actually only happens if its a file, not a directory
++			if (button == PopupButton.LEFT && OwnedFile.query_file_type (0) == FileType.DIRECTORY) {
++				show_stack (event_time);
++				return AnimationType.NONE;
++			}
++			
+ 			if (button == PopupButton.LEFT) {
+ 				launch ();
+ 				return AnimationType.BOUNCE;
+@@ -268,46 +280,15 @@
+ 		Gee.ArrayList<Gtk.MenuItem> get_dir_menu_items ()
+ 		{
+ 			var items = new Gee.ArrayList<Gtk.MenuItem> ();
+-		
+-			var menu_items = new Gee.HashMap<string, Gtk.MenuItem> ();
+-			var keys = new Gee.ArrayList<string> ();
+-			
+-			get_files (OwnedFile).map_iterator ().foreach ((display_name, file) => {
+-				Gtk.MenuItem item;
+-				string icon, text;
+-				var uri = file.get_uri ();
+-				if (uri.has_suffix (".desktop")) {
+-					ApplicationDockItem.parse_launcher (uri, out icon, out text);
+-					item = create_menu_item (text, icon, true);
+-					item.activate.connect (() => {
+-						System.get_default ().launch (file);
+-						ClickedAnimation = AnimationType.BOUNCE;
+-						LastClicked = GLib.get_monotonic_time ();
+-					});
+-				} else {
+-					icon = DrawingService.get_icon_from_file (file) ?? "";
+-					text = display_name ?? "";
+-					item = create_literal_menu_item (text, icon);
+-					item.activate.connect (() => {
+-						System.get_default ().open (file);
+-						ClickedAnimation = AnimationType.BOUNCE;
+-						LastClicked = GLib.get_monotonic_time ();
+-					});
+-				}
+-				
+-				var key = "%s%s".printf (text, uri);
+-				menu_items.set (key, item);
+-				keys.add (key);
+-
+-				return true;
+-			});
+-			
+-			keys.sort ();
+-			foreach (var s in keys)
+-				items.add (menu_items.get (s));
++			unowned string uri = Prefs.Launcher;
+ 			
+-			if (keys.size > 0)
+-				items.add (new Gtk.SeparatorMenuItem ());
++			items.add (option_menu (_("Sort by"), "sort", Stack.default_sort (OwnedFile),
++				{ _("Name"), _("Date Added"), _("Date Modified"), _("Date Created"), _("Kind") }, false));
++			items.add (option_menu (_("Display as"), "display", Stack.DISPLAY_STACK,
++				{ _("Folder"), _("Stack") }, true));
++			items.add (option_menu (_("View content as"), "view", Stack.VIEW_AUTO,
++				{ _("Automatic"), _("Fan"), _("Grid"), _("List") }, false));
++			items.add (new Gtk.SeparatorMenuItem ());
+ 			
+ 			unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
+ 			if (default_provider != null
+@@ -318,7 +299,7 @@
+ 				items.add (delete_item);
+ 			}
+ 			
+-			var item = create_menu_item (_("_Open in File Browser"), "gtk-open");
++			var item = new Gtk.MenuItem.with_label (_("Open \u201c%s\u201d").printf (Text));
+ 			item.activate.connect (() => {
+ 				launch ();
+ 			});
+@@ -327,6 +308,161 @@
+ 			return items;
+ 		}
+ 		
++		Gtk.MenuItem option_menu (string title, string key, int def, string[] labels, bool redraw)
++		{
++			var parent = new Gtk.MenuItem.with_label (title);
++			var sub = new Gtk.Menu ();
++			unowned SList<Gtk.RadioMenuItem>? group = null;
++			var current = Stack.get_setting (Prefs.Launcher, key, def);
++			for (var i = 0; i < labels.length; i++) {
++				var r = new Gtk.RadioMenuItem.with_label (group, labels[i]);
++				group = r.get_group ();
++				r.active = (i == current);
++				var value = i;
++				r.toggled.connect (() => {
++					if (!r.active)
++						return;
++					Stack.set_setting (Prefs.Launcher, key, value);
++					reset_icon_buffer ();
++				});
++				sub.append (r);
++			}
++			sub.show_all ();
++			parent.set_submenu (sub);
++			return parent;
++		}
++		
++		/**
++		 * boskoop: show the folder like a macOS stack (fan, grid or list).
++		 */
++		void show_stack (uint32 event_time)
++		{
++			unowned DockController? controller = get_dock ();
++			if (controller == null)
++				return;
++			
++			// a click on the open stack's icon closes it (the press already did), like on the Mac
++			if (Stack.just_closed (this))
++				return;
++			
++			var entries = Stack.list_entries (OwnedFile, Stack.get_setting (Prefs.Launcher, "sort", Stack.default_sort (OwnedFile)));
++			var view = Stack.get_setting (Prefs.Launcher, "view", Stack.VIEW_AUTO);
++			if (view == Stack.VIEW_AUTO)
++				view = (entries.size > 0 && entries.size <= Stack.FAN_MAX
++					&& controller.position_manager.Position == Gtk.PositionType.BOTTOM) ? Stack.VIEW_FAN : Stack.VIEW_GRID;
++			if (view == Stack.VIEW_FAN && (entries.size == 0 || controller.position_manager.Position != Gtk.PositionType.BOTTOM))
++				view = Stack.VIEW_GRID;
++			
++			if (view == Stack.VIEW_LIST) {
++				show_stack_list (controller, entries, event_time);
++				return;
++			}
++			
++			new StackWindow (this, controller, OwnedFile, Text, entries, view == Stack.VIEW_FAN);
++		}
++		
++		void show_stack_list (DockController controller, Gee.ArrayList<StackEntry> entries, uint32 event_time)
++		{
++			var menu = build_list_menu (entries, OwnedFile);
++			menu.attach_to_widget (controller.window, null);
++			Stack.opened (controller);
++			menu.hide.connect (() => {
++				Idle.add (() => {
++					menu.destroy ();
++					Stack.closed (controller);
++					return false;
++				});
++			});
++			menu.show_all ();
++			menu.popup (null, null, (m, ref x, ref y, out push_in) => {
++				Gtk.Requisition req;
++				m.get_preferred_size (null, out req);
++				controller.position_manager.get_menu_position (this, req, out x, out y);
++				push_in = true;
++			}, 1, event_time);
++		}
++		
++		Gtk.Menu build_list_menu (Gee.ArrayList<StackEntry> entries, File dir, Gtk.Menu? into = null)
++		{
++			var menu = into ?? new Gtk.Menu ();
++			var sort = Stack.get_setting (Prefs.Launcher, "sort", Stack.default_sort (OwnedFile));
++			foreach (var e in entries) {
++				var item = create_literal_menu_item (e.name, e.icon, true);
++				var file = e.file;
++				if (e.is_dir) {
++					var sub = new Gtk.Menu ();
++					var filled = false;
++					// fill submenus only when they are opened (keeps it light)
++					item.select.connect (() => {
++						if (filled)
++							return;
++						filled = true;
++						build_list_menu (Stack.list_entries (file, sort), file, sub);
++						sub.show_all ();
++					});
++					item.set_submenu (sub);
++				} else {
++					item.activate.connect (() => {
++						System.get_default ().open (file);
++					});
++				}
++				menu.append (item);
++			}
++			if (entries.size == 0) {
++				var leer = new Gtk.MenuItem.with_label (_("Folder is empty"));
++				leer.sensitive = false;
++				menu.append (leer);
++			}
++			menu.append (new Gtk.SeparatorMenuItem ());
++			var open = new Gtk.MenuItem.with_label (_("Open in Finder"));
++			open.activate.connect (() => {
++				System.get_default ().open (dir);
++			});
++			menu.append (open);
++			return menu;
++		}
++		
++		/**
++		 * boskoop: files dropped on a stack go into its folder (like on the Mac).
++		 */
++		public override bool can_accept_drop (Gee.ArrayList<string> uris)
++		{
++			if (!OwnedFile.is_native () || OwnedFile.query_file_type (0) != FileType.DIRECTORY)
++				return false;
++			foreach (var uri in uris) {
++				var f = File.new_for_uri (uri);
++				if (f.equal (OwnedFile) || f.has_prefix (OwnedFile) && f.get_parent ().equal (OwnedFile))
++					return false;
++			}
++			return uris.size > 0;
++		}
++		
++		public override bool accept_drop (Gee.ArrayList<string> uris)
++		{
++			if (!can_accept_drop (uris))
++				return false;
++			var ok = false;
++			foreach (var uri in uris) {
++				var src = File.new_for_uri (uri);
++				var dest = OwnedFile.get_child (src.get_basename ());
++				if (dest.query_exists ())
++					continue;
++				try {
++					if (Stack.same_volume (src, OwnedFile))
++						src.move (dest, FileCopyFlags.NOFOLLOW_SYMLINKS);
++					else if (src.query_file_type (FileQueryInfoFlags.NOFOLLOW_SYMLINKS) != FileType.DIRECTORY)
++						src.copy (dest, FileCopyFlags.NOFOLLOW_SYMLINKS);
++					else
++						continue;
++					ok = true;
++				} catch (Error e) {
++					warning ("Could not put '%s' into the stack: %s", uri, e.message);
++				}
++			}
++			reset_icon_buffer ();
++			return ok;
++		}
++		
+ 		Gee.ArrayList<Gtk.MenuItem> get_file_menu_items ()
+ 		{
+ 			var items = new Gee.ArrayList<Gtk.MenuItem> ();
+@@ -397,4 +533,847 @@
+ 			return "Unknown";
+ 		}
+ 	}
++
++	// ------------------------------------------------------------------ boskoop: stacks like on the Mac
++	
++	internal class StackEntry : GLib.Object
++	{
++		public File file;
++		public string name;
++		public string icon;
++		public bool is_dir;
++		public int64 added;
++		public int64 modified;
++		public int64 created;
++		public string kind;
++	}
++	
++	/**
++	 * Settings, folder listing and the stack icon. Settings per dock folder live in
++	 * ~/.config/boskoop/stapel.ini (group = the folder's URI).
++	 */
++	internal class Stack : GLib.Object
++	{
++		public const int SORT_NAME = 0;
++		public const int SORT_ADDED = 1;
++		public const int SORT_MODIFIED = 2;
++		public const int SORT_CREATED = 3;
++		public const int SORT_KIND = 4;
++		public const int DISPLAY_FOLDER = 0;
++		public const int DISPLAY_STACK = 1;
++		public const int VIEW_AUTO = 0;
++		public const int VIEW_FAN = 1;
++		public const int VIEW_GRID = 2;
++		public const int VIEW_LIST = 3;
++		public const int FAN_MAX = 12;
++		
++		static KeyFile? settings = null;
++		static int open_count = 0;
++		static unowned FileDockItem? closed_item = null;
++		static int64 closed_time = 0;
++		
++		public static void note_closed (FileDockItem item)
++		{
++			closed_item = item;
++			closed_time = GLib.get_monotonic_time ();
++		}
++		
++		public static bool just_closed (FileDockItem item)
++		{
++			return closed_item == item && GLib.get_monotonic_time () - closed_time < 400000;
++		}
++		
++		public static bool is_open ()
++		{
++			return open_count > 0;
++		}
++		
++		public static void opened (DockController controller)
++		{
++			open_count++;
++			controller.hover.hide ();
++			controller.hide_manager.update_hovered ();
++		}
++		
++		public static void closed (DockController controller)
++		{
++			if (open_count > 0)
++				open_count--;
++			controller.hide_manager.update_hovered ();
++		}
++		
++		static string settings_path ()
++		{
++			return Path.build_filename (Environment.get_user_config_dir (), "boskoop", "stapel.ini");
++		}
++		
++		static unowned KeyFile load ()
++		{
++			if (settings == null) {
++				settings = new KeyFile ();
++				try {
++					settings.load_from_file (settings_path (), KeyFileFlags.NONE);
++				} catch { }
++			}
++			return settings;
++		}
++		
++		public static int get_setting (string uri, string key, int def)
++		{
++			unowned KeyFile kf = load ();
++			try {
++				if (kf.has_key (uri, key))
++					return kf.get_integer (uri, key);
++			} catch { }
++			return def;
++		}
++		
++		public static void set_setting (string uri, string key, int value)
++		{
++			unowned KeyFile kf = load ();
++			kf.set_integer (uri, key, value);
++			try {
++				DirUtils.create_with_parents (Path.get_dirname (settings_path ()), 0755);
++				kf.save_to_file (settings_path ());
++			} catch (Error e) {
++				warning ("Could not save stack settings: %s", e.message);
++			}
++		}
++		
++		/**
++		 * Like the Mac: Downloads is sorted by date added, everything else by name.
++		 */
++		public static int default_sort (File dir)
++		{
++			unowned string? dl = Environment.get_user_special_dir (UserDirectory.DOWNLOAD);
++			if (dl != null && dir.get_path () == dl)
++				return SORT_ADDED;
++			return SORT_NAME;
++		}
++		
++		public static bool same_volume (File a, File b)
++		{
++			try {
++				var ia = a.query_info (FileAttribute.ID_FILESYSTEM, FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
++				var ib = b.query_info (FileAttribute.ID_FILESYSTEM, 0);
++				return ia.get_attribute_string (FileAttribute.ID_FILESYSTEM) == ib.get_attribute_string (FileAttribute.ID_FILESYSTEM);
++			} catch {
++				return false;
++			}
++		}
++		
++		static int64 time_of (FileInfo info, string attr)
++		{
++			if (info.has_attribute (attr))
++				return (int64) info.get_attribute_uint64 (attr);
++			return (int64) info.get_attribute_uint64 (FileAttribute.TIME_MODIFIED);
++		}
++		
++		public static Gee.ArrayList<StackEntry> list_entries (File dir, int sort)
++		{
++			var list = new Gee.ArrayList<StackEntry> ();
++			var count = 0U;
++			try {
++				var en = dir.enumerate_children (FileAttribute.STANDARD_NAME + ","
++					+ FileAttribute.STANDARD_DISPLAY_NAME + ","
++					+ FileAttribute.STANDARD_IS_HIDDEN + ","
++					+ FileAttribute.STANDARD_IS_BACKUP + ","
++					+ FileAttribute.STANDARD_TYPE + ","
++					+ FileAttribute.STANDARD_CONTENT_TYPE + ","
++					+ FileAttribute.STANDARD_ICON + ","
++					+ FileAttribute.THUMBNAIL_PATH + ","
++					+ FileAttribute.TIME_MODIFIED + ","
++					+ FileAttribute.TIME_CREATED + ","
++					+ FileAttribute.TIME_CHANGED, 0);
++				FileInfo info;
++				while ((info = en.next_file ()) != null) {
++					if (info.get_is_hidden () || info.get_is_backup ())
++						continue;
++					if (count++ >= FOLDER_MAX_FILE_COUNT)
++						break;
++					var e = new StackEntry ();
++					e.file = dir.get_child (info.get_name ());
++					e.name = info.get_display_name () ?? info.get_name ();
++					e.is_dir = (info.get_file_type () == FileType.DIRECTORY);
++					unowned string? thumb = info.get_attribute_byte_string (FileAttribute.THUMBNAIL_PATH);
++					if (thumb != null && thumb != "")
++						e.icon = thumb;
++					else
++						e.icon = DrawingService.get_icon_from_gicon (info.get_icon ()) ?? "";
++					var uri = e.file.get_uri ();
++					if (uri.has_suffix (".desktop")) {
++						string icon, text;
++						ApplicationDockItem.parse_launcher (uri, out icon, out text);
++						if (icon != null && icon != "")
++							e.icon = icon;
++						if (text != null && text != "")
++							e.name = text;
++					}
++					e.modified = time_of (info, FileAttribute.TIME_MODIFIED);
++					e.created = time_of (info, FileAttribute.TIME_CREATED);
++					// Linux keeps no "date added": the status-change time is set when a file is moved in
++					e.added = time_of (info, FileAttribute.TIME_CHANGED);
++					unowned string? ct = info.get_content_type ();
++					e.kind = (e.is_dir ? " " : "") + (ct != null ? ContentType.get_description (ct) : "");
++					list.add (e);
++				}
++			} catch { }
++			
++			list.sort ((a, b) => {
++				int r = 0;
++				switch (sort) {
++				case SORT_ADDED: r = (int) (b.added > a.added) - (int) (b.added < a.added); break;
++				case SORT_MODIFIED: r = (int) (b.modified > a.modified) - (int) (b.modified < a.modified); break;
++				case SORT_CREATED: r = (int) (b.created > a.created) - (int) (b.created < a.created); break;
++				case SORT_KIND: r = a.kind.collate (b.kind); break;
++				default: break;
++				}
++				if (r == 0)
++					r = a.name.casefold ().collate (b.name.casefold ());
++				return r;
++			});
++			return list;
++		}
++		
++		/**
++		 * The dock icon of a stack: the first items lie on top of each other, slightly turned.
++		 */
++		public static void draw_stack_icon (Surface surface, File dir, string uri)
++		{
++			unowned Cairo.Context cr = surface.Context;
++			var w = surface.Width;
++			var h = surface.Height;
++			var entries = list_entries (dir, get_setting (uri, "sort", default_sort (dir)));
++			if (entries.size == 0) {
++				var s = DrawingService.load_icon_for_scale ("folder", w, h, 1);
++				if (s != null) {
++					cr.set_source_surface (s, 0, 0);
++					cr.paint ();
++				}
++				return;
++			}
++			var n = int.min (3, entries.size);
++			double[] angles = { 0.0, -0.10, 0.08 };
++			double[] dy = { 0.0, -0.05, -0.09 };
++			for (var i = n - 1; i >= 0; i--) {
++				var size = (int) (w * (i == 0 ? 0.86 : 0.78));
++				var s = DrawingService.load_icon_for_scale (entries[i].icon, size, size, 1);
++				if (s == null)
++					continue;
++				cr.save ();
++				cr.translate (w / 2.0, h * (0.55 + dy[i]));
++				cr.rotate (angles[i]);
++				cr.set_source_surface (s, -size / 2.0, -size / 2.0);
++				cr.paint_with_alpha (i == 0 ? 1.0 : 0.92);
++				cr.restore ();
++			}
++		}
++		
++		public static void paint_icon (Cairo.Context cr, string icon, double x, double y, int size, int scale)
++		{
++			var s = DrawingService.load_icon_for_scale (icon, size * scale, size * scale, scale);
++			if (s == null)
++				return;
++			cr.set_source_surface (s, x, y);
++			cr.paint ();
++		}
++		
++		public static void rounded (Cairo.Context cr, double x, double y, double w, double h, double r)
++		{
++			cr.new_sub_path ();
++			cr.arc (x + w - r, y + r, r, -Math.PI_2, 0);
++			cr.arc (x + w - r, y + h - r, r, 0, Math.PI_2);
++			cr.arc (x + r, y + h - r, r, Math.PI_2, Math.PI);
++			cr.arc (x + r, y + r, r, Math.PI, 3 * Math.PI_2);
++			cr.close_path ();
++		}
++	}
++	
++	/**
++	 * The open stack: a fan (drawn by hand, springs out of the dock) or a grid panel
++	 * with an arrow to the dock icon. Lives only while open.
++	 */
++	internal class StackWindow : Gtk.Window
++	{
++		const int FAN_ICON = 48;
++		const int FAN_STEP = 54;
++		const int FAN_LABEL_MAX = 230;
++		const int GRID_ICON = 64;
++		const int GRID_CELL = 96;
++		const int ARROW = 12;
++		const int RADIUS = 12;
++		
++		unowned FileDockItem item;
++		unowned DockController controller;
++		File root;
++		string root_name;
++		Gee.ArrayList<StackEntry> entries;
++		bool fan;
++		bool closing = false;
++		int scale = 1;
++		
++		// fan
++		int hovered = -1;
++		int pressed = -1;
++		double press_x;
++		double press_y;
++		double progress = 0.0;
++		int64 anim_start = 0;
++		int fan_count;
++		int fan_icon_x;
++		int label_w;
++		bool more_button_hovered = false;
++		Gee.ArrayList<Pango.Layout> labels;
++		Gdk.Rectangle[] icon_rects;
++		Gdk.Rectangle[] label_rects;
++		Gdk.Rectangle more_rect;
++		
++		// grid
++		Gee.ArrayList<File> path;
++		Gtk.Box content;
++		int arrow_x = 0;
++		
++		File? drag_file = null;
++		ulong dock_press_id = 0;
++		
++		public StackWindow (FileDockItem item, DockController controller, File root, string name,
++			Gee.ArrayList<StackEntry> entries, bool fan)
++		{
++			GLib.Object (type: Gtk.WindowType.POPUP);
++			this.item = item;
++			this.controller = controller;
++			this.root = root;
++			this.root_name = name;
++			this.entries = entries;
++			this.fan = fan;
++			
++			app_paintable = true;
++			type_hint = Gdk.WindowTypeHint.POPUP_MENU;
++			var visual = get_screen ().get_rgba_visual ();
++			if (visual != null)
++				set_visual (visual);
++			scale = get_scale_factor ();
++			add_events (Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_PRESS_MASK
++				| Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.KEY_PRESS_MASK
++				| Gdk.EventMask.LEAVE_NOTIFY_MASK | Gdk.EventMask.SCROLL_MASK);
++			
++			Gtk.TargetEntry[] targets = { { "text/uri-list", 0, 0 } };
++			Gtk.drag_source_set (this, 0, targets, Gdk.DragAction.COPY | Gdk.DragAction.MOVE);
++			drag_data_get.connect ((ctx, sel, info, time) => {
++				if (drag_file != null)
++					sel.set_uris ({ drag_file.get_uri () });
++			});
++			drag_end.connect (() => close_stack ());
++			
++			add_css ();
++			Stack.opened (controller);
++			dock_press_id = controller.window.button_press_event.connect (() => {
++				close_stack ();
++				return false;
++			});
++			
++			if (fan)
++				setup_fan ();
++			else
++				setup_grid ();
++			
++			key_press_event.connect ((e) => {
++				if (e.keyval == Gdk.Key.Escape) {
++					close_stack ();
++					return true;
++				}
++				if (e.keyval == Gdk.Key.BackSpace && !fan && path.size > 1) {
++					path.remove_at (path.size - 1);
++					fill_grid ();
++					return true;
++				}
++				return false;
++			});
++			
++			show_all ();
++			grab ();
++		}
++		
++		static bool css_done = false;
++		
++		static void add_css ()
++		{
++			if (css_done)
++				return;
++			css_done = true;
++			var css = new Gtk.CssProvider ();
++			try {
++				css.load_from_data ("""
++					.stapel-feld, .stapel-knopf, .stapel-zurueck { background: none; border: none; box-shadow: none;
++						border-radius: 8px; padding: 4px; min-height: 0; color: #f2f2f2; text-shadow: none; }
++					.stapel-feld:hover, .stapel-knopf:hover, .stapel-zurueck:hover { background-color: rgba(255,255,255,0.14); }
++					.stapel-feld label { color: #f2f2f2; }
++					.stapel-titel { color: #ffffff; font-weight: bold; }
++					.stapel-knopf label { color: #9fc8ff; }
++					.stapel-leer { color: rgba(255,255,255,0.6); }
++					.stapel-rollen, .stapel-rollen viewport, .stapel-raster, .stapel-raster flowboxchild { background: none; border: none; padding: 0; }
++				""");
++				Gtk.StyleContext.add_provider_for_screen (Gdk.Screen.get_default (), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
++			} catch { }
++		}
++		
++		void grab ()
++		{
++			var w = get_window ();
++			if (w == null)
++				return;
++			var seat = w.get_display ().get_default_seat ();
++			// the click that opened us is still finishing: try again shortly if the grab fails
++			if (seat.grab (w, Gdk.SeatCapabilities.ALL, true, null, null, null) != Gdk.GrabStatus.SUCCESS) {
++				Timeout.add (50, () => {
++					if (!closing && get_window () != null)
++						seat.grab (get_window (), Gdk.SeatCapabilities.ALL, true, null, null, null);
++					return false;
++				});
++			}
++		}
++		
++		public void close_stack ()
++		{
++			if (closing)
++				return;
++			closing = true;
++			Stack.note_closed (item);
++			if (dock_press_id != 0)
++				controller.window.disconnect (dock_press_id);
++			var w = get_window ();
++			if (w != null)
++				w.get_display ().get_default_seat ().ungrab ();
++			hide ();
++			Stack.closed (controller);
++			Idle.add (() => {
++				destroy ();
++				return false;
++			});
++		}
++		
++		bool outside (double x, double y)
++		{
++			Gtk.Allocation a;
++			get_allocation (out a);
++			return x < 0 || y < 0 || x >= a.width || y >= a.height;
++		}
++		
++		void open_file (File f)
++		{
++			System.get_default ().open (f);
++			close_stack ();
++		}
++		
++		void dock_icon_center (out int cx, out int top)
++		{
++			Gtk.Requisition req = { 2, 2 };
++			int x, y;
++			controller.position_manager.get_menu_position (item, req, out x, out y);
++			cx = x + 1;
++			top = y + 2;
++		}
++		
++		Gdk.Rectangle monitor_area ()
++		{
++			var display = get_display ();
++			int cx, top;
++			dock_icon_center (out cx, out top);
++			var mon = display.get_monitor_at_point (cx, top);
++			return mon.get_workarea ();
++		}
++		
++		// ---------------------------------------------------------- fan
++		
++		void setup_fan ()
++		{
++			fan_count = int.min (entries.size, Stack.FAN_MAX);
++			labels = new Gee.ArrayList<Pango.Layout> ();
++			label_w = 0;
++			for (var i = 0; i < fan_count; i++) {
++				var l = create_pango_layout (entries[i].name);
++				l.set_width (FAN_LABEL_MAX * Pango.SCALE);
++				l.set_ellipsize (Pango.EllipsizeMode.MIDDLE);
++				int lw, lh;
++				l.get_pixel_size (out lw, out lh);
++				label_w = int.max (label_w, lw + 20);
++				labels.add (l);
++			}
++			var curve = curve_at (fan_count);
++			var width = 12 + label_w + 10 + FAN_ICON + (int) curve + 16;
++			var height = 40 + fan_count * FAN_STEP + 8;
++			fan_icon_x = 12 + label_w + 10;
++			icon_rects = new Gdk.Rectangle[fan_count];
++			label_rects = new Gdk.Rectangle[fan_count];
++			set_size_request (width, height);
++			resize (width, height);
++			
++			int cx, top;
++			dock_icon_center (out cx, out top);
++			var area = monitor_area ();
++			var x = cx - (fan_icon_x + FAN_ICON / 2);
++			x = int.max (area.x, int.min (x, area.x + area.width - width));
++			move (x, top - height);
++			
++			anim_start = GLib.get_monotonic_time ();
++			add_tick_callback ((w, clock) => {
++				var t = (GLib.get_monotonic_time () - anim_start) / 180000.0;
++				progress = double.min (1.0, t);
++				queue_draw ();
++				return progress < 1.0;
++			});
++			
++			draw.connect (draw_fan);
++			motion_notify_event.connect ((e) => {
++				if (pressed >= 0 && Gtk.drag_check_threshold (this, (int) press_x, (int) press_y, (int) e.x, (int) e.y)) {
++					drag_file = entries[pressed].file;
++					pressed = -1;
++					var targets = new Gtk.TargetList (null);
++					targets.add_uri_targets (0);
++					var ctx = Gtk.drag_begin_with_coordinates (this, targets, Gdk.DragAction.COPY | Gdk.DragAction.MOVE,
++						1, e, (int) press_x, (int) press_y);
++					if (ctx != null) {
++						var s = DrawingService.load_icon_for_scale (entries_index_icon (drag_file), FAN_ICON * scale, FAN_ICON * scale, scale);
++						if (s != null)
++							Gtk.drag_set_icon_surface (ctx, s);
++					}
++					return true;
++				}
++				var h = hit_fan (e.x, e.y);
++				var mb = more_rect.width > 0 && inside (more_rect, e.x, e.y);
++				if (h != hovered || mb != more_button_hovered) {
++					hovered = h;
++					more_button_hovered = mb;
++					queue_draw ();
++				}
++				return false;
++			});
++			leave_notify_event.connect (() => {
++				hovered = -1;
++				more_button_hovered = false;
++				queue_draw ();
++				return false;
++			});
++			button_press_event.connect ((e) => {
++				if (outside (e.x, e.y)) {
++					close_stack ();
++					return true;
++				}
++				pressed = hit_fan (e.x, e.y);
++				press_x = e.x;
++				press_y = e.y;
++				return true;
++			});
++			button_release_event.connect ((e) => {
++				var h = hit_fan (e.x, e.y);
++				if (more_rect.width > 0 && inside (more_rect, e.x, e.y)) {
++					open_file (root);
++				} else if (h >= 0 && h == pressed) {
++					open_file (entries[h].file);
++				} else if (h < 0 && !outside (e.x, e.y) && pressed < 0) {
++					close_stack ();
++				}
++				pressed = -1;
++				return true;
++			});
++		}
++		
++		string entries_index_icon (File f)
++		{
++			foreach (var e in entries)
++				if (e.file.equal (f))
++					return e.icon;
++			return "text-x-generic";
++		}
++		
++		static bool inside (Gdk.Rectangle r, double x, double y)
++		{
++			return x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
++		}
++		
++		static double curve_at (int i)
++		{
++			return 0.9 * i * i;
++		}
++		
++		int hit_fan (double x, double y)
++		{
++			if (progress < 1.0)
++				return -1;
++			for (var i = 0; i < fan_count; i++)
++				if (inside (icon_rects[i], x, y) || inside (label_rects[i], x, y))
++					return i;
++			return -1;
++		}
++		
++		bool draw_fan (Cairo.Context cr)
++		{
++			Gtk.Allocation a;
++			get_allocation (out a);
++			cr.set_operator (Cairo.Operator.SOURCE);
++			cr.set_source_rgba (0, 0, 0, 0);
++			cr.paint ();
++			cr.set_operator (Cairo.Operator.OVER);
++			
++			var ease = 1.0 - Math.pow (1.0 - progress, 3);
++			var bottom = a.height - 8;
++			for (var i = 0; i < fan_count; i++) {
++				var cy = bottom - FAN_ICON / 2.0 - i * FAN_STEP * ease;
++				var cx = fan_icon_x + FAN_ICON / 2.0 + curve_at (i) * ease;
++				var angle = i * 0.012 * ease;
++				
++				icon_rects[i] = { (int) (cx - FAN_ICON / 2.0), (int) (cy - FAN_ICON / 2.0), FAN_ICON, FAN_ICON };
++				
++				cr.save ();
++				cr.translate (cx, cy);
++				cr.rotate (angle);
++				if (progress < 1.0)
++					cr.push_group ();
++				
++				// label pill left of the icon
++				var l = labels[i];
++				int lw, lh;
++				l.get_pixel_size (out lw, out lh);
++				var pw = lw + 20.0;
++				var ph = lh + 8.0;
++				var px = -FAN_ICON / 2.0 - 10 - pw;
++				Stack.rounded (cr, px, -ph / 2, pw, ph, ph / 2);
++				if (i == hovered)
++					cr.set_source_rgba (0.23, 0.48, 0.92, 0.95);
++				else
++					cr.set_source_rgba (0.12, 0.12, 0.12, 0.82);
++				cr.fill ();
++				cr.set_source_rgba (1, 1, 1, 1);
++				cr.move_to (px + 10, -lh / 2.0);
++				Pango.cairo_show_layout (cr, l);
++				label_rects[i] = { (int) (cx + px), (int) (cy - ph / 2), (int) pw, (int) ph };
++				
++				Stack.paint_icon (cr, entries[i].icon, -FAN_ICON / 2.0, -FAN_ICON / 2.0, FAN_ICON, scale);
++				if (i == hovered) {
++					cr.rectangle (-FAN_ICON / 2.0, -FAN_ICON / 2.0, FAN_ICON, FAN_ICON);
++					cr.set_source_rgba (1, 1, 1, 0.0);
++					cr.fill ();
++				}
++				
++				if (progress < 1.0) {
++					cr.pop_group_to_source ();
++					cr.paint_with_alpha (ease);
++				}
++				cr.restore ();
++			}
++			
++			// at the top: open the folder in the Finder (with the number of items not shown)
++			var rest = entries.size - fan_count;
++			var text = rest > 0 ? _("%u more in Finder").printf (rest) : _("Open in Finder");
++			var tl = create_pango_layout ("↗ " + text);
++			int tw, th;
++			tl.get_pixel_size (out tw, out th);
++			var top_cy = bottom - FAN_ICON / 2.0 - fan_count * FAN_STEP * ease + 6;
++			var top_cx = fan_icon_x + FAN_ICON / 2.0 + curve_at (fan_count) * ease;
++			var bw = tw + 20.0;
++			var bh = th + 8.0;
++			var bx = double.min (top_cx - bw / 2, a.width - bw - 4);
++			bx = double.max (bx, 4);
++			var by = top_cy - bh / 2;
++			Stack.rounded (cr, bx, by, bw, bh, bh / 2);
++			cr.set_source_rgba (more_button_hovered ? 0.23 : 0.12, more_button_hovered ? 0.48 : 0.12,
++				more_button_hovered ? 0.92 : 0.12, 0.85 * ease);
++			cr.fill ();
++			cr.set_source_rgba (1, 1, 1, ease);
++			cr.move_to (bx + 10, by + 4);
++			Pango.cairo_show_layout (cr, tl);
++			more_rect = { (int) bx, (int) by, (int) bw, (int) bh };
++			return true;
++		}
++		
++		// ---------------------------------------------------------- grid
++		
++		void setup_grid ()
++		{
++			path = new Gee.ArrayList<File> ();
++			path.add (root);
++			content = new Gtk.Box (Gtk.Orientation.VERTICAL, 6);
++			content.margin = 14;
++			content.margin_bottom = 14 + ARROW;
++			add (content);
++			draw.connect (draw_bubble);
++			button_press_event.connect ((e) => {
++				if (outside (e.x, e.y)) {
++					close_stack ();
++					return true;
++				}
++				return false;
++			});
++			fill_grid ();
++		}
++		
++		void fill_grid ()
++		{
++			foreach (var w in content.get_children ())
++				content.remove (w);
++			
++			var dir = path[path.size - 1];
++			var list = (path.size == 1) ? entries
++				: Stack.list_entries (dir, Stack.get_setting (item.Prefs.Launcher, "sort", Stack.default_sort (root)));
++			
++			// title row (with a back button inside subfolders)
++			var head = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
++			if (path.size > 1) {
++				var back = new Gtk.Button.with_label ("‹ " + _("Back"));
++				back.get_style_context ().add_class ("stapel-zurueck");
++				back.relief = Gtk.ReliefStyle.NONE;
++				back.clicked.connect (() => {
++					path.remove_at (path.size - 1);
++					fill_grid ();
++				});
++				head.pack_start (back, false, false, 0);
++			}
++			var title = new Gtk.Label (path.size == 1 ? root_name : dir.get_basename ());
++			title.get_style_context ().add_class ("stapel-titel");
++			title.ellipsize = Pango.EllipsizeMode.MIDDLE;
++			head.set_center_widget (title);
++			content.pack_start (head, false, false, 0);
++			
++			var cols = list.size <= 3 ? int.max (list.size, 1) : (list.size <= 8 ? 4 : (list.size <= 15 ? 5 : 6));
++			var rows = (list.size + cols - 1) / cols;
++			
++			if (list.size == 0) {
++				var leer = new Gtk.Label (_("Folder is empty"));
++				leer.get_style_context ().add_class ("stapel-leer");
++				leer.margin = 20;
++				leer.set_size_request (3 * (GRID_CELL + 4), GRID_CELL);
++				content.pack_start (leer, true, true, 0);
++			} else {
++				var flow = new Gtk.FlowBox ();
++				flow.get_style_context ().add_class ("stapel-raster");
++				flow.selection_mode = Gtk.SelectionMode.NONE;
++				flow.homogeneous = true;
++				flow.min_children_per_line = cols;
++				flow.max_children_per_line = cols;
++				flow.row_spacing = 2;
++				flow.column_spacing = 2;
++				flow.activate_on_single_click = true;
++				foreach (var e in list)
++					flow.add (grid_cell (e));
++				
++				var area = monitor_area ();
++				var max_h = (int) (area.height * 0.62);
++				flow.show_all ();
++				int fh_min, fh;
++				flow.get_preferred_height_for_width (cols * (GRID_CELL + 4), out fh_min, out fh);
++				var want_h = int.max (fh, rows * GRID_CELL) + 4;
++				var scroll = new Gtk.ScrolledWindow (null, null);
++				scroll.get_style_context ().add_class ("stapel-rollen");
++				scroll.hscrollbar_policy = Gtk.PolicyType.NEVER;
++				scroll.vscrollbar_policy = Gtk.PolicyType.AUTOMATIC;
++				flow.halign = Gtk.Align.CENTER;
++				scroll.set_size_request (int.max (cols, 3) * (GRID_CELL + 4) + 4, int.min (want_h, max_h));
++				scroll.add (flow);
++				content.pack_start (scroll, true, true, 0);
++			}
++			
++			var foot = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
++			var open = new Gtk.Button.with_label (_("Open in Finder") + " ›");
++			open.get_style_context ().add_class ("stapel-knopf");
++			open.relief = Gtk.ReliefStyle.NONE;
++			open.clicked.connect (() => open_file (dir));
++			foot.pack_end (open, false, false, 0);
++			content.pack_start (foot, false, false, 0);
++			
++			content.show_all ();
++			place_grid ();
++		}
++		
++		Gtk.Widget grid_cell (StackEntry e)
++		{
++			var b = new Gtk.Button ();
++			b.relief = Gtk.ReliefStyle.NONE;
++			b.get_style_context ().add_class ("stapel-feld");
++			b.tooltip_text = e.name;
++			var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
++			var s = DrawingService.load_icon_for_scale (e.icon, GRID_ICON * scale, GRID_ICON * scale, scale);
++			var img = (s != null) ? new Gtk.Image.from_surface (s) : new Gtk.Image ();
++			img.set_size_request (GRID_ICON, GRID_ICON);
++			box.pack_start (img, false, false, 0);
++			var l = new Gtk.Label (e.name);
++			l.max_width_chars = 11;
++			l.width_chars = 11;
++			l.lines = 2;
++			l.wrap = true;
++			l.wrap_mode = Pango.WrapMode.WORD_CHAR;
++			l.ellipsize = Pango.EllipsizeMode.END;
++			l.justify = Gtk.Justification.CENTER;
++			box.pack_start (l, false, false, 0);
++			b.add (box);
++			b.set_size_request (GRID_CELL, GRID_CELL);
++			var file = e.file;
++			var is_dir = e.is_dir;
++			b.clicked.connect (() => {
++				if (is_dir) {
++					path.add (file);
++					fill_grid ();
++				} else {
++					open_file (file);
++				}
++			});
++			// drag out of the stack, like on the Mac
++			Gtk.TargetEntry[] targets = { { "text/uri-list", 0, 0 } };
++			Gtk.drag_source_set (b, Gdk.ModifierType.BUTTON1_MASK, targets, Gdk.DragAction.COPY | Gdk.DragAction.MOVE);
++			if (s != null)
++				b.drag_begin.connect ((ctx) => Gtk.drag_set_icon_surface (ctx, s));
++			b.drag_data_get.connect ((ctx, sel, info, time) => sel.set_uris ({ file.get_uri () }));
++			b.drag_end.connect (() => close_stack ());
++			return b;
++		}
++		
++		void place_grid ()
++		{
++			Gtk.Requisition min, nat;
++			get_preferred_size (out min, out nat);
++			var width = nat.width;
++			var height = nat.height;
++			resize (width, height);
++			int cx, top;
++			dock_icon_center (out cx, out top);
++			var area = monitor_area ();
++			var x = cx - width / 2;
++			x = int.max (area.x + 4, int.min (x, area.x + area.width - width - 4));
++			arrow_x = cx - x;
++			move (x, top - height);
++			queue_draw ();
++		}
++		
++		bool draw_bubble (Cairo.Context cr)
++		{
++			Gtk.Allocation a;
++			get_allocation (out a);
++			cr.set_operator (Cairo.Operator.SOURCE);
++			cr.set_source_rgba (0, 0, 0, 0);
++			cr.paint ();
++			cr.set_operator (Cairo.Operator.OVER);
++			
++			double w = a.width - 1, h = a.height - ARROW - 1, r = RADIUS;
++			var ax = double.max (r + ARROW, double.min (arrow_x, w - r - ARROW));
++			cr.new_path ();
++			cr.move_to (0.5 + r, 0.5);
++			cr.arc (w - r + 0.5, r + 0.5, r, -Math.PI_2, 0);
++			cr.arc (w - r + 0.5, h - r + 0.5, r, 0, Math.PI_2);
++			cr.line_to (ax + ARROW, h + 0.5);
++			cr.line_to (ax, h + ARROW + 0.5);
++			cr.line_to (ax - ARROW, h + 0.5);
++			cr.arc (r + 0.5, h - r + 0.5, r, Math.PI_2, Math.PI);
++			cr.arc (r + 0.5, r + 0.5, r, Math.PI, 3 * Math.PI_2);
++			cr.close_path ();
++			cr.set_source_rgba (0.14, 0.14, 0.15, 0.95);
++			cr.fill_preserve ();
++			cr.set_source_rgba (1, 1, 1, 0.16);
++			cr.set_line_width (1);
++			cr.stroke ();
++			
++			var child = get_child ();
++			if (child != null)
++				propagate_draw (child, cr);
++			return true;
++		}
++	}
+ }
+
+--- lib/Widgets/DockWindow.vala
++++ lib/Widgets/DockWindow.vala
+@@ -392,7 +392,7 @@
+ 				controller.position_manager.get_hover_position (HoveredItem, out x, out y);
+ 				hover.show_at (x, y, controller.position_manager.Position);
+ 				
+-				if (menu_is_visible ())
++				if (menu_is_visible () || Stack.is_open ())
+ 					hover.hide ();
+ 				
+ 				return false;

@@ -1,0 +1,32 @@
+#!/bin/sh
+# Baut das Dock (Plank) aus der Ubuntu-Quelle mit einer Aenderung (stapel.patch):
+# Ordner im Dock sind Stapel wie am Mac. Klick zeigt den Inhalt als Faecher, Raster oder Liste,
+# Rechtsklick: Sortieren nach, Anzeigen als (Ordner/Stapel), Inhalt anzeigen als (Faecher, Raster,
+# Liste, Automatisch). Dateien auf den Stapel ziehen legt sie in den Ordner.
+# Start:  sh deb-bauen.sh ZIELORDNER [UBUNTU-VERSION]
+# Ohne Version wird die bekannte 0.11.89-4ubuntu5 gebaut. Die Quelle kommt immer von Ubuntu,
+# geprueft wie bei apt (quelle-holen.sh: signierte Paketliste). Passt die Aenderung nicht mehr,
+# bricht es ab und das Dock bleibt normal.
+# Bauabhaengigkeiten: siehe debian/control der Quelle (iso-bauen.sh und die Wache installieren sie).
+set -e
+ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
+P=$(cd "$(dirname "$0")" && pwd)
+V=${2:-0.11.89-4ubuntu5}
+NEU=$V+stapel1
+ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
+Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
+U1=http://archive.ubuntu.com/ubuntu; U2=http://de.archive.ubuntu.com/ubuntu
+D=$(sh "$Q" plank "$V" universe "noble noble-updates noble-security" $U1 $U2)
+dpkg-source -x "$D" quelle >/dev/null
+cd quelle
+patch -p0 --no-backup-if-mismatch --forward < "$P/stapel.patch" || { echo "Aenderung passt nicht auf Plank $V"; exit 1; }
+{ printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
+  printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n\n'
+  printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
+mv debian/changelog.neu debian/changelog
+# ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)
+DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
+mkdir -p "$ZIEL"; cp ../*_${NEU}_*.deb "$ZIEL/"
+rm -f "$ZIEL"/*-dev_${NEU}_*.deb "$ZIEL"/*-doc_${NEU}_*.deb
+echo "Dock gebaut: $(ls "$ZIEL"/*_${NEU}_*.deb | wc -l) Pakete"
