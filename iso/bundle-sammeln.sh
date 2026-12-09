@@ -283,6 +283,7 @@ put $U/wache.conf             etc/boskoop/wache.conf 644
 put $C/programme/trackpad-treiber/deb-bauen.sh   usr/local/share/boskoop/wache/trackpad-treiber/deb-bauen.sh 644
 put $C/programme/thunar-blass/deb-bauen.sh       usr/local/share/boskoop/wache/thunar-blass/deb-bauen.sh 644
 put $C/programme/thunar-blass/versteckt-blass.patch usr/local/share/boskoop/wache/thunar-blass/versteckt-blass.patch 644
+put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 # Automatische Updates (mintupdate) sollen eigene Einstellungsdateien behalten
