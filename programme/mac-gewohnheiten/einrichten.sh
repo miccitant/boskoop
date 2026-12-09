@@ -1,0 +1,75 @@
+#!/bin/sh
+# Mac-Gewohnheiten fuer ALLE Konten (Konten duerfen dabei angemeldet sein):
+#   Spotlight (⌘ Leertaste), Uebersicht (Leertaste im Finder), Bildschirmfotos (⇧⌘3/4/5 auf den Schreibtisch),
+#   Mission Control (drei Finger nach oben, F3, ⌃↑), aktive Ecken, LocalSend (AirDrop-Ersatz),
+#   Time Machine (Timeshift unter Mac-Namen).  Finder-Tasten (Enter, ⌘⌫, ⌘↓, ⌘↑) macht Toshy schon.
+#   sudo sh einrichten.sh        Rueckgaengig: sudo sh zurueck.sh
+#   OHNE_LOCALSEND=1 sudo sh einrichten.sh   LocalSend nicht installieren (ca. 300 MB Download)
+D=$(dirname "$(readlink -f "$0")")
+B=$(cd "$D/../.." && pwd)     # Repo-Ordner
+[ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
+S=/usr/share/boskoop/mac-gewohnheiten
+inst() { apt-get install -y -q --no-install-recommends "$@" >/dev/null 2>&1; }
+
+echo "1/6 Programme ..."
+# Uebersicht braucht PDF- und Film-Anzeige, aktive Ecken werden hier gebaut
+inst gir1.2-poppler-0.18 gir1.2-gst-plugins-base-1.0 gstreamer1.0-gtk3 xfce4-screenshooter xfdashboard wmctrl plocate \
+    || echo "Hinweis: nicht alle Pakete installiert (kein Internet?)"
+install -Dm755 -t /usr/local/bin "$D/spotlight/boskoop-spotlight" "$D/uebersicht/boskoop-uebersicht" \
+    "$D/bildschirmfoto/boskoop-bildschirmfoto" "$D/mission-control/boskoop-mission-control" \
+    "$D/mission-control/boskoop-ecken-einstellen"
+if ! cc -O2 -o /usr/local/bin/boskoop-ecken "$D/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr 2>/dev/null; then
+    inst gcc libc6-dev libx11-dev libxi-dev libxrandr-dev
+    cc -O2 -o /usr/local/bin/boskoop-ecken "$D/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr || echo "Hinweis: aktive Ecken nicht gebaut"
+fi
+install -Dm644 "$D/mission-control/ecken.conf" /etc/xdg/boskoop/ecken.conf
+install -Dm644 "$D/mission-control/boskoop-ecken.desktop" /etc/xdg/autostart/boskoop-ecken.desktop
+install -Dm644 -t /usr/share/applications "$D/mission-control/boskoop-ecken-einstellen.desktop" "$D/mission-control/mission-control.desktop" \
+    "$D/spotlight/boskoop-spotlight.desktop"
+install -Dm755 -t $S "$D/gewohnheiten-konto" "$D/toshy-bildschirmfoto.py" "$D/localsend-aktion.py"
+install -Dm644 "$D/touchegg.conf" $S/touchegg.conf
+
+echo "2/6 Time Machine ..."
+# Timeshift heisst im Menue "Time Machine" (eigene Kopie in /usr/local: Updates von Timeshift lassen sie in Ruhe)
+T=/usr/share/applications/timeshift-gtk.desktop
+if [ -f $T ]; then
+    mkdir -p /usr/local/share/applications
+    sed -E -e '/^(Name|GenericName|Comment|Keywords)(\[[^]]*\])?=/d' \
+        -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nName=Time Machine\nGenericName=Backup (Timeshift)\nGenericName[de]=Datensicherung (Timeshift)\nComment=Make backups and go back to an earlier state\nComment[de]=Sicherungen anlegen und zu einem früheren Stand zurückkehren\nKeywords=Timeshift;Time Machine;Backup;Restore;Sicherung;Datensicherung;Wiederherstellen;/' \
+        $T > /usr/local/share/applications/timeshift-gtk.desktop
+else
+    echo "Hinweis: Timeshift ist nicht installiert."
+fi
+
+echo "3/6 LocalSend (AirDrop-Ersatz) ..."
+if [ -z "$OHNE_LOCALSEND" ]; then
+    flatpak info --system org.localsend.localsend_app >/dev/null 2>&1 || \
+        flatpak install -y --noninteractive --system flathub org.localsend.localsend_app >/dev/null 2>&1 || \
+        echo "Hinweis: LocalSend nicht installiert (kein Internet?)"
+    # im Heimnetz erreichbar sein (Firewall)
+    if command -v ufw >/dev/null; then ufw allow 53317/tcp >/dev/null 2>&1; ufw allow 53317/udp >/dev/null 2>&1; fi
+fi
+
+echo "4/6 Übersetzungen ..."
+[ -f "$B/sprachen/mo-bauen.py" ] && python3 -I "$B/sprachen/mo-bauen.py" /usr/share/locale >/dev/null
+update-desktop-database -q /usr/share/applications 2>/dev/null || true
+
+echo "5/6 Konten ..."
+sh "$D/konten.sh" an
+# neue Konten bekommen die Gesten ueber /etc/skel
+install -Dm644 $S/touchegg.conf /etc/skel/.config/touchegg/touchegg.conf
+
+echo "6/6 Finder mit Übersicht (Leertaste) ..."
+if [ -x /usr/local/sbin/boskoop-wache ] && grep -qs '^thunar=an' /etc/boskoop/wache.conf; then
+    # die boskoop-Wache baut den Finder mit der neuen Aenderung (dauert einige Minuten)
+    if [ -f "$B/programme/updatefest/einrichten.sh" ]; then sh "$B/programme/updatefest/einrichten.sh" >/dev/null; fi
+    boskoop-wache | grep -i -E 'finder|fehl' || true
+    # laufende Finder beenden, damit der neue gilt (offene Fenster gehen zu)
+    for KID in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
+        K=$(id -nu "$KID" 2>/dev/null) || continue
+        [ -S /run/user/$KID/bus ] && runuser -u "$K" -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus thunar -q 2>/dev/null
+    done
+else
+    echo "Hinweis: Die Leertaste im Finder braucht den boskoop-Finder (programme/thunar-blass) und die boskoop-Wache."
+fi
+echo "Fertig. ⌘ Leertaste: Spotlight. Leertaste im Finder: Übersicht. ⇧⌘3/4/5: Bildschirmfoto. F3 oder drei Finger nach oben: Mission Control."

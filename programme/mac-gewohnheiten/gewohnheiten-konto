@@ -1,0 +1,47 @@
+#!/bin/sh
+# Mac-Gewohnheiten fuer EIN Konto (laeuft als dieser Benutzer, von einrichten.sh aufgerufen).
+#   gewohnheiten-konto an|aus
+# Tasten: ⌘ Leertaste Spotlight, ⇧⌘3/4/5 Bildschirmfotos, F3 und ⌃↑ Mission Control, F4 Programme.
+# Gesten: drei Finger nach oben Mission Control usw. (~/.config/touchegg/touchegg.conf).
+S=/usr/share/boskoop/mac-gewohnheiten
+K=xfce4-keyboard-shortcuts
+setz() { xfconf-query -c $K -p "/commands/custom/$1" -n -t string -s "$2"; }
+weg()  { xfconf-query -c $K -p "/commands/custom/$1" -r 2>/dev/null; }
+T=$HOME/.config/touchegg/touchegg.conf
+
+if [ "${1:-an}" = an ]; then
+    setz "<Super>space" "boskoop-spotlight"
+    setz "Print" "boskoop-bildschirmfoto ganz"
+    setz "<Shift>Print" "boskoop-bildschirmfoto bereich"
+    setz "<Alt>Print" "boskoop-bildschirmfoto fenster"
+    setz "<Primary>Print" "boskoop-bildschirmfoto menue"
+    setz "XF86LaunchA" "boskoop-mission-control fenster"
+    setz "<Super>Up" "boskoop-mission-control fenster"
+    setz "XF86LaunchB" "boskoop-mission-control programme"
+    python3 -I $S/toshy-bildschirmfoto.py
+    # Gesten: eine eigene, fremde Datei vorher sichern
+    if [ -f "$T" ] && ! grep -q 'boskoop: Mac-Gesten' "$T"; then cp -p "$T" "$T.vor-boskoop"; fi
+    install -D -m 644 $S/touchegg.conf "$T"
+    # Finder-Rechtsklick "Mit LocalSend senden" (AirDrop-Ersatz), nur wenn LocalSend da ist
+    U=$HOME/.config/Thunar/uca.xml
+    if flatpak info org.localsend.localsend_app >/dev/null 2>&1 && [ -f "$U" ] && ! grep -q 'localsend_app' "$U"; then
+        python3 -I $S/localsend-aktion.py "$U"
+    fi
+    rm -f "$HOME/.config/Thunar/keine-uebersicht"
+else
+    for k in "<Super>space" "<Primary>Print" "XF86LaunchA" "<Super>Up" "XF86LaunchB"; do weg "$k"; done
+    setz "Print" "xfce4-screenshooter"
+    setz "<Shift>Print" "xfce4-screenshooter -r"
+    setz "<Alt>Print" "xfce4-screenshooter -w"
+    python3 -I $S/toshy-bildschirmfoto.py --weg
+    if [ -f "$T.vor-boskoop" ]; then mv "$T.vor-boskoop" "$T"; elif grep -qs 'boskoop: Mac-Gesten' "$T"; then rm -f "$T"; fi
+    U=$HOME/.config/Thunar/uca.xml
+    [ -f "$U" ] && python3 -I $S/localsend-aktion.py "$U" --weg
+fi
+# Toshy neu laden, damit die Tasten sofort gelten (nur in einer laufenden Sitzung)
+if [ -z "$OFFLINE" ]; then
+    systemctl --user try-restart toshy-config.service 2>/dev/null || \
+        { command -v toshy-config-restart >/dev/null && toshy-config-restart >/dev/null 2>&1 & } || \
+        { [ -x "$HOME/.local/bin/toshy-config-restart" ] && "$HOME/.local/bin/toshy-config-restart" >/dev/null 2>&1 & }
+fi
+exit 0

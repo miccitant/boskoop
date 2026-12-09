@@ -199,25 +199,26 @@ put $U/daten-uebernehmen usr/local/bin/daten-uebernehmen 755
 put $U/daten-uebernehmen.desktop usr/share/applications/daten-uebernehmen.desktop 644
 put $U/at.macfixer.daten-uebernehmen.policy usr/share/polkit-1/actions/at.macfixer.daten-uebernehmen.policy 644
 put $U/daten-uebernehmen.svg usr/share/icons/hicolor/scalable/apps/daten-uebernehmen.svg 644
-cat > "$R/usr/share/xfce4/helpers/nemo.desktop" <<'EOT'
-[Desktop Entry]
-Version=1.0
-Icon=system-file-manager
-Type=X-XFCE-Helper
-Name=Nemo
-X-XFCE-Category=FileManager
-X-XFCE-Commands=nemo
-X-XFCE-CommandsWithParameter=nemo "%s"
-EOT
-cat >> "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 
-[org/nemo/desktop]
-show-desktop-icons=false
-
-[org/nemo/preferences]
-show-hidden-files=false
-default-folder-viewer='icon-view'
-EOT
+# ---------- Mac-Gewohnheiten: Spotlight, Uebersicht, Bildschirmfotos, Mission Control, aktive Ecken ----------
+M=$C/programme/mac-gewohnheiten
+[ -x "$M/mission-control/boskoop-ecken" ] || cc -O2 -o "$M/mission-control/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr
+put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 755
+put $M/spotlight/boskoop-spotlight.desktop    usr/share/applications/boskoop-spotlight.desktop 644
+put $M/uebersicht/boskoop-uebersicht          usr/local/bin/boskoop-uebersicht 755
+put $M/bildschirmfoto/boskoop-bildschirmfoto  usr/local/bin/boskoop-bildschirmfoto 755
+put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
+put $M/mission-control/boskoop-ecken          usr/local/bin/boskoop-ecken 755
+put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
+put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
+put $M/mission-control/ecken.conf             etc/xdg/boskoop/ecken.conf 644
+put $M/mission-control/boskoop-ecken-einstellen.desktop usr/share/applications/boskoop-ecken-einstellen.desktop 644
+put $M/mission-control/mission-control.desktop usr/share/applications/mission-control.desktop 644
+for f in gewohnheiten-konto toshy-bildschirmfoto.py localsend-aktion.py; do
+    put $M/$f usr/share/boskoop/mac-gewohnheiten/$f 755; done
+put $M/touchegg.conf usr/share/boskoop/mac-gewohnheiten/touchegg.conf 644
+install -D -m 644 "$M/touchegg.conf" "$K/.config/touchegg/touchegg.conf"
+rm -f "$K/.config/touchegg/touchegg.conf.vor-boskoop" "$K/.config/Thunar/keine-uebersicht" "$K/.config/boskoop/ecken.conf"
 
 # ---------- Verschiedene MacBooks (2012-2015): Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
@@ -283,6 +284,7 @@ put $U/wache.conf             etc/boskoop/wache.conf 644
 put $C/programme/trackpad-treiber/deb-bauen.sh   usr/local/share/boskoop/wache/trackpad-treiber/deb-bauen.sh 644
 put $C/programme/thunar-blass/deb-bauen.sh       usr/local/share/boskoop/wache/thunar-blass/deb-bauen.sh 644
 put $C/programme/thunar-blass/versteckt-blass.patch usr/local/share/boskoop/wache/thunar-blass/versteckt-blass.patch 644
+put $C/programme/thunar-blass/uebersicht.patch usr/local/share/boskoop/wache/thunar-blass/uebersicht.patch 644
 put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644

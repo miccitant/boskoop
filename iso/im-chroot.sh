@@ -11,7 +11,6 @@ apt-get update
 apt-get install -y software-properties-common gpg curl
 add-apt-repository -y ppa:touchegg/stable || echo "HINWEIS: PPA touchegg/stable nicht hinzugefuegt"
 add-apt-repository -y ppa:phoerious/keepassxc || echo "HINWEIS: PPA phoerious/keepassxc nicht hinzugefuegt"
-add-apt-repository -y ppa:agornostal/ulauncher || echo "HINWEIS: PPA agornostal/ulauncher nicht hinzugefuegt"
 apt-get update
 
 # Programme unseres Setups
@@ -22,9 +21,10 @@ apt-get install -y --no-install-recommends \
     libdbusmenu-glib4 libdbusmenu-gtk3-4 libdbusmenu-qt5-2 \
     python3-dbus python3-tk python3-venv python3-gi gir1.2-ayatanaappindicator3-0.1 \
     libnotify-bin zenity input-utils libinput-tools acl wmctrl flatpak lm-sensors
-# Mac-Extras: Spotlight (Ulauncher), Finder mit Leertaste-Vorschau (Nemo), iPhone-Zugriff
-apt-get install -y nemo nemo-preview gvfs-backends gvfs-fuse libimobiledevice-utils ifuse
-apt-get install -y ulauncher || echo "HINWEIS: Ulauncher nicht installiert (Spotlight-Extra fehlt)"
+# Mac-Extras: iPhone-Zugriff; Uebersicht (Leertaste) zeigt PDFs, Filme und Musik; Spotlight sucht mit plocate
+apt-get install -y gvfs-backends gvfs-fuse libimobiledevice-utils ifuse
+apt-get install -y --no-install-recommends gir1.2-poppler-0.18 gir1.2-gst-plugins-base-1.0 gstreamer1.0-gtk3 \
+    plocate xfce4-screenshooter || echo "HINWEIS: Pakete fuer Uebersicht/Spotlight unvollstaendig"
 # Umzugsassistent: Mac-Laufwerke (HFS+, APFS) und Time Machine lesen, HEIC-Fotos anzeigen
 apt-get install -y hfsprogs tmfs heif-gdk-pixbuf heif-thumbnailer || echo "HINWEIS: Pakete fuer den Umzugsassistenten unvollstaendig"
 # Aeltere Macs mit Festplatte: Programme vorladen (startet nur bei HDD)
@@ -67,6 +67,13 @@ sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
 # LocalSend (AirDrop-Ersatz) im Heimnetz erlauben
 ufw allow 53317/tcp >/dev/null 2>&1 || sed -i '/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -j ACCEPT' /etc/ufw/user.rules
 ufw allow 53317/udp >/dev/null 2>&1 || true
+# Time Machine: Timeshift unter Mac-Namen im Menue (Kopie in /usr/local, Updates lassen sie in Ruhe)
+if [ -f /usr/share/applications/timeshift-gtk.desktop ]; then
+    mkdir -p /usr/local/share/applications
+    sed -E -e '/^(Name|GenericName|Comment|Keywords)(\[[^]]*\])?=/d' \
+        -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nName=Time Machine\nGenericName=Backup (Timeshift)\nGenericName[de]=Datensicherung (Timeshift)\nComment=Make backups and go back to an earlier state\nComment[de]=Sicherungen anlegen und zu einem früheren Stand zurückkehren\nKeywords=Timeshift;Time Machine;Backup;Restore;Sicherung;Datensicherung;Wiederherstellen;/' \
+        /usr/share/applications/timeshift-gtk.desktop > /usr/local/share/applications/timeshift-gtk.desktop
+fi
 dconf update
 glib-compile-schemas /usr/share/glib-2.0/schemas
 gtk-update-icon-cache -f /usr/share/icons/WhiteSur 2>/dev/null || true
