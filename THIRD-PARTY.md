@@ -22,6 +22,6 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 
 ## Grafik
 
-Der Pixel-Apfel im boskoop-Logo, App-Symbol und Startbild stammt von **Heidi Trimmel**.
+Der Pixel-Apfel im boskoop-Logo, App-Symbol, Apfelmenü und Startbild stammt von **Heidi Trimmel**.
 
 Nicht enthalten: Google Chrome und andere Programme, die nicht weitergegeben werden dürfen.

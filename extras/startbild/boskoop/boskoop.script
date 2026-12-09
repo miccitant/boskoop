@@ -1,4 +1,4 @@
-# boskoop-Startbildschirm: Logo, Schriftzug und drei Ladepunkte auf dunklem Grund.
+# boskoop-Startbildschirm: heller Pixel-Apfel und drei Ladepunkte auf dunklem Grund (wie am Mac).
 # Bewusst sparsam: feste Bilder, nur die Deckkraft der Punkte aendert sich.
 
 Window.SetBackgroundTopColor(0.047, 0.039, 0.055);     # #0c0a0e
@@ -11,19 +11,14 @@ oben = Window.GetY();
 if (hoehe >= 1200) gr = "@2x"; else gr = "";
 if (hoehe >= 1200) f = 2; else f = 1;
 
-zeichen.bild = Image("zeichen" + gr + ".png");
-schrift.bild = Image("schriftzug" + gr + ".png");
-abstand = 26 * f;
-gesamt = zeichen.bild.GetHeight() + abstand + schrift.bild.GetHeight();
-y0 = oben + Math.Int(hoehe / 2 - gesamt / 2 - 20 * f);
+apfel.bild = Image("apfel" + gr + ".png");
+gesamt = apfel.bild.GetHeight();
+y0 = oben + Math.Int(hoehe / 2 - gesamt / 2 - 30 * f);
+apfel.sprite = Sprite(apfel.bild);
+apfel.sprite.SetPosition(links + Math.Int(breite / 2 - apfel.bild.GetWidth() / 2), y0, 1);
 
-zeichen.sprite = Sprite(zeichen.bild);
-zeichen.sprite.SetPosition(links + Math.Int(breite / 2 - zeichen.bild.GetWidth() / 2), y0, 1);
-schrift.sprite = Sprite(schrift.bild);
-schrift.sprite.SetPosition(links + Math.Int(breite / 2 - schrift.bild.GetWidth() / 2), y0 + zeichen.bild.GetHeight() + abstand, 1);
-
-# Drei Ladepunkte unter dem Schriftzug
-punkt_y = y0 + gesamt + 56 * f;
+# Drei Ladepunkte unter dem Apfel
+punkt_y = y0 + gesamt + 70 * f;
 for (i = 0; i < 3; i++) {
     punkt[i].bild = Image("punkt" + i + gr + ".png");
     punkt[i].sprite = Sprite(punkt[i].bild);
