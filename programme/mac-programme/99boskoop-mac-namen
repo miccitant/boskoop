@@ -1,0 +1,2 @@
+// boskoop: Mac-Namen (Vorschau, Fotos, Mail ...) nach Paket-Updates auffrischen
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/boskoop-mac-namen ]; then /usr/local/sbin/boskoop-mac-namen --still || true; fi"; };

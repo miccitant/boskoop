@@ -1,0 +1,46 @@
+#!/bin/sh
+# Mac-Programme fuer EIN Konto (laeuft als dieser Benutzer, von konten.sh aufgerufen).
+#   programme-konto an|aus [--ohne-icloud]
+# - Rechtsklick auf PDFs im Finder: Seiten ordnen/zusammenfuegen, Unterschreiben/markieren
+# - LibreOffice mit Mac-Symbolen (Sukapura, hell oder dunkel passend zum Thema), wenn nichts anderes gewaehlt ist
+# - --ohne-icloud: iCloud-Eintraege in diesem Konto ausblenden (z. B. Kinderkonto)
+S=/usr/share/boskoop/mac-programme
+U=$HOME/.config/Thunar/uca.xml
+LO=$HOME/.config/libreoffice/4/user/registrymodifications.xcu
+A=$HOME/.local/share/applications
+
+if [ "${1:-an}" = an ]; then
+    if [ ! -f "$U" ]; then
+        mkdir -p "$(dirname "$U")"
+        for q in /etc/xdg/xdg-xfce/Thunar/uca.xml /etc/xdg/Thunar/uca.xml /etc/skel/.config/Thunar/uca.xml; do
+            [ -f "$q" ] && cp "$q" "$U" && break
+        done
+    fi
+    [ -f "$U" ] && python3 -I $S/pdf-aktionen.py "$U"
+
+    # LibreOffice: Sukapura nur setzen, wenn das Konto noch keinen Symbolstil gewaehlt hat
+    if ! grep -qs '"SymbolStyle"' "$LO"; then
+        T=$(xfconf-query -c xsettings -p /Net/ThemeName 2>/dev/null)
+        STIL=sukapura
+        case "$T" in *[Dd]ark*) [ -n "$(ls /usr/lib/libreoffice/share/config/images_sukapura_dark* 2>/dev/null)" ] && STIL=sukapura_dark ;; esac
+        ITEM="<item oor:path=\"/org.openoffice.Office.Common/Misc\"><prop oor:name=\"SymbolStyle\" oor:op=\"fuse\"><value>$STIL</value></prop></item>"
+        if [ -f "$LO" ]; then
+            sed -i "s#</oor:items>#$ITEM\n</oor:items>#" "$LO"
+        else
+            mkdir -p "$(dirname "$LO")"
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n%s\n</oor:items>\n' "$ITEM" > "$LO"
+        fi
+    fi
+
+    if [ "$2" = --ohne-icloud ]; then
+        mkdir -p "$A"
+        for f in /usr/share/applications/boskoop-icloud-*.desktop; do
+            [ -f "$f" ] && printf '[Desktop Entry]\nType=Application\nName=iCloud\nNoDisplay=true\nHidden=true\n' > "$A/$(basename "$f")"
+        done
+    fi
+else
+    [ -f "$U" ] && python3 -I $S/pdf-aktionen.py "$U" --weg
+    [ -f "$LO" ] && sed -i -E 's#<item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="SymbolStyle" oor:op="fuse"><value>sukapura(_dark)?</value></prop></item>##' "$LO"
+    rm -f "$A"/boskoop-icloud-*.desktop
+fi
+exit 0

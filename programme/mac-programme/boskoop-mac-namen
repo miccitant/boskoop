@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Gibt vorhandenen Linux-Programmen Namen und Suchwoerter, die Mac-Umsteiger kennen.
+
+Legt angepasste Kopien der .desktop-Dateien in /usr/local/share/applications an (gehen vor
+/usr/share/applications). Nach jedem Paket-Update laeuft es wieder (apt-Hook), damit die Kopien
+zum neuen Programm passen. Nur allgemeine Woerter als Namen (Vorschau, Fotos, Mail ...);
+Apple-Produktnamen (Pages, Keynote ...) stehen nur als Suchwoerter drin, damit Spotlight sie findet.
+
+  sudo boskoop-mac-namen          anlegen/auffrischen
+  sudo boskoop-mac-namen --weg    alle eigenen Kopien entfernen
+  --still                         ohne Ausgabe (fuer den apt-Hook)
+"""
+import os
+import re
+import sys
+
+QUELLE = "/usr/share/applications"
+ZIEL = "/usr/local/share/applications"
+MARKE = "X-Boskoop-Mac-Namen=1"
+
+# Kandidaten-Dateinamen -> Aenderungen. name/generic: (Englisch, Deutsch). such: Suchwoerter.
+TABELLE = [
+    (["xreader.desktop"], dict(
+        name=("Preview", "Vorschau"), generic=("PDF Viewer (Xreader)", "PDF-Betrachter (Xreader)"),
+        such="Preview;Vorschau;Xreader;PDF;Formular;Form;Markieren;Highlight;")),
+    (["xviewer.desktop"], dict(
+        such="Preview;Vorschau;Bild;Image;Foto;Photo;")),
+    (["com.github.jeromerobert.pdfarranger.desktop", "pdfarranger.desktop"], dict(
+        name=("PDF Pages", "PDF-Seiten"), generic=("Arrange and merge PDF pages (PDF Arranger)",
+                                                 "PDF-Seiten ordnen und zusammenfügen (PDF Arranger)"),
+        such="Preview;Vorschau;PDF Arranger;zusammenfügen;merge;Seiten;pages;drehen;rotate;")),
+    (["com.github.xournalpp.xournalpp.desktop", "xournalpp.desktop"], dict(
+        generic=("Sign and mark up PDFs", "PDFs unterschreiben und markieren"),
+        such="Preview;Vorschau;Unterschrift;unterschreiben;Signature;sign;PDF;Markup;")),
+    (["org.gnome.Shotwell.desktop", "shotwell.desktop"], dict(
+        name=("Photos", "Fotos"), generic=("Photo library (Shotwell)", "Fotomediathek (Shotwell)"),
+        such="Shotwell;Fotos;Photos;iPhoto;Mediathek;Library;Import;iPhone;Album;")),
+    (["pix.desktop"], dict(
+        such="Fotos;Photos;Bilder;")),
+    (["thunderbird.desktop"], dict(
+        name=("Mail", "Mail"), generic=("E-mail (Thunderbird)", "E-Mail (Thunderbird)"),
+        such="Thunderbird;Mail;E-Mail;Email;iCloud;Postfach;")),
+    (["org.gnome.Calendar.desktop"], dict(versteckt=True)),   # ersetzt durch "Kalender" (Thunderbird, mit iCloud)
+    (["sticky.desktop"], dict(
+        such="Notizen;Notes;Notizzettel;Stickies;")),
+    (["libreoffice-writer.desktop"], dict(
+        such="Pages;Word;Text;Textdokument;Brief;Letter;")),
+    (["libreoffice-calc.desktop"], dict(
+        such="Numbers;Excel;Tabelle;Spreadsheet;")),
+    (["libreoffice-impress.desktop"], dict(
+        such="Keynote;PowerPoint;Präsentation;Presentation;Folien;Slides;")),
+    (["xfce4-taskmanager.desktop"], dict(
+        such="Aktivitätsanzeige;Activity Monitor;Sofort beenden;Force Quit;Prozesse;Processes;CPU;Speicher;Memory;")),
+    (["org.gnome.DiskUtility.desktop", "gnome-disks.desktop"], dict(
+        generic=("Disk utility", "Festplatten und USB-Sticks"),
+        such="Festplattendienstprogramm;Disk Utility;Festplatte;formatieren;format;USB-Stick;Laufwerke;")),
+    (["org.gnome.baobab.desktop"], dict(
+        such="Speicher;Storage;Speicherplatz;Festplatte voll;")),
+    (["xfce-settings-manager.desktop"], dict(
+        name=("System Settings", "Systemeinstellungen"),
+        such="Systemeinstellungen;System Settings;System Preferences;Einstellungen;")),
+    (["mintinstall.desktop"], dict(
+        such="App Store;Apps;Programme;installieren;install;")),
+    (["mintupdate.desktop"], dict(
+        such="Softwareupdate;Software Update;Aktualisierung;")),
+]
+
+
+def lesen(pfad):
+    with open(pfad, encoding="utf-8") as f:
+        return f.read()
+
+
+def aendern(text, a):
+    # nur der Hauptabschnitt [Desktop Entry] wird geaendert, Aktionen ([Desktop Action ...]) bleiben
+    teile = re.split(r"(?m)^(?=\[)", text)
+    for i, t in enumerate(teile):
+        if not t.startswith("[Desktop Entry]"):
+            continue
+        zeilen = t.rstrip("\n").split("\n")
+        kopf, rest = zeilen[0], zeilen[1:]
+        weg = []
+        if "name" in a:
+            weg.append("Name")
+        if "generic" in a:
+            weg.append("GenericName")
+        if a.get("versteckt"):
+            weg.append("NoDisplay")
+        rest = [z for z in rest if not any(re.match(r"%s(\[[^]]*\])?=" % k, z) for k in weg)]
+        neu = []
+        if "name" in a:
+            neu += ["Name=" + a["name"][0], "Name[de]=" + a["name"][1]]
+        if "generic" in a:
+            neu += ["GenericName=" + a["generic"][0], "GenericName[de]=" + a["generic"][1]]
+        if a.get("versteckt"):
+            neu.append("NoDisplay=true")
+        if "such" in a:
+            def wert(schl):
+                pos = next((j for j, z in enumerate(rest) if z.startswith(schl + "=")), None)
+                return pos, (rest[pos].split("=", 1)[1] if pos is not None else "")
+            for schl in ("Keywords", "Keywords[de]"):
+                pos, alt = wert(schl)
+                if pos is None and schl != "Keywords":
+                    alt = wert("Keywords")[1]          # schon mit unseren Woertern
+                    rest.append(schl + "=" + alt)
+                    continue
+                if alt and not alt.endswith(";"):
+                    alt += ";"
+                if pos is None:
+                    rest.append(schl + "=" + alt + a["such"])
+                else:
+                    rest[pos] = schl + "=" + alt + a["such"]
+        teile[i] = "\n".join([kopf] + neu + rest + [MARKE]) + "\n\n"
+        break
+    return "".join(teile).rstrip("\n") + "\n"
+
+
+def unsere():
+    if not os.path.isdir(ZIEL):
+        return []
+    return [f for f in os.listdir(ZIEL) if f.endswith(".desktop") and MARKE in lesen(os.path.join(ZIEL, f))]
+
+
+def main():
+    still = "--still" in sys.argv
+    if "--weg" in sys.argv:
+        for f in unsere():
+            os.remove(os.path.join(ZIEL, f))
+        return
+    os.makedirs(ZIEL, exist_ok=True)
+    gemacht = set()
+    for kandidaten, a in TABELLE:
+        for k in kandidaten:
+            q = os.path.join(QUELLE, k)
+            z = os.path.join(ZIEL, k)
+            if not os.path.isfile(q):
+                continue
+            # eine fremde Datei gleichen Namens (nicht von uns) nicht ueberschreiben
+            if os.path.exists(z) and MARKE not in lesen(z):
+                if not still:
+                    print("übersprungen (eigene Datei vorhanden):", z)
+                continue
+            inhalt = aendern(lesen(q), a)
+            if not os.path.exists(z) or lesen(z) != inhalt:
+                with open(z, "w", encoding="utf-8") as f:
+                    f.write(inhalt)
+                os.chmod(z, 0o644)
+            gemacht.add(k)
+            break
+    # Kopien von Programmen, die es nicht mehr gibt, entfernen
+    for f in unsere():
+        if f not in gemacht:
+            os.remove(os.path.join(ZIEL, f))
+    if not still:
+        print("Mac-Namen:", ", ".join(sorted(gemacht)) or "keine")
+
+
+if __name__ == "__main__":
+    main()

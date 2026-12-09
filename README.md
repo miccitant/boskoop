@@ -78,6 +78,7 @@ Dieser Teil ist für Leute, die schon mit Linux arbeiten. Zum Installieren brauc
 | `programme/leise/` | Leise / Power: Drossel, Lüfterkurve, Fenster und Symbol in der Leiste |
 | `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
 | `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
+| `programme/mac-programme/` | Ersatz für Vorschau, Fotos, Mail/Kalender/Kontakte, iCloud, Pages/Numbers/Keynote; Mac-Namen in Spotlight |
 | `sprachen/` | Übersetzungen der eigenen Programme (`en.po`); Anleitung für neue Sprachen in `sprachen/README.md` |
 | `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |
 | `extras/` | Einzeln nutzbar: globales App-Menü für Xfce, Spiele-Tuning, ASCII-Logo (`extras/ascii/`), Startbild (`extras/startbild/`) |
