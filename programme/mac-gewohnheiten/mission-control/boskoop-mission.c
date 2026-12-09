@@ -87,6 +87,7 @@ typedef struct {
 #define MAX_MINI 128
 static Mini mini[MAX_MINI];
 static int n_mini;
+static int nicht_kopieren = 0;
 static int alle_x = 0;                  /* ⌥ gedrueckt: alle "×" zeigen */
 static int druck_fenster = -1, ziehen = 0, druck_x, druck_y, zieh_x, zieh_y;
 /* Live-Inhalte und Trackpad-Geste */
@@ -684,7 +685,7 @@ static void malen (double t, int oben)
       rahmen_linie (r, 4 * skala, 0.04, 0.52, 1);
       text_mitte (schrift, f[ueber].titel[0] ? f[ueber].titel : "–", r.x + r.w / 2, r.y + r.h + 30 * skala, 1);
     }
-  XCopyArea (d, puffer, win, DefaultGC (d, scr), 0, 0, W, H, 0, 0);
+  if (!nicht_kopieren) XCopyArea (d, puffer, win, DefaultGC (d, scr), 0, 0, W, H, 0, 0);
 }
 
 static void animieren (double von, double bis, double dauer, int oben)
@@ -915,6 +916,36 @@ static void beenden (int gewaehlt)
   exit (0);
 }
 
+/* anderen Schreibtisch oeffnen: sein kleines Bild waechst auf den ganzen Bildschirm */
+static void schreibtisch_zoomen (int i)
+{
+  double start = jetzt (), t;
+  Rechteck voll = { 0, 0, W, H };
+  alle_merken ();
+  nachricht (root, "_NET_CURRENT_DESKTOP", i, CurrentTime, 0);
+  XSync (d, False);
+  do
+    {
+      double s = jetzt ();
+      t = fmin (1, (s - start) / SCHLIESSEN_MS);
+      Rechteck r = zwischen (desk[i], voll, weich (t));
+      nicht_kopieren = 1; malen (1, -1); nicht_kopieren = 0;
+      fuellen (0, 0, W, H, 0, 0, 0, 0.35 * t);
+      if (hintergrund) bild_zeichnen (hintergrund, 0, voll, r, 1);
+      else fuellen (r.x, r.y, r.w, r.h, 0.3, 0.3, 0.32, 1);
+      mini_zeichnen (i, r, 1);
+      XCopyArea (d, puffer, win, DefaultGC (d, scr), 0, 0, W, H, 0, 0);
+      XSync (d, False);
+      double rest = 1000.0 / 60 - (jetzt () - s);
+      if (rest > 0) usleep ((useconds_t) (rest * 1000));
+    }
+  while (t < 1);
+  XUngrabKeyboard (d, CurrentTime);
+  XUnmapWindow (d, win);
+  XSync (d, False);
+  exit (0);
+}
+
 int main (int argc, char **argv)
 {
   int ev, er, i, geste = 0, nur_pruefen = 0;
@@ -1118,14 +1149,9 @@ int main (int argc, char **argv)
             if (in (plus_knopf, e.xbutton.x, e.xbutton.y)) { schreibtisch_dazu (); break; }
             if (ueber_weg >= 0 && anz_desk > 1 && in (weg_knopf (ueber_weg), e.xbutton.x, e.xbutton.y))
               { schreibtisch_weg (ueber_weg); ueber_weg = -1; ueber_desk = -1; break; }
-            if (ud == akt_desk) break;     /* auf den aktuellen Schreibtisch geklickt: offen lassen */
-            if (ud >= 0 && ud != akt_desk)
-              {
-                nachricht (root, "_NET_CURRENT_DESKTOP", ud, CurrentTime, 0);
-                XUnmapWindow (d, win);
-                XSync (d, False);
-                return 0;
-              }
+            /* Klick auf einen Schreibtisch: wie am Mac wird er gross und Mission Control geht zu */
+            if (ud == akt_desk) beenden (-1);
+            if (ud >= 0) schreibtisch_zoomen (ud);
             beenden (fenster_bei (e.xbutton.x, e.xbutton.y));
           }
           break;
