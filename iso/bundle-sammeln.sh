@@ -313,6 +313,11 @@ put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zrams
 # Automatische Updates (mintupdate) sollen eigene Einstellungsdateien behalten
 printf -- '--keep-configuration\n' > "$R/etc/mintupdate-automatic-upgrades.conf"
 
+# ---------- Mac-Programme: Vorschau, Fotos, Mail/Kalender/Kontakte, iCloud, Office ----------
+# einrichten.sh laeuft im chroot (braucht die installierten Programme), Konten gibt es dort noch keine
+mkdir -p "$R/usr/share/boskoop/mac-programme"
+rsync -a --exclude LIESMICH.md "$C/programme/mac-programme/" "$R/usr/share/boskoop/mac-programme/quelle/"
+
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 

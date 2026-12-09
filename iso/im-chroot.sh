@@ -84,6 +84,9 @@ if [ -f "$T" ]; then
     [ -e "/boot/initrd.img-$KV" ] && update-initramfs -u -k "$KV" || true
 else echo "HINWEIS: boskoop-Startbild fehlt"; fi
 
+# Mac-Programme: Vorschau, PDF-Seiten, Unterschreiben, Fotos, Mail/Kalender/Kontakte, iCloud, Mac-Namen
+sh /usr/share/boskoop/mac-programme/quelle/einrichten.sh || echo "HINWEIS: Mac-Programme nicht vollstaendig eingerichtet"
+
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
 systemctl enable leise.service leise-resume.service 2>/dev/null || true
