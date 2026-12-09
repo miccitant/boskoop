@@ -128,11 +128,36 @@ for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
         sed -e "s/Linux Mint 22\\.3 Xfce 64-bit/$NAME (Linux Mint Xfce)/g" -e 's/Start Linux Mint\( \|$\)/Start boskoop\1/' "$W/$(basename $f)" > "$W/neu/$f"
     else cp /dev/null "$W/neu/$f.fehlt"; echo "HINWEIS: $f nicht im ISO"; fi
 done
+# Live-Stick: Startbild (Pixel-Apfel) als kleines Zusatz-Archiv hinten an die Start-RAM-Disk haengen
+# (der Kernel liest aneinandergehaengte cpio-Archive; spaetere Dateien ersetzen fruehere)
+STARTBILD=""
+INITRD=$(sed -n 's#^[[:space:]]*initrd[[:space:]]\{1,\}/\(casper/[^ ]*\).*#\1#p' "$W/grub.cfg" | head -1)
+if [ -n "$INITRD" ] && [ -d "$R/usr/share/plymouth/themes/boskoop" ] && \
+   xorriso -osirrox on -indev "$ISO" -extract "/$INITRD" "$W/initrd" >/dev/null 2>&1; then
+    if LC_ALL=C grep -qaF "$(printf '\002\041\114\030')" "$W/initrd" && ! LC_ALL=C grep -qaF "$(printf '\050\265\057\375')" "$W/initrd"; then
+        echo "HINWEIS: Start-RAM-Disk ist lz4-gepackt, Live-Stick zeigt weiter das Mint-Startbild"
+    else
+        Z=$W/startbild; P=usr/share/plymouth/themes
+        rm -rf "$Z"; mkdir -p "$Z/$P" "$Z/etc/plymouth"
+        cp -r "$R/$P/boskoop" "$Z/$P/"
+        ln -s "/$P/boskoop/boskoop.plymouth" "$Z/$P/default.plymouth"
+        printf '[Daemon]\nTheme=boskoop\n' > "$Z/etc/plymouth/plymouthd.conf"
+        # Skript-Modul mitgeben, falls die Mint-RAM-Disk ein anderes Modul nutzt
+        L=usr/lib/x86_64-linux-gnu/plymouth
+        [ -f "$R/$L/script.so" ] && { mkdir -p "$Z/$L"; cp "$R/$L/script.so" "$Z/$L/"; }
+        mkdir -p "$W/neu/$(dirname "$INITRD")"; cp "$W/initrd" "$W/neu/$INITRD"
+        # auf 512 Byte auffuellen (Nullen ueberspringt der Kernel), dann das Zusatz-Archiv
+        n=$(stat -c %s "$W/neu/$INITRD"); head -c $(( (512 - n % 512) % 512 )) /dev/zero >> "$W/neu/$INITRD"
+        (cd "$Z" && find . | cpio -o -H newc -R 0:0 --quiet) >> "$W/neu/$INITRD"
+        STARTBILD="-map $W/neu/$INITRD /$INITRD"
+        echo "Startbild im Live-System: /$INITRD"
+    fi
+else echo "HINWEIS: Start-RAM-Disk nicht gefunden, Live-Stick zeigt weiter das Mint-Startbild"; INITRD=""; fi
 
 # Pruefsummen der geaenderten Dateien aktualisieren
 cp "$W/md5sum.txt" "$W/neu/md5sum.txt"
 for f in casper/filesystem.squashfs casper/filesystem.manifest casper/filesystem.size .disk/info \
-         boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg $EFI_IM_BAUM $SEED; do
+         boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg $EFI_IM_BAUM $SEED $INITRD; do
     [ -f "$W/neu/$f" ] || continue
     sum=$(md5sum "$W/neu/$f" | cut -d' ' -f1)
     sed -i "s#^[0-9a-f]*  \./$f\$#$sum  ./$f#" "$W/neu/md5sum.txt"
@@ -149,7 +174,7 @@ xorriso -indev "$ISO" -outdev "$OUT" -boot_image any replay \
     -map "$W/neu/boot/grub/grub.cfg" /boot/grub/grub.cfg \
     -map "$W/neu/boot/grub/loopback.cfg" /boot/grub/loopback.cfg \
     -map "$W/neu/isolinux/live.cfg" /isolinux/live.cfg \
-    $EXTRA $EXTRA_NACH_REPLAY
+    $EXTRA $STARTBILD $EXTRA_NACH_REPLAY
 chown "$BENUTZER": "$OUT"
 sha256sum "$OUT" | sed "s#$D/##" > "$OUT.sha256"; chown "$BENUTZER": "$OUT.sha256"
 rm -rf "$W"

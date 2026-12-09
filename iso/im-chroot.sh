@@ -76,6 +76,14 @@ grub-mkstandalone -O i386-efi -o /tmp/BOOTIA32.EFI \
     --fonts="unicode" --locales="" --themes="" \
     "boot/grub/grub.cfg=/tmp/efi32-grub.cfg" && echo "BOOTIA32.EFI gebaut." || echo "HINWEIS: BOOTIA32.EFI nicht gebaut"
 
+# Startbildschirm: Pixel-Apfel beim Hoch- und Herunterfahren (der Installer baut die Start-RAM-Disk neu)
+T=/usr/share/plymouth/themes/boskoop/boskoop.plymouth
+if [ -f "$T" ]; then
+    update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$T" 150
+    update-alternatives --set default.plymouth "$T"
+    [ -e "/boot/initrd.img-$KV" ] && update-initramfs -u -k "$KV" || true
+else echo "HINWEIS: boskoop-Startbild fehlt"; fi
+
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
 systemctl enable leise.service leise-resume.service 2>/dev/null || true

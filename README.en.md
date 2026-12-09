@@ -38,6 +38,7 @@ Older versions (such as 22.3, German only) stay in the [file list on SourceForge
 ## What's inside
 
 - **Mac look:** WhiteSur theme (dark), dock at the bottom (Plank), top bar with a global app menu
+- **Boot screen:** like on a Mac, just the light pixel apple with three loading dots appears while starting and shutting down (instead of Linux Mint). For systems already installed: `sudo sh extras/startbild/einrichten.sh`, undo with `zurueck.sh`.
 - **Mac shortcuts** with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q; Option key for special characters. Apple keyboards get the Mac layout automatically on first start.
 - **Trackpad:** natural scrolling, calmer than usual on Linux and with Mac-like momentum scrolling ("Schwung"), tap to click, two-finger right-click, gestures (Touchégg)
 - **Finder (Thunar):** hidden files are shown dimmed, like on a Mac
