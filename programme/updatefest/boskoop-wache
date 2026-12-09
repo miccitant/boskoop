@@ -1,0 +1,131 @@
+#!/bin/sh
+# boskoop-Wache: prueft nach jeder Aktualisierung (apt, Aktualisierungsverwaltung) und einmal
+# am Tag, ob die boskoop-Anpassungen noch da sind, stellt sie wieder her und meldet sich nur,
+# wenn etwas nicht klappt. Laeuft als Dienst boskoop-wache.service (root, niedrige Prioritaet).
+# Was sie bewacht, steht in /etc/boskoop/wache.conf (an/aus pro Punkt).
+#   boskoop-wache          pruefen und reparieren
+#   boskoop-wache --status nur anzeigen, nichts aendern
+# Protokoll: /var/log/boskoop-wache.log
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+B=/usr/local/share/boskoop/wache        # Bauskripte (Trackpad, Thunar)
+S=/var/lib/boskoop/wache                # Zustand: gebaute Pakete, schon gemeldet
+G=/etc/boskoop/geschuetzt               # Kopien geschuetzter Einstellungsdateien
+LOG=/var/log/boskoop-wache.log
+NUR_SCHAUEN=; [ "$1" = "--status" ] && NUR_SCHAUEN=1
+if [ -z "$NUR_SCHAUEN" ]; then
+    [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
+    mkdir -p "$S"
+    exec 9>/run/boskoop-wache.lock; flock -n 9 || { echo "Wache laeuft schon."; exit 0; }
+fi
+
+an() { grep -qs "^$1=an" /etc/boskoop/wache.conf; }
+log() { [ -n "$NUR_SCHAUEN" ] || echo "$(date '+%F %T') $*" >> "$LOG"; echo "$*"; }
+version() { dpkg-query -W -f='${Version}' "$1" 2>/dev/null; }
+installiert() { dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null | grep -q '^installed$'; }
+apt_inst() { apt-get -o DPkg::Lock::Timeout=1800 -o Dpkg::Options::=--force-confold -y -q install "$@" >>"$LOG" 2>&1; }
+
+# Meldung an alle angemeldeten Admins (Gruppe sudo), jede Meldung nur einmal
+melden() {
+    log "MELDUNG: $1"
+    [ -n "$NUR_SCHAUEN" ] && return
+    h=$(echo "$1" | md5sum | cut -c1-12)
+    grep -qs "$h" "$S/gemeldet" && return
+    echo "$h" >> "$S/gemeldet"
+    for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
+        id -nG "$u" 2>/dev/null | grep -qw sudo || continue
+        uid=$(id -u "$u")
+        [ -S "/run/user/$uid/bus" ] || continue
+        runuser -u "$u" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+            notify-send -u critical -i boskoop "boskoop" "$1" 2>/dev/null || true
+    done
+}
+
+# Eigenes Paket nach einem Update neu bauen: $1 Name, $2 Paket, $3 Kennung, $4 Bauskript, $5.. Werkzeuge
+neu_bauen() {
+    name=$1 paket=$2 kennung=$3 skript=$4; shift 4
+    installiert "$paket" || return 0
+    v=$(version "$paket")
+    case "$v" in *"+$kennung"*) log "OK: $name ($v)"; return 0;; esac
+    if [ -n "$NUR_SCHAUEN" ]; then log "FEHLT: $name (installiert ist $v)"; return 0; fi
+    log "$name wurde durch ein Update ersetzt ($v), baue die boskoop-Version ..."
+    apt_inst --no-install-recommends "$@" || { melden "$name: Bauwerkzeuge liessen sich nicht installieren (kein Internet?). Ich versuche es morgen wieder."; return 1; }
+    ziel=$S/pakete/$paket
+    rm -rf "$ziel"
+    if ! runuser -u nobody -- true 2>/dev/null; then
+        sh "$B/$skript" "$ziel" "$v" >>"$LOG" 2>&1
+    else
+        # als "nobody" bauen, nicht als root
+        tmp=$(mktemp -d); chown nobody: "$tmp"; cp -r "$B" "$tmp/b"; chown -R nobody: "$tmp"
+        runuser -u nobody -- env HOME="$tmp" TMPDIR="$tmp" sh "$tmp/b/$skript" "$tmp/aus" "$v" >>"$LOG" 2>&1
+        rc=$?; mkdir -p "$ziel"; cp "$tmp"/aus/*.deb "$ziel"/ 2>/dev/null; rm -rf "$tmp"
+        [ $rc = 0 ]
+    fi || { melden "$name: Die neue Version $v liess sich nicht anpassen. Es funktioniert alles, nur ohne die boskoop-Aenderung. Details: $LOG"; return 1; }
+    debs=""
+    for d in "$ziel"/*.deb; do
+        p=$(dpkg-deb -f "$d" Package); installiert "$p" && debs="$debs $d"
+    done
+    if apt_inst --allow-downgrades $debs; then
+        log "$name wiederhergestellt ($(version "$paket"))"
+    else
+        melden "$name: Die angepasste Version liess sich nicht installieren. Details: $LOG"
+    fi
+}
+
+# 1. Trackpad-Treiber mit langsamerem Scrollen
+an trackpad && neu_bauen "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-input-libinput langsam \
+    trackpad-treiber/deb-bauen.sh dpkg-dev debhelper fakeroot quilt curl \
+    libinput-dev libudev-dev xserver-xorg-dev x11proto-dev xutils-dev pkg-config
+
+# 2. Thunar (Finder) mit blassen versteckten Dateien
+an thunar && neu_bauen "Finder (blasse versteckte Dateien)" thunar blass \
+    thunar-blass/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
+    gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
+    libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
+    libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev xfce4-dev-tools
+
+# 3. Startbild (boskoop-Logo beim Hochfahren): nur wenn das Theme eingebaut ist
+T=/usr/share/plymouth/themes/boskoop/boskoop.plymouth
+if [ -f "$T" ]; then
+    jetzt=$(readlink -f /etc/alternatives/default.plymouth 2>/dev/null)
+    conf_ok=1; grep -qs '^Theme=' /etc/plymouth/plymouthd.conf && ! grep -qs '^Theme=boskoop' /etc/plymouth/plymouthd.conf && conf_ok=
+    if [ "$jetzt" = "$T" ] && [ -n "$conf_ok" ]; then log "OK: Startbild"
+    elif [ -n "$NUR_SCHAUEN" ]; then log "FEHLT: Startbild (eingestellt ist $jetzt)"
+    else
+        log "Startbild wurde zurueckgesetzt ($jetzt), stelle boskoop wieder ein ..."
+        update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$T" 150 >>"$LOG" 2>&1
+        update-alternatives --set default.plymouth "$T" >>"$LOG" 2>&1
+        [ -z "$conf_ok" ] && sed -i 's/^Theme=.*/Theme=boskoop/' /etc/plymouth/plymouthd.conf
+        update-initramfs -u -k all >>"$LOG" 2>&1 && log "Startbild wiederhergestellt" || \
+            melden "Startbild: update-initramfs ist fehlgeschlagen. Details: $LOG"
+    fi
+fi
+
+# 4. WLAN-Treiber (Broadcom) fuer jeden installierten Kernel
+if installiert broadcom-sta-dkms; then
+    for k in /boot/vmlinuz-*; do
+        kv=${k#/boot/vmlinuz-}; [ -d "/lib/modules/$kv" ] || continue
+        if ls /lib/modules/"$kv"/updates/dkms/wl.ko* >/dev/null 2>&1 || \
+           find /lib/modules/"$kv" -name 'wl.ko*' 2>/dev/null | grep -q .; then
+            log "OK: WLAN-Treiber fuer $kv"; continue
+        fi
+        if [ -n "$NUR_SCHAUEN" ]; then log "FEHLT: WLAN-Treiber fuer $kv"; continue; fi
+        log "WLAN-Treiber fehlt fuer Kernel $kv, baue nach ..."
+        dkms autoinstall -k "$kv" >>"$LOG" 2>&1
+        find /lib/modules/"$kv" -name 'wl.ko*' 2>/dev/null | grep -q . && { log "WLAN-Treiber fuer $kv gebaut"; continue; }
+        melden "Achtung: Fuer den neuen Linux-Kernel $kv gibt es noch keinen WLAN-Treiber. Beim naechsten Einschalten im Startmenue (Taste Esc oder Shift halten) unter 'Erweiterte Optionen' den aelteren Kernel waehlen, dann klappt das WLAN. Details: $LOG"
+    done
+fi
+
+# 5. Geschuetzte Einstellungsdateien (Kopie liegt unter /etc/boskoop/geschuetzt/<Pfad>)
+if [ -d "$G" ]; then
+    find "$G" -type f | while read -r q; do
+        z=${q#$G}
+        cmp -s "$q" "$z" && { log "OK: $z"; continue; }
+        if [ -n "$NUR_SCHAUEN" ]; then log "GEAENDERT: $z"; continue; fi
+        cp -p "$z" "$z.vom-update" 2>/dev/null
+        install -D -m 644 "$q" "$z" && log "$z wiederhergestellt (Update-Fassung liegt in $z.vom-update)"
+        case "$z" in /etc/default/zramswap) systemctl restart zramswap.service 2>/dev/null;; esac
+    done
+fi
+exit 0
