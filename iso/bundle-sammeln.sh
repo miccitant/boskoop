@@ -40,6 +40,19 @@ done
 
 # Persoenliches / Geraeteabhaengiges raus
 rm -rf "$K/.config/toshy/"*.bak* "$K/.config/xfce4/xfce4-screenshooter" "$K/.config/toshy/keymapper-temp"
+# Toshy-Leistensymbol: Einstellungen nur alle 3 s statt jede Sekunde neu lesen, Dienste alle 5 s statt 2 s
+# pruefen (spart im Leerlauf ~1 % CPU; frueher meldete es Aenderungen nur schneller)
+TM=$K/.config/toshy/toshy_common/monitoring.py
+if [ -f "$TM" ]; then
+    python3 -I - "$TM" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+s2 = re.sub(r"(def _monitor_loop\(self\):.*?while not self\.stop_monitoring:\s*\n\s*)time\.sleep\(1\)", r"\1time.sleep(3)", s, count=1, flags=re.S)
+s2 = s2.replace("time.sleep(2)  # Check every 2 seconds", "time.sleep(5)  # boskoop: alle 5 s")
+open(p, "w").write(s2)
+print("Toshy-Symbol sparsamer:", "ja" if s2 != s else "nicht gefunden (Toshy geaendert?)")
+PY
+fi
 rm -f  "$K/.config/xfce4/desktop/"icons.screen*.rc "$K/.config/gtk-3.0/bookmarks"
 X=$K/.config/xfce4/xfconf/xfce-perchannel-xml
 rm -f "$X/displays.xml" "$X/keyboard-layout.xml" "$X/xfce4-screenshooter.xml"   # Bildschirm/Tastatur waehlt jeder selbst
