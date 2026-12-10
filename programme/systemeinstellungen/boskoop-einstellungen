@@ -84,7 +84,9 @@ def ok(*cmd, timeout=20):
 
 def start(*cmd):
     try:
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        # abholen, wenn es endet (sonst bleibt ein Zombie, z. B. "plank --preferences" bei laufendem Dock)
+        threading.Thread(target=p.wait, daemon=True).start()
         return True
     except OSError:
         return False
