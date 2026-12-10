@@ -49,7 +49,14 @@ ids_setzen() { # $1 Pfad, Rest: ids
 plugin_typ() { $X -p "/plugins/plugin-$1" 2>/dev/null; }
 
 leiste_an() {
-    [ -s "$B/leiste-vorher" ] && return 0            # schon umgebaut
+    if [ -s "$B/leiste-vorher" ]; then                # schon umgebaut
+        # Reparatur aelterer Fassung: leeres "Font=" machte die Uhr unsichtbar
+        for i in $(cat "$B/leiste-neu" 2>/dev/null); do
+            f="$HOME/.config/xfce4/panel/genmon-$i.rc"
+            [ -f "$f" ] && grep -q '^Font=$' "$f" && sed -i '/^Font=$/d' "$f" && UHR_REPARIERT=1
+        done
+        return 0
+    fi
     UHR=$($X -l -v | awk '$2=="clock" && $1 ~ /^\/plugins\/plugin-[0-9]+$/ {sub(/.*-/,"",$1); print $1; exit}')
     [ -n "$UHR" ] || { echo "$(id -un): keine Uhr in der Leiste gefunden, Leiste bleibt"; return 0; }
     PANEL=""

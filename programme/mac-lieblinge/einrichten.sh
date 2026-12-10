@@ -44,6 +44,10 @@ sh "$D/konten.sh" an
 echo "5/6 Genie-Effekt und grüner Knopf (Fenstermanager bauen, dauert ein paar Minuten) ..."
 if [ -z "$OHNE_GENIE" ]; then sh "$B/programme/fenster-genie/einrichten.sh" || echo "Hinweis: Fenstermanager nicht umgebaut, alles andere geht."
 else echo "  übersprungen"; fi
+# Dock mit fluessiger Vergroesserung (Plank +stapel2), wenn das boskoop-Dock schon da ist
+if dpkg-query -W -f='${Version}' plank 2>/dev/null | grep -q '+stapel' && [ -f "$B/programme/plank-stapel/einrichten.sh" ]; then
+    sh "$B/programme/plank-stapel/einrichten.sh" || echo "Hinweis: Dock nicht neu gebaut, alles andere geht."
+fi
 
 echo "6/6 Fertig."
 echo "Kontrollzentrum: Symbol oben rechts. Mitteilungen: Klick auf die Uhr. ⌃⌘ Leertaste: Emoji. Zweimal fn: Diktieren."
