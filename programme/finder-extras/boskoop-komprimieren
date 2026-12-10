@@ -1,0 +1,16 @@
+#!/bin/sh
+# "Komprimieren" wie im Finder: ein Objekt -> Name.zip, mehrere -> Archiv.zip, im selben Ordner, ohne Rueckfrage.
+[ $# -gt 0 ] || exit 0
+d=$(dirname "$1")
+if [ $# = 1 ]; then n=$(basename "$1")
+else case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) n=Archiv;; *) n=Archive;; esac; fi
+z="$d/$n.zip"; i=2
+while [ -e "$z" ]; do z="$d/$n $i.zip"; i=$((i+1)); done
+cd "$d" || exit 1
+# nur die Namen im Ordner ins Archiv, wie der Finder (ohne den ganzen Pfad)
+for p in "$@"; do shift; set -- "$@" "./$(basename "$p")"; done
+if command -v zip >/dev/null; then
+    zip -r -q -y "$z" "$@" -x '*/.DS_Store' '.DS_Store'
+else
+    7z a -tzip -bd "$z" "$@" >/dev/null
+fi || { command -v notify-send >/dev/null && notify-send -i dialog-error "$(basename "$z")" "Komprimieren fehlgeschlagen / Compressing failed"; exit 1; }

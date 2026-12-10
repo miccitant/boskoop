@@ -1,0 +1,12 @@
+#!/bin/sh
+# Doppelklick auf ein Archiv (zip, tar.gz, 7z, rar ...): wie am Mac neben dem Archiv auspacken,
+# ohne Rueckfrage. Mehrere Dinge im Archiv landen in einem eigenen Ordner.
+for f in "$@"; do
+    case "$f" in file://*) f=$(printf '%s' "${f#file://}" | python3 -c 'import sys,urllib.parse;print(urllib.parse.unquote(sys.stdin.read()))');; esac
+    if command -v file-roller >/dev/null; then
+        file-roller --extract-here "$f"
+    else
+        d=$(dirname "$f"); n=$(basename "$f"); n=${n%.*}; n=${n%.tar}
+        mkdir -p "$d/$n" && 7z x -y -o"$d/$n" "$f" >/dev/null
+    fi
+done
