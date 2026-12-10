@@ -1,0 +1,47 @@
+# Motiv (Datei in symbole/)   Symbolnamen, unter denen es im Thema liegt
+# "kalender" kommt jeden Tag neu aus symbole/kalender/<Tag>.svg (boskoop-kalender-heute)
+browser            firefox firefox-esr web-browser
+mail               thunderbird mail-client
+kalender           x-office-calendar org.gnome.Calendar boskoop-kalender
+kontakte           x-office-address-book org.gnome.Contacts boskoop-kontakte
+fotos              org.gnome.Shotwell shotwell boskoop-icloud-fotos
+appladen           mintinstall software-properties-mint
+terminal           org.xfce.terminal xfce4-terminal utilities-terminal terminal
+programme          boskoop-programme
+vorschau           xreader xviewer org.x.reader org.x.viewer
+rechner            org.gnome.Calculator accessories-calculator gnome-calculator
+notizen            sticky boskoop-icloud-notizen
+passwoerter        keepassxc org.keepassxc.KeePassXC
+musik              org.gnome.Rhythmbox3 rhythmbox
+videos             io.github.celluloid_player.Celluloid celluloid
+aktivitaet         org.xfce.taskmanager utilities-system-monitor org.gnome.SystemMonitor gnome-system-monitor
+zeitmaschine       timeshift
+bildschirmfoto     org.xfce.screenshooter applets-screenshooter
+text               accessories-text-editor org.x.editor xed
+suche              boskoop-spotlight
+erinnerungen       boskoop-icloud-erinnerungen
+aktualisierung     mintupdate
+festplatten        org.gnome.DiskUtility gnome-disks
+archiv             org.gnome.FileRoller file-roller
+teilen             org.localsend.localsend_app org.x.Warpinator warpinator
+wolke              boskoop-icloud-drive
+missioncontrol     xfdashboard
+drucker            printer org.gnome.SimpleScan simple-scan
+schreiben          libreoffice-writer
+tabellen           libreoffice-calc
+praesentation      libreoffice-impress
+ordner             folder inode-directory
+ordner-downloads   folder-download
+ordner-dokumente   folder-documents
+ordner-bilder      folder-pictures
+ordner-musik       folder-music
+ordner-videos      folder-videos
+ordner-schreibtisch user-desktop
+ordner-start       user-home
+ordner-oeffentlich folder-publicshare
+ordner-vorlagen    folder-templates
+ordner-netz        folder-remote network-workgroup
+papierkorb         user-trash
+papierkorb-voll    user-trash-full
+# Finder aus programme/finder-symbol: auch hier, damit er in jeder Groesse gleich bleibt
+@finder            org.xfce.thunar Thunar file-manager system-file-manager boskoop-finder

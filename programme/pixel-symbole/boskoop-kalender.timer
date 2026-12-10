@@ -1,0 +1,11 @@
+[Unit]
+Description=boskoop: Kalender-Symbol jeden Tag neu
+
+[Timer]
+OnBootSec=20s
+OnCalendar=*-*-* 00:00:10
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

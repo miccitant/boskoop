@@ -1,0 +1,125 @@
+#!/bin/sh
+# boskoop-Pixel-Symbole einbauen: eigene Symbole fuer Mac-Programme, Ordner und Papierkorb.
+#   sudo sh einrichten.sh     systemweit, fuer alle Konten, mit taeglich neuem Kalenderblatt
+#   sh einrichten.sh          nur im eigenen Konto (ohne sudo; Kalenderdatum dann nicht taeglich)
+# Rueckgaengig: sudo sh zurueck.sh
+# Wie: in jedes WhiteSur-Symbolthema kommt ein eigener Ordner boskoop-pixel, ganz vorne in index.theme
+# und fuer alle Groessen (8-512) zustaendig. So gewinnt in JEDER Groesse dasselbe Bild; WhiteSur selbst
+# bleibt unveraendert darunter. Updatefest: apt fasst WhiteSur, /usr/local und die Konten nicht an.
+D=$(dirname "$(readlink -f "$0")")
+FINDER=$D/../finder-symbol/boskoop-finder.svg
+[ -f "$FINDER" ] || FINDER=/usr/local/share/icons/hicolor/scalable/apps/boskoop-finder.svg
+
+if [ "$(id -u)" = 0 ]; then
+    Q=/usr/share/boskoop/pixel-symbole
+    if [ "$(readlink -f "$D")" != "$(readlink -f "$Q/quelle" 2>/dev/null)" ]; then
+        mkdir -p "$Q"; rm -rf "$Q/symbole"
+        cp -r "$D/symbole" "$Q/symbole"; cp "$D/namen.txt" "$Q/namen.txt"
+    else
+        cp -r "$D/symbole" "$Q/" 2>/dev/null; cp "$D/namen.txt" "$Q/namen.txt"
+    fi
+    [ -f "$FINDER" ] && cp "$FINDER" "$Q/symbole/@finder.svg"
+else
+    Q=$(mktemp -d); trap 'rm -rf "$Q"' EXIT
+    cp -r "$D/symbole" "$Q/symbole"; cp "$D/namen.txt" "$Q/namen.txt"
+    [ -f "$FINDER" ] && cp "$FINDER" "$Q/symbole/@finder.svg"
+fi
+
+GROESSEN="16 22 24 32 48 64 96 128 256 512"
+setze() { # $1 = Theme-Ordner mit index.theme, $2 = Besitzer (user:gruppe) oder leer
+    t=$1; z=$t/boskoop-pixel
+    rm -rf "$z" "$t/boskoop-pixel@2x"; mkdir -p "$z/scalable"
+    grep -v '^#' "$Q/namen.txt" | while read -r motiv namen; do
+        [ -n "$motiv" ] || continue
+        f=$Q/symbole/$motiv.svg
+        [ "$motiv" = kalender ] && f=$Q/symbole/kalender/$(date +%-d).svg
+        [ -f "$f" ] || continue
+        for n in $namen; do cp "$f" "$z/scalable/$n.svg"; done
+    done
+    # Ein Bild, aber fuer jede uebliche Groesse ein eigener Eintrag: GTK nimmt sonst bei 16/22/24 px
+    # die festen WhiteSur-Ordner (die zeichnen kleine Bilder anders) und bei 128 px dessen scalable.
+    for g in $GROESSEN; do ln -sfn scalable "$z/$g"; done
+    python3 -I - "$t/index.theme" $GROESSEN <<'PY'
+import sys
+p = sys.argv[1]; g = sys.argv[2:]
+z = open(p, encoding="utf-8").read().splitlines()
+# fruehere boskoop-pixel-Eintraege entfernen
+o, weg = [], False
+for l in z:
+    if l.startswith("["):
+        weg = l.startswith("[boskoop-pixel")
+    if not weg:
+        o.append(l)
+z = o
+while z and z[-1] == "":
+    z.pop()
+dirs = [f"boskoop-pixel/{x}" for x in g] + ["boskoop-pixel/scalable", "boskoop-pixel/2x"]
+for i, l in enumerate(z):
+    if l.startswith("Directories="):
+        alt = [d for d in l.split("=", 1)[1].split(",") if d and not d.startswith("boskoop-pixel")]
+        z[i] = "Directories=" + ",".join(alt + dirs)
+        break
+for x in g:
+    z += ["", f"[boskoop-pixel/{x}]", "Context=Applications", f"Size={x}", "Type=Fixed"]
+z += ["", "[boskoop-pixel/scalable]", "Context=Applications", "Size=48", "MinSize=8", "MaxSize=512", "Type=Scalable",
+      "", "[boskoop-pixel/2x]", "Context=Applications", "Size=48", "Scale=2", "MinSize=8", "MaxSize=512", "Type=Scalable"]
+open(p, "w", encoding="utf-8").write("\n".join(z) + "\n")
+PY
+    ln -sfn scalable "$z/2x"
+    [ -n "$2" ] && chown -h -R "$2" "$z" "$t/index.theme"
+    touch "$t"
+    if [ -f "$t/icon-theme.cache" ]; then
+        gtk-update-icon-cache -f -q "$t" 2>/dev/null
+        [ -n "$2" ] && chown "$2" "$t/icon-theme.cache"
+    fi
+    true
+}
+
+dock_neu() { # $1 = Konto: Dock neu starten, damit es die neuen Bilder sofort zeigt
+    uid=$(id -u "$1" 2>/dev/null) || return 0
+    pgrep -u "$uid" -x plank >/dev/null || return 0
+    pkill -u "$uid" -x plank; sleep 1
+    if [ "$(id -u)" = 0 ]; then
+        sudo -u "$1" env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid \
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus setsid -f plank >/dev/null 2>&1 || true
+    else
+        DISPLAY=${DISPLAY:-:0} setsid -f plank >/dev/null 2>&1 || true
+    fi
+}
+
+if [ "$(id -u)" = 0 ]; then
+    # eigene Namen (boskoop-...) auch in hicolor, damit sie mit jedem Symbolthema da sind
+    H=/usr/share/icons/hicolor/scalable/apps
+    grep -v '^#' "$Q/namen.txt" | while read -r motiv namen; do
+        f=$Q/symbole/$motiv.svg; [ "$motiv" = kalender ] && f=$Q/symbole/kalender/$(date +%-d).svg
+        [ -f "$f" ] || continue
+        for n in $namen; do case "$n" in boskoop-finder) ;; boskoop-*) install -Dm644 "$f" "$H/$n.svg";; esac; done
+    done
+    gtk-update-icon-cache -f -q /usr/share/icons/hicolor 2>/dev/null || true
+    # boskoops eigene Programm-Eintraege bekommen eigene Symbolnamen (sonst teilten sie sich ein Symbol
+    # mit Dateitypen, z. B. "Kalender" mit .ics-Dateien)
+    for n in boskoop-programme boskoop-spotlight boskoop-kalender boskoop-kontakte boskoop-icloud-fotos \
+             boskoop-icloud-erinnerungen boskoop-icloud-notizen boskoop-icloud-drive; do
+        for f in /usr/share/applications/$n.desktop /usr/local/share/applications/$n.desktop; do
+            [ -f "$f" ] && sed -i "0,/^Icon=/s/^Icon=.*/Icon=$n/" "$f"
+        done
+    done
+    for t in /usr/share/icons/WhiteSur*; do [ -f "$t/index.theme" ] && setze "$t" ""; done
+    for h in /home/*; do
+        [ -d "$h/.local/share/icons" ] || continue
+        u=$(stat -c %U "$h")
+        for t in "$h"/.local/share/icons/WhiteSur*; do [ -f "$t/index.theme" ] && setze "$t" "$u:$(id -gn "$u")"; done
+    done
+    # Kalender zeigt jeden Tag das heutige Datum
+    install -Dm755 "$D/boskoop-kalender-heute" /usr/local/bin/boskoop-kalender-heute
+    install -Dm644 "$D/boskoop-kalender.service" /etc/systemd/system/boskoop-kalender.service
+    install -Dm644 "$D/boskoop-kalender.timer" /etc/systemd/system/boskoop-kalender.timer
+    systemctl daemon-reload 2>/dev/null || true
+    systemctl enable boskoop-kalender.timer >/dev/null 2>&1 || true
+    systemctl start boskoop-kalender.timer >/dev/null 2>&1 || true
+    for h in /home/*; do dock_neu "$(stat -c %U "$h")"; done
+else
+    for t in "$HOME"/.local/share/icons/WhiteSur*; do [ -f "$t/index.theme" ] && setze "$t" ""; done
+    dock_neu "$(id -un)"
+fi
+echo "Fertig: die boskoop-Pixel-Symbole sind eingebaut."

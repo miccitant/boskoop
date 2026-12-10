@@ -133,6 +133,9 @@ sh /usr/share/boskoop/finder-extras/quelle/einrichten.sh || echo "HINWEIS: Finde
 ZULETZT='Papierkorb im Dock: Plank-Texte auf Deutsch (der Papierkorb selbst kom'
 # Papierkorb im Dock: Plank-Texte auf Deutsch (der Papierkorb selbst kommt ueber das Dock der neuen Konten)
 sh /usr/share/boskoop/papierkorb/quelle/einrichten.sh || echo "HINWEIS: Papierkorb-Texte nicht eingerichtet"
+ZULETZT='Pixel-Symbole: eigene Symbole fuer Mac-Programme, Ordner und Papierkor'
+# Pixel-Symbole: eigene Symbole fuer Mac-Programme, Ordner und Papierkorb, in jeder Groesse gleich
+sh /usr/share/boskoop/pixel-symbole/quelle/einrichten.sh || echo "HINWEIS: Pixel-Symbole nicht eingerichtet"
 
 ZULETZT='Dock wie am Mac: nur Programme, die es im System wirklich gibt (Mac-Na'
 # Dock wie am Mac: nur Programme, die es im System wirklich gibt (Mac-Namen aus /usr/local zuerst),

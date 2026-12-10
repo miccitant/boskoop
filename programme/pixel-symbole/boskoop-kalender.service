@@ -1,0 +1,6 @@
+[Unit]
+Description=boskoop: heutiges Datum im Kalender-Symbol
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/boskoop-kalender-heute
