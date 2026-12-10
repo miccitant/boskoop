@@ -1,6 +1,6 @@
 --- lib/Items/DockItemProvider.vala
 +++ lib/Items/DockItemProvider.vala
-@@ -160,3 +160,236 @@
+@@ -160,3 +160,242 @@
  		}
  	}
  }
@@ -173,8 +173,13 @@
 +			screen.force_update ();
 +			screen.window_opened.connect (handle_window_opened);
 +			screen.window_closed.connect (handle_window_closed);
-+			foreach (unowned Wnck.Window window in screen.get_windows ())
-+				watch (window);
++			// windows that are already minimized: only once the dock is fully set up
++			Gdk.threads_add_idle (() => {
++				foreach (unowned Wnck.Window window in Wnck.Screen.get_default ().get_windows ())
++					if (item_for_window (window) == null)
++						watch (window);
++				return false;
++			});
 +		}
 +		
 +		~MinimizedWindowsProvider ()
@@ -195,6 +200,7 @@
 +		
 +		void handle_window_opened (Wnck.Window window)
 +		{
++			window.state_changed.disconnect (handle_state_changed);
 +			watch (window);
 +		}
 +		
