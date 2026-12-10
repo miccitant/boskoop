@@ -343,6 +343,12 @@ done
 # Systemeinstellungen wie am Mac; siehe programme/systemeinstellungen
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
 put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
+# Menueleisten-Symbole passend zu Hell/Dunkel (Toshy als ⌘, Apfel in Akzentfarbe)
+LS=$C/programme/systemeinstellungen/leiste-symbole
+for t in "$R"/usr/share/icons/WhiteSur*; do
+    n=$(basename "$t"); case "$n" in WhiteSur-dark*) art=dunkel;; WhiteSur|WhiteSur-light) art=hell;; *) continue;; esac
+    for f in "$LS/$art"/*.svg "$LS/boskoop-apfel.svg"; do put "$f" "usr/local/share/icons/$n/apps/scalable/$(basename "$f")" 644; done
+done
 # Apfel-Menue oben links (wie das Apple-Menue), Programme-Symbol im Dock; siehe programme/apfelmenue
 put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
 A=$C/programme/apfelmenue
