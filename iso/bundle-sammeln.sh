@@ -71,6 +71,7 @@ item firefox /usr/share/applications/firefox.desktop
 item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
 item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
 item prismlauncher /var/lib/flatpak/exports/share/applications/org.prismlauncher.PrismLauncher.desktop
+item boskoop-einstellungen /usr/share/applications/boskoop-einstellungen.desktop
 # Papierkorb: Plank's eingebautes Docklet (leer/voll, Dateien darauf ziehen, Rechtsklick leeren)
 printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$L/trash.dockitem"
 
@@ -133,7 +134,7 @@ mkdir -p "$R/etc/dconf/db/local.d" "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 cat > "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 [net/launchpad/plank/docks/dock1]
-dock-items=['thunar.dockitem', 'boskoop-programme.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem', 'trash.dockitem']
+dock-items=['thunar.dockitem', 'boskoop-programme.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem', 'boskoop-einstellungen.dockitem', 'trash.dockitem']
 hide-mode='intelligent'
 icon-size=44
 theme='Transparent'
@@ -339,6 +340,9 @@ for t in "$R"/usr/share/icons/WhiteSur*; do
     [ -e "$t/apps/scalable/file-manager.svg" ] || continue
     put $C/programme/finder-symbol/boskoop-finder.svg "usr/local/share/icons/$(basename "$t")/apps/scalable/file-manager.svg" 644
 done
+# Systemeinstellungen wie am Mac; siehe programme/systemeinstellungen
+put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
+put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
 # Apfel-Menue oben links (wie das Apple-Menue), Programme-Symbol im Dock; siehe programme/apfelmenue
 put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
 A=$C/programme/apfelmenue

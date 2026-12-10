@@ -1,0 +1,37 @@
+[Desktop Entry]
+Type=Application
+Name=System Settings
+Name[de]=Systemeinstellungen
+Comment=Wi-Fi, Bluetooth, sound, display, trackpad and more
+Comment[de]=WLAN, Bluetooth, Ton, Display, Trackpad und mehr
+Keywords=System Settings;System Preferences;Settings;Preferences;Wi-Fi;WLAN;Bluetooth;Sound;Display;Trackpad;Keyboard;Battery;Wallpaper;Dock;
+Keywords[de]=Systemeinstellungen;Einstellungen;System Settings;System Preferences;WLAN;Bluetooth;Ton;Lautstärke;Display;Bildschirm;Trackpad;Tastatur;Batterie;Akku;Hintergrundbild;Dock;
+Exec=boskoop-einstellungen
+Icon=preferences-system
+Terminal=false
+Categories=Settings;System;
+StartupNotify=true
+StartupWMClass=boskoop-einstellungen
+Actions=wlan;bluetooth;ton;displays;trackpad;
+
+[Desktop Action wlan]
+Name=Wi-Fi
+Name[de]=WLAN
+Exec=boskoop-einstellungen wlan
+
+[Desktop Action bluetooth]
+Name=Bluetooth
+Exec=boskoop-einstellungen bluetooth
+
+[Desktop Action ton]
+Name=Sound
+Name[de]=Ton
+Exec=boskoop-einstellungen ton
+
+[Desktop Action displays]
+Name=Displays
+Exec=boskoop-einstellungen displays
+
+[Desktop Action trackpad]
+Name=Trackpad
+Exec=boskoop-einstellungen trackpad

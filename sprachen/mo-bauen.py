@@ -19,6 +19,8 @@ def lies_po(pfad):
                 wert = "\0".join(akt.get("msgstr[%d]" % i, "") for i in range(len([k for k in akt if k.startswith("msgstr[")])))
             else:
                 schl, wert = akt["msgid"], akt.get("msgstr", "")
+            if "msgctxt" in akt:              # Zusammenhang (pgettext): "kontext\x04text"
+                schl = akt["msgctxt"] + "\x04" + schl
             if wert.replace("\0", ""):        # nur Uebersetztes
                 eintraege[schl] = wert
         akt.clear()
@@ -36,7 +38,7 @@ def lies_po(pfad):
             akt[feld] += ast.literal_eval(zeile)
             continue
         name, rest = zeile.split(" ", 1)
-        if name == "msgid" and "msgid" in akt:
+        if name in ("msgid", "msgctxt") and "msgid" in akt:
             fertig()
         feld = name
         akt[feld] = ast.literal_eval(rest)
