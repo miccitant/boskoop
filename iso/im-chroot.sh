@@ -92,6 +92,8 @@ sh /usr/share/boskoop/mac-programme/quelle/einrichten.sh || echo "HINWEIS: Mac-P
 apt-get install -y --no-install-recommends xfce4-genmon-plugin pavucontrol python3-pip python3-cffi python3-requests \
     python3-tqdm python3-srt python3-websockets pulseaudio-utils || echo "HINWEIS: Pakete fuer die Mac-Lieblinge unvollstaendig"
 sh /usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh / || echo "HINWEIS: Diktieren nicht eingerichtet"
+# Finder-Extras: Archive per Doppelklick auspacken, Komprimieren, Objektanzahl als Ordnergroesse
+sh /usr/share/boskoop/finder-extras/quelle/einrichten.sh || echo "HINWEIS: Finder-Extras nicht vollstaendig eingerichtet"
 # Papierkorb im Dock: Plank-Texte auf Deutsch (der Papierkorb selbst kommt ueber das Dock der neuen Konten)
 sh /usr/share/boskoop/papierkorb/quelle/einrichten.sh || echo "HINWEIS: Papierkorb-Texte nicht eingerichtet"
 

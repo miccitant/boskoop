@@ -71,6 +71,7 @@ item firefox /usr/share/applications/firefox.desktop
 item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
 item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
 item prismlauncher /var/lib/flatpak/exports/share/applications/org.prismlauncher.PrismLauncher.desktop
+item boskoop-einstellungen /usr/share/applications/boskoop-einstellungen.desktop
 # Papierkorb: Plank's eingebautes Docklet (leer/voll, Dateien darauf ziehen, Rechtsklick leeren)
 printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$L/trash.dockitem"
 
@@ -133,7 +134,7 @@ mkdir -p "$R/etc/dconf/db/local.d" "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 cat > "$R/etc/dconf/db/local.d/10-boskoop" <<'EOT'
 [net/launchpad/plank/docks/dock1]
-dock-items=['thunar.dockitem', 'boskoop-programme.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem', 'trash.dockitem']
+dock-items=['thunar.dockitem', 'boskoop-programme.dockitem', 'firefox.dockitem', 'xfce4-terminal.dockitem', 'keepassxc.dockitem', 'prismlauncher.dockitem', 'boskoop-einstellungen.dockitem', 'trash.dockitem']
 hide-mode='intelligent'
 icon-size=44
 theme='Transparent'
@@ -326,6 +327,7 @@ put $C/programme/thunar-blass/deb-bauen.sh       usr/local/share/boskoop/wache/t
 put $C/programme/thunar-blass/versteckt-blass.patch usr/local/share/boskoop/wache/thunar-blass/versteckt-blass.patch 644
 put $C/programme/thunar-blass/uebersicht.patch usr/local/share/boskoop/wache/thunar-blass/uebersicht.patch 644
 put $C/programme/thunar-blass/umbenennen.patch usr/local/share/boskoop/wache/thunar-blass/umbenennen.patch 644
+put $C/programme/thunar-blass/info-folgt.patch usr/local/share/boskoop/wache/thunar-blass/info-folgt.patch 644
 put $C/programme/plank-stapel/deb-bauen.sh      usr/local/share/boskoop/wache/plank-stapel/deb-bauen.sh 644
 put $C/programme/plank-stapel/stapel.patch      usr/local/share/boskoop/wache/plank-stapel/stapel.patch 644
 put $C/programme/fenster-genie/deb-bauen.sh     usr/local/share/boskoop/wache/fenster-genie/deb-bauen.sh 644
@@ -340,6 +342,9 @@ printf -- '--keep-configuration\n' > "$R/etc/mintupdate-automatic-upgrades.conf"
 # einrichten.sh laeuft im chroot (braucht die installierten Programme), Konten gibt es dort noch keine
 mkdir -p "$R/usr/share/boskoop/mac-programme"
 rsync -a --exclude LIESMICH.md "$C/programme/mac-programme/" "$R/usr/share/boskoop/mac-programme/quelle/"
+# Finder-Extras: Archive per Doppelklick auspacken, Komprimieren, Objektanzahl als Ordnergroesse (im-chroot.sh)
+mkdir -p "$R/usr/share/boskoop/finder-extras"
+rsync -a --exclude LIESMICH.md "$C/programme/finder-extras/" "$R/usr/share/boskoop/finder-extras/quelle/"
 # Papierkorb im Dock: deutsche Texte fuer Plank (im-chroot.sh richtet sie ein)
 mkdir -p "$R/usr/share/boskoop/papierkorb"
 rsync -a --exclude LIESMICH.md "$C/programme/papierkorb/" "$R/usr/share/boskoop/papierkorb/quelle/"
@@ -358,6 +363,9 @@ for t in "$R"/usr/share/icons/WhiteSur*; do
     [ -e "$t/apps/scalable/file-manager.svg" ] || continue
     put $C/programme/finder-symbol/boskoop-finder.svg "usr/local/share/icons/$(basename "$t")/apps/scalable/file-manager.svg" 644
 done
+# Systemeinstellungen wie am Mac; siehe programme/systemeinstellungen
+put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
+put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
 # Apfel-Menue oben links (wie das Apple-Menue), Programme-Symbol im Dock; siehe programme/apfelmenue
 put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
 A=$C/programme/apfelmenue

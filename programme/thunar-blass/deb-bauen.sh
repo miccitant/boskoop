@@ -1,8 +1,9 @@
 #!/bin/sh
-# Baut Thunar (Finder) aus der Linux-Mint-Quelle mit drei kleinen Aenderungen:
+# Baut Thunar (Finder) aus der Linux-Mint-Quelle mit vier kleinen Aenderungen:
 # versteckte Dateien (".name") erscheinen blass und grau wie im Mac-Finder (versteckt-blass.patch),
 # die Leertaste zeigt die Uebersicht wie am Mac (uebersicht.patch, ruft boskoop-uebersicht auf),
-# und Umbenennen geschieht direkt im Fenster statt in einem eigenen Dialog (umbenennen.patch).
+# Umbenennen geschieht direkt im Fenster statt in einem eigenen Dialog (umbenennen.patch)
+# und das Infofenster folgt der Auswahl wie der Finder-Informationen-Inspektor (info-folgt.patch).
 # Start:  sh deb-bauen.sh ZIELORDNER [MINT-VERSION]
 # Ohne Version wird die bekannte 4.18.8+mint1 gebaut (Pruefsumme fest eingetragen).
 # Mit Version (so ruft es die boskoop-Wache nach einem Mint-Update auf) kommt die Quelle
@@ -13,7 +14,7 @@ ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass3
+NEU=$V+blass4
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -30,13 +31,14 @@ else
     dpkg-source -x "$D" quelle >/dev/null
 fi
 cd quelle
-for p in versteckt-blass uebersicht umbenennen; do
+for p in versteckt-blass uebersicht umbenennen info-folgt; do
     patch -p0 --no-backup-if-mismatch --forward < "$P/$p.patch" || { echo "Aenderung $p passt nicht auf Thunar $V"; exit 1; }
 done
 { printf 'thunar (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Show hidden files dimmed like the macOS Finder (boskoop).\n'
   printf '  * Space bar shows Quick Look via boskoop-uebersicht (boskoop).\n'
-  printf '  * Rename files in place like the macOS Finder (boskoop).\n\n'
+  printf '  * Rename files in place like the macOS Finder (boskoop).\n'
+  printf '  * Properties window follows the selection like the Finder inspector (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

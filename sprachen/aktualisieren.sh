@@ -6,13 +6,14 @@
 set -e
 C=$(cd "$(dirname "$0")/.." && pwd)
 cd "$C"
-xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyword=anz:2,3 \
+xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyword=C_:1c,2 --keyword=anz:2,3 \
     --add-comments=Hinweis: --sort-by-file --package-name=boskoop --msgid-bugs-address="https://github.com/miccitant/boskoop/issues" \
     -o sprachen/boskoop.pot \
     programme/willkommen/willkommen programme/daten-uebernehmen/daten-uebernehmen programme/akku-limit/akku-limit-gui \
     programme/leise/leise-power programme/leise/leise-leiste programme/apfelmenue/boskoop-apfel programme/apfelmenue/boskoop-apfelmenue \
     programme/mac-gewohnheiten/spotlight/boskoop-spotlight programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht \
     programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen \
+    programme/systemeinstellungen/boskoop-einstellungen \
     programme/mac-lieblinge/diktat/boskoop-diktat programme/mac-lieblinge/tags/boskoop-tags
 # C-Programme (Kontrollzentrum, Mitteilungszentrale, Emoji) dazu
 xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing --sort-by-file \
