@@ -18,7 +18,7 @@
 #define KOPF 26
 #define ZULETZT_MAX 18
 
-typedef struct { int gruppe; char *zeichen, *de, *en; } Emoji;
+typedef struct { int gruppe; char *zeichen, *de, *en, *de_name, *en_name; } Emoji;
 
 static GPtrArray *alle;            /* Emoji* */
 static GPtrArray *zuletzt;         /* char* */
@@ -44,12 +44,26 @@ zuletzt_pfad (void)
   return g_build_filename (g_get_user_data_dir (), "boskoop", "emoji-zuletzt", NULL);
 }
 
+/* Name bis zum ersten "|", erster Buchstabe gross (wie am Mac) */
+static gchar *
+gross_anfang (const char *f)
+{
+  gchar *n = g_strndup (f, strcspn (f, "|"));
+  if (!*n) return n;
+  gchar *rest = g_utf8_next_char (n);
+  gchar *erst = g_utf8_strup (n, rest - n);
+  gchar *r = g_strconcat (erst, rest, NULL);
+  g_free (erst); g_free (n);
+  return r;
+}
+
 static void
 daten_laden (void)
 {
   const char *orte[] = { g_getenv ("BOSKOOP_EMOJI"), "/usr/share/boskoop/emoji.tsv", "emoji.tsv", NULL };
   gchar *t = NULL;
   alle = g_ptr_array_new ();
+  zuletzt = g_ptr_array_new_with_free_func (g_free);
   for (int i = 0; i < 3 && !t; i++)
     if (orte[i]) g_file_get_contents (orte[i], &t, NULL, NULL);
   if (!t) return;
@@ -64,13 +78,14 @@ daten_laden (void)
           e->zeichen = g_strdup (f[1]);
           e->de = g_utf8_casefold (f[2], -1);
           e->en = g_utf8_casefold (f[3], -1);
+          e->de_name = gross_anfang (f[2]);
+          e->en_name = gross_anfang (f[3]);
           g_ptr_array_add (alle, e);
         }
       g_strfreev (f);
     }
   g_strfreev (z);
   g_free (t);
-  zuletzt = g_ptr_array_new_with_free_func (g_free);
   gchar *p = zuletzt_pfad (), *zl = NULL;
   if (g_file_get_contents (p, &zl, NULL, NULL))
     {
@@ -100,11 +115,7 @@ zuletzt_merken (const char *e)
 static const char *
 name_von (Emoji *e)
 {
-  const char *n = deutsch ? e->de : e->en;
-  static char puffer[256];
-  size_t l = strcspn (n, "|");
-  snprintf (puffer, sizeof puffer, "%.*s", (int) MIN (l, sizeof puffer - 1), n);
-  return puffer;
+  return deutsch ? e->de_name : e->en_name;
 }
 
 /* passt jedes Suchwort auf Namen oder Stichwort (Deutsch oder Englisch)? */
@@ -464,7 +475,7 @@ aufbauen (GtkApplication *app)
   GtkCssProvider *css = gtk_css_provider_new ();
   gtk_css_provider_load_from_data (css,
     "window.emoji { background: transparent; }"
-    ".rahmen { background: rgba(38,38,42,0.94); border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); }"
+    ".rahmen { background: rgba(38,38,42,0.97); border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); }"
     "entry { background: rgba(255,255,255,0.10); color: #fff; border: none; border-radius: 7px; box-shadow: none; }"
     ".name { color: rgba(255,255,255,0.65); font-size: 85%; }"
     "button.gruppe { background: none; border: none; box-shadow: none; padding: 2px; min-width: 0; font-size: 120%; }"

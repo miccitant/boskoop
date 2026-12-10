@@ -325,7 +325,9 @@ int main (int argc, char **argv)
     {
       setzen (d, atof (argv[2]));
       sleep (argc > 3 ? atoi (argv[3]) : 2);
-      double a = anteil (&e, time (NULL));
+      /* ohne laufenden Dienst neutral zuruecksetzen, sonst bliebe die Vorschau stehen */
+      Atom sv = XInternAtom (d, "_BOSKOOP_NACHTSCHICHT", False);
+      double a = XGetSelectionOwner (d, sv) != None ? anteil (&e, time (NULL)) : 0;
       setzen (d, TAG + (e.waerme - TAG) * a);
       XCloseDisplay (d);
       return 0;
