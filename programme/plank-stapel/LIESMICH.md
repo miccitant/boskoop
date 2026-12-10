@@ -17,7 +17,7 @@ Einstellungen je Ordner: `~/.config/boskoop/stapel.ini`. Keine Apple-Grafiken: S
 gezeichnet wird alles selbst. Läuft im Dock selbst mit, kein eigenes Programm (kein zusätzlicher Speicher).
 
 Technik: `stapel.patch` ändert Plank (`lib/Items/FileDockItem.vala`, zwei Zeilen in `HideManager.vala` und
-`DockWindow.vala`). `deb-bauen.sh` baut Plank aus der geprüften Ubuntu-Quelle mit dem Patch (Version `+stapel1`).
+`DockWindow.vala`). `deb-bauen.sh` baut Plank aus der geprüften Ubuntu-Quelle mit dem Patch (Version `+stapel2`; `zoom-fluessig.patch` macht die Vergrößerung flüssig, siehe unten).
 Das ISO baut es mit (`iso/iso-bauen.sh`), die boskoop-Wache baut es nach Plank-Updates neu (`plank=an` in
 `/etc/boskoop/wache.conf`). Deutsche Texte: `programme/papierkorb/plank-deutsch.py`.
 
@@ -29,3 +29,5 @@ Vorhandene Systeme: `sudo sh einrichten.sh` (baut, richtet Wache, Texte und Papi
 right-click offers Sort by, Display as (Folder/Stack), View content as (Automatic/Fan/Grid/List). Implemented as a
 small patch to Plank, built from the verified Ubuntu source and rebuilt by boskoop-Wache after updates.
 `sudo sh einrichten.sh` installs it on an existing system.
+
+Flüssige Vergrößerung (`zoom-fluessig.patch`): Plank zeichnet beim Vergrößern jedes Symbol in jeder Zwischengröße neu aus dem Symbolthema, das ruckelt auf alten Macs. Mit dem Patch wird jedes Symbol nur einmal in der größten Zoomstufe gezeichnet und für die Zwischengrößen skaliert, wie am Mac.

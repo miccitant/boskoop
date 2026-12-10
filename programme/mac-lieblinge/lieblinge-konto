@@ -74,7 +74,8 @@ leiste_an() {
         [ -n "$FORMAT" ] || FORMAT=$($X -p "/plugins/plugin-$UHR/digital-time-format" 2>/dev/null)
         [ -n "$FORMAT" ] || FORMAT="%a %e. %b  %H:%M"
         $X -p "/plugins/plugin-$GM" -n -t string -s genmon
-        printf 'Command=boskoop-mitteilungen --uhr "%s"\nUseLabel=0\nText=\nUpdatePeriod=2000\nFont=\n' "$FORMAT" \
+        # ohne Font-Zeile: genmon nimmt die Systemschrift (leeres "Font=" ergibt Schriftgroesse 0, die Uhr waere unsichtbar)
+        printf 'Command=boskoop-mitteilungen --uhr "%s"\nUseLabel=0\nText=\nUpdatePeriod=2000\n' "$FORMAT" \
             > "$HOME/.config/xfce4/panel/genmon-$GM.rc"
         printf '%s\n' "$KZ $GM" > "$B/leiste-neu"
     else

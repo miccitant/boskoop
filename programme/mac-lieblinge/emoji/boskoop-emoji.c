@@ -12,6 +12,8 @@
 #include <X11/Xatom.h>
 #include <X11/extensions/XTest.h>
 #include <X11/keysym.h>
+#include <atspi/atspi.h>
+#include "../zentrale/overlay.h"
 
 #define ZELLE 38
 #define SPALTEN 9
@@ -368,6 +370,7 @@ waehlen (int i)
   if (i < 0 || i >= (int) zeilen_inhalt->len) return;
   gchar *e = g_strdup (((Emoji *) zeilen_inhalt->pdata[i])->zeichen);
   zuletzt_merken (e);
+  overlay_loslassen (fenster);
   gtk_widget_hide (fenster);
   while (gtk_events_pending ()) gtk_main_iteration ();
   Display *d = XOpenDisplay (NULL);
@@ -454,12 +457,113 @@ springen (GtkButton *b, gpointer u)
       gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (rollen)), ((Block *) bloecke->pdata[i])->y);
 }
 
-static gboolean
-fokus_weg (GtkWidget *w, GdkEvent *e, gpointer u)
+
+/* ---------- Schreibmarke ueber AT-SPI (Barrierefreiheit) finden ---------- */
+/* Fenster-PID des aktiven Fensters (vorher) */
+static int
+pid_von (Window w)
 {
-  (void) e; (void) u;
-  if (gtk_widget_get_visible (w)) gtk_widget_destroy (w);
-  return FALSE;
+  Display *d = XOpenDisplay (NULL);
+  int pid = 0;
+  if (!d || w == None) { if (d) XCloseDisplay (d); return 0; }
+  Atom a = XInternAtom (d, "_NET_WM_PID", True), t;
+  int f; unsigned long n, rest; unsigned char *p = NULL;
+  if (a != None && XGetWindowProperty (d, w, a, 0, 1, False, XA_CARDINAL, &t, &f, &n, &rest, &p) == Success && p && n)
+    pid = (int) *(unsigned long *) p;
+  if (p) XFree (p);
+  XCloseDisplay (d);
+  return pid;
+}
+
+static gboolean
+marke_im (AtspiAccessible *fokus, GdkRectangle *m)
+{
+  gboolean ok = FALSE;
+  AtspiText *t = atspi_accessible_get_text_iface (fokus);
+  if (t)
+    {
+      gint o = atspi_text_get_caret_offset (t, NULL);
+      for (int v = 0; v < 2 && !ok && o - v >= 0; v++)
+        {
+          AtspiRect *e = atspi_text_get_character_extents (t, o - v, ATSPI_COORD_TYPE_SCREEN, NULL);
+          if (e && e->height > 0 && (e->x || e->y))
+            {
+              m->x = e->x + (v ? e->width : 0); m->y = e->y; m->width = 2; m->height = e->height;
+              ok = TRUE;
+            }
+          g_free (e);
+        }
+      g_object_unref (t);
+    }
+  if (!ok)        /* Feld ohne Zeichen: das ganze Feld */
+    {
+      AtspiComponent *c = atspi_accessible_get_component_iface (fokus);
+      if (c)
+        {
+          AtspiRect *e = atspi_component_get_extents (c, ATSPI_COORD_TYPE_SCREEN, NULL);
+          if (e && e->width > 0 && e->height > 0 && e->height < 200)
+            { m->x = e->x + 4; m->y = e->y; m->width = 2; m->height = e->height; ok = TRUE; }
+          g_free (e);
+          g_object_unref (c);
+        }
+    }
+  return ok;
+}
+
+static gboolean
+schreibmarke (GdkRectangle *m)
+{
+  int pid = pid_von (vorher);
+  if (!pid || atspi_init () < 0) return FALSE;
+  atspi_set_timeout (250, 1000);
+  gboolean ok = FALSE;
+  AtspiAccessible *desk = atspi_get_desktop (0);
+  gint n = desk ? atspi_accessible_get_child_count (desk, NULL) : 0;
+  for (gint i = 0; i < n && !ok; i++)
+    {
+      AtspiAccessible *app = atspi_accessible_get_child_at_index (desk, i, NULL);
+      if (!app) continue;
+      if ((int) atspi_accessible_get_process_id (app, NULL) == pid)
+        {
+          AtspiStateSet *zust = atspi_state_set_new (NULL);
+          atspi_state_set_add (zust, ATSPI_STATE_FOCUSED);
+          AtspiMatchRule *regel = atspi_match_rule_new (zust, ATSPI_Collection_MATCH_ALL, NULL, ATSPI_Collection_MATCH_NONE,
+                                                        NULL, ATSPI_Collection_MATCH_NONE, NULL, ATSPI_Collection_MATCH_NONE, FALSE);
+          gint k = atspi_accessible_get_child_count (app, NULL);
+          for (gint j = 0; j < k && !ok; j++)
+            {
+              AtspiAccessible *rahmen = atspi_accessible_get_child_at_index (app, j, NULL);
+              if (!rahmen) continue;
+              AtspiStateSet *rs = atspi_accessible_get_state_set (rahmen);
+              if (rs && atspi_state_set_contains (rs, ATSPI_STATE_ACTIVE))
+                {
+                  AtspiCollection *c = atspi_accessible_get_collection_iface (rahmen);
+                  GArray *treffer = c ? atspi_collection_get_matches (c, regel, ATSPI_Collection_SORT_ORDER_CANONICAL, 1, TRUE, NULL) : NULL;
+                  if (treffer && treffer->len) ok = marke_im (g_array_index (treffer, AtspiAccessible *, 0), m);
+                  if (treffer) { for (guint q = 0; q < treffer->len; q++) g_object_unref (g_array_index (treffer, AtspiAccessible *, q)); g_array_free (treffer, TRUE); }
+                  if (c) g_object_unref (c);
+                }
+              if (rs) g_object_unref (rs);
+              g_object_unref (rahmen);
+            }
+          g_object_unref (regel);
+          g_object_unref (zust);
+        }
+      g_object_unref (app);
+    }
+  if (desk) g_object_unref (desk);
+  /* manche Programme melden Geraetepixel statt GTK-Pixel (Skalierung 2) */
+  if (ok)
+    {
+      GdkScreen *s = gdk_screen_get_default ();
+      int f = gdk_window_get_scale_factor (gdk_screen_get_root_window (s));
+      G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+      int sw = gdk_screen_get_width (s), sh = gdk_screen_get_height (s);
+      G_GNUC_END_IGNORE_DEPRECATIONS
+      if (f > 1 && (m->x > sw || m->y > sh))
+        { m->x /= f; m->y /= f; m->height /= f; }
+    }
+  return ok;
 }
 
 static void weg (GtkWidget *w, gpointer u);
@@ -467,11 +571,9 @@ static void weg (GtkWidget *w, gpointer u);
 static void
 aufbauen (GtkApplication *app)
 {
-  fenster = gtk_application_window_new (app);
-  gtk_window_set_decorated (GTK_WINDOW (fenster), FALSE);
-  gtk_window_set_skip_taskbar_hint (GTK_WINDOW (fenster), TRUE);
-  gtk_window_set_keep_above (GTK_WINDOW (fenster), TRUE);
-  gtk_window_set_type_hint (GTK_WINDOW (fenster), GDK_WINDOW_TYPE_HINT_DIALOG);
+  /* Overlay: das Programm mit dem Eingabefeld bleibt aktiv, kein Name im Menue oben */
+  fenster = overlay_neu (app);
+  overlay_einrichten (fenster);
   GtkCssProvider *css = gtk_css_provider_new ();
   gtk_css_provider_load_from_data (css,
     "window.emoji { background: transparent; }"
@@ -534,22 +636,30 @@ aufbauen (GtkApplication *app)
 
   g_signal_connect (suche, "changed", G_CALLBACK (suche_geaendert), NULL);
   g_signal_connect (fenster, "key-press-event", G_CALLBACK (taste), NULL);
-  g_signal_connect (fenster, "focus-out-event", G_CALLBACK (fokus_weg), NULL);
   g_signal_connect (fenster, "destroy", G_CALLBACK (weg), NULL);
   fuellen ();
   name_zeigen (gewaehlt);
 
-  /* beim Mauszeiger, ganz auf dem Bildschirm */
+  /* wie am Mac: direkt unter der Schreibmarke, ohne das Eingabefeld zu verdecken;
+     ist unten kein Platz, darueber. Ohne Schreibmarke: unter dem Mauszeiger. */
   GdkDisplay *dp = gdk_display_get_default ();
+  GdkRectangle m;
   int x, y;
-  gdk_device_get_position (gdk_seat_get_pointer (gdk_display_get_default_seat (dp)), NULL, &x, &y);
+  gboolean marke = schreibmarke (&m);
+  if (marke) { x = m.x + m.width / 2; y = m.y + m.height / 2; }
+  else
+    {
+      gdk_device_get_position (gdk_seat_get_pointer (gdk_display_get_default_seat (dp)), NULL, &x, &y);
+      m.x = x - 1; m.y = y - 14; m.width = 2; m.height = 28;
+    }
   GdkRectangle r;
   gdk_monitor_get_workarea (gdk_display_get_monitor_at_point (dp, x, y), &r);
   gtk_widget_show_all (fenster);
   int bw, bh;
   gtk_window_get_size (GTK_WINDOW (fenster), &bw, &bh);
-  gtk_window_move (GTK_WINDOW (fenster), CLAMP (x - bw / 2, r.x, r.x + r.width - bw), CLAMP (y + 12, r.y, r.y + r.height - bh));
-  gtk_window_present (GTK_WINDOW (fenster));
+  int nx = m.x - 28, ny = m.y + m.height + 4;           /* Rahmen hat 6 px Rand */
+  if (ny + bh > r.y + r.height) ny = m.y - bh - 4;      /* unten kein Platz: darueber */
+  gtk_window_move (GTK_WINDOW (fenster), CLAMP (nx, r.x, r.x + r.width - bw), CLAMP (ny, r.y, r.y + r.height - bh));
   gtk_widget_grab_focus (suche);
 }
 

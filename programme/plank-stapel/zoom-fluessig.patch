@@ -1,0 +1,20 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -742,6 +742,17 @@
+ 		
+ 		inline Surface get_item_surface (DockItem item, int icon_size)
+ 		{
++			// boskoop: during magnification every icon passes through dozens of sizes. Drawing each
++			// size anew from the icon theme makes the dock stutter on old Macs, so zoomed sizes are
++			// scaled from one cached surface at the largest zoom size (like macOS does).
++			if (screen_is_composited) {
++				unowned PositionManager zoom_pm = controller.position_manager;
++				var base_size = zoom_pm.IconSize * window_scale_factor;
++				var max_size = zoom_pm.ZoomIconSize * window_scale_factor;
++				if (icon_size > base_size && icon_size < max_size)
++					return item.get_surface (max_size, max_size, item_buffer).scaled_copy (icon_size, icon_size);
++			}
++			
+ 			var private_icon_surface = item.get_surface (icon_size, icon_size, item_buffer);
+ 			if (!screen_is_composited)
+ 				return private_icon_surface;

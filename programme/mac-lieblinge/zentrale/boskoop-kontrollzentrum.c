@@ -183,8 +183,9 @@ verbinden_fertig (GObject *o, GAsyncResult *r, gpointer u)
       gtk_container_set_border_width (GTK_CONTAINER (ca), 12);
       gtk_box_pack_start (GTK_BOX (ca), l, FALSE, FALSE, 6);
       gtk_box_pack_start (GTK_BOX (ca), eing, FALSE, FALSE, 6);
+      overlay_pause (kz.fenster, TRUE);
+      gtk_window_set_position (GTK_WINDOW (d), GTK_WIN_POS_CENTER);
       gtk_widget_show_all (d);
-      g_object_set_data (G_OBJECT (kz.fenster), "bleiben", GINT_TO_POINTER (1));
       if (gtk_dialog_run (GTK_DIALOG (d)) == GTK_RESPONSE_OK)
         {
           const char *argv[] = { "nmcli", "device", "wifi", "connect", ssid, "password",
@@ -193,8 +194,7 @@ verbinden_fertig (GObject *o, GAsyncResult *r, gpointer u)
                          NULL, NULL, NULL, NULL);
         }
       gtk_widget_destroy (d);
-      g_object_set_data (G_OBJECT (kz.fenster), "bleiben", NULL);
-      gtk_window_present (GTK_WINDOW (kz.fenster));
+      overlay_pause (kz.fenster, FALSE);
       g_clear_error (&e);
     }
   g_timeout_add (3000, spaeter_wlan, NULL);

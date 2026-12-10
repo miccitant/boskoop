@@ -347,6 +347,7 @@ put $C/programme/thunar-blass/umbenennen.patch usr/local/share/boskoop/wache/thu
 put $C/programme/thunar-blass/info-folgt.patch usr/local/share/boskoop/wache/thunar-blass/info-folgt.patch 644
 put $C/programme/plank-stapel/deb-bauen.sh      usr/local/share/boskoop/wache/plank-stapel/deb-bauen.sh 644
 put $C/programme/plank-stapel/stapel.patch      usr/local/share/boskoop/wache/plank-stapel/stapel.patch 644
+put $C/programme/plank-stapel/zoom-fluessig.patch usr/local/share/boskoop/wache/plank-stapel/zoom-fluessig.patch 644
 put $C/programme/fenster-genie/deb-bauen.sh     usr/local/share/boskoop/wache/fenster-genie/deb-bauen.sh 644
 put $C/programme/fenster-genie/genie.patch      usr/local/share/boskoop/wache/fenster-genie/genie.patch 644
 put $C/programme/appmenu-fest/deb-bauen.sh      usr/local/share/boskoop/wache/appmenu-fest/deb-bauen.sh 644

@@ -15,7 +15,7 @@ inst() { apt-get install -y -q --no-install-recommends "$@" >/dev/null 2>&1; }
 echo "1/6 Programme bauen ..."
 inst xfce4-genmon-plugin pavucontrol curl || echo "Hinweis: nicht alle Pakete installiert (kein Internet?)"
 if ! sh "$D/bauen.sh" /usr/local/bin 2>/dev/null; then
-    inst gcc libc6-dev pkg-config libgtk-3-dev libx11-dev libxrandr-dev libxtst-dev
+    inst gcc libc6-dev pkg-config libgtk-3-dev libx11-dev libxrandr-dev libxtst-dev libatspi2.0-dev
     sh "$D/bauen.sh" /usr/local/bin || { echo "Die Programme liessen sich nicht bauen."; exit 1; }
 fi
 install -m 755 "$D/diktat/boskoop-diktat" "$D/tags/boskoop-tags" /usr/local/bin/

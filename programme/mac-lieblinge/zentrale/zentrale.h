@@ -1,6 +1,7 @@
 /* Gemeinsames fuer Kontrollzentrum und Mitteilungszentrale: Aussehen (dunkel, rund, halb
  * durchsichtig wie am Mac), Fenster oben rechts unter der Menueleiste, Schliessen bei Klick daneben. */
 #pragma once
+#include "overlay.h"
 #include <gtk/gtk.h>
 #include <glib/gi18n.h>
 #include <locale.h>
@@ -59,17 +60,6 @@ zentrale_flaeche (GdkRectangle *r, int *zeiger_x)
   if (zeiger_x) *zeiger_x = x;
 }
 
-/* Fenster als Aufklapp-Feld: ohne Rahmen, nicht in der Fensterliste, schliesst bei Klick daneben */
-static gboolean
-zentrale_fokus_weg (GtkWidget *w, GdkEvent *e, gpointer u)
-{
-  (void) e; (void) u;
-  /* ein Unterdialog (z.B. Passwort) darf den Fokus haben */
-  if (g_object_get_data (G_OBJECT (w), "bleiben")) return FALSE;
-  gtk_widget_destroy (w);
-  return FALSE;
-}
-
 static gboolean
 zentrale_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
 {
@@ -81,16 +71,11 @@ zentrale_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
 static GtkWidget *
 zentrale_fenster (GtkApplication *app)
 {
-  GtkWidget *w = gtk_application_window_new (app);
-  gtk_window_set_decorated (GTK_WINDOW (w), FALSE);
+  /* Overlay statt App-Fenster: kein Name im Menue oben, kein Eintrag bei Cmd+Tab */
+  GtkWidget *w = overlay_neu (app);
   gtk_window_set_resizable (GTK_WINDOW (w), FALSE);
-  gtk_window_set_skip_taskbar_hint (GTK_WINDOW (w), TRUE);
-  gtk_window_set_skip_pager_hint (GTK_WINDOW (w), TRUE);
-  gtk_window_set_keep_above (GTK_WINDOW (w), TRUE);
-  gtk_window_set_type_hint (GTK_WINDOW (w), GDK_WINDOW_TYPE_HINT_DIALOG);
-  gtk_window_stick (GTK_WINDOW (w));
   zentrale_stil (w);
-  g_signal_connect (w, "focus-out-event", G_CALLBACK (zentrale_fokus_weg), NULL);
+  overlay_einrichten (w);
   g_signal_connect (w, "key-press-event", G_CALLBACK (zentrale_taste), NULL);
   return w;
 }
