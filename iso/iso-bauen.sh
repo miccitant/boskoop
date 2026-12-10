@@ -45,6 +45,10 @@ apt-get install -y --no-install-recommends gnome-common valac libbamf3-dev libca
     libgdk-pixbuf-2.0-dev libgee-0.8-dev libgnome-menu-3-dev libwnck-3-dev libxml2-utils libx11-dev \
     valadoc at-spi2-core dbus-x11 xvfb >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/plank-stapel/deb-bauen.sh" "$D/debs"
+# Globales Menue oben ohne Abstuerze (Korrektur im Menue-Modul)
+apt-get install -y --no-install-recommends meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev \
+    libxfce4panel-2.0-dev libxfconf-0-dev >/dev/null
+sudo -u "$BENUTZER" sh "$C/programme/appmenu-fest/deb-bauen.sh" "$D/debs"
 
 echo "== 2/6 Mint entpacken"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"

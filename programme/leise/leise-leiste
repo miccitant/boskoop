@@ -46,7 +46,11 @@ def _lies(pfad):
 def _sensoren():
     """Temperatur- und Luefter-Dateien einmal suchen (applesmc: TC0P, sonst coretemp Package)."""
     temp = luefter = None
+    orte = []
     for h in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        # applesmc legt Name, Fuehler und Luefter je nach Kernel direkt oder unter device/ ab
+        orte += [h, h + "/device"]
+    for h in orte:
         name = _lies(h + "/name")
         for lab in sorted(glob.glob(h + "/temp*_label")):
             l = _lies(lab)
