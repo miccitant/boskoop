@@ -1,6 +1,6 @@
 --- lib/Items/DockItemProvider.vala
 +++ lib/Items/DockItemProvider.vala
-@@ -160,3 +160,225 @@
+@@ -160,3 +160,236 @@
  		}
  	}
  }
@@ -54,7 +54,18 @@
 +		
 +		public static string snapshot_path (ulong xid)
 +		{
-+			return GLib.Path.build_filename (GLib.Environment.get_user_runtime_dir (), "boskoop-mini", "%lu.png".printf (xid));
++			// the window manager writes to $XDG_RUNTIME_DIR, or ~/.cache when it was started without it
++			var name = "%lu.png".printf (xid);
++			var path = GLib.Path.build_filename (GLib.Environment.get_user_runtime_dir (), "boskoop-mini", name);
++			if (!GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
++				var other = GLib.Path.build_filename ("/run/user", "%u".printf ((uint) Posix.getuid ()), "boskoop-mini", name);
++				if (GLib.FileUtils.test (other, GLib.FileTest.EXISTS))
++					return other;
++				other = GLib.Path.build_filename (GLib.Environment.get_user_cache_dir (), "boskoop-mini", name);
++				if (GLib.FileUtils.test (other, GLib.FileTest.EXISTS))
++					return other;
++			}
++			return path;
 +		}
 +		
 +		bool load_snapshot ()
@@ -263,7 +274,7 @@
  
 --- lib/Widgets/DockWindow.vala
 +++ lib/Widgets/DockWindow.vala
-@@ -556,6 +556,55 @@
+@@ -556,6 +556,61 @@
  				var region = controller.position_manager.get_icon_geometry (appitem, use_hidden_region);
  				WindowControl.update_icon_regions (appitem.App, region);
  			}
@@ -286,14 +297,20 @@
 +			var end_atom = display.intern_atom ("_BOSKOOP_DOCK_ENDE", false);
 +			unowned PositionManager position_manager = controller.position_manager;
 +			Gdk.Rectangle? last = null;
++			// the window manager works in device pixels, GDK in logical ones (scale 2 on Retina)
++			var scale = gdk_window.get_scale_factor ();
 +			
 +			Gdk.error_trap_push ();
 +			foreach (var item in controller.VisibleItems) {
 +				var region = position_manager.get_hover_region_for_element (item);
 +				int win_x, win_y;
 +				gdk_window.get_origin (out win_x, out win_y);
-+				region.x += win_x;
-+				region.y += win_y;
++				region.x = (region.x + win_x) * scale;
++				region.y = (region.y + win_y) * scale;
++				region.width *= scale;
++				region.height *= scale;
++				if (region.width <= 0 || region.height <= 0)
++					continue;
 +				last = region;
 +				
 +				unowned MinimizedWindowDockItem? mitem = (item as MinimizedWindowDockItem);

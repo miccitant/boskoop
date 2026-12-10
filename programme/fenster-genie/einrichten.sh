@@ -13,9 +13,8 @@ an() { if grep -qs '^xfwm4=' $K; then sed -i 's/^xfwm4=.*/xfwm4=an/' $K; elif [ 
 an
 echo "== Wache einrichten und Fenstermanager bauen (dauert ein paar Minuten) ..."
 sh "$P/updatefest/einrichten.sh" >/dev/null
-if ! dpkg-query -W -f='${Version}' xfwm4 2>/dev/null | grep -q '+genie'; then
-    an; /usr/local/sbin/boskoop-wache || true
-fi
+# die Wache baut nur, wenn die installierte Fassung nicht die aktuelle boskoop-Fassung ist
+an; /usr/local/sbin/boskoop-wache || true
 if dpkg-query -W -f='${Version}' xfwm4 2>/dev/null | grep -q '+genie'; then
     echo "Fenstermanager mit Genie-Effekt: ok ($(dpkg-query -W -f='${Version}' xfwm4))"
 else
@@ -27,7 +26,7 @@ for KID in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
     SP=$(pgrep -u "$K2" -x xfce4-session | head -n1); [ -n "$SP" ] || continue
     DSP=$(tr '\0' '\n' < /proc/$SP/environ | sed -n 's/^DISPLAY=//p')
     XA=$(tr '\0' '\n' < /proc/$SP/environ | sed -n 's/^XAUTHORITY=//p')
-    runuser -u "$K2" -- env DISPLAY="${DSP:-:0}" XAUTHORITY="$XA" DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus \
+    runuser -u "$K2" -- env DISPLAY="${DSP:-:0}" XAUTHORITY="$XA" XDG_RUNTIME_DIR=/run/user/$KID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus \
         setsid xfwm4 --replace >/dev/null 2>&1 &
     echo "  $K2: Fenstermanager neu gestartet"
 done

@@ -1,15 +1,16 @@
 --- src/compositor.c
 +++ src/compositor.c
-@@ -32,6 +32,8 @@
+@@ -32,6 +32,9 @@
  #include <X11/extensions/shape.h>
  
  #include <glib.h>
++#include <unistd.h>
 +#include <glib/gstdio.h>
 +#include <gdk-pixbuf/gdk-pixbuf.h>
  #include <math.h>
  #include <string.h>
  #include <libxfce4util/libxfce4util.h>
-@@ -164,6 +166,7 @@
+@@ -164,6 +167,7 @@
  
      guint32 opacity;
      guint32 bypass_compositor;
@@ -17,7 +18,7 @@
  };
  
  static CWindow*
-@@ -2405,6 +2408,397 @@
+@@ -2405,6 +2409,402 @@
      return (nrects == 0 || bounds.width == 0 || bounds.height == 0);
  }
  
@@ -204,7 +205,12 @@
 +genie_vorschau_pfad (Window client)
 +{
 +    gchar *name = g_strdup_printf ("%lu.png", (unsigned long) client);
-+    gchar *p = g_build_filename (g_get_user_runtime_dir (), "boskoop-mini", name, NULL);
++    gchar *lauf = g_strdup_printf ("/run/user/%u", (guint) getuid ());
++    /* xfwm4 startet oft ohne XDG_RUNTIME_DIR; das Dock sucht zuerst im Laufzeitordner */
++    gchar *p = g_build_filename (g_getenv ("XDG_RUNTIME_DIR") ? g_get_user_runtime_dir ()
++                                 : g_file_test (lauf, G_FILE_TEST_IS_DIR) ? lauf : g_get_user_runtime_dir (),
++                                 "boskoop-mini", name, NULL);
++    g_free (lauf);
 +    g_free (name);
 +    return p;
 +}
@@ -252,8 +258,8 @@
 +        GdkPixbuf *pb = gdk_pixbuf_new (GDK_COLORSPACE_RGB, TRUE, 8, vw, vh);
 +        guchar *ziel = gdk_pixbuf_get_pixels (pb);
 +        gint zs = gdk_pixbuf_get_rowstride (pb);
-+        gchar *ordner = g_build_filename (g_get_user_runtime_dir (), "boskoop-mini", NULL);
 +        gchar *p = genie_vorschau_pfad (client);
++        gchar *ordner = g_path_get_dirname (p);
 +        for (y = 0; y < vh; y++)
 +        {
 +            for (x = 0; x < vw; x++)
@@ -415,7 +421,7 @@
  static void
  paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
  {
-@@ -2474,7 +2868,7 @@
+@@ -2474,7 +2874,7 @@
      {
          cw = (CWindow *) list->data;
          TRACE ("painting forward 0x%lx", cw->id);
@@ -424,7 +430,7 @@
          {
              TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
              cw->skipped = TRUE;
-@@ -2598,6 +2992,11 @@
+@@ -2598,6 +2998,11 @@
          }
      }
  
@@ -436,7 +442,7 @@
      TRACE ("copying data back to screen");
  #ifdef HAVE_EPOXY
      if (screen_info->use_glx)
-@@ -3143,6 +3542,7 @@
+@@ -3143,6 +3548,7 @@
  
      cw->viewable = TRUE;
      cw->damaged = FALSE;
@@ -444,7 +450,7 @@
  
      /* Check for new windows to un-redirect. */
      if (WIN_HAS_DAMAGE(cw) && WIN_IS_NATIVE_OPAQUE(cw) &&
-@@ -3210,6 +3610,7 @@
+@@ -3210,6 +3616,7 @@
      cw->fulloverlay = FALSE;
  
      free_win_data (cw, FALSE);
@@ -452,7 +458,7 @@
  }
  
  static void
-@@ -3670,6 +4071,7 @@
+@@ -3670,6 +4077,7 @@
          {
              unmap_win (cw);
          }
