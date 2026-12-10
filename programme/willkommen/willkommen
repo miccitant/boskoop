@@ -1081,11 +1081,14 @@ def warte_auf_ersten_start():
         time.sleep(1)
 
 
-def arbeitsflaeche():
-    """Freier Bereich des Hauptbildschirms (ohne Leiste und Dock), oder None."""
+def arbeitsflaeche(fenster=None):
+    """Freier Bereich des Bildschirms (ohne Leiste und Dock), auf dem das Fenster liegt, oder None."""
     try:
         d = Gdk.Display.get_default()
-        m = d.get_primary_monitor() or d.get_monitor(0)
+        m = None
+        if fenster is not None and fenster.get_window() is not None:
+            m = d.get_monitor_at_window(fenster.get_window())
+        m = m or d.get_primary_monitor() or d.get_monitor(0)
         return m.get_workarea()
     except Exception:
         return None
@@ -1116,18 +1119,14 @@ class Tour(Gtk.Window):
             p.set_margin_end(48)
             p.set_margin_top(14)
             self.stack.add_named(p, str(i))
-        # Kleine Bildschirme (1024x768, 1280x800 mit Leiste und Dock): Seiten scrollbar,
-        # Fenster passt in den freien Bereich statt links und unten abgeschnitten zu werden
-        frei = arbeitsflaeche()
-        if frei and (frei.width < 1100 or frei.height < 720):
-            sc = Gtk.ScrolledWindow()
-            sc.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-            sc.add(self.stack)
-            outer.pack_start(sc, True, True, 0)
-            self.set_resizable(True)
-            self.set_default_size(min(940, frei.width - 16), min(640, frei.height - 48))
-        else:
-            outer.pack_start(self.stack, True, True, 0)
+        # Seiten immer scrollbar: auf kleinen Bildschirmen (1024x768, 1280x800 mit Leiste und Dock)
+        # passt das Fenster so in den freien Bereich statt abgeschnitten zu werden
+        sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        sc.add(self.stack)
+        outer.pack_start(sc, True, True, 0)
+        self.set_resizable(True)
+        self.einpassen()
 
         foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         foot.set_margin_start(32)
@@ -1140,7 +1139,9 @@ class Tour(Gtk.Window):
                 marke = f.read().strip()
         except OSError:
             pass
-        foot.pack_start(lab(marke, "marke", wrap=False), False, False, 0)
+        ml = lab(marke, "marke", wrap=False)
+        ml.set_ellipsize(Pango.EllipsizeMode.END)
+        foot.pack_start(ml, False, False, 0)
         self.dots = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.dots.set_valign(Gtk.Align.CENTER)
         for _seite in self.pages:
@@ -1162,6 +1163,29 @@ class Tour(Gtk.Window):
         self.idx = 0
         self.go(0)
         self.connect("key-press-event", self.on_key)
+        # Bildschirmgroesse kann sich beim ersten Anmelden noch aendern (Skalierung, Fenstermanager-
+        # Wechsel): danach neu einpassen und mittig setzen
+        self.connect("map-event", lambda *_: GLib.timeout_add(300, self.einpassen) and False)
+        try:
+            self.get_screen().connect("monitors-changed", lambda *_: GLib.timeout_add(500, self.einpassen))
+        except Exception:
+            pass
+        for ms in (2000, 6000):
+            GLib.timeout_add(ms, self.einpassen)
+
+    def einpassen(self, *_):
+        """Fenster in den freien Bereich des Bildschirms setzen (hoechstens 940x640) und mittig."""
+        frei = arbeitsflaeche(self)
+        if not frei or frei.width < 200 or frei.height < 200:
+            self.set_default_size(940, 640)
+            return False
+        b = min(940, frei.width - 16)
+        h = min(640, frei.height - 16)
+        self.set_default_size(b, h)
+        if self.get_realized():
+            self.resize(b, h)
+            self.move(frei.x + (frei.width - b) // 2, frei.y + max(0, (frei.height - h) // 2))
+        return False
 
     def go(self, i):
         i = max(0, min(i, len(self.pages) - 1))
