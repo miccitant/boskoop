@@ -1443,7 +1443,9 @@ def bereich_menueleiste(fenster):
             uhr_setzen(zust["tag"], zust["sek"])
         s.pack_start(gruppe(schalter(_("Wochentag anzeigen"), tag, t),
                             schalter(_("Sekunden anzeigen"), sek, se), titel=_("Uhr")), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Leiste bearbeiten …"), "panel-preferences",
+    s.pack_start(knopfleiste(programm_knopf(_("Kontrollzentrum …"), "boskoop-kontrollzentrum",
+                                            befehle=["boskoop-kontrollzentrum"]),
+                             programm_knopf(_("Leiste bearbeiten …"), "panel-preferences",
                                             befehle=[["xfce4-panel", "--preferences"]])), False, False, 0)
     return s
 
@@ -1624,6 +1626,12 @@ def bereich_displays(fenster):
                                             open(os.path.join(HOME, ".config/boskoop/skalierung"), "w").write(
                                                 "%s\n" % v)),
                           unter=_("Gilt für neu geöffnete Programme.")))
+    if have("boskoop-nachtschicht"):
+        st = run("boskoop-nachtschicht", "status").lower()
+        an = st.startswith(("an", "on", "ein")) or " an" in st.split("\n")[0] or "aktiv" in st
+        zeilen.append(schalter(_("Night Shift"), an,
+                               lambda w: ok("boskoop-nachtschicht", "an" if w else "aus"),
+                               unter=_("Wärmere Farben am Abend, schont die Augen.")))
     s.pack_start(gruppe(*zeilen), False, False, 0)
     nacht = programm_knopf(_("Night Shift …"), "boskoop-nachtmodus", "redshift-gtk", befehle=["redshift-gtk"])
     s.pack_start(knopfleiste(nacht, programm_knopf(_("Anordnen und weitere Optionen …"), "xfce-display-settings",
@@ -1891,7 +1899,9 @@ def bereich_mitteilungen(fenster):
             zeilen.append(r)
         zeilen.sort(key=lambda r: r.titel.get_text().lower())
         s.pack_start(gruppe(*zeilen, titel=_("Programm-Mitteilungen")), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce4-notifyd-config",
+    s.pack_start(knopfleiste(programm_knopf(_("Mitteilungszentrale öffnen"), "boskoop-mitteilungen",
+                                            befehle=["boskoop-mitteilungen"]),
+                             programm_knopf(_("Weitere Optionen …"), "xfce4-notifyd-config",
                                             befehle=["xfce4-notifyd-config"])), False, False, 0)
     return s
 
