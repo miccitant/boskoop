@@ -12,7 +12,7 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | mbpfan | GPL-3.0 | https://github.com/linux-on-mac/mbpfan |
 | Plank | GPL-3.0 | https://launchpad.net/plank |
 | KeePassXC | GPL-2.0/3.0 | https://keepassxc.org |
-| KeePassXC-Symbole für die Menüleiste, geändert: grau statt schwarz, damit sie hell und dunkel passen | GPL-2.0/3.0 | KeePassXC 2.7.10, `programme/systemeinstellungen/leiste-symbole/keepassxc` |
+| KeePassXC-Symbole für die Menüleiste, geändert: grau statt schwarz, damit sie hell und dunkel passen | GPL-2.0/3.0 | KeePassXC 2.7.10 (monochrome-SVGs grau gefärbt, als PNG), `programme/systemeinstellungen/leiste-symbole/keepassxc` |
 | Prism Launcher (Flatpak) | GPL-3.0 | https://prismlauncher.org |
 | LocalSend (Flatpak) | Apache-2.0 | https://localsend.org |
 | Ulauncher | GPL-3.0 | https://ulauncher.io |

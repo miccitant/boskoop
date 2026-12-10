@@ -2,7 +2,8 @@
 # Symbole oben in der Menueleiste passend zum Design (Hell: dunkle Symbole, Dunkel: helle Symbole):
 # Toshy (⌘ statt Regenbogen) und der Pixel-Apfel in der Akzentfarbe. Legt sie in die WhiteSur-Symbolthemen,
 # die mit Hell/Dunkel mitwechseln (WhiteSur = hell, WhiteSur-dark = dunkel).
-# KeePassXC liest sein Symbol nur beim Start: dafuer ein graues Symbol, das auf beiden passt
+# KeePassXC liest sein Symbol nur beim Start: dafuer ein graues Symbol, das auf beiden passt. Als PNG, weil Qt
+# PNG vor SVG nimmt und sonst das in KeePassXC eingebaute SVG gewinnt.
 # (Qt sucht es im Thema "application"; ohne eigene index.theme, die kommt von KeePassXC selbst).
 #   sh einbauen.sh            nur eigenes Konto (ohne sudo)
 #   sudo sh einbauen.sh       zusaetzlich systemweit und fuer alle Konten
@@ -43,7 +44,8 @@ PY2
 }
 keepass() { # $1 = Ziel-Ordner .../icons, $2 = Besitzer oder leer
     z=$1/application/scalable/apps; mkdir -p "$z"
-    for f in "$D"/keepassxc/*.svg; do
+    rm -f "$z"/keepassxc-monochrome-*.svg   # fruehere SVG-Fassung (verlor gegen das eingebaute Symbol)
+    for f in "$D"/keepassxc/*.png; do
         cp "$f" "$z/"; [ -n "$2" ] && chown "$2" "$z/$(basename "$f")"
     done
     [ -n "$2" ] && chown "$2" "$1/application" "$1/application/scalable" "$z"
