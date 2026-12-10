@@ -345,3 +345,16 @@ S['ordner-start'] = ordner(["..##..", ".####.", "######", ".#..#.", ".#..#."])
 S['ordner-oeffentlich'] = ordner(["..##..", "..##..", "......", ".####.", "######"])
 S['ordner-vorlagen'] = ordner(["######", "#.#.#.", "#.....", "#.....", "#....."])
 S['ordner-netz'] = ordner(["..##..", "..##..", "######", "#.##.#", "#....#"])
+
+# ---------- Computer (aufgeklappter Laptop, ohne Kachel) ----------
+b = Bild()
+b.rect(3, 3, 10, 7, '#4a4f57'); b.rect(4, 4, 8, 5, '#7cc4ff'); b.rect(4, 8, 8, 1, '#5aa9ee')
+b.rect(1, 10, 14, 2, '#c9ced5'); b.rect(1, 11, 14, 1, '#9aa2ad'); b.rect(6, 10, 4, 1, '#aeb5be')
+S['computer'] = frei(b, dy=.5)
+
+# ---------- Zuletzt benutzt (Uhr, ohne Kachel) ----------
+b = Bild()
+b.kreis(8, 8, 6.2, '#3f7be0', innen=4.9)
+b.kreis(8, 8, 4.9, '#ffffff')
+b.rect(7, 4, 2, 5, '#2b3a40'); b.rect(9, 7, 2, 2, '#2b3a40')
+S['zuletzt'] = frei(b)
