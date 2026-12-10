@@ -38,7 +38,7 @@ setze() { # $1 = Theme-Ordner mit index.theme, $2 = Besitzer (user:gruppe) oder 
     done
     # Ein Bild, aber fuer jede uebliche Groesse ein eigener Eintrag: GTK nimmt sonst bei 16/22/24 px
     # die festen WhiteSur-Ordner (die zeichnen kleine Bilder anders) und bei 128 px dessen scalable.
-    for g in $GROESSEN; do ln -sfn scalable "$z/$g"; done
+    for g in $GROESSEN; do ln -sfn scalable "$z/$g"; ln -sfn scalable "$z/$g@2x"; done
     python3 -I - "$t/index.theme" $GROESSEN <<'PY'
 import sys
 p = sys.argv[1]; g = sys.argv[2:]
@@ -53,7 +53,7 @@ for l in z:
 z = o
 while z and z[-1] == "":
     z.pop()
-dirs = [f"boskoop-pixel/{x}" for x in g] + ["boskoop-pixel/scalable", "boskoop-pixel/2x"]
+dirs = [f"boskoop-pixel/{x}" for x in g] + [f"boskoop-pixel/{x}@2x" for x in g] + ["boskoop-pixel/scalable", "boskoop-pixel/2x"]
 for i, l in enumerate(z):
     if l.startswith("Directories="):
         alt = [d for d in l.split("=", 1)[1].split(",") if d and not d.startswith("boskoop-pixel")]
@@ -61,6 +61,8 @@ for i, l in enumerate(z):
         break
 for x in g:
     z += ["", f"[boskoop-pixel/{x}]", "Context=Applications", f"Size={x}", "Type=Fixed"]
+for x in g:   # HiDPI (Massstab 2): WhiteSur hat dafuer eigene feste Ordner (places@2x/16 ...)
+    z += ["", f"[boskoop-pixel/{x}@2x]", "Context=Applications", f"Size={x}", "Scale=2", "Type=Fixed"]
 z += ["", "[boskoop-pixel/scalable]", "Context=Applications", "Size=48", "MinSize=8", "MaxSize=512", "Type=Scalable",
       "", "[boskoop-pixel/2x]", "Context=Applications", "Size=48", "Scale=2", "MinSize=8", "MaxSize=512", "Type=Scalable"]
 open(p, "w", encoding="utf-8").write("\n".join(z) + "\n")
