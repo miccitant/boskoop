@@ -1623,6 +1623,21 @@ def genie_da():
         return False
 
 
+INS_SYMBOL = os.path.join(HOME, ".config/boskoop/minimieren-ins-symbol")
+
+
+def ins_symbol_da():
+    """Kann das Dock Fenster ins Programmsymbol minimieren (boskoop-Plank)?"""
+    for p in glob.glob("/usr/lib/*/libplank.so*") + glob.glob("/usr/lib/libplank.so*"):
+        try:
+            with open(p, "rb") as f:
+                if b"minimieren-ins-symbol" in f.read():
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 def datei_schalten(pfad, an):
     if an:
         os.makedirs(os.path.dirname(pfad), exist_ok=True)
@@ -1692,6 +1707,9 @@ def bereich_dock(fenster):
                                                                ("linear", _("Linear-Effekt"))],
                                   "linear" if os.path.exists(GENIE_AUS) else "genie",
                                   lambda v: datei_schalten(GENIE_AUS, v == "linear")))
+        if ins_symbol_da():
+            zeilen.append(schalter(_("Fenster hinter Programmsymbol minimieren"), os.path.exists(INS_SYMBOL),
+                                   lambda an: datei_schalten(INS_SYMBOL, an)))
         zeilen += [
             auswahl(_("Doppelklick auf die Titelleiste eines Fensters"),
                     [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
