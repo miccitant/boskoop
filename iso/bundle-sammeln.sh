@@ -348,8 +348,9 @@ rsync -a --exclude LIESMICH.md "$C/programme/papierkorb/" "$R/usr/share/boskoop/
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 
-# ---------- Eigenes Hintergrundbild ----------
-put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644
+# ---------- Eigene Hintergrundbilder (10 Motive in allen MacBook-Aufloesungen; im-chroot.sh richtet sie ein) ----------
+mkdir -p "$R/usr/share/boskoop/hintergruende"
+rsync -a --exclude LIESMICH.md --exclude machen.py "$C/programme/hintergruende/" "$R/usr/share/boskoop/hintergruende/quelle/"
 put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
 # Finder-Symbol: eigener Name, Thunars Fenstersymbol und WhiteSurs "file-manager" (dort der Apple-Finder)
 for n in boskoop-finder org.xfce.thunar Thunar; do
@@ -414,5 +415,5 @@ open(p, "w", encoding="utf-8").write(s2)
 PY
 put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
 put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
-sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
-echo "Hintergrund: $(grep -c boskoop/boskoop.png "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"
+sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.jpg"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+echo "Hintergrund: $(grep -c boskoop/boskoop.jpg "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"

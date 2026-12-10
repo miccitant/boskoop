@@ -1768,9 +1768,13 @@ def hintergruende():
         for dirpath, dirs, files in os.walk(wurzel):
             if dirpath.count(os.sep) - wurzel.count(os.sep) > 2:
                 dirs[:] = []
-            for f in sorted(files):
-                if f.lower().endswith(BILD_ENDUNGEN) and "urs" not in dirpath.split(os.sep)[-1:]:
-                    bilder.append(os.path.join(dirpath, f))
+            dirs[:] = [d for d in sorted(dirs) if d != "groessen"]   # boskoop: dieselben Bilder je Aufloesung
+            # boskoop-Standardbild zuerst; Verknuepfungen (alte Namen) nicht doppelt zeigen
+            for f in sorted(files, key=lambda f: (f != "boskoop.jpg", f)):
+                p = os.path.join(dirpath, f)
+                if f.lower().endswith(BILD_ENDUNGEN) and "urs" not in dirpath.split(os.sep)[-1:] \
+                        and not os.path.islink(p):
+                    bilder.append(p)
     return bilder[:80]
 
 
@@ -1789,6 +1793,8 @@ def hintergrund_setzen(pfad):
     for p in eigs:
         xset("xfce4-desktop", p, "string", pfad)
         xset("xfce4-desktop", p.rsplit("/", 1)[0] + "/image-style", "int", 5)
+    if have("boskoop-hintergrund-passend"):   # boskoop-Bilder in der Groesse des Bildschirms
+        start("boskoop-hintergrund-passend")
 
 
 def bereich_hintergrundbild(fenster):

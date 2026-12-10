@@ -86,6 +86,10 @@ if [ -f "$T" ]; then
     [ -e "/boot/initrd.img-$KV" ] && update-initramfs -u -k "$KV" || true
 else echo "HINWEIS: boskoop-Startbild fehlt"; fi
 
+# Eigene Hintergrundbilder; Mint- und Xfce-Bilder weg (auch nach Updates), Standardbild am Anmeldebildschirm
+sh /usr/share/boskoop/hintergruende/quelle/einrichten.sh || echo "HINWEIS: Hintergrundbilder nicht eingerichtet"
+rm -rf /usr/share/boskoop/hintergruende/quelle/bilder
+
 # Mac-Programme: Vorschau, PDF-Seiten, Unterschreiben, Fotos, Mail/Kalender/Kontakte, iCloud, Mac-Namen
 sh /usr/share/boskoop/mac-programme/quelle/einrichten.sh || echo "HINWEIS: Mac-Programme nicht vollstaendig eingerichtet"
 # Finder-Extras: Archive per Doppelklick auspacken, Komprimieren, Objektanzahl als Ordnergroesse
