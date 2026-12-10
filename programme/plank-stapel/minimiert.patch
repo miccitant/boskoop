@@ -1,6 +1,6 @@
 --- lib/Items/DockItemProvider.vala
 +++ lib/Items/DockItemProvider.vala
-@@ -160,3 +160,242 @@
+@@ -160,3 +160,245 @@
  		}
  	}
  }
@@ -14,7 +14,10 @@
 +	 */
 +	internal class MinimizedWindowDockItem : DockItem
 +	{
-+		public Wnck.Window Window { get; construct; }
++		// only the window's id is kept: libwnck owns its windows, a reference of our own crashed
++		// Plank when the item was freed after the window had been closed
++		public ulong Xid { get; construct; }
++		public unowned Wnck.Window? Window { get { return Wnck.Window.@get (Xid); } }
 +		
 +		Gdk.Pixbuf? snapshot = null;
 +		uint reload_timer_id = 0U;
@@ -22,13 +25,13 @@
 +		
 +		public MinimizedWindowDockItem (Wnck.Window window)
 +		{
-+			GLib.Object (Prefs: new DockItemPreferences (), Window: window);
++			GLib.Object (Prefs: new DockItemPreferences (), Xid: window.get_xid ());
 +		}
 +		
 +		construct
 +		{
-+			Text = Window.get_name ();
-+			Window.name_changed.connect (handle_name_changed);
++			if (Window != null) Text = Window.get_name ();
++			if (Window != null) Window.name_changed.connect (handle_name_changed);
 +			// the window manager writes the picture right after unmapping the window
 +			if (!load_snapshot ())
 +				reload_timer_id = Gdk.threads_add_timeout (200, () => {
@@ -42,14 +45,14 @@
 +		
 +		~MinimizedWindowDockItem ()
 +		{
-+			Window.name_changed.disconnect (handle_name_changed);
++			if (Window != null) Window.name_changed.disconnect (handle_name_changed);
 +			if (reload_timer_id > 0U)
 +				GLib.Source.remove (reload_timer_id);
 +		}
 +		
 +		void handle_name_changed ()
 +		{
-+			Text = Window.get_name ();
++			if (Window != null) Text = Window.get_name ();
 +		}
 +		
 +		public static string snapshot_path (ulong xid)
@@ -71,7 +74,7 @@
 +		bool load_snapshot ()
 +		{
 +			try {
-+				snapshot = new Gdk.Pixbuf.from_file (snapshot_path (Window.get_xid ()));
++				snapshot = new Gdk.Pixbuf.from_file (snapshot_path (Xid));
 +			} catch (GLib.Error e) {
 +				return false;
 +			}
@@ -101,7 +104,7 @@
 +			// the app's icon in the lower right corner, like on the Mac
 +			var icon_size = (snapshot != null ? width * 45 / 100 : width);
 +			Gdk.Pixbuf? icon = null;
-+			unowned Bamf.Application? app = Bamf.Matcher.get_default ().get_application_for_xid ((uint32) Window.get_xid ());
++			unowned Bamf.Application? app = Bamf.Matcher.get_default ().get_application_for_xid ((uint32) Xid);
 +			unowned string? desktop_file = (app != null ? app.get_desktop_file () : null);
 +			if (desktop_file != null && desktop_file != "") {
 +				var info = new GLib.DesktopAppInfo.from_filename (desktop_file);
@@ -109,7 +112,7 @@
 +				if (gicon != null)
 +					icon = DrawingService.load_icon (gicon.to_string (), icon_size, icon_size);
 +			}
-+			if (icon == null)
++			if (icon == null && Window != null)
 +				icon = Window.get_icon ();
 +			if (icon != null) {
 +				icon = DrawingService.ar_scale (icon, icon_size, icon_size);
@@ -120,7 +123,7 @@
 +		
 +		protected override AnimationType on_clicked (PopupButton button, Gdk.ModifierType mod, uint32 event_time)
 +		{
-+			if (button == PopupButton.LEFT) {
++			if (button == PopupButton.LEFT && Window != null) {
 +				Window.unminimize (event_time);
 +				Window.activate (event_time);
 +			}
@@ -134,13 +137,13 @@
 +			var item = create_menu_item (_("_Open"), "window-restore", false);
 +			item.activate.connect (() => {
 +				var time = Gtk.get_current_event_time ();
-+				Window.unminimize (time);
-+				Window.activate (time);
++				if (Window != null) Window.unminimize (time);
++				if (Window != null) Window.activate (time);
 +			});
 +			items.add (item);
 +			
 +			item = create_menu_item (_("_Close"), "window-close", false);
-+			item.activate.connect (() => Window.close (Gtk.get_current_event_time ()));
++			item.activate.connect (() => { if (Window != null) Window.close (Gtk.get_current_event_time ()); });
 +			items.add (item);
 +			
 +			return items;
@@ -153,7 +156,7 @@
 +		
 +		public override string unique_id ()
 +		{
-+			return "boskoop-minimized-%lu".printf (Window.get_xid ());
++			return "boskoop-minimized-%lu".printf (Xid);
 +		}
 +	}
 +	
@@ -221,7 +224,7 @@
 +		{
 +			foreach (var element in internal_elements) {
 +				unowned MinimizedWindowDockItem? item = (element as MinimizedWindowDockItem);
-+				if (item != null && item.Window == window)
++				if (item != null && item.Xid == window.get_xid ())
 +					return item;
 +			}
 +			return null;
@@ -321,7 +324,7 @@
 +				
 +				unowned MinimizedWindowDockItem? mitem = (item as MinimizedWindowDockItem);
 +				if (mitem != null)
-+					set_rectangle (display, (X.Window) mitem.Window.get_xid (), place_atom, region);
++					set_rectangle (display, (X.Window) mitem.Xid, place_atom, region);
 +			}
 +			
 +			if (last != null) {
