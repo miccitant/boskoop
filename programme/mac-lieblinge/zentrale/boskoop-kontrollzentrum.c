@@ -477,8 +477,8 @@ akku_text (void)
           g_file_get_contents (f2, &s, NULL, NULL);
           if (s) g_strstrip (s);
           aus = g_strdup_printf ("%d %%  ·  %s", atoi (k),
-                                 !s ? "" : !strcmp (s, "Charging") ? _("Lädt") : !strcmp (s, "Full") ? _("Voll")
-                                 : !strcmp (s, "Not charging") ? _("Am Netzteil") : _("Akku"));
+                                 !s ? "" : !strcmp (s, "Charging") ? _("Lädt") : (!strcmp (s, "Full") && atoi (k) >= 95) ? _("Voll")
+                                 : (!strcmp (s, "Not charging") || !strcmp (s, "Full")) ? _("Am Netzteil") : _("Akku"));
         }
       g_free (f); g_free (f2); g_free (k); g_free (s);
     }

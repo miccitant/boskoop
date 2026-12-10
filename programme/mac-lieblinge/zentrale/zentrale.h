@@ -7,7 +7,7 @@
 
 static const char *ZENTRALE_CSS =
   "window.zentrale { background: transparent; }\n"
-  ".rahmen { background: rgba(38,38,42,0.97); border-radius: 16px; border: 1px solid rgba(255,255,255,0.10); }\n"
+  ".rahmen { background: rgba(38,38,42,1.0); border-radius: 16px; border: 1px solid rgba(255,255,255,0.10); }\n"
   ".kachel { background: rgba(255,255,255,0.07); border-radius: 12px; padding: 10px; }\n"
   ".rahmen label, .kachel label { color: #f2f2f2; }\n"
   ".klein, .rahmen label.klein { font-size: 85%; color: rgba(255,255,255,0.60); }\n"

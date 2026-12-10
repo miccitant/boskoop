@@ -32,15 +32,17 @@ def embleme(f):
 
 
 def embleme_setzen(f, liste):
-    i = Gio.FileInfo()
     if liste:
+        i = Gio.FileInfo()
         i.set_attribute_stringv("metadata::emblems", liste)
+        try:
+            f.set_attributes_from_info(i, Gio.FileQueryInfoFlags.NONE, None)
+        except GLib.Error:
+            pass
     else:
-        i.set_attribute("metadata::emblems", Gio.FileAttributeType.INVALID, None)
-    try:
-        f.set_attributes_from_info(i, Gio.FileQueryInfoFlags.NONE, None)
-    except GLib.Error:
-        pass
+        # leere Liste ganz entfernen (PyGObject kann INVALID nicht setzen)
+        subprocess.run(["gio", "set", "-t", "unset", f.get_path(), "metadata::emblems"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # Thunar zeigt die Aenderung sofort, wenn sich die Datei "aendert"
     try:
         os.utime(f.get_path(), ns=(os.stat(f.get_path()).st_atime_ns, os.stat(f.get_path()).st_mtime_ns))

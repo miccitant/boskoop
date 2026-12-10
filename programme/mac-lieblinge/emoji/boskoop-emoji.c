@@ -475,7 +475,7 @@ aufbauen (GtkApplication *app)
   GtkCssProvider *css = gtk_css_provider_new ();
   gtk_css_provider_load_from_data (css,
     "window.emoji { background: transparent; }"
-    ".rahmen { background: rgba(38,38,42,0.97); border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); }"
+    ".rahmen { background: rgba(38,38,42,1.0); border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); }"
     "entry { background: rgba(255,255,255,0.10); color: #fff; border: none; border-radius: 7px; box-shadow: none; }"
     ".name { color: rgba(255,255,255,0.65); font-size: 85%; }"
     "button.gruppe { background: none; border: none; box-shadow: none; padding: 2px; min-width: 0; font-size: 120%; }"
