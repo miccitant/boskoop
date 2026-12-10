@@ -1,0 +1,358 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -164,6 +164,7 @@
+ 
+     guint32 opacity;
+     guint32 bypass_compositor;
++    gboolean genie_hidden;      /* boskoop: wird gerade aus dem Dock zurueckgeholt */
+ };
+ 
+ static CWindow*
+@@ -2405,6 +2406,271 @@
+     return (nrects == 0 || bounds.width == 0 || bounds.height == 0);
+ }
+ 
++/* ---------- boskoop: Genie-Effekt beim Minimieren und Zurueckholen, wie am Mac ----------
++ * Beim Minimieren wird der letzte Fensterinhalt kopiert und in Streifen zum Dock "gesaugt";
++ * die Kopie bleibt liegen, bis das Fenster zurueckkommt (dann rueckwaerts) oder geschlossen wird.
++ * Abschalten pro Konto: Datei ~/.config/boskoop/kein-genie anlegen. */
++#define GENIE_MS 450
++#define GENIE_GEPARKT_MAX 6
++
++typedef struct
++{
++    ScreenInfo *screen_info;
++    Window id;
++    Pixmap pix;
++    Picture pict;
++    gint x, y, w, h;
++    gdouble tx, ty, tw;
++    gint64 start;
++    gboolean reverse;
++    gboolean running;
++} GenieAnim;
++
++static GList *genie_list = NULL;
++static void add_damage (ScreenInfo *screen_info, XserverRegion damage);
++static void damage_win (CWindow *cw);
++static guint genie_timer = 0;
++
++static gboolean
++genie_aus (void)
++{
++    gchar *f = g_build_filename (g_get_user_config_dir (), "boskoop", "kein-genie", NULL);
++    gboolean aus = g_file_test (f, G_FILE_TEST_EXISTS);
++    g_free (f);
++    return aus;
++}
++
++static void
++genie_free (GenieAnim *a)
++{
++    Display *dpy = a->screen_info->display_info->dpy;
++    myDisplayErrorTrapPush (a->screen_info->display_info);
++    if (a->pict) XRenderFreePicture (dpy, a->pict);
++    if (a->pix) XFreePixmap (dpy, a->pix);
++    myDisplayErrorTrapPopIgnored (a->screen_info->display_info);
++    genie_list = g_list_remove (genie_list, a);
++    g_free (a);
++}
++
++static GenieAnim *
++genie_find (Window id)
++{
++    GList *l;
++    for (l = genie_list; l; l = g_list_next (l))
++    {
++        if (((GenieAnim *) l->data)->id == id) return l->data;
++    }
++    return NULL;
++}
++
++/* Ziel: rechter Teil des Docks unten (dort landen am Mac minimierte Fenster), sonst Mitte unten */
++static void
++genie_target (ScreenInfo *screen_info, GenieAnim *a)
++{
++    GList *l;
++    a->tx = screen_info->width / 2.0;
++    a->ty = screen_info->height;
++    a->tw = 48;
++    for (l = screen_info->cwindows; l; l = g_list_next (l))
++    {
++        CWindow *d = (CWindow *) l->data;
++        if (d->c && (d->c->type & WINDOW_DOCK) && WIN_IS_VIEWABLE (d)
++            && d->attr.y > screen_info->height / 2 && d->attr.width > d->attr.height)
++        {
++            a->tw = MIN (64, MAX (24, d->attr.height * 0.6));
++            a->tx = d->attr.x + d->attr.width - d->attr.height * 1.4;
++            a->ty = d->attr.y + d->attr.height;
++            return;
++        }
++    }
++}
++
++static void
++genie_box (GenieAnim *a, XRectangle *r)
++{
++    gint x1 = MIN (a->x, (gint) (a->tx - a->tw)), y1 = a->y;
++    gint x2 = MAX (a->x + a->w, (gint) (a->tx + a->tw)), y2 = MAX (a->y + a->h, (gint) a->ty);
++    r->x = x1 - 2; r->y = y1 - 2; r->width = x2 - x1 + 4; r->height = y2 - y1 + 4;
++}
++
++static gboolean
++genie_tick (gpointer data)
++{
++    GList *l, *next;
++    gint64 now = g_get_monotonic_time ();
++    gboolean weiter = FALSE;
++
++    for (l = genie_list; l; l = next)
++    {
++        GenieAnim *a = l->data;
++        XRectangle r;
++        next = g_list_next (l);
++        if (!a->running) continue;
++        genie_box (a, &r);
++        add_damage (a->screen_info, XFixesCreateRegion (a->screen_info->display_info->dpy, &r, 1));
++        if (now - a->start >= GENIE_MS * 1000)
++        {
++            a->running = FALSE;
++            if (a->reverse)
++            {
++                CWindow *cw = find_cwindow_in_screen (a->screen_info, a->id);
++                if (cw)
++                {
++                    cw->genie_hidden = FALSE;
++                    damage_win (cw);
++                }
++                genie_free (a);
++            }
++        }
++        else
++        {
++            weiter = TRUE;
++        }
++    }
++    if (!weiter) genie_timer = 0;
++    return weiter;
++}
++
++static void
++genie_run (GenieAnim *a)
++{
++    a->start = g_get_monotonic_time ();
++    a->running = TRUE;
++    if (!genie_timer) genie_timer = g_timeout_add (12, genie_tick, NULL);
++}
++
++/* aus unmap_win: das Fenster wurde gerade minimiert, sein letzter Inhalt liegt in saved_picture */
++static void
++genie_minimize (CWindow *cw)
++{
++    ScreenInfo *screen_info = cw->screen_info;
++    Display *dpy = screen_info->display_info->dpy;
++    GenieAnim *a;
++    gint w, h, n;
++
++    if (!cw->c || !FLAG_TEST (cw->c->flags, CLIENT_FLAG_ICONIFIED) || !cw->saved_picture
++        || screen_info->show_desktop || screen_info->zoomed || genie_aus ())
++    {
++        return;
++    }
++    w = cw->attr.width + 2 * cw->attr.border_width;
++    h = cw->attr.height + 2 * cw->attr.border_width;
++    if (w < 8 || h < 8) return;
++    if ((a = genie_find (cw->id))) genie_free (a);
++
++    a = g_new0 (GenieAnim, 1);
++    a->screen_info = screen_info;
++    a->id = cw->id;
++    a->x = cw->attr.x; a->y = cw->attr.y; a->w = w; a->h = h;
++    myDisplayErrorTrapPush (screen_info->display_info);
++    a->pix = XCreatePixmap (dpy, screen_info->output, w, h, 32);
++    a->pict = XRenderCreatePicture (dpy, a->pix, XRenderFindStandardFormat (dpy, PictStandardARGB32), 0, NULL);
++    XRenderComposite (dpy, PictOpSrc, cw->saved_picture, None, a->pict, 0, 0, 0, 0, 0, 0, w, h);
++    XRenderSetPictureFilter (dpy, a->pict, FilterBilinear, NULL, 0);
++    if (myDisplayErrorTrapPop (screen_info->display_info) != Success)
++    {
++        genie_list = g_list_prepend (genie_list, a);
++        genie_free (a);
++        return;
++    }
++    genie_target (screen_info, a);
++    genie_list = g_list_prepend (genie_list, a);
++    genie_run (a);
++    /* nicht zu viele Kopien aufheben (Speicher) */
++    n = 0;
++    for (GList *l = genie_list, *next; l; l = next)
++    {
++        next = g_list_next (l);
++        if (!((GenieAnim *) l->data)->running && ++n > GENIE_GEPARKT_MAX) genie_free (l->data);
++    }
++}
++
++/* aus map_win: kommt ein minimiertes Fenster zurueck, laeuft der Effekt rueckwaerts */
++static void
++genie_restore (CWindow *cw)
++{
++    GenieAnim *a = genie_find (cw->id);
++    if (!a || a->running) return;
++    if (genie_aus () || cw->screen_info->zoomed || cw->attr.width + 2 * cw->attr.border_width != a->w
++        || cw->attr.height + 2 * cw->attr.border_width != a->h)
++    {
++        genie_free (a);      /* Groesse geaendert: alte Kopie passt nicht mehr */
++        return;
++    }
++    a->x = cw->attr.x; a->y = cw->attr.y;
++    genie_target (cw->screen_info, a);
++    a->reverse = TRUE;
++    cw->genie_hidden = TRUE;
++    genie_run (a);
++}
++
++static void
++genie_forget (Window id)
++{
++    GenieAnim *a = genie_find (id);
++    if (a)
++    {
++        CWindow *cw = find_cwindow_in_screen (a->screen_info, id);
++        if (cw) cw->genie_hidden = FALSE;
++        genie_free (a);
++    }
++}
++
++static void
++genie_paint (ScreenInfo *screen_info, Picture dst, XserverRegion region)
++{
++    Display *dpy = screen_info->display_info->dpy;
++    gint64 now = g_get_monotonic_time ();
++    XTransform eins = {{{ XDoubleToFixed (1), 0, 0 }, { 0, XDoubleToFixed (1), 0 }, { 0, 0, XDoubleToFixed (1) }}};
++    GList *l;
++
++    for (l = genie_list; l; l = g_list_next (l))
++    {
++        GenieAnim *a = l->data;
++        gdouble t, p1, p2, x0, y0, w, h, ty, links, rechts;
++        gint k, n;
++
++        if (!a->running || a->screen_info != screen_info) continue;
++        t = CLAMP ((now - a->start) / (GENIE_MS * 1000.0), 0.0, 1.0);
++        if (a->reverse) t = 1.0 - t;
++        /* erst wird das Fenster unten schmal, dann rutscht es ins Dock */
++        p1 = CLAMP (t / 0.45, 0.0, 1.0);
++        p1 = p1 * p1 * (3 - 2 * p1);
++        p2 = CLAMP ((t - 0.25) / 0.75, 0.0, 1.0);
++        p2 = p2 * p2;
++        x0 = a->x; y0 = a->y; w = a->w; h = a->h; ty = MAX (a->ty, y0 + 1);
++        links = a->tx - a->tw / 2.0; rechts = a->tx + a->tw / 2.0;
++        n = CLAMP (a->h / 3, 24, 260);
++
++        XFixesSetPictureClipRegion (dpy, dst, 0, 0, region);
++        for (k = 0; k < n; k++)
++        {
++            gdouble s0 = (gdouble) k / n, s1 = (gdouble) (k + 1) / n;
++            gdouble d0 = MIN (ty, y0 + s0 * h + p2 * (ty - y0));
++            gdouble d1 = MIN (ty, y0 + s1 * h + p2 * (ty - y0));
++            gdouble g, f, l0, r0, dw;
++            gint iy0, iy1;
++            if (d1 - d0 < 0.25) continue;
++            g = CLAMP (((d0 + d1) / 2 - y0) / (ty - y0), 0.0, 1.0);
++            f = p1 * (1 - cos (G_PI * g)) / 2;
++            l0 = x0 + f * (links - x0);
++            r0 = x0 + w + f * (rechts - (x0 + w));
++            dw = r0 - l0;
++            if (dw < 1) continue;
++            iy0 = (gint) floor (d0); iy1 = (gint) ceil (d1);
++            {
++                XTransform m = {{{ XDoubleToFixed (w / dw), 0, 0 },
++                                 { 0, XDoubleToFixed ((s1 - s0) * h / (d1 - d0)), XDoubleToFixed (s0 * h) },
++                                 { 0, 0, XDoubleToFixed (1) }}};
++                XRenderSetPictureTransform (dpy, a->pict, &m);
++            }
++            XRenderComposite (dpy, PictOpOver, a->pict, None, dst, 0, 0, 0, 0,
++                              (gint) floor (l0), iy0, (guint) ceil (dw) + 1, (guint) MAX (1, iy1 - iy0));
++        }
++        XRenderSetPictureTransform (dpy, a->pict, &eins);
++    }
++}
++
+ static void
+ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+ {
+@@ -2474,7 +2740,7 @@
+     {
+         cw = (CWindow *) list->data;
+         TRACE ("painting forward 0x%lx", cw->id);
+-        if (!WIN_IS_VISIBLE(cw) || !WIN_IS_DAMAGED(cw))
++        if (!WIN_IS_VISIBLE(cw) || !WIN_IS_DAMAGED(cw) || cw->genie_hidden)
+         {
+             TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
+             cw->skipped = TRUE;
+@@ -2598,6 +2864,11 @@
+         }
+     }
+ 
++    if (genie_list)
++    {
++        genie_paint (screen_info, paint_buffer, region);
++    }
++
+     TRACE ("copying data back to screen");
+ #ifdef HAVE_EPOXY
+     if (screen_info->use_glx)
+@@ -3143,6 +3414,7 @@
+ 
+     cw->viewable = TRUE;
+     cw->damaged = FALSE;
++    genie_restore (cw);
+ 
+     /* Check for new windows to un-redirect. */
+     if (WIN_HAS_DAMAGE(cw) && WIN_IS_NATIVE_OPAQUE(cw) &&
+@@ -3210,6 +3482,7 @@
+     cw->fulloverlay = FALSE;
+ 
+     free_win_data (cw, FALSE);
++    genie_minimize (cw);
+ }
+ 
+ static void
+@@ -3670,6 +3943,7 @@
+         {
+             unmap_win (cw);
+         }
++        genie_forget (cw->id);
+         screen_info = cw->screen_info;
+         g_hash_table_remove(screen_info->cwindow_hash, (gpointer) cw->id);
+         screen_info->cwindows = g_list_remove (screen_info->cwindows, (gconstpointer) cw);
+--- src/client.c
++++ src/client.c
+@@ -4273,7 +4273,15 @@
+                 {
+                     if (event->button == Button1)
+                     {
+-                        clientToggleMaximized (c, CLIENT_FLAG_MAXIMIZED, TRUE);
++                        /* boskoop: wie am Mac macht der gruene Knopf Vollbild, mit ⌥ (Alt) wird maximiert */
++                        if (event->state & AltMask)
++                        {
++                            clientToggleMaximized (c, CLIENT_FLAG_MAXIMIZED, TRUE);
++                        }
++                        else
++                        {
++                            clientToggleFullscreen (c);
++                        }
+                     }
+                     else if (event->button == Button2)
+                     {
+--- src/events.c
++++ src/events.c
+@@ -911,7 +911,8 @@
+         win = event->subwindow;
+         screen_info = c->screen_info;
+ 
+-        if ((event->button == Button1) && (state) && (state == screen_info->params->easy_click))
++        if ((event->button == Button1) && (state) && (state == screen_info->params->easy_click)
++            && !WIN_IS_BUTTON (win))   /* boskoop: ⌥-Klick auf einen Fensterknopf ist ein Klick (gruen: maximieren) */
+         {
+             button1Action (c, event);
+         }

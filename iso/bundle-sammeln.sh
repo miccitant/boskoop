@@ -238,6 +238,23 @@ put $M/touchegg.conf usr/share/boskoop/mac-gewohnheiten/touchegg.conf 644
 install -D -m 644 "$M/touchegg.conf" "$K/.config/touchegg/touchegg.conf"
 rm -f "$K/.config/touchegg/touchegg.conf.vor-boskoop" "$K/.config/Thunar/keine-uebersicht" "$K/.config/boskoop/ecken.conf"
 
+# ---------- Mac-Lieblinge: Kontrollzentrum, Mitteilungszentrale, Night Shift, Emoji, Diktieren, ⌘Tab/⌘`, Tags ----------
+# Konten bekommen es ueber die Willkommenstour (Extra "lieblinge", Standard an); siehe programme/mac-lieblinge
+L=$C/programme/mac-lieblinge
+sh "$L/bauen.sh" "$R/usr/local/bin"
+put $L/diktat/boskoop-diktat                  usr/local/bin/boskoop-diktat 755
+put $L/tags/boskoop-tags                      usr/local/bin/boskoop-tags 755
+put $L/emoji/emoji.tsv                        usr/share/boskoop/emoji.tsv 644
+for f in lieblinge-konto toshy-lieblinge.py tags/tags-aktion.py; do
+    put $L/$f usr/share/boskoop/mac-lieblinge/$(basename $f) 755; done
+put $L/diktat/einrichten.sh                   usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh 755
+put $L/symbole/boskoop-kontrollzentrum.svg    usr/local/share/icons/hicolor/scalable/apps/boskoop-kontrollzentrum.svg 644
+for f in $L/tags/boskoop-tag-*.svg; do put $f usr/local/share/icons/hicolor/scalable/emblems/$(basename $f) 644; done
+for f in boskoop-kontrollzentrum boskoop-nachtmodus boskoop-emoji boskoop-diktat; do
+    put $L/starter/$f.desktop usr/share/applications/$f.desktop 644; done
+put $L/starter/autostart-boskoop-nachtschicht.desktop  etc/xdg/autostart/boskoop-nachtschicht.desktop 644
+put $L/starter/autostart-boskoop-diktat-taste.desktop  etc/xdg/autostart/boskoop-diktat-taste.desktop 644
+
 # ---------- Verschiedene MacBooks (2012-2015): Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
@@ -311,6 +328,8 @@ put $C/programme/thunar-blass/uebersicht.patch usr/local/share/boskoop/wache/thu
 put $C/programme/thunar-blass/umbenennen.patch usr/local/share/boskoop/wache/thunar-blass/umbenennen.patch 644
 put $C/programme/plank-stapel/deb-bauen.sh      usr/local/share/boskoop/wache/plank-stapel/deb-bauen.sh 644
 put $C/programme/plank-stapel/stapel.patch      usr/local/share/boskoop/wache/plank-stapel/stapel.patch 644
+put $C/programme/fenster-genie/deb-bauen.sh     usr/local/share/boskoop/wache/fenster-genie/deb-bauen.sh 644
+put $C/programme/fenster-genie/genie.patch      usr/local/share/boskoop/wache/fenster-genie/genie.patch 644
 put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644

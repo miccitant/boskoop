@@ -45,6 +45,12 @@ apt-get install -y --no-install-recommends gnome-common valac libbamf3-dev libca
     libgdk-pixbuf-2.0-dev libgee-0.8-dev libgnome-menu-3-dev libwnck-3-dev libxml2-utils libx11-dev \
     valadoc at-spi2-core dbus-x11 xvfb >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/plank-stapel/deb-bauen.sh" "$D/debs"
+# Fenstermanager (xfwm4) mit Genie-Effekt und gruenem Knopf = Vollbild
+apt-get install -y --no-install-recommends libdrm-dev libepoxy-dev libstartup-notification0-dev libxfixes-dev \
+    libxpresent-dev libxres-dev x11proto-present-dev >/dev/null
+sudo -u "$BENUTZER" sh "$C/programme/fenster-genie/deb-bauen.sh" "$D/debs"
+# Mac-Lieblinge (Kontrollzentrum, Emoji ...) werden beim Einsammeln gebaut
+apt-get install -y --no-install-recommends libxtst-dev >/dev/null
 
 echo "== 2/6 Mint entpacken"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"

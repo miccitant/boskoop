@@ -1,0 +1,202 @@
+#!/bin/sh
+# Mac-Lieblinge fuer EIN Konto ein- oder ausschalten (laeuft als dieses Konto; angemeldet mit dessen
+# Sitzungs-Bus, abgemeldet unter dbus-run-session mit OFFLINE=1).  einrichten.sh ruft das fuer alle Konten auf,
+# neue Konten bekommen es ueber die Willkommenstour.
+#   lieblinge-konto an|aus
+# - Menueleiste: Kontrollzentrum-Symbol vor der Uhr, Uhr oeffnet die Mitteilungszentrale (Genmon), keine Glocke
+# - ⌘Tab: ein Eintrag pro Programm mit grossen Symbolen; ⌘` wechselt die Fenster eines Programms
+# - Dock: Vergroesserung beim Darueberfahren
+# - ⌃⌘ Leertaste: Emoji, ⌃⌘F: Vollbild, Mitteilungen werden fuer die Mitteilungszentrale aufgehoben
+# - Finder: Rechtsklick > Tags
+S=/usr/share/boskoop/mac-lieblinge
+X="xfconf-query -c xfce4-panel"
+K="xfconf-query -c xfce4-keyboard-shortcuts"
+W="xfconf-query -c xfwm4"
+N="xfconf-query -c xfce4-notifyd"
+B=$HOME/.config/boskoop
+mkdir -p "$B"
+$X -l >/dev/null 2>&1 || { echo "$(id -un): Einstellungen nicht erreichbar"; exit 1; }
+
+kurz() { # Kuerzel setzen, nur wenn frei oder schon von boskoop
+    alt=$($K -p "$1" 2>/dev/null)
+    case "$alt" in ""|boskoop-*|fullscreen_key) $K -p "$1" -n -t string -s "$2" ;; esac
+}
+kurz_weg() { alt=$($K -p "$1" 2>/dev/null); case "$alt" in boskoop-*|fullscreen_key) $K -p "$1" -r ;; esac; }
+merken() { # alten Wert fuer "aus" aufheben (nur beim ersten Mal)
+    f="$B/lieblinge-vorher"; grep -qs "^$1 $2=" "$f" && return
+    v=$(xfconf-query -c "$1" -p "$2" 2>/dev/null) || v="@leer@"
+    printf '%s %s=%s\n' "$1" "$2" "$v" >> "$f"
+}
+setzen() { merken "$1" "$2"; xfconf-query -c "$1" -p "$2" -n -t "$3" -s "$4"; }
+zurueck() { # alle gemerkten Werte wiederherstellen
+    f="$B/lieblinge-vorher"; [ -f "$f" ] || return
+    while IFS= read -r z; do
+        k=${z%% *}; rest=${z#* }; p=${rest%%=*}; v=${rest#*=}
+        if [ "$v" = "@leer@" ]; then xfconf-query -c "$k" -p "$p" -r 2>/dev/null
+        else xfconf-query -c "$k" -p "$p" -s "$v" 2>/dev/null; fi
+    done < "$f"
+    rm -f "$f"
+}
+
+# ---------- Menueleiste ----------
+ids_von() { $X -p "$1" 2>/dev/null | tail -n +3 | tr -d ' ' | grep -E '^[0-9]+$'; }
+ids_setzen() { # $1 Pfad, Rest: ids
+    p=$1; shift
+    $X -p "$p" -r 2>/dev/null
+    set -- $(for i in "$@"; do printf -- '-t int -s %s ' "$i"; done)
+    $X -p "$p" -n -a "$@"
+}
+plugin_typ() { $X -p "/plugins/plugin-$1" 2>/dev/null; }
+
+leiste_an() {
+    [ -s "$B/leiste-vorher" ] && return 0            # schon umgebaut
+    UHR=$($X -l -v | awk '$2=="clock" && $1 ~ /^\/plugins\/plugin-[0-9]+$/ {sub(/.*-/,"",$1); print $1; exit}')
+    [ -n "$UHR" ] || { echo "$(id -un): keine Uhr in der Leiste gefunden, Leiste bleibt"; return 0; }
+    PANEL=""
+    for p in $($X -l | grep -E '^/panels/panel-[0-9]+/plugin-ids$'); do
+        ids_von "$p" | grep -qx "$UHR" && PANEL=$p
+    done
+    [ -n "$PANEL" ] || return 0
+    ALT=$(ids_von "$PANEL" | tr '\n' ' ')
+    printf '%s\n%s\n' "$PANEL" "$ALT" > "$B/leiste-vorher"
+    MAX=$($X -l | sed -n 's#^/plugins/plugin-\([0-9]*\)$#\1#p' | sort -n | tail -1)
+    KZ=$((MAX + 1)); GM=$((MAX + 2))
+    # Kontrollzentrum: Starter mit eigenem Symbol
+    $X -p "/plugins/plugin-$KZ" -n -t string -s launcher
+    mkdir -p "$HOME/.config/xfce4/panel/launcher-$KZ"
+    cp /usr/share/applications/boskoop-kontrollzentrum.desktop "$HOME/.config/xfce4/panel/launcher-$KZ/"
+    $X -p "/plugins/plugin-$KZ/items" -n -a -t string -s boskoop-kontrollzentrum.desktop
+    $X -p "/plugins/plugin-$KZ/disable-tooltips" -n -t bool -s true
+    # Uhr: Genmon zeigt Datum und Uhrzeit wie bisher, Klick oeffnet die Mitteilungszentrale
+    NEU=""
+    if ls /usr/lib/*/xfce4/panel/plugins/libgenmon.so >/dev/null 2>&1; then
+        FORMAT=$($X -p "/plugins/plugin-$UHR/digital-format" 2>/dev/null)
+        [ -n "$FORMAT" ] || FORMAT=$($X -p "/plugins/plugin-$UHR/digital-time-format" 2>/dev/null)
+        [ -n "$FORMAT" ] || FORMAT="%a %e. %b  %H:%M"
+        $X -p "/plugins/plugin-$GM" -n -t string -s genmon
+        printf 'Command=boskoop-mitteilungen --uhr "%s"\nUseLabel=0\nText=\nUpdatePeriod=2000\nFont=\n' "$FORMAT" \
+            > "$HOME/.config/xfce4/panel/genmon-$GM.rc"
+        printf '%s\n' "$KZ $GM" > "$B/leiste-neu"
+    else
+        GM=$UHR
+        printf '%s\n' "$KZ" > "$B/leiste-neu"
+    fi
+    for i in $ALT; do
+        case "$(plugin_typ "$i")" in
+            notification-plugin) continue ;;                  # Glocke: steckt jetzt in der Mitteilungszentrale
+            clock) NEU="$NEU $KZ $GM" ;;
+            *) NEU="$NEU $i" ;;
+        esac
+    done
+    ids_setzen "$PANEL" $NEU
+}
+
+leiste_aus() {
+    [ -s "$B/leiste-vorher" ] || return 0
+    PANEL=$(sed -n 1p "$B/leiste-vorher"); ALT=$(sed -n 2p "$B/leiste-vorher")
+    ids_setzen "$PANEL" $ALT
+    for i in $(cat "$B/leiste-neu" 2>/dev/null); do
+        case "$(plugin_typ "$i")" in launcher|genmon)
+            $X -p "/plugins/plugin-$i" -r -R 2>/dev/null
+            rm -rf "$HOME/.config/xfce4/panel/launcher-$i" "$HOME/.config/xfce4/panel/genmon-$i.rc" ;;
+        esac
+    done
+    rm -f "$B/leiste-vorher" "$B/leiste-neu"
+}
+
+# ---------- Dock-Vergroesserung (Plank) ----------
+dock() {
+    command -v dconf >/dev/null || return 0
+    D=/net/launchpad/plank/docks/dock1
+    if [ "$1" = an ]; then
+        [ -f "$B/dock-zoom-vorher" ] || { dconf read $D/zoom-enabled; dconf read $D/zoom-percent; } > "$B/dock-zoom-vorher"
+        dconf write $D/zoom-enabled true
+        dconf write $D/zoom-percent 160
+    elif [ -f "$B/dock-zoom-vorher" ]; then
+        e=$(sed -n 1p "$B/dock-zoom-vorher"); z=$(sed -n 2p "$B/dock-zoom-vorher")
+        if [ -n "$e" ]; then dconf write $D/zoom-enabled "$e"; else dconf reset $D/zoom-enabled; fi
+        if [ -n "$z" ]; then dconf write $D/zoom-percent "$z"; else dconf reset $D/zoom-percent; fi
+        rm -f "$B/dock-zoom-vorher"
+    fi
+}
+
+# ---------- ⌘Tab-Aussehen: grosse Symbole auf dunklem, rundem Grund (gtk.css, Block boskoop-tabwin) ----------
+G=$HOME/.config/gtk-3.0/gtk.css
+tabwin() {
+    if [ -f "$G" ]; then
+        sed -i '/\/\* boskoop-tabwin: Anfang \*\//,/\/\* boskoop-tabwin: Ende \*\//d' "$G"
+    fi
+    [ "$1" = an ] || return 0
+    mkdir -p "$(dirname "$G")"
+    cat >> "$G" <<'EOT'
+/* boskoop-tabwin: Anfang */
+#xfwm-tabwin { -XfwmTabwinWidget-icon-size: 96; background-color: rgba(40,40,44,0.86); border-radius: 18px; padding: 14px; border: 1px solid rgba(255,255,255,0.10); }
+#xfwm-tabwin button { border-radius: 14px; padding: 6px; background: transparent; border: none; box-shadow: none; }
+#xfwm-tabwin button:checked, #xfwm-tabwin button:hover { background: rgba(255,255,255,0.16); }
+#xfwm-tabwin label { color: #f2f2f2; }
+/* boskoop-tabwin: Ende */
+EOT
+}
+
+# ---------- Toshy: ⌘` und ⌃⌘ Leertaste / ⌃⌘F ----------
+toshy() { python3 -I $S/toshy-lieblinge.py ${1:+--weg}; }
+
+if [ "${1:-an}" = an ]; then
+    leiste_an
+    dock an
+    tabwin an
+    # ⌘Tab wie am Mac: Programme statt Fenster, Symbole statt Vorschaubilder, auch minimierte
+    setzen xfwm4 /general/cycle_apps_only bool true
+    setzen xfwm4 /general/cycle_preview bool false
+    setzen xfwm4 /general/cycle_draw_frame bool false
+    setzen xfwm4 /general/cycle_minimized bool true
+    setzen xfwm4 /general/cycle_tabwin_mode int 0
+    # Mitteilungen aufheben, damit die Mitteilungszentrale sie zeigen kann
+    setzen xfce4-notifyd /notification-log bool true
+    setzen xfce4-notifyd /log-level int 1
+    # Kuerzel (Toshy: ⌘ kommt als Strg, ⌃ als Super, ⌥ als Alt)
+    kurz "/commands/custom/<Super><Alt>grave" "boskoop-fensterwechsel"
+    kurz "/commands/custom/<Shift><Super><Alt>grave" "boskoop-fensterwechsel --zurueck"
+    kurz "/commands/custom/<Shift><Super><Alt>asciitilde" "boskoop-fensterwechsel --zurueck"
+    kurz "/commands/custom/<Super><Primary>space" "boskoop-emoji"
+    kurz "/xfwm4/custom/<Super><Primary>f" "fullscreen_key"
+    toshy
+    # Finder: Rechtsklick > Tags (uca.xml vorher neu lesen, andere Aktionen bleiben)
+    U=$HOME/.config/Thunar/uca.xml
+    [ -f "$U" ] && python3 -I $S/tags-aktion.py "$U"
+    rm -f "$HOME/.config/boskoop/kein-genie"
+    rm -f "$HOME/.config/autostart/boskoop-nachtschicht.desktop" "$HOME/.config/autostart/boskoop-diktat-taste.desktop"
+else
+    leiste_aus
+    dock aus
+    tabwin aus
+    zurueck
+    for k in "/commands/custom/<Super><Alt>grave" "/commands/custom/<Shift><Super><Alt>grave" \
+             "/commands/custom/<Shift><Super><Alt>asciitilde" "/commands/custom/<Super><Primary>space" \
+             "/xfwm4/custom/<Super><Primary>f"; do kurz_weg "$k"; done
+    toshy weg
+    U=$HOME/.config/Thunar/uca.xml
+    [ -f "$U" ] && python3 -I $S/tags-aktion.py "$U" --weg
+    # Autostart nur fuer dieses Konto abschalten
+    mkdir -p "$HOME/.config/autostart"
+    for a in boskoop-nachtschicht boskoop-diktat-taste; do
+        printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$a" > "$HOME/.config/autostart/$a.desktop"
+    done
+    pkill -u "$(id -u)" -x boskoop-nachtsc 2>/dev/null
+fi
+
+if [ -z "$OFFLINE" ]; then
+    # Toshy neu laden, Leiste neu laden (behaelt ihre Umgebung, globales Menue bleibt), Fenstermanager fuer ⌘Tab-Aussehen
+    systemctl --user try-restart toshy-config.service 2>/dev/null || \
+        { [ -x "$HOME/.local/bin/toshy-config-restart" ] && "$HOME/.local/bin/toshy-config-restart" >/dev/null 2>&1 & }
+    pgrep -u "$(id -u)" -x xfce4-panel >/dev/null && { timeout 15 xfce4-panel -r >/dev/null 2>&1 || true; }
+    pgrep -u "$(id -u)" -x xfwm4 >/dev/null && (setsid xfwm4 --replace >/dev/null 2>&1 &)
+    if [ "${1:-an}" = an ]; then
+        pgrep -u "$(id -u)" -x boskoop-nachtsc >/dev/null || (setsid boskoop-nachtschicht >/dev/null 2>&1 &)
+        pgrep -u "$(id -u)" -f boskoop-diktat-taste >/dev/null || (setsid boskoop-diktat-taste >/dev/null 2>&1 &)
+    else
+        pkill -u "$(id -u)" -f boskoop-diktat-taste 2>/dev/null
+    fi
+fi
+echo "$(id -un): Mac-Lieblinge ${1:-an}"
+exit 0

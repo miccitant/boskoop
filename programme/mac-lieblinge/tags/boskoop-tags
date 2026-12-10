@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""boskoop-tags: farbige Tags wie im Mac-Finder (Rechtsklick > Tags).
+Der Tag erscheint als farbiger Punkt am Symbol (Emblem) und steht zusaetzlich im erweiterten
+Attribut user.xdg.tags (Freedesktop-Konvention, wandert beim Verschieben mit).  In der Seitenleiste
+des Finders erscheint je Farbe ein Eintrag, der alle Dateien mit diesem Tag zeigt.
+  boskoop-tags FARBE DATEI...     Tag setzen; haben ihn schon alle Dateien, wird er entfernt (wie am Mac)
+  boskoop-tags keine DATEI...     alle Farb-Tags entfernen
+  boskoop-tags aufraeumen         Seitenleisten-Ordner pruefen (verschobene Dateien wiederfinden)
+FARBE: rot orange gelb gruen blau lila grau"""
+import gettext, os, sys, urllib.parse
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+gettext.bindtextdomain("boskoop", os.environ.get("BOSKOOP_LOCALEDIR") or "/usr/share/locale")
+gettext.textdomain("boskoop")
+_ = gettext.gettext
+
+FARBEN = ["rot", "orange", "gelb", "gruen", "blau", "lila", "grau"]
+NAMEN = {"rot": _("Rot"), "orange": _("Orange"), "gelb": _("Gelb"), "gruen": _("Grün"),
+         "blau": _("Blau"), "lila": _("Lila"), "grau": _("Grau")}
+ORDNER = os.path.join(GLib.get_user_data_dir(), "boskoop", "tags")
+LESEZEICHEN = os.path.join(GLib.get_user_config_dir(), "gtk-3.0", "bookmarks")
+
+
+def embleme(f):
+    try:
+        i = f.query_info("metadata::emblems", Gio.FileQueryInfoFlags.NONE, None)
+        return list(i.get_attribute_stringv("metadata::emblems") or [])
+    except GLib.Error:
+        return []
+
+
+def embleme_setzen(f, liste):
+    i = Gio.FileInfo()
+    if liste:
+        i.set_attribute_stringv("metadata::emblems", liste)
+    else:
+        i.set_attribute("metadata::emblems", Gio.FileAttributeType.INVALID, None)
+    try:
+        f.set_attributes_from_info(i, Gio.FileQueryInfoFlags.NONE, None)
+    except GLib.Error:
+        pass
+    # Thunar zeigt die Aenderung sofort, wenn sich die Datei "aendert"
+    try:
+        os.utime(f.get_path(), ns=(os.stat(f.get_path()).st_atime_ns, os.stat(f.get_path()).st_mtime_ns))
+    except OSError:
+        pass
+
+
+def xattr_setzen(pfad, farben):
+    try:
+        if farben:
+            os.setxattr(pfad, "user.xdg.tags", ",".join(NAMEN[c] for c in farben).encode())
+        else:
+            os.removexattr(pfad, "user.xdg.tags")
+    except OSError:
+        pass
+
+
+def verknuepfung(farbe, pfad, an):
+    d = os.path.join(ORDNER, NAMEN[farbe])
+    os.makedirs(d, exist_ok=True)
+    name = os.path.basename(pfad.rstrip("/")) or "Ordner"
+    # vorhandene Verknuepfung auf dieselbe Datei suchen
+    for n in os.listdir(d):
+        p = os.path.join(d, n)
+        if os.path.islink(p) and os.readlink(p) == pfad:
+            if not an:
+                os.unlink(p)
+            return
+    if an:
+        ziel, i = os.path.join(d, name), 2
+        while os.path.lexists(ziel):
+            b, e = os.path.splitext(name)
+            ziel, i = os.path.join(d, "%s %d%s" % (b, i, e)), i + 1
+        os.symlink(pfad, ziel)
+        lesezeichen(farbe)
+
+
+def lesezeichen(farbe):
+    uri = Gio.File.new_for_path(os.path.join(ORDNER, NAMEN[farbe])).get_uri()
+    try:
+        alt = open(LESEZEICHEN, encoding="utf-8").read().splitlines()
+    except OSError:
+        alt = []
+    if any(z.split(" ")[0] == uri for z in alt):
+        return
+    # in Mac-Reihenfolge einsortieren (nach den anderen Tags)
+    os.makedirs(os.path.dirname(LESEZEICHEN), exist_ok=True)
+    alt.append("%s %s" % (uri, NAMEN[farbe]))
+    tags = [z for z in alt if urllib.parse.unquote(z.split(" ")[0]).startswith("file://" + ORDNER)]
+    rest = [z for z in alt if z not in tags]
+    rang = {Gio.File.new_for_path(os.path.join(ORDNER, NAMEN[c])).get_uri(): i for i, c in enumerate(FARBEN)}
+    tags.sort(key=lambda z: rang.get(z.split(" ")[0], 99))
+    open(LESEZEICHEN, "w", encoding="utf-8").write("\n".join(rest + tags) + "\n")
+
+
+def setzen(farbe, pfade):
+    dateien = [Gio.File.new_for_commandline_arg(p) for p in pfade]
+    emblem = "boskoop-tag-" + farbe
+    weg = farbe == "keine" or all(emblem in embleme(f) for f in dateien)
+    for f in dateien:
+        pfad = f.get_path()
+        if not pfad:
+            continue
+        e = embleme(f)
+        if farbe == "keine":
+            for c in FARBEN:
+                if "boskoop-tag-" + c in e:
+                    verknuepfung(c, pfad, False)
+            e = [x for x in e if not x.startswith("boskoop-tag-")]
+        elif weg:
+            e = [x for x in e if x != emblem]
+            verknuepfung(farbe, pfad, False)
+        elif emblem not in e:
+            e.append(emblem)
+            verknuepfung(farbe, pfad, True)
+        embleme_setzen(f, e)
+        xattr_setzen(pfad, [c for c in FARBEN if "boskoop-tag-" + c in e])
+
+
+def aufraeumen():
+    """Verschobene Dateien: kaputte Verknuepfungen ueber den Namen wiederfinden (plocate), sonst entfernen."""
+    import subprocess
+    for c in FARBEN:
+        d = os.path.join(ORDNER, NAMEN[c])
+        if not os.path.isdir(d):
+            continue
+        for n in os.listdir(d):
+            p = os.path.join(d, n)
+            if not os.path.islink(p) or os.path.exists(p):
+                continue
+            alt = os.readlink(p)
+            os.unlink(p)
+            try:
+                treffer = subprocess.run(["locate", "-b", "\\" + os.path.basename(alt)], capture_output=True, text=True, timeout=10).stdout.split("\n")
+            except (OSError, subprocess.SubprocessError):
+                treffer = []
+            for t in treffer:
+                if t and "boskoop-tag-" + c in embleme(Gio.File.new_for_path(t)):
+                    os.symlink(t, p)
+                    break
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 2 and sys.argv[1] == "aufraeumen":
+        aufraeumen()
+    elif len(sys.argv) >= 3 and (sys.argv[1] in FARBEN or sys.argv[1] == "keine"):
+        setzen(sys.argv[1], sys.argv[2:])
+    else:
+        print(__doc__)
+        sys.exit(2)

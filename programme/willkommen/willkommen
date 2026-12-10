@@ -316,6 +316,15 @@ def onlyoffice(on):
     return True
 
 
+def lieblinge(on):
+    """Mac-Lieblinge: Kontrollzentrum, Mitteilungszentrale, Night Shift, Emoji, Diktieren, ⌘Tab, Dock-Vergroesserung, Tags."""
+    k = "/usr/share/boskoop/mac-lieblinge/lieblinge-konto"
+    if not os.path.exists(k):
+        return False
+    r = run("sh", k, "an" if on else "aus")
+    return r is not None and r.returncode == 0
+
+
 # key, Titel, Beschreibung, Standard, Funktion, dauert lange?
 EXTRAS = [
     ("spotlight", _("Spotlight-Suche"), _("Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden."), True, spotlight, False),
@@ -325,6 +334,7 @@ EXTRAS = [
     ("bildschirmfoto", _("Bildschirmfotos wie am Mac"), _("⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem Schreibtisch."), True, bildschirmfoto, False),
     ("airdrop", _("AirDrop-Ersatz (LocalSend)"), _("Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."), True, airdrop, False),
     ("icloud", _("iCloud Fotos und Drive im Dock"), _("Deine iCloud-Fotos und -Dateien direkt im Browser öffnen."), True, icloud, False),
+    ("lieblinge", _("Kontrollzentrum, Mitteilungen und mehr"), _("Kontrollzentrum und Mitteilungszentrale oben rechts, Night Shift, Emoji mit ⌃⌘ Leertaste, Diktieren mit zweimal fn, ⌘Tab mit großen Symbolen."), True, lieblinge, False),
     ("iphone", _("iPhone-Fotos importieren"), _("Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen werden sollen."), True, iphone, False),
     ("onlyoffice", _("OnlyOffice (Pages, Numbers, Keynote)"), _("Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. Lädt ca. 1 GB aus dem Internet."), False, onlyoffice, True),
 ]
