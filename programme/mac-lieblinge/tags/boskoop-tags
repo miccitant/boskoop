@@ -7,7 +7,7 @@ des Finders erscheint je Farbe ein Eintrag, der alle Dateien mit diesem Tag zeig
   boskoop-tags keine DATEI...     alle Farb-Tags entfernen
   boskoop-tags aufraeumen         Seitenleisten-Ordner pruefen (verschobene Dateien wiederfinden)
 FARBE: rot orange gelb gruen blau lila grau"""
-import gettext, os, sys, urllib.parse
+import gettext, os, subprocess, sys, urllib.parse
 import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
