@@ -1323,6 +1323,28 @@ def modus_setzen(m):
         xset("xfwm4", "/general/theme", "string", neu)
     gset("org.gnome.desktop.interface", "color-scheme", "'prefer-dark'" if m == "dunkel" else "'default'")
     gset("org.gnome.desktop.interface", "gtk-theme", "'%s'" % thema)
+    keepass_leiste(m)
+
+
+def keepass_leiste(m):
+    """KeePassXC-Symbol in der Menueleiste: dunkel im hellen Design, hell im dunklen (gilt ab dem
+    naechsten Start von KeePassXC; ein Neustart wuerde den Tresor sperren, darum nicht erzwungen)."""
+    p = os.path.join(HOME, ".config/keepassxc/keepassxc.ini")
+    try:
+        zeilen = open(p, encoding="utf-8").read().splitlines()
+    except OSError:
+        return
+    wert = "TrayIconAppearance=" + ("monochrome-dark" if m == "hell" else "monochrome-light")
+    alt = [z for z in zeilen if z.startswith("TrayIconAppearance=")]
+    if alt and alt[0].split("=", 1)[1] == "colorful":
+        return                      # bunt gewaehlt: so lassen
+    zeilen = [z for z in zeilen if not z.startswith("TrayIconAppearance=")]
+    if "[GUI]" in zeilen:
+        zeilen.insert(zeilen.index("[GUI]") + 1, wert)
+    else:
+        zeilen += ["", "[GUI]", wert]
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("\n".join(zeilen) + "\n")
 
 
 class ModusKarte(Gtk.Button):
@@ -2694,6 +2716,9 @@ class App(Gtk.Application):
 def main():
     args = sys.argv[1:]
     bild = None
+    if args[:1] == ["--modus"] and len(args) == 2 and args[1] in THEMEN:
+        modus_setzen(args[1])
+        return
     if args[:1] == ["--bild"] and len(args) >= 2:
         bild = args[1]
         args = args[2:]
