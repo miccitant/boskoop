@@ -84,5 +84,5 @@ else
     pkill -u "$(id -u)" -f 'boskoop-apfelmenue' 2>/dev/null
 fi
 # Leiste neu laden: -r startet die LAUFENDE Leiste mit ihrer eigenen Umgebung neu (globales Menue bleibt)
-[ -z "$OFFLINE" ] && pgrep -u "$(id -u)" -x xfce4-panel >/dev/null && { timeout 15 xfce4-panel -r >/dev/null 2>&1 || true; }
+[ -z "$OFFLINE" ] && [ -z "$BOSKOOP_ERSTER_START" ] && pgrep -u "$(id -u)" -x xfce4-panel >/dev/null && { timeout 15 xfce4-panel -r >/dev/null 2>&1 || true; }
 echo "$(id -un): Apfel-Menue $1"

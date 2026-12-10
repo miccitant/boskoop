@@ -31,7 +31,7 @@ for l in $NACHSTART; do
     (cd "$H" && setsid -f sh -c "$e") >/dev/null 2>&1
 done
 # Mac-Extras mit Standardwerten einschalten (abwaehlbar in der Willkommenstour)
-/usr/local/bin/willkommen --standard 2>/dev/null
+BOSKOOP_ERSTER_START=1 /usr/local/bin/willkommen --standard 2>/dev/null
 # Intel-Grafik: Fensterbild mit GLX abgleichen (ruhiger als "auto" auf MacBooks mit Intel Iris/HD)
 [ -d /sys/module/i915 ] && xfconf-query -c xfwm4 -p /general/vblank_mode -s glx 2>/dev/null
 # Zum Schluss, nach allen Einstellungen (willkommen --standard ersetzt auch den Fenstermanager):
@@ -57,3 +57,9 @@ while [ $i -lt 15 ] && ! { pgrep -u "$U" -x xfwm4 >/dev/null && xprop -root _NET
     sleep 1; i=$((i + 1))
 done
 sleep 2
+# Kontrolle: Ist die Leiste wirklich sichtbar (vom Fenstermanager uebernommen)? Sonst neu laden.
+for _n in 1 2; do
+    wmctrl -lx 2>/dev/null | grep -q 'xfce4-panel' && break
+    leiste_da && timeout 15 xfce4-panel -r >/dev/null 2>&1
+    sleep 3
+done
