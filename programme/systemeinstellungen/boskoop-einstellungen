@@ -2754,7 +2754,11 @@ class App(Gtk.Application):
         def teil(*eintraege):
             m = Gio.Menu()
             for t, a in eintraege:
-                m.append(t, a)
+                e = Gio.MenuItem.new(t, a)
+                tasten = self.get_accels_for_action(a)
+                if tasten:      # die Leiste oben liest das Kuerzel nur aus dem Menue selbst
+                    e.set_attribute_value("accel", GLib.Variant("s", tasten[0]))
+                m.append_item(e)
             return m
 
         leiste = Gio.Menu()
