@@ -1544,6 +1544,123 @@ def ecken_schreiben(werte):
             f.write("%s=%s\n" % (e, werte[e]))
 
 
+PLANK_EIGEN = "boskoop-eigen"     # eigene Kopie des Dock-Themas fuer Animation und Anzeigen
+
+
+def plank_thema_datei():
+    """dock.theme des eigenen Dock-Themas; beim ersten Mal aus dem aktuellen Thema kopiert."""
+    ziel = os.path.join(HOME, ".local/share/plank/themes", PLANK_EIGEN)
+    jetzt = gget(PLANK, "theme", PLANK_PFAD).strip("'") or "Transparent"
+    if jetzt != PLANK_EIGEN or not os.path.exists(os.path.join(ziel, "dock.theme")):
+        quelle = None
+        for basis in (os.path.join(HOME, ".local/share/plank/themes"), "/usr/local/share/plank/themes",
+                      "/usr/share/plank/themes"):
+            for name in (jetzt, "Transparent", "Default"):
+                q = os.path.join(basis, name)
+                if name != PLANK_EIGEN and os.path.exists(os.path.join(q, "dock.theme")):
+                    quelle = q
+                    break
+            if quelle:
+                break
+        if not quelle:
+            return None
+        os.makedirs(ziel, exist_ok=True)
+        for f in os.listdir(quelle):
+            if os.path.isfile(os.path.join(quelle, f)):
+                shutil.copy(os.path.join(quelle, f), os.path.join(ziel, f))
+        with open(os.path.join(ziel, "basis"), "w") as d:
+            d.write(os.path.basename(quelle))
+    return os.path.join(ziel, "dock.theme")
+
+
+def plank_thema_lesen(schluessel, vorgabe):
+    jetzt = gget(PLANK, "theme", PLANK_PFAD).strip("'") or "Transparent"
+    for basis in (os.path.join(HOME, ".local/share/plank/themes"), "/usr/local/share/plank/themes",
+                  "/usr/share/plank/themes"):
+        f = os.path.join(basis, jetzt, "dock.theme")
+        if os.path.exists(f):
+            m = re.search(r"^%s=(\S+)" % schluessel, lies(f), re.M)
+            return float(m.group(1)) if m else vorgabe
+    return vorgabe
+
+
+def plank_thema_setzen(werte):
+    """Schluessel in [PlankDockTheme] setzen; Plank laedt das Thema neu, wenn sich der Name aendert."""
+    f = plank_thema_datei()
+    if not f:
+        return
+    z = lies(f).splitlines()
+    for k, v in werte.items():
+        neu = "%s=%s" % (k, v)
+        for i, l in enumerate(z):
+            if l.startswith(k + "="):
+                z[i] = neu
+                break
+        else:
+            i = z.index("[PlankDockTheme]") + 1 if "[PlankDockTheme]" in z else len(z)
+            if i == len(z):
+                z.append("[PlankDockTheme]")
+                i += 1
+            z.insert(i, neu)
+    with open(f, "w", encoding="utf-8") as d:
+        d.write("\n".join(z) + "\n")
+    if gget(PLANK, "theme", PLANK_PFAD).strip("'") == PLANK_EIGEN:
+        basis = lies(os.path.join(os.path.dirname(f), "basis")).strip() or "Transparent"
+        gset(PLANK, "theme", "'%s'" % basis, PLANK_PFAD)     # kurz wechseln, damit Plank neu liest
+    GLib.timeout_add(150, lambda: gset(PLANK, "theme", "'%s'" % PLANK_EIGEN, PLANK_PFAD) and False)
+
+
+GENIE_AUS = os.path.join(HOME, ".config/boskoop/kein-genie")
+
+
+def genie_da():
+    """Hat der Fenstermanager den boskoop-Genie-Effekt?"""
+    p = shutil.which("xfwm4") or "/usr/bin/xfwm4"
+    try:
+        with open(p, "rb") as f:
+            return b"kein-genie" in f.read()
+    except OSError:
+        return False
+
+
+INS_SYMBOL = os.path.join(HOME, ".config/boskoop/minimieren-ins-symbol")
+
+
+def ins_symbol_da():
+    """Kann das Dock Fenster ins Programmsymbol minimieren (boskoop-Plank)?"""
+    for p in glob.glob("/usr/lib/*/libplank.so*") + glob.glob("/usr/lib/libplank.so*"):
+        try:
+            with open(p, "rb") as f:
+                if b"minimieren-ins-symbol" in f.read():
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def datei_schalten(pfad, an):
+    if an:
+        os.makedirs(os.path.dirname(pfad), exist_ok=True)
+        open(pfad, "a").close()
+    elif os.path.exists(pfad):
+        os.remove(pfad)
+
+
+def browser_liste():
+    jetzt = run("xdg-settings", "get", "default-web-browser").strip()
+    gesehen, liste = set(), []
+    for a in Gio.AppInfo.get_all_for_type("x-scheme-handler/https"):
+        i = a.get_id() or ""
+        if i and i not in gesehen and a.should_show():
+            gesehen.add(i)
+            liste.append((i, a.get_display_name()))
+    if jetzt and jetzt not in gesehen:
+        info = Gio.DesktopAppInfo.new(jetzt) if jetzt.endswith(".desktop") else None
+        if info:
+            liste.append((jetzt, info.get_display_name()))
+    return liste, jetzt
+
+
 def bereich_dock(fenster):
     s = seite()
     if have("plank") and gget(PLANK, "icon-size", PLANK_PFAD):
@@ -1555,23 +1672,74 @@ def bereich_dock(fenster):
         zoom_an = gget(PLANK, "zoom-enabled", PLANK_PFAD) == "true"
         pos = gget(PLANK, "position", PLANK_PFAD).strip("'") or "bottom"
         hide = gget(PLANK, "hide-mode", PLANK_PFAD).strip("'") or "none"
-        s.pack_start(gruppe(
+        # Vergroesserung wie am Mac: Regler und Schalter in einer Zeile
+        zoom_adj = Gtk.Adjustment(value=max(110, gi_("zoom-percent", 150)), lower=110, upper=200,
+                                  step_increment=5, page_increment=10)
+        zoom_skala = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=zoom_adj)
+        zoom_skala.set_draw_value(False)
+        zoom_skala.set_size_request(180, -1)
+        zoom_skala.set_sensitive(zoom_an)
+        zoom_adj.connect("value-changed", lambda a: gset(PLANK, "zoom-percent", int(a.get_value()), PLANK_PFAD))
+        zoom_sw = Gtk.Switch()
+        zoom_sw.set_active(zoom_an)
+        zoom_sw.set_valign(Gtk.Align.CENTER)
+
+        def zoom_schalten(sw, _p):
+            gset(PLANK, "zoom-enabled", "true" if sw.get_active() else "false", PLANK_PFAD)
+            zoom_skala.set_sensitive(sw.get_active())
+        zoom_sw.connect("notify::active", zoom_schalten)
+        zoom_box = Gtk.Box(spacing=6)
+        zoom_box.pack_start(label(_("Klein"), "dim klein"), False, False, 0)
+        zoom_box.pack_start(zoom_skala, False, False, 0)
+        zoom_box.pack_start(label(_("Groß"), "dim klein"), False, False, 0)
+        zoom_box.pack_start(zoom_sw, False, False, 8)
+        doppel = xget("xfwm4", "/general/double_click_action", "maximize") or "maximize"
+        zeilen = [
             regler(_("Größe"), 24, 96, 2, gi_("icon-size", 48),
                    lambda v: gset(PLANK, "icon-size", int(v), PLANK_PFAD), links=_("Klein"), rechts=_("Groß")),
-            regler(_("Vergrößerung"), 100, 200, 5, gi_("zoom-percent", 150) if zoom_an else 100,
-                   lambda v: (gset(PLANK, "zoom-enabled", "true" if v > 102 else "false", PLANK_PFAD),
-                              gset(PLANK, "zoom-percent", int(v), PLANK_PFAD)),
-                   links=_("Aus"), rechts=_("Max.")),
+            zeile(_("Vergrößerung"), zoom_box),
             auswahl(_("Position auf dem Bildschirm"), [("left", _("Links")), ("bottom", _("Unten")),
                                                       ("right", _("Rechts"))], pos,
                     lambda v: gset(PLANK, "position", "'%s'" % v, PLANK_PFAD)),
-            auswahl(_("Dock automatisch ein- und ausblenden"),
-                    [("none", _("Nie")), ("intelligent", _("Wenn ein Fenster im Weg ist")), ("auto", _("Immer"))],
-                    hide if hide in ("none", "intelligent", "auto") else "intelligent",
-                    lambda v: gset(PLANK, "hide-mode", "'%s'" % v, PLANK_PFAD)),
-            titel=_("Dock")), False, False, 0)
+        ]
+        if genie_da():
+            zeilen.append(auswahl(_("Fenster minimieren mit"), [("genie", _("Genie-Effekt")),
+                                                               ("linear", _("Linear-Effekt"))],
+                                  "linear" if os.path.exists(GENIE_AUS) else "genie",
+                                  lambda v: datei_schalten(GENIE_AUS, v == "linear")))
+        if ins_symbol_da():
+            zeilen.append(schalter(_("Fenster hinter Programmsymbol minimieren"), os.path.exists(INS_SYMBOL),
+                                   lambda an: datei_schalten(INS_SYMBOL, an)))
+        zeilen += [
+            auswahl(_("Doppelklick auf die Titelleiste eines Fensters"),
+                    [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
+                     ("none", _("Keine Aktion"))],
+                    doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v)),
+            schalter(_("Dock automatisch ein- und ausblenden"), hide != "none",
+                     lambda an: gset(PLANK, "hide-mode", "'auto'" if an else "'none'", PLANK_PFAD)),
+            schalter(_("Öffnen von Programmen animieren"), plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
+                     lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"})),
+            schalter(_("Anzeige für geöffnete Programme einblenden"), plank_thema_lesen("IndicatorSize", 5) > 0,
+                     lambda an: plank_thema_setzen({"IndicatorSize": "5" if an else "0"})),
+        ]
+        s.pack_start(gruppe(*zeilen, titel=_("Dock")), False, False, 0)
     else:
         s.pack_start(hinweis(_("Das Dock (Plank) ist nicht installiert.")), False, False, 0)
+    # Schreibtisch
+    stil = xint("xfce4-desktop", "/desktop-icons/style", 2)
+    zeilen = [schalter(_("Objekte auf dem Schreibtisch anzeigen"), stil != 0,
+                       lambda an: xset("xfce4-desktop", "/desktop-icons/style", "int", 2 if an else 0))]
+    if have("xdg-settings"):
+        browser, jetzt = browser_liste()
+        if browser:
+            zeilen.append(auswahl(_("Standard-Webbrowser"), browser, jetzt,
+                                  lambda v: ok("xdg-settings", "set", "default-web-browser", v)))
+    s.pack_start(gruppe(*zeilen, titel=_("Schreibtisch")), False, False, 0)
+    # Fenster
+    s.pack_start(gruppe(schalter(_("Fenster durch Ziehen an Bildschirmränder anordnen"),
+                                 xbool("xfwm4", "/general/tile_on_move", True),
+                                 lambda an: xset("xfwm4", "/general/tile_on_move", "bool", an)),
+                        titel=_("Fenster")), False, False, 0)
     # Aktive Ecken
     werte = ecken_lesen()
 
@@ -1768,9 +1936,13 @@ def hintergruende():
         for dirpath, dirs, files in os.walk(wurzel):
             if dirpath.count(os.sep) - wurzel.count(os.sep) > 2:
                 dirs[:] = []
-            for f in sorted(files):
-                if f.lower().endswith(BILD_ENDUNGEN) and "urs" not in dirpath.split(os.sep)[-1:]:
-                    bilder.append(os.path.join(dirpath, f))
+            dirs[:] = [d for d in sorted(dirs) if d != "groessen"]   # boskoop: dieselben Bilder je Aufloesung
+            # boskoop-Standardbild zuerst; Verknuepfungen (alte Namen) nicht doppelt zeigen
+            for f in sorted(files, key=lambda f: (f != "boskoop.jpg", f)):
+                p = os.path.join(dirpath, f)
+                if f.lower().endswith(BILD_ENDUNGEN) and "urs" not in dirpath.split(os.sep)[-1:] \
+                        and not os.path.islink(p):
+                    bilder.append(p)
     return bilder[:80]
 
 
@@ -1789,6 +1961,8 @@ def hintergrund_setzen(pfad):
     for p in eigs:
         xset("xfce4-desktop", p, "string", pfad)
         xset("xfce4-desktop", p.rsplit("/", 1)[0] + "/image-style", "int", 5)
+    if have("boskoop-hintergrund-passend"):   # boskoop-Bilder in der Groesse des Bildschirms
+        start("boskoop-hintergrund-passend")
 
 
 def bereich_hintergrundbild(fenster):

@@ -79,18 +79,8 @@ rm -rf "$K/.config/systemd/user/thunar.service.d"
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
-# Dock: Finder, Programme (wie Launchpad), Firefox, Terminal, KeePassXC, Prism Launcher, ganz rechts Papierkorb
-L=$K/.config/plank/dock1/launchers
-item() { printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$2" > "$L/$1.dockitem"; }
-item thunar @@HOME@@/.local/share/applications/thunar.desktop
-item boskoop-programme /usr/share/applications/boskoop-programme.desktop
-item firefox /usr/share/applications/firefox.desktop
-item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
-item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
-item prismlauncher /var/lib/flatpak/exports/share/applications/org.prismlauncher.PrismLauncher.desktop
-item boskoop-einstellungen /usr/share/applications/boskoop-einstellungen.desktop
-# Papierkorb: Plank's eingebautes Docklet (leer/voll, Dateien darauf ziehen, Rechtsklick leeren)
-printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$L/trash.dockitem"
+# Dock: die Eintraege baut im-chroot.sh, wenn alle Programme installiert sind (nur was es wirklich gibt,
+# keine Pfade ins eigene Home: Plank wirft Eintraege weg, deren Programm es beim ersten Start nicht findet)
 
 # Icons/Themes liegen im ISO systemweit -> Pfade umbiegen
 grep -rIl "$S/.local/share/icons" "$K" | while read -r f; do
@@ -205,6 +195,12 @@ printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfc
 sed -i 's/^Name=Thunar File Manager$/Name=Finder/' "$K/.local/share/applications/thunar.desktop"
 # Finder: eigenes Symbol (Pixel-Gesicht mit Sonnenbrille) statt des Apple-Finders aus WhiteSur
 sed -i 's#^Icon=.*#Icon=boskoop-finder#' "$K/.local/share/applications/thunar.desktop"
+# ... und systemweit, damit das Dock "Finder" ohne Pfad ins eigene Home starten kann
+if grep -q '@@HOME@@' "$K/.local/share/applications/thunar.desktop"; then
+    echo "HINWEIS: thunar.desktop enthaelt Pfade ins Home, Dock nimmt das normale Thunar"
+else
+    put "$K/.local/share/applications/thunar.desktop" usr/local/share/applications/thunar.desktop 644
+fi
 # Finder: versteckte Dateien wie am Mac zuerst ausgeblendet, keine Fenstergroesse des Referenz-Kontos
 sed -i -E '/name="last-(show-hidden|window-width|window-height|window-maximized)"/d' \
     "$K/.config/xfce4/xfconf/xfce-perchannel-xml/thunar.xml"
@@ -374,8 +370,9 @@ rsync -a --exclude LIESMICH.md "$C/programme/papierkorb/" "$R/usr/share/boskoop/
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 
-# ---------- Eigenes Hintergrundbild ----------
-put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644
+# ---------- Eigene Hintergrundbilder (10 Motive in allen MacBook-Aufloesungen; im-chroot.sh richtet sie ein) ----------
+mkdir -p "$R/usr/share/boskoop/hintergruende"
+rsync -a --exclude LIESMICH.md --exclude machen.py "$C/programme/hintergruende/" "$R/usr/share/boskoop/hintergruende/quelle/"
 put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
 # Finder-Symbol: eigener Name, Thunars Fenstersymbol und WhiteSurs "file-manager" (dort der Apple-Finder)
 for n in boskoop-finder org.xfce.thunar Thunar; do
@@ -440,5 +437,5 @@ open(p, "w", encoding="utf-8").write(s2)
 PY
 put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
 put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
-sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
-echo "Hintergrund: $(grep -c boskoop/boskoop.png "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"
+sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.jpg"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+echo "Hintergrund: $(grep -c boskoop/boskoop.jpg "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"
