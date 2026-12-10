@@ -101,7 +101,8 @@ class ApfelMenue:
         name = p.pw_gecos.split(",")[0] or p.pw_name
         self.eintrag(_("Über diesen Mac"), lambda: starten("boskoop-apfel", "ueber"))
         self.trenner()
-        self.eintrag(_("Systemeinstellungen …"), lambda: starten("xfce4-settings-manager"))
+        self.eintrag(_("Systemeinstellungen …"), lambda: starten(
+            "boskoop-einstellungen" if GLib.find_program_in_path("boskoop-einstellungen") else "xfce4-settings-manager"))
         self.eintrag(_("App Store …"), lambda: starten("mintinstall"))
         self.eintrag(_("Softwareaktualisierung …"), lambda: starten("mintupdate"))
         self.trenner()

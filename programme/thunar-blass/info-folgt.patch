@@ -1,0 +1,39 @@
+--- thunar/thunar-action-manager.c.orig
++++ thunar/thunar-action-manager.c
+@@ -2163,6 +2163,21 @@
+ 
+ 
+ 
++static void
++thunar_action_manager_boskoop_info_follow (GObject    *view,
++                                           GParamSpec *pspec,
++                                           GtkWidget  *dialog)
++{
++  GList *files;
++
++  /* boskoop: show the newly selected files; keep the last ones when nothing is selected */
++  files = thunar_component_get_selected_files (THUNAR_COMPONENT (view));
++  if (files != NULL)
++    thunar_properties_dialog_set_files (THUNAR_PROPERTIES_DIALOG (dialog), files);
++}
++
++
++
+ static gboolean
+ thunar_action_manager_action_properties (ThunarActionManager *action_mgr)
+ {
+@@ -2188,6 +2203,14 @@
+           /* popup the properties dialog for all file(s) */
+           thunar_properties_dialog_set_files (THUNAR_PROPERTIES_DIALOG (dialog), action_mgr->files_to_process);
+         }
++      /* boskoop: like the Finder inspector, the info window follows the selection of the files view */
++      {
++        GtkWidget *focus = GTK_IS_WINDOW (toplevel) ? gtk_window_get_focus (GTK_WINDOW (toplevel)) : NULL;
++        GtkWidget *view  = focus != NULL ? gtk_widget_get_ancestor (focus, THUNAR_TYPE_STANDARD_VIEW) : NULL;
++        if (view != NULL)
++          g_signal_connect_object (G_OBJECT (view), "notify::selected-files",
++                                   G_CALLBACK (thunar_action_manager_boskoop_info_follow), dialog, 0);
++      }
+       gtk_widget_show (dialog);
+     }
+ 
