@@ -75,7 +75,10 @@ class ApfelMenue:
         self.programme = Gtk.Menu(reserve_toggle_size=False)
         self.bauen()
         self.programme_fuellen()
-        Gio.AppInfoMonitor.get().connect("changed", lambda *_a: self.programme_fuellen())
+        # bei Installationen kommen viele Meldungen kurz hintereinander: einmal nach Ruhe neu fuellen
+        self._fuellen_id = 0
+        self._monitor = Gio.AppInfoMonitor.get()
+        self._monitor.connect("changed", lambda *_a: self.spaeter_fuellen())
 
     # ---- Eintraege
     def eintrag(self, text, aktion, kuerzel="", menue=None):
@@ -119,6 +122,16 @@ class ApfelMenue:
         self.eintrag(_("Bildschirm sperren"), lambda: starten("xflock4"), "⌃⌘Q")
         self.eintrag(_("„%s“ abmelden …") % name, lambda: starten("boskoop-apfel", "abmelden"), "⇧⌘Q")
         self.menue.show_all()
+
+    def spaeter_fuellen(self):
+        if self._fuellen_id:
+            GLib.source_remove(self._fuellen_id)
+        self._fuellen_id = GLib.timeout_add_seconds(3, self._jetzt_fuellen)
+
+    def _jetzt_fuellen(self):
+        self._fuellen_id = 0
+        self.programme_fuellen()
+        return False
 
     def programme_fuellen(self):
         for c in self.programme.get_children():
