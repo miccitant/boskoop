@@ -2672,7 +2672,7 @@ class Fenster(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=_("Systemeinstellungen"))
         self.set_default_size(800, 620)
-        self.set_icon_name("preferences-system")
+        self.set_icon_name("boskoop-einstellungen")
         self.get_style_context().add_class("einst")
         self.verlauf, self.pos = [], -1
         self.aktuell = None
@@ -2982,7 +2982,7 @@ class App(Gtk.Application):
     def ueber(self):
         d = Gtk.AboutDialog(transient_for=self.fenster, modal=True)
         d.set_program_name(_("Systemeinstellungen"))
-        d.set_logo_icon_name("preferences-system")
+        d.set_logo_icon_name("boskoop-einstellungen")
         d.set_comments(_("Einstellungen für boskoop, aufgebaut wie am Mac."))
         d.set_website("https://github.com/miccitant/boskoop")
         d.set_website_label("github.com/miccitant/boskoop")

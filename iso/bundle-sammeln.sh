@@ -402,6 +402,7 @@ done
 # Systemeinstellungen wie am Mac; siehe programme/systemeinstellungen
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
 put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
+put $C/programme/systemeinstellungen/boskoop-einstellungen.svg usr/share/icons/hicolor/scalable/apps/boskoop-einstellungen.svg 644
 # Menueleisten-Symbole passend zu Hell/Dunkel (Toshy als ⌘, Apfel in Akzentfarbe)
 LS=$C/programme/systemeinstellungen/leiste-symbole
 for t in "$R"/usr/share/icons/WhiteSur*; do
