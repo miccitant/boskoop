@@ -38,6 +38,8 @@ rm -rf /usr/share/xfce4/backdrops/*
 # Wer noch nach dem Mint-Standardbild fragt, bekommt das boskoop-Bild
 mkdir -p /usr/share/backgrounds/linuxmint /usr/share/xfce4/backdrops
 ln -sfn "$D/$STANDARD.jpg" /usr/share/backgrounds/linuxmint/default_background.jpg
+# Xfce-Schreibtisch-Einstellungen oeffnen /usr/share/xfce4/backdrops: dort die 10 boskoop-Bilder zeigen
+for f in "$D"/*.jpg; do ln -sfn "$f" "/usr/share/xfce4/backdrops/$(basename "$f")"; done
 
 # 3. Anmeldebildschirm: Standardbild (eigene Bilder der Benutzer zeigt er weiterhin, wenn eingestellt)
 setze() {   # setze DATEI SCHLUESSEL WERT  (im Abschnitt [Greeter])
