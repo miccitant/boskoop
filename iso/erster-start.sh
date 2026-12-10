@@ -14,7 +14,7 @@ rm -f "$H/.config/autostart/mac-erster-start.desktop"
 systemctl --user daemon-reload 2>/dev/null
 systemctl --user restart toshy-session-monitor.service toshy-config.service tastatur-auto.service 2>/dev/null
 # Leiste und Dock neu laden, damit die Pfade greifen
-(sleep 3; xfce4-panel -r; pkill -x plank; setsid -f plank) >/dev/null 2>&1 &
+(sleep 3; xfce4-panel -r; pkill -x plank; setsid -f boskoop-dock) >/dev/null 2>&1 &
 # Mac-Extras mit Standardwerten einschalten (abwaehlbar in der Willkommenstour)
 /usr/local/bin/willkommen --standard 2>/dev/null
 # Intel-Grafik: Fensterbild mit GLX abgleichen (ruhiger als "auto" auf MacBooks mit Intel Iris/HD)

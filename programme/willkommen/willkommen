@@ -1067,6 +1067,16 @@ def page_fertig():
 
 
 # ---------------------------------------------------------------- Fenster
+def arbeitsflaeche():
+    """Freier Bereich des Hauptbildschirms (ohne Leiste und Dock), oder None."""
+    try:
+        d = Gdk.Display.get_default()
+        m = d.get_primary_monitor() or d.get_monitor(0)
+        return m.get_workarea()
+    except Exception:
+        return None
+
+
 class Tour(Gtk.Window):
     def __init__(self, live=True):
         super().__init__(title=_("Willkommen"))
@@ -1092,7 +1102,18 @@ class Tour(Gtk.Window):
             p.set_margin_end(48)
             p.set_margin_top(14)
             self.stack.add_named(p, str(i))
-        outer.pack_start(self.stack, True, True, 0)
+        # Kleine Bildschirme (1024x768, 1280x800 mit Leiste und Dock): Seiten scrollbar,
+        # Fenster passt in den freien Bereich statt links und unten abgeschnitten zu werden
+        frei = arbeitsflaeche()
+        if frei and (frei.width < 1100 or frei.height < 720):
+            sc = Gtk.ScrolledWindow()
+            sc.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            sc.add(self.stack)
+            outer.pack_start(sc, True, True, 0)
+            self.set_resizable(True)
+            self.set_default_size(min(940, frei.width - 16), min(640, frei.height - 48))
+        else:
+            outer.pack_start(self.stack, True, True, 0)
 
         foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         foot.set_margin_start(32)

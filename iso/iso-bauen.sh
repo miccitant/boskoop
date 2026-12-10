@@ -153,7 +153,8 @@ mkdir -p "$W/neu/casper" "$W/neu/.disk"
 chroot "$R" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$W/neu/casper/filesystem.manifest"
 du -sx --block-size=1 "$R" | cut -f1 > "$W/neu/casper/filesystem.size"
 mksquashfs "$R" "$W/neu/casper/filesystem.squashfs" -noappend -comp xz -b 1M -mem 1G
-sed 's/^Linux Mint/boskoop (basierend auf Linux Mint)/' "$W/info" > "$W/neu/.disk/info"
+# Der Live-Installer nimmt die ersten zwei Woerter als Namen ("Install boskoop 22.3.2")
+sed "s/^Linux Mint/$NAME auf Basis von Linux Mint/" "$W/info" > "$W/neu/.disk/info"
 # Startmenue: "boskoop" statt "Linux Mint"
 mkdir -p "$W/neu/boot/grub" "$W/neu/isolinux"
 for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do

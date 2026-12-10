@@ -17,7 +17,7 @@ Einstellungen je Ordner: `~/.config/boskoop/stapel.ini`. Keine Apple-Grafiken: S
 gezeichnet wird alles selbst. Läuft im Dock selbst mit, kein eigenes Programm (kein zusätzlicher Speicher).
 
 Technik: `stapel.patch` ändert Plank (`lib/Items/FileDockItem.vala`, zwei Zeilen in `HideManager.vala` und
-`DockWindow.vala`). `deb-bauen.sh` baut Plank aus der geprüften Ubuntu-Quelle mit dem Patch (Version `+stapel6`; `zoom-fluessig.patch` macht die Vergrößerung flüssig, siehe unten).
+`DockWindow.vala`). `deb-bauen.sh` baut Plank aus der geprüften Ubuntu-Quelle mit dem Patch (Version `+stapel7`; `zoom-fluessig.patch` macht die Vergrößerung flüssig, siehe unten).
 Das ISO baut es mit (`iso/iso-bauen.sh`), die boskoop-Wache baut es nach Plank-Updates neu (`plank=an` in
 `/etc/boskoop/wache.conf`). Deutsche Texte: `programme/papierkorb/plank-deutsch.py`.
 
@@ -35,3 +35,11 @@ Flüssige Vergrößerung (`zoom-fluessig.patch`): Plank zeichnet beim Vergröße
 Minimierte Fenster (`minimiert.patch`): Wie am Mac bekommt jedes minimierte Fenster ein eigenes Symbol rechts im Dock, mit einem Bild des Fensters und dem Programmsymbol in der Ecke. Ein Klick holt es zurück, Rechtsklick bietet Öffnen und Schließen. Das Bild speichert der boskoop-Fenstermanager (`programme/fenster-genie`) beim Minimieren in `$XDG_RUNTIME_DIR/boskoop-mini/`. Das Dock schreibt die Plätze in die Fenster-Eigenschaften `_BOSKOOP_DOCK_PLATZ` und `_BOSKOOP_DOCK_ENDE`, damit der Genie-Effekt genau dorthin läuft.
 
 Ordnung wie am Mac (`mac-ordnung.patch`): Der Finder steht immer ganz links, der Papierkorb immer ganz rechts (eigener Platz hinter den minimierten Fenstern). Beide lassen sich weder verschieben noch aus dem Dock ziehen, und „Im Dock behalten“ fehlt beim Finder.
+
+## Absturzschutz
+
+- `log-sicher.patch`: Plank schickte jede Meldung durch einen regulären Ausdruck. Eine lange oder
+  kaputt kodierte Meldung beim ersten Einlesen der Programmliste ließ pcre2 abstürzen
+  (gesehen beim ersten Anmelden im Live-System von 22.3.2). Jetzt nur noch kurze, gültige Meldungen.
+- `boskoop-dock` (nach `/usr/local/bin`): startet Plank und nach einem Absturz neu, höchstens
+  5 Mal in 2 Minuten. Der Autostart des ISOs nutzt ihn; `pkill plank` beendet beides.

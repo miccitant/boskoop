@@ -1,0 +1,15 @@
+--- lib/Services/Logger.vala
++++ lib/Services/Logger.vala
+@@ -111,7 +111,11 @@
+ 		
+ 		static string format_message (string msg)
+ 		{
+-			if (message_regex != null && message_regex.match (msg)) {
++			// boskoop: nur kurze, gueltige Meldungen mit ".vala" durch den Ausdruck schicken.
++			// Lange oder kaputt kodierte Meldungen (z. B. von GLib beim ersten Einlesen der
++			// Programmliste) liessen pcre2 abstuerzen und rissen das ganze Dock mit.
++			if (message_regex != null && msg.length < 1024 && msg.validate ()
++			    && msg.contains (".vala") && message_regex.match (msg)) {
+ 				var parts = message_regex.split (msg);
+ 				return "[%s%s] %s".printf (parts[1], parts[3], parts[4]);
+ 			}
