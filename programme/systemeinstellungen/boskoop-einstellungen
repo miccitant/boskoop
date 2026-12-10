@@ -1,0 +1,2706 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-einstellungen: Systemeinstellungen im Aufbau wie am Mac.
+
+Seitenleiste mit Suche und Benutzerkarte, Bereiche in Gruppen, rechts die Einstellungen in
+abgerundeten Kaesten. Jede Einstellung schreibt die echte Linux/Xfce-Einstellung (xfconf,
+NetworkManager, PulseAudio/PipeWire, Plank, ...), es gibt keine eigene Datenhaltung.
+Eigene Grafik (farbige Kacheln + Symbole aus dem freien Adwaita-Thema), keine Apple-Grafik.
+
+Aufruf:
+  boskoop-einstellungen                  Fenster oeffnen
+  boskoop-einstellungen BEREICH          gleich einen Bereich oeffnen (z. B. wlan, ton, trackpad)
+  boskoop-einstellungen --bild DATEI [BEREICH]   Bildschirmfoto des Fensters speichern (zum Pruefen)
+"""
+import configparser
+import gettext
+import glob
+import json
+import math
+import os
+import platform
+import pwd
+import grp
+import re
+import shutil
+import subprocess
+import sys
+import threading
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango, PangoCairo
+
+
+# ---------------------------------------------------------------- Sprache
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+DEUTSCH = SPRACHE == "de"
+_T = gettext.NullTranslations() if DEUTSCH else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+
+def C_(kontext, text):
+    """Text mit Zusammenhang, wenn ein Wort je nach Stelle anders uebersetzt wird (Speicher = Storage)."""
+    return _T.pgettext(kontext, text)
+
+HOME = os.path.expanduser("~")
+BENUTZER = pwd.getpwuid(os.getuid()).pw_name
+APFEL = "/usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg"
+
+
+# ---------------------------------------------------------------- Hilfen
+def run(*cmd, timeout=6, eingabe=None):
+    """Befehl ausfuehren (englische Ausgabe, damit sie lesbar bleibt). Gibt stdout oder '' zurueck."""
+    env = dict(os.environ, LC_ALL="C", LANG="C")
+    try:
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                           timeout=timeout, env=env, input=eingabe)
+        return r.stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def ok(*cmd, timeout=20):
+    """Befehl ausfuehren, True wenn erfolgreich."""
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=timeout).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def start(*cmd):
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+def have(name):
+    return shutil.which(name) is not None
+
+
+def lies(pfad, vorgabe=""):
+    try:
+        with open(pfad, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return vorgabe
+
+
+def im_hintergrund(arbeit, fertig):
+    """arbeit() in einem Faden ausfuehren, fertig(ergebnis) danach im Fenster-Faden."""
+    def f():
+        try:
+            e = arbeit()
+        except Exception:  # noqa: BLE001 - lieber leere Anzeige als Absturz
+            e = None
+        GLib.idle_add(fertig, e)
+    threading.Thread(target=f, daemon=True).start()
+
+
+def desktop_starten(*namen, befehle=()):
+    """Erstes vorhandene Programm starten: .desktop-Namen (ohne Endung), dann Befehle."""
+    for n in namen:
+        try:
+            info = Gio.DesktopAppInfo.new(n + ".desktop")
+        except TypeError:
+            info = None
+        if info:
+            try:
+                info.launch([], None)
+                return True
+            except GLib.Error:
+                pass
+    for b in befehle:
+        if isinstance(b, str):
+            b = [b]
+        if have(b[0]) and start(*b):
+            return True
+    return False
+
+
+def kann_starten(*namen, befehle=()):
+    for n in namen:
+        try:
+            if Gio.DesktopAppInfo.new(n + ".desktop"):
+                return True
+        except TypeError:
+            pass
+    return any(have(b if isinstance(b, str) else b[0]) for b in befehle)
+
+
+# -------- xfconf
+def xget(kanal, eig, vorgabe=None):
+    aus = run("xfconf-query", "-c", kanal, "-p", eig)
+    if not aus:
+        return vorgabe
+    return aus.strip()
+
+
+def xset(kanal, eig, typ, wert):
+    if typ == "bool":
+        wert = "true" if wert else "false"
+    ok("xfconf-query", "-c", kanal, "-p", eig, "-n", "-t", typ, "-s", str(wert))
+
+
+def xliste(kanal):
+    return [z.strip() for z in run("xfconf-query", "-c", kanal, "-l").splitlines() if z.strip()]
+
+
+def xbool(kanal, eig, vorgabe=False):
+    v = xget(kanal, eig)
+    return vorgabe if v is None else v.lower() == "true"
+
+
+def xint(kanal, eig, vorgabe=0):
+    try:
+        return int(float(xget(kanal, eig)))
+    except (TypeError, ValueError):
+        return vorgabe
+
+
+# -------- gsettings
+def gget(schema, key, pfad=None):
+    s = schema + (":" + pfad if pfad else "")
+    return run("gsettings", "get", s, key).strip()
+
+
+def gset(schema, key, wert, pfad=None):
+    s = schema + (":" + pfad if pfad else "")
+    ok("gsettings", "set", s, key, str(wert))
+
+
+# ---------------------------------------------------------------- Farben & Kacheln
+FARBEN = {
+    "blau": "#0a7aff", "grau": "#8e8e93", "gruen": "#30c158", "rot": "#ff3b30", "pink": "#ff2d55",
+    "indigo": "#5e5ce6", "lila": "#a550dc", "orange": "#ff9500", "petrol": "#30a8c0", "dunkel": "#3a3a3c",
+    "himmel": "#32ade6", "gelb": "#f5b800",
+}
+
+
+def hex_rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+_SYMBOLE = None
+
+
+def symbol_thema():
+    """Symbole immer aus Adwaita (frei, einheitlich), sonst aus dem eingestellten Thema."""
+    global _SYMBOLE
+    if _SYMBOLE is None:
+        _SYMBOLE = Gtk.IconTheme()
+        _SYMBOLE.set_custom_theme("Adwaita")
+    return _SYMBOLE
+
+
+def symbol_pixbuf(name, groesse, farbe=(1, 1, 1, 1)):
+    rgba = Gdk.RGBA(*farbe)
+    for thema in (symbol_thema(), Gtk.IconTheme.get_default()):
+        info = thema.lookup_icon(name, groesse, Gtk.IconLookupFlags.FORCE_SIZE)
+        if info:
+            try:
+                pb, _w = info.load_symbolic(rgba, None, None, None)
+                return pb
+            except GLib.Error:
+                pass
+    return None
+
+
+class Kachel(Gtk.DrawingArea):
+    """Abgerundetes, farbiges Quadrat mit weissem Symbol (oder Zeichen) - eigene Zeichnung."""
+
+    def __init__(self, farbe, symbol, groesse=22):
+        super().__init__()
+        self.farbe = hex_rgb(FARBEN.get(farbe, farbe))
+        self.symbol = symbol
+        self.groesse = groesse
+        self.set_size_request(groesse, groesse)
+        self.set_valign(Gtk.Align.CENTER)
+        self.connect("draw", self.malen)
+
+    def malen(self, w, cr):
+        s = self.groesse
+        r = s * 0.23
+        cr.new_sub_path()
+        cr.arc(s - r, r, r, -math.pi / 2, 0)
+        cr.arc(s - r, s - r, r, 0, math.pi / 2)
+        cr.arc(r, s - r, r, math.pi / 2, math.pi)
+        cr.arc(r, r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+        import cairo
+        g = cairo.LinearGradient(0, 0, 0, s)
+        rr, gg, bb = self.farbe
+        hell = [min(1, c + (1 - c) * 0.22) for c in (rr, gg, bb)]
+        g.add_color_stop_rgb(0, *hell)
+        g.add_color_stop_rgb(1, rr, gg, bb)
+        cr.set_source(g)
+        cr.fill()
+        if self.symbol.startswith("text:"):
+            text = self.symbol[5:]
+            lay = PangoCairo.create_layout(cr)
+            lay.set_font_description(Pango.FontDescription("Inter Bold %d" % max(6, int(s * 0.46))))
+            lay.set_text(text, -1)
+            _i, lr = lay.get_pixel_extents()
+            cr.set_source_rgb(1, 1, 1)
+            cr.move_to((s - lr.width) / 2 - lr.x, (s - lr.height) / 2 - lr.y)
+            PangoCairo.show_layout(cr, lay)
+            return
+        skala = self.get_scale_factor()
+        ig = int(s * 0.64)
+        pb = symbol_pixbuf(self.symbol, ig * skala)
+        if pb:
+            fl = Gdk.cairo_surface_create_from_pixbuf(pb, skala, self.get_window())
+            cr.set_source_surface(fl, (s - ig) / 2, (s - ig) / 2)
+            cr.paint()
+
+
+def akzentfarbe(widget):
+    ctx = widget.get_style_context()
+    for name in ("theme_selected_bg_color", "accent_bg_color", "selected_bg_color"):
+        gut, f = ctx.lookup_color(name)
+        if gut:
+            return "#%02x%02x%02x" % (int(f.red * 255), int(f.green * 255), int(f.blue * 255))
+    return "#0a7aff"
+
+
+def apfel_bild(widget, groesse):
+    """Nur der Pixel-Apfel von boskoop, in der Akzentfarbe."""
+    try:
+        svg = open(APFEL, encoding="utf-8").read()
+        svg = re.sub(r'fill="#[0-9a-fA-F]{6}"', 'fill="%s"' % akzentfarbe(widget), svg)
+        skala = widget.get_scale_factor() or 1
+        lader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+        lader.set_size(groesse * skala, groesse * skala)
+        lader.write(svg.encode())
+        lader.close()
+        bild = Gtk.Image()
+        fl = Gdk.cairo_surface_create_from_pixbuf(lader.get_pixbuf(), skala, None)
+        bild.set_from_surface(fl)
+        return bild
+    except (OSError, GLib.Error):
+        return Gtk.Image.new_from_icon_name("computer", Gtk.IconSize.DIALOG)
+
+
+def profilbild(name, groesse, voller_name=""):
+    """Benutzerbild (~/.face oder AccountsService) als runder Ausschnitt, sonst Initialen."""
+    pfade = []
+    try:
+        h = pwd.getpwnam(name).pw_dir
+        pfade += [os.path.join(h, ".face"), os.path.join(h, ".face.icon")]
+    except KeyError:
+        pass
+    pfade.append("/var/lib/AccountsService/icons/" + name)
+    bild = None
+    for p in pfade:
+        if os.path.isfile(p) and os.access(p, os.R_OK):
+            bild = p
+            break
+    da = Gtk.DrawingArea()
+    da.set_size_request(groesse, groesse)
+    da.set_valign(Gtk.Align.CENTER)
+    zust = {}
+
+    def malen(w, cr):
+        s = groesse
+        cr.arc(s / 2, s / 2, s / 2, 0, 2 * math.pi)
+        cr.clip()
+        skala = w.get_scale_factor()
+        if bild:
+            if "fl" not in zust:
+                try:
+                    pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(bild, s * skala, s * skala, False)
+                    zust["fl"] = Gdk.cairo_surface_create_from_pixbuf(pb, skala, w.get_window())
+                except GLib.Error:
+                    zust["fl"] = None
+            if zust.get("fl"):
+                cr.set_source_surface(zust["fl"], 0, 0)
+                cr.paint()
+                return
+        import cairo
+        g = cairo.LinearGradient(0, 0, 0, s)
+        g.add_color_stop_rgb(0, 0.66, 0.67, 0.71)
+        g.add_color_stop_rgb(1, 0.50, 0.51, 0.55)
+        cr.set_source(g)
+        cr.paint()
+        teile = (voller_name or name).split()
+        ini = "".join(t[0] for t in teile[:2]).upper() or "?"
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Inter Medium %d" % max(6, int(s * 0.36))))
+        lay.set_text(ini, -1)
+        _i, lr = lay.get_pixel_extents()
+        cr.set_source_rgb(1, 1, 1)
+        cr.move_to((s - lr.width) / 2 - lr.x, (s - lr.height) / 2 - lr.y)
+        PangoCairo.show_layout(cr, lay)
+    da.connect("draw", malen)
+    return da
+
+
+def voller_name(name):
+    try:
+        g = pwd.getpwnam(name).pw_gecos.split(",")[0].strip()
+        return g or name
+    except KeyError:
+        return name
+
+
+def ist_admin(name):
+    for gruppe in ("sudo", "admin", "wheel"):
+        try:
+            if name in grp.getgrnam(gruppe).gr_mem:
+                return True
+        except KeyError:
+            pass
+    return False
+
+
+# ---------------------------------------------------------------- Bausteine fuer die Seiten
+def label(text, klasse=None, xalign=0, wrap=False, markup=False):
+    l = Gtk.Label(xalign=xalign)
+    if markup:
+        l.set_markup(text)
+    else:
+        l.set_text(text)
+    if wrap:
+        l.set_line_wrap(True)
+        l.set_max_width_chars(60)
+    if klasse:
+        for k in klasse.split():
+            l.get_style_context().add_class(k)
+    return l
+
+
+def seite():
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    b.set_margin_start(20)
+    b.set_margin_end(20)
+    b.set_margin_top(14)
+    b.set_margin_bottom(22)
+    return b
+
+
+def kopf(farbe, symbol, titel, text):
+    """Grosser Kopf oben auf manchen Seiten (wie am Mac bei Batterie, Bildschirmzeit ...)."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    box.get_style_context().add_class("gruppe")
+    box.get_style_context().add_class("kopfkasten")
+    k = Kachel(farbe, symbol, 46)
+    k.set_halign(Gtk.Align.CENTER)
+    box.pack_start(k, False, False, 4)
+    box.pack_start(label(titel, "kopftitel", xalign=0.5), False, False, 0)
+    t = label(text, "dim", xalign=0.5, wrap=True)
+    t.set_justify(Gtk.Justification.CENTER)
+    box.pack_start(t, False, False, 0)
+    return box
+
+
+def gruppe(*zeilen, titel=None, fuss=None):
+    aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    if titel:
+        aussen.pack_start(label(titel, "gruppentitel"), False, False, 0)
+    lb = Gtk.ListBox()
+    lb.set_selection_mode(Gtk.SelectionMode.NONE)
+    lb.get_style_context().add_class("gruppe")
+
+    def kopfzeile(row, davor):
+        if davor and not row.get_header():
+            s = Gtk.Separator()
+            s.get_style_context().add_class("trenner")
+            row.set_header(s)
+    lb.set_header_func(kopfzeile)
+    lb.connect("row-activated", lambda _lb, row: getattr(row, "bei_klick", None) and row.bei_klick())
+    for z in zeilen:
+        if z is not None:
+            lb.add(z)
+    aussen.pack_start(lb, False, False, 0)
+    aussen.liste = lb
+    if fuss:
+        aussen.pack_start(label(fuss, "dim fuss", wrap=True), False, False, 0)
+    return aussen
+
+
+def zeile(titel, widget=None, unter=None, kachel=None, bei_klick=None, pfeil=False):
+    row = Gtk.ListBoxRow()
+    row.set_activatable(bei_klick is not None)
+    h = Gtk.Box(spacing=10)
+    h.get_style_context().add_class("zeile")
+    if kachel is not None:
+        h.pack_start(kachel, False, False, 0)
+    v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+    v.set_valign(Gtk.Align.CENTER)
+    t = label(titel, wrap=False)
+    t.set_ellipsize(Pango.EllipsizeMode.END)
+    v.pack_start(t, False, False, 0)
+    if unter:
+        u = label(unter, "dim klein", wrap=True)
+        v.pack_start(u, False, False, 0)
+        row.unter = u
+    h.pack_start(v, True, True, 0)
+    if widget is not None:
+        widget.set_valign(Gtk.Align.CENTER)
+        h.pack_end(widget, False, False, 0)
+    if pfeil:
+        p = Gtk.Image.new_from_icon_name("go-next-symbolic", Gtk.IconSize.MENU)
+        p.get_style_context().add_class("dim")
+        h.pack_end(p, False, False, 0)
+    row.add(h)
+    row.titel = t
+    if bei_klick:
+        row.bei_klick = bei_klick
+    return row
+
+
+def wert_label(text):
+    return label(text, "dim", xalign=1)
+
+
+def schalter(titel, wert, aendern, unter=None, aktiv=True):
+    sw = Gtk.Switch()
+    sw.set_active(bool(wert))
+    sw.set_sensitive(aktiv)
+    sw.connect("notify::active", lambda s, _p: aendern(s.get_active()))
+    r = zeile(titel, sw, unter)
+    r.schalter = sw
+    return r
+
+
+def regler(titel, mini, maxi, schritt, wert, aendern, links=None, rechts=None, unter=None, breite=240,
+           verzoegert=True, marken=None):
+    box = Gtk.Box(spacing=6)
+    if links:
+        box.pack_start(label(links, "dim klein"), False, False, 0)
+    adj = Gtk.Adjustment(value=wert, lower=mini, upper=maxi, step_increment=schritt, page_increment=schritt)
+    sc = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=adj)
+    sc.set_draw_value(False)
+    sc.set_size_request(breite, -1)
+    if marken:
+        for m in marken:
+            sc.add_mark(m, Gtk.PositionType.BOTTOM, None)
+    box.pack_start(sc, False, False, 0)
+    if rechts:
+        box.pack_start(label(rechts, "dim klein"), False, False, 0)
+    zust = {"id": 0}
+
+    def los():
+        zust["id"] = 0
+        aendern(adj.get_value())
+        return False
+
+    def geaendert(a):
+        if not verzoegert:
+            aendern(a.get_value())
+            return
+        if zust["id"]:
+            GLib.source_remove(zust["id"])
+        zust["id"] = GLib.timeout_add(250, los)
+    adj.connect("value-changed", geaendert)
+    r = zeile(titel, box, unter)
+    r.regler = sc
+    return r
+
+
+def auswahl(titel, optionen, aktuell, aendern, unter=None):
+    cb = Gtk.ComboBoxText()
+    for k, t in optionen:
+        cb.append(str(k), t)
+    if aktuell is not None:
+        cb.set_active_id(str(aktuell))
+    cb.connect("changed", lambda c: c.get_active_id() is not None and aendern(c.get_active_id()))
+    return zeile(titel, cb, unter)
+
+
+def knopf(text, aktion, klasse=None):
+    b = Gtk.Button(label=text)
+    if klasse:
+        b.get_style_context().add_class(klasse)
+    b.connect("clicked", lambda _b: aktion())
+    return b
+
+
+def knopfleiste(*knoepfe):
+    """Knoepfe rechtsbuendig unter einer Gruppe (wie 'Weitere Optionen ...' am Mac)."""
+    h = Gtk.Box(spacing=8)
+    h.set_halign(Gtk.Align.END)
+    for k in knoepfe:
+        if k is not None:
+            h.pack_start(k, False, False, 0)
+    return h
+
+
+def programm_knopf(text, *namen, befehle=()):
+    if not kann_starten(*namen, befehle=befehle):
+        return None
+    return knopf(text, lambda: desktop_starten(*namen, befehle=befehle))
+
+
+def hinweis(text):
+    return label(text, "dim fuss", wrap=True)
+
+
+def frage_passwort(eltern, titel, text):
+    d = Gtk.Dialog(title=titel, transient_for=eltern, modal=True)
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    d.add_button(_("Verbinden"), Gtk.ResponseType.OK).get_style_context().add_class("suggested-action")
+    d.set_default_response(Gtk.ResponseType.OK)
+    b = d.get_content_area()
+    b.set_spacing(10)
+    b.set_border_width(16)
+    b.pack_start(label(text, wrap=True), False, False, 0)
+    e = Gtk.Entry()
+    e.set_visibility(False)
+    e.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+    e.set_activates_default(True)
+    b.pack_start(e, False, False, 0)
+    zeig = Gtk.CheckButton(label=_("Passwort einblenden"))
+    zeig.connect("toggled", lambda c: e.set_visibility(c.get_active()))
+    b.pack_start(zeig, False, False, 0)
+    d.show_all()
+    antwort = d.run()
+    pw = e.get_text()
+    d.destroy()
+    return pw if antwort == Gtk.ResponseType.OK else None
+
+
+# ================================================================ Bereiche
+# Jeder Bereich: Funktion, die das Fenster (fuer Navigation) bekommt und ein Widget liefert.
+
+# ---------------------------------------------------------------- WLAN
+def nm_felder(zeile_text):
+    """nmcli -t trennt mit ':', escaped als '\\:'."""
+    teile, akt, i = [], "", 0
+    while i < len(zeile_text):
+        c = zeile_text[i]
+        if c == "\\" and i + 1 < len(zeile_text):
+            akt += zeile_text[i + 1]
+            i += 2
+            continue
+        if c == ":":
+            teile.append(akt)
+            akt = ""
+        else:
+            akt += c
+        i += 1
+    teile.append(akt)
+    return teile
+
+
+def wlan_netze(neu_suchen=False):
+    if neu_suchen:
+        run("nmcli", "device", "wifi", "rescan", timeout=10)
+    netze = {}
+    for z in run("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list",
+                 timeout=12).splitlines():
+        f = nm_felder(z)
+        if len(f) < 4 or not f[1]:
+            continue
+        aktiv, ssid, signal, sich = f[0] == "*", f[1], int(f[2] or 0), f[3]
+        if ssid not in netze or aktiv or signal > netze[ssid]["signal"]:
+            netze[ssid] = {"aktiv": aktiv or netze.get(ssid, {}).get("aktiv", False), "signal": signal,
+                           "sicher": bool(sich and sich != "--")}
+    bekannt = set()
+    for z in run("nmcli", "-t", "-f", "NAME,TYPE", "connection", "show").splitlines():
+        f = nm_felder(z)
+        if len(f) >= 2 and f[1] == "802-11-wireless":
+            bekannt.add(f[0])
+    return netze, bekannt
+
+
+def signal_symbol(s):
+    if s >= 70:
+        return "network-wireless-signal-excellent-symbolic"
+    if s >= 50:
+        return "network-wireless-signal-good-symbolic"
+    if s >= 30:
+        return "network-wireless-signal-ok-symbolic"
+    return "network-wireless-signal-weak-symbolic"
+
+
+def bereich_wlan(fenster):
+    s = seite()
+    an = run("nmcli", "-t", "-f", "WIFI", "radio").strip() == "enabled"
+    if not have("nmcli"):
+        s.pack_start(hinweis(_("NetworkManager ist nicht installiert.")), False, False, 0)
+        return s
+    netzbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+
+    def umschalten(wert):
+        ok("nmcli", "radio", "wifi", "on" if wert else "off")
+        GLib.timeout_add(1500, lambda: (laden(), False)[1])
+
+    s.pack_start(gruppe(zeile(_("WLAN"), None, kachel=Kachel("blau", "network-wireless-symbolic", 28)),
+                        schalter(_("WLAN"), an, umschalten)), False, False, 0)
+    # die erste Zeile ist nur Ueberschrift mit Kachel; Schalter steht am Mac in derselben Zeile
+    s.get_children()[0].liste.remove(s.get_children()[0].liste.get_children()[1])
+    sw = Gtk.Switch()
+    sw.set_active(an)
+    sw.set_valign(Gtk.Align.CENTER)
+    sw.connect("notify::active", lambda w, _p: umschalten(w.get_active()))
+    s.get_children()[0].liste.get_children()[0].get_child().pack_end(sw, False, False, 0)
+    s.pack_start(netzbox, False, False, 0)
+
+    def verbinden(ssid, info, bekannt):
+        if ssid in bekannt:
+            im_hintergrund(lambda: ok("nmcli", "connection", "up", "id", ssid, timeout=40),
+                           lambda e: laden())
+            return
+        pw = None
+        if info["sicher"]:
+            pw = frage_passwort(fenster, _("WLAN-Passwort"),
+                                _("Das WLAN-Netzwerk „{name}“ benötigt ein Passwort.").format(name=ssid))
+            if pw is None:
+                return
+        cmd = ["nmcli", "device", "wifi", "connect", ssid] + (["password", pw] if pw else [])
+        im_hintergrund(lambda: ok(*cmd, timeout=45), lambda e: laden() if e else fehler(ssid))
+
+    def fehler(ssid):
+        d = Gtk.MessageDialog(transient_for=fenster, modal=True, message_type=Gtk.MessageType.WARNING,
+                              buttons=Gtk.ButtonsType.OK,
+                              text=_("Verbindung mit „{name}“ fehlgeschlagen.").format(name=ssid))
+        d.format_secondary_text(_("Bitte Passwort prüfen und erneut versuchen."))
+        d.run()
+        d.destroy()
+        laden()
+
+    def zeigen(erg):
+        for c in netzbox.get_children():
+            netzbox.remove(c)
+        if not erg:
+            return
+        netze, bekannt = erg
+        if not an:
+            netzbox.pack_start(hinweis(_("WLAN ist ausgeschaltet.")), False, False, 0)
+            netzbox.show_all()
+            return
+
+        def netzzeile(ssid, info):
+            sym = Gtk.Box(spacing=8)
+            if info["sicher"]:
+                sym.pack_start(Gtk.Image.new_from_icon_name("system-lock-screen-symbolic", Gtk.IconSize.MENU),
+                               False, False, 0)
+            sym.pack_start(Gtk.Image.new_from_pixbuf(symbol_pixbuf(signal_symbol(info["signal"]), 16,
+                                                                   (0.6, 0.6, 0.6, 1))), False, False, 0)
+            if info["aktiv"]:
+                return zeile(ssid, sym, unter=_("Verbunden"),
+                             kachel=Kachel("blau", "network-wireless-symbolic", 24))
+            b = knopf(_("Verbinden"), lambda: verbinden(ssid, info, bekannt))
+            sym.pack_start(b, False, False, 0)
+            return zeile(ssid, sym)
+        aktiv = [(k, v) for k, v in netze.items() if v["aktiv"]]
+        bek = sorted([(k, v) for k, v in netze.items() if k in bekannt and not v["aktiv"]],
+                     key=lambda kv: -kv[1]["signal"])
+        andere = sorted([(k, v) for k, v in netze.items() if k not in bekannt and not v["aktiv"]],
+                        key=lambda kv: -kv[1]["signal"])
+        if aktiv:
+            netzbox.pack_start(gruppe(*[netzzeile(k, v) for k, v in aktiv]), False, False, 0)
+        if bek:
+            netzbox.pack_start(gruppe(*[netzzeile(k, v) for k, v in bek], titel=_("Bekannte Netzwerke")),
+                               False, False, 0)
+        netzbox.pack_start(gruppe(*[netzzeile(k, v) for k, v in andere[:15]] or
+                                  [zeile(_("Keine weiteren Netzwerke gefunden"))],
+                                  titel=_("Andere Netzwerke")), False, False, 0)
+        netzbox.pack_start(knopfleiste(knopf(_("Neu suchen"), lambda: laden(True)),
+                                       programm_knopf(_("Weitere Optionen …"), "nm-connection-editor",
+                                                      befehle=["nm-connection-editor"])), False, False, 0)
+        netzbox.show_all()
+
+    def laden(neu=False):
+        nonlocal an
+        an = run("nmcli", "-t", "-f", "WIFI", "radio").strip() == "enabled"
+        im_hintergrund(lambda: wlan_netze(neu), zeigen)
+    netzbox.pack_start(hinweis(_("Suche Netzwerke …")), False, False, 0)
+    laden()
+    return s
+
+
+# ---------------------------------------------------------------- Bluetooth
+def bt_geraete():
+    geraete = []
+    aus = run("bluetoothctl", "devices", "Paired", timeout=4) or run("bluetoothctl", "paired-devices", timeout=4)
+    for z in aus.splitlines():
+        m = re.match(r"Device ([0-9A-F:]{17}) (.+)", z.strip())
+        if not m:
+            continue
+        info = run("bluetoothctl", "info", m.group(1), timeout=4)
+        geraete.append({"mac": m.group(1), "name": m.group(2),
+                        "verbunden": "Connected: yes" in info,
+                        "art": (re.search(r"Icon: (\S+)", info) or [None, ""])[1]})
+    return geraete
+
+
+def bereich_bluetooth(fenster):
+    s = seite()
+    if not have("bluetoothctl"):
+        s.pack_start(hinweis(_("Bluetooth ist auf diesem Gerät nicht verfügbar.")), False, False, 0)
+        return s
+    an = "Powered: yes" in run("bluetoothctl", "show", timeout=4)
+    liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+
+    def umschalten(wert):
+        def arbeit():
+            if wert:
+                ok("rfkill", "unblock", "bluetooth")
+            return ok("bluetoothctl", "power", "on" if wert else "off", timeout=8)
+        im_hintergrund(arbeit, lambda e: laden())
+    sw = Gtk.Switch()
+    sw.set_active(an)
+    sw.connect("notify::active", lambda w, _p: umschalten(w.get_active()))
+    s.pack_start(gruppe(zeile(_("Bluetooth"), sw, kachel=Kachel("blau", "bluetooth-active-symbolic", 28),
+                              unter=_("Dieser Mac ist als „{name}“ sichtbar.").format(name=platform.node())
+                              if an else None)), False, False, 0)
+    s.pack_start(liste, False, False, 0)
+
+    def geraet_zeile(g):
+        sym = {"input-gaming": "input-gaming-symbolic", "input-mouse": "input-mouse-symbolic",
+               "input-keyboard": "input-keyboard-symbolic", "audio-headset": "audio-headphones-symbolic",
+               "audio-headphones": "audio-headphones-symbolic", "audio-card": "audio-speakers-symbolic",
+               "phone": "phone-symbolic"}.get(g["art"], "bluetooth-active-symbolic")
+        if g["verbunden"]:
+            b = knopf(_("Trennen"), lambda: im_hintergrund(
+                lambda: ok("bluetoothctl", "disconnect", g["mac"], timeout=10), lambda e: laden()))
+        else:
+            b = knopf(_("Verbinden"), lambda: im_hintergrund(
+                lambda: ok("bluetoothctl", "connect", g["mac"], timeout=20), lambda e: laden()))
+        return zeile(g["name"], b, unter=_("Verbunden") if g["verbunden"] else _("Nicht verbunden"),
+                     kachel=Kachel("grau", sym, 24))
+
+    def zeigen(geraete):
+        for c in liste.get_children():
+            liste.remove(c)
+        if geraete:
+            liste.pack_start(gruppe(*[geraet_zeile(g) for g in geraete], titel=_("Meine Geräte")),
+                             False, False, 0)
+        else:
+            liste.pack_start(gruppe(zeile(_("Keine Geräte gekoppelt")), titel=_("Meine Geräte")), False, False, 0)
+        liste.pack_start(knopfleiste(programm_knopf(_("Gerät hinzufügen …"), "blueman-manager",
+                                                    befehle=["blueman-manager"])), False, False, 0)
+        liste.show_all()
+
+    def laden():
+        im_hintergrund(bt_geraete, zeigen)
+    laden()
+    return s
+
+
+# ---------------------------------------------------------------- Netzwerk
+def bereich_netzwerk(fenster):
+    s = seite()
+    zeilen = []
+    for z in run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device").splitlines():
+        f = nm_felder(z)
+        if len(f) < 4 or f[1] in ("loopback", "bridge", "tun", "wifi-p2p") or f[0].startswith(("docker", "veth")):
+            continue
+        art = {"wifi": _("WLAN"), "ethernet": _("Ethernet"), "bluetooth": "Bluetooth"}.get(f[1], f[1])
+        sym = {"wifi": "network-wireless-symbolic", "ethernet": "network-wired-symbolic",
+               "bluetooth": "bluetooth-active-symbolic"}.get(f[1], "network-wired-symbolic")
+        verbunden = f[2].startswith("connected")
+        ip = run("nmcli", "-g", "IP4.ADDRESS", "device", "show", f[0]).strip().split("|")[0].split("/")[0]
+        status = _("Verbunden") if verbunden else _("Nicht verbunden")
+        punkt = Gtk.Box(spacing=6)
+        p = label("●", "punkt-gruen" if verbunden else "punkt-grau")
+        punkt.pack_start(p, False, False, 0)
+        zeilen.append(zeile(art, punkt, unter=status + (" · " + ip if ip else ""),
+                            kachel=Kachel("blau" if verbunden else "grau", sym, 24)))
+    if not zeilen:
+        zeilen.append(zeile(_("Keine Netzwerkanschlüsse gefunden")))
+    s.pack_start(gruppe(*zeilen), False, False, 0)
+    fw = lies("/etc/ufw/ufw.conf")
+    fw_an = re.search(r"^ENABLED=yes", fw, re.M) is not None
+    s.pack_start(gruppe(zeile(_("Firewall"), wert_label(_("Aktiv") if fw_an else _("Inaktiv")),
+                              kachel=Kachel("grau", "security-high-symbolic", 24),
+                              bei_klick=lambda: fenster.zeige("datenschutz"), pfeil=True)), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "nm-connection-editor",
+                                            befehle=["nm-connection-editor"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Batterie
+def batterie_pfad():
+    for p in sorted(glob.glob("/sys/class/power_supply/BAT*")):
+        return p
+    return None
+
+
+def netzteil_an():
+    for p in glob.glob("/sys/class/power_supply/*/online"):
+        if lies(os.path.join(os.path.dirname(p), "type")) == "Mains":
+            return lies(p) == "1"
+    return False
+
+
+def bereich_batterie(fenster):
+    s = seite()
+    bat = batterie_pfad()
+    if bat:
+        cap = lies(bat + "/capacity", "?")
+        st = lies(bat + "/status")
+        status = {"Charging": _("Wird geladen"), "Discharging": _("Batteriebetrieb"),
+                  "Full": _("Vollständig geladen"), "Not charging": _("Ladung angehalten")}.get(st, st)
+        if netzteil_an() and st != "Charging":
+            status = _("Netzteil angeschlossen") + (" · " + status if st else "")
+        try:
+            voll = int(lies(bat + "/charge_full") or lies(bat + "/energy_full"))
+            design = int(lies(bat + "/charge_full_design") or lies(bat + "/energy_full_design"))
+            zustand_pz = min(100, round(100 * voll / design))
+            zustand = _("Normal") if zustand_pz >= 80 else _("Service empfohlen")
+            zustand += " (%d %%)" % zustand_pz
+        except (ValueError, ZeroDivisionError):
+            zustand = "?"
+        stand = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        stand.get_style_context().add_class("gruppe")
+        stand.get_style_context().add_class("kopfkasten")
+        stand.pack_start(label("%s %%" % cap, "riesig", xalign=0.5), False, False, 0)
+        lb = Gtk.LevelBar()
+        lb.set_min_value(0)
+        lb.set_max_value(100)
+        try:
+            lb.set_value(int(cap))
+        except ValueError:
+            pass
+        lb.set_size_request(260, 10)
+        lb.set_halign(Gtk.Align.CENTER)
+        stand.pack_start(lb, False, False, 4)
+        stand.pack_start(label(status, "dim", xalign=0.5), False, False, 0)
+        s.pack_start(stand, False, False, 0)
+        zyk = lies(bat + "/cycle_count", "")
+        s.pack_start(gruppe(zeile(_("Batteriezustand"), wert_label(zustand)),
+                            zeile(_("Ladezyklen"), wert_label(zyk)) if zyk and zyk != "0" else None),
+                     False, False, 0)
+    # Energiemodus (leise / Power)
+    if have("leise") or os.path.exists("/usr/local/bin/leise"):
+        modus = lies("/var/lib/leise/modus", "leise")
+        hinweis_l = label("", "dim fuss", wrap=True)
+
+        def setzen(m):
+            arg = "an" if m == "leise" else "aus"
+            im_hintergrund(lambda: ok("pkexec", "/usr/local/bin/leise", arg, timeout=60),
+                           lambda e: hinweis_l.set_text("" if e else _("Konnte den Modus nicht ändern.")))
+        g = gruppe(auswahl(_("Energiemodus"), [("leise", _("Leise (Lüfter fast still)")),
+                                              ("power", _("Power (volle Leistung)"))], modus, setzen,
+                           unter=_("Leise: weniger Wärme, längere Laufzeit. Power: für Spiele und große Aufgaben.")),
+                   titel=_("Energie"))
+        s.pack_start(g, False, False, 0)
+        s.pack_start(hinweis_l, False, False, 0)
+    # Ladelimit
+    if os.path.exists("/usr/local/bin/akku-limit-apply"):
+        try:
+            limit = int(lies("/etc/akku-limit.conf", "80"))
+        except ValueError:
+            limit = 80
+        meldung = label("", "dim fuss", wrap=True)
+
+        def limit_setzen(v):
+            v = int(round(v / 5) * 5)
+            # xgettext: no-python-format
+            gut = _("Ladelimit {wert} % gespeichert.").format(wert=v)
+            schlecht = _("Ladelimit konnte nicht gesetzt werden.")
+            im_hintergrund(lambda: ok("pkexec", "/usr/local/bin/akku-limit-apply", str(v), timeout=60),
+                           lambda e: meldung.set_text(gut if e else schlecht))
+        r = regler(_("Laden begrenzen auf"), 50, 100, 5, limit, limit_setzen, links="50 %", rechts="100 %",
+                   # xgettext: no-python-format
+                   unter=_("Schont den Akku, wenn der Mac meist am Netzteil hängt (80 % empfohlen)."),
+                   marken=[60, 70, 80, 90])
+        s.pack_start(gruppe(r, titel=_("Akku schonen")), False, False, 0)
+        s.pack_start(meldung, False, False, 0)
+    # Bildschirm aus
+    pm = "xfce4-power-manager"
+    opts = [(0, _("Nie")), (1, _("1 Minute")), (2, _("2 Minuten")), (5, _("5 Minuten")), (10, _("10 Minuten")),
+            (15, _("15 Minuten")), (30, _("30 Minuten")), (60, _("1 Stunde"))]
+    bat_aus = xint(pm, "/xfce4-power-manager/dpms-on-battery-off", 5)
+    ac_aus = xint(pm, "/xfce4-power-manager/dpms-on-ac-off", 10)
+    for wert in (bat_aus, ac_aus):
+        if wert not in [o[0] for o in opts]:
+            opts.append((wert, _("{n} Minuten").format(n=wert)))
+    opts.sort()
+    s.pack_start(gruppe(
+        auswahl(_("Bildschirm ausschalten (Batterie)"), opts, bat_aus,
+                lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-battery-sleep", "uint", v),
+                           xset(pm, "/xfce4-power-manager/dpms-on-battery-off", "uint", v))),
+        auswahl(_("Bildschirm ausschalten (Netzteil)"), opts, ac_aus,
+                lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-ac-sleep", "uint", v),
+                           xset(pm, "/xfce4-power-manager/dpms-on-ac-off", "uint", v))),
+        titel=_("Bei Inaktivität")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce4-power-manager-settings",
+                                            befehle=["xfce4-power-manager-settings"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Allgemein (mit Unterseiten)
+MODELLE = {
+    "MacBook4,1": "MacBook (Anfang 2008)", "MacBook5,1": "MacBook (13 Zoll, Aluminium, Ende 2008)",
+    "MacBook5,2": "MacBook (13 Zoll, 2009)", "MacBook6,1": "MacBook (13 Zoll, Ende 2009)",
+    "MacBook7,1": "MacBook (13 Zoll, Mitte 2010)", "MacBookAir3,2": "MacBook Air (13 Zoll, Ende 2010)",
+    "MacBookAir4,2": "MacBook Air (13 Zoll, Mitte 2011)", "MacBookAir5,2": "MacBook Air (13 Zoll, Mitte 2012)",
+    "MacBookAir6,2": "MacBook Air (13 Zoll, 2013/2014)", "MacBookAir7,2": "MacBook Air (13 Zoll, 2015/2017)",
+    "MacBookPro5,5": "MacBook Pro (13 Zoll, Mitte 2009)", "MacBookPro7,1": "MacBook Pro (13 Zoll, Mitte 2010)",
+    "MacBookPro8,1": "MacBook Pro (13 Zoll, 2011)", "MacBookPro9,2": "MacBook Pro (13 Zoll, Mitte 2012)",
+    "MacBookPro10,2": "MacBook Pro (Retina, 13 Zoll, 2012/2013)",
+    "MacBookPro11,1": "MacBook Pro (Retina, 13 Zoll, Ende 2013/2014)",
+    "MacBookPro12,1": "MacBook Pro (Retina, 13 Zoll, Anfang 2015)",
+}
+
+
+def modell():
+    kennung = lies("/sys/class/dmi/id/product_name")
+    name = MODELLE.get(kennung)
+    if not name:
+        return kennung or _("Computer"), ""
+    if not DEUTSCH:
+        name = (name.replace("Zoll", "inch").replace("Anfang", "Early").replace("Mitte", "Mid")
+                .replace("Ende", "Late").replace("Aluminium", "Aluminum"))
+    if " (" in name:
+        a, b = name.split(" (", 1)
+        return a, b.rstrip(")")
+    return name, ""
+
+
+ALLGEMEIN = [
+    ("info", _("Info"), "grau", "computer-symbolic"),
+    ("softwareupdate", _("Softwareupdate"), "grau", "emblem-system-symbolic"),
+    ("speicher", C_("Festplatte", "Speicher"), "grau", "drive-harddisk-symbolic"),
+    (None,),
+    ("anmeldeobjekte", _("Anmeldeobjekte"), "grau", "view-list-symbolic"),
+    ("sprache", _("Sprache & Region"), "blau", "preferences-desktop-locale-symbolic"),
+    ("datum", _("Datum & Uhrzeit"), "blau", "preferences-system-time-symbolic"),
+    ("freigaben", _("Freigaben"), "grau", "preferences-system-sharing-symbolic"),
+    (None,),
+    ("timemachine", _("Time Machine"), "gruen", "document-open-recent-symbolic"),
+]
+
+
+def bereich_allgemein(fenster):
+    s = seite()
+    s.pack_start(kopf("grau", "emblem-system-symbolic", _("Allgemein"),
+                      _("Systemaktualisierungen und Speicher verwalten, Sprache, Datum und Uhrzeit festlegen "
+                        "und Backups mit Time Machine einrichten.")), False, False, 0)
+    blk = []
+    for e in ALLGEMEIN + [(None,)]:
+        if e[0] is None:
+            if blk:
+                s.pack_start(gruppe(*blk), False, False, 0)
+            blk = []
+            continue
+        ziel = e[0]
+        blk.append(zeile(e[1], kachel=Kachel(e[2], e[3], 24), pfeil=True,
+                         bei_klick=lambda z=ziel: fenster.zeige("allgemein/" + z)))
+    return s
+
+
+def bereich_info(fenster):
+    s = seite()
+    oben = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    oben.set_margin_top(6)
+    bild = apfel_bild(fenster, 84)
+    oben.pack_start(bild, False, False, 4)
+    name, jahr = modell()
+    oben.pack_start(label(name, "riesig", xalign=0.5), False, False, 0)
+    if jahr:
+        oben.pack_start(label(jahr, "dim", xalign=0.5), False, False, 0)
+    s.pack_start(oben, False, False, 0)
+    m = re.search(r"^model name\s*:\s*(.+)$", lies("/proc/cpuinfo"), re.M)
+    cpu = re.sub(r"\((R|TM)\)|CPU|Processor", "", m.group(1) if m else platform.processor())
+    cpu = re.sub(r"\s+@\s+", " · ", re.sub(r"\s+", " ", cpu)).strip()
+    m = re.search(r"^MemTotal:\s*(\d+)", lies("/proc/meminfo"), re.M)
+    ram = "%d GB" % max(1, round(int(m.group(1)) / 1024 / 1024)) if m else "?"
+    gpu = ""
+    for z in run("lspci", timeout=3).splitlines():
+        if "VGA" in z or "3D controller" in z:
+            gpu = re.sub(r"Corporation |Inc\. |\[AMD/ATI\] |\s*\(rev [^)]*\)", "", z.split(": ", 1)[-1])[:60]
+            break
+    osr = {}
+    for z in lies("/etc/os-release").splitlines():
+        if "=" in z:
+            k, v = z.split("=", 1)
+            osr[k] = v.strip('"')
+    bv = lies("/etc/boskoop/version")
+    system = ("boskoop " + bv).strip() if bv or os.path.exists("/etc/boskoop") else osr.get("PRETTY_NAME", "Linux")
+    zeilen = [zeile(_("Name"), wert_label(platform.node())),
+              zeile(_("Prozessor"), wert_label(cpu)),
+              zeile(_("Grafik"), wert_label(gpu)) if gpu else None,
+              zeile(_("Arbeitsspeicher"), wert_label(ram)),
+              zeile(_("System"), wert_label(system)),
+              zeile(_("Basis"), wert_label((osr.get("PRETTY_NAME", "") + " · " if system != osr.get(
+                  "PRETTY_NAME") else "") + "Linux " + platform.release().split("-")[0]))]
+    s.pack_start(gruppe(*zeilen), False, False, 0)
+    s.pack_start(gruppe(zeile(C_("Festplatte", "Speicher"), pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/speicher"),
+                              kachel=Kachel("grau", "drive-harddisk-symbolic", 24))), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Systembericht …"), "mintreport", befehle=["mintreport"])),
+                 False, False, 0)
+    return s
+
+
+def bereich_softwareupdate(fenster):
+    s = seite()
+    s.pack_start(kopf("grau", "emblem-system-symbolic", _("Softwareupdate"),
+                      _("Hält das System, die Programme und die boskoop-Anpassungen aktuell.")), False, False, 0)
+    auto = ok("systemctl", "is-enabled", "mintupdate-automation-upgrade.timer")
+    s.pack_start(gruppe(zeile(_("Automatische Updates"),
+                              wert_label(_("Ein") if auto else _("Aus")),
+                              unter=_("Sicherheitsupdates werden im Hintergrund installiert."))), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Nach Updates suchen …"), "mintupdate", befehle=["mintupdate"])),
+                 False, False, 0)
+    return s
+
+
+def groesse_text(b):
+    for e in ("B", "KB", "MB", "GB", "TB"):
+        if b < 1000 or e == "TB":
+            return ("%.0f %s" if e in ("B", "KB", "MB") else "%.1f %s") % (b, e)
+        b /= 1000
+    return str(b)
+
+
+def bereich_speicher(fenster):
+    s = seite()
+    gesehen = set()
+    for pfad, name in (("/", _("System")), (HOME, _("Benutzer")), ("/home", _("Benutzer"))):
+        try:
+            st = os.statvfs(pfad)
+        except OSError:
+            continue
+        key = st.f_fsid if hasattr(st, "f_fsid") else pfad
+        if key in gesehen:
+            continue
+        gesehen.add(key)
+        ges = st.f_blocks * st.f_frsize
+        frei = st.f_bavail * st.f_frsize
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.get_style_context().add_class("gruppe")
+        box.get_style_context().add_class("kopfkasten")
+        h = Gtk.Box()
+        h.pack_start(label(C_("Titel", "Festplatte") if pfad == "/" else name, "fett"), False, False, 0)
+        h.pack_end(label(_("{frei} von {ges} verfügbar").format(frei=groesse_text(frei), ges=groesse_text(ges)),
+                         "dim"), False, False, 0)
+        box.pack_start(h, False, False, 0)
+        lb = Gtk.LevelBar()
+        lb.set_min_value(0)
+        lb.set_max_value(1)
+        lb.set_value(1 - frei / ges if ges else 0)
+        lb.set_size_request(-1, 12)
+        box.pack_start(lb, False, False, 0)
+        s.pack_start(box, False, False, 0)
+    papier = os.path.join(HOME, ".local/share/Trash/files")
+    try:
+        n = len(os.listdir(papier))
+    except OSError:
+        n = 0
+
+    def leeren():
+        ok("gio", "trash", "--empty")
+        fenster.zeige("allgemein/speicher", neu=True)
+    s.pack_start(gruppe(zeile(_("Papierkorb"),
+                              knopf(_("Leeren …"), leeren) if n else wert_label(_("Leer")),
+                              unter=(_("{n} Objekte").format(n=n) if n else None),
+                              kachel=Kachel("grau", "user-trash-symbolic", 24))), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Festplattenbelegung …"), "org.gnome.baobab", "baobab",
+                                            befehle=["baobab"])), False, False, 0)
+    return s
+
+
+def autostart_eintraege():
+    eintraege = {}
+    for ordner in ("/etc/xdg/autostart", os.path.join(HOME, ".config/autostart")):
+        for p in sorted(glob.glob(ordner + "/*.desktop")):
+            cp = configparser.RawConfigParser(strict=False, interpolation=None)
+            cp.optionxform = str
+            try:
+                cp.read(p, encoding="utf-8")
+                d = dict(cp["Desktop Entry"])
+            except (configparser.Error, KeyError, UnicodeDecodeError):
+                continue
+            alt = eintraege.get(os.path.basename(p), {})
+            alt.update(d)
+            alt["_datei"] = os.path.basename(p)
+            eintraege[os.path.basename(p)] = alt
+    erg = []
+    for datei, d in eintraege.items():
+        if d.get("NoDisplay", "").lower() == "true":
+            continue
+        nur = d.get("OnlyShowIn", "")
+        if nur and "XFCE" not in nur:
+            continue
+        if "XFCE" in d.get("NotShowIn", ""):
+            continue
+        name = d.get("Name[%s]" % SPRACHE) or d.get("Name") or datei
+        an = d.get("Hidden", "false").lower() != "true" and \
+            d.get("X-GNOME-Autostart-enabled", "true").lower() != "false"
+        erg.append((name, datei, an, d.get("Icon", "")))
+    return sorted(erg, key=lambda e: e[0].lower())
+
+
+def autostart_setzen(datei, an):
+    ziel = os.path.join(HOME, ".config/autostart", datei)
+    quelle = ziel if os.path.exists(ziel) else os.path.join("/etc/xdg/autostart", datei)
+    try:
+        zeilen = open(quelle, encoding="utf-8").read().splitlines()
+    except OSError:
+        return
+    zeilen = [z for z in zeilen if not z.startswith("Hidden=")]
+    i = next((n for n, z in enumerate(zeilen) if z.strip() == "[Desktop Entry]"), 0)
+    zeilen.insert(i + 1, "Hidden=%s" % ("false" if an else "true"))
+    os.makedirs(os.path.dirname(ziel), exist_ok=True)
+    with open(ziel, "w", encoding="utf-8") as f:
+        f.write("\n".join(zeilen) + "\n")
+
+
+def bereich_anmeldeobjekte(fenster):
+    s = seite()
+    zeilen = []
+    for name, datei, an, icon in autostart_eintraege():
+        bild = Gtk.Image.new_from_icon_name(icon or "application-x-executable", Gtk.IconSize.LARGE_TOOLBAR)
+        bild.set_pixel_size(24)
+        r = schalter(name, an, lambda w, d=datei: autostart_setzen(d, w))
+        r.get_child().pack_start(bild, False, False, 0)
+        r.get_child().reorder_child(bild, 0)
+        zeilen.append(r)
+    s.pack_start(gruppe(*zeilen, titel=_("Beim Anmelden öffnen"),
+                        fuss=_("Diese Programme und Dienste starten automatisch, wenn du dich anmeldest.")),
+                 False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Sitzung und Startverhalten …"), "xfce-session-settings",
+                                            befehle=["xfce4-session-settings"])), False, False, 0)
+    return s
+
+
+def bereich_sprache(fenster):
+    s = seite()
+    lang = os.environ.get("LANG", "")
+    namen = {"de": "Deutsch", "en": "English", "fr": "Français", "it": "Italiano", "es": "Español",
+             "nl": "Nederlands"}
+    sprache = namen.get(lang[:2], lang.split(".")[0] or "?")
+    region = lang.split(".")[0].split("_")[-1] if "_" in lang else ""
+    regionen = {"AT": _("Österreich"), "DE": _("Deutschland"), "CH": _("Schweiz"), "US": _("USA"),
+                "GB": _("Vereinigtes Königreich")}
+    tasten = run("setxkbmap", "-query")
+    layout = (re.search(r"layout:\s*(\S+)", tasten) or [None, "?"])[1]
+    variante = (re.search(r"variant:\s*(\S+)", tasten) or [None, ""])[1]
+    s.pack_start(gruppe(zeile(_("Bevorzugte Sprache"), wert_label(sprache)),
+                        zeile(_("Region"), wert_label(regionen.get(region, region))),
+                        zeile(_("Tastaturbelegung"), wert_label(layout + (" (" + variante + ")" if variante else ""))),
+                        titel=_("Sprache & Region")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Sprachen …"), "mintlocale", befehle=["mintlocale"]),
+                             programm_knopf(_("Eingabequellen …"), "xfce-keyboard-settings",
+                                            befehle=["xfce4-keyboard-settings"])), False, False, 0)
+    return s
+
+
+def bereich_datum(fenster):
+    s = seite()
+    aus = run("timedatectl", "show")
+    werte = dict(z.split("=", 1) for z in aus.splitlines() if "=" in z)
+    zone = werte.get("Timezone", lies("/etc/timezone"))
+    ntp = werte.get("NTP", "") == "yes"
+    jetzt = GLib.DateTime.new_now_local()
+    s.pack_start(gruppe(
+        zeile(_("Datum und Uhrzeit"), wert_label(jetzt.format("%x  %H:%M"))),
+        zeile(_("Automatisch einstellen"), wert_label(_("Ein") if ntp else _("Aus")),
+              unter=_("Zeit aus dem Internet")),
+        zeile(_("Zeitzone"), wert_label(zone.replace("_", " "))),
+    ), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Ändern …"), "time", "time-admin",
+                                            befehle=["time-admin"])), False, False, 0)
+    return s
+
+
+def bereich_freigaben(fenster):
+    s = seite()
+    s.pack_start(gruppe(zeile(_("Gerätename"), wert_label(platform.node()),
+                              unter=_("So sehen andere Geräte im Netzwerk diesen Mac."))), False, False, 0)
+    s.pack_start(gruppe(zeile(_("LocalSend (wie AirDrop)"),
+                              programm_knopf(_("Öffnen"), "org.localsend.localsend_app", "localsend_app",
+                                             "localsend", befehle=["localsend_app", "localsend"])
+                              or wert_label(_("Nicht installiert")),
+                              unter=_("Dateien mit iPhone, iPad und anderen Computern im selben WLAN tauschen."),
+                              kachel=Kachel("blau", "send-to-symbolic", 24)),
+                        titel=_("Dateien teilen")), False, False, 0)
+    return s
+
+
+def bereich_timemachine(fenster):
+    s = seite()
+    s.pack_start(kopf("gruen", "document-open-recent-symbolic", _("Time Machine"),
+                      _("Sichert deine Dateien und das System regelmäßig auf eine externe Festplatte. "
+                        "Ältere Stände kannst du jederzeit zurückholen.")), False, False, 0)
+    try:
+        cfg = json.load(open("/etc/timeshift/timeshift.json"))
+    except (OSError, ValueError):
+        cfg = {}
+    if cfg.get("backup_device_uuid"):
+        plan = []
+        if cfg.get("schedule_hourly") == "true":
+            plan.append(_("stündlich"))
+        if cfg.get("schedule_daily") == "true":
+            plan.append(_("täglich"))
+        if cfg.get("schedule_weekly") == "true":
+            plan.append(_("wöchentlich"))
+        if cfg.get("schedule_monthly") == "true":
+            plan.append(_("monatlich"))
+        ziel = cfg.get("backup_device_uuid", "")
+        name = ""
+        for p in glob.glob("/dev/disk/by-uuid/*"):
+            if os.path.basename(p) == ziel:
+                dev = os.path.realpath(p)
+                name = run("lsblk", "-no", "LABEL", dev).strip()
+        s.pack_start(gruppe(
+            zeile(_("Backup-Volume"), wert_label(name or ziel[:8])),
+            zeile(_("Automatische Backups"), wert_label(", ".join(plan) if plan else _("Aus"))),
+        ), False, False, 0)
+    else:
+        s.pack_start(gruppe(zeile(_("Noch kein Backup-Volume eingerichtet"))), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Time Machine öffnen …"), "timeshift-gtk",
+                                            befehle=["timeshift-launcher"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Bedienungshilfen
+def bereich_bedienungshilfen(fenster):
+    s = seite()
+    groesse = xint("xsettings", "/Gtk/CursorThemeSize", 24)
+    s.pack_start(gruppe(
+        regler(_("Zeigergröße"), 16, 96, 4, groesse,
+               lambda v: xset("xsettings", "/Gtk/CursorThemeSize", "int", int(v)), links=_("Normal"),
+               rechts=_("Groß"), unter=_("Gilt für neu geöffnete Fenster.")),
+        titel=_("Zeiger")), False, False, 0)
+    dpi = xint("xsettings", "/Xft/DPI", 96)
+    if dpi <= 0:
+        dpi = 96
+    s.pack_start(gruppe(
+        regler(_("Textgröße"), 80, 150, 5, round(dpi / 96 * 100),
+               lambda v: xset("xsettings", "/Xft/DPI", "int", int(round(96 * v / 100))),
+               links="A", rechts="A", marken=[100]),
+        titel=_("Anzeige")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Weitere Bedienungshilfen …"), "xfce4-accessibility-settings",
+                                            befehle=["xfce4-accessibility-settings"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Erscheinungsbild
+def thema_da(name):
+    return any(os.path.isdir(os.path.join(d, name)) for d in
+               (os.path.join(HOME, ".themes"), os.path.join(HOME, ".local/share/themes"), "/usr/share/themes"))
+
+
+def symbole_da(name):
+    return any(os.path.isdir(os.path.join(d, name)) for d in
+               (os.path.join(HOME, ".icons"), os.path.join(HOME, ".local/share/icons"), "/usr/share/icons"))
+
+
+THEMEN = {  # Modus -> (GTK-Thema, Symbole)
+    "hell": ("WhiteSur-Light-solid", "WhiteSur"),
+    "dunkel": ("WhiteSur-Dark-solid", "WhiteSur-dark"),
+}
+
+
+def modus_jetzt():
+    t = xget("xsettings", "/Net/ThemeName", "") or ""
+    return "dunkel" if "dark" in t.lower() else "hell"
+
+
+def modus_setzen(m):
+    thema, symbole = THEMEN[m]
+    alt = xget("xsettings", "/Net/ThemeName", "") or ""
+    # Groesse (-hdpi/-xhdpi) des bisherigen Themas fuer die Fensterrahmen beibehalten
+    xset("xsettings", "/Net/ThemeName", "string", thema)
+    if symbole_da(symbole):
+        xset("xsettings", "/Net/IconThemeName", "string", symbole)
+    rahmen = xget("xfwm4", "/general/theme", "") or ""
+    zusatz = re.search(r"(-x?hdpi)$", rahmen)
+    neu = thema + (zusatz.group(1) if zusatz else "")
+    if thema_da(neu):
+        xset("xfwm4", "/general/theme", "string", neu)
+    gset("org.gnome.desktop.interface", "color-scheme", "'prefer-dark'" if m == "dunkel" else "'default'")
+    gset("org.gnome.desktop.interface", "gtk-theme", "'%s'" % thema)
+
+
+class ModusKarte(Gtk.Button):
+    """Kleines gezeichnetes Fenster als Vorschau fuer Hell/Dunkel (eigene Zeichnung)."""
+
+    def __init__(self, modus, titel, gewaehlt, verfuegbar, aktion):
+        super().__init__()
+        self.get_style_context().add_class("karte")
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        da = Gtk.DrawingArea()
+        da.set_size_request(92, 62)
+        da.connect("draw", self.malen, modus, gewaehlt)
+        v.pack_start(da, False, False, 0)
+        v.pack_start(label(titel, "klein" + ("" if verfuegbar else " dim"), xalign=0.5), False, False, 0)
+        self.add(v)
+        self.set_sensitive(verfuegbar)
+        self.connect("clicked", lambda _b: aktion(modus))
+
+    def malen(self, w, cr, modus, gewaehlt):
+        W, H = 92, 62
+        bg = (0.93, 0.93, 0.94) if modus == "hell" else (0.16, 0.16, 0.17)
+        bar = (0.82, 0.82, 0.84) if modus == "hell" else (0.28, 0.28, 0.30)
+        r = 7
+        cr.new_sub_path()
+        cr.arc(W - r, r, r, -math.pi / 2, 0)
+        cr.arc(W - r, H - r, r, 0, math.pi / 2)
+        cr.arc(r, H - r, r, math.pi / 2, math.pi)
+        cr.arc(r, r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+        cr.set_source_rgb(*bg)
+        cr.fill_preserve()
+        if gewaehlt:
+            cr.set_source_rgb(*hex_rgb(akzentfarbe(w)))
+            cr.set_line_width(3)
+            cr.stroke()
+        else:
+            cr.new_path()
+        cr.set_source_rgb(*bar)
+        cr.rectangle(8, 10, 24, H - 20)
+        cr.fill()
+        cr.set_source_rgb(*hex_rgb(akzentfarbe(w)))
+        cr.rectangle(38, 12, 40, 6)
+        cr.fill()
+        cr.set_source_rgb(*bar)
+        for i in range(3):
+            cr.rectangle(38, 24 + i * 9, 46 - i * 8, 5)
+            cr.fill()
+
+
+def bereich_erscheinungsbild(fenster):
+    s = seite()
+    jetzt = modus_jetzt()
+    karten = Gtk.Box(spacing=18)
+
+    def waehlen(m):
+        modus_setzen(m)
+        GLib.timeout_add(600, lambda: (fenster.design_neu(), fenster.zeige("erscheinungsbild", neu=True), False)[2])
+    for m, t in (("hell", _("Hell")), ("dunkel", _("Dunkel"))):
+        karten.pack_start(ModusKarte(m, t, m == jetzt, thema_da(THEMEN[m][0]), waehlen), False, False, 0)
+    r = zeile(_("Erscheinungsbild"), karten)
+    s.pack_start(gruppe(r), False, False, 0)
+    if not thema_da(THEMEN["hell"][0]):
+        s.pack_start(hinweis(_("Das helle Design ist noch nicht installiert.")), False, False, 0)
+    # Rollbalken wie am Mac: nur beim Scrollen einblenden
+    s.pack_start(knopfleiste(programm_knopf(_("Weitere Designs …"), "xfce-ui-settings",
+                                            befehle=["xfce4-appearance-settings"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Menueleiste
+def obere_leiste():
+    """Nummer der Xfce-Leiste am oberen Bildschirmrand (Menueleiste)."""
+    for p in xliste("xfce4-panel"):
+        m = re.match(r"^/panels/panel-(\d+)/position$", p)
+        if m:
+            pos = xget("xfce4-panel", p, "")
+            if "p=6" in pos or "p=7" in pos or "p=8" in pos:
+                return m.group(1)
+    return None
+
+
+def bereich_menueleiste(fenster):
+    s = seite()
+    n = obere_leiste()
+    if n:
+        eig = "/panels/panel-%s/autohide-behavior" % n
+        s.pack_start(gruppe(auswahl(_("Menüleiste automatisch aus- und einblenden"),
+                                    [(0, _("Nie")), (2, _("Immer")), (1, _("Bei Fenstern im Weg"))],
+                                    xint("xfce4-panel", eig, 0),
+                                    lambda v: xset("xfce4-panel", eig, "uint", v))), False, False, 0)
+    # Uhr in der Leiste
+    uhr = None
+    for p in xliste("xfce4-panel"):
+        if re.match(r"^/plugins/plugin-\d+$", p) and xget("xfce4-panel", p) == "clock":
+            uhr = p
+            break
+    if uhr:
+        fmt_eig = uhr + "/digital-format"
+        fmt = xget("xfce4-panel", fmt_eig, "") or ""
+        if not fmt:
+            fmt_eig = uhr + "/digital-time-format"
+            fmt = xget("xfce4-panel", fmt_eig, "") or ""
+        tag = "%a" in fmt
+        sek = "%S" in fmt
+
+        def uhr_setzen(tag_, sek_):
+            f = ("%a " if tag_ else "") + "%-d. %b  %H:%M" + (":%S" if sek_ else "")
+            xset("xfce4-panel", fmt_eig, "string", f)
+        zust = {"tag": tag, "sek": sek}
+
+        def t(w):
+            zust["tag"] = w
+            uhr_setzen(zust["tag"], zust["sek"])
+
+        def se(w):
+            zust["sek"] = w
+            uhr_setzen(zust["tag"], zust["sek"])
+        s.pack_start(gruppe(schalter(_("Wochentag anzeigen"), tag, t),
+                            schalter(_("Sekunden anzeigen"), sek, se), titel=_("Uhr")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Kontrollzentrum …"), "boskoop-kontrollzentrum",
+                                            befehle=["boskoop-kontrollzentrum"]),
+                             programm_knopf(_("Leiste bearbeiten …"), "panel-preferences",
+                                            befehle=[["xfce4-panel", "--preferences"]])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Spotlight
+def bereich_spotlight(fenster):
+    s = seite()
+    s.pack_start(kopf("grau", "system-search-symbolic", _("Spotlight"),
+                      _("Programme, Dateien und Einstellungen schnell finden. Drücke ⌘ + Leertaste.")),
+                 False, False, 0)
+    s.pack_start(gruppe(zeile(_("Tastenkürzel"), wert_label("⌘ + " + _("Leertaste"))),
+                        zeile(_("Durchsucht"), wert_label(_("Programme, Dateien, Einstellungen")))), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Spotlight öffnen"), befehle=["boskoop-spotlight"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Schreibtisch & Dock
+PLANK = "net.launchpad.plank.dock.settings"
+PLANK_PFAD = "/net/launchpad/plank/docks/dock1/"
+ECKEN = ["oben-links", "oben-rechts", "unten-links", "unten-rechts"]
+ECKEN_AKTIONEN = [("nichts", "–"), ("fenster", "Mission Control"), ("schreibtisch", _("Schreibtisch")),
+                  ("programme", _("Programme")), ("spotlight", "Spotlight"),
+                  ("bildschirmschoner", _("Bildschirmschoner starten")), ("sperren", _("Bildschirm sperren"))]
+
+
+def ecken_lesen():
+    werte = dict((e, "nichts") for e in ECKEN)
+    for p in ("/etc/xdg/boskoop/ecken.conf", os.path.join(GLib.get_user_config_dir(), "boskoop", "ecken.conf")):
+        for z in lies(p).splitlines():
+            if "=" in z and not z.startswith("#"):
+                k, v = z.split("=", 1)
+                if k.strip() in werte:
+                    werte[k.strip()] = v.strip()
+    return werte
+
+
+def ecken_schreiben(werte):
+    p = os.path.join(GLib.get_user_config_dir(), "boskoop", "ecken.conf")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("# Aktive Ecken (boskoop-einstellungen)\n")
+        for e in ECKEN:
+            f.write("%s=%s\n" % (e, werte[e]))
+
+
+def bereich_dock(fenster):
+    s = seite()
+    if have("plank") and gget(PLANK, "icon-size", PLANK_PFAD):
+        def gi_(k, v=0):
+            try:
+                return int(gget(PLANK, k, PLANK_PFAD).split()[-1])
+            except (ValueError, IndexError):
+                return v
+        zoom_an = gget(PLANK, "zoom-enabled", PLANK_PFAD) == "true"
+        pos = gget(PLANK, "position", PLANK_PFAD).strip("'") or "bottom"
+        hide = gget(PLANK, "hide-mode", PLANK_PFAD).strip("'") or "none"
+        s.pack_start(gruppe(
+            regler(_("Größe"), 24, 96, 2, gi_("icon-size", 48),
+                   lambda v: gset(PLANK, "icon-size", int(v), PLANK_PFAD), links=_("Klein"), rechts=_("Groß")),
+            regler(_("Vergrößerung"), 100, 200, 5, gi_("zoom-percent", 150) if zoom_an else 100,
+                   lambda v: (gset(PLANK, "zoom-enabled", "true" if v > 102 else "false", PLANK_PFAD),
+                              gset(PLANK, "zoom-percent", int(v), PLANK_PFAD)),
+                   links=_("Aus"), rechts=_("Max.")),
+            auswahl(_("Position auf dem Bildschirm"), [("left", _("Links")), ("bottom", _("Unten")),
+                                                      ("right", _("Rechts"))], pos,
+                    lambda v: gset(PLANK, "position", "'%s'" % v, PLANK_PFAD)),
+            auswahl(_("Dock automatisch ein- und ausblenden"),
+                    [("none", _("Nie")), ("intelligent", _("Wenn ein Fenster im Weg ist")), ("auto", _("Immer"))],
+                    hide if hide in ("none", "intelligent", "auto") else "intelligent",
+                    lambda v: gset(PLANK, "hide-mode", "'%s'" % v, PLANK_PFAD)),
+            titel=_("Dock")), False, False, 0)
+    else:
+        s.pack_start(hinweis(_("Das Dock (Plank) ist nicht installiert.")), False, False, 0)
+    # Aktive Ecken
+    werte = ecken_lesen()
+
+    def ecke(e, v):
+        werte[e] = v
+        ecken_schreiben(werte)
+    namen = {"oben-links": _("Oben links"), "oben-rechts": _("Oben rechts"),
+             "unten-links": _("Unten links"), "unten-rechts": _("Unten rechts")}
+    s.pack_start(gruppe(*[auswahl(namen[e], ECKEN_AKTIONEN, werte[e], lambda v, e=e: ecke(e, v)) for e in ECKEN],
+                        titel=_("Aktive Ecken"),
+                        fuss=_("Was passiert, wenn der Zeiger in eine Bildschirmecke fährt.")), False, False, 0)
+    # Mission Control
+    s.pack_start(gruppe(zeile(_("Mission Control"), wert_label(_("3 Finger nach oben")),
+                              unter=_("Alle Fenster und Schreibtische im Überblick.")),
+                        zeile(_("Schreibtisch wechseln"), wert_label(_("3 Finger seitlich"))),
+                        titel=_("Fenster und Schreibtische")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Dock-Einstellungen …"), befehle=[["plank", "--preferences"]]),
+                             programm_knopf(_("Fenster-Einstellungen …"), "xfce-wm-settings",
+                                            befehle=["xfwm4-settings"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Displays
+def helligkeit():
+    h = "xfpm-power-backlight-helper"
+    p = shutil.which(h) or "/usr/sbin/" + h
+    if not os.path.exists(p):
+        return None
+    try:
+        akt = int(run(p, "--get-brightness").strip())
+        mx = int(run(p, "--get-max-brightness").strip())
+        return p, akt, mx
+    except ValueError:
+        return None
+
+
+def bereich_displays(fenster):
+    s = seite()
+    # Bildschirme (xrandr)
+    mons = []
+    for z in run("xrandr", "--current").splitlines():
+        m = re.match(r"^(\S+) connected( primary)? (\d+)x(\d+)", z)
+        if m:
+            mons.append((m.group(1), int(m.group(3)), int(m.group(4)), bool(m.group(2))))
+    if mons:
+        bild = Gtk.Box(spacing=14)
+        bild.set_halign(Gtk.Align.CENTER)
+        for name, w, h, prim in mons:
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            da = Gtk.DrawingArea()
+            bw = 120
+            bh = int(bw * h / w) if w else 75
+            da.set_size_request(bw, bh)
+
+            zust = {}
+
+            def malen(wid, cr, bw=bw, bh=bh, zust=zust):
+                r = 6
+                cr.new_sub_path()
+                cr.arc(bw - r, r, r, -math.pi / 2, 0)
+                cr.arc(bw - r, bh - r, r, 0, math.pi / 2)
+                cr.arc(r, bh - r, r, math.pi / 2, math.pi)
+                cr.arc(r, r, r, math.pi, 3 * math.pi / 2)
+                cr.close_path()
+                cr.clip()
+                cr.set_source_rgb(*hex_rgb(akzentfarbe(wid)))
+                cr.paint()
+                sk = wid.get_scale_factor()
+                if "fl" not in zust:
+                    zust["fl"] = None
+                    try:
+                        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(hintergrund_jetzt(), bw * sk * 2, bh * sk * 2, False)
+                        pb = pb.scale_simple(bw * sk, bh * sk, GdkPixbuf.InterpType.BILINEAR)
+                        zust["fl"] = Gdk.cairo_surface_create_from_pixbuf(pb, sk, wid.get_window())
+                    except (GLib.Error, TypeError):
+                        pass
+                if zust["fl"]:
+                    cr.set_source_surface(zust["fl"], 0, 0)
+                    cr.paint()
+                cr.set_source_rgba(1, 1, 1, 0.55)
+                cr.rectangle(0, 0, bw, 4)
+                cr.fill()
+            da.connect("draw", malen)
+            v.pack_start(da, False, False, 0)
+            eingebaut = name.startswith(("eDP", "LVDS"))
+            v.pack_start(label(_("Integriertes Display") if eingebaut else name, "klein", xalign=0.5),
+                         False, False, 0)
+            bild.pack_start(v, False, False, 0)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.get_style_context().add_class("gruppe")
+        box.get_style_context().add_class("kopfkasten")
+        box.pack_start(bild, False, False, 0)
+        s.pack_start(box, False, False, 0)
+    hb = helligkeit()
+    zeilen = []
+    if hb:
+        p, akt, mx = hb
+        zeilen.append(regler(_("Helligkeit"), 1, mx, max(1, mx // 50), akt,
+                             lambda v: ok("pkexec", p, "--set-brightness", str(int(v))),
+                             links="☼", rechts="☀", verzoegert=True))
+    skala = xint("xsettings", "/Gdk/WindowScalingFactor", 1)
+    zeilen.append(auswahl(_("Auflösung"), [(1, _("Mehr Platz (1-fach)")), (2, _("Größerer Text (2-fach, Retina)"))],
+                          skala, lambda v: (xset("xsettings", "/Gdk/WindowScalingFactor", "int", int(v)),
+                                            os.makedirs(os.path.join(HOME, ".config/boskoop"), exist_ok=True),
+                                            open(os.path.join(HOME, ".config/boskoop/skalierung"), "w").write(
+                                                "%s\n" % v)),
+                          unter=_("Gilt für neu geöffnete Programme.")))
+    if have("boskoop-nachtschicht"):
+        st = run("boskoop-nachtschicht", "status").lower()
+        an = st.startswith(("an", "on", "ein")) or " an" in st.split("\n")[0] or "aktiv" in st
+        zeilen.append(schalter(_("Night Shift"), an,
+                               lambda w: ok("boskoop-nachtschicht", "an" if w else "aus"),
+                               unter=_("Wärmere Farben am Abend, schont die Augen.")))
+    s.pack_start(gruppe(*zeilen), False, False, 0)
+    nacht = programm_knopf(_("Night Shift …"), "boskoop-nachtmodus", "redshift-gtk", befehle=["redshift-gtk"])
+    s.pack_start(knopfleiste(nacht, programm_knopf(_("Anordnen und weitere Optionen …"), "xfce-display-settings",
+                                                   befehle=["xfce4-display-settings"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Bildschirmschoner & Sperrbildschirm
+SS = "xfce4-screensaver"
+
+
+def bereich_bildschirmschoner(fenster):
+    s = seite()
+    an = xbool(SS, "/saver/enabled", True)
+    delay = xint(SS, "/saver/idle-activation/delay", 10)
+    opts = [(1, _("1 Minute")), (2, _("2 Minuten")), (5, _("5 Minuten")), (10, _("10 Minuten")),
+            (20, _("20 Minuten")), (30, _("30 Minuten")), (60, _("1 Stunde"))]
+    if delay not in [o[0] for o in opts]:
+        opts.append((delay, _("{n} Minuten").format(n=delay)))
+    if not an:
+        delay = 0
+    opts.insert(0, (0, _("Nie")))
+
+    def setzen(v):
+        v = int(v)
+        xset(SS, "/saver/enabled", "bool", v > 0)
+        xset(SS, "/saver/idle-activation/enabled", "bool", v > 0)
+        if v:
+            xset(SS, "/saver/idle-activation/delay", "int", v)
+    s.pack_start(gruppe(auswahl(_("Bildschirmschoner starten bei Inaktivität nach"), opts, delay, setzen)),
+                 False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Vorschau"), lambda: start("xfce4-screensaver-command", "-a"))
+                             if have("xfce4-screensaver-command") else None,
+                             programm_knopf(_("Bildschirmschoner wählen …"), "xfce4-screensaver-preferences",
+                                            befehle=["xfce4-screensaver-preferences"])), False, False, 0)
+    return s
+
+
+def bereich_sperrbildschirm(fenster):
+    s = seite()
+    lock_an = xbool(SS, "/lock/enabled", True)
+    ld = xint(SS, "/lock/saver-activation/delay", 0)
+    opts = [(0, _("Sofort")), (1, _("Nach 1 Minute")), (5, _("Nach 5 Minuten")), (15, _("Nach 15 Minuten")),
+            (60, _("Nach 1 Stunde"))]
+    if ld not in [o[0] for o in opts]:
+        opts.append((ld, _("Nach {n} Minuten").format(n=ld)))
+    opts.append((-1, _("Nie")))
+    if not lock_an:
+        ld = -1
+
+    def setzen(v):
+        v = int(v)
+        xset(SS, "/lock/enabled", "bool", v >= 0)
+        if v >= 0:
+            xset(SS, "/lock/saver-activation/enabled", "bool", True)
+            xset(SS, "/lock/saver-activation/delay", "int", v)
+    pm = "xfce4-power-manager"
+    s.pack_start(gruppe(
+        auswahl(_("Passwort verlangen nach Start des Bildschirmschoners"), opts, ld, setzen),
+        schalter(_("Beim Zuklappen und Ruhezustand sperren"),
+                 xbool(pm, "/xfce4-power-manager/lock-screen-suspend-hibernate", True),
+                 lambda w: xset(pm, "/xfce4-power-manager/lock-screen-suspend-hibernate", "bool", w)),
+    ), False, False, 0)
+    s.pack_start(gruppe(zeile(_("Bildschirmschoner"), pfeil=True, bei_klick=lambda: fenster.zeige("bildschirmschoner"),
+                              kachel=Kachel("petrol", "preferences-desktop-screensaver-symbolic", 24)),
+                        zeile(_("Bildschirm ausschalten"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
+                              kachel=Kachel("gruen", "battery-full-symbolic", 24))), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Jetzt sperren"), lambda: start("xflock4")) if have("xflock4") else None),
+                 False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Hintergrundbild
+BILD_ENDUNGEN = (".jpg", ".jpeg", ".png", ".webp", ".svg")
+
+
+def hintergruende():
+    bilder = []
+    for wurzel in ("/usr/share/backgrounds", "/usr/share/xfce4/backdrops", os.path.join(HOME, "Bilder", "Hintergründe"),
+                   os.path.join(HOME, "Pictures", "Wallpapers")):
+        for dirpath, dirs, files in os.walk(wurzel):
+            if dirpath.count(os.sep) - wurzel.count(os.sep) > 2:
+                dirs[:] = []
+            for f in sorted(files):
+                if f.lower().endswith(BILD_ENDUNGEN) and "urs" not in dirpath.split(os.sep)[-1:]:
+                    bilder.append(os.path.join(dirpath, f))
+    return bilder[:80]
+
+
+def hintergrund_jetzt():
+    for p in xliste("xfce4-desktop"):
+        if p.endswith("/last-image"):
+            return xget("xfce4-desktop", p, "")
+    return ""
+
+
+def hintergrund_setzen(pfad):
+    eigs = [p for p in xliste("xfce4-desktop") if p.endswith("/last-image")]
+    if not eigs:
+        for mon in re.findall(r"^(\S+) connected", run("xrandr", "--current"), re.M):
+            eigs.append("/backdrop/screen0/monitor%s/workspace0/last-image" % mon)
+    for p in eigs:
+        xset("xfce4-desktop", p, "string", pfad)
+        xset("xfce4-desktop", p.rsplit("/", 1)[0] + "/image-style", "int", 5)
+
+
+def bereich_hintergrundbild(fenster):
+    s = seite()
+    jetzt = hintergrund_jetzt()
+    vorschau = Gtk.Image()
+    oben = Gtk.Box(spacing=16)
+    oben.get_style_context().add_class("gruppe")
+    oben.get_style_context().add_class("kopfkasten")
+    oben.pack_start(vorschau, False, False, 0)
+    name_l = label(os.path.basename(jetzt) if jetzt else "", "fett")
+    v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    v.set_valign(Gtk.Align.CENTER)
+    v.pack_start(name_l, False, False, 0)
+    v.pack_start(label(_("Füllt den ganzen Bildschirm"), "dim klein"), False, False, 0)
+    oben.pack_start(v, True, True, 0)
+
+    def eigenes():
+        d = Gtk.FileChooserNative.new(_("Bild wählen"), fenster, Gtk.FileChooserAction.OPEN, None, None)
+        f = Gtk.FileFilter()
+        f.add_pixbuf_formats()
+        d.set_filter(f)
+        if d.run() == Gtk.ResponseType.ACCEPT:
+            waehlen(d.get_filename())
+    oben.pack_end(knopf(_("Eigenes Bild …"), eigenes), False, False, 0)
+    s.pack_start(oben, False, False, 0)
+    skala = fenster.get_scale_factor() or 1
+
+    def klein(p, w, h):
+        try:
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(p, w * skala * 2, h * skala * 2, True)
+        except GLib.Error:
+            return None
+        # mittig zuschneiden
+        sw, sh = pb.get_width(), pb.get_height()
+        f = max(w * skala / sw, h * skala / sh)
+        pb = pb.scale_simple(max(1, int(sw * f)), max(1, int(sh * f)), GdkPixbuf.InterpType.BILINEAR)
+        x = (pb.get_width() - w * skala) // 2
+        y = (pb.get_height() - h * skala) // 2
+        return pb.new_subpixbuf(max(0, x), max(0, y), min(w * skala, pb.get_width()), min(h * skala, pb.get_height()))
+
+    def setze_vorschau(p):
+        def fertig(pb):
+            if pb:
+                vorschau.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+        im_hintergrund(lambda: klein(p, 120, 75), fertig)
+
+    def waehlen(p):
+        hintergrund_setzen(p)
+        name_l.set_text(os.path.basename(p))
+        setze_vorschau(p)
+    if jetzt:
+        setze_vorschau(jetzt)
+    raster = Gtk.FlowBox()
+    raster.set_selection_mode(Gtk.SelectionMode.NONE)
+    raster.set_max_children_per_line(5)
+    raster.set_min_children_per_line(3)
+    raster.set_column_spacing(10)
+    raster.set_row_spacing(10)
+    raster.set_homogeneous(True)
+    s.pack_start(label(_("Bilder"), "gruppentitel"), False, False, 0)
+    s.pack_start(raster, False, False, 0)
+    bilder = hintergruende()
+
+    def eins(i=0):
+        if i >= len(bilder) or not raster.get_toplevel():
+            return
+
+        def fertig(pb, p=bilder[i]):
+            if pb:
+                b = Gtk.Button()
+                b.set_relief(Gtk.ReliefStyle.NONE)
+                b.get_style_context().add_class("bildknopf")
+                img = Gtk.Image.new_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+                b.add(img)
+                b.set_tooltip_text(os.path.basename(p))
+                b.connect("clicked", lambda _b: waehlen(p))
+                raster.add(b)
+                b.show_all()
+            eins(i + 1)
+        im_hintergrund(lambda: klein(bilder[i], 104, 66), fertig)
+    eins()
+    return s
+
+
+# ---------------------------------------------------------------- Mitteilungen & Fokus
+NOT = "xfce4-notifyd"
+
+
+def programm_name(kennung):
+    """Name und Symbol eines Programms aus seiner Mitteilungs-Kennung (z. B. org.xfce.Thunar)."""
+    kandidaten = [kennung, kennung.lower(), kennung.split(".")[-1], kennung.split(".")[-1].lower(),
+                  "org.xfce." + kennung, "xfce4-" + kennung.replace("xfce4-", "") + "-settings"]
+    for k in kandidaten:
+        try:
+            info = Gio.DesktopAppInfo.new(k + ".desktop")
+        except TypeError:
+            info = None
+        if info:
+            ic = info.get_icon()
+            return info.get_name(), (ic.to_string() if ic else "application-x-executable")
+    return kennung, "application-x-executable"
+
+
+def bereich_mitteilungen(fenster):
+    s = seite()
+    # neuere xfce4-notifyd speichern den Ort als Text (top-right), aeltere als Zahl
+    orte = ["top-left", "bottom-left", "top-right", "bottom-right"]
+    pos = xget(NOT, "/notify-location", "top-right") or "top-right"
+    als_text = not pos.isdigit()
+    if not als_text:
+        pos = orte[int(pos)] if int(pos) < 4 else "top-right"
+
+    def ort_setzen(v):
+        if als_text:
+            xset(NOT, "/notify-location", "string", v)
+        else:
+            xset(NOT, "/notify-location", "uint", orte.index(v))
+    s.pack_start(gruppe(
+        auswahl(_("Mitteilungen anzeigen"), [("top-right", _("Oben rechts")), ("top-left", _("Oben links")),
+                                            ("bottom-right", _("Unten rechts")), ("bottom-left", _("Unten links"))],
+                pos, ort_setzen),
+        auswahl(_("Ausblenden nach"), [(5, _("5 Sekunden")), (10, _("10 Sekunden")), (20, _("20 Sekunden"))],
+                xint(NOT, "/expire-timeout", 10), lambda v: xset(NOT, "/expire-timeout", "int", v)),
+        titel=_("Mitteilungszentrale")), False, False, 0)
+    bekannt = []
+    aus = run("xfconf-query", "-c", NOT, "-p", "/applications/known_applications")
+    for z in aus.splitlines()[2:] if aus.startswith("Value is an array") else aus.splitlines():
+        z = z.strip()
+        if z and not z.startswith("Value is"):
+            bekannt.append(z)
+    stumm = set()
+    aus = run("xfconf-query", "-c", NOT, "-p", "/applications/muted_applications")
+    for z in aus.splitlines():
+        z = z.strip()
+        if z and not z.startswith("Value is"):
+            stumm.add(z)
+    bekannt = sorted(set(bekannt), key=str.lower)
+
+    def stumm_setzen(app, an):
+        if an:
+            stumm.discard(app)
+        else:
+            stumm.add(app)
+        args = ["xfconf-query", "-c", NOT, "-p", "/applications/muted_applications", "-n", "-a"]
+        if not stumm:
+            ok("xfconf-query", "-c", NOT, "-p", "/applications/muted_applications", "-r")
+            return
+        for a in sorted(stumm):
+            args += ["-t", "string", "-s", a]
+        ok(*args)
+    if bekannt:
+        zeilen = []
+        for a in bekannt:
+            name, icon = programm_name(a)
+            r = schalter(name, a not in stumm, lambda w, a=a: stumm_setzen(a, w))
+            bild = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR)
+            bild.set_pixel_size(24)
+            r.get_child().pack_start(bild, False, False, 0)
+            r.get_child().reorder_child(bild, 0)
+            zeilen.append(r)
+        zeilen.sort(key=lambda r: r.titel.get_text().lower())
+        s.pack_start(gruppe(*zeilen, titel=_("Programm-Mitteilungen")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Mitteilungszentrale öffnen"), "boskoop-mitteilungen",
+                                            befehle=["boskoop-mitteilungen"]),
+                             programm_knopf(_("Weitere Optionen …"), "xfce4-notifyd-config",
+                                            befehle=["xfce4-notifyd-config"])), False, False, 0)
+    return s
+
+
+def bereich_fokus(fenster):
+    s = seite()
+    s.pack_start(kopf("indigo", "weather-clear-night-symbolic", _("Fokus"),
+                      _("Mitteilungen stummschalten, damit du dich auf eine Sache konzentrieren kannst.")),
+                 False, False, 0)
+    s.pack_start(gruppe(schalter(_("Nicht stören"), xbool(NOT, "/do-not-disturb", False),
+                                 lambda w: xset(NOT, "/do-not-disturb", "bool", w),
+                                 unter=_("Mitteilungen werden gesammelt, aber nicht eingeblendet."))),
+                 False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Ton
+def pa_geraete(art):
+    """art = sinks oder sources -> [(name, beschreibung)]"""
+    erg, name = [], None
+    for z in run("pactl", "list", art).splitlines():
+        z = z.strip()
+        if z.startswith("Name:"):
+            name = z.split(":", 1)[1].strip()
+        elif z.startswith("Description:") and name:
+            if not name.endswith(".monitor"):
+                erg.append((name, z.split(":", 1)[1].strip()))
+            name = None
+    return erg
+
+
+def pa_lautstaerke(was, ziel):
+    aus = run("pactl", "get-%s-volume" % was, ziel)
+    m = re.search(r"(\d+)%", aus)
+    return int(m.group(1)) if m else 50
+
+
+def bereich_ton(fenster):
+    s = seite()
+    if not have("pactl"):
+        s.pack_start(hinweis(_("Kein Tonsystem gefunden.")), False, False, 0)
+        return s
+    sink = "@DEFAULT_SINK@"
+    stumm = "yes" in run("pactl", "get-sink-mute", sink)
+    vol = pa_lautstaerke("sink", sink)
+    s.pack_start(gruppe(
+        schalter(_("Warntöne und Klicks"), xbool("xsettings", "/Net/EnableEventSounds", False),
+                 lambda w: (xset("xsettings", "/Net/EnableEventSounds", "bool", w),
+                            xset("xsettings", "/Net/EnableInputFeedbackSounds", "bool", w))),
+        titel=_("Toneffekte")), False, False, 0)
+    stumm_sw = Gtk.CheckButton(label=_("Stumm"))
+    stumm_sw.set_active(stumm)
+    stumm_sw.connect("toggled", lambda c: ok("pactl", "set-sink-mute", sink, "1" if c.get_active() else "0"))
+    r_vol = regler(_("Ausgabelautstärke"), 0, 100, 2, vol,
+                   lambda v: ok("pactl", "set-sink-volume", sink, "%d%%" % int(v)), links="🔈", rechts="🔊",
+                   verzoegert=False)
+    r_vol.regler.get_parent().pack_end(stumm_sw, False, False, 6)
+    ausgaenge = pa_geraete("sinks")
+    std_sink = run("pactl", "get-default-sink").strip()
+    s.pack_start(gruppe(r_vol, titel=_("Ausgabe")), False, False, 0)
+    if ausgaenge:
+        rb_gruppe = None
+        zeilen = []
+        for name, beschr in ausgaenge:
+            rb = Gtk.RadioButton.new_from_widget(rb_gruppe)
+            rb_gruppe = rb_gruppe or rb
+            rb.set_active(name == std_sink)
+            rb.connect("toggled", lambda b, n=name: b.get_active() and ok("pactl", "set-default-sink", n))
+            zeilen.append(zeile(beschr, rb, kachel=Kachel("grau", "audio-speakers-symbolic", 24)))
+        s.pack_start(gruppe(*zeilen, titel=_("Ausgabegerät")), False, False, 0)
+    eingaenge = pa_geraete("sources")
+    if eingaenge:
+        src = "@DEFAULT_SOURCE@"
+        s.pack_start(gruppe(regler(_("Eingangslautstärke"), 0, 100, 2, pa_lautstaerke("source", src),
+                                   lambda v: ok("pactl", "set-source-volume", src, "%d%%" % int(v)),
+                                   links="🎙", rechts=""),
+                            titel=_("Eingabe")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "pavucontrol", befehle=["pavucontrol"])),
+                 False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Bildschirmzeit
+def bereich_bildschirmzeit(fenster):
+    s = seite()
+    s.pack_start(kopf("indigo", "preferences-system-parental-controls-symbolic", _("Bildschirmzeit"),
+                      _("Zeitlimits, Auszeiten und Inhaltsfilter für Kinder-Accounts.")), False, False, 0)
+    kinder = [p.pw_name for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000 and not ist_admin(p.pw_name)
+              and not p.pw_shell.endswith(("nologin", "false"))]
+    if not ist_admin(BENUTZER):
+        s.pack_start(gruppe(zeile(_("Bildschirmzeit wird von deinen Eltern verwaltet."),
+                                  kachel=Kachel("indigo", "preferences-system-parental-controls-symbolic", 24))),
+                     False, False, 0)
+        return s
+    if kinder:
+        s.pack_start(gruppe(*[zeile(voller_name(k), kachel=None, unter=_("Kind")) for k in kinder],
+                            titel=_("Familie")), False, False, 0)
+        for r in s.get_children()[-1].liste.get_children():
+            pass
+    s.pack_start(knopfleiste(programm_knopf(_("Bildschirmzeit verwalten …"), "tuxsitter", "tuxsitter-gui",
+                                            "io.github.chpusch.tuxsitter",
+                                            befehle=["tuxsitter-gui", "tuxsitter"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Datenschutz & Sicherheit
+def bereich_datenschutz(fenster):
+    s = seite()
+    fw_an = re.search(r"^ENABLED=yes", lies("/etc/ufw/ufw.conf"), re.M) is not None
+    meldung = label("", "dim fuss", wrap=True)
+
+    def fw(w):
+        im_hintergrund(lambda: ok("pkexec", "ufw", "enable" if w else "disable", timeout=90),
+                       lambda e: meldung.set_text("" if e else _("Die Firewall konnte nicht geändert werden.")))
+    s.pack_start(gruppe(schalter(_("Firewall"), fw_an, fw,
+                                 unter=_("Blockiert unerwünschte Verbindungen aus dem Netzwerk.")),
+                        titel=_("Sicherheit")), False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+    auto = ok("systemctl", "is-enabled", "mintupdate-automation-upgrade.timer")
+    s.pack_start(gruppe(zeile(_("Automatische Sicherheitsupdates"), wert_label(_("Ein") if auto else _("Aus")),
+                              pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/softwareupdate"))),
+                 False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Firewall-Einstellungen …"), "gufw", befehle=["gufw"])),
+                 False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Benutzer & Gruppen
+def bereich_benutzer(fenster):
+    s = seite()
+    zeilen = []
+    for p in sorted(pwd.getpwall(), key=lambda p: p.pw_uid):
+        if not (1000 <= p.pw_uid < 60000) or p.pw_shell.endswith(("nologin", "false")):
+            continue
+        vn = voller_name(p.pw_name)
+        rolle = _("Admin") if ist_admin(p.pw_name) else _("Standard")
+        if p.pw_name == BENUTZER:
+            rolle += " · " + _("Du")
+        zeilen.append(zeile(vn, wert_label(rolle), kachel=profilbild(p.pw_name, 30, vn)))
+    s.pack_start(gruppe(*zeilen, titel=_("Benutzer")), False, False, 0)
+    auto = ""
+    for f in glob.glob("/etc/lightdm/lightdm.conf.d/*.conf") + ["/etc/lightdm/lightdm.conf"]:
+        m = re.search(r"^\s*autologin-user\s*=\s*(\S+)", lies(f), re.M)
+        if m:
+            auto = m.group(1)
+    s.pack_start(gruppe(zeile(_("Automatisch anmelden als"), wert_label(voller_name(auto) if auto else _("Aus")))),
+                 False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Passwort ändern …"), befehle=[["xfce4-terminal", "-T",
+                                                                            _("Passwort ändern"), "-x", "passwd"]]),
+                             programm_knopf(_("Benutzer hinzufügen …"), "users", "mintusers", "users-admin",
+                                            befehle=["users-admin"])), False, False, 0)
+    return s
+
+
+def bereich_konto(fenster):
+    """Benutzerkarte oben in der Seitenleiste."""
+    s = seite()
+    vn = voller_name(BENUTZER)
+    oben = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    pb = profilbild(BENUTZER, 84, vn)
+    pb.set_halign(Gtk.Align.CENTER)
+    oben.pack_start(pb, False, False, 6)
+    oben.pack_start(label(vn, "riesig", xalign=0.5), False, False, 0)
+    oben.pack_start(label(BENUTZER + "@" + platform.node(), "dim", xalign=0.5), False, False, 0)
+    s.pack_start(oben, False, False, 0)
+
+    def bild_waehlen():
+        d = Gtk.FileChooserNative.new(_("Bild wählen"), fenster, Gtk.FileChooserAction.OPEN, None, None)
+        f = Gtk.FileFilter()
+        f.add_pixbuf_formats()
+        d.set_filter(f)
+        if d.run() == Gtk.ResponseType.ACCEPT:
+            try:
+                pbx = GdkPixbuf.Pixbuf.new_from_file_at_scale(d.get_filename(), 256, 256, True)
+                pbx.savev(os.path.join(HOME, ".face"), "png", [], [])
+            except GLib.Error:
+                return
+            fenster.benutzerkarte_neu()
+            fenster.zeige("konto", neu=True)
+    s.pack_start(gruppe(
+        zeile(_("Bild"), knopf(_("Ändern …"), bild_waehlen)),
+        zeile(_("Kontotyp"), wert_label(_("Administrator") if ist_admin(BENUTZER) else _("Standard"))),
+        zeile(_("Passwörter"), pfeil=True, bei_klick=lambda: fenster.zeige("passwoerter"),
+              kachel=Kachel("grau", "dialog-password-symbolic", 24)),
+        zeile(_("Internetaccounts"), pfeil=True, bei_klick=lambda: fenster.zeige("internetaccounts"),
+              kachel=Kachel("blau", "text:@", 24)),
+    ), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Passwoerter & Internetaccounts
+def bereich_passwoerter(fenster):
+    s = seite()
+    s.pack_start(kopf("grau", "dialog-password-symbolic", _("Passwörter"),
+                      _("Deine Passwörter liegen verschlüsselt im Tresor von KeePassXC, nur auf diesem Mac.")),
+                 False, False, 0)
+    dbs = []
+    ini = lies(os.path.join(HOME, ".cache/keepassxc/keepassxc.ini")) + lies(os.path.join(HOME,
+                                                                                         ".config/keepassxc/keepassxc.ini"))
+    m = re.search(r"^LastOpenedDatabases=(.+)$", ini, re.M) or re.search(r"^LastActiveDatabase=(.+)$", ini, re.M)
+    if m:
+        dbs = [d.strip() for d in m.group(1).split(",") if d.strip()]
+    if dbs:
+        s.pack_start(gruppe(*[zeile(os.path.basename(d), wert_label(os.path.dirname(d).replace(HOME, "~")))
+                              for d in dbs[:3]], titel=_("Tresor")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Passwörter öffnen"), "org.keepassxc.KeePassXC",
+                                            befehle=["keepassxc"])), False, False, 0)
+    return s
+
+
+def bereich_internetaccounts(fenster):
+    s = seite()
+    s.pack_start(gruppe(
+        zeile(_("Mail, Kalender und Kontakte"), programm_knopf(_("Öffnen"), "thunderbird",
+                                                                 befehle=["thunderbird"]) or wert_label("–"),
+              unter="Thunderbird", kachel=Kachel("blau", "mail-unread-symbolic", 24)),
+        zeile("iCloud", programm_knopf(_("Einrichten …"), "boskoop-icloud-einrichten",
+                                       befehle=[["boskoop-icloud", "einrichten"]]) or wert_label("–"),
+              unter=_("Kalender und Kontakte mit dem iPhone abgleichen"), kachel=Kachel("himmel", "text:☁", 24)),
+    ), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Tastatur, Trackpad, Maus
+KB = "keyboards"
+
+
+def bereich_tastatur(fenster):
+    s = seite()
+    delay = xint(KB, "/Default/KeyRepeat/Delay", 500)
+    rate = xint(KB, "/Default/KeyRepeat/Rate", 20)
+    s.pack_start(gruppe(
+        regler(_("Tastenwiederholrate"), 5, 60, 1, rate, lambda v: xset(KB, "/Default/KeyRepeat/Rate", "int", int(v)),
+               links=_("Aus"), rechts=_("Schnell")),
+        regler(_("Ansprechverzögerung"), 150, 1200, 50, 1350 - delay,
+               lambda v: xset(KB, "/Default/KeyRepeat/Delay", "int", int(1350 - v)), links=_("Lang"),
+               rechts=_("Kurz")),
+    ), False, False, 0)
+    tasten = run("setxkbmap", "-query")
+    layout = (re.search(r"layout:\s*(\S+)", tasten) or [None, "?"])[1]
+    variante = (re.search(r"variant:\s*(\S+)", tasten) or [None, ""])[1]
+    s.pack_start(gruppe(zeile(_("Eingabequellen"), wert_label(layout + (" · " + variante if variante else ""))),
+                        zeile(_("Umlaute"), wert_label(_("⌥ + U, dann Vokal"))),
+                        titel=_("Texteingabe")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Tastaturkurzbefehle …"), "xfce-keyboard-settings",
+                                            befehle=["xfce4-keyboard-settings"])), False, False, 0)
+    return s
+
+
+PT = "pointers"
+
+
+def zeigegeraete():
+    """xinput-Namen der Zeigegeraete -> (trackpads, maeuse)."""
+    tp, maus = [], []
+    for z in run("xinput", "list", "--short").splitlines():
+        if "slave  pointer" not in z:
+            continue
+        name = re.sub(r"^[^A-Za-z0-9]*", "", z.split("\tid=")[0]).strip()
+        if re.search(r"XTEST|Virtual|Power Button|Video Bus|Consumer Control|System Control|Toshy|uinput|Schwung",
+                     name, re.I):
+            continue
+        if re.search(r"touchpad|trackpad|bcm5974|synaptics|appletouch", name, re.I):
+            tp.append(name)
+        else:
+            maus.append(name)
+    return tp, maus
+
+
+def xf_name(dev):
+    return re.sub(r"[^A-Za-z0-9_-]", "_", dev.replace(" ", "_"))
+
+
+def schwung_conf():
+    werte = {"staerke": 1.0, "reibung": 0.996, "natuerlich": 1, "pixelabstand": 100}
+    for z in lies(os.path.join(HOME, ".config/schwung.conf")).splitlines():
+        if "=" in z and not z.strip().startswith("#"):
+            k, v = (t.strip() for t in z.split("=", 1))
+            try:
+                werte[k] = float(v)
+            except ValueError:
+                pass
+    return werte
+
+
+def schwung_schreiben(werte):
+    p = os.path.join(HOME, ".config/schwung.conf")
+    alt = lies(p).splitlines()
+    gesetzt = set()
+    neu = []
+    for z in alt:
+        k = z.split("=", 1)[0].strip() if "=" in z and not z.strip().startswith("#") else None
+        if k in werte:
+            neu.append("%s = %s" % (k, werte[k]))
+            gesetzt.add(k)
+        else:
+            neu.append(z)
+    for k, v in werte.items():
+        if k not in gesetzt:
+            neu.append("%s = %s" % (k, v))
+    with open(p, "w", encoding="utf-8") as f:
+        f.write("\n".join(neu) + "\n")
+    # Schwung neu starten, damit es die Werte liest
+    pfad = shutil.which("schwung")
+    if pfad and run("pgrep", "-u", str(os.getuid()), "-f", "bin/schwung"):
+        ok("pkill", "-u", str(os.getuid()), "-f", "bin/schwung")
+        GLib.timeout_add(400, lambda: (start(pfad), False)[1])
+
+
+def bereich_trackpad(fenster):
+    s = seite()
+    tps, _m = zeigegeraete()
+    if not tps:
+        s.pack_start(hinweis(_("Kein Trackpad gefunden.")), False, False, 0)
+        return s
+    d = xf_name(tps[0])
+    m = re.search(r"libinput Tapping Enabled \(\d+\):\s*(\d)", run("xinput", "list-props", tps[0]))
+    tippen = int(m.group(1)) if m else xint(PT, "/%s/Properties/libinput_Tapping_Enabled" % d, 0)
+    acc = float(xget(PT, "/%s/Acceleration" % d, "5") or 5)
+    rev = xbool(PT, "/%s/ReverseScrolling" % d, False)
+
+    def alle(eig, typ, wert):
+        for t in tps:
+            xset(PT, "/%s/%s" % (xf_name(t), eig), typ, wert)
+    s.pack_start(gruppe(
+        regler(_("Zeigerbewegung"), 0.1, 10, 0.1, acc, lambda v: alle("Acceleration", "double", round(v, 1)),
+               links=_("Langsam"), rechts=_("Schnell")),
+        schalter(_("Klicken durch Tippen"), tippen == 1,
+                 lambda w: alle("Properties/libinput_Tapping_Enabled", "int", 1 if w else 0),
+                 unter=_("Mit einem Finger tippen zum Klicken")),
+        titel=_("Zeigen und Klicken")), False, False, 0)
+    sc = schwung_conf()
+
+    def natuerlich(w):
+        alle("ReverseScrolling", "bool", w)
+        sc["natuerlich"] = 1 if w else 0
+        schwung_schreiben({"natuerlich": sc["natuerlich"]})
+    zeilen = [schalter(_("Natürliches Scrollen"), rev, natuerlich,
+                       unter=_("Inhalt folgt der Bewegung deiner Finger"))]
+    if shutil.which("schwung"):
+        zeilen.append(regler(_("Scrollgeschwindigkeit"), 30, 100, 5, 130 - sc["pixelabstand"],
+                             lambda v: schwung_schreiben({"pixelabstand": int(130 - v)}),
+                             links=_("Langsam"), rechts=_("Schnell")))
+        zeilen.append(regler(_("Nachscrollen (Schwung)"), 0.990, 0.999, 0.001, sc["reibung"],
+                             lambda v: schwung_schreiben({"reibung": round(v, 3)}),
+                             links=_("Kurz"), rechts=_("Lang"), marken=[0.998]))
+    s.pack_start(gruppe(*zeilen, titel=_("Scrollen und Zoomen")), False, False, 0)
+    s.pack_start(gruppe(
+        zeile(_("Mission Control"), wert_label(_("Mit 3 Fingern nach oben streichen"))),
+        zeile(_("Zwischen Schreibtischen wechseln"), wert_label(_("Mit 3 Fingern seitlich streichen"))),
+        zeile(_("Sekundärklick"), wert_label(_("Mit 2 Fingern klicken"))),
+        titel=_("Weitere Gesten")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Gesten anpassen …"), "touche", "com.github.joseexposito.touche",
+                                            befehle=["touche"]),
+                             programm_knopf(_("Weitere Optionen …"), "xfce-mouse-settings",
+                                            befehle=["xfce4-mouse-settings"])), False, False, 0)
+    return s
+
+
+def bereich_maus(fenster):
+    s = seite()
+    _t, maeuse = zeigegeraete()
+    if not maeuse:
+        s.pack_start(gruppe(zeile(_("Keine Maus angeschlossen"), kachel=Kachel("grau", "input-mouse-symbolic", 24),
+                                  unter=_("Schließe eine Maus per USB oder Bluetooth an."))), False, False, 0)
+        return s
+    d = xf_name(maeuse[0])
+    acc = float(xget(PT, "/%s/Acceleration" % d, "5") or 5)
+    rev = xbool(PT, "/%s/ReverseScrolling" % d, False)
+
+    def alle(eig, typ, wert):
+        for m in maeuse:
+            xset(PT, "/%s/%s" % (xf_name(m), eig), typ, wert)
+    s.pack_start(gruppe(*[zeile(m, kachel=Kachel("grau", "input-mouse-symbolic", 24)) for m in maeuse],
+                        titel=_("Angeschlossen")), False, False, 0)
+    s.pack_start(gruppe(
+        regler(_("Zeigerbewegung"), 0.1, 10, 0.1, acc, lambda v: alle("Acceleration", "double", round(v, 1)),
+               links=_("Langsam"), rechts=_("Schnell")),
+        schalter(_("Natürliches Scrollen"), rev, lambda w: alle("ReverseScrolling", "bool", w)),
+    ), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce-mouse-settings",
+                                            befehle=["xfce4-mouse-settings"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Drucker
+def bereich_drucker(fenster):
+    s = seite()
+    std = run("lpstat", "-d")
+    std = std.split(":", 1)[1].strip() if ":" in std else ""
+    zeilen = []
+    for z in run("lpstat", "-p").splitlines():
+        m = re.match(r"printer (\S+) (.*)", z)
+        if not m:
+            continue
+        name, rest = m.groups()
+        status = _("Bereit") if "idle" in rest else (_("Druckt …") if "printing" in rest else
+                                                     (_("Angehalten") if "disabled" in rest else rest))
+        zeilen.append(zeile(name.replace("_", " "), wert_label(_("Standard") if name == std else ""),
+                            unter=status, kachel=Kachel("grau", "printer-symbolic", 28)))
+    if not zeilen:
+        zeilen = [zeile(_("Keine Drucker"))]
+    s.pack_start(gruppe(*zeilen, titel=_("Drucker")), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Drucker hinzufügen …"), "system-config-printer",
+                                            befehle=["system-config-printer"]),
+                             programm_knopf(_("Scanner …"), "simple-scan", "org.gnome.SimpleScan",
+                                            befehle=["simple-scan"])), False, False, 0)
+    return s
+
+
+# ================================================================ Verzeichnis der Bereiche
+# (id, Titel, Farbe, Symbol, Suchwoerter, Funktion)
+BEREICHE = [
+    [("wlan", _("WLAN"), "blau", "network-wireless-symbolic", _("wifi wlan internet netz drahtlos"), bereich_wlan),
+     ("bluetooth", _("Bluetooth"), "blau", "bluetooth-active-symbolic", _("bluetooth kopfhörer controller koppeln"),
+      bereich_bluetooth),
+     ("netzwerk", _("Netzwerk"), "blau", "preferences-system-network-symbolic",
+      _("netzwerk ethernet kabel ip firewall vpn"), bereich_netzwerk),
+     ("batterie", _("Batterie"), "gruen", "battery-full-symbolic",
+      _("batterie akku laden limit leise power energie strom lüfter"), bereich_batterie)],
+    [("allgemein", _("Allgemein"), "grau", "emblem-system-symbolic",
+      _("allgemein info über update speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart"),
+      bereich_allgemein),
+     ("bedienungshilfen", _("Bedienungshilfen"), "blau", "preferences-desktop-accessibility-symbolic",
+      _("bedienungshilfen zeiger größe text zoom"), bereich_bedienungshilfen),
+     ("erscheinungsbild", _("Erscheinungsbild"), "dunkel", "preferences-desktop-appearance-symbolic",
+      _("erscheinungsbild hell dunkel dark mode design thema"), bereich_erscheinungsbild),
+     ("menueleiste", _("Menüleiste"), "dunkel", "view-app-grid-symbolic", _("menüleiste leiste uhr panel"),
+      bereich_menueleiste),
+     ("spotlight", _("Spotlight"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
+     ("dock", _("Schreibtisch & Dock"), "dunkel", "user-desktop-symbolic",
+      _("dock schreibtisch aktive ecken mission control fenster"), bereich_dock),
+     ("displays", _("Displays"), "blau", "video-display-symbolic",
+      _("display bildschirm helligkeit auflösung night shift monitor"), bereich_displays),
+     ("bildschirmschoner", _("Bildschirmschoner"), "petrol", "preferences-desktop-screensaver-symbolic",
+      _("bildschirmschoner"), bereich_bildschirmschoner),
+     ("hintergrundbild", _("Hintergrundbild"), "himmel", "preferences-desktop-wallpaper-symbolic",
+      _("hintergrundbild hintergrund wallpaper bild"), bereich_hintergrundbild)],
+    [("mitteilungen", _("Mitteilungen"), "rot", "preferences-system-notifications-symbolic",
+      _("mitteilungen benachrichtigungen"), bereich_mitteilungen),
+     ("ton", _("Ton"), "pink", "audio-volume-high-symbolic", _("ton lautstärke lautsprecher mikrofon audio"),
+      bereich_ton),
+     ("fokus", _("Fokus"), "indigo", "weather-clear-night-symbolic", _("fokus nicht stören"), bereich_fokus),
+     ("bildschirmzeit", _("Bildschirmzeit"), "indigo", "preferences-system-parental-controls-symbolic",
+      _("bildschirmzeit kinder eltern zeitlimit kindersicherung"), bereich_bildschirmzeit)],
+    [("sperrbildschirm", _("Sperrbildschirm"), "dunkel", "system-lock-screen-symbolic",
+      _("sperrbildschirm sperren passwort"), bereich_sperrbildschirm),
+     ("datenschutz", _("Datenschutz & Sicherheit"), "blau", "security-high-symbolic",
+      _("datenschutz sicherheit firewall"), bereich_datenschutz),
+     ("benutzer", _("Benutzer & Gruppen"), "blau", "system-users-symbolic",
+      _("benutzer gruppen konto account passwort"), bereich_benutzer)],
+    [("internetaccounts", _("Internetaccounts"), "blau", "text:@", _("internetaccounts mail icloud kalender"),
+      bereich_internetaccounts),
+     ("passwoerter", _("Passwörter"), "grau", "dialog-password-symbolic", _("passwörter keepass schlüssel"),
+      bereich_passwoerter)],
+    [("tastatur", _("Tastatur"), "grau", "input-keyboard-symbolic", _("tastatur tasten kurzbefehle umlaute"),
+      bereich_tastatur),
+     ("trackpad", _("Trackpad"), "grau", "input-touchpad-symbolic",
+      _("trackpad scrollen tippen gesten schwung"), bereich_trackpad),
+     ("maus", _("Maus"), "grau", "input-mouse-symbolic", _("maus zeiger"), bereich_maus),
+     ("drucker", _("Drucker & Scanner"), "grau", "printer-symbolic", _("drucker scanner drucken"), bereich_drucker)],
+]
+
+UNTERSEITEN = {
+    "allgemein/info": (_("Info"), bereich_info),
+    "allgemein/softwareupdate": (_("Softwareupdate"), bereich_softwareupdate),
+    "allgemein/speicher": (C_("Festplatte", "Speicher"), bereich_speicher),
+    "allgemein/anmeldeobjekte": (_("Anmeldeobjekte"), bereich_anmeldeobjekte),
+    "allgemein/sprache": (_("Sprache & Region"), bereich_sprache),
+    "allgemein/datum": (_("Datum & Uhrzeit"), bereich_datum),
+    "allgemein/freigaben": (_("Freigaben"), bereich_freigaben),
+    "allgemein/timemachine": (_("Time Machine"), bereich_timemachine),
+    "konto": (None, bereich_konto),
+}
+
+
+# ================================================================ Aussehen (CSS)
+def css(dunkel, akzent):
+    if dunkel:
+        f = dict(fenster="#1e1e1e", seite="#262626", kasten="rgba(255,255,255,0.055)",
+                 rand="rgba(255,255,255,0.07)", text="rgba(255,255,255,0.88)", dim="rgba(255,255,255,0.52)",
+                 trenner="rgba(255,255,255,0.08)", suche="rgba(255,255,255,0.09)", hover="rgba(255,255,255,0.06)")
+    else:
+        f = dict(fenster="#f2f2f2", seite="#e8e8e8", kasten="#fbfbfb", rand="rgba(0,0,0,0.07)",
+                 text="rgba(0,0,0,0.86)", dim="rgba(0,0,0,0.50)", trenner="rgba(0,0,0,0.07)",
+                 suche="rgba(0,0,0,0.06)", hover="rgba(0,0,0,0.05)")
+    f["akzent"] = akzent
+    return """
+    @define-color placeholder_text_color %(dim)s;
+    .einst, .einst * { font-family: Inter, sans-serif; }
+    .einst { background-color: %(fenster)s; color: %(text)s; }
+    .einst label { color: %(text)s; }
+    .seitenleiste, .seitenleiste viewport, .seitenleiste list { background-color: %(seite)s; }
+    .seitenleiste list row { border-radius: 7px; margin: 0 8px; padding: 0; min-height: 0; }
+    .seitenleiste list row:hover { background-color: %(hover)s; }
+    .seitenleiste list row:selected, .seitenleiste list row:selected:hover { background-color: %(akzent)s; }
+    .seitenleiste list row:selected label { color: #ffffff; }
+    .seitenleiste .eintrag { padding: 4px 6px; }
+    .seitenleiste .eintrag label { font-size: 10pt; }
+    .seitenleiste entry { background-color: %(suche)s; border: none; border-radius: 7px; box-shadow: none;
+                          margin: 4px 10px 6px 10px; min-height: 26px; color: %(text)s; }
+    .karte-benutzer { padding: 8px 6px; }
+    .karte-benutzer .name { font-weight: 600; font-size: 10.5pt; }
+    .inhalt, .inhalt viewport { background-color: %(fenster)s; }
+    .gruppe { background-color: %(kasten)s; border: 1px solid %(rand)s; border-radius: 10px; }
+    list.gruppe row { background-color: transparent; padding: 0; min-height: 0; }
+    list.gruppe row:first-child { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+    list.gruppe row:last-child { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+    list.gruppe row:hover { background-color: transparent; }
+    list.gruppe row.activatable:hover { background-color: %(hover)s; }
+    .zeile { padding: 8px 12px; min-height: 26px; }
+    .kopfkasten { padding: 16px 16px 14px 16px; }
+    .trenner { background-color: %(trenner)s; min-height: 1px; margin: 0 12px; }
+    .gruppentitel { font-weight: 600; font-size: 10pt; margin-left: 4px; margin-top: 2px; }
+    .dim { color: %(dim)s; }
+    label.dim { color: %(dim)s; }
+    .klein { font-size: 9pt; }
+    .fuss { font-size: 9pt; margin-left: 4px; }
+    .fett { font-weight: 600; }
+    .kopftitel { font-weight: 700; font-size: 13pt; }
+    .riesig { font-weight: 700; font-size: 18pt; }
+    .seitentitel { font-weight: 700; font-size: 11pt; }
+    .punkt-gruen { color: #30c158; }
+    .punkt-grau { color: %(dim)s; }
+    .karte { padding: 4px; border-radius: 9px; }
+    .bildknopf { padding: 2px; border-radius: 8px; }
+    .bildknopf:hover { background-color: %(akzent)s; }
+    .einst headerbar { min-height: 38px; padding: 0 6px; box-shadow: none; }
+    .einst .kopf-links { background-color: %(seite)s; border: none; }
+    .einst .kopf-rechts { background-color: %(fenster)s; border: none; }
+    .einst .kopf-rechts button { min-width: 24px; min-height: 24px; padding: 2px; }
+    .einst levelbar block.filled { background-color: %(akzent)s; }
+    .einst scale trough highlight { background-color: %(akzent)s; }
+    """ % f
+
+
+# ================================================================ Fenster
+class Fenster(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=_("Systemeinstellungen"))
+        self.set_default_size(800, 620)
+        self.set_icon_name("preferences-system")
+        self.get_style_context().add_class("einst")
+        self.verlauf, self.pos = [], -1
+        self.aktuell = None
+        self.provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.design_neu()
+
+        # Titelleiste in zwei Teilen: links ueber der Seitenleiste, rechts mit Zurueck/Vor und Titel
+        kopf = Gtk.Box()
+        self.kopf_l = Gtk.HeaderBar()
+        self.kopf_l.get_style_context().add_class("kopf-links")
+        self.kopf_l.set_show_close_button(True)
+        self.kopf_l.set_decoration_layout("close,minimize,maximize:")
+        self.kopf_l.set_size_request(230, -1)
+        self.kopf_r = Gtk.HeaderBar()
+        self.kopf_r.get_style_context().add_class("kopf-rechts")
+        self.kopf_r.set_show_close_button(True)
+        self.kopf_r.set_decoration_layout(":")
+        self.zurueck = Gtk.Button.new_from_icon_name("go-previous-symbolic", Gtk.IconSize.BUTTON)
+        self.vor = Gtk.Button.new_from_icon_name("go-next-symbolic", Gtk.IconSize.BUTTON)
+        for b in (self.zurueck, self.vor):
+            b.set_relief(Gtk.ReliefStyle.NONE)
+        self.zurueck.connect("clicked", lambda _b: self.gehe(-1))
+        self.vor.connect("clicked", lambda _b: self.gehe(1))
+        self.kopf_r.pack_start(self.zurueck)
+        self.kopf_r.pack_start(self.vor)
+        self.titel = label("", "seitentitel")
+        self.kopf_r.pack_start(self.titel)
+        self.kopf_r.set_custom_title(Gtk.Box())
+        kopf.pack_start(self.kopf_l, False, False, 0)
+        kopf.pack_start(self.kopf_r, True, True, 0)
+        self.set_titlebar(kopf)
+
+        haupt = Gtk.Box()
+        self.add(haupt)
+        # Seitenleiste
+        links = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        links.get_style_context().add_class("seitenleiste")
+        links.set_size_request(230, -1)
+        self.suche = Gtk.SearchEntry()
+        self.suche.set_placeholder_text(_("Suchen"))
+        self.suche.connect("search-changed", lambda _e: self.liste.invalidate_filter())
+        self.suche.connect("activate", self.suche_los)
+        links.pack_start(self.suche, False, False, 0)
+        sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sc.get_style_context().add_class("seitenleiste")
+        self.liste = Gtk.ListBox()
+        self.liste.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.liste.set_filter_func(self.filter)
+        self.liste.set_header_func(self.trennkopf)
+        self.liste.connect("row-selected", self.gewaehlt)
+        sc.add(self.liste)
+        links.pack_start(sc, True, True, 0)
+        haupt.pack_start(links, False, False, 0)
+        # Benutzerkarte
+        self.karte_row = Gtk.ListBoxRow()
+        self.karte_row.bid = "konto"
+        self.karte_row.gruppe = -1
+        self.karte_row.such = (voller_name(BENUTZER) + " " + BENUTZER).lower()
+        self.liste.add(self.karte_row)
+        self.benutzerkarte_neu()
+        # Eintraege
+        self.rows = {}
+        for gi_, grp_ in enumerate(BEREICHE):
+            for bid, titel, farbe, sym, such, fn in grp_:
+                row = Gtk.ListBoxRow()
+                h = Gtk.Box(spacing=8)
+                h.get_style_context().add_class("eintrag")
+                h.pack_start(Kachel(farbe, sym, 22), False, False, 0)
+                h.pack_start(label(titel), False, False, 0)
+                row.add(h)
+                row.bid, row.gruppe = bid, gi_
+                row.such = (titel + " " + such).lower()
+                self.liste.add(row)
+                self.rows[bid] = row
+        # Inhalt
+        self.inhalt = Gtk.ScrolledWindow()
+        self.inhalt.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.inhalt.get_style_context().add_class("inhalt")
+        haupt.pack_start(self.inhalt, True, True, 0)
+        self.connect("key-press-event", self.taste)
+
+    # ---- Aussehen
+    def design_neu(self):
+        einst = Gtk.Settings.get_default()
+        thema = (einst.get_property("gtk-theme-name") or "").lower()
+        if modus_jetzt() == "dunkel" or "dark" in thema:
+            dunkel = True
+        else:
+            dunkel = einst.get_property("gtk-application-prefer-dark-theme")
+        self.provider.load_from_data(css(dunkel, akzentfarbe(self)).encode())
+
+    def benutzerkarte_neu(self):
+        if self.karte_row.get_child():
+            self.karte_row.remove(self.karte_row.get_child())
+        vn = voller_name(BENUTZER)
+        h = Gtk.Box(spacing=10)
+        h.get_style_context().add_class("karte-benutzer")
+        h.pack_start(profilbild(BENUTZER, 38, vn), False, False, 0)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        v.set_valign(Gtk.Align.CENTER)
+        v.pack_start(label(vn, "name"), False, False, 0)
+        v.pack_start(label(_("Konto, Bild, Passwörter"), "dim klein"), False, False, 0)
+        h.pack_start(v, True, True, 0)
+        self.karte_row.add(h)
+        self.karte_row.show_all()
+
+    # ---- Seitenleiste
+    def filter(self, row):
+        t = self.suche.get_text().strip().lower()
+        if not t:
+            return True
+        return all(w in row.such for w in t.split())
+
+    def trennkopf(self, row, davor):
+        if davor is None or row.gruppe == davor.gruppe:
+            row.set_header(None)
+            return
+        if row.get_header() is None:
+            b = Gtk.Box()
+            b.set_size_request(-1, 12 if davor.gruppe >= 0 else 8)
+            row.set_header(b)
+
+    def suche_los(self, _e):
+        for row in self.liste.get_children():
+            if row.get_child_visible() and row.get_mapped() and self.filter(row):
+                self.liste.select_row(row)
+                return
+
+    def gewaehlt(self, _lb, row):
+        if row is None or getattr(self, "_still", False):
+            return
+        self.zeige(row.bid)
+
+    def taste(self, _w, ev):
+        strg = ev.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD4_MASK)
+        if strg and ev.keyval in (Gdk.KEY_f, Gdk.KEY_F):
+            self.suche.grab_focus()
+            return True
+        if strg and ev.keyval in (Gdk.KEY_w, Gdk.KEY_q):
+            self.close()
+            return True
+        if strg and ev.keyval == Gdk.KEY_bracketleft:
+            self.gehe(-1)
+            return True
+        if strg and ev.keyval == Gdk.KEY_bracketright:
+            self.gehe(1)
+            return True
+        return False
+
+    # ---- Navigation
+    def titel_von(self, bid):
+        if bid in UNTERSEITEN:
+            return UNTERSEITEN[bid][0] or voller_name(BENUTZER)
+        for grp_ in BEREICHE:
+            for e in grp_:
+                if e[0] == bid:
+                    return e[1]
+        return ""
+
+    def fn_von(self, bid):
+        if bid in UNTERSEITEN:
+            return UNTERSEITEN[bid][1]
+        for grp_ in BEREICHE:
+            for e in grp_:
+                if e[0] == bid:
+                    return e[5]
+        return None
+
+    def zeige(self, bid, neu=False, verlauf=True):
+        fn = self.fn_von(bid)
+        if not fn:
+            return
+        if verlauf and not neu and (self.pos < 0 or self.verlauf[self.pos] != bid):
+            self.verlauf = self.verlauf[:self.pos + 1] + [bid]
+            self.pos = len(self.verlauf) - 1
+        self.aktuell = bid
+        oben = bid.split("/")[0]
+        row = self.karte_row if oben == "konto" else self.rows.get(oben)
+        if row is not None and self.liste.get_selected_row() is not row:
+            self._still = True
+            self.liste.select_row(row)
+            self._still = False
+        self.titel.set_text(self.titel_von(bid))
+        self.zurueck.set_sensitive(self.pos > 0)
+        self.vor.set_sensitive(self.pos < len(self.verlauf) - 1)
+        alt = self.inhalt.get_child()
+        if alt:
+            self.inhalt.remove(alt)
+            alt.destroy()
+        try:
+            w = fn(self)
+        except Exception as e:  # noqa: BLE001 - eine kaputte Seite soll das Fenster nicht schliessen
+            import traceback
+            traceback.print_exc()
+            w = seite()
+            w.pack_start(hinweis(_("Dieser Bereich konnte nicht geladen werden.") + "\n" + str(e)), False, False, 0)
+        rahmen = Gtk.Box()
+        w.set_size_request(480, -1)
+        w.set_hexpand(True)
+        rahmen.pack_start(w, True, True, 0)
+        self.inhalt.add(rahmen)
+        self.inhalt.get_vadjustment().set_value(0)
+        self.inhalt.show_all()
+
+    def gehe(self, schritt):
+        n = self.pos + schritt
+        if 0 <= n < len(self.verlauf):
+            self.pos = n
+            self.zeige(self.verlauf[n], verlauf=False)
+
+
+class App(Gtk.Application):
+    def __init__(self, start_bereich, bild):
+        super().__init__(application_id=None if bild else "org.boskoop.Systemeinstellungen",
+                         flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.start_bereich = start_bereich
+        self.bild = bild
+        self.fenster = None
+
+    def do_activate(self):
+        if self.fenster:
+            self.fenster.present()
+            return
+        GLib.set_prgname("boskoop-einstellungen")
+        GLib.set_application_name(_("Systemeinstellungen"))
+        self.fenster = Fenster(self)
+        self.fenster.show_all()
+        self.fenster.zeige(self.start_bereich)
+        self.fenster.suche.set_text("")
+        self.fenster.inhalt.grab_focus()
+        if self.bild:
+            GLib.timeout_add(2500, self.foto)
+
+    def foto(self):
+        w = self.fenster.get_window()
+        alles = self.fenster.get_toplevel()
+        b, h = alles.get_allocated_width(), alles.get_allocated_height()
+        pb = Gdk.pixbuf_get_from_window(w, 0, 0, w.get_width(), w.get_height())
+        if pb:
+            pb.savev(self.bild, "png", [], [])
+        self.quit()
+        return False
+
+
+def main():
+    args = sys.argv[1:]
+    bild = None
+    if args[:1] == ["--bild"] and len(args) >= 2:
+        bild = args[1]
+        args = args[2:]
+    bereich = args[0] if args else "wlan"
+    app = App(bereich, bild)
+    app.run([])
+
+
+if __name__ == "__main__":
+    main()
