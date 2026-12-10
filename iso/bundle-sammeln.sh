@@ -219,7 +219,7 @@ cat > "$K/.config/autostart/willkommen.desktop" <<'EOT'
 [Desktop Entry]
 Type=Application
 Name=Willkommen
-Exec=sh -c "sleep 4; willkommen --einmal"
+Exec=willkommen --einmal
 NoDisplay=true
 EOT
 # Umzugsassistent "Daten vom Mac uebernehmen" (Time Machine, Mac-Festplatte, Ordner)

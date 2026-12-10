@@ -1067,6 +1067,20 @@ def page_fertig():
 
 
 # ---------------------------------------------------------------- Fenster
+def warte_auf_ersten_start():
+    """Beim ersten Anmelden warten, bis mac-erster-start fertig ist (hoechstens 2 Minuten):
+    es ersetzt Fenstermanager, Leiste und Schreibtisch, und ein Fenster, das in diesem
+    Moment erscheint, bleibt sonst unsichtbar."""
+    import time
+    marke = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-erster-start")
+    start = os.path.expanduser("~/.config/autostart/mac-erster-start.desktop")
+    time.sleep(2)
+    for _i in range(120):
+        if not os.path.exists(marke) and not os.path.exists(start):
+            break
+        time.sleep(1)
+
+
 def arbeitsflaeche():
     """Freier Bereich des Hauptbildschirms (ohne Leiste und Dock), oder None."""
     try:
@@ -1227,6 +1241,8 @@ def main():
         return
     if a[:1] == ["--einmal"] and os.path.exists(os.path.join(CFG, "tour-gesehen")):
         return
+    if a[:1] == ["--einmal"]:
+        warte_auf_ersten_start()
     if a and a[0] not in ("--einmal",):
         print(__doc__)
         return
