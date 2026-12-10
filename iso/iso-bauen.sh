@@ -112,12 +112,13 @@ efi32_einbauen() {
         dd if="$ISO" of="$W/efi-alt.img" bs=512 skip="$1" count=$(( $2 - $1 + 1 )) status=none
     fi
     rm -rf "$W/efi-inhalt"; mkdir -p "$W/efi-inhalt"
-    mcopy -s -n -i "$W/efi-alt.img" '::/*' "$W/efi-inhalt/"
+    mcopy -s -n -D o -i "$W/efi-alt.img" '::/*' "$W/efi-inhalt/" </dev/null
     kb=$(( $(du -sk "$W/efi-inhalt" | cut -f1) + $(du -k "$W/BOOTIA32.EFI" | cut -f1) + 1024 ))
     rm -f "$W/neu/efi.img"; mkfs.vfat -C -n BOSKOOP "$W/neu/efi.img" "$kb" >/dev/null
-    mcopy -s -i "$W/neu/efi.img" "$W/efi-inhalt"/* ::/
-    mmd -i "$W/neu/efi.img" ::/EFI ::/EFI/BOOT 2>/dev/null || true
-    mcopy -o -i "$W/neu/efi.img" "$W/BOOTIA32.EFI" ::/EFI/BOOT/BOOTIA32.EFI
+    # mtools fragt sonst bei schon vorhandenen Namen nach (unsichtbar, der Bau haengt): -D o/s, keine Eingabe
+    mcopy -s -D o -i "$W/neu/efi.img" "$W/efi-inhalt"/* ::/ </dev/null
+    mmd -D s -i "$W/neu/efi.img" ::/EFI ::/EFI/BOOT </dev/null 2>/dev/null || true
+    mcopy -D o -i "$W/neu/efi.img" "$W/BOOTIA32.EFI" ::/EFI/BOOT/BOOTIA32.EFI </dev/null
     echo "EFI-Startpartition ($kb KB):"; mdir -/ -b -i "$W/neu/efi.img" ::/EFI
     if [ -n "$EFI_IM_BAUM" ]; then mkdir -p "$W/neu/boot/grub"; mv "$W/neu/efi.img" "$W/neu/$EFI_IM_BAUM"
         EXTRA="$EXTRA -map $W/neu/$EFI_IM_BAUM /$EFI_IM_BAUM"

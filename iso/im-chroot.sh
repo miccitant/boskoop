@@ -2,6 +2,8 @@
 # Laeuft INNERHALB des entpackten Mint-Systems (chroot) waehrend iso-bauen.sh.
 set -e
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
+# Den Benutzer des Bau-Rechners gibt es im ISO nicht: einrichten.sh-Skripte sollen ihn nicht suchen
+unset SUDO_USER SUDO_UID SUDO_GID SUDO_COMMAND
 # Eigene Konfigurationsdateien (mbpfan, zramswap ...) behalten, ohne nachzufragen
 # Downloads bei kurzen Netz- oder DNS-Aussetzern wiederholen
 printf 'Dpkg::Options { "--force-confdef"; "--force-confold"; };\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99-eigene-konfig
