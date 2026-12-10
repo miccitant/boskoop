@@ -19,6 +19,10 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | apfs-fuse/linux-apfs-rw (apfs-dkms) | GPL-2.0 | https://github.com/linux-apfs/linux-apfs-rw |
 | xf86-input-libinput (Trackpad-Treiber), geändert: höhere Grenze für ScrollPixelDistance | MIT | Ubuntu-Quelle 1.4.0-1ubuntu24.04.1, Änderung in `programme/trackpad-treiber/deb-bauen.sh` |
 | Thunar (Dateimanager), geändert: versteckte Dateien blass, Leertaste für die Übersicht, Umbenennen im Fenster | GPL-2.0 | Linux-Mint-Quelle 4.18.8+mint1, Änderungen in `programme/thunar-blass/versteckt-blass.patch` `uebersicht.patch` und `umbenennen.patch` |
+| xfwm4 (Fenstermanager), geändert: Genie-Effekt beim Minimieren, grüner Knopf = Vollbild | GPL-2.0 | Ubuntu-Quelle 4.18.0-1build3, Änderung in `programme/fenster-genie/genie.patch` |
+| Vosk (Offline-Spracherkennung) mit kleinen Modellen de/en | Apache-2.0 | https://alphacephei.com/vosk |
+| Emoji-Namen und -Liste (Unicode emoji-test.txt, CLDR annotations) | Unicode License v3 | https://www.unicode.org/license.txt |
+| Wetterdaten Open-Meteo (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com |
 | broadcom-sta (WLAN-Treiber) | proprietär, über Ubuntu „restricted“ weitergebbar | Ubuntu-Archiv |
 
 ## Grafik

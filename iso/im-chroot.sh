@@ -59,6 +59,7 @@ done
 dpkg -i $neu || echo "HINWEIS: eigene Pakete (Trackpad, Thunar, Dock, Menue) nicht installiert"
 dpkg -s xserver-xorg-input-libinput | grep -q '+langsam' || echo "HINWEIS: Trackpad-Treiber ist nicht der langsame"
 dpkg -s plank | grep -q '+stapel' || echo "HINWEIS: Dock ohne Stapel (plank-stapel nicht installiert)"
+dpkg -s xfwm4 | grep -q '+genie' || echo "HINWEIS: Fenstermanager ohne Genie-Effekt (fenster-genie nicht installiert)"
 dpkg -s xfce4-appmenu-plugin | grep -q '+fest' || echo "HINWEIS: Menue oben ohne Absturz-Korrektur (appmenu-fest nicht installiert)"
 # MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
 # - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)
@@ -92,6 +93,10 @@ rm -rf /usr/share/boskoop/hintergruende/quelle/bilder
 
 # Mac-Programme: Vorschau, PDF-Seiten, Unterschreiben, Fotos, Mail/Kalender/Kontakte, iCloud, Mac-Namen
 sh /usr/share/boskoop/mac-programme/quelle/einrichten.sh || echo "HINWEIS: Mac-Programme nicht vollstaendig eingerichtet"
+# Mac-Lieblinge: Uhr als Genmon (Klick oeffnet die Mitteilungszentrale), Tonausgabe waehlen, Diktieren (Vosk + Sprachmodelle)
+apt-get install -y --no-install-recommends xfce4-genmon-plugin pavucontrol python3-pip python3-cffi python3-requests \
+    python3-tqdm python3-srt python3-websockets pulseaudio-utils || echo "HINWEIS: Pakete fuer die Mac-Lieblinge unvollstaendig"
+sh /usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh / || echo "HINWEIS: Diktieren nicht eingerichtet"
 # Finder-Extras: Archive per Doppelklick auspacken, Komprimieren, Objektanzahl als Ordnergroesse
 sh /usr/share/boskoop/finder-extras/quelle/einrichten.sh || echo "HINWEIS: Finder-Extras nicht vollstaendig eingerichtet"
 # Papierkorb im Dock: Plank-Texte auf Deutsch (der Papierkorb selbst kommt ueber das Dock der neuen Konten)

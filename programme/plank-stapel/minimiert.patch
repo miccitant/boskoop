@@ -1,0 +1,347 @@
+--- lib/Items/DockItemProvider.vala
++++ lib/Items/DockItemProvider.vala
+@@ -160,3 +160,245 @@
+ 		}
+ 	}
+ }
++
++namespace Plank
++{
++	/**
++	 * boskoop: like on the Mac, every minimized window gets its own item at the right end of the
++	 * dock, showing a picture of the window (saved by the boskoop window manager) with the app icon.
++	 * A click brings the window back.
++	 */
++	internal class MinimizedWindowDockItem : DockItem
++	{
++		// only the window's id is kept: libwnck owns its windows, a reference of our own crashed
++		// Plank when the item was freed after the window had been closed
++		public ulong Xid { get; construct; }
++		public unowned Wnck.Window? Window { get { return Wnck.Window.@get (Xid); } }
++		
++		Gdk.Pixbuf? snapshot = null;
++		uint reload_timer_id = 0U;
++		int reload_count = 0;
++		
++		public MinimizedWindowDockItem (Wnck.Window window)
++		{
++			GLib.Object (Prefs: new DockItemPreferences (), Xid: window.get_xid ());
++		}
++		
++		construct
++		{
++			if (Window != null) Text = Window.get_name ();
++			if (Window != null) Window.name_changed.connect (handle_name_changed);
++			// the window manager writes the picture right after unmapping the window
++			if (!load_snapshot ())
++				reload_timer_id = Gdk.threads_add_timeout (200, () => {
++					if (load_snapshot () || ++reload_count > 10) {
++						reload_timer_id = 0U;
++						return false;
++					}
++					return true;
++				});
++		}
++		
++		~MinimizedWindowDockItem ()
++		{
++			if (Window != null) Window.name_changed.disconnect (handle_name_changed);
++			if (reload_timer_id > 0U)
++				GLib.Source.remove (reload_timer_id);
++		}
++		
++		void handle_name_changed ()
++		{
++			if (Window != null) Text = Window.get_name ();
++		}
++		
++		public static string snapshot_path (ulong xid)
++		{
++			// the window manager writes to $XDG_RUNTIME_DIR, or ~/.cache when it was started without it
++			var name = "%lu.png".printf (xid);
++			var path = GLib.Path.build_filename (GLib.Environment.get_user_runtime_dir (), "boskoop-mini", name);
++			if (!GLib.FileUtils.test (path, GLib.FileTest.EXISTS)) {
++				var other = GLib.Path.build_filename ("/run/user", "%u".printf ((uint) Posix.getuid ()), "boskoop-mini", name);
++				if (GLib.FileUtils.test (other, GLib.FileTest.EXISTS))
++					return other;
++				other = GLib.Path.build_filename (GLib.Environment.get_user_cache_dir (), "boskoop-mini", name);
++				if (GLib.FileUtils.test (other, GLib.FileTest.EXISTS))
++					return other;
++			}
++			return path;
++		}
++		
++		bool load_snapshot ()
++		{
++			try {
++				snapshot = new Gdk.Pixbuf.from_file (snapshot_path (Xid));
++			} catch (GLib.Error e) {
++				return false;
++			}
++			reset_icon_buffer ();
++			return true;
++		}
++		
++		protected override void draw_icon (Surface surface)
++		{
++			unowned Cairo.Context cr = surface.Context;
++			var width = surface.Width;
++			var height = surface.Height;
++			
++			if (snapshot != null) {
++				var pbuf = DrawingService.ar_scale (snapshot, width * 92 / 100, height * 92 / 100);
++				var x = (width - pbuf.width) / 2;
++				var y = (height - pbuf.height) / 2;
++				cr.save ();
++				cr.set_source_rgba (0, 0, 0, 0.25);
++				cr.rectangle (x + 1, y + 2, pbuf.width, pbuf.height);
++				cr.fill ();
++				Gdk.cairo_set_source_pixbuf (cr, pbuf, x, y);
++				cr.paint ();
++				cr.restore ();
++			}
++			
++			// the app's icon in the lower right corner, like on the Mac
++			var icon_size = (snapshot != null ? width * 45 / 100 : width);
++			Gdk.Pixbuf? icon = null;
++			unowned Bamf.Application? app = Bamf.Matcher.get_default ().get_application_for_xid ((uint32) Xid);
++			unowned string? desktop_file = (app != null ? app.get_desktop_file () : null);
++			if (desktop_file != null && desktop_file != "") {
++				var info = new GLib.DesktopAppInfo.from_filename (desktop_file);
++				var gicon = (info != null ? info.get_icon () : null);
++				if (gicon != null)
++					icon = DrawingService.load_icon (gicon.to_string (), icon_size, icon_size);
++			}
++			if (icon == null && Window != null)
++				icon = Window.get_icon ();
++			if (icon != null) {
++				icon = DrawingService.ar_scale (icon, icon_size, icon_size);
++				Gdk.cairo_set_source_pixbuf (cr, icon, width - icon.width, height - icon.height);
++				cr.paint ();
++			}
++		}
++		
++		protected override AnimationType on_clicked (PopupButton button, Gdk.ModifierType mod, uint32 event_time)
++		{
++			if (button == PopupButton.LEFT && Window != null) {
++				Window.unminimize (event_time);
++				Window.activate (event_time);
++			}
++			return AnimationType.NONE;
++		}
++		
++		public override Gee.ArrayList<Gtk.MenuItem> get_menu_items ()
++		{
++			var items = new Gee.ArrayList<Gtk.MenuItem> ();
++			
++			var item = create_menu_item (_("_Open"), "window-restore", false);
++			item.activate.connect (() => {
++				var time = Gtk.get_current_event_time ();
++				if (Window != null) Window.unminimize (time);
++				if (Window != null) Window.activate (time);
++			});
++			items.add (item);
++			
++			item = create_menu_item (_("_Close"), "window-close", false);
++			item.activate.connect (() => { if (Window != null) Window.close (Gtk.get_current_event_time ()); });
++			items.add (item);
++			
++			return items;
++		}
++		
++		public override bool can_be_removed ()
++		{
++			return false;
++		}
++		
++		public override string unique_id ()
++		{
++			return "boskoop-minimized-%lu".printf (Xid);
++		}
++	}
++	
++	/**
++	 * boskoop: provides a {@link MinimizedWindowDockItem} for every minimized window.
++	 */
++	internal class MinimizedWindowsProvider : DockItemProvider
++	{
++		public MinimizedWindowsProvider ()
++		{
++			Object ();
++		}
++		
++		construct
++		{
++			unowned Wnck.Screen screen = Wnck.Screen.get_default ();
++			screen.force_update ();
++			screen.window_opened.connect (handle_window_opened);
++			screen.window_closed.connect (handle_window_closed);
++			// windows that are already minimized: only once the dock is fully set up
++			Gdk.threads_add_idle (() => {
++				foreach (unowned Wnck.Window window in Wnck.Screen.get_default ().get_windows ())
++					if (item_for_window (window) == null)
++						watch (window);
++				return false;
++			});
++		}
++		
++		~MinimizedWindowsProvider ()
++		{
++			unowned Wnck.Screen screen = Wnck.Screen.get_default ();
++			screen.window_opened.disconnect (handle_window_opened);
++			screen.window_closed.disconnect (handle_window_closed);
++		}
++		
++		void watch (Wnck.Window window)
++		{
++			var type = window.get_window_type ();
++			if (type != Wnck.WindowType.NORMAL && type != Wnck.WindowType.DIALOG)
++				return;
++			window.state_changed.connect (handle_state_changed);
++			update (window);
++		}
++		
++		void handle_window_opened (Wnck.Window window)
++		{
++			window.state_changed.disconnect (handle_state_changed);
++			watch (window);
++		}
++		
++		void handle_window_closed (Wnck.Window window)
++		{
++			window.state_changed.disconnect (handle_state_changed);
++			unowned MinimizedWindowDockItem? item = item_for_window (window);
++			if (item != null)
++				remove (item);
++		}
++		
++		void handle_state_changed (Wnck.Window window, Wnck.WindowState changed_mask, Wnck.WindowState new_state)
++		{
++			update (window);
++		}
++		
++		unowned MinimizedWindowDockItem? item_for_window (Wnck.Window window)
++		{
++			foreach (var element in internal_elements) {
++				unowned MinimizedWindowDockItem? item = (element as MinimizedWindowDockItem);
++				if (item != null && item.Xid == window.get_xid ())
++					return item;
++			}
++			return null;
++		}
++		
++		void update (Wnck.Window window)
++		{
++			unowned MinimizedWindowDockItem? item = item_for_window (window);
++			var show = window.is_minimized () && !window.is_skip_tasklist ();
++			if (show && item == null)
++				add (new MinimizedWindowDockItem (window));
++			else if (!show && item != null)
++				remove (item);
++		}
++		
++		public override bool can_accept_drop (Gee.ArrayList<string> uris)
++		{
++			return false;
++		}
++	}
++}
+--- lib/DockController.vala
++++ lib/DockController.vala
+@@ -176,6 +176,9 @@
+ 			}
+ 			if (!has_default_provider)
+ 				add (default_provider);
++			
++			// boskoop: minimized windows sit at the right end of the dock, like on the Mac
++			add (new MinimizedWindowsProvider ());
+ 
+ 			schedule_serialize_item_positions ();
+ 		}
+@@ -259,6 +262,10 @@
+ 		
+ 		void update_visible_items_recursive (DockContainer container, ref int current_position)
+ 		{
++			// boskoop: a provider may be empty (no minimized windows)
++			if (container.VisibleElements.size == 0)
++				return;
++			
+ 			var iterator = container.VisibleElements.bidir_list_iterator ();
+ 			
+ 			// Reverse dock-item-order for RTL environments if dock is placed horizontally
+@@ -340,6 +347,11 @@
+ 				position_manager.update (renderer.theme);
+ 			
+ 			window.update_icon_regions ();
++			// boskoop: once the add/remove animation is over the item places are final (Genie target)
++			Gdk.threads_add_timeout (700, () => {
++				window.update_icon_regions ();
++				return false;
++			});
+ 			
+ 			schedule_serialize_item_positions ();
+ 
+--- lib/Widgets/DockWindow.vala
++++ lib/Widgets/DockWindow.vala
+@@ -556,6 +556,61 @@
+ 				var region = controller.position_manager.get_icon_geometry (appitem, use_hidden_region);
+ 				WindowControl.update_icon_regions (appitem.App, region);
+ 			}
++			
++			update_minimized_regions ();
++		}
++		
++		/**
++		 * boskoop: tell the window manager where minimized windows sit in the dock and where the
++		 * next one will appear, so the Genie effect goes right into its place.
++		 */
++		void update_minimized_regions ()
++		{
++			unowned Gdk.Window? gdk_window = get_window ();
++			if (gdk_window == null)
++				return;
++			
++			unowned X.Display display = Gdk.X11.get_default_xdisplay ();
++			var place_atom = display.intern_atom ("_BOSKOOP_DOCK_PLATZ", false);
++			var end_atom = display.intern_atom ("_BOSKOOP_DOCK_ENDE", false);
++			unowned PositionManager position_manager = controller.position_manager;
++			Gdk.Rectangle? last = null;
++			// the window manager works in device pixels, GDK in logical ones (scale 2 on Retina)
++			var scale = gdk_window.get_scale_factor ();
++			
++			Gdk.error_trap_push ();
++			foreach (var item in controller.VisibleItems) {
++				var region = position_manager.get_hover_region_for_element (item);
++				int win_x, win_y;
++				gdk_window.get_origin (out win_x, out win_y);
++				region.x = (region.x + win_x) * scale;
++				region.y = (region.y + win_y) * scale;
++				region.width *= scale;
++				region.height *= scale;
++				if (region.width <= 0 || region.height <= 0)
++					continue;
++				last = region;
++				
++				unowned MinimizedWindowDockItem? mitem = (item as MinimizedWindowDockItem);
++				if (mitem != null)
++					set_rectangle (display, (X.Window) mitem.Xid, place_atom, region);
++			}
++			
++			if (last != null) {
++				var next = last;
++				if (position_manager.is_horizontal_dock ())
++					next.x += last.width;
++				else
++					next.y += last.height;
++				set_rectangle (display, (X.Window) ((Gdk.X11.Window) gdk_window).get_xid (), end_atom, next);
++			}
++			Gdk.error_trap_pop_ignored ();
++		}
++		
++		static void set_rectangle (X.Display display, X.Window window, X.Atom atom, Gdk.Rectangle rect)
++		{
++			long data[4] = { rect.x, rect.y, rect.width, rect.height };
++			display.change_property (window, atom, X.XA_CARDINAL, 32, X.PropMode.Replace, (uchar[]) data, 4);
+ 		}
+ 		
+ 		/**

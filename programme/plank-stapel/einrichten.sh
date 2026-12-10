@@ -13,9 +13,8 @@ an() { if grep -qs '^plank=' $K; then sed -i 's/^plank=.*/plank=an/' $K; elif [ 
 an
 echo "== Wache einrichten und Dock bauen (dauert ein paar Minuten) ..."
 sh "$P/updatefest/einrichten.sh"
-if ! dpkg-query -W -f='${Version}' plank 2>/dev/null | grep -q '+stapel'; then
-    an; /usr/local/sbin/boskoop-wache || true
-fi
+# die Wache baut nur, wenn die installierte Fassung nicht die aktuelle boskoop-Fassung ist
+an; /usr/local/sbin/boskoop-wache || true
 if dpkg-query -W -f='${Version}' plank 2>/dev/null | grep -q '+stapel'; then
     echo "Dock mit Stapeln: ok ($(dpkg-query -W -f='${Version}' plank))"
 else

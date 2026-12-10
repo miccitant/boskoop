@@ -94,12 +94,18 @@ an thunar && neu_bauen "Finder (blasse versteckte Dateien, Übersicht, Umbenenne
     libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev xfce4-dev-tools
 
 # 2b. Dock (Plank): Ordner im Dock als Stapel wie am Mac (Faecher, Raster, Liste)
-an plank && neu_bauen "Dock (Ordner als Stapel)" plank stapel1 \
+an plank && neu_bauen "Dock (Ordner als Stapel, flüssige Vergrößerung)" plank stapel6 \
     plank-stapel/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gnome-common valac libbamf3-dev libcairo2-dev libdbusmenu-gtk3-dev libgdk-pixbuf-2.0-dev \
     libgee-0.8-dev libglib2.0-dev libgnome-menu-3-dev libgtk-3-dev libwnck-3-dev libxml2-utils \
     libx11-dev valadoc at-spi2-core dbus-x11 xvfb
 
+# 2c. Fenstermanager (xfwm4): Genie-Effekt beim Minimieren, gruener Knopf macht Vollbild
+an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf)" xfwm4 genie4 \
+    fenster-genie/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
+    intltool libdrm-dev libepoxy-dev libgtk-3-dev libstartup-notification0-dev libwnck-3-dev \
+    libxcomposite-dev libxdamage-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev libxfixes-dev \
+    libxft-dev libxpresent-dev libxrender-dev libxres-dev x11proto-present-dev xfce4-dev-tools
 # 2c. Globales Menue oben: Korrektur gegen Abstuerze des Menue-Moduls (use-after-free)
 an appmenu && neu_bauen "Menü oben (Absturz-Korrektur)" xfce4-appmenu-plugin fest1 \
     appmenu-fest/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \

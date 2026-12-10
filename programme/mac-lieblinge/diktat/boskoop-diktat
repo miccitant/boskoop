@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""boskoop-diktat: Diktieren wie am Mac (zweimal fn).  Spricht man, erscheint der Text im Fenster,
+das gerade vorne ist.  Erkennt Sprache ohne Internet (Vosk, kleines Sprachmodell Deutsch/Englisch).
+Satzzeichen sagt man wie am Mac: "Punkt", "Komma", "Fragezeichen", "Ausrufezeichen", "Doppelpunkt",
+"neue Zeile", "neuer Absatz" (Englisch: "period", "comma", "question mark", "exclamation mark",
+"colon", "new line", "new paragraph").  Beenden: nochmal zweimal fn, Esc oder Klick auf "Fertig".
+  boskoop-diktat umschalten     starten, oder beenden, wenn es schon laeuft
+  boskoop-diktat stopp
+Braucht: /opt/boskoop/diktat (Vosk) und ein Sprachmodell in /usr/share/boskoop/diktat/<de|en>
+(richtet programme/mac-lieblinge/einrichten.sh ein)."""
+import gettext
+import json
+import os
+import signal
+import subprocess
+import sys
+import queue
+import threading
+
+gettext.bindtextdomain("boskoop", os.environ.get("BOSKOOP_LOCALEDIR") or "/usr/share/locale")
+gettext.textdomain("boskoop")
+_ = gettext.gettext
+
+LAUFZEIT = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+PIDDATEI = os.path.join(LAUFZEIT, "boskoop-diktat.pid")
+MODELLE = "/usr/share/boskoop/diktat"
+VOSK = "/opt/boskoop/diktat/lib"
+
+
+def laeuft():
+    try:
+        pid = int(open(PIDDATEI).read())
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError):
+        return 0
+
+
+def sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v)
+        if w:
+            return "de" if w.startswith("de") else "en"
+    return "en"
+
+
+if len(sys.argv) > 1 and sys.argv[1] in ("umschalten", "stopp"):
+    pid = laeuft()
+    if pid:
+        os.kill(pid, signal.SIGUSR1)       # sauber beenden (letzten Satz noch eintippen)
+        sys.exit(0)
+    if sys.argv[1] == "stopp":
+        sys.exit(0)
+
+open(PIDDATEI, "w").write(str(os.getpid()))
+
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk, Gdk  # noqa: E402
+
+SP = sprache()
+BEFEHLE = {
+    "de": [("neuer absatz", "\n\n"), ("neue zeile", "\n"), ("fragezeichen", "?"), ("ausrufezeichen", "!"),
+           ("doppelpunkt", ":"), ("semikolon", ";"), ("punkt", "."), ("komma", ",")],
+    "en": [("new paragraph", "\n\n"), ("new line", "\n"), ("question mark", "?"), ("exclamation mark", "!"),
+           ("exclamation point", "!"), ("colon", ":"), ("semicolon", ";"), ("period", "."), ("full stop", "."),
+           ("comma", ",")],
+}[SP]
+
+
+class Diktat:
+    def __init__(self):
+        self.satzanfang = True
+        self.leer_davor = False
+        self.aufnahme = None
+        self.ende = False
+        self.schlange = queue.Queue()
+        threading.Thread(target=self.tipper, daemon=True).start()
+        self.fenster()
+        modell = os.path.join(MODELLE, SP)
+        if not os.path.isdir(modell):
+            modell = os.path.join(MODELLE, "en" if SP == "de" else "de")
+        if VOSK not in sys.path:
+            sys.path.insert(0, VOSK)
+        try:
+            import vosk
+            vosk.SetLogLevel(-1)
+        except ImportError:
+            self.fehler(_("Diktieren ist nicht eingerichtet (Vosk fehlt)."))
+            return
+        if not os.path.isdir(modell):
+            self.fehler(_("Kein Sprachmodell gefunden."))
+            return
+        self.vosk = vosk
+        self.modell_pfad = modell
+        threading.Thread(target=self.hoeren, daemon=True).start()
+
+    # ---------- kleines Fenster unten in der Mitte, nimmt keinen Fokus (Text geht ins vordere Fenster) ----------
+    def fenster(self):
+        w = self.w = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        w.set_decorated(False)
+        w.set_accept_focus(False)
+        w.set_focus_on_map(False)
+        w.set_keep_above(True)
+        w.set_skip_taskbar_hint(True)
+        w.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        w.stick()
+        sc = w.get_screen()
+        v = sc.get_rgba_visual()
+        if v and sc.is_composited():
+            w.set_visual(v)
+        w.set_app_paintable(True)
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+            window { background: transparent; }
+            .pille { background: rgba(30,30,34,0.92); border-radius: 22px; padding: 8px 14px; border: 1px solid rgba(255,255,255,0.12); }
+            .pille label { color: #f2f2f2; }
+            .leise { color: rgba(255,255,255,0.55); }
+            button { background: rgba(255,255,255,0.14); color: #fff; border: none; border-radius: 12px; box-shadow: none; padding: 2px 10px; }
+            levelbar trough { min-height: 4px; background: rgba(255,255,255,0.15); border: none; border-radius: 2px; }
+            levelbar block.filled { background: #32d74b; border-radius: 2px; }
+        """)
+        Gtk.StyleContext.add_provider_for_screen(sc, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        box.get_style_context().add_class("pille")
+        box.set_margin_start(6); box.set_margin_end(6); box.set_margin_top(6); box.set_margin_bottom(6)
+        mic = Gtk.Image.new_from_icon_name("audio-input-microphone-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
+        box.pack_start(mic, False, False, 0)
+        sp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.text = Gtk.Label(label=_("Sprich jetzt …"))
+        self.text.set_xalign(0)
+        self.text.set_ellipsize(1)          # Anfang abschneiden: das Neueste bleibt sichtbar
+        self.text.set_width_chars(36)
+        self.text.set_max_width_chars(36)
+        self.pegel = Gtk.LevelBar()
+        self.pegel.set_min_value(0)
+        self.pegel.set_max_value(1)
+        sp.pack_start(self.text, False, False, 0)
+        sp.pack_start(self.pegel, False, False, 0)
+        box.pack_start(sp, True, True, 0)
+        fertig = Gtk.Button(label=_("Fertig"))
+        fertig.set_can_focus(False)
+        fertig.connect("clicked", lambda *a: self.stopp())
+        box.pack_start(fertig, False, False, 0)
+        w.add(box)
+        w.show_all()
+        d = Gdk.Display.get_default()
+        m = d.get_monitor_at_point(*d.get_default_seat().get_pointer().get_position()[1:])
+        r = m.get_workarea()
+        bw, bh = w.get_size()
+        w.move(r.x + (r.width - bw) // 2, r.y + r.height - bh - 90)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self.stopp)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.stopp)
+        # Esc beendet (global ueber Xfce waere zu viel; Klick auf "Fertig" oder zweimal fn geht immer)
+        w.connect("key-press-event", lambda w, e: e.keyval == Gdk.KEY_Escape and self.stopp())
+
+    def fehler(self, text):
+        self.text.set_text(text)
+        GLib.timeout_add(3500, self.beenden)
+
+    # ---------- Aufnahme und Erkennung (eigener Faden) ----------
+    def hoeren(self):
+        try:
+            rec = self.vosk.KaldiRecognizer(self.vosk.Model(self.modell_pfad), 16000)
+        except Exception:
+            GLib.idle_add(self.fehler, _("Das Sprachmodell lässt sich nicht laden."))
+            return
+        try:
+            self.aufnahme = subprocess.Popen(["parecord", "--raw", "--rate=16000", "--channels=1", "--format=s16le",
+                                              "--latency-msec=100"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError:
+            GLib.idle_add(self.fehler, _("Kein Mikrofon gefunden."))
+            return
+        GLib.idle_add(self.text.set_text, _("Sprich jetzt …"))
+        while not self.ende:
+            daten = self.aufnahme.stdout.read(3200)
+            if not daten:
+                break
+            # Lautstaerke fuer die Anzeige
+            n = len(daten) // 2
+            if n:
+                spitze = max(abs(int.from_bytes(daten[i:i + 2], "little", signed=True)) for i in range(0, len(daten), 32))
+                GLib.idle_add(self.pegel.set_value, min(1.0, spitze / 12000))
+            if rec.AcceptWaveform(daten):
+                t = json.loads(rec.Result()).get("text", "")
+                if t:
+                    GLib.idle_add(self.tippen, t)
+            else:
+                t = json.loads(rec.PartialResult()).get("partial", "")
+                if t:
+                    GLib.idle_add(self.text.set_text, t)
+        t = json.loads(rec.FinalResult()).get("text", "")
+        if t:
+            GLib.idle_add(self.tippen, t)
+        GLib.idle_add(self.beenden)
+
+    # gesprochene Satzzeichen ersetzen, Saetze gross beginnen
+    def aufbereiten(self, t):
+        woerter = t.split()
+        aus = []
+        i = 0
+        while i < len(woerter):
+            treffer = None
+            for wort, zeichen in BEFEHLE:
+                teile = wort.split()
+                if [w.lower() for w in woerter[i:i + len(teile)]] == teile:
+                    treffer = (len(teile), zeichen)
+                    break
+            if treffer:
+                aus.append(("zeichen", treffer[1]))
+                i += treffer[0]
+            else:
+                aus.append(("wort", woerter[i]))
+                i += 1
+        text = ""
+        for art, w in aus:
+            if art == "zeichen":
+                text = text.rstrip(" ") + w
+                if w in ".?!" or "\n" in w:
+                    self.satzanfang = True
+                self.leer_davor = "\n" not in w
+                continue
+            if self.satzanfang:
+                w = w[:1].upper() + w[1:]
+                self.satzanfang = False
+            if self.leer_davor:
+                text += " "
+            text += w
+            self.leer_davor = True
+        return text
+
+    def tippen(self, t):
+        text = self.aufbereiten(t)
+        self.text.set_text(t)
+        if text:
+            self.schlange.put(text)
+        return False
+
+    def tipper(self):
+        # nacheinander tippen, nie zwei auf einmal
+        while True:
+            text = self.schlange.get()
+            subprocess.run(["boskoop-emoji", "--tippen", text])
+            self.schlange.task_done()
+
+    def stopp(self, *a):
+        self.ende = True
+        if self.aufnahme:
+            self.aufnahme.terminate()
+        else:
+            self.beenden()
+        return False
+
+    def beenden(self, *a):
+        self.schlange.join()
+        try:
+            os.unlink(PIDDATEI)
+        except OSError:
+            pass
+        Gtk.main_quit()
+        return False
+
+
+Diktat()
+Gtk.main()
