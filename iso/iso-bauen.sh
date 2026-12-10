@@ -98,7 +98,7 @@ aufraeumen
 
 # MacBooks 2006-2008 (32-Bit-EFI): BOOTIA32.EFI in die EFI-Startpartition des ISOs,
 # und nach der Installation GRUB fuer i386-efi einrichten (boskoop-efi32 via ubiquity/success_command)
-EXTRA=""; EXTRA_NACH_REPLAY=""; EFI_IM_BAUM=""; SEED=""
+EXTRA=""; EXTRA_NACH_REPLAY=""; EFI_IM_BAUM=""; SEED=""; SEED_NEU=""
 efi32_einbauen() {
     mkdir -p "$W/neu/.disk"
     [ -f "$W/BOOTIA32.EFI" ] || { echo "HINWEIS: BOOTIA32.EFI fehlt, ISO startet nicht auf MacBooks 2006-2008"; return 0; }
@@ -138,7 +138,12 @@ efi32_einbauen() {
         EXTRA="$EXTRA -map $W/neu/$SEED /$SEED"
         echo "Installer-Befehl: $(grep success_command "$W/neu/$SEED")"
     else
-        SEED=""; echo "HINWEIS: Preseed nicht gefunden, nach der Installation auf MacBooks 2006-2008 von Hand: sudo boskoop-efi32 /target"
+        # Mint 22.3 startet ohne Preseed-Datei: eigene mitgeben und in Schritt 5 in die Startzeilen haengen
+        SEED=preseed/boskoop.seed; SEED_NEU=ja
+        mkdir -p "$W/neu/preseed"
+        echo "ubiquity ubiquity/success_command string /usr/local/sbin/boskoop-efi32 /target || true" > "$W/neu/$SEED"
+        EXTRA="$EXTRA -map $W/neu/$SEED /$SEED"
+        echo "Installer-Befehl (eigene Preseed-Datei): $(cat "$W/neu/$SEED")"
     fi
 }
 efi32_einbauen
@@ -155,6 +160,11 @@ for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
     if [ -f "$W/$(basename $f)" ]; then
         sed -e "s/Linux Mint 22\\.3 Xfce 64-bit/$NAME (Linux Mint Xfce)/g" -e 's/Start Linux Mint\( \|$\)/Start boskoop\1/' "$W/$(basename $f)" > "$W/neu/$f"
     else cp /dev/null "$W/neu/$f.fehlt"; echo "HINWEIS: $f nicht im ISO"; fi
+    # eigene Preseed-Datei an jede Startzeile des Live-Systems haengen (nur einmal)
+    if [ -n "$SEED_NEU" ] && [ -s "$W/neu/$f" ]; then
+        sed -i "/boot=casper/{/file=\/cdrom\//!s#boot=casper#boot=casper file=/cdrom/$SEED#}" "$W/neu/$f"
+        grep -q "file=/cdrom/$SEED" "$W/neu/$f" || echo "HINWEIS: keine Startzeile mit boot=casper in $f"
+    fi
 done
 # Live-Stick: Startbild (Pixel-Apfel) als kleines Zusatz-Archiv hinten an die Start-RAM-Disk haengen
 # (der Kernel liest aneinandergehaengte cpio-Archive; spaetere Dateien ersetzen fruehere)
@@ -188,7 +198,9 @@ for f in casper/filesystem.squashfs casper/filesystem.manifest casper/filesystem
          boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg $EFI_IM_BAUM $SEED $INITRD; do
     [ -f "$W/neu/$f" ] || continue
     sum=$(md5sum "$W/neu/$f" | cut -d' ' -f1)
-    sed -i "s#^[0-9a-f]*  \./$f\$#$sum  ./$f#" "$W/neu/md5sum.txt"
+    if grep -q "  \./$f\$" "$W/neu/md5sum.txt"; then
+        sed -i "s#^[0-9a-f]*  \./$f\$#$sum  ./$f#" "$W/neu/md5sum.txt"
+    else echo "$sum  ./$f" >> "$W/neu/md5sum.txt"; fi
 done
 
 SCHRITT="== 6/6 ISO schreiben"; echo "$SCHRITT"
