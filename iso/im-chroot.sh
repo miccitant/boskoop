@@ -3,16 +3,29 @@
 set -e
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # Eigene Konfigurationsdateien (mbpfan, zramswap ...) behalten, ohne nachzufragen
-printf 'Dpkg::Options { "--force-confdef"; "--force-confold"; };\n' > /etc/apt/apt.conf.d/99-eigene-konfig
-trap 'echo "FEHLER im chroot in Zeile $LINENO"' EXIT
+# Downloads bei kurzen Netz- oder DNS-Aussetzern wiederholen
+printf 'Dpkg::Options { "--force-confdef"; "--force-confold"; };\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/99-eigene-konfig
+ZULETZT="Start"
+trap 'echo "FEHLER im chroot bei: $ZULETZT"' EXIT
+# Netzwerk-Schritt bis zu 4-mal versuchen (15, 30, 45 s Pause), z. B. wenn der Router kurz kein DNS liefert
+netz() {
+    i=1
+    while ! "$@"; do
+        [ $i -ge 4 ] && return 1
+        echo "Netzwerk-Fehler, Versuch $((i+1)) in $((i*15)) s: $*"
+        sleep $((i*15)); i=$((i+1))
+    done
+}
 
+ZULETZT='Paketquellen: Touchegg- und KeePassXC-PPA'
 # Paketquellen: Touchegg- und KeePassXC-PPA
-apt-get update
-apt-get install -y software-properties-common gpg curl
-add-apt-repository -y ppa:touchegg/stable || echo "HINWEIS: PPA touchegg/stable nicht hinzugefuegt"
-add-apt-repository -y ppa:phoerious/keepassxc || echo "HINWEIS: PPA phoerious/keepassxc nicht hinzugefuegt"
-apt-get update
+netz apt-get update
+netz apt-get install -y software-properties-common gpg curl
+netz add-apt-repository -y ppa:touchegg/stable || echo "HINWEIS: PPA touchegg/stable nicht hinzugefuegt"
+netz add-apt-repository -y ppa:phoerious/keepassxc || echo "HINWEIS: PPA phoerious/keepassxc nicht hinzugefuegt"
+netz apt-get update
 
+ZULETZT='Programme unseres Setups'
 # Programme unseres Setups
 apt-get install -y --no-install-recommends \
     plank touchegg xfdashboard keepassxc mbpfan gamemode zram-tools ufw \
@@ -21,35 +34,44 @@ apt-get install -y --no-install-recommends \
     libdbusmenu-glib4 libdbusmenu-gtk3-4 libdbusmenu-qt5-2 \
     python3-dbus python3-tk python3-venv python3-gi gir1.2-ayatanaappindicator3-0.1 gir1.2-wnck-3.0 \
     libnotify-bin zenity input-utils libinput-tools acl wmctrl flatpak lm-sensors
+ZULETZT='Mac-Extras: iPhone-Zugriff; Uebersicht (Leertaste) zeigt PDFs, Filme u'
 # Mac-Extras: iPhone-Zugriff; Uebersicht (Leertaste) zeigt PDFs, Filme und Musik; Spotlight sucht mit plocate
 apt-get install -y gvfs-backends gvfs-fuse libimobiledevice-utils ifuse
 apt-get install -y --no-install-recommends gir1.2-poppler-0.18 gir1.2-gst-plugins-base-1.0 gstreamer1.0-gtk3 \
     plocate xfce4-screenshooter || echo "HINWEIS: Pakete fuer Uebersicht/Spotlight unvollstaendig"
+ZULETZT='Umzugsassistent: Mac-Laufwerke (HFS+, APFS) und Time Machine lesen, HE'
 # Umzugsassistent: Mac-Laufwerke (HFS+, APFS) und Time Machine lesen, HEIC-Fotos anzeigen
 apt-get install -y hfsprogs tmfs heif-gdk-pixbuf heif-thumbnailer || echo "HINWEIS: Pakete fuer den Umzugsassistenten unvollstaendig"
+ZULETZT='Aeltere Macs mit Festplatte: Programme vorladen (startet nur bei HDD)'
 # Aeltere Macs mit Festplatte: Programme vorladen (startet nur bei HDD)
 apt-get install -y preload
+ZULETZT='Toshy braucht diese Bibliotheken zur Laufzeit (die Python-Umgebung lie'
 # Toshy braucht diese Bibliotheken zur Laufzeit (die Python-Umgebung liegt schon in /etc/skel)
 apt-get install -y --no-install-recommends libcairo2 libdbus-1-3 libxkbcommon0 libsystemd0 || true
 
+ZULETZT='WLAN-Treiber fuer aeltere MacBooks (Broadcom BCM43xx), fuer jeden inst'
 # WLAN-Treiber fuer aeltere MacBooks (Broadcom BCM43xx), fuer jeden installierten Kernel bauen
 KV=$(ls /lib/modules | sort -V | tail -1)
 apt-get install -y "linux-headers-$KV" broadcom-sta-dkms || echo "HINWEIS: Broadcom-Paket nicht installiert"
+ZULETZT='APFS-Treiber (nur lesen) fuer neuere Mac-Festplatten'
 # APFS-Treiber (nur lesen) fuer neuere Mac-Festplatten
 apt-get install -y apfs-dkms || echo "HINWEIS: apfs-dkms nicht installiert"
 dkms autoinstall -k "$KV" || true
 if ls /lib/modules/"$KV"/updates/dkms/apfs.ko* >/dev/null 2>&1; then echo "APFS-Treiber fuer $KV gebaut."
 else echo "HINWEIS: APFS-Treiber NICHT gebaut (Mac-Festplatten mit APFS nicht lesbar)"; dpkg --configure -a || true; fi
+ZULETZT='Neuere MacBooks (2015, BCM43602) nutzen den Kernel-Treiber brcmfmac: F'
 # Neuere MacBooks (2015, BCM43602) nutzen den Kernel-Treiber brcmfmac: Firmware sicherstellen
 apt-get install -y linux-firmware-broadcom-wireless 2>/dev/null || true
 ls /lib/firmware/brcm/brcmfmac43602-pcie.bin* >/dev/null 2>&1 && echo "Firmware fuer BCM43602 vorhanden." || echo "HINWEIS: BCM43602-Firmware fehlt"
 ls /lib/modules/"$KV"/updates/dkms/wl.ko* >/dev/null 2>&1 && echo "Broadcom-WLAN-Treiber fuer $KV gebaut." || echo "HINWEIS: Broadcom-Treiber NICHT gebaut"
 
+ZULETZT='Prism Launcher (Minecraft) und Touche (Gesten-Einstellungen) systemwei'
 # Prism Launcher (Minecraft) und Touche (Gesten-Einstellungen) systemweit
-flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
+netz flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || echo "HINWEIS: Flathub nicht erreichbar"
+netz flatpak install -y --noninteractive --system flathub org.prismlauncher.PrismLauncher com.github.joseexposito.touche org.localsend.localsend_app || \
     echo "HINWEIS: Flatpaks nicht installiert"
 
+ZULETZT='Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen, Thunar mit b'
 # Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen, Thunar mit blassen versteckten Dateien, Dock mit Stapeln.
 # Nicht festgehalten: ersetzt ein Update sie, baut die boskoop-Wache die neue Version gleich wieder an.
 neu=""
@@ -61,6 +83,7 @@ dpkg -s xserver-xorg-input-libinput | grep -q '+langsam' || echo "HINWEIS: Track
 dpkg -s plank | grep -q '+stapel' || echo "HINWEIS: Dock ohne Stapel (plank-stapel nicht installiert)"
 dpkg -s xfwm4 | grep -q '+genie' || echo "HINWEIS: Fenstermanager ohne Genie-Effekt (fenster-genie nicht installiert)"
 dpkg -s xfce4-appmenu-plugin | grep -q '+fest' || echo "HINWEIS: Menue oben ohne Absturz-Korrektur (appmenu-fest nicht installiert)"
+ZULETZT='MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlege'
 # MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
 # - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)
 # - als Reserve die .deb, falls der Installer das Paket im neuen System weglaesst
@@ -68,6 +91,7 @@ apt-get install -y --no-install-recommends grub-efi-ia32-bin mtools
 mkdir -p /usr/share/boskoop/efi32
 GV=$(dpkg-query -W -f='${Version}' grub-efi-ia32-bin)   # gleiche Version wie grub-common im System
 ( cd /usr/share/boskoop/efi32 && apt-get download "grub-efi-ia32-bin=$GV" ) || echo "HINWEIS: grub-efi-ia32-bin.deb nicht geladen (Reserve fuer boskoop-efi32)"
+ZULETZT='Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeig'
 # Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeigt dessen normales Startmenue
 # (alle GRUB-Module eingebaut, sonst meldet "search" fehlende Dateisystem-Module)
 cat > /tmp/efi32-grub.cfg <<'EOT'
@@ -79,6 +103,7 @@ grub-mkstandalone -O i386-efi -o /tmp/BOOTIA32.EFI \
     --fonts="unicode" --locales="" --themes="" \
     "boot/grub/grub.cfg=/tmp/efi32-grub.cfg" && echo "BOOTIA32.EFI gebaut." || echo "HINWEIS: BOOTIA32.EFI nicht gebaut"
 
+ZULETZT='Startbildschirm: Pixel-Apfel beim Hoch- und Herunterfahren (der Instal'
 # Startbildschirm: Pixel-Apfel beim Hoch- und Herunterfahren (der Installer baut die Start-RAM-Disk neu)
 T=/usr/share/plymouth/themes/boskoop/boskoop.plymouth
 if [ -f "$T" ]; then
@@ -87,21 +112,27 @@ if [ -f "$T" ]; then
     [ -e "/boot/initrd.img-$KV" ] && update-initramfs -u -k "$KV" || true
 else echo "HINWEIS: boskoop-Startbild fehlt"; fi
 
+ZULETZT='Eigene Hintergrundbilder; Mint- und Xfce-Bilder weg (auch nach Updates'
 # Eigene Hintergrundbilder; Mint- und Xfce-Bilder weg (auch nach Updates), Standardbild am Anmeldebildschirm
 sh /usr/share/boskoop/hintergruende/quelle/einrichten.sh || echo "HINWEIS: Hintergrundbilder nicht eingerichtet"
 rm -rf /usr/share/boskoop/hintergruende/quelle/bilder
 
+ZULETZT='Mac-Programme: Vorschau, PDF-Seiten, Unterschreiben, Fotos, Mail/Kalen'
 # Mac-Programme: Vorschau, PDF-Seiten, Unterschreiben, Fotos, Mail/Kalender/Kontakte, iCloud, Mac-Namen
 sh /usr/share/boskoop/mac-programme/quelle/einrichten.sh || echo "HINWEIS: Mac-Programme nicht vollstaendig eingerichtet"
+ZULETZT='Mac-Lieblinge: Uhr als Genmon (Klick oeffnet die Mitteilungszentrale),'
 # Mac-Lieblinge: Uhr als Genmon (Klick oeffnet die Mitteilungszentrale), Tonausgabe waehlen, Diktieren (Vosk + Sprachmodelle)
 apt-get install -y --no-install-recommends xfce4-genmon-plugin pavucontrol python3-pip python3-cffi python3-requests \
     python3-tqdm python3-srt python3-websockets pulseaudio-utils || echo "HINWEIS: Pakete fuer die Mac-Lieblinge unvollstaendig"
 sh /usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh / || echo "HINWEIS: Diktieren nicht eingerichtet"
+ZULETZT='Finder-Extras: Archive per Doppelklick auspacken, Komprimieren, Objekt'
 # Finder-Extras: Archive per Doppelklick auspacken, Komprimieren, Objektanzahl als Ordnergroesse
 sh /usr/share/boskoop/finder-extras/quelle/einrichten.sh || echo "HINWEIS: Finder-Extras nicht vollstaendig eingerichtet"
+ZULETZT='Papierkorb im Dock: Plank-Texte auf Deutsch (der Papierkorb selbst kom'
 # Papierkorb im Dock: Plank-Texte auf Deutsch (der Papierkorb selbst kommt ueber das Dock der neuen Konten)
 sh /usr/share/boskoop/papierkorb/quelle/einrichten.sh || echo "HINWEIS: Papierkorb-Texte nicht eingerichtet"
 
+ZULETZT='Dock wie am Mac: nur Programme, die es im System wirklich gibt (Mac-Na'
 # Dock wie am Mac: nur Programme, die es im System wirklich gibt (Mac-Namen aus /usr/local zuerst),
 # ganz rechts der Papierkorb. Gilt fuer neue Konten und die Live-Sitzung.
 L=/etc/skel/.config/plank/dock1/launchers
@@ -135,14 +166,17 @@ ITEMS="${ITEMS#, }, 'trash.dockitem'"
 sed -i "s|^dock-items=.*|dock-items=[$ITEMS]|" /etc/dconf/db/local.d/10-boskoop
 echo "Dock: $(grep '^dock-items=' /etc/dconf/db/local.d/10-boskoop)"
 
+ZULETZT='Dienste'
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
 systemctl enable leise.service leise-resume.service 2>/dev/null || true
 systemctl enable boskoop-wache.timer 2>/dev/null || true
 sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
+ZULETZT='LocalSend (AirDrop-Ersatz) im Heimnetz erlauben'
 # LocalSend (AirDrop-Ersatz) im Heimnetz erlauben
 ufw allow 53317/tcp >/dev/null 2>&1 || sed -i '/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -j ACCEPT' /etc/ufw/user.rules
 ufw allow 53317/udp >/dev/null 2>&1 || true
+ZULETZT='Time Machine: Timeshift unter Mac-Namen im Menue (Kopie in /usr/local,'
 # Time Machine: Timeshift unter Mac-Namen im Menue (Kopie in /usr/local, Updates lassen sie in Ruhe)
 if [ -f /usr/share/applications/timeshift-gtk.desktop ]; then
     mkdir -p /usr/local/share/applications
@@ -156,6 +190,7 @@ gtk-update-icon-cache -f /usr/share/icons/WhiteSur 2>/dev/null || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 gtk-update-icon-cache -f /usr/share/icons/WhiteSur-dark 2>/dev/null || true
 
+ZULETZT='Aufraeumen'
 # Aufraeumen
 apt-get clean
 rm -f /etc/apt/apt.conf.d/99-eigene-konfig

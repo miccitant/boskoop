@@ -21,8 +21,8 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
 M1=https://ftp.fau.de/mint/packages; M2=http://packages.linuxmint.com
 if [ "$V" = "$FEST" ]; then
     T=thunar_4.18.8%2Bmint1.tar.xz
-    curl -fsSL --connect-timeout 20 --retry 3 -m 300 -o quelle.tar.xz "$M1/pool/upstream/t/thunar/$T" || \
-        curl -fsSL --connect-timeout 20 --retry 3 -m 300 -o quelle.tar.xz "$M2/pool/upstream/t/thunar/$T"
+    curl -fsSL --connect-timeout 20 --retry 3 --retry-all-errors --retry-delay 10 -m 300 -o quelle.tar.xz "$M1/pool/upstream/t/thunar/$T" || \
+        curl -fsSL --connect-timeout 20 --retry 3 --retry-all-errors --retry-delay 10 -m 300 -o quelle.tar.xz "$M2/pool/upstream/t/thunar/$T"
     echo "9c6ff877a6cba3b1dbdfce3bf1b3457a60d6744c3e2dac779100ba0c3e7c9322  quelle.tar.xz" | sha256sum -c
     mkdir quelle; tar xJf quelle.tar.xz -C quelle --strip-components=1
 else
