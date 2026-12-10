@@ -87,6 +87,8 @@ else echo "HINWEIS: boskoop-Startbild fehlt"; fi
 
 # Mac-Programme: Vorschau, PDF-Seiten, Unterschreiben, Fotos, Mail/Kalender/Kontakte, iCloud, Mac-Namen
 sh /usr/share/boskoop/mac-programme/quelle/einrichten.sh || echo "HINWEIS: Mac-Programme nicht vollstaendig eingerichtet"
+# Finder-Extras: Archive per Doppelklick auspacken, Komprimieren, Objektanzahl als Ordnergroesse
+sh /usr/share/boskoop/finder-extras/quelle/einrichten.sh || echo "HINWEIS: Finder-Extras nicht vollstaendig eingerichtet"
 # Papierkorb im Dock: Plank-Texte auf Deutsch (der Papierkorb selbst kommt ueber das Dock der neuen Konten)
 sh /usr/share/boskoop/papierkorb/quelle/einrichten.sh || echo "HINWEIS: Papierkorb-Texte nicht eingerichtet"
 

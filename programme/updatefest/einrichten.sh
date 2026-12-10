@@ -16,7 +16,7 @@ install -m 644 "$C/99boskoop-wache" /etc/apt/apt.conf.d/99boskoop-wache
 install -d "$B/trackpad-treiber" "$B/thunar-blass" "$B/plank-stapel"
 install -m 644 "$P/plank-stapel/deb-bauen.sh" "$P/plank-stapel/stapel.patch" "$B/plank-stapel/"
 install -m 644 "$P/trackpad-treiber/deb-bauen.sh" "$B/trackpad-treiber/"
-install -m 644 "$P/thunar-blass/deb-bauen.sh" "$P/thunar-blass/versteckt-blass.patch" "$P/thunar-blass/uebersicht.patch" "$P/thunar-blass/umbenennen.patch" "$B/thunar-blass/"
+install -m 644 "$P/thunar-blass/deb-bauen.sh" "$P/thunar-blass/versteckt-blass.patch" "$P/thunar-blass/uebersicht.patch" "$P/thunar-blass/umbenennen.patch" "$P/thunar-blass/info-folgt.patch" "$B/thunar-blass/"
 install -m 644 "$C/quelle-holen.sh" "$B/quelle-holen.sh"
 
 # Was bewacht wird: nur was auf diesem Rechner auch eingerichtet ist

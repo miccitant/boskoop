@@ -310,6 +310,7 @@ put $C/programme/thunar-blass/deb-bauen.sh       usr/local/share/boskoop/wache/t
 put $C/programme/thunar-blass/versteckt-blass.patch usr/local/share/boskoop/wache/thunar-blass/versteckt-blass.patch 644
 put $C/programme/thunar-blass/uebersicht.patch usr/local/share/boskoop/wache/thunar-blass/uebersicht.patch 644
 put $C/programme/thunar-blass/umbenennen.patch usr/local/share/boskoop/wache/thunar-blass/umbenennen.patch 644
+put $C/programme/thunar-blass/info-folgt.patch usr/local/share/boskoop/wache/thunar-blass/info-folgt.patch 644
 put $C/programme/plank-stapel/deb-bauen.sh      usr/local/share/boskoop/wache/plank-stapel/deb-bauen.sh 644
 put $C/programme/plank-stapel/stapel.patch      usr/local/share/boskoop/wache/plank-stapel/stapel.patch 644
 put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
@@ -322,6 +323,9 @@ printf -- '--keep-configuration\n' > "$R/etc/mintupdate-automatic-upgrades.conf"
 # einrichten.sh laeuft im chroot (braucht die installierten Programme), Konten gibt es dort noch keine
 mkdir -p "$R/usr/share/boskoop/mac-programme"
 rsync -a --exclude LIESMICH.md "$C/programme/mac-programme/" "$R/usr/share/boskoop/mac-programme/quelle/"
+# Finder-Extras: Archive per Doppelklick auspacken, Komprimieren, Objektanzahl als Ordnergroesse (im-chroot.sh)
+mkdir -p "$R/usr/share/boskoop/finder-extras"
+rsync -a --exclude LIESMICH.md "$C/programme/finder-extras/" "$R/usr/share/boskoop/finder-extras/quelle/"
 # Papierkorb im Dock: deutsche Texte fuer Plank (im-chroot.sh richtet sie ein)
 mkdir -p "$R/usr/share/boskoop/papierkorb"
 rsync -a --exclude LIESMICH.md "$C/programme/papierkorb/" "$R/usr/share/boskoop/papierkorb/quelle/"
