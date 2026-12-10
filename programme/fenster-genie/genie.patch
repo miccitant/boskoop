@@ -1,6 +1,15 @@
 --- src/compositor.c
 +++ src/compositor.c
-@@ -164,6 +164,7 @@
+@@ -32,6 +32,8 @@
+ #include <X11/extensions/shape.h>
+ 
+ #include <glib.h>
++#include <glib/gstdio.h>
++#include <gdk-pixbuf/gdk-pixbuf.h>
+ #include <math.h>
+ #include <string.h>
+ #include <libxfce4util/libxfce4util.h>
+@@ -164,6 +166,7 @@
  
      guint32 opacity;
      guint32 bypass_compositor;
@@ -8,7 +17,7 @@
  };
  
  static CWindow*
-@@ -2405,6 +2406,271 @@
+@@ -2405,6 +2408,397 @@
      return (nrects == 0 || bounds.width == 0 || bounds.height == 0);
  }
  
@@ -23,6 +32,7 @@
 +{
 +    ScreenInfo *screen_info;
 +    Window id;
++    Window client;      /* Programmfenster (fuer Dock-Platz und Vorschau) */
 +    Pixmap pix;
 +    Picture pict;
 +    gint x, y, w, h;
@@ -69,11 +79,55 @@
 +    return NULL;
 +}
 +
-+/* Ziel: rechter Teil des Docks unten (dort landen am Mac minimierte Fenster), sonst Mitte unten */
++/* Rechteck aus einer Eigenschaft (x, y, Breite, Hoehe), die das boskoop-Dock setzt */
++static gboolean
++genie_rechteck (ScreenInfo *screen_info, Window w, const char *name, gdouble *x, gdouble *y, gdouble *bw, gdouble *bh)
++{
++    Display *dpy = screen_info->display_info->dpy;
++    Atom atom = XInternAtom (dpy, name, True), typ;
++    gint format;
++    unsigned long n = 0, rest;
++    unsigned char *daten = NULL;
++    gboolean ok = FALSE;
++    if (atom == None || w == None) return FALSE;
++    myDisplayErrorTrapPush (screen_info->display_info);
++    if (XGetWindowProperty (dpy, w, atom, 0, 4, False, XA_CARDINAL, &typ, &format, &n, &rest, &daten) == Success
++        && daten && n == 4 && format == 32)
++    {
++        long *v = (long *) daten;
++        if (v[2] > 0 && v[3] > 0)
++        {
++            *x = v[0]; *y = v[1]; *bw = v[2]; *bh = v[3];
++            ok = TRUE;
++        }
++    }
++    if (daten) XFree (daten);
++    myDisplayErrorTrapPopIgnored (screen_info->display_info);
++    return ok;
++}
++
++/* Ziel: der Platz des Fensters im Dock (das boskoop-Dock legt minimierte Fenster rechts ab):
++ * zurueck aus seinem Symbol, beim Minimieren an das Ende des Docks, wo das neue Symbol erscheint */
 +static void
 +genie_target (ScreenInfo *screen_info, GenieAnim *a)
 +{
 +    GList *l;
++    gdouble x, y, bw, bh;
++    if (a->reverse && genie_rechteck (screen_info, a->client, "_BOSKOOP_DOCK_PLATZ", &x, &y, &bw, &bh))
++    {
++        a->tx = x + bw / 2; a->ty = y + bh; a->tw = bw * 0.8;
++        return;
++    }
++    for (l = screen_info->cwindows; l; l = g_list_next (l))
++    {
++        CWindow *d = (CWindow *) l->data;
++        if (d->c && (d->c->type & WINDOW_DOCK) && WIN_IS_VIEWABLE (d)
++            && genie_rechteck (screen_info, d->c->window, "_BOSKOOP_DOCK_ENDE", &x, &y, &bw, &bh))
++        {
++            a->tx = x + bw / 2; a->ty = y + bh; a->tw = bw * 0.8;
++            return;
++        }
++    }
 +    a->tx = screen_info->width / 2.0;
 +    a->ty = screen_info->height;
 +    a->tw = 48;
@@ -145,6 +199,81 @@
 +    if (!genie_timer) genie_timer = g_timeout_add (12, genie_tick, NULL);
 +}
 +
++/* Vorschau fuer das Dock: kleines Bild des minimierten Fensters in $XDG_RUNTIME_DIR/boskoop-mini/<xid>.png */
++static gchar *
++genie_vorschau_pfad (Window client)
++{
++    gchar *name = g_strdup_printf ("%lu.png", (unsigned long) client);
++    gchar *p = g_build_filename (g_get_user_runtime_dir (), "boskoop-mini", name, NULL);
++    g_free (name);
++    return p;
++}
++
++static void
++genie_vorschau_weg (Window client)
++{
++    gchar *p;
++    if (client == None) return;
++    p = genie_vorschau_pfad (client);
++    g_unlink (p);
++    g_free (p);
++}
++
++static void
++genie_vorschau (ScreenInfo *screen_info, Picture quelle, Window client, gint w, gint h)
++{
++    Display *dpy = screen_info->display_info->dpy;
++    gdouble f = MIN (1.0, 256.0 / MAX (w, h));
++    gint vw = MAX (1, (gint) (w * f)), vh = MAX (1, (gint) (h * f)), x, y;
++    Pixmap pix;
++    Picture pict;
++    XImage *bild = NULL;
++    XTransform m = {{{ XDoubleToFixed (1 / f), 0, 0 }, { 0, XDoubleToFixed (1 / f), 0 }, { 0, 0, XDoubleToFixed (1) }}};
++    XTransform eins = {{{ XDoubleToFixed (1), 0, 0 }, { 0, XDoubleToFixed (1), 0 }, { 0, 0, XDoubleToFixed (1) }}};
++
++    if (client == None) return;
++    myDisplayErrorTrapPush (screen_info->display_info);
++    pix = XCreatePixmap (dpy, screen_info->output, vw, vh, 32);
++    pict = XRenderCreatePicture (dpy, pix, XRenderFindStandardFormat (dpy, PictStandardARGB32), 0, NULL);
++    XRenderSetPictureTransform (dpy, quelle, &m);
++    XRenderSetPictureFilter (dpy, quelle, FilterBilinear, NULL, 0);
++    XRenderComposite (dpy, PictOpSrc, quelle, None, pict, 0, 0, 0, 0, 0, 0, vw, vh);
++    XRenderSetPictureTransform (dpy, quelle, &eins);
++    bild = XGetImage (dpy, pix, 0, 0, vw, vh, AllPlanes, ZPixmap);
++    XRenderFreePicture (dpy, pict);
++    XFreePixmap (dpy, pix);
++    if (myDisplayErrorTrapPop (screen_info->display_info) != Success || !bild)
++    {
++        if (bild) XDestroyImage (bild);
++        return;
++    }
++    if (bild->bits_per_pixel == 32)
++    {
++        GdkPixbuf *pb = gdk_pixbuf_new (GDK_COLORSPACE_RGB, TRUE, 8, vw, vh);
++        guchar *ziel = gdk_pixbuf_get_pixels (pb);
++        gint zs = gdk_pixbuf_get_rowstride (pb);
++        gchar *ordner = g_build_filename (g_get_user_runtime_dir (), "boskoop-mini", NULL);
++        gchar *p = genie_vorschau_pfad (client);
++        for (y = 0; y < vh; y++)
++        {
++            for (x = 0; x < vw; x++)
++            {
++                unsigned long px = XGetPixel (bild, x, y);
++                guint a = (px >> 24) & 0xff, r = (px >> 16) & 0xff, g = (px >> 8) & 0xff, b = px & 0xff;
++                guchar *z = ziel + y * zs + x * 4;
++                if (a && a < 255) { r = MIN (255, r * 255 / a); g = MIN (255, g * 255 / a); b = MIN (255, b * 255 / a); }
++                z[0] = r; z[1] = g; z[2] = b; z[3] = a;
++            }
++        }
++        g_mkdir_with_parents (ordner, 0700);
++        gdk_pixbuf_save (pb, p, "png", NULL, "compression", "1", NULL);
++        g_object_unref (pb);
++        g_free (ordner);
++        g_free (p);
++    }
++    XDestroyImage (bild);
++}
++
 +/* aus unmap_win: das Fenster wurde gerade minimiert, sein letzter Inhalt liegt in saved_picture */
 +static void
 +genie_minimize (CWindow *cw)
@@ -155,18 +284,22 @@
 +    gint w, h, n;
 +
 +    if (!cw->c || !FLAG_TEST (cw->c->flags, CLIENT_FLAG_ICONIFIED) || !cw->saved_picture
-+        || screen_info->show_desktop || screen_info->zoomed || genie_aus ())
++        || screen_info->show_desktop)
 +    {
 +        return;
 +    }
 +    w = cw->attr.width + 2 * cw->attr.border_width;
 +    h = cw->attr.height + 2 * cw->attr.border_width;
 +    if (w < 8 || h < 8) return;
++    /* Vorschau fuer das Symbol im Dock, auch ohne Genie-Effekt */
++    genie_vorschau (screen_info, cw->saved_picture, cw->c->window, w, h);
++    if (screen_info->zoomed || genie_aus ()) return;
 +    if ((a = genie_find (cw->id))) genie_free (a);
 +
 +    a = g_new0 (GenieAnim, 1);
 +    a->screen_info = screen_info;
 +    a->id = cw->id;
++    a->client = cw->c->window;
 +    a->x = cw->attr.x; a->y = cw->attr.y; a->w = w; a->h = h;
 +    myDisplayErrorTrapPush (screen_info->display_info);
 +    a->pix = XCreatePixmap (dpy, screen_info->output, w, h, 32);
@@ -196,6 +329,7 @@
 +genie_restore (CWindow *cw)
 +{
 +    GenieAnim *a = genie_find (cw->id);
++    if (cw->c) genie_vorschau_weg (cw->c->window);
 +    if (!a || a->running) return;
 +    if (genie_aus () || cw->screen_info->zoomed || cw->attr.width + 2 * cw->attr.border_width != a->w
 +        || cw->attr.height + 2 * cw->attr.border_width != a->h)
@@ -204,8 +338,8 @@
 +        return;
 +    }
 +    a->x = cw->attr.x; a->y = cw->attr.y;
-+    genie_target (cw->screen_info, a);
 +    a->reverse = TRUE;
++    genie_target (cw->screen_info, a);
 +    cw->genie_hidden = TRUE;
 +    genie_run (a);
 +}
@@ -217,6 +351,7 @@
 +    if (a)
 +    {
 +        CWindow *cw = find_cwindow_in_screen (a->screen_info, id);
++        genie_vorschau_weg (a->client);
 +        if (cw) cw->genie_hidden = FALSE;
 +        genie_free (a);
 +    }
@@ -280,7 +415,7 @@
  static void
  paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
  {
-@@ -2474,7 +2740,7 @@
+@@ -2474,7 +2868,7 @@
      {
          cw = (CWindow *) list->data;
          TRACE ("painting forward 0x%lx", cw->id);
@@ -289,7 +424,7 @@
          {
              TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
              cw->skipped = TRUE;
-@@ -2598,6 +2864,11 @@
+@@ -2598,6 +2992,11 @@
          }
      }
  
@@ -301,7 +436,7 @@
      TRACE ("copying data back to screen");
  #ifdef HAVE_EPOXY
      if (screen_info->use_glx)
-@@ -3143,6 +3414,7 @@
+@@ -3143,6 +3542,7 @@
  
      cw->viewable = TRUE;
      cw->damaged = FALSE;
@@ -309,7 +444,7 @@
  
      /* Check for new windows to un-redirect. */
      if (WIN_HAS_DAMAGE(cw) && WIN_IS_NATIVE_OPAQUE(cw) &&
-@@ -3210,6 +3482,7 @@
+@@ -3210,6 +3610,7 @@
      cw->fulloverlay = FALSE;
  
      free_win_data (cw, FALSE);
@@ -317,7 +452,7 @@
  }
  
  static void
-@@ -3670,6 +3943,7 @@
+@@ -3670,6 +4071,7 @@
          {
              unmap_win (cw);
          }
