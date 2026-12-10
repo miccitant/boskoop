@@ -292,7 +292,10 @@ echo "KeePassXC-Start: $(grep -c '^Exec=keepassxc-skaliert' "$K/.local/share/app
 kaputt=0
 for f in $(grep -rlE '^Exec=@@HOME@@/' "$K" --include='*.desktop' 2>/dev/null); do
     for z in $(sed -nE 's#^Exec=@@HOME@@/([^ ]*).*#\1#p' "$f"); do
-        [ -e "$K/$z" ] || { kaputt=$((kaputt+1)); echo "  kaputter Starter: $f -> ~/$z"; }
+        p="$K/$z"
+        # Verweise in /etc/skel zeigen auf @@HOME@@/...: im Bundle selbst nachsehen
+        if [ -L "$p" ]; then t=$(readlink "$p"); case "$t" in @@HOME@@/*) p="$K/${t#@@HOME@@/}";; esac; fi
+        [ -e "$p" ] || { kaputt=$((kaputt+1)); echo "  kaputter Starter: $f -> ~/$z"; }
     done
 done
 echo "Kaputte Starter: $kaputt  (soll 0)"
