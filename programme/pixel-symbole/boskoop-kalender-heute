@@ -1,0 +1,25 @@
+#!/bin/sh
+# Legt das heutige Kalenderblatt (Pixel-Symbol mit Datum) in alle boskoop-pixel-Ordner.
+# Laeuft taeglich kurz nach Mitternacht, beim Start und nach dem Aufwachen (boskoop-kalender.timer).
+Q=/usr/share/boskoop/pixel-symbole
+f=$Q/symbole/kalender/$(date +%-d).svg
+[ -f "$f" ] || exit 0
+namen=$(awk '$1=="kalender"{ $1=""; print }' "$Q/namen.txt")
+neu() { # $1 = Theme-Ordner, $2 = Unterordner mit den Symbolen
+    z=$1/$2; [ -d "$z" ] && [ -w "$z" ] || return 0
+    geaendert=
+    for n in $namen; do
+        case "$2" in boskoop-pixel/scalable) ;; *) case "$n" in boskoop-*) ;; *) continue;; esac;; esac
+        cmp -s "$f" "$z/$n.svg" && continue
+        cp "$f" "$z/$n.svg.neu" && chown --reference="$z" "$z/$n.svg.neu" && mv "$z/$n.svg.neu" "$z/$n.svg"
+        geaendert=1
+    done
+    [ -n "$geaendert" ] || return 0
+    touch "$1"
+    if [ -f "$1/icon-theme.cache" ]; then
+        gtk-update-icon-cache -f -q "$1" 2>/dev/null && chown --reference="$1" "$1/icon-theme.cache"
+    fi
+}
+for t in /usr/share/icons/WhiteSur* /home/*/.local/share/icons/WhiteSur*; do neu "$t" boskoop-pixel/scalable; done
+neu /usr/share/icons/hicolor scalable/apps
+exit 0
