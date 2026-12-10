@@ -274,7 +274,9 @@ put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 7
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
 # Auch Starts ueber den Namen "keepassxc" (Sitzung wiederherstellen) skaliert
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc 755
-sed -i 's#^Exec=env QT_SCALE_FACTOR=[0-9]* keepassxc#Exec=keepassxc-skaliert#' "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop"
+# alle Exec-Zeilen (auch Aktionen): fruehere feste Skalierung oder der Wrapper im eigenen Home (~/.local/bin/keepassxc)
+sed -i -E 's#^Exec=env QT_SCALE_FACTOR=[0-9.]* keepassxc#Exec=keepassxc-skaliert#; s#^Exec=[^ ]*/keepassxc( |$)#Exec=keepassxc-skaliert\1#' \
+    "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop"
 cat > "$K/.config/autostart/mac-skalierung.desktop" <<'EOT'
 [Desktop Entry]
 Type=Application
@@ -286,6 +288,14 @@ EOT
 # Akku-Limit: merken, ob dieses MacBook es unterstuetzt (fuer die Willkommenstour)
 sed -i 's#^exit \$RC$#mkdir -p /run/akku-limit; [ $RC = 0 ] \&\& echo ok > /run/akku-limit/status || echo nein > /run/akku-limit/status\nexit $RC#' "$R/usr/local/bin/akku-limit-apply"
 echo "KeePassXC-Start: $(grep -c '^Exec=keepassxc-skaliert' "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop")  (soll >=1)"
+# Starter, die auf ein Programm im eigenen Home zeigen, das neue Konten gar nicht haben
+kaputt=0
+for f in $(grep -rlE '^Exec=@@HOME@@/' "$K" --include='*.desktop' 2>/dev/null); do
+    for z in $(sed -nE 's#^Exec=@@HOME@@/([^ ]*).*#\1#p' "$f"); do
+        [ -e "$K/$z" ] || { kaputt=$((kaputt+1)); echo "  kaputter Starter: $f -> ~/$z"; }
+    done
+done
+echo "Kaputte Starter: $kaputt  (soll 0)"
 echo "Akku-Status: $(grep -c run/akku-limit/status "$R/usr/local/bin/akku-limit-apply")  (soll 1)"
 
 # ---------- Aeltere Macs (2009-2011): Festplatten-Optimierung ----------
