@@ -4,7 +4,7 @@
 # Hat der Benutzer die Skalierung selbst geaendert, bleibt seine Einstellung.
 MERK="$HOME/.config/boskoop/skalierung"
 # Hintergrundbild fuer jeden angeschlossenen Bildschirm, der noch keines hat
-BILD=/usr/share/backgrounds/boskoop/boskoop.png
+BILD=/usr/share/backgrounds/boskoop/boskoop.jpg
 for mon in $(xrandr --current 2>/dev/null | awk '/ connected/ {print $1}'); do
     for ws in 0 1 2 3; do
         p=/backdrop/screen0/monitor$mon/workspace$ws
@@ -14,6 +14,8 @@ for mon in $(xrandr --current 2>/dev/null | awk '/ connected/ {print $1}'); do
         fi
     done
 done
+# boskoop-Bilder in der Fassung fuer genau diese Aufloesung
+command -v boskoop-hintergrund-passend >/dev/null && boskoop-hintergrund-passend
 out=$(xrandr --current 2>/dev/null | awk '/ connected primary/ {print; exit}')
 [ -z "$out" ] && out=$(xrandr --current 2>/dev/null | awk '/ connected/ {print; exit}')
 px=$(echo "$out" | grep -o '[0-9]*x[0-9]*+' | head -1 | cut -dx -f1)

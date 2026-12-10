@@ -1,0 +1,20 @@
+#!/bin/sh
+# Hintergrundbild passend zur Aufloesung: steht auf einem Bildschirm ein boskoop-Bild, nimm die Fassung,
+# die genau fuer dessen Pixelzahl gezeichnet ist (z.B. 1440x900 am 13" Air, 2880x1800 am 15" Retina).
+# Laeuft beim Anmelden (mac-skalierung) und nach jeder Wahl in den Systemeinstellungen.
+D=/usr/share/backgrounds/boskoop
+command -v xfconf-query >/dev/null || exit 0
+xrandr --current 2>/dev/null | awk '/ connected/ {for (i = 3; i <= NF; i++) if ($i ~ /^[0-9]+x[0-9]+\+/) {split($i, a, "+"); print $1, a[1]; break}}' |
+while read -r mon res; do
+    xfconf-query -c xfce4-desktop -l 2>/dev/null | grep "^/backdrop/screen0/monitor$mon/workspace[0-9]*/last-image$" |
+    while read -r p; do
+        bild=$(xfconf-query -c xfce4-desktop -p "$p" 2>/dev/null)
+        case "$bild" in "$D"/*) ;; *) continue ;; esac
+        name=$(basename "$bild"); name=${name%.*}
+        if [ -f "$D/groessen/$res/$name.jpg" ]; then neu="$D/groessen/$res/$name.jpg"
+        elif [ -f "$D/$name.jpg" ]; then neu="$D/$name.jpg"
+        else continue; fi
+        [ "$neu" = "$bild" ] || xfconf-query -c xfce4-desktop -p "$p" -s "$neu"
+    done
+done
+exit 0
