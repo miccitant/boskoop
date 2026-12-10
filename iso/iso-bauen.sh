@@ -16,8 +16,9 @@ VERSION=${VERSION:-22.3.2}   # 22.3.2: Apfel-Menue, Mission Control, Spotlight, 
 OUT=$D/boskoop-$VERSION.iso
 NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
+SCHRITT="Start"
 [ -f "$ISO" ] || { echo "Mint-ISO fehlt in $D"; exit 1; }
-echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
+SCHRITT="== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"; echo "$SCHRITT"
 # aktive Ecken (boskoop-ecken) und Mission Control (boskoop-mission) werden beim Einsammeln gebaut
 apt-get install -y --no-install-recommends gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
@@ -28,9 +29,9 @@ R=$W/root
 aufraeumen() {
     for m in run dev/pts dev sys proc; do umount -lf "$R/$m" 2>/dev/null || true; done
 }
-trap 'echo "FEHLER in Zeile $LINENO"; aufraeumen' EXIT
+trap 'echo "FEHLER bei: $SCHRITT"; aufraeumen' EXIT
 
-echo "== 1/6 Werkzeuge und eigene Pakete (Trackpad-Treiber, Thunar)"
+SCHRITT="== 1/6 Werkzeuge und eigene Pakete (Trackpad-Treiber, Thunar)"; echo "$SCHRITT"
 command -v xorriso >/dev/null || apt-get install -y xorriso
 command -v mcopy >/dev/null && command -v mkfs.vfat >/dev/null || apt-get install -y mtools dosfstools
 apt-get install -y --no-install-recommends dpkg-dev debhelper fakeroot quilt \
@@ -56,7 +57,7 @@ apt-get install -y --no-install-recommends meson valac libbamf3-dev bamfdaemon l
     libxfce4panel-2.0-dev libxfconf-0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/appmenu-fest/deb-bauen.sh" "$D/debs"
 
-echo "== 2/6 Mint entpacken"
+SCHRITT="== 2/6 Mint entpacken"; echo "$SCHRITT"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"
 xorriso -osirrox on -indev "$ISO" -extract /casper/filesystem.squashfs "$W/filesystem.squashfs" \
         -extract /md5sum.txt "$W/md5sum.txt" -extract /.disk/info "$W/info" \
@@ -65,7 +66,7 @@ xorriso -osirrox on -indev "$ISO" -extract /casper/filesystem.squashfs "$W/files
 unsquashfs -d "$R" "$W/filesystem.squashfs"
 rm "$W/filesystem.squashfs"
 
-echo "== 3/6 Unser Setup hineinkopieren"
+SCHRITT="== 3/6 Unser Setup hineinkopieren"; echo "$SCHRITT"
 rsync -a --chown=root:root "$D/bundle/root/" "$R/"
 rsync -a --chown=root:root "$D/bundle/skel/" "$R/etc/skel/"
 echo 80 > "$R/etc/akku-limit.conf"
@@ -75,7 +76,7 @@ sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R
 install -m 755 "$C/iso/im-chroot.sh" "$R/tmp/im-chroot.sh"
 mkdir -p "$R/tmp/debs"; cp "$D"/debs/*.deb "$R/tmp/debs/"
 
-echo "== 4/6 Programme installieren (Internet noetig)"
+SCHRITT="== 4/6 Programme installieren (Internet noetig)"; echo "$SCHRITT"
 for m in proc sys dev dev/pts run; do mount --bind "/$m" "$R/$m"; done
 mv "$R/etc/resolv.conf" "$R/etc/resolv.conf.orig" 2>/dev/null || true
 cp -L /etc/resolv.conf "$R/etc/resolv.conf"
@@ -133,7 +134,7 @@ efi32_einbauen() {
 }
 efi32_einbauen
 
-echo "== 5/6 System wieder einpacken (dauert am laengsten)"
+SCHRITT="== 5/6 System wieder einpacken (dauert am laengsten)"; echo "$SCHRITT"
 mkdir -p "$W/neu/casper" "$W/neu/.disk"
 chroot "$R" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$W/neu/casper/filesystem.manifest"
 du -sx --block-size=1 "$R" | cut -f1 > "$W/neu/casper/filesystem.size"
@@ -181,7 +182,7 @@ for f in casper/filesystem.squashfs casper/filesystem.manifest casper/filesystem
     sed -i "s#^[0-9a-f]*  \./$f\$#$sum  ./$f#" "$W/neu/md5sum.txt"
 done
 
-echo "== 6/6 ISO schreiben"
+SCHRITT="== 6/6 ISO schreiben"; echo "$SCHRITT"
 rm -f "$OUT"
 xorriso -indev "$ISO" -outdev "$OUT" -boot_image any replay \
     -map "$W/neu/casper/filesystem.squashfs" /casper/filesystem.squashfs \

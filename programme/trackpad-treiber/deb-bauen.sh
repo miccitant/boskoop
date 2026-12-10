@@ -19,8 +19,8 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
 A=http://archive.ubuntu.com/ubuntu
 if [ "$V" = "$FEST" ]; then
     for f in ${P}_$V.dsc ${P}_1.4.0.orig.tar.gz ${P}_1.4.0.orig.tar.gz.asc ${P}_$V.diff.gz; do
-        curl -fsSL --connect-timeout 20 --retry 3 -o "$f" "$A/pool/main/x/$P/$f" || \
-            curl -fsSL --connect-timeout 20 --retry 3 -o "$f" "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/$P/$V/$f"
+        curl -fsSL --connect-timeout 20 --retry 3 --retry-all-errors --retry-delay 10 -o "$f" "$A/pool/main/x/$P/$f" || \
+            curl -fsSL --connect-timeout 20 --retry 3 --retry-all-errors --retry-delay 10 -o "$f" "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/$P/$V/$f"
     done
     sha256sum --quiet -c <<'SUMMEN'
 db87c975d3934705ffc963de62b32d2587909ef7457c1f66c3b6e84b081acbbf  xserver-xorg-input-libinput_1.4.0-1ubuntu24.04.1.dsc

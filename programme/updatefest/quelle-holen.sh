@@ -6,7 +6,7 @@
 # Beispiel: sh quelle-holen.sh thunar 4.18.9+mint1 upstream zena http://packages.linuxmint.com
 set -e
 PAKET=$1 VERSION=$2 KOMP=$3 SUITES=$4; shift 4
-holen() { curl -fsSL --connect-timeout 20 --retry 2 -m 900 -o "$2" "$1"; }
+holen() { curl -fsSL --connect-timeout 20 --retry 2 --retry-all-errors --retry-delay 10 -m 900 -o "$2" "$1"; }
 KEYS=""; for k in /usr/share/keyrings/*.gpg /etc/apt/trusted.gpg.d/*.gpg /etc/apt/keyrings/*.gpg; do
     # nur binaere Schluesselbunde (eine ASCII-Datei bringt gpgv durcheinander)
     [ -f "$k" ] && [ "$(head -c 5 "$k")" != "-----" ] && KEYS="$KEYS --keyring $k"; done
