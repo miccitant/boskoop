@@ -32,6 +32,12 @@ if [ "${1:-an}" = an ]; then
         xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 1
         mkdir -p "$HOME/.config/boskoop"; touch "$M"
     fi
+    # Symbole auf dem Schreibtisch wie am Mac: oben rechts anfangen, nach unten, dann nach links
+    # (xfdesktop "gravity" 2 = oben rechts senkrecht)
+    if [ "$(xfconf-query -c xfce4-desktop -p /desktop-icons/gravity 2>/dev/null)" != 2 ]; then
+        xfconf-query -c xfce4-desktop -p /desktop-icons/gravity -n -t int -s 2
+        [ -z "$OFFLINE" ] && pgrep -u "$(id -u)" -x xfdesktop >/dev/null && (sleep 1; xfdesktop --arrange) >/dev/null 2>&1 &
+    fi
     # ⌃← ⌃→ und ⌃1..9 wechseln den Schreibtisch wie am Mac (⌃ kommt ueber Toshy als Super an).
     # Nur freie Tasten belegen und merken, welche, damit "aus" genau diese wieder wegnimmt.
     TL=$HOME/.config/boskoop/schreibtisch-tasten
@@ -60,6 +66,7 @@ else
     setz "<Alt>Print" "xfce4-screenshooter -w"
     M=$HOME/.config/boskoop/ein-schreibtisch
     if [ -e "$M" ]; then xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 4; rm -f "$M"; fi
+    xfconf-query -c xfce4-desktop -p /desktop-icons/gravity -r 2>/dev/null
     TL=$HOME/.config/boskoop/schreibtisch-tasten
     if [ -f "$TL" ]; then while read -r p; do xfconf-query -c $K -p "$p" -r 2>/dev/null; done < "$TL"; rm -f "$TL"; fi
     V=$HOME/.config/boskoop/super-l.vorher
