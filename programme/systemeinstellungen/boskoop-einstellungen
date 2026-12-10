@@ -22,6 +22,7 @@ import platform
 import pwd
 import grp
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -1324,11 +1325,41 @@ def modus_setzen(m):
     gset("org.gnome.desktop.interface", "color-scheme", "'prefer-dark'" if m == "dunkel" else "'default'")
     gset("org.gnome.desktop.interface", "gtk-theme", "'%s'" % thema)
     keepass_leiste(m)
+    toshy_leiste()
+
+
+def toshy_leiste():
+    """Die Leiste merkt sich das Toshy-Symbol (⌘): nur das kleine Leisten-Programm von Toshy neu
+    starten, damit es das Symbol des neuen Designs zeigt. Die Tastenbelegung laeuft davon getrennt weiter."""
+    if not have("toshy-tray"):
+        return
+    gefunden = []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            if os.stat("/proc/" + pid).st_uid != os.getuid():
+                continue
+            argv = open("/proc/%s/cmdline" % pid, "rb").read().decode("utf-8", "replace").split("\0")
+        except OSError:
+            continue
+        # genau "python .../toshy_tray.py", nicht jede Zeile, in der das Wort vorkommt
+        if len(argv) >= 2 and "python" in os.path.basename(argv[0]) and argv[1].endswith("/toshy_tray.py"):
+            gefunden.append(int(pid))
+    if not gefunden:
+        return
+    for pid in gefunden:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    # erst starten, wenn die Leiste das neue Symbolthema geladen hat
+    start("sh", "-c", "sleep 3; exec toshy-tray")
 
 
 def keepass_leiste(m):
-    """KeePassXC-Symbol in der Menueleiste: dunkel im hellen Design, hell im dunklen (gilt ab dem
-    naechsten Start von KeePassXC; ein Neustart wuerde den Tresor sperren, darum nicht erzwungen)."""
+    """KeePassXC-Symbol in der Menueleiste (graue Fassung aus leiste-symbole/keepassxc passt zu beiden
+    Designs; ohne sie: dunkel im hellen Design, hell im dunklen ab dem naechsten Start von KeePassXC)."""
     p = os.path.join(HOME, ".config/keepassxc/keepassxc.ini")
     try:
         zeilen = open(p, encoding="utf-8").read().splitlines()
