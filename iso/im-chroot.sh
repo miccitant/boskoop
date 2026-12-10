@@ -93,6 +93,39 @@ sh /usr/share/boskoop/finder-extras/quelle/einrichten.sh || echo "HINWEIS: Finde
 # Papierkorb im Dock: Plank-Texte auf Deutsch (der Papierkorb selbst kommt ueber das Dock der neuen Konten)
 sh /usr/share/boskoop/papierkorb/quelle/einrichten.sh || echo "HINWEIS: Papierkorb-Texte nicht eingerichtet"
 
+# Dock wie am Mac: nur Programme, die es im System wirklich gibt (Mac-Namen aus /usr/local zuerst),
+# ganz rechts der Papierkorb. Gilt fuer neue Konten und die Live-Sitzung.
+L=/etc/skel/.config/plank/dock1/launchers
+mkdir -p "$L"; rm -f "$L"/*.dockitem
+ITEMS=""
+dock() {   # dock NAME DESKTOP-DATEI [WEITERE ...]: erste vorhandene nehmen
+    n=$1; shift
+    for d in "$@"; do
+        for f in "/usr/local/share/applications/$d" "/usr/share/applications/$d" "/var/lib/flatpak/exports/share/applications/$d"; do
+            if [ -f "$f" ]; then
+                printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$f" > "$L/$n.dockitem"
+                ITEMS="$ITEMS, '$n.dockitem'"; return 0
+            fi
+        done
+    done
+    echo "HINWEIS: Dock ohne $n (Programm fehlt)"
+}
+dock thunar thunar.desktop
+dock boskoop-programme boskoop-programme.desktop
+dock firefox firefox.desktop
+dock mail thunderbird.desktop
+dock kalender boskoop-kalender.desktop
+dock fotos org.gnome.Shotwell.desktop shotwell.desktop
+dock appstore mintinstall.desktop
+dock keepassxc org.keepassxc.KeePassXC.desktop
+dock prismlauncher org.prismlauncher.PrismLauncher.desktop
+dock xfce4-terminal xfce4-terminal.desktop
+dock boskoop-einstellungen boskoop-einstellungen.desktop xfce-settings-manager.desktop
+printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$L/trash.dockitem"
+ITEMS="${ITEMS#, }, 'trash.dockitem'"
+sed -i "s|^dock-items=.*|dock-items=[$ITEMS]|" /etc/dconf/db/local.d/10-boskoop
+echo "Dock: $(grep '^dock-items=' /etc/dconf/db/local.d/10-boskoop)"
+
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
 systemctl enable leise.service leise-resume.service 2>/dev/null || true

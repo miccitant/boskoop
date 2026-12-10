@@ -205,6 +205,15 @@ ICLOUD = [("icloud-fotos", "iCloud Fotos", "https://www.icloud.com/photos/", "im
 def icloud(on):
     for key, name, url, icon in ICLOUD:
         path = os.path.join(APPS, key + ".desktop")
+        # boskoop bringt eigene iCloud-Programme (eigenes Fenster, Mac-Programme): die nehmen statt Browser-Links
+        system = "/usr/share/applications/boskoop-%s.desktop" % key
+        if os.path.exists(system):
+            remove(path)
+            if on:
+                dock_item(key, system)
+            else:
+                dock_remove(key)
+            continue
         if on:
             write(path, "[Desktop Entry]\nType=Application\nName=%s\nComment=%s\n"
                         "Exec=firefox --new-window %s\nIcon=%s\nCategories=Network;\nTerminal=false\n"
