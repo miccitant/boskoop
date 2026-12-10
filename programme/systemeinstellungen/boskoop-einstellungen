@@ -33,7 +33,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango, PangoCairo
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, GObject, Pango, PangoCairo
 
 
 # ---------------------------------------------------------------- Sprache
@@ -2718,6 +2718,101 @@ class App(Gtk.Application):
         self.start_bereich = start_bereich
         self.bild = bild
         self.fenster = None
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        if not self.bild:
+            self.menue_bauen()
+
+    # ---- Menue oben (wie am Mac; erscheint im globalen Menue der Leiste)
+    def menue_bauen(self):
+        def aktion(name, fn, tasten=(), param=None):
+            a = Gio.SimpleAction.new(name, param)
+            a.connect("activate", lambda _a, wert: fn(wert))
+            self.add_action(a)
+            if tasten:
+                self.set_accels_for_action("app." + name, list(tasten))
+
+        f = lambda: self.fenster  # noqa: E731
+        aktion("ueber", lambda _w: self.ueber())
+        aktion("ausblenden", lambda _w: f() and f().iconify(), ["<Primary>h"])
+        aktion("beenden", lambda _w: self.quit(), ["<Primary>q"])
+        for name, signal_, taste_ in (("ausschneiden", "cut-clipboard", "<Primary>x"),
+                                      ("kopieren", "copy-clipboard", "<Primary>c"),
+                                      ("einfuegen", "paste-clipboard", "<Primary>v")):
+            aktion(name, lambda _w, s_=signal_: self.bearbeiten(s_), [taste_])
+        aktion("alles", lambda _w: self.bearbeiten("alles"), ["<Primary>a"])
+        aktion("zurueck", lambda _w: f() and f().gehe(-1), ["<Primary>bracketleft"])
+        aktion("vor", lambda _w: f() and f().gehe(1), ["<Primary>bracketright"])
+        aktion("suchen", lambda _w: f() and f().suche.grab_focus(), ["<Primary>f"])
+        aktion("bereich", lambda w: f() and f().zeige(w.get_string()), param=GLib.VariantType.new("s"))
+        aktion("minimieren", lambda _w: f() and f().iconify(), ["<Primary>m"])
+        aktion("zoomen", lambda _w: f() and (f().unmaximize() if f().is_maximized() else f().maximize()))
+        aktion("schliessen", lambda _w: f() and f().close(), ["<Primary>w"])
+        aktion("hilfe", lambda _w: start("xdg-open", "https://github.com/miccitant/boskoop"))
+
+        def teil(*eintraege):
+            m = Gio.Menu()
+            for t, a in eintraege:
+                e = Gio.MenuItem.new(t, a)
+                tasten = self.get_accels_for_action(a)
+                if tasten:      # die Leiste oben liest das Kuerzel nur aus dem Menue selbst
+                    e.set_attribute_value("accel", GLib.Variant("s", tasten[0]))
+                m.append_item(e)
+            return m
+
+        leiste = Gio.Menu()
+        app = Gio.Menu()
+        app.append_section(None, teil((_("Über Systemeinstellungen"), "app.ueber")))
+        app.append_section(None, teil((_("Systemeinstellungen ausblenden"), "app.ausblenden")))
+        app.append_section(None, teil((_("Systemeinstellungen beenden"), "app.beenden")))
+        # Als App-Menue: die Leiste zeigt es unter dem fetten Programmnamen (wie am Mac); ohne globales
+        # Menue setzt GTK es selbst als erstes Menue ins Fenster
+        self.set_app_menu(app)
+        bearb = Gio.Menu()
+        bearb.append_section(None, teil((_("Ausschneiden"), "app.ausschneiden"), (_("Kopieren"), "app.kopieren"),
+                                        (_("Einsetzen"), "app.einfuegen"), (_("Alles auswählen"), "app.alles")))
+        leiste.append_submenu(_("Bearbeiten"), bearb)
+        darst = Gio.Menu()
+        darst.append_section(None, teil((_("Zurück"), "app.zurueck"), (_("Vorwärts"), "app.vor")))
+        darst.append_section(None, teil((_("Suchen"), "app.suchen")))
+        for gruppe_ in BEREICHE:
+            g = Gio.Menu()
+            for e in gruppe_:
+                g.append(e[1], "app.bereich('%s')" % e[0])
+            darst.append_section(None, g)
+        leiste.append_submenu(_("Darstellung"), darst)
+        fen = Gio.Menu()
+        fen.append_section(None, teil((_("Im Dock ablegen"), "app.minimieren"), (_("Zoomen"), "app.zoomen")))
+        fen.append_section(None, teil((_("Fenster schließen"), "app.schliessen")))
+        leiste.append_submenu(_("Fenster"), fen)
+        leiste.append_submenu(_("Hilfe"), teil((_("boskoop im Internet"), "app.hilfe")))
+        self.set_menubar(leiste)
+
+    def bearbeiten(self, was):
+        """Ausschneiden/Kopieren/Einsetzen/Alles auswaehlen im Feld, das gerade den Fokus hat."""
+        w = self.fenster.get_focus() if self.fenster else None
+        if w is None:
+            return
+        if was == "alles":
+            if isinstance(w, Gtk.Editable):
+                w.select_region(0, -1)
+            elif isinstance(w, Gtk.Label) and w.get_selectable():
+                w.select_region(0, -1)
+            return
+        if GObject.signal_lookup(was, type(w)):
+            w.emit(was)
+
+    def ueber(self):
+        d = Gtk.AboutDialog(transient_for=self.fenster, modal=True)
+        d.set_program_name(_("Systemeinstellungen"))
+        d.set_logo_icon_name("preferences-system")
+        d.set_comments(_("Einstellungen für boskoop, aufgebaut wie am Mac."))
+        d.set_website("https://github.com/miccitant/boskoop")
+        d.set_website_label("github.com/miccitant/boskoop")
+        d.set_license_type(Gtk.License.GPL_3_0)
+        d.run()
+        d.destroy()
 
     def do_activate(self):
         if self.fenster:
