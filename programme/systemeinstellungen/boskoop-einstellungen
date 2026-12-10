@@ -2762,7 +2762,9 @@ class App(Gtk.Application):
         app.append_section(None, teil((_("Über Systemeinstellungen"), "app.ueber")))
         app.append_section(None, teil((_("Systemeinstellungen ausblenden"), "app.ausblenden")))
         app.append_section(None, teil((_("Systemeinstellungen beenden"), "app.beenden")))
-        leiste.append_submenu(_("Systemeinstellungen"), app)
+        # Als App-Menue: die Leiste zeigt es unter dem fetten Programmnamen (wie am Mac); ohne globales
+        # Menue setzt GTK es selbst als erstes Menue ins Fenster
+        self.set_app_menu(app)
         bearb = Gio.Menu()
         bearb.append_section(None, teil((_("Ausschneiden"), "app.ausschneiden"), (_("Kopieren"), "app.kopieren"),
                                         (_("Einsetzen"), "app.einfuegen"), (_("Alles auswählen"), "app.alles")))
