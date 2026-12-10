@@ -197,8 +197,11 @@ if [ -z "$OFFLINE" ]; then
     # Toshy neu laden, Leiste neu laden (behaelt ihre Umgebung, globales Menue bleibt), Fenstermanager fuer ⌘Tab-Aussehen
     systemctl --user try-restart toshy-config.service 2>/dev/null || \
         { [ -x "$HOME/.local/bin/toshy-config-restart" ] && "$HOME/.local/bin/toshy-config-restart" >/dev/null 2>&1 & }
-    pgrep -u "$(id -u)" -x xfce4-panel >/dev/null && { timeout 15 xfce4-panel -r >/dev/null 2>&1 || true; }
-    if pgrep -u "$(id -u)" -x xfwm4 >/dev/null; then
+    # Beim ersten Anmelden (BOSKOOP_ERSTER_START) nichts neu starten: mac-erster-start laedt die
+    # Leiste am Ende selbst neu, und ein Fenstermanager-Wechsel in diesen Sekunden verschluckt
+    # Fenster (Leiste, Willkommen); xfwm4 liest die Einstellungen ohnehin laufend nach
+    [ -z "$BOSKOOP_ERSTER_START" ] && pgrep -u "$(id -u)" -x xfce4-panel >/dev/null && { timeout 15 xfce4-panel -r >/dev/null 2>&1 || true; }
+    if [ -z "$BOSKOOP_ERSTER_START" ] && pgrep -u "$(id -u)" -x xfwm4 >/dev/null; then
         # mit SESSION_MANAGER, damit die Sitzung den Fenstermanager behaelt (siehe fenster-genie/einrichten.sh)
         PP=$(pgrep -u "$(id -u)" -x xfce4-panel | head -n1)
         SM=${SESSION_MANAGER:-$(tr '\0' '\n' < /proc/${PP:-0}/environ 2>/dev/null | sed -n 's/^SESSION_MANAGER=//p')}
