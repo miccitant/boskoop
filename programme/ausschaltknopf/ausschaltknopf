@@ -89,16 +89,23 @@ def main():
         vorher = xfconf()
         if vorher in (None, "0"):
             vorher = STAND_ALT   # nach Absturz steht hier noch 0
-        xfconf("0")
+    uebernommen = [False]
+    def knopf_uebernehmen(ja):
+        """Knopf-Aktion des power-managers nur abschalten, solange wir den Knopf wirklich lesen.
+        Ohne lesbares Knopf-Geraet (keine Rechte, kein Knopf) bleibt der Knopf beim power-manager."""
+        if PROBE or vorher is None or ja == uebernommen[0]:
+            return
+        xfconf("0" if ja else vorher)
+        uebernommen[0] = ja
     def ende(*_):
-        if vorher is not None:
-            xfconf(vorher)
+        knopf_uebernehmen(False)
         sys.exit(0)
     signal.signal(signal.SIGTERM, ende)
     signal.signal(signal.SIGHUP, ende)
     signal.signal(signal.SIGINT, ende)
     try:
         fds = knopf_geraete()
+        knopf_uebernehmen(bool(fds))
         print("lausche auf", ", ".join(fds.values()) or "nichts", flush=True)
         zuletzt = 0.0
         naechste_suche = time.monotonic() + 30
@@ -145,12 +152,12 @@ def main():
             if neu_suchen or time.monotonic() >= naechste_suche:
                 for fd in fds: os.close(fd)
                 fds = knopf_geraete()
+                knopf_uebernehmen(bool(fds))
                 naechste_suche = time.monotonic() + 30
                 if neu_suchen:
                     print("Geraet weg, lausche jetzt auf", ", ".join(fds.values()) or "nichts", flush=True)
     finally:
-        if vorher is not None:
-            xfconf(vorher)
+        knopf_uebernehmen(False)
 
 if __name__ == "__main__":
     main()

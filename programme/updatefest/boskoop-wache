@@ -8,7 +8,7 @@
 # Protokoll: /var/log/boskoop-wache.log
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
-B=/usr/local/share/boskoop/wache        # Bauskripte (Trackpad, Thunar, Dock)
+B=/usr/local/share/boskoop/wache        # Bauskripte (Trackpad, Thunar, Dock, Menue)
 S=/var/lib/boskoop/wache                # Zustand: gebaute Pakete, schon gemeldet
 G=/etc/boskoop/geschuetzt               # Kopien geschuetzter Einstellungsdateien
 LOG=/var/log/boskoop-wache.log
@@ -106,6 +106,10 @@ an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf)" xfwm4 genie
     intltool libdrm-dev libepoxy-dev libgtk-3-dev libstartup-notification0-dev libwnck-3-dev \
     libxcomposite-dev libxdamage-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev libxfixes-dev \
     libxft-dev libxpresent-dev libxrender-dev libxres-dev x11proto-present-dev xfce4-dev-tools
+# 2c. Globales Menue oben: Korrektur gegen Abstuerze des Menue-Moduls (use-after-free)
+an appmenu && neu_bauen "Menü oben (Absturz-Korrektur)" xfce4-appmenu-plugin fest1 \
+    appmenu-fest/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
+    meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev libxfce4panel-2.0-dev libxfconf-0-dev
 
 # 3. Startbild (boskoop-Logo beim Hochfahren): nur wenn das Theme eingebaut ist
 T=/usr/share/plymouth/themes/boskoop/boskoop.plymouth

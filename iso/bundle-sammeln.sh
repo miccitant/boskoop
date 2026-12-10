@@ -40,6 +40,19 @@ done
 
 # Persoenliches / Geraeteabhaengiges raus
 rm -rf "$K/.config/toshy/"*.bak* "$K/.config/xfce4/xfce4-screenshooter" "$K/.config/toshy/keymapper-temp"
+# Toshy-Leistensymbol: Einstellungen nur alle 3 s statt jede Sekunde neu lesen, Dienste alle 5 s statt 2 s
+# pruefen (spart im Leerlauf ~1 % CPU; frueher meldete es Aenderungen nur schneller)
+TM=$K/.config/toshy/toshy_common/monitoring.py
+if [ -f "$TM" ]; then
+    python3 -I - "$TM" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+s2 = re.sub(r"(def _monitor_loop\(self\):.*?while not self\.stop_monitoring:\s*\n\s*)time\.sleep\(1\)", r"\1time.sleep(3)", s, count=1, flags=re.S)
+s2 = s2.replace("time.sleep(2)  # Check every 2 seconds", "time.sleep(5)  # boskoop: alle 5 s")
+open(p, "w").write(s2)
+print("Toshy-Symbol sparsamer:", "ja" if s2 != s else "nicht gefunden (Toshy geaendert?)")
+PY
+fi
 rm -f  "$K/.config/xfce4/desktop/"icons.screen*.rc "$K/.config/gtk-3.0/bookmarks"
 X=$K/.config/xfce4/xfconf/xfce-perchannel-xml
 rm -f "$X/displays.xml" "$X/keyboard-layout.xml" "$X/xfce4-screenshooter.xml"   # Bildschirm/Tastatur waehlt jeder selbst
@@ -53,6 +66,10 @@ rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-
 # Knopf-Aktion des power-managers auf 0; der Wert des Referenz-Kontos darf nicht ins ISO (Mint-Standard: fragen)
 rm -f  "$K/.config/autostart/ausschaltknopf.desktop"
 sed -i '/name="power-button-action"/d' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml" 2>/dev/null || true
+# Bildschirmschoner und Zeiten fuer dunklen Bildschirm/Energiesparen sind persoenlich: Mint-Standard behalten
+rm -f "$X/xfce4-screensaver.xml"
+sed -i -E '/name="(blank-on-(ac|battery)|dpms-on-(ac|battery)-(off|sleep)|inactivity-on-(ac|battery)|inactivity-sleep-mode-on-(ac|battery))"/d' \
+    "$X/xfce4-power-manager.xml" 2>/dev/null || true
 # Schwung startet systemweit aus /etc/xdg/autostart; KeePassXC-Autostart ist persoenlich (feste Skalierung);
 # light-locker abgeschaltet heisst ohne eigenen Bildschirmschoner: keine Bildschirmsperre
 rm -f  "$K/.config/autostart/schwung.desktop" "$K/.config/autostart/org.keepassxc.KeePassXC.desktop" \
@@ -332,6 +349,8 @@ put $C/programme/plank-stapel/deb-bauen.sh      usr/local/share/boskoop/wache/pl
 put $C/programme/plank-stapel/stapel.patch      usr/local/share/boskoop/wache/plank-stapel/stapel.patch 644
 put $C/programme/fenster-genie/deb-bauen.sh     usr/local/share/boskoop/wache/fenster-genie/deb-bauen.sh 644
 put $C/programme/fenster-genie/genie.patch      usr/local/share/boskoop/wache/fenster-genie/genie.patch 644
+put $C/programme/appmenu-fest/deb-bauen.sh      usr/local/share/boskoop/wache/appmenu-fest/deb-bauen.sh 644
+put $C/programme/appmenu-fest/absturz-fix.patch usr/local/share/boskoop/wache/appmenu-fest/absturz-fix.patch 644
 put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
@@ -366,6 +385,13 @@ done
 # Systemeinstellungen wie am Mac; siehe programme/systemeinstellungen
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
 put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
+# Menueleisten-Symbole passend zu Hell/Dunkel (Toshy als ⌘, Apfel in Akzentfarbe)
+LS=$C/programme/systemeinstellungen/leiste-symbole
+for t in "$R"/usr/share/icons/WhiteSur*; do
+    n=$(basename "$t"); case "$n" in WhiteSur-dark*) art=dunkel;; WhiteSur|WhiteSur-light) art=hell;; *) continue;; esac
+    for f in "$LS/$art"/*.svg "$LS/boskoop-apfel.svg"; do put "$f" "usr/local/share/icons/$n/apps/scalable/$(basename "$f")" 644; done
+done
+for f in "$LS"/keepassxc/*.png; do put "$f" "usr/local/share/icons/application/scalable/apps/$(basename "$f")" 644; done
 # Apfel-Menue oben links (wie das Apple-Menue), Programme-Symbol im Dock; siehe programme/apfelmenue
 put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
 A=$C/programme/apfelmenue

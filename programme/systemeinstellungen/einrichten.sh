@@ -23,5 +23,7 @@ for h in /home/*; do
         rm -f "$h/.local/share/applications/boskoop-einstellungen.desktop" "$h/.local/bin/boskoop-einstellungen"
     fi
 done
+# Menueleisten-Symbole passend zu Hell und Dunkel (Toshy, Apfel in Akzentfarbe)
+sh "$D/leiste-symbole/einbauen.sh" >/dev/null
 update-desktop-database -q /usr/share/applications 2>/dev/null || true
 echo "Fertig: Systemeinstellungen im Apfel-Menü, in Spotlight (⌘ Leertaste) und unter Programme."

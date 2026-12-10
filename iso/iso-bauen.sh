@@ -12,7 +12,7 @@ BENUTZER=${SUDO_USER:?Bitte mit sudo als normaler Benutzer starten}
 W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
-VERSION=${VERSION:-22.3.2}   # 22.3.2: langsameres Trackpad + Nachscrollen, blasse versteckte Dateien
+VERSION=${VERSION:-22.3.2}   # 22.3.2: Apfel-Menue, Mission Control, Spotlight, Mac-Programme, Startbild, 32-Bit-EFI fuer 2006-2008
 OUT=$D/boskoop-$VERSION.iso
 NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
@@ -51,6 +51,10 @@ apt-get install -y --no-install-recommends libdrm-dev libepoxy-dev libstartup-no
 sudo -u "$BENUTZER" sh "$C/programme/fenster-genie/deb-bauen.sh" "$D/debs"
 # Mac-Lieblinge (Kontrollzentrum, Emoji ...) werden beim Einsammeln gebaut
 apt-get install -y --no-install-recommends libxtst-dev >/dev/null
+# Globales Menue oben ohne Abstuerze (Korrektur im Menue-Modul)
+apt-get install -y --no-install-recommends meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev \
+    libxfce4panel-2.0-dev libxfconf-0-dev >/dev/null
+sudo -u "$BENUTZER" sh "$C/programme/appmenu-fest/deb-bauen.sh" "$D/debs"
 
 echo "== 2/6 Mint entpacken"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"
