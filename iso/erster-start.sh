@@ -23,12 +23,6 @@ xdg-user-dirs-update 2>/dev/null
 rm -f "$H/.config/autostart/mac-erster-start.desktop"
 systemctl --user daemon-reload 2>/dev/null
 systemctl --user restart toshy-session-monitor.service toshy-config.service tastatur-auto.service 2>/dev/null
-# Leiste und Schreibtisch neu laden, damit Pfade und neue Bildschirmgroesse greifen (sonst bleibt
-# der Schreibtisch nach der Skalierung manchmal schwarz, ohne Hintergrund und Symbole).
-# Das Dock startet erst nach diesem Skript (boskoop-dock wartet darauf).
-(sleep 3; xfce4-panel -r
- xfdesktop --quit; sleep 2
- pgrep -u "$(id -u)" -x xfdesktop >/dev/null || setsid -f xfdesktop) >/dev/null 2>&1 &
 # uebersprungene Autostarts nachholen (nur wenn das Programm noch nicht laeuft)
 for l in $NACHSTART; do
     e=$(sed -n "s/^Exec=//p" "$l" | head -1 | sed "s/ %[a-zA-Z]//g"); p=${e%% *}
@@ -40,3 +34,17 @@ done
 /usr/local/bin/willkommen --standard 2>/dev/null
 # Intel-Grafik: Fensterbild mit GLX abgleichen (ruhiger als "auto" auf MacBooks mit Intel Iris/HD)
 [ -d /sys/module/i915 ] && xfconf-query -c xfwm4 -p /general/vblank_mode -s glx 2>/dev/null
+# Zum Schluss, nach allen Einstellungen (willkommen --standard ersetzt auch den Fenstermanager):
+# Leiste und Schreibtisch neu laden, damit Pfade und neue Bildschirmgroesse greifen (sonst bleibt
+# der Schreibtisch nach der Skalierung manchmal schwarz, ohne Hintergrund und Symbole).
+# Dock und Willkommenstour warten auf das Ende dieses Skripts, damit kein Fenster im Wechsel verloren geht.
+U=$(id -u)
+timeout 15 xfce4-panel -r >/dev/null 2>&1
+xfdesktop --quit >/dev/null 2>&1; sleep 2
+pgrep -u "$U" -x xfdesktop >/dev/null || setsid -f xfdesktop >/dev/null 2>&1
+# warten, bis der Fenstermanager wieder steht (hoechstens 15 Sekunden), dann kurz Ruhe
+i=0
+while [ $i -lt 15 ] && ! { pgrep -u "$U" -x xfwm4 >/dev/null && xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q 'window id'; }; do
+    sleep 1; i=$((i + 1))
+done
+sleep 2
