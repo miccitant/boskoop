@@ -17,7 +17,7 @@ Einstellungen je Ordner: `~/.config/boskoop/stapel.ini`. Keine Apple-Grafiken: S
 gezeichnet wird alles selbst. Läuft im Dock selbst mit, kein eigenes Programm (kein zusätzlicher Speicher).
 
 Technik: `stapel.patch` ändert Plank (`lib/Items/FileDockItem.vala`, zwei Zeilen in `HideManager.vala` und
-`DockWindow.vala`). `deb-bauen.sh` baut Plank aus der geprüften Ubuntu-Quelle mit dem Patch (Version `+stapel4`; `zoom-fluessig.patch` macht die Vergrößerung flüssig, siehe unten).
+`DockWindow.vala`). `deb-bauen.sh` baut Plank aus der geprüften Ubuntu-Quelle mit dem Patch (Version `+stapel5`; `zoom-fluessig.patch` macht die Vergrößerung flüssig, siehe unten).
 Das ISO baut es mit (`iso/iso-bauen.sh`), die boskoop-Wache baut es nach Plank-Updates neu (`plank=an` in
 `/etc/boskoop/wache.conf`). Deutsche Texte: `programme/papierkorb/plank-deutsch.py`.
 
@@ -33,3 +33,5 @@ small patch to Plank, built from the verified Ubuntu source and rebuilt by bosko
 Flüssige Vergrößerung (`zoom-fluessig.patch`): Plank zeichnet beim Vergrößern jedes Symbol in jeder Zwischengröße neu aus dem Symbolthema, das ruckelt auf alten Macs. Mit dem Patch wird jedes Symbol nur einmal in der größten Zoomstufe gezeichnet und für die Zwischengrößen skaliert, wie am Mac.
 
 Minimierte Fenster (`minimiert.patch`): Wie am Mac bekommt jedes minimierte Fenster ein eigenes Symbol rechts im Dock, mit einem Bild des Fensters und dem Programmsymbol in der Ecke. Ein Klick holt es zurück, Rechtsklick bietet Öffnen und Schließen. Das Bild speichert der boskoop-Fenstermanager (`programme/fenster-genie`) beim Minimieren in `$XDG_RUNTIME_DIR/boskoop-mini/`. Das Dock schreibt die Plätze in die Fenster-Eigenschaften `_BOSKOOP_DOCK_PLATZ` und `_BOSKOOP_DOCK_ENDE`, damit der Genie-Effekt genau dorthin läuft.
+
+Ordnung wie am Mac (`mac-ordnung.patch`): Der Finder steht immer ganz links, der Papierkorb immer ganz rechts (eigener Platz hinter den minimierten Fenstern). Beide lassen sich weder verschieben noch aus dem Dock ziehen, und „Im Dock behalten“ fehlt beim Finder.

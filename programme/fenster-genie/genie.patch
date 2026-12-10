@@ -18,7 +18,7 @@
  };
  
  static CWindow*
-@@ -2405,6 +2409,402 @@
+@@ -2405,6 +2409,411 @@
      return (nrects == 0 || bounds.width == 0 || bounds.height == 0);
  }
  
@@ -114,6 +114,15 @@
 +{
 +    GList *l;
 +    gdouble x, y, bw, bh;
++    gchar *f = g_build_filename (g_get_user_config_dir (), "boskoop", "minimieren-ins-symbol", NULL);
++    gboolean ins_symbol = g_file_test (f, G_FILE_TEST_EXISTS);
++    g_free (f);
++    /* Einstellung "Fenster hinter Programmsymbol minimieren": Ziel ist das Programmsymbol */
++    if (ins_symbol && genie_rechteck (screen_info, a->client, "_BOSKOOP_DOCK_SYMBOL", &x, &y, &bw, &bh))
++    {
++        a->tx = x + bw / 2; a->ty = y + bh; a->tw = bw * 0.8;
++        return;
++    }
 +    if (a->reverse && genie_rechteck (screen_info, a->client, "_BOSKOOP_DOCK_PLATZ", &x, &y, &bw, &bh))
 +    {
 +        a->tx = x + bw / 2; a->ty = y + bh; a->tw = bw * 0.8;
@@ -421,7 +430,7 @@
  static void
  paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
  {
-@@ -2474,7 +2874,7 @@
+@@ -2474,7 +2883,7 @@
      {
          cw = (CWindow *) list->data;
          TRACE ("painting forward 0x%lx", cw->id);
@@ -430,7 +439,7 @@
          {
              TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
              cw->skipped = TRUE;
-@@ -2598,6 +2998,11 @@
+@@ -2598,6 +3007,11 @@
          }
      }
  
@@ -442,7 +451,7 @@
      TRACE ("copying data back to screen");
  #ifdef HAVE_EPOXY
      if (screen_info->use_glx)
-@@ -3143,6 +3548,7 @@
+@@ -3143,6 +3557,7 @@
  
      cw->viewable = TRUE;
      cw->damaged = FALSE;
@@ -450,7 +459,7 @@
  
      /* Check for new windows to un-redirect. */
      if (WIN_HAS_DAMAGE(cw) && WIN_IS_NATIVE_OPAQUE(cw) &&
-@@ -3210,6 +3616,7 @@
+@@ -3210,6 +3625,7 @@
      cw->fulloverlay = FALSE;
  
      free_win_data (cw, FALSE);
@@ -458,7 +467,7 @@
  }
  
  static void
-@@ -3670,6 +4077,7 @@
+@@ -3670,6 +4086,7 @@
          {
              unmap_win (cw);
          }
