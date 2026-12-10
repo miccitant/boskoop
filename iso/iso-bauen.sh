@@ -79,13 +79,21 @@ mkdir -p "$R/tmp/debs"; cp "$D"/debs/*.deb "$R/tmp/debs/"
 SCHRITT="== 4/6 Programme installieren (Internet noetig)"; echo "$SCHRITT"
 for m in proc sys dev dev/pts run; do mount --bind "/$m" "$R/$m"; done
 mv "$R/etc/resolv.conf" "$R/etc/resolv.conf.orig" 2>/dev/null || true
-cp -L /etc/resolv.conf "$R/etc/resolv.conf"
+# Namensaufloesung im chroot: zuerst wie der Rechner selbst, faellt die aus (manche Router liefern
+# zeitweise kein DNS), weiter zu oeffentlichen Servern. Gilt nur waehrend des Baus.
+{ grep '^nameserver' /etc/resolv.conf | head -1
+  echo "nameserver 9.9.9.9"; echo "nameserver 1.1.1.1"
+  echo "options timeout:3 attempts:3"; } > "$R/etc/resolv.conf"
+# ... und wirklich ueber diese Datei fragen (nicht ueber systemd-resolved des Rechners)
+cp -p "$R/etc/nsswitch.conf" "$R/etc/nsswitch.conf.bau"
+sed -i 's/^hosts:.*/hosts: files dns/' "$R/etc/nsswitch.conf"
 printf '#!/bin/sh\nexit 101\n' > "$R/usr/sbin/policy-rc.d"; chmod 755 "$R/usr/sbin/policy-rc.d"
 chroot "$R" /bin/sh /tmp/im-chroot.sh 2>&1 | tee "$D/bau-protokoll.txt"
 [ "$(tail -1 "$D/bau-protokoll.txt")" = "chroot fertig." ] || { echo "Installation im ISO fehlgeschlagen, siehe bau-protokoll.txt"; exit 1; }
 rm -f "$R/usr/sbin/policy-rc.d" "$R/tmp/im-chroot.sh"
 rm -f "$W/BOOTIA32.EFI"; [ -f "$R/tmp/BOOTIA32.EFI" ] && mv "$R/tmp/BOOTIA32.EFI" "$W/BOOTIA32.EFI"
 rm -f "$R/etc/resolv.conf"; mv "$R/etc/resolv.conf.orig" "$R/etc/resolv.conf" 2>/dev/null || true
+mv "$R/etc/nsswitch.conf.bau" "$R/etc/nsswitch.conf"
 aufraeumen
 
 # MacBooks 2006-2008 (32-Bit-EFI): BOOTIA32.EFI in die EFI-Startpartition des ISOs,
