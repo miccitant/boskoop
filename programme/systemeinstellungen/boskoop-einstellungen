@@ -855,7 +855,7 @@ def bereich_batterie(fenster):
         try:
             voll = int(lies(bat + "/charge_full") or lies(bat + "/energy_full"))
             design = int(lies(bat + "/charge_full_design") or lies(bat + "/energy_full_design"))
-            zustand_pz = round(100 * voll / design)
+            zustand_pz = min(100, round(100 * voll / design))
             zustand = _("Normal") if zustand_pz >= 80 else _("Service empfohlen")
             zustand += " (%d %%)" % zustand_pz
         except (ValueError, ZeroDivisionError):
@@ -922,6 +922,10 @@ def bereich_batterie(fenster):
             (15, _("15 Minuten")), (30, _("30 Minuten")), (60, _("1 Stunde"))]
     bat_aus = xint(pm, "/xfce4-power-manager/dpms-on-battery-off", 5)
     ac_aus = xint(pm, "/xfce4-power-manager/dpms-on-ac-off", 10)
+    for wert in (bat_aus, ac_aus):
+        if wert not in [o[0] for o in opts]:
+            opts.append((wert, _("{n} Minuten").format(n=wert)))
+    opts.sort()
     s.pack_start(gruppe(
         auswahl(_("Bildschirm ausschalten (Batterie)"), opts, bat_aus,
                 lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-battery-sleep", "uint", v),
@@ -1567,8 +1571,9 @@ def bereich_displays(fenster):
             bh = int(bw * h / w) if w else 75
             da.set_size_request(bw, bh)
 
-            def malen(wid, cr, bw=bw, bh=bh):
-                cr.set_source_rgb(*hex_rgb(akzentfarbe(wid)))
+            zust = {}
+
+            def malen(wid, cr, bw=bw, bh=bh, zust=zust):
                 r = 6
                 cr.new_sub_path()
                 cr.arc(bw - r, r, r, -math.pi / 2, 0)
@@ -1576,9 +1581,23 @@ def bereich_displays(fenster):
                 cr.arc(r, bh - r, r, math.pi / 2, math.pi)
                 cr.arc(r, r, r, math.pi, 3 * math.pi / 2)
                 cr.close_path()
-                cr.fill()
-                cr.set_source_rgba(1, 1, 1, 0.85)
-                cr.rectangle(0, 0, bw, 5)
+                cr.clip()
+                cr.set_source_rgb(*hex_rgb(akzentfarbe(wid)))
+                cr.paint()
+                sk = wid.get_scale_factor()
+                if "fl" not in zust:
+                    zust["fl"] = None
+                    try:
+                        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(hintergrund_jetzt(), bw * sk * 2, bh * sk * 2, False)
+                        pb = pb.scale_simple(bw * sk, bh * sk, GdkPixbuf.InterpType.BILINEAR)
+                        zust["fl"] = Gdk.cairo_surface_create_from_pixbuf(pb, sk, wid.get_window())
+                    except (GLib.Error, TypeError):
+                        pass
+                if zust["fl"]:
+                    cr.set_source_surface(zust["fl"], 0, 0)
+                    cr.paint()
+                cr.set_source_rgba(1, 1, 1, 0.55)
+                cr.rectangle(0, 0, bw, 4)
                 cr.fill()
             da.connect("draw", malen)
             v.pack_start(da, False, False, 0)
@@ -1683,7 +1702,7 @@ BILD_ENDUNGEN = (".jpg", ".jpeg", ".png", ".webp", ".svg")
 
 def hintergruende():
     bilder = []
-    for wurzel in ("/usr/share/backgrounds", os.path.join(HOME, "Bilder", "Hintergründe"),
+    for wurzel in ("/usr/share/backgrounds", "/usr/share/xfce4/backdrops", os.path.join(HOME, "Bilder", "Hintergründe"),
                    os.path.join(HOME, "Pictures", "Wallpapers")):
         for dirpath, dirs, files in os.walk(wurzel):
             if dirpath.count(os.sep) - wurzel.count(os.sep) > 2:
@@ -1798,13 +1817,39 @@ def bereich_hintergrundbild(fenster):
 NOT = "xfce4-notifyd"
 
 
+def programm_name(kennung):
+    """Name und Symbol eines Programms aus seiner Mitteilungs-Kennung (z. B. org.xfce.Thunar)."""
+    kandidaten = [kennung, kennung.lower(), kennung.split(".")[-1], kennung.split(".")[-1].lower(),
+                  "org.xfce." + kennung, "xfce4-" + kennung.replace("xfce4-", "") + "-settings"]
+    for k in kandidaten:
+        try:
+            info = Gio.DesktopAppInfo.new(k + ".desktop")
+        except TypeError:
+            info = None
+        if info:
+            ic = info.get_icon()
+            return info.get_name(), (ic.to_string() if ic else "application-x-executable")
+    return kennung, "application-x-executable"
+
+
 def bereich_mitteilungen(fenster):
     s = seite()
-    pos = xint(NOT, "/notify-location", 2)
+    # neuere xfce4-notifyd speichern den Ort als Text (top-right), aeltere als Zahl
+    orte = ["top-left", "bottom-left", "top-right", "bottom-right"]
+    pos = xget(NOT, "/notify-location", "top-right") or "top-right"
+    als_text = not pos.isdigit()
+    if not als_text:
+        pos = orte[int(pos)] if int(pos) < 4 else "top-right"
+
+    def ort_setzen(v):
+        if als_text:
+            xset(NOT, "/notify-location", "string", v)
+        else:
+            xset(NOT, "/notify-location", "uint", orte.index(v))
     s.pack_start(gruppe(
-        auswahl(_("Mitteilungen anzeigen"), [(2, _("Oben rechts")), (0, _("Oben links")), (3, _("Unten rechts")),
-                                            (1, _("Unten links"))], pos,
-                lambda v: xset(NOT, "/notify-location", "uint", v)),
+        auswahl(_("Mitteilungen anzeigen"), [("top-right", _("Oben rechts")), ("top-left", _("Oben links")),
+                                            ("bottom-right", _("Unten rechts")), ("bottom-left", _("Unten links"))],
+                pos, ort_setzen),
         auswahl(_("Ausblenden nach"), [(5, _("5 Sekunden")), (10, _("10 Sekunden")), (20, _("20 Sekunden"))],
                 xint(NOT, "/expire-timeout", 10), lambda v: xset(NOT, "/expire-timeout", "int", v)),
         titel=_("Mitteilungszentrale")), False, False, 0)
@@ -1835,8 +1880,17 @@ def bereich_mitteilungen(fenster):
             args += ["-t", "string", "-s", a]
         ok(*args)
     if bekannt:
-        s.pack_start(gruppe(*[schalter(a, a not in stumm, lambda w, a=a: stumm_setzen(a, w)) for a in bekannt],
-                            titel=_("Programm-Mitteilungen")), False, False, 0)
+        zeilen = []
+        for a in bekannt:
+            name, icon = programm_name(a)
+            r = schalter(name, a not in stumm, lambda w, a=a: stumm_setzen(a, w))
+            bild = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR)
+            bild.set_pixel_size(24)
+            r.get_child().pack_start(bild, False, False, 0)
+            r.get_child().reorder_child(bild, 0)
+            zeilen.append(r)
+        zeilen.sort(key=lambda r: r.titel.get_text().lower())
+        s.pack_start(gruppe(*zeilen, titel=_("Programm-Mitteilungen")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce4-notifyd-config",
                                             befehle=["xfce4-notifyd-config"])), False, False, 0)
     return s
@@ -1894,7 +1948,7 @@ def bereich_ton(fenster):
     r_vol = regler(_("Ausgabelautstärke"), 0, 100, 2, vol,
                    lambda v: ok("pactl", "set-sink-volume", sink, "%d%%" % int(v)), links="🔈", rechts="🔊",
                    verzoegert=False)
-    r_vol.get_child().pack_end(stumm_sw, False, False, 0)
+    r_vol.regler.get_parent().pack_end(stumm_sw, False, False, 6)
     ausgaenge = pa_geraete("sinks")
     std_sink = run("pactl", "get-default-sink").strip()
     s.pack_start(gruppe(r_vol, titel=_("Ausgabe")), False, False, 0)
@@ -2154,7 +2208,8 @@ def bereich_trackpad(fenster):
         s.pack_start(hinweis(_("Kein Trackpad gefunden.")), False, False, 0)
         return s
     d = xf_name(tps[0])
-    tippen = xint(PT, "/%s/Properties/libinput_Tapping_Enabled" % d, 0)
+    m = re.search(r"libinput Tapping Enabled \(\d+\):\s*(\d)", run("xinput", "list-props", tps[0]))
+    tippen = int(m.group(1)) if m else xint(PT, "/%s/Properties/libinput_Tapping_Enabled" % d, 0)
     acc = float(xget(PT, "/%s/Acceleration" % d, "5") or 5)
     rev = xbool(PT, "/%s/ReverseScrolling" % d, False)
 
@@ -2325,6 +2380,7 @@ def css(dunkel, akzent):
                  suche="rgba(0,0,0,0.06)", hover="rgba(0,0,0,0.05)")
     f["akzent"] = akzent
     return """
+    @define-color placeholder_text_color %(dim)s;
     .einst, .einst * { font-family: Inter, sans-serif; }
     .einst { background-color: %(fenster)s; color: %(text)s; }
     .einst label { color: %(text)s; }
