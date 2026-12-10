@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Symbol oben in der Leiste: Leise / Power umschalten."""
 import gettext
+import glob
 import os
-import re
 import signal
 import subprocess
 import gi
@@ -35,14 +35,48 @@ def modus():
         return "leise"
 
 
-def werte():
+def _lies(pfad):
     try:
-        out = subprocess.run(["sensors"], capture_output=True, text=True).stdout
-    except FileNotFoundError:
-        return None, None
-    t = re.search(r"TC0P:\s*\+?([\d.]+)", out) or re.search(r"Package id 0:\s*\+?([\d.]+)", out)
-    r = re.search(r"(\d+) RPM", out)
-    return (round(float(t.group(1))) if t else None), (int(r.group(1)) if r else None)
+        with open(pfad) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _sensoren():
+    """Temperatur- und Luefter-Dateien einmal suchen (applesmc: TC0P, sonst coretemp Package)."""
+    temp = luefter = None
+    orte = []
+    for h in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        # applesmc legt Name, Fuehler und Luefter je nach Kernel direkt oder unter device/ ab
+        orte += [h, h + "/device"]
+    for h in orte:
+        name = _lies(h + "/name")
+        for lab in sorted(glob.glob(h + "/temp*_label")):
+            l = _lies(lab)
+            if (name == "applesmc" and l == "TC0P") or (temp is None and l == "Package id 0"):
+                temp = lab[:-len("label")] + "input"
+        if luefter is None and os.path.exists(h + "/fan1_input"):
+            luefter = h + "/fan1_input"
+    return temp, luefter
+
+
+SENSOREN = _sensoren()
+
+
+def werte():
+    """Temperatur und Luefter direkt aus /sys lesen (frueher: 'sensors' alle 3 s, kostet viel mehr)."""
+    t = _lies(SENSOREN[0]) if SENSOREN[0] else ""
+    r = _lies(SENSOREN[1]) if SENSOREN[1] else ""
+    try:
+        t = round(int(t) / 1000) if t else None
+    except ValueError:
+        t = None
+    try:
+        r = int(round(int(r), -2)) if r else None   # auf 100 gerundet: weniger Unruhe
+    except ValueError:
+        r = None
+    return t, r
 
 
 class Leiste:
@@ -64,7 +98,7 @@ class Leiste:
         self.sperre = False
         self.r_leise.connect("toggled", self.umschalten)
         self.aktualisieren()
-        GLib.timeout_add_seconds(3, self.aktualisieren)
+        GLib.timeout_add_seconds(5, self.aktualisieren)
 
     def zeige_modus(self, mo):
         self.sperre = True
@@ -81,11 +115,16 @@ class Leiste:
 
     def aktualisieren(self):
         mo = modus()
-        self.ind.set_icon_full(ICON[mo], _("Leise") if mo == "leise" else _("Power"))
+        # nur bei Aenderung an die Leiste schicken (jede Meldung weckt das Panel auf)
+        if mo != getattr(self, "_mo", None):
+            self._mo = mo
+            self.ind.set_icon_full(ICON[mo], _("Leise") if mo == "leise" else _("Power"))
         if (mo == "power") != self.r_power.get_active():
             self.zeige_modus(mo)
         t, rpm = werte()
-        self.info.set_label(_("{temp} °C   ·   Lüfter {rpm} U/min").format(temp=t or "?", rpm=rpm or "?"))
+        text = _("{temp} °C   ·   Lüfter {rpm} U/min").format(temp=t or "?", rpm=rpm or "?")
+        if text != self.info.get_label():
+            self.info.set_label(text)
         return True
 
 

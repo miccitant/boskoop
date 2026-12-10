@@ -1,0 +1,46 @@
+--- lib/dbusmenu-importer/model.c.orig
++++ lib/dbusmenu-importer/model.c
+@@ -431,10 +431,11 @@
+ 
+ static void get_layout_cb(GObject *source_object, GAsyncResult *res, gpointer user_data)
+ {
++	/* boskoop: the model is kept alive by a reference for the whole D-Bus call (see
++	 * dbus_menu_model_update_layout). Before, a model freed while the call was running
++	 * was read here (use-after-free in DBUS_MENU_IS_MODEL, the panel plugin crashed). */
+ 	g_autoptr(GVariant) layout = NULL;
+ 	guint revision;
+-	if (!DBUS_MENU_IS_MODEL(user_data))
+-		return;
+ 	DBusMenuModel *menu     = DBUS_MENU_MODEL(user_data);
+ 	g_autoptr(GError) error = NULL;
+ 	dbus_menu_xml_call_get_layout_finish((DBusMenuXml *)(source_object),
+@@ -442,16 +443,18 @@
+ 	                                     &layout,
+ 	                                     res,
+ 	                                     &error);
+-	if (error != NULL)
++	if (error != NULL || g_cancellable_is_cancelled(menu->cancellable))
+ 	{
+-		if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++		if (error != NULL && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+ 			g_warning("%s", error->message);
++		g_object_unref(menu);
+ 		return;
+ 	}
+ 	layout_parse(menu, layout);
+ 	menu->layout_update_in_progress = false;
+ 	if (menu->layout_update_required)
+ 		dbus_menu_model_update_layout(menu);
++	g_object_unref(menu);
+ }
+ 
+ static void dbus_menu_update_item_properties_from_layout_sync(DBusMenuModel *menu,
+@@ -527,7 +530,7 @@
+ 		                              property_names,
+ 		                              menu->cancellable,
+ 		                              get_layout_cb,
+-		                              menu);
++		                              g_object_ref(menu));
+ }
+ 
+ static void layout_updated_cb(DBusMenuXml *proxy, guint revision, gint parent, DBusMenuModel *menu)

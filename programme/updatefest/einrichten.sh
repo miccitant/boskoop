@@ -13,7 +13,8 @@ B=/usr/local/share/boskoop/wache
 install -m 755 "$C/boskoop-wache" /usr/local/sbin/boskoop-wache
 install -m 644 "$C/boskoop-wache.service" "$C/boskoop-wache.timer" /etc/systemd/system/
 install -m 644 "$C/99boskoop-wache" /etc/apt/apt.conf.d/99boskoop-wache
-install -d "$B/trackpad-treiber" "$B/thunar-blass" "$B/plank-stapel"
+install -d "$B/trackpad-treiber" "$B/thunar-blass" "$B/plank-stapel" "$B/appmenu-fest"
+install -m 644 "$P/appmenu-fest/deb-bauen.sh" "$P/appmenu-fest/absturz-fix.patch" "$B/appmenu-fest/"
 install -m 644 "$P/plank-stapel/deb-bauen.sh" "$P/plank-stapel/stapel.patch" "$B/plank-stapel/"
 install -m 644 "$P/trackpad-treiber/deb-bauen.sh" "$B/trackpad-treiber/"
 install -m 644 "$P/thunar-blass/deb-bauen.sh" "$P/thunar-blass/versteckt-blass.patch" "$P/thunar-blass/uebersicht.patch" "$P/thunar-blass/umbenennen.patch" "$P/thunar-blass/info-folgt.patch" "$B/thunar-blass/"
@@ -31,6 +32,11 @@ fi
 if ! grep -qs '^plank=' /etc/boskoop/wache.conf; then
     dpkg-query -W -f='${Version}' plank 2>/dev/null | grep -q '+stapel' && pl=an || pl=aus
     echo "plank=$pl" >> /etc/boskoop/wache.conf
+fi
+# Menue oben mit Absturz-Korrektur: nur wenn es schon die boskoop-Fassung ist (appmenu-fest/einrichten.sh schaltet es ein)
+if ! grep -qs '^appmenu=' /etc/boskoop/wache.conf; then
+    dpkg-query -W -f='${Version}' xfce4-appmenu-plugin 2>/dev/null | grep -q '+fest' && am=an || am=aus
+    echo "appmenu=$am" >> /etc/boskoop/wache.conf
 fi
 # Der Trackpad-Treiber muss nicht mehr festgehalten werden: Sicherheits-Updates duerfen kommen,
 # die Wache passt die neue Version gleich wieder an
