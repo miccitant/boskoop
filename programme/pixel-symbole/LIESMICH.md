@@ -17,9 +17,10 @@ Dock sprang das Bild beim Vergrößern. Hier gibt es je Motiv genau ein SVG.
 
 - `namen.txt`: welches Motiv unter welchen Symbolnamen liegt (z. B. `browser` → `firefox`).
 - In jedes WhiteSur-Thema (`/usr/share/icons/WhiteSur*` und Kopien in `~/.local/share/icons`) kommt der
-  Ordner `boskoop-pixel/scalable` mit den Bildern, dazu Verweise `16 … 512` und `2x`.
-  Sie stehen **am Ende** von `Directories=` in `index.theme`: GTK nimmt bei gleich guten Treffern den
-  zuletzt genannten Ordner (getestet mit GTK 3.24, Maßstab 1 und 2, 16 bis 256 px).
+  Ordner `boskoop-pixel/scalable` mit den Bildern, dazu Verweise `16 … 512`, `16@2x … 512@2x` und `2x`.
+  Sie stehen **am Ende** von `Directories=` (die @2x-Einträge am Ende von `ScaledDirectories=`, falls das
+  Thema die Zeile hat): GTK nimmt bei gleich guten Treffern den zuletzt gelesenen Ordner (geprüft mit GTK 3.24,
+  Maßstab 1 und 2, 16 bis 256 px).
 - Kalender: `boskoop-kalender-heute` legt jeden Tag das passende Blatt aus `symbole/kalender/` hinein
   (systemd-Timer `boskoop-kalender.timer`: beim Start, stündlich und kurz nach Mitternacht).
 - boskoops eigene Einträge (Programme, Spotlight, Kalender, Kontakte, iCloud …) heißen `boskoop-…`

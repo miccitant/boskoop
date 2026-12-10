@@ -53,12 +53,20 @@ for l in z:
 z = o
 while z and z[-1] == "":
     z.pop()
-dirs = [f"boskoop-pixel/{x}" for x in g] + [f"boskoop-pixel/{x}@2x" for x in g] + ["boskoop-pixel/scalable", "boskoop-pixel/2x"]
+# GTK nimmt bei gleich guten Treffern den zuletzt gelesenen Ordner; es liest Directories= und danach
+# ScaledDirectories= (dort stehen WhiteSurs @2x-Ordner). Darum unsere Ordner jeweils ans Ende.
+einfach = [f"boskoop-pixel/{x}" for x in g] + ["boskoop-pixel/scalable"]
+doppelt = [f"boskoop-pixel/{x}@2x" for x in g] + ["boskoop-pixel/2x"]
+hat_scaled = any(l.startswith("ScaledDirectories=") for l in z)
 for i, l in enumerate(z):
-    if l.startswith("Directories="):
-        alt = [d for d in l.split("=", 1)[1].split(",") if d and not d.startswith("boskoop-pixel")]
-        z[i] = "Directories=" + ",".join(alt + dirs)
-        break
+    for key in ("Directories=", "ScaledDirectories="):
+        if l.startswith(key):
+            alt = [d for d in l.split("=", 1)[1].split(",") if d and not d.startswith("boskoop-pixel")]
+            if key == "Directories=":
+                neu = alt + einfach + ([] if hat_scaled else doppelt)
+            else:
+                neu = alt + doppelt
+            z[i] = key + ",".join(neu)
 for x in g:
     z += ["", f"[boskoop-pixel/{x}]", "Context=Applications", f"Size={x}", "Type=Fixed"]
 for x in g:   # HiDPI (Massstab 2): WhiteSur hat dafuer eigene feste Ordner (places@2x/16 ...)

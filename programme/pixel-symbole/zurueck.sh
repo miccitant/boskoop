@@ -7,8 +7,9 @@ raus() { # $1 = Theme-Ordner
 import sys
 p = sys.argv[1]; z = open(p, encoding="utf-8").read().splitlines(); o = []; weg = False
 for l in z:
-    if l.startswith("Directories="):
-        l = "Directories=" + ",".join(d for d in l.split("=", 1)[1].split(",") if not d.startswith("boskoop-pixel"))
+    for key in ("Directories=", "ScaledDirectories="):
+        if l.startswith(key):
+            l = key + ",".join(d for d in l.split("=", 1)[1].split(",") if not d.startswith("boskoop-pixel"))
     if l.startswith("["):
         weg = l.startswith("[boskoop-pixel")
     if not weg:
