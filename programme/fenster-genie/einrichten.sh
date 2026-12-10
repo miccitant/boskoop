@@ -26,8 +26,12 @@ for KID in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
     SP=$(pgrep -u "$K2" -x xfce4-session | head -n1); [ -n "$SP" ] || continue
     DSP=$(tr '\0' '\n' < /proc/$SP/environ | sed -n 's/^DISPLAY=//p')
     XA=$(tr '\0' '\n' < /proc/$SP/environ | sed -n 's/^XAUTHORITY=//p')
+    # SESSION_MANAGER mitgeben: sonst meldet sich xfwm4 nicht bei der Sitzung an, die gespeicherte
+    # Sitzung vergisst den Fenstermanager und nach dem naechsten Anmelden fehlt er (Fenster ohne Rahmen)
+    PP=$(pgrep -u "$K2" -x xfce4-panel | head -n1)
+    SM=$(tr '\0' '\n' < /proc/${PP:-$SP}/environ 2>/dev/null | sed -n 's/^SESSION_MANAGER=//p')
     runuser -u "$K2" -- env DISPLAY="${DSP:-:0}" XAUTHORITY="$XA" XDG_RUNTIME_DIR=/run/user/$KID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus \
-        setsid xfwm4 --replace >/dev/null 2>&1 &
+        SESSION_MANAGER="$SM" setsid xfwm4 --replace >/dev/null 2>&1 &
     echo "  $K2: Fenstermanager neu gestartet"
 done
 echo "Fertig. Gelber Knopf oder ⌘M: Genie-Effekt. Grüner Knopf: Vollbild (⌃⌘F zurück), mit ⌥: maximieren."

@@ -198,7 +198,12 @@ if [ -z "$OFFLINE" ]; then
     systemctl --user try-restart toshy-config.service 2>/dev/null || \
         { [ -x "$HOME/.local/bin/toshy-config-restart" ] && "$HOME/.local/bin/toshy-config-restart" >/dev/null 2>&1 & }
     pgrep -u "$(id -u)" -x xfce4-panel >/dev/null && { timeout 15 xfce4-panel -r >/dev/null 2>&1 || true; }
-    pgrep -u "$(id -u)" -x xfwm4 >/dev/null && (setsid xfwm4 --replace >/dev/null 2>&1 &)
+    if pgrep -u "$(id -u)" -x xfwm4 >/dev/null; then
+        # mit SESSION_MANAGER, damit die Sitzung den Fenstermanager behaelt (siehe fenster-genie/einrichten.sh)
+        PP=$(pgrep -u "$(id -u)" -x xfce4-panel | head -n1)
+        SM=${SESSION_MANAGER:-$(tr '\0' '\n' < /proc/${PP:-0}/environ 2>/dev/null | sed -n 's/^SESSION_MANAGER=//p')}
+        (SESSION_MANAGER="$SM" setsid xfwm4 --replace >/dev/null 2>&1 &)
+    fi
     if [ "${1:-an}" = an ]; then
         pgrep -u "$(id -u)" -x boskoop-nachtsc >/dev/null || (setsid boskoop-nachtschicht >/dev/null 2>&1 &)
         pgrep -u "$(id -u)" -f boskoop-diktat-taste >/dev/null || (setsid boskoop-diktat-taste >/dev/null 2>&1 &)
