@@ -39,7 +39,16 @@ done
 # der Schreibtisch nach der Skalierung manchmal schwarz, ohne Hintergrund und Symbole).
 # Dock und Willkommenstour warten auf das Ende dieses Skripts, damit kein Fenster im Wechsel verloren geht.
 U=$(id -u)
-timeout 15 xfce4-panel -r >/dev/null 2>&1
+leiste_da() {
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.NameHasOwner org.xfce.Panel 2>/dev/null | grep -q true
+}
+# Leiste nur neu laden, wenn sie wirklich laeuft (willkommen --standard hat sie evtl. gerade
+# selbst neu gestartet: dann warten, sonst kommt "Failed to restart the panel" und sie bleibt weg)
+i=0; while [ $i -lt 15 ] && ! leiste_da; do sleep 1; i=$((i + 1)); done
+leiste_da && timeout 15 xfce4-panel -r >/dev/null 2>&1
+i=0; while [ $i -lt 10 ] && ! leiste_da; do sleep 1; i=$((i + 1)); done
+pgrep -u "$U" -x xfce4-panel >/dev/null || setsid -f xfce4-panel >/dev/null 2>&1
 xfdesktop --quit >/dev/null 2>&1; sleep 2
 pgrep -u "$U" -x xfdesktop >/dev/null || setsid -f xfdesktop >/dev/null 2>&1
 # warten, bis der Fenstermanager wieder steht (hoechstens 15 Sekunden), dann kurz Ruhe
