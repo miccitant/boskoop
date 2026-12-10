@@ -22,6 +22,7 @@ import platform
 import pwd
 import grp
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -1330,10 +1331,30 @@ def modus_setzen(m):
 def toshy_leiste():
     """Die Leiste merkt sich das Toshy-Symbol (⌘): nur das kleine Leisten-Programm von Toshy neu
     starten, damit es das Symbol des neuen Designs zeigt. Die Tastenbelegung laeuft davon getrennt weiter."""
-    if not have("toshy-tray") or not ok("pgrep", "-u", str(os.getuid()), "-f", "toshy_tray"):
+    if not have("toshy-tray"):
         return
-    run("pkill", "-u", str(os.getuid()), "-f", "toshy_tray")
-    start("sh", "-c", "sleep 1; exec toshy-tray")
+    gefunden = []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            if os.stat("/proc/" + pid).st_uid != os.getuid():
+                continue
+            argv = open("/proc/%s/cmdline" % pid, "rb").read().decode("utf-8", "replace").split("\0")
+        except OSError:
+            continue
+        # genau "python .../toshy_tray.py", nicht jede Zeile, in der das Wort vorkommt
+        if len(argv) >= 2 and "python" in os.path.basename(argv[0]) and argv[1].endswith("/toshy_tray.py"):
+            gefunden.append(int(pid))
+    if not gefunden:
+        return
+    for pid in gefunden:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    # erst starten, wenn die Leiste das neue Symbolthema geladen hat
+    start("sh", "-c", "sleep 3; exec toshy-tray")
 
 
 def keepass_leiste(m):
