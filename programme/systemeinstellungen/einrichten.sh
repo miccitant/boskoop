@@ -7,6 +7,9 @@ D=$(dirname "$(readlink -f "$0")")
 B=$D/../..   # Repo-Ordner
 install -Dm755 "$D/boskoop-einstellungen" /usr/local/bin/boskoop-einstellungen
 install -Dm644 "$D/boskoop-einstellungen.desktop" /usr/share/applications/boskoop-einstellungen.desktop
+# eigenes Symbol, in jeder Groesse dasselbe Bild (das von WhiteSur wechselt beim Vergroessern im Dock)
+install -Dm644 "$D/boskoop-einstellungen.svg" /usr/share/icons/hicolor/scalable/apps/boskoop-einstellungen.svg
+gtk-update-icon-cache -f -q /usr/share/icons/hicolor 2>/dev/null || true
 # Apfel-Menue: "Systemeinstellungen ..." oeffnet jetzt dieses Programm (wirkt nach dem naechsten Anmelden)
 [ -f /usr/local/bin/boskoop-apfelmenue ] && [ -f "$B/programme/apfelmenue/boskoop-apfelmenue" ] && \
     install -m755 "$B/programme/apfelmenue/boskoop-apfelmenue" /usr/local/bin/boskoop-apfelmenue
