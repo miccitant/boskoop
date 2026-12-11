@@ -132,8 +132,12 @@ sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'
 
 `leise status` zeigt dann eine Zeile „Klima“, `boskoop-klima --zeigen` alles, was der Regler sieht. Zurück:
 `KLIMA=1` aus `/etc/leise.conf` löschen und `sudo leise start`. Eigene Obergrenzen: `LEISE_DECKEL=15`,
-`AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`. Wer misst (`sudo leise-messen`), hilft uns, den Regler für sein
-Modell freizugeben.
+`AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`.
+
+Am einfachsten zum Vergleichen: `sudo leise-messen klima` schaltet boskoop-klima nur für die Dauer der Messung
+ein (etwa 10 Minuten, alle drei Modi unter voller Last) und danach wieder aus. `sudo leise-messen` misst dasselbe
+mit dem bisherigen `mbpfan`. Wer beide Ergebnisse (`/var/log/leise-messen.txt`) schickt, hilft uns, den Regler
+für sein Modell freizugeben.
 
 Tests ohne Mac: `sh programme/klima/pruefen.sh` (Regler an einem nachgebildeten MacBook Pro 2013, Dienst mit
 falschem `/sys`).
@@ -271,6 +275,10 @@ always spin faster on its own and keeps regulating if the service hangs; if the 
 
 It is not on by default on any Mac yet. Switch it on with
 `sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'`; `leise status` then shows a “Climate” line.
+
+Easiest way to compare: `sudo leise-messen klima` switches boskoop-klima on just for the measurement (about
+10 minutes, all three modes under full load) and off again afterwards; `sudo leise-messen` measures the same with
+the current `mbpfan`. Sending us both results (`/var/log/leise-messen.txt`) helps us enable it for your model.
 
 ### Help out: a report from your Mac
 

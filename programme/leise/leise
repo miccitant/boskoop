@@ -42,6 +42,8 @@ CPU=$W/sys/devices/system/cpu
 PS=$CPU/intel_pstate
 S=$W/var/lib/leise
 L=$W/run/leise
+# "sudo leise-messen klima" probiert boskoop-klima nur fuer die Dauer der Messung aus
+[ -e "$L/klima-probe" ] && KLIMA=1
 G=$(ls -d "$W"/sys/class/drm/card*/gt_max_freq_mhz 2>/dev/null | head -1)
 GD=$(dirname "$G" 2>/dev/null)
 case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esac

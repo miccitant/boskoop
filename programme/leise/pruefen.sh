@@ -130,5 +130,24 @@ sh "$D/test-mac.sh" "$T/klima3" core2; echo KLIMA=1 > "$T/klima3/etc/leise.conf"
 mkdir -p "$T/klima3/sys/devices/platform/applesmc.768"; echo 1800 > "$T/klima3/sys/devices/platform/applesmc.768/fan1_min"
 klima_soll klima3 ausgewogen -- modus=ausgewogen t_steigt=55 t_voll=71 deckel=40
 
+# "leise-messen klima": schaltet boskoop-klima nur fuer die Messung ein und danach wieder aus
+M=$T/messen; sh "$D/test-mac.sh" "$M" haswell
+mkdir -p "$M/sys/devices/platform/applesmc.768" "$M/run/boskoop-klima" "$M/bin"
+echo 1300 > "$M/sys/devices/platform/applesmc.768/fan1_min"; echo 2040 > "$M/sys/devices/platform/applesmc.768/fan1_input"
+printf 'modus=leise\nluefter_soll=1990\ndeckel=2040\nleistung=11.2\nnotfall=0\n' > "$M/run/boskoop-klima/stand"
+printf '#!/bin/sh\n[ "$1" = is-active ] && echo active\nexit 0\n' > "$M/bin/systemctl"
+printf '#!/bin/sh\nexit 0\n' > "$M/bin/journalctl"
+printf '#!/bin/sh\nLEISE_WURZEL=%s sh %s/leise "$@"; r=$?\n[ "$1" = probe ] && { [ -e %s/run/leise/klima ] && echo an || echo aus; } >> %s/spur\nexit $r\n' "$M" "$D" "$M" "$M" > "$M/bin/leise"
+chmod +x "$M/bin/"*
+PATH="$M/bin:$PATH" MESSEN_WURZEL=$M LEISE="$M/bin/leise" RUHE=0 AUSGABE="$M/aus.txt" sh "$D/leise-messen" klima 5 leise >/dev/null 2>&1
+pruef() { if eval "$2"; then echo "ok    messen: $1"; else echo "FEHLER messen: $1"; FEHLER=1; fi; }
+pruef "Kopf nennt den Regler" 'grep -q "Regler: boskoop-klima" "$M/aus.txt"'
+pruef "waehrend der Messung ist klima an" '[ "$(cat "$M/spur" 2>/dev/null)" = an ]'
+pruef "Zeile zeigt Grenze und Luefter" 'grep -q "klima: kleinste Grenze 11.2 W, Luefter mind. 1990 von hoechstens 2040 U/min" "$M/aus.txt"'
+pruef "danach ist klima wieder aus" '[ ! -e "$M/run/leise/klima-probe" ] && [ ! -e "$M/run/leise/klima" ]'
+: > "$M/spur"
+PATH="$M/bin:$PATH" MESSEN_WURZEL=$M LEISE="$M/bin/leise" RUHE=0 AUSGABE="$M/aus2.txt" sh "$D/leise-messen" 5 leise >/dev/null 2>&1
+pruef "ohne \"klima\" bleibt alles beim Alten" '[ "$(cat "$M/spur")" = aus ] && ! grep -q "klima: kleinste" "$M/aus2.txt"'
+
 [ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER
