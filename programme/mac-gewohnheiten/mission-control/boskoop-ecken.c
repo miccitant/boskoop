@@ -17,6 +17,7 @@
 #include <sys/wait.h>
 
 #define WARTEN_MS 180      /* so lange muss der Zeiger in der Ecke bleiben */
+#define WARTEN_ZIEHEN_MS 350 /* ... beim Ziehen mit gedrueckter Maustaste */
 #define RAND 2             /* Pixel Spielraum in der Ecke */
 #define WEG 40             /* erst so weit weg darf die Ecke wieder ausloesen */
 
@@ -101,7 +102,7 @@ static int ecke_bei (int x, int y, int *weit)
 int main (void)
 {
   Display *d = XOpenDisplay (NULL);
-  int opcode, ev, err, ecke = -1, bereit = 1, rr_ev = -1, rr_err;
+  int opcode, ev, err, ecke = -1, bereit = 1, rr_ev = -1, rr_err, zieht_zuletzt = 0;
   long seit = 0;
   Window root;
   XIEventMask maske;
@@ -132,7 +133,7 @@ int main (void)
     {
       int warte = -1;
       if (ecke >= 0 && bereit)
-        warte = (int) (WARTEN_MS - (jetzt_ms () - seit));
+        warte = (int) ((zieht_zuletzt ? WARTEN_ZIEHEN_MS : WARTEN_MS) - (jetzt_ms () - seit));
       if (warte < 0 && ecke >= 0 && bereit) warte = 0;
       if (!XPending (d) && poll (&pf, 1, warte) < 0)
         continue;
@@ -156,13 +157,15 @@ int main (void)
         int neu = ecke_bei (x, y, &weit);
         if (weit >= WEG) bereit = 1;
         if (neu != ecke) { ecke = neu; seit = jetzt_ms (); }
-        /* nicht beim Ziehen (Maustaste gedrueckt): Wartezeit beginnt neu */
-        if (knoepfe & (Button1Mask | Button2Mask | Button3Mask))
-          seit = jetzt_ms ();
-        else if (ecke >= 0 && bereit && jetzt_ms () - seit >= WARTEN_MS)
+        /* Beim Ziehen (Maustaste gedrueckt, z.B. ein Bildschirmfoto vom Schreibtisch in ein Fenster) wirkt
+         * wie am Mac nur "Schreibtisch": Fenster weg oder wieder her, dann dort ablegen.  Etwas laenger
+         * warten, damit Fenster-an-den-Rand-Ziehen nicht aus Versehen ausloest. */
+        int zieht = (knoepfe & (Button1Mask | Button2Mask | Button3Mask)) != 0;
+        zieht_zuletzt = zieht;
+        if (ecke >= 0 && bereit && jetzt_ms () - seit >= (zieht ? WARTEN_ZIEHEN_MS : WARTEN_MS))
           {
             char was[64];
-            if (aktion (ecke, was, sizeof was))
+            if (aktion (ecke, was, sizeof was) && (!zieht || strcmp (was, "schreibtisch") == 0))
               starten (was);
             bereit = 0;
           }
