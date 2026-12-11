@@ -1,3 +1,4 @@
 ALGO=zstd
-PERCENT=75
 PRIORITY=100
+# Groesse nach Arbeitsspeicher: bis 3 GB 150 %, bis 6 GB 100 %, bis 12 GB 60 %, darueber 30 % (boskoop)
+PERCENT=$(awk '/^MemTotal/{g=$2/1048576; print (g<3?150:(g<6?100:(g<12?60:30))); f=1} END{if(!f) print 75}' /proc/meminfo 2>/dev/null)

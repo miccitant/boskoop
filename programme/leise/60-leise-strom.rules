@@ -1,0 +1,2 @@
+# Netzteil ein- oder ausgesteckt: Energiemodus fuer die neue Stromquelle setzen (falls fuer den Akku ein eigener gewaehlt ist)
+SUBSYSTEM=="power_supply", ATTR{type}=="Mains", ACTION=="change", RUN+="/usr/bin/systemctl --no-block start leise-wechsel.service"

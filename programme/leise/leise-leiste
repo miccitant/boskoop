@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Symbol oben in der Leiste: Leise / Power umschalten."""
+"""Symbol oben in der Leiste: Energiemodus Leise / Ausgewogen / Power umschalten."""
 import gettext
 import glob
 import os
@@ -25,14 +25,22 @@ _T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
     "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
 _ = _T.gettext
 
-ICON = {"leise": "power-profile-power-saver-symbolic", "power": "power-profile-performance-symbolic"}
+ICON = {"leise": "power-profile-power-saver-symbolic", "ausgewogen": "power-profile-balanced-symbolic",
+        "power": "power-profile-performance-symbolic"}
+MODI = ("leise", "ausgewogen", "power")
 
 
 def modus():
-    try:
-        return open("/var/lib/leise/modus").read().strip() or "leise"
-    except OSError:
-        return "leise"
+    """Der Modus, der gerade gilt (/run: von 'leise' gesetzt; sonst der gewaehlte)."""
+    for pfad in ("/run/leise/modus", "/var/lib/leise/modus"):
+        try:
+            with open(pfad) as f:
+                m = f.read().strip()
+        except OSError:
+            continue
+        if m in MODI:
+            return m
+    return "ausgewogen"
 
 
 def _lies(pfad):
@@ -83,33 +91,40 @@ class Leiste:
     def __init__(self):
         self.ind = AI.Indicator.new("leise-power", ICON[modus()], AI.IndicatorCategory.HARDWARE)
         self.ind.set_status(AI.IndicatorStatus.ACTIVE)
-        self.ind.set_title(_("Leise / Power"))
+        self.ind.set_title(_("Energiemodus"))
         m = Gtk.Menu()
-        self.r_leise = Gtk.RadioMenuItem(label=_("Leise  (Lüfter fast still)"))
-        self.r_power = Gtk.RadioMenuItem(label=_("Power  (volle Leistung)"), group=self.r_leise)
+        self.radio = {}
+        erster = None
+        for mo, text in (("leise", _("Leise  (Lüfter fast still)")),
+                         ("ausgewogen", _("Ausgewogen  (schnell und ruhig)")),
+                         ("power", _("Power  (volle Leistung)"))):
+            r = Gtk.RadioMenuItem(label=text, group=erster)
+            erster = erster or r
+            self.radio[mo] = r
+            m.append(r)
         self.info = Gtk.MenuItem(label="")
         self.info.set_sensitive(False)
-        for w in (self.r_leise, self.r_power, Gtk.SeparatorMenuItem(), self.info):
+        for w in (Gtk.SeparatorMenuItem(), self.info):
             m.append(w)
         m.show_all()
         self.ind.set_menu(m)
         self.sperre = True
-        (self.r_power if modus() == "power" else self.r_leise).set_active(True)
+        self.radio[modus()].set_active(True)
         self.sperre = False
-        self.r_leise.connect("toggled", self.umschalten)
+        for mo, r in self.radio.items():
+            r.connect("toggled", self.umschalten, mo)
         self.aktualisieren()
         GLib.timeout_add_seconds(5, self.aktualisieren)
 
     def zeige_modus(self, mo):
         self.sperre = True
-        (self.r_power if mo == "power" else self.r_leise).set_active(True)
+        self.radio[mo].set_active(True)
         self.sperre = False
 
-    def umschalten(self, _w):
-        if self.sperre:
+    def umschalten(self, w, mo):
+        if self.sperre or not w.get_active():
             return
-        arg = "an" if self.r_leise.get_active() else "aus"
-        if subprocess.run(["pkexec", "/usr/local/bin/leise", arg]).returncode != 0:
+        if subprocess.run(["pkexec", "/usr/local/bin/leise", mo]).returncode != 0:
             self.zeige_modus(modus())
         self.aktualisieren()
 
@@ -118,8 +133,8 @@ class Leiste:
         # nur bei Aenderung an die Leiste schicken (jede Meldung weckt das Panel auf)
         if mo != getattr(self, "_mo", None):
             self._mo = mo
-            self.ind.set_icon_full(ICON[mo], _("Leise") if mo == "leise" else _("Power"))
-        if (mo == "power") != self.r_power.get_active():
+            self.ind.set_icon_full(ICON[mo], {"leise": _("Leise"), "ausgewogen": _("Ausgewogen"), "power": _("Power")}[mo])
+        if not self.radio[mo].get_active():
             self.zeige_modus(mo)
         t, rpm = werte()
         text = _("{temp} °C   ·   Lüfter {rpm} U/min").format(temp=t or "?", rpm=rpm or "?")

@@ -186,7 +186,7 @@ echo "Dock: $(grep '^dock-items=' /etc/dconf/db/local.d/10-boskoop)"
 ZULETZT='Dienste'
 # Dienste
 systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg.service ufw.service 2>/dev/null || true
-systemctl enable leise.service leise-resume.service 2>/dev/null || true
+systemctl enable leise.service leise-resume.service leise-spiel.path boskoop-anpassen.service earlyoom.service 2>/dev/null || true
 systemctl enable boskoop-wache.timer 2>/dev/null || true
 sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
 ZULETZT='Datenschutz ab Werk und schneller Start'

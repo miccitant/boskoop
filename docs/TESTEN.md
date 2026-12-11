@@ -30,7 +30,7 @@ Hak ab, was klappt. Was nicht klappt, ist genauso wichtig.
 | ☐ | **Bluetooth** | Eine Maus, Kopfhörer oder ein Handy koppeln. |
 | ☐ | **Kamera** | In Firefox [meet.jit.si](https://meet.jit.si) öffnen, „Meeting starten“ und die Kamera erlauben. Siehst du dich? |
 | ☐ | **Ruhezustand** | Deckel zu, kurz warten, wieder auf (beim iMac: Apfelmenü › Ruhezustand). Kommt alles zurück, auch das WLAN? |
-| ☐ | **Lüfter** | Bleibt er beim Surfen ruhig? Wird er sehr laut? |
+| ☐ | **Lüfter** | Bleibt er beim Surfen ruhig? Wird er sehr laut? Tacho-Symbol oben rechts: Leise, Ausgewogen, Power ausprobieren. Hilfreich: Ausgabe von `leise bericht` (Terminal) ins Formular kopieren. |
 | ☐ | **Akku** (nur MacBooks) | Oben rechts den Akku anklicken. Wird der Stand angezeigt? |
 | ☐ | **Externer Bildschirm** (wenn du einen hast) | Anstecken. Erscheint das Bild? |
 
@@ -86,7 +86,7 @@ Tick what works. What doesn't work matters just as much.
 | ☐ | **Bluetooth** | Pair a mouse, headphones or a phone. |
 | ☐ | **Camera** | In Firefox open [meet.jit.si](https://meet.jit.si), start a meeting and allow the camera. Can you see yourself? |
 | ☐ | **Sleep** | Close the lid, wait, open it (iMac: apple menu › Sleep). Does everything come back, including Wi-Fi? |
-| ☐ | **Fan** | Does it stay quiet while browsing? Does it get very loud? |
+| ☐ | **Fan** | Does it stay quiet while browsing? Does it get very loud? Speedometer icon at the top right: try Quiet, Balanced, Power. Helpful: copy the output of `leise bericht` (Terminal) into the form. |
 | ☐ | **Battery** (MacBooks only) | Click the battery top right. Is the charge shown? |
 | ☐ | **External display** (if you have one) | Plug it in. Does a picture appear? |
 

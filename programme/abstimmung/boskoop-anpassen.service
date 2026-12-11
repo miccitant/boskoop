@@ -1,0 +1,14 @@
+[Unit]
+Description=boskoop an diesen Mac anpassen (Firefox: Videoformat und Speicher)
+ConditionPathExists=!/var/lib/boskoop/angepasst
+After=display-manager.service
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/usr/local/sbin/boskoop-pflege anpassen
+ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/boskoop && : > /var/lib/boskoop/angepasst'
+StandardOutput=null
+
+[Install]
+WantedBy=multi-user.target

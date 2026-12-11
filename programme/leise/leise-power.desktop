@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Quiet / Power
-Name[de]=Leise / Power
-Comment=Switch between a quiet and a fast Mac
-Comment[de]=Zwischen leisem und schnellem Mac umschalten
-Keywords=fan;quiet;performance;power;
-Keywords[de]=Lüfter;leise;Leistung;Power;
+Name=Energy Mode
+Name[de]=Energiemodus
+Comment=Quiet, balanced or power: how fast and how loud the Mac may be
+Comment[de]=Leise, Ausgewogen oder Power: wie schnell und wie laut der Mac sein darf
+Keywords=fan;quiet;balanced;performance;power;energy;
+Keywords[de]=Lüfter;leise;ausgewogen;Leistung;Power;Energie;
 Exec=/usr/local/bin/leise-power
 Icon=preferences-system-power
 Terminal=false

@@ -81,6 +81,14 @@ body:
         - label: "Lüfter bleibt ruhig / Fan stays quiet"
         - label: "Externer Bildschirm / External display"
   - type: textarea
+    id: energie
+    attributes:
+      label: "Energie-Bericht (freiwillig) / Energy report (optional)"
+      description: "Terminal öffnen (schwarzes Symbol im Dock), `leise bericht` eintippen, Ausgabe hier einfügen. Enthält Modell, Prozessor, Lüfter und Speicher, keine persönlichen Daten. / Open the Terminal (black icon in the dock), type `leise bericht`, paste the output here. Contains model, processor, fans and memory, no personal data."
+      render: text
+    validations:
+      required: false
+  - type: textarea
     id: hinweise
     attributes:
       label: "Was ist dir aufgefallen? (optional) / Anything you noticed? (optional)"

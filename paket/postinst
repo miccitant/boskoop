@@ -18,8 +18,39 @@ for f in etc/leise.conf etc/boskoop/wache.conf; do
     fi
 done
 
+# zram-Groesse nach Arbeitsspeicher: nur wenn die Datei noch boskoops alte feste Vorgabe (75 %) ist.
+# Wer sie selbst geaendert hat, behaelt seine Werte. Gilt ab dem naechsten Start.
+Z=/etc/default/zramswap; ZN=/etc/boskoop/geschuetzt/etc/default/zramswap
+if [ -f "$Z" ] && [ -f "$ZN" ] && [ "$(grep -v '^[[:space:]]*\(#\|$\)' "$Z" | tr -d ' ' | sort | tr '\n' ' ')" = "ALGO=zstd PERCENT=75 PRIORITY=100 " ]; then
+    cp -p "$Z" "$Z.vor-boskoop" 2>/dev/null || true
+    install -m 644 "$ZN" "$Z" || true
+fi
+
 # Systemdienste neu einlesen (geaenderte .service/.timer-Dateien)
 if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
+
+# Energiemodus: neue Teile einschalten, wenn es den Energiemodus auf diesem Mac gibt (nicht entfernt wurde)
+if systemctl is-enabled leise.service >/dev/null 2>&1; then
+    systemctl enable leise-spiel.path >/dev/null 2>&1 || true
+    if [ -d /run/systemd/system ]; then
+        systemd-tmpfiles --create /etc/tmpfiles.d/leise.conf >/dev/null 2>&1 || true
+        udevadm control --reload >/dev/null 2>&1 || true
+        systemctl start leise-spiel.path >/dev/null 2>&1 || true
+        # gewaehlten Modus mit der neuen Fassung neu setzen (aendert den Modus nicht)
+        systemctl --no-block start leise-wechsel.service >/dev/null 2>&1 || true
+    fi
+fi
+# Abstimmung: Schutz vor Einfrieren mit boskoops Ausnahmen, Kernel auf zram einstellen (sofort, ohne Neustart),
+# Firefox an diesen Mac anpassen (nach jedem Update neu pruefen). mbpfan: auf Schreibtisch-Macs anhalten,
+# dort regelt der Mac die Luefter selbst.
+rm -f /var/lib/boskoop/angepasst
+systemctl enable boskoop-anpassen.service >/dev/null 2>&1 || true
+if [ -d /run/systemd/system ]; then
+    systemctl try-restart earlyoom.service >/dev/null 2>&1 || true
+    /usr/local/sbin/boskoop-speicher >/dev/null 2>&1 || true
+    systemctl --no-block start boskoop-anpassen.service >/dev/null 2>&1 || true
+    ls /sys/class/power_supply/BAT* >/dev/null 2>&1 || systemctl stop mbpfan.service >/dev/null 2>&1 || true
+fi
 
 # Programm-Liste und Symbole auffrischen
 update-desktop-database -q /usr/share/applications /usr/local/share/applications >/dev/null 2>&1 || true

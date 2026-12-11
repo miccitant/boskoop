@@ -3,10 +3,10 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <action id="at.macfixer.leise">
-    <description>Choose quiet or power mode</description>
-    <description xml:lang="de">Leise- oder Power-Modus wählen</description>
-    <message>Authentication is required to switch between quiet and power mode</message>
-    <message xml:lang="de">Zum Umschalten zwischen Leise und Power ist eine Anmeldung nötig</message>
+    <description>Choose the energy mode (quiet, balanced or power)</description>
+    <description xml:lang="de">Energiemodus wählen (Leise, Ausgewogen oder Power)</description>
+    <message>Authentication is required to change the energy mode</message>
+    <message xml:lang="de">Zum Ändern des Energiemodus ist eine Anmeldung nötig</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

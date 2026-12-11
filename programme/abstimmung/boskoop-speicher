@@ -1,0 +1,11 @@
+#!/bin/sh
+# boskoop-speicher: stellt den Kernel auf den komprimierten Arbeitsspeicher (zram) ein.
+# Laeuft gleich nach zramswap beim Start (und einmal nach einem boskoop-Update). Ohne zram bleibt alles, wie es ist.
+#   swappiness 150           lieber fruehzeitig in den schnellen zram auslagern als den Datei-Zwischenspeicher wegwerfen
+#   page-cluster 0           seitenweise zurueckholen (Vorgabe 3 = immer 8 Seiten: bei zram nur Rechenarbeit)
+#   watermark_boost 0, watermark_scale 125   frueher und gleichmaessiger aufraeumen statt ruckartig
+# Abschalten: sudo touch /etc/boskoop/speicher-aus
+[ -e /etc/boskoop/speicher-aus ] && exit 0
+grep -q '^/dev/zram' /proc/swaps 2>/dev/null || exit 0
+sysctl -q -w vm.swappiness=150 vm.page-cluster=0 vm.watermark_boost_factor=0 vm.watermark_scale_factor=125
+exit 0

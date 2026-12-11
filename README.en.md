@@ -79,7 +79,7 @@ Your own settings in the user accounts stay as they are. How the repository work
 - **Update-proof:** the boskoop guard checks after every update that the trackpad driver, dimmed Finder, boot logo, Wi-Fi driver and zram setting are still in place and restores them by itself (`sudo boskoop-wache --status` shows the state)
 - **Battery charge limit** (laptops): stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
 - **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games
-- **Quiet / Power:** speedometer icon at the top right. "Quiet" (default) throttles processor and graphics so the fan stays almost silent; "Power" gives full performance.
+- **Energy mode Quiet / Balanced / Power:** speedometer icon at the top right. "Quiet" throttles processor and graphics so the fan stays almost silent; "Balanced" gives full power for short bursts (app launch, page load) and only caps sustained load; "Power" gives full performance. Adapts to the processor of each Mac (Core 2 Duo from 2006 to Core i from 2017), see [Energy and fans](docs/ENERGIE.md#english).
 - **Wi-Fi driver** for Broadcom chips, APFS read support
 - **Welcome tour** with a device check: adjusts effects, scaling (Retina or normal) and disk tuning to the model
 - **Migration assistant:** reads Time Machine (HFS+), the Mac disk (HFS+/APFS) or a folder; converts Apple Mail, contacts, calendars and bookmarks. The Mac drive is only read, never changed.

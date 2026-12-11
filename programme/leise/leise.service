@@ -1,6 +1,6 @@
 [Unit]
-Description=Leise-Modus (Turbo aus, Strom- und Grafik-Limit)
-After=sysinit.target
+Description=Energiemodus setzen (Leise, Ausgewogen oder Power)
+After=sysinit.target dbus.service power-profiles-daemon.service
 Before=thermald.service
 
 [Service]

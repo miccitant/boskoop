@@ -7,6 +7,8 @@ Laeuft als root (pkexec, Regel at.macfixer.boskoop-pflege). Nur feste Aufgaben, 
   boskoop-pflege telemetrie aus        Firefox/Chrome senden keine Nutzungsdaten, Absturzberichte aus
   boskoop-pflege aufraeumen            Paket-Zwischenspeicher, alte Protokolle, unbenutzte Flatpak-Teile, SSD trimmen
   boskoop-pflege schnellstart          Dienste, die den Start nur aufhalten, nicht mehr beim Start warten lassen
+  boskoop-pflege anpassen              Firefox an diesen Mac anpassen: Videos im Format, das die Grafik selbst
+                                       abspielen kann (kuehler, leiser); bei wenig Arbeitsspeicher sparsamer
   boskoop-pflege rettung-pruefen       (Live-Stick) Dateisystem des installierten boskoop pruefen/reparieren
   boskoop-pflege rettung-start         (Live-Stick) Startmanager des installierten boskoop neu einrichten
   boskoop-pflege status                zeigt den Stand als JSON (geht auch ohne root)
@@ -173,6 +175,95 @@ def schnellstart():
     return {"aus": aus}
 
 
+# ---------------------------------------------------------------- Firefox an den Mac anpassen
+WURZEL = os.environ.get("BOSKOOP_TEST_WURZEL", "")          # nur fuer Tests: falsches /sys und /proc
+ANPASSUNG = "/var/lib/boskoop/firefox-anpassung.json"       # welche Werte von boskoop stammen
+# Intel-Prozessoren, deren Grafik VP9-Videos selbst abspielt (Skylake 2015 und neuer)
+VP9_MODELLE = {78, 94, 102, 126, 142, 158, 165, 166}
+
+
+def _lies(pfad):
+    try:
+        with open(WURZEL + pfad, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def geraet_fakten():
+    """Was fuer die Anpassung zaehlt: Akku?, Leistungsgrenze (ab 2011)?, RAM, VP9/AV1 in der Grafik?"""
+    akku = bool(glob.glob(WURZEL + "/sys/class/power_supply/BAT*"))
+    rapl = bool(glob.glob(WURZEL + "/sys/class/powercap/intel-rapl:[0-9]*"))
+    ram = 0.0
+    for z in _lies("/proc/meminfo").splitlines():
+        if z.startswith("MemTotal:"):
+            ram = int(z.split()[1]) / 1048576
+    vp9 = av1 = None                                        # None = unbekannt
+    out = os.environ.get("BOSKOOP_TEST_VAINFO")
+    if out is None and not WURZEL and shutil.which("vainfo"):
+        for karte in sorted(glob.glob("/dev/dri/renderD*")):
+            rc, out = lauf("vainfo", "--display", "drm", "--device", karte, timeout=20)
+            if rc == 0 and "VAEntrypointVLD" in out:
+                break
+            out = None
+    if out is not None:
+        dek = [z.split(":")[0].strip() for z in out.splitlines() if "VAEntrypointVLD" in z]
+        vp9 = any(d.startswith("VAProfileVP9") for d in dek)
+        av1 = any(d.startswith("VAProfileAV1") for d in dek)
+    else:
+        cpu = _lies("/proc/cpuinfo")
+        if "GenuineIntel" in cpu:
+            try:
+                fam = int(cpu.split("cpu family")[1].split(":")[1].split()[0])
+                mod = int(cpu.split("\nmodel\t")[1].split(":")[1].split()[0])
+                vp9, av1 = (fam == 6 and mod in VP9_MODELLE), False
+            except (IndexError, ValueError):
+                pass
+    return {"akku": akku, "rapl": rapl, "ram": ram, "vp9": vp9, "av1": av1}
+
+
+def firefox_plan(g):
+    """Firefox-Einstellungen fuer diesen Mac (alle als Vorgabe: wer will, stellt sie in about:config um)."""
+    plan = {"browser.tabs.unloadOnLowMemory": True}         # Tabs im Hintergrund entladen, bevor der Speicher ausgeht
+    # Videos: Kann die Grafik VP9/AV1 nicht selbst abspielen, rechnet der Prozessor (heiss, laut).
+    # Dann lieber H.264 verlangen (YouTube liefert es bis 1080p), das spielt jede Mac-Grafik ab 2011 selbst
+    # und kostet auch auf aelteren Macs am wenigsten. Schreibtisch-Macs ab 2011 behalten VP9 (fuer 4K).
+    if g["av1"] is False:
+        plan["media.av1.enabled"] = False
+    if g["vp9"] is False and (g["akku"] or not g["rapl"]):
+        plan["media.mediasource.vp9.enabled"] = False
+    if 0 < g["ram"] < 6:                                    # wenig Arbeitsspeicher: weniger Prozesse, kleinerer Rueckweg-Speicher
+        plan["dom.ipc.processCount.webIsolated"] = 2
+        plan["browser.sessionhistory.max_total_viewers"] = 2
+    return plan
+
+
+def anpassen():
+    g = geraet_fakten()
+    plan = firefox_plan(g)
+    try:
+        with open(ANPASSUNG, encoding="utf-8") as f:
+            alt = json.load(f)
+    except (OSError, ValueError):
+        alt = {}
+    d = ff_lesen()
+    prefs = d["policies"].setdefault("Preferences", {})
+    for k, v in alt.items():                                # fruehere boskoop-Werte weg, wenn niemand sie geaendert hat
+        if k not in plan and prefs.get(k) == {"Value": v, "Status": "default"}:
+            del prefs[k]
+    gesetzt = {}
+    for k, v in plan.items():
+        if k in prefs and k not in alt:                     # von jemand anderem gesetzt: nicht anfassen
+            continue
+        prefs[k] = {"Value": v, "Status": "default"}
+        gesetzt[k] = v
+    if not prefs:
+        del d["policies"]["Preferences"]
+    ff_schreiben(d)
+    json_schreiben(ANPASSUNG, gesetzt)
+    return {"geraet": g, "firefox": gesetzt}
+
+
 # ---------------------------------------------------------------- Rettung (vom Live-Stick)
 RETTUNG = "/run/boskoop-rettung"
 
@@ -293,6 +384,8 @@ def main():
         erg = aufraeumen()
     elif a == ["schnellstart"]:
         erg = schnellstart()
+    elif a == ["anpassen"]:
+        erg = anpassen()
     elif a == ["rettung-pruefen"]:
         erg = rettung_pruefen()
     elif a == ["rettung-start"]:

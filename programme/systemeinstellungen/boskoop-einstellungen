@@ -891,20 +891,30 @@ def bereich_batterie(fenster):
                                   unter=_("Verlauf der letzten 24 Stunden, Zustand und Tipps"),
                                   kachel=Kachel("gruen", "battery-full-symbolic", 24))),
                      False, False, 0)
-    # Energiemodus (leise / Power)
+    # Energiemodus (Leise / Ausgewogen / Power), am Netzteil und im Akkubetrieb
     if have("leise") or os.path.exists("/usr/local/bin/leise"):
-        modus = lies("/var/lib/leise/modus", "leise")
+        modi = [("leise", _("Leise (Lüfter fast still)")),
+                ("ausgewogen", _("Ausgewogen (schnell und ruhig)")),
+                ("power", _("Power (volle Leistung)"))]
+        modus = lies("/var/lib/leise/modus", "")
+        if modus not in ("leise", "ausgewogen", "power"):
+            modus = lies("/run/leise/modus", "ausgewogen")
+        akku_modus = lies("/var/lib/leise/modus-akku", "")
+        if akku_modus not in ("leise", "ausgewogen", "power"):
+            akku_modus = "gleich"
         hinweis_l = label("", "dim fuss", wrap=True)
 
-        def setzen(m):
-            arg = "an" if m == "leise" else "aus"
-            im_hintergrund(lambda: ok("pkexec", "/usr/local/bin/leise", arg, timeout=60),
+        def setzen(*arg):
+            im_hintergrund(lambda: ok("pkexec", "/usr/local/bin/leise", *arg, timeout=60),
                            lambda e: hinweis_l.set_text("" if e else _("Konnte den Modus nicht ändern.")))
-        g = gruppe(auswahl(_("Energiemodus"), [("leise", _("Leise (Lüfter fast still)")),
-                                              ("power", _("Power (volle Leistung)"))], modus, setzen,
-                           unter=_("Leise: weniger Wärme, längere Laufzeit. Power: für Spiele und große Aufgaben.")),
-                   titel=_("Energie"))
-        s.pack_start(g, False, False, 0)
+        zeilen = [auswahl(_("Energiemodus"), modi, modus, lambda m: setzen("netz", m),
+                          unter=_("Leise: fast still, etwas langsamer. Ausgewogen: kurz volle Kraft, auf Dauer ruhig. "
+                                  "Power: für Spiele und große Aufgaben, der Lüfter darf laut werden."))]
+        if bat:
+            zeilen.append(auswahl(_("Im Akkubetrieb"), [("gleich", _("Wie am Netzteil"))] + modi, akku_modus,
+                                  lambda m: setzen("akku", m),
+                                  unter=_("Zum Beispiel „Leise“ für mehr Laufzeit unterwegs.")))
+        s.pack_start(gruppe(*zeilen, titel=_("Energie")), False, False, 0)
         s.pack_start(hinweis_l, False, False, 0)
     # Ladelimit
     if os.path.exists("/usr/local/bin/akku-limit-apply"):
@@ -3308,7 +3318,8 @@ def bereich_akkubericht(fenster):
         tipps.append(zeile(_("Ladelimit einschalten"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
                            unter=_("Hängt dein Mac meist am Netzteil, hält der Akku mit 80 % viel länger."),
                            kachel=Kachel("gruen", "battery-good-symbolic", 24)))
-    if (have("leise") or os.path.exists("/usr/local/bin/leise")) and lies("/var/lib/leise/modus", "leise") != "leise":
+    if (have("leise") or os.path.exists("/usr/local/bin/leise")) and lies("/var/lib/leise/modus", "leise") != "leise" \
+            and lies("/var/lib/leise/modus-akku", "") != "leise":
         tipps.append(zeile(_("Leise-Modus verwenden"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
                            unter=_("Weniger Wärme und deutlich längere Laufzeit beim Surfen und Schreiben."),
                            kachel=Kachel("indigo", "weather-clear-night-symbolic", 24)))
@@ -3844,7 +3855,7 @@ BEREICHE = [
      ("netzwerk", _("Netzwerk"), "blau", "preferences-system-network-symbolic",
       _("netzwerk ethernet kabel ip firewall vpn"), bereich_netzwerk),
      ("batterie", _("Batterie"), "gruen", "battery-full-symbolic",
-      _("batterie akku laden limit leise power energie strom lüfter bericht zustand restlaufzeit"), bereich_batterie)],
+      _("batterie akku laden limit leise ausgewogen power energie energiemodus strom lüfter bericht zustand restlaufzeit"), bereich_batterie)],
     [("allgemein", _("Allgemein"), "grau", "emblem-system-symbolic",
       _("allgemein info über update speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart "
         "tempo schnell langsam aufräumen"),

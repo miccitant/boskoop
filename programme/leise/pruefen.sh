@@ -1,0 +1,72 @@
+#!/bin/sh
+# Prueft "leise" ohne Mac: baut fuer mehrere Mac-Generationen ein falsches /sys (test-mac.sh) und
+# vergleicht, was jeder Modus dort einstellt. Aufruf im Repo-Ordner:  sh programme/leise/pruefen.sh
+# Tests "leise" without a Mac: fake /sys trees for several Mac generations, compares what each mode sets.
+D=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+FEHLER=0
+zeig() {
+  R=$1; C=$R/sys/devices/system/cpu; Z=$R/sys/class/powercap/intel-rapl:0
+  l() { cat "$1" 2>/dev/null || echo -; }
+  if [ -e "$C/intel_pstate/no_turbo" ]; then t="kein-turbo:$(l "$C/intel_pstate/no_turbo")"; else t="boost:$(l "$C/cpufreq/boost")"; fi
+  echo "$(l "$R/run/leise/modus") $t pl1=$(l "$Z/constraint_0_power_limit_uw") pl2=$(l "$Z/constraint_1_power_limit_uw") fenster=$(l "$Z/constraint_0_time_window_us") takt=$(l "$C/cpufreq/policy0/scaling_max_freq") epp=$(l "$C/cpufreq/policy0/energy_performance_preference") epb=$(l "$C/cpu0/power/energy_perf_bias") gpu=$(l "$R/sys/class/drm/card1/gt_max_freq_mhz") luefter=$(grep -E '^(low|high|max)_temp' "$R/etc/mbpfan.conf" | sed 's/.*= *//' | tr -s '\t\n ' ' ' | sed 's/ $//')"
+}
+soll() {   # MAC BEFEHL... -- ERWARTET
+  mac=$1; shift; bef=
+  while [ "$1" != -- ]; do bef="$bef $1"; shift; done; shift
+  LEISE_WURZEL=$T/$mac sh "$D/leise" $bef >/dev/null 2>&1
+  ist=$(zeig "$T/$mac")
+  if [ "$ist" = "$*" ]; then echo "ok    $mac:$bef"; else echo "FEHLER $mac:$bef"; echo "   soll: $*"; echo "   ist:  $ist"; FEHLER=1; fi
+}
+for m in haswell skylake core2 nehalem imac; do sh "$D/test-mac.sh" "$T/$m" $m; done
+
+# MacBook Pro 13" 2013 (Haswell, 28 W): Leistungsgrenze, Turbo, Grafik-Takt, Energie-Neigung (EPB)
+soll haswell start      -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+soll haswell leise      -- leise kein-turbo:1 pl1=11200000 pl2=14000000 fenster=27983872 takt=3100000 epp=- epb=8 gpu=660 luefter=68 75 88
+soll haswell power      -- power kein-turbo:0 pl1=28000000 pl2=35000000 fenster=27983872 takt=3100000 epp=- epb=0 gpu=1100 luefter=55 60 80
+soll haswell ausgewogen -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+soll haswell an         -- leise kein-turbo:1 pl1=11200000 pl2=14000000 fenster=27983872 takt=3100000 epp=- epb=8 gpu=660 luefter=68 75 88
+soll haswell aus        -- power kein-turbo:0 pl1=28000000 pl2=35000000 fenster=27983872 takt=3100000 epp=- epb=0 gpu=1100 luefter=55 60 80
+# feste Watt-Werte aus /etc/leise.conf (wie am Referenzgeraet)
+printf 'PL1=8\nPL2=10\nGPU_MAX=600\n' > "$T/haswell/etc/leise.conf"
+soll haswell leise      -- leise kein-turbo:1 pl1=8000000 pl2=10000000 fenster=27983872 takt=3100000 epp=- epb=8 gpu=600 luefter=68 75 88
+soll haswell ausgewogen -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+# eigener Modus im Akkubetrieb: gilt erst, wenn das Netzteil ab ist
+soll haswell akku leise -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+echo 0 > "$T/haswell/sys/class/power_supply/ADP1/online"
+soll haswell start      -- leise kein-turbo:1 pl1=8000000 pl2=10000000 fenster=27983872 takt=3100000 epp=- epb=8 gpu=600 luefter=68 75 88
+echo 1 > "$T/haswell/sys/class/power_supply/ADP1/online"
+soll haswell start      -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+soll haswell akku gleich -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+[ -e "$T/haswell/var/lib/leise/modus-akku" ] && { echo "FEHLER: modus-akku nicht entfernt"; FEHLER=1; }
+# ein Spiel (GameMode) hebt auf Power und gibt danach den gewaehlten Modus zurueck
+: > "$T/haswell/run/leise/spiel/u1000"
+soll haswell start      -- power kein-turbo:0 pl1=28000000 pl2=35000000 fenster=27983872 takt=3100000 epp=- epb=0 gpu=1100 luefter=55 60 80
+rm "$T/haswell/run/leise/spiel/u1000"
+soll haswell start      -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+# unbekannte Eingaben aendern nichts
+soll haswell "; rm -rf /" -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+soll haswell netz turbo -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+
+# MacBook Pro 13" 2016 (Skylake, 15 W, HWP): Energie-Vorliebe (EPP) statt EPB
+soll skylake start      -- ausgewogen kein-turbo:0 pl1=9000000 pl2=15000000 fenster=10000000 takt=3100000 epp=balance_performance epb=- gpu=1050 luefter=62 70 86
+soll skylake leise      -- leise kein-turbo:1 pl1=6000000 pl2=7500000 fenster=27983872 takt=3100000 epp=balance_power epb=- gpu=630 luefter=68 75 88
+soll skylake power      -- power kein-turbo:0 pl1=15000000 pl2=25000000 fenster=27983872 takt=3100000 epp=performance epb=- gpu=1050 luefter=55 60 80
+
+# MacBook 2008 (Core 2 Duo): keine Leistungsgrenze, Leise deckelt den Takt auf eine echte Stufe (70 % -> 1,6 GHz)
+soll core2 start        -- ausgewogen boost:- pl1=- pl2=- fenster=- takt=2400000 epp=- epb=- gpu=- luefter=62 70 86
+soll core2 leise        -- leise boost:- pl1=- pl2=- fenster=- takt=1600000 epp=- epb=- gpu=- luefter=68 75 88
+soll core2 power        -- power boost:- pl1=- pl2=- fenster=- takt=2400000 epp=- epb=- gpu=- luefter=55 60 80
+
+# MacBook Pro 15" 2010 (erste Core i): Turbo nur in Power, Leise zusaetzlich mit gedeckeltem Takt
+soll nehalem start      -- ausgewogen boost:0 pl1=- pl2=- fenster=- takt=2667000 epp=- epb=- gpu=- luefter=62 70 86
+soll nehalem leise      -- leise boost:0 pl1=- pl2=- fenster=- takt=1866000 epp=- epb=- gpu=- luefter=68 75 88
+soll nehalem power      -- power boost:1 pl1=- pl2=- fenster=- takt=2667000 epp=- epb=- gpu=- luefter=55 60 80
+
+# iMac 27" 2011 (65 W, Prozessor-Grenze 85 Grad): Luefterkurve 15 Grad tiefer, kein Akku
+soll imac start         -- ausgewogen kein-turbo:0 pl1=39000000 pl2=65000000 fenster=10000000 takt=3400000 epp=- epb=6 gpu=- luefter=47 55 71
+soll imac leise         -- leise kein-turbo:1 pl1=26000000 pl2=32500000 fenster=1000000 takt=3400000 epp=- epb=8 gpu=- luefter=53 60 73
+soll imac power         -- power kein-turbo:0 pl1=65000000 pl2=81250000 fenster=1000000 takt=3400000 epp=- epb=0 gpu=- luefter=40 45 65
+
+[ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
+exit $FEHLER

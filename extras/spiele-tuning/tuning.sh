@@ -27,7 +27,7 @@ for U in $KONTEN; do
     H=$(getent passwd "$U" | cut -d: -f6)
     echo ">>> $U: GameMode-Einstellungen und Prism Launcher"
     mkdir -p "$H/.config"
-    install -o "$U" -g "$U" -m 644 "$T/gamemode.ini" "$H/.config/gamemode.ini"
+    install -o "$U" -g "$U" -m 644 "$T/../../programme/leise/gamemode.ini" "$H/.config/gamemode.ini"
     C="$H/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/prismlauncher.cfg"
     if [ -f "$C" ]; then
         grep -q '^EnableFeralGamemode=' "$C" && sed -i 's/^EnableFeralGamemode=.*/EnableFeralGamemode=true/' "$C" \

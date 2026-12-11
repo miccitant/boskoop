@@ -1,0 +1,10 @@
+#!/bin/sh
+# leise-spiel an | aus: sagt dem Energiemodus, dass in diesem Konto ein Spiel laeuft (ruft GameMode auf).
+# Solange die Marke steht, gilt "Power" (einstellbar: SPIEL_MODUS in /etc/leise.conf), danach wieder der gewaehlte Modus.
+M=/run/leise/spiel/u$(id -u)
+case "$1" in
+  an) [ -d /run/leise/spiel ] && : > "$M";;
+  aus) rm -f "$M";;
+  *) echo "Aufruf / usage: leise-spiel an | aus"; exit 1;;
+esac
+exit 0

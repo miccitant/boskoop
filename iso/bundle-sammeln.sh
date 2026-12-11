@@ -34,7 +34,8 @@ for f in app.toshy.preferences.desktop Toshy_Tray.desktop thunar.desktop org.kee
 done
 # KeePassXC: nur die Sicherheits-Einstellungen, NICHT den privaten KeeShare-Schluessel
 awk '/^\[/{keep = ($0 !~ /^\[KeeShare\]/)} keep' "$S/.config/keepassxc/keepassxc.ini" > "$K/.config/keepassxc/keepassxc.ini"
-for f in .gtkrc-2.0 .gtkrc-xfce .config/gamemode.ini; do
+# GameMode: gilt systemweit aus /etc/gamemode.ini (Paket boskoop), nichts ins Konto kopieren
+for f in .gtkrc-2.0 .gtkrc-xfce; do
     [ -f "$S/$f" ] && install -D -m 644 "$S/$f" "$K/$f"
 done
 
@@ -166,7 +167,6 @@ sed -i -E '/name="last-(show-hidden|window-width|window-height|window-maximized)
 # Bildabgleich (vblank) automatisch; erster-start.sh stellt auf Intel-Grafik "glx" ein
 sed -i 's#name="vblank_mode" type="string" value="[a-z]*"#name="vblank_mode" type="string" value="auto"#' \
     "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
-sed -i 's/solange Minecraft laeuft/solange ein Spiel laeuft/' "$K/.config/gamemode.ini"
 echo "Chrome/Claude-Reste: $(grep -rIl -i -E 'google-chrome|anthropic|claude|tuxsitter' "$K" --exclude-dir=.venv --exclude-dir=toshy | wc -l)  (soll 0 sein)"
 
 # ---------- Willkommenstour + Mac-Extras ----------

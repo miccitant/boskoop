@@ -60,7 +60,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasser Finder, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her (`sudo boskoop-wache --status` zeigt den Stand)
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
-- **Leise / Power:** Tacho-Symbol oben rechts. „Leise“ (Standard) drosselt Prozessor und Grafik, damit der Lüfter fast still bleibt; „Power“ gibt volle Leistung.
+- **Energiemodus Leise / Ausgewogen / Power:** Tacho-Symbol oben rechts. „Leise“ drosselt Prozessor und Grafik, damit der Lüfter fast still bleibt; „Ausgewogen“ gibt kurz volle Kraft (Programmstart, Seite laden) und deckelt nur die Dauerlast; „Power“ gibt volle Leistung. Passt sich an den Prozessor des jeweiligen Macs an (Core 2 Duo von 2006 bis Core i von 2017), siehe [Energie und Lüfter](docs/ENERGIE.md).
 - **WLAN-Treiber** für Broadcom-Chips, APFS-Lesetreiber
 - **Willkommenstour** mit Geräte-Check: passt Effekte, Skalierung (Retina/normal) und Festplatten-Optimierung ans Modell an
 - **Umzugsassistent „Daten vom Mac übernehmen“:** Time Machine (HFS+), Mac-Festplatte (HFS+/APFS) oder Ordner; wandelt Apple Mail, Kontakte, Kalender und Lesezeichen um. Das Mac-Laufwerk wird nur gelesen.
@@ -117,7 +117,7 @@ Dieser Teil ist für Leute, die schon mit Linux arbeiten. Zum Installieren brauc
 | `programme/willkommen/` | Willkommenstour und Mac-Extras (Python/GTK) |
 | `programme/daten-uebernehmen/` | Umzugsassistent (Python/GTK, Helfer über polkit) |
 | `programme/akku-limit/` | `smc-akku.c`, Dienst und kleine Einstellungs-App |
-| `programme/leise/` | Leise / Power: Drossel, Lüfterkurve, Fenster und Symbol in der Leiste |
+| `programme/leise/` | Energiemodus Leise / Ausgewogen / Power: Drossel, Lüfterkurve, Fenster und Symbol in der Leiste |
 | `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
 | `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
 | `programme/mac-programme/` | Ersatz für Vorschau, Fotos, Mail/Kalender/Kontakte, iCloud, Pages/Numbers/Keynote; Mac-Namen in Spotlight |
@@ -134,7 +134,7 @@ Wer schon ein Linux Mint Xfce hat und nur das Akku-Limit oder das Mac-Menü oben
 sudo apt install build-essential
 sudo sh programme/akku-limit/install.sh
 
-# Leise / Power
+# Energiemodus Leise / Ausgewogen / Power
 sudo sh programme/leise/install.sh
 
 # Globales App-Menü in Xfce
