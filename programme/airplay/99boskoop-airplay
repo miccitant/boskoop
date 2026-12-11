@@ -1,0 +1,2 @@
+// boskoop: AirPlay-Kennung nach PipeWire-Updates wieder anpassen (sonst lehnen HomePods ab)
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/boskoop-airplay-kennung ]; then /usr/local/sbin/boskoop-airplay-kennung >/dev/null 2>&1 || true; fi"; };

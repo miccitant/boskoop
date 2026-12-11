@@ -239,6 +239,8 @@ put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib
 
 # ---------- AirPlay-Lautsprecher als Tonausgabe (PipeWire RAOP) ----------
 put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/pipewire.conf.d/boskoop-airplay.conf 644
+put $C/programme/airplay/boskoop-airplay-kennung  usr/local/sbin/boskoop-airplay-kennung 755
+put $C/programme/airplay/99boskoop-airplay  etc/apt/apt.conf.d/99boskoop-airplay 644
 
 # ---------- iPhone anstecken: Fotos importieren (thunar-volman autophoto) ----------
 IF=$C/programme/iphone-fotos

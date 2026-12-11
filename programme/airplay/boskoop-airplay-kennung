@@ -1,0 +1,51 @@
+#!/usr/bin/python3 -I
+"""boskoop-airplay-kennung: HomePods (und andere neuere AirPlay-Lautsprecher) lehnen das AirPlay von
+PipeWire schon bei der ersten Anfrage mit "403 Forbidden" ab, weil es sich als "PipeWire/x.y.z" meldet.
+Mit der Kennung "iTunes/11.0.4" nehmen sie an (am HomePod mini mit OS 27 geprüft).
+Dieses Werkzeug ersetzt die Kennung im RAOP-Modul (gleich lang, mit Nullbytes aufgefüllt).
+Läuft nach jeder Paketinstallation (apt-Hook 99boskoop-airplay), damit ein PipeWire-Update es nicht
+rückgängig macht. Wirkt nach dem nächsten Anmelden (oder: systemctl --user restart pipewire pipewire-pulse).
+  boskoop-airplay-kennung          anpassen (nur wenn nötig)
+  boskoop-airplay-kennung --status zeigen, welche Kennung drin ist
+"""
+import glob
+import os
+import re
+import sys
+
+NEU = b"iTunes/11.0.4"
+MUSTER = re.compile(rb"PipeWire/[0-9][0-9.]*\x00")
+
+
+def main():
+    status = "--status" in sys.argv
+    for pfad in glob.glob("/usr/lib/*/pipewire-0.3/libpipewire-module-raop-sink.so"):
+        try:
+            with open(pfad, "rb") as d:
+                daten = d.read()
+        except OSError as e:
+            print("%s: %s" % (pfad, e))
+            continue
+        treffer = list(MUSTER.finditer(daten))
+        if status:
+            print("%s: %s" % (pfad, "PipeWire (HomePods lehnen ab)" if treffer else
+                                     ("iTunes (boskoop)" if NEU + b"\x00" in daten else "unbekannt")))
+            continue
+        if not treffer:
+            continue
+        neu = bytearray(daten)
+        for t in treffer:
+            laenge = t.end() - t.start()
+            if laenge < len(NEU) + 1:
+                continue
+            neu[t.start():t.end()] = NEU + b"\x00" * (laenge - len(NEU))
+        tmp = pfad + ".boskoop-neu"
+        with open(tmp, "wb") as d:
+            d.write(neu)
+        os.chmod(tmp, os.stat(pfad).st_mode & 0o7777)
+        os.replace(tmp, pfad)      # laufende Programme behalten die alte Datei bis zum Neustart
+        print("%s: Kennung auf iTunes umgestellt" % pfad)
+
+
+if __name__ == "__main__":
+    main()

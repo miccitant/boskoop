@@ -57,4 +57,12 @@ if ls -d /usr/share/icons/WhiteSur* >/dev/null 2>&1 && [ -f /usr/share/boskoop/p
 fi
 # Anmeldebildschirm-Vorgaben (gschema.override) sofort wirksam (der dpkg-Trigger macht es sonst etwas später)
 command -v glib-compile-schemas >/dev/null && glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
+# AirPlay: HomePods nehmen PipeWire nur mit iTunes-Kennung an; ihre Zeit-Pakete (UDP 6001/6002)
+# muss die Firewall aus dem Heimnetz durchlassen (sonst spielen sie nicht)
+[ -x /usr/local/sbin/boskoop-airplay-kennung ] && /usr/local/sbin/boskoop-airplay-kennung >/dev/null 2>&1 || true
+if command -v ufw >/dev/null 2>&1; then
+    for netz in 192.168.0.0/16 172.16.0.0/12 10.0.0.0/8; do
+        ufw allow from "$netz" to any port 6001:6002 proto udp comment 'boskoop AirPlay Zeitabgleich' >/dev/null 2>&1 || true
+    done
+fi
 exit 0
