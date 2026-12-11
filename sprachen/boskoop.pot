@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 18:53+0000\n"
+"POT-Creation-Date: 2026-12-11 20:07+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -258,6 +258,7 @@ msgstr ""
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2224
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
+#: programme/passwort/boskoop-passwort.c:453
 #: programme/systemeinstellungen/boskoop-einstellungen:560
 #: programme/systemeinstellungen/boskoop-einstellungen:2618
 #: programme/systemeinstellungen/boskoop-einstellungen:2640
@@ -2775,6 +2776,65 @@ msgstr ""
 
 #: programme/papierkorb/boskoop-papierkorb-leeren:56
 msgid "Papierkorb entleeren"
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:158
+msgid "Die Aktualisierungsverwaltung möchte Updates installieren."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:160
+msgid "Die Anwendungsverwaltung möchte Programme installieren oder entfernen."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:161
+msgid "Ein Programm möchte Software installieren oder entfernen."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:171
+#, c-format
+msgid "„%s“ möchte mit Administratorrechten starten."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:186
+msgid "Für diese Änderung ist ein Passwort nötig."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:190
+msgid "So bleibt dein Mac vor ungewollten Änderungen geschützt."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:192
+msgid "Gib dein Passwort ein, um das zu erlauben."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:194
+msgid "Dafür braucht es das Passwort eines Administrators."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:198
+#, c-format
+msgid "Dafür braucht es das Passwort von %s."
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:389
+msgid "Passwort"
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:432
+msgid "Name:"
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:437
+#: programme/passwort/boskoop-passwort.c:534
+msgid "Passwort:"
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:454
+msgid "OK"
+msgstr ""
+
+#: programme/passwort/boskoop-passwort.c:590
+msgid "Das Passwort stimmt nicht. Versuch es noch einmal."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:572
