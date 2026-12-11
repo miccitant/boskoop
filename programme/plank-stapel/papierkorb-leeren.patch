@@ -1,0 +1,18 @@
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -265,6 +265,15 @@
+ 		
+ 		void empty_trash ()
+ 		{
++			// boskoop: Mac-Hinweisfenster, Rascheln beim Entleeren (boskoop-papierkorb-leeren)
++			if (GLib.Environment.find_program_in_path ("boskoop-papierkorb-leeren") != null) {
++				try {
++					Process.spawn_command_line_async ("boskoop-papierkorb-leeren");
++					return;
++				} catch (Error e) {
++					warning ("boskoop-papierkorb-leeren: %s", e.message);
++				}
++			}
+ 			if (environment_is_session_desktop (XdgSessionDesktop.GNOME | XdgSessionDesktop.UNITY | XdgSessionDesktop.UBUNTU)) {
+ 				// Try using corresponding DBus-interface of Nautilus if available (GNOME, Unity, Ubuntu)
+ 				try {

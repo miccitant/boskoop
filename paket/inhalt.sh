@@ -175,7 +175,7 @@ put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 
 for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch; do
     put $C/programme/thunar-blass/$f $W/thunar-blass/$f 644; done
 for f in deb-bauen.sh stapel.patch zoom-fluessig.patch minimiert.patch mac-ordnung.patch log-sicher.patch \
-         papierkorb-zuruecklegen.patch; do
+         papierkorb-zuruecklegen.patch papierkorb-leeren.patch; do
     put $C/programme/plank-stapel/$f $W/plank-stapel/$f 644; done
 put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
 put $C/programme/fenster-genie/deb-bauen.sh   $W/fenster-genie/deb-bauen.sh 644
@@ -231,6 +231,7 @@ PK=$C/programme/papierkorb
 mkdir -p "$R/usr/share/boskoop/papierkorb"; rsync -a --exclude LIESMICH.md "$PK/" "$R/usr/share/boskoop/papierkorb/quelle/"
 put $PK/papierkorb-konto   usr/share/boskoop/papierkorb/papierkorb-konto 755
 put $PK/plank-deutsch.py   usr/share/boskoop/papierkorb/plank-deutsch.py 755
+put $PK/boskoop-papierkorb-leeren usr/local/bin/boskoop-papierkorb-leeren 755
 
 # ---------- Pixel-Symbole (postinst baut sie in die WhiteSur-Themen ein) ----------
 PS=$C/programme/pixel-symbole
