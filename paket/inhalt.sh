@@ -167,6 +167,10 @@ put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.pol
 put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
 put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
 put $P/leise-modelle.conf usr/share/boskoop/leise-modelle.conf 644
+# boskoop-klima: Luefter und Leistung in einem Regler (nur mit KLIMA=1, siehe docs/ENERGIE.md)
+cc -O2 -o "$BAU/boskoop-klima" "$C/programme/klima/boskoop-klima.c"
+put "$BAU/boskoop-klima" usr/local/sbin/boskoop-klima 755
+put $C/programme/klima/boskoop-klima.service etc/systemd/system/boskoop-klima.service 644
 
 # ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
 AB=$C/programme/abstimmung

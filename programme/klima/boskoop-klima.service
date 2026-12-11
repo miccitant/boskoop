@@ -1,0 +1,18 @@
+[Unit]
+Description=boskoop-klima: Lüfter und Prozessorleistung in einem Regler
+Documentation=https://github.com/miccitant/boskoop/blob/main/docs/ENERGIE.md
+# "leise" schreibt die Vorgaben des Energiemodus und startet den Dienst (nur mit KLIMA=1). Ohne sie: nichts tun.
+ConditionPathExists=/run/leise/klima
+ConditionPathExistsGlob=/sys/devices/platform/applesmc.768/fan*_min
+# Es regelt immer nur einer: mbpfan oder boskoop-klima. Endet boskoop-klima mit einem Fehler
+# (kein Fühler lesbar, Lüfter folgt nicht), übernimmt wieder mbpfan mit der Kurve des Modus.
+Conflicts=mbpfan.service
+After=mbpfan.service
+OnFailure=mbpfan.service
+
+[Service]
+ExecStart=/usr/local/sbin/boskoop-klima
+Restart=no
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

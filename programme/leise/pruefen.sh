@@ -100,5 +100,54 @@ soll imac start         -- ausgewogen kein-turbo:0 pl1=39000000 pl2=65000000 fen
 soll imac leise         -- leise kein-turbo:1 pl1=26000000 pl2=32500000 fenster=1000000 takt=3400000 epp=- epb=8 gpu=- luefter=53 60 73
 soll imac power         -- power kein-turbo:0 pl1=65000000 pl2=81250000 fenster=1000000 takt=3400000 epp=- epb=0 gpu=- luefter=40 45 65
 
+# boskoop-klima: nur mit KLIMA=1 und Apple-Luefter schreibt "leise" die Vorgaben fuer den Dienst (/run/leise/klima)
+klima_soll() {   # MAC MODUS -- ERWARTET (eine Zeile)
+  LEISE_WURZEL=$T/$1 sh "$D/leise" "$2" >/dev/null 2>&1
+  ist=$(cat "$T/$1/run/leise/klima" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'); [ -n "$ist" ] || ist=-
+  shift 3
+  if [ "$ist" = "$*" ]; then echo "ok    klima: $*"; else echo "FEHLER klima"; echo "   soll: $*"; echo "   ist:  $ist"; FEHLER=1; fi
+}
+sh "$D/test-mac.sh" "$T/klima" haswell
+mkdir -p "$T/klima/sys/devices/platform/applesmc.768"; echo 1300 > "$T/klima/sys/devices/platform/applesmc.768/fan1_min"
+klima_soll klima ausgewogen -- -
+echo KLIMA=1 > "$T/klima/etc/leise.conf"
+klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=40 pl1=16.8 boden=10.4
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=11.2 boden=6.9
+klima_soll klima power      -- modus=power t_steigt=60 t_voll=80 deckel=100 pl1=28.0 boden=17.4
+printf 'KLIMA=1\nAUSGEWOGEN_DECKEL=30\nAUSGEWOGEN_PL1=13\n' > "$T/klima/etc/leise.conf"
+klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=30 pl1=13.0 boden=8.1
+# aus der Modell-Tabelle (nur NAME=ZAHL), eigene Datei geht vor
+rm -f "$T/klima/etc/leise.conf"; mkdir -p "$T/klima/usr/share/boskoop"
+echo "MacBookPro11,1 PL1=8 AUSGEWOGEN_PL1=13 KLIMA=1" > "$T/klima/usr/share/boskoop/leise-modelle.conf"
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=8.0 boden=5.0
+echo KLIMA=0 > "$T/klima/etc/leise.conf"
+klima_soll klima leise      -- -
+# Mac ohne Apple-Luefter (kein applesmc): nie
+sh "$D/test-mac.sh" "$T/klima2" haswell; echo KLIMA=1 > "$T/klima2/etc/leise.conf"
+klima_soll klima2 ausgewogen -- -
+# Prozessor mit 85 Grad Grenze: Kurve 15 Grad tiefer, ohne Leistungsgrenze keine Watt
+sh "$D/test-mac.sh" "$T/klima3" core2; echo KLIMA=1 > "$T/klima3/etc/leise.conf"; echo 85000 > "$T/klima3/sys/class/hwmon/hwmon1/temp1_crit"
+mkdir -p "$T/klima3/sys/devices/platform/applesmc.768"; echo 1800 > "$T/klima3/sys/devices/platform/applesmc.768/fan1_min"
+klima_soll klima3 ausgewogen -- modus=ausgewogen t_steigt=55 t_voll=71 deckel=40
+
+# "leise-messen klima": schaltet boskoop-klima nur fuer die Messung ein und danach wieder aus
+M=$T/messen; sh "$D/test-mac.sh" "$M" haswell
+mkdir -p "$M/sys/devices/platform/applesmc.768" "$M/run/boskoop-klima" "$M/bin"
+echo 1300 > "$M/sys/devices/platform/applesmc.768/fan1_min"; echo 2040 > "$M/sys/devices/platform/applesmc.768/fan1_input"
+printf 'modus=leise\nluefter_soll=1990\ndeckel=2040\nleistung=11.2\nnotfall=0\n' > "$M/run/boskoop-klima/stand"
+printf '#!/bin/sh\n[ "$1" = is-active ] && echo active\nexit 0\n' > "$M/bin/systemctl"
+printf '#!/bin/sh\nexit 0\n' > "$M/bin/journalctl"
+printf '#!/bin/sh\nLEISE_WURZEL=%s sh %s/leise "$@"; r=$?\n[ "$1" = probe ] && { [ -e %s/run/leise/klima ] && echo an || echo aus; } >> %s/spur\nexit $r\n' "$M" "$D" "$M" "$M" > "$M/bin/leise"
+chmod +x "$M/bin/"*
+PATH="$M/bin:$PATH" MESSEN_WURZEL=$M LEISE="$M/bin/leise" RUHE=0 AUSGABE="$M/aus.txt" sh "$D/leise-messen" klima 5 leise >/dev/null 2>&1
+pruef() { if eval "$2"; then echo "ok    messen: $1"; else echo "FEHLER messen: $1"; FEHLER=1; fi; }
+pruef "Kopf nennt den Regler" 'grep -q "Regler: boskoop-klima" "$M/aus.txt"'
+pruef "waehrend der Messung ist klima an" '[ "$(cat "$M/spur" 2>/dev/null)" = an ]'
+pruef "Zeile zeigt Grenze und Luefter" 'grep -q "klima: kleinste Grenze 11.2 W, Luefter mind. 1990 von hoechstens 2040 U/min" "$M/aus.txt"'
+pruef "danach ist klima wieder aus" '[ ! -e "$M/run/leise/klima-probe" ] && [ ! -e "$M/run/leise/klima" ]'
+: > "$M/spur"
+PATH="$M/bin:$PATH" MESSEN_WURZEL=$M LEISE="$M/bin/leise" RUHE=0 AUSGABE="$M/aus2.txt" sh "$D/leise-messen" 5 leise >/dev/null 2>&1
+pruef "ohne \"klima\" bleibt alles beim Alten" '[ "$(cat "$M/spur")" = aus ] && ! grep -q "klima: kleinste" "$M/aus2.txt"'
+
 [ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER
