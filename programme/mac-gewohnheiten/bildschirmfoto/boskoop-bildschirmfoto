@@ -2,8 +2,8 @@
 # Bildschirmfotos wie am Mac: das Bild landet als "Bildschirmfoto 2026-12-09 um 20.15.30.png"
 # auf dem Schreibtisch (englisch: "Screenshot 2026-12-09 at 20.15.30.png").
 #   boskoop-bildschirmfoto ganz      ⇧⌘3  ganzer Bildschirm
-#   boskoop-bildschirmfoto bereich   ⇧⌘4  Bereich aufziehen (esc bricht ab)
-#   boskoop-bildschirmfoto fenster   ⇧⌘4 dann Leertaste am Mac; hier: aktives Fenster
+#   boskoop-bildschirmfoto bereich   ⇧⌘4  Bereich aufziehen, Leertaste: Fenster anklicken (boskoop-auswahl), esc bricht ab
+#   boskoop-bildschirmfoto fenster   aktives Fenster
 #   boskoop-bildschirmfoto menue     ⇧⌘5  Leiste mit allen Moeglichkeiten, auch Video (boskoop-aufnahme)
 # Die Tasten belegt Toshy (Cmd+Shift+3/4/5 -> Print, Shift+Print, Ctrl+Print), Xfce ruft dann dies hier auf.
 case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in
@@ -23,7 +23,10 @@ klick() {
 }
 case "$1" in
     ganz|"")  xfce4-screenshooter -f -s "$DATEI"; klick;;
-    bereich)  xfce4-screenshooter -r -s "$DATEI"; klick;;
+    bereich)  # wie am Mac: Leertaste wechselt zum Fenster (ohne Fenstereffekte: Werkzeug von Xfce)
+              rc=2; command -v boskoop-auswahl >/dev/null && { boskoop-auswahl "$DATEI"; rc=$?; }
+              [ $rc -eq 2 ] && xfce4-screenshooter -r -s "$DATEI"
+              klick;;
     fenster)  xfce4-screenshooter -w -s "$DATEI"; klick;;
     menue)    command -v boskoop-aufnahme >/dev/null && exec boskoop-aufnahme; exec xfce4-screenshooter;;
     *) echo "Aufruf: boskoop-bildschirmfoto ganz|bereich|fenster|menue"; exit 1;;
