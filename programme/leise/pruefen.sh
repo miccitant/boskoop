@@ -44,6 +44,26 @@ soll haswell akku gleich -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fe
 soll haswell start      -- power kein-turbo:0 pl1=28000000 pl2=35000000 fenster=27983872 takt=3100000 epp=- epb=0 gpu=1100 luefter=55 60 80
 rm "$T/haswell/run/leise/spiel/u1000"
 soll haswell start      -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+# Messung (leise probe): gilt, ohne gemerkt zu werden, wahlweise mit eigener Dauerleistung. Solange sie laeuft,
+# stellt "leise start" (Netzteil, Spiel, Aufwachen) nichts um; probe-ende bringt den gewaehlten Modus zurueck.
+soll haswell probe leise -- leise kein-turbo:1 pl1=8000000 pl2=10000000 fenster=27983872 takt=3100000 epp=- epb=8 gpu=600 luefter=68 75 88
+soll haswell start      -- leise kein-turbo:1 pl1=8000000 pl2=10000000 fenster=27983872 takt=3100000 epp=- epb=8 gpu=600 luefter=68 75 88
+soll haswell probe ausgewogen 13 -- ausgewogen kein-turbo:0 pl1=13000000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+soll haswell probe ausgewogen x -- ausgewogen kein-turbo:0 pl1=13000000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+[ "$(cat "$T/haswell/var/lib/leise/modus")" = ausgewogen ] || { echo "FEHLER: probe hat den Modus gemerkt"; FEHLER=1; }
+soll haswell probe leise 9 -- leise kein-turbo:1 pl1=9000000 pl2=11250000 fenster=27983872 takt=3100000 epp=- epb=8 gpu=600 luefter=68 75 88
+soll haswell probe-ende -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+[ -e "$T/haswell/run/leise/probe" ] && { echo "FEHLER: Probe-Marke steht noch"; FEHLER=1; }
+# eine vergessene Marke (aelter als 20 Minuten) haelt nichts auf; ein gewaehlter Modus raeumt sie weg
+LEISE_WURZEL=$T/haswell sh "$D/leise" probe power >/dev/null 2>&1; touch -d '30 minutes ago' "$T/haswell/run/leise/probe"
+soll haswell start      -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+LEISE_WURZEL=$T/haswell sh "$D/leise" probe power >/dev/null 2>&1
+soll haswell ausgewogen -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+[ -e "$T/haswell/run/leise/probe" ] && { echo "FEHLER: Probe-Marke nach Moduswahl noch da"; FEHLER=1; }
+# der Ordner fuer die Spiel-Marken wird nur angelegt, nie wieder angefasst (jede Aenderung weckt leise-spiel.path)
+vor=$(stat -c %Z "$T/haswell/run/leise/spiel"); sleep 1.1
+LEISE_WURZEL=$T/haswell sh "$D/leise" start >/dev/null 2>&1
+[ "$(stat -c %Z "$T/haswell/run/leise/spiel")" = "$vor" ] || { echo "FEHLER: Spiel-Ordner wurde angefasst"; FEHLER=1; }
 # unbekannte Eingaben aendern nichts
 soll haswell "; rm -rf /" -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
 soll haswell netz turbo -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86

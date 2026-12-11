@@ -64,9 +64,9 @@ if [ -n "$SUDO_USER" ]; then
     f=$H/.config/autostart/leise-leiste.desktop
     if [ -f "$f" ] && ! grep -q '^Exec=/usr/local/bin/leise-leiste' "$f"; then mv "$f" "$f.alt"; echo "   alte Kopie des Leisten-Symbols beiseitegelegt: $f.alt"; fi
 fi
-echo ">>> Messung: Leise, Ausgewogen, Power (ca. 10 Minuten, bitte solange nichts anderes am Mac machen)"
-/usr/local/bin/leise start
-AUSGABE=/var/log/leise-messen.txt /usr/local/sbin/leise-messen
+echo ">>> Messung: Ausgewogen mit 17, 15 und 13 Watt (ca. 10 Minuten, bitte solange nichts anderes am Mac machen)"
+/usr/local/bin/leise probe-ende
+AUSGABE=/var/log/leise-messen.txt /usr/local/sbin/leise-messen 150 ausgewogen ausgewogen:15 ausgewogen:13
 if [ -n "$SUDO_USER" ] && [ -d "$H/Claude" ]; then
     mkdir -p "$H/Claude/intel-optimal"
     { cat /var/log/leise-messen.txt; echo; echo "--- danach"; /usr/local/bin/leise status; swapon --show; sysctl vm.swappiness vm.page-cluster

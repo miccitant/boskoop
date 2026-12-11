@@ -204,8 +204,10 @@ luefter() {   # "ab steigt voll" in Grad C
 # ---------------------------------------------------------------- Modus setzen
 anwenden() {
   m=$1
-  mkdir -p "$L" && chmod 755 "$L"
-  mkdir -p "$L/spiel" && chmod 1777 "$L/spiel"
+  [ -d "$L" ] || { mkdir -p "$L" && chmod 755 "$L"; }
+  # nur anlegen, wenn er fehlt: jede Aenderung an diesem Ordner (auch ein chmod) weckt leise-spiel.path,
+  # und das setzt den gewaehlten Modus neu
+  [ -d "$L/spiel" ] || { mkdir -p "$L/spiel" && chmod 1777 "$L/spiel"; }
   werk_merken
   case "$m" in
     leise)
@@ -243,19 +245,30 @@ case "$1" in
 esac
 case "$1" in
   start)
+    # laeuft gerade eine Messung (leise probe, hoechstens 20 Minuten alt), bleibt deren Modus stehen
+    [ -n "$(find "$L/probe" -mmin -20 2>/dev/null)" ] && exit 0
     anwenden "$(gewaehlt)";;
+  probe-ende)
+    rm -f "$L/probe"; anwenden "$(gewaehlt)";;
   leise|ausgewogen|power)
+    rm -f "$L/probe"
     # gilt fuer die Stromquelle, an der der Mac gerade haengt
     if auf_akku && gueltig "$(lies "$S/modus-akku")"; then merken modus-akku "$1"; else merken modus "$1"; fi
     m=$(gewaehlt); anwenden "$m"; meldung "$m";;
   probe)
-    # nur setzen, nicht merken (fuer leise-messen); "leise start" stellt den gewaehlten Modus wieder her
+    # leise probe MODUS [WATT]: nur setzen, nicht merken (fuer leise-messen), wahlweise mit eigener Dauerleistung.
+    # Solange die Marke steht, laesst "leise start" (Netzteil, Spiel, Aufwachen) den Modus in Ruhe;
+    # "leise probe-ende" stellt den gewaehlten Modus wieder her.
     gueltig "$2" || exit 1
+    case "$3" in *[!0-9]*) exit 1;; "") ;; *) case "$2" in leise) PL1=$3; PL2=;; ausgewogen) AUSGEWOGEN_PL1=$3;; esac;; esac
+    mkdir -p "$L"; : > "$L/probe"
     anwenden "$2";;
   netz)
+    rm -f "$L/probe"
     gueltig "$2" || { sag "Aufruf: leise netz leise|ausgewogen|power" "Usage: leise netz leise|ausgewogen|power"; exit 1; }
     merken modus "$2"; anwenden "$(gewaehlt)";;
   akku)
+    rm -f "$L/probe"
     if [ "$2" = gleich ]; then rm -f "$S/modus-akku"
     elif gueltig "$2"; then merken modus-akku "$2"
     else sag "Aufruf: leise akku leise|ausgewogen|power|gleich" "Usage: leise akku leise|ausgewogen|power|gleich"; exit 1; fi
@@ -278,7 +291,7 @@ case "$1" in
     exit 0;;
   bericht)
     # alles, was man fuer einen Modell-Bericht braucht (nur lesen), zum Einfuegen in ein GitHub-Formular
-    echo "Modell: $(lies "$W/sys/class/dmi/id/product_name")   boskoop: $(lies "$W/etc/boskoop/version")   Kernel: $(uname -r)"
+    echo "Modell: $(lies "$W/sys/class/dmi/id/product_name")   boskoop: $(lies "$W/etc/boskoop/version" || { [ -z "$W" ] && dpkg-query -W -f='${Version}' boskoop 2>/dev/null; })   Kernel: $(uname -r)"
     echo "Prozessor: $(sed -n 's/^model name[^:]*: *//p' "$W/proc/cpuinfo" 2>/dev/null | head -1) x$(grep -c '^processor' "$W/proc/cpuinfo" 2>/dev/null)"
     echo "Arbeitsspeicher: $(awk '/MemTotal/{printf "%.1f GB", $2/1048576}' "$W/proc/meminfo" 2>/dev/null)   Akku: $(ls -d "$W"/sys/class/power_supply/BAT* >/dev/null 2>&1 && echo ja || echo nein)"
     echo "Takt-Treiber: $(lies "$CPU/cpufreq/policy0/scaling_driver") / $(lies "$CPU/cpufreq/policy0/scaling_governor")   intel_pstate: $(lies "$PS/status")   HWP: $([ -e "$CPU/cpufreq/policy0/energy_performance_preference" ] && echo ja || echo nein)"
