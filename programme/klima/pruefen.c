@@ -1,6 +1,9 @@
 /* Prueft den Regler von boskoop-klima an einem nachgebildeten MacBook Pro 13" 2013 (MacBookPro11,1).
  * Das Modell stammt aus der Messung vom 11.12.2026 (leise-messen, 150 s Volllast, Zimmer rund 23 Grad):
  *    8 W  1300 U/min 67 C  ·  13 W  2600 U/min 77 C  ·  17 W  3680 U/min 80 C  ·  19 W  5670 U/min 79 C
+ * Die erste Messung mit boskoop-klima auf dem Geraet (22.3.2+79) passt dazu: 13 W 2470 U/min 77 C, 19 W 6160 U/min 77 C.
+ * Dort lief Power mit der Kurve von mbpfan (60 bis 80 Grad) auf vollem Luefter fest: lauter als noetig. Seither hat
+ * boskoop-klima eigene Kurven; Power laesst rund 85 Grad zu und braucht dafuer deutlich weniger Drehzahl.
  * Daraus der Waermewiderstand je Drehzahl. Der Kuehler ist traege (Zeitkonstante rund 40 s), der Chip selbst
  * folgt der Leistung sofort.        cc -O2 -o /tmp/klima-pruefen pruefen.c && /tmp/klima-pruefen
  */
@@ -78,7 +81,8 @@ int main(void) {
     klima_vorgabe leise      = { 75, 88, 0.15, 92,  8,  5 };
     klima_vorgabe ausgewogen = { 70, 86, 0.40, 92, 13,  8 };
     klima_vorgabe ausg17     = { 70, 86, 0.40, 92, 17, 10 };
-    klima_vorgabe power      = { 60, 80, 1.00, 92, 28, 17 };
+    klima_vorgabe power      = { 64, 90, 1.00, 95, 28, 17 };     /* ohne Deckel: Not erst 5 Grad vor der Grenze */
+    klima_vorgabe power_alt  = { 60, 80, 1.00, 92, 28, 17 };     /* Kurve von mbpfan: laeuft auf vollem Luefter fest */
     double deckel_a = U_MIN + 0.40 * (U_MAX - U_MIN), deckel_l = U_MIN + 0.15 * (U_MAX - U_MIN);
     ergebnis e;
 
@@ -89,7 +93,11 @@ int main(void) {
     e = lauf(&ausg17, voll, 1500, 23, 0, 0);
     pruef("Ausgewogen 17 W: Deckel haelt, Leistung gibt nach", e.u_max <= deckel_a + 30 && e.pl1_ende < 17 && e.pl1_ende >= 14 && e.t_max < 89 && e.u_max_spaet - e.u_min_spaet < 120, e);
     e = lauf(&power, voll, 900, 23, 0, 0);
-    pruef("Power, Volllast: kuehlt kraeftig, volle Leistung", e.u_ende > 4500 && e.t_ende < 82 && e.pl1_min == 28, e);
+    pruef("Power, Volllast: volle Leistung, Luefter nicht voll", e.u_ende > 3800 && e.u_ende < 4900 && e.t_ende < 87 && e.pl1_min == 28 && e.u_max_spaet - e.u_min_spaet < 120, e);
+    e = lauf(&power_alt, voll, 900, 23, 0, 0);
+    pruef("(zum Vergleich) Power mit der mbpfan-Kurve", e.u_ende > 5600, e);
+    e = lauf(&power, grafik, 1500, 23, 0, 0);
+    pruef("Power, Grafiklast 24 W: bleibt unter der Grenze", e.t_roh_max < 97 && e.pl1_ende >= 22 && e.u_ende > 6000, e);
     e = lauf(&ausgewogen, spitze, 400, 23, 0, 0);
     pruef("Ausgewogen, 10 s Spitze: Luefter bleibt unten", e.u_max < 1800 && e.u_ende < 1350, e);
     e = lauf(&ausgewogen, ruhe, 300, 23, 0, 0);

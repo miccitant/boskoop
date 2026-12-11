@@ -25,6 +25,9 @@ STANDARD=ausgewogen; SPIEL_MODUS=power
 # boskoop-klima (KLIMA=1): Luefter und Leistung in einem Regler statt mbpfan. Hoechster Anteil des
 # Drehzahlbereichs je Modus in Prozent; darueber nimmt der Regler lieber Leistung zurueck.
 KLIMA=; LEISE_DECKEL=15; AUSGEWOGEN_DECKEL=40; POWER_DECKEL=100
+# Eigene Kurven fuer boskoop-klima, "steigt voll" in Grad C: Der Regler glaettet und nimmt notfalls Leistung
+# zurueck, deshalb darf Power waermer werden als mit mbpfan (rund 85 statt 78 Grad) und bleibt dafuer deutlich leiser.
+LEISE_KLIMA="75 88"; AUSGEWOGEN_KLIMA="70 86"; POWER_KLIMA="64 90"
 # LEISE_WURZEL: nur fuer Tests (falsches /sys, /etc, /run, /var). pkexec reicht die Variable nicht durch.
 W=${LEISE_WURZEL:-}
 # gemessene Werte fuer dieses Modell (nur Zeilen der Form NAME=ZAHL), danach die eigenen aus /etc/leise.conf
@@ -238,9 +241,9 @@ klima() {   # MODUS
     return 0
   fi
   case "$1" in
-    leise) set -- "$1" "$LEISE_DECKEL" $(kurve "$LEISE_LUEFTER");;
-    ausgewogen) set -- "$1" "$AUSGEWOGEN_DECKEL" $(kurve "$AUSGEWOGEN_LUEFTER");;
-    *) set -- "$1" "$POWER_DECKEL" $(kurve "$POWER_LUEFTER");;
+    leise) set -- "$1" "$LEISE_DECKEL" $(kurve "50 $LEISE_KLIMA");;
+    ausgewogen) set -- "$1" "$AUSGEWOGEN_DECKEL" $(kurve "50 $AUSGEWOGEN_KLIMA");;
+    *) set -- "$1" "$POWER_DECKEL" $(kurve "50 $POWER_KLIMA");;
   esac
   # Dauerleistung, die der Modus gerade gesetzt hat; tiefer als rund 60 % davon geht der Regler nicht
   kp=; kz=$(zonen | head -1)

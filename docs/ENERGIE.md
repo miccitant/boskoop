@@ -135,9 +135,15 @@ sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'
 `AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`.
 
 Am einfachsten zum Vergleichen: `sudo leise-messen klima` schaltet boskoop-klima nur für die Dauer der Messung
-ein (etwa 10 Minuten, alle drei Modi unter voller Last) und danach wieder aus. `sudo leise-messen` misst dasselbe
-mit dem bisherigen `mbpfan`. Wer beide Ergebnisse (`/var/log/leise-messen.txt`) schickt, hilft uns, den Regler
-für sein Modell freizugeben.
+ein (etwa 13 Minuten: kurze Lastspitzen und volle Last in allen drei Modi) und danach wieder aus.
+`sudo leise-messen` misst dasselbe mit dem bisherigen `mbpfan`. Wer beide Ergebnisse schickt
+(`/var/log/leise-messen.txt` und `/var/log/leise-messen-klima.txt`), hilft uns, den Regler für sein Modell
+freizugeben.
+
+Erste Messung auf einem MacBook Pro 13" 2013 (11.12.2026): Der Regler lief sauber, Leise und Ausgewogen wie mit
+`mbpfan` (1300 und 2470 U/min), Power aber mit vollem Lüfter. Seither hat boskoop-klima eigene Kurven
+(`LEISE_KLIMA="75 88"`, `AUSGEWOGEN_KLIMA="70 86"`, `POWER_KLIMA="64 90"`, jeweils „steigt ab“ und „voll bei“ in
+Grad): Power darf rund 85 statt 78 Grad warm werden und braucht dafür deutlich weniger Drehzahl.
 
 Tests ohne Mac: `sh programme/klima/pruefen.sh` (Regler an einem nachgebildeten MacBook Pro 2013, Dienst mit
 falschem `/sys`).
@@ -149,8 +155,8 @@ persönliche Daten. Füge die Ausgabe in das
 [Modell-Formular](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml) ein. Besonders hilfreich:
 Wie laut ist der Lüfter in „Ausgewogen“ nach 10 Minuten Video oder Videokonferenz?
 
-Wer 10 Minuten Zeit hat: `sudo leise-messen` vergleicht die drei Modi unter voller Last (Leistung, Takt,
-Temperatur, Lüfter; der Lüfter wird dabei laut) und speichert das Ergebnis in `/var/log/leise-messen.txt`.
+Wer eine Viertelstunde Zeit hat: `sudo leise-messen` vergleicht die drei Modi bei kurzen Lastspitzen und unter
+voller Last (Leistung, Takt, Temperatur, Lüfter; der Lüfter wird dabei laut) und speichert das Ergebnis in `/var/log/leise-messen.txt`.
 Mit diesen Zahlen stimmen wir die Vorgaben für dein Modell ab. Einzelne Stufen ausprobieren geht auch:
 `sudo leise-messen 150 ausgewogen:13 ausgewogen:15`.
 
@@ -277,8 +283,11 @@ It is not on by default on any Mac yet. Switch it on with
 `sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'`; `leise status` then shows a “Climate” line.
 
 Easiest way to compare: `sudo leise-messen klima` switches boskoop-klima on just for the measurement (about
-10 minutes, all three modes under full load) and off again afterwards; `sudo leise-messen` measures the same with
-the current `mbpfan`. Sending us both results (`/var/log/leise-messen.txt`) helps us enable it for your model.
+13 minutes: short load spikes and full load in all three modes) and off again afterwards; `sudo leise-messen`
+measures the same with the current `mbpfan`. Sending us both results (`/var/log/leise-messen.txt` and
+`/var/log/leise-messen-klima.txt`) helps us enable it for your model. boskoop-klima has its own curves
+(`LEISE_KLIMA="75 88"`, `AUSGEWOGEN_KLIMA="70 86"`, `POWER_KLIMA="64 90"`: "rises from" and "full at" in °C);
+Power may run at about 85 °C instead of 78 °C and needs far less fan speed for it.
 
 ### Help out: a report from your Mac
 
@@ -286,8 +295,8 @@ the current `mbpfan`. Sending us both results (`/var/log/leise-messen.txt`) help
 data. Paste the output into the [model form](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml).
 Most helpful: how loud is the fan in "Balanced" after 10 minutes of video or a video call?
 
-If you have 10 minutes: `sudo leise-messen` compares the three modes under full load (power, clock, temperature,
-fan; the fan gets loud) and saves the result to `/var/log/leise-messen.txt`. With these numbers we tune the
+If you have a quarter of an hour: `sudo leise-messen` compares the three modes with short load spikes and under
+full load (power, clock, temperature, fan; the fan gets loud) and saves the result to `/var/log/leise-messen.txt`. With these numbers we tune the
 defaults for your model. You can also try single levels: `sudo leise-messen 150 ausgewogen:13 ausgewogen:15`.
 
 Measured values per model live in [`leise-modelle.conf`](../programme/leise/leise-modelle.conf). If your Mac is

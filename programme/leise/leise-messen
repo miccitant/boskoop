@@ -1,13 +1,14 @@
 #!/bin/sh
 # leise-messen: vergleicht Leise, Ausgewogen und Power auf diesem Mac.
-# Je Modus 30 s Ruhe, ein kurzer Sprint (ein Kern) und volle Last auf allen Kernen; gemessen werden
-# Leistung, Takt, Temperatur und Luefter. Dauert etwa 10 Minuten, der Luefter wird dabei laut.
+# Erst je Modus zwei kurze Lastspitzen (heult der Luefter bei einem Programmstart auf?), dann je Modus 30 s Ruhe,
+# ein kurzer Sprint (ein Kern) und volle Last auf allen Kernen; gemessen werden Leistung, Takt, Temperatur und
+# Luefter. Dauert etwa 13 Minuten, der Luefter wird dabei laut.
 # Danach gilt wieder der gewaehlte Modus. Ergebnis: /var/log/leise-messen.txt (zum Einfuegen in einen Bericht).
 #   sudo leise-messen [SEKUNDEN_LAST] [MODUS[:WATT] ...]     (Vorgabe: 150 leise ausgewogen power)
 # Mit MODUS:WATT laesst sich eine eigene Dauerleistung ausprobieren, z. B.  sudo leise-messen 150 ausgewogen:13
 #   sudo leise-messen klima [SEKUNDEN_LAST] [MODUS ...]      dieselbe Messung mit dem neuen Regler boskoop-klima
 # (statt mbpfan), nur fuer die Dauer der Messung. Danach regelt wieder, was vorher geregelt hat.
-# leise-messen: compares quiet, balanced and power on this Mac (about 10 minutes, the fan gets loud).
+# leise-messen: compares quiet, balanced and power on this Mac (about 13 minutes, the fan gets loud).
 [ -n "${MESSEN_WURZEL:-}" ] || [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten / please run with sudo: sudo leise-messen"; exit 1; }
 L=${LEISE:-/usr/local/bin/leise}
 KL=; [ "$1" = klima ] && { KL=1; shift; }
@@ -15,7 +16,7 @@ DAUER=150
 case "$1" in ""|*[!0-9]*) ;; *) DAUER=$1; shift;; esac
 [ $# -gt 0 ] || set -- leise ausgewogen power
 RUHE=${RUHE:-30}
-AUS=${AUSGABE:-/var/log/leise-messen.txt}
+AUS=${AUSGABE:-/var/log/leise-messen${KL:+-klima}.txt}
 W=${MESSEN_WURZEL:-}     # nur fuer Tests: falsches /sys und /run
 N=$(nproc 2>/dev/null || echo 2)
 Z=$W/sys/class/powercap/intel-rapl:0
@@ -64,6 +65,27 @@ trap ende EXIT
 echo "leise-messen $(date '+%Y-%m-%d %H:%M')   Modell: $(cat "$W/sys/class/dmi/id/product_name" 2>/dev/null)   Kerne: $N   Last: ${DAUER} s${KL:+   Regler: boskoop-klima}"
 printf '%-13s %7s | %6s %8s %6s %10s | %7s %10s | %s\n' Modus Sprint Watt Takt Temp Luefter "max C" "max U/min" Grenze
 } | tee "$AUS"
+# Lastspitzen: zweimal SPITZE Sekunden volle Last mit Pause, wie ein Programmstart. Gemessen wird, wie weit der
+# Luefter dabei hochgeht. Zuerst und fuer alle Modi, solange der Mac noch nicht von der Dauerlast warm ist.
+SPITZE=${SPITZE:-8}
+if [ "$SPITZE" -gt 0 ]; then
+  for mw in "$@"; do
+    m=${mw%%:*}; wt=; case "$mw" in *:*) wt=${mw#*:};; esac
+    $L probe "$m" $wt >/dev/null 2>&1 || continue
+    sleep "$RUHE"
+    r0=$(rpm); c0=$(temp); mt=$c0; mr=$r0; durchgang=0
+    while [ $durchgang -lt 2 ]; do
+      durchgang=$((durchgang + 1))
+      k=0; while [ $k -lt "$N" ]; do ( while :; do :; done ) & PIDS="$PIDS $!"; k=$((k + 1)); done
+      s=0; while [ $s -lt $((SPITZE + 12)) ]; do
+        sleep 1; s=$((s + 1)); [ $s -eq "$SPITZE" ] && last_aus
+        t=$(temp); r=$(rpm); [ "$t" -gt "$mt" ] && mt=$t; [ "$r" -gt "$mr" ] && mr=$r
+      done
+    done
+    printf '%-13s Spitzen 2 x %s s: Luefter vorher %s, hoechstens %s U/min (+%s) · Temp vorher %s, hoechstens %s C\n' \
+      "$mw" "$SPITZE" "$r0" "$mr" $((mr - r0)) "$c0" "$mt" | tee -a "$AUS"
+  done
+fi
 for mw in "$@"; do
   m=${mw%%:*}; wt=; case "$mw" in *:*) wt=${mw#*:};; esac
   $L probe "$m" $wt >/dev/null 2>&1 || { echo "$mw: Modus nicht setzbar" | tee -a "$AUS"; continue; }
@@ -101,6 +123,7 @@ for mw in "$@"; do
 done
 ende; trap - EXIT
 {
+echo "Spitzen = zwei kurze Lastspitzen wie bei einem Programmstart: so weit geht der Luefter dabei hoch."
 echo "Sprint = kurze Aufgabe auf einem Kern (kleiner ist schneller). Watt, Takt, Temp, Luefter = Mittel der letzten 30 s unter Volllast. Grenze = erlaubte Dauerleistung."
 $L bericht 2>/dev/null
 [ -n "$KL" ] && journalctl -u boskoop-klima -n 8 -o cat 2>/dev/null | sed 's/^/boskoop-klima: /'
