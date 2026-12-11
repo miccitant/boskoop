@@ -100,5 +100,35 @@ soll imac start         -- ausgewogen kein-turbo:0 pl1=39000000 pl2=65000000 fen
 soll imac leise         -- leise kein-turbo:1 pl1=26000000 pl2=32500000 fenster=1000000 takt=3400000 epp=- epb=8 gpu=- luefter=53 60 73
 soll imac power         -- power kein-turbo:0 pl1=65000000 pl2=81250000 fenster=1000000 takt=3400000 epp=- epb=0 gpu=- luefter=40 45 65
 
+# boskoop-klima: nur mit KLIMA=1 und Apple-Luefter schreibt "leise" die Vorgaben fuer den Dienst (/run/leise/klima)
+klima_soll() {   # MAC MODUS -- ERWARTET (eine Zeile)
+  LEISE_WURZEL=$T/$1 sh "$D/leise" "$2" >/dev/null 2>&1
+  ist=$(cat "$T/$1/run/leise/klima" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'); [ -n "$ist" ] || ist=-
+  shift 3
+  if [ "$ist" = "$*" ]; then echo "ok    klima: $*"; else echo "FEHLER klima"; echo "   soll: $*"; echo "   ist:  $ist"; FEHLER=1; fi
+}
+sh "$D/test-mac.sh" "$T/klima" haswell
+mkdir -p "$T/klima/sys/devices/platform/applesmc.768"; echo 1300 > "$T/klima/sys/devices/platform/applesmc.768/fan1_min"
+klima_soll klima ausgewogen -- -
+echo KLIMA=1 > "$T/klima/etc/leise.conf"
+klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=40 pl1=16.8 boden=10.4
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=11.2 boden=6.9
+klima_soll klima power      -- modus=power t_steigt=60 t_voll=80 deckel=100 pl1=28.0 boden=17.4
+printf 'KLIMA=1\nAUSGEWOGEN_DECKEL=30\nAUSGEWOGEN_PL1=13\n' > "$T/klima/etc/leise.conf"
+klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=30 pl1=13.0 boden=8.1
+# aus der Modell-Tabelle (nur NAME=ZAHL), eigene Datei geht vor
+rm -f "$T/klima/etc/leise.conf"; mkdir -p "$T/klima/usr/share/boskoop"
+echo "MacBookPro11,1 PL1=8 AUSGEWOGEN_PL1=13 KLIMA=1" > "$T/klima/usr/share/boskoop/leise-modelle.conf"
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=8.0 boden=5.0
+echo KLIMA=0 > "$T/klima/etc/leise.conf"
+klima_soll klima leise      -- -
+# Mac ohne Apple-Luefter (kein applesmc): nie
+sh "$D/test-mac.sh" "$T/klima2" haswell; echo KLIMA=1 > "$T/klima2/etc/leise.conf"
+klima_soll klima2 ausgewogen -- -
+# Prozessor mit 85 Grad Grenze: Kurve 15 Grad tiefer, ohne Leistungsgrenze keine Watt
+sh "$D/test-mac.sh" "$T/klima3" core2; echo KLIMA=1 > "$T/klima3/etc/leise.conf"; echo 85000 > "$T/klima3/sys/class/hwmon/hwmon1/temp1_crit"
+mkdir -p "$T/klima3/sys/devices/platform/applesmc.768"; echo 1800 > "$T/klima3/sys/devices/platform/applesmc.768/fan1_min"
+klima_soll klima3 ausgewogen -- modus=ausgewogen t_steigt=55 t_voll=71 deckel=40
+
 [ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER

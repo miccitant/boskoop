@@ -105,6 +105,39 @@ SPIEL_MODUS=power      # Modus während eines Spiels (leer = keiner)
 
 Im Terminal: `leise status` zeigt den Stand, `sudo leise leise|ausgewogen|power` schaltet um.
 
+## Zum Ausprobieren: boskoop-klima
+
+Bisher regeln zwei Programme nebeneinander: `leise` begrenzt die Leistung, `mbpfan` den Lüfter. Keines weiß vom
+anderen. `mbpfan` dreht bei steigender Temperatur schnell hoch und erst spät wieder herunter, und wie laut ein
+Modus wird, hängt vom Wetter ab.
+
+`boskoop-klima` macht beides in einem Regler:
+
+- Jeder Modus hat eine **Obergrenze für den Lüfter** (Leise 15 %, Ausgewogen 40 %, Power 100 % des Drehzahlbereichs).
+- Bis dorthin folgt der Lüfter ruhig der geglätteten Temperatur. Kurze Spitzen (Programmstart) bewegen ihn nicht.
+- Reicht die Obergrenze nicht (heißes Zimmer, Grafiklast), nimmt der Regler die Dauerleistung in kleinen Schritten
+  zurück, statt lauter zu werden, und gibt sie wieder frei, wenn es kühler ist.
+- Kurz vor der Grenze des Prozessors gilt keine Obergrenze: voller Lüfter.
+
+Sicherheit: Der Lüfter bleibt in Apples Automatik. boskoop-klima hebt nur die Mindestdrehzahl an, der Mac kann
+jederzeit von sich aus schneller drehen. Hängt der Dienst, regelt der Mac weiter. Endet er mit einem Fehler,
+übernimmt wieder `mbpfan`.
+
+Noch ist der Regler auf keinem Mac von selbst an. Einschalten (MacBooks mit Apple-Lüfter, ab 2011 auch mit
+Leistungsregelung):
+
+```
+sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'
+```
+
+`leise status` zeigt dann eine Zeile „Klima“, `boskoop-klima --zeigen` alles, was der Regler sieht. Zurück:
+`KLIMA=1` aus `/etc/leise.conf` löschen und `sudo leise start`. Eigene Obergrenzen: `LEISE_DECKEL=15`,
+`AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`. Wer misst (`sudo leise-messen`), hilft uns, den Regler für sein
+Modell freizugeben.
+
+Tests ohne Mac: `sh programme/klima/pruefen.sh` (Regler an einem nachgebildeten MacBook Pro 2013, Dienst mit
+falschem `/sys`).
+
 ## Hilf mit: Bericht von deinem Mac
 
 `leise bericht` im Terminal zeigt alles, was wir brauchen (Modell, Prozessor, Grenzen, Lüfter, Speicher), ohne
@@ -224,6 +257,20 @@ H.264. It is only allowed to work on YouTube. To turn it off: in the browser und
 
 `/etc/leise.conf` (edit with `sudo`, then pick the mode again). The keys are shown in the German section above.
 In the terminal: `leise status` shows the state, `sudo leise leise|ausgewogen|power` switches (quiet, balanced, power).
+
+### To try: boskoop-klima
+
+So far two programs work side by side: `leise` limits power, `mbpfan` drives the fan, and neither knows about
+the other. `boskoop-klima` does both in one controller. Each mode has a **fan ceiling** (Quiet 15 %, Balanced 40 %,
+Power 100 % of the speed range). Up to it the fan calmly follows the smoothed temperature; short bursts do not
+move it. If the ceiling is not enough (hot room, graphics load), the controller trims sustained power in small
+steps instead of getting louder. Close to the processor's limit there is no ceiling.
+
+Safety: the fan stays in Apple's automatic mode. boskoop-klima only raises the minimum speed, so the Mac can
+always spin faster on its own and keeps regulating if the service hangs; if the service fails, `mbpfan` takes over.
+
+It is not on by default on any Mac yet. Switch it on with
+`sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'`; `leise status` then shows a “Climate” line.
 
 ### Help out: a report from your Mac
 
