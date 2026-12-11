@@ -555,6 +555,15 @@ def stimme_laden(name, fortschritt=print):
         fortschritt("FEHLER unbekannte Stimme")
         return False
     os.makedirs(STIMMEN, exist_ok=True)
+    if piper_programm() and os.path.exists(piper_pfad(name)) and os.path.exists(piper_pfad(name) + ".json"):
+        fortschritt("100")
+        return True
+    zuletzt = [-1]
+
+    def melden(prozent):
+        if prozent != zuletzt[0]:
+            zuletzt[0] = prozent
+            fortschritt("%d" % prozent)
 
     def holen(url, ziel, anteil_von, anteil_bis):
         tmp = ziel + ".laden"
@@ -568,12 +577,12 @@ def stimme_laden(name, fortschritt=print):
                 f.write(b)
                 n += len(b)
                 if gesamt:
-                    fortschritt("%d" % (anteil_von + (anteil_bis - anteil_von) * n // gesamt))
+                    melden(anteil_von + (anteil_bis - anteil_von) * n // gesamt)
         os.replace(tmp, ziel)
 
     try:
         if not piper_programm():
-            fortschritt("0")
+            melden(0)
             tar = os.path.join(STIMMEN, "piper.tar.gz")
             holen(PIPER_PROGRAMM, tar, 0, 25)
             with tarfile.open(tar) as t:

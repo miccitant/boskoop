@@ -1630,7 +1630,7 @@ def bereich_hilfen_gesprochen(fenster):
     except ValueError:
         tempo = 50
     s.pack_start(gruppe(
-        zeile(_("Systemstimme"), cb),
+        zeile(_("Stimme"), cb),
         regler(_("Sprechtempo"), 0, 100, 5, tempo, lambda v: hilfe_setzen("sprechen_tempo", int(v)),
                links=_("Langsam"), rechts=_("Schnell"), marken=[50]),
         tasten_hinweis((_("⌥Esc"), _("Markierten Text vorlesen, nochmal drücken hört auf"))),
@@ -1639,7 +1639,7 @@ def bereich_hilfen_gesprochen(fenster):
     s.pack_start(knopfleiste(knopf(_("Ausprobieren"), lambda: start(
         "boskoop-hilfen", "sagen", _("Guten Tag. Ich lese dir vor, was du markierst.")))), False, False, 0)
     s.pack_start(hinweis(_("Die natürlichen Stimmen (Piper) werden einmal aus dem Internet geladen und "
-                           "sprechen danach ohne Internet. Pico und eSpeak sind schon an Bord.")), False, False, 0)
+                           "sprechen danach ohne Internet.")), False, False, 0)
     return s
 
 
