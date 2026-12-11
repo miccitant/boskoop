@@ -92,6 +92,7 @@ class Fenster(Gtk.Window):
     def __init__(self):
         super().__init__(title=_("Mac retten"))
         self.set_default_size(620, -1)
+        self.set_resizable(False)
         self.set_icon_name("boskoop-rettung")
         self.set_position(Gtk.WindowPosition.CENTER)
         p = Gtk.CssProvider()
@@ -114,7 +115,8 @@ class Fenster(Gtk.Window):
         self.karte("drive-harddisk", _("Dateien retten"),
                    _("Öffnet die Festplatte nur zum Lesen. Zieh deine Ordner dann einfach auf einen USB-Stick "
                      "oder eine externe Festplatte."), _("Festplatte öffnen"), self.dateien)
-        self.karte("document-open-recent", _("Früheren Stand zurückholen"),
+        self.karte("timeshift" if Gtk.IconTheme.get_default().has_icon("timeshift") else "document-open-recent",
+                   _("Früheren Stand zurückholen"),
                    _("Wie Time Machine: Hol das System von einem Timeshift-Schnappschuss zurück, z. B. vor einem "
                      "Update, das Probleme macht."), _("Timeshift öffnen"), self.timeshift)
         if LIVE:
@@ -136,7 +138,7 @@ class Fenster(Gtk.Window):
     def lab(self, text, klasse=None):
         l = Gtk.Label(label=text, xalign=0)
         l.set_line_wrap(True)
-        l.set_max_width_chars(70)
+        l.set_max_width_chars(52)
         if klasse:
             l.get_style_context().add_class(klasse)
         return l

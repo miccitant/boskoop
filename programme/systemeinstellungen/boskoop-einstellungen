@@ -1293,13 +1293,19 @@ def bereich_timemachine(fenster):
         if cfg.get("schedule_monthly") == "true":
             plan.append(_("monatlich"))
         ziel = cfg.get("backup_device_uuid", "")
-        name = ""
+        name = _("nicht angeschlossen")
         for p in glob.glob("/dev/disk/by-uuid/*"):
             if os.path.basename(p) == ziel:
                 dev = os.path.realpath(p)
-                name = run("lsblk", "-no", "LABEL", dev).strip()
+                t = run("lsblk", "-dno", "LABEL,SIZE,RM", dev).split()
+                gr = t[-2] if len(t) >= 2 else ""
+                if len(t) >= 3:
+                    name = "%s (%s)" % (t[0], gr)
+                else:
+                    name = (_("Wechselmedium") if t[-1:] == ["1"] else _("Eingebaute Festplatte")) + \
+                        (" (%s)" % gr if gr else "")
         s.pack_start(gruppe(
-            zeile(_("Backup-Volume"), wert_label(name or ziel[:8])),
+            zeile(_("Backup-Volume"), wert_label(name)),
             zeile(_("Automatische Backups"), wert_label(", ".join(plan) if plan else _("Aus"))),
         ), False, False, 0)
     else:
@@ -3086,7 +3092,7 @@ def restlaufzeit(bat):
             return None
         schnitt = sum(raten) / len(raten)
         return (_("noch etwa {dauer}").format(dauer=dauer_text(w["now"] / schnitt)),
-                _("Gerechnet mit deinem Durchschnittsverbrauch von {watt} W, nicht mit dem Augenblickswert.").format(
+                _("Gerechnet mit deinem Verbrauch der letzten halben Stunde ({watt} W), nicht mit dem Augenblickswert.").format(
                     watt=zahl_text(schnitt)))
     if st == "Charging" and w["now"] and w["full"]:
         ziel = w["full"] * min(limit, 100) / 100
@@ -3171,23 +3177,36 @@ class AkkuKurve(Gtk.DrawingArea):
             cr.show_text(_("Noch keine Daten – upower sammelt sie im Hintergrund."))
             return
         gruen = hex_rgb(FARBEN["gruen"])
-        # Flaeche
-        cr.move_to(x(pkt[0][0]), y(0))
-        for t, pz, _z in pkt:
-            cr.line_to(x(t), y(pz))
-        cr.line_to(x(pkt[-1][0]), y(0))
-        cr.close_path()
-        cr.set_source_rgba(*gruen, 0.35)
-        cr.fill()
+        # Luecken (Mac aus oder im Ruhezustand: upower schreibt nichts) bleiben leer
+        LUECKE = 1800
+        stuecke = [[pkt[0]]]
+        for a_, b_ in zip(pkt, pkt[1:]):
+            if b_[0] - a_[0] > LUECKE:
+                stuecke.append([])
+            stuecke[-1].append(b_)
+        for st in stuecke:
+            if len(st) < 2:
+                continue
+            cr.move_to(x(st[0][0]), y(0))
+            for t, pz, _z in st:
+                cr.line_to(x(t), y(pz))
+            cr.line_to(x(st[-1][0]), y(0))
+            cr.close_path()
+            cr.set_source_rgba(*gruen, 0.35)
+            cr.fill()
         # Linie, rot unter 20 %
         cr.set_line_width(2)
         for (t1, p1, _a), (t2, p2, _b) in zip(pkt, pkt[1:]):
+            if t2 - t1 > LUECKE:
+                continue
             cr.set_source_rgb(*(hex_rgb(FARBEN["rot"]) if min(p1, p2) < 20 else gruen))
             cr.move_to(x(t1), y(p1))
             cr.line_to(x(t2), y(p2))
             cr.stroke()
         # Ladephasen als Balken unter der Kurve
         for (t1, _p1, z1), (t2, _p2, _z2) in zip(pkt, pkt[1:]):
+            if t2 - t1 > LUECKE:
+                continue
             if z1 in ("charging", "fully-charged", "pending-charge"):
                 cr.set_source_rgba(*gruen, 0.9)
                 cr.rectangle(x(t1), y(0) + 3, max(1, x(t2) - x(t1)), 4)
@@ -3213,7 +3232,7 @@ def bereich_akkubericht(fenster):
     raten = [r for t, r, z in upower_verlauf("rate", jetzt - 24 * 3600) if z == "discharging" and r > 0.3]
     if raten:
         schnitt = sum(raten) / len(raten)
-        unten = _("Durchschnittlicher Verbrauch im Akkubetrieb: {watt} W").format(
+        unten = _("Im Schnitt der letzten 24 Stunden im Akkubetrieb: {watt} W").format(
             watt=zahl_text(schnitt))
         if w["full"]:
             unten += " · " + _("ein voller Akku reicht damit etwa {dauer}").format(dauer=dauer_text(w["full"] / schnitt))
