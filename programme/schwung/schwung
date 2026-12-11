@@ -24,8 +24,8 @@ DEFAULTS = {
 }
 
 # Programme, in denen Wischen mit zwei Fingern zurueck/vor blaettert (WM_CLASS, klein geschrieben)
-WISCH_PROGRAMME = ("firefox", "google-chrome", "chromium", "chromium-browser", "brave-browser", "thunar",
-                   "xreader", "yelp", "epiphany", "vivaldi-stable", "microsoft-edge", "opera")
+WISCH_PROGRAMME = ("firefox", "thunar", "xreader", "yelp", "epiphany")
+# Chrome, Brave, Edge, Vivaldi, Opera (Chromium) blaettern schon selbst mit zwei Fingern: nicht doppelt
 
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
 ABS_X, ABS_Y = 0, 1
