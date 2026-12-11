@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""boskoop-appimage: Doppelklick auf eine .AppImage-Datei wie am Mac ("In Programme ziehen").
+Fragt einmal, legt das Programm in den Ordner ~/Programme, macht es startbar und traegt es mit Name und
+Symbol unter Programme ein (Spotlight und das Dock-Symbol "Programme" finden es). Loeschen: die Datei aus
+~/Programme in den Papierkorb ziehen, der Eintrag verschwindet beim naechsten Start-Versuch von selbst.
+  boskoop-appimage DATEI              Dialog (liegt die Datei schon in ~/Programme: gleich starten)
+  boskoop-appimage --start DATEI ...  Programm starten (von den angelegten Eintraegen benutzt)
+Laeuft nur, solange der Dialog offen ist.
+"""
+import gettext
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+HOME = os.path.expanduser("~")
+PROGRAMME = os.path.join(HOME, _("Programme"))     # wie /Programme am Mac, aber im eigenen Ordner
+EINTRAEGE = os.path.join(HOME, ".local/share/applications")
+SYMBOLE = os.path.join(HOME, ".local/share/icons/boskoop-appimage")
+
+
+def pfad_aus(arg):
+    if arg.startswith("file://"):
+        return urllib.parse.unquote(urllib.parse.urlparse(arg).path)
+    return os.path.abspath(arg)
+
+
+def kurzname(pfad):
+    """ohne Versionsnummer, damit eine neue Version den alten Eintrag ersetzt"""
+    return re.sub(r"[^A-Za-z0-9]+", "-", anzeigename(pfad)).strip("-").lower() or "programm"
+
+
+def anzeigename(pfad):
+    """'Obsidian-1.7.7.AppImage' -> 'Obsidian'"""
+    n = re.sub(r"\.appimage$", "", os.path.basename(pfad), flags=re.I)
+    teile = [t for t in re.split(r"[-_ ]+", n) if t and not re.match(r"^v?\d", t)
+             and t.lower() not in ("x86", "x64", "amd64", "linux", "appimage", "x86-64")]
+    return " ".join(teile) or n
+
+
+def fuse2_da():
+    return any(os.path.exists(p) for p in glob.glob("/usr/lib/*/libfuse.so.2*") + glob.glob("/lib/*/libfuse.so.2*"))
+
+
+def starten(pfad, args=()):
+    os.chmod(pfad, os.stat(pfad).st_mode | 0o111)
+    env = dict(os.environ)
+    if not fuse2_da():                     # ohne libfuse2 auspacken statt einhaengen (langsamer, geht aber)
+        env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+    subprocess.Popen([pfad, *args], env=env, start_new_session=True, cwd=HOME,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def innen_lesen(pfad):
+    """Name und Symbol aus der AppImage (Typ 2: --appimage-extract). -> (name, name_de, symbol_datei|None)"""
+    name = name_de = None
+    symbol = None
+    tmp = tempfile.mkdtemp(prefix="boskoop-appimage-")
+    try:
+        os.chmod(pfad, os.stat(pfad).st_mode | 0o111)
+        for muster in ("*.desktop", ".DirIcon"):
+            subprocess.run([pfad, "--appimage-extract", muster], cwd=tmp, timeout=60,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        wurzel = os.path.join(tmp, "squashfs-root")
+        for d in glob.glob(os.path.join(wurzel, "*.desktop")):
+            text = open(d, encoding="utf-8", errors="replace").read()
+            m = re.search(r"^Name=(.+)$", text, re.M)
+            name = m.group(1).strip() if m else None
+            m = re.search(r"^Name\[%s\]=(.+)$" % SPRACHE, text, re.M)
+            name_de = m.group(1).strip() if m else None
+            break
+        di = os.path.join(wurzel, ".DirIcon")
+        if os.path.islink(di):                         # zeigt meist auf name.png/svg, die noch fehlen
+            ziel = os.readlink(di)
+            subprocess.run([pfad, "--appimage-extract", ziel], cwd=tmp, timeout=60,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            di = os.path.join(wurzel, ziel)
+        if os.path.isfile(di) and os.path.getsize(di) > 0:
+            os.makedirs(SYMBOLE, exist_ok=True)
+            kopf = open(di, "rb").read(256)
+            endung = ".svg" if b"<svg" in kopf or kopf.lstrip().startswith(b"<?xml") else ".png"
+            symbol = os.path.join(SYMBOLE, kurzname(pfad) + endung)
+            shutil.copyfile(di, symbol)
+    except Exception:
+        pass
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return name, name_de, symbol
+
+
+def eintragen(pfad):
+    """In ~/Programme legen (verschieben, aus einem Abbild kopieren) und Eintrag unter Programme anlegen."""
+    os.makedirs(PROGRAMME, exist_ok=True)
+    ziel = os.path.join(PROGRAMME, os.path.basename(pfad))
+    if os.path.realpath(pfad) != os.path.realpath(ziel):
+        if os.path.exists(ziel):
+            os.remove(ziel)                             # neuere Version ersetzt die alte
+        if os.access(os.path.dirname(pfad), os.W_OK):
+            shutil.move(pfad, ziel)
+        else:
+            shutil.copy2(pfad, ziel)
+    os.chmod(ziel, os.stat(ziel).st_mode | 0o111)
+    name, name_lokal, symbol = innen_lesen(ziel)
+    name = name or anzeigename(ziel)
+    os.makedirs(EINTRAEGE, exist_ok=True)
+    eintrag = os.path.join(EINTRAEGE, "boskoop-appimage-%s.desktop" % kurzname(ziel))
+    # aeltere Version desselben Programms in Programme: in den Papierkorb (wie "Ersetzen" am Mac)
+    if os.path.exists(eintrag):
+        m = re.search(r"^X-Boskoop-AppImage=(.+)$", open(eintrag, encoding="utf-8").read(), re.M)
+        alt = m.group(1) if m else ""
+        if alt and alt != ziel and os.path.dirname(alt) == PROGRAMME and os.path.isfile(alt):
+            subprocess.run(["gio", "trash", alt], stderr=subprocess.DEVNULL)
+    zeilen = ["[Desktop Entry]", "Type=Application", "Name=%s" % name]
+    if name_lokal and name_lokal != name:
+        zeilen.append("Name[%s]=%s" % (SPRACHE, name_lokal))
+    zeilen += ["Comment=%s" % _("Programm in deinem Ordner Programme"),
+               'Exec=boskoop-appimage --start "%s" %%U' % ziel.replace('"', '\\"'),
+               "Icon=%s" % (symbol or "application-x-executable"),
+               "Terminal=false", "Categories=Utility;", "X-Boskoop-AppImage=%s" % ziel]
+    with open(eintrag, "w", encoding="utf-8") as f:
+        f.write("\n".join(zeilen) + "\n")
+    if shutil.which("update-desktop-database"):
+        subprocess.run(["update-desktop-database", "-q", EINTRAEGE], stderr=subprocess.DEVNULL)
+    return ziel, name
+
+
+def aufraeumen(pfad):
+    """Datei wurde geloescht: Eintrag und Symbol weg."""
+    for e in glob.glob(os.path.join(EINTRAEGE, "boskoop-appimage-*.desktop")):
+        try:
+            if ("X-Boskoop-AppImage=%s\n" % pfad) in open(e, encoding="utf-8").read():
+                os.remove(e)
+        except OSError:
+            pass
+    for s in glob.glob(os.path.join(SYMBOLE, kurzname(pfad) + ".*")):
+        os.remove(s)
+
+
+def dialog(pfad):
+    sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
+    from boskoop_hinweis import Hinweis
+    from gi.repository import GLib
+    import threading
+
+    h = Hinweis(_("„%s“ ist ein Programm für Linux.") % os.path.basename(pfad),
+                _("Leg es wie am Mac in deinen Ordner Programme, dann findest du es dort und mit Spotlight.")
+                + "\n\n" + _("Öffne nur Programme aus Quellen, denen du vertraust."),
+                "application-x-executable")
+
+    def ok(h):
+        h.gesperrt(True)
+        h.status(_("Lege es in Programme …"))
+
+        def arbeit():
+            try:
+                ziel, _name = eintragen(pfad)
+            except Exception as e:
+                GLib.idle_add(fehler, str(e))
+                return
+            starten(ziel)
+            GLib.idle_add(h.schliessen)
+
+        def fehler(t):
+            h.status(_("Das hat nicht geklappt: %s") % t)
+            h.gesperrt(False)
+
+        threading.Thread(target=arbeit, daemon=True).start()
+
+    def einmal(h):
+        starten(pfad)
+        h.schliessen()
+
+    h.knopf(_("In Programme legen und öffnen"), ok, haupt=True)
+    h.knopf(_("Nur öffnen"), einmal)
+    h.knopf(_("Abbrechen"), lambda h: h.schliessen(), abbrechen=True)
+    h.zeigen()
+
+
+def hinweis(text):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-i", "application-x-executable", text], stderr=subprocess.DEVNULL)
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        print(__doc__.strip())
+        return
+    if a[0] == "--start" and len(a) >= 2:
+        p = a[1]
+        if not os.path.isfile(p):
+            aufraeumen(p)
+            hinweis(_("„%s“ gibt es nicht mehr. Der Eintrag wurde entfernt.") % os.path.basename(p))
+            return
+        starten(p, a[2:])
+        return
+    p = pfad_aus(a[0])
+    if os.path.dirname(os.path.realpath(p)) == os.path.realpath(PROGRAMME):
+        # liegt schon in Programme (z. B. selbst hineingezogen): Eintrag anlegen, falls er fehlt, und oeffnen
+        if not os.path.exists(os.path.join(EINTRAEGE, "boskoop-appimage-%s.desktop" % kurzname(p))):
+            eintragen(p)
+        starten(p)
+        return
+    dialog(p)
+
+
+if __name__ == "__main__":
+    main()

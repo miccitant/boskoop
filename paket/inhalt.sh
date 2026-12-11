@@ -109,7 +109,7 @@ sh "$L/bauen.sh" "$R/usr/local/bin"
 put $L/diktat/boskoop-diktat                  usr/local/bin/boskoop-diktat 755
 put $L/tags/boskoop-tags                      usr/local/bin/boskoop-tags 755
 put $L/emoji/emoji.tsv                        usr/share/boskoop/emoji.tsv 644
-for f in lieblinge-konto toshy-lieblinge.py tags/tags-aktion.py; do
+for f in lieblinge-konto toshy-lieblinge.py tags/tags-aktion.py hud/hud-konto; do
     put $L/$f usr/share/boskoop/mac-lieblinge/$(basename $f) 755; done
 put $L/diktat/einrichten.sh                   usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh 755
 put $L/symbole/boskoop-kontrollzentrum.svg    usr/local/share/icons/hicolor/scalable/apps/boskoop-kontrollzentrum.svg 644
@@ -175,15 +175,29 @@ put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 
 for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch; do
     put $C/programme/thunar-blass/$f $W/thunar-blass/$f 644; done
 for f in deb-bauen.sh stapel.patch zoom-fluessig.patch minimiert.patch mac-ordnung.patch log-sicher.patch \
-         papierkorb-zuruecklegen.patch; do
+         papierkorb-zuruecklegen.patch papierkorb-leeren.patch; do
     put $C/programme/plank-stapel/$f $W/plank-stapel/$f 644; done
 put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
 put $C/programme/fenster-genie/deb-bauen.sh   $W/fenster-genie/deb-bauen.sh 644
 put $C/programme/fenster-genie/genie.patch    $W/fenster-genie/genie.patch 644
+put $C/programme/fenster-genie/zoom.patch     $W/fenster-genie/zoom.patch 644
 put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
+
+# ---------- Toene wie am Mac (selbst gerechnet): Klangthema boskoop, Startton ----------
+TO=$C/programme/toene
+python3 -I "$TO/machen.py" "$R/usr/share/sounds/boskoop/stereo" >/dev/null
+put $TO/index.theme               usr/share/sounds/boskoop/index.theme 644
+put $TO/boskoop-ton               usr/local/bin/boskoop-ton 755
+put $TO/boskoop-startton.desktop  etc/xdg/autostart/boskoop-startton.desktop 644
+
+# ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
+NR=$C/programme/nachruesten
+put $NR/boskoop-nachruesten          usr/local/bin/boskoop-nachruesten 755
+put $NR/boskoop-nachruesten.desktop  etc/xdg/autostart/boskoop-nachruesten.desktop 644
+for f in "$NR"/schritte/*.sh; do put "$f" "usr/share/boskoop/nachruesten/$(basename "$f")" 644; done
 
 # ---------- Mac-Programme: Vorschau, Fotos, Mail/Kalender/Kontakte, iCloud, Office ----------
 MP=$C/programme/mac-programme
@@ -204,11 +218,21 @@ put $FE/boskoop-auspacken.desktop  usr/local/share/applications/boskoop-auspacke
 put $FE/konto.py                   usr/share/boskoop/finder-extras/konto.py 755
 put $FE/konto.sh                   usr/share/boskoop/finder-extras/konto.sh 755
 
+# ---------- Mac-/Windows-Programme: Linux-Version anbieten; AppImage in Programme legen ----------
+FP=$C/programme/fremde-programme
+put $FP/boskoop-fremdes-programm          usr/local/bin/boskoop-fremdes-programm 755
+put $FP/boskoop-fremdes-programm.desktop  usr/local/share/applications/boskoop-fremdes-programm.desktop 644
+put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
+put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
+put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
+put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
+
 # ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------
 PK=$C/programme/papierkorb
 mkdir -p "$R/usr/share/boskoop/papierkorb"; rsync -a --exclude LIESMICH.md "$PK/" "$R/usr/share/boskoop/papierkorb/quelle/"
 put $PK/papierkorb-konto   usr/share/boskoop/papierkorb/papierkorb-konto 755
 put $PK/plank-deutsch.py   usr/share/boskoop/papierkorb/plank-deutsch.py 755
+put $PK/boskoop-papierkorb-leeren usr/local/bin/boskoop-papierkorb-leeren 755
 
 # ---------- Pixel-Symbole (postinst baut sie in die WhiteSur-Themen ein) ----------
 PS=$C/programme/pixel-symbole

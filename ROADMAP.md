@@ -27,6 +27,12 @@ Spotlight, Übersicht mit der Leertaste, Mission Control, aktive Ecken, Dock mit
 - **Ein Finder, der mehr kann als der Finder:** Spalten-Ansicht (⌘3), Ordnergrößen in der Liste, „Terminal hier öffnen“ für Fortgeschrittene
 - **Mehr Sprachen:** boskoop auf Französisch, Italienisch, Spanisch und mehr ([so geht's](sprachen/README.md))
 
+## ❓ Wir fragen dich: Braucht ihr das?
+
+Hier sind wir unsicher, ob es sich lohnt. Sag uns mit einem 👍 im [💡 Wunsch-Formular](https://github.com/miccitant/boskoop/issues/new?template=2-wunsch.yml), ob du es brauchst:
+
+- **iPhone-Bildschirm auf dem Mac zeigen** (wie AirPlay): Wofür würdest du es nutzen? Auf alten Macs ruckelt das vermutlich, darum bauen wir es nur, wenn viele es wollen.
+
 ## 🌱 Später
 
 - **Die nächste Linux-Mint-Version** als Grundlage, damit boskoop noch viele Jahre Updates bekommt
@@ -62,6 +68,12 @@ Spotlight, Quick Look with the space bar, Mission Control, hot corners, dock wit
 - **Mission Control:** a wallpaper per desktop, windows grouped by app
 - **A Finder that does more than the Finder:** column view (⌘3), folder sizes in list view, "open terminal here" for power users
 - **More languages:** boskoop in French, Italian, Spanish and more ([how to](sprachen/README.md))
+
+### ❓ We're asking you: do you need this?
+
+We're not sure these are worth it. Tell us with a 👍 in the [💡 feature request form](https://github.com/miccitant/boskoop/issues/new?template=2-wunsch.yml) if you need them:
+
+- **Show the iPhone screen on the Mac** (like AirPlay): what would you use it for? It will probably stutter on old Macs, so we only build it if many people want it.
 
 ### 🌱 Later
 

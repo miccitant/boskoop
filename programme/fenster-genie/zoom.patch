@@ -1,0 +1,34 @@
+--- src/client.c
++++ src/client.c
+@@ -363,6 +363,14 @@
+         grabButton (c->screen_info->display_info->devices, clientGetXDisplay (c),
+                     AnyButton, screen_info->params->easy_click, c->window);
+     }
++    /* boskoop: Zoomen wie am Mac mit ⌃ + Scrollen (die Mac-Taste ⌃ kommt ueber Toshy als Super) */
++    if (screen_info->params->zoom_desktop && SuperMask && SuperMask != screen_info->params->easy_click)
++    {
++        grabButton (c->screen_info->display_info->devices, clientGetXDisplay (c),
++                    Button4, SuperMask, c->window);
++        grabButton (c->screen_info->display_info->devices, clientGetXDisplay (c),
++                    Button5, SuperMask, c->window);
++    }
+ }
+ 
+ void
+--- src/events.c
++++ src/events.c
+@@ -927,12 +927,12 @@
+         }
+ #ifdef HAVE_COMPOSITOR
+         else if ((event->button == Button4) && (screen_info->params->zoom_desktop) && (state) &&
+-                 (state == screen_info->params->easy_click) && compositorIsActive (screen_info))
++                 (state == screen_info->params->easy_click || state == SuperMask) && compositorIsActive (screen_info))
+         {
+             compositorZoomIn(screen_info, event);
+         }
+         else if ((event->button == Button5) && (screen_info->params->zoom_desktop) && (state) &&
+-                 (state == screen_info->params->easy_click) && compositorIsActive (screen_info))
++                 (state == screen_info->params->easy_click || state == SuperMask) && compositorIsActive (screen_info))
+         {
+             compositorZoomOut(screen_info, event);
+         }

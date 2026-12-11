@@ -20,7 +20,7 @@ if ! sh "$D/bauen.sh" /usr/local/bin 2>/dev/null; then
 fi
 install -m 755 "$D/diktat/boskoop-diktat" "$D/tags/boskoop-tags" /usr/local/bin/
 install -Dm644 "$D/emoji/emoji.tsv" /usr/share/boskoop/emoji.tsv
-install -Dm755 -t $S "$D/lieblinge-konto" "$D/toshy-lieblinge.py" "$D/tags/tags-aktion.py"
+install -Dm755 -t $S "$D/lieblinge-konto" "$D/toshy-lieblinge.py" "$D/tags/tags-aktion.py" "$D/hud/hud-konto"
 install -Dm644 "$D/symbole/boskoop-kontrollzentrum.svg" /usr/local/share/icons/hicolor/scalable/apps/boskoop-kontrollzentrum.svg
 for f in "$D"/tags/boskoop-tag-*.svg; do install -Dm644 "$f" /usr/local/share/icons/hicolor/scalable/emblems/$(basename "$f"); done
 [ -f /usr/local/share/icons/hicolor/index.theme ] || cp /usr/share/icons/hicolor/index.theme /usr/local/share/icons/hicolor/ 2>/dev/null

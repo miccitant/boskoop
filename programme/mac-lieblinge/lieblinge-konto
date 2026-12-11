@@ -8,6 +8,7 @@
 # - Dock: Vergroesserung beim Darueberfahren
 # - ⌃⌘ Leertaste: Emoji, ⌃⌘F: Vollbild, Mitteilungen werden fuer die Mitteilungszentrale aufgehoben
 # - Finder: Rechtsklick > Tags
+# - Lautstaerke-/Helligkeitstasten: Mac-Quadrat (hud-konto)
 S=/usr/share/boskoop/mac-lieblinge
 X="xfconf-query -c xfce4-panel"
 K="xfconf-query -c xfce4-keyboard-shortcuts"
@@ -168,6 +169,8 @@ if [ "${1:-an}" = an ]; then
     kurz "/commands/custom/<Shift><Super><Alt>asciitilde" "boskoop-fensterwechsel --zurueck"
     kurz "/commands/custom/<Super><Primary>space" "boskoop-emoji"
     kurz "/xfwm4/custom/<Super><Primary>f" "fullscreen_key"
+    # Lautstaerke/Helligkeit: grosses Quadrat wie am Mac
+    [ -x $S/hud-konto ] && sh $S/hud-konto an
     toshy
     # Finder: Rechtsklick > Tags (uca.xml vorher neu lesen, andere Aktionen bleiben)
     U=$HOME/.config/Thunar/uca.xml
@@ -182,6 +185,7 @@ else
     for k in "/commands/custom/<Super><Alt>grave" "/commands/custom/<Shift><Super><Alt>grave" \
              "/commands/custom/<Shift><Super><Alt>asciitilde" "/commands/custom/<Super><Primary>space" \
              "/xfwm4/custom/<Super><Primary>f"; do kurz_weg "$k"; done
+    [ -x $S/hud-konto ] && sh $S/hud-konto aus
     toshy weg
     U=$HOME/.config/Thunar/uca.xml
     [ -f "$U" ] && python3 -I $S/tags-aktion.py "$U" --weg

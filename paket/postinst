@@ -26,6 +26,18 @@ update-desktop-database -q /usr/share/applications /usr/local/share/applications
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor >/dev/null 2>&1 || true
 [ -x /usr/local/sbin/boskoop-mac-namen ] && /usr/local/sbin/boskoop-mac-namen --still >/dev/null 2>&1 || true
 
+# Doppelklick-Zuordnungen von boskoop (z. B. .dmg/.exe -> Linux-Version anbieten): nur fehlende eintragen,
+# was jemand selbst gewaehlt hat, bleibt
+M=/etc/xdg/mimeapps.list
+for L in /usr/share/boskoop/mimeapps/*.list; do
+    [ -f "$L" ] || continue
+    [ -f $M ] || printf '[Default Applications]\n' > $M
+    grep -q '^\[Default Applications\]' $M || printf '[Default Applications]\n' >> $M
+    grep '=' "$L" | while IFS= read -r z; do
+        grep -q "^${z%%=*}=" $M || sed -i "/^\[Default Applications\]/a $z" $M
+    done
+done
+
 # Hintergrundbilder: Xfce-Auswahl zeigt die boskoop-Bilder (auch neu dazugekommene)
 if [ -d /usr/share/xfce4/backdrops ]; then
     for f in /usr/share/backgrounds/boskoop/*.jpg; do

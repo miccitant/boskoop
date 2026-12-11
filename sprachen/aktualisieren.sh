@@ -14,12 +14,13 @@ xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyw
     programme/mac-gewohnheiten/spotlight/boskoop-spotlight programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht \
     programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen \
     programme/systemeinstellungen/boskoop-einstellungen \
-    programme/mac-lieblinge/diktat/boskoop-diktat programme/mac-lieblinge/tags/boskoop-tags
+    programme/mac-lieblinge/diktat/boskoop-diktat programme/mac-lieblinge/tags/boskoop-tags \
+    programme/fremde-programme/boskoop-fremdes-programm programme/fremde-programme/boskoop-appimage programme/papierkorb/boskoop-papierkorb-leeren
 # C-Programme (Kontrollzentrum, Mitteilungszentrale, Emoji) dazu
 xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing --sort-by-file \
     --package-name=boskoop -o sprachen/boskoop.pot \
     programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c \
-    programme/mac-lieblinge/emoji/boskoop-emoji.c
+    programme/mac-lieblinge/emoji/boskoop-emoji.c programme/mac-lieblinge/hud/boskoop-hud.c
 for po in sprachen/*.po; do
     [ -f "$po" ] || continue
     msgmerge --quiet --update --backup=none --no-fuzzy-matching "$po" sprachen/boskoop.pot

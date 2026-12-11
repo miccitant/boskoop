@@ -12,10 +12,13 @@ case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in
 esac
 ZIEL=$(xdg-user-dir DESKTOP 2>/dev/null); [ -d "$ZIEL" ] || ZIEL=$HOME
 DATEI=$ZIEL/$NAME.png
+# Verschlussgeraeusch wie am Mac, wenn das Bild wirklich gespeichert wurde (boskoop-ton, abschaltbar)
+klick() { [ -s "$DATEI" ] && command -v boskoop-ton >/dev/null && boskoop-ton screen-capture; }
 case "$1" in
-    ganz|"")  exec xfce4-screenshooter -f -s "$DATEI";;
-    bereich)  exec xfce4-screenshooter -r -s "$DATEI";;
-    fenster)  exec xfce4-screenshooter -w -s "$DATEI";;
+    ganz|"")  xfce4-screenshooter -f -s "$DATEI"; klick;;
+    bereich)  xfce4-screenshooter -r -s "$DATEI"; klick;;
+    fenster)  xfce4-screenshooter -w -s "$DATEI"; klick;;
     menue)    exec xfce4-screenshooter;;
     *) echo "Aufruf: boskoop-bildschirmfoto ganz|bereich|fenster|menue"; exit 1;;
 esac
+exit 0

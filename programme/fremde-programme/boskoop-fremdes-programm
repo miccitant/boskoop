@@ -1,0 +1,370 @@
+#!/usr/bin/env python3
+"""boskoop-fremdes-programm: Doppelklick auf ein Mac- oder Windows-Programm (.dmg, .pkg, .exe, .msi).
+Erklaert freundlich, dass es unter Linux nicht laeuft, und bietet mit einem Klick die Linux-Version an:
+direkt aus Flathub installieren (wie "Laden" im App Store), schon eingebautes Programm oeffnen, Web-App anlegen oder Download-Seite.
+  boskoop-fremdes-programm DATEI            Dialog zeigen
+  boskoop-fremdes-programm --web URL        Web-App oeffnen (Chrome/Chromium ohne Adressleiste, sonst Browser)
+  boskoop-fremdes-programm --test DATEI     nur ausgeben, was erkannt wurde (ohne Fenster)
+Laeuft nur, solange der Dialog offen ist.
+"""
+import gettext
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.parse
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+# (Muster im Dateinamen, Name, Art, Ziel)
+#   flatpak: Flathub-ID (App-Store-Seite)   da: .desktop-Namen, die schon eingebaut sein koennen
+#   web: Adresse der Web-Version            link: Download-Seite fuer Linux
+PROGRAMME = [
+    (r"zoom", "Zoom", "flatpak", "us.zoom.Zoom"),
+    (r"spotify", "Spotify", "flatpak", "com.spotify.Client"),
+    (r"discord", "Discord", "flatpak", "com.discordapp.Discord"),
+    (r"signal", "Signal", "flatpak", "org.signal.Signal"),
+    (r"whatsapp", "WhatsApp", "web", "https://web.whatsapp.com"),
+    (r"telegram|tsetup", "Telegram", "flatpak", "org.telegram.desktop"),
+    (r"threema", "Threema", "web", "https://web.threema.ch"),
+    (r"slack", "Slack", "flatpak", "com.slack.Slack"),
+    (r"teams", "Microsoft Teams", "web", "https://teams.microsoft.com"),
+    (r"outlook", "Outlook", "web", "https://outlook.live.com"),
+    (r"onedrive", "OneDrive", "web", "https://onedrive.live.com"),
+    (r"microsoft|office|(?<![a-z])(word|excel|powerpoint)", "LibreOffice", "da",
+     "libreoffice-startcenter.desktop libreoffice-writer.desktop"),
+    (r"steam", "Steam", "flatpak", "com.valvesoftware.Steam"),
+    (r"epic", "Heroic (Epic Games)", "flatpak", "com.heroicgameslauncher.hgl"),
+    (r"minecraft|prism", "Minecraft (Prism Launcher)", "flatpak", "org.prismlauncher.PrismLauncher"),
+    (r"vlc", "VLC", "flatpak", "org.videolan.VLC"),
+    (r"obs", "OBS Studio", "flatpak", "com.obsproject.Studio"),
+    (r"audacity", "Audacity", "flatpak", "org.audacityteam.Audacity"),
+    (r"gimp", "GIMP", "flatpak", "org.gimp.GIMP"),
+    (r"inkscape", "Inkscape", "flatpak", "org.inkscape.Inkscape"),
+    (r"krita", "Krita", "flatpak", "org.kde.krita"),
+    (r"blender", "Blender", "flatpak", "org.blender.Blender"),
+    (r"darktable", "darktable", "flatpak", "org.darktable.Darktable"),
+    (r"handbrake", "HandBrake", "flatpak", "fr.handbrake.ghb"),
+    (r"kodi", "Kodi", "flatpak", "tv.kodi.Kodi"),
+    (r"calibre", "calibre", "flatpak", "com.calibre_ebook.calibre"),
+    (r"musescore", "MuseScore", "flatpak", "org.musescore.MuseScore"),
+    (r"shotcut", "Shotcut", "flatpak", "org.shotcut.Shotcut"),
+    (r"kdenlive", "Kdenlive", "flatpak", "org.kde.kdenlive"),
+    (r"vscode|visual.?studio.?code", "Visual Studio Code", "flatpak", "com.visualstudio.code"),
+    (r"dropbox", "Dropbox", "flatpak", "com.dropbox.Client"),
+    (r"nextcloud", "Nextcloud", "flatpak", "com.nextcloud.desktopclient.nextcloud"),
+    (r"bitwarden", "Bitwarden", "flatpak", "com.bitwarden.desktop"),
+    (r"1password", "1Password", "link", "https://1password.com/downloads/linux"),
+    (r"keepass", "KeePassXC", "da", "org.keepassxc.KeePassXC.desktop"),
+    (r"anydesk", "AnyDesk", "flatpak", "com.anydesk.Anydesk"),
+    (r"teamviewer", "TeamViewer", "link", "https://www.teamviewer.com/download/linux/"),
+    (r"element", "Element", "flatpak", "im.riot.Riot"),
+    (r"brave", "Brave", "flatpak", "com.brave.Browser"),
+    (r"opera", "Opera", "flatpak", "com.opera.Opera"),
+    (r"vivaldi", "Vivaldi", "flatpak", "com.vivaldi.Vivaldi"),
+    (r"tor.?browser", "Tor Browser", "flatpak", "org.torproject.torbrowser-launcher"),
+    (r"chrome", "Google Chrome", "da", "google-chrome.desktop"),
+    (r"chrome", "Google Chrome", "flatpak", "com.google.Chrome"),
+    (r"firefox", "Firefox", "da", "firefox.desktop"),
+    (r"thunderbird", "Thunderbird", "da", "thunderbird.desktop"),
+    (r"libreoffice|openoffice", "LibreOffice", "da", "libreoffice-startcenter.desktop"),
+    (r"localsend", "LocalSend", "da", "org.localsend.localsend_app.desktop"),
+    (r"chatgpt", "ChatGPT", "web", "https://chatgpt.com"),
+    (r"claude", "Claude", "web", "https://claude.ai"),
+    (r"notion", "Notion", "web", "https://www.notion.so"),
+    (r"netflix", "Netflix", "web", "https://www.netflix.com"),
+]
+
+ARTEN = {  # Endung -> (System, Mime-Typ fuer das Symbol)
+    "dmg": "mac", "pkg": "mac", "mpkg": "mac", "app": "mac",
+    "exe": "windows", "msi": "windows", "msix": "windows", "appx": "windows",
+}
+WEGLASSEN = {"setup", "installer", "install", "universal", "mac", "macos", "osx", "darwin", "x64", "x86",
+             "arm64", "aarch64", "intel", "apple", "silicon", "win", "win32", "win64", "windows", "full", "latest",
+             "desktop", "release", "stable", "amd64", "online", "offline", "web", "client", "download", "and"}
+DESKTOP_ORDNER = [os.path.expanduser("~/.local/share/applications"), "/usr/local/share/applications",
+                  "/usr/share/applications", "/var/lib/flatpak/exports/share/applications",
+                  os.path.expanduser("~/.local/share/flatpak/exports/share/applications")]
+
+
+def pfad_aus(arg):
+    if arg.startswith("file://"):
+        return urllib.parse.unquote(urllib.parse.urlparse(arg).path)
+    return arg
+
+
+def system_von(pfad):
+    endung = pfad.rstrip("/").rsplit(".", 1)[-1].lower() if "." in os.path.basename(pfad.rstrip("/")) else ""
+    return ARTEN.get(endung, "windows" if endung in ("bat", "com") else "mac")
+
+
+def name_raten(pfad):
+    """'signal-desktop-mac-universal-7.38.0.dmg' -> 'Signal'"""
+    n = os.path.basename(pfad.rstrip("/"))
+    n = re.sub(r"\.(dmg|pkg|mpkg|app|exe|msi|msix|appx)$", "", n, flags=re.I)
+    n = re.sub(r"\(\d+\)$", "", n).strip()
+    teile = [t for t in re.split(r"[\s_\-.+()\[\]]+", n) if t]
+    gut = []
+    for t in teile:
+        if re.search(r"\d", t):
+            continue
+        # ZoomInstallerFull -> Zoom, DaVinci bleibt DaVinci
+        stuecke = [s for s in re.findall(r"[A-Z]+[a-z]*|[a-z]+", t) if s.lower() not in WEGLASSEN]
+        if stuecke:
+            gut.append("".join(stuecke))
+    return " ".join(gut[:3]) or (teile[0] if teile else n)
+
+
+def desktop_da(namen):
+    for d in namen.split():
+        for o in DESKTOP_ORDNER:
+            if os.path.isfile(os.path.join(o, d)):
+                return d
+    return None
+
+
+def flatpak_da(fid):
+    if not shutil.which("flatpak"):
+        return False
+    return subprocess.run(["flatpak", "info", fid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def erkennen(pfad):
+    """-> (Name, Art, Ziel) oder (geratener Name, None, None)"""
+    datei = os.path.basename(pfad.rstrip("/")).lower()
+    passend = [p for p in PROGRAMME if re.search(p[0], datei)]
+    for muster, name, art, ziel in passend:
+        if art == "da":
+            d = desktop_da(ziel)
+            if d:
+                return name, "da", d
+            continue                                   # nicht eingebaut: naechster Eintrag (z. B. Flathub)
+        if art == "flatpak" and flatpak_da(ziel):
+            return name, "flatpak-da", ziel
+        return name, art, ziel
+    if passend:                                        # nur "da"-Eintraege, nichts davon installiert
+        return passend[0][1], None, None
+    return name_raten(pfad), None, None
+
+
+def starten(befehl):
+    subprocess.Popen(befehl, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def web_oeffnen(url):
+    """Wie boskoop-icloud: mit Chrome/Chromium/Brave als Standard ohne Adressleiste, sonst im Browser."""
+    try:
+        b = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True,
+                           timeout=5).stdout.strip()
+    except Exception:
+        b = ""
+    if re.match(r"(google-chrome|chromium|brave|microsoft-edge|vivaldi)", b):
+        for o in DESKTOP_ORDNER:
+            f = os.path.join(o, b)
+            if not os.path.isfile(f):
+                continue
+            m = re.search(r"^Exec=(\S+)", open(f, encoding="utf-8", errors="replace").read(), re.M)
+            if m and "flatpak" not in m.group(1) and shutil.which(m.group(1)):
+                os.execvp(m.group(1), [m.group(1), "--app=" + url])
+            break
+    os.execvp("xdg-open", ["xdg-open", url])
+
+
+def webapp_anlegen(name, url):
+    """Legt einen Eintrag unter Programme an (Spotlight findet ihn), oeffnet ihn als Web-App."""
+    ordner = os.path.expanduser("~/.local/share/applications")
+    os.makedirs(ordner, exist_ok=True)
+    kurz = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    datei = os.path.join(ordner, "boskoop-web-%s.desktop" % kurz)
+    with open(datei, "w", encoding="utf-8") as f:
+        f.write("[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=boskoop-fremdes-programm --web %s\n"
+                "Icon=web-browser\nCategories=Network;\nTerminal=false\nX-Boskoop-Web-App=1\n"
+                % (name, _("Web-App"), url))
+    if shutil.which("update-desktop-database"):
+        subprocess.run(["update-desktop-database", "-q", ordner], stderr=subprocess.DEVNULL)
+    return datei
+
+
+def auspacken(pfad):
+    """.dmg/.pkg mit 7-Zip in einen Ordner daneben auspacken und im Finder zeigen."""
+    z = shutil.which("7z") or shutil.which("7zz")
+    basis = re.sub(r"\.[^.]+$", "", pfad)
+    ordner, i = basis, 2
+    while os.path.exists(ordner):
+        ordner, i = "%s %d" % (basis, i), i + 1
+    os.makedirs(ordner)
+    r = subprocess.run([z, "x", "-y", "-o" + ordner, pfad], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return ordner, r.returncode == 0
+
+
+# ----------------------------------------------------------------------------------- Fenster
+def symbol_fuer(art, ziel):
+    """App-Symbol, wenn es schon da ist (wie am Mac zeigt der Hinweis das Programm), sonst App Store."""
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+    thema = Gtk.IconTheme.get_default()
+    kandidaten = []
+    if art == "da":
+        for o in DESKTOP_ORDNER:
+            f = os.path.join(o, ziel)
+            if os.path.isfile(f):
+                m = re.search(r"^Icon=(.+)$", open(f, encoding="utf-8", errors="replace").read(), re.M)
+                if m:
+                    kandidaten.append(m.group(1).strip())
+                break
+    elif art in ("flatpak", "flatpak-da"):
+        kandidaten.append(ziel)
+    elif art == "web":
+        kandidaten.append("web-browser")
+    for k in kandidaten:
+        if k.startswith("/") and os.path.isfile(k):
+            return k
+        if thema.has_icon(k):
+            return k
+    return "mintinstall" if thema.has_icon("mintinstall") else "system-software-install"
+
+
+def dialog(pfad):
+    sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
+    from boskoop_hinweis import Hinweis
+    from gi.repository import Gtk, Gdk, GLib
+
+    datei = os.path.basename(pfad.rstrip("/"))
+    system = system_von(pfad)
+    name, art, ziel = erkennen(pfad)
+
+    titel = (_("„%s“ ist ein Programm für den Mac.") if system == "mac"
+             else _("„%s“ ist ein Programm für Windows.")) % datei
+    if system == "mac":
+        grund = _("Programme für macOS laufen unter boskoop nicht, auch auf einem Mac.")
+    else:
+        grund = _("Programme für Windows laufen unter boskoop nicht.")
+    if art in ("da", "flatpak-da"):
+        weiter = _("Aber %s ist schon da.") % name
+        knopf = _("%s öffnen") % name
+    elif art == "flatpak":
+        weiter = _("Aber %s gibt es auch für Linux, kostenlos aus dem App Store.") % name
+        knopf = _("%s laden") % name
+    elif art == "web":
+        weiter = _("Aber %s läuft im Browser. boskoop legt es dir wie ein Programm unter Programme ab.") % name
+        knopf = _("%s im Browser öffnen") % name
+    elif art == "link":
+        weiter = _("Aber %s gibt es beim Hersteller auch für Linux: dort die Version für Ubuntu (.deb) laden und doppelklicken.") % name
+        knopf = _("Download-Seite öffnen")
+    else:
+        weiter = _("Viele Programme gibt es auch für Linux. Der Knopf öffnet den App Store und kopiert „%s“, dort einfach ⌘V drücken.") % name
+        knopf = _("Im App Store suchen")
+
+    h = Hinweis(titel, grund + "\n\n" + weiter, symbol_fuer(art, ziel))
+    zustand = {"art": art}
+
+    def ok(h):
+        art = zustand["art"]
+        if art == "da":
+            starten(["gtk-launch", ziel])
+            h.schliessen()
+        elif art == "flatpak-da":
+            starten(["flatpak", "run", ziel])
+            h.schliessen()
+        elif art == "web":
+            webapp_anlegen(name, ziel)
+            starten([sys.argv[0], "--web", ziel])
+            h.schliessen()
+        elif art == "link":
+            starten(["xdg-open", ziel])
+            h.schliessen()
+        elif art == "flatpak":
+            if not shutil.which("flatpak"):
+                starten(["xdg-open", "https://flathub.org/apps/" + ziel])
+                h.schliessen()
+                return
+            # wie "Laden" im App Store: direkt installieren (Passwortabfrage kommt vom System)
+            h.status(_("%s wird geladen … das kann ein paar Minuten dauern.") % name)
+            h.balken(True)
+            h.gesperrt(True)
+
+            def arbeit():
+                r = subprocess.run(["flatpak", "install", "--system", "-y", "--noninteractive", "flathub", ziel],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                GLib.idle_add(fertig, r.returncode == 0 or flatpak_da(ziel), r.stdout[-400:])
+
+            def fertig(erfolg, ausgabe):
+                h.balken(False)
+                h.gesperrt(False)
+                if erfolg:
+                    zustand["art"] = "flatpak-da"
+                    h.status(_("%s ist installiert. Du findest es unter Programme und mit Spotlight.") % name)
+                    haupt.set_label(_("%s öffnen") % name)
+                    h.nur_noch(_("Fertig"))
+                elif "network" in ausgabe.lower() or "resolve" in ausgabe.lower():
+                    h.status(_("Keine Verbindung zum App Store. Ist das Internet an?"))
+                else:
+                    h.status(_("Das Installieren hat nicht geklappt."))
+
+            threading.Thread(target=arbeit, daemon=True).start()
+        else:
+            cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            cb.set_text(name, -1)
+            cb.store()
+            starten(["mintinstall"] if shutil.which("mintinstall") else
+                    ["xdg-open", "https://flathub.org/apps/search?q=" + urllib.parse.quote(name)])
+            GLib.timeout_add(400, h.schliessen)
+
+    haupt = h.knopf(knopf, ok, haupt=True)
+
+    z7 = shutil.which("7z") or shutil.which("7zz")
+    if system == "mac" and z7 and os.path.isfile(pfad) and re.search(r"\.(dmg|pkg)$", pfad, re.I):
+        def aus(h):
+            h.status(_("Packe aus …"))
+            h.gesperrt(True)
+
+            def arbeit():
+                ordner, erfolg = auspacken(pfad)
+                GLib.idle_add(fertig, ordner, erfolg)
+
+            def fertig(ordner, erfolg):
+                if erfolg:
+                    starten(["xdg-open", ordner])
+                    h.schliessen()
+                else:
+                    h.status(_("Das ließ sich leider nicht auspacken."))
+                    h.gesperrt(False)
+
+            threading.Thread(target=arbeit, daemon=True).start()
+        h.knopf(_("Trotzdem auspacken"), aus,
+                hinweis=_("Die Dateien darin in einen Ordner daneben legen (z. B. Bilder, Schriften, Anleitungen)"))
+    h.knopf(_("Abbrechen"), lambda h: h.schliessen(), abbrechen=True)
+    h.zeigen()
+
+
+def main():
+    a = sys.argv[1:]
+    if len(a) == 2 and a[0] == "--web":
+        web_oeffnen(a[1])
+    if len(a) == 2 and a[0] == "--test":
+        p = pfad_aus(a[1])
+        print(system_von(p), *erkennen(p), sep="\t")
+        return
+    if not a:
+        print(__doc__.strip())
+        return
+    dialog(pfad_aus(a[0]))       # bei mehreren Dateien reicht ein Hinweis
+
+
+if __name__ == "__main__":
+    main()

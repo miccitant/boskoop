@@ -1,0 +1,48 @@
+#!/bin/sh
+# Lautstaerke-, Helligkeits- und Tastaturlicht-Tasten zeigen das Mac-Quadrat (boskoop-hud).
+# Laeuft als das Konto (Sitzungs-Bus, sonst dbus-run-session). Wird von lieblinge-konto und beim
+# Nachruesten (boskoop-nachruesten) aufgerufen.   hud-konto an|aus
+# Die Leisten-Lautstaerke und die Energieverwaltung lassen dafuer die Tasten los; ihr alter Wert wird
+# gemerkt und bei "aus" zurueckgesetzt.
+K="xfconf-query -c xfce4-keyboard-shortcuts"
+X="xfconf-query -c xfce4-panel"
+B=$HOME/.config/boskoop
+F=$B/hud-vorher
+mkdir -p "$B"
+$K -l >/dev/null 2>&1 || { echo "$(id -un): Einstellungen nicht erreichbar"; exit 1; }
+
+kurz() { alt=$($K -p "$1" 2>/dev/null); case "$alt" in ""|boskoop-*) $K -p "$1" -n -t string -s "$2" ;; esac; }
+kurz_weg() { alt=$($K -p "$1" 2>/dev/null); case "$alt" in boskoop-hud*) $K -p "$1" -r ;; esac; }
+merken() { grep -qs "^$1 $2=" "$F" && return
+    v=$(xfconf-query -c "$1" -p "$2" 2>/dev/null) || v="@leer@"; printf '%s %s=%s\n' "$1" "$2" "$v" >> "$F"; }
+setzen() { merken "$1" "$2"; xfconf-query -c "$1" -p "$2" -n -t "$3" -s "$4"; }
+
+TASTEN="XF86AudioRaiseVolume:lauter XF86AudioLowerVolume:leiser XF86AudioMute:stumm
+XF86MonBrightnessUp:heller XF86MonBrightnessDown:dunkler
+XF86KbdBrightnessUp:tastatur-heller XF86KbdBrightnessDown:tastatur-dunkler"
+
+if [ "${1:-an}" = an ]; then
+    for t in $TASTEN; do
+        kurz "/commands/custom/${t%%:*}" "boskoop-hud ${t#*:}"
+        # ⇧⌥ + Taste: Viertelschritte wie am Mac
+        kurz "/commands/custom/<Shift><Alt>${t%%:*}" "boskoop-hud ${t#*:} fein"
+    done
+    # Leisten-Lautstaerke (pulseaudio-Modul): Tasten loslassen
+    for p in $($X -l -v 2>/dev/null | awk '$2=="pulseaudio" && $1 ~ /^\/plugins\/plugin-[0-9]+$/ {print $1}'); do
+        setzen xfce4-panel "$p/enable-keyboard-shortcuts" bool false
+    done
+    # Energieverwaltung: Helligkeitstasten und ihr Fensterchen abgeben
+    setzen xfce4-power-manager /xfce4-power-manager/handle-brightness-keys bool false
+    setzen xfce4-power-manager /xfce4-power-manager/show-brightness-popup bool false
+else
+    for t in $TASTEN; do kurz_weg "/commands/custom/${t%%:*}"; kurz_weg "/commands/custom/<Shift><Alt>${t%%:*}"; done
+    if [ -f "$F" ]; then
+        while IFS= read -r z; do
+            k=${z%% *}; rest=${z#* }; p=${rest%%=*}; v=${rest#*=}
+            if [ "$v" = "@leer@" ]; then xfconf-query -c "$k" -p "$p" -r 2>/dev/null
+            else xfconf-query -c "$k" -p "$p" -s "$v" 2>/dev/null; fi
+        done < "$F"
+        rm -f "$F"
+    fi
+fi
+echo "$(id -un): Mac-Quadrat fuer Lautstaerke/Helligkeit ${1:-an}"
