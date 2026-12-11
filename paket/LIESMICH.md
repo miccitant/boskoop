@@ -69,7 +69,7 @@ sudo apt install /tmp/aus/boskoop_*.deb
 
 ## Signierschlüssel
 
-- Öffentlicher Teil: `paket/boskoop-archiv.gpg` (Fingerabdruck `6333 79B2 2D1A CC37 6811 4972 6330 C05A 1EAC C2C0`),
+- Öffentlicher Teil: `paket/boskoop-archiv.gpg` (Fingerabdruck `32B4 3EAF 5B5F ECE4 1757 3B4F 4583 D920 DEFC 4B26`),
   im System unter `/usr/share/keyrings/boskoop-archiv.gpg`.
 - Privater Teil: nur im GitHub-Geheimnis `BOSKOOP_SIGNIERSCHLUESSEL` und als Sicherung beim Projektbetreuer.
   **Nie ins Repo.**
