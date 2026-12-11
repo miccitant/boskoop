@@ -13,6 +13,7 @@ import sys
 
 import gi
 gi.require_version("Gtk", "3.0")
+gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango, PangoCairo  # noqa: E402
 import cairo  # noqa: E402
 
@@ -48,8 +49,9 @@ window.boskoop-vorschau { background-color: transparent; }
 
 # --------------------------------------------------------------------------- Formen
 class Form:
-    def __init__(self, art, farbe, staerke):
-        self.art, self.farbe, self.staerke = art, farbe, staerke
+    def __init__(self, art, farbe, staerke, faktor=1):
+        # faktor: Bildpixel je Bildschirmpunkt (Retina: 2), damit Striche und Schrift gleich dick wirken
+        self.art, self.farbe, self.staerke, self.faktor = art, farbe, staerke * faktor, faktor
         self.punkte = []
         self.text = ""
 
@@ -69,7 +71,7 @@ class Form:
             cr.stroke()
         elif self.art == "marker":
             cr.set_source_rgba(r, g, b, 0.38)
-            cr.set_line_width(self.staerke * 4 + 8)
+            cr.set_line_width(self.staerke * 4 + 8 * self.faktor)
             cr.set_line_cap(cairo.LINE_CAP_SQUARE)
             cr.move_to(*p[0])
             for q in p[1:]:
@@ -92,7 +94,7 @@ class Form:
         elif self.art == "pfeil" and len(p) > 1:
             (x0, y0), (x1, y1) = p[0], p[-1]
             w = math.atan2(y1 - y0, x1 - x0)
-            spitze = 10 + self.staerke * 3
+            spitze = 10 * self.faktor + self.staerke * 3
             cr.set_source_rgb(r, g, b)
             cr.set_line_width(self.staerke)
             cr.move_to(x0, y0)
@@ -105,7 +107,7 @@ class Form:
             cr.fill()
         elif self.art == "text":
             lay = PangoCairo.create_layout(cr)
-            lay.set_font_description(Pango.FontDescription("Inter Semi-Bold %d" % (10 + self.staerke * 2)))
+            lay.set_font_description(Pango.FontDescription("Inter Semi-Bold %d" % ((10 + self.staerke / self.faktor * 2) * self.faktor)))
             lay.set_text(self.text or " ", -1)
             cr.move_to(*p[0])
             cr.set_source_rgb(r, g, b)
@@ -150,7 +152,13 @@ def symbol(art):
 class Markieren:
     def __init__(self, pfad):
         self.pfad = pfad
-        self.bild = GdkPixbuf.Pixbuf.new_from_file(pfad)
+        pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
+        # einmal in eine cairo-Flaeche umwandeln (spart Speicher und Zeit beim Neuzeichnen)
+        self.bild = cairo.ImageSurface(cairo.FORMAT_ARGB32, pb.get_width(), pb.get_height())
+        c = cairo.Context(self.bild)
+        Gdk.cairo_set_source_pixbuf(c, pb, 0, 0)
+        c.paint()
+        del c, pb
         self.formen = []
         self.aktuell = None
         self.art = "stift"
@@ -230,7 +238,7 @@ class Markieren:
         # Fenstergroesse: Bild in logischen Punkten, hoechstens 85 % des Bildschirms
         mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         g = mon.get_workarea()
-        f = mon.get_scale_factor()
+        f = self.faktor = mon.get_scale_factor()
         bb, bh = self.bild.get_width() / f, self.bild.get_height() / f
         m = min(1.0, g.width * 0.85 / bb, (g.height * 0.85 - 50) / bh)
         w.set_default_size(int(bb * m) + 24, int(bh * m) + 24 + 44)
@@ -256,7 +264,7 @@ class Markieren:
         cr.set_source_rgba(0, 0, 0, 0.25)
         cr.rectangle(2, 3, self.bild.get_width(), self.bild.get_height())
         cr.fill()
-        Gdk.cairo_set_source_pixbuf(cr, self.bild, 0, 0)
+        cr.set_source_surface(self.bild, 0, 0)
         cr.paint()
         for fo in self.formen + ([self.aktuell] if self.aktuell else []):
             fo.malen(cr)
@@ -331,7 +339,7 @@ class Markieren:
             self.zuschnitt_start = p
             self.zuschnitt = (p[0], p[1], 0, 0)
             return
-        self.aktuell = Form(self.art, self.farbe, self.staerke)
+        self.aktuell = Form(self.art, self.farbe, self.staerke, self.faktor)
         self.aktuell.punkte = [p, p]
 
     def bewegung(self, w, e):
@@ -360,14 +368,14 @@ class Markieren:
 
     # -- Text direkt im Bild tippen
     def text_beginnen(self, p, x, y):
-        fo = Form("text", self.farbe, self.staerke)
+        fo = Form("text", self.farbe, self.staerke, self.faktor)
         fo.punkte = [p]
         e = Gtk.Entry()
         e.set_placeholder_text(_("Text"))
         e.set_halign(Gtk.Align.START)
         e.set_valign(Gtk.Align.START)
-        e.set_margin_start(int(x))
-        e.set_margin_top(int(y))
+        e.set_margin_start(max(int(x) - 9, 0))       # Innenabstand des Feldes ausgleichen
+        e.set_margin_top(max(int(y) - 7, 0))
         e.set_width_chars(16)
         e.connect("activate", lambda *_: self.text_uebernehmen())
         self.overlay.add_overlay(e)
@@ -423,7 +431,7 @@ class Markieren:
         bb, bh = self.bild.get_width(), self.bild.get_height()
         fl = cairo.ImageSurface(cairo.FORMAT_ARGB32, bb, bh)
         cr = cairo.Context(fl)
-        Gdk.cairo_set_source_pixbuf(cr, self.bild, 0, 0)
+        cr.set_source_surface(self.bild, 0, 0)
         cr.paint()
         for fo in self.formen:
             fo.malen(cr)
