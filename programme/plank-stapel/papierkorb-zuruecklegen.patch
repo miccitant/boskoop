@@ -1,0 +1,30 @@
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -229,11 +229,25 @@
+ 			try {
+ 				unowned string? orig_path = f.query_info (FileAttribute.TRASH_ORIG_PATH, 0, null).get_attribute_string (FileAttribute.TRASH_ORIG_PATH);
+ 				if (orig_path != null) {
++					// boskoop: wie "gio trash --restore": Ordner anlegen, mit Rueckfall auf Kopieren
++					// (der Papierkorb liegt hinter gvfs, ein reines Umbenennen schlaegt dort fehl) und
++					// nichts ueberschreiben
+ 					var destFile = File.new_for_path (orig_path);
+-					f.move (destFile, FileCopyFlags.NOFOLLOW_SYMLINKS | FileCopyFlags.ALL_METADATA | FileCopyFlags.NO_FALLBACK_FOR_MOVE, null, null);
++					var parent = destFile.get_parent ();
++					if (parent != null && !parent.query_exists ())
++						parent.make_directory_with_parents ();
++					if (destFile.query_exists ()) {
++						var basis = destFile.get_basename ();
++						var punkt = basis.last_index_of_char ('.');
++						var name = punkt > 0 ? basis.substring (0, punkt) : basis;
++						var endung = punkt > 0 ? basis.substring (punkt) : "";
++						for (var n = 2; destFile.query_exists () && n < 100; n++)
++							destFile = parent.get_child ("%s %d%s".printf (name, n, endung));
++					}
++					f.move (destFile, FileCopyFlags.NOFOLLOW_SYMLINKS, null, null);
+ 				}
+ 			} catch (GLib.Error e) {
+-				warning ("Could not restore file from the trash.");
++				warning ("Could not restore file from the trash: %s", e.message);
+ 			}
+ 		}
+ 		

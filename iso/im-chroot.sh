@@ -140,6 +140,14 @@ sh /usr/share/boskoop/pixel-symbole/quelle/einrichten.sh || echo "HINWEIS: Pixel
 ZULETZT='Dock wie am Mac: nur Programme, die es im System wirklich gibt (Mac-Na'
 # Dock wie am Mac: nur Programme, die es im System wirklich gibt (Mac-Namen aus /usr/local zuerst),
 # ganz rechts der Papierkorb. Gilt fuer neue Konten und die Live-Sitzung.
+# Mints eigener Willkommensbildschirm: boskoop hat die Willkommenstour, also in Menues und
+# Spotlight ausblenden (Kopie in /usr/local/share geht vor, das Mint-Paket bleibt unveraendert)
+for f in mintwelcome.desktop; do
+    [ -f /usr/share/applications/$f ] || continue
+    mkdir -p /usr/local/share/applications
+    grep -v '^NoDisplay=' /usr/share/applications/$f | sed '/^\[Desktop Entry\]/a NoDisplay=true' > /usr/local/share/applications/$f
+done
+rm -f /etc/xdg/autostart/mintwelcome.desktop /etc/skel/.config/autostart/mintwelcome.desktop
 L=/etc/skel/.config/plank/dock1/launchers
 mkdir -p "$L"; rm -f "$L"/*.dockitem
 ITEMS=""
