@@ -13,7 +13,7 @@
  		bool window_intersect = false;
  		bool active_window_intersect = false;
  		bool active_application_intersect = false;
-@@ -150,6 +156,163 @@
+@@ -150,6 +156,165 @@
  			wnck_screen.active_workspace_changed.connect_after (handle_workspace_changed);
  			
  			setup_active_window (wnck_screen);
@@ -59,7 +59,8 @@
 +			int px, py;
 +			controller.window.get_display ().get_default_seat ().get_pointer ().get_position (null, out px, out py);
 +			var geo = edge_monitor_geometry ();
-+			if (px < geo.x || py < geo.y || px >= geo.x + geo.width || py >= geo.y + geo.height)
++			// with scaling 2 the last physical row rounds to geo.height, so the far edge is inclusive
++			if (px < geo.x || py < geo.y || px > geo.x + geo.width || py > geo.y + geo.height)
 +				return false;
 +			switch (controller.position_manager.Position) {
 +			default:
@@ -161,7 +162,8 @@
 +			window.get_display ().get_default_seat ().get_pointer ().get_position (null, out px, out py);
 +			var geo = edge_monitor_geometry ();
 +			var dock = controller.position_manager.get_static_dock_region ();
-+			if (px < geo.x || py < geo.y || px >= geo.x + geo.width || py >= geo.y + geo.height)
++			// with scaling 2 the last physical row rounds to geo.height, so the far edge is inclusive
++			if (px < geo.x || py < geo.y || px > geo.x + geo.width || py > geo.y + geo.height)
 +				return false;
 +			switch (controller.position_manager.Position) {
 +			default:
@@ -177,7 +179,7 @@
  		}
  		
  		~HideManager ()
-@@ -169,6 +332,12 @@
+@@ -169,6 +334,12 @@
  			wnck_screen.active_workspace_changed.disconnect (handle_workspace_changed);
  			
  			stop_timers ();
@@ -190,7 +192,7 @@
  			
  #if HAVE_BARRIERS
  			gdk_window_remove_filter (null, (Gdk.FilterFunc)xevent_filter);
-@@ -227,6 +396,14 @@
+@@ -227,6 +398,14 @@
  			var hovered = (x >= dock_rect.x && x < dock_rect.x + dock_rect.width
  				&& y >= dock_rect.y && y < dock_rect.y + dock_rect.height);
  			
