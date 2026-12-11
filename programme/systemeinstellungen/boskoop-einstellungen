@@ -64,7 +64,7 @@ APFEL = "/usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg"
 # ---------------------------------------------------------------- Hilfen
 def run(*cmd, timeout=6, eingabe=None):
     """Befehl ausfuehren (englische Ausgabe, damit sie lesbar bleibt). Gibt stdout oder '' zurueck."""
-    env = dict(os.environ, LC_ALL="C", LANG="C")
+    env = dict(os.environ, LC_ALL="C.UTF-8", LANG="C.UTF-8")
     try:
         r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                            timeout=timeout, env=env, input=eingabe)
@@ -854,7 +854,7 @@ def bereich_batterie(fenster):
         status = {"Charging": _("Wird geladen"), "Discharging": _("Batteriebetrieb"),
                   "Full": _("Vollständig geladen"), "Not charging": _("Ladung angehalten")}.get(st, st)
         if netzteil_an() and st != "Charging":
-            status = _("Netzteil angeschlossen") + (" · " + status if st else "")
+            status = _("Netzteil angeschlossen") + (" · " + status if st and st != "Discharging" else "")
         try:
             voll = int(lies(bat + "/charge_full") or lies(bat + "/energy_full"))
             design = int(lies(bat + "/charge_full_design") or lies(bat + "/energy_full_design"))
@@ -2285,23 +2285,118 @@ def bereich_ton(fenster):
 
 
 # ---------------------------------------------------------------- Bildschirmzeit
+# ---------------------------------------------------------------- Bildschirmzeit
+def nutzung_tage(name, tage=7, text=None):
+    """Minuten am Computer je Tag (heute zuletzt) aus dem Anmelde-Protokoll (last/wtmp). Kein Konto, keine Cloud."""
+    from datetime import datetime, timedelta
+    if text is None:
+        text = run("last", "--time-format", "iso", "-s", "-%ddays" % tage, name, timeout=8)
+    jetzt = datetime.now().astimezone()
+    heute0 = jetzt.replace(hour=0, minute=0, second=0, microsecond=0)
+    minuten = [0.0] * tage
+    gesehen = set()
+    for z in text.splitlines():
+        if not z.startswith(name + " ") or "system boot" in z:
+            continue
+        zeiten = re.findall(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:?\d\d", z)
+        if not zeiten:
+            continue
+        try:
+            von = datetime.fromisoformat(zeiten[0])
+            bis = datetime.fromisoformat(zeiten[1]) if len(zeiten) > 1 else (jetzt if "still logged in" in z else None)
+        except ValueError:
+            continue
+        if bis is None or (von, bis) in gesehen:
+            continue
+        gesehen.add((von, bis))       # dieselbe Sitzung steht fuer Bildschirm und Terminal oft doppelt
+        for i in range(tage):
+            t0 = heute0 - timedelta(days=tage - 1 - i)
+            t1 = t0 + timedelta(days=1)
+            ueber = (min(bis, t1) - max(von, t0)).total_seconds()
+            if ueber > 0:
+                minuten[i] += ueber / 60
+    return [min(m, 24 * 60) for m in minuten]
+
+
+class Wochenbalken(Gtk.DrawingArea):
+    """Kleine Balken fuer die letzten 7 Tage (wie bei Bildschirmzeit am iPhone)."""
+
+    def __init__(self, minuten):
+        super().__init__()
+        self.minuten = minuten
+        self.set_size_request(150, 46)
+        self.connect("draw", self.malen)
+
+    def malen(self, w, cr):
+        b, h = w.get_allocated_width(), w.get_allocated_height()
+        hoechst = max(max(self.minuten), 60)
+        n = len(self.minuten)
+        breite = b / n
+        fg = w.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+        for i, m in enumerate(self.minuten):
+            hoehe = max(2, (h - 4) * m / hoechst)
+            if i == n - 1:
+                cr.set_source_rgb(*hex_rgb(FARBEN["indigo"]))
+            else:
+                cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.3)
+            x = i * breite + breite * 0.2
+            r = min(3, breite * 0.3)
+            y = h - hoehe
+            cr.new_sub_path()
+            cr.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+            cr.arc(x + breite * 0.6 - r, y + r, r, 1.5 * math.pi, 2 * math.pi)
+            cr.line_to(x + breite * 0.6, h)
+            cr.line_to(x, h)
+            cr.close_path()
+            cr.fill()
+
+
+def zeit_text(minuten):
+    m = int(round(minuten))
+    if m < 60:
+        return _("{m} Min.").format(m=m)
+    return _("{h} Std. {m} Min.").format(h=m // 60, m=m % 60)
+
+
 def bereich_bildschirmzeit(fenster):
     s = seite()
     s.pack_start(kopf("indigo", "preferences-system-parental-controls-symbolic", _("Bildschirmzeit"),
-                      _("Zeitlimits, Auszeiten und Inhaltsfilter für Kinder-Accounts.")), False, False, 0)
+                      _("Zeitlimits, Auszeiten und Inhaltsfilter für Kinder-Accounts – ohne Apple-Konto und ohne "
+                        "Cloud. Alle Regeln und Zeiten bleiben auf diesem Mac.")), False, False, 0)
     kinder = [p.pw_name for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000 and not ist_admin(p.pw_name)
               and not p.pw_shell.endswith(("nologin", "false"))]
     if not ist_admin(BENUTZER):
-        s.pack_start(gruppe(zeile(_("Bildschirmzeit wird von deinen Eltern verwaltet."),
-                                  kachel=Kachel("indigo", "preferences-system-parental-controls-symbolic", 24))),
-                     False, False, 0)
+        minuten = nutzung_tage(BENUTZER)
+        s.pack_start(gruppe(zeile(_("Heute"), Wochenbalken(minuten), unter=zeit_text(minuten[-1]),
+                                  kachel=profilbild(BENUTZER, 30, voller_name(BENUTZER))),
+                            fuss=_("Bildschirmzeit wird von deinen Eltern verwaltet.")), False, False, 0)
         return s
-    if kinder:
-        s.pack_start(gruppe(*[zeile(voller_name(k), kachel=None, unter=_("Kind")) for k in kinder],
-                            titel=_("Familie")), False, False, 0)
-        for r in s.get_children()[-1].liste.get_children():
-            pass
-    s.pack_start(knopfleiste(programm_knopf(_("Bildschirmzeit verwalten …"), "tuxsitter", "tuxsitter-gui",
+    familie = gruppe(*[zeile(voller_name(k), unter=_("Wird gezählt …"), kachel=profilbild(k, 30, voller_name(k)))
+                       for k in kinder], titel=_("Familie"),
+                     fuss=_("Zeit am Computer heute, die Balken zeigen die letzten 7 Tage.")) if kinder else None
+    if familie:
+        s.pack_start(familie, False, False, 0)
+
+        def zeigen(werte):
+            for row, (k, minuten) in zip(familie.liste.get_children(), werte or []):
+                if hasattr(row, "unter"):
+                    schnitt = sum(minuten) / len(minuten)
+                    row.unter.set_text(_("Heute {heute} · Schnitt {schnitt} pro Tag").format(
+                        heute=zeit_text(minuten[-1]), schnitt=zeit_text(schnitt)))
+                    balken = Wochenbalken(minuten)
+                    balken.set_valign(Gtk.Align.CENTER)
+                    row.get_child().pack_end(balken, False, False, 0)
+                    balken.show()
+            return False
+        im_hintergrund(lambda: [(k, nutzung_tage(k)) for k in kinder], zeigen)
+    else:
+        s.pack_start(gruppe(zeile(_("Noch kein Kinder-Account"),
+                                  unter=_("Leg für jedes Kind einen eigenen Benutzer ohne Admin-Rechte an. "
+                                          "Dann kannst du hier Zeiten und Filter festlegen."),
+                                  kachel=Kachel("indigo", "system-users-symbolic", 28))), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Kinder-Account hinzufügen …"), "users", "mintusers", "users-admin",
+                                            befehle=["users-admin"]),
+                             programm_knopf(_("Zeiten und Filter festlegen …"), "tuxsitter", "tuxsitter-gui",
                                             "io.github.chpusch.tuxsitter",
                                             befehle=["tuxsitter-gui", "tuxsitter"])), False, False, 0)
     return s
@@ -2371,6 +2466,193 @@ def bereich_konto(fenster):
 
 
 # ---------------------------------------------------------------- Passwoerter & Internetaccounts
+# ---------------------------------------------------------------- Passwoerter vom Mac uebernehmen
+CSV_FELDER = {  # Spaltennamen der Exporte (Apple Passwoerter/Safari, Chrome, Firefox, Bitwarden ...) -> Feld
+    "title": "titel", "name": "titel", "url": "url", "website": "url", "login_uri": "url", "username": "benutzer",
+    "login": "benutzer", "login_username": "benutzer", "user": "benutzer", "password": "passwort",
+    "login_password": "passwort", "notes": "notizen", "note": "notizen", "extra": "notizen", "otpauth": "otp",
+    "totp": "otp", "login_totp": "otp",
+}
+
+
+def passwort_csv_lesen(pfad):
+    """Liest einen Passwort-Export (CSV). Gibt eine Liste von Eintraegen zurueck oder wirft ValueError."""
+    import csv
+    import urllib.parse
+    with open(pfad, encoding="utf-8-sig", newline="") as f:
+        zeilen = list(csv.reader(f))
+    if not zeilen:
+        raise ValueError("leer")
+    kopf_ = [CSV_FELDER.get(k.strip().lower()) for k in zeilen[0]]
+    if "passwort" not in kopf_:
+        raise ValueError("keine Passwortspalte")
+    erg = []
+    for z in zeilen[1:]:
+        e = {k: (z[i] if i < len(z) else "") for i, k in enumerate(kopf_) if k}
+        if not e.get("passwort"):
+            continue
+        if not e.get("titel"):
+            e["titel"] = urllib.parse.urlparse(e.get("url", "")).hostname or e.get("url", "") or _("Ohne Titel")
+        erg.append(e)
+    return erg
+
+
+def passwort_xml(eintraege):
+    """KeePass-XML mit einer Gruppe "Vom Mac". Feste UUIDs, damit ein zweiter Import nichts verdoppelt."""
+    import base64
+    import uuid
+    from xml.sax.saxutils import escape
+
+    def u(text):
+        return base64.b64encode(uuid.uuid5(uuid.NAMESPACE_URL, "boskoop:" + text).bytes).decode()
+
+    def feld(k, v, geschuetzt=False):
+        return "<String><Key>%s</Key><Value%s>%s</Value></String>" % (
+            k, ' ProtectInMemory="True"' if geschuetzt else "", escape(v or ""))
+    teile = ['<?xml version="1.0" encoding="UTF-8"?>\n<KeePassFile><Meta><DatabaseName>%s</DatabaseName></Meta>'
+             '<Root><Group><Name>Root</Name><Group><UUID>%s</UUID><Name>%s</Name>'
+             % (escape(_("Passwörter")), u("vom-mac"), escape(_("Vom Mac")))]
+    for e in eintraege:
+        teile.append("<Entry><UUID>%s</UUID>%s%s%s%s%s%s</Entry>" % (
+            u("\0".join((e.get("titel", ""), e.get("url", ""), e.get("benutzer", "")))),
+            feld("Title", e.get("titel")), feld("UserName", e.get("benutzer")),
+            feld("Password", e.get("passwort"), True), feld("URL", e.get("url")), feld("Notes", e.get("notizen")),
+            feld("otp", e.get("otp"), True) if e.get("otp") else ""))
+    teile.append("</Group></Group></Root></KeePassFile>\n")
+    return "".join(teile)
+
+
+def sicher_loeschen(pfad):
+    """Datei mit Nullen ueberschreiben und loeschen (CSV-Exporte enthalten alle Passwoerter lesbar)."""
+    try:
+        n = os.path.getsize(pfad)
+        with open(pfad, "r+b") as f:
+            f.write(b"\0" * n)
+            f.flush()
+            os.fsync(f.fileno())
+        os.remove(pfad)
+        return True
+    except OSError:
+        return False
+
+
+def passwoerter_uebernehmen(csv_pfad, db, passwort, neu):
+    """CSV in den KeePassXC-Tresor db uebernehmen (neu anlegen oder einmischen). Gibt (ok, Anzahl/Fehler)."""
+    import tempfile
+    eintraege = passwort_csv_lesen(csv_pfad)
+    ordner = tempfile.mkdtemp(prefix="boskoop-pw-", dir=os.environ.get("XDG_RUNTIME_DIR") or None)
+    xml = os.path.join(ordner, "a.xml")
+    tmp = os.path.join(ordner, "a.kdbx")
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    try:
+        with open(os.open(xml, os.O_WRONLY | os.O_CREAT, 0o600), "w", encoding="utf-8") as f:
+            f.write(passwort_xml(eintraege))
+        ziel = db if neu else tmp
+        if neu:
+            os.makedirs(os.path.dirname(db), exist_ok=True)
+        r = subprocess.run(["keepassxc-cli", "import", "-q", "-p", xml, ziel], input=passwort + "\n" + passwort + "\n",
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=120, env=env)
+        if r.returncode != 0:
+            return False, r.stderr.strip()
+        if not neu:
+            r = subprocess.run(["keepassxc-cli", "merge", "-q", "-s", db, tmp], input=passwort + "\n",
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=120, env=env)
+            if r.returncode != 0:
+                return False, _("Das Passwort für den Tresor stimmt nicht.")
+        return True, len(eintraege)
+    finally:
+        for f in (xml, tmp):
+            if os.path.exists(f):
+                sicher_loeschen(f)
+        shutil.rmtree(ordner, ignore_errors=True)
+
+
+def passwoerter_dialog(fenster, dbs):
+    wahl = Gtk.FileChooserDialog(title=_("Passwort-Export vom Mac wählen"), transient_for=fenster,
+                                 action=Gtk.FileChooserAction.OPEN)
+    wahl.add_buttons(_("Abbrechen"), Gtk.ResponseType.CANCEL, _("Öffnen"), Gtk.ResponseType.OK)
+    filt = Gtk.FileFilter()
+    filt.set_name(_("Passwort-Export (CSV)"))
+    filt.add_pattern("*.csv")
+    filt.add_pattern("*.CSV")
+    wahl.add_filter(filt)
+    pfad = wahl.get_filename() if wahl.run() == Gtk.ResponseType.OK else None
+    wahl.destroy()
+    if not pfad:
+        return
+    try:
+        eintraege = passwort_csv_lesen(pfad)
+    except (OSError, ValueError, UnicodeDecodeError):
+        meldung_zeigen(fenster, _("Diese Datei ist kein Passwort-Export."),
+                       _("Am Mac: App „Passwörter“ (oder Safari > Einstellungen > Passwörter) > Ablage > "
+                         "„Alle Passwörter exportieren …“. In Chrome: Passwortmanager > Einstellungen > Exportieren."))
+        return
+    db = next((d for d in dbs if os.path.exists(d)), None)
+    neu = db is None
+    if neu:
+        db = os.path.join(HOME, _("Tresor"), _("Passwörter") + ".kdbx")
+    d = Gtk.Dialog(title=_("Passwörter übernehmen"), transient_for=fenster, modal=True)
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    los = d.add_button(_("Übernehmen"), Gtk.ResponseType.OK)
+    los.get_style_context().add_class("suggested-action")
+    box = d.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(16)
+    box.pack_start(label(_("{n} Passwörter gefunden.").format(n=len(eintraege)), "fett"), False, False, 0)
+    if neu:
+        box.pack_start(label(_("Sie kommen in einen neuen Tresor: {pfad}. Wähle ein gutes Passwort dafür und "
+                               "merke es dir gut – ohne dieses Passwort kommt niemand mehr hinein, auch du nicht.").format(
+            pfad=db.replace(HOME, "~")), wrap=True), False, False, 0)
+    else:
+        box.pack_start(label(_("Sie kommen in deinen Tresor „{name}“, Ordner „Vom Mac“. Gib das Passwort des "
+                               "Tresors ein.").format(name=os.path.basename(db)), wrap=True), False, False, 0)
+    e1 = Gtk.Entry(visibility=False, activates_default=True, placeholder_text=_("Passwort des Tresors"))
+    box.pack_start(e1, False, False, 0)
+    e2 = Gtk.Entry(visibility=False, activates_default=True, placeholder_text=_("Passwort wiederholen"))
+    if neu:
+        box.pack_start(e2, False, False, 0)
+    weg = Gtk.CheckButton(label=_("Export-Datei danach sicher löschen (empfohlen)"))
+    weg.set_active(True)
+    box.pack_start(weg, False, False, 0)
+    fehler = label("", "dim", wrap=True)
+    box.pack_start(fehler, False, False, 0)
+    d.set_default_response(Gtk.ResponseType.OK)
+    d.show_all()
+    while True:
+        if d.run() != Gtk.ResponseType.OK:
+            d.destroy()
+            return
+        pw = e1.get_text()
+        if neu and (len(pw) < 8 or pw != e2.get_text()):
+            fehler.set_text(_("Die Passwörter stimmen nicht überein.") if pw != e2.get_text()
+                            else _("Bitte mindestens 8 Zeichen."))
+            continue
+        try:
+            erfolg, info = passwoerter_uebernehmen(pfad, db, pw, neu)
+        except (OSError, ValueError, subprocess.SubprocessError) as ex:
+            erfolg, info = False, str(ex)
+        if not erfolg:
+            fehler.set_text(info or _("Das hat nicht geklappt."))
+            continue
+        break
+    d.destroy()
+    geloescht = weg.get_active() and sicher_loeschen(pfad)
+    meldung_zeigen(fenster, _("{n} Passwörter übernommen.").format(n=info),
+                   (_("Die Export-Datei ist gelöscht. ") if geloescht else
+                    _("Lösch die Export-Datei bald, auch vom USB-Stick: Darin stehen alle Passwörter lesbar. ")) +
+                   _("Firefox und Chrome füllen sie über KeePassXC aus."))
+    start("keepassxc", db)
+    fenster.zeige("passwoerter", neu=True)
+
+
+def meldung_zeigen(fenster, titel, text):
+    m = Gtk.MessageDialog(transient_for=fenster, modal=True, message_type=Gtk.MessageType.INFO,
+                          buttons=Gtk.ButtonsType.OK, text=titel)
+    m.format_secondary_text(text)
+    m.run()
+    m.destroy()
+
+
 def bereich_passwoerter(fenster):
     s = seite()
     s.pack_start(kopf("grau", "dialog-password-symbolic", _("Passwörter"),
@@ -2387,6 +2669,14 @@ def bereich_passwoerter(fenster):
                               for d in dbs[:3]], titel=_("Tresor")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Passwörter öffnen"), "org.keepassxc.KeePassXC",
                                             befehle=["keepassxc"])), False, False, 0)
+    if have("keepassxc-cli"):
+        s.pack_start(gruppe(zeile(_("Passwörter vom Mac übernehmen"),
+                                  knopf(_("Importieren …"), lambda: passwoerter_dialog(fenster, dbs)),
+                                  unter=_("Am Mac in der App „Passwörter“ (oder Safari) „Alle Passwörter exportieren“ "
+                                          "wählen und die Datei per USB-Stick herbringen. Auch Exporte aus Chrome, "
+                                          "Firefox und Bitwarden gehen."),
+                                  kachel=Kachel("blau", "drive-removable-media-symbolic", 24)),
+                            titel=_("Umzug")), False, False, 0)
     return s
 
 
@@ -2623,7 +2913,7 @@ def bereich_drucker(fenster):
 
 # ================================================================ Besser als macOS auf alten Macs
 # Akku-Bericht, ehrliche Restlaufzeit, Update-Versprechen, Tempo, Datenschutz-Uebersicht.
-PFLEGE = "/usr/local/sbin/boskoop-pflege"
+PFLEGE = os.environ.get("BOSKOOP_PFLEGE", "/usr/local/sbin/boskoop-pflege")
 # Unterstuetzung der Basis (Linux Mint 22.x = Ubuntu 24.04 "noble"): Sicherheitsupdates bis April 2029
 SUPPORT_ENDE = {"noble": (2029, 4), "jammy": (2027, 4)}
 # Letztes macOS je Modell und das Jahr, in dem Apple dafuer die letzten Sicherheitsupdates lieferte
@@ -2675,8 +2965,13 @@ WURZEL = os.environ.get("BOSKOOP_TEST_WURZEL", "")   # nur fuer Tests: falsches 
 
 
 def upower_verlauf(art, seit=0):
-    """Verlauf aus upower (/var/lib/upower/history-charge|rate-*.dat): [(zeit, wert, zustand)]."""
+    """Verlauf aus upower (/var/lib/upower/history-charge|rate-MODELL-...dat) fuer den eingebauten Akku:
+    [(zeit, wert, zustand)]. upower fuehrt auch Verlaeufe fuer iPhone, Controller usw., darum nach Modell."""
     dateien = glob.glob(WURZEL + "/var/lib/upower/history-%s-*.dat" % art)
+    bat = batterie_pfad()
+    modell_ = re.sub(r"\s+", "_", lies(bat + "/model_name")) if bat else ""
+    passend = [d for d in dateien if modell_ and os.path.basename(d).startswith("history-%s-%s" % (art, modell_))]
+    dateien = passend or [d for d in dateien if "generic_id" not in d and len(dateien) == 1]
     if not dateien:
         return []
     erg = []
@@ -2725,6 +3020,17 @@ def restlaufzeit(bat):
     w = akku_werte(bat)
     st = lies(bat + "/status")
     jetzt = time.time()
+    try:
+        limit = int(lies("/etc/akku-limit.conf", "100"))
+    except ValueError:
+        limit = 100
+    if st != "Charging" and netzteil_an():
+        if st == "Discharging" and limit < 100:
+            return (_("Über dem Ladelimit"),
+                    # xgettext: no-python-format
+                    _("Der Mac nimmt den Strom aus dem Akku, bis er bei {pz} % ist, dann wieder vom Netzteil. "
+                      "Das schont den Akku.").format(pz=limit))
+        return None
     if st == "Discharging":
         for fenster_s in (1800, 3 * 3600):
             raten = [r for t, r, z in upower_verlauf("rate", jetzt - fenster_s) if z == "discharging" and r > 0.3]
@@ -2739,10 +3045,6 @@ def restlaufzeit(bat):
                 _("Gerechnet mit deinem Durchschnittsverbrauch von {watt} W, nicht mit dem Augenblickswert.").format(
                     watt=zahl_text(schnitt)))
     if st == "Charging" and w["now"] and w["full"]:
-        try:
-            limit = int(lies("/etc/akku-limit.conf", "100"))
-        except ValueError:
-            limit = 100
         ziel = w["full"] * min(limit, 100) / 100
         raten = [r for t, r, z in upower_verlauf("rate", jetzt - 900) if z == "charging" and r > 0.3]
         rate = sum(raten) / len(raten) if raten else w["leistung"]
@@ -3067,6 +3369,13 @@ def startzeit():
         m = re.match(r"\s*(?:(\d+)min\s*)?([\d.]+)(ms|s)\s+(\S+)", z)
         if m:
             sek = int(m.group(1) or 0) * 60 + float(m.group(2)) / (1000 if m.group(3) == "ms" else 1)
+            einheit = m.group(4)
+            # Dienste, die ein Zeitplan im Hintergrund startet, halten den Start nicht auf
+            if einheit.endswith(".service") and any(os.path.exists(o + einheit[:-8] + ".timer") for o in (
+                    "/usr/lib/systemd/system/", "/lib/systemd/system/", "/etc/systemd/system/")):
+                continue
+            if einheit.startswith(("boskoop-wache", "plocate", "man-db", "apt-daily", "mintupdate", "fstrim")):
+                continue
             if sek >= 1.5:
                 langsam.append((m.group(4), sek))
     return gesamt, langsam[:5]
@@ -3088,7 +3397,13 @@ def bereich_tempo(fenster):
     ges = mi.get("MemTotal", 0)
     frei = mi.get("MemAvailable", 0)
     swap = mi.get("SwapTotal", 0) - mi.get("SwapFree", 0)
-    lage = _("niedrig") if druck < 5 else (_("mittel") if druck < 20 else _("hoch"))
+    anteil = frei / ges if ges else 1
+    if druck >= 20 or anteil < 0.08:
+        lage = _("hoch")
+    elif druck >= 5 or anteil < 0.2 or swap > ges * 0.5:
+        lage = _("mittel")
+    else:
+        lage = _("niedrig")
     ram = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     ram.get_style_context().add_class("gruppe")
     ram.get_style_context().add_class("kopfkasten")

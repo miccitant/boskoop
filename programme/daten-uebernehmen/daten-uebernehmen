@@ -1773,11 +1773,22 @@ def gui_main(bilder=None):
                          "1. Am Mac: Safari > Einstellungen > Passwörter (ab macOS 15: App „Passwörter“) > ••• > "
                          "„Alle Passwörter exportieren“. In Chrome: Einstellungen > Passwortmanager > Exportieren.\n"
                          "2. Die CSV-Datei per USB-Stick herüberbringen.\n"
-                         "3. Hier in Firefox about:logins eintippen > ••• > „Aus Datei importieren“, "
-                         "oder in KeePassXC: Datenbank > Importieren > CSV.\n"
-                         "4. Die CSV-Datei danach unbedingt löschen, auch vom Stick: Darin stehen alle Passwörter lesbar.\n"
+                         "3. Hier auf „Passwörter importieren …“ klicken und die Datei wählen. boskoop legt sie "
+                         "verschlüsselt in deinen Passwort-Tresor (KeePassXC) und löscht die Datei danach sicher.\n"
+                         "4. Die Datei auch vom Stick löschen: Darin stehen alle Passwörter lesbar.\n"
                          "Firefox vom Mac nimmt seine Passwörter übrigens automatisch mit (Punkt „Lesezeichen & Firefox“)."),
                        "klein"))
+            if shutil.which("boskoop-einstellungen") and shutil.which("keepassxc-cli"):
+                pwbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                inhalt_pw = pw.get_child()
+                pw.remove(inhalt_pw)
+                pwbox.pack_start(inhalt_pw, False, False, 0)
+                pk = Gtk.Button(label=_("Passwörter importieren …"))
+                pk.set_halign(Gtk.Align.START)
+                pk.connect("clicked", lambda _b: subprocess.Popen(["boskoop-einstellungen", "passwoerter"],
+                                                                  start_new_session=True))
+                pwbox.pack_start(pk, False, False, 0)
+                pw.add(pwbox)
             b.pack_start(pw, False, False, 2)
             self.summe = lab(_("Ich schaue nach, was da ist …"), "untertitel")
             b.pack_start(self.summe, False, False, 2)
