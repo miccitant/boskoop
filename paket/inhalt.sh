@@ -287,6 +287,11 @@ put $C/programme/systemeinstellungen/boskoop-einstellungen.svg usr/share/icons/h
 # Tempo und Datenschutz (Systemarbeiten fuer die Systemeinstellungen, per pkexec)
 put $C/programme/besser/boskoop-pflege usr/local/sbin/boskoop-pflege 755
 put $C/programme/besser/at.macfixer.boskoop-pflege.policy usr/share/polkit-1/actions/at.macfixer.boskoop-pflege.policy 644
+# Mac retten (Dateien retten, Start reparieren, Rettungs-Stick); Symbol auf dem Schreibtisch nur in der Live-Sitzung
+put $C/programme/besser/boskoop-rettung usr/local/bin/boskoop-rettung 755
+put $C/programme/besser/boskoop-rettung.desktop usr/share/applications/boskoop-rettung.desktop 644
+put $C/programme/besser/boskoop-rettung.svg usr/share/icons/hicolor/scalable/apps/boskoop-rettung.svg 644
+put $C/programme/besser/boskoop-rettung-live.desktop etc/xdg/autostart/boskoop-rettung-live.desktop 644
 LS=$C/programme/systemeinstellungen/leiste-symbole
 for n in $THEMEN; do
     case "$n" in WhiteSur-dark*) art=dunkel;; *) art=hell;; esac

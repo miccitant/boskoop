@@ -1070,6 +1070,9 @@ def bereich_info(fenster):
               zeile(_("System"), wert_label(system)),
               zeile(_("Basis"), wert_label((osr.get("PRETTY_NAME", "") + " · " if system != osr.get(
                   "PRETTY_NAME") else "") + "Linux " + platform.release().split("-")[0]))]
+    leben = zweites_leben()
+    if leben:
+        zeilen.append(zeile(_("Zweites Leben seit"), wert_label(leben)))
     s.pack_start(gruppe(*zeilen), False, False, 0)
     v = versprechen_gruppe()
     if v:
@@ -1303,6 +1306,11 @@ def bereich_timemachine(fenster):
         s.pack_start(gruppe(zeile(_("Noch kein Backup-Volume eingerichtet"))), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Time Machine öffnen …"), "timeshift-gtk",
                                             befehle=["timeshift-launcher"])), False, False, 0)
+    if have("boskoop-rettung"):
+        s.pack_start(gruppe(zeile(_("Rettungs-Stick"), pfeil=True, bei_klick=lambda: start("boskoop-rettung"),
+                                  unter=_("Ein USB-Stick, von dem dein Mac auch im Notfall startet: Dateien retten, "
+                                          "Startprobleme beheben, frühere Stände zurückholen."),
+                                  kachel=Kachel("rot", "media-removable-symbolic", 24))), False, False, 0)
     return s
 
 
@@ -2940,6 +2948,27 @@ def support_ende():
             if e:
                 return e
     return None
+
+
+def zweites_leben():
+    """Seit wann dieser Mac mit Linux/boskoop weiterlebt (Installationsdatum), als Text."""
+    import time
+    for p in ("/var/log/installer", "/etc/machine-id"):
+        try:
+            t = os.stat(p).st_mtime
+            if time.localtime(t).tm_year >= 2009:      # sonst falsche Uhr oder Abbild ohne Datum
+                break
+        except OSError:
+            continue
+    else:
+        return ""
+    tage = int((time.time() - t) // 86400)
+    lt = time.localtime(t)
+    datum = "%d. %s %d" % (lt.tm_mday, MONATE[lt.tm_mon - 1], lt.tm_year) if DEUTSCH else \
+        "%s %d, %d" % (MONATE[lt.tm_mon - 1], lt.tm_mday, lt.tm_year)
+    if tage < 1:
+        return datum
+    return _("{datum} · {n} Tage").format(datum=datum, n=tage) if tage != 1 else _("{datum} · 1 Tag").format(datum=datum)
 
 
 def versprechen_gruppe():

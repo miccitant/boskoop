@@ -1,0 +1,296 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-rettung: Mac retten - vom boskoop-Stick (Live-Sitzung) oder aus dem laufenden System.
+
+  * Dateien retten: die eingebaute Festplatte nur lesend oeffnen und auf einen USB-Stick kopieren
+  * Startproblem beheben: Startmanager (GRUB) des installierten boskoop neu einrichten
+  * Festplatte pruefen: Dateisystem des installierten boskoop pruefen und reparieren
+  * Frueheren Stand zurueckholen: Timeshift-Schnappschuss (wie Time Machine)
+  * Rettungs-Stick machen (nur im installierten System): boskoop laden und auf einen USB-Stick schreiben
+Die Arbeiten als root macht boskoop-pflege (pkexec). Aufruf:
+  boskoop-rettung                Fenster
+  boskoop-rettung --live-symbol  in der Live-Sitzung ein Symbol "Mac retten" auf den Schreibtisch legen
+  boskoop-rettung --bild DATEI   Bildschirmfoto des Fensters (zum Pruefen)
+"""
+import gettext
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib, Gdk  # noqa: E402
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+DEUTSCH = SPRACHE == "de"
+_T = gettext.NullTranslations() if DEUTSCH else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+PFLEGE = os.environ.get("BOSKOOP_PFLEGE", "/usr/local/sbin/boskoop-pflege")
+ISO_URL = "https://sourceforge.net/projects/boskoop/files/latest/download"
+LIVE = "boot=casper" in open("/proc/cmdline").read() or os.path.exists("/rofs")
+
+
+def live_symbol():
+    """Nur in der Live-Sitzung: Symbol auf den Schreibtisch (das installierte System braucht es nicht)."""
+    if not LIVE:
+        return 0
+    schreibtisch = subprocess.run(["xdg-user-dir", "DESKTOP"], stdout=subprocess.PIPE, text=True).stdout.strip() \
+        or os.path.expanduser("~/Desktop")
+    os.makedirs(schreibtisch, exist_ok=True)
+    ziel = os.path.join(schreibtisch, "boskoop-rettung.desktop")
+    if not os.path.exists(ziel) and os.path.exists("/usr/share/applications/boskoop-rettung.desktop"):
+        shutil.copy("/usr/share/applications/boskoop-rettung.desktop", ziel)
+        os.chmod(ziel, 0o755)
+        subprocess.run(["gio", "set", ziel, "metadata::trusted", "true"], stderr=subprocess.DEVNULL)
+    return 0
+
+
+def pflege(befehl, fertig):
+    def arbeit():
+        try:
+            r = subprocess.run(["pkexec", PFLEGE] + befehl, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               text=True, timeout=3600)
+            return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            return None
+    threading.Thread(target=lambda: GLib.idle_add(fertig, arbeit()), daemon=True).start()
+
+
+def start(*cmd):
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        threading.Thread(target=p.wait, daemon=True).start()
+        return True
+    except OSError:
+        return False
+
+
+CSS = b"""
+window { background: @theme_bg_color; }
+.titel { font-size: 20pt; font-weight: 700; }
+.karte { border-radius: 12px; padding: 14px; background: alpha(@theme_fg_color, 0.05); }
+.kartentitel { font-weight: 700; font-size: 12pt; }
+.dim { opacity: 0.7; }
+"""
+
+
+class Fenster(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=_("Mac retten"))
+        self.set_default_size(620, -1)
+        self.set_icon_name("boskoop-rettung")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        p = Gtk.CssProvider()
+        p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        aussen.set_border_width(22)
+        self.add(aussen)
+        aussen.pack_start(self.lab(_("Mac retten"), "titel"), False, False, 0)
+        aussen.pack_start(self.lab(
+            _("Startet dein Mac nicht mehr, ist er kaputt oder willst du nur deine Dateien sichern? "
+              "Hier holst du alles zurück. Auf der Festplatte wird nichts gelöscht.") if LIVE else
+            _("Für Notfälle: Mach dir einen Rettungs-Stick. Von dem startet jeder Mac, auch wenn das System "
+              "nicht mehr will, und du kommst an deine Dateien."), "dim"), False, False, 0)
+        self.meldung = self.lab("", "dim")
+        self.ziele = []
+        self.karten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        aussen.pack_start(self.karten, False, False, 0)
+        aussen.pack_start(self.meldung, False, False, 0)
+        self.karte("drive-harddisk", _("Dateien retten"),
+                   _("Öffnet die Festplatte nur zum Lesen. Zieh deine Ordner dann einfach auf einen USB-Stick "
+                     "oder eine externe Festplatte."), _("Festplatte öffnen"), self.dateien)
+        self.karte("document-open-recent", _("Früheren Stand zurückholen"),
+                   _("Wie Time Machine: Hol das System von einem Timeshift-Schnappschuss zurück, z. B. vor einem "
+                     "Update, das Probleme macht."), _("Timeshift öffnen"), self.timeshift)
+        if LIVE:
+            self.karte("system-reboot", _("Startproblem beheben"),
+                       _("Bleibt der Mac beim Einschalten hängen oder findet er boskoop nicht? Das richtet den "
+                         "Startmanager neu ein."), _("Reparieren"), lambda: self.root("rettung-start"))
+            self.karte("dialog-information", _("Festplatte prüfen"),
+                       _("Prüft das Dateisystem von boskoop und repariert Fehler, z. B. nach einem Stromausfall."),
+                       _("Prüfen"), lambda: self.root("rettung-pruefen"))
+        else:
+            self.karte("media-removable", _("Rettungs-Stick machen"),
+                       _("Lädt boskoop (etwa 4 GB) und schreibt es auf einen USB-Stick mit mindestens 8 GB. "
+                         "Der Stick ist gleichzeitig Installations- und Rettungs-Stick."),
+                       _("Stick machen …"), self.stick)
+        self.fortschritt = Gtk.ProgressBar()
+        self.fortschritt.set_no_show_all(True)
+        aussen.pack_start(self.fortschritt, False, False, 0)
+
+    def lab(self, text, klasse=None):
+        l = Gtk.Label(label=text, xalign=0)
+        l.set_line_wrap(True)
+        l.set_max_width_chars(70)
+        if klasse:
+            l.get_style_context().add_class(klasse)
+        return l
+
+    def karte(self, symbol, titel, text, knopftext, aktion):
+        k = Gtk.Box(spacing=14)
+        k.get_style_context().add_class("karte")
+        bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DIALOG)
+        bild.set_pixel_size(40)
+        bild.set_valign(Gtk.Align.START)
+        k.pack_start(bild, False, False, 0)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        v.pack_start(self.lab(titel, "kartentitel"), False, False, 0)
+        v.pack_start(self.lab(text, "dim"), False, False, 0)
+        k.pack_start(v, True, True, 0)
+        b = Gtk.Button(label=knopftext)
+        b.set_valign(Gtk.Align.CENTER)
+        b.connect("clicked", lambda _b: aktion())
+        k.pack_end(b, False, False, 0)
+        self.karten.pack_start(k, False, False, 0)
+
+    # ---- Aktionen
+    def dateien(self):
+        """Eingebaute Linux- und Mac-Partitionen per udisks nur lesend einhaengen und im Finder zeigen."""
+        try:
+            daten = json.loads(subprocess.run(["lsblk", "-J", "-o", "PATH,FSTYPE,MOUNTPOINT,RM,TYPE,SIZE"],
+                                              stdout=subprocess.PIPE, text=True).stdout)
+        except (OSError, ValueError):
+            daten = {}
+        gefunden = []
+
+        def durch(geraete):
+            for g in geraete or []:
+                if g.get("type") == "part" and not g.get("rm") and g.get("fstype") in ("ext4", "btrfs", "hfsplus",
+                                                                                         "apfs", "ntfs", "exfat"):
+                    gefunden.append(g)
+                durch(g.get("children"))
+        durch(daten.get("blockdevices"))
+        offen = []
+        for g in gefunden:
+            mp = g.get("mountpoint")
+            if not mp:
+                if g["fstype"] == "apfs":
+                    continue
+                r = subprocess.run(["udisksctl", "mount", "--no-user-interaction", "-o", "ro", "-b", g["path"]],
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                mp = r.stdout.strip().split(" at ")[-1].rstrip(".") if r.returncode == 0 else None
+            if mp and mp != "/" and not mp.startswith("/boot"):
+                home = os.path.join(mp, "home")
+                offen.append(home if os.path.isdir(home) else (os.path.join(mp, "Users")
+                                                               if os.path.isdir(os.path.join(mp, "Users")) else mp))
+        if not LIVE:
+            offen.insert(0, os.path.expanduser("~"))
+        if offen:
+            start("thunar", *offen[:3])
+            self.meldung.set_text(_("Deine Dateien sind offen. Steck einen USB-Stick an und zieh die Ordner hinüber."))
+        else:
+            self.meldung.set_text(_("Keine lesbare Festplatte gefunden. Ist sie mit FileVault verschlüsselt, "
+                                    "hilft „Daten vom Mac übernehmen“."))
+        if any(g["fstype"] == "apfs" for g in gefunden) and shutil.which("daten-uebernehmen"):
+            start("daten-uebernehmen")
+
+    def timeshift(self):
+        if not (start("timeshift-launcher") if shutil.which("timeshift-launcher") else start("timeshift-gtk")):
+            self.meldung.set_text(_("Timeshift ist nicht installiert."))
+
+    def root(self, befehl):
+        self.meldung.set_text(_("Einen Moment … das kann einige Minuten dauern. Bitte den Mac nicht ausschalten."))
+        self.fortschritt.show()
+        self.fortschritt.pulse()
+        zaehler = GLib.timeout_add(150, lambda: (self.fortschritt.pulse(), True)[1])
+
+        def fertig(erg):
+            GLib.source_remove(zaehler)
+            self.fortschritt.hide()
+            if not erg:
+                self.meldung.set_text(_("Das hat nicht geklappt oder wurde abgebrochen."))
+            elif erg.get("fehler") == "kein-system":
+                self.meldung.set_text(_("Auf der eingebauten Festplatte ist kein boskoop installiert."))
+            else:
+                texte = {"keine-fehler": _("Die Festplatte ist in Ordnung."),
+                         "behoben": _("Fehler auf der Festplatte gefunden und behoben."),
+                         "start-ok": _("Der Startmanager ist neu eingerichtet."),
+                         "nicht-eingehaengt": _("Die Festplatte ließ sich nicht öffnen."),
+                         "keine-efi": _("Die Startpartition (EFI) wurde nicht gefunden.")}
+                was = texte.get(erg.get("was"), erg.get("was", ""))
+                if erg.get("ok"):
+                    self.meldung.set_text(was + " " + _("Zieh den Stick ab und starte den Mac neu."))
+                else:
+                    self.meldung.set_text(_("Es gab Probleme: {was}").format(was=was))
+            return False
+        pflege([befehl], fertig)
+
+    def stick(self):
+        ziel = os.path.join(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or
+                            os.path.expanduser("~"), "boskoop.iso")
+        if os.path.exists(ziel) and os.path.getsize(ziel) > 1e9:
+            return self.schreiben(ziel)
+        self.fortschritt.show()
+        self.meldung.set_text(_("Lade boskoop herunter …"))
+
+        def laden():
+            import urllib.request
+            try:
+                with urllib.request.urlopen(urllib.request.Request(ISO_URL, headers={"User-Agent": "boskoop"}),
+                                            timeout=60) as r, open(ziel + ".teil", "wb") as f:
+                    gesamt = int(r.headers.get("Content-Length") or 0)
+                    da = 0
+                    while True:
+                        stueck = r.read(1 << 20)
+                        if not stueck:
+                            break
+                        f.write(stueck)
+                        da += len(stueck)
+                        if gesamt:
+                            GLib.idle_add(self.fortschritt.set_fraction, da / gesamt)
+                if gesamt and da < gesamt:
+                    raise OSError("unvollstaendig")
+                os.replace(ziel + ".teil", ziel)
+                GLib.idle_add(self.schreiben, ziel)
+            except OSError:
+                GLib.idle_add(self.meldung.set_text, _("Der Download hat nicht geklappt. Prüf die Internetverbindung "
+                                                       "und versuch es noch einmal."))
+                GLib.idle_add(self.fortschritt.hide)
+        threading.Thread(target=laden, daemon=True).start()
+
+    def schreiben(self, iso):
+        self.fortschritt.hide()
+        self.meldung.set_text(_("Steck jetzt einen USB-Stick an (alles darauf wird gelöscht) und wähle ihn im "
+                                "nächsten Fenster aus."))
+        if not start("mintstick", "-m", "iso", "-i", iso):
+            start("thunar", os.path.dirname(iso))
+        return False
+
+
+def main():
+    if "--live-symbol" in sys.argv:
+        return live_symbol()
+    f = Fenster()
+    f.connect("destroy", Gtk.main_quit)
+    f.show_all()
+    if "--bild" in sys.argv:
+        datei = sys.argv[sys.argv.index("--bild") + 1]
+
+        def foto():
+            w = f.get_window()
+            pb = Gdk.pixbuf_get_from_window(w, 0, 0, w.get_width(), w.get_height())
+            pb.savev(datei, "png", [], [])
+            Gtk.main_quit()
+            return False
+        GLib.timeout_add(800, foto)
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

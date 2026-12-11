@@ -7,6 +7,8 @@ Laeuft als root (pkexec, Regel at.macfixer.boskoop-pflege). Nur feste Aufgaben, 
   boskoop-pflege telemetrie aus        Firefox/Chrome senden keine Nutzungsdaten, Absturzberichte aus
   boskoop-pflege aufraeumen            Paket-Zwischenspeicher, alte Protokolle, unbenutzte Flatpak-Teile, SSD trimmen
   boskoop-pflege schnellstart          Dienste, die den Start nur aufhalten, nicht mehr beim Start warten lassen
+  boskoop-pflege rettung-pruefen       (Live-Stick) Dateisystem des installierten boskoop pruefen/reparieren
+  boskoop-pflege rettung-start         (Live-Stick) Startmanager des installierten boskoop neu einrichten
   boskoop-pflege status                zeigt den Stand als JSON (geht auch ohne root)
 Ausgabe immer eine Zeile JSON, damit die Einstellungen sie lesen koennen.
 """
@@ -171,6 +173,109 @@ def schnellstart():
     return {"aus": aus}
 
 
+# ---------------------------------------------------------------- Rettung (vom Live-Stick)
+RETTUNG = "/run/boskoop-rettung"
+
+
+def eingehaengt(pfad):
+    with open("/proc/mounts", encoding="utf-8") as f:
+        return any(z.split()[1] == pfad for z in f if len(z.split()) > 1)
+
+
+def installiertes_system():
+    """Sucht auf eingebauten Festplatten eine Linux-Partition mit boskoop/Mint (nur lesend probiert).
+    Gibt (geraet, platte) oder (None, None)."""
+    rc, out = lauf("lsblk", "-J", "-o", "PATH,PKNAME,FSTYPE,MOUNTPOINT,RM,TYPE")
+    try:
+        geraete = json.loads(out)["blockdevices"]
+    except (ValueError, KeyError):
+        return None, None
+    kandidaten = []
+
+    def durch(liste):
+        for g in liste or []:
+            mp = g.get("mountpoint") or ""
+            if mp.startswith("/media/"):          # von "Dateien retten" nur lesend geoeffnet
+                if lauf("umount", mp)[0] == 0:
+                    mp = ""
+            if g.get("type") == "part" and not g.get("rm") and g.get("fstype") in ("ext4", "btrfs") and not mp:
+                kandidaten.append(g)
+            durch(g.get("children"))
+    durch(geraete)
+    os.makedirs(RETTUNG + "/probe", exist_ok=True)
+    for g in kandidaten:
+        if lauf("mount", "-o", "ro", g["path"], RETTUNG + "/probe")[0] != 0:
+            continue
+        try:
+            with open(RETTUNG + "/probe/etc/os-release", encoding="utf-8") as f:
+                osr = f.read()
+            passt = os.path.exists(RETTUNG + "/probe/usr/sbin/grub-install") and (
+                "Linux Mint" in osr or os.path.exists(RETTUNG + "/probe/etc/boskoop"))
+        except OSError:
+            passt = False
+        lauf("umount", RETTUNG + "/probe")
+        if passt:
+            return g["path"], "/dev/" + (g.get("pkname") or "")
+    return None, None
+
+
+def rettung_pruefen():
+    dev, _platte = installiertes_system()
+    if not dev:
+        return {"fehler": "kein-system"}
+    rc, out = lauf("fsck", "-f", "-y", dev, timeout=3600)
+    if rc == 0:
+        return {"ok": True, "was": "keine-fehler"}
+    if rc in (1, 2):
+        return {"ok": True, "was": "behoben"}
+    return {"ok": False, "was": "fsck meldet %d: %s" % (rc, out.strip().splitlines()[-1] if out.strip() else "")}
+
+
+def rettung_start():
+    dev, platte = installiertes_system()
+    if not dev:
+        return {"fehler": "kein-system"}
+    t = RETTUNG + "/system"
+    os.makedirs(t, exist_ok=True)
+    if lauf("mount", dev, t)[0] != 0:
+        return {"ok": False, "was": "nicht-eingehaengt"}
+    gebunden = []
+    try:
+        for m in ("dev", "dev/pts", "proc", "sys", "run"):
+            if lauf("mount", "--bind", "/" + m, os.path.join(t, m))[0] == 0:
+                gebunden.append(os.path.join(t, m))
+        efi = os.path.isdir("/sys/firmware/efi")
+        if efi:
+            if os.path.isdir("/sys/firmware/efi/efivars"):
+                if lauf("mount", "--bind", "/sys/firmware/efi/efivars", t + "/sys/firmware/efi/efivars")[0] == 0:
+                    gebunden.append(t + "/sys/firmware/efi/efivars")
+            if not eingehaengt(t + "/boot/efi"):
+                if lauf("chroot", t, "mount", "/boot/efi")[0] != 0:
+                    return {"ok": False, "was": "keine-efi"}
+            gebunden.append(t + "/boot/efi")
+        try:
+            with open("/sys/firmware/efi/fw_platform_size", encoding="utf-8") as f:
+                efi32 = f.read().strip() == "32"
+        except OSError:
+            efi32 = False
+        if efi32 and os.path.exists("/usr/local/sbin/boskoop-efi32"):
+            rc, out = lauf("/usr/local/sbin/boskoop-efi32", t, timeout=1800)
+        elif efi:
+            befehl = ("grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu && "
+                      "grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram && "
+                      "update-grub")
+            rc, out = lauf("chroot", t, "/bin/sh", "-c", befehl, timeout=1800)
+        else:
+            rc, out = lauf("chroot", t, "/bin/sh", "-c", "grub-install --target=i386-pc %s && update-grub" % platte,
+                           timeout=1800)
+        return {"ok": rc == 0, "was": "start-ok" if rc == 0 else
+                (out.strip().splitlines()[-1] if out.strip() else "Fehler %d" % rc)}
+    finally:
+        for m in reversed(gebunden):
+            lauf("umount", m)
+        lauf("umount", t)
+
+
 def main():
     a = sys.argv[1:]
     if a == ["status"]:
@@ -188,6 +293,10 @@ def main():
         erg = aufraeumen()
     elif a == ["schnellstart"]:
         erg = schnellstart()
+    elif a == ["rettung-pruefen"]:
+        erg = rettung_pruefen()
+    elif a == ["rettung-start"]:
+        erg = rettung_start()
     else:
         print(__doc__.strip(), file=sys.stderr)
         return 2
