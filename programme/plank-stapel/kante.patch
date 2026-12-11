@@ -1,6 +1,6 @@
 --- lib/HideManager.vala
 +++ lib/HideManager.vala
-@@ -97,6 +97,12 @@
+@@ -97,6 +97,13 @@
  		uint window_changed_timer_id = 0U;
  		
  		bool pointer_update = true;
@@ -8,12 +8,13 @@
 +		// boskoop: like on the Mac the whole screen edge reveals the hidden dock, not only the part below it
 +		Gtk.Window? edge_window = null;
 +		bool edge_reveal = false;
++		bool edge_hold = false;
 +		uint edge_poll_id = 0U;
 +		uint edge_watch_id = 0U;
  		bool window_intersect = false;
  		bool active_window_intersect = false;
  		bool active_application_intersect = false;
-@@ -150,6 +156,165 @@
+@@ -150,6 +157,165 @@
  			wnck_screen.active_workspace_changed.connect_after (handle_workspace_changed);
  			
  			setup_active_window (wnck_screen);
@@ -179,7 +180,7 @@
  		}
  		
  		~HideManager ()
-@@ -169,6 +334,12 @@
+@@ -169,6 +335,12 @@
  			wnck_screen.active_workspace_changed.disconnect (handle_workspace_changed);
  			
  			stop_timers ();
@@ -192,18 +193,66 @@
  			
  #if HAVE_BARRIERS
  			gdk_window_remove_filter (null, (Gdk.FilterFunc)xevent_filter);
-@@ -227,6 +398,14 @@
+@@ -227,6 +399,21 @@
  			var hovered = (x >= dock_rect.x && x < dock_rect.x + dock_rect.width
  				&& y >= dock_rect.y && y < dock_rect.y + dock_rect.height);
  			
-+			// boskoop: revealed from the screen edge, stays while the pointer is along that edge
++			// boskoop: revealed from the screen edge, stays while the pointer is along that edge.
++			// Kept apart from Hovered: Hovered also drives the magnification, which should only
++			// start when the pointer is really over the dock.
++			var hold = false;
 +			if (edge_reveal) {
-+				if (pointer_in_edge_band ())
-+					hovered = true;
++				if (hovered || pointer_in_edge_band ())
++					hold = true;
 +				else
 +					edge_reveal = false;
++			}
++			if (edge_hold != hold) {
++				edge_hold = hold;
++				update_needed = true;
 +			}
 +			
  			if (Hovered != hovered) {
  				Hovered = hovered;
  				update_needed = true;
+@@ -291,35 +478,35 @@
+ 				break;
+ 			
+ 			case HideType.INTELLIGENT:
+-				if (Hovered || !active_application_intersect)
++				if (Hovered || edge_hold || !active_application_intersect)
+ 					show ();
+ 				else
+ 					hide ();
+ 				break;
+ 			
+ 			case HideType.AUTO:
+-				if (Hovered)
++				if (Hovered || edge_hold)
+ 					show ();
+ 				else
+ 					hide ();
+ 				break;
+ 			
+ 			case HideType.DODGE_MAXIMIZED:
+-				if (Hovered || !(active_maximized_window_intersect || dialog_windows_intersect))
++				if (Hovered || edge_hold || !(active_maximized_window_intersect || dialog_windows_intersect))
+ 					show ();
+ 				else
+ 					hide ();
+ 				break;
+ 			
+ 			case HideType.WINDOW_DODGE:
+-				if (Hovered || !window_intersect)
++				if (Hovered || edge_hold || !window_intersect)
+ 					show ();
+ 				else
+ 					hide ();
+ 				break;
+ 			
+ 			case HideType.DODGE_ACTIVE:
+-				if (Hovered || !active_window_intersect)
++				if (Hovered || edge_hold || !active_window_intersect)
+ 					show ();
+ 				else
+ 					hide ();
