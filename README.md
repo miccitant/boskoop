@@ -206,6 +206,14 @@ Du musst nicht programmieren können, um zu helfen. Über [**Wunsch oder Frage m
 
 Deutsch oder Englisch, ganz in deinen eigenen Worten. Rückmeldungen, auf welchem Mac-Modell es (nicht) läuft, helfen besonders, vor allem von iMac, Mac mini und Mac Pro: Trag es in die [Modell-Liste](docs/MODELLE.md) ein. Alle Wege zum Mitmachen, auch Übersetzen und Code: [CONTRIBUTING.md](CONTRIBUTING.md).
 
+- **❓ [Häufige Fragen](docs/FAQ.md)** und **💬 [Diskussionen](https://github.com/miccitant/boskoop/discussions)** für alles, was noch offen ist
+- **📋 [Tester-Checkliste](docs/TESTEN.md):** in 15 Minuten vom USB-Stick testen, wer testet, steht in der Modell-Liste
+- **📸 [Mein Mac lebt wieder](docs/GALERIE.md):** zeig deinen wiederbelebten Mac mit Foto
+- **🌱 [Einsteiger-Aufgaben](https://github.com/miccitant/boskoop/labels/good%20first%20issue):** Übersetzen, Hintergründe, Pixel-Symbole, Anleitungen, ganz ohne Programmieren
+- **🧭 [Roadmap](ROADMAP.md):** was als Nächstes kommt
+
+In boskoop selbst findest du das alles im **Apfelmenü › Hilfe & Feedback**.
+
 ## Lizenz
 
 Eigener Code: **GNU GPL v3** (siehe [LICENSE](LICENSE)). Mitgelieferte Fremdsoftware behält ihre Lizenz, siehe [THIRD-PARTY.md](THIRD-PARTY.md).

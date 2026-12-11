@@ -1,0 +1,76 @@
+# Häufige Fragen zu boskoop
+
+**Deutsch** · [English](FAQ.en.md)
+
+Deine Frage fehlt? Stell sie in den [Diskussionen](https://github.com/miccitant/boskoop/discussions). In boskoop findest du alles auch im **Apfelmenü › Hilfe & Feedback**.
+
+## Vor dem Umstieg
+
+### Was ist boskoop?
+Ein kostenloses Betriebssystem für alte Intel-Macs, die kein neues macOS mehr bekommen. Unter der Haube steckt Linux Mint, obendrauf alles, was du vom Mac kennst: Dock, Menüleiste, ⌘-Tasten, Trackpad-Gesten, Spotlight und ein Umzugsassistent für deine Daten.
+
+### Kostet das etwas?
+Nein. boskoop ist kostenlos und quelloffen (GPL 3.0), ohne Werbung und ohne Konto.
+
+### Läuft boskoop auf meinem Mac?
+Ideal sind MacBook, MacBook Air und MacBook Pro von 2009 bis 2015. iMac (2009–2017), Mac mini (2009–2014) und Mac Pro (2009–2013) sollten gehen, sind aber noch ungetestet. Macs von 2006 bis 2008 laufen experimentell. Macs mit T2-Chip (ab 2018) und mit Apple-Chip (M1 und neuer) gehen nicht. Details stehen in der [Modell-Liste](MODELLE.md).
+
+### Kann ich boskoop ausprobieren, ohne etwas zu verändern?
+Ja. Vom USB-Stick gestartet läuft alles im Arbeitsspeicher. Auf deinem Mac ändert sich dabei nichts. Erst das Installieren löscht die Festplatte.
+
+### Wie behalte ich meine Daten?
+Ganz einfach, in drei Schritten:
+1. **Vorher sichern:** Externe Festplatte an den Mac, in den Systemeinstellungen **Time Machine** einschalten und warten, bis „Letztes Backup“ mit dem heutigen Datum dasteht.
+2. **Festplatte abstecken, dann installieren.** So kann deiner Sicherung nichts passieren.
+3. **Daten zurückholen:** In boskoop die Festplatte wieder anstecken und **„Daten vom Mac übernehmen“** öffnen. Dokumente, Fotos, Musik, Mail, Kontakte, Kalender und Lesezeichen kommen zurück.
+
+Deine Sicherung wird dabei nur gelesen. Zwei Grenzen: Time-Machine-Sicherungen gehen bis macOS 10.15 Catalina, und mit FileVault verschlüsselte Festplatten musst du vorher am Mac entschlüsseln.
+
+### Und meine Passwörter?
+Exportiere sie am Mac (Safari › Einstellungen › Passwörter › Exportieren) und importiere die Datei in KeePassXC, das schon installiert ist. Danach die exportierte Datei löschen.
+
+### Kann ich wieder zurück zu macOS?
+Ja. Halte beim Einschalten ⌥⌘R gedrückt, dann installiert die Internet-Wiederherstellung macOS neu. Deine Daten holst du danach aus der Time-Machine-Sicherung zurück. Sehr alte Macs brauchen dafür einen macOS-Installations-Stick.
+
+### Wie lange dauert das?
+Etwa eine Stunde, plus Zeit fürs Herunterladen (3,8 GB). Die [Anleitung Schritt für Schritt](SO-GEHTS.md) begleitet dich.
+
+## Im Alltag
+
+### Welche Programme sind dabei?
+Firefox, Thunderbird für Mail, Kalender und Kontakte (auch mit iCloud), LibreOffice für Texte, Tabellen und Präsentationen (öffnet auch Pages-, Numbers- und Keynote-Dateien), eine Vorschau für PDFs und Bilder, Fotos, Musik, KeePassXC für Passwörter und LocalSend statt AirDrop. Tausende weitere gibt es kostenlos im App Store von boskoop.
+
+### Gibt es Microsoft Office, Photoshop oder iMovie?
+Nicht als Mac-Programm. Microsoft 365 und Google Docs gehen im Browser. Statt Photoshop gibt es GIMP oder Krita, statt iMovie Kdenlive oder Shotcut, alles kostenlos im App Store.
+
+### Geht das mit meinem iPhone?
+Ja. iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen. Dateien tauschst du drahtlos mit LocalSend (gratis im App Store des iPhones). iCloud Fotos, Drive und Notizen öffnest du im Browser.
+
+### Bekommt boskoop Updates?
+Ja. boskoop beruht auf Linux Mint 22.3, das bis 2029 Sicherheitsupdates bekommt. Sie kommen kostenlos über die Softwareaktualisierung (Schild-Symbol oben rechts). Die Mac-Anpassungen bleiben dabei erhalten.
+
+### Brauche ich einen Virenschutz?
+Nein. Halte boskoop aktuell, dann bist du gut geschützt. Die Firewall ist schon eingeschaltet.
+
+### Der Lüfter ist laut, der Akku hält nicht lange.
+Klick oben rechts auf den Tacho und wähle „Leise“. Der Akku lädt absichtlich nur bis 80 %, das schont ihn. Für eine lange Reise stellst du in den Systemeinstellungen unter Batterie auf 100 %.
+
+## Hilfe und Mitmachen
+
+### Wo bekomme ich Hilfe?
+Im **Apfelmenü › Hilfe & Feedback**, in diesen Fragen, in der [Anleitung](SO-GEHTS.md) und in den [Diskussionen auf GitHub](https://github.com/miccitant/boskoop/discussions). Dort antworten wir und andere boskoop-Nutzer.
+
+### Wie melde ich einen Fehler oder Wunsch?
+Über die [Formulare](https://github.com/miccitant/boskoop/issues/new/choose): 🍏 Wie am Mac?, 💡 Wunsch, 🐞 Fehler. Du brauchst ein kostenloses GitHub-Konto. Deutsch oder Englisch, in deinen eigenen Worten.
+
+### Ich kann nicht programmieren. Kann ich trotzdem helfen?
+Unbedingt. Am meisten hilft: deinen Mac testen ([Tester-Checkliste](TESTEN.md)), deinen wiederbelebten Mac in der [Galerie](GALERIE.md) zeigen, boskoop übersetzen oder die Anleitungen verbessern. Mehr in [Mitmachen](../CONTRIBUTING.md) und bei den [Einsteiger-Aufgaben](https://github.com/miccitant/boskoop/labels/good%20first%20issue).
+
+### Was kommt als Nächstes?
+Das steht in der [Roadmap](../ROADMAP.md).
+
+### Warum heißt es „boskoop“?
+Der Macintosh ist nach einer Apfelsorte benannt. Der Boskoop ist auch eine: alt, robust und immer noch gut. Genau das soll aus einem alten Mac werden.
+
+### Ist boskoop ein Apple-Produkt?
+Nein. boskoop ist ein unabhängiges Projekt aus Wien und nicht mit Apple Inc. oder dem Linux-Mint-Team verbunden.

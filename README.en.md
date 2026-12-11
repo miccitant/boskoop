@@ -93,7 +93,15 @@ You don't need to be a programmer to help. [**Suggest a feature or ask a questio
 - **💡 Feature request:** something is missing in boskoop, or could be easier.
 - **🐞 Something doesn't work:** a bug.
 
-English or German, in your own words. Reports of which Mac models it does or doesn't run on help the most, especially from iMac, Mac mini and Mac Pro owners: add yours to the [model list](docs/MODELLE.md). All ways to help, including translating and code: [CONTRIBUTING.md](CONTRIBUTING.md).
+English or German, in your own words. Reports of which Mac models it does or doesn't run on help the most, especially from iMac, Mac mini and Mac Pro owners: add yours to the [model list](docs/MODELLE.md). All ways to help, including translating and code: [CONTRIBUTING.md](CONTRIBUTING.md#english).
+
+- **❓ [FAQ](docs/FAQ.en.md)** and **💬 [Discussions](https://github.com/miccitant/boskoop/discussions)** for anything still open
+- **📋 [Tester checklist](docs/TESTEN.md#english):** test from the USB stick in 15 minutes; testers are credited in the model list
+- **📸 [My Mac lives again](docs/GALERIE.md#english):** show your revived Mac with a photo
+- **🌱 [Beginner tasks](https://github.com/miccitant/boskoop/labels/good%20first%20issue):** translating, wallpapers, pixel icons, guides, no programming needed
+- **🧭 [Roadmap](ROADMAP.md#english):** what's coming next
+
+Inside boskoop you find all of this in the **apple menu › Help & Feedback**.
 
 Want boskoop in your language? The texts of boskoop's own apps are in `sprachen/` (gettext `.po` files). See [sprachen/README.md](sprachen/README.md) for how to add a language.
 
