@@ -1,25 +1,70 @@
 name: "💡 Wunsch / Feature request"
-description: "boskoop fehlt etwas, oder etwas könnte einfacher sein. / Something is missing in boskoop, or could be easier."
+description: "boskoop fehlt etwas, oder etwas könnte einfacher oder mehr wie am Mac sein. / Something is missing in boskoop, or could be easier or more Mac-like."
 title: "Wunsch / Request: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Danke für deine Idee! Ein, zwei Sätze reichen.
-        Thanks for your idea! One or two sentences are enough.
+        Danke für deine Idee! Ein, zwei Sätze reichen. Wir bauen ein, was gefällt und nützlich ist.
+        Thanks for your idea! One or two sentences are enough. We add what people like and find useful.
   - type: textarea
     id: wunsch
     attributes:
       label: "Was wünschst du dir? / What would you like?"
       placeholder: |
-        z. B.: Ein Programm wie „Vorschau“, mit dem ich PDFs unterschreiben kann.
-        e.g.: An app like "Preview" that lets me sign PDFs.
+        z. B.: Im Finder sollen Ordner wie am Mac farbige Tags bekommen können.
+        e.g.: In the Finder, folders should get coloured tags like on the Mac.
     validations:
       required: true
   - type: textarea
     id: warum
     attributes:
       label: "Wofür brauchst du es? (optional) / What do you need it for? (optional)"
+    validations:
+      required: false
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: "Worum geht es? (optional) / What is it about? (optional)"
+      options:
+        - "Installieren, Startmenü, USB-Stick / Installing, boot menu, USB stick"
+        - "Willkommenstour / Welcome tour"
+        - "Daten vom Mac übernehmen, Time Machine / Migrating data from the Mac, Time Machine"
+        - "Apfelmenü, Menüleiste, Kontrollzentrum, Mitteilungen / Apple menu, menu bar, Control Center, notifications"
+        - "Dock, Stapel, Papierkorb / Dock, stacks, Trash"
+        - "Finder (Dateien), Übersicht mit Leertaste / Finder (files), Quick Look"
+        - "Spotlight, Mission Control, aktive Ecken / Spotlight, Mission Control, hot corners"
+        - "Systemeinstellungen, Hintergrundbilder / System Settings, wallpapers"
+        - "Tastatur, Mac-Kürzel, Umlaute / Keyboard, Mac shortcuts, umlauts"
+        - "Trackpad, Scrollen, Gesten / Trackpad, scrolling, gestures"
+        - "Akku, Akku-Limit, Leise / Power, Lüfter / Battery, battery limit, Quiet / Power, fan"
+        - "WLAN, Bluetooth, Ton, Kamera / Wi-Fi, Bluetooth, sound, camera"
+        - "Bildschirm, Grafik, Ruhezustand / Display, graphics, sleep"
+        - "Programme (Vorschau, Fotos, Mail, Office …) / Apps (Preview, Photos, Mail, Office …)"
+        - "Sprache, Übersetzung / Language, translation"
+        - "Etwas anderes / Something else"
+    validations:
+      required: false
+  - type: dropdown
+    id: mac
+    attributes:
+      label: "Welcher Mac? / Which Mac?"
+      options:
+        - "MacBook / MacBook Air / MacBook Pro (2009–2015)"
+        - "MacBook Pro ab/from 2016"
+        - "iMac (2009–2017)"
+        - "Mac mini (2009–2014)"
+        - "Mac Pro (2009–2013)"
+        - "Mac von/from 2006–2008 (experimentell / experimental)"
+        - "Weiß nicht / Don't know"
+    validations:
+      required: false
+  - type: input
+    id: modell
+    attributes:
+      label: "Genaues Modell (wenn du es weißt) / Exact model (if you know it)"
+      description: "In boskoop: Apfelmenü → „Über diesen Mac“. Am Mac: Apple-Menü → „Über diesen Mac“. / In boskoop: apple menu → \"About This Mac\". On the Mac: Apple menu → \"About This Mac\"."
+      placeholder: "z. B. / e.g. MacBook Pro 13\" Ende/late 2013 (MacBookPro11,1)"
     validations:
       required: false

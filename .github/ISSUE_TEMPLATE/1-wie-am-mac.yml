@@ -7,14 +7,17 @@ body:
     attributes:
       value: |
         Danke! Schreib einfach in deinen eigenen Worten, Deutsch oder Englisch. Keine Linux-Kenntnisse nötig.
+        Vielleicht steht es schon in der [Anleitung](https://github.com/miccitant/boskoop/blob/main/docs/ANLEITUNG.md) oder in der Willkommenstour (Programm „Willkommen“).
+
         Thanks! Just write in your own words, in English or German. No Linux knowledge needed.
+        Maybe it's already in the [guide](https://github.com/miccitant/boskoop/blob/main/docs/GUIDE.md) or in the welcome tour (app "Welcome").
   - type: textarea
     id: am-mac
     attributes:
       label: "Was hast du am Mac gemacht? / What did you do on the Mac?"
       placeholder: |
-        z. B.: Mit Cmd+Leertaste (Spotlight) habe ich Programme gestartet.
-        e.g.: I opened apps with Cmd+Space (Spotlight).
+        z. B.: Mit AirDrop habe ich Fotos vom iPhone auf den Mac geschickt.
+        e.g.: I sent photos from my iPhone to the Mac with AirDrop.
     validations:
       required: true
   - type: textarea
@@ -22,14 +25,29 @@ body:
     attributes:
       label: "Was passiert in boskoop, oder was findest du nicht? / What happens in boskoop, or what can't you find?"
       placeholder: |
-        z. B.: Ich weiß nicht, wo ich Programme suche.
-        e.g.: I don't know where to search for apps.
+        z. B.: Ich finde nicht, wie das in boskoop geht.
+        e.g.: I can't find how to do this in boskoop.
+    validations:
+      required: false
+  - type: dropdown
+    id: mac
+    attributes:
+      label: "Welcher Mac? / Which Mac?"
+      options:
+        - "MacBook / MacBook Air / MacBook Pro (2009–2015)"
+        - "MacBook Pro ab/from 2016"
+        - "iMac (2009–2017)"
+        - "Mac mini (2009–2014)"
+        - "Mac Pro (2009–2013)"
+        - "Mac von/from 2006–2008 (experimentell / experimental)"
+        - "Weiß nicht / Don't know"
     validations:
       required: false
   - type: input
     id: modell
     attributes:
-      label: "Mac-Modell (wenn du es weißt) / Mac model (if you know it)"
-      placeholder: "z. B. / e.g. MacBook Pro 13\" Ende/late 2013"
+      label: "Genaues Modell (wenn du es weißt) / Exact model (if you know it)"
+      description: "In boskoop: Apfelmenü → „Über diesen Mac“. Am Mac: Apple-Menü → „Über diesen Mac“. / In boskoop: apple menu → \"About This Mac\". On the Mac: Apple menu → \"About This Mac\"."
+      placeholder: "z. B. / e.g. MacBook Pro 13\" Ende/late 2013 (MacBookPro11,1)"
     validations:
       required: false
