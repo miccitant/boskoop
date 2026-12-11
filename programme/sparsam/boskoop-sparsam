@@ -127,8 +127,8 @@ akku_mw() {
   fi
 }
 RAPL=$W/sys/class/powercap/intel-rapl:0/energy_uj
-phase() {   # NAME SEK -> "akku_mw prozessor_mw" nach 20 s Einschwingen
-  sek=$2; ruhe=${SPARSAM_RUHE:-20}; takt=${SPARSAM_TAKT:-5}
+phase() {   # NAME SEK -> "akku_mw prozessor_mw" nach 15 s Einschwingen
+  sek=$2; ruhe=${SPARSAM_RUHE:-15}; takt=${SPARSAM_TAKT:-5}
   sleep "$ruhe"
   e0=$(lies "$RAPL"); t0=$(date +%s%N); s=0; n=0; el=0
   while [ "$el" -lt "$sek" ]; do sleep "$takt"; el=$((el + takt)); s=$((s + $(akku_mw))); n=$((n + 1)); done
@@ -186,7 +186,7 @@ case "$1" in
     [ -n "$b" ] && [ "$(lies "$b/status")" = Discharging ] || {
       sag "Bitte erst das Netzteil abziehen: Der Verbrauch lässt sich nur am Akku messen." \
           "Please unplug the charger first: consumption can only be measured on battery."; exit 1; }
-    SEK=${2:-50}; AUS=${SPARSAM_AUSGABE:-$W/var/log/boskoop-sparsam.txt}; mkdir -p "${AUS%/*}"
+    SEK=${2:-45}; AUS=${SPARSAM_AUSGABE:-$W/var/log/boskoop-sparsam.txt}; mkdir -p "${AUS%/*}"
     vorher=; for s in $ALLE; do gewollt "$s" && vorher="$vorher $s"; done
     ende() { for s in $ALLE; do ausm "$s"; done; for s in $vorher; do ein "$s"; done; wach aus; }
     trap 'ende; exit 1' INT TERM HUP
