@@ -185,6 +185,13 @@ put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patc
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 
+# ---------- Toene wie am Mac (selbst gerechnet): Klangthema boskoop, Startton ----------
+TO=$C/programme/toene
+python3 -I "$TO/machen.py" "$R/usr/share/sounds/boskoop/stereo" >/dev/null
+put $TO/index.theme               usr/share/sounds/boskoop/index.theme 644
+put $TO/boskoop-ton               usr/local/bin/boskoop-ton 755
+put $TO/boskoop-startton.desktop  etc/xdg/autostart/boskoop-startton.desktop 644
+
 # ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
 NR=$C/programme/nachruesten
 put $NR/boskoop-nachruesten          usr/local/bin/boskoop-nachruesten 755

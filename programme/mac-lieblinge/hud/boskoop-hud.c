@@ -7,6 +7,7 @@
  * weitere Tastendruecke gehen ueber einen Unix-Socket an dieses Fenster; 1,5 s nach dem letzten
  * Druck blendet es aus und beendet sich (kein Speicher im Hintergrund).
  * Ton ueber pactl (PipeWire/PulseAudio), Licht ueber logind SetBrightness (ohne Passwort).
+ * Beim Aendern der Lautstaerke spielt boskoop-ton den Plopp (abschaltbar).
  * Zeichnet alles selbst (cairo), keine Apple-Grafiken.
  *
  * Bauen: cc -O2 -o boskoop-hud boskoop-hud.c $(pkg-config --cflags --libs x11 xrandr cairo cairo-xlib gio-2.0) -lm
@@ -120,6 +121,16 @@ ton_aendern (int richtung, int fein)
   h.stumm = stumm || w <= 0;
 }
 
+/* Plopp wie am Mac (abschaltbar: boskoop-ton --einstellen lautstaerke aus) */
+static void
+ton_feedback (void)
+{
+  if (h.stumm) return;
+  gchar *argv[] = { "boskoop-ton", "audio-volume-change", NULL };
+  g_spawn_async (NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
+                 NULL, NULL, NULL, NULL);
+}
+
 /* ------------------------------------------------------------------ Licht */
 static gchar *
 licht_suchen (const char *klasse, int *max, int *wert, const char *bevorzugt)
@@ -186,8 +197,8 @@ licht_aendern (const char *klasse, const char *bevorzugt, int richtung, int fein
 static int
 ausfuehren (const char *was, int fein)
 {
-  if (!strcmp (was, "lauter")) { h.art = TON; ton_aendern (+1, fein); }
-  else if (!strcmp (was, "leiser")) { h.art = TON; ton_aendern (-1, fein); }
+  if (!strcmp (was, "lauter")) { h.art = TON; ton_aendern (+1, fein); ton_feedback (); }
+  else if (!strcmp (was, "leiser")) { h.art = TON; ton_aendern (-1, fein); ton_feedback (); }
   else if (!strcmp (was, "stumm")) { h.art = TON; ton_aendern (0, fein); }
   else if (!strcmp (was, "heller")) { h.art = LICHT; return licht_aendern ("backlight", NULL, +1, fein); }
   else if (!strcmp (was, "dunkler")) { h.art = LICHT; return licht_aendern ("backlight", NULL, -1, fein); }

@@ -2199,11 +2199,29 @@ def bereich_ton(fenster):
     sink = "@DEFAULT_SINK@"
     stumm = "yes" in run("pactl", "get-sink-mute", sink)
     vol = pa_lautstaerke("sink", sink)
-    s.pack_start(gruppe(
-        schalter(_("Warntöne und Klicks"), xbool("xsettings", "/Net/EnableEventSounds", False),
-                 lambda w: (xset("xsettings", "/Net/EnableEventSounds", "bool", w),
-                            xset("xsettings", "/Net/EnableInputFeedbackSounds", "bool", w))),
-        titel=_("Toneffekte")), False, False, 0)
+    if have("boskoop-ton"):
+        # boskoops eigene Toene (wie Systemeinstellungen > Ton am Mac)
+        t = dict(z.split("=", 1) for z in run("boskoop-ton", "--zeigen").split() if "=" in z)
+        toene = [("tropfen", _("Tropfen")), ("pling", _("Pling")), ("holz", _("Holz")), ("kling", _("Kling")),
+                 ("blubb", _("Blubb")), ("glocke", _("Glocke")), ("ton", _("Ton"))]
+        an = lambda k: t.get(k, "an") == "an"
+        einst = lambda k, w: ok("boskoop-ton", "--einstellen", k, "an" if w else "aus")
+        s.pack_start(gruppe(
+            auswahl(_("Hinweiston"), toene, t.get("hinweis", "tropfen"),
+                    lambda n: subprocess.Popen(["boskoop-ton", "--hinweis", n])),
+            schalter(_("Warntöne abspielen"), xbool("xsettings", "/Net/EnableEventSounds", False),
+                     lambda w: xset("xsettings", "/Net/EnableEventSounds", "bool", w)),
+            schalter(_("Startton beim Anmelden"), an("startton"), lambda w: einst("startton", w)),
+            schalter(_("Toneffekte der Benutzeroberfläche"), an("effekte"), lambda w: einst("effekte", w),
+                     unter=_("Bildschirmfoto, Papierkorb entleeren")),
+            schalter(_("Ton bei Änderung der Lautstärke"), an("lautstaerke"), lambda w: einst("lautstaerke", w)),
+            titel=_("Toneffekte")), False, False, 0)
+    else:
+        s.pack_start(gruppe(
+            schalter(_("Warntöne und Klicks"), xbool("xsettings", "/Net/EnableEventSounds", False),
+                     lambda w: (xset("xsettings", "/Net/EnableEventSounds", "bool", w),
+                                xset("xsettings", "/Net/EnableInputFeedbackSounds", "bool", w))),
+            titel=_("Toneffekte")), False, False, 0)
     stumm_sw = Gtk.CheckButton(label=_("Stumm"))
     stumm_sw.set_active(stumm)
     stumm_sw.connect("toggled", lambda c: ok("pactl", "set-sink-mute", sink, "1" if c.get_active() else "0"))

@@ -1,0 +1,51 @@
+#!/bin/sh
+# boskoop-ton: boskoops eigene Toene abspielen und einstellen (wie Systemeinstellungen > Ton am Mac).
+#   boskoop-ton NAME              Ton aus dem Klangthema spielen (z. B. screen-capture, trash-empty,
+#                                 audio-volume-change), wenn die passende Einstellung an ist
+#   boskoop-ton --start           Startton beim Anmelden (Autostart)
+#   boskoop-ton --hinweis NAME    Hinweiston waehlen (tropfen, pling, holz, kling, blubb, glocke, ton) und vorspielen
+#   boskoop-ton --einstellen SCHLUESSEL an|aus   startton, lautstaerke (Ton beim Aendern), effekte (Bildschirmfoto, Papierkorb)
+#   boskoop-ton --zeigen          aktuelle Einstellungen
+# Einstellungen: ~/.config/boskoop/toene.conf (Zeilen schluessel=an|aus, hinweis=NAME). Alles ist standardmaessig an.
+T=/usr/share/sounds/boskoop/stereo
+E=$HOME/.local/share/sounds/boskoop-eigen
+C=$HOME/.config/boskoop/toene.conf
+
+wert() { v=$(sed -n "s/^$1=//p" "$C" 2>/dev/null | tail -n1); echo "${v:-$2}"; }
+setze() {
+    mkdir -p "$(dirname "$C")"; touch "$C"
+    if grep -q "^$1=" "$C"; then sed -i "s/^$1=.*/$1=$2/" "$C"; else echo "$1=$2" >> "$C"; fi
+}
+spielen() {
+    f=$E/stereo/$1.wav; [ -e "$f" ] || f=$T/$1.wav; [ -e "$f" ] || f=$T/$1.oga; [ -e "$f" ] || return 0
+    if command -v paplay >/dev/null; then (paplay "$f" >/dev/null 2>&1 &)
+    elif command -v pw-play >/dev/null; then (pw-play "$f" >/dev/null 2>&1 &)
+    else (aplay -q "$f" >/dev/null 2>&1 &); fi
+}
+
+case "$1" in
+    --start)
+        [ "$(wert startton an)" = an ] && { sleep 1; spielen desktop-login; } ;;
+    --hinweis)
+        n=${2:-tropfen}; [ -e "$T/hinweis-$n.wav" ] || { echo "Unbekannt: $n"; exit 1; }
+        setze hinweis "$n"
+        # eigenes kleines Klangthema im Konto, das boskoop erbt und nur den Hinweiston austauscht
+        mkdir -p "$E/stereo"
+        printf '[Sound Theme]\nName=boskoop-eigen\nInherits=boskoop\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n' > "$E/index.theme"
+        for t in bell dialog-warning dialog-error; do ln -sfn "$T/hinweis-$n.wav" "$E/stereo/$t.wav"; done
+        xfconf-query -c xsettings -p /Net/SoundThemeName -n -t string -s boskoop-eigen 2>/dev/null
+        spielen "hinweis-$n" ;;
+    --einstellen)
+        case "$2" in startton|lautstaerke|effekte) ;; *) echo "Unbekannt: $2"; exit 1;; esac
+        case "$3" in an|aus) setze "$2" "$3";; *) echo "an oder aus"; exit 1;; esac ;;
+    --zeigen)
+        echo "hinweis=$(wert hinweis tropfen)"; echo "startton=$(wert startton an)"
+        echo "lautstaerke=$(wert lautstaerke an)"; echo "effekte=$(wert effekte an)" ;;
+    audio-volume-change)
+        [ "$(wert lautstaerke an)" = an ] && spielen "$1" ;;
+    screen-capture|trash-empty)
+        [ "$(wert effekte an)" = an ] && spielen "$1" ;;
+    ""|-h|--hilfe) sed -n '2,10p' "$0" ;;
+    *) spielen "$1" ;;
+esac
+exit 0
