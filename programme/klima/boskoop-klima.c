@@ -40,6 +40,9 @@ static int nl;
 static char T[32][PFAD];
 static int nt;
 static char RAPL[PFAD];          /* Datei mit der Dauerleistung in Mikrowatt, leer = keine */
+static char ENERGIE[PFAD];       /* Zaehler der aufgenommenen Energie in Mikrojoule, leer = keiner */
+static double energie_max;       /* der Zaehler laeuft bei diesem Wert ueber */
+static double p_ist;             /* Verbrauch jetzt in Watt (siehe verbrauch), 0 = unbekannt */
 static double t_krit = 100.0;
 static int gedrosselt;
 
@@ -133,6 +136,36 @@ static void suchen(void) {
         }
         globfree(&g);
     }
+    snprintf(p, sizeof p, "%s/sys/class/powercap/intel-rapl:0/energy_uj", W);
+    if (access(p, R_OK) == 0) {
+        snprintf(ENERGIE, PFAD, "%s", p);
+        snprintf(p, sizeof p, "%s/sys/class/powercap/intel-rapl:0/max_energy_range_uj", W);
+        if ((f = fopen(p, "r"))) { if (fscanf(f, "%lf", &energie_max) != 1) energie_max = 0; fclose(f); }
+    }
+}
+
+/* Was der Prozessor (mit Grafik) gerade aufnimmt: aus dem Energiezaehler, geglaettet, und der hoechste Wert der
+ * letzten rund halben Minute haelt nach. 0 = unbekannt. Nur so weiss der Regler, wo eine Ruecknahme ansetzen muss,
+ * wenn die erlaubte Leistung weit ueber dem Verbrauch liegt. */
+static double verbrauch(double dt) {
+    static double e_davor = -1, p_glatt = 0, p_halte = 0;
+    double e, p;
+    FILE *f;
+    if (getenv("KLIMA_TEST_WATT")) return atof(getenv("KLIMA_TEST_WATT"));     /* nur fuer pruefen.sh */
+    if (!ENERGIE[0] || !(f = fopen(ENERGIE, "r"))) return 0;
+    if (fscanf(f, "%lf", &e) != 1) { fclose(f); return 0; }
+    fclose(f);
+    if (e_davor < 0 || dt <= 0) { e_davor = e; return 0; }
+    p = e - e_davor;
+    if (p < 0 && energie_max > 0) p += energie_max;        /* Ueberlauf des Zaehlers */
+    e_davor = e;
+    if (p < 0) return p_halte;
+    p = p / 1e6 / dt;
+    if (p > 300) return p_halte;                           /* Unsinn nach dem Aufwachen */
+    p_glatt += (dt / (KLIMA_GLAETTUNG_S + dt)) * (p - p_glatt);
+    p_halte -= 0.02 * dt * p_halte;
+    if (p_glatt > p_halte) p_halte = p_glatt;
+    return p_halte;
 }
 
 static int temperatur(double *t) {
@@ -227,9 +260,9 @@ static void stand_schreiben(const vorgaben *g, const klima_zustand *z, double t)
     if (!(f = fopen(neu, "w"))) return;
     if (nl) lies(L[0].ist, &ist);
     fprintf(f, "modus=%s\ntemperatur=%.1f\ngeglaettet=%.1f\nluefter_soll=%ld\nluefter_ist=%ld\ndeckel=%ld\n"
-               "leistung=%.1f\nleistung_modus=%.1f\nnotfall=%d\n",
+               "leistung=%.1f\nleistung_modus=%.1f\nverbrauch=%.1f\nnotfall=%d\n",
             g->modus, t, z->t_f, nl ? soll_drehzahl(&L[0], z->anteil) : 0, ist,
-            nl ? soll_drehzahl(&L[0], g->v.deckel) : 0, z->pl1, g->v.pl1_modus, z->not);
+            nl ? soll_drehzahl(&L[0], g->v.deckel) : 0, z->pl1, g->v.pl1_modus, p_ist, z->not);
     fclose(f);
     rename(neu, p);
 }
@@ -324,7 +357,8 @@ int main(int argc, char **argv) {
             if (++blind >= 5) { fprintf(stderr, "boskoop-klima: keine Temperatur lesbar\n"); aufraeumen(&g); return 3; }
         } else {
             blind = 0;
-            klima_schritt(&g.v, &z, t, dt);
+            p_ist = verbrauch(dt);
+            klima_schritt(&g.v, &z, t, dt, p_ist);
             if (!luefter_stellen(z.anteil, dt)) {
                 fprintf(stderr, "boskoop-klima: der Luefter folgt nicht\n");
                 aufraeumen(&g);

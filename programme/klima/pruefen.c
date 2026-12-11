@@ -32,9 +32,10 @@ typedef struct { double t_max, t_ende, u_max, u_ende, u_min_spaet, u_max_spaet, 
 /* last(t): Leistung, die die Programme gerade verlangen (Watt). Der Prozessor nimmt hoechstens pl1
  * (kurze Spitzen duerfen darueber: die ersten "spitze" Sekunden einer Last). */
 static const klima_vorgabe *wechsel_zu; static double wechsel_bei;    /* Moduswechsel mitten im Lauf */
+static int mit_verbrauch = 1;                                         /* 0 = Mac ohne Energiezaehler */
 static ergebnis lauf(const klima_vorgabe *v, double (*last)(double), double dauer, double zimmer, double stoer_t, double stoer_bei) {
     mac m = { zimmer + 3.0 * 4.0, U_MIN, zimmer };
-    klima_zustand z; ergebnis e; double t, dt = 2.0, p, t_chip, soll_u, schritt;
+    klima_zustand z; ergebnis e; double t, dt = 2.0, p, t_chip, soll_u, schritt, p_glatt = 0, p_halte = 0;
     int n;
     memset(&z, 0, sizeof z); memset(&e, 0, sizeof e);
     e.pl1_min = v->pl1_modus; e.u_min_spaet = 1e9;
@@ -50,7 +51,10 @@ static ergebnis lauf(const klima_vorgabe *v, double (*last)(double), double daue
         }
         t_chip = m.t_kuehler + p * R_CHIP;
         if (stoer_bei > 0 && t >= stoer_bei && t < stoer_bei + dt) t_chip = stoer_t;     /* ein einzelner Ausreisser */
-        klima_schritt(v, &z, t_chip, dt);
+        /* Verbrauch wie im Dienst: geglaettet, der hoechste Wert haelt eine Weile nach */
+        p_glatt += (dt / (KLIMA_GLAETTUNG_S + dt)) * (p - p_glatt);
+        p_halte -= 0.02 * dt * p_halte; if (p_glatt > p_halte) p_halte = p_glatt;
+        klima_schritt(v, &z, t_chip, dt, mit_verbrauch ? p_halte : 0.0);
         soll_u = U_MIN + z.anteil * (U_MAX - U_MIN);
         schritt = 800.0 * dt;                                                           /* Luefter folgt mit 800 U/min je s */
         m.u += klima_klemme(soll_u - m.u, -schritt, schritt);
@@ -82,6 +86,7 @@ int main(void) {
     klima_vorgabe ausgewogen = { 70, 86, 0.40, 92, 13,  8 };
     klima_vorgabe ausg17     = { 70, 86, 0.40, 92, 17, 10 };
     klima_vorgabe power      = { 64, 90, 1.00, 95, 28, 17 };     /* ohne Deckel: Not erst 5 Grad vor der Grenze */
+    klima_vorgabe offen      = { 64, 90, 1.00, 95, 100, 62 };    /* Grenze ab Werk offen, Boden waere 62 W */
     klima_vorgabe power_alt  = { 60, 80, 1.00, 92, 28, 17 };     /* Kurve von mbpfan: laeuft auf vollem Luefter fest */
     double deckel_a = U_MIN + 0.40 * (U_MAX - U_MIN), deckel_l = U_MIN + 0.15 * (U_MAX - U_MIN);
     ergebnis e;
@@ -110,6 +115,14 @@ int main(void) {
     pruef("Notfall (ein Messwert 97 C): Luefter sofort voll", e.u_max > 6000, e);
     e = lauf(&power, voll, 1500, 40, 0, 0);
     pruef("Power bei 40 C im Zimmer: bleibt unter der Grenze", e.t_roh_max < 97, e);
+    /* Viele Macs lassen die Leistung ab Werk offen (hier 100 W bei 19 W Verbrauch). Dann muss die Ruecknahme
+       beim Verbrauch ansetzen, sonst greift sie nie. */
+    e = lauf(&offen, voll, 1500, 40, 0, 0);
+    pruef("Power offen (100 W) bei 40 C: Ruecknahme greift", e.t_roh_max < 97 && e.pl1_ende < 19 && e.pl1_ende >= 11.5 && e.t_ende < 93, e);
+    mit_verbrauch = 0;
+    e = lauf(&ausg17, voll, 1500, 23, 0, 0);
+    pruef("ohne Energiezaehler: Deckel haelt wie bisher", e.u_max <= deckel_a + 30 && e.pl1_ende < 17 && e.pl1_ende >= 14 && e.t_max < 89, e);
+    mit_verbrauch = 1;
     wechsel_zu = &leise; wechsel_bei = 600;
     e = lauf(&power, voll, 1500, 23, 0, 0);
     pruef("Power -> Leise unter Last: wird leise, 8 W", e.pl1_ende == 8 && e.u_ende < deckel_l + 30 && e.t_max < 90, e);
