@@ -3,13 +3,18 @@
   boskoop-markieren BILD               Bild öffnen und markieren
   boskoop-markieren --vorschau BILD    kleines Vorschaubild unten rechts, ca. 5 s (nach ⇧⌘3/4/5):
                                        klicken = markieren, ziehen = Datei woandershin ziehen
-Werkzeuge: Auswählen, Stift, Textmarker, Rechteck, Oval, Pfeil, Text, Zuschneiden; Farben, Strichstärke.
-Jede Form bleibt anklickbar: Ankerpunkte ziehen, verschieben (auch mit Pfeiltasten), Farbe/Stärke ändern,
-⌫ löschen, Text doppelklicken. ⌘Z widerrufen, ⇧⌘Z wiederholen. Fertig fragt wie am iPhone, wohin. Klein und sparsam (GTK + cairo), selbst gezeichnete Symbole, keine Apple-Grafiken.
+Werkzeuge: Auswählen, Skizzieren, Hervorheben, Formen (Linie, Pfeil, Rechteck, abgerundet, Oval,
+Sprechblase, Stern, Lupe, Verpixeln), Text, Zuschneiden. Farbwahl mit Farbfeld, Deckkraft, Hex, Pipette.
+Stil: Stärke, Linienart, Füllung, Schatten. Schrift: Art, Größe, Fett/Kursiv/Unterstrichen, Ausrichtung,
+Hintergrund. Text wird direkt im Bild geschrieben (mehrzeilig). Jede Form bleibt anklickbar: Ankerpunkte
+ziehen, verschieben, ändern, Rechtsklick-Menü (Duplizieren, Ebenen), ⌘C/⌘V/⌘D, ⌫. ⌘Z / ⇧⌘Z.
+⌘+ / ⌘− / ⌘0 und ⌘-Scrollen zoomen. Fertig fragt wie am iPhone, wohin.
+Klein und sparsam (GTK + cairo), selbst gezeichnete Symbole, keine Apple-Grafiken.
 """
 import colorsys
 import copy
 import gettext
+import json
 import math
 import os
 import subprocess
@@ -34,133 +39,507 @@ _T = gettext.NullTranslations() if _sprache() == "de" else gettext.translation(
     "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [_sprache(), "en"], fallback=True)
 _ = _T.gettext
 
-FARBEN = [(0.93, 0.26, 0.21), (1.0, 0.62, 0.04), (1.0, 0.84, 0.04), (0.20, 0.78, 0.35),
-          (0.04, 0.52, 1.0), (0.69, 0.32, 0.87), (0, 0, 0), (1, 1, 1)]
-STAERKEN = [2, 4, 8]
+# Farbpalette (2 Reihen wie am iPhone): kräftig oben, hell/dunkel unten
+FARBEN = [(0.93, 0.26, 0.21), (1.0, 0.58, 0.0), (1.0, 0.80, 0.0), (0.20, 0.78, 0.35),
+          (0.19, 0.69, 0.78), (0.04, 0.52, 1.0), (0.35, 0.34, 0.84), (0.69, 0.32, 0.87),
+          (1.0, 0.18, 0.33), (0.64, 0.52, 0.37), (1.0, 1.0, 1.0), (0.78, 0.78, 0.80),
+          (0.56, 0.56, 0.58), (0.28, 0.28, 0.30), (0.11, 0.11, 0.12), (0.0, 0.0, 0.0)]
+SCHRIFTEN = [("Inter", _("Modern")), ("Inter Display", _("Plakativ")),
+             ("Bitstream Charter, C059, DejaVu Serif, Serif", _("Klassisch")),
+             ("JetBrains Mono, DejaVu Sans Mono, Monospace", _("Schreibmaschine"))]
+FLAECHEN = ("rechteck", "abgerundet", "oval", "sprechblase", "stern")
+FORMEN = [("linie", _("Linie")), ("pfeil", _("Pfeil")), ("rechteck", _("Rechteck")),
+          ("abgerundet", _("Abgerundet")), ("oval", _("Oval")), ("sprechblase", _("Sprechblase")),
+          ("stern", _("Stern")), ("lupe", _("Lupe")), ("verpixeln", _("Verpixeln"))]
+EINSTELLUNGEN = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                             "boskoop", "markieren.json")
+BILD = None          # Grundbild (cairo-Fläche) für Lupe und Verpixeln
 
 CSS = b"""
-.boskoop-markieren .werkzeuge { padding: 4px 8px; border-bottom: 1px solid alpha(@theme_fg_color, 0.12); }
-.boskoop-markieren .werkzeuge button { padding: 3px 5px; min-height: 0; min-width: 0; border-radius: 6px;
+.boskoop-markieren .werkzeuge { padding: 5px 10px; border-bottom: 1px solid alpha(@theme_fg_color, 0.10); }
+.boskoop-markieren .werkzeuge button { padding: 4px 6px; min-height: 0; min-width: 0; border-radius: 7px;
     background-image: none; background-color: transparent; border: 1px solid transparent; box-shadow: none; }
-.boskoop-markieren .werkzeuge button:hover { background-color: alpha(@theme_fg_color, 0.10); }
-.boskoop-markieren .werkzeuge button:checked { background-color: alpha(@theme_fg_color, 0.20); }
+.boskoop-markieren .werkzeuge button:hover { background-color: alpha(@theme_fg_color, 0.08); }
+.boskoop-markieren .werkzeuge button:checked,
+.boskoop-markieren .werkzeuge button.an { background-color: alpha(@theme_fg_color, 0.16); }
 .boskoop-markieren .werkzeuge button.fertig { background-color: @theme_selected_bg_color;
-    color: @theme_selected_fg_color; padding: 3px 14px; }
-.boskoop-markieren .flaeche { background-color: alpha(@theme_fg_color, 0.06); }
+    color: @theme_selected_fg_color; padding: 4px 16px; }
+.boskoop-markieren .werkzeuge separator { margin: 4px 6px; background-color: alpha(@theme_fg_color, 0.12); }
+.boskoop-markieren .flaeche { background-color: alpha(@theme_fg_color, 0.05); }
+.boskoop-markieren .zoom { font-size: 11px; opacity: 0.6; padding: 0 6px; }
+popover.markieren-pop { padding: 4px; }
+popover.markieren-pop .titel { font-size: 11px; font-weight: 600; opacity: 0.55; margin: 6px 2px 4px 2px; }
+popover.markieren-pop button.punkt { padding: 2px; min-width: 0; min-height: 0; border-radius: 99px;
+    background-image: none; background-color: transparent; border: none; box-shadow: none; }
+popover.markieren-pop button.punkt:hover { background-color: alpha(@theme_fg_color, 0.10); }
+popover.markieren-pop button.wahl { padding: 4px 8px; min-height: 0; min-width: 0; border-radius: 7px;
+    background-image: none; background-color: alpha(@theme_fg_color, 0.05); border: 1px solid transparent;
+    box-shadow: none; }
+popover.markieren-pop button.wahl:checked, popover.markieren-pop button.wahl.an {
+    background-color: alpha(@theme_selected_bg_color, 0.22); border-color: alpha(@theme_selected_bg_color, 0.7); }
+popover.markieren-pop entry.hex { font-family: "JetBrains Mono", monospace; min-width: 0; }
 modelbutton.rot, modelbutton.rot label { color: #e0443e; }
 window.boskoop-vorschau { background-color: transparent; }
 """
 
 
+def rgba(f):
+    return tuple(f) + (1.0,) if len(f) == 3 else tuple(f)
+
+
+def hex_von(f):
+    return "#%02X%02X%02X" % tuple(int(round(max(0, min(1, c)) * 255)) for c in f[:3])
+
+
+def von_hex(t):
+    t = t.strip().lstrip("#")
+    if len(t) == 3:
+        t = "".join(c * 2 for c in t)
+    if len(t) != 6:
+        return None
+    try:
+        return tuple(int(t[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return None
+
+
+def hell(f):
+    r, g, b = f[:3]
+    return 0.299 * r + 0.587 * g + 0.114 * b > 0.62
+
+
+def rund_rechteck(cr, x, y, b, h, r):
+    r = max(0, min(r, abs(b) / 2, abs(h) / 2))
+    cr.new_sub_path()
+    cr.arc(x + b - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + b - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    cr.close_path()
+
+
+def punkt_malen(cr, f, r=9, gewaehlt=False):
+    """runder Farbpunkt (Mitte 0,0)"""
+    cr.arc(0, 0, r, 0, 2 * math.pi)
+    cr.set_source_rgba(*rgba(f))
+    cr.fill_preserve()
+    cr.set_source_rgba(0.5, 0.5, 0.5, 0.45)
+    cr.set_line_width(1)
+    cr.stroke()
+    if gewaehlt:
+        cr.arc(0, 0, r + 3, 0, 2 * math.pi)
+        cr.set_source_rgba(0.5, 0.5, 0.5, 0.9)
+        cr.set_line_width(2)
+        cr.stroke()
+
+
+def regenbogen(cr, r=9):
+    n = 48
+    for i in range(n):
+        f = colorsys.hsv_to_rgb(i / n, 0.9, 1.0)
+        cr.move_to(0, 0)
+        cr.arc(0, 0, r, i * 2 * math.pi / n - math.pi / 2, (i + 1.2) * 2 * math.pi / n - math.pi / 2)
+        cr.close_path()
+        cr.set_source_rgb(*f)
+        cr.fill()
+    cr.arc(0, 0, r * 0.45, 0, 2 * math.pi)
+    cr.set_source_rgb(1, 1, 1)
+    cr.fill()
+
+
 # --------------------------------------------------------------------------- Formen
 class Form:
-    def __init__(self, art, farbe, staerke, faktor=1):
-        # faktor: Bildpixel je Bildschirmpunkt (Retina: 2), damit Striche und Schrift gleich dick wirken
-        self.art, self.farbe, self.staerke, self.faktor = art, farbe, staerke * faktor, faktor
+    """Eine Markierung. Alle Längen in Bildpixeln; faktor = Bildpixel je Bildschirmpunkt (Retina: 2)."""
+
+    def __init__(self, art, v, faktor=1):
+        self.art, self.faktor = art, faktor
+        self.farbe = rgba(v["farbe"])
+        self.staerke = v["staerke"] * faktor
+        self.linie = v["linie"]            # voll, strich, punkt
+        self.fuellung = v["fuellung"]      # ohne, weiss, hell, voll
+        self.schatten = v["schatten"]
+        self.spitzen = v["spitzen"]        # ende, beide
+        self.familie = v["familie"]
+        self.groesse = v["groesse"] * faktor
+        self.fett, self.kursiv, self.unterstrichen = v["fett"], v["kursiv"], v["unterstrichen"]
+        self.ausrichtung = v["ausrichtung"]  # links, mitte, rechts
+        self.hintergrund = v["hintergrund"]  # ohne, hell, farbe, rahmen
+        self.zoom = 2.0
         self.punkte = []
         self.text = ""
 
-    def malen(self, cr):
-        r, g, b = self.farbe
+    # ---- Zeichnen
+    def _strich(self, cr, breite=None):
+        b = breite or self.staerke
+        cr.set_line_width(b)
+        if self.linie == "strich":
+            cr.set_dash([b * 3, b * 2])
+        elif self.linie == "punkt":
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.set_dash([0.01, b * 2])
+        else:
+            cr.set_dash([])
+
+    def _pfad(self, cr):
+        """Umriss der Form als cairo-Pfad (für Flächenformen)"""
+        p = self.punkte
+        x0, y0, x1, y1 = self.kasten()
+        b, h = x1 - x0, y1 - y0
+        if self.art == "rechteck":
+            cr.rectangle(x0, y0, b, h)
+        elif self.art == "abgerundet":
+            rund_rechteck(cr, x0, y0, b, h, min(b, h) * 0.2 + 4 * self.faktor)
+        elif self.art in ("oval", "lupe"):
+            cr.save()
+            cr.translate((x0 + x1) / 2, (y0 + y1) / 2)
+            cr.scale(max(b / 2, 0.5), max(h / 2, 0.5))
+            cr.arc(0, 0, 1, 0, 2 * math.pi)
+            cr.restore()
+        elif self.art == "stern":
+            cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, b / 2, h / 2
+            for i in range(10):
+                w = -math.pi / 2 + i * math.pi / 5
+                k = 1 if i % 2 == 0 else 0.42
+                (cr.move_to if i == 0 else cr.line_to)(cx + math.cos(w) * rx * k, cy + math.sin(w) * ry * k * 1.05)
+            cr.close_path()
+        elif self.art == "sprechblase":
+            self._blase(cr, x0, y0, x1, y1, p[2] if len(p) > 2 else (x0 + b * 0.25, y1 + h * 0.4))
+
+    def _blase(self, cr, x0, y0, x1, y1, spitze):
+        b, h = x1 - x0, y1 - y0
+        r = min(b, h) * 0.3 + 4 * self.faktor
+        r = max(0, min(r, b / 2, h / 2))
+        sx, sy = spitze
+        # Seite, zu der die Spitze zeigt
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        dx, dy = (sx - cx) / max(b, 1), (sy - cy) / max(h, 1)
+        seite = ("unten" if dy > 0 else "oben") if abs(dy) >= abs(dx) else ("rechts" if dx > 0 else "links")
+        if x0 <= sx <= x1 and y0 <= sy <= y1:
+            seite = None
+        breite = max(min(b, h) * 0.22, 6 * self.faktor)
+
+        def basis(a, lo, hi):
+            return max(lo + r + breite / 2, min(hi - r - breite / 2, a)) if hi - lo > 2 * r + breite else (lo + hi) / 2
+        cr.new_sub_path()
+        cr.arc(x0 + r, y0 + r, r, math.pi, 1.5 * math.pi)
+        if seite == "oben":
+            m = basis(sx, x0, x1)
+            cr.line_to(m - breite / 2, y0); cr.line_to(sx, sy); cr.line_to(m + breite / 2, y0)
+        cr.arc(x1 - r, y0 + r, r, -math.pi / 2, 0)
+        if seite == "rechts":
+            m = basis(sy, y0, y1)
+            cr.line_to(x1, m - breite / 2); cr.line_to(sx, sy); cr.line_to(x1, m + breite / 2)
+        cr.arc(x1 - r, y1 - r, r, 0, math.pi / 2)
+        if seite == "unten":
+            m = basis(sx, x0, x1)
+            cr.line_to(m + breite / 2, y1); cr.line_to(sx, sy); cr.line_to(m - breite / 2, y1)
+        cr.arc(x0 + r, y1 - r, r, math.pi / 2, math.pi)
+        if seite == "links":
+            m = basis(sy, y0, y1)
+            cr.line_to(x0, m + breite / 2); cr.line_to(sx, sy); cr.line_to(x0, m - breite / 2)
+        cr.close_path()
+
+    def malen(self, cr, schatten=True):
         p = self.punkte
         if not p:
             return
+        cr.save()
+        if schatten and self.schatten and self.art not in ("verpixeln", "marker"):
+            # weicher Schatten: dreimal leicht versetzt
+            for i, a in ((3, 0.10), (2, 0.12), (1, 0.14)):
+                cr.save()
+                cr.translate(i * self.faktor * 0.9, i * self.faktor * 1.3)
+                cr.push_group()
+                self._malen(cr, nur_form=True)
+                cr.pop_group_to_source()
+                cr.paint_with_alpha(a)
+                cr.restore()
+        self._malen(cr)
+        cr.restore()
+
+    def _malen(self, cr, nur_form=False):
+        """nur_form: für den Schatten, schwarz statt Farbe"""
+        p = self.punkte
+        r, g, b, a = self.farbe
+        farbe = (0, 0, 0, 1) if nur_form else (r, g, b, a)
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
-        if self.art == "stift":
-            cr.set_source_rgb(r, g, b)
-            cr.set_line_width(self.staerke)
-            cr.move_to(*p[0])
-            for q in p[1:]:
-                cr.line_to(*q)
-            cr.stroke()
-        elif self.art == "marker":
-            cr.set_source_rgba(r, g, b, 0.38)
-            cr.set_line_width(self.staerke * 4 + 8 * self.faktor)
-            cr.set_line_cap(cairo.LINE_CAP_SQUARE)
-            cr.move_to(*p[0])
-            for q in p[1:]:
-                cr.line_to(*q)
-            cr.stroke()
-        elif self.art in ("rechteck", "oval") and len(p) > 1:
-            (x0, y0), (x1, y1) = p[0], p[-1]
-            cr.set_source_rgb(r, g, b)
-            cr.set_line_width(self.staerke)
-            if self.art == "rechteck":
-                cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+        art = self.art
+        if art in ("stift", "marker"):
+            if art == "marker":
+                if nur_form:
+                    return
+                cr.set_source_rgba(r, g, b, 0.38 * a)
+                cr.set_line_width(self.staerke * 3 + 8 * self.faktor)
+                cr.set_line_cap(cairo.LINE_CAP_SQUARE)
+                cr.set_line_join(cairo.LINE_JOIN_BEVEL)
             else:
-                cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, max(abs(x1 - x0) / 2, 1), max(abs(y1 - y0) / 2, 1)
-                cr.save()
-                cr.translate(cx, cy)
-                cr.scale(rx, ry)
-                cr.arc(0, 0, 1, 0, 2 * math.pi)
-                cr.restore()
-            cr.stroke()
-        elif self.art == "pfeil" and len(p) > 1:
-            (x0, y0), (x1, y1) = p[0], p[-1]
-            w = math.atan2(y1 - y0, x1 - x0)
-            spitze = 10 * self.faktor + self.staerke * 3
-            cr.set_source_rgb(r, g, b)
-            cr.set_line_width(self.staerke)
-            cr.move_to(x0, y0)
-            cr.line_to(x1 - math.cos(w) * spitze * 0.6, y1 - math.sin(w) * spitze * 0.6)
-            cr.stroke()
-            cr.move_to(x1, y1)
-            cr.line_to(x1 - spitze * math.cos(w - 0.45), y1 - spitze * math.sin(w - 0.45))
-            cr.line_to(x1 - spitze * math.cos(w + 0.45), y1 - spitze * math.sin(w + 0.45))
-            cr.close_path()
-            cr.fill()
-        elif self.art == "text":
-            lay = PangoCairo.create_layout(cr)
-            lay.set_font_description(self.schrift())
-            lay.set_text(self.text or " ", -1)
+                cr.set_source_rgba(*farbe)
+                self._strich(cr)
             cr.move_to(*p[0])
-            cr.set_source_rgb(r, g, b)
+            if len(p) == 1:
+                cr.line_to(p[0][0] + 0.1, p[0][1])
+            elif len(p) == 2:
+                cr.line_to(*p[1])
+            else:   # weiche Kurve durch die Mittelpunkte
+                for i in range(1, len(p) - 1):
+                    mx, my = (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2
+                    cr.curve_to(p[i][0], p[i][1], p[i][0], p[i][1], mx, my)
+                cr.line_to(*p[-1])
+            cr.stroke()
+        elif art in ("linie", "pfeil") and len(p) > 1:
+            (x0, y0), (x1, y1) = p[0], p[-1]
+            cr.set_source_rgba(*farbe)
+            self._strich(cr)
+            spitze = 9 * self.faktor + self.staerke * 2.6
+            w = math.atan2(y1 - y0, x1 - x0)
+            ax, ay, ex, ey = x0, y0, x1, y1
+            if art == "pfeil":
+                ex, ey = x1 - math.cos(w) * spitze * 0.7, y1 - math.sin(w) * spitze * 0.7
+                if self.spitzen == "beide":
+                    ax, ay = x0 + math.cos(w) * spitze * 0.7, y0 + math.sin(w) * spitze * 0.7
+            cr.move_to(ax, ay)
+            cr.line_to(ex, ey)
+            cr.stroke()
+            cr.set_dash([])
+            if art == "pfeil":
+                for (sx, sy), ww in (((x1, y1), w),) + ((((x0, y0), w + math.pi),) if self.spitzen == "beide" else ()):
+                    cr.move_to(sx, sy)
+                    cr.line_to(sx - spitze * math.cos(ww - 0.42), sy - spitze * math.sin(ww - 0.42))
+                    cr.line_to(sx - spitze * math.cos(ww) * 0.78, sy - spitze * math.sin(ww) * 0.78)
+                    cr.line_to(sx - spitze * math.cos(ww + 0.42), sy - spitze * math.sin(ww + 0.42))
+                    cr.close_path()
+                    cr.fill()
+        elif art in FLAECHEN and len(p) > 1:
+            self._pfad(cr)
+            if self.fuellung != "ohne":
+                if nur_form:
+                    cr.set_source_rgba(0, 0, 0, 1)
+                elif self.fuellung == "weiss":
+                    cr.set_source_rgba(1, 1, 1, 0.95 * a)
+                elif self.fuellung == "hell":
+                    cr.set_source_rgba(r, g, b, 0.25 * a)
+                else:
+                    cr.set_source_rgba(r, g, b, a)
+                cr.fill_preserve()
+            cr.set_source_rgba(*farbe)
+            self._strich(cr)
+            cr.stroke()
+            cr.set_dash([])
+            if art == "sprechblase" and self.text and not nur_form:
+                self._blasentext(cr)
+        elif art == "lupe" and len(p) > 1:
+            x0, y0, x1, y1 = self.kasten()
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            if not nur_form and BILD is not None:
+                cr.save()
+                self._pfad(cr)
+                cr.clip()
+                cr.translate(cx, cy)
+                cr.scale(self.zoom, self.zoom)
+                cr.translate(-cx, -cy)
+                cr.set_source_surface(BILD, 0, 0)
+                cr.get_source().set_filter(cairo.FILTER_GOOD)
+                cr.paint()
+                cr.restore()
+            self._pfad(cr)
+            cr.set_source_rgba(*farbe)
+            cr.set_dash([])
+            cr.set_line_width(self.staerke + 1 * self.faktor)
+            cr.stroke()
+        elif art == "verpixeln" and len(p) > 1 and not nur_form and BILD is not None:
+            x0, y0, x1, y1 = [int(round(v)) for v in self.kasten()]
+            x0, y0 = max(x0, 0), max(y0, 0)
+            x1, y1 = min(x1, BILD.get_width()), min(y1, BILD.get_height())
+            if x1 - x0 < 2 or y1 - y0 < 2:
+                return
+            k = max(6, int(self.staerke * 2.5))            # Kachelgröße
+            kb, kh = max(1, (x1 - x0) // k + 1), max(1, (y1 - y0) // k + 1)
+            klein = cairo.ImageSurface(cairo.FORMAT_ARGB32, kb, kh)
+            c2 = cairo.Context(klein)
+            c2.scale(kb / (x1 - x0), kh / (y1 - y0))
+            c2.set_source_surface(BILD, -x0, -y0)
+            c2.get_source().set_filter(cairo.FILTER_GOOD)
+            c2.paint()
+            cr.save()
+            cr.rectangle(x0, y0, x1 - x0, y1 - y0)
+            cr.clip()
+            cr.translate(x0, y0)
+            cr.scale((x1 - x0) / kb, (y1 - y0) / kh)
+            cr.set_source_surface(klein, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_NEAREST)
+            cr.paint()
+            cr.restore()
+        elif art == "text":
+            lay = self.layout(cr)
+            x0, y0, x1, y1 = self.kasten()
+            pad = self.rand()
+            if self.hintergrund != "ohne":
+                rund_rechteck(cr, x0, y0, x1 - x0, y1 - y0, self.groesse * 0.3)
+                if nur_form:
+                    cr.set_source_rgba(0, 0, 0, 1)
+                    cr.fill()
+                elif self.hintergrund == "hell":
+                    cr.set_source_rgba(1, 1, 1, 0.94)
+                    cr.fill()
+                elif self.hintergrund == "farbe":
+                    cr.set_source_rgba(r, g, b, a)
+                    cr.fill()
+                else:
+                    cr.set_source_rgba(r, g, b, a)
+                    cr.set_line_width(max(self.groesse * 0.07, self.faktor))
+                    cr.stroke()
+            if getattr(self, "_versteckt", False):
+                return
+            cr.move_to(x0 + pad, y0 + pad)
+            if nur_form:
+                cr.set_source_rgba(0, 0, 0, 1)
+            elif self.hintergrund == "farbe":
+                cr.set_source_rgba(*((0.1, 0.1, 0.1, 1) if hell(self.farbe) else (1, 1, 1, 1)))
+            else:
+                cr.set_source_rgba(r, g, b, a)
             PangoCairo.show_layout(cr, lay)
 
-    # ---- Auswählen und Ändern (Bildpixel)
-    def schrift(self):
-        return Pango.FontDescription("Inter Semi-Bold %d" % ((10 + self.staerke / self.faktor * 2) * self.faktor))
+    def _blasentext(self, cr):
+        x0, y0, x1, y1 = self.kasten()
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(self.schrift())
+        lay.set_alignment(Pango.Alignment.CENTER)
+        lay.set_width(int(max(x1 - x0 - self.groesse, 10) * Pango.SCALE))
+        lay.set_wrap(Pango.WrapMode.WORD_CHAR)
+        lay.set_text(self.text, -1)
+        _i, log = lay.get_pixel_extents()
+        cr.move_to(x0 + self.groesse / 2, (y0 + y1) / 2 - log.height / 2)
+        cr.set_source_rgba(*((0.1, 0.1, 0.1, 1) if (self.fuellung == "weiss" or
+                            (self.fuellung == "voll" and hell(self.farbe)) or self.fuellung in ("ohne", "hell"))
+                            and not (self.fuellung == "voll") else
+                            ((0.1, 0.1, 0.1, 1) if hell(self.farbe) else (1, 1, 1, 1))))
+        if self.fuellung in ("ohne", "hell"):
+            cr.set_source_rgba(*self.farbe)
+        PangoCairo.show_layout(cr, lay)
 
-    def text_groesse(self):
-        fl = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)
-        lay = PangoCairo.create_layout(cairo.Context(fl))
+    # ---- Text
+    def schrift(self):
+        d = Pango.FontDescription.from_string(self.familie)
+        d.set_weight(Pango.Weight.BOLD if self.fett else Pango.Weight.MEDIUM)
+        d.set_style(Pango.Style.ITALIC if self.kursiv else Pango.Style.NORMAL)
+        d.set_absolute_size(self.groesse * Pango.SCALE)
+        return d
+
+    def layout(self, cr=None):
+        if cr is None:
+            cr = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
+        lay = PangoCairo.create_layout(cr)
         lay.set_font_description(self.schrift())
         lay.set_text(self.text or " ", -1)
+        if self.unterstrichen:
+            at = Pango.AttrList()
+            at.insert(Pango.attr_underline_new(Pango.Underline.SINGLE))
+            lay.set_attributes(at)
         _i, log = lay.get_pixel_extents()
-        return log.width, log.height
+        lay.set_width(max(log.width, 1) * Pango.SCALE)
+        lay.set_alignment({"links": Pango.Alignment.LEFT, "mitte": Pango.Alignment.CENTER,
+                           "rechts": Pango.Alignment.RIGHT}[self.ausrichtung])
+        return lay
 
-    def rahmen(self):
-        """(x0, y0, x1, y1) der Form"""
+    def rand(self):
+        return self.groesse * 0.35 if self.hintergrund != "ohne" else 0
+
+    def text_groesse(self):
+        _i, log = self.layout().get_pixel_extents()
+        return max(log.width, self.groesse * 0.6), log.height
+
+    # ---- Geometrie (Bildpixel)
+    def kasten(self):
+        """(x0, y0, x1, y1), sortiert"""
         p = self.punkte
         if self.art == "text":
             b, h = self.text_groesse()
-            return p[0][0], p[0][1], p[0][0] + b, p[0][1] + h
-        xs, ys = [q[0] for q in p], [q[1] for q in p]
-        return min(xs), min(ys), max(xs), max(ys)
+            pad = self.rand()
+            return p[0][0], p[0][1], p[0][0] + b + 2 * pad, p[0][1] + h + 2 * pad
+        if self.art in ("stift", "marker"):
+            xs, ys = [q[0] for q in p], [q[1] for q in p]
+            return min(xs), min(ys), max(xs), max(ys)
+        (x0, y0), (x1, y1) = p[0], p[1] if len(p) > 1 else p[0]
+        return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+    def rahmen(self):
+        x0, y0, x1, y1 = self.kasten()
+        if self.art == "sprechblase" and len(self.punkte) > 2:
+            sx, sy = self.punkte[2]
+            x0, y0, x1, y1 = min(x0, sx), min(y0, sy), max(x1, sx), max(y1, sy)
+        return x0, y0, x1, y1
 
     def anker(self):
-        """Ankerpunkte zum Ziehen: [(nummer, x, y)]"""
+        """Ankerpunkte: [(nummer, x, y, art)] art: normal oder extra (Spitze/Zoom)"""
         p = self.punkte
-        if self.art in ("rechteck", "oval") and len(p) > 1:
-            (x0, y0), (x1, y1) = p[0], p[-1]
-            return [(0, x0, y0), (1, x1, y0), (2, x1, y1), (3, x0, y1)]
-        if self.art == "pfeil" and len(p) > 1:
-            return [(0, p[0][0], p[0][1]), (1, p[-1][0], p[-1][1])]
-        return []
+        if self.art in ("linie", "pfeil") and len(p) > 1:
+            return [(0, p[0][0], p[0][1], "normal"), (1, p[-1][0], p[-1][1], "normal")]
+        if self.art == "text":
+            x0, y0, x1, y1 = self.kasten()
+            return [(0, x1, y1, "normal")]
+        if len(p) < 2:
+            return []
+        x0, y0, x1, y1 = self.kasten()
+        a = [(0, x0, y0, "normal"), (1, x1, y0, "normal"), (2, x1, y1, "normal"), (3, x0, y1, "normal")]
+        if self.art == "sprechblase" and len(p) > 2:
+            a.append((4, p[2][0], p[2][1], "extra"))
+        if self.art == "lupe":
+            cx, cy, rr = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2
+            w = -math.pi / 2 + (self.zoom - 1) / 4 * math.pi
+            a.append((5, cx + math.cos(w) * rr, cy + math.sin(w) * rr, "extra"))
+        return a
 
-    def anker_setzen(self, n, x, y):
+    def anker_setzen(self, n, x, y, gerade=False):
         p = self.punkte
-        if self.art in ("rechteck", "oval"):
-            (x0, y0), (x1, y1) = p[0], p[-1]
-            if n == 0: x0, y0 = x, y
-            elif n == 1: x1, y0 = x, y
-            elif n == 2: x1, y1 = x, y
-            else: x0, y1 = x, y
-            self.punkte = [(x0, y0), (x1, y1)]
-        elif self.art == "pfeil":
-            if n == 0: self.punkte = [(x, y), p[-1]]
-            else: self.punkte = [p[0], (x, y)]
+        if self.art in ("linie", "pfeil"):
+            if gerade:
+                ax, ay = p[1 - n] if n == 0 else p[0]
+                x, y = _einrasten(ax, ay, x, y)
+            if n == 0:
+                self.punkte = [(x, y), p[-1]]
+            else:
+                self.punkte = [p[0], (x, y)]
+            return
+        x0, y0, x1, y1 = self.kasten()
+        if self.art == "text":
+            alt_h = max(y1 - y0, 1)
+            neu_h = max(y - y0, 4 * self.faktor)
+            self.groesse = max(6 * self.faktor, min(300 * self.faktor, self.groesse * neu_h / alt_h))
+            return
+        if n == 4:
+            self.punkte = [p[0], p[1], (x, y)]
+            return
+        if n == 5:
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            w = math.atan2(y - cy, x - cx)
+            w = (w + math.pi / 2) % (2 * math.pi)
+            if w > 1.5 * math.pi:
+                w = 0
+            self.zoom = max(1.25, min(5.0, 1 + min(w, math.pi) / math.pi * 4))
+            return
+        gegen = [(x1, y1), (x0, y1), (x0, y0), (x1, y0)][n]
+        if gerade or self.art == "lupe":       # Quadrat/Kreis
+            s = max(abs(x - gegen[0]), abs(y - gegen[1]))
+            x = gegen[0] + math.copysign(s, x - gegen[0])
+            y = gegen[1] + math.copysign(s, y - gegen[1])
+        if self.art in ("stift", "marker"):
+            sx = (x - gegen[0]) / ((x0 if n in (0, 3) else x1) - gegen[0] or 1)
+            sy = (y - gegen[1]) / ((y0 if n in (0, 1) else y1) - gegen[1] or 1)
+            if abs(sx) < 0.02 or abs(sy) < 0.02:
+                return
+            self.punkte = [(gegen[0] + (q[0] - gegen[0]) * sx, gegen[1] + (q[1] - gegen[1]) * sy) for q in p]
+            return
+        neu = [gegen, (x, y)] + p[2:]
+        if self.art == "sprechblase" and len(p) > 2:
+            # Spitze wandert mit, wenn die Blase größer/kleiner wird
+            nx0, ny0 = min(gegen[0], x), min(gegen[1], y)
+            nx1, ny1 = max(gegen[0], x), max(gegen[1], y)
+            sx, sy = p[2]
+            fx = (sx - x0) / max(x1 - x0, 1)
+            fy = (sy - y0) / max(y1 - y0, 1)
+            neu[2] = (nx0 + fx * (nx1 - nx0), ny0 + fy * (ny1 - ny0))
+        self.punkte = neu
 
     def verschieben(self, dx, dy):
         self.punkte = [(x + dx, y + dy) for x, y in self.punkte]
@@ -170,19 +549,19 @@ class Form:
         p = self.punkte
         if self.art in ("stift", "marker"):
             if self.art == "marker":
-                t += self.staerke * 2 + 4 * self.faktor
+                t += self.staerke * 1.5 + 4 * self.faktor
             return any(_abstand(x, y, p[i], p[i + 1]) <= t for i in range(len(p) - 1)) or \
                 (len(p) == 1 and math.hypot(x - p[0][0], y - p[0][1]) <= t)
-        if self.art == "pfeil":
+        if self.art in ("linie", "pfeil"):
             return _abstand(x, y, p[0], p[-1]) <= t
-        x0, y0, x1, y1 = self.rahmen()
-        if self.art == "text":
-            return x0 - t <= x <= x1 + t and y0 - t <= y <= y1 + t
-        if self.art == "rechteck":     # auf dem Rand oder innen (wie am Mac: ganze Fläche greifbar)
-            return x0 - t <= x <= x1 + t and y0 - t <= y <= y1 + t
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        rx, ry = max((x1 - x0) / 2, 1) + t, max((y1 - y0) / 2, 1) + t
-        return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1
+        x0, y0, x1, y1 = self.kasten()
+        if self.art == "sprechblase" and len(p) > 2 and _abstand(x, y, ((x0 + x1) / 2, (y0 + y1) / 2), p[2]) <= t:
+            return True
+        if self.art in ("oval", "lupe"):
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            rx, ry = max((x1 - x0) / 2, 1) + t, max((y1 - y0) / 2, 1) + t
+            return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1
+        return x0 - t <= x <= x1 + t and y0 - t <= y <= y1 + t
 
 
 def _abstand(x, y, a, b):
@@ -193,70 +572,410 @@ def _abstand(x, y, a, b):
     return math.hypot(x - (ax + s * dx), y - (ay + s * dy))
 
 
-def symbol(art):
-    """Kleine selbst gezeichnete Werkzeug-Symbole."""
+def _einrasten(ax, ay, x, y):
+    """⇧: Linie auf 45°-Schritte"""
+    w = math.atan2(y - ay, x - ax)
+    w = round(w / (math.pi / 4)) * (math.pi / 4)
+    l = math.hypot(x - ax, y - ay)
+    return ax + math.cos(w) * l, ay + math.sin(w) * l
+
+
+# --------------------------------------------------------------------------- Symbole
+def symbol_malen(art, cr, f, a=1.0):
+    cr.set_source_rgba(f.red, f.green, f.blue, f.alpha * a)
+    cr.set_line_width(1.6)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+    if art == "stift":
+        cr.move_to(3.5, 16); cr.curve_to(7, 5, 11, 17, 14.5, 8); cr.line_to(17, 4); cr.stroke()
+    elif art == "marker":
+        cr.set_line_width(5); cr.set_source_rgba(f.red, f.green, f.blue, 0.45)
+        cr.set_line_cap(cairo.LINE_CAP_SQUARE)
+        cr.move_to(5, 13); cr.line_to(15, 7); cr.stroke()
+    elif art == "linie":
+        cr.move_to(4, 16); cr.line_to(16, 4); cr.stroke()
+    elif art == "rechteck":
+        cr.rectangle(3.5, 5.5, 13, 9); cr.stroke()
+    elif art == "abgerundet":
+        rund_rechteck(cr, 3.5, 5.5, 13, 9, 3); cr.stroke()
+    elif art == "oval":
+        cr.save(); cr.translate(10, 10); cr.scale(7, 5); cr.arc(0, 0, 1, 0, 6.3); cr.restore(); cr.stroke()
+    elif art == "sprechblase":
+        fo = Form.__new__(Form); fo.faktor = 0.4
+        fo._blase(cr, 3, 4, 17, 13, (6, 17.5)); cr.stroke()
+    elif art == "stern":
+        for i in range(10):
+            w = -math.pi / 2 + i * math.pi / 5
+            k = 7.5 if i % 2 == 0 else 3.2
+            (cr.move_to if i == 0 else cr.line_to)(10 + math.cos(w) * k, 10.8 + math.sin(w) * k)
+        cr.close_path(); cr.stroke()
+    elif art == "lupe":
+        cr.arc(8.5, 8.5, 5.5, 0, 6.3); cr.stroke()
+        cr.set_line_width(2.4); cr.move_to(12.6, 12.6); cr.line_to(17, 17); cr.stroke()
+    elif art == "verpixeln":
+        for i in range(3):
+            for j in range(3):
+                cr.set_source_rgba(f.red, f.green, f.blue, f.alpha * (0.25 + 0.25 * ((i + j) % 3)))
+                cr.rectangle(3.5 + i * 4.5, 3.5 + j * 4.5, 4, 4); cr.fill()
+    elif art == "pfeil":
+        cr.move_to(4, 16); cr.line_to(14, 6); cr.stroke()
+        cr.move_to(17, 3); cr.line_to(10, 4.8); cr.line_to(15.2, 10); cr.close_path(); cr.fill()
+    elif art == "text":
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Inter Bold 11"))
+        lay.set_text("A", -1)
+        _i, log = lay.get_pixel_extents()
+        cr.move_to(10 - log.width / 2, 10 - log.height / 2); PangoCairo.show_layout(cr, lay)
+    elif art == "schrift":
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Charter, Serif 11"))
+        lay.set_text("Aa", -1)
+        _i, log = lay.get_pixel_extents()
+        cr.move_to(10 - log.width / 2, 10 - log.height / 2); PangoCairo.show_layout(cr, lay)
+    elif art == "zuschneiden":
+        cr.move_to(6, 2); cr.line_to(6, 14); cr.line_to(18, 14)
+        cr.move_to(2, 6); cr.line_to(14, 6); cr.line_to(14, 18); cr.stroke()
+    elif art == "auswahl":
+        cr.move_to(6, 3); cr.line_to(6, 16); cr.line_to(9.2, 12.8); cr.line_to(11.6, 18); cr.line_to(13.4, 17.2)
+        cr.line_to(11, 12); cr.line_to(15.5, 12); cr.close_path(); cr.fill()
+    elif art == "vor":
+        cr.arc(9, 11, 5.5, 3.34, 6.48); cr.stroke()
+        cr.move_to(17.5, 6); cr.line_to(13.8, 10.5); cr.line_to(11.4, 5.2); cr.close_path(); cr.fill()
+    elif art == "zurueck":
+        cr.arc_negative(11, 11, 5.5, 0.2, -3.6); cr.stroke()
+        cr.move_to(2.5, 6); cr.line_to(6.2, 10.5); cr.line_to(8.6, 5.2); cr.close_path(); cr.fill()
+    elif art == "pipette":
+        cr.move_to(4, 16); cr.line_to(11.5, 8.5); cr.stroke()
+        cr.set_line_width(3.2); cr.move_to(11, 9); cr.line_to(15.5, 4.5); cr.stroke()
+        cr.set_line_width(1.6); cr.move_to(9.5, 6); cr.line_to(14, 10.5); cr.stroke()
+
+
+def symbol(art, groesse=20):
+    d = Gtk.DrawingArea()
+    d.set_size_request(groesse, groesse)
+
     def malen(w, cr):
         f = w.get_style_context().get_color(w.get_state_flags())
-        cr.set_source_rgba(f.red, f.green, f.blue, f.alpha)
-        cr.set_line_width(1.6)
-        cr.set_line_cap(cairo.LINE_CAP_ROUND)
-        if art == "stift":
-            cr.move_to(4, 16); cr.curve_to(7, 6, 11, 16, 14, 8); cr.line_to(17, 4); cr.stroke()
-        elif art == "marker":
-            cr.set_line_width(5); cr.set_source_rgba(f.red, f.green, f.blue, 0.45)
-            cr.move_to(4, 13); cr.line_to(16, 7); cr.stroke()
-        elif art == "rechteck":
-            cr.rectangle(3.5, 5.5, 13, 9); cr.stroke()
-        elif art == "oval":
-            cr.save(); cr.translate(10, 10); cr.scale(7, 5); cr.arc(0, 0, 1, 0, 6.3); cr.restore(); cr.stroke()
-        elif art == "pfeil":
-            cr.move_to(4, 16); cr.line_to(15, 5); cr.stroke()
-            cr.move_to(16.5, 3.5); cr.line_to(10, 5); cr.line_to(15, 10); cr.close_path(); cr.fill()
-        elif art == "text":
-            cr.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-            cr.set_font_size(15); cr.move_to(4.5, 15.5); cr.show_text("A")
-        elif art == "zuschneiden":
-            cr.move_to(6, 2); cr.line_to(6, 14); cr.line_to(18, 14)
-            cr.move_to(2, 6); cr.line_to(14, 6); cr.line_to(14, 18); cr.stroke()
-        elif art == "auswahl":
-            cr.move_to(6, 3); cr.line_to(6, 16); cr.line_to(9.2, 12.8); cr.line_to(11.6, 18); cr.line_to(13.4, 17.2)
-            cr.line_to(11, 12); cr.line_to(15.5, 12); cr.close_path(); cr.fill()
-        elif art == "vor":
-            cr.arc(9, 11, 5.5, 3.34, 6.48 + 0.0); cr.stroke()
-            cr.move_to(17.5, 6); cr.line_to(13.8, 10.5); cr.line_to(11.4, 5.2); cr.close_path(); cr.fill()
-        elif art == "zurueck":
-            cr.arc_negative(11, 11, 5.5, 0.2, -3.6); cr.stroke()
-            cr.move_to(2.5, 6); cr.line_to(6.2, 10.5); cr.line_to(8.6, 5.2); cr.close_path(); cr.fill()
-    d = Gtk.DrawingArea()
-    d.set_size_request(20, 20)
+        cr.scale(groesse / 20, groesse / 20)
+        symbol_malen(d._art if hasattr(d, "_art") else art, cr, f)
     d.connect("draw", malen)
     return d
 
 
+def punkt_knopf(zeichnen, groesse=22, tipp=None):
+    k = Gtk.Button()
+    k.get_style_context().add_class("punkt")
+    d = Gtk.DrawingArea()
+    d.set_size_request(groesse, groesse)
+    d.connect("draw", lambda w, cr: (cr.translate(groesse / 2, groesse / 2), zeichnen(w, cr)))
+    k.add(d)
+    if tipp:
+        k.set_tooltip_text(tipp)
+    k._flaeche = d
+    return k
+
+
+# --------------------------------------------------------------------------- Farbwahl (Popover)
+class Farbwahl(Gtk.Box):
+    """Minimalistisch, aber vollständig: Palette, Farbfeld + Farbton, Deckkraft, Hex, Pipette, Zuletzt."""
+    BREITE, HOEHE = 236, 132
+
+    def __init__(self, markieren):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.m = markieren
+        self.set_border_width(8)
+        self.h, self.s, self.v, self.a = 0, 1, 1, 1
+        self._still = False
+
+        t = Gtk.Label(label=_("Farben"), xalign=0)
+        t.get_style_context().add_class("titel")
+        self.pack_start(t, False, False, 0)
+        gitter = Gtk.Grid(column_spacing=2, row_spacing=2)
+        for i, fa in enumerate(FARBEN):
+            k = punkt_knopf(lambda w, cr, fa=fa: punkt_malen(cr, fa, 9, self.gleich(fa)), 24, hex_von(fa))
+            k.connect("clicked", lambda _k, fa=fa: self.setzen(fa + (self.a,), fertig=True))
+            gitter.attach(k, i % 8, i // 8, 1, 1)
+        self.pack_start(gitter, False, False, 0)
+
+        t = Gtk.Label(label=_("Eigene Farbe"), xalign=0)
+        t.get_style_context().add_class("titel")
+        self.pack_start(t, False, False, 2)
+        self.feld = Gtk.DrawingArea()
+        self.feld.set_size_request(self.BREITE, self.HOEHE)
+        self.feld.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_MOTION_MASK |
+                             Gdk.EventMask.BUTTON_RELEASE_MASK)
+        self.feld.connect("draw", self.feld_malen)
+        self.feld.connect("button-press-event", self.feld_maus)
+        self.feld.connect("motion-notify-event", self.feld_maus)
+        self.feld.connect("button-release-event", lambda *_: self.m.merken())
+        self.pack_start(self.feld, False, False, 0)
+        self.ton = self._regler(self.ton_malen, self.ton_maus)
+        self.pack_start(self.ton, False, False, 6)
+        self.deck = self._regler(self.deck_malen, self.deck_maus)
+        self.deck.set_tooltip_text(_("Deckkraft"))
+        self.pack_start(self.deck, False, False, 0)
+
+        unten = Gtk.Box(spacing=6)
+        self.vorschau = Gtk.DrawingArea()
+        self.vorschau.set_size_request(26, 26)
+        self.vorschau.connect("draw", lambda w, cr: (cr.translate(13, 13), self._schach(cr, 11),
+                                                      punkt_malen(cr, self.farbe(), 11)))
+        unten.pack_start(self.vorschau, False, False, 0)
+        self.hex = Gtk.Entry()
+        self.hex.get_style_context().add_class("hex")
+        self.hex.set_width_chars(8)
+        self.hex.set_max_length(7)
+        self.hex.connect("activate", self.hex_fertig)
+        self.hex.connect("focus-out-event", lambda *_: self.hex_fertig())
+        unten.pack_start(self.hex, False, False, 0)
+        self.prozent = Gtk.Label(xalign=1)
+        self.prozent.set_width_chars(5)
+        self.prozent.get_style_context().add_class("dim-label")
+        unten.pack_start(self.prozent, False, False, 0)
+        pip = Gtk.Button()
+        pip.get_style_context().add_class("punkt")
+        pip.add(symbol("pipette"))
+        pip.set_tooltip_text(_("Farbe aus dem Bild holen"))
+        pip.connect("clicked", lambda *_: self.m.pipette_starten())
+        unten.pack_end(pip, False, False, 0)
+        self.pack_start(unten, False, False, 8)
+
+        self.zuletzt_titel = Gtk.Label(label=_("Zuletzt benutzt"), xalign=0)
+        self.zuletzt_titel.get_style_context().add_class("titel")
+        self.pack_start(self.zuletzt_titel, False, False, 0)
+        self.zuletzt = Gtk.Box(spacing=2)
+        self.pack_start(self.zuletzt, False, False, 0)
+        self.show_all()
+
+    def _regler(self, malen, maus):
+        d = Gtk.DrawingArea()
+        d.set_size_request(self.BREITE, 16)
+        d.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_MOTION_MASK |
+                     Gdk.EventMask.BUTTON_RELEASE_MASK)
+        d.connect("draw", malen)
+        d.connect("button-press-event", maus)
+        d.connect("motion-notify-event", maus)
+        d.connect("button-release-event", lambda *_: self.m.merken())
+        return d
+
+    @staticmethod
+    def _schach(cr, r):
+        cr.save()
+        cr.arc(0, 0, r, 0, 2 * math.pi)
+        cr.clip()
+        for i in range(-3, 3):
+            for j in range(-3, 3):
+                cr.set_source_rgb(*((0.8, 0.8, 0.8) if (i + j) % 2 else (1, 1, 1)))
+                cr.rectangle(i * 4, j * 4, 4, 4)
+                cr.fill()
+        cr.restore()
+
+    def farbe(self):
+        return colorsys.hsv_to_rgb(self.h, self.s, self.v) + (self.a,)
+
+    def gleich(self, fa):
+        return hex_von(fa) == hex_von(self.farbe())
+
+    def anzeigen(self, f):
+        """Popover öffnet: Werte der aktuellen Farbe übernehmen"""
+        f = rgba(f)
+        h, s, v = colorsys.rgb_to_hsv(*f[:3])
+        if s > 0.001 and v > 0.001:
+            self.h = h
+        self.s, self.v, self.a = s, v, f[3]
+        self.auffrischen()
+        self.zuletzt_bauen()
+
+    def auffrischen(self):
+        self._still = True
+        if not self.hex.has_focus():
+            self.hex.set_text(hex_von(self.farbe()))
+        self._still = False
+        self.prozent.set_text("%d %%" % round(self.a * 100))
+        for w in (self.feld, self.ton, self.deck, self.vorschau):
+            w.queue_draw()
+        self.queue_draw()
+
+    def zuletzt_bauen(self):
+        for c in self.zuletzt.get_children():
+            c.destroy()
+        liste = self.m.vorgabe.get("zuletzt", [])
+        for fa in liste[:9]:
+            fa = tuple(fa)
+            k = punkt_knopf(lambda w, cr, fa=fa: (self._schach(cr, 9), punkt_malen(cr, fa, 9)), 24, hex_von(fa))
+            k.connect("clicked", lambda _k, fa=fa: self.setzen(fa, fertig=True))
+            self.zuletzt.pack_start(k, False, False, 0)
+        self.zuletzt.show_all()
+        self.zuletzt_titel.set_visible(bool(liste))
+        self.zuletzt.set_visible(bool(liste))
+
+    def setzen(self, f, fertig=False, live=True):
+        f = rgba(f)
+        h, s, v = colorsys.rgb_to_hsv(*f[:3])
+        if s > 0.001 and v > 0.001:
+            self.h = h
+        self.s, self.v, self.a = s, v, f[3]
+        self.auffrischen()
+        if live:
+            self.m.farbe_setzen(self.farbe())
+        if fertig:
+            self.m.merken()
+
+    def feld_malen(self, w, cr):
+        b, h = self.BREITE, self.HOEHE
+        rund_rechteck(cr, 0, 0, b, h, 8)
+        cr.clip()
+        cr.set_source_rgb(*colorsys.hsv_to_rgb(self.h, 1, 1))
+        cr.paint()
+        g = cairo.LinearGradient(0, 0, b, 0)
+        g.add_color_stop_rgba(0, 1, 1, 1, 1)
+        g.add_color_stop_rgba(1, 1, 1, 1, 0)
+        cr.set_source(g)
+        cr.paint()
+        g = cairo.LinearGradient(0, 0, 0, h)
+        g.add_color_stop_rgba(0, 0, 0, 0, 0)
+        g.add_color_stop_rgba(1, 0, 0, 0, 1)
+        cr.set_source(g)
+        cr.paint()
+        x, y = self.s * b, (1 - self.v) * h
+        cr.arc(x, y, 7, 0, 2 * math.pi)
+        cr.set_source_rgb(*colorsys.hsv_to_rgb(self.h, self.s, self.v))
+        cr.fill_preserve()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(2.5)
+        cr.stroke_preserve()
+        cr.set_source_rgba(0, 0, 0, 0.25)
+        cr.set_line_width(0.8)
+        cr.stroke()
+
+    def feld_maus(self, w, e):
+        self.s = max(0, min(1, e.x / self.BREITE))
+        self.v = max(0, min(1, 1 - e.y / self.HOEHE))
+        self.auffrischen()
+        self.m.farbe_setzen(self.farbe())
+        return True
+
+    def _knopf(self, cr, x, f):
+        cr.arc(x, 8, 7, 0, 2 * math.pi)
+        cr.set_source_rgba(*f)
+        cr.fill_preserve()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(2.5)
+        cr.stroke_preserve()
+        cr.set_source_rgba(0, 0, 0, 0.25)
+        cr.set_line_width(0.8)
+        cr.stroke()
+
+    def ton_malen(self, w, cr):
+        b = self.BREITE
+        rund_rechteck(cr, 0, 2, b, 12, 6)
+        g = cairo.LinearGradient(0, 0, b, 0)
+        for i in range(13):
+            g.add_color_stop_rgb(i / 12, *colorsys.hsv_to_rgb(i / 12, 1, 1))
+        cr.set_source(g)
+        cr.fill()
+        self._knopf(cr, 7 + self.h * (b - 14), colorsys.hsv_to_rgb(self.h, 1, 1) + (1,))
+
+    def ton_maus(self, w, e):
+        self.h = max(0, min(0.9999, (e.x - 7) / (self.BREITE - 14)))
+        if self.s < 0.05 or self.v < 0.05:          # aus Grau heraus gleich eine sichtbare Farbe
+            self.s, self.v = max(self.s, 0.85), max(self.v, 0.9)
+        self.auffrischen()
+        self.m.farbe_setzen(self.farbe())
+        return True
+
+    def deck_malen(self, w, cr):
+        b = self.BREITE
+        cr.save()
+        rund_rechteck(cr, 0, 2, b, 12, 6)
+        cr.clip()
+        for i in range(0, b, 6):
+            for j in range(2):
+                cr.set_source_rgb(*((0.8, 0.8, 0.8) if (i // 6 + j) % 2 else (1, 1, 1)))
+                cr.rectangle(i, 2 + j * 6, 6, 6)
+                cr.fill()
+        r, g_, bl = colorsys.hsv_to_rgb(self.h, self.s, self.v)
+        g = cairo.LinearGradient(0, 0, b, 0)
+        g.add_color_stop_rgba(0, r, g_, bl, 0)
+        g.add_color_stop_rgba(1, r, g_, bl, 1)
+        cr.set_source(g)
+        cr.paint()
+        cr.restore()
+        self._knopf(cr, 7 + self.a * (b - 14), (r, g_, bl, max(self.a, 0.15)))
+
+    def deck_maus(self, w, e):
+        self.a = max(0.05, min(1, (e.x - 7) / (self.BREITE - 14)))
+        self.auffrischen()
+        self.m.farbe_setzen(self.farbe())
+        return True
+
+    def hex_fertig(self, *_a):
+        if self._still:
+            return False
+        f = von_hex(self.hex.get_text())
+        if f:
+            self.setzen(f + (self.a,), fertig=True)
+        else:
+            self.hex.set_text(hex_von(self.farbe()))
+        return False
+
+
+class FarbwahlKnopf:
+    @staticmethod
+    def malen(cr, f):
+        f = rgba(f)
+        Farbwahl._schach(cr, 8)
+        cr.arc(0, 0, 8, 0, 2 * math.pi)
+        cr.set_source_rgba(*f)
+        cr.fill()
+        cr.arc(0, 0, 8, 0, 2 * math.pi)
+        cr.set_source_rgba(0.5, 0.5, 0.5, 0.5)
+        cr.set_line_width(1)
+        cr.stroke()
+
+
+
 # --------------------------------------------------------------------------- Fenster zum Markieren
+VORGABE = {"farbe": FARBEN[0] + (1.0,), "staerke": 3, "linie": "voll", "fuellung": "ohne", "schatten": False,
+           "spitzen": "ende", "familie": "Inter", "groesse": 18, "fett": True, "kursiv": False,
+           "unterstrichen": False, "ausrichtung": "links", "hintergrund": "ohne", "form": "pfeil", "zuletzt": []}
+
+
 class Markieren:
-    """Fenster zum Markieren. Jede Form bleibt einzeln anklickbar und änderbar (Ankerpunkte ziehen,
-    verschieben, Farbe/Stärke ändern, ⌫ löschen, Text doppelklicken). ⌘Z widerrufen, ⇧⌘Z wiederholen.
-    Fertig fragt wie am iPhone: sichern, sichern unter, kopieren und löschen, löschen."""
+    """Fenster zum Markieren. Jede Form bleibt einzeln anklickbar und änderbar."""
 
     def __init__(self, pfad):
+        global BILD
         self.pfad = pfad
         pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
+        pb = pb.apply_embedded_orientation() or pb
         # einmal in eine cairo-Flaeche umwandeln (spart Speicher und Zeit beim Neuzeichnen)
-        self.bild = cairo.ImageSurface(cairo.FORMAT_ARGB32, pb.get_width(), pb.get_height())
+        self.bild = BILD = cairo.ImageSurface(cairo.FORMAT_ARGB32, pb.get_width(), pb.get_height())
         c = cairo.Context(self.bild)
         Gdk.cairo_set_source_pixbuf(c, pb, 0, 0)
         c.paint()
         del c, pb
+        self.vorgabe = dict(VORGABE)
+        try:
+            with open(EINSTELLUNGEN) as d:
+                gelesen = json.load(d)
+            for k, v in gelesen.items():
+                if k in VORGABE and type(v) is type(VORGABE[k]) or (k == "farbe" and isinstance(v, list)):
+                    self.vorgabe[k] = tuple(v) if k == "farbe" else v
+        except (OSError, ValueError):
+            pass
         self.formen = []
         self.aktuell = None             # Form, die gerade gezeichnet wird
         self.gewaehlt = None            # ausgewählte Form (Ankerpunkte sichtbar)
-        self.griff = None               # ("anker", n) oder ("ganz", x, y) beim Ziehen
+        self.griff = None
         self.art = "stift"
-        self.farbe = FARBEN[0]
-        self.staerke = STAERKEN[1]
         self.zuschnitt = None           # (x, y, b, h) in Bildpixeln
-        self.textfeld = None
+        self.textfeld = None            # (TextView, Form, neu, css)
+        self.text_klick = None
+        self.pipette = False
+        self.ablage = None              # kopierte Form
+        self.zoom, self.pan = 1.0, [0.0, 0.0]
+        self._still = False
         self.verlauf = [self.zustand()]  # für Widerrufen/Wiederholen
         self.stelle = 0
 
@@ -267,7 +986,7 @@ class Markieren:
         w.get_style_context().add_class("boskoop-markieren")
         w.set_icon_name("applets-screenshooter")
         w.connect("delete-event", self.fenster_zu)
-        w.connect("destroy", lambda *_: Gtk.main_quit())
+        w.connect("destroy", self.beenden)
         w.connect("key-press-event", self.taste)
 
         aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -276,33 +995,63 @@ class Markieren:
         leiste.get_style_context().add_class("werkzeuge")
         aussen.pack_start(leiste, False, False, 0)
 
+        # ---- Werkzeuge
         self.knoepfe = {}
-        for art, hinweis in (("auswahl", _("Auswählen")), ("stift", _("Skizzieren")), ("marker", _("Hervorheben")),
-                             ("rechteck", _("Rechteck")), ("oval", _("Oval")), ("pfeil", _("Pfeil")),
+        for art, hinweis in (("auswahl", _("Auswählen")), ("stift", _("Skizzieren")),
+                             ("marker", _("Hervorheben")), ("form", _("Formen")),
                              ("text", _("Text")), ("zuschneiden", _("Zuschneiden"))):
-            k = Gtk.ToggleButton()
-            k.add(symbol(art))
-            k.set_tooltip_text(hinweis)
-            k.connect("toggled", self.werkzeug, art)
+            k = Gtk.Button()
+            if art == "form":
+                self.form_symbol = symbol(self.vorgabe["form"])
+                self.form_symbol._art = self.vorgabe["form"]
+                k.add(self.form_symbol)
+                k.connect("clicked", lambda *_: self.formen_pop.popup())
+            else:
+                k.add(symbol(art))
+                k.connect("clicked", lambda _k, a=art: self.werkzeug_setzen(a))
+            if art != "form":                     # Formen: Namen stehen im Menü
+                k.set_tooltip_text(hinweis)
             self.knoepfe[art] = k
             leiste.pack_start(k, False, False, 0)
-        leiste.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 6)
+        self.formen_pop = self.formen_popover(self.knoepfe["form"])
+        leiste.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
 
+        # ---- Farbe, Stil, Schrift
         self.farb_knopf = Gtk.MenuButton()
-        self.farb_flaeche = Gtk.DrawingArea()
-        self.farb_flaeche.set_size_request(20, 20)
-        self.farb_flaeche.connect("draw", self.farbe_malen)
-        self.farb_knopf.add(self.farb_flaeche)
         self.farb_knopf.set_tooltip_text(_("Farbe"))
-        self.farb_knopf.set_popover(self.farben_popover())
+        d = Gtk.DrawingArea()
+        d.set_size_request(20, 20)
+        d.connect("draw", lambda w, cr: (cr.translate(10, 10), FarbwahlKnopf.malen(cr, self.farbe_jetzt())))
+        self.farb_flaeche = d
+        self.farb_knopf.add(d)
+        self.farbwahl = Farbwahl(self)
+        pop = Gtk.Popover()
+        pop.get_style_context().add_class("markieren-pop")
+        pop.add(self.farbwahl)
+        pop.connect("closed", lambda *_: self.farbe_fertig())
+        self.farb_knopf.set_popover(pop)
+        self.farb_knopf.connect("toggled", lambda k: k.get_active() and self.farbwahl.anzeigen(self.farbe_jetzt()))
         leiste.pack_start(self.farb_knopf, False, False, 0)
-        self.staerke_wahl = st = Gtk.ComboBoxText()
-        for n in (_("Dünn"), _("Mittel"), _("Dick")):
-            st.append_text(n)
-        st.set_active(1)
-        st.set_tooltip_text(_("Strichstärke"))
-        st.connect("changed", self.staerke_geaendert)
-        leiste.pack_start(st, False, False, 4)
+
+        self.stil_knopf = Gtk.MenuButton()
+        self.stil_knopf.set_tooltip_text(_("Stil"))
+        d = Gtk.DrawingArea()
+        d.set_size_request(26, 20)
+        d.connect("draw", self.stil_symbol)
+        self.stil_flaeche = d
+        self.stil_knopf.add(d)
+        self.stil_knopf.set_popover(self.stil_popover())
+        self.stil_knopf.connect("toggled", lambda k: k.get_active() and self.stil_auffrischen())
+        leiste.pack_start(self.stil_knopf, False, False, 0)
+
+        self.schrift_knopf = Gtk.MenuButton()
+        self.schrift_knopf.set_tooltip_text(_("Schrift"))
+        self.schrift_knopf.add(symbol("schrift"))
+        self.schrift_knopf.set_popover(self.schrift_popover())
+        self.schrift_knopf.connect("toggled", lambda k: k.get_active() and self.schrift_auffrischen())
+        leiste.pack_start(self.schrift_knopf, False, False, 0)
+        leiste.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
+
         self.zur_knopf = Gtk.Button()
         self.zur_knopf.add(symbol("zurueck"))
         self.zur_knopf.set_tooltip_text(_("Widerrufen") + " (⌘Z)")
@@ -322,16 +1071,22 @@ class Markieren:
         ab = Gtk.Button(label=_("Abbrechen"))
         ab.connect("clicked", lambda *_: self.fenster_zu())
         leiste.pack_end(ab, False, False, 4)
+        self.zoom_text = Gtk.Label()
+        self.zoom_text.get_style_context().add_class("zoom")
+        leiste.pack_end(self.zoom_text, False, False, 0)
 
+        # ---- Zeichenfläche
         self.flaeche = Gtk.DrawingArea()
         self.flaeche.get_style_context().add_class("flaeche")
         self.flaeche.set_can_focus(True)
         self.flaeche.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
-                                Gdk.EventMask.POINTER_MOTION_MASK)
+                                Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK |
+                                Gdk.EventMask.SMOOTH_SCROLL_MASK)
         self.flaeche.connect("draw", self.malen)
         self.flaeche.connect("button-press-event", self.druck)
         self.flaeche.connect("motion-notify-event", self.bewegung)
         self.flaeche.connect("button-release-event", self.loslassen)
+        self.flaeche.connect("scroll-event", self.rollen)
         self.overlay = Gtk.Overlay()
         self.overlay.add(self.flaeche)
         aussen.pack_start(self.overlay, True, True, 0)
@@ -341,10 +1096,20 @@ class Markieren:
         f = self.faktor = mon.get_scale_factor()
         bb, bh = self.bild.get_width() / f, self.bild.get_height() / f
         m = min(1.0, g.width * 0.85 / bb, (g.height * 0.85 - 50) / bh)
-        w.set_default_size(int(bb * m) + 24, int(bh * m) + 24 + 44)
-        self.knoepfe["stift"].set_active(True)
+        w.set_default_size(max(int(bb * m) + 24, 640), int(bh * m) + 24 + 46)
+        self.werkzeug_setzen("stift")
         self.knoepfe_aktualisieren()
         w.show_all()
+
+    def beenden(self, *_a):
+        try:
+            os.makedirs(os.path.dirname(EINSTELLUNGEN), exist_ok=True)
+            with open(EINSTELLUNGEN + ".neu", "w") as d:
+                json.dump(self.vorgabe, d)
+            os.replace(EINSTELLUNGEN + ".neu", EINSTELLUNGEN)
+        except OSError:
+            pass
+        Gtk.main_quit()
 
     # ---------------------------------------------------------------- Verlauf
     def zustand(self):
@@ -358,7 +1123,8 @@ class Markieren:
             return
         del self.verlauf[self.stelle + 1:]
         self.verlauf.append(z)
-        self.stelle += 1
+        del self.verlauf[:-200]
+        self.stelle = len(self.verlauf) - 1
         self.knoepfe_aktualisieren()
 
     def laden(self, i):
@@ -390,8 +1156,16 @@ class Markieren:
     def massstab(self):
         a = self.flaeche.get_allocation()
         bb, bh = self.bild.get_width(), self.bild.get_height()
-        m = min((a.width - 24) / bb, (a.height - 24) / bh)
-        return m, (a.width - bb * m) / 2, (a.height - bh * m) / 2
+        passend = min((a.width - 24) / bb, (a.height - 24) / bh)
+        m = passend * self.zoom
+        ox, oy = (a.width - bb * m) / 2, (a.height - bh * m) / 2
+        if self.zoom > 1:
+            # verschieben nur so weit, dass das Bild den Rand nicht verlässt
+            gx, gy = max(0, (bb * m - a.width) / 2 + 12), max(0, (bh * m - a.height) / 2 + 12)
+            self.pan[0] = max(-gx, min(gx, self.pan[0]))
+            self.pan[1] = max(-gy, min(gy, self.pan[1]))
+            ox, oy = ox + self.pan[0], oy + self.pan[1]
+        return m, ox, oy
 
     def ins_bild(self, x, y):
         m, ox, oy = self.massstab()
@@ -402,14 +1176,19 @@ class Markieren:
         cr.save()
         cr.translate(ox, oy)
         cr.scale(m, m)
-        cr.set_source_rgba(0, 0, 0, 0.25)
-        cr.rectangle(2, 3, self.bild.get_width(), self.bild.get_height())
-        cr.fill()
+        for i, a in ((6, 0.05), (3, 0.08), (1, 0.12)):
+            cr.set_source_rgba(0, 0, 0, a)
+            cr.rectangle(-i / m, (2 - i) / m, self.bild.get_width() + 2 * i / m, self.bild.get_height() + 2 * i / m)
+            cr.fill()
         cr.set_source_surface(self.bild, 0, 0)
+        if m > 1.5:
+            cr.get_source().set_filter(cairo.FILTER_NEAREST)
         cr.paint()
-        for fo in self.formen + ([self.aktuell] if self.aktuell else []):
-            if not (self.textfeld and fo is self.textfeld[1]):
-                fo.malen(cr)
+        neu_text = [self.textfeld[1]] if self.textfeld and self.textfeld[2] else []
+        for fo in self.formen + ([self.aktuell] if self.aktuell else []) + neu_text:
+            fo._versteckt = bool(self.textfeld and fo is self.textfeld[1])
+            fo.malen(cr)
+            fo._versteckt = False
         if self.gewaehlt and self.gewaehlt in self.formen:
             self.auswahl_malen(cr, m)
         if self.zuschnitt:
@@ -424,144 +1203,417 @@ class Markieren:
             cr.set_line_width(2 / m)
             cr.rectangle(x, y, b, h)
             cr.stroke()
+            cr.set_source_rgba(1, 1, 1, 0.35)          # Drittel-Linien wie am iPhone
+            cr.set_line_width(1 / m)
+            for i in (1, 2):
+                cr.move_to(x + b * i / 3, y); cr.line_to(x + b * i / 3, y + h)
+                cr.move_to(x, y + h * i / 3); cr.line_to(x + b, y + h * i / 3)
+            cr.stroke()
             for ax, ay in ((x, y), (x + b, y), (x + b, y + h), (x, y + h)):
                 self.anker_malen(cr, ax, ay, m)
         cr.restore()
 
-    def anker_malen(self, cr, x, y, m):
-        r = 5 / m
+    def anker_malen(self, cr, x, y, m, extra=False):
+        r = 5.5 / m
         cr.arc(x, y, r, 0, 2 * math.pi)
         cr.set_source_rgb(1, 1, 1)
         cr.fill_preserve()
-        cr.set_source_rgb(0.04, 0.52, 1.0)
-        cr.set_line_width(1.5 / m)
+        cr.set_source_rgb(*((0.20, 0.78, 0.35) if extra else (0.04, 0.52, 1.0)))
+        cr.set_line_width(2 / m)
         cr.stroke()
 
     def auswahl_malen(self, cr, m):
         fo = self.gewaehlt
-        x0, y0, x1, y1 = fo.rahmen()
-        r = 4 / m + fo.staerke / 2
+        x0, y0, x1, y1 = fo.kasten() if fo.art not in ("linie", "pfeil") else fo.rahmen()
+        r = 5 / m + (fo.staerke / 2 if fo.art not in ("text",) else 0)
         cr.set_source_rgba(0.04, 0.52, 1.0, 0.9)
-        cr.set_line_width(1 / m)
+        cr.set_line_width(1.2 / m)
         cr.set_dash([4 / m, 3 / m])
-        cr.rectangle(x0 - r, y0 - r, x1 - x0 + 2 * r, y1 - y0 + 2 * r)
-        cr.stroke()
+        if fo.art not in ("linie", "pfeil"):
+            cr.rectangle(x0 - r, y0 - r, x1 - x0 + 2 * r, y1 - y0 + 2 * r)
+            cr.stroke()
         cr.set_dash([])
-        for _n, x, y in fo.anker():
-            self.anker_malen(cr, x, y, m)
+        for _n, x, y, art in fo.anker():
+            self.anker_malen(cr, x, y, m, art == "extra")
 
-    def farbe_malen(self, w, cr):
-        cr.arc(10, 10, 7.5, 0, 2 * math.pi)
-        cr.set_source_rgb(*self.farbe)
-        cr.fill_preserve()
-        cr.set_source_rgba(0.5, 0.5, 0.5, 0.6)
-        cr.set_line_width(1)
-        cr.stroke()
+    def stil_symbol(self, w, cr):
+        f = w.get_style_context().get_color(w.get_state_flags())
+        q = self.quelle()
+        st = q["staerke"]
+        cr.set_source_rgba(f.red, f.green, f.blue, f.alpha)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        for i, b in enumerate((1, 2.2, 3.6)):
+            cr.set_line_width(b)
+            cr.move_to(4, 5 + i * 5.5)
+            cr.line_to(22, 5 + i * 5.5)
+            cr.stroke()
+        cr.set_source_rgba(0.04, 0.52, 1.0, 1)
+        i = 0 if st <= 2 else (1 if st <= 5 else 2)
+        cr.arc(1.5, 5 + i * 5.5, 1.5, 0, 2 * math.pi)
+        cr.fill()
 
-    def farben_popover(self):
-        pop = Gtk.Popover()
-        box = Gtk.Box(spacing=4)
+    # ---------------------------------------------------------------- Werkzeuge
+    def werkzeug_setzen(self, art):
+        self.text_uebernehmen()
+        self.pipette = False
+        self.art = art
+        if art in dict(FORMEN):
+            self.vorgabe["form"] = art
+            self.form_symbol._art = art
+            self.form_symbol.queue_draw()
+        for k, knopf in self.knoepfe.items():
+            an = (k == art) or (k == "form" and art in dict(FORMEN))
+            ctx = knopf.get_style_context()
+            ctx.add_class("an") if an else ctx.remove_class("an")
+        if art != "zuschneiden" and self.zuschnitt and self.zuschnitt[2] < 5:
+            self.zuschnitt = None
+        if art not in ("auswahl",) and self.gewaehlt and art != self.gewaehlt.art:
+            self.gewaehlt = None
+        self.zeiger(None)
+        self.flaeche.queue_draw()
+
+    def formen_popover(self, knopf):
+        pop = Gtk.Popover.new(knopf)
+        pop.get_style_context().add_class("markieren-pop")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.set_border_width(6)
-        for fa in FARBEN:
+        gitter = Gtk.Grid(column_spacing=4, row_spacing=4)
+        for i, (art, name) in enumerate(FORMEN):
             k = Gtk.Button()
-            d = Gtk.DrawingArea()
-            d.set_size_request(20, 20)
-            d.connect("draw", lambda w, cr, fa=fa: (cr.arc(10, 10, 8, 0, 6.3), cr.set_source_rgb(*fa), cr.fill_preserve(),
-                                                    cr.set_source_rgba(0.5, 0.5, 0.5, 0.6), cr.set_line_width(1), cr.stroke()))
-            k.add(d)
-            k.set_relief(Gtk.ReliefStyle.NONE)
-            k.connect("clicked", self.farbe_waehlen, fa, pop)
-            box.pack_start(k, False, False, 0)
-        # bunter Punkt wie am iPhone: öffnet alle Farben
-        box.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 2)
-        k = Gtk.Button()
-        k.set_tooltip_text(_("Alle Farben"))
-        d = Gtk.DrawingArea()
-        d.set_size_request(20, 20)
-        d.connect("draw", self.regenbogen_malen)
-        k.add(d)
-        k.set_relief(Gtk.ReliefStyle.NONE)
-        k.connect("clicked", self.alle_farben, pop)
-        box.pack_start(k, False, False, 0)
+            k.get_style_context().add_class("wahl")
+            inhalt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            s = symbol(art, 24)
+            s.set_halign(Gtk.Align.CENTER)
+            inhalt.pack_start(s, False, False, 2)
+            l = Gtk.Label(label=name)
+            l.set_max_width_chars(11)
+            l.set_ellipsize(Pango.EllipsizeMode.END)
+            l.get_style_context().add_class("dim-label")
+            inhalt.pack_start(l, False, False, 0)
+            k.add(inhalt)
+            k.set_size_request(78, -1)
+            k.set_tooltip_text(name)
+            k.connect("clicked", lambda _k, a=art: (pop.popdown(), self.werkzeug_setzen(a)))
+            gitter.attach(k, i % 3, i // 3, 1, 1)
+        box.pack_start(gitter, False, False, 0)
         box.show_all()
         pop.add(box)
         return pop
 
-    @staticmethod
-    def regenbogen_malen(w, cr):
-        n = 36
-        for i in range(n):
-            r, g, b = colorsys.hsv_to_rgb(i / n, 0.85, 1.0)
-            cr.move_to(10, 10)
-            cr.arc(10, 10, 8, i * 2 * math.pi / n - math.pi / 2, (i + 1.15) * 2 * math.pi / n - math.pi / 2)
-            cr.close_path()
-            cr.set_source_rgb(r, g, b)
-            cr.fill()
-        cr.arc(10, 10, 8, 0, 2 * math.pi)
-        cr.set_source_rgba(0.5, 0.5, 0.5, 0.6)
-        cr.set_line_width(1)
-        cr.stroke()
+    # ---------------------------------------------------------------- Stil und Schrift
+    def quelle(self):
+        """Woher die Popover ihre Werte lesen: ausgewählte Form oder Vorgaben (in Punkten)"""
+        fo = self.textfeld[1] if self.textfeld else self.gewaehlt
+        q = dict(self.vorgabe)
+        if fo:
+            for k in ("linie", "fuellung", "schatten", "spitzen", "familie", "fett", "kursiv", "unterstrichen",
+                      "ausrichtung", "hintergrund"):
+                q[k] = getattr(fo, k)
+            q["farbe"] = fo.farbe
+            q["staerke"] = fo.staerke / fo.faktor
+            q["groesse"] = fo.groesse / fo.faktor
+        return q
 
-    def alle_farben(self, k, pop):
-        pop.popdown()
-        d = Gtk.ColorChooserDialog(title=_("Farben"), transient_for=self.win, modal=True)
-        d.set_use_alpha(False)
-        d.set_rgba(Gdk.RGBA(*self.farbe, 1.0))
-        if d.run() == Gtk.ResponseType.OK:
-            c = d.get_rgba()
-            self.farbe_waehlen(None, (c.red, c.green, c.blue), None)
-        d.destroy()
+    def eigenschaft(self, name, wert, merken=True):
+        """Wert setzen: Vorgabe für neue Formen und ausgewählte Form (wie am Mac)"""
+        if self._still:
+            return
+        self.vorgabe[name] = wert
+        fo = self.textfeld[1] if self.textfeld else self.gewaehlt
+        if fo:
+            if name == "staerke":
+                fo.staerke = wert * fo.faktor
+            elif name == "groesse":
+                fo.groesse = wert * fo.faktor
+            else:
+                setattr(fo, name, wert)
+        if self.textfeld:
+            self.textfeld_stil()
+        self.stil_flaeche.queue_draw()
+        self.flaeche.queue_draw()
+        if merken and not self.textfeld:
+            self.merken()
 
-    def farbe_waehlen(self, k, fa, pop):
-        self.farbe = fa
+    def _wahlreihe(self, box, name, eintraege):
+        """Reihe aus Umschaltknöpfen (eins aktiv)"""
+        reihe = Gtk.Box(spacing=4, homogeneous=True)
+        knoepfe = {}
+        for wert, inhalt, tipp in eintraege:
+            k = Gtk.ToggleButton()
+            k.get_style_context().add_class("wahl")
+            k.add(inhalt if isinstance(inhalt, Gtk.Widget) else Gtk.Label(label=inhalt))
+            if tipp:
+                k.set_tooltip_text(tipp)
+            k.connect("toggled", lambda kk, w=wert: kk.get_active() and self._wahl(name, w, knoepfe))
+            knoepfe[wert] = k
+            reihe.pack_start(k, True, True, 0)
+        box.pack_start(reihe, False, False, 0)
+        self._reihen[name] = knoepfe
+        self._reihen_box = getattr(self, "_reihen_box", {})
+        self._reihen_box[name] = reihe
+
+    def _wahl(self, name, wert, knoepfe):
+        if self._still:
+            return
+        self._still = True
+        for w, k in knoepfe.items():
+            k.set_active(w == wert)
+        self._still = False
+        self.eigenschaft(name, wert)
+
+    def _titel(self, box, text):
+        t = Gtk.Label(label=text, xalign=0)
+        t.get_style_context().add_class("titel")
+        box.pack_start(t, False, False, 0)
+        return t
+
+    def _vorschau_linie(self, art):
+        d = Gtk.DrawingArea()
+        d.set_size_request(36, 14)
+
+        def malen(w, cr):
+            f = w.get_style_context().get_color(w.get_state_flags())
+            cr.set_source_rgba(f.red, f.green, f.blue, f.alpha)
+            fo = Form.__new__(Form)
+            fo.linie, fo.staerke = art, 2.5
+            cr.set_line_cap(cairo.LINE_CAP_BUTT)
+            fo._strich(cr)
+            cr.move_to(3, 7); cr.line_to(33, 7); cr.stroke()
+        d.connect("draw", malen)
+        return d
+
+    def _vorschau_fuellung(self, art):
+        d = Gtk.DrawingArea()
+        d.set_size_request(36, 18)
+
+        def malen(w, cr):
+            f = rgba(self.quelle()["farbe"])
+            rund_rechteck(cr, 6, 2, 24, 14, 4)
+            if art == "weiss":
+                cr.set_source_rgb(1, 1, 1); cr.fill_preserve()
+            elif art == "hell":
+                cr.set_source_rgba(f[0], f[1], f[2], 0.25); cr.fill_preserve()
+            elif art == "voll":
+                cr.set_source_rgba(*f); cr.fill_preserve()
+            cr.set_source_rgba(*f)
+            cr.set_line_width(1.6)
+            cr.stroke()
+        d.connect("draw", malen)
+        return d
+
+    def stil_popover(self):
+        pop = Gtk.Popover()
+        pop.get_style_context().add_class("markieren-pop")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_border_width(8)
+        box.set_size_request(250, -1)
+        self._reihen = getattr(self, "_reihen", {})
+        self._titel(box, _("Strichstärke"))
+        reihe = Gtk.Box(spacing=8)
+        self.staerke_regler = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, 20, 0.5)
+        self.staerke_regler.set_draw_value(False)
+        self.staerke_regler.connect("value-changed", lambda s: self.eigenschaft("staerke", round(s.get_value(), 1),
+                                                                               merken=False))
+        reihe.pack_start(self.staerke_regler, True, True, 0)
+        self.staerke_wert = Gtk.Label()
+        self.staerke_wert.set_width_chars(5)
+        self.staerke_wert.get_style_context().add_class("dim-label")
+        self.staerke_regler.connect("value-changed", lambda s: self.staerke_wert.set_text("%g pt" % round(s.get_value(), 1)))
+        reihe.pack_start(self.staerke_wert, False, False, 0)
+        box.pack_start(reihe, False, False, 0)
+        self._titel(box, _("Linie"))
+        self._wahlreihe(box, "linie", [("voll", self._vorschau_linie("voll"), _("Durchgezogen")),
+                                       ("strich", self._vorschau_linie("strich"), _("Gestrichelt")),
+                                       ("punkt", self._vorschau_linie("punkt"), _("Gepunktet"))])
+        self.fuell_titel = self._titel(box, _("Füllung"))
+        self._wahlreihe(box, "fuellung", [("ohne", self._vorschau_fuellung("ohne"), _("Ohne")),
+                                          ("weiss", self._vorschau_fuellung("weiss"), _("Weiß")),
+                                          ("hell", self._vorschau_fuellung("hell"), _("Hell")),
+                                          ("voll", self._vorschau_fuellung("voll"), _("Farbe"))])
+        self.spitzen_titel = self._titel(box, _("Pfeilspitzen"))
+        self._wahlreihe(box, "spitzen", [("ende", "→", _("Am Ende")), ("beide", "↔", _("An beiden Enden"))])
+        reihe = Gtk.Box(spacing=8)
+        l = Gtk.Label(label=_("Schatten"), xalign=0)
+        reihe.pack_start(l, True, True, 0)
+        self.schatten_schalter = Gtk.Switch()
+        self.schatten_schalter.connect("notify::active", lambda s, _p: self.eigenschaft("schatten", s.get_active()))
+        reihe.pack_end(self.schatten_schalter, False, False, 0)
+        box.pack_start(reihe, False, False, 8)
+        box.show_all()
+        pop.add(box)
+        pop.connect("closed", lambda *_: (self.merken(), self.text_fokus()))
+        return pop
+
+    def stil_auffrischen(self):
+        q = self.quelle()
+        self._still = True
+        self.staerke_regler.set_value(q["staerke"])
+        self.staerke_wert.set_text("%g pt" % q["staerke"])
+        for name in ("linie", "fuellung", "spitzen"):
+            for w, k in self._reihen[name].items():
+                k.set_active(w == q[name])
+                k.queue_draw()
+        self.schatten_schalter.set_active(q["schatten"])
+        self._still = False
+        # nur zeigen, was zur Form passt
+        art = (self.gewaehlt.art if self.gewaehlt else self.art)
+        fuell = art in FLAECHEN or art not in dict(FORMEN) and art not in ("stift", "marker", "text")
+        pfeil = art == "pfeil" or art not in dict(FORMEN) and art not in ("stift", "marker", "text")
+        for w, an in ((self.fuell_titel, fuell), (self._reihen_box["fuellung"], fuell),
+                      (self.spitzen_titel, pfeil), (self._reihen_box["spitzen"], pfeil)):
+            w.set_visible(an)
+
+    def schrift_popover(self):
+        pop = Gtk.Popover()
+        pop.get_style_context().add_class("markieren-pop")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_border_width(8)
+        box.set_size_request(270, -1)
+        self._reihen = getattr(self, "_reihen", {})
+        self._titel(box, _("Schrift"))
+        gitter = Gtk.Grid(column_spacing=4, row_spacing=4, column_homogeneous=True)
+        knoepfe = {}
+        for i, (fam, name) in enumerate(SCHRIFTEN):
+            k = Gtk.ToggleButton()
+            k.get_style_context().add_class("wahl")
+            l = Gtk.Label()
+            l.set_markup('<span font_family="%s" size="large">Aa</span>  <small>%s</small>' %
+                         (GLib.markup_escape_text(fam), GLib.markup_escape_text(name)))
+            k.add(l)
+            k.connect("toggled", lambda kk, w=fam: kk.get_active() and self._wahl("familie", w, knoepfe))
+            knoepfe[fam] = k
+            gitter.attach(k, i % 2, i // 2, 1, 1)
+        self._reihen["familie"] = knoepfe
+        box.pack_start(gitter, False, False, 0)
+        self._titel(box, _("Größe"))
+        reihe = Gtk.Box(spacing=8)
+        self.groesse_regler = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 8, 120, 1)
+        self.groesse_regler.set_draw_value(False)
+        self.groesse_regler.connect("value-changed", lambda s: self.eigenschaft("groesse", round(s.get_value()),
+                                                                               merken=False))
+        reihe.pack_start(self.groesse_regler, True, True, 0)
+        self.groesse_wert = Gtk.Label()
+        self.groesse_wert.set_width_chars(5)
+        self.groesse_wert.get_style_context().add_class("dim-label")
+        self.groesse_regler.connect("value-changed", lambda s: self.groesse_wert.set_text("%d pt" % s.get_value()))
+        reihe.pack_start(self.groesse_wert, False, False, 0)
+        box.pack_start(reihe, False, False, 0)
+        self._titel(box, _("Stil"))
+        reihe = Gtk.Box(spacing=4, homogeneous=True)
+        self.schnitt = {}
+        for name, markup, tipp in (("fett", "<b>%s</b>" % _("F"), _("Fett") + " (⌘B)"),
+                                   ("kursiv", "<i>%s</i>" % _("K"), _("Kursiv") + " (⌘I)"),
+                                   ("unterstrichen", "<u>%s</u>" % _("U"), _("Unterstrichen") + " (⌘U)")):
+            k = Gtk.ToggleButton()
+            k.get_style_context().add_class("wahl")
+            l = Gtk.Label()
+            l.set_markup(markup)
+            k.add(l)
+            k.set_tooltip_text(tipp)
+            k.connect("toggled", lambda kk, n=name: self.eigenschaft(n, kk.get_active()))
+            self.schnitt[name] = k
+            reihe.pack_start(k, True, True, 0)
+        box.pack_start(reihe, False, False, 0)
+        self._titel(box, _("Ausrichtung"))
+        self._wahlreihe(box, "ausrichtung", [("links", self._ausrichtung_symbol("links"), _("Links")),
+                                             ("mitte", self._ausrichtung_symbol("mitte"), _("Mitte")),
+                                             ("rechts", self._ausrichtung_symbol("rechts"), _("Rechts"))])
+        self._titel(box, _("Hintergrund"))
+        self._wahlreihe(box, "hintergrund", [("ohne", _("Ohne"), None), ("hell", _("Hell"), None),
+                                             ("farbe", _("Farbe"), None), ("rahmen", _("Rahmen"), None)])
+        box.show_all()
+        pop.add(box)
+        pop.connect("closed", lambda *_: (self.merken(), self.text_fokus()))
+        return pop
+
+    def _ausrichtung_symbol(self, art):
+        d = Gtk.DrawingArea()
+        d.set_size_request(20, 14)
+
+        def malen(w, cr):
+            f = w.get_style_context().get_color(w.get_state_flags())
+            cr.set_source_rgba(f.red, f.green, f.blue, f.alpha)
+            cr.set_line_width(1.6)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            for i, l in enumerate((16, 10, 13)):
+                x = {"links": 2, "mitte": 10 - l / 2, "rechts": 18 - l}[art]
+                cr.move_to(x, 2.5 + i * 4.5); cr.line_to(x + l, 2.5 + i * 4.5)
+            cr.stroke()
+        d.connect("draw", malen)
+        return d
+
+    def schrift_auffrischen(self):
+        q = self.quelle()
+        self._still = True
+        self.groesse_regler.set_value(q["groesse"])
+        self.groesse_wert.set_text("%d pt" % q["groesse"])
+        for name in ("familie", "ausrichtung", "hintergrund"):
+            for w, k in self._reihen[name].items():
+                k.set_active(w == q[name])
+        for n, k in self.schnitt.items():
+            k.set_active(q[n])
+        self._still = False
+
+    # ---------------------------------------------------------------- Farbe
+    def farbe_jetzt(self):
+        return self.quelle()["farbe"]
+
+    def farbe_setzen(self, f):
+        """live während des Ziehens im Farbfeld"""
+        f = rgba(f)
+        self.vorgabe["farbe"] = f
+        fo = self.textfeld[1] if self.textfeld else self.gewaehlt
+        if fo:
+            fo.farbe = f
+        if self.textfeld:
+            self.textfeld_stil()
         self.farb_flaeche.queue_draw()
-        if pop:
-            pop.popdown()
-        if self.gewaehlt:                    # wie am Mac: ändert die ausgewählte Form
-            self.gewaehlt.farbe = fa
-            self.merken()
-            self.flaeche.queue_draw()
+        self.flaeche.queue_draw()
 
-    def staerke_geaendert(self, c):
-        self.staerke = STAERKEN[c.get_active()]
-        if self.gewaehlt and not getattr(self, "_still", False):
-            self.gewaehlt.staerke = self.staerke * self.gewaehlt.faktor
-            self.merken()
-            self.flaeche.queue_draw()
+    def farbe_fertig(self):
+        f = tuple(round(c, 4) for c in rgba(self.vorgabe["farbe"]))
+        liste = [tuple(x) for x in self.vorgabe.get("zuletzt", []) if hex_von(x) != hex_von(f) or x[3] != f[3]]
+        if not any(hex_von(f) == hex_von(x) for x in FARBEN):
+            liste.insert(0, f)
+        self.vorgabe["zuletzt"] = [list(x) for x in liste[:9]]
+        self.merken()
+        self.text_fokus()
 
+    def text_fokus(self):
+        """nach dem Schließen eines Menüs weiterschreiben können"""
+        GLib.idle_add(lambda: self.textfeld and self.textfeld[0].grab_focus() and False)
+
+    def pipette_starten(self):
+        self.farb_knopf.get_popover().popdown()
+        self.pipette = True
+        self.zeiger("crosshair")
+
+    def pixel(self, x, y):
+        x, y = int(x), int(y)
+        if not (0 <= x < self.bild.get_width() and 0 <= y < self.bild.get_height()):
+            return None
+        self.bild.flush()
+        d = self.bild.get_data()
+        i = y * self.bild.get_stride() + x * 4
+        b, g, r, a = d[i], d[i + 1], d[i + 2], d[i + 3]
+        if a == 0:
+            return (0, 0, 0)
+        return (min(1, r / a), min(1, g / a), min(1, b / a))
+
+    # ---------------------------------------------------------------- Auswählen
     def auswaehlen(self, fo):
         self.gewaehlt = fo
-        if fo:                               # Farbe und Stärke der Form oben anzeigen
-            self.farbe = fo.farbe
-            self.farb_flaeche.queue_draw()
-            st = fo.staerke / fo.faktor
-            self._still = True
-            self.staerke_wahl.set_active(min(range(3), key=lambda i: abs(STAERKEN[i] - st)))
-            self._still = False
+        self.farb_flaeche.queue_draw()
+        self.stil_flaeche.queue_draw()
         self.flaeche.queue_draw()
 
-    def werkzeug(self, k, art):
-        if not k.get_active():
-            if not any(x.get_active() for x in self.knoepfe.values()):
-                k.set_active(True)
-            return
-        for n, x in self.knoepfe.items():
-            if n != art and x.get_active():
-                x.set_active(False)
-        self.text_uebernehmen()
-        self.art = art
-        if art != "zuschneiden" and self.zuschnitt and self.zuschnitt[2] < 5:
-            self.zuschnitt = None
-        self.flaeche.queue_draw()
-
-    # ---------------------------------------------------------------- Maus
     def treffer(self, x, y):
         m = self.massstab()[0]
         tol = 6 / m
         fo = self.gewaehlt
         if fo and fo in self.formen:
-            for n, ax, ay in fo.anker():
-                if math.hypot(x - ax, y - ay) <= tol * 1.6:
+            for n, ax, ay, _a in fo.anker():
+                if math.hypot(x - ax, y - ay) <= tol * 1.8:
                     return fo, ("anker", n)
         for fo in reversed(self.formen):
             if fo.getroffen(x, y, tol):
@@ -580,12 +1632,41 @@ class Markieren:
             return "ganz"
         return None
 
+    def zeiger(self, name):
+        fenster = self.flaeche.get_window()
+        if not name:
+            name = {"stift": "pencil", "marker": "pencil", "text": "text", "zuschneiden": "crosshair",
+                    "auswahl": "default"}.get(self.art, "crosshair")
+        if fenster and getattr(self, "_zeiger", None) != name:
+            self._zeiger = name
+            fenster.set_cursor(Gdk.Cursor.new_from_name(Gdk.Display.get_default(), name) or
+                               Gdk.Cursor.new_from_name(Gdk.Display.get_default(), "default"))
+
+    # ---------------------------------------------------------------- Maus
     def druck(self, w, e):
-        if e.button != 1:
-            return
         self.flaeche.grab_focus()
         self.text_klick = None
         p = self.ins_bild(e.x, e.y)
+        if e.button == 2 or (e.button == 1 and self.leertaste_gedrueckt()):
+            self.griff = ("schieben", e.x, e.y, tuple(self.pan))
+            return
+        if e.button == 3:
+            self.text_uebernehmen()
+            fo, _g = self.treffer(*p)
+            if fo:
+                self.auswaehlen(fo)
+            self.kontextmenue(e, fo)
+            return
+        if e.button != 1:
+            return
+        if self.pipette:
+            f = self.pixel(*p)
+            self.pipette = False
+            self.zeiger(None)
+            if f:
+                self.farbe_setzen(f + (rgba(self.vorgabe["farbe"])[3],))
+                self.farbe_fertig()
+            return
         if self.art == "zuschneiden":
             n = self.zuschnitt_anker(*p)
             if n is not None:
@@ -594,15 +1675,16 @@ class Markieren:
                 self.griff = ("zuschnitt-neu", p)
                 self.zuschnitt = (p[0], p[1], 0, 0)
             return
+        war_text = self.textfeld is not None
         self.text_uebernehmen()
         fo, g = self.treffer(*p)
         # mit Stift/Textmarker wird immer gezeichnet, sonst lässt sich Vorhandenes greifen
         if fo and (self.art not in ("stift", "marker") or g[0] == "anker"):
-            # Text bearbeiten: Doppelklick, Klick mit dem Text-Werkzeug oder nochmal Klick auf gewählten Text
-            if fo.art == "text" and g[0] == "ganz" and (e.type == Gdk.EventType._2BUTTON_PRESS or self.art == "text"):
+            if fo.art in ("text", "sprechblase") and g[0] == "ganz" and \
+                    (e.type == Gdk.EventType._2BUTTON_PRESS or (self.art == "text" and fo.art == "text")):
                 self.text_bearbeiten(fo)
                 return
-            self.text_klick = fo if (fo.art == "text" and fo is self.gewaehlt) else None
+            self.text_klick = fo if (fo.art == "text" and fo is self.gewaehlt and not war_text) else None
             self.auswaehlen(fo)
             self.griff = g
             return
@@ -610,26 +1692,42 @@ class Markieren:
             self.auswaehlen(None)
             return
         if self.art == "text":
-            self.text_beginnen(p, e.x, e.y)
+            if war_text:              # Klick daneben beendet nur das Schreiben (wie am Mac)
+                return
+            self.text_beginnen(p)
             return
         self.auswaehlen(None)
-        self.aktuell = Form(self.art, self.farbe, self.staerke, self.faktor)
-        self.aktuell.punkte = [p, p]
+        self.aktuell = Form(self.art, self.vorgabe, self.faktor)
+        self.aktuell.punkte = [p] if self.art in ("stift", "marker") else [p, p]
+
+    def leertaste_gedrueckt(self):
+        return getattr(self, "_leertaste", False)
 
     def bewegung(self, w, e):
         p = self.ins_bild(e.x, e.y)
+        shift = bool(e.state & Gdk.ModifierType.SHIFT_MASK)
+        if self.griff and self.griff[0] == "schieben":
+            _a, x0, y0, (px, py) = self.griff
+            self.pan = [px + e.x - x0, py + e.y - y0]
+            self.flaeche.queue_draw()
+            return
         if not e.state & Gdk.ModifierType.BUTTON1_MASK:
+            if self.pipette:
+                self.zeiger("crosshair")
+                return
             # Zeiger zeigt, was man greifen kann
             fo, g = self.treffer(*p) if self.art not in ("stift", "marker", "zuschneiden") else (None, None)
-            name = "default"
+            if self.art in ("stift", "marker") and self.gewaehlt:
+                fo, g = self.treffer(*p)
+                fo = fo if g and g[0] == "anker" else None
+            name = None
             if g and g[0] == "anker":
                 name = "crosshair"
             elif fo:
-                name = "move"
-            fenster = self.flaeche.get_window()
-            if fenster and getattr(self, "_zeiger", None) != name:
-                self._zeiger = name
-                fenster.set_cursor(Gdk.Cursor.new_from_name(Gdk.Display.get_default(), name))
+                name = "text" if (fo.art == "text" and (self.art == "text" or fo is self.gewaehlt)) else "move"
+            elif self.art == "zuschneiden" and self.zuschnitt_anker(*p) is not None:
+                name = "move" if self.zuschnitt_anker(*p) == "ganz" else "crosshair"
+            self.zeiger(name)
             return
         bb, bh = self.bild.get_width(), self.bild.get_height()
         if self.griff and self.griff[0] == "zuschnitt-neu":
@@ -649,21 +1747,40 @@ class Markieren:
                 x1, y1 = min(max(p[0], 0), bb), min(max(p[1], 0), bh)
                 self.zuschnitt = (min(gegen[0], x1), min(gegen[1], y1), abs(x1 - gegen[0]), abs(y1 - gegen[1]))
         elif self.griff and self.gewaehlt:
-            self.text_klick = None                     # gezogen, nicht nur geklickt
             if self.griff[0] == "anker":
-                self.gewaehlt.anker_setzen(self.griff[1], *p)
+                self.gewaehlt.anker_setzen(self.griff[1], p[0], p[1], gerade=shift)
+                self.text_klick = None
             else:
-                self.gewaehlt.verschieben(p[0] - self.griff[1], p[1] - self.griff[2])
-                self.griff = ("ganz", p[0], p[1])
+                dx, dy = p[0] - self.griff[1], p[1] - self.griff[2]
+                if math.hypot(dx, dy) * self.massstab()[0] > 2 or self.text_klick is None:
+                    self.gewaehlt.verschieben(dx, dy)
+                    self.griff = ("ganz", p[0], p[1])
+                    self.text_klick = None
         elif self.aktuell:
-            if self.art in ("stift", "marker"):
-                self.aktuell.punkte.append(p)
+            fo = self.aktuell
+            if fo.art in ("stift", "marker"):
+                if shift and len(fo.punkte) >= 1:      # ⇧: gerade Linie
+                    fo.punkte = [fo.punkte[0], _einrasten(*fo.punkte[0], *p)]
+                else:
+                    letzter = fo.punkte[-1]
+                    if math.hypot(p[0] - letzter[0], p[1] - letzter[1]) >= 0.8 * self.faktor:
+                        fo.punkte.append(p)
+            elif fo.art in ("linie", "pfeil"):
+                fo.punkte[-1] = _einrasten(*fo.punkte[0], *p) if shift else p
             else:
-                self.aktuell.punkte[-1] = p
+                x, y = p
+                if shift or fo.art == "lupe":       # Quadrat/Kreis
+                    ax, ay = fo.punkte[0]
+                    s = max(abs(x - ax), abs(y - ay))
+                    x, y = ax + math.copysign(s, x - ax), ay + math.copysign(s, y - ay)
+                fo.punkte[1] = (x, y)
         self.flaeche.queue_draw()
 
     def loslassen(self, w, e):
-        if getattr(self, "text_klick", None) is not None:
+        if self.griff and self.griff[0] == "schieben":
+            self.griff = None
+            return
+        if self.text_klick is not None:
             fo, self.text_klick = self.text_klick, None
             self.griff = None
             self.text_bearbeiten(fo)
@@ -671,11 +1788,29 @@ class Markieren:
         if self.aktuell:
             fo = self.aktuell
             self.aktuell = None
-            x0, y0, x1, y1 = fo.rahmen()
-            if fo.art in ("stift", "marker") or max(x1 - x0, y1 - y0) > 3:
+            x0, y0, x1, y1 = fo.kasten()
+            gross = max(x1 - x0, y1 - y0) > 3 * self.faktor
+            if fo.art in ("stift", "marker") or gross:
+                if fo.art == "sprechblase":
+                    fo.punkte.append((x0 + (x1 - x0) * 0.25, y1 + max((y1 - y0) * 0.45, 12 * self.faktor)))
+                if fo.art == "lupe" and not gross:
+                    pass
                 self.formen.append(fo)
                 if fo.art not in ("stift", "marker"):
                     self.auswaehlen(fo)       # wie am Mac: neue Form bleibt ausgewählt
+            elif fo.art in dict(FORMEN):
+                # nur geklickt: Form in Standardgröße (wie am Mac)
+                s = {"linie": 80, "pfeil": 80}.get(fo.art, 70) * self.faktor
+                x, y = fo.punkte[0]
+                if fo.art in ("linie", "pfeil"):
+                    fo.punkte = [(x - s / 2, y + s / 4), (x + s / 2, y - s / 4)]
+                else:
+                    fo.punkte = [(x - s * (0.5 if fo.art == "lupe" else 0.7), y - s / 2),
+                                 (x + s * (0.5 if fo.art == "lupe" else 0.7), y + s / 2)]
+                    if fo.art == "sprechblase":
+                        fo.punkte.append((x - s * 0.4, y + s))
+                self.formen.append(fo)
+                self.auswaehlen(fo)
         if self.griff and self.griff[0] == "zuschnitt-neu" and self.zuschnitt and \
                 (self.zuschnitt[2] < 5 or self.zuschnitt[3] < 5):
             self.zuschnitt = None
@@ -683,46 +1818,98 @@ class Markieren:
         self.merken()
         self.flaeche.queue_draw()
 
-    # ---------------------------------------------------------------- Text
-    def text_beginnen(self, p, x, y, fo=None):
-        neu = fo is None
-        if neu:
-            fo = Form("text", self.farbe, self.staerke, self.faktor)
-            fo.punkte = [p]
-        e = Gtk.Entry()
-        e.set_text(fo.text)
-        e.set_placeholder_text(_("Text"))
-        e.set_halign(Gtk.Align.START)
-        e.set_valign(Gtk.Align.START)
-        e.set_margin_start(max(int(x) - 9, 0))       # Innenabstand des Feldes ausgleichen
-        e.set_margin_top(max(int(y) - 7, 0))
-        e.set_width_chars(max(16, len(fo.text) + 2))
-        e.connect("activate", lambda *_: self.text_uebernehmen())
-        self.overlay.add_overlay(e)
-        e.show()
-        e.grab_focus()
-        e.set_position(-1)                           # Schreibmarke ans Ende, nichts markiert
-        self.textfeld = (e, fo, neu)
+    def rollen(self, w, e):
+        strg = e.state & Gdk.ModifierType.CONTROL_MASK
+        ok, dx, dy = e.get_scroll_deltas()
+        if not ok:
+            dy = {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(e.direction, 0)
+            dx = {Gdk.ScrollDirection.LEFT: -1, Gdk.ScrollDirection.RIGHT: 1}.get(e.direction, 0)
+        if strg:
+            self.zoomen(self.zoom * (1.0 - dy * 0.12), e.x, e.y)
+        elif self.zoom > 1:
+            self.text_uebernehmen()
+            self.pan[0] -= dx * 30
+            self.pan[1] -= dy * 30
+            self.flaeche.queue_draw()
+        return True
+
+    def zoomen(self, z, x=None, y=None):
+        self.text_uebernehmen()
+        a = self.flaeche.get_allocation()
+        if x is None:
+            x, y = a.width / 2, a.height / 2
+        alt = self.ins_bild(x, y)
+        self.zoom = max(1.0, min(8.0, z))
+        if self.zoom == 1.0:
+            self.pan = [0.0, 0.0]
+        else:
+            m, ox, oy = self.massstab()
+            # Punkt unter dem Zeiger bleibt stehen
+            self.pan[0] += x - (ox + alt[0] * m)
+            self.pan[1] += y - (oy + alt[1] * m)
+        self.zoom_text.set_text("" if self.zoom == 1 else "%d %%" % round(self.zoom * 100))
         self.flaeche.queue_draw()
 
-    def text_bearbeiten(self, fo):
-        m, ox, oy = self.massstab()
-        self.auswaehlen(fo)
-        self.text_beginnen(fo.punkte[0], fo.punkte[0][0] * m + ox, fo.punkte[0][1] * m + oy, fo)
+    # ---------------------------------------------------------------- Kontextmenü, Ablage, Ebenen
+    def kontextmenue(self, e, fo):
+        menue = Gtk.Menu()
 
-    def text_uebernehmen(self):
-        if not self.textfeld:
+        def eintrag(text, wenn, an=True):
+            i = Gtk.MenuItem(label=text)
+            i.set_sensitive(an)
+            i.connect("activate", lambda *_: wenn())
+            menue.append(i)
+        if fo:
+            if fo.art in ("text", "sprechblase"):
+                eintrag(_("Text bearbeiten"), lambda: self.text_bearbeiten(fo))
+                menue.append(Gtk.SeparatorMenuItem())
+            eintrag(_("Ausschneiden"), lambda: (self.form_kopieren(), self.loeschen_auswahl()))
+            eintrag(_("Kopieren"), self.form_kopieren)
+        eintrag(_("Einsetzen"), self.einsetzen, self.ablage is not None)
+        if fo:
+            eintrag(_("Duplizieren"), self.duplizieren)
+            menue.append(Gtk.SeparatorMenuItem())
+            eintrag(_("Ganz nach vorne"), lambda: self.ebene("ganz-vorne"))
+            eintrag(_("Nach vorne"), lambda: self.ebene("vorne"))
+            eintrag(_("Nach hinten"), lambda: self.ebene("hinten"))
+            eintrag(_("Ganz nach hinten"), lambda: self.ebene("ganz-hinten"))
+            menue.append(Gtk.SeparatorMenuItem())
+            eintrag(_("Löschen"), self.loeschen_auswahl)
+        menue.show_all()
+        menue.attach_to_widget(self.flaeche, None)
+        menue.popup_at_pointer(e)
+
+    def form_kopieren(self):
+        if self.gewaehlt:
+            self.ablage = copy.deepcopy(self.gewaehlt)
+
+    def einsetzen(self, versatz=True):
+        if not self.ablage:
             return
-        e, fo, neu = self.textfeld
-        self.textfeld = None
-        fo.text = e.get_text().strip()
-        e.destroy()
-        if neu and fo.text:
-            self.formen.append(fo)
-            self.auswaehlen(fo)
-        elif not neu and not fo.text and fo in self.formen:
-            self.formen.remove(fo)
-            self.gewaehlt = None
+        fo = copy.deepcopy(self.ablage)
+        if versatz:
+            fo.verschieben(12 * self.faktor, 12 * self.faktor)
+            self.ablage.verschieben(12 * self.faktor, 12 * self.faktor)
+        self.formen.append(fo)
+        self.auswaehlen(fo)
+        self.merken()
+
+    def duplizieren(self):
+        if self.gewaehlt:
+            alt = self.ablage
+            self.ablage = copy.deepcopy(self.gewaehlt)
+            self.einsetzen()
+            self.ablage = alt
+
+    def ebene(self, wohin):
+        fo = self.gewaehlt
+        if fo not in self.formen:
+            return
+        i = self.formen.index(fo)
+        self.formen.remove(fo)
+        j = {"ganz-vorne": len(self.formen), "vorne": min(i + 1, len(self.formen)),
+             "hinten": max(i - 1, 0), "ganz-hinten": 0}[wohin]
+        self.formen.insert(j, fo)
         self.merken()
         self.flaeche.queue_draw()
 
@@ -733,12 +1920,126 @@ class Markieren:
             self.merken()
             self.flaeche.queue_draw()
 
+    # ---------------------------------------------------------------- Text (direkt im Bild)
+    def text_beginnen(self, p):
+        fo = Form("text", self.vorgabe, self.faktor)
+        groesse = fo.groesse
+        fo.punkte = [(p[0], p[1] - groesse * 0.6)]
+        self.textfeld_oeffnen(fo, True)
+
+    def text_bearbeiten(self, fo):
+        self.auswaehlen(fo)
+        self.textfeld_oeffnen(fo, False)
+
+    def textfeld_oeffnen(self, fo, neu):
+        tv = Gtk.TextView()
+        tv.set_wrap_mode(Gtk.WrapMode.NONE)
+        tv.set_accepts_tab(False)
+        tv.get_buffer().set_text(fo.text)
+        tv.set_halign(Gtk.Align.START)
+        tv.set_valign(Gtk.Align.START)
+        css = Gtk.CssProvider()
+        tv.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        tv.get_style_context().add_class("markieren-text")
+        self.textfeld = (tv, fo, neu, css)
+        self.textfeld_stil()
+        tv.get_buffer().connect("changed", self.text_geaendert)
+        tv.connect("key-press-event", self.text_taste)
+        self.overlay.add_overlay(tv)
+        tv.show()
+        tv.grab_focus()
+        if not neu:
+            b = tv.get_buffer()
+            b.select_range(b.get_end_iter(), b.get_end_iter())
+        self.gewaehlt = fo
+        self.flaeche.queue_draw()
+
+    def textfeld_stil(self):
+        """Textfeld sieht aus wie der fertige Text: gleiche Schrift, Größe, Farbe, Stelle"""
+        if not self.textfeld:
+            return
+        tv, fo, neu, css = self.textfeld
+        m, ox, oy = self.massstab()
+        r, g, b, a = fo.farbe
+        if fo.art == "sprechblase":
+            x0, y0, x1, y1 = fo.kasten()
+            tv.set_justification(Gtk.Justification.CENTER)
+            tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            tv.set_size_request(max(int((x1 - x0 - fo.groesse) * m), 40), -1)
+            tv.set_margin_start(max(int(ox + (x0 + fo.groesse / 2) * m), 0))
+            tv.set_margin_top(max(int(oy + (y0 + y1) / 2 * m - fo.groesse * m * 0.7), 0))
+            textfarbe = (r, g, b, a) if fo.fuellung in ("ohne", "hell") else \
+                ((0.1, 0.1, 0.1, 1) if fo.fuellung == "weiss" or hell(fo.farbe) else (1, 1, 1, 1))
+        else:
+            pad = fo.rand()
+            tv.set_justification({"links": Gtk.Justification.LEFT, "mitte": Gtk.Justification.CENTER,
+                                  "rechts": Gtk.Justification.RIGHT}[fo.ausrichtung])
+            tv.set_margin_start(max(int(round(ox + (fo.punkte[0][0] + pad) * m)), 0))
+            tv.set_margin_top(max(int(round(oy + (fo.punkte[0][1] + pad) * m)), 0))
+            tv.set_size_request(max(int(fo.groesse * m * 0.6), 8), -1)
+            textfarbe = ((0.1, 0.1, 0.1, 1) if hell(fo.farbe) else (1, 1, 1, 1)) if fo.hintergrund == "farbe" \
+                else (r, g, b, a)
+        familie = ", ".join('"%s"' % x.strip() if x.strip().lower() not in ("serif", "monospace", "sans-serif")
+                            else x.strip().lower() for x in fo.familie.split(","))
+        css.load_from_data((
+            "textview.markieren-text, textview.markieren-text text { background-color: transparent; "
+            "color: rgba(%d,%d,%d,%.3f); caret-color: rgba(%d,%d,%d,1); font-family: %s; font-size: %.2fpx; "
+            "font-weight: %s; font-style: %s; text-decoration-line: %s; padding: 0; margin: 0; } "
+            "textview.markieren-text text selection { background-color: rgba(10,132,255,0.3); color: rgba(%d,%d,%d,%.3f); }"
+            % (textfarbe[0] * 255, textfarbe[1] * 255, textfarbe[2] * 255, textfarbe[3],
+               textfarbe[0] * 255, textfarbe[1] * 255, textfarbe[2] * 255, familie, fo.groesse * m,
+               "700" if fo.fett else "500", "italic" if fo.kursiv else "normal",
+               "underline" if fo.unterstrichen else "none",
+               textfarbe[0] * 255, textfarbe[1] * 255, textfarbe[2] * 255, textfarbe[3])).encode())
+        self.flaeche.queue_draw()
+
+    def text_geaendert(self, buf):
+        if self.textfeld:
+            fo = self.textfeld[1]
+            fo.text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+            self.flaeche.queue_draw()
+
+    def text_taste(self, tv, e):
+        strg = e.state & Gdk.ModifierType.CONTROL_MASK
+        if e.keyval == Gdk.KEY_Escape or (strg and e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter)):
+            self.text_uebernehmen()
+            self.flaeche.grab_focus()
+            return True
+        if strg and e.keyval in (Gdk.KEY_b, Gdk.KEY_B, Gdk.KEY_i, Gdk.KEY_I, Gdk.KEY_u, Gdk.KEY_U):
+            n = {Gdk.KEY_b: "fett", Gdk.KEY_i: "kursiv", Gdk.KEY_u: "unterstrichen"}[Gdk.keyval_to_lower(e.keyval)]
+            self.eigenschaft(n, not getattr(self.textfeld[1], n))
+            return True
+        if strg and e.keyval in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_minus):
+            g = self.textfeld[1].groesse / self.faktor
+            self.eigenschaft("groesse", max(8, min(120, g + (2 if e.keyval != Gdk.KEY_minus else -2))))
+            return True
+        return False
+
+    def text_uebernehmen(self):
+        if not self.textfeld:
+            return
+        tv, fo, neu, _css = self.textfeld
+        self.textfeld = None
+        fo.text = fo.text.rstrip()
+        tv.destroy()
+        if neu and fo.text:
+            self.formen.append(fo)
+            self.auswaehlen(fo)
+        elif not neu and not fo.text and fo in self.formen and fo.art == "text":
+            self.formen.remove(fo)
+            self.gewaehlt = None
+        self.merken()
+        self.flaeche.queue_draw()
+
     # ---------------------------------------------------------------- Tasten
     def taste(self, w, e):
         strg = e.state & Gdk.ModifierType.CONTROL_MASK
         shift = e.state & Gdk.ModifierType.SHIFT_MASK
-        if self.textfeld and e.keyval != Gdk.KEY_Escape:
+        if self.textfeld:
             return False
+        if e.keyval == Gdk.KEY_space and not getattr(self, "_leertaste", False):
+            self._leertaste = True                   # Leertaste halten + ziehen = Bild verschieben
+            GLib.timeout_add(600, lambda: setattr(self, "_leertaste", False))
         if strg and e.keyval in (Gdk.KEY_z, Gdk.KEY_Z):
             self.wiederholen() if shift else self.widerrufen()
             return True
@@ -746,20 +2047,37 @@ class Markieren:
             self.wiederholen()
             return True
         if strg and e.keyval in (Gdk.KEY_s, Gdk.KEY_S):
-            self.sichern_hier()
+            self.sichern_unter() if shift else self.sichern_hier()
             return True
         if strg and e.keyval in (Gdk.KEY_c, Gdk.KEY_C):
-            self.kopieren(loeschen=False)
+            self.form_kopieren() if self.gewaehlt else self.kopieren(loeschen=False)
+            return True
+        if strg and e.keyval in (Gdk.KEY_x, Gdk.KEY_X) and self.gewaehlt:
+            self.form_kopieren()
+            self.loeschen_auswahl()
+            return True
+        if strg and e.keyval in (Gdk.KEY_v, Gdk.KEY_V):
+            self.einsetzen()
+            return True
+        if strg and e.keyval in (Gdk.KEY_d, Gdk.KEY_D):
+            self.duplizieren()
+            return True
+        if strg and e.keyval in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_KP_Add):
+            self.zoomen(self.zoom * 1.25)
+            return True
+        if strg and e.keyval in (Gdk.KEY_minus, Gdk.KEY_KP_Subtract):
+            self.zoomen(self.zoom / 1.25)
+            return True
+        if strg and e.keyval in (Gdk.KEY_0, Gdk.KEY_KP_0):
+            self.zoomen(1.0)
             return True
         if e.keyval in (Gdk.KEY_Delete, Gdk.KEY_BackSpace) and self.gewaehlt:
             self.loeschen_auswahl()
             return True
         if e.keyval == Gdk.KEY_Escape:
-            if self.textfeld:
-                ef, fo, neu = self.textfeld
-                self.textfeld = None
-                ef.destroy()
-                self.flaeche.queue_draw()
+            if self.pipette:
+                self.pipette = False
+                self.zeiger(None)
             elif self.gewaehlt:
                 self.auswaehlen(None)
             elif self.zuschnitt:
@@ -770,7 +2088,10 @@ class Markieren:
                 self.fenster_zu()
             return True
         if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            self.fertig_knopf.clicked()
+            if self.gewaehlt and self.gewaehlt.art in ("text", "sprechblase"):
+                self.text_bearbeiten(self.gewaehlt)
+            else:
+                self.fertig_knopf.clicked()
             return True
         if self.gewaehlt and e.keyval in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_Down):
             s = (10 if shift else 1) * self.faktor
