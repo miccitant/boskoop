@@ -1,0 +1,27 @@
+#!/bin/sh
+# boskoop-nachruesten: bringt neue boskoop-Funktionen, die etwas im eigenen Konto einstellen muessen
+# (z. B. Tastenkuerzel), nach einer Aktualisierung auch in schon bestehende Konten.
+# Laeuft bei jeder Anmeldung kurz (Autostart), fuehrt jeden Schritt aus /usr/share/boskoop/nachruesten
+# genau einmal pro Konto aus und merkt sich das in ~/.config/boskoop/nachgeruestet/.
+# Ein Schritt entscheidet selbst, ob er passt (z. B. nur, wenn die Mac-Lieblinge an sind).
+#   boskoop-nachruesten            alle noch offenen Schritte
+#   boskoop-nachruesten --liste    zeigen, was erledigt ist
+S=/usr/share/boskoop/nachruesten
+M=$HOME/.config/boskoop/nachgeruestet
+mkdir -p "$M"
+if [ "$1" = --liste ]; then
+    for f in "$S"/*.sh; do [ -f "$f" ] || continue; n=$(basename "$f" .sh)
+        [ -e "$M/$n" ] && echo "erledigt: $n" || echo "offen:    $n"; done
+    exit 0
+fi
+# beim allerersten Anmelden richtet mac-erster-start alles ein: abwarten, bis es fertig ist
+E=${XDG_RUNTIME_DIR:-/tmp}/boskoop-erster-start
+i=0; while [ -e "$E" ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
+[ "$1" = --gleich ] || sleep 5
+for f in "$S"/*.sh; do
+    [ -f "$f" ] || continue
+    n=$(basename "$f" .sh)
+    [ -e "$M/$n" ] && continue
+    if sh "$f" >"$M/$n.log" 2>&1; then mv -f "$M/$n.log" "$M/$n"; fi
+done
+exit 0

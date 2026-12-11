@@ -109,7 +109,7 @@ sh "$L/bauen.sh" "$R/usr/local/bin"
 put $L/diktat/boskoop-diktat                  usr/local/bin/boskoop-diktat 755
 put $L/tags/boskoop-tags                      usr/local/bin/boskoop-tags 755
 put $L/emoji/emoji.tsv                        usr/share/boskoop/emoji.tsv 644
-for f in lieblinge-konto toshy-lieblinge.py tags/tags-aktion.py; do
+for f in lieblinge-konto toshy-lieblinge.py tags/tags-aktion.py hud/hud-konto; do
     put $L/$f usr/share/boskoop/mac-lieblinge/$(basename $f) 755; done
 put $L/diktat/einrichten.sh                   usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh 755
 put $L/symbole/boskoop-kontrollzentrum.svg    usr/local/share/icons/hicolor/scalable/apps/boskoop-kontrollzentrum.svg 644
@@ -184,6 +184,12 @@ put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
+
+# ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
+NR=$C/programme/nachruesten
+put $NR/boskoop-nachruesten          usr/local/bin/boskoop-nachruesten 755
+put $NR/boskoop-nachruesten.desktop  etc/xdg/autostart/boskoop-nachruesten.desktop 644
+for f in "$NR"/schritte/*.sh; do put "$f" "usr/share/boskoop/nachruesten/$(basename "$f")" 644; done
 
 # ---------- Mac-Programme: Vorschau, Fotos, Mail/Kalender/Kontakte, iCloud, Office ----------
 MP=$C/programme/mac-programme
