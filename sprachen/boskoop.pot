@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 14:52+0000\n"
+"POT-Creation-Date: 2026-12-11 15:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -235,7 +235,9 @@ msgstr ""
 #: programme/fremde-programme/boskoop-fremdes-programm:351
 #: programme/iphone-fotos/boskoop-iphone-fotos:237
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:420
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:222
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:321
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:813
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:853
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
 #: programme/systemeinstellungen/boskoop-einstellungen:560
@@ -567,51 +569,51 @@ msgstr ""
 msgid "iPhone & Mac"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:182
+#: programme/appstore/boskoop-appstore:198
 msgid "App Store"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:197
+#: programme/appstore/boskoop-appstore:213
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:602
 #: programme/systemeinstellungen/boskoop-einstellungen:2804
 #: programme/systemeinstellungen/boskoop-einstellungen:3041
 msgid "Suchen"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:204
+#: programme/appstore/boskoop-appstore:220
 msgid "Updates"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:261
+#: programme/appstore/boskoop-appstore:280
 #: programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c:295
 msgid "Lädt …"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:264
+#: programme/appstore/boskoop-appstore:283
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:184
 #: programme/systemeinstellungen/boskoop-einstellungen:1249
 #: programme/systemeinstellungen/boskoop-einstellungen:2403
 msgid "Öffnen"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:268
+#: programme/appstore/boskoop-appstore:287
 msgid "Mehr"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:271
+#: programme/appstore/boskoop-appstore:290
 msgid "Laden"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:300
+#: programme/appstore/boskoop-appstore:319
 #, python-format
 msgid "Laden hat nicht geklappt: %s"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:339
+#: programme/appstore/boskoop-appstore:358
 msgid "Im großen Katalog suchen …"
 msgstr ""
 
-#: programme/appstore/boskoop-appstore:380
+#: programme/appstore/boskoop-appstore:399
 #, python-format
 msgid "Ergebnisse für „%s“"
 msgstr ""
@@ -1406,7 +1408,7 @@ msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1941
 #: programme/fremde-programme/boskoop-fremdes-programm:313
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:218
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:316
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:95
 #: programme/mac-lieblinge/diktat/boskoop-diktat:141
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:604
@@ -1712,7 +1714,7 @@ msgstr ""
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:118
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:395
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:532
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:463
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:872
 #: programme/willkommen/willkommen:889
 msgid "Bildschirmfoto"
 msgstr ""
@@ -1750,6 +1752,7 @@ msgid "Aufnehmen"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:480
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:812
 msgid "Sichern unter"
 msgstr ""
 
@@ -1765,58 +1768,105 @@ msgstr ""
 msgid "Mauszeiger zeigen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:186
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:279
+msgid "Auswählen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:279
 msgid "Hervorheben"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:186
-msgid "Rechteck"
-msgstr ""
-
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:186
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:279
 msgid "Skizzieren"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:187
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:280
 msgid "Oval"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:187
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:280
 msgid "Pfeil"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:187
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:374
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:280
+msgid "Rechteck"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:281
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:647
 msgid "Text"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:188
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:281
 msgid "Zuschneiden"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:202
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:295
 msgid "Farbe"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:206
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:299
 msgid "Dick"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:206
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:299
 msgid "Dünn"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:206
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:299
 msgid "Mittel"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:209
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:302
 msgid "Strichstärke"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:214
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:307
 #: programme/willkommen/willkommen:805
 msgid "Widerrufen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:312
+msgid "Wiederholen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:743
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:813
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:853
+msgid "Sichern"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:744
+msgid "In „Bilder“ sichern"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:745
+msgid "Sichern unter …"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:747
+msgid "In die Zwischenablage kopieren"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:748
+msgid "Kopieren und löschen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:750
+msgid "Bild löschen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:851
+#, python-format
+msgid "Änderungen an „%s“ sichern?"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:852
+msgid "Ohne Sichern gehen die Markierungen verloren."
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:853
+msgid "Nicht sichern"
 msgstr ""
 
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:28

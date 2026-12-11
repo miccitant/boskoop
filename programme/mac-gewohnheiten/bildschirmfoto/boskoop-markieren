@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 """boskoop-markieren: Bilder markieren wie am Mac ("Markierungen" nach dem Bildschirmfoto).
-  boskoop-markieren BILD               Bild öffnen und markieren (Fertig sichert ins selbe Bild)
+  boskoop-markieren BILD               Bild öffnen und markieren
   boskoop-markieren --vorschau BILD    kleines Vorschaubild unten rechts, ca. 5 s (nach ⇧⌘3/4/5):
                                        klicken = markieren, ziehen = Datei woandershin ziehen
-Werkzeuge: Stift, Textmarker, Rechteck, Oval, Pfeil, Text, Zuschneiden; Farben, Strichstärke,
-⌘Z widerrufen. Klein und sparsam (GTK + cairo), selbst gezeichnete Symbole, keine Apple-Grafiken.
+Werkzeuge: Auswählen, Stift, Textmarker, Rechteck, Oval, Pfeil, Text, Zuschneiden; Farben, Strichstärke.
+Jede Form bleibt anklickbar: Ankerpunkte ziehen, verschieben (auch mit Pfeiltasten), Farbe/Stärke ändern,
+⌫ löschen, Text doppelklicken. ⌘Z widerrufen, ⇧⌘Z wiederholen. Fertig fragt wie am iPhone, wohin. Klein und sparsam (GTK + cairo), selbst gezeichnete Symbole, keine Apple-Grafiken.
 """
+import copy
 import gettext
 import math
 import os
+import subprocess
 import sys
 
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango, PangoCairo  # noqa: E402
+from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib, Pango, PangoCairo  # noqa: E402
 import cairo  # noqa: E402
 
 
@@ -43,6 +46,7 @@ CSS = b"""
 .boskoop-markieren .werkzeuge button.fertig { background-color: @theme_selected_bg_color;
     color: @theme_selected_fg_color; padding: 3px 14px; }
 .boskoop-markieren .flaeche { background-color: alpha(@theme_fg_color, 0.06); }
+modelbutton.rot, modelbutton.rot label { color: #e0443e; }
 window.boskoop-vorschau { background-color: transparent; }
 """
 
@@ -107,11 +111,85 @@ class Form:
             cr.fill()
         elif self.art == "text":
             lay = PangoCairo.create_layout(cr)
-            lay.set_font_description(Pango.FontDescription("Inter Semi-Bold %d" % ((10 + self.staerke / self.faktor * 2) * self.faktor)))
+            lay.set_font_description(self.schrift())
             lay.set_text(self.text or " ", -1)
             cr.move_to(*p[0])
             cr.set_source_rgb(r, g, b)
             PangoCairo.show_layout(cr, lay)
+
+    # ---- Auswählen und Ändern (Bildpixel)
+    def schrift(self):
+        return Pango.FontDescription("Inter Semi-Bold %d" % ((10 + self.staerke / self.faktor * 2) * self.faktor))
+
+    def text_groesse(self):
+        fl = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)
+        lay = PangoCairo.create_layout(cairo.Context(fl))
+        lay.set_font_description(self.schrift())
+        lay.set_text(self.text or " ", -1)
+        _i, log = lay.get_pixel_extents()
+        return log.width, log.height
+
+    def rahmen(self):
+        """(x0, y0, x1, y1) der Form"""
+        p = self.punkte
+        if self.art == "text":
+            b, h = self.text_groesse()
+            return p[0][0], p[0][1], p[0][0] + b, p[0][1] + h
+        xs, ys = [q[0] for q in p], [q[1] for q in p]
+        return min(xs), min(ys), max(xs), max(ys)
+
+    def anker(self):
+        """Ankerpunkte zum Ziehen: [(nummer, x, y)]"""
+        p = self.punkte
+        if self.art in ("rechteck", "oval") and len(p) > 1:
+            (x0, y0), (x1, y1) = p[0], p[-1]
+            return [(0, x0, y0), (1, x1, y0), (2, x1, y1), (3, x0, y1)]
+        if self.art == "pfeil" and len(p) > 1:
+            return [(0, p[0][0], p[0][1]), (1, p[-1][0], p[-1][1])]
+        return []
+
+    def anker_setzen(self, n, x, y):
+        p = self.punkte
+        if self.art in ("rechteck", "oval"):
+            (x0, y0), (x1, y1) = p[0], p[-1]
+            if n == 0: x0, y0 = x, y
+            elif n == 1: x1, y0 = x, y
+            elif n == 2: x1, y1 = x, y
+            else: x0, y1 = x, y
+            self.punkte = [(x0, y0), (x1, y1)]
+        elif self.art == "pfeil":
+            if n == 0: self.punkte = [(x, y), p[-1]]
+            else: self.punkte = [p[0], (x, y)]
+
+    def verschieben(self, dx, dy):
+        self.punkte = [(x + dx, y + dy) for x, y in self.punkte]
+
+    def getroffen(self, x, y, toleranz):
+        t = toleranz + self.staerke / 2
+        p = self.punkte
+        if self.art in ("stift", "marker"):
+            if self.art == "marker":
+                t += self.staerke * 2 + 4 * self.faktor
+            return any(_abstand(x, y, p[i], p[i + 1]) <= t for i in range(len(p) - 1)) or \
+                (len(p) == 1 and math.hypot(x - p[0][0], y - p[0][1]) <= t)
+        if self.art == "pfeil":
+            return _abstand(x, y, p[0], p[-1]) <= t
+        x0, y0, x1, y1 = self.rahmen()
+        if self.art == "text":
+            return x0 - t <= x <= x1 + t and y0 - t <= y <= y1 + t
+        if self.art == "rechteck":     # auf dem Rand oder innen (wie am Mac: ganze Fläche greifbar)
+            return x0 - t <= x <= x1 + t and y0 - t <= y <= y1 + t
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        rx, ry = max((x1 - x0) / 2, 1) + t, max((y1 - y0) / 2, 1) + t
+        return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1
+
+
+def _abstand(x, y, a, b):
+    (ax, ay), (bx, by) = a, b
+    dx, dy = bx - ax, by - ay
+    l2 = dx * dx + dy * dy
+    s = 0 if l2 == 0 else max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2))
+    return math.hypot(x - (ax + s * dx), y - (ay + s * dy))
 
 
 def symbol(art):
@@ -139,6 +217,12 @@ def symbol(art):
         elif art == "zuschneiden":
             cr.move_to(6, 2); cr.line_to(6, 14); cr.line_to(18, 14)
             cr.move_to(2, 6); cr.line_to(14, 6); cr.line_to(14, 18); cr.stroke()
+        elif art == "auswahl":
+            cr.move_to(6, 3); cr.line_to(6, 16); cr.line_to(9.2, 12.8); cr.line_to(11.6, 18); cr.line_to(13.4, 17.2)
+            cr.line_to(11, 12); cr.line_to(15.5, 12); cr.close_path(); cr.fill()
+        elif art == "vor":
+            cr.arc(9, 11, 5.5, 3.34, 6.48 + 0.0); cr.stroke()
+            cr.move_to(17.5, 6); cr.line_to(13.8, 10.5); cr.line_to(11.4, 5.2); cr.close_path(); cr.fill()
         elif art == "zurueck":
             cr.arc_negative(11, 11, 5.5, 0.2, -3.6); cr.stroke()
             cr.move_to(2.5, 6); cr.line_to(6.2, 10.5); cr.line_to(8.6, 5.2); cr.close_path(); cr.fill()
@@ -150,6 +234,10 @@ def symbol(art):
 
 # --------------------------------------------------------------------------- Fenster zum Markieren
 class Markieren:
+    """Fenster zum Markieren. Jede Form bleibt einzeln anklickbar und änderbar (Ankerpunkte ziehen,
+    verschieben, Farbe/Stärke ändern, ⌫ löschen, Text doppelklicken). ⌘Z widerrufen, ⇧⌘Z wiederholen.
+    Fertig fragt wie am iPhone: sichern, sichern unter, kopieren und löschen, löschen."""
+
     def __init__(self, pfad):
         self.pfad = pfad
         pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
@@ -160,12 +248,16 @@ class Markieren:
         c.paint()
         del c, pb
         self.formen = []
-        self.aktuell = None
+        self.aktuell = None             # Form, die gerade gezeichnet wird
+        self.gewaehlt = None            # ausgewählte Form (Ankerpunkte sichtbar)
+        self.griff = None               # ("anker", n) oder ("ganz", x, y) beim Ziehen
         self.art = "stift"
         self.farbe = FARBEN[0]
         self.staerke = STAERKEN[1]
         self.zuschnitt = None           # (x, y, b, h) in Bildpixeln
         self.textfeld = None
+        self.verlauf = [self.zustand()]  # für Widerrufen/Wiederholen
+        self.stelle = 0
 
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
@@ -173,6 +265,7 @@ class Markieren:
         w = self.win = Gtk.Window(title=os.path.basename(pfad))
         w.get_style_context().add_class("boskoop-markieren")
         w.set_icon_name("applets-screenshooter")
+        w.connect("delete-event", self.fenster_zu)
         w.connect("destroy", lambda *_: Gtk.main_quit())
         w.connect("key-press-event", self.taste)
 
@@ -183,9 +276,9 @@ class Markieren:
         aussen.pack_start(leiste, False, False, 0)
 
         self.knoepfe = {}
-        for art, hinweis in (("stift", _("Skizzieren")), ("marker", _("Hervorheben")), ("rechteck", _("Rechteck")),
-                             ("oval", _("Oval")), ("pfeil", _("Pfeil")), ("text", _("Text")),
-                             ("zuschneiden", _("Zuschneiden"))):
+        for art, hinweis in (("auswahl", _("Auswählen")), ("stift", _("Skizzieren")), ("marker", _("Hervorheben")),
+                             ("rechteck", _("Rechteck")), ("oval", _("Oval")), ("pfeil", _("Pfeil")),
+                             ("text", _("Text")), ("zuschneiden", _("Zuschneiden"))):
             k = Gtk.ToggleButton()
             k.add(symbol(art))
             k.set_tooltip_text(hinweis)
@@ -202,29 +295,36 @@ class Markieren:
         self.farb_knopf.set_tooltip_text(_("Farbe"))
         self.farb_knopf.set_popover(self.farben_popover())
         leiste.pack_start(self.farb_knopf, False, False, 0)
-        st = Gtk.ComboBoxText()
+        self.staerke_wahl = st = Gtk.ComboBoxText()
         for n in (_("Dünn"), _("Mittel"), _("Dick")):
             st.append_text(n)
         st.set_active(1)
         st.set_tooltip_text(_("Strichstärke"))
-        st.connect("changed", lambda c: setattr(self, "staerke", STAERKEN[c.get_active()]))
+        st.connect("changed", self.staerke_geaendert)
         leiste.pack_start(st, False, False, 4)
-        zur = Gtk.Button()
-        zur.add(symbol("zurueck"))
-        zur.set_tooltip_text(_("Widerrufen") + " (⌘Z)")
-        zur.connect("clicked", lambda *_: self.widerrufen())
-        leiste.pack_start(zur, False, False, 0)
+        self.zur_knopf = Gtk.Button()
+        self.zur_knopf.add(symbol("zurueck"))
+        self.zur_knopf.set_tooltip_text(_("Widerrufen") + " (⌘Z)")
+        self.zur_knopf.connect("clicked", lambda *_: self.widerrufen())
+        leiste.pack_start(self.zur_knopf, False, False, 0)
+        self.vor_knopf = Gtk.Button()
+        self.vor_knopf.add(symbol("vor"))
+        self.vor_knopf.set_tooltip_text(_("Wiederholen") + " (⇧⌘Z)")
+        self.vor_knopf.connect("clicked", lambda *_: self.wiederholen())
+        leiste.pack_start(self.vor_knopf, False, False, 0)
 
-        fertig = Gtk.Button(label=_("Fertig"))
+        fertig = Gtk.MenuButton(label=_("Fertig"))
         fertig.get_style_context().add_class("fertig")
-        fertig.connect("clicked", lambda *_: self.sichern())
+        fertig.set_popover(self.fertig_popover(fertig))
+        self.fertig_knopf = fertig
         leiste.pack_end(fertig, False, False, 0)
         ab = Gtk.Button(label=_("Abbrechen"))
-        ab.connect("clicked", lambda *_: w.destroy())
+        ab.connect("clicked", lambda *_: self.fenster_zu())
         leiste.pack_end(ab, False, False, 4)
 
         self.flaeche = Gtk.DrawingArea()
         self.flaeche.get_style_context().add_class("flaeche")
+        self.flaeche.set_can_focus(True)
         self.flaeche.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
                                 Gdk.EventMask.POINTER_MOTION_MASK)
         self.flaeche.connect("draw", self.malen)
@@ -235,7 +335,6 @@ class Markieren:
         self.overlay.add(self.flaeche)
         aussen.pack_start(self.overlay, True, True, 0)
 
-        # Fenstergroesse: Bild in logischen Punkten, hoechstens 85 % des Bildschirms
         mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         g = mon.get_workarea()
         f = self.faktor = mon.get_scale_factor()
@@ -243,9 +342,50 @@ class Markieren:
         m = min(1.0, g.width * 0.85 / bb, (g.height * 0.85 - 50) / bh)
         w.set_default_size(int(bb * m) + 24, int(bh * m) + 24 + 44)
         self.knoepfe["stift"].set_active(True)
+        self.knoepfe_aktualisieren()
         w.show_all()
 
-    # -- Darstellung: Bild in die Flaeche einpassen
+    # ---------------------------------------------------------------- Verlauf
+    def zustand(self):
+        return (copy.deepcopy(self.formen), self.zuschnitt)
+
+    def merken(self):
+        """Nach jeder Änderung: neuen Stand in den Verlauf (Wiederholen-Zweig fällt weg)."""
+        z = self.zustand()
+        a = self.verlauf[self.stelle]
+        if [f.__dict__ for f in a[0]] == [f.__dict__ for f in z[0]] and a[1] == z[1]:
+            return
+        del self.verlauf[self.stelle + 1:]
+        self.verlauf.append(z)
+        self.stelle += 1
+        self.knoepfe_aktualisieren()
+
+    def laden(self, i):
+        self.stelle = i
+        formen, self.zuschnitt = self.verlauf[i]
+        self.formen = copy.deepcopy(formen)
+        self.gewaehlt = None
+        self.knoepfe_aktualisieren()
+        self.flaeche.queue_draw()
+
+    def widerrufen(self):
+        self.text_uebernehmen()
+        if self.stelle > 0:
+            self.laden(self.stelle - 1)
+
+    def wiederholen(self):
+        if self.stelle < len(self.verlauf) - 1:
+            self.laden(self.stelle + 1)
+
+    def knoepfe_aktualisieren(self):
+        if hasattr(self, "zur_knopf"):
+            self.zur_knopf.set_sensitive(self.stelle > 0)
+            self.vor_knopf.set_sensitive(self.stelle < len(self.verlauf) - 1)
+
+    def geaendert(self):
+        return self.stelle > 0
+
+    # ---------------------------------------------------------------- Darstellung
     def massstab(self):
         a = self.flaeche.get_allocation()
         bb, bh = self.bild.get_width(), self.bild.get_height()
@@ -267,7 +407,10 @@ class Markieren:
         cr.set_source_surface(self.bild, 0, 0)
         cr.paint()
         for fo in self.formen + ([self.aktuell] if self.aktuell else []):
-            fo.malen(cr)
+            if not (self.textfeld and fo is self.textfeld[1]):
+                fo.malen(cr)
+        if self.gewaehlt and self.gewaehlt in self.formen:
+            self.auswahl_malen(cr, m)
         if self.zuschnitt:
             x, y, b, h = self.zuschnitt
             cr.set_source_rgba(0, 0, 0, 0.45)
@@ -275,11 +418,36 @@ class Markieren:
             cr.rectangle(x, y + h, b, -h)
             cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
             cr.fill()
+            cr.set_fill_rule(cairo.FILL_RULE_WINDING)
             cr.set_source_rgb(1, 1, 1)
             cr.set_line_width(2 / m)
             cr.rectangle(x, y, b, h)
             cr.stroke()
+            for ax, ay in ((x, y), (x + b, y), (x + b, y + h), (x, y + h)):
+                self.anker_malen(cr, ax, ay, m)
         cr.restore()
+
+    def anker_malen(self, cr, x, y, m):
+        r = 5 / m
+        cr.arc(x, y, r, 0, 2 * math.pi)
+        cr.set_source_rgb(1, 1, 1)
+        cr.fill_preserve()
+        cr.set_source_rgb(0.04, 0.52, 1.0)
+        cr.set_line_width(1.5 / m)
+        cr.stroke()
+
+    def auswahl_malen(self, cr, m):
+        fo = self.gewaehlt
+        x0, y0, x1, y1 = fo.rahmen()
+        r = 4 / m + fo.staerke / 2
+        cr.set_source_rgba(0.04, 0.52, 1.0, 0.9)
+        cr.set_line_width(1 / m)
+        cr.set_dash([4 / m, 3 / m])
+        cr.rectangle(x0 - r, y0 - r, x1 - x0 + 2 * r, y1 - y0 + 2 * r)
+        cr.stroke()
+        cr.set_dash([])
+        for _n, x, y in fo.anker():
+            self.anker_malen(cr, x, y, m)
 
     def farbe_malen(self, w, cr):
         cr.arc(10, 10, 7.5, 0, 2 * math.pi)
@@ -311,6 +479,28 @@ class Markieren:
         self.farbe = fa
         self.farb_flaeche.queue_draw()
         pop.popdown()
+        if self.gewaehlt:                    # wie am Mac: ändert die ausgewählte Form
+            self.gewaehlt.farbe = fa
+            self.merken()
+            self.flaeche.queue_draw()
+
+    def staerke_geaendert(self, c):
+        self.staerke = STAERKEN[c.get_active()]
+        if self.gewaehlt and not getattr(self, "_still", False):
+            self.gewaehlt.staerke = self.staerke * self.gewaehlt.faktor
+            self.merken()
+            self.flaeche.queue_draw()
+
+    def auswaehlen(self, fo):
+        self.gewaehlt = fo
+        if fo:                               # Farbe und Stärke der Form oben anzeigen
+            self.farbe = fo.farbe
+            self.farb_flaeche.queue_draw()
+            st = fo.staerke / fo.faktor
+            self._still = True
+            self.staerke_wahl.set_active(min(range(3), key=lambda i: abs(STAERKEN[i] - st)))
+            self._still = False
+        self.flaeche.queue_draw()
 
     def werkzeug(self, k, art):
         if not k.get_active():
@@ -322,36 +512,107 @@ class Markieren:
                 x.set_active(False)
         self.text_uebernehmen()
         self.art = art
-        if art != "zuschneiden":
+        if art != "zuschneiden" and self.zuschnitt and self.zuschnitt[2] < 5:
             self.zuschnitt = None
-            self.flaeche.queue_draw()
+        self.flaeche.queue_draw()
 
-    # -- Maus
+    # ---------------------------------------------------------------- Maus
+    def treffer(self, x, y):
+        m = self.massstab()[0]
+        tol = 6 / m
+        fo = self.gewaehlt
+        if fo and fo in self.formen:
+            for n, ax, ay in fo.anker():
+                if math.hypot(x - ax, y - ay) <= tol * 1.6:
+                    return fo, ("anker", n)
+        for fo in reversed(self.formen):
+            if fo.getroffen(x, y, tol):
+                return fo, ("ganz", x, y)
+        return None, None
+
+    def zuschnitt_anker(self, x, y):
+        if not self.zuschnitt:
+            return None
+        m = self.massstab()[0]
+        zx, zy, zb, zh = self.zuschnitt
+        for n, (ax, ay) in enumerate(((zx, zy), (zx + zb, zy), (zx + zb, zy + zh), (zx, zy + zh))):
+            if math.hypot(x - ax, y - ay) <= 10 / m:
+                return n
+        if zx <= x <= zx + zb and zy <= y <= zy + zh:
+            return "ganz"
+        return None
+
     def druck(self, w, e):
         if e.button != 1:
             return
+        self.flaeche.grab_focus()
         p = self.ins_bild(e.x, e.y)
+        if self.art == "zuschneiden":
+            n = self.zuschnitt_anker(*p)
+            if n is not None:
+                self.griff = ("zuschnitt", n, p, self.zuschnitt)
+            else:
+                self.griff = ("zuschnitt-neu", p)
+                self.zuschnitt = (p[0], p[1], 0, 0)
+            return
+        self.text_uebernehmen()
+        fo, g = self.treffer(*p)
+        # mit Stift/Textmarker wird immer gezeichnet, sonst lässt sich Vorhandenes greifen
+        if fo and (self.art not in ("stift", "marker") or g[0] == "anker"):
+            if e.type == Gdk.EventType._2BUTTON_PRESS and fo.art == "text":
+                self.text_bearbeiten(fo)
+                return
+            self.auswaehlen(fo)
+            self.griff = g
+            return
+        if self.art == "auswahl":
+            self.auswaehlen(None)
+            return
         if self.art == "text":
-            self.text_uebernehmen()
             self.text_beginnen(p, e.x, e.y)
             return
-        if self.art == "zuschneiden":
-            self.zuschnitt_start = p
-            self.zuschnitt = (p[0], p[1], 0, 0)
-            return
+        self.auswaehlen(None)
         self.aktuell = Form(self.art, self.farbe, self.staerke, self.faktor)
         self.aktuell.punkte = [p, p]
 
     def bewegung(self, w, e):
-        if not e.state & Gdk.ModifierType.BUTTON1_MASK:
-            return
         p = self.ins_bild(e.x, e.y)
-        if self.art == "zuschneiden" and self.zuschnitt is not None and getattr(self, "zuschnitt_start", None):
-            x0, y0 = self.zuschnitt_start
-            bb, bh = self.bild.get_width(), self.bild.get_height()
+        if not e.state & Gdk.ModifierType.BUTTON1_MASK:
+            # Zeiger zeigt, was man greifen kann
+            fo, g = self.treffer(*p) if self.art not in ("stift", "marker", "zuschneiden") else (None, None)
+            name = "default"
+            if g and g[0] == "anker":
+                name = "crosshair"
+            elif fo:
+                name = "move"
+            fenster = self.flaeche.get_window()
+            if fenster and getattr(self, "_zeiger", None) != name:
+                self._zeiger = name
+                fenster.set_cursor(Gdk.Cursor.new_from_name(Gdk.Display.get_default(), name))
+            return
+        bb, bh = self.bild.get_width(), self.bild.get_height()
+        if self.griff and self.griff[0] == "zuschnitt-neu":
+            x0, y0 = self.griff[1]
             x1, y1 = min(max(p[0], 0), bb), min(max(p[1], 0), bh)
             x0, y0 = min(max(x0, 0), bb), min(max(y0, 0), bh)
             self.zuschnitt = (min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+        elif self.griff and self.griff[0] == "zuschnitt":
+            _a, n, start, (zx, zy, zb, zh) = self.griff
+            if n == "ganz":
+                dx = min(max(p[0] - start[0], -zx), bb - zx - zb)
+                dy = min(max(p[1] - start[1], -zy), bh - zy - zh)
+                self.zuschnitt = (zx + dx, zy + dy, zb, zh)
+            else:
+                ecken = [(zx, zy), (zx + zb, zy), (zx + zb, zy + zh), (zx, zy + zh)]
+                gegen = ecken[(n + 2) % 4]
+                x1, y1 = min(max(p[0], 0), bb), min(max(p[1], 0), bh)
+                self.zuschnitt = (min(gegen[0], x1), min(gegen[1], y1), abs(x1 - gegen[0]), abs(y1 - gegen[1]))
+        elif self.griff and self.gewaehlt:
+            if self.griff[0] == "anker":
+                self.gewaehlt.anker_setzen(self.griff[1], *p)
+            else:
+                self.gewaehlt.verschieben(p[0] - self.griff[1], p[1] - self.griff[2])
+                self.griff = ("ganz", p[0], p[1])
         elif self.aktuell:
             if self.art in ("stift", "marker"):
                 self.aktuell.punkte.append(p)
@@ -361,72 +622,147 @@ class Markieren:
 
     def loslassen(self, w, e):
         if self.aktuell:
-            self.formen.append(self.aktuell)
+            fo = self.aktuell
             self.aktuell = None
-        self.zuschnitt_start = None
+            x0, y0, x1, y1 = fo.rahmen()
+            if fo.art in ("stift", "marker") or max(x1 - x0, y1 - y0) > 3:
+                self.formen.append(fo)
+                if fo.art not in ("stift", "marker"):
+                    self.auswaehlen(fo)       # wie am Mac: neue Form bleibt ausgewählt
+        if self.griff and self.griff[0] == "zuschnitt-neu" and self.zuschnitt and \
+                (self.zuschnitt[2] < 5 or self.zuschnitt[3] < 5):
+            self.zuschnitt = None
+        self.griff = None
+        self.merken()
         self.flaeche.queue_draw()
 
-    # -- Text direkt im Bild tippen
-    def text_beginnen(self, p, x, y):
-        fo = Form("text", self.farbe, self.staerke, self.faktor)
-        fo.punkte = [p]
+    # ---------------------------------------------------------------- Text
+    def text_beginnen(self, p, x, y, fo=None):
+        neu = fo is None
+        if neu:
+            fo = Form("text", self.farbe, self.staerke, self.faktor)
+            fo.punkte = [p]
         e = Gtk.Entry()
+        e.set_text(fo.text)
         e.set_placeholder_text(_("Text"))
         e.set_halign(Gtk.Align.START)
         e.set_valign(Gtk.Align.START)
         e.set_margin_start(max(int(x) - 9, 0))       # Innenabstand des Feldes ausgleichen
         e.set_margin_top(max(int(y) - 7, 0))
-        e.set_width_chars(16)
+        e.set_width_chars(max(16, len(fo.text) + 2))
         e.connect("activate", lambda *_: self.text_uebernehmen())
         self.overlay.add_overlay(e)
         e.show()
         e.grab_focus()
-        self.textfeld = (e, fo)
+        e.set_position(-1)                           # Schreibmarke ans Ende, nichts markiert
+        self.textfeld = (e, fo, neu)
+        self.flaeche.queue_draw()
+
+    def text_bearbeiten(self, fo):
+        m, ox, oy = self.massstab()
+        self.auswaehlen(fo)
+        self.text_beginnen(fo.punkte[0], fo.punkte[0][0] * m + ox, fo.punkte[0][1] * m + oy, fo)
 
     def text_uebernehmen(self):
         if not self.textfeld:
             return
-        e, fo = self.textfeld
+        e, fo, neu = self.textfeld
         self.textfeld = None
         fo.text = e.get_text().strip()
         e.destroy()
-        if fo.text:
+        if neu and fo.text:
             self.formen.append(fo)
+            self.auswaehlen(fo)
+        elif not neu and not fo.text and fo in self.formen:
+            self.formen.remove(fo)
+            self.gewaehlt = None
+        self.merken()
         self.flaeche.queue_draw()
 
-    def widerrufen(self):
-        if self.zuschnitt:
-            self.zuschnitt = None
-        elif self.formen:
-            self.formen.pop()
-        self.flaeche.queue_draw()
+    def loeschen_auswahl(self):
+        if self.gewaehlt in self.formen:
+            self.formen.remove(self.gewaehlt)
+            self.gewaehlt = None
+            self.merken()
+            self.flaeche.queue_draw()
 
+    # ---------------------------------------------------------------- Tasten
     def taste(self, w, e):
         strg = e.state & Gdk.ModifierType.CONTROL_MASK
+        shift = e.state & Gdk.ModifierType.SHIFT_MASK
         if self.textfeld and e.keyval != Gdk.KEY_Escape:
             return False
         if strg and e.keyval in (Gdk.KEY_z, Gdk.KEY_Z):
-            self.widerrufen()
+            self.wiederholen() if shift else self.widerrufen()
+            return True
+        if strg and e.keyval in (Gdk.KEY_y, Gdk.KEY_Y):
+            self.wiederholen()
             return True
         if strg and e.keyval in (Gdk.KEY_s, Gdk.KEY_S):
-            self.sichern()
+            self.sichern_hier()
+            return True
+        if strg and e.keyval in (Gdk.KEY_c, Gdk.KEY_C):
+            self.kopieren(loeschen=False)
+            return True
+        if e.keyval in (Gdk.KEY_Delete, Gdk.KEY_BackSpace) and self.gewaehlt:
+            self.loeschen_auswahl()
             return True
         if e.keyval == Gdk.KEY_Escape:
             if self.textfeld:
-                self.textfeld[0].destroy()
+                ef, fo, neu = self.textfeld
                 self.textfeld = None
+                ef.destroy()
+                self.flaeche.queue_draw()
+            elif self.gewaehlt:
+                self.auswaehlen(None)
             elif self.zuschnitt:
                 self.zuschnitt = None
+                self.merken()
                 self.flaeche.queue_draw()
             else:
-                w.destroy()
+                self.fenster_zu()
             return True
         if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            self.sichern()
+            self.fertig_knopf.clicked()
+            return True
+        if self.gewaehlt and e.keyval in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_Down):
+            s = (10 if shift else 1) * self.faktor
+            dx = {Gdk.KEY_Left: -s, Gdk.KEY_Right: s}.get(e.keyval, 0)
+            dy = {Gdk.KEY_Up: -s, Gdk.KEY_Down: s}.get(e.keyval, 0)
+            self.gewaehlt.verschieben(dx, dy)
+            self.merken()
+            self.flaeche.queue_draw()
             return True
         return False
 
-    def sichern(self):
+    # ---------------------------------------------------------------- Fertig: wohin damit? (wie am iPhone)
+    def fertig_popover(self, knopf):
+        pop = Gtk.Popover.new(knopf)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        box.set_border_width(6)
+        eintraege = [(_("Sichern"), self.sichern_hier, False),
+                     (_("In „Bilder“ sichern"), self.in_bilder, False),
+                     (_("Sichern unter …"), self.sichern_unter, False),
+                     (None, None, False),
+                     (_("In die Zwischenablage kopieren"), lambda: self.kopieren(loeschen=False, zu=True), False),
+                     (_("Kopieren und löschen"), lambda: self.kopieren(loeschen=True, zu=True), False),
+                     (None, None, False),
+                     (_("Bild löschen"), self.bild_loeschen, True)]
+        for text, wenn, rot in eintraege:
+            if text is None:
+                box.pack_start(Gtk.Separator(), False, False, 4)
+                continue
+            b = Gtk.ModelButton(text=text)
+            b.get_child().set_halign(Gtk.Align.START) if b.get_child() else None
+            if rot:
+                b.get_style_context().add_class("rot")
+            b.connect("clicked", lambda _b, f=wenn: (pop.popdown(), f()))
+            box.pack_start(b, False, False, 0)
+        box.show_all()
+        pop.add(box)
+        return pop
+
+    def fertiges_bild(self):
         self.text_uebernehmen()
         bb, bh = self.bild.get_width(), self.bild.get_height()
         fl = cairo.ImageSurface(cairo.FORMAT_ARGB32, bb, bh)
@@ -442,14 +778,87 @@ class Markieren:
             c2.set_source_surface(fl, -x, -y)
             c2.paint()
             fl = neu
-        tmp = self.pfad + ".teil.png"
+        return fl
+
+    def schreiben(self, ziel):
+        fl = self.fertiges_bild()
+        tmp = ziel + ".teil.png"
         fl.write_to_png(tmp)
-        if not self.pfad.lower().endswith(".png"):
-            pb = GdkPixbuf.Pixbuf.new_from_file(tmp)
-            typ = "jpeg" if self.pfad.lower().endswith((".jpg", ".jpeg")) else "png"
-            pb.savev(tmp, typ, [], [])
-        os.replace(tmp, self.pfad)
+        if ziel.lower().endswith((".jpg", ".jpeg")):
+            GdkPixbuf.Pixbuf.new_from_file(tmp).savev(tmp, "jpeg", ["quality"], ["92"])
+        os.replace(tmp, ziel)
+
+    def sichern_hier(self):
+        self.schreiben(self.pfad)
         self.win.destroy()
+
+    def in_bilder(self):
+        try:
+            ordner = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True,
+                                    timeout=3).stdout.strip() or os.path.expanduser("~")
+        except Exception:
+            ordner = os.path.expanduser("~")
+        ziel = os.path.join(ordner, os.path.basename(self.pfad))
+        stamm, endung = os.path.splitext(ziel)
+        n = 2
+        while os.path.exists(ziel):
+            ziel = "%s %d%s" % (stamm, n, endung)
+            n += 1
+        self.schreiben(ziel)
+        Gio.File.new_for_path(self.pfad).trash(None)      # wie am iPhone: wandert, statt doppelt zu liegen
+        self.win.destroy()
+
+    def sichern_unter(self):
+        d = Gtk.FileChooserDialog(title=_("Sichern unter"), transient_for=self.win, action=Gtk.FileChooserAction.SAVE)
+        d.add_buttons(_("Abbrechen"), Gtk.ResponseType.CANCEL, _("Sichern"), Gtk.ResponseType.ACCEPT)
+        d.set_do_overwrite_confirmation(True)
+        d.set_current_folder(os.path.dirname(self.pfad))
+        d.set_current_name(os.path.basename(self.pfad))
+        if d.run() == Gtk.ResponseType.ACCEPT:
+            ziel = d.get_filename()
+            d.destroy()
+            self.schreiben(ziel)
+            self.win.destroy()
+        else:
+            d.destroy()
+
+    def kopieren(self, loeschen, zu=False):
+        fl = self.fertiges_bild()
+        pb = Gdk.pixbuf_get_from_surface(fl, 0, 0, fl.get_width(), fl.get_height())
+        cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        cb.set_image(pb)
+        cb.store()
+        if loeschen:
+            Gio.File.new_for_path(self.pfad).trash(None)
+        if zu:
+            # Fenster weg, aber das Bild in der Zwischenablage behalten, bis etwas anderes kopiert wird
+            self.win.hide()
+            # nur beenden, wenn ein anderes Programm etwas kopiert (eigener Besitz löst das Signal auch aus)
+            cb.connect("owner-change", lambda _c, ev: Gtk.main_quit() if ev.owner is None else None)
+            GLib.timeout_add_seconds(1800, Gtk.main_quit)
+
+    def bild_loeschen(self):
+        Gio.File.new_for_path(self.pfad).trash(None)
+        self.win.destroy()
+
+    def fenster_zu(self, *_a):
+        """Schließen/Abbrechen: bei Änderungen nachfragen (wie am Mac)."""
+        self.text_uebernehmen()
+        if not self.geaendert():
+            self.win.destroy()
+            return True
+        d = Gtk.MessageDialog(transient_for=self.win, modal=True, message_type=Gtk.MessageType.QUESTION,
+                              text=_("Änderungen an „%s“ sichern?") % os.path.basename(self.pfad))
+        d.format_secondary_text(_("Ohne Sichern gehen die Markierungen verloren."))
+        d.add_buttons(_("Nicht sichern"), 1, _("Abbrechen"), Gtk.ResponseType.CANCEL, _("Sichern"), 2)
+        d.set_default_response(2)
+        r = d.run()
+        d.destroy()
+        if r == 2:
+            self.sichern_hier()
+        elif r == 1:
+            self.win.destroy()
+        return True
 
 
 # --------------------------------------------------------------------------- Vorschaubild unten rechts
