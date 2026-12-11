@@ -7,6 +7,7 @@ Werkzeuge: Auswählen, Stift, Textmarker, Rechteck, Oval, Pfeil, Text, Zuschneid
 Jede Form bleibt anklickbar: Ankerpunkte ziehen, verschieben (auch mit Pfeiltasten), Farbe/Stärke ändern,
 ⌫ löschen, Text doppelklicken. ⌘Z widerrufen, ⇧⌘Z wiederholen. Fertig fragt wie am iPhone, wohin. Klein und sparsam (GTK + cairo), selbst gezeichnete Symbole, keine Apple-Grafiken.
 """
+import colorsys
 import copy
 import gettext
 import math
@@ -471,14 +472,51 @@ class Markieren:
             k.set_relief(Gtk.ReliefStyle.NONE)
             k.connect("clicked", self.farbe_waehlen, fa, pop)
             box.pack_start(k, False, False, 0)
+        # bunter Punkt wie am iPhone: öffnet alle Farben
+        box.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 2)
+        k = Gtk.Button()
+        k.set_tooltip_text(_("Alle Farben"))
+        d = Gtk.DrawingArea()
+        d.set_size_request(20, 20)
+        d.connect("draw", self.regenbogen_malen)
+        k.add(d)
+        k.set_relief(Gtk.ReliefStyle.NONE)
+        k.connect("clicked", self.alle_farben, pop)
+        box.pack_start(k, False, False, 0)
         box.show_all()
         pop.add(box)
         return pop
 
+    @staticmethod
+    def regenbogen_malen(w, cr):
+        n = 36
+        for i in range(n):
+            r, g, b = colorsys.hsv_to_rgb(i / n, 0.85, 1.0)
+            cr.move_to(10, 10)
+            cr.arc(10, 10, 8, i * 2 * math.pi / n - math.pi / 2, (i + 1.15) * 2 * math.pi / n - math.pi / 2)
+            cr.close_path()
+            cr.set_source_rgb(r, g, b)
+            cr.fill()
+        cr.arc(10, 10, 8, 0, 2 * math.pi)
+        cr.set_source_rgba(0.5, 0.5, 0.5, 0.6)
+        cr.set_line_width(1)
+        cr.stroke()
+
+    def alle_farben(self, k, pop):
+        pop.popdown()
+        d = Gtk.ColorChooserDialog(title=_("Farben"), transient_for=self.win, modal=True)
+        d.set_use_alpha(False)
+        d.set_rgba(Gdk.RGBA(*self.farbe, 1.0))
+        if d.run() == Gtk.ResponseType.OK:
+            c = d.get_rgba()
+            self.farbe_waehlen(None, (c.red, c.green, c.blue), None)
+        d.destroy()
+
     def farbe_waehlen(self, k, fa, pop):
         self.farbe = fa
         self.farb_flaeche.queue_draw()
-        pop.popdown()
+        if pop:
+            pop.popdown()
         if self.gewaehlt:                    # wie am Mac: ändert die ausgewählte Form
             self.gewaehlt.farbe = fa
             self.merken()
