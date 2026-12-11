@@ -1,0 +1,67 @@
+# Was als Nächstes kommt · Roadmap
+
+**Deutsch** · [English](#english)
+
+Hier steht, woran wir arbeiten und was wir vorhaben. Das sind Pläne, keine Versprechen: Was gefällt und nützlich ist, kommt zuerst. Dir fehlt etwas? Schreib es in ein [💡 Wunsch-Formular](https://github.com/miccitant/boskoop/issues/new?template=2-wunsch.yml) oder gib einem bestehenden Wunsch ein 👍. Die Wünsche mit den meisten Daumen schauen wir uns zuerst an.
+
+Zuletzt aktualisiert: Dezember 2026
+
+## ✅ Gerade erschienen: boskoop 22.3.2
+
+Spotlight, Übersicht mit der Leertaste, Mission Control, aktive Ecken, Dock mit Papierkorb und Stapeln, eigene Systemeinstellungen, Apfelmenü, Kontrollzentrum, eigene Pixel-Symbole und Hintergründe, Start auch auf Macs von 2006 bis 2008. Alle Neuerungen: [macfixer.org](https://macfixer.org/apps/boskoop/#versionen).
+
+## 🔨 Jetzt: die nächste Version
+
+- **Papierkorb:** „Zurücklegen“ im Dock funktioniert wieder (schon repariert)
+- **Hilfe & Feedback** im Apfelmenü und in der Willkommenstour: Fragen, Wünsche, Fehler und dein Mac mit einem Klick
+- **Programme im Dock:** das Symbol „Programme“ soll sich anfühlen wie das Launchpad am Mac
+- **Stapel im Dock:** kleine Vorschaubilder der Dateien
+- **Startmenü beim Einschalten** schlichter und auf Deutsch
+
+## 🧭 Als Nächstes
+
+- **Mehr Macs bestätigen:** iMac, Mac mini, Mac Pro und Macs von 2006 bis 2008 testen. Dafür brauchen wir dich: [Tester-Checkliste](docs/TESTEN.md)
+- **Der USB-Stick spricht Deutsch:** Sprache schon beim Ausprobieren wählen, nicht erst beim Installieren
+- **Mission Control:** eigener Hintergrund pro Schreibtisch, Fenster nach Programm gruppiert
+- **Ein Finder, der mehr kann als der Finder:** Spalten-Ansicht (⌘3), Ordnergrößen in der Liste, „Terminal hier öffnen“ für Fortgeschrittene
+- **Mehr Sprachen:** boskoop auf Französisch, Italienisch, Spanisch und mehr ([so geht's](sprachen/README.md))
+
+## 🌱 Später
+
+- **Die nächste Linux-Mint-Version** als Grundlage, damit boskoop noch viele Jahre Updates bekommt
+- **Galerie und Modell-Liste wachsen lassen:** jeder wiederbelebte Mac zählt ([Mein Mac lebt wieder](docs/GALERIE.md))
+
+---
+
+<a id="english"></a>
+
+## English
+
+What we're working on and what we have in mind. These are plans, not promises: whatever people like and find useful comes first. Missing something? Use the [💡 feature request form](https://github.com/miccitant/boskoop/issues/new?template=2-wunsch.yml) or give an existing request a 👍. We look at the ones with the most thumbs first.
+
+Last updated: December 2026
+
+### ✅ Just released: boskoop 22.3.2
+
+Spotlight, Quick Look with the space bar, Mission Control, hot corners, dock with trash and stacks, own System Settings, apple menu, Control Center, own pixel icons and wallpapers, and it now also boots Macs from 2006 to 2008. All changes: [macfixer.org](https://macfixer.org/en/apps/boskoop/#versions).
+
+### 🔨 Now: the next version
+
+- **Trash:** "Put Back" in the dock works again (already fixed)
+- **Help & Feedback** in the apple menu and the welcome tour: questions, wishes, bugs and your Mac in one click
+- **Applications in the dock:** the "Applications" icon should feel like Launchpad on the Mac
+- **Dock stacks:** small previews of the files
+- **Boot menu** simpler and in your language
+
+### 🧭 Next
+
+- **Confirm more Macs:** test iMac, Mac mini, Mac Pro and Macs from 2006 to 2008. We need you for that: [tester checklist](docs/TESTEN.md#english)
+- **The USB stick speaks your language:** pick the language while trying boskoop, not only when installing
+- **Mission Control:** a wallpaper per desktop, windows grouped by app
+- **A Finder that does more than the Finder:** column view (⌘3), folder sizes in list view, "open terminal here" for power users
+- **More languages:** boskoop in French, Italian, Spanish and more ([how to](sprachen/README.md))
+
+### 🌱 Later
+
+- **The next Linux Mint version** as the base, so boskoop keeps getting updates for many years
+- **Grow the gallery and the model list:** every revived Mac counts ([My Mac lives again](docs/GALERIE.md#english))

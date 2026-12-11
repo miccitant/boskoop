@@ -113,6 +113,9 @@ class ApfelMenue:
         prog.set_submenu(self.programme)
         self.eintrag(_("Benutzte Objekte"), lambda: starten("thunar", "recent:///"))
         self.trenner()
+        hilfe = self.eintrag(_("Hilfe & Feedback"), None)
+        hilfe.set_submenu(self.hilfemenue())
+        self.trenner()
         self.eintrag(_("Sofort beenden …"), lambda: starten("boskoop-apfel", "beenden"), "⌥⌘⎋")
         self.trenner()
         self.eintrag(_("Ruhezustand"), lambda: starten("xfce4-session-logout", "--suspend"))
@@ -122,6 +125,29 @@ class ApfelMenue:
         self.eintrag(_("Bildschirm sperren"), lambda: starten("xflock4"), "⌃⌘Q")
         self.eintrag(_("„%s“ abmelden …") % name, lambda: starten("boskoop-apfel", "abmelden"), "⇧⌘Q")
         self.menue.show_all()
+
+    def hilfemenue(self):
+        """Hilfe finden, Rueckmeldung geben, mitmachen: oeffnet die Seiten im Browser."""
+        m = Gtk.Menu(reserve_toggle_size=False)
+        for ziel, text in (
+                ("fragen", _("Häufige Fragen")),
+                ("anleitung", _("Anleitung mit Bildern")),
+                (None, None),
+                ("frage", _("Frage an die Community …")),
+                ("wunsch", _("Wunsch äußern …")),
+                ("fehler", _("Fehler melden …")),
+                (None, None),
+                ("modell", _("Diesen Mac in die Modell-Liste eintragen …")),
+                ("lebt", _("„Mein Mac lebt wieder“: Foto zeigen …")),
+                (None, None),
+                ("mitmachen", _("Mitmachen bei boskoop")),
+                ("roadmap", _("Was als Nächstes kommt"))):
+            if ziel is None:
+                m.append(Gtk.SeparatorMenuItem())
+            else:
+                self.eintrag(text, lambda z=ziel: starten("boskoop-apfel", "link", z), menue=m)
+        m.show_all()
+        return m
 
     def spaeter_fuellen(self):
         if self._fuellen_id:

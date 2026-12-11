@@ -8,6 +8,8 @@ body:
       value: |
         **Tester gesucht!** Probier boskoop vom USB-Stick aus, dabei ändert sich nichts am Mac. Wir tragen dein Ergebnis in die [Modell-Liste](https://github.com/miccitant/boskoop/blob/main/docs/MODELLE.md) ein.
         **Testers wanted!** Try boskoop from the USB stick, nothing on the Mac changes. We add your result to the [model list](https://github.com/miccitant/boskoop/blob/main/docs/MODELLE.md).
+
+        📋 Was du in 15 Minuten testen kannst: [Tester-Checkliste](https://github.com/miccitant/boskoop/blob/main/docs/TESTEN.md) · What to test in 15 minutes: [tester checklist](https://github.com/miccitant/boskoop/blob/main/docs/TESTEN.md#english)
   - type: dropdown
     id: mac
     attributes:
@@ -76,6 +78,8 @@ body:
         - label: "Kamera / Camera"
         - label: "Ruhezustand (Deckel zu/auf) / Sleep (close/open lid)"
         - label: "Akku-Limit / Battery limit"
+        - label: "Lüfter bleibt ruhig / Fan stays quiet"
+        - label: "Externer Bildschirm / External display"
   - type: textarea
     id: hinweise
     attributes:
@@ -83,5 +87,13 @@ body:
       placeholder: |
         z. B.: Alles geht, nur der Lüfter ist manchmal laut.
         e.g.: Everything works, only the fan is loud sometimes.
+    validations:
+      required: false
+  - type: input
+    id: getestet-von
+    attributes:
+      label: "Getestet von (optional) / Tested by (optional)"
+      description: "So nennen wir dich in der Modell-Liste als Dankeschön. Leer lassen = dein GitHub-Name. Schreib „anonym“, wenn du nicht genannt werden willst. / How we credit you in the model list as a thank-you. Empty = your GitHub name. Write \"anonymous\" if you'd rather not be named."
+      placeholder: "z. B. / e.g. Anna aus Graz"
     validations:
       required: false

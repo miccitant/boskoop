@@ -1,0 +1,52 @@
+name: "📸 Mein Mac lebt wieder / My Mac lives again"
+description: "Zeig uns deinen wiederbelebten Mac mit Foto. Die schönsten kommen in die Galerie auf macfixer.org. / Show us your revived Mac with a photo. We feature them in the gallery on macfixer.org."
+title: "Mein Mac lebt wieder / My Mac lives again: "
+labels: ["mein-mac-lebt"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Danke, dass du deinen Mac zeigst!** Jedes Foto zeigt anderen, dass ihr alter Mac noch lange kein Elektroschrott ist. Wir nehmen deinen Beitrag in die [Galerie](https://github.com/miccitant/boskoop/blob/main/docs/GALERIE.md) und auf [macfixer.org](https://macfixer.org/apps/boskoop/#mitmachen) auf und tragen dein Modell in die [Modell-Liste](https://github.com/miccitant/boskoop/blob/main/docs/MODELLE.md) ein.
+        **Thanks for showing your Mac!** Every photo shows others that their old Mac is far from e-waste. We add your post to the [gallery](https://github.com/miccitant/boskoop/blob/main/docs/GALERIE.md) and to [macfixer.org](https://macfixer.org/en/apps/boskoop/#community), and your model to the [model list](https://github.com/miccitant/boskoop/blob/main/docs/MODELLE.md).
+
+        Bitte keine Fotos mit Gesichtern, Adressen oder Passwörtern auf dem Bildschirm. / Please no photos showing faces, addresses or passwords on screen.
+  - type: input
+    id: modell
+    attributes:
+      label: "Welcher Mac? / Which Mac?"
+      description: "In boskoop: Apfelmenü → „Über diesen Mac“. / In boskoop: apple menu → \"About This Mac\"."
+      placeholder: "z. B. / e.g. MacBook Pro 13\" Ende/late 2013 (MacBookPro11,1)"
+    validations:
+      required: true
+  - type: textarea
+    id: foto
+    attributes:
+      label: "Foto / Photo"
+      description: "Zieh ein oder zwei Fotos hier hinein: der Mac mit boskoop auf dem Bildschirm. / Drag one or two photos in here: the Mac with boskoop on screen."
+    validations:
+      required: true
+  - type: textarea
+    id: geschichte
+    attributes:
+      label: "Deine Geschichte in ein paar Sätzen / Your story in a few sentences"
+      description: "Wie alt ist der Mac, wofür nutzt du ihn jetzt, was hat dich überrascht? / How old is the Mac, what do you use it for now, what surprised you?"
+      placeholder: |
+        z. B.: Lag drei Jahre im Schrank, weil kein neues macOS mehr kam. Jetzt surft meine Oma damit und schreibt Mails.
+        e.g.: Sat in a drawer for three years because there were no more macOS updates. Now my grandma uses it for browsing and email.
+    validations:
+      required: false
+  - type: input
+    id: name
+    attributes:
+      label: "Wie sollen wir dich nennen? (optional) / What should we call you? (optional)"
+      description: "Vorname, Spitzname oder leer lassen. Dann steht dort dein GitHub-Name. / First name, nickname, or leave empty to use your GitHub name."
+      placeholder: "z. B. / e.g. Anna aus Graz"
+    validations:
+      required: false
+  - type: checkboxes
+    id: erlaubnis
+    attributes:
+      label: "Erlaubnis / Permission"
+      options:
+        - label: "Mein Foto und mein Text dürfen in der Galerie auf GitHub und macfixer.org gezeigt werden. Ich habe das Foto selbst gemacht. / My photo and text may be shown in the gallery on GitHub and macfixer.org. I took the photo myself."
+          required: true

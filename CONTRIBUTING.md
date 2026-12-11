@@ -6,11 +6,17 @@ Schön, dass du helfen willst! Du musst dafür nicht programmieren können.
 
 ## So kannst du helfen
 
-1. **Sag uns, auf welchem Mac boskoop läuft.** Das hilft am meisten, besonders von iMac, Mac mini und Mac Pro, die noch niemand getestet hat. Trag dein Modell in die [Modell-Liste](docs/MODELLE.md) ein oder schreib es einfach in ein [Wunsch- oder Frage-Formular](https://github.com/miccitant/boskoop/issues/new/choose).
-2. **Melde Wünsche und Fehler** über die [drei Formulare](https://github.com/miccitant/boskoop/issues/new/choose): 🍏 Wie am Mac?, 💡 Wunsch, 🐞 Fehler. Deutsch oder Englisch, in deinen eigenen Worten.
+1. **Sag uns, auf welchem Mac boskoop läuft.** Das hilft am meisten, besonders von iMac, Mac mini und Mac Pro, die noch niemand getestet hat. Trag dein Modell in die [Modell-Liste](docs/MODELLE.md) ein oder nutz einfach das Formular [💻 Mein Mac: läuft es?](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml).
+2. **Melde Wünsche und Fehler** über die [Formulare](https://github.com/miccitant/boskoop/issues/new/choose): 🍏 Wie am Mac?, 💡 Wunsch, 🐞 Fehler. Deutsch oder Englisch, in deinen eigenen Worten.
 3. **Übersetze boskoop** in deine Sprache. Wie das geht, steht in [sprachen/README.md](sprachen/README.md). Du brauchst nur einen Texteditor.
-4. **Verbessere die Anleitungen** ([SO-GEHTS.md](docs/SO-GEHTS.md), [HOW-TO.md](docs/HOW-TO.md)). Tippfehler, unklare Schritte, fehlende Bilder: alles willkommen.
-5. **Code:** Schau nach Aufgaben mit dem Label [`good first issue`](https://github.com/miccitant/boskoop/labels/good%20first%20issue) oder [`help wanted`](https://github.com/miccitant/boskoop/labels/help%20wanted).
+4. **Zeig deinen wiederbelebten Mac** in der Galerie [📸 Mein Mac lebt wieder](docs/GALERIE.md): ein Foto und ein paar Sätze. Das macht anderen Mut.
+5. **Teste boskoop auf deinem Mac**, ohne etwas zu verändern: Die [Tester-Checkliste](docs/TESTEN.md) zeigt, was du in 15 Minuten ausprobierst. Als Dankeschön stehst du in der Modell-Liste unter „Getestet von“.
+6. **Beantworte Fragen** in den [Diskussionen](https://github.com/miccitant/boskoop/discussions). Wenn eine Frage oft kommt, gehört sie in die [häufigen Fragen](docs/FAQ.md).
+7. **Verbessere die Anleitungen** ([SO-GEHTS.md](docs/SO-GEHTS.md), [HOW-TO.md](docs/HOW-TO.md)). Tippfehler, unklare Schritte, fehlende Bilder: alles willkommen.
+8. **Hintergründe und Pixel-Symbole:** Eigene Bilder und Symbole im boskoop-Stil sind willkommen. Siehe die [Einsteiger-Aufgaben](https://github.com/miccitant/boskoop/labels/good%20first%20issue).
+9. **Code:** Schau nach Aufgaben mit dem Label [`good first issue`](https://github.com/miccitant/boskoop/labels/good%20first%20issue) oder [`help wanted`](https://github.com/miccitant/boskoop/labels/help%20wanted).
+
+Was als Nächstes geplant ist, steht in der [Roadmap](ROADMAP.md).
 
 ## Für Code-Beiträge
 
@@ -35,11 +41,17 @@ Glad you want to help! You don't need to be a programmer.
 
 ### Ways to help
 
-1. **Tell us which Mac boskoop runs on.** This helps the most, especially from iMac, Mac mini and Mac Pro, which nobody has tested yet. Add your model to the [model list](docs/MODELLE.md), or just mention it in a [feature or question form](https://github.com/miccitant/boskoop/issues/new/choose).
-2. **Report wishes and bugs** using the [three forms](https://github.com/miccitant/boskoop/issues/new/choose): 🍏 Like on the Mac?, 💡 Feature request, 🐞 Something doesn't work. English or German, in your own words.
+1. **Tell us which Mac boskoop runs on.** This helps the most, especially from iMac, Mac mini and Mac Pro, which nobody has tested yet. Add your model to the [model list](docs/MODELLE.md), or just use the form [💻 My Mac: does it work?](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml).
+2. **Report wishes and bugs** using the [forms](https://github.com/miccitant/boskoop/issues/new/choose): 🍏 Like on the Mac?, 💡 Feature request, 🐞 Something doesn't work. English or German, in your own words.
 3. **Translate boskoop** into your language. See [sprachen/README.md](sprachen/README.md). A text editor is all you need.
-4. **Improve the guides** ([HOW-TO.md](docs/HOW-TO.md), [SO-GEHTS.md](docs/SO-GEHTS.md)). Typos, unclear steps, missing pictures: all welcome.
-5. **Code:** look for issues labeled [`good first issue`](https://github.com/miccitant/boskoop/labels/good%20first%20issue) or [`help wanted`](https://github.com/miccitant/boskoop/labels/help%20wanted).
+4. **Show your revived Mac** in the gallery [📸 My Mac lives again](docs/GALERIE.md#english): a photo and a few sentences. It encourages others.
+5. **Test boskoop on your Mac** without changing anything: the [tester checklist](docs/TESTEN.md#english) shows what to try in 15 minutes. As a thank-you, you're credited in the model list under "Tested by".
+6. **Answer questions** in the [Discussions](https://github.com/miccitant/boskoop/discussions). If a question comes up often, it belongs in the [FAQ](docs/FAQ.en.md).
+7. **Improve the guides** ([HOW-TO.md](docs/HOW-TO.md), [SO-GEHTS.md](docs/SO-GEHTS.md)). Typos, unclear steps, missing pictures: all welcome.
+8. **Wallpapers and pixel icons:** your own images and icons in the boskoop style are welcome. See the [beginner tasks](https://github.com/miccitant/boskoop/labels/good%20first%20issue).
+9. **Code:** look for issues labeled [`good first issue`](https://github.com/miccitant/boskoop/labels/good%20first%20issue) or [`help wanted`](https://github.com/miccitant/boskoop/labels/help%20wanted).
+
+What's planned next is in the [roadmap](ROADMAP.md#english).
 
 ### For code contributions
 

@@ -1093,6 +1093,25 @@ def page_fertig():
     b.pack_start(lab(_("Alles bereit."), "titel", xalign=0.5), False, False, 0)
     b.pack_start(lab(_("Viel Freude mit deinem Mac!\nDiese Tour findest du jederzeit wieder unter "
                        "Menü > Einstellungen > Willkommen."), "untertitel", xalign=0.5), False, False, 0)
+    # Hilfe und Rueckmeldung: die meisten finden sonst nie zu den Fragen und Formularen
+    karte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    karte.get_style_context().add_class("karte")
+    karte.set_size_request(600, -1)
+    karte.set_halign(Gtk.Align.CENTER)
+    karte.pack_start(lab(_("Fragen, Ideen oder etwas klappt nicht?"), "kartentitel", xalign=0.5), False, False, 0)
+    karte.pack_start(lab(_("boskoop wird von Menschen wie dir besser. Sag uns, was dir fehlt, und zeig uns deinen Mac. "
+                           "Alles findest du jederzeit im Apfelmenü unter „Hilfe & Feedback“."),
+                         "klein", xalign=0.5), False, False, 0)
+    zeile = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+    zeile.set_halign(Gtk.Align.CENTER)
+    for text, ziel in ((_("Häufige Fragen"), "fragen"), (_("Feedback geben"), "feedback"),
+                       (_("Mein Mac lebt wieder"), "lebt")):
+        k = Gtk.Button(label=text)
+        k.get_style_context().add_class("grau")
+        k.connect("clicked", lambda _k, z=ziel: start_bg("boskoop-apfel", "link", z))
+        zeile.pack_start(k, False, False, 0)
+    karte.pack_start(zeile, False, False, 4)
+    b.pack_start(karte, False, False, 10)
     return b
 
 

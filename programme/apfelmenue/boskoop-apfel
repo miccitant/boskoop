@@ -5,6 +5,7 @@
   boskoop-apfel neustart     Nachfrage, dann Neustart (nach 60 s automatisch)
   boskoop-apfel ausschalten  Nachfrage, dann Ausschalten (nach 60 s automatisch)
   boskoop-apfel abmelden     Nachfrage, dann Abmelden (nach 60 s automatisch)
+  boskoop-apfel link ZIEL    Hilfe- und Mitmach-Seite im Browser oeffnen (ZIEL: siehe LINKS)
 """
 import gettext
 import os
@@ -14,6 +15,7 @@ import re
 import signal
 import subprocess
 import sys
+import urllib.parse
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Gdk, GdkPixbuf
@@ -431,8 +433,55 @@ def nachfragen(was):
         os.execvp("xfce4-session-logout", ["xfce4-session-logout", option])
 
 
+# Hilfe & Feedback: Ziele fuer "boskoop-apfel link ZIEL" (Apfelmenue und Willkommen nutzen sie).
+# Wert: (deutsche Adresse, englische Adresse); {modell} wird durch Modell und Kennung ersetzt.
+GITHUB = "https://github.com/miccitant/boskoop"
+SEITE = "https://macfixer.org/apps/boskoop/"
+PAGE = "https://macfixer.org/en/apps/boskoop/"
+LINKS = {
+    "fragen": (SEITE + "#fragen", PAGE + "#faq"),
+    "anleitung": ("https://macfixer.org/anleitungen/boskoop/", "https://macfixer.org/en/guides/boskoop/"),
+    "frage": (GITHUB + "/discussions", GITHUB + "/discussions"),
+    "feedback": (GITHUB + "/issues/new/choose", GITHUB + "/issues/new/choose"),
+    "wunsch": (GITHUB + "/issues/new?template=2-wunsch.yml", GITHUB + "/issues/new?template=2-wunsch.yml"),
+    "fehler": (GITHUB + "/issues/new?template=3-fehler.yml", GITHUB + "/issues/new?template=3-fehler.yml"),
+    "modell": (GITHUB + "/issues/new?template=4-modell.yml&modell={modell}",
+               GITHUB + "/issues/new?template=4-modell.yml&modell={modell}"),
+    "lebt": (GITHUB + "/issues/new?template=5-mein-mac-lebt.yml&modell={modell}",
+             GITHUB + "/issues/new?template=5-mein-mac-lebt.yml&modell={modell}"),
+    "mitmachen": (SEITE + "#mitmachen", PAGE + "#community"),
+    "roadmap": (GITHUB + "/blob/main/ROADMAP.md", GITHUB + "/blob/main/ROADMAP.md#english"),
+}
+
+
+def link_adresse(ziel):
+    de, en = LINKS[ziel]
+    adresse = de if SPRACHE == "de" else en
+    if "{modell}" in adresse:
+        name, zusatz, kennung = modell()
+        if not kennung and name == "Computer":
+            return adresse.replace("&modell={modell}", "")
+        text = " ".join(t for t in (name, zusatz, "(%s)" % kennung if kennung and kennung != name else "") if t)
+        adresse = adresse.replace("{modell}", urllib.parse.quote(text))
+    return adresse
+
+
+def link(ziel):
+    if ziel not in LINKS:
+        print(__doc__)
+        sys.exit(1)
+    adresse = link_adresse(ziel)
+    for prog in ("xdg-open", "exo-open", "firefox"):
+        if GLib.find_program_in_path(prog):
+            os.execvp(prog, [prog, adresse])
+    print(adresse)
+
+
 def main():
     was = sys.argv[1] if len(sys.argv) > 1 else "ueber"
+    if was == "link" and len(sys.argv) > 2:
+        link(sys.argv[2])
+        return
     if was == "ueber":
         ueber()
     elif was == "beenden":

@@ -35,7 +35,7 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 
 1. Diese Seite öffnen: **[sourceforge.net/projects/boskoop](https://sourceforge.net/projects/boskoop/)**
 2. Auf den großen grünen Knopf **„Download“** klicken.
-3. Die Datei heißt `boskoop-22.3.1.iso` und ist etwa 4 GB groß. Je nach Internet dauert das eine halbe Stunde oder länger.
+3. Die Datei heißt `boskoop-22.3.2.iso` und ist etwa 4 GB groß. Je nach Internet dauert das eine halbe Stunde oder länger.
 
 Eine „ISO“ ist eine Art Paket, in dem das ganze System steckt. Öffne sie nicht per Doppelklick, sie kommt im nächsten Schritt auf den Stick.
 
@@ -46,7 +46,7 @@ Dafür gibt es das kostenlose Programm **balenaEtcher**.
 1. Auf **[etcher.balena.io](https://etcher.balena.io)** balenaEtcher für deinen Computer herunterladen und öffnen. Am Mac: die Datei öffnen und das Programm in den Ordner „Programme“ ziehen.
 2. Den USB-Stick einstecken.
 3. In balenaEtcher:
-   - **„Flash from file“** klicken und `boskoop-22.3.1.iso` aus dem Ordner „Downloads“ wählen.
+   - **„Flash from file“** klicken und `boskoop-22.3.2.iso` aus dem Ordner „Downloads“ wählen.
    - **„Select target“** klicken und deinen USB-Stick wählen. Achte darauf, dass es wirklich der Stick ist und nicht eine externe Festplatte.
    - **„Flash!“** klicken und dein Passwort eingeben, wenn der Mac danach fragt.
 4. Warten, bis „Flash Complete“ erscheint (etwa 10 Minuten). Danach meldet der Mac vielleicht, dass er den Stick nicht lesen kann. Das ist normal, einfach auf „Auswerfen“ klicken.
