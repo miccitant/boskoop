@@ -34,13 +34,17 @@ install -m 644 "$P/leise-leiste.desktop" /etc/xdg/autostart/leise-leiste.desktop
 grep -q '^AUSGEWOGEN_LUEFTER=' /etc/leise.conf 2>/dev/null || echo 'AUSGEWOGEN_LUEFTER="62 70 86"' >> /etc/leise.conf
 install -m 755 "$T/programme/systemeinstellungen/boskoop-einstellungen" /usr/local/bin/boskoop-einstellungen
 python3 -I "$T/sprachen/mo-bauen.py" /usr/share/locale >/dev/null 2>&1 || true
-echo ">>> Abstimmung (Speicher, Schutz vor Einfrieren, Firefox)"
+echo ">>> Abstimmung (Speicher, Schutz vor Einfrieren, Browser, unnoetige Dienste)"
 install -m 755 "$A/boskoop-speicher" /usr/local/sbin/boskoop-speicher
 install -m 755 "$T/programme/besser/boskoop-pflege" /usr/local/sbin/boskoop-pflege
 install -D -m 644 "$A/zramswap-boskoop.conf" /etc/systemd/system/zramswap.service.d/boskoop.conf
 install -D -m 644 "$A/earlyoom-boskoop.conf" /etc/systemd/system/earlyoom.service.d/boskoop.conf
 install -D -m 644 "$A/mbpfan-nur-macbook.conf" /etc/systemd/system/mbpfan.service.d/nur-macbook.conf
 install -m 644 "$A/boskoop-anpassen.service" /etc/systemd/system/boskoop-anpassen.service
+install -m 644 "$A/61-boskoop-mobilfunk.rules" /etc/udev/rules.d/61-boskoop-mobilfunk.rules
+install -m 755 "$A/boskoop-speicherhinweis" /usr/local/bin/boskoop-speicherhinweis
+install -m 644 "$A/boskoop-speicherhinweis.desktop" /etc/xdg/autostart/boskoop-speicherhinweis.desktop
+install -D -m 644 "$T/programme/nachruesten/schritte/60-autostart-schlank.sh" /usr/share/boskoop/nachruesten/60-autostart-schlank.sh
 install -D -m 644 "$T/config/root/etc/default/zramswap" /etc/boskoop/geschuetzt/etc/default/zramswap
 if [ "$(grep -v '^[[:space:]]*\(#\|$\)' /etc/default/zramswap 2>/dev/null | tr -d ' ' | sort | tr '\n' ' ')" = "ALGO=zstd PERCENT=75 PRIORITY=100 " ]; then
     install -m 644 "$T/config/root/etc/default/zramswap" /etc/default/zramswap      # gilt ab dem naechsten Start
@@ -66,7 +70,12 @@ AUSGABE=/var/log/leise-messen.txt /usr/local/sbin/leise-messen
 if [ -n "$SUDO_USER" ] && [ -d "$H/Claude" ]; then
     mkdir -p "$H/Claude/intel-optimal"
     { cat /var/log/leise-messen.txt; echo; echo "--- danach"; /usr/local/bin/leise status; swapon --show; sysctl vm.swappiness vm.page-cluster
-      systemctl is-active earlyoom mbpfan leise-spiel.path; cat /etc/firefox/policies/policies.json 2>/dev/null; } > "$H/Claude/intel-optimal/messung.txt" 2>&1
+      systemctl is-active earlyoom mbpfan leise-spiel.path; cat /etc/firefox/policies/policies.json 2>/dev/null
+      echo "--- Browser, Dienste, Ruckelschutz"; /usr/local/sbin/boskoop-pflege status; cat /var/lib/boskoop/entruempelt.json
+      cat /sys/kernel/mm/lru_gen/enabled /sys/kernel/mm/lru_gen/min_ttl_ms
+      for o in /etc/opt/chrome /etc/chromium /etc/brave; do cat $o/policies/*/boskoop-*.json; done
+      systemctl is-enabled irqbalance kerneloops rsyslog ModemManager NetworkManager-wait-online; systemctl status earlyoom --no-pager | head -12
+      systemd-analyze 2>/dev/null | head -2; } > "$H/Claude/intel-optimal/messung.txt" 2>&1
     chown -R "$SUDO_USER": "$H/Claude/intel-optimal"
 fi
 echo

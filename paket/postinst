@@ -41,11 +41,13 @@ if systemctl is-enabled leise.service >/dev/null 2>&1; then
     fi
 fi
 # Abstimmung: Schutz vor Einfrieren mit boskoops Ausnahmen, Kernel auf zram einstellen (sofort, ohne Neustart),
-# Firefox an diesen Mac anpassen (nach jedem Update neu pruefen). mbpfan: auf Schreibtisch-Macs anhalten,
+# Firefox, Chrome, Chromium, Brave an diesen Mac anpassen (nach jedem Update neu pruefen; beim ersten Mal schaltet
+# "anpassen" auch Dienste ab, die auf einem Mac nichts tun). mbpfan: auf Schreibtisch-Macs anhalten,
 # dort regelt der Mac die Luefter selbst.
 rm -f /var/lib/boskoop/angepasst
 systemctl enable boskoop-anpassen.service >/dev/null 2>&1 || true
 if [ -d /run/systemd/system ]; then
+    udevadm control --reload >/dev/null 2>&1 || true
     systemctl try-restart earlyoom.service >/dev/null 2>&1 || true
     /usr/local/sbin/boskoop-speicher >/dev/null 2>&1 || true
     systemctl --no-block start boskoop-anpassen.service >/dev/null 2>&1 || true

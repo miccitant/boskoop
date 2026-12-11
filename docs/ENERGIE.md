@@ -55,9 +55,19 @@ Festplatte und Netzteil kühlen. Die Energiemodi wirken dort über die Leistung 
   komprimiert nur 350 MB.
 - **Passende Kernel-Einstellungen:** früh in den schnellen zram auslagern, seitenweise zurückholen
   (`boskoop-speicher`).
+- **Ruckelschutz:** Was in der letzten Sekunde benutzt wurde, lagert der Kernel nicht aus (`min_ttl_ms` 1000).
+  So bleibt der Schreibtisch bedienbar, auch wenn der Speicher knapp wird.
 - **Schutz vor Einfrieren:** Ist der Speicher wirklich voll, beendet `earlyoom` das größte Programm, zuerst
-  Browser-Tabs. Schreibtisch, Leiste, Dock und Ton bleiben.
+  Browser-Tabs. Schreibtisch, Leiste, Dock und Ton bleiben. Eine Mitteilung sagt, was beendet wurde.
 - **Firefox:** Bei weniger als 6 GB weniger Prozesse; Tabs im Hintergrund werden bei Speichermangel entladen.
+- **Chrome, Chromium, Brave:** Der Arbeitsspeicher-Sparmodus ist an (bei weniger als 6 GB auf „Maximal“), und nach
+  dem Schließen läuft der Browser nicht im Hintergrund weiter. Das sind Vorgaben, in den Einstellungen des Browsers
+  unter „Leistung“ und „System“ änderbar.
+- **Weniger Hintergrunddienste:** boskoop schaltet einmal ab, was auf einem Mac nichts tut: `ModemManager`
+  (startet von selbst, wenn ein Mobilfunk-Stick angesteckt wird), `irqbalance` (für Server), `kerneloops`
+  (Fehlerberichte an Dritte), `rsyslog` (zweites Protokoll neben dem Journal) und das Warten aufs Netzwerk beim
+  Start. Zurück: Systemeinstellungen → Allgemein → Tempo, oder `sudo boskoop-pflege entruempeln zurueck`.
+  Die Leisten-Helfer `hp-systray` und `mintreport-tray` starten nicht mehr mit (zurück unter Anmeldeobjekte).
 
 ## Videos
 
@@ -65,6 +75,10 @@ Kann die Grafik das Videoformat nicht selbst abspielen, rechnet der Prozessor: h
 H.264, aber nicht VP9 oder AV1, die YouTube sonst liefert. Auf MacBooks ohne VP9 verlangt Firefox deshalb H.264
 (bis 1080p). Schreibtisch-Macs ab 2011 behalten VP9, damit 4K möglich bleibt. Umstellen: `about:config` →
 `media.mediasource.vp9.enabled`.
+
+Chrome, Chromium und Brave rechnen unter Linux jedes Video im Prozessor. H.264 kostet dabei am wenigsten. Auf
+MacBooks und auf Macs vor 2011 richtet boskoop dort deshalb die Erweiterung „enhanced-h264ify“ ein, die auf
+YouTube H.264 verlangt. Sie darf nur auf YouTube arbeiten. Ausschalten: im Browser unter Erweiterungen.
 
 ## Selbst einstellen
 
@@ -156,9 +170,19 @@ supply. There the energy modes act through processor power.
 - **Compressed memory (zram):** sized by installed RAM: up to 3 GB 150 %, up to 6 GB 100 %, up to 12 GB 60 %,
   above 30 %. Measured on a MacBook Pro 13" 2013 with 4 GB: 1.6 GB of swapped-out data take only 350 MB compressed.
 - **Matching kernel settings:** swap early into fast zram, read back page by page (`boskoop-speicher`).
+- **Jank protection:** the kernel does not swap out what was used during the last second (`min_ttl_ms` 1000), so
+  the desktop stays usable when memory gets tight.
 - **Protection against freezing:** when memory is really full, `earlyoom` ends the largest program, browser tabs
-  first. Desktop, panel, dock and sound stay.
+  first. Desktop, panel, dock and sound stay. A notification says what was ended.
 - **Firefox:** fewer processes below 6 GB; background tabs are unloaded when memory runs low.
+- **Chrome, Chromium, Brave:** Memory Saver is on (set to "Maximum" below 6 GB) and the browser does not keep
+  running in the background after you close it. These are defaults; change them in the browser settings under
+  "Performance" and "System".
+- **Fewer background services:** boskoop turns off, once, what does nothing on a Mac: `ModemManager` (starts by
+  itself when a mobile broadband stick is plugged in), `irqbalance` (for servers), `kerneloops` (error reports to
+  third parties), `rsyslog` (a second log next to the journal) and waiting for the network at boot. To undo:
+  System Settings → General → Speed, or `sudo boskoop-pflege entruempeln zurueck`. The tray helpers `hp-systray`
+  and `mintreport-tray` no longer start at login (undo under Login Items).
 
 ### Videos
 
@@ -166,6 +190,10 @@ If the graphics chip cannot decode a video format itself, the processor does the
 2016 decode H.264 but not VP9 or AV1, which YouTube serves otherwise. On MacBooks without VP9, Firefox therefore
 asks for H.264 (up to 1080p). Desktop Macs from 2011 keep VP9 so 4K stays possible. To change it: `about:config` →
 `media.mediasource.vp9.enabled`.
+
+Chrome, Chromium and Brave decode every video on the processor under Linux. H.264 costs the least. On MacBooks and
+on Macs before 2011, boskoop therefore sets up the extension "enhanced-h264ify" there, which asks YouTube for
+H.264. It is only allowed to work on YouTube. To turn it off: in the browser under Extensions.
 
 ### Tune it yourself
 

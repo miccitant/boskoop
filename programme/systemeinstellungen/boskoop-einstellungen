@@ -3646,6 +3646,23 @@ def bereich_tempo(fenster):
                               kachel=Kachel("orange", "power-profile-performance-symbolic", 28))),
                  False, False, 0)
     s.pack_start(meldung, False, False, 0)
+
+    # Dienste, die auf einem Mac nichts tun (boskoop schaltet sie einmal von selbst ab; hier der Weg zurueck)
+    if os.path.exists(PFLEGE):
+        dienste_meldung = label("", "dim fuss", wrap=True)
+
+        def dienste(an):
+            dienste_meldung.set_text(_("Wird eingestellt …"))
+            pflege(["entruempeln"] if an else ["entruempeln", "zurueck"],
+                   lambda e: dienste_meldung.set_text(
+                       (_("Die unnötigen Dienste sind aus.") if an else _("Die Dienste laufen wieder.")) if e else
+                       _("Abgebrochen.")))
+        s.pack_start(gruppe(schalter(
+            _("Unnötige Hintergrunddienste abschalten"), pflege_status().get("entruempelt"), dienste,
+            unter=_("Dienste, die auf einem Mac nichts tun: für Mobilfunk-Sticks (startet beim Anstecken von "
+                    "selbst), für Server mit vielen Prozessoren, Fehlerberichte an Dritte und ein zweites "
+                    "Systemprotokoll. Spart Arbeitsspeicher und schont die SSD."))), False, False, 0)
+        s.pack_start(dienste_meldung, False, False, 0)
     return s
 
 

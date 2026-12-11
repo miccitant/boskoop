@@ -167,13 +167,16 @@ put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.pol
 put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
 put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
 
-# ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Firefox je Mac ----------
+# ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
 AB=$C/programme/abstimmung
 put $AB/boskoop-speicher          usr/local/sbin/boskoop-speicher 755
 put $AB/zramswap-boskoop.conf     etc/systemd/system/zramswap.service.d/boskoop.conf 644
 put $AB/earlyoom-boskoop.conf     etc/systemd/system/earlyoom.service.d/boskoop.conf 644
 put $AB/mbpfan-nur-macbook.conf   etc/systemd/system/mbpfan.service.d/nur-macbook.conf 644
 put $AB/boskoop-anpassen.service  etc/systemd/system/boskoop-anpassen.service 644
+put $AB/61-boskoop-mobilfunk.rules etc/udev/rules.d/61-boskoop-mobilfunk.rules 644
+put $AB/boskoop-speicherhinweis   usr/local/bin/boskoop-speicherhinweis 755
+put $AB/boskoop-speicherhinweis.desktop etc/xdg/autostart/boskoop-speicherhinweis.desktop 644
 
 # ---------- Ausschaltknopf, Schwung ----------
 put $C/programme/ausschaltknopf/ausschaltknopf usr/local/bin/ausschaltknopf 755

@@ -21,6 +21,9 @@ xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing
     --package-name=boskoop -o sprachen/boskoop.pot \
     programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c \
     programme/mac-lieblinge/emoji/boskoop-emoji.c programme/mac-lieblinge/hud/boskoop-hud.c
+# Shell-Skripte (gettext "...") dazu
+xgettext --language=Shell --from-code=UTF-8 --join-existing --sort-by-file --package-name=boskoop \
+    -o sprachen/boskoop.pot programme/abstimmung/boskoop-speicherhinweis
 for po in sprachen/*.po; do
     [ -f "$po" ] || continue
     msgmerge --quiet --update --backup=none --no-fuzzy-matching "$po" sprachen/boskoop.pot

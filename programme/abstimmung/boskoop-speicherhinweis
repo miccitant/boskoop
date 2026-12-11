@@ -1,0 +1,27 @@
+#!/bin/sh
+# boskoop-speicherhinweis: sagt Bescheid, wenn der Arbeitsspeicher voll war und earlyoom deshalb ein Programm
+# beendet hat. Sonst verschwindet ein Tab oder Programm scheinbar grundlos.
+# earlyoom (-n) meldet es als Signal auf dem System-Bus; dieses Skript laeuft im Konto mit (Autostart), hoert zu
+# und zeigt eine Mitteilung. Zwei winzige Prozesse (dbus-monitor, sh), zusammen rund 2 MB.
+#   boskoop-speicherhinweis --probe "Low memory! Killing process 123 firefox"    zeigt die Mitteilung einmal
+export TEXTDOMAIN=boskoop
+zeigen() {                      # $1 = Zeile von earlyoom: Low memory! Killing process 1234 name
+    name=${1#*Killing process }; name=${name#* }
+    case "$name" in
+        "Web Content"|"Isolated Web Co"|"Isolated Servic"|WebExtensions|"Privileged Cont"|chrome|chromium|brave|"Chrome_ChildIOT")
+            was=$(gettext "einen Browser-Tab");;
+        *)  was="„$name“";;
+    esac
+    titel=$(gettext "Der Arbeitsspeicher war voll")
+    text=$(printf "$(gettext "boskoop hat %s beendet, damit der Mac nicht einfriert. Weniger Tabs oder Programme zugleich offen halten hilft.")" "$was")
+    if [ -n "$BOSKOOP_TEST_AUSGABE" ]; then printf '%s|%s\n' "$titel" "$text" >> "$BOSKOOP_TEST_AUSGABE"; return; fi
+    notify-send -a boskoop -i dialog-warning -u normal "$titel" "$text" 2>/dev/null
+}
+if [ "$1" = --probe ]; then zeigen "$2"; exit 0; fi
+command -v dbus-monitor >/dev/null || exit 0
+dbus-monitor --system "type='signal',interface='net.nuetzlich.SystemNotifications',member='Notify'" 2>/dev/null |
+while IFS= read -r z; do
+    case "$z" in
+        *'string "Low memory! Killing process '*) z=${z#*string \"}; zeigen "${z%\"}";;
+    esac
+done
