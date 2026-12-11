@@ -22,10 +22,12 @@ install -Dm755 -t /usr/local/bin "$D/spotlight/boskoop-spotlight" "$D/uebersicht
 bauen() {
     cc -O2 -o /usr/local/bin/boskoop-ecken "$D/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr && \
     cc -O2 -o /usr/local/bin/boskoop-mission "$D/mission-control/boskoop-mission.c" \
-        $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
+        $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm && \
+    cc -O2 -o /usr/local/bin/boskoop-auswahl "$D/bildschirmfoto/boskoop-auswahl.c" \
+        $(pkg-config --cflags --libs x11 xcomposite xrender xext gdk-pixbuf-2.0) -lm
 }
 if ! bauen 2>/dev/null; then
-    inst gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev
+    inst gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxext-dev libgdk-pixbuf-2.0-dev
     bauen || echo "Hinweis: aktive Ecken / Mission Control nicht gebaut"
 fi
 install -Dm644 "$D/mission-control/ecken.conf" /etc/xdg/boskoop/ecken.conf
