@@ -110,7 +110,9 @@ static void klima_schritt(const klima_vorgabe *v, klima_zustand *z, double t_roh
                 if (z->pl1 < v->pl1_boden) z->pl1 = v->pl1_boden;
                 z->seit_pl1 = 0.0;
             }
-        } else if (!z->not && z->t_f < grenze - KLIMA_BAND && z->pl1 < v->pl1_modus && z->seit_pl1 >= KLIMA_WARTEN_AUF_S) {
+        } else if (!z->not && z->pl1 < v->pl1_modus && z->seit_pl1 >= KLIMA_WARTEN_AUF_S &&
+                   (z->t_f < grenze - KLIMA_BAND || (z->anteil < d - 0.05 && z->t_f < grenze - 1.0))) {
+            /* kuehl genug, oder der Luefter hat noch Luft bis zum Deckel: Leistung geht vor */
             z->pl1 += klima_schrittweite(v);
             if (z->pl1 > v->pl1_modus) z->pl1 = v->pl1_modus;
             z->seit_pl1 = 0.0;

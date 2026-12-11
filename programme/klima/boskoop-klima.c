@@ -175,7 +175,8 @@ static int vorgaben_lesen(vorgaben *g, int *neu) {
     if (pl1 < 3 || pl1 > 200 || !RAPL[0]) pl1 = 0;
     if (boden < 3 || boden > pl1) boden = pl1 > 0 ? (pl1 * 0.6 < 4 ? 4 : pl1 * 0.6) : 0;
     g->v.t_steigt = steigt; g->v.t_voll = voll; g->v.deckel = deckel / 100.0;
-    g->v.t_not = t_krit - 8.0;
+    /* Not: 8 Grad vor der Grenze des Prozessors; ohne Deckel (Power) erst 5 Grad davor, dort geht Leistung vor */
+    g->v.t_not = t_krit - (deckel >= 99.5 ? 5.0 : 8.0);
     g->v.pl1_modus = pl1; g->v.pl1_boden = boden;
     g->geaendert = st.st_mtime; g->groesse = st.st_size;
     *neu = 1;
