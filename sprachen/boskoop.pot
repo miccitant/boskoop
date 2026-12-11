@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 13:16+0000\n"
+"POT-Creation-Date: 2026-12-11 13:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -232,7 +232,7 @@ msgstr ""
 #: programme/daten-uebernehmen/daten-uebernehmen:1611
 #: programme/daten-uebernehmen/daten-uebernehmen:1847
 #: programme/fremde-programme/boskoop-appimage:193
-#: programme/fremde-programme/boskoop-fremdes-programm:354
+#: programme/fremde-programme/boskoop-fremdes-programm:351
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/systemeinstellungen/boskoop-einstellungen:560
 msgid "Abbrechen"
@@ -1160,6 +1160,7 @@ msgid "Weitere Daten übernehmen"
 msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1941
+#: programme/fremde-programme/boskoop-fremdes-programm:313
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:95
 #: programme/mac-lieblinge/diktat/boskoop-diktat:141
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:604
@@ -1207,106 +1208,115 @@ msgstr ""
 msgid "„%s“ gibt es nicht mehr. Der Eintrag wurde entfernt."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:198
+#: programme/fremde-programme/boskoop-fremdes-programm:196
 msgid "Web-App"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:263
+#: programme/fremde-programme/boskoop-fremdes-programm:251
 #, python-format
 msgid "„%s“ ist ein Programm für den Mac."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:264
+#: programme/fremde-programme/boskoop-fremdes-programm:252
 #, python-format
 msgid "„%s“ ist ein Programm für Windows."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:266
+#: programme/fremde-programme/boskoop-fremdes-programm:254
 msgid "Programme für macOS laufen unter boskoop nicht, auch auf einem Mac."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:268
+#: programme/fremde-programme/boskoop-fremdes-programm:256
 msgid "Programme für Windows laufen unter boskoop nicht."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:270
+#: programme/fremde-programme/boskoop-fremdes-programm:258
 #, python-format
 msgid "Aber %s ist schon da."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:271
+#: programme/fremde-programme/boskoop-fremdes-programm:259
+#: programme/fremde-programme/boskoop-fremdes-programm:312
 #, python-format
 msgid "%s öffnen"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:273
+#: programme/fremde-programme/boskoop-fremdes-programm:261
 #, python-format
-msgid ""
-"Aber %s gibt es auch für Linux, im App Store mit einem Klick auf "
-"„Installieren“."
+msgid "Aber %s gibt es auch für Linux, kostenlos aus dem App Store."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:274
+#: programme/fremde-programme/boskoop-fremdes-programm:262
 #, python-format
-msgid "%s für Linux holen"
+msgid "%s laden"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:276
+#: programme/fremde-programme/boskoop-fremdes-programm:264
 #, python-format
 msgid ""
 "Aber %s läuft im Browser. boskoop legt es dir wie ein Programm unter "
 "Programme ab."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:277
+#: programme/fremde-programme/boskoop-fremdes-programm:265
 #: programme/willkommen/willkommen:220
 #, python-format
 msgid "%s im Browser öffnen"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:279
+#: programme/fremde-programme/boskoop-fremdes-programm:267
 #, python-format
 msgid ""
 "Aber %s gibt es beim Hersteller auch für Linux: dort die Version für Ubuntu "
 "(.deb) laden und doppelklicken."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:280
+#: programme/fremde-programme/boskoop-fremdes-programm:268
 msgid "Download-Seite öffnen"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:282
+#: programme/fremde-programme/boskoop-fremdes-programm:270
 #, python-format
 msgid ""
-"Viele Programme gibt es auch für Linux. Such im App Store nach „%s“, der "
-"Name ist schon kopiert (⌘V)."
+"Viele Programme gibt es auch für Linux. Der Knopf öffnet den App Store und "
+"kopiert „%s“, dort einfach ⌘V drücken."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:283
-msgid "App Store öffnen"
+#: programme/fremde-programme/boskoop-fremdes-programm:271
+msgid "Im App Store suchen"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:306
-msgid "Öffne den App Store …"
+#: programme/fremde-programme/boskoop-fremdes-programm:297
+#, python-format
+msgid "%s wird geladen … das kann ein paar Minuten dauern."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:319
+#: programme/fremde-programme/boskoop-fremdes-programm:311
+#, python-format
+msgid "%s ist installiert. Du findest es unter Programme und mit Spotlight."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-fremdes-programm:315
 msgid "Keine Verbindung zum App Store. Ist das Internet an?"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:336
+#: programme/fremde-programme/boskoop-fremdes-programm:317
+msgid "Das Installieren hat nicht geklappt."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-fremdes-programm:333
 msgid "Packe aus …"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:348
+#: programme/fremde-programme/boskoop-fremdes-programm:345
 msgid "Das ließ sich leider nicht auspacken."
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:352
+#: programme/fremde-programme/boskoop-fremdes-programm:349
 msgid "Trotzdem auspacken"
 msgstr ""
 
-#: programme/fremde-programme/boskoop-fremdes-programm:353
+#: programme/fremde-programme/boskoop-fremdes-programm:350
 msgid ""
 "Die Dateien darin in einen Ordner daneben legen (z. B. Bilder, Schriften, "
 "Anleitungen)"

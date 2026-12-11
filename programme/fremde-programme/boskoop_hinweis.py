@@ -34,6 +34,7 @@ window.boskoop-hinweis { background-color: transparent; }
 }
 .boskoop-hinweis button.haupt:hover { background-image: none; background-color: shade(@theme_selected_bg_color, 1.08); }
 .boskoop-hinweis button.haupt:active { background-color: shade(@theme_selected_bg_color, 0.92); }
+.boskoop-hinweis button.haupt:disabled { background-color: alpha(@theme_selected_bg_color, 0.45); }
 """
 
 
@@ -95,11 +96,18 @@ class Hinweis:
         self.status_label.set_no_show_all(True)
         k.pack_start(self.status_label, False, False, 0)
 
+        self.balken_w = Gtk.ProgressBar()
+        self.balken_w.set_margin_top(10)
+        self.balken_w.set_no_show_all(True)
+        k.pack_start(self.balken_w, False, False, 0)
+        self._puls = 0
+
         self.knopfleiste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.knopfleiste.set_margin_top(18)
         k.pack_start(self.knopfleiste, False, False, 0)
         self.knoepfe = []
         self._haupt = self._abbrechen = None
+        self._gezeigt = 0
 
     # ------------------------------------------------------------------ Knoepfe
     def knopf(self, beschriftung, wenn, haupt=False, abbrechen=False, hinweis=None):
@@ -124,6 +132,10 @@ class Hinweis:
             else:
                 self.schliessen()
             return True
+        # in der ersten Sekunde keine Tasten (ein schon laufendes Tippen soll nichts ausloesen)
+        if GLib.get_monotonic_time() - self._gezeigt < 1000000 and e.keyval in (
+                Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+            return True
         if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and self._haupt and self._haupt.get_sensitive():
             if not isinstance(w.get_focus(), Gtk.Button) or w.get_focus() is self._haupt:
                 self._haupt.clicked()
@@ -141,6 +153,25 @@ class Hinweis:
         self.status_label.set_margin_top(10 if text else 0)
         self.status_label.set_visible(bool(text))
 
+    def balken(self, an, anteil=None):
+        """Fortschrittsbalken: an=True pulsiert (oder zeigt anteil 0..1), an=False versteckt."""
+        if self._puls:
+            GLib.source_remove(self._puls)
+            self._puls = 0
+        self.balken_w.set_visible(an)
+        if an and anteil is None:
+            self._puls = GLib.timeout_add(120, lambda: (self.balken_w.pulse(), True)[1])
+        elif an:
+            self.balken_w.set_fraction(anteil)
+
+    def nur_noch(self, abbrechen_text):
+        """Nach getaner Arbeit: nur Hauptknopf und Abbrechen (umbenannt, z. B. "Fertig") bleiben."""
+        for b, h in self.knoepfe:
+            if not h and b is not self._abbrechen:
+                b.hide()
+        if self._abbrechen:
+            self._abbrechen.set_label(abbrechen_text)
+
     def gesperrt(self, ja):
         for b, _h in self.knoepfe:
             b.set_sensitive(not ja)
@@ -156,6 +187,7 @@ class Hinweis:
         for b in reihe:
             self.knopfleiste.pack_start(b, False, False, 0)
         self.win.show_all()
+        self._gezeigt = GLib.get_monotonic_time()
         if self._haupt:
             self._haupt.grab_default()
             self._haupt.grab_focus()

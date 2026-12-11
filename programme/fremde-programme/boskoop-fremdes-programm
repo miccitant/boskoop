@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """boskoop-fremdes-programm: Doppelklick auf ein Mac- oder Windows-Programm (.dmg, .pkg, .exe, .msi).
 Erklaert freundlich, dass es unter Linux nicht laeuft, und bietet mit einem Klick die Linux-Version an:
-Seite im App Store (Flathub), schon eingebautes Programm oeffnen, Web-App anlegen oder Download-Seite.
+direkt aus Flathub installieren (wie "Laden" im App Store), schon eingebautes Programm oeffnen, Web-App anlegen oder Download-Seite.
   boskoop-fremdes-programm DATEI            Dialog zeigen
   boskoop-fremdes-programm --web URL        Web-App oeffnen (Chrome/Chromium ohne Adressleiste, sonst Browser)
   boskoop-fremdes-programm --test DATEI     nur ausgeben, was erkannt wurde (ohne Fenster)
@@ -13,10 +13,8 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import urllib.parse
-import urllib.request
 
 
 def _sprache():
@@ -201,16 +199,6 @@ def webapp_anlegen(name, url):
     return datei
 
 
-def flatpakref_holen(fid):
-    """App-Store-Datei von Flathub (wie der Knopf "Installieren" auf flathub.org)"""
-    ziel = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), "%s.flatpakref" % fid)
-    req = urllib.request.Request("https://dl.flathub.org/repo/appstream/%s.flatpakref" % fid,
-                                 headers={"User-Agent": "boskoop"})
-    with urllib.request.urlopen(req, timeout=20) as r, open(ziel, "wb") as f:
-        f.write(r.read())
-    return ziel
-
-
 def auspacken(pfad):
     """.dmg/.pkg mit 7-Zip in einen Ordner daneben auspacken und im Finder zeigen."""
     z = shutil.which("7z") or shutil.which("7zz")
@@ -270,8 +258,8 @@ def dialog(pfad):
         weiter = _("Aber %s ist schon da.") % name
         knopf = _("%s öffnen") % name
     elif art == "flatpak":
-        weiter = _("Aber %s gibt es auch für Linux, im App Store mit einem Klick auf „Installieren“.") % name
-        knopf = _("%s für Linux holen") % name
+        weiter = _("Aber %s gibt es auch für Linux, kostenlos aus dem App Store.") % name
+        knopf = _("%s laden") % name
     elif art == "web":
         weiter = _("Aber %s läuft im Browser. boskoop legt es dir wie ein Programm unter Programme ab.") % name
         knopf = _("%s im Browser öffnen") % name
@@ -279,12 +267,14 @@ def dialog(pfad):
         weiter = _("Aber %s gibt es beim Hersteller auch für Linux: dort die Version für Ubuntu (.deb) laden und doppelklicken.") % name
         knopf = _("Download-Seite öffnen")
     else:
-        weiter = _("Viele Programme gibt es auch für Linux. Such im App Store nach „%s“, der Name ist schon kopiert (⌘V).") % name
-        knopf = _("App Store öffnen")
+        weiter = _("Viele Programme gibt es auch für Linux. Der Knopf öffnet den App Store und kopiert „%s“, dort einfach ⌘V drücken.") % name
+        knopf = _("Im App Store suchen")
 
     h = Hinweis(titel, grund + "\n\n" + weiter, symbol_fuer(art, ziel))
+    zustand = {"art": art}
 
     def ok(h):
+        art = zustand["art"]
         if art == "da":
             starten(["gtk-launch", ziel])
             h.schliessen()
@@ -299,25 +289,32 @@ def dialog(pfad):
             starten(["xdg-open", ziel])
             h.schliessen()
         elif art == "flatpak":
-            if not shutil.which("mintinstall"):
+            if not shutil.which("flatpak"):
                 starten(["xdg-open", "https://flathub.org/apps/" + ziel])
                 h.schliessen()
                 return
-            h.status(_("Öffne den App Store …"))
+            # wie "Laden" im App Store: direkt installieren (Passwortabfrage kommt vom System)
+            h.status(_("%s wird geladen … das kann ein paar Minuten dauern.") % name)
+            h.balken(True)
             h.gesperrt(True)
 
             def arbeit():
-                try:
-                    ref = flatpakref_holen(ziel)
-                except Exception:
-                    GLib.idle_add(fehler)
-                    return
-                starten(["mintinstall", "install", ref])
-                GLib.idle_add(h.schliessen)
+                r = subprocess.run(["flatpak", "install", "--system", "-y", "--noninteractive", "flathub", ziel],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                GLib.idle_add(fertig, r.returncode == 0 or flatpak_da(ziel), r.stdout[-400:])
 
-            def fehler():
-                h.status(_("Keine Verbindung zum App Store. Ist das Internet an?"))
+            def fertig(erfolg, ausgabe):
+                h.balken(False)
                 h.gesperrt(False)
+                if erfolg:
+                    zustand["art"] = "flatpak-da"
+                    h.status(_("%s ist installiert. Du findest es unter Programme und mit Spotlight.") % name)
+                    haupt.set_label(_("%s öffnen") % name)
+                    h.nur_noch(_("Fertig"))
+                elif "network" in ausgabe.lower() or "resolve" in ausgabe.lower():
+                    h.status(_("Keine Verbindung zum App Store. Ist das Internet an?"))
+                else:
+                    h.status(_("Das Installieren hat nicht geklappt."))
 
             threading.Thread(target=arbeit, daemon=True).start()
         else:
@@ -328,7 +325,7 @@ def dialog(pfad):
                     ["xdg-open", "https://flathub.org/apps/search?q=" + urllib.parse.quote(name)])
             GLib.timeout_add(400, h.schliessen)
 
-    h.knopf(knopf, ok, haupt=True)
+    haupt = h.knopf(knopf, ok, haupt=True)
 
     z7 = shutil.which("7z") or shutil.which("7zz")
     if system == "mac" and z7 and os.path.isfile(pfad) and re.search(r"\.(dmg|pkg)$", pfad, re.I):
