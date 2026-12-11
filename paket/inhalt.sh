@@ -5,6 +5,7 @@
 # Benutzt von paket/deb-bauen.sh (Paketquelle und ISO). Braucht zum Bauen:
 #   gcc pkg-config rsync python3 libgtk-3-dev libx11-dev libxi-dev libxrandr-dev libxcomposite-dev
 #   libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev
+#   libxfixes-dev libxext-dev libcairo2-dev
 # Regeln: keine Datei, die einem anderen Paket gehoert (dpkg wuerde abbrechen); nichts, was Benutzer
 # selbst einstellen (das bleibt in ihren Konten); Einstellungen in /etc, die man aendern darf
 # (leise.conf, wache.conf), kommen als Vorgabe nach /usr/share/boskoop/vorgaben (postinst ergaenzt sie).
@@ -214,6 +215,7 @@ put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
 put $C/programme/fenster-genie/deb-bauen.sh   $W/fenster-genie/deb-bauen.sh 644
 put $C/programme/fenster-genie/genie.patch    $W/fenster-genie/genie.patch 644
 put $C/programme/fenster-genie/zoom.patch     $W/fenster-genie/zoom.patch 644
+put $C/programme/fenster-genie/bedienungshilfen.patch $W/fenster-genie/bedienungshilfen.patch 644
 put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
@@ -225,6 +227,18 @@ python3 -I "$TO/machen.py" "$R/usr/share/sounds/boskoop/stereo" >/dev/null
 put $TO/index.theme               usr/share/sounds/boskoop/index.theme 644
 put $TO/boskoop-ton               usr/local/bin/boskoop-ton 755
 put $TO/boskoop-startton.desktop  etc/xdg/autostart/boskoop-startton.desktop 644
+
+# ---------- Bedienungshilfen wie am Mac (VoiceOver, Zoom, Farbfilter, Vorlesen, Untertitel ...) ----------
+BH=$C/programme/bedienungshilfen
+cc -O2 -o "$BAU/boskoop-hilfen-dienst" "$BH/boskoop-hilfen-dienst.c" $(pkg-config --cflags --libs x11 xi xfixes xext cairo) -lm
+put $BAU/boskoop-hilfen-dienst              usr/local/bin/boskoop-hilfen-dienst 755
+put $BH/boskoop-hilfen                      usr/local/bin/boskoop-hilfen 755
+put $BH/boskoop-untertitel                  usr/local/bin/boskoop-untertitel 755
+put $BH/hilfen-konto                        usr/share/boskoop/bedienungshilfen/hilfen-konto 755
+put $BH/toshy-hilfen.py                     usr/share/boskoop/bedienungshilfen/toshy-hilfen.py 755
+put $BH/autostart-boskoop-hilfen.desktop    etc/xdg/autostart/boskoop-hilfen.desktop 644
+put $BH/boskoop-hilfen-kurzbefehle.desktop  usr/share/applications/boskoop-hilfen-kurzbefehle.desktop 644
+put $BH/boskoop-untertitel.desktop          usr/share/applications/boskoop-untertitel.desktop 644
 
 # ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
 NR=$C/programme/nachruesten

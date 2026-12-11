@@ -1,0 +1,219 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-untertitel: Live-Untertitel wie am Mac.  Was der Mac gerade abspielt (Video, Anruf, Podcast),
+erscheint als Text in einem kleinen Fenster unten am Bildschirm.  Erkennt Sprache ohne Internet mit
+demselben Vosk-Sprachmodell wie das Diktieren; nichts verlaesst den Rechner.
+
+  boskoop-untertitel [an]        starten
+  boskoop-untertitel aus         beenden
+  boskoop-untertitel umschalten
+  boskoop-untertitel --mikrofon  statt des Tons vom Mac das Mikrofon untertiteln (Gespraech im Raum)
+
+Fenster verschieben: mit der Maus ziehen.  Schliessen: Esc oder das ×.
+Braucht /opt/boskoop/diktat (Vosk) und /usr/share/boskoop/diktat/<de|en> (Mac-Lieblinge -> Diktieren).
+Ca. 120 MB Speicher und ein Viertel eines Rechenkerns, solange es laeuft."""
+import gettext
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+gettext.bindtextdomain("boskoop", os.environ.get("BOSKOOP_LOCALEDIR") or "/usr/share/locale")
+gettext.textdomain("boskoop")
+_ = gettext.gettext
+
+LAUFZEIT = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+PIDDATEI = os.path.join(LAUFZEIT, "boskoop-untertitel.pid")
+MODELLE = "/usr/share/boskoop/diktat"
+VOSK = "/opt/boskoop/diktat/lib"
+
+
+def laeuft():
+    try:
+        pid = int(open(PIDDATEI).read())
+        os.kill(pid, 0)
+        if b"boskoop-untertitel" not in open("/proc/%d/cmdline" % pid, "rb").read():
+            return 0
+        return pid
+    except (OSError, ValueError):
+        return 0
+
+
+def sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v)
+        if w:
+            return "de" if w.startswith("de") else "en"
+    return "en"
+
+
+befehl = sys.argv[1] if len(sys.argv) > 1 else "an"
+pid = laeuft()
+if befehl in ("aus", "umschalten") and pid:
+    os.kill(pid, signal.SIGTERM)
+    sys.exit(0)
+if befehl == "aus" or pid:
+    sys.exit(0)
+open(PIDDATEI, "w").write(str(os.getpid()))
+
+import gi  # noqa: E402
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk, Gdk, Pango  # noqa: E402
+
+MIKROFON = "--mikrofon" in sys.argv
+
+
+class Untertitel:
+    def __init__(self):
+        self.ende = False
+        self.aufnahme = None
+        self.zeilen = []          # fertige Saetze (die letzten zwei bleiben stehen)
+        self.fenster_bauen()
+        sp = sprache()
+        modell = os.path.join(MODELLE, sp)
+        if not os.path.isdir(modell):
+            modell = os.path.join(MODELLE, "en" if sp == "de" else "de")
+        sys.path.insert(0, VOSK)
+        try:
+            import vosk
+            vosk.SetLogLevel(-1)
+        except ImportError:
+            self.text(_("Die Spracherkennung ist nicht installiert."))
+            GLib.timeout_add(4000, self.beenden)
+            return
+        if not os.path.isdir(modell):
+            self.text(_("Kein Sprachmodell gefunden."))
+            GLib.timeout_add(4000, self.beenden)
+            return
+        self.vosk = vosk
+        self.modell = modell
+        self.text(_("Warte auf Ton …"))
+        threading.Thread(target=self.hoeren, daemon=True).start()
+
+    # ---------- Fenster ----------
+    def fenster_bauen(self):
+        w = self.w = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        w.set_title(_("Live-Untertitel"))
+        w.set_decorated(False)
+        w.set_keep_above(True)
+        w.set_skip_taskbar_hint(True)
+        w.set_skip_pager_hint(True)
+        w.set_accept_focus(False)
+        w.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        w.stick()
+        bild = w.get_screen()
+        vis = bild.get_rgba_visual()
+        if vis and bild.is_composited():
+            w.set_visual(vis)
+            w.set_app_paintable(True)
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+            .untertitel { background-color: rgba(20,20,22,0.86); border-radius: 14px; }
+            .untertitel label.text { color: #ffffff; font-size: 17pt; font-weight: 500; }
+            .untertitel label.kopf { color: rgba(255,255,255,0.6); font-size: 9pt; }
+            .untertitel button { color: rgba(255,255,255,0.8); background: none; border: none; box-shadow: none;
+                                 padding: 0 4px; min-height: 0; min-width: 0; }
+        """)
+        Gtk.StyleContext.add_provider_for_screen(bild, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        ev = Gtk.EventBox()
+        aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        aussen.get_style_context().add_class("untertitel")
+        aussen.set_border_width(0)
+        kopf = Gtk.Box(spacing=6, margin_start=16, margin_end=8, margin_top=8)
+        k = Gtk.Label(label=_("Live-Untertitel") + (" · " + _("Mikrofon") if MIKROFON else ""), xalign=0)
+        k.get_style_context().add_class("kopf")
+        kopf.pack_start(k, True, True, 0)
+        zu = Gtk.Button(label="×")
+        zu.connect("clicked", lambda _b: self.beenden())
+        kopf.pack_end(zu, False, False, 0)
+        aussen.pack_start(kopf, False, False, 0)
+        self.label = Gtk.Label(xalign=0, yalign=1, margin_start=16, margin_end=16, margin_bottom=14)
+        self.label.get_style_context().add_class("text")
+        self.label.set_line_wrap(True)
+        self.label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.label.set_lines(3)
+        self.label.set_ellipsize(Pango.EllipsizeMode.START)
+        self.label.set_size_request(640, -1)
+        aussen.pack_start(self.label, True, True, 0)
+        ev.add(aussen)
+        w.add(ev)
+        ev.connect("button-press-event", self.ziehen)
+        w.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and self.beenden())
+        w.connect("destroy", lambda _w: self.beenden())
+        w.show_all()
+        mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+        r = mon.get_workarea()
+        bw, bh = w.get_size()
+        w.move(r.x + (r.width - bw) // 2, r.y + r.height - bh - 110)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.beenden)
+
+    def ziehen(self, _w, e):
+        if e.button == 1:
+            self.w.begin_move_drag(e.button, int(e.x_root), int(e.y_root), e.time)
+        return True
+
+    def text(self, t):
+        self.label.set_text(t)
+        return False
+
+    def zeigen(self, teil):
+        alles = " ".join(self.zeilen[-2:] + ([teil] if teil else []))
+        self.label.set_text(alles[-400:])
+        return False
+
+    def fertig(self, satz):
+        if satz:
+            self.zeilen.append(satz[0].upper() + satz[1:] + ("" if satz.endswith((".", "?", "!")) else "."))
+            self.zeilen = self.zeilen[-6:]
+        return self.zeigen("")
+
+    # ---------- Ton holen und erkennen ----------
+    def hoeren(self):
+        try:
+            rec = self.vosk.KaldiRecognizer(self.vosk.Model(self.modell), 16000)
+        except Exception:  # noqa: BLE001
+            GLib.idle_add(self.text, _("Das Sprachmodell lässt sich nicht laden."))
+            return
+        quelle = [] if MIKROFON else ["--device=@DEFAULT_MONITOR@"]
+        try:
+            self.aufnahme = subprocess.Popen(["parec"] + quelle + ["--raw", "--rate=16000", "--channels=1",
+                                             "--format=s16le", "--latency-msec=200",
+                                             "--client-name=boskoop-untertitel"],
+                                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError:
+            GLib.idle_add(self.text, _("Kein Ton verfügbar."))
+            return
+        while not self.ende:
+            daten = self.aufnahme.stdout.read(6400)
+            if not daten:
+                break
+            if rec.AcceptWaveform(daten):
+                t = json.loads(rec.Result()).get("text", "")
+                if t:
+                    GLib.idle_add(self.fertig, t)
+            else:
+                t = json.loads(rec.PartialResult()).get("partial", "")
+                if t:
+                    GLib.idle_add(self.zeigen, t)
+
+    def beenden(self, *_a):
+        if self.ende:
+            return False
+        self.ende = True
+        if self.aufnahme:
+            try:
+                self.aufnahme.terminate()
+            except OSError:
+                pass
+        try:
+            os.remove(PIDDATEI)
+        except OSError:
+            pass
+        Gtk.main_quit()
+        return False
+
+
+Untertitel()
+Gtk.main()

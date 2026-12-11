@@ -524,7 +524,9 @@ def auswahl(titel, optionen, aktuell, aendern, unter=None):
     if aktuell is not None:
         cb.set_active_id(str(aktuell))
     cb.connect("changed", lambda c: c.get_active_id() is not None and aendern(c.get_active_id()))
-    return zeile(titel, cb, unter)
+    r = zeile(titel, cb, unter)
+    r.auswahl = cb
+    return r
 
 
 def knopf(text, aktion, klasse=None):
@@ -1339,35 +1341,434 @@ def bereich_timemachine(fenster):
 
 
 # ---------------------------------------------------------------- Bedienungshilfen
+def hilfen_da():
+    return have("boskoop-hilfen")
+
+
+def hilfen_werte():
+    """Einstellungen der Bedienungshilfen (boskoop-hilfen zeigen: SCHLUESSEL=WERT)."""
+    w = {}
+    for z in run("boskoop-hilfen", "zeigen").splitlines():
+        if "=" in z:
+            k, v = z.split("=", 1)
+            w[k] = v
+    return w
+
+
+def hilfe_setzen(k, v, warten=True):
+    if isinstance(v, bool):
+        v = "1" if v else "0"
+    if warten:
+        ok("boskoop-hilfen", "setzen", k, str(v))
+    else:
+        start("boskoop-hilfen", "setzen", k, str(v))
+
+
+def hilfen_schalter(werte, titel, k, unter=None, nach=None):
+    def aendern(an):
+        hilfe_setzen(k, an, warten=k != "voiceover")
+        if nach:
+            nach(an)
+    return schalter(titel, werte.get(k) == "1", aendern, unter=unter)
+
+
+def tasten_hinweis(*paare):
+    """Kleine Tabelle Tastenkuerzel -> Bedeutung."""
+    g = Gtk.Grid(column_spacing=14, row_spacing=4)
+    for i, (taste, text) in enumerate(paare):
+        t = label(taste, "dim")
+        t.set_xalign(1)
+        g.attach(t, 0, i, 1, 1)
+        g.attach(label(text, wrap=True), 1, i, 1, 1)
+    g.set_margin_top(8)
+    g.set_margin_bottom(8)
+    g.set_margin_start(12)
+    g.set_margin_end(12)
+    r = Gtk.ListBoxRow()
+    r.set_activatable(False)
+    r.add(g)
+    return r
+
+
+HILFEN_BEREICHE = [
+    (_("Sehen"), [
+        ("voiceover", _("VoiceOver"), "dunkel", "text:VO"),
+        ("zoom", _("Zoom"), "dunkel", "system-search-symbolic"),
+        ("anzeige", _("Anzeige"), "blau", "video-display-symbolic"),
+        ("gesprochen", _("Gesprochene Inhalte"), "dunkel", "audio-speakers-symbolic")]),
+    (_("Hören"), [
+        ("audio", _("Audio"), "rot", "audio-volume-high-symbolic"),
+        ("untertitel", _("Untertitel"), "dunkel", "media-view-subtitles-symbolic")]),
+    (_("Motorik"), [
+        ("tastatur", _("Tastatur"), "grau", "input-keyboard-symbolic"),
+        ("zeiger", _("Zeigersteuerung"), "blau", "input-mouse-symbolic")]),
+    (_("Allgemein"), [
+        ("kurzbefehl", _("Kurzbefehl"), "blau", "preferences-desktop-keyboard-shortcuts-symbolic")]),
+]
+
+
 def bereich_bedienungshilfen(fenster):
     s = seite()
+    s.pack_start(kopf("blau", "preferences-desktop-accessibility-symbolic", _("Bedienungshilfen"),
+                      _("Passe deinen Mac an deine Bedürfnisse an: Sehen, Hören und Bedienen. "
+                        "Alles läuft auf deinem Mac, ohne Internet.")), False, False, 0)
+    for titel, eintraege in HILFEN_BEREICHE:
+        s.pack_start(gruppe(*[zeile(t, kachel=Kachel(f, sym, 24), pfeil=True,
+                                    bei_klick=lambda z=ziel: fenster.zeige("bedienungshilfen/" + z))
+                              for ziel, t, f, sym in eintraege], titel=titel), False, False, 0)
+    if not hilfen_da():
+        s.pack_start(hinweis(_("Die Bedienungshilfen von boskoop sind nicht installiert (boskoop-hilfen).")),
+                     False, False, 0)
+    return s
+
+
+def bereich_hilfen_voiceover(fenster):
+    s = seite()
+    w = hilfen_werte()
+    s.pack_start(kopf("dunkel", "text:VO", _("VoiceOver"),
+                      _("VoiceOver liest vor, was auf dem Bildschirm ist, und lässt dich den Mac mit der Tastatur "
+                        "bedienen, ohne hinzusehen.")), False, False, 0)
+    if not have("orca"):
+        s.pack_start(hinweis(_("VoiceOver braucht das Paket „orca“. Installiere es in der Softwareverwaltung.")),
+                     False, False, 0)
+        return s
+    w["voiceover"] = "1" if ok("pgrep", "-u", str(os.getuid()), "-x", "orca") else "0"
+    s.pack_start(gruppe(hilfen_schalter(w, _("VoiceOver"), "voiceover",
+                                        unter=_("Ein- und ausschalten: ⌘F5")),
+                        titel=None), False, False, 0)
+    stimmen = [("", _("Automatisch"))]
+    if os.path.exists("/usr/lib/speech-dispatcher-modules/sd_pico"):
+        stimmen.append(("pico", _("Pico (klar, klein)")))
+    stimmen.append(("espeak-ng", _("eSpeak (sehr schnell, Computerstimme)")))
+    try:
+        tempo = int(float(w.get("vo_tempo", "50")))
+    except ValueError:
+        tempo = 50
+    s.pack_start(gruppe(
+        auswahl(_("Stimme"), stimmen, w.get("vo_stimme", ""), lambda v: hilfe_setzen("vo_stimme", v)),
+        regler(_("Sprechtempo"), 0, 100, 5, tempo, lambda v: hilfe_setzen("vo_tempo", int(v)),
+               links=_("Langsam"), rechts=_("Schnell"), marken=[50]),
+        titel=_("Sprache")), False, False, 0)
+    s.pack_start(gruppe(tasten_hinweis(
+        ("⇪", _("VoiceOver-Taste (Feststelltaste) – mit anderen Tasten zusammen drücken")),
+        ("⇪ H", _("Lernmodus: jede Taste wird angesagt (Esc beendet)")),
+        ("⇪ ␣", _("VoiceOver-Einstellungen")),
+        ("⌘", _("Sprechen sofort anhalten")),
+        ("⇥  ⇧⇥", _("zum nächsten / vorigen Bedienelement")),
+        ("⌘F5", _("VoiceOver ein oder aus"))), titel=_("Wichtige Tasten")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("VoiceOver-Dienstprogramm öffnen …"), lambda: start("orca", "-s"))),
+                 False, False, 0)
+    s.pack_start(hinweis(_("VoiceOver ist bei boskoop der freie Bildschirmleser Orca. Er arbeitet mit den meisten "
+                           "Programmen zusammen, am besten mit Firefox, LibreOffice und den Mac-ähnlichen "
+                           "boskoop-Programmen.")), False, False, 0)
+    return s
+
+
+def bereich_hilfen_zoom(fenster):
+    s = seite()
+    w = hilfen_werte()
+    s.pack_start(kopf("dunkel", "system-search-symbolic", _("Zoom"),
+                      _("Vergrößere den ganzen Bildschirm. Der vergrößerte Ausschnitt folgt dem Zeiger.")),
+                 False, False, 0)
+    s.pack_start(gruppe(
+        hilfen_schalter(w, _("Tastaturkurzbefehle zum Zoomen verwenden"), "zoom_tasten"),
+        tasten_hinweis((_("⌥⌘8"), _("Zoom ein oder aus")), (_("⌥⌘="), _("vergrößern")),
+                       (_("⌥⌘−"), _("verkleinern"))),
+        schalter(_("Scrollgeste mit Sondertaste zum Zoomen verwenden"),
+                 xbool("xfwm4", "/general/zoom_desktop", True),
+                 lambda v: xset("xfwm4", "/general/zoom_desktop", "bool", v),
+                 unter=_("⌃ (Control) gedrückt halten und mit zwei Fingern scrollen.")),
+        schalter(_("Zeiger mit vergrößern"), xbool("xfwm4", "/general/zoom_pointer", True),
+                 lambda v: xset("xfwm4", "/general/zoom_pointer", "bool", v)),
+        titel=None), False, False, 0)
+    if w.get("filter_hinweis") in ("compositor", "fenstermanager"):
+        s.pack_start(hinweis(_("Zoomen braucht eingeschaltete Fenster-Effekte (Compositor) und boskoops "
+                               "Fenstermanager. Die boskoop-Wache baut ihn nach dem nächsten Update.")),
+                     False, False, 0)
+    return s
+
+
+FILTER = [("grau", _("Graustufen")), ("protan", _("Rot/Grün-Filter (Protanopie)")),
+          ("deutan", _("Grün/Rot-Filter (Deuteranopie)")), ("tritan", _("Blau/Gelb-Filter (Tritanopie)")),
+          ("farbton", _("Farbton"))]
+
+
+def bereich_hilfen_anzeige(fenster):
+    s = seite()
+    w = hilfen_werte()
+    s.pack_start(kopf("blau", "video-display-symbolic", _("Anzeige"),
+                      _("Farben, Kontrast und Bewegung so einstellen, dass du alles gut erkennst.")),
+                 False, False, 0)
+    dpi = xint("xsettings", "/Xft/DPI", 96)
+    if dpi <= 0:
+        dpi = 96
+    s.pack_start(gruppe(
+        hilfen_schalter(w, _("Kontrast erhöhen"), "kontrast",
+                        unter=_("Deutlichere Ränder um Knöpfe und Felder. Wirkt in neu geöffneten Fenstern.")),
+        hilfen_schalter(w, _("Transparenz reduzieren"), "transparenz",
+                        unter=_("Fenster, Menüs und Leiste ganz deckend.")),
+        hilfen_schalter(w, _("Bewegung reduzieren"), "bewegung",
+                        unter=_("Keine Animationen in Programmen, kein Genie-Effekt beim Minimieren.")),
+        hilfen_schalter(w, _("Farben umkehren"), "umkehren", unter=_("Schnell ein und aus: ⌃⌥⌘8")),
+        regler(_("Textgröße"), 80, 150, 5, round(dpi / 96 * 100),
+               lambda v: xset("xsettings", "/Xft/DPI", "int", int(round(96 * v / 100))),
+               links="A", rechts="A", marken=[100]),
+        titel=_("Anzeige")), False, False, 0)
+
     groesse = xint("xsettings", "/Gtk/CursorThemeSize", 24)
     s.pack_start(gruppe(
         regler(_("Zeigergröße"), 16, 96, 4, groesse,
                lambda v: xset("xsettings", "/Gtk/CursorThemeSize", "int", int(v)), links=_("Normal"),
                rechts=_("Groß"), unter=_("Gilt für neu geöffnete Fenster.")),
+        hilfen_schalter(w, _("Zeiger zum Finden schütteln"), "schuetteln",
+                        unter=_("Wenn du die Maus schnell hin und her bewegst, wird der Zeiger kurz groß.")),
         titel=_("Zeiger")), False, False, 0)
-    dpi = xint("xsettings", "/Xft/DPI", 96)
-    if dpi <= 0:
-        dpi = 96
+    s.pack_start(knopfleiste(knopf(_("Ausprobieren"), lambda: start("boskoop-hilfen-dienst", "--zeigen"))),
+                 False, False, 0)
+
+    # Farbfilter
+    art = w.get("filter", "aus")
+    an = art != "aus"
+    typ = auswahl(_("Filtertyp"), FILTER, art if an else (w.get("filter_zuletzt") or "grau"),
+                  lambda v: (hilfe_setzen("filter", v) if sw.get_active() else None,
+                             hilfe_setzen("filter_zuletzt", v), farbton_zeile.set_visible(v == "farbton")))
+    try:
+        staerke = int(float(w.get("filter_staerke", "100")))
+    except ValueError:
+        staerke = 100
+    intens = regler(_("Intensität"), 10, 100, 5, staerke, lambda v: hilfe_setzen("filter_staerke", int(v)),
+                    links=_("Wenig"), rechts=_("Viel"))
+    knopf_farbe = Gtk.ColorButton()
+    rgba = Gdk.RGBA()
+    rgba.parse(w.get("farbton", "#ff8000"))
+    knopf_farbe.set_rgba(rgba)
+    knopf_farbe.connect("color-set", lambda b: hilfe_setzen("farbton", "#%02x%02x%02x" % tuple(
+        int(round(c * 255)) for c in (b.get_rgba().red, b.get_rgba().green, b.get_rgba().blue))))
+    farbton_zeile = zeile(_("Farbe"), knopf_farbe)
+    farbton_zeile.set_no_show_all(True)
+    farbton_zeile.get_child().show_all()
+    farbton_zeile.set_visible((art if an else w.get("filter_zuletzt", "grau")) == "farbton")
+
+    def filter_an(ein):
+        neu = typ.auswahl.get_active_id() or "grau"
+        hilfe_setzen("filter", neu if ein else "aus")
+        for z in (typ, intens, farbton_zeile):
+            z.set_sensitive(ein)
+    fz = schalter(_("Farbfilter"), an, filter_an,
+                  unter=_("Hilft bei Farbenblindheit und macht Farben leichter unterscheidbar."))
+    sw = fz.schalter
+    for z in (typ, intens, farbton_zeile):
+        z.set_sensitive(an)
+    s.pack_start(gruppe(fz, typ, intens, farbton_zeile, titel=_("Farbfilter")), False, False, 0)
+    if w.get("filter_hinweis"):
+        s.pack_start(hinweis(_("Farbfilter und „Farben umkehren“ brauchen boskoops Fenstermanager mit "
+                               "eingeschalteten Fenster-Effekten (Compositor, Bildabgleich „glx“). "
+                               "Nach dem nächsten Update baut die boskoop-Wache ihn automatisch.")),
+                     False, False, 0)
+    return s
+
+
+def bereich_hilfen_gesprochen(fenster):
+    s = seite()
+    w = hilfen_werte()
+    s.pack_start(kopf("dunkel", "audio-speakers-symbolic", _("Gesprochene Inhalte"),
+                      _("Lass dir markierten Text vorlesen: markieren und ⌥Esc drücken. Nochmal ⌥Esc hört auf.")),
+                 False, False, 0)
+    stimmen = []
+    for z in run("boskoop-hilfen", "stimmen").splitlines():
+        t = z.split("\t")
+        if len(t) == 3:
+            stimmen.append(t)
+    aktuell = w.get("sprechen_stimme", "")
+    cb = Gtk.ComboBoxText()
+    cb.append("", _("Automatisch (beste vorhandene)"))
+    for n, text, zustand in stimmen:
+        cb.append(n, text + ("" if zustand == "da" else " – " + _("laden (ca. 60 MB)")))
+    cb.set_active_id(aktuell if any(n == aktuell for n, _t, _z in stimmen) else "")
+    balken = Gtk.ProgressBar()
+    balken.set_show_text(True)
+    balken.set_no_show_all(True)
+    zustand_von = {n: z for n, _t, z in stimmen}
+
+    def laden(name):
+        balken.show()
+        balken.set_text(_("Stimme wird geladen …"))
+        cb.set_sensitive(False)
+
+        def arbeit():
+            p = subprocess.Popen(["boskoop-hilfen", "stimme-laden", name], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, text=True)
+            letzte = ""
+            for z in p.stdout:
+                letzte = z.strip()
+                if letzte.isdigit():
+                    GLib.idle_add(balken.set_fraction, int(letzte) / 100)
+            return p.wait() == 0, letzte
+
+        def fertig(e):
+            cb.set_sensitive(True)
+            gut = bool(e and e[0])
+            balken.set_text(_("Fertig") if gut else _("Laden hat nicht geklappt (Internet?)"))
+            if gut:
+                zustand_von["piper:" + name] = "da"
+                hilfe_setzen("sprechen_stimme", "piper:" + name)
+                start("boskoop-hilfen", "sagen", _("Hallo, so klinge ich."))
+            GLib.timeout_add(4000, lambda: balken.hide() or False)
+        im_hintergrund(arbeit, fertig)
+
+    def gewaehlt(c):
+        n = c.get_active_id()
+        if n is None:
+            return
+        if n.startswith("piper:") and zustand_von.get(n) != "da":
+            laden(n[6:])
+            return
+        hilfe_setzen("sprechen_stimme", n)
+    cb.connect("changed", gewaehlt)
+    try:
+        tempo = int(float(w.get("sprechen_tempo", "50")))
+    except ValueError:
+        tempo = 50
     s.pack_start(gruppe(
-        regler(_("Textgröße"), 80, 150, 5, round(dpi / 96 * 100),
-               lambda v: xset("xsettings", "/Xft/DPI", "int", int(round(96 * v / 100))),
-               links="A", rechts="A", marken=[100]),
-        titel=_("Anzeige")), False, False, 0)
+        zeile(_("Systemstimme"), cb),
+        regler(_("Sprechtempo"), 0, 100, 5, tempo, lambda v: hilfe_setzen("sprechen_tempo", int(v)),
+               links=_("Langsam"), rechts=_("Schnell"), marken=[50]),
+        tasten_hinweis((_("⌥Esc"), _("Markierten Text vorlesen, nochmal drücken hört auf"))),
+        titel=None), False, False, 0)
+    s.pack_start(balken, False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Ausprobieren"), lambda: start(
+        "boskoop-hilfen", "sagen", _("Guten Tag. Ich lese dir vor, was du markierst.")))), False, False, 0)
+    s.pack_start(hinweis(_("Die natürlichen Stimmen (Piper) werden einmal aus dem Internet geladen und "
+                           "sprechen danach ohne Internet. Pico und eSpeak sind schon an Bord.")), False, False, 0)
+    return s
+
+
+def ton_balance():
+    """Balance des Standard-Ausgangs: -100 (links) .. 100 (rechts)."""
+    aus = run("pactl", "get-sink-volume", "@DEFAULT_SINK@")
+    werte = [int(x) for x in re.findall(r"(\d+)%", aus)]
+    if len(werte) >= 2 and max(werte[0], werte[1]) > 0:
+        l, r = werte[0], werte[1]
+        return int(round((r - l) / max(l, r) * 100)), max(l, r)
+    return 0, (werte[0] if werte else 50)
+
+
+def ton_balance_setzen(b):
+    _alt, laut = ton_balance()
+    l = laut if b <= 0 else int(laut * (100 - b) / 100)
+    r = laut if b >= 0 else int(laut * (100 + b) / 100)
+    ok("pactl", "set-sink-volume", "@DEFAULT_SINK@", "%d%%" % l, "%d%%" % r)
+
+
+def bereich_hilfen_audio(fenster):
+    s = seite()
+    w = hilfen_werte()
+    s.pack_start(kopf("rot", "audio-volume-high-symbolic", _("Audio"),
+                      _("Hinweistöne sichtbar machen und den Ton an dein Gehör anpassen.")), False, False, 0)
     s.pack_start(gruppe(
-        schalter(_("Mit Scrollen und Sondertaste zoomen"), xbool("xfwm4", "/general/zoom_desktop", True),
-                 lambda w: xset("xfwm4", "/general/zoom_desktop", "bool", w),
-                 unter=_("⌃ (Control) gedrückt halten und mit zwei Fingern scrollen vergrößert den Bildschirm.")),
-        titel=_("Zoom")), False, False, 0)
+        hilfen_schalter(w, _("Bildschirm bei Hinweisen blinken lassen"), "blinken",
+                        unter=_("Wenn der Mac einen Warnton spielt, blinkt der Bildschirm kurz auf.")),
+        titel=_("Hinweise")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Bildschirmblinken testen"),
+                                   lambda: start("boskoop-hilfen-dienst", "--blinken"))), False, False, 0)
+    bal, _laut = ton_balance()
+    s.pack_start(gruppe(
+        hilfen_schalter(w, _("Mono-Audio"), "mono",
+                        unter=_("Linker und rechter Kanal kommen auf beiden Seiten, gut bei einem Ohrhörer.")),
+        regler(_("Balance"), -100, 100, 5, bal, lambda v: ton_balance_setzen(int(v)), links=_("L"),
+               rechts=_("R"), marken=[0]),
+        titel=_("Audio")), False, False, 0)
+    return s
+
+
+def bereich_hilfen_untertitel(fenster):
+    s = seite()
+    s.pack_start(kopf("dunkel", "media-view-subtitles-symbolic", _("Untertitel"),
+                      _("Live-Untertitel zeigen als Text, was gerade gesprochen wird: in Videos, Anrufen, "
+                        "Podcasts. Die Erkennung läuft auf deinem Mac, nichts geht ins Internet.")),
+                 False, False, 0)
+    da = os.path.isdir("/opt/boskoop/diktat/lib/vosk") and os.path.isdir("/usr/share/boskoop/diktat")
+    laeuft_jetzt = ok("pgrep", "-u", str(os.getuid()), "-f", "boskoop-untertitel")
+    s.pack_start(gruppe(
+        schalter(_("Live-Untertitel"), laeuft_jetzt,
+                 lambda v: start("boskoop-untertitel", "an" if v else "aus"), aktiv=da,
+                 unter=_("Untertitelt den Ton, den der Mac abspielt. Auch im Kontrollzentrum und mit ⌥⌘F5.")),
+        zeile(_("Gespräch im Raum untertiteln"), knopf(_("Mit Mikrofon starten"), lambda: (
+            start("boskoop-untertitel", "aus"),
+            GLib.timeout_add(600, lambda: start("boskoop-untertitel", "an", "--mikrofon") and False)))),
+        titel=None), False, False, 0)
+    if not da:
+        s.pack_start(hinweis(_("Live-Untertitel brauchen die Spracherkennung vom Diktieren. Sie ist nicht "
+                               "installiert.")), False, False, 0)
+    else:
+        s.pack_start(hinweis(_("Erkennt Deutsch und Englisch (Sprache des Systems). Braucht etwa 120 MB Speicher, "
+                               "solange die Untertitel laufen.")), False, False, 0)
+    return s
+
+
+def bereich_hilfen_tastatur(fenster):
+    s = seite()
+    w = hilfen_werte()
+    s.pack_start(kopf("grau", "input-keyboard-symbolic", _("Tastatur"),
+                      _("Tastenkombinationen nacheinander drücken, Tasten verzögern oder eine Tastatur auf dem "
+                        "Bildschirm benutzen.")), False, False, 0)
+    try:
+        verz = int(xget("accessibility", "/SlowKeys/Delay") or 300)
+    except ValueError:
+        verz = 300
+    s.pack_start(gruppe(
+        hilfen_schalter(w, _("Einfingerbedienung"), "einfinger",
+                        unter=_("Sondertasten (⌘ ⌥ ⌃ ⇧) nacheinander statt gleichzeitig drücken.")),
+        hilfen_schalter(w, _("Tastenverzögerung"), "verzoegerung",
+                        unter=_("Eine Taste zählt erst, wenn sie eine Weile gedrückt bleibt.")),
+        regler(_("Verzögerung"), 100, 1500, 50, verz, lambda v: xset("accessibility", "/SlowKeys/Delay", "int", int(v)),
+               links=_("Kurz"), rechts=_("Lang")),
+        hilfen_schalter(w, _("Doppelte Anschläge ignorieren"), "prellen",
+                        unter=_("Wenn eine Taste aus Versehen zweimal kommt, zählt sie nur einmal.")),
+        titel=_("Hardware")), False, False, 0)
+    s.pack_start(gruppe(
+        schalter(_("Bedienungshilfen-Tastatur"), ok("pgrep", "-u", str(os.getuid()), "-x", "onboard"),
+                 lambda v: start("boskoop-hilfen", "tastatur", "an" if v else "aus"), aktiv=have("onboard"),
+                 unter=_("Eine Tastatur auf dem Bildschirm, mit Maus oder Trackpad bedienbar.")),
+        titel=_("Tastatur auf dem Bildschirm")), False, False, 0)
+    s.pack_start(hinweis(_("Mit ⇥ (Tab) gehst du in allen Fenstern von Bedienelement zu Bedienelement, "
+                           "mit der Leertaste drückst du Knöpfe.")), False, False, 0)
+    return s
+
+
+def bereich_hilfen_zeiger(fenster):
+    s = seite()
+    s.pack_start(kopf("blau", "input-mouse-symbolic", _("Zeigersteuerung"),
+                      _("Doppelklick-Tempo und Trackpad-Hilfen.")), False, False, 0)
+    dk = xint("xsettings", "/Net/DoubleClickTime", 400)
+    zeilen = [regler(_("Doppelklick-Geschwindigkeit"), 200, 1200, 50, 1400 - dk,
+                     lambda v: xset("xsettings", "/Net/DoubleClickTime", "int", int(1400 - v)),
+                     links=_("Langsam"), rechts=_("Schnell"))]
     if shutil.which("schwung"):
-        s.pack_start(gruppe(
-            schalter(_("Mit drei Fingern ziehen"), schwung_conf().get("dreifinger", 0) == 1, dreifinger_setzen,
-                     unter=_("Fenster und Dateien mit drei Fingern bewegen, Text markieren. "
-                             "Mission Control und Schreibtisch-Wechsel gehen dann mit vier Fingern.")),
-            titel=_("Zeigersteuerung")), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Weitere Bedienungshilfen …"), "xfce4-accessibility-settings",
-                                            befehle=["xfce4-accessibility-settings"])), False, False, 0)
+        zeilen.append(schalter(_("Mit drei Fingern ziehen"), schwung_conf().get("dreifinger", 0) == 1,
+                               dreifinger_setzen,
+                               unter=_("Fenster und Dateien mit drei Fingern bewegen, Text markieren. "
+                                       "Mission Control und Schreibtisch-Wechsel gehen dann mit vier Fingern.")))
+    s.pack_start(gruppe(*zeilen, titel=None), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Trackpad-Einstellungen …"), lambda: fenster.zeige("trackpad"))),
+                 False, False, 0)
+    return s
+
+
+def bereich_hilfen_kurzbefehl(fenster):
+    s = seite()
+    s.pack_start(kopf("blau", "preferences-desktop-keyboard-shortcuts-symbolic", _("Kurzbefehl"),
+                      _("Mit ⌥⌘F5 öffnest du überall das Fenster „Bedienungshilfen-Kurzbefehle“ und schaltest "
+                        "dort Funktionen schnell ein oder aus.")), False, False, 0)
+    s.pack_start(gruppe(tasten_hinweis(
+        (_("⌥⌘F5"), _("Bedienungshilfen-Kurzbefehle")),
+        (_("⌘F5"), _("VoiceOver ein oder aus")),
+        (_("⌥⌘8"), _("Zoom ein oder aus")),
+        (_("⌥⌘=  ⌥⌘−"), _("Zoom vergrößern / verkleinern")),
+        (_("⌃⌥⌘8"), _("Farben umkehren")),
+        (_("⌥Esc"), _("Markierten Text vorlesen"))), titel=_("Tastenkürzel")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Kurzbefehle-Fenster öffnen"), lambda: start("boskoop-hilfen", "kurzbefehle"))),
+                 False, False, 0)
     return s
 
 
@@ -3878,7 +4279,9 @@ BEREICHE = [
         "tempo schnell langsam aufräumen"),
       bereich_allgemein),
      ("bedienungshilfen", _("Bedienungshilfen"), "blau", "preferences-desktop-accessibility-symbolic",
-      _("bedienungshilfen zeiger größe text zoom"), bereich_bedienungshilfen),
+      _("bedienungshilfen voiceover bildschirmleser vorlesen sprechen zoom lupe kontrast farben umkehren "
+        "farbfilter farbenblind graustufen zeiger schütteln größe text bewegung transparenz mono untertitel "
+        "einfingerbedienung tastenverzögerung bildschirmtastatur"), bereich_bedienungshilfen),
      ("erscheinungsbild", _("Erscheinungsbild"), "dunkel", "preferences-desktop-appearance-symbolic",
       _("erscheinungsbild hell dunkel dark mode design thema"), bereich_erscheinungsbild),
      ("menueleiste", _("Menüleiste"), "dunkel", "view-app-grid-symbolic", _("menüleiste leiste uhr panel"),
@@ -3928,6 +4331,15 @@ UNTERSEITEN = {
     "allgemein/timemachine": (_("Time Machine"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),
     "batterie/bericht": (_("Akku-Bericht"), bereich_akkubericht),
+    "bedienungshilfen/voiceover": (_("VoiceOver"), bereich_hilfen_voiceover),
+    "bedienungshilfen/zoom": (_("Zoom"), bereich_hilfen_zoom),
+    "bedienungshilfen/anzeige": (_("Anzeige"), bereich_hilfen_anzeige),
+    "bedienungshilfen/gesprochen": (_("Gesprochene Inhalte"), bereich_hilfen_gesprochen),
+    "bedienungshilfen/audio": (_("Audio"), bereich_hilfen_audio),
+    "bedienungshilfen/untertitel": (_("Untertitel"), bereich_hilfen_untertitel),
+    "bedienungshilfen/tastatur": (_("Tastatur"), bereich_hilfen_tastatur),
+    "bedienungshilfen/zeiger": (_("Zeigersteuerung"), bereich_hilfen_zeiger),
+    "bedienungshilfen/kurzbefehl": (_("Kurzbefehl"), bereich_hilfen_kurzbefehl),
     "konto": (None, bereich_konto),
 }
 
