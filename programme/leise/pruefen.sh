@@ -134,6 +134,11 @@ echo "MacBookPro11,1 PL1=8 AUSGEWOGEN_PL1=13 KLIMA=1" > "$T/klima/usr/share/bosk
 klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=8.0 boden=5.0
 echo KLIMA=0 > "$T/klima/etc/leise.conf"
 klima_soll klima leise      -- -
+# "leise klima an|aus" merkt die Wahl in /etc/leise.conf und geht vor die Modell-Tabelle
+LEISE_WURZEL=$T/klima sh "$D/leise" klima an >/dev/null 2>&1
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=8.0 boden=5.0
+LEISE_WURZEL=$T/klima sh "$D/leise" klima aus >/dev/null 2>&1
+[ "$(cat "$T/klima/etc/leise.conf")" = KLIMA=0 ] && [ ! -e "$T/klima/run/leise/klima" ] && echo "ok    klima aus: gemerkt, Vorgabe entfernt" || { echo "FEHLER klima aus"; FEHLER=1; }
 # Mac ohne Apple-Luefter (kein applesmc): nie
 sh "$D/test-mac.sh" "$T/klima2" haswell; echo KLIMA=1 > "$T/klima2/etc/leise.conf"
 klima_soll klima2 ausgewogen -- -

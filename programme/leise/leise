@@ -8,6 +8,7 @@
 #   leise netz MODUS                     Modus am Netzteil / mode on mains
 #   leise start                          gewaehlten Modus setzen (Start, Aufwachen, Netzteil, Spiel)
 #   leise status | bericht               Zustand zeigen / ausfuehrlich fuer Fehlerberichte
+#   leise klima an|aus                   neuer Luefter-Regler boskoop-klima statt mbpfan (bleibt gemerkt)
 # Werte / values: /etc/leise.conf
 #
 # Was die Modi tun (jeder Mac nutzt, was sein Prozessor kann):
@@ -329,6 +330,16 @@ case "$1" in
     case "$3" in *[!0-9]*) exit 1;; "") ;; *) case "$2" in leise) PL1=$3; PL2=;; ausgewogen) AUSGEWOGEN_PL1=$3;; esac;; esac
     mkdir -p "$L"; : > "$L/probe"
     anwenden "$2";;
+  klima)
+    # leise klima an|aus: boskoop-klima (statt mbpfan) fuer diesen Mac ein- oder ausschalten, bleibt gemerkt
+    case "$2" in an) kw=1;; aus) kw=0;; *) sag "Aufruf: leise klima an|aus" "Usage: leise klima an|aus (on|off)"; exit 1;; esac
+    [ -e "$W/etc/leise.conf" ] || : > "$W/etc/leise.conf"
+    if grep -q '^KLIMA=' "$W/etc/leise.conf"; then sed -i "s/^KLIMA=.*/KLIMA=$kw/" "$W/etc/leise.conf"
+    else echo "KLIMA=$kw" >> "$W/etc/leise.conf"; fi
+    KLIMA=$kw; anwenden "$(gewaehlt)"
+    if [ -e "$L/klima" ]; then sag "boskoop-klima regelt jetzt Lüfter und Leistung." "boskoop-klima now controls fan and power."
+    elif [ "$kw" = 1 ]; then sag "boskoop-klima geht auf diesem Mac nicht (kein Apple-Lüfter gefunden)." "boskoop-klima cannot run on this Mac (no Apple fan found)."
+    else sag "boskoop-klima ist aus, der Lüfter läuft wie bisher." "boskoop-klima is off, the fan runs as before."; fi;;
   netz)
     rm -f "$L/probe"
     gueltig "$2" || { sag "Aufruf: leise netz leise|ausgewogen|power" "Usage: leise netz leise|ausgewogen|power"; exit 1; }

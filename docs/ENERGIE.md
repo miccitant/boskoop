@@ -111,7 +111,7 @@ Im Terminal: `leise status` zeigt den Stand, `sudo leise leise|ausgewogen|power`
 Grafik dann bis an die Temperaturgrenze. Power setzt deshalb auf Dauer die Nennleistung des Prozessors und kurz ein
 Viertel mehr. Liegt der Wert ab Werk darunter, bleibt er. `POWER_PL1=0` lässt alles wie ab Werk.
 
-## Zum Ausprobieren: boskoop-klima
+## boskoop-klima: Lüfter und Leistung in einem Regler
 
 Bisher regeln zwei Programme nebeneinander: `leise` begrenzt die Leistung, `mbpfan` den Lüfter. Keines weiß vom
 anderen. `mbpfan` dreht bei steigender Temperatur schnell hoch und erst spät wieder herunter, und wie laut ein
@@ -129,16 +129,28 @@ Sicherheit: Der Lüfter bleibt in Apples Automatik. boskoop-klima hebt nur die M
 jederzeit von sich aus schneller drehen. Hängt der Dienst, regelt der Mac weiter. Endet er mit einem Fehler,
 übernimmt wieder `mbpfan`.
 
-Noch ist der Regler auf keinem Mac von selbst an. Einschalten (MacBooks mit Apple-Lüfter, ab 2011 auch mit
-Leistungsregelung):
+Von selbst an ist der Regler nur auf Modellen, auf denen er gemessen wurde. Bisher ist das das **MacBook Pro 13"
+Ende 2013 / Mitte 2014** (MacBookPro11,1). Gemessen am 12.12.2026, je 150 s Volllast, davor zwei Lastspitzen von 8 s:
+
+| | boskoop-klima | mbpfan |
+|---|---|---|
+| Power, Volllast | 19,5 W, 4620 U/min, 84 °C | 19,3 W, 6180 U/min, 79 °C |
+| Power, kurze Lastspitzen | höchstens 2060 U/min | höchstens 6180 U/min |
+| Ausgewogen, Volllast (13 W) | 2580 U/min, 77 °C | 2600 bis 2900 U/min, 75 bis 77 °C |
+| Leise, Volllast (8 W) | 1300 U/min, 69 °C | 1300 bis 1350 U/min, 67 bis 70 °C |
+
+Der Gewinn liegt in Power und bei kurzen Lastspitzen: gleiche Leistung, deutlich weniger Drehzahl, dafür etwa
+5 °C wärmer. Leise und Ausgewogen sind unter Dauerlast gleich laut wie bisher.
+
+Auf allen anderen Macs mit Apple-Lüfter lässt er sich einschalten und wieder ausschalten:
 
 ```
-sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'
+sudo leise klima an
+sudo leise klima aus
 ```
 
-`leise status` zeigt dann eine Zeile „Klima“, `boskoop-klima --zeigen` alles, was der Regler sieht. Zurück:
-`KLIMA=1` aus `/etc/leise.conf` löschen und `sudo leise start`. Eigene Obergrenzen: `LEISE_DECKEL=15`,
-`AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`.
+`leise status` zeigt dann eine Zeile „Klima“, `boskoop-klima --zeigen` alles, was der Regler sieht. Eigene
+Obergrenzen in `/etc/leise.conf`: `LEISE_DECKEL=15`, `AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`.
 
 Am einfachsten zum Vergleichen: `sudo leise-messen klima` schaltet boskoop-klima nur für die Dauer der Messung
 ein (etwa 13 Minuten: kurze Lastspitzen und volle Last in allen drei Modi) und danach wieder aus.
@@ -277,7 +289,7 @@ processor) because macOS manages power itself. Power therefore sets the processo
 and a quarter more for bursts; a lower factory value is kept. `POWER_PL1=0` keeps the factory setting.
 In the terminal: `leise status` shows the state, `sudo leise leise|ausgewogen|power` switches (quiet, balanced, power).
 
-### To try: boskoop-klima
+### boskoop-klima: fan and power in one controller
 
 So far two programs work side by side: `leise` limits power, `mbpfan` drives the fan, and neither knows about
 the other. `boskoop-klima` does both in one controller. Each mode has a **fan ceiling** (Quiet 15 %, Balanced 40 %,
@@ -288,8 +300,11 @@ steps instead of getting louder. Close to the processor's limit there is no ceil
 Safety: the fan stays in Apple's automatic mode. boskoop-klima only raises the minimum speed, so the Mac can
 always spin faster on its own and keeps regulating if the service hangs; if the service fails, `mbpfan` takes over.
 
-It is not on by default on any Mac yet. Switch it on with
-`sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'`; `leise status` then shows a “Climate” line.
+It is on by default only on models where it has been measured. So far that is the **MacBook Pro 13" late 2013 /
+mid 2014** (MacBookPro11,1): in Power under full load 4620 rpm at 84 °C instead of 6180 rpm at 79 °C with the same
+19 W, and at most 2060 instead of 6180 rpm during short load spikes; Quiet and Balanced are as loud as before.
+On every other Mac with an Apple fan: `sudo leise klima an` switches it on, `sudo leise klima aus` off;
+`leise status` then shows a “Climate” line.
 
 Easiest way to compare: `sudo leise-messen klima` switches boskoop-klima on just for the measurement (about
 13 minutes: short load spikes and full load in all three modes) and off again afterwards; `sudo leise-messen`
