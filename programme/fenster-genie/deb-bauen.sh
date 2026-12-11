@@ -10,7 +10,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie4
+NEU=$V+genie5
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -19,8 +19,11 @@ D=$(sh "$Q" xfwm4 "$V" universe "noble noble-updates noble-security" $U1 $U2)
 dpkg-source -x "$D" quelle >/dev/null
 cd quelle
 patch -p0 --no-backup-if-mismatch --forward < "$P/genie.patch" || { echo "Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# Zoomen wie am Mac: ⌃ (kommt ueber Toshy als Super) + Scrollen, zusaetzlich zu ⌥ + Scrollen
+patch -p0 --no-backup-if-mismatch --forward < "$P/zoom.patch" || { echo "Zoom-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
-  printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n\n'
+  printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
+  printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

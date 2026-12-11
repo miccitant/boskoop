@@ -11,6 +11,7 @@ Was Mac-Umsteiger am meisten vermissen, als kleine eigene Programme (wenig RAM, 
 | Fenster derselben App wechseln | ⌘` | `boskoop-fensterwechsel` |
 | Dock-Vergrößerung | Maus übers Dock | Plank (Zoom 160 %) |
 | Genie-Effekt beim Minimieren, grüner Knopf = Vollbild (⌥-Klick: maximieren) | | `programme/fenster-genie` (xfwm4-Patch) |
+| Bildschirm zoomen wie in den Bedienungshilfen: ⌃ + Scrollen (auch ⌥ + Scrollen) | | `programme/fenster-genie/zoom.patch` (xfwm4) |
 | Emoji-Auswahl | ⌃⌘Leertaste | `boskoop-emoji` |
 | Farbige Tags im Dateimanager | Rechtsklick → Tags | `boskoop-tags` |
 | Diktat, offline (Vosk) | Fn zweimal | `boskoop-diktat` |

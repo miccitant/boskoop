@@ -180,6 +180,7 @@ for f in deb-bauen.sh stapel.patch zoom-fluessig.patch minimiert.patch mac-ordnu
 put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
 put $C/programme/fenster-genie/deb-bauen.sh   $W/fenster-genie/deb-bauen.sh 644
 put $C/programme/fenster-genie/genie.patch    $W/fenster-genie/genie.patch 644
+put $C/programme/fenster-genie/zoom.patch     $W/fenster-genie/zoom.patch 644
 put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt

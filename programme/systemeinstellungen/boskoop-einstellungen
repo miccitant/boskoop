@@ -1308,6 +1308,11 @@ def bereich_bedienungshilfen(fenster):
                lambda v: xset("xsettings", "/Xft/DPI", "int", int(round(96 * v / 100))),
                links="A", rechts="A", marken=[100]),
         titel=_("Anzeige")), False, False, 0)
+    s.pack_start(gruppe(
+        schalter(_("Mit Scrollen und Sondertaste zoomen"), xbool("xfwm4", "/general/zoom_desktop", True),
+                 lambda w: xset("xfwm4", "/general/zoom_desktop", "bool", w),
+                 unter=_("⌃ (Control) gedrückt halten und mit zwei Fingern scrollen vergrößert den Bildschirm.")),
+        titel=_("Zoom")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Bedienungshilfen …"), "xfce4-accessibility-settings",
                                             befehle=["xfce4-accessibility-settings"])), False, False, 0)
     return s
