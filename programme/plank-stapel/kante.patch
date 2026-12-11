@@ -1,0 +1,258 @@
+--- lib/HideManager.vala
++++ lib/HideManager.vala
+@@ -97,6 +97,13 @@
+ 		uint window_changed_timer_id = 0U;
+ 		
+ 		bool pointer_update = true;
++		
++		// boskoop: like on the Mac the whole screen edge reveals the hidden dock, not only the part below it
++		Gtk.Window? edge_window = null;
++		bool edge_reveal = false;
++		bool edge_hold = false;
++		uint edge_poll_id = 0U;
++		uint edge_watch_id = 0U;
+ 		bool window_intersect = false;
+ 		bool active_window_intersect = false;
+ 		bool active_application_intersect = false;
+@@ -150,6 +157,165 @@
+ 			wnck_screen.active_workspace_changed.connect_after (handle_workspace_changed);
+ 			
+ 			setup_active_window (wnck_screen);
++			
++			notify["Hidden"].connect (update_edge_window);
++			window.realize.connect (update_edge_window);
++		}
++		
++		Gdk.Rectangle edge_monitor_geometry ()
++		{
++			unowned DockWindow window = controller.window;
++			var display = window.get_display ();
++			unowned Gdk.Monitor? monitor = null;
++			if (window.get_window () != null)
++				monitor = display.get_monitor_at_window (window.get_window ());
++			if (monitor == null)
++				monitor = display.get_primary_monitor () ?? display.get_monitor (0);
++			return monitor.get_geometry ();
++		}
++		
++		void reveal_from_edge ()
++		{
++			if (edge_reveal)
++				return;
++			edge_reveal = true;
++			if (edge_poll_id == 0U)
++				edge_poll_id = Timeout.add (150, () => {
++					if (!edge_reveal) {
++						edge_poll_id = 0U;
++						return false;
++					}
++					update_hovered ();
++					return true;
++				});
++			update_hovered ();
++		}
++		
++		/**
++		 * boskoop: is the pointer on the outermost row/column of the dock's screen edge?
++		 */
++		bool pointer_on_edge ()
++		{
++			int px, py;
++			controller.window.get_display ().get_default_seat ().get_pointer ().get_position (null, out px, out py);
++			var geo = edge_monitor_geometry ();
++			// with scaling 2 the last physical row rounds to geo.height, so the far edge is inclusive
++			if (px < geo.x || py < geo.y || px > geo.x + geo.width || py > geo.y + geo.height)
++				return false;
++			switch (controller.position_manager.Position) {
++			default:
++			case Gtk.PositionType.BOTTOM:
++				return py >= geo.y + geo.height - 1;
++			case Gtk.PositionType.TOP:
++				return py <= geo.y;
++			case Gtk.PositionType.LEFT:
++				return px <= geo.x;
++			case Gtk.PositionType.RIGHT:
++				return px >= geo.x + geo.width - 1;
++			}
++		}
++		
++		void update_edge_window ()
++		{
++			unowned DockWindow window = controller.window;
++			var want = Hidden && controller.prefs.HideMode != HideType.NONE && window.get_realized ();
++			if (!want) {
++				if (edge_window != null)
++					edge_window.hide ();
++				if (edge_watch_id != 0U) {
++					Source.remove (edge_watch_id);
++					edge_watch_id = 0U;
++				}
++				return;
++			}
++			
++			// Touchpads do not always produce crossing events on the strip (seen on a MacBook):
++			// while hidden also look at the pointer 10 times a second (one cheap X request)
++			if (edge_watch_id == 0U)
++				edge_watch_id = Timeout.add (100, () => {
++					if (!Hidden) {
++						edge_watch_id = 0U;
++						return false;
++					}
++					if (!edge_reveal && pointer_on_edge ())
++						reveal_from_edge ();
++					return true;
++				});
++			
++			if (edge_window == null) {
++				edge_window = new Gtk.Window (Gtk.WindowType.POPUP);
++				edge_window.app_paintable = true;
++				var visual = edge_window.get_screen ().get_rgba_visual ();
++				if (visual != null)
++					edge_window.set_visual (visual);
++				edge_window.type_hint = Gdk.WindowTypeHint.DOCK;
++				edge_window.add_events (Gdk.EventMask.ENTER_NOTIFY_MASK);
++				edge_window.draw.connect ((cr) => {
++					cr.set_operator (Cairo.Operator.SOURCE);
++					cr.set_source_rgba (0, 0, 0, 0);
++					cr.paint ();
++					return true;
++				});
++				edge_window.add_events (Gdk.EventMask.POINTER_MOTION_MASK);
++				edge_window.enter_notify_event.connect (() => {
++					reveal_from_edge ();
++					return false;
++				});
++				edge_window.motion_notify_event.connect (() => {
++					reveal_from_edge ();
++					return false;
++				});
++			}
++			
++			var geo = edge_monitor_geometry ();
++			int x = geo.x, y = geo.y, w = geo.width, h = geo.height;
++			switch (controller.position_manager.Position) {
++			default:
++			case Gtk.PositionType.BOTTOM:
++				y = geo.y + geo.height - 1; h = 1;
++				break;
++			case Gtk.PositionType.TOP:
++				h = 1;
++				break;
++			case Gtk.PositionType.LEFT:
++				w = 1;
++				break;
++			case Gtk.PositionType.RIGHT:
++				x = geo.x + geo.width - 1; w = 1;
++				break;
++			}
++			edge_window.set_size_request (w, h);
++			edge_window.resize (w, h);
++			edge_window.move (x, y);
++			edge_window.show ();
++			if (edge_window.get_window () != null)
++				edge_window.get_window ().raise ();
++		}
++		
++		/**
++		 * boskoop: is the pointer still in the band along the screen edge that the dock occupies?
++		 */
++		bool pointer_in_edge_band ()
++		{
++			unowned DockWindow window = controller.window;
++			int px, py;
++			window.get_display ().get_default_seat ().get_pointer ().get_position (null, out px, out py);
++			var geo = edge_monitor_geometry ();
++			var dock = controller.position_manager.get_static_dock_region ();
++			// with scaling 2 the last physical row rounds to geo.height, so the far edge is inclusive
++			if (px < geo.x || py < geo.y || px > geo.x + geo.width || py > geo.y + geo.height)
++				return false;
++			switch (controller.position_manager.Position) {
++			default:
++			case Gtk.PositionType.BOTTOM:
++				return py >= geo.y + geo.height - dock.height;
++			case Gtk.PositionType.TOP:
++				return py < geo.y + dock.height;
++			case Gtk.PositionType.LEFT:
++				return px < geo.x + dock.width;
++			case Gtk.PositionType.RIGHT:
++				return px >= geo.x + geo.width - dock.width;
++			}
+ 		}
+ 		
+ 		~HideManager ()
+@@ -169,6 +335,12 @@
+ 			wnck_screen.active_workspace_changed.disconnect (handle_workspace_changed);
+ 			
+ 			stop_timers ();
++			if (edge_poll_id != 0U)
++				Source.remove (edge_poll_id);
++			if (edge_watch_id != 0U)
++				Source.remove (edge_watch_id);
++			if (edge_window != null)
++				edge_window.destroy ();
+ 			
+ #if HAVE_BARRIERS
+ 			gdk_window_remove_filter (null, (Gdk.FilterFunc)xevent_filter);
+@@ -227,6 +399,21 @@
+ 			var hovered = (x >= dock_rect.x && x < dock_rect.x + dock_rect.width
+ 				&& y >= dock_rect.y && y < dock_rect.y + dock_rect.height);
+ 			
++			// boskoop: revealed from the screen edge, stays while the pointer is along that edge.
++			// Kept apart from Hovered: Hovered also drives the magnification, which should only
++			// start when the pointer is really over the dock.
++			var hold = false;
++			if (edge_reveal) {
++				if (hovered || pointer_in_edge_band ())
++					hold = true;
++				else
++					edge_reveal = false;
++			}
++			if (edge_hold != hold) {
++				edge_hold = hold;
++				update_needed = true;
++			}
++			
+ 			if (Hovered != hovered) {
+ 				Hovered = hovered;
+ 				update_needed = true;
+@@ -291,35 +478,35 @@
+ 				break;
+ 			
+ 			case HideType.INTELLIGENT:
+-				if (Hovered || !active_application_intersect)
++				if (Hovered || edge_hold || !active_application_intersect)
+ 					show ();
+ 				else
+ 					hide ();
+ 				break;
+ 			
+ 			case HideType.AUTO:
+-				if (Hovered)
++				if (Hovered || edge_hold)
+ 					show ();
+ 				else
+ 					hide ();
+ 				break;
+ 			
+ 			case HideType.DODGE_MAXIMIZED:
+-				if (Hovered || !(active_maximized_window_intersect || dialog_windows_intersect))
++				if (Hovered || edge_hold || !(active_maximized_window_intersect || dialog_windows_intersect))
+ 					show ();
+ 				else
+ 					hide ();
+ 				break;
+ 			
+ 			case HideType.WINDOW_DODGE:
+-				if (Hovered || !window_intersect)
++				if (Hovered || edge_hold || !window_intersect)
+ 					show ();
+ 				else
+ 					hide ();
+ 				break;
+ 			
+ 			case HideType.DODGE_ACTIVE:
+-				if (Hovered || !active_window_intersect)
++				if (Hovered || edge_hold || !active_window_intersect)
+ 					show ();
+ 				else
+ 					hide ();

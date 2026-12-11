@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Traegt in Toshy (~/.config/toshy/toshy_config.py) die Mac-Tasten fuer Bildschirmfotos ein:
-⇧⌘3 -> Print, ⇧⌘4 -> Shift+Print, ⇧⌘5 -> Ctrl+Print (Xfce startet damit boskoop-bildschirmfoto).
+⇧⌘3 -> Print, ⇧⌘4 -> Shift+Print, ⇧⌘5 -> Ctrl+Print (Xfce startet damit boskoop-bildschirmfoto),
+dazu die Finder-Tasten auf dem Schreibtisch (xfdesktop, Toshy kennt ihn nicht als Dateiverwaltung):
+⌘⌫ in den Papierkorb, ⌘↓ oeffnen.
 Steht im Bereich "user_apps", den Toshy bei Updates behaelt.   --weg  nimmt es wieder heraus."""
 import os
 import sys
@@ -14,6 +16,10 @@ BLOCK = [ANFANG,
          '    C("RC-Shift-Key_4"): C("Shift-Print"),    # Bereich',
          '    C("RC-Shift-Key_5"): C("C-Print"),        # Fenster mit allen Moeglichkeiten',
          '}, when = lambda ctx: cnfg.screen_has_focus)',
+         'keymap("boskoop: Schreibtisch wie der Finder", {',
+         '    C("RC-Backspace"): C("Delete"),          # in den Papierkorb',
+         '    C("RC-Down"): C("Enter"),                # oeffnen',
+         '}, when = matchProps(clas="^xfdesktop$"))',
          ENDE]
 
 if not os.path.exists(DATEI):

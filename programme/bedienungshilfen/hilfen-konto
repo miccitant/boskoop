@@ -1,0 +1,29 @@
+#!/bin/sh
+# Bedienungshilfen-Tastenkuerzel wie am Mac in diesem Konto eintragen (Xfce-Kuerzel + Toshy).
+# Toshy macht aus den Mac-Tasten eigene Kombinationen, die Xfce an boskoop-hilfen weitergibt:
+#   ⌘F5 VoiceOver   ⌥⌘F5 Kurzbefehle   ⌥⌘8 Zoom   ⌥⌘= / ⌥⌘- groesser/kleiner   ⌃⌥⌘8 Farben umkehren
+#   ⌥Esc markierten Text vorlesen
+#   sh hilfen-konto [an|aus]
+# Laeuft als das Konto (Nachruesten-Schritt, Willkommenstour). Belegt nur freie Kuerzel.
+S=$(cd "$(dirname "$0")" && pwd)
+K="xfconf-query -c xfce4-keyboard-shortcuts"
+kurz() { alt=$($K -p "$1" 2>/dev/null); case "$alt" in ""|boskoop-hilfen*) $K -p "$1" -n -t string -s "$2" ;; esac; }
+kurz_weg() { alt=$($K -p "$1" 2>/dev/null); case "$alt" in boskoop-hilfen*) $K -p "$1" -r ;; esac; }
+LISTE="<Super><Alt>F5=boskoop-hilfen taste voiceover
+<Shift><Super><Alt>F5=boskoop-hilfen taste kurzbefehle
+<Super><Alt>F6=boskoop-hilfen taste zoom
+<Super><Alt>F7=boskoop-hilfen taste zoom-rein
+<Super><Alt>F8=boskoop-hilfen taste zoom-raus
+<Shift><Super><Alt>F6=boskoop-hilfen taste umkehren
+<Super><Alt>Escape=boskoop-hilfen taste sprechen"
+if [ "${1:-an}" = an ]; then
+    printf '%s\n' "$LISTE" | while IFS='=' read -r k b; do kurz "/commands/custom/$k" "$b"; done
+    python3 -I "$S/toshy-hilfen.py"
+else
+    printf '%s\n' "$LISTE" | while IFS='=' read -r k b; do kurz_weg "/commands/custom/$k"; done
+    python3 -I "$S/toshy-hilfen.py" --weg
+fi
+# Toshy neu laden, damit die Tasten sofort gehen
+systemctl --user try-restart toshy-config.service 2>/dev/null || \
+    { [ -x "$HOME/.local/bin/toshy-config-restart" ] && "$HOME/.local/bin/toshy-config-restart" >/dev/null 2>&1 & }
+exit 0

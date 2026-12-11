@@ -1,0 +1,61 @@
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -40,6 +40,7 @@
+ 		}
+ 		
+ 		FileMonitor trash_monitor;
++		FileMonitor? files_monitor;
+ 		File owned_file;
+ 		bool confirm_trash_delete = true;
+ 		
+@@ -63,6 +64,18 @@
+ 				warning ("Could not start file monitor for trash.");
+ 			}
+ 			
++			// boskoop: also watch the local trash folder directly (inotify). The trash:// monitor
++			// goes silent when gvfsd-trash restarts, then the icon never showed "full" again.
++			try {
++				var files = File.new_for_path (Path.build_filename (Environment.get_user_data_dir (), "Trash", "files"));
++				if (!files.query_exists ())
++					files.make_directory_with_parents ();
++				files_monitor = files.monitor_directory (0);
++				files_monitor.changed.connect (trash_changed);
++			} catch (Error e) {
++				warning ("Could not watch the local trash folder.");
++			}
++			
+ 			//FIXME Add support for more environments besides GNOME
+ 			var nautilus_settings = create_settings ("org.gnome.nautilus.preferences", "/org/gnome/nautilus/preferences/");
+ 			if (nautilus_settings != null && ("confirm-trash" in nautilus_settings.list_keys ()))
+@@ -76,14 +89,30 @@
+ 				trash_monitor.cancel ();
+ 				trash_monitor = null;
+ 			}
++			if (update_id != 0U)
++				Source.remove (update_id);
++			if (files_monitor != null) {
++				files_monitor.changed.disconnect (trash_changed);
++				files_monitor.cancel ();
++				files_monitor = null;
++			}
+ 		}
+ 		
+ 		[CCode (instance_pos = -1)]
+ 		void trash_changed (File f, File? other, FileMonitorEvent event)
+ 		{
+-			update ();
++			// boskoop: many files at once give many events, update once shortly after
++			if (update_id != 0U)
++				return;
++			update_id = Timeout.add (250, () => {
++				update_id = 0U;
++				update ();
++				return false;
++			});
+ 		}
+ 		
++		uint update_id = 0U;
++		
+ 		void update ()
+ 		{
+ 			// this can be a little costly, let's just call it once and store locally

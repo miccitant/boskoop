@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel10
+NEU=$V+stapel15
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -21,6 +21,8 @@ D=$(sh "$Q" plank "$V" universe "noble noble-updates noble-security" $U1 $U2)
 dpkg-source -x "$D" quelle >/dev/null
 cd quelle
 patch -p0 --no-backup-if-mismatch --forward < "$P/stapel.patch" || { echo "Aenderung passt nicht auf Plank $V"; exit 1; }
+# Papierkorb-Symbol zeigt "voll" verlaesslich (beobachtet den Papierkorb-Ordner direkt, nicht nur gvfs)
+patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-voll.patch" || { echo "Papierkorb-Symbol-Aenderung passt nicht auf Plank $V"; exit 1; }
 # fluessige Vergroesserung: Zwischengroessen werden aus einem grossen Bild skaliert statt neu gezeichnet
 patch -p0 --no-backup-if-mismatch --forward < "$P/zoom-fluessig.patch" || { echo "Zoom-Aenderung passt nicht auf Plank $V"; exit 1; }
 # minimierte Fenster als eigene Symbole rechts im Dock (Bild vom Fenstermanager fenster-genie)
@@ -33,13 +35,17 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/log-sicher.patch" || { echo "L
 patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-zuruecklegen.patch" || { echo "Papierkorb-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Papierkorb entleeren: Mac-Hinweisfenster und Rascheln (boskoop-papierkorb-leeren, falls vorhanden)
 patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-leeren.patch" || { echo "Entleeren-Aenderung passt nicht auf Plank $V"; exit 1; }
+# ausgeblendetes Dock klappt an der ganzen Bildschirmkante auf, nicht nur unter dem Dock (wie am Mac)
+patch -p0 --no-backup-if-mismatch --forward < "$P/kante.patch" || { echo "Kanten-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
+  printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
   printf '  * Smooth magnification: zoomed icon sizes are scaled from one cached surface (boskoop).\n'
   printf '  * Minimized windows get their own item at the right end of the dock (boskoop).\n'
   printf '  * Finder always first, trash always last, neither movable nor removable (boskoop).\n'
   printf '  * Logger: no regex on long or invalid UTF-8 messages, fixes crash at first login (boskoop).\n'
   printf '  * Trash: restoring a file works (move with copy fallback, create folder, no overwrite) (boskoop).\n'
+  printf '  * Hidden dock is revealed anywhere along its screen edge, like on the Mac (boskoop).\n'
   printf '  * Trash: emptying uses boskoop-papierkorb-leeren (Mac-style alert, sound) when installed (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog

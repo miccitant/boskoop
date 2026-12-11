@@ -793,6 +793,65 @@ def at_tasten():
     return None
 
 
+def page_hilfen():
+    """Bedienungshilfen gleich am Anfang (wie der Mac beim Einrichten): VoiceOver, groesser, Kontrast, Bewegung."""
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    b.pack_start(lab(_("Bedienungshilfen"), "titel"), False, False, 0)
+    b.pack_start(lab(_("Brauchst du Hilfe beim Sehen, Hören oder Bedienen? Schalte hier ein, was dir hilft. "
+                       "Später jederzeit mit ⌥⌘F5 oder in den Systemeinstellungen unter „Bedienungshilfen“."),
+                     "untertitel"), False, False, 6)
+    if not shutil.which("boskoop-hilfen"):
+        return b
+
+    def werte():
+        w = {}
+        r = run("boskoop-hilfen", "zeigen")
+        for z in (r.stdout.splitlines() if r else []):
+            if "=" in z:
+                k, v = z.split("=", 1)
+                w[k] = v
+        return w
+    w = werte()
+
+    def gross(an):
+        xfconf("xsettings", "/Xft/DPI", "120" if an else "96", "int")
+        xfconf("xsettings", "/Gtk/CursorThemeSize", "48" if an else "24", "int")
+    dpi = run("xfconf-query", "-c", "xsettings", "-p", "/Xft/DPI")
+    gross_an = bool(dpi and dpi.stdout.strip().isdigit() and int(dpi.stdout.strip()) > 100)
+    vo_da = bool(shutil.which("orca"))
+    r = run("pgrep", "-x", "orca")
+    vo_an = r is not None and r.returncode == 0
+    karten = [
+        (_("VoiceOver"), _("Dein Mac liest vor, was auf dem Bildschirm steht. Ein und aus: ⌘F5."),
+         vo_an,
+         lambda an: start_bg("boskoop-hilfen", "voiceover", "an" if an else "aus"), vo_da),
+        (_("Größerer Text und Zeiger"), _("Schrift und Mauszeiger werden größer."), gross_an, gross, True),
+        (_("Kontrast erhöhen"), _("Deutlichere Ränder um Knöpfe und Felder."), w.get("kontrast") == "1",
+         lambda an: start_bg("boskoop-hilfen", "setzen", "kontrast", "1" if an else "0"), True),
+        (_("Bewegung reduzieren"), _("Keine Animationen, ruhigeres Bild."), w.get("bewegung") == "1",
+         lambda an: start_bg("boskoop-hilfen", "setzen", "bewegung", "1" if an else "0"), True),
+    ]
+    g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+    for i, (t, d, an, fn, da) in enumerate(karten):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        c.get_style_context().add_class("karte")
+        kopf = Gtk.Box(spacing=8)
+        kopf.pack_start(lab(t, "kartentitel"), True, True, 0)
+        sw = Gtk.Switch()
+        sw.set_active(an)
+        sw.set_sensitive(da)
+        sw.set_valign(Gtk.Align.CENTER)
+        sw.connect("notify::active", lambda s, _p, f=fn: f(s.get_active()))
+        kopf.pack_end(sw, False, False, 0)
+        c.pack_start(kopf, False, False, 0)
+        c.pack_start(lab(d, "klein"), False, False, 0)
+        g.attach(c, i % 2, i // 2, 1, 1)
+    b.pack_start(g, False, False, 8)
+    b.pack_start(lab(_("Außerdem: Zoom mit ⌥⌘8, Farbfilter, markierten Text vorlesen mit ⌥Esc, Live-Untertitel, "
+                       "Einfingerbedienung und eine Tastatur auf dem Bildschirm."), "klein"), False, False, 4)
+    return b
+
+
 def page_tastatur():
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     b.pack_start(lab(_("Die Tastatur bleibt, wie du sie kennst"), "titel"), False, False, 0)
@@ -1185,7 +1244,7 @@ class Tour(Gtk.Window):
         self.stack.set_transition_duration(350)
         # Schreibtisch-Macs (iMac, Mac mini, Mac Pro): Akku-Seite nur mit Akku, Trackpad-Seite nur mit Trackpad
         laptop = hat_akku() or bool(os.environ.get("BOSKOOP_GERAET"))
-        self.pages = [p for p in (page_hallo(), GeraetPage(live), page_tastatur(),
+        self.pages = [p for p in (page_hallo(), page_hilfen(), GeraetPage(live), page_tastatur(),
                                   page_trackpad() if laptop or hat_trackpad() else None, page_desktop(), page_finder(),
                                   page_akku() if laptop else None, page_umzug(), ExtrasPage(live), page_fertig()) if p]
         for i, p in enumerate(self.pages):

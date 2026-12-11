@@ -724,6 +724,22 @@ aufbauen (GtkApplication *app)
   gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Ton"), "audio-volume-high-symbolic", ton_lesen (),
                                                       G_CALLBACK (ton_regler), NULL), FALSE, FALSE, 0);
 
+  /* Bedienungshilfen-Kurzbefehle (wie das Modul im Kontrollzentrum am Mac, auch mit ⌥⌘F5) */
+  gchar *hilfen = g_find_program_in_path ("boskoop-hilfen");
+  if (hilfen)
+    {
+      GtkWidget *hb = gtk_button_new ();
+      GtkWidget *hz = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+      gtk_box_pack_start (GTK_BOX (hz), gtk_image_new_from_icon_name ("preferences-desktop-accessibility-symbolic",
+                                                                      GTK_ICON_SIZE_MENU), FALSE, FALSE, 0);
+      gtk_box_pack_start (GTK_BOX (hz), gtk_label_new (_("Bedienungshilfen")), FALSE, FALSE, 0);
+      gtk_container_add (GTK_CONTAINER (hb), hz);
+      gtk_style_context_add_class (gtk_widget_get_style_context (hb), "kachelknopf");
+      g_signal_connect_swapped (hb, "clicked", G_CALLBACK (zentrale_starten), (gpointer) "boskoop-hilfen kurzbefehle");
+      gtk_box_pack_start (GTK_BOX (innen), hb, FALSE, FALSE, 0);
+      g_free (hilfen);
+    }
+
   /* unten: Akku und Toneinstellungen */
   gchar *akku = akku_text ();
   GtkWidget *unten = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
