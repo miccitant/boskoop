@@ -19,6 +19,8 @@ DEFAULTS = {
     "natuerlich": 1,     # 1 = natuerliche Richtung wie am Mac
     "pixelabstand": 100, # Grundtempo: libinput 'Scrolling Pixel Distance' (hoeher = langsamer)
     "wischen": 1,        # 1 = mit zwei Fingern schnell zur Seite wischen = zurueck/vor (Browser, Finder)
+    "dreifinger": 0,     # 1 = mit drei Fingern ziehen (Fenster, Text markieren); Gesten dann mit vier Fingern
+    "dreifinger_tempo": 1.0,
 }
 
 # Programme, in denen Wischen mit zwei Fingern zurueck/vor blaettert (WM_CLASS, klein geschrieben)
@@ -27,7 +29,7 @@ WISCH_PROGRAMME = ("firefox", "google-chrome", "chromium", "chromium-browser", "
 
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
 ABS_X, ABS_Y = 0, 1
-BTN_LEFT, BTN_TOUCH, BTN_TOOL_DOUBLETAP = 0x110, 0x14a, 0x14d
+BTN_LEFT, BTN_TOUCH, BTN_TOOL_DOUBLETAP, BTN_TOOL_TRIPLETAP = 0x110, 0x14a, 0x14d, 0x14e
 REL_X, REL_Y, REL_HWHEEL, REL_WHEEL = 0, 1, 6, 8
 REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES = 11, 12
 EVFMT = "llHHi"; EVSIZE = struct.calcsize(EVFMT)
@@ -100,9 +102,17 @@ class Tasten:
         self.x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         self.t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
         self.x.XFlush.argtypes = [ctypes.c_void_p]
+        self.t.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+        self.t.XTestFakeRelativeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
         self.d = self.x.XOpenDisplay(None)
         if not self.d:
             raise OSError("kein X-Display")
+    def knopf(self, unten):
+        self.t.XTestFakeButtonEvent(self.d, 1, 1 if unten else 0, 0)
+        self.x.XFlush(self.d)
+    def bewegen(self, dx, dy):
+        self.t.XTestFakeRelativeMotionEvent(self.d, int(dx), int(dy), 0)
+        self.x.XFlush(self.d)
     def druecken(self, *keysyms):
         codes = [self.x.XKeysymToKeycode(self.d, k) for k in keysyms]
         for k in codes:
@@ -151,20 +161,34 @@ def main():
     sign = 1 if c["natuerlich"] else -1
     rad = Rad()
     tasten = None
-    if c["wischen"]:
+    if c["wischen"] or c["dreifinger"]:
         try:
             tasten = Tasten()
         except OSError:
             tasten = None
     start = None                   # erster Punkt des Zwei-Finger-Wischens
+    # Mit drei Fingern ziehen (wie am Mac): Knopf gedrueckt halten und Zeiger bewegen
+    drei = False; zieht = False; dx_rest = dy_rest = 0.0; d_letzt = None; d_weg = 0.0
+    loslassen_um = None            # nach dem Abheben noch kurz weiterziehen koennen (wie am Mac)
+    neu_beruehrt = False
+    skala = 1
+    try:
+        q = subprocess.run(["xfconf-query", "-c", "xsettings", "-p", "/Gdk/WindowScalingFactor"],
+                           capture_output=True, text=True, timeout=2).stdout.strip()
+        skala = max(1, int(q or 1))
+    except Exception:
+        pass
     zwei = False; beruehrt = False
     x = y = None; proben = []      # (t, x, y) waehrend Zwei-Finger
     vx = vy = 0.0                  # mm/s fuer Nachscrollen
     letzter = time.monotonic()
     while True:
         aktiv = abs(vx) > 1 or abs(vy) > 1
-        r, _, _ = select.select([fd], [], [], 0.01 if aktiv else None)
+        warte = 0.01 if aktiv else (0.05 if loslassen_um else None)
+        r, _, _ = select.select([fd], [], [], warte)
         jetzt = time.monotonic()
+        if loslassen_um and jetzt >= loslassen_um and not drei:
+            tasten.knopf(False); zieht = False; loslassen_um = None
         if r:
             try:
                 daten = os.read(fd, EVSIZE * 64)
@@ -179,9 +203,19 @@ def main():
             for i in range(0, len(daten) - EVSIZE + 1, EVSIZE):
                 s, us, t, code, v = struct.unpack(EVFMT, daten[i:i + EVSIZE])
                 ts = s + us / 1e6
-                if t == EV_KEY and code == BTN_TOUCH:
+                if t == EV_KEY and code == BTN_TOOL_TRIPLETAP and tasten and c["dreifinger"]:
+                    if v:
+                        drei = True; d_letzt = None; d_weg = 0.0; dx_rest = dy_rest = 0.0
+                        loslassen_um = None        # wieder aufgesetzt: weiterziehen
+                    else:
+                        drei = False
+                        if zieht:
+                            loslassen_um = time.monotonic() + 0.5
+                elif t == EV_KEY and code == BTN_TOUCH:
                     beruehrt = bool(v)
                     if v: vx = vy = 0.0; rad.stopp()
+                    if v and loslassen_um:
+                        neu_beruehrt = True    # am Ende des Rahmens pruefen: drei Finger = weiterziehen
                 elif t == EV_KEY and code == BTN_TOOL_DOUBLETAP:
                     if v:
                         zwei = True; proben = []; start = None; vx = vy = 0.0; rad.stopp()
@@ -201,6 +235,26 @@ def main():
                         proben = []
                 elif t == EV_ABS and code == ABS_X: x = v
                 elif t == EV_ABS and code == ABS_Y: y = v
+                elif t == EV_SYN and code == 0 and neu_beruehrt:
+                    neu_beruehrt = False
+                    if not drei and loslassen_um:
+                        tasten.knopf(False); zieht = False; loslassen_um = None
+                if t == EV_SYN and code == 0 and drei and x is not None and y is not None:
+                    if d_letzt is not None:
+                        mx, my = (x - d_letzt[1]) / resx, (y - d_letzt[2]) / resy       # mm
+                        dt = max(ts - d_letzt[0], 0.002)
+                        d_weg += math.hypot(mx, my)
+                        if not zieht and d_weg > 1.5:
+                            tasten.knopf(True); zieht = True
+                        if zieht:
+                            # wie libinput: schneller bewegt = weiter (einfache Beschleunigung)
+                            tempo_mm = math.hypot(mx, my) / dt
+                            f = 4.0 * skala * c["dreifinger_tempo"] * min(1 + tempo_mm / 60, 4)
+                            dx_rest += mx * f; dy_rest += my * f
+                            ix, iy = int(dx_rest), int(dy_rest)
+                            if ix or iy:
+                                tasten.bewegen(ix, iy); dx_rest -= ix; dy_rest -= iy
+                    d_letzt = (ts, x, y)
                 elif t == EV_SYN and code == 0 and zwei and x is not None and y is not None:
                     proben.append((ts, x, y))
                     if start is None: start = (ts, x, y)

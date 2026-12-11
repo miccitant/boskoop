@@ -1313,6 +1313,12 @@ def bereich_bedienungshilfen(fenster):
                  lambda w: xset("xfwm4", "/general/zoom_desktop", "bool", w),
                  unter=_("⌃ (Control) gedrückt halten und mit zwei Fingern scrollen vergrößert den Bildschirm.")),
         titel=_("Zoom")), False, False, 0)
+    if shutil.which("schwung"):
+        s.pack_start(gruppe(
+            schalter(_("Mit drei Fingern ziehen"), schwung_conf().get("dreifinger", 0) == 1, dreifinger_setzen,
+                     unter=_("Fenster und Dateien mit drei Fingern bewegen, Text markieren. "
+                             "Mission Control und Schreibtisch-Wechsel gehen dann mit vier Fingern.")),
+            titel=_("Zeigersteuerung")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Bedienungshilfen …"), "xfce4-accessibility-settings",
                                             befehle=["xfce4-accessibility-settings"])), False, False, 0)
     return s
@@ -2455,7 +2461,7 @@ def xf_name(dev):
 
 
 def schwung_conf():
-    werte = {"staerke": 1.0, "reibung": 0.996, "natuerlich": 1, "pixelabstand": 100, "wischen": 1}
+    werte = {"staerke": 1.0, "reibung": 0.996, "natuerlich": 1, "pixelabstand": 100, "wischen": 1, "dreifinger": 0}
     for z in lies(os.path.join(HOME, ".config/schwung.conf")).splitlines():
         if "=" in z and not z.strip().startswith("#"):
             k, v = (t.strip() for t in z.split("=", 1))
@@ -2464,6 +2470,28 @@ def schwung_conf():
             except ValueError:
                 pass
     return werte
+
+
+def dreifinger_setzen(an):
+    """Wie am Mac: Ziehen mit drei Fingern belegt die Drei-Finger-Wischgesten, die wandern auf vier Finger."""
+    schwung_schreiben({"dreifinger": 1 if an else 0})
+    t = os.path.join(HOME, ".config/touchegg/touchegg.conf")
+    inhalt = lies(t)
+    if not inhalt:
+        return
+    alt, neu = ('fingers="3"', 'fingers="4"') if an else ('fingers="4"', 'fingers="3"')
+    zeilen = []
+    for z in inhalt.splitlines(True):
+        if 'type="SWIPE"' in z:
+            z = z.replace(alt, neu)
+        zeilen.append(z)
+    with open(t, "w", encoding="utf-8") as f:
+        f.write("".join(zeilen))
+    # Touchegg-Client neu starten (der Dienst im Hintergrund bleibt)
+    for pid in run("pgrep", "-u", str(os.getuid()), "-x", "touchegg").split():
+        ok("kill", pid)
+    if shutil.which("touchegg"):
+        GLib.timeout_add(400, lambda: (start("touchegg"), False)[1])
 
 
 def schwung_schreiben(werte):
@@ -2535,8 +2563,11 @@ def bereich_trackpad(fenster):
                             unter=_("Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und Finder"))]
     s.pack_start(gruppe(
         *wischen,
-        zeile(_("Mission Control"), wert_label(_("Mit 3 Fingern nach oben streichen"))),
-        zeile(_("Zwischen Schreibtischen wechseln"), wert_label(_("Mit 3 Fingern seitlich streichen"))),
+        zeile(_("Mission Control"), wert_label(_("Mit 4 Fingern nach oben streichen") if sc.get("dreifinger") == 1
+                                               else _("Mit 3 Fingern nach oben streichen"))),
+        zeile(_("Zwischen Schreibtischen wechseln"), wert_label(_("Mit 4 Fingern seitlich streichen")
+                                                                if sc.get("dreifinger") == 1
+                                                                else _("Mit 3 Fingern seitlich streichen"))),
         zeile(_("Sekundärklick"), wert_label(_("Mit 2 Fingern klicken"))),
         titel=_("Weitere Gesten")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Gesten anpassen …"), "touche", "com.github.joseexposito.touche",
