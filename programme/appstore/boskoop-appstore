@@ -125,7 +125,15 @@ def symbol_datei(eintrag):
     return None
 
 
+# Ersatzsymbole, wenn weder Flathub-Katalog noch .desktop-Datei eins liefern
+SYMBOLE = {"kdeconnect": "kdeconnect", "boskoop-iphone-fotos.desktop": "camera-photo",
+           "com.dropbox.Client": "dropbox", "org.kde.kdenlive": "kdenlive"}
+
+
 def symbol_name(eintrag):
+    ersatz = SYMBOLE.get(eintrag[3]) or SYMBOLE.get(eintrag[4])
+    if ersatz and Gtk_symbol_da(ersatz):
+        return ersatz
     p = desktop_pfad(eintrag[4] or (eintrag[3] + ".desktop"))
     if p:
         try:
@@ -135,6 +143,14 @@ def symbol_name(eintrag):
         except OSError:
             pass
     return None
+
+
+def Gtk_symbol_da(name):
+    try:
+        from gi.repository import Gtk
+        return Gtk.IconTheme.get_default().has_icon(name)
+    except Exception:
+        return False
 
 
 def oeffnen(eintrag):
@@ -250,7 +266,10 @@ def fenster():
                 return Gtk.Image.new_from_surface(surf)
             except Exception:
                 pass
-        i = Gtk.Image.new_from_icon_name(symbol_name(eintrag) or "application-x-executable", Gtk.IconSize.DIALOG)
+        ersatz = {"iphone": "phone", "spielen": "applications-games", "kreativ": "applications-graphics",
+                  "arbeiten": "applications-office", "unterhaltung": "applications-multimedia"}.get(eintrag[0])
+        i = Gtk.Image.new_from_icon_name(symbol_name(eintrag) or ersatz or "application-x-executable",
+                                         Gtk.IconSize.DIALOG)
         i.set_pixel_size(56)
         return i
 
