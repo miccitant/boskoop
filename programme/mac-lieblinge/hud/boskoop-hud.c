@@ -1,5 +1,5 @@
 /* boskoop-hud: Lautstaerke, Helligkeit und Tastaturlicht wie am Mac aendern und als grosses
- * abgerundetes Quadrat mit 16 Kaestchen unten in der Bildschirmmitte zeigen.
+ * Kaestchen oben rechts unter der Menueleiste zeigen, wie in modernen macOS-Versionen (Name + Regler).
  *
  *   boskoop-hud lauter|leiser|stumm|heller|dunkler|tastatur-heller|tastatur-dunkler [fein]
  *
@@ -28,6 +28,9 @@
 #include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <locale.h>
+#include <libintl.h>
+#define _(t) dgettext ("boskoop", t)
 
 #define SCHRITTE 16
 #define ZEIGEN_MS 1500
@@ -40,7 +43,7 @@ static struct {
   Window win;
   Visual *visual;
   int tiefe, argb;
-  int x, y, groesse;
+  int x, y, breite, hoehe;
   double skala;
   int dunkel;
   enum art art;
@@ -285,47 +288,66 @@ tastatur (cairo_t *cr, double cx, double cy, double s)
 static void
 zeichnen (void)
 {
-  int g = h.groesse;
-  cairo_surface_t *sf = cairo_xlib_surface_create (h.dpy, h.win, h.visual, g, g);
+  int B = h.breite, H = h.hoehe;
+  double k = h.skala;
+  cairo_surface_t *sf = cairo_xlib_surface_create (h.dpy, h.win, h.visual, B, H);
   cairo_t *cr = cairo_create (sf);
   cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
   cairo_set_source_rgba (cr, 0, 0, 0, 0);
   cairo_paint (cr);
   cairo_set_operator (cr, CAIRO_OPERATOR_OVER);
   double a = h.deckkraft;
-  if (h.argb)
-    rund_rechteck (cr, 0, 0, g, g, 0.09 * g);
-  else
-    cairo_rectangle (cr, 0, 0, g, g);
-  if (h.dunkel) cairo_set_source_rgba (cr, 0.11, 0.11, 0.12, 0.80 * a);
-  else cairo_set_source_rgba (cr, 0.93, 0.93, 0.93, 0.88 * a);
+
+  /* Kaestchen wie ein Modul im Kontrollzentrum */
+  if (h.argb) rund_rechteck (cr, 0.5, 0.5, B - 1, H - 1, 16 * k);
+  else cairo_rectangle (cr, 0, 0, B, H);
+  if (h.dunkel) cairo_set_source_rgba (cr, 0.17, 0.17, 0.18, 0.97 * a);
+  else cairo_set_source_rgba (cr, 0.97, 0.97, 0.97, 0.97 * a);
+  cairo_fill_preserve (cr);
+  cairo_set_line_width (cr, 1);
+  cairo_set_source_rgba (cr, h.dunkel ? 1 : 0, h.dunkel ? 1 : 0, h.dunkel ? 1 : 0, 0.12 * a);
+  cairo_stroke (cr);
+
+  double f = h.dunkel ? 1 : 0;
+  /* Titel */
+  const char *titel = h.art == TON ? _("Ton") : h.art == LICHT ? _("Bildschirm") : _("Tastaturbeleuchtung");
+  cairo_select_font_face (cr, "Inter", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+  cairo_set_font_size (cr, 12.5 * k);
+  cairo_set_source_rgba (cr, f, f, f, 0.88 * a);
+  cairo_move_to (cr, 14 * k, 24 * k);
+  cairo_show_text (cr, titel);
+
+  /* Regler: Pille mit Fuellung, Symbol links in der Pille */
+  double rx = 14 * k, ry = 36 * k, rb = B - 28 * k, rh = 24 * k, r = rh / 2;
+  rund_rechteck (cr, rx, ry, rb, rh, r);
+  cairo_set_source_rgba (cr, f, f, f, (h.dunkel ? 0.16 : 0.10) * a);
   cairo_fill (cr);
-
-  double f = h.dunkel ? 1 : 0.05;
-  cairo_set_source_rgba (cr, f, f, f, (h.dunkel ? 0.92 : 0.78) * a);
-  double s = 0.55 * g, cx = g / 2.0, cy = 0.42 * g;
-  if (h.art == TON) lautsprecher (cr, cx, cy, s);
-  else if (h.art == LICHT) sonne (cr, cx, cy, s, h.wert < 0.5);
-  else tastatur (cr, cx, cy, s);
-
-  /* 16 Kaestchen (Viertelschritte fuellen ein Kaestchen anteilig) */
-  double rand = 0.105 * g, abst = 0.008 * g;
-  double breite = (g - 2 * rand - (SCHRITTE - 1) * abst) / SCHRITTE, hoehe = 0.04 * g, y = 0.80 * g;
-  double voll = h.stumm ? 0 : h.wert * SCHRITTE;
-  for (int i = 0; i < SCHRITTE; i++)
+  double w = h.stumm ? 0 : h.wert;
+  double fb = rh + (rb - rh) * w;            /* nie schmaler als ein Kreis, wie am Mac */
+  cairo_save (cr);
+  rund_rechteck (cr, rx, ry, rb, rh, r);
+  cairo_clip (cr);
+  rund_rechteck (cr, rx, ry, fb, rh, r);
+  cairo_set_source_rgba (cr, 1, 1, 1, (h.dunkel ? 0.92 : 1) * a);
+  cairo_fill_preserve (cr);
+  if (!h.dunkel)
     {
-      double x = rand + i * (breite + abst);
-      cairo_rectangle (cr, x, y, breite, hoehe);
-      cairo_set_source_rgba (cr, f, f, f, (h.dunkel ? 0.22 : 0.18) * a);
-      cairo_fill (cr);
-      double teil = CLAMP (voll - i, 0, 1);
-      if (teil > 0)
-        {
-          cairo_rectangle (cr, x, y, breite * teil, hoehe);
-          cairo_set_source_rgba (cr, f, f, f, (h.dunkel ? 0.92 : 0.78) * a);
-          cairo_fill (cr);
-        }
+      cairo_set_source_rgba (cr, 0, 0, 0, 0.10 * a);
+      cairo_set_line_width (cr, 1);
+      cairo_stroke (cr);
     }
+  else cairo_new_path (cr);
+  cairo_restore (cr);
+  /* Symbol in der Pille (immer dunkel auf der hellen Fuellung) */
+  cairo_set_source_rgba (cr, 0.25, 0.25, 0.27, 0.95 * a);
+  double s = rh * 0.95, cx = rx + r + 1 * k, cy = ry + r;
+  int alt_dunkel = h.dunkel;
+  h.dunkel = 0;                               /* Wellen-Schatten fuer helle Flaeche */
+  if (h.art == TON) lautsprecher (cr, cx + 0.12 * s, cy, s);
+  else if (h.art == LICHT) sonne (cr, cx, cy, s * 0.8, 1);
+  else tastatur (cr, cx, cy - 0.04 * s, s * 0.9);
+  h.dunkel = alt_dunkel;
+
   cairo_destroy (cr);
   cairo_surface_destroy (sf);
   XFlush (h.dpy);
@@ -389,9 +411,21 @@ fenster_machen (void)
   if (res) XRRFreeScreenResources (res);
 
   h.skala = skala_lesen (d);
-  h.groesse = (int) lround (200 * h.skala);
-  h.x = bx + (bb - h.groesse) / 2;
-  h.y = by + (int) (bh * 0.80) - h.groesse;          /* wie am Mac: unten in der Mitte */
+  h.breite = (int) lround (300 * h.skala);
+  h.hoehe = (int) lround (72 * h.skala);
+  /* oben rechts unter der Menueleiste (Arbeitsbereich ohne Leiste), wie in modernen macOS-Versionen */
+  int oben = by;
+  Atom wa = XInternAtom (d, "_NET_WORKAREA", True), t; int fmt; unsigned long n, rest; unsigned char *dat = NULL;
+  if (wa != None && XGetWindowProperty (d, root, wa, 0, 4, False, XA_CARDINAL, &t, &fmt, &n, &rest, &dat) == Success
+      && dat && n >= 4)
+    {
+      long *v = (long *) dat;
+      if (v[1] > oben && v[1] < by + bh / 4) oben = (int) v[1];
+    }
+  if (dat) XFree (dat);
+  int abstand = (int) lround (8 * h.skala);
+  h.x = bx + bb - h.breite - abstand;
+  h.y = oben + abstand;
 
   /* durchsichtig nur mit Fenstereffekten (Compositor) */
   char sel[32];
@@ -411,7 +445,7 @@ fenster_machen (void)
     {
       h.visual = DefaultVisual (d, scr); h.tiefe = DefaultDepth (d, scr); h.argb = 0;
     }
-  h.win = XCreateWindow (d, root, h.x, h.y, h.groesse, h.groesse, 0, h.tiefe, InputOutput, h.visual, maske, &at);
+  h.win = XCreateWindow (d, root, h.x, h.y, h.breite, h.hoehe, 0, h.tiefe, InputOutput, h.visual, maske, &at);
   /* Klicks gehen durch (leere Eingabeflaeche waere XShape; das Fenster ist nur kurz da, also reicht das) */
   Atom typ = XInternAtom (d, "_NET_WM_WINDOW_TYPE", False), osd = XInternAtom (d, "_NET_WM_WINDOW_TYPE_NOTIFICATION", False);
   XChangeProperty (d, h.win, typ, XA_ATOM, 32, PropModeReplace, (unsigned char *) &osd, 1);
@@ -431,6 +465,9 @@ main (int argc, char **argv)
       return 2;
     }
   int fein = argc > 2 && !strcmp (argv[2], "fein");
+  setlocale (LC_ALL, "");
+  bindtextdomain ("boskoop", getenv ("BOSKOOP_LOCALEDIR") ? getenv ("BOSKOOP_LOCALEDIR") : "/usr/share/locale");
+  bind_textdomain_codeset ("boskoop", "UTF-8");
   char pfad[100];
   socket_pfad (pfad, sizeof pfad);
   struct sockaddr_un adr = { .sun_family = AF_UNIX };

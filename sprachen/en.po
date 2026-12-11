@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 13:24+0000\n"
+"POT-Creation-Date: 2026-12-11 13:28+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -235,6 +235,7 @@ msgstr ""
 #: programme/fremde-programme/boskoop-appimage:193
 #: programme/fremde-programme/boskoop-fremdes-programm:351
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
+#: programme/papierkorb/boskoop-papierkorb-leeren:57
 #: programme/systemeinstellungen/boskoop-einstellungen:560
 msgid "Abbrechen"
 msgstr "Cancel"
@@ -1623,6 +1624,23 @@ msgstr "No emoji found"
 msgid "Suchen"
 msgstr "Search"
 
+#: programme/mac-lieblinge/hud/boskoop-hud.c:313
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:714
+msgid "Bildschirm"
+msgstr "Display"
+
+#: programme/mac-lieblinge/hud/boskoop-hud.c:313
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:721
+msgid "Tastaturbeleuchtung"
+msgstr "Keyboard Brightness"
+
+#: programme/mac-lieblinge/hud/boskoop-hud.c:313
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:724
+#: programme/systemeinstellungen/boskoop-einstellungen:2211
+#: programme/systemeinstellungen/boskoop-einstellungen:2620
+msgid "Ton"
+msgstr "Sound"
+
 #: programme/mac-lieblinge/tags/boskoop-tags:20
 msgid "Gelb"
 msgstr "Yellow"
@@ -1796,20 +1814,6 @@ msgstr "Do Not Disturb"
 msgid "Night Shift-Einstellungen"
 msgstr "Night Shift Settings"
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:714
-msgid "Bildschirm"
-msgstr "Display"
-
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:721
-msgid "Tastaturbeleuchtung"
-msgstr "Keyboard Brightness"
-
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:724
-#: programme/systemeinstellungen/boskoop-einstellungen:2211
-#: programme/systemeinstellungen/boskoop-einstellungen:2620
-msgid "Ton"
-msgstr "Sound"
-
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:746
 msgid "Ausgabe …"
 msgstr "Output …"
@@ -1929,6 +1933,23 @@ msgstr "Reminders"
 #: programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c:707
 msgid "Neue Erinnerung, dann ⏎"
 msgstr "New reminder, then ⏎"
+
+#: programme/papierkorb/boskoop-papierkorb-leeren:48
+msgid "Möchtest du das Objekt im Papierkorb wirklich endgültig löschen?"
+msgstr "Are you sure you want to permanently erase the item in the Trash?"
+
+#: programme/papierkorb/boskoop-papierkorb-leeren:49
+#, python-format
+msgid "Möchtest du die %d Objekte im Papierkorb wirklich endgültig löschen?"
+msgstr "Are you sure you want to permanently erase the %d items in the Trash?"
+
+#: programme/papierkorb/boskoop-papierkorb-leeren:50
+msgid "Du kannst diesen Vorgang nicht widerrufen."
+msgstr "You can’t undo this action."
+
+#: programme/papierkorb/boskoop-papierkorb-leeren:56
+msgid "Papierkorb entleeren"
+msgstr "Empty Trash"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:572
 msgid "Passwort einblenden"

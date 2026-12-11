@@ -15,7 +15,7 @@ Was Mac-Umsteiger am meisten vermissen, als kleine eigene Programme (wenig RAM, 
 | Emoji-Auswahl | ⌃⌘Leertaste | `boskoop-emoji` |
 | Farbige Tags im Dateimanager | Rechtsklick → Tags | `boskoop-tags` |
 | Diktat, offline (Vosk) | Fn zweimal | `boskoop-diktat` |
-| Lautstärke, Helligkeit, Tastaturlicht als großes Quadrat mit 16 Kästchen (⇧⌥ + Taste: Viertelschritte) | Tasten F1/F2, F5/F6, F10–F12 | `boskoop-hud` (C, läuft nur 1,5 s), Tasten über `hud/hud-konto` |
+| Lautstärke, Helligkeit, Tastaturlicht: Kästchen mit Regler oben rechts unter der Menüleiste wie in modernen macOS-Versionen, 16 Stufen (⇧⌥ + Taste: Viertelschritte), Plopp beim Ändern | Tasten F1/F2, F5/F6, F10–F12 | `boskoop-hud` (C, läuft nur 1,5 s), Tasten über `hud/hud-konto` |
 
 Einrichten (alle Konten): `sudo sh programme/mac-lieblinge/einrichten.sh`
 Rückgängig: `sudo sh programme/mac-lieblinge/zurueck.sh`
@@ -27,4 +27,4 @@ Abschalten einzelner Teile: `~/.config/boskoop/kein-genie` (Genie aus), `wetter=
 
 ## English
 
-Small own tools for what Mac switchers miss most: Control Center, Notification Center (calendar, weather, reminders), Night Shift, ⌘Tab with big icons, ⌘` same-app windows, dock magnification, Genie minimize and green button = full screen (xfwm4 patch), emoji picker (⌃⌘Space), Finder colour tags, offline dictation (press Fn twice), and the big volume/brightness/keyboard-light square with 16 segments (⇧⌥ for quarter steps). Install for all accounts: `sudo sh programme/mac-lieblinge/einrichten.sh`.
+Small own tools for what Mac switchers miss most: Control Center, Notification Center (calendar, weather, reminders), Night Shift, ⌘Tab with big icons, ⌘` same-app windows, dock magnification, Genie minimize and green button = full screen (xfwm4 patch), emoji picker (⌃⌘Space), Finder colour tags, offline dictation (press Fn twice), and a volume/brightness/keyboard-light slider box at the top right like modern macOS (16 steps, ⇧⌥ for quarter steps). Install for all accounts: `sudo sh programme/mac-lieblinge/einrichten.sh`.

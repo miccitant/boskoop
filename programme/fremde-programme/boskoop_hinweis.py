@@ -27,7 +27,11 @@ window.boskoop-hinweis { background-color: transparent; }
 .boskoop-hinweis button {
     border-radius: 7px; min-height: 26px; padding: 2px 10px;
     font-size: 10pt; box-shadow: none;
+    background-image: none; background-color: alpha(@theme_fg_color, 0.09);
+    border: 1px solid alpha(@theme_fg_color, 0.16); color: @theme_fg_color;
 }
+.boskoop-hinweis button:hover { background-color: alpha(@theme_fg_color, 0.14); }
+.boskoop-hinweis button:active { background-color: alpha(@theme_fg_color, 0.20); }
 .boskoop-hinweis button.haupt {
     background-image: none; background-color: @theme_selected_bg_color;
     color: @theme_selected_fg_color; border-color: transparent;
@@ -39,12 +43,12 @@ window.boskoop-hinweis { background-color: transparent; }
 
 
 class Hinweis:
-    def __init__(self, titel, text="", symbol="dialog-information", breite=272):
+    def __init__(self, titel, text="", symbol="dialog-information", breite=272, programm="boskoop"):
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = w = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
-        w.set_title(titel)
+        w.set_title(programm)          # kurz: die Menueleiste oben zeigt den Fenstertitel als Programmnamen
         w.get_style_context().add_class("boskoop-hinweis")
         w.set_decorated(False)
         w.set_resizable(False)
