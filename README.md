@@ -8,7 +8,18 @@
 
 boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
 
-![Willkommenstour](docs/bilder/vm-livesystem.png)
+![Schreibtisch mit Dock und Menüleiste](docs/bilder/22.3.2/02-schreibtisch.jpg)
+
+| | |
+|---|---|
+| ![Apfelmenü](docs/bilder/22.3.2/04-apfelmenue.jpg) | ![Spotlight](docs/bilder/22.3.2/07-spotlight-treffer.jpg) |
+| Apfelmenü mit Mac-Kürzeln | Spotlight mit ⌘ + Leertaste |
+| ![Stapel im Dock](docs/bilder/22.3.2/11a-dock-stapel-faecher.jpg) | ![Mission Control](docs/bilder/22.3.2/13a-mission-control.jpg) |
+| Ordner im Dock als Stapel | Mission Control |
+| ![Systemeinstellungen](docs/bilder/22.3.2/06c-systemeinstellungen-schreibtisch-dock.jpg) | ![Willkommenstour](docs/bilder/22.3.2/03i-willkommen-extras.jpg) |
+| Systemeinstellungen wie am Mac | Willkommenstour mit Mac-Extras |
+
+Mehr Bilder und kurze Videos aller Funktionen: [Präsentation](https://github.com/miccitant/boskoop/tree/claude/praesentation-22-3-2/docs/praesentation)
 
 ## So kommst du zu boskoop
 
@@ -18,7 +29,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 2. **boskoop herunterladen:** [großer grüner Knopf auf SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (ca. 4 GB).
 3. **Auf einen USB-Stick schreiben** (mind. 8 GB) mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io).
 4. **Vom Stick starten:** MacBook einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop“. Jetzt kannst du alles gefahrlos ausprobieren.
-5. **Installieren:** auf dem Schreibtisch „Linux Mint installieren“ doppelklicken und den Fragen folgen.
+5. **Installieren:** auf dem Schreibtisch „Install boskoop 22.3.2“ doppelklicken und den Fragen folgen.
 6. **Daten zurückholen** mit dem Umzugsassistenten in der Willkommenstour.
 
 **Jeden Schritt ausführlich erklärt: [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](docs/SO-GEHTS.md)**
@@ -55,13 +66,13 @@ Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
 ## Herunterladen
 
-Das fertige ISO (ca. 4 GB) gibt es auf **SourceForge**: [boskoop-22.3.1.iso herunterladen](https://sourceforge.net/projects/boskoop/files/latest/download). Prüfsumme (SHA-256):
+Das fertige ISO (ca. 4 GB) gibt es auf **SourceForge**: [boskoop-22.3.2.iso herunterladen](https://sourceforge.net/projects/boskoop/files/latest/download). Prüfsumme (SHA-256):
 
 ```
-bd3733764914501228fefd086107412e046e7a5f67ef132a8cd217454f72d278  boskoop-22.3.1.iso
+be310a22a7ed1aeee63111d36dff97f3fe50e665c6956f3d1a3e6eea215f9856  boskoop-22.3.2.iso
 ```
 
-Ältere Versionen (z. B. 22.3, nur Deutsch) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).
+Ältere Versionen (22.3.1, 22.3) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).
 
 ## Welche MacBooks?
 
@@ -115,7 +126,7 @@ mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
 sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
-Ergebnis: `build/boskoop-22.3.1.iso` mit `.sha256`.
+Ergebnis: `build/boskoop-22.3.2.iso` mit `.sha256`.
 
 **MacBooks 2006–2008 (32-Bit-EFI, experimentell):** Diese Macs haben einen 64-Bit-Prozessor, starten aber nur 32-Bit-Startprogramme. Jedes ISO bringt deshalb `EFI/BOOT/BOOTIA32.EFI` mit (GRUB für i386-efi, zeigt das normale Startmenü). Nach der Installation richtet `boskoop-efi32` im neuen System GRUB für i386-efi ein; der Installer startet es selbst (`ubiquity/success_command`), auf anderen Macs tut es nichts. Falls nötig von Hand, in der Live-Sitzung nach der Installation: `sudo boskoop-efi32 /target`.
 

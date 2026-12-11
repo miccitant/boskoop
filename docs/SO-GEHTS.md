@@ -63,7 +63,7 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 
 ## Schritt 5: boskoop fest installieren
 
-1. Auf dem Schreibtisch doppelt auf **„Linux Mint installieren“** klicken. (boskoop baut auf Linux Mint auf, darum heißt das Symbol so.)
+1. Auf dem Schreibtisch doppelt auf **„Install boskoop 22.3.2“** klicken. (Das Symbol ist englisch beschriftet, weil das Live-System englisch startet. Im Installer wählst du gleich als Erstes Deutsch.)
 2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“. Diese Sprache gilt auch für die boskoop-Programme wie die Willkommenstour.
 3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
 4. Mit dem WLAN verbinden, wenn gefragt.
