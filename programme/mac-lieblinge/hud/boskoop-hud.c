@@ -256,7 +256,7 @@ sonne (cairo_t *cr, double cx, double cy, double s, int klein)
   double r = (klein ? 0.12 : 0.16) * s;
   cairo_arc (cr, cx, cy, r, 0, 2 * M_PI);
   cairo_fill (cr);
-  cairo_set_line_width (cr, 0.05 * s);
+  cairo_set_line_width (cr, 0.075 * s);
   cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
   for (int i = 0; i < 8; i++)
     {
@@ -301,8 +301,8 @@ zeichnen (void)
   /* Kaestchen wie ein Modul im Kontrollzentrum */
   if (h.argb) rund_rechteck (cr, 0.5, 0.5, B - 1, H - 1, 16 * k);
   else cairo_rectangle (cr, 0, 0, B, H);
-  if (h.dunkel) cairo_set_source_rgba (cr, 0.17, 0.17, 0.18, 0.97 * a);
-  else cairo_set_source_rgba (cr, 0.97, 0.97, 0.97, 0.97 * a);
+  if (h.dunkel) cairo_set_source_rgba (cr, 0.17, 0.17, 0.18, a);
+  else cairo_set_source_rgba (cr, 0.97, 0.97, 0.97, a);
   cairo_fill_preserve (cr);
   cairo_set_line_width (cr, 1);
   cairo_set_source_rgba (cr, h.dunkel ? 1 : 0, h.dunkel ? 1 : 0, h.dunkel ? 1 : 0, 0.12 * a);
@@ -344,7 +344,7 @@ zeichnen (void)
   int alt_dunkel = h.dunkel;
   h.dunkel = 0;                               /* Wellen-Schatten fuer helle Flaeche */
   if (h.art == TON) lautsprecher (cr, cx + 0.12 * s, cy, s);
-  else if (h.art == LICHT) sonne (cr, cx, cy, s * 0.8, 1);
+  else if (h.art == LICHT) sonne (cr, cx, cy, s, 0);
   else tastatur (cr, cx, cy - 0.04 * s, s * 0.9);
   h.dunkel = alt_dunkel;
 
