@@ -546,6 +546,7 @@ class Markieren:
         if e.button != 1:
             return
         self.flaeche.grab_focus()
+        self.text_klick = None
         p = self.ins_bild(e.x, e.y)
         if self.art == "zuschneiden":
             n = self.zuschnitt_anker(*p)
@@ -559,9 +560,11 @@ class Markieren:
         fo, g = self.treffer(*p)
         # mit Stift/Textmarker wird immer gezeichnet, sonst lässt sich Vorhandenes greifen
         if fo and (self.art not in ("stift", "marker") or g[0] == "anker"):
-            if e.type == Gdk.EventType._2BUTTON_PRESS and fo.art == "text":
+            # Text bearbeiten: Doppelklick, Klick mit dem Text-Werkzeug oder nochmal Klick auf gewählten Text
+            if fo.art == "text" and g[0] == "ganz" and (e.type == Gdk.EventType._2BUTTON_PRESS or self.art == "text"):
                 self.text_bearbeiten(fo)
                 return
+            self.text_klick = fo if (fo.art == "text" and fo is self.gewaehlt) else None
             self.auswaehlen(fo)
             self.griff = g
             return
@@ -608,6 +611,7 @@ class Markieren:
                 x1, y1 = min(max(p[0], 0), bb), min(max(p[1], 0), bh)
                 self.zuschnitt = (min(gegen[0], x1), min(gegen[1], y1), abs(x1 - gegen[0]), abs(y1 - gegen[1]))
         elif self.griff and self.gewaehlt:
+            self.text_klick = None                     # gezogen, nicht nur geklickt
             if self.griff[0] == "anker":
                 self.gewaehlt.anker_setzen(self.griff[1], *p)
             else:
@@ -621,6 +625,11 @@ class Markieren:
         self.flaeche.queue_draw()
 
     def loslassen(self, w, e):
+        if getattr(self, "text_klick", None) is not None:
+            fo, self.text_klick = self.text_klick, None
+            self.griff = None
+            self.text_bearbeiten(fo)
+            return
         if self.aktuell:
             fo = self.aktuell
             self.aktuell = None
