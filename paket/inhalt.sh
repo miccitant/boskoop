@@ -166,6 +166,7 @@ put $P/leise-resume.service etc/systemd/system/leise-resume.service 644
 put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.policy 644
 put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
 put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
+put $P/leise-modelle.conf usr/share/boskoop/leise-modelle.conf 644
 
 # ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
 AB=$C/programme/abstimmung

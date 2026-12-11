@@ -64,6 +64,18 @@ soll haswell ausgewogen -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fen
 vor=$(stat -c %Z "$T/haswell/run/leise/spiel"); sleep 1.1
 LEISE_WURZEL=$T/haswell sh "$D/leise" start >/dev/null 2>&1
 [ "$(stat -c %Z "$T/haswell/run/leise/spiel")" = "$vor" ] || { echo "FEHLER: Spiel-Ordner wurde angefasst"; FEHLER=1; }
+# gemessene Werte je Modell (leise-modelle.conf): gelten statt der Rechnung aus der Nennleistung, /etc/leise.conf geht vor
+: > "$T/haswell/etc/leise.conf"; mkdir -p "$T/haswell/usr/share/boskoop"; cp "$D/leise-modelle.conf" "$T/haswell/usr/share/boskoop/"
+soll haswell ausgewogen -- ausgewogen kein-turbo:0 pl1=13000000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+soll haswell leise      -- leise kein-turbo:1 pl1=8000000 pl2=10000000 fenster=27983872 takt=3100000 epp=- epb=8 gpu=660 luefter=68 75 88
+soll haswell power      -- power kein-turbo:0 pl1=28000000 pl2=35000000 fenster=27983872 takt=3100000 epp=- epb=0 gpu=1100 luefter=55 60 80
+printf 'AUSGEWOGEN_PL1=12\n' > "$T/haswell/etc/leise.conf"
+soll haswell ausgewogen -- ausgewogen kein-turbo:0 pl1=12000000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+printf 'MacBookPro11,1 PL1=$(touch${IFS}/tmp/lt/boese) AUSGEWOGEN_PL1=9;x # PL1=5\nMacBookPro11,10 PL1=3\n' > "$T/haswell/usr/share/boskoop/leise-modelle.conf"; : > "$T/haswell/etc/leise.conf"
+soll haswell ausgewogen -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+[ -e /tmp/lt/boese ] && { echo "FEHLER: Modell-Datei fuehrt Befehle aus"; FEHLER=1; }
+rm -rf "$T/haswell/usr/share/boskoop"; printf 'PL1=8\nPL2=10\nGPU_MAX=600\n' > "$T/haswell/etc/leise.conf"
+LEISE_WURZEL=$T/haswell sh "$D/leise" ausgewogen >/dev/null 2>&1
 # unbekannte Eingaben aendern nichts
 soll haswell "; rm -rf /" -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
 soll haswell netz turbo -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86

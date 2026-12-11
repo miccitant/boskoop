@@ -19,8 +19,18 @@ Die Idee hinter **Ausgewogen**: Ein Programm starten oder eine Seite laden dauer
 Kraft. Laut wird ein Mac erst, wenn er minutenlang viel Leistung zieht (Videokonferenz, viele Tabs, Spiel). Nur
 diese Dauerlast wird gedeckelt, auf einen Wert, den der Kühler bei mittlerer Drehzahl schafft.
 
-Beispiel MacBook Pro 13" Ende 2013 (28-Watt-Prozessor): Leise 11 W, Ausgewogen 17 W auf Dauer und 28 W kurz,
-Power 28 W auf Dauer und 35 W kurz.
+Gemessen am MacBook Pro 13" Ende 2013 (MacBookPro11,1, i5 mit 28 Watt, ein Lüfter mit 1300 bis 6200 U/min),
+150 Sekunden volle Last auf allen Kernen:
+
+| Modus | Dauerleistung | Tempo | Lüfter | Temperatur |
+|---|---|---|---|---|
+| Leise | 8 W | 47 % | 1300 U/min (Minimum) | 67 °C |
+| Ausgewogen | 13 W | 78 % | 2600 U/min | 77 °C |
+| Power | offen, der Prozessor nimmt 19 W | 100 % | 5670 U/min | 79 °C |
+
+Ausgewogen läuft dort also mit knapp vier Fünfteln des Tempos bei weniger als halber Drehzahl. Kurze Aufgaben
+(bis 10 Sekunden) laufen mit voller Kraft. Zum Vergleich: 15 W bringen 86 %, 17 W bringen 93 % Tempo bei
+3680 U/min.
 
 - **Im Akkubetrieb** kann ein eigener Modus gelten (Systemeinstellungen → Batterie → „Im Akkubetrieb“), zum
   Beispiel Leise unterwegs und Ausgewogen am Netzteil. Beim Ein- und Ausstecken schaltet boskoop selbst um.
@@ -104,7 +114,13 @@ Wie laut ist der Lüfter in „Ausgewogen“ nach 10 Minuten Video oder Videokon
 
 Wer 10 Minuten Zeit hat: `sudo leise-messen` vergleicht die drei Modi unter voller Last (Leistung, Takt,
 Temperatur, Lüfter; der Lüfter wird dabei laut) und speichert das Ergebnis in `/var/log/leise-messen.txt`.
-Mit diesen Zahlen stimmen wir die Vorgaben für dein Modell ab.
+Mit diesen Zahlen stimmen wir die Vorgaben für dein Modell ab. Einzelne Stufen ausprobieren geht auch:
+`sudo leise-messen 150 ausgewogen:13 ausgewogen:15`.
+
+Gemessene Werte stehen je Modell in
+[`leise-modelle.conf`](../programme/leise/leise-modelle.conf). Fehlt dein Mac dort, rechnet boskoop aus der
+Nennleistung des Prozessors (Leise 40 %, Ausgewogen 60 %). Das trifft nicht jeden Mac gleich gut: Beim MacBook
+Pro 13" 2013 stehen 28 W auf dem Prozessor, unter Volllast nimmt er aber nur 19 W.
 
 ## Bekannte Grenzen
 
@@ -137,8 +153,17 @@ The idea behind **Balanced**: launching an app or loading a page takes seconds, 
 becomes loud when it draws a lot of power for minutes (video call, many tabs, a game). Only that sustained load is
 capped, at a level the cooler handles at medium fan speed.
 
-Example MacBook Pro 13" late 2013 (28 W processor): Quiet 11 W, Balanced 17 W sustained and 28 W for bursts,
-Power 28 W sustained and 35 W for bursts.
+Measured on a MacBook Pro 13" late 2013 (MacBookPro11,1, 28 W i5, one fan, 1300 to 6200 rpm), 150 seconds of
+full load on all cores:
+
+| Mode | Sustained power | Speed | Fan | Temperature |
+|---|---|---|---|---|
+| Quiet | 8 W | 47 % | 1300 rpm (minimum) | 67 °C |
+| Balanced | 13 W | 78 % | 2600 rpm | 77 °C |
+| Power | open, the processor draws 19 W | 100 % | 5670 rpm | 79 °C |
+
+So Balanced runs at almost four fifths of the speed with less than half the fan speed. Short tasks (up to
+10 seconds) run at full power. For comparison: 15 W gives 86 %, 17 W gives 93 % speed at 3680 rpm.
 
 - **On battery** a separate mode can apply (System Settings → Battery → "On battery"). boskoop switches by itself
   when you plug or unplug the charger.
@@ -208,7 +233,11 @@ Most helpful: how loud is the fan in "Balanced" after 10 minutes of video or a v
 
 If you have 10 minutes: `sudo leise-messen` compares the three modes under full load (power, clock, temperature,
 fan; the fan gets loud) and saves the result to `/var/log/leise-messen.txt`. With these numbers we tune the
-defaults for your model.
+defaults for your model. You can also try single levels: `sudo leise-messen 150 ausgewogen:13 ausgewogen:15`.
+
+Measured values per model live in [`leise-modelle.conf`](../programme/leise/leise-modelle.conf). If your Mac is
+not listed, boskoop derives the limits from the processor's rated power (Quiet 40 %, Balanced 60 %). That does not
+fit every Mac equally well: the MacBook Pro 13" 2013 has a 28 W processor that only draws 19 W under full load.
 
 ### Known limits
 
