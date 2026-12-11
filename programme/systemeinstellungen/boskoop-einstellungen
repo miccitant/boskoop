@@ -2332,11 +2332,24 @@ class Wochenbalken(Gtk.DrawingArea):
     def __init__(self, minuten):
         super().__init__()
         self.minuten = minuten
-        self.set_size_request(150, 46)
+        self.set_size_request(150, 52)
         self.connect("draw", self.malen)
 
     def malen(self, w, cr):
+        import time
         b, h = w.get_allocated_width(), w.get_allocated_height()
+        fg0 = w.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+        cr.set_font_size(9)
+        tage = [_("Mo"), _("Di"), _("Mi"), _("Do"), _("Fr"), _("Sa"), _("So")]
+        n0 = len(self.minuten)
+        for i in range(n0):
+            wt = time.localtime(time.time() - (n0 - 1 - i) * 86400).tm_wday
+            t = tage[wt][:1]
+            ext = cr.text_extents(t)
+            cr.set_source_rgba(fg0.red, fg0.green, fg0.blue, 0.55)
+            cr.move_to(i * b / n0 + b / n0 * 0.5 - ext.width / 2, h - 1)
+            cr.show_text(t)
+        h -= 12
         hoechst = max(max(self.minuten), 60)
         n = len(self.minuten)
         breite = b / n
@@ -3008,7 +3021,7 @@ def upower_verlauf(art, seit=0):
         t = z.split()
         try:
             if len(t) >= 3 and int(t[0]) >= seit:
-                erg.append((int(t[0]), float(t[1]), t[2]))
+                erg.append((int(t[0]), float(t[1].replace(",", ".")), t[2]))   # upower schreibt je nach Sprache 49,0
         except ValueError:
             continue
     return erg
@@ -3022,11 +3035,13 @@ def akku_werte(bat):
         except ValueError:
             return None
     v = zahl("voltage_now") or zahl("voltage_min_design")
+    # Kapazitaet mit der Nennspannung rechnen: voltage_now schwankt mit dem Ladestand (12,0 V voll, 10,4 V leer)
+    vn = zahl("voltage_min_design") or v
     w = {}
     for name in ("now", "full", "full_design"):
         e = zahl("energy_" + name)
-        if e is None and zahl("charge_" + name) is not None and v:
-            e = zahl("charge_" + name) * v / 1e6
+        if e is None and zahl("charge_" + name) is not None and vn:
+            e = zahl("charge_" + name) * vn / 1e6
         w[name] = e / 1e6 if e else None
     p = zahl("power_now")
     if p is None and zahl("current_now") is not None and v:
@@ -3429,7 +3444,7 @@ def bereich_tempo(fenster):
     anteil = frei / ges if ges else 1
     if druck >= 20 or anteil < 0.08:
         lage = _("hoch")
-    elif druck >= 5 or anteil < 0.2 or swap > ges * 0.5:
+    elif druck >= 5 or anteil < 0.25 or swap > ges * 0.3:
         lage = _("mittel")
     else:
         lage = _("niedrig")
