@@ -20,7 +20,7 @@ Version: $V
 Architecture: amd64
 Maintainer: miccitant <15572973+miccitant@users.noreply.github.com>
 Installed-Size: $groesse
-Depends: python3, python3-gi, python3-gi-cairo, ffmpeg, gir1.2-gtk-3.0, libc6, libglib2.0-0t64, libgtk-3-0t64, libx11-6, libxi6, libxrandr2, libxcomposite1, libxrender1, libxft2, libxdamage1, libxtst6, libatspi2.0-0t64, libcairo2
+Depends: earlyoom, python3, python3-gi, python3-gi-cairo, ffmpeg, gir1.2-gtk-3.0, libc6, libglib2.0-0t64, libgtk-3-0t64, libx11-6, libxi6, libxrandr2, libxcomposite1, libxrender1, libxft2, libxdamage1, libxtst6, libatspi2.0-0t64, libcairo2
 Section: misc
 Priority: optional
 Homepage: https://github.com/miccitant/boskoop

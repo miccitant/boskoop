@@ -1,0 +1,7 @@
+[Unit]
+Description=Energiemodus neu setzen (Netzteil ein/aus, Spiel gestartet/beendet)
+After=leise.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/leise start

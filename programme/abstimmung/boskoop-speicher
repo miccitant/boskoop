@@ -1,0 +1,21 @@
+#!/bin/sh
+# boskoop-speicher: stellt den Kernel auf wenig Arbeitsspeicher und den komprimierten Arbeitsspeicher (zram) ein.
+# Laeuft gleich nach zramswap beim Start (und einmal nach einem boskoop-Update).
+#   min_ttl_ms 1000          Ruckelschutz: Was in der letzten Sekunde benutzt wurde, lagert der Kernel nicht aus.
+#                            Reicht der Speicher dafuer nicht, wird ein Programm beendet, statt dass der Mac
+#                            minutenlang haengt (Kernel-Doku "Multi-Gen LRU", Abschnitt "Thrashing prevention").
+# Nur mit zram:
+#   swappiness 150           lieber fruehzeitig in den schnellen zram auslagern als den Datei-Zwischenspeicher wegwerfen
+#   page-cluster 0           seitenweise zurueckholen (Vorgabe 3 = immer 8 Seiten: bei zram nur Rechenarbeit)
+#   watermark_boost 0, watermark_scale 125   frueher und gleichmaessiger aufraeumen statt ruckartig
+# Abschalten: sudo touch /etc/boskoop/speicher-aus
+W=${BOSKOOP_TEST_WURZEL:-}
+[ -e "$W/etc/boskoop/speicher-aus" ] && exit 0
+L=$W/sys/kernel/mm/lru_gen
+if [ -w "$L/min_ttl_ms" ] && [ "$(cat "$L/enabled" 2>/dev/null)" != 0x0000 ] && [ "$(cat "$L/min_ttl_ms")" = 0 ]; then
+    echo 1000 > "$L/min_ttl_ms" 2>/dev/null || true
+fi
+grep -q '^/dev/zram' "$W/proc/swaps" 2>/dev/null || exit 0
+[ -n "$W" ] && { echo "sysctl zram"; exit 0; }
+sysctl -q -w vm.swappiness=150 vm.page-cluster=0 vm.watermark_boost_factor=0 vm.watermark_scale_factor=125
+exit 0

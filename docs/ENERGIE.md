@@ -1,0 +1,248 @@
+# Energie und Lüfter · Energy and fans
+
+**Deutsch** · [English](#english)
+
+boskoop passt Leistung, Wärme und Arbeitsspeicher an den Mac an, auf dem es läuft. Nichts davon muss man
+einstellen. Diese Seite erklärt, was passiert und was man ändern kann.
+
+## Die drei Energiemodi
+
+Tacho-Symbol oben rechts oder Systemeinstellungen → Batterie.
+
+| Modus | Für | Prozessor | Lüfter (MacBooks) |
+|---|---|---|---|
+| **Leise** | Surfen, Schreiben, Filme, möglichst still | kein Turbo, Dauerleistung 40 %, Grafik-Takt 60 % | ab 68 °C, voll ab 88 °C |
+| **Ausgewogen** (Standard) | Alltag: schnell, ohne lauten Lüfter | Turbo für kurze Spitzen (bis 10 s), Dauerleistung 60 % | ab 62 °C, voll ab 86 °C |
+| **Power** | Spiele, Video-Export, große Aufgaben | alles offen wie ab Werk | ab 55 °C, voll ab 80 °C |
+
+Die Idee hinter **Ausgewogen**: Ein Programm starten oder eine Seite laden dauert Sekunden, dafür gibt es volle
+Kraft. Laut wird ein Mac erst, wenn er minutenlang viel Leistung zieht (Videokonferenz, viele Tabs, Spiel). Nur
+diese Dauerlast wird gedeckelt, auf einen Wert, den der Kühler bei mittlerer Drehzahl schafft.
+
+Gemessen am MacBook Pro 13" Ende 2013 (MacBookPro11,1, i5 mit 28 Watt, ein Lüfter mit 1300 bis 6200 U/min),
+150 Sekunden volle Last auf allen Kernen:
+
+| Modus | Dauerleistung | Tempo | Lüfter | Temperatur |
+|---|---|---|---|---|
+| Leise | 8 W | 47 % | 1300 U/min (Minimum) | 67 °C |
+| Ausgewogen | 13 W | 78 % | 2600 U/min | 77 °C |
+| Power | offen, der Prozessor nimmt 19 W | 100 % | 5670 U/min | 79 °C |
+
+Ausgewogen läuft dort also mit knapp vier Fünfteln des Tempos bei weniger als halber Drehzahl. Kurze Aufgaben
+(bis 10 Sekunden) laufen mit voller Kraft. Zum Vergleich: 15 W bringen 86 %, 17 W bringen 93 % Tempo bei
+3680 U/min.
+
+- **Im Akkubetrieb** kann ein eigener Modus gelten (Systemeinstellungen → Batterie → „Im Akkubetrieb“), zum
+  Beispiel Leise unterwegs und Ausgewogen am Netzteil. Beim Ein- und Ausstecken schaltet boskoop selbst um.
+- **Spiele:** Startet ein Spiel über GameMode (z. B. Minecraft im Prism Launcher), gilt solange Power. Danach
+  kommt der gewählte Modus zurück.
+
+## Was auf welchem Mac geregelt wird
+
+boskoop fragt nicht das Modell ab, sondern was der Prozessor kann. So passt es auch auf Macs, die noch niemand
+getestet hat.
+
+| Baujahre | Prozessor | Macs (Kennung) | Leise | Ausgewogen | Power |
+|---|---|---|---|---|---|
+| Ende 2006 – 2010 | Core 2 Duo, Xeon 5000 | MacBook2,1–7,1 · MacBookPro2,1–5,5 und 7,1 · MacBookAir1,1–3,2 · iMac5,1–10,1 · Macmini2,1–4,1 · MacPro1,1–3,1 | höchster Takt 70 % | voller Takt, Lüfter mittel | voller Takt, Lüfter früh |
+| 2009 – 2010 | erste Core i, Xeon | MacBookPro6,1 und 6,2 · iMac11,1–11,3 · MacPro4,1 und 5,1 | Takt 70 %, kein Turbo | voller Grundtakt, kein Turbo | mit Turbo |
+| 2011 – 2015 | Core i 2. bis 5. Generation | MacBookPro8,1–12,1 · MacBookAir4,1–7,2 · MacBook8,1 · iMac12,1–16,2 · Macmini5,1–7,1 · MacPro6,1 | Dauerleistung 40 % in Watt, kein Turbo, Grafik 60 % | Turbo kurz, Dauerleistung 60 % | Werte ab Werk |
+| 2016 – 2017 | Core i 6. und 7. Generation | MacBookPro13,1–14,3 · MacBook9,1 und 10,1 · iMac17,1–18,3 | wie oben, dazu Energie-Vorliebe „sparsam“ | wie oben, Vorliebe „ausgewogen“ | Vorliebe „Leistung“ |
+
+Technik dahinter: ab 2011 die Leistungsgrenze des Prozessors (RAPL: Dauer, Spitze, Zeitfenster) und der Turbo-Schalter;
+ab 2016 zusätzlich die Energie-Vorliebe (HWP/EPP, über `power-profiles-daemon`, falls vorhanden); davor der höchste
+Takt über `cpufreq`. Die Intel-Grafik wird im Leise-Modus im Takt begrenzt.
+
+**Lüfter:** Auf MacBooks regelt `mbpfan` nach der Prozessor-Temperatur, mit der Kurve des gewählten Modus. Hat der
+Prozessor eine niedrigere Höchsttemperatur als 100 °C, rutscht die Kurve um den Unterschied nach unten. iMac,
+Mac mini und Mac Pro regeln ihre Lüfter selbst (Apple-SMC, wie unter macOS), weil dort die Lüfter auch Grafik,
+Festplatte und Netzteil kühlen. Die Energiemodi wirken dort über die Leistung des Prozessors.
+
+## Arbeitsspeicher
+
+- **Komprimierter Arbeitsspeicher (zram):** Größe nach eingebautem Speicher: bis 3 GB 150 %, bis 6 GB 100 %,
+  bis 12 GB 60 %, darüber 30 %. Gemessen am MacBook Pro 13" 2013 mit 4 GB: 1,6 GB ausgelagerte Daten belegen
+  komprimiert nur 350 MB.
+- **Passende Kernel-Einstellungen:** früh in den schnellen zram auslagern, seitenweise zurückholen
+  (`boskoop-speicher`).
+- **Ruckelschutz:** Was in der letzten Sekunde benutzt wurde, lagert der Kernel nicht aus (`min_ttl_ms` 1000).
+  So bleibt der Schreibtisch bedienbar, auch wenn der Speicher knapp wird.
+- **Schutz vor Einfrieren:** Ist der Speicher wirklich voll, beendet `earlyoom` das größte Programm, zuerst
+  Browser-Tabs. Schreibtisch, Leiste, Dock und Ton bleiben. Eine Mitteilung sagt, was beendet wurde.
+- **Firefox:** Bei weniger als 6 GB weniger Prozesse; Tabs im Hintergrund werden bei Speichermangel entladen.
+- **Chrome, Chromium, Brave:** Der Arbeitsspeicher-Sparmodus ist an (bei weniger als 6 GB auf „Maximal“), und nach
+  dem Schließen läuft der Browser nicht im Hintergrund weiter. Das sind Vorgaben, in den Einstellungen des Browsers
+  unter „Leistung“ und „System“ änderbar.
+- **Weniger Hintergrunddienste:** boskoop schaltet einmal ab, was auf einem Mac nichts tut: `ModemManager`
+  (startet von selbst, wenn ein Mobilfunk-Stick angesteckt wird), `irqbalance` (für Server), `kerneloops`
+  (Fehlerberichte an Dritte), `rsyslog` (zweites Protokoll neben dem Journal) und das Warten aufs Netzwerk beim
+  Start. Zurück: Systemeinstellungen → Allgemein → Tempo, oder `sudo boskoop-pflege entruempeln zurueck`.
+  Die Leisten-Helfer `hp-systray` und `mintreport-tray` starten nicht mehr mit (zurück unter Anmeldeobjekte).
+
+## Videos
+
+Kann die Grafik das Videoformat nicht selbst abspielen, rechnet der Prozessor: heiß und laut. Macs vor 2016 können
+H.264, aber nicht VP9 oder AV1, die YouTube sonst liefert. Auf MacBooks ohne VP9 verlangt Firefox deshalb H.264
+(bis 1080p). Schreibtisch-Macs ab 2011 behalten VP9, damit 4K möglich bleibt. Umstellen: `about:config` →
+`media.mediasource.vp9.enabled`.
+
+Chrome, Chromium und Brave rechnen unter Linux jedes Video im Prozessor. H.264 kostet dabei am wenigsten. Auf
+MacBooks und auf Macs vor 2011 richtet boskoop dort deshalb die Erweiterung „enhanced-h264ify“ ein, die auf
+YouTube H.264 verlangt. Sie darf nur auf YouTube arbeiten. Ausschalten: im Browser unter Erweiterungen.
+
+## Selbst einstellen
+
+`/etc/leise.conf` (mit `sudo` bearbeiten, danach den Modus neu wählen):
+
+```
+PL1=8                  # Leise: Dauerleistung fest in Watt
+AUSGEWOGEN_PL1=17      # Ausgewogen: Dauerleistung fest in Watt
+AUSGEWOGEN_FENSTER=10  # so lange darf eine Spitze dauern (Sekunden)
+AUSGEWOGEN_LUEFTER="62 70 86"   # Lüfter ab / steigt ab / voll ab (°C)
+STANDARD=ausgewogen    # Modus, solange niemand einen gewählt hat
+SPIEL_MODUS=power      # Modus während eines Spiels (leer = keiner)
+```
+
+Im Terminal: `leise status` zeigt den Stand, `sudo leise leise|ausgewogen|power` schaltet um.
+
+## Hilf mit: Bericht von deinem Mac
+
+`leise bericht` im Terminal zeigt alles, was wir brauchen (Modell, Prozessor, Grenzen, Lüfter, Speicher), ohne
+persönliche Daten. Füge die Ausgabe in das
+[Modell-Formular](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml) ein. Besonders hilfreich:
+Wie laut ist der Lüfter in „Ausgewogen“ nach 10 Minuten Video oder Videokonferenz?
+
+Wer 10 Minuten Zeit hat: `sudo leise-messen` vergleicht die drei Modi unter voller Last (Leistung, Takt,
+Temperatur, Lüfter; der Lüfter wird dabei laut) und speichert das Ergebnis in `/var/log/leise-messen.txt`.
+Mit diesen Zahlen stimmen wir die Vorgaben für dein Modell ab. Einzelne Stufen ausprobieren geht auch:
+`sudo leise-messen 150 ausgewogen:13 ausgewogen:15`.
+
+Gemessene Werte stehen je Modell in
+[`leise-modelle.conf`](../programme/leise/leise-modelle.conf). Fehlt dein Mac dort, rechnet boskoop aus der
+Nennleistung des Prozessors (Leise 40 %, Ausgewogen 60 %). Das trifft nicht jeden Mac gleich gut: Beim MacBook
+Pro 13" 2013 stehen 28 W auf dem Prozessor, unter Volllast nimmt er aber nur 19 W.
+
+## Bekannte Grenzen
+
+- **MacBook Pro 15"/17" mit zwei Grafikkarten (2010 – 2015):** Die zweite Grafik (NVIDIA/AMD) bleibt an und heizt
+  mit. Sie abzuschalten ist geplant und braucht Tester.
+- **Macs bis 2010 mit NVIDIA-Grafik:** Der freie Treiber kann den Grafik-Takt nicht senken und keine Videos beschleunigen.
+- **Macs von Anfang 2006 (Core Duo, Core Solo):** 32-Bit-Prozessor, boskoop startet dort nicht.
+- **Macs mit T2-Chip (ab 2018):** nicht unterstützt.
+
+Tests: `sh programme/leise/pruefen.sh` prüft die Modi ohne Mac für fünf Prozessor-Generationen.
+
+---
+
+## English
+
+boskoop adapts performance, heat and memory to the Mac it runs on. Nothing needs to be configured. This page
+explains what happens and what you can change.
+
+### The three energy modes
+
+Speedometer icon at the top right, or System Settings → Battery.
+
+| Mode | For | Processor | Fan (MacBooks) |
+|---|---|---|---|
+| **Quiet** | browsing, writing, movies, as silent as possible | no turbo, 40 % sustained power, graphics clock 60 % | from 68 °C, full at 88 °C |
+| **Balanced** (default) | everyday use: fast without a loud fan | turbo for short bursts (up to 10 s), 60 % sustained power | from 62 °C, full at 86 °C |
+| **Power** | games, video export, big tasks | everything open, factory values | from 55 °C, full at 80 °C |
+
+The idea behind **Balanced**: launching an app or loading a page takes seconds, and gets full power. A Mac only
+becomes loud when it draws a lot of power for minutes (video call, many tabs, a game). Only that sustained load is
+capped, at a level the cooler handles at medium fan speed.
+
+Measured on a MacBook Pro 13" late 2013 (MacBookPro11,1, 28 W i5, one fan, 1300 to 6200 rpm), 150 seconds of
+full load on all cores:
+
+| Mode | Sustained power | Speed | Fan | Temperature |
+|---|---|---|---|---|
+| Quiet | 8 W | 47 % | 1300 rpm (minimum) | 67 °C |
+| Balanced | 13 W | 78 % | 2600 rpm | 77 °C |
+| Power | open, the processor draws 19 W | 100 % | 5670 rpm | 79 °C |
+
+So Balanced runs at almost four fifths of the speed with less than half the fan speed. Short tasks (up to
+10 seconds) run at full power. For comparison: 15 W gives 86 %, 17 W gives 93 % speed at 3680 rpm.
+
+- **On battery** a separate mode can apply (System Settings → Battery → "On battery"). boskoop switches by itself
+  when you plug or unplug the charger.
+- **Games:** while a game runs through GameMode (for example Minecraft in Prism Launcher), Power applies.
+  Afterwards the chosen mode returns.
+
+### What is controlled on which Mac
+
+boskoop does not look up the model but what the processor can do, so it also fits Macs nobody has tested yet.
+
+| Years | Processor | Macs (identifier) | Quiet | Balanced | Power |
+|---|---|---|---|---|---|
+| late 2006 – 2010 | Core 2 Duo, Xeon 5000 | MacBook2,1–7,1 · MacBookPro2,1–5,5 and 7,1 · MacBookAir1,1–3,2 · iMac5,1–10,1 · Macmini2,1–4,1 · MacPro1,1–3,1 | highest clock 70 % | full clock, medium fan curve | full clock, early fan |
+| 2009 – 2010 | first Core i, Xeon | MacBookPro6,1 and 6,2 · iMac11,1–11,3 · MacPro4,1 and 5,1 | clock 70 %, no turbo | full base clock, no turbo | with turbo |
+| 2011 – 2015 | Core i 2nd to 5th generation | MacBookPro8,1–12,1 · MacBookAir4,1–7,2 · MacBook8,1 · iMac12,1–16,2 · Macmini5,1–7,1 · MacPro6,1 | 40 % sustained power in watts, no turbo, graphics 60 % | turbo for bursts, 60 % sustained | factory values |
+| 2016 – 2017 | Core i 6th and 7th generation | MacBookPro13,1–14,3 · MacBook9,1 and 10,1 · iMac17,1–18,3 | as above plus energy preference "power saving" | as above, preference "balanced" | preference "performance" |
+
+Under the hood: from 2011 the processor's power limit (RAPL: sustained, burst, time window) and the turbo switch;
+from 2016 also the energy preference (HWP/EPP, through `power-profiles-daemon` when present); before that the
+highest clock through `cpufreq`. The Intel graphics clock is limited in Quiet mode.
+
+**Fans:** on MacBooks `mbpfan` follows the processor temperature with the curve of the chosen mode. If the
+processor's maximum temperature is below 100 °C, the curve moves down by the difference. iMac, Mac mini and Mac Pro
+control their fans themselves (Apple SMC, as under macOS), because their fans also cool graphics, disk and power
+supply. There the energy modes act through processor power.
+
+### Memory
+
+- **Compressed memory (zram):** sized by installed RAM: up to 3 GB 150 %, up to 6 GB 100 %, up to 12 GB 60 %,
+  above 30 %. Measured on a MacBook Pro 13" 2013 with 4 GB: 1.6 GB of swapped-out data take only 350 MB compressed.
+- **Matching kernel settings:** swap early into fast zram, read back page by page (`boskoop-speicher`).
+- **Jank protection:** the kernel does not swap out what was used during the last second (`min_ttl_ms` 1000), so
+  the desktop stays usable when memory gets tight.
+- **Protection against freezing:** when memory is really full, `earlyoom` ends the largest program, browser tabs
+  first. Desktop, panel, dock and sound stay. A notification says what was ended.
+- **Firefox:** fewer processes below 6 GB; background tabs are unloaded when memory runs low.
+- **Chrome, Chromium, Brave:** Memory Saver is on (set to "Maximum" below 6 GB) and the browser does not keep
+  running in the background after you close it. These are defaults; change them in the browser settings under
+  "Performance" and "System".
+- **Fewer background services:** boskoop turns off, once, what does nothing on a Mac: `ModemManager` (starts by
+  itself when a mobile broadband stick is plugged in), `irqbalance` (for servers), `kerneloops` (error reports to
+  third parties), `rsyslog` (a second log next to the journal) and waiting for the network at boot. To undo:
+  System Settings → General → Speed, or `sudo boskoop-pflege entruempeln zurueck`. The tray helpers `hp-systray`
+  and `mintreport-tray` no longer start at login (undo under Login Items).
+
+### Videos
+
+If the graphics chip cannot decode a video format itself, the processor does the work: hot and loud. Macs before
+2016 decode H.264 but not VP9 or AV1, which YouTube serves otherwise. On MacBooks without VP9, Firefox therefore
+asks for H.264 (up to 1080p). Desktop Macs from 2011 keep VP9 so 4K stays possible. To change it: `about:config` →
+`media.mediasource.vp9.enabled`.
+
+Chrome, Chromium and Brave decode every video on the processor under Linux. H.264 costs the least. On MacBooks and
+on Macs before 2011, boskoop therefore sets up the extension "enhanced-h264ify" there, which asks YouTube for
+H.264. It is only allowed to work on YouTube. To turn it off: in the browser under Extensions.
+
+### Tune it yourself
+
+`/etc/leise.conf` (edit with `sudo`, then pick the mode again). The keys are shown in the German section above.
+In the terminal: `leise status` shows the state, `sudo leise leise|ausgewogen|power` switches (quiet, balanced, power).
+
+### Help out: a report from your Mac
+
+`leise bericht` in the terminal prints everything we need (model, processor, limits, fans, memory), no personal
+data. Paste the output into the [model form](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml).
+Most helpful: how loud is the fan in "Balanced" after 10 minutes of video or a video call?
+
+If you have 10 minutes: `sudo leise-messen` compares the three modes under full load (power, clock, temperature,
+fan; the fan gets loud) and saves the result to `/var/log/leise-messen.txt`. With these numbers we tune the
+defaults for your model. You can also try single levels: `sudo leise-messen 150 ausgewogen:13 ausgewogen:15`.
+
+Measured values per model live in [`leise-modelle.conf`](../programme/leise/leise-modelle.conf). If your Mac is
+not listed, boskoop derives the limits from the processor's rated power (Quiet 40 %, Balanced 60 %). That does not
+fit every Mac equally well: the MacBook Pro 13" 2013 has a 28 W processor that only draws 19 W under full load.
+
+### Known limits
+
+- **MacBook Pro 15"/17" with two graphics chips (2010 – 2015):** the second chip (NVIDIA/AMD) stays on and adds
+  heat. Switching it off is planned and needs testers.
+- **Macs up to 2010 with NVIDIA graphics:** the free driver cannot lower the graphics clock or accelerate video.
+- **Macs from early 2006 (Core Duo, Core Solo):** 32-bit processor, boskoop does not start there.
+- **Macs with the T2 chip (from 2018):** not supported.

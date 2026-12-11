@@ -1,0 +1,79 @@
+#!/bin/sh
+# leise-messen: vergleicht Leise, Ausgewogen und Power auf diesem Mac.
+# Je Modus 30 s Ruhe, ein kurzer Sprint (ein Kern) und volle Last auf allen Kernen; gemessen werden
+# Leistung, Takt, Temperatur und Luefter. Dauert etwa 10 Minuten, der Luefter wird dabei laut.
+# Danach gilt wieder der gewaehlte Modus. Ergebnis: /var/log/leise-messen.txt (zum Einfuegen in einen Bericht).
+#   sudo leise-messen [SEKUNDEN_LAST] [MODUS[:WATT] ...]     (Vorgabe: 150 leise ausgewogen power)
+# Mit MODUS:WATT laesst sich eine eigene Dauerleistung ausprobieren, z. B.  sudo leise-messen 150 ausgewogen:13
+# leise-messen: compares quiet, balanced and power on this Mac (about 10 minutes, the fan gets loud).
+[ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten / please run with sudo: sudo leise-messen"; exit 1; }
+L=${LEISE:-/usr/local/bin/leise}
+DAUER=150
+case "$1" in ""|*[!0-9]*) ;; *) DAUER=$1; shift;; esac
+[ $# -gt 0 ] || set -- leise ausgewogen power
+RUHE=${RUHE:-30}
+AUS=${AUSGABE:-/var/log/leise-messen.txt}
+N=$(nproc 2>/dev/null || echo 2)
+Z=/sys/class/powercap/intel-rapl:0
+temp() {
+  for h in /sys/class/hwmon/hwmon*; do
+    [ "$(cat "$h/name" 2>/dev/null)" = coretemp ] || continue
+    t=$(cat "$h/temp1_input" 2>/dev/null || cat "$h/temp2_input" 2>/dev/null)
+    [ -n "$t" ] && { echo $((t / 1000)); return; }
+  done
+  echo 0
+}
+rpm() { cat /sys/devices/platform/applesmc.768/fan1_input 2>/dev/null || echo 0; }
+uj() { cat "$Z/energy_uj" 2>/dev/null || echo 0; }
+mhz() { awk '/^cpu MHz/{s+=$4; n++} END{if (n) printf "%d", s/n; else print 0}' /proc/cpuinfo; }
+jetzt() { date +%s%N; }
+sprint() {   # feste Rechenarbeit auf einem Kern: Zeit in ms (kleiner = schneller)
+  a=$(jetzt); i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done; b=$(jetzt)
+  echo $(( (b - a) / 1000000 ))
+}
+PIDS=
+last_aus() { for p in $PIDS; do kill "$p" 2>/dev/null; done; PIDS=; }
+ende() { last_aus; $L probe-ende >/dev/null 2>&1; }
+grenze() {   # Dauerleistung, die gerade gilt, in Watt
+  for n in 0 1 2; do
+    [ "$(cat "$Z/constraint_${n}_name" 2>/dev/null)" = long_term ] || continue
+    g=$(cat "$Z/constraint_${n}_power_limit_uw" 2>/dev/null); [ -n "$g" ] && { echo $(( (g + 500000) / 1000000 )); return; }
+  done
+  echo "-"
+}
+trap 'ende; exit 1' INT TERM
+trap ende EXIT
+{
+echo "leise-messen $(date '+%Y-%m-%d %H:%M')   Modell: $(cat /sys/class/dmi/id/product_name 2>/dev/null)   Kerne: $N   Last: ${DAUER} s"
+printf '%-13s %7s | %6s %8s %6s %10s | %7s %10s | %s\n' Modus Sprint Watt Takt Temp Luefter "max C" "max U/min" Grenze
+} | tee "$AUS"
+for mw in "$@"; do
+  m=${mw%%:*}; wt=; case "$mw" in *:*) wt=${mw#*:};; esac
+  $L probe "$m" $wt >/dev/null 2>&1 || { echo "$mw: Modus nicht setzbar" | tee -a "$AUS"; continue; }
+  sleep "$RUHE"
+  sp=$(sprint)
+  k=0; while [ $k -lt "$N" ]; do ( while :; do :; done ) & PIDS="$PIDS $!"; k=$((k + 1)); done
+  t0=$(jetzt); e0=$(uj); n=0; sw=0; sf=0; st=0; sr=0; mt=0; mr=0; anz=0
+  runden=$((DAUER / 5))
+  while [ $n -lt "$runden" ]; do
+    sleep 5; n=$((n + 1))
+    t1=$(jetzt); e1=$(uj); t=$(temp); r=$(rpm); f=$(mhz)
+    w=0; [ "$e1" -gt "$e0" ] && w=$(( (e1 - e0) * 1000 / ((t1 - t0) / 1000) ))      # Milliwatt
+    t0=$t1; e0=$e1
+    [ "$t" -gt "$mt" ] && mt=$t; [ "$r" -gt "$mr" ] && mr=$r
+    # eingeschwungen: die letzten 30 Sekunden mitteln
+    if [ $n -gt $((runden - 6)) ]; then sw=$((sw + w)); sf=$((sf + f)); st=$((st + t)); sr=$((sr + r)); anz=$((anz + 1)); fi
+  done
+  # was am Ende der Last wirklich galt (faellt auf, wenn etwas den Modus waehrend der Messung umgestellt hat)
+  gr=$(grenze); [ "$gr" = - ] || gr="$gr W"; ist=$(cat /run/leise/modus 2>/dev/null); [ "$ist" = "$m" ] || gr="$gr (!) Modus war $ist"
+  last_aus
+  [ "$anz" -gt 0 ] || anz=1
+  printf '%-13s %5s ms | %4s.%s %4s MHz %3s C %6s U/min | %5s C %10s | %s\n' "$mw" "$sp" \
+    $((sw / anz / 1000)) $((sw / anz % 1000 / 100)) $((sf / anz)) $((st / anz)) $((sr / anz)) "$mt" "$mr" "$gr" | tee -a "$AUS"
+done
+ende; trap - EXIT
+{
+echo "Sprint = kurze Aufgabe auf einem Kern (kleiner ist schneller). Watt, Takt, Temp, Luefter = Mittel der letzten 30 s unter Volllast. Grenze = erlaubte Dauerleistung."
+$L bericht 2>/dev/null
+} | tee -a "$AUS"
+echo "Gespeichert / saved: $AUS"

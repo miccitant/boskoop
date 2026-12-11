@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hinweis bei vollem Arbeitsspeicher
+Name[en]=Low memory notice
+Comment=Sagt Bescheid, wenn boskoop wegen vollem Arbeitsspeicher ein Programm beenden musste
+Comment[en]=Tells you when boskoop had to quit a program because memory was full
+Exec=/usr/local/bin/boskoop-speicherhinweis
+Icon=dialog-warning
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -918,7 +918,7 @@ def page_akku():
             (_("Akku"), _("Dieses MacBook-Modell kann das Laden nicht begrenzen, der Akku lädt normal bis 100 %. Alles andere funktioniert wie gewohnt.")))
     items = [
         akku,
-        (_("Leise und kühl"), _("Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts wählst du „Leise“ oder „Power“ für volle Leistung.")),
+        (_("Leise und kühl"), _("Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts wählst du „Leise“, „Ausgewogen“ oder „Power“ für volle Leistung.")),
         (_("Schnell trotz wenig Speicher"), _("Der Arbeitsspeicher wird komprimiert, so laufen auch mit 4 GB mehrere Programme flüssig.")),
         (_("Sicher"), _("Die Firewall ist eingeschaltet. Updates kommen über die Aktualisierungsverwaltung (Schild-Symbol oben rechts).")),
     ]

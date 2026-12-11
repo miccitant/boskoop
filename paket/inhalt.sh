@@ -147,9 +147,17 @@ cat > "$R/etc/systemd/system/preload.service.d/nur-hdd.conf" <<'EOT'
 ExecCondition=/usr/local/sbin/ist-hdd
 EOT
 
-# ---------- Leise / Power ----------
+# ---------- Energiemodus: Leise / Ausgewogen / Power ----------
 P=$C/programme/leise
 put $P/leise usr/local/bin/leise 755
+put $P/leise-spiel usr/local/bin/leise-spiel 755
+put $P/leise-messen usr/local/sbin/leise-messen 755
+put $P/leise-wechsel.service etc/systemd/system/leise-wechsel.service 644
+put $P/leise-spiel.path etc/systemd/system/leise-spiel.path 644
+put $P/60-leise-strom.rules etc/udev/rules.d/60-leise-strom.rules 644
+put $P/leise.tmpfiles etc/tmpfiles.d/leise.conf 644
+# GameMode: waehrend eines Spiels Power, danach zurueck (gilt fuer alle Konten)
+put $P/gamemode.ini etc/gamemode.ini 644
 put $P/leise-power usr/local/bin/leise-power 755
 put $P/leise-leiste usr/local/bin/leise-leiste 755
 put $P/leise.conf usr/share/boskoop/vorgaben/etc/leise.conf 644
@@ -158,6 +166,18 @@ put $P/leise-resume.service etc/systemd/system/leise-resume.service 644
 put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.policy 644
 put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
 put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
+put $P/leise-modelle.conf usr/share/boskoop/leise-modelle.conf 644
+
+# ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
+AB=$C/programme/abstimmung
+put $AB/boskoop-speicher          usr/local/sbin/boskoop-speicher 755
+put $AB/zramswap-boskoop.conf     etc/systemd/system/zramswap.service.d/boskoop.conf 644
+put $AB/earlyoom-boskoop.conf     etc/systemd/system/earlyoom.service.d/boskoop.conf 644
+put $AB/mbpfan-nur-macbook.conf   etc/systemd/system/mbpfan.service.d/nur-macbook.conf 644
+put $AB/boskoop-anpassen.service  etc/systemd/system/boskoop-anpassen.service 644
+put $AB/61-boskoop-mobilfunk.rules etc/udev/rules.d/61-boskoop-mobilfunk.rules 644
+put $AB/boskoop-speicherhinweis   usr/local/bin/boskoop-speicherhinweis 755
+put $AB/boskoop-speicherhinweis.desktop etc/xdg/autostart/boskoop-speicherhinweis.desktop 644
 
 # ---------- Ausschaltknopf, Schwung ----------
 put $C/programme/ausschaltknopf/ausschaltknopf usr/local/bin/ausschaltknopf 755

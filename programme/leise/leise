@@ -1,61 +1,336 @@
 #!/bin/sh
-# leise: MacBook leise (gedrosselt) oder Power (volle Leistung)
-# leise: quiet (throttled) or power (full performance) MacBook
-# Aufruf / usage: leise an | aus | start | status        Werte / values: /etc/leise.conf
-# Ohne Angaben in leise.conf passt sich der Leise-Modus an das Geraet an:
-# 40 % der normalen Prozessor-Leistung (mind. 6 W), Grafik 60 % des Hoechsttakts.
-LEISE_PROZENT=40; GPU_PROZENT=60
-LEISE_LUEFTER="68 75 88"; POWER_LUEFTER="55 60 80"
-[ -r /etc/leise.conf ] && . /etc/leise.conf
-R=/sys/class/powercap/intel-rapl:0
-G=$(ls -d /sys/class/drm/card*/gt_max_freq_mhz 2>/dev/null | head -1)
+# leise: Energiemodus fuer Intel-Macs: Leise, Ausgewogen oder Power
+# leise: energy mode for Intel Macs: quiet, balanced or power
+#
+# Aufruf / usage:
+#   leise leise | ausgewogen | power     Modus waehlen / choose the mode   (alt / old: an = leise, aus = power)
+#   leise akku MODUS | gleich            eigener Modus im Akkubetrieb / separate mode on battery ("gleich" = none)
+#   leise netz MODUS                     Modus am Netzteil / mode on mains
+#   leise start                          gewaehlten Modus setzen (Start, Aufwachen, Netzteil, Spiel)
+#   leise status | bericht               Zustand zeigen / ausfuehrlich fuer Fehlerberichte
+# Werte / values: /etc/leise.conf
+#
+# Was die Modi tun (jeder Mac nutzt, was sein Prozessor kann):
+#   Leise       kein Turbo, Dauerleistung 40 %, Grafik 60 %, Luefter spaet. Fast still, spuerbar langsamer.
+#   Ausgewogen  Turbo fuer kurze Spitzen (Programmstart, Seite laden), Dauerleistung 60 %, Luefter mittel.
+#               Fuehlt sich schnell an, bleibt bei langer Last ruhig.
+#   Power       alles offen wie ab Werk, Luefter frueh. Fuer Spiele und grosse Aufgaben.
+# Prozessoren:
+#   ab 2011 (Sandy Bridge, mit Leistungsgrenze RAPL): Turbo, Dauer- und Spitzenleistung in Watt
+#   ab 2016 (Skylake, HWP): dazu die Energie-Vorliebe des Prozessors (ueber power-profiles-daemon oder direkt)
+#   2006 bis 2010 (Core 2, erste Core i): hoechster Takt und Turbo ueber cpufreq
+LEISE_PROZENT=40; AUSGEWOGEN_PROZENT=60; GPU_PROZENT=60; LEISE_TAKT=70; AUSGEWOGEN_FENSTER=10
+LEISE_LUEFTER="68 75 88"; AUSGEWOGEN_LUEFTER="62 70 86"; POWER_LUEFTER="55 60 80"
+STANDARD=ausgewogen; SPIEL_MODUS=power
+# LEISE_WURZEL: nur fuer Tests (falsches /sys, /etc, /run, /var). pkexec reicht die Variable nicht durch.
+W=${LEISE_WURZEL:-}
+# gemessene Werte fuer dieses Modell (nur Zeilen der Form NAME=ZAHL), danach die eigenen aus /etc/leise.conf
+MODELL=$(cat "$W/sys/class/dmi/id/product_name" 2>/dev/null)
+if [ -n "$MODELL" ] && [ -r "$W/usr/share/boskoop/leise-modelle.conf" ]; then
+  for kv in $(awk -v m="$MODELL" '$1 == m { for (i = 2; i <= NF; i++) { if ($i ~ /^#/) break; print $i } }' "$W/usr/share/boskoop/leise-modelle.conf"); do
+    case "$kv" in
+      PL1=*|PL2=*|AUSGEWOGEN_PL1=*|AUSGEWOGEN_PL2=*|AUSGEWOGEN_FENSTER=*|GPU_MAX=*)
+        case "${kv#*=}" in ""|*[!0-9]*) ;; *) eval "$kv"; MODELL_WERTE="$MODELL_WERTE $kv";; esac;;
+    esac
+  done
+fi
+[ -r "$W/etc/leise.conf" ] && . "$W/etc/leise.conf"
+CPU=$W/sys/devices/system/cpu
+PS=$CPU/intel_pstate
+S=$W/var/lib/leise
+L=$W/run/leise
+G=$(ls -d "$W"/sys/class/drm/card*/gt_max_freq_mhz 2>/dev/null | head -1)
 GD=$(dirname "$G" 2>/dev/null)
-MODUS=/var/lib/leise/modus
 case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esac
 sag() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
-schreib() { [ -w "$1" ] && echo "$2" > "$1"; }
-luefter() {  # ab / steigt / voll   (low high max)
-  [ -f /etc/mbpfan.conf ] || return 0
-  set -- $1
-  grep -q "^low_temp = $1\b" /etc/mbpfan.conf 2>/dev/null && grep -q "^max_temp = $3\b" /etc/mbpfan.conf && return
-  sed -i -E "s/^low_temp *=.*/low_temp = $1/; s/^high_temp *=.*/high_temp = $2/; s/^max_temp *=.*/max_temp = $3/" /etc/mbpfan.conf
-  systemctl --no-block try-restart mbpfan
+lies() { cat "$1" 2>/dev/null; }
+schreib() { [ -w "$1" ] && echo "$2" > "$1" 2>/dev/null; }
+gueltig() { case "$1" in leise|ausgewogen|power) return 0;; esac; return 1; }
+name() {   # Modus in der Sprache des Aufrufers
+  case "$1" in leise) sag Leise Quiet;; ausgewogen) sag Ausgewogen Balanced;; power) sag Power Power;; esac
 }
-MAXW=$(( $(cat $R/constraint_0_max_power_uw 2>/dev/null || echo 0) / 1000000 ))
-if [ -z "$PL1" ]; then
-  PL1=$(( MAXW * LEISE_PROZENT / 100 )); [ "$PL1" -lt 6 ] && PL1=6
-fi
-[ -z "$PL2" ] && PL2=$(( PL1 * 5 / 4 ))
-if [ -z "$GPU_MAX" ] && [ -n "$G" ]; then
-  GPU_MAX=$(( $(cat $GD/gt_RP0_freq_mhz 2>/dev/null || echo 0) * GPU_PROZENT / 100 ))
-  [ "$GPU_MAX" -lt 300 ] && GPU_MAX=
-fi
-case "$1" in
-  start) [ "$(cat $MODUS 2>/dev/null)" = power ] && exec "$0" aus; exec "$0" an;;
-  an)
-    schreib /sys/devices/system/cpu/intel_pstate/no_turbo 1
-    [ "$MAXW" -gt 0 ] && { schreib $R/constraint_0_power_limit_uw $((PL1*1000000)); schreib $R/constraint_1_power_limit_uw $((PL2*1000000)); }
-    [ -n "$G" ] && [ -n "$GPU_MAX" ] && { schreib $GD/gt_boost_freq_mhz $GPU_MAX; schreib $G $GPU_MAX; }
-    luefter "$LEISE_LUEFTER"
-    mkdir -p /var/lib/leise; echo leise > $MODUS
-    sag "Leise-Modus an (ohne Turbo, max. ${PL1} W${GPU_MAX:+, Grafik max. ${GPU_MAX} MHz})" \
-        "Quiet mode on (no turbo, max ${PL1} W${GPU_MAX:+, graphics max ${GPU_MAX} MHz})";;
-  aus)
-    schreib /sys/devices/system/cpu/intel_pstate/no_turbo 0
-    if [ "$MAXW" -gt 0 ]; then
-      MAX=$(cat $R/constraint_0_max_power_uw)
-      schreib $R/constraint_0_power_limit_uw $MAX
-      schreib $R/constraint_1_power_limit_uw $((MAX*5/4))
+
+# ---------------------------------------------------------------- Stromquelle und gewaehlter Modus
+auf_akku() {   # Erfolg: es gibt ein Netzteil-Geraet und keines ist eingesteckt (Schreibtisch-Macs: nie)
+  gibt=
+  for p in "$W"/sys/class/power_supply/*; do
+    [ "$(lies "$p/type")" = Mains ] || continue
+    gibt=1; [ "$(lies "$p/online")" = 1 ] && return 1
+  done
+  [ -n "$gibt" ]
+}
+spiel_laeuft() {   # GameMode meldet ein laufendes Spiel (Marken in /run/leise/spiel, je Benutzer eine)
+  [ -n "$SPIEL_MODUS" ] || return 1
+  da=
+  for f in "$L"/spiel/u*; do
+    [ -e "$f" ] || continue
+    u=${f##*/u}
+    if [ -n "$W" ] || pgrep -u "$u" -x gamemoded >/dev/null 2>&1; then da=1; else rm -f "$f"; fi
+  done
+  [ -n "$da" ]
+}
+gewaehlt() {   # Modus, der jetzt gelten soll
+  m=
+  auf_akku && m=$(lies "$S/modus-akku")
+  gueltig "$m" || m=$(lies "$S/modus")
+  gueltig "$m" || m=$STANDARD
+  gueltig "$m" || m=ausgewogen
+  if spiel_laeuft && gueltig "$SPIEL_MODUS"; then
+    # ein Spiel hebt nur an (Leise -> Power), es bremst nie
+    case "$m:$SPIEL_MODUS" in leise:*|ausgewogen:power) m=$SPIEL_MODUS;; esac
+  fi
+  echo "$m"
+}
+
+# ---------------------------------------------------------------- Leistungsgrenze (RAPL, ab 2011)
+zonen() { ls -d "$W"/sys/class/powercap/intel-rapl:[0-9] "$W"/sys/class/powercap/intel-rapl:[0-9][0-9] 2>/dev/null; }
+grenze() {   # ZONE NAME -> Nummer der Grenze (long_term = Dauer, short_term = Spitze)
+  for n in 0 1 2 3; do
+    [ "$(lies "$1/constraint_${n}_name")" = "$2" ] && { echo $n; return 0; }
+  done
+  return 1
+}
+werk_merken() {   # Werte ab Werk einmal je Start festhalten (Power stellt genau sie wieder her)
+  [ -e "$L/modus" ] && return 0
+  mkdir -p "$L"
+  for z in $(zonen); do
+    d=$(grenze "$z" long_term) || continue
+    k=$(grenze "$z" short_term)
+    p1=$(lies "$z/constraint_${d}_power_limit_uw"); mx=$(lies "$z/constraint_${d}_max_power_uw")
+    [ -n "$p1" ] || continue
+    # schon gedrosselt (z. B. von einer aelteren leise-Fassung in dieser Sitzung): nicht als Werk nehmen
+    [ "${mx:-0}" -gt 0 ] && [ "$p1" -lt "$mx" ] && continue
+    p2=; [ -n "$k" ] && p2=$(lies "$z/constraint_${k}_power_limit_uw")
+    f=$(lies "$z/constraint_${d}_time_window_us")
+    echo "$p1 ${p2:--} ${f:--}" > "$L/werk-${z##*/}"      # "-" = gibt es nicht
+  done
+}
+rapl_da() {
+  for z in $(zonen); do
+    d=$(grenze "$z" long_term) || continue
+    [ -w "$z/constraint_${d}_power_limit_uw" ] && return 0
+  done
+  return 1
+}
+rapl() {   # MODUS: Dauer- und Spitzenleistung setzen
+  for z in $(zonen); do
+    d=$(grenze "$z" long_term) || continue
+    k=$(grenze "$z" short_term)
+    set -- $1 $(lies "$L/werk-${z##*/}")           # $2 $3 $4 = Werk: Dauer, Spitze, Zeitfenster ("-" = fehlt)
+    w1=$2; w2=$3; wf=$4
+    [ "$w2" = - ] && w2=; [ "$wf" = - ] && wf=
+    tdp=$(lies "$z/constraint_${d}_max_power_uw"); [ "${tdp:-0}" -gt 0 ] || tdp=${w1:-0}
+    [ "$tdp" -gt 0 ] || continue                    # Grenze unbekannt: lieber nichts anfassen
+    case "$1" in
+      leise)
+        if [ -n "$PL1" ]; then p1=$((PL1 * 1000000)); else p1=$((tdp / 100 * LEISE_PROZENT)); [ "$p1" -lt 6000000 ] && p1=6000000; fi
+        if [ -n "$PL2" ]; then p2=$((PL2 * 1000000)); else p2=$((p1 / 4 * 5)); fi
+        f=$wf;;
+      ausgewogen)
+        if [ -n "$AUSGEWOGEN_PL1" ]; then p1=$((AUSGEWOGEN_PL1 * 1000000)); else p1=$((tdp / 100 * AUSGEWOGEN_PROZENT)); [ "$p1" -lt 8000000 ] && p1=8000000; fi
+        if [ -n "$AUSGEWOGEN_PL2" ]; then p2=$((AUSGEWOGEN_PL2 * 1000000)); else p2=$tdp; fi
+        f=$((AUSGEWOGEN_FENSTER * 1000000));;
+      power)
+        p1=${w1:-$tdp}; p2=${w2:-$((tdp / 4 * 5))}; f=$wf;;
+    esac
+    if [ "$1" != power ]; then
+      [ "$p1" -gt "$tdp" ] && p1=$tdp
+      [ "$p2" -lt "$p1" ] && p2=$p1
     fi
-    [ -n "$G" ] && { RP0=$(cat $GD/gt_RP0_freq_mhz); schreib $G $RP0; schreib $GD/gt_boost_freq_mhz $RP0; }
-    luefter "$POWER_LUEFTER"
-    mkdir -p /var/lib/leise; echo power > $MODUS
-    sag "Power-Modus an (volle Leistung)" "Power mode on (full performance)";;
+    schreib "$z/enabled" 1
+    # erst die Spitze, dann die Dauer: so liegt die Spitze nie unter der Dauerleistung
+    [ -n "$k" ] && schreib "$z/constraint_${k}_power_limit_uw" "$p2"
+    schreib "$z/constraint_${d}_power_limit_uw" "$p1"
+    [ -n "$f" ] && schreib "$z/constraint_${d}_time_window_us" "$f"
+  done
+}
+
+# ---------------------------------------------------------------- Takt, Turbo, Energie-Vorliebe
+turbo() {   # 1 = an, 0 = aus
+  if [ -e "$PS/no_turbo" ]; then schreib "$PS/no_turbo" $((1 - $1))
+  else schreib "$CPU/cpufreq/boost" "$1"; fi
+}
+takt() {   # PROZENT des hoechsten Takts erlauben (fuer Macs ohne Leistungsgrenze)
+  if [ -e "$PS/max_perf_pct" ]; then schreib "$PS/max_perf_pct" "$1"; return; fi
+  for p in "$CPU"/cpufreq/policy*; do
+    [ -w "$p/scaling_max_freq" ] || continue
+    max=$(lies "$p/cpuinfo_max_freq"); [ -n "$max" ] || continue
+    ziel=$((max / 100 * $1)); wahl=
+    # hoechste Stufe, die der Prozessor wirklich hat und die nicht ueber dem Ziel liegt
+    for f in $(lies "$p/scaling_available_frequencies"); do
+      [ "$f" -le "$ziel" ] && { [ -z "$wahl" ] || [ "$f" -gt "$wahl" ]; } && wahl=$f
+    done
+    [ "$1" -ge 100 ] && wahl=$max
+    schreib "$p/scaling_max_freq" "${wahl:-$ziel}"
+  done
+}
+vorliebe() {   # MODUS: sparsam oder schnell regeln (HWP ab 2016: EPP, davor EPB)
+  case "$1" in leise) pp=power-saver; epp=balance_power; epb=8;; ausgewogen) pp=balanced; epp=balance_performance; epb=6;;
+               power) pp=performance; epp=performance; epb=0;; esac
+  # power-profiles-daemon verwaltet dieselben Schalter: dann ihm den Modus sagen statt dagegen zu schreiben
+  if [ -z "$W" ] && command -v busctl >/dev/null 2>&1; then
+    for n in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
+      busctl --timeout=5 set-property "$n" "/$(echo "$n" | tr . /)" "$n" ActiveProfile s "$pp" >/dev/null 2>&1 && return
+    done
+  fi
+  hwp=
+  for p in "$CPU"/cpufreq/policy*; do
+    [ -e "$p/energy_performance_preference" ] || continue
+    hwp=1; schreib "$p/energy_performance_preference" "$epp"
+  done
+  [ -n "$hwp" ] && return
+  for c in "$CPU"/cpu[0-9]*; do schreib "$c/power/energy_perf_bias" "$epb"; done
+}
+grafik() {   # PROZENT des Hoechsttakts der Intel-Grafik
+  [ -n "$G" ] || return 0
+  rp0=$(lies "$GD/gt_RP0_freq_mhz"); [ "${rp0:-0}" -gt 0 ] || return 0
+  if [ "$1" -lt 100 ] && [ -n "$GPU_MAX" ]; then g=$GPU_MAX; else g=$((rp0 * $1 / 100)); fi
+  [ "$g" -lt 300 ] && return 0
+  mn=$(lies "$GD/gt_min_freq_mhz"); [ -n "$mn" ] && [ "$g" -lt "$mn" ] && g=$mn
+  # Reihenfolge so, dass der Schub-Takt nie ueber dem Hoechsttakt liegt
+  if [ "$g" -lt "$(lies "$G")" ]; then schreib "$GD/gt_boost_freq_mhz" "$g"; schreib "$G" "$g"
+  else schreib "$G" "$g"; schreib "$GD/gt_boost_freq_mhz" "$g"; fi
+}
+
+# ---------------------------------------------------------------- Luefter (mbpfan, nur MacBooks)
+luefter() {   # "ab steigt voll" in Grad C
+  [ -f "$W/etc/mbpfan.conf" ] || return 0
+  set -- $1
+  # Prozessoren mit niedrigerer Hoechsttemperatur als 100 Grad: Kurve um den Unterschied tiefer legen
+  for h in "$W"/sys/class/hwmon/hwmon*; do
+    [ "$(lies "$h/name")" = coretemp ] || continue
+    kr=$(cat "$h"/temp*_crit 2>/dev/null | head -1); [ -n "$kr" ] || continue
+    ab=$((100 - kr / 1000))
+    [ "$ab" -gt 0 ] && [ "$ab" -lt 30 ] && set -- $(($1 - ab)) $(($2 - ab)) $(($3 - ab))
+    break
+  done
+  grep -q "^low_temp = $1\b" "$W/etc/mbpfan.conf" 2>/dev/null && grep -q "^high_temp = $2\b" "$W/etc/mbpfan.conf" && \
+    grep -q "^max_temp = $3\b" "$W/etc/mbpfan.conf" && return
+  sed -i -E "s/^low_temp *=.*/low_temp = $1/; s/^high_temp *=.*/high_temp = $2/; s/^max_temp *=.*/max_temp = $3/" "$W/etc/mbpfan.conf"
+  [ -z "$W" ] && systemctl --no-block try-restart mbpfan 2>/dev/null
+  return 0
+}
+
+# ---------------------------------------------------------------- Modus setzen
+anwenden() {
+  m=$1
+  [ -d "$L" ] || { mkdir -p "$L" && chmod 755 "$L"; }
+  # nur anlegen, wenn er fehlt: jede Aenderung an diesem Ordner (auch ein chmod) weckt leise-spiel.path,
+  # und das setzt den gewaehlten Modus neu
+  [ -d "$L/spiel" ] || { mkdir -p "$L/spiel" && chmod 1777 "$L/spiel"; }
+  werk_merken
+  case "$m" in
+    leise)
+      turbo 0
+      if rapl_da; then rapl leise; takt 100; else takt "$LEISE_TAKT"; fi
+      grafik "$GPU_PROZENT"; luefter "$LEISE_LUEFTER";;
+    ausgewogen)
+      # mit Leistungsgrenze: Turbo fuer kurze Spitzen, die Grenze haelt die Dauerlast ruhig.
+      # ohne (bis 2010): voller Grundtakt, aber kein Turbo (der heizt dort ungebremst)
+      if rapl_da; then turbo 1; rapl ausgewogen; else turbo 0; fi
+      takt 100; grafik 100; luefter "$AUSGEWOGEN_LUEFTER";;
+    power)
+      turbo 1; rapl_da && rapl power
+      takt 100; grafik 100; luefter "$POWER_LUEFTER";;
+  esac
+  vorliebe "$m"
+  echo "$m" > "$L/modus"
+}
+merken() {   # DATEI MODUS
+  mkdir -p "$S"; echo "$2" > "$S/$1"
+}
+watt() { echo $(( ($1 + 500000) / 1000000 )); }
+meldung() {
+  z=$(zonen | head -1); p=
+  if [ -n "$z" ] && d=$(grenze "$z" long_term); then p=$(lies "$z/constraint_${d}_power_limit_uw"); fi
+  case "$1" in
+    leise) sag "Leise-Modus an (ohne Turbo${p:+, max. $(watt "$p") W})" "Quiet mode on (no turbo${p:+, max $(watt "$p") W})";;
+    ausgewogen) sag "Ausgewogen-Modus an (kurz volle Kraft${p:+, auf Dauer $(watt "$p") W})" "Balanced mode on (full power for bursts${p:+, $(watt "$p") W sustained})";;
+    power) sag "Power-Modus an (volle Leistung)" "Power mode on (full performance)";;
+  esac
+}
+
+case "$1" in
+  an) set -- leise;; aus) set -- power;;
+esac
+case "$1" in
+  start)
+    # laeuft gerade eine Messung (leise probe, hoechstens 20 Minuten alt), bleibt deren Modus stehen
+    [ -n "$(find "$L/probe" -mmin -20 2>/dev/null)" ] && exit 0
+    anwenden "$(gewaehlt)";;
+  probe-ende)
+    rm -f "$L/probe"; anwenden "$(gewaehlt)";;
+  leise|ausgewogen|power)
+    rm -f "$L/probe"
+    # gilt fuer die Stromquelle, an der der Mac gerade haengt
+    if auf_akku && gueltig "$(lies "$S/modus-akku")"; then merken modus-akku "$1"; else merken modus "$1"; fi
+    m=$(gewaehlt); anwenden "$m"; meldung "$m";;
+  probe)
+    # leise probe MODUS [WATT]: nur setzen, nicht merken (fuer leise-messen), wahlweise mit eigener Dauerleistung.
+    # Solange die Marke steht, laesst "leise start" (Netzteil, Spiel, Aufwachen) den Modus in Ruhe;
+    # "leise probe-ende" stellt den gewaehlten Modus wieder her.
+    gueltig "$2" || exit 1
+    case "$3" in *[!0-9]*) exit 1;; "") ;; *) case "$2" in leise) PL1=$3; PL2=;; ausgewogen) AUSGEWOGEN_PL1=$3;; esac;; esac
+    mkdir -p "$L"; : > "$L/probe"
+    anwenden "$2";;
+  netz)
+    rm -f "$L/probe"
+    gueltig "$2" || { sag "Aufruf: leise netz leise|ausgewogen|power" "Usage: leise netz leise|ausgewogen|power"; exit 1; }
+    merken modus "$2"; anwenden "$(gewaehlt)";;
+  akku)
+    rm -f "$L/probe"
+    if [ "$2" = gleich ]; then rm -f "$S/modus-akku"
+    elif gueltig "$2"; then merken modus-akku "$2"
+    else sag "Aufruf: leise akku leise|ausgewogen|power|gleich" "Usage: leise akku leise|ausgewogen|power|gleich"; exit 1; fi
+    anwenden "$(gewaehlt)";;
   status|"")
-    sag "Modus: $(cat $MODUS 2>/dev/null || echo leise)" "Mode: $(cat $MODUS 2>/dev/null || echo leise)"
-    sag "Turbo aus: $(cat /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null)" "Turbo off: $(cat /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null)"
-    [ "$MAXW" -gt 0 ] && sag "CPU-Limit: $(( $(cat $R/constraint_0_power_limit_uw) / 1000000 )) W" "CPU limit: $(( $(cat $R/constraint_0_power_limit_uw) / 1000000 )) W"
-    [ -n "$G" ] && sag "Grafik max.: $(cat $G) MHz" "Graphics max: $(cat $G) MHz"
-    sensors 2>/dev/null | grep -E 'TC0P|Package id 0|RPM';;
-  *) sag "Aufruf: leise an | aus | start | status" "Usage: leise an (quiet) | aus (power) | start | status"; exit 1;;
+    m=$(lies "$L/modus"); [ -n "$m" ] || m=$(gewaehlt)
+    sag "Modus: $(name "$m")" "Mode: $(name "$m")"
+    a=$(lies "$S/modus-akku"); gueltig "$a" && sag "Im Akkubetrieb: $(name "$a")" "On battery: $(name "$a")"
+    spiel_laeuft && sag "Ein Spiel läuft (GameMode)" "A game is running (GameMode)"
+    [ -e "$PS/no_turbo" ] && sag "Turbo aus: $(lies "$PS/no_turbo")" "Turbo off: $(lies "$PS/no_turbo")"
+    [ -e "$PS/no_turbo" ] || { [ -e "$CPU/cpufreq/boost" ] && sag "Turbo an: $(lies "$CPU/cpufreq/boost")" "Turbo on: $(lies "$CPU/cpufreq/boost")"; }
+    for z in $(zonen); do
+      d=$(grenze "$z" long_term) || continue; k=$(grenze "$z" short_term)
+      sag "CPU-Limit: $(watt "$(lies "$z/constraint_${d}_power_limit_uw")") W auf Dauer${k:+, $(watt "$(lies "$z/constraint_${k}_power_limit_uw")") W kurz}" \
+          "CPU limit: $(watt "$(lies "$z/constraint_${d}_power_limit_uw")") W sustained${k:+, $(watt "$(lies "$z/constraint_${k}_power_limit_uw")") W short}"
+    done
+    rapl_da || { f=$(lies "$CPU/cpufreq/policy0/scaling_max_freq"); [ -n "$f" ] && sag "Höchster Takt: $((f / 1000)) MHz" "Highest clock: $((f / 1000)) MHz"; }
+    [ -n "$G" ] && sag "Grafik max.: $(lies "$G") MHz" "Graphics max: $(lies "$G") MHz"
+    [ -z "$W" ] && sensors 2>/dev/null | grep -E 'TC0P|Package id 0|RPM'
+    exit 0;;
+  bericht)
+    # alles, was man fuer einen Modell-Bericht braucht (nur lesen), zum Einfuegen in ein GitHub-Formular
+    echo "Modell: $(lies "$W/sys/class/dmi/id/product_name")   boskoop: $(lies "$W/etc/boskoop/version" || { [ -z "$W" ] && dpkg-query -W -f='${Version}' boskoop 2>/dev/null; })   Kernel: $(uname -r)"
+    echo "Prozessor: $(sed -n 's/^model name[^:]*: *//p' "$W/proc/cpuinfo" 2>/dev/null | head -1) x$(grep -c '^processor' "$W/proc/cpuinfo" 2>/dev/null)"
+    echo "Arbeitsspeicher: $(awk '/MemTotal/{printf "%.1f GB", $2/1048576}' "$W/proc/meminfo" 2>/dev/null)   Akku: $(ls -d "$W"/sys/class/power_supply/BAT* >/dev/null 2>&1 && echo ja || echo nein)"
+    echo "Takt-Treiber: $(lies "$CPU/cpufreq/policy0/scaling_driver") / $(lies "$CPU/cpufreq/policy0/scaling_governor")   intel_pstate: $(lies "$PS/status")   HWP: $([ -e "$CPU/cpufreq/policy0/energy_performance_preference" ] && echo ja || echo nein)"
+    echo "Turbo-Schalter: $([ -e "$PS/no_turbo" ] && echo intel_pstate || { [ -e "$CPU/cpufreq/boost" ] && echo cpufreq || echo keiner; })   Stufen: $(lies "$CPU/cpufreq/policy0/scaling_available_frequencies")"
+    for z in $(zonen); do
+      d=$(grenze "$z" long_term) || continue; k=$(grenze "$z" short_term)
+      echo "Leistungsgrenze ${z##*/} ($(lies "$z/name")): ab Werk $(lies "$L/werk-${z##*/}" || echo '?') · max $(lies "$z/constraint_${d}_max_power_uw") · jetzt $(lies "$z/constraint_${d}_power_limit_uw") / ${k:+$(lies "$z/constraint_${k}_power_limit_uw")} · Fenster $(lies "$z/constraint_${d}_time_window_us") · schreibbar $([ -w "$z/constraint_${d}_power_limit_uw" ] && echo ja || echo nein)"
+    done
+    rapl_da || echo "Leistungsgrenze: keine (Prozessor vor 2011 oder gesperrt)"
+    echo "Gemessene Werte für dieses Modell:${MODELL_WERTE:- keine (gerechnet aus der Nennleistung)}"
+    [ -n "$G" ] && echo "Intel-Grafik: min $(lies "$GD/gt_min_freq_mhz") / max $(lies "$G") / Werk $(lies "$GD/gt_RP0_freq_mhz") MHz"
+    echo "Grafikkarten: $(for v in "$W"/sys/class/drm/card[0-9]/device/vendor; do [ -e "$v" ] && printf '%s ' "$(lies "$v"):$(lies "${v%vendor}device")"; done)"
+    for h in "$W"/sys/class/hwmon/hwmon*; do
+      n=$(lies "$h/name"); [ -n "$n" ] || n=$(lies "$h/device/name")
+      case "$n" in
+        coretemp) echo "Prozessor-Fühler: $(( $(lies "$h/temp1_input" || echo 0) / 1000 )) °C, Grenze $(( $(lies "$h/temp1_crit" || echo 0) / 1000 )) °C";;
+        applesmc)
+          for d in "$h" "$h/device"; do
+            for fa in "$d"/fan*_input; do
+              [ -e "$fa" ] || continue; b=${fa%_input}
+              echo "Lüfter $(lies "${b}_label"): $(lies "$fa") U/min (min $(lies "${b}_min"), max $(lies "${b}_max"), von Hand: $(lies "${b}_manual"))"
+            done
+          done;;
+      esac
+    done
+    echo "mbpfan: $([ -z "$W" ] && systemctl is-active mbpfan 2>/dev/null)   Kurve: $(grep -E '^(low|high|max)_temp' "$W/etc/mbpfan.conf" 2>/dev/null | tr -s ' \t\n' ' ')"
+    echo "Modus: $(lies "$L/modus")   gewählt: $(lies "$S/modus")   Akku: $(lies "$S/modus-akku")   auf Akku: $(auf_akku && echo ja || echo nein)"
+    echo "zram: $(lies "$W/sys/block/zram0/comp_algorithm" | sed 's/.*\[\(.*\)\].*/\1/') $(( $(lies "$W/sys/block/zram0/disksize" || echo 0) / 1048576 )) MB   swappiness: $(lies "$W/proc/sys/vm/swappiness")   page-cluster: $(lies "$W/proc/sys/vm/page-cluster")"
+    exit 0;;
+  *) sag "Aufruf: leise leise | ausgewogen | power | akku MODUS | netz MODUS | start | status | bericht" \
+         "Usage: leise leise (quiet) | ausgewogen (balanced) | power | akku MODE | netz MODE | start | status | bericht"; exit 1;;
 esac

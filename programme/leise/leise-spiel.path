@@ -1,0 +1,9 @@
+[Unit]
+Description=Energiemodus: merkt, wenn ein Spiel startet oder endet (GameMode)
+
+[Path]
+PathChanged=/run/leise/spiel
+Unit=leise-wechsel.service
+
+[Install]
+WantedBy=multi-user.target

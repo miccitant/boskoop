@@ -13,7 +13,7 @@ Never used Linux? Then read the [step-by-step guide for Mac users](HOW-TO.md) fi
 - Trackpad: natural scrolling, tap to click, two-finger right-click, slow scrolling, gestures (Touchégg)
 - Battery charge limit of 80 % on MacBooks (app "Battery Limit" in the Settings menu), spares old batteries
 - Fan control for Macs (mbpfan), so it doesn't get too hot
-- Quiet / Power (speedometer icon at the top right): "Quiet" keeps the fan almost silent, "Power" gives full performance, for example for games
+- Energy mode (speedometer icon at the top right): "Quiet" keeps the fan almost silent, "Balanced" gives full power for short bursts and stays calm under sustained load, "Power" gives full performance, for example for games (when a game starts, boskoop switches to Power by itself). More: [Energy and fans](ENERGIE.md#english)
 - Wi-Fi driver for Broadcom chips (most Macs up to 2015)
 - More performance with little RAM: zram (compressed memory), GameMode for games
 - Firewall switched on
