@@ -1,0 +1,847 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-hilfen: Bedienungshilfen wie am Mac (Befehle fuer Tastenkuerzel, Systemeinstellungen und Anmeldung).
+
+  boskoop-hilfen anwenden              bei der Anmeldung: gespeicherte Einstellungen wieder herstellen
+  boskoop-hilfen setzen SCHLUESSEL WERT  Einstellung speichern und sofort anwenden
+  boskoop-hilfen zeigen                alle Einstellungen ausgeben
+  boskoop-hilfen voiceover [an|aus|umschalten]   Bildschirmleser (Orca), am Mac ⌘F5
+  boskoop-hilfen zoom rein|raus|umschalten        am Mac ⌥⌘= / ⌥⌘- / ⌥⌘8
+  boskoop-hilfen umkehren              Farben umkehren an/aus, am Mac ⌃⌥⌘8
+  boskoop-hilfen sprechen              markierten Text vorlesen (nochmal: aufhoeren), am Mac ⌥Esc
+  boskoop-hilfen sagen TEXT            TEXT mit der eingestellten Stimme sprechen
+  boskoop-hilfen taste NAME            von einem Tastenkuerzel (voiceover kurzbefehle zoom zoom-rein zoom-raus
+                                       umkehren sprechen); Zoom-Tasten nur, wenn sie eingeschaltet sind
+  boskoop-hilfen kurzbefehle           Fenster "Bedienungshilfen-Kurzbefehle", am Mac ⌥⌘F5
+  boskoop-hilfen tastatur [an|aus|umschalten]    Bildschirmtastatur (Onboard)
+  boskoop-hilfen stimme-laden NAME     natuerliche Piper-Stimme laden (z. B. de_DE-thorsten-medium)
+  boskoop-hilfen stimmen               verfuegbare Stimmen ausgeben (NAME<TAB>Beschreibung<TAB>da|laden)
+
+Einstellungen: ~/.config/boskoop/bedienungshilfen.conf (SCHLUESSEL=WERT).  Alles laeuft im eigenen Konto,
+ohne Administrator-Rechte.  Farbfilter und Tastatur-Zoom macht der Fenstermanager (xfwm4 von boskoop) ueber
+die Wurzel-Eigenschaften _BOSKOOP_FARBFILTER und _BOSKOOP_ZOOM.
+"""
+import gettext
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+
+gettext.bindtextdomain("boskoop", os.environ.get("BOSKOOP_LOCALEDIR") or "/usr/share/locale")
+gettext.textdomain("boskoop")
+_ = gettext.gettext
+
+HOME = os.path.expanduser("~")
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "boskoop",
+                    "bedienungshilfen.conf")
+LAUFZEIT = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+STIMMEN = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "boskoop", "stimmen")
+GENIE_AUS = os.path.join(HOME, ".config/boskoop/kein-genie")
+GTK_CSS = os.path.join(HOME, ".config/gtk-3.0/gtk.css")
+ORCA_CONF = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "orca",
+                         "user-settings.conf")
+
+VORGABEN = {
+    "voiceover": "0", "vo_stimme": "", "vo_tempo": "50",
+    "zoom_tasten": "1",
+    "umkehren": "0", "filter": "aus", "filter_staerke": "100", "farbton": "#ff8000",
+    "kontrast": "0", "transparenz": "0", "bewegung": "0",
+    "schuetteln": "1", "blinken": "0",
+    "mono": "0",
+    "sprechen_stimme": "", "sprechen_tempo": "50",
+}
+
+
+def sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return "de" if w.startswith("de") else "en"
+    return "en"
+
+
+# ---------------------------------------------------------------- Einstellungen
+def lesen():
+    w = dict(VORGABEN)
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            for z in f:
+                if "=" in z and not z.lstrip().startswith("#"):
+                    k, v = z.rstrip("\n").split("=", 1)
+                    w[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return w
+
+
+def schreiben(w):
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    tmp = CONF + ".neu"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("# Bedienungshilfen (boskoop-einstellungen -> Bedienungshilfen)\n")
+        for k in sorted(w):
+            f.write("%s=%s\n" % (k, w[k]))
+    os.replace(tmp, CONF)
+
+
+def an(w, k):
+    return w.get(k, "0") == "1"
+
+
+def run(*cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                              timeout=timeout).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def ok(*cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=timeout).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def start(*cmd, env=None):
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                         env=env)
+        return True
+    except OSError:
+        return False
+
+
+def laeuft(name):
+    return ok("pgrep", "-u", str(os.getuid()), "-x", name)
+
+
+def laeuft_befehl(name):
+    """Fuer Programme mit langem Namen (Prozessnamen sind auf 15 Zeichen gekuerzt)."""
+    return ok("pgrep", "-u", str(os.getuid()), "-f", "(^|/)%s( |$)" % re.escape(name))
+
+
+def xset(kanal, eig, typ, wert):
+    if typ == "bool":
+        wert = "true" if wert else "false"
+    ok("xfconf-query", "-c", kanal, "-p", eig, "-n", "-t", typ, "-s", str(wert))
+
+
+def xget(kanal, eig):
+    return run("xfconf-query", "-c", kanal, "-p", eig).strip()
+
+
+def hud(text):
+    """Kurze Anzeige wie am Mac (boskoop-hud gibt es fuer Lautstaerke, sonst Mitteilung)."""
+    if shutil.which("notify-send"):
+        start("notify-send", "-a", _("Bedienungshilfen"), "-i", "preferences-desktop-accessibility",
+              "-t", "1500", "-h", "string:x-canonical-private-synchronous:boskoop-hilfen", text)
+
+
+# ---------------------------------------------------------------- Farbfilter
+LUM = (0.2126, 0.7152, 0.0722)
+SIMULATION = {  # Machado et al. 2009, volle Staerke
+    "protan": ((0.152286, 1.052583, -0.204868), (0.114503, 0.786281, 0.099216), (-0.003882, -0.048116, 1.051998)),
+    "deutan": ((0.367322, 0.860646, -0.227968), (0.280085, 0.672501, 0.047413), (-0.011820, 0.042940, 0.968881)),
+    "tritan": ((1.255528, -0.076749, -0.178779), (-0.078411, 0.930809, 0.147602), (0.004733, 0.691367, 0.303900)),
+}
+VERSCHIEBUNG = {  # Fehler in sichtbare Kanaele schieben (Daltonisieren)
+    "protan": ((0, 0, 0), (0.7, 1, 0), (0.7, 0, 1)),
+    "deutan": ((0, 0, 0), (0.7, 1, 0), (0.7, 0, 1)),
+    "tritan": ((1, 0, 0.7), (0, 1, 0.7), (0, 0, 0)),
+}
+EINS = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+
+
+def mal(a, b):
+    return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+
+
+def plus(a, b, fa=1.0, fb=1.0):
+    return tuple(tuple(fa * a[i][j] + fb * b[i][j] for j in range(3)) for i in range(3))
+
+
+def farbe_hex(h):
+    h = h.lstrip("#")
+    try:
+        return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return (1.0, 0.5, 0.0)
+
+
+def filter_matrix(w):
+    """3x3-Matrix + Verschiebung fuer die aktuelle Einstellung, None = kein Filter."""
+    art = w.get("filter", "aus")
+    try:
+        t = max(0, min(100, int(float(w.get("filter_staerke", "100"))))) / 100
+    except ValueError:
+        t = 1.0
+    m = EINS
+    if art == "grau":
+        g = tuple(LUM for _i in range(3))
+        m = plus(EINS, g, 1 - t, t)
+    elif art in SIMULATION:
+        s = SIMULATION[art]
+        fehler = plus(EINS, s, 1, -1)                  # was verloren geht
+        d = plus(EINS, mal(VERSCHIEBUNG[art], fehler))  # Daltonisieren: I + E (I - S)
+        m = plus(EINS, d, 1 - t, t)
+    elif art == "farbton":
+        f = farbe_hex(w.get("farbton", "#ff8000"))
+        g = tuple(tuple(f[i] * LUM[j] for j in range(3)) for i in range(3))
+        m = plus(EINS, g, 1 - t, t)
+    o = (0.0, 0.0, 0.0)
+    if an(w, "umkehren"):
+        m = plus(m, EINS, -1, 0)
+        o = (1.0, 1.0, 1.0)
+    if m == EINS and o == (0.0, 0.0, 0.0):
+        return None
+    return m, o
+
+
+def filter_anwenden(w):
+    mo = filter_matrix(w)
+    if mo is None:
+        ok("xprop", "-root", "-remove", "_BOSKOOP_FARBFILTER")
+        return True
+    m, o = mo
+    zahlen = [int(round(m[i][j] * 10000)) for i in range(3) for j in range(3)] + [int(round(x * 10000)) for x in o]
+    return ok("xprop", "-root", "-f", "_BOSKOOP_FARBFILTER", "32i", "-set", "_BOSKOOP_FARBFILTER",
+              ",".join(str(z) for z in zahlen))
+
+
+def filter_moeglich():
+    """Farbfilter gehen nur mit boskoops Fenstermanager und eingeschaltetem GLX-Bildabgleich."""
+    v = run("dpkg-query", "-W", "-f=${Version}", "xfwm4")
+    m = re.search(r"\+genie(\d+)", v)
+    if not m or int(m.group(1)) < 6:
+        return "fenstermanager"
+    if xget("xfwm4", "/general/use_compositing") == "false":
+        return "compositor"
+    if xget("xfwm4", "/general/vblank_mode") not in ("glx", "auto", ""):
+        return "glx"
+    return ""
+
+
+# ---------------------------------------------------------------- Zoom
+def zoom(befehl):
+    wert = {"rein": 1, "raus": 2, "umschalten": 3, "aus": 4}.get(befehl)
+    if wert is None:
+        return False
+    return ok("xprop", "-root", "-f", "_BOSKOOP_ZOOM", "32i", "-set", "_BOSKOOP_ZOOM", str(wert))
+
+
+# ---------------------------------------------------------------- Kontrast, Transparenz, Bewegung
+KONTRAST_ANFANG = "/* boskoop-kontrast: Anfang (Bedienungshilfen -> Kontrast erhöhen) */"
+KONTRAST_ENDE = "/* boskoop-kontrast: Ende */"
+KONTRAST_CSS = """
+button, entry, spinbutton, combobox > box > button, switch, scale trough, progressbar trough,
+check, radio, notebook > header > tabs > tab:checked, .view, list, treeview.view, menu, .menu, popover,
+frame > border, scrolledwindow.frame {
+    border: 1px solid alpha(currentColor, 0.85);
+}
+.dim-label, label.dim-label, .dim, .dim-label label { opacity: 1; }
+*:focus { outline: 2px solid @theme_selected_bg_color; outline-offset: 1px; }
+"""
+
+
+def kontrast_anwenden(ein):
+    try:
+        alt = open(GTK_CSS, encoding="utf-8").read()
+    except OSError:
+        alt = ""
+    neu = re.sub(re.escape(KONTRAST_ANFANG) + r".*?" + re.escape(KONTRAST_ENDE) + r"\n?", "", alt, flags=re.S)
+    if ein:
+        neu = neu.rstrip("\n") + ("\n\n" if neu.strip() else "") + KONTRAST_ANFANG + KONTRAST_CSS + KONTRAST_ENDE + "\n"
+    if neu != alt:
+        os.makedirs(os.path.dirname(GTK_CSS), exist_ok=True)
+        with open(GTK_CSS, "w", encoding="utf-8") as f:
+            f.write(neu)
+    # Fensterrahmen: Titel auch in inaktiven Fenstern gut lesbar
+    xset("xfwm4", "/general/title_shadow_inactive", "string", "false")
+
+
+DURCHSICHTIG = [("xfwm4", "/general/frame_opacity"), ("xfwm4", "/general/inactive_opacity"),
+                ("xfwm4", "/general/move_opacity"), ("xfwm4", "/general/resize_opacity"),
+                ("xfwm4", "/general/popup_opacity")]
+
+
+def transparenz_anwenden(w, reduzieren):
+    """Transparenz reduzieren: Fenster und Menues ganz deckend; vorherige Werte werden gemerkt."""
+    if reduzieren:
+        if "transparenz_vorher" not in w:
+            w["transparenz_vorher"] = ";".join(xget(k, e) or "100" for k, e in DURCHSICHTIG)
+        for k, e in DURCHSICHTIG:
+            xset(k, e, "int", 100)
+        for p in panels():
+            xset("xfce4-panel", p + "/enter-opacity", "int", 100)
+            xset("xfce4-panel", p + "/leave-opacity", "int", 100)
+    elif "transparenz_vorher" in w:
+        werte = w.pop("transparenz_vorher").split(";")
+        for (k, e), v in zip(DURCHSICHTIG, werte):
+            if v.isdigit():
+                xset(k, e, "int", v)
+
+
+def panels():
+    return sorted(set(re.findall(r"^(/panels/panel-\d+)/", run("xfconf-query", "-c", "xfce4-panel", "-l"), re.M)))
+
+
+def bewegung_anwenden(w, reduzieren):
+    """Bewegung reduzieren: keine Animationen in Programmen, kein Genie-Effekt."""
+    xset("xsettings", "/Gtk/EnableAnimations", "bool", not reduzieren)
+    if reduzieren:
+        if not os.path.exists(GENIE_AUS):
+            w["genie_von_hilfen"] = "1"
+            os.makedirs(os.path.dirname(GENIE_AUS), exist_ok=True)
+            open(GENIE_AUS, "w").write("kein-genie (Bedienungshilfen: Bewegung reduzieren)\n")
+    elif w.pop("genie_von_hilfen", "") == "1":
+        try:
+            os.remove(GENIE_AUS)
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------- Ton: Mono
+def mono_anwenden(ein):
+    module = run("pactl", "list", "short", "modules")
+    for z in module.splitlines():
+        if "sink_name=boskoop_mono" in z:
+            if ein:
+                return True
+            ok("pactl", "unload-module", z.split()[0])
+    if not ein:
+        return True
+    ziel = run("pactl", "get-default-sink").strip()
+    if not ziel or ziel == "boskoop_mono":
+        return False
+    if not ok("pactl", "load-module", "module-remap-sink", "sink_name=boskoop_mono", "master=" + ziel,
+              "channels=2", "channel_map=mono,mono",
+              "sink_properties=device.description=\"Mono (%s)\"" % _("Bedienungshilfen")):
+        return False
+    return ok("pactl", "set-default-sink", "boskoop_mono")
+
+
+# ---------------------------------------------------------------- Hintergrund-Dienst
+def dienst_anwenden(w):
+    brauchen = an(w, "schuetteln") or an(w, "blinken")
+    if laeuft_befehl("boskoop-hilfen-dienst"):
+        ok("pkill", "-HUP", "-u", str(os.getuid()), "-f", "boskoop-hilfen-dienst$")   # liest neu oder endet
+    elif brauchen and shutil.which("boskoop-hilfen-dienst"):
+        start("boskoop-hilfen-dienst")
+
+
+# ---------------------------------------------------------------- VoiceOver (Orca)
+def orca_einrichten(w):
+    """Orca wie VoiceOver: Feststelltaste (Caps Lock) als VO-Taste, Laptop-Belegung, Stimme und Tempo."""
+    try:
+        with open(ORCA_CONF, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    g = d.setdefault("general", {})
+    profile = d.setdefault("profiles", {})
+    p = profile.setdefault("default", {})
+    p.setdefault("profile", [_("Standard"), "default"])
+    d.setdefault("pronunciations", {})
+    d.setdefault("keybindings", {})
+    for ziel in (g, p):
+        ziel["keyboardLayout"] = 2                       # Laptop (ohne Ziffernblock)
+        ziel["orcaModifierKeys"] = ["Caps_Lock", "Shift_Lock"]
+        ziel.setdefault("enableSpeech", True)
+        ziel.setdefault("enableTutorialMessages", True)
+        try:
+            tempo = max(0, min(100, int(float(w.get("vo_tempo", "50")))))
+        except ValueError:
+            tempo = 50
+        stimme = ziel.setdefault("voices", {}).setdefault("default", {})
+        stimme["established"] = True
+        stimme["rate"] = tempo
+        modul = w.get("vo_stimme") or ("pico" if pico_da() else "")
+        if modul in ("pico", "espeak-ng"):
+            ziel["speechServerFactory"] = "orca.speechdispatcherfactory"
+            ziel["speechServerInfo"] = [modul, modul]
+            stimme["family"] = {"name": stimme_pico_name() if modul == "pico" else sprache(),
+                                "lang": sprache(), "dialect": "", "variant": None}
+        else:
+            ziel.pop("speechServerInfo", None)
+    os.makedirs(os.path.dirname(ORCA_CONF), exist_ok=True)
+    with open(ORCA_CONF + ".neu", "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=4, ensure_ascii=False)
+    os.replace(ORCA_CONF + ".neu", ORCA_CONF)
+
+
+def pico_da():
+    """SVOX Pico (Paket speech-dispatcher-pico): klein, schnell und deutlich angenehmer als eSpeak."""
+    return os.path.exists("/usr/lib/speech-dispatcher-modules/sd_pico")
+
+
+def stimme_pico_name():
+    return "de-DE" if sprache() == "de" else "en-US"
+
+
+def voiceover(befehl, w=None):
+    w = w or lesen()
+    lauft = laeuft("orca")
+    if befehl == "umschalten":
+        befehl = "aus" if lauft else "an"
+    if befehl == "an":
+        if not shutil.which("orca"):
+            hud(_("VoiceOver ist nicht installiert (Paket „orca“)."))
+            return False
+        orca_einrichten(w)
+        # Programme melden sich nur bei eingeschalteter Barrierefreiheits-Schnittstelle beim Bildschirmleser
+        ok("gsettings", "set", "org.gnome.desktop.interface", "toolkit-accessibility", "true")
+        ok("gsettings", "set", "org.gnome.desktop.a11y.applications", "screen-reader-enabled", "true")
+        xset("xfce4-session", "/general/StartAssistiveTechnologies", "bool", True)
+        if not lauft:
+            start("orca", "--replace")
+        w["voiceover"] = "1"
+        hud(_("VoiceOver ist an. Feststelltaste (⇪) ist die VoiceOver-Taste. Aus: ⌘F5"))
+    else:
+        ok("orca", "--quit", timeout=5)
+        if laeuft("orca"):
+            ok("pkill", "-u", str(os.getuid()), "-x", "orca")
+        ok("gsettings", "set", "org.gnome.desktop.a11y.applications", "screen-reader-enabled", "false")
+        w["voiceover"] = "0"
+        sagen(_("VoiceOver aus"), w, warten=False)
+    schreiben(w)
+    return True
+
+
+# ---------------------------------------------------------------- Sprechen
+SPRECH_PID = os.path.join(LAUFZEIT, "boskoop-sprechen.pid")
+
+# Piper-Stimmen (frei, MIT/CC-BY), werden erst auf Wunsch geladen
+PIPER_PROGRAMM = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz"
+PIPER_STIMMEN_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/"
+PIPER_STIMMEN = [
+    ("de_DE-thorsten-medium", "de", _("Thorsten (Deutsch, männlich)")),
+    ("de_DE-kerstin-low", "de", _("Kerstin (Deutsch, weiblich)")),
+    ("en_US-lessac-medium", "en", _("Lessac (English US, female)")),
+    ("en_GB-alan-medium", "en", _("Alan (English UK, male)")),
+]
+
+
+def piper_pfad(name):
+    return os.path.join(STIMMEN, name + ".onnx")
+
+
+def piper_programm():
+    p = os.path.join(STIMMEN, "piper", "piper")
+    return p if os.access(p, os.X_OK) else ""
+
+
+def stimmen_liste():
+    aus = []
+    if shutil.which("spd-say"):
+        if pico_da():
+            aus.append(("pico", _("Pico (klar, klein)"), "da"))
+        aus.append(("espeak-ng", _("eSpeak (sehr schnell, Computerstimme)"), "da"))
+    for name, sp, text in PIPER_STIMMEN:
+        da = os.path.exists(piper_pfad(name)) and piper_programm()
+        aus.append(("piper:" + name, text + " – " + _("natürlich"), "da" if da else "laden"))
+    return aus
+
+
+def standard_stimme():
+    if os.path.exists(piper_pfad("de_DE-thorsten-medium" if sprache() == "de" else "en_US-lessac-medium")) \
+            and piper_programm():
+        return "piper:" + ("de_DE-thorsten-medium" if sprache() == "de" else "en_US-lessac-medium")
+    return "pico" if pico_da() else "espeak-ng"
+
+
+def sprechen_stoppen():
+    try:
+        pid = int(open(SPRECH_PID).read())
+        os.killpg(pid, signal.SIGTERM)
+        os.remove(SPRECH_PID)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def sagen(text, w=None, warten=True):
+    """Text mit der eingestellten Stimme sprechen (eigene Prozessgruppe, damit ⌥Esc es abbrechen kann)."""
+    w = w or lesen()
+    text = (text or "").strip()
+    if not text:
+        return False
+    stimme = w.get("sprechen_stimme") or standard_stimme()
+    try:
+        tempo = max(0, min(100, int(float(w.get("sprechen_tempo", "50")))))
+    except ValueError:
+        tempo = 50
+    sp = sprache()
+    # Sprache am Text raten (nur Deutsch/Englisch): Umlaute oder haeufige Woerter
+    if re.search(r"[äöüßÄÖÜ]|\b(und|der|die|das|ist|nicht|ich|mit)\b", text):
+        sp = "de"
+    elif re.search(r"\b(the|and|is|of|you|with|this)\b", text) and not re.search(r"\b(und|der|die)\b", text):
+        sp = "en"
+    if stimme.startswith("piper:") and piper_programm():
+        name = stimme[6:]
+        if sp != name[:2] and not os.path.exists(piper_pfad(name)):
+            stimme = "pico"
+        modell = piper_pfad(name)
+        try:
+            rate = json.load(open(modell + ".json", encoding="utf-8"))["audio"]["sample_rate"]
+        except (OSError, ValueError, KeyError):
+            rate = 22050
+        laenge = "%.2f" % (1.5 - tempo / 100)       # 50 -> 1.0, 100 -> 0.5 (doppelt so schnell)
+        befehl = ["sh", "-c", '"$1" --model "$2" --length_scale "$3" --output_raw 2>/dev/null | '
+                  'pacat --raw --rate="$4" --channels=1 --format=s16le --client-name=boskoop-sprechen',
+                  "sh", piper_programm(), modell, laenge, str(rate)]
+    else:
+        modul = stimme if stimme in ("pico", "espeak-ng") else ("pico" if pico_da() else "espeak-ng")
+        befehl = ["spd-say", "-w", "-o", modul, "-l", sp, "-r", str(int((tempo - 50) * 2)), "-e"]
+    sprechen_stoppen()
+    try:
+        p = subprocess.Popen(befehl, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+    except OSError:
+        return False
+    open(SPRECH_PID, "w").write(str(p.pid))
+    # piper spricht zeilenweise: Absaetze zu Saetzen machen
+    if befehl[0] == "sh":
+        text = re.sub(r"\s*\n\s*", " ", text)
+        text = re.sub(r"([.!?:;])\s+", r"\1\n", text)
+    try:
+        p.stdin.write(text.encode("utf-8"))
+        p.stdin.close()
+    except OSError:
+        pass
+    if warten:
+        p.wait()
+        try:
+            if int(open(SPRECH_PID).read()) == p.pid:
+                os.remove(SPRECH_PID)
+        except (OSError, ValueError):
+            pass
+    return True
+
+
+def auswahl_text():
+    """Markierten Text holen (X-Auswahl PRIMARY), sonst die Zwischenablage."""
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk
+    for welche in (Gdk.SELECTION_PRIMARY, Gdk.SELECTION_CLIPBOARD):
+        t = Gtk.Clipboard.get(welche).wait_for_text()
+        if t and t.strip():
+            return t
+    return ""
+
+
+def sprechen():
+    if sprechen_stoppen():
+        return True              # zweites ⌥Esc hoert auf, wie am Mac
+    t = auswahl_text()
+    if not t:
+        hud(_("Zuerst Text markieren, dann ⌥Esc drücken."))
+        return False
+    return sagen(t)
+
+
+def stimme_laden(name, fortschritt=print):
+    """Piper (einmal) und eine Stimme laden. Gibt True zurueck, wenn alles da ist."""
+    if name not in [n for n, _s, _t in PIPER_STIMMEN]:
+        fortschritt("FEHLER unbekannte Stimme")
+        return False
+    os.makedirs(STIMMEN, exist_ok=True)
+    if piper_programm() and os.path.exists(piper_pfad(name)) and os.path.exists(piper_pfad(name) + ".json"):
+        fortschritt("100")
+        return True
+    zuletzt = [-1]
+
+    def melden(prozent):
+        if prozent != zuletzt[0]:
+            zuletzt[0] = prozent
+            fortschritt("%d" % prozent)
+
+    def holen(url, ziel, anteil_von, anteil_bis):
+        tmp = ziel + ".laden"
+        with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
+            gesamt = int(r.headers.get("Content-Length") or 0)
+            n = 0
+            while True:
+                b = r.read(65536)
+                if not b:
+                    break
+                f.write(b)
+                n += len(b)
+                if gesamt:
+                    melden(anteil_von + (anteil_bis - anteil_von) * n // gesamt)
+        os.replace(tmp, ziel)
+
+    try:
+        if not piper_programm():
+            melden(0)
+            tar = os.path.join(STIMMEN, "piper.tar.gz")
+            holen(PIPER_PROGRAMM, tar, 0, 25)
+            with tarfile.open(tar) as t:
+                for m in t.getmembers():
+                    if m.name.startswith("/") or ".." in m.name.split("/") or not (m.isfile() or m.isdir() or m.issym()):
+                        raise ValueError("unerwarteter Inhalt")
+                t.extractall(STIMMEN, filter="data") if hasattr(tarfile, "data_filter") else t.extractall(STIMMEN)
+            os.remove(tar)
+        sp, rest = name.split("-", 1)
+        sprecher, guete = rest.rsplit("-", 1)
+        basis = "%s%s/%s/%s/%s/%s" % (PIPER_STIMMEN_URL, sp[:2], sp, sprecher, guete, name)
+        holen(basis + ".onnx.json", piper_pfad(name) + ".json", 25, 26)
+        holen(basis + ".onnx", piper_pfad(name), 26, 100)
+    except (OSError, ValueError, tarfile.TarError) as e:
+        fortschritt("FEHLER %s" % e)
+        return False
+    fortschritt("100")
+    # gleich ausprobieren
+    if not ok(piper_programm(), "--help"):
+        fortschritt("FEHLER Piper laeuft auf diesem Rechner nicht")
+        return False
+    return True
+
+
+# ---------------------------------------------------------------- Bildschirmtastatur
+def tastatur(befehl):
+    lauft = laeuft("onboard")
+    if befehl == "umschalten":
+        befehl = "aus" if lauft else "an"
+    if befehl == "an" and not lauft:
+        if not shutil.which("onboard"):
+            hud(_("Die Bedienungshilfen-Tastatur ist nicht installiert (Paket „onboard“)."))
+            return False
+        return start("onboard")
+    if befehl == "aus" and lauft:
+        return ok("pkill", "-u", str(os.getuid()), "-x", "onboard")
+    return True
+
+
+# ---------------------------------------------------------------- Tastatur-Hilfen (XKB ueber xfsettingsd)
+TASTEN = {"einfinger": "/StickyKeys", "verzoegerung": "/SlowKeys", "prellen": "/BounceKeys",
+          "maustasten": "/MouseKeys"}
+
+
+def tasten_an(name):
+    return xget("accessibility", TASTEN[name]) == "true"
+
+
+# ---------------------------------------------------------------- setzen / anwenden
+def setzen(k, v):
+    w = lesen()
+    if k == "voiceover":
+        return voiceover("an" if v == "1" else "aus", w)
+    if k in TASTEN:
+        xset("accessibility", TASTEN[k], "bool", v == "1")
+        return True
+    w[k] = v
+    if k in ("umkehren", "filter", "filter_staerke", "farbton"):
+        filter_anwenden(w)
+    elif k == "kontrast":
+        kontrast_anwenden(v == "1")
+    elif k == "transparenz":
+        transparenz_anwenden(w, v == "1")
+    elif k == "bewegung":
+        bewegung_anwenden(w, v == "1")
+    elif k == "mono":
+        mono_anwenden(v == "1")
+    elif k in ("schuetteln", "blinken"):
+        schreiben(w)
+        dienst_anwenden(w)
+    elif k in ("vo_stimme", "vo_tempo"):
+        orca_einrichten(w)
+        if laeuft("orca"):
+            start("orca", "--replace")
+    schreiben(w)
+    return True
+
+
+def anwenden():
+    w = lesen()
+    # warten, bis der Fenstermanager laeuft (Farbfilter gehoeren zu ihm)
+    for _i in range(40):
+        if ok("pgrep", "-u", str(os.getuid()), "-x", "xfwm4"):
+            break
+        time.sleep(0.5)
+    filter_anwenden(w)
+    if an(w, "mono"):
+        mono_anwenden(True)
+    dienst_anwenden(w)
+    if an(w, "voiceover") and not laeuft("orca"):
+        voiceover("an", w)
+
+
+def umkehren():
+    w = lesen()
+    neu = "0" if an(w, "umkehren") else "1"
+    setzen("umkehren", neu)
+    grund = filter_moeglich()
+    if grund:
+        hud(_("Farben umkehren braucht boskoops Fenstermanager mit eingeschalteten Effekten."))
+
+
+# ---------------------------------------------------------------- Fenster: Bedienungshilfen-Kurzbefehle
+def kurzbefehle():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk, GLib
+
+    w = lesen()
+    eintraege = [
+        ("voiceover", _("VoiceOver"), lambda: laeuft("orca"), lambda e: voiceover("an" if e else "aus")),
+        ("zoom", _("Zoom"), None, lambda e: zoom("umschalten")),
+        ("umkehren", _("Farben umkehren"), lambda: an(lesen(), "umkehren"), lambda e: setzen("umkehren", "1" if e else "0")),
+        ("filter", _("Farbfilter"), lambda: lesen().get("filter", "aus") != "aus",
+         lambda e: setzen("filter", (lesen().get("filter_zuletzt") or "grau") if e else "aus")),
+        ("kontrast", _("Kontrast erhöhen"), lambda: an(lesen(), "kontrast"), lambda e: setzen("kontrast", "1" if e else "0")),
+        ("transparenz", _("Transparenz reduzieren"), lambda: an(lesen(), "transparenz"),
+         lambda e: setzen("transparenz", "1" if e else "0")),
+        ("bewegung", _("Bewegung reduzieren"), lambda: an(lesen(), "bewegung"), lambda e: setzen("bewegung", "1" if e else "0")),
+        ("einfinger", _("Einfingerbedienung"), lambda: tasten_an("einfinger"), lambda e: setzen("einfinger", "1" if e else "0")),
+        ("verzoegerung", _("Tastenverzögerung"), lambda: tasten_an("verzoegerung"),
+         lambda e: setzen("verzoegerung", "1" if e else "0")),
+        ("tastatur", _("Bedienungshilfen-Tastatur"), lambda: laeuft("onboard"), lambda e: tastatur("an" if e else "aus")),
+        ("untertitel", _("Live-Untertitel"), lambda: laeuft_befehl("boskoop-untertitel"),
+         lambda e: start("boskoop-untertitel", "an" if e else "aus")),
+    ]
+    if not shutil.which("orca"):
+        eintraege.pop(0)
+
+    fenster = Gtk.Window(title=_("Bedienungshilfen-Kurzbefehle"))
+    fenster.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+    fenster.set_position(Gtk.WindowPosition.CENTER)
+    fenster.set_keep_above(True)
+    fenster.set_resizable(False)
+    fenster.set_default_size(340, -1)
+    css = Gtk.CssProvider()
+    css.load_from_data(b"""
+        .liste { border-radius: 10px; }
+        .liste row { padding: 7px 12px; }
+        .erklaerung { font-size: 90%; opacity: 0.75; }
+    """)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=14)
+    erk = Gtk.Label(label=_("Klicke auf eine Funktion, um sie ein- oder auszuschalten."), xalign=0)
+    erk.get_style_context().add_class("erklaerung")
+    erk.set_line_wrap(True)
+    box.pack_start(erk, False, False, 0)
+    liste = Gtk.ListBox()
+    liste.get_style_context().add_class("liste")
+    liste.get_style_context().add_class("frame")
+    liste.set_selection_mode(Gtk.SelectionMode.SINGLE)
+    haken = {}
+    for schluessel, text, lesen_f, schalten in eintraege:
+        z = Gtk.ListBoxRow()
+        h = Gtk.Box(spacing=10)
+        bild = Gtk.Image.new_from_icon_name("object-select-symbolic", Gtk.IconSize.MENU)
+        bild.set_no_show_all(True)
+        h.pack_start(bild, False, False, 0)
+        platz = Gtk.Box()
+        platz.set_size_request(16, -1)
+        h.pack_start(platz, False, False, 0)
+        h.pack_start(Gtk.Label(label=text, xalign=0), True, True, 0)
+        z.add(h)
+        z.daten = (schluessel, lesen_f, schalten, bild, platz)
+        liste.add(z)
+        haken[schluessel] = z
+
+    def zeigen():
+        for z in liste.get_children():
+            _s, lesen_f, _sch, bild, platz = z.daten
+            ist = bool(lesen_f and lesen_f())
+            bild.set_visible(ist)
+            platz.set_visible(not ist)
+        return False
+
+    def aktiviert(_l, z):
+        _s, lesen_f, schalten, _b, _p = z.daten
+        ist = bool(lesen_f and lesen_f())
+        schalten(not ist)
+        GLib.timeout_add(500, zeigen)
+    liste.connect("row-activated", aktiviert)
+    liste.set_activate_on_single_click(True)
+    box.pack_start(liste, False, False, 0)
+    unten = Gtk.Box(spacing=8)
+    einst = Gtk.Button(label=_("Einstellungen …"))
+    einst.connect("clicked", lambda _b: (start("boskoop-einstellungen", "bedienungshilfen"), fenster.destroy()))
+    fertig = Gtk.Button(label=_("Fertig"))
+    fertig.get_style_context().add_class("suggested-action")
+    fertig.connect("clicked", lambda _b: fenster.destroy())
+    unten.pack_start(einst, False, False, 0)
+    unten.pack_end(fertig, False, False, 0)
+    box.pack_start(unten, False, False, 0)
+    fenster.add(box)
+    fenster.connect("destroy", Gtk.main_quit)
+    fenster.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and fenster.destroy())
+    fenster.show_all()
+    zeigen()
+    erste = liste.get_row_at_index(0)
+    if erste:
+        liste.select_row(erste)
+        erste.grab_focus()
+    Gtk.main()
+
+
+# ---------------------------------------------------------------- Aufruf
+def main(a):
+    if not a or a[0] in ("-h", "--help", "hilfe"):
+        print(__doc__)
+        return 0
+    b = a[0]
+    if b == "anwenden":
+        anwenden()
+    elif b == "setzen" and len(a) == 3:
+        if a[1] == "filter" and a[2] != "aus":
+            w = lesen()
+            w["filter_zuletzt"] = a[2]
+            schreiben(w)
+        return 0 if setzen(a[1], a[2]) else 1
+    elif b == "zeigen":
+        w = lesen()
+        for k in sorted(w):
+            print("%s=%s" % (k, w[k]))
+        for k in TASTEN:
+            print("%s=%s" % (k, "1" if tasten_an(k) else "0"))
+        print("filter_hinweis=%s" % filter_moeglich())
+    elif b == "voiceover":
+        return 0 if voiceover(a[1] if len(a) > 1 else "umschalten") else 1
+    elif b == "zoom" and len(a) > 1:
+        return 0 if zoom(a[1]) else 1
+    elif b == "umkehren":
+        umkehren()
+    elif b == "sprechen":
+        return 0 if sprechen() else 1
+    elif b == "stopp":
+        sprechen_stoppen()
+    elif b == "sagen":
+        return 0 if sagen(" ".join(a[1:])) else 1
+    elif b == "kurzbefehle":
+        kurzbefehle()
+    elif b == "taste" and len(a) > 1:
+        t = a[1]
+        if t.startswith("zoom"):
+            if not an(lesen(), "zoom_tasten"):
+                return 0
+            return 0 if zoom({"zoom": "umschalten", "zoom-rein": "rein", "zoom-raus": "raus"}.get(t, "")) else 1
+        return main({"voiceover": ["voiceover", "umschalten"], "kurzbefehle": ["kurzbefehle"],
+                     "umkehren": ["umkehren"], "sprechen": ["sprechen"]}.get(t, ["hilfe"]))
+    elif b == "tastatur":
+        return 0 if tastatur(a[1] if len(a) > 1 else "umschalten") else 1
+    elif b == "stimme-laden" and len(a) > 1:
+        return 0 if stimme_laden(a[1], lambda t: print(t, flush=True)) else 1
+    elif b == "stimmen":
+        for n, t, z in stimmen_liste():
+            print("%s\t%s\t%s" % (n, t, z))
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

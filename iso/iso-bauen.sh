@@ -51,7 +51,7 @@ apt-get install -y --no-install-recommends libdrm-dev libepoxy-dev libstartup-no
     libxpresent-dev libxres-dev x11proto-present-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/fenster-genie/deb-bauen.sh" "$D/debs"
 # Mac-Lieblinge (Kontrollzentrum, Emoji ...) werden beim Einsammeln gebaut
-apt-get install -y --no-install-recommends libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev >/dev/null
+apt-get install -y --no-install-recommends libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev libxfixes-dev libxext-dev libcairo2-dev >/dev/null
 # Globales Menue oben ohne Abstuerze (Korrektur im Menue-Modul)
 apt-get install -y --no-install-recommends meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev \
     libxfce4panel-2.0-dev libxfconf-0-dev >/dev/null
