@@ -56,6 +56,16 @@ curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
 
 Your own settings in the user accounts stay as they are. How the repository works: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
 
+## Where boskoop beats macOS on old Macs
+
+- **Security updates until April 2029**, for free. Apple stopped updating a 2013 MacBook in 2023. System Settings > General > About shows how many years your model gains.
+- **Stay fast:** General > Speed shows what is slowing the Mac down and how long startup takes, and **“Make me fast”** speeds it up again.
+- **Battery report like on the iPhone:** battery level over the last 24 hours, maximum capacity, cycle count, an honest time remaining based on your average use, plus charge limit and Quiet mode.
+- **Privacy out of the box:** no account needed, no telemetry, ad and tracker blocker in Firefox and Chrome, an overview of which program may use the camera, microphone, internet and files.
+- **Screen Time without an Apple account:** times and filters per child, everything stays on the Mac.
+- **Move over in one go:** photos, mail, contacts, bookmarks and passwords from the old Mac.
+- **Rescue a Mac:** the boskoop stick is also a rescue stick: save files, fix startup problems, restore earlier states.
+
 ## What's inside
 
 - **Mac look:** WhiteSur theme (dark), dock at the bottom (Plank), top bar with a global app menu
