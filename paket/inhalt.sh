@@ -204,10 +204,12 @@ put $FE/boskoop-auspacken.desktop  usr/local/share/applications/boskoop-auspacke
 put $FE/konto.py                   usr/share/boskoop/finder-extras/konto.py 755
 put $FE/konto.sh                   usr/share/boskoop/finder-extras/konto.sh 755
 
-# ---------- Mac- und Windows-Programme (.dmg, .pkg, .exe): Linux-Version anbieten ----------
+# ---------- Mac-/Windows-Programme: Linux-Version anbieten; AppImage in Programme legen ----------
 FP=$C/programme/fremde-programme
 put $FP/boskoop-fremdes-programm          usr/local/bin/boskoop-fremdes-programm 755
 put $FP/boskoop-fremdes-programm.desktop  usr/local/share/applications/boskoop-fremdes-programm.desktop 644
+put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
+put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 
 # ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------

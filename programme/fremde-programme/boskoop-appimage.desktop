@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Open AppImage
+Name[de]=AppImage öffnen
+Comment=Put Linux programs into your Applications folder, like on the Mac
+Comment[de]=Linux-Programme wie am Mac in den Ordner Programme legen
+Icon=application-x-executable
+Exec=boskoop-appimage %f
+NoDisplay=true
+Terminal=false
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;

@@ -1,4 +1,4 @@
-# Programme für andere Computer (.dmg, .pkg, .exe)
+# Programme installieren wie am Mac (.dmg, .pkg, .exe, .AppImage)
 
 **Deutsch:** Wer vom Mac kommt, lädt aus Gewohnheit die Mac-Version herunter (`Zoom.pkg`, `Discord.dmg`) oder bekommt eine `.exe` geschickt. Bisher passierte beim Doppelklick nichts oder ein Archivprogramm ging auf. Jetzt erklärt boskoop freundlich, was los ist, und hilft mit einem Klick weiter:
 
@@ -12,9 +12,21 @@
 
 Bei `.dmg` und `.pkg` gibt es zusätzlich „Trotzdem auspacken“ (7-Zip): praktisch für Schriften, Bilder oder Anleitungen, die in einem Mac-Abbild stecken.
 
-- Programm: `boskoop-fremdes-programm` (Python/GTK, läuft nur, solange der Dialog offen ist). Liste der Programme oben in der Datei (`PROGRAMME`).
-- Zuordnung: `/etc/xdg/mimeapps.list` für `application/x-apple-diskimage`, `application/x-xar` (.pkg), `.exe`- und `.msi`-Typen. Das boskoop-Paket trägt sie bei jeder Aktualisierung ein, aber nur, wenn noch nichts anderes eingestellt ist (z. B. Wine bleibt).
+## AppImage: „In Programme ziehen“
+
+Linux-Programme, die als einzelne `.AppImage`-Datei kommen (z. B. Obsidian, Joplin, Kdenlive), gingen per Doppelklick bisher gar nicht auf (nicht startbar). Jetzt fragt boskoop einmal, wie das Kopieren in den Programme-Ordner am Mac:
+
+- **In Programme legen und öffnen:** Die Datei wandert in den Ordner `~/Programme`, wird startbar und bekommt mit Namen und Symbol (aus der AppImage gelesen) einen Eintrag unter Programme. Spotlight und das Dock-Symbol Programme finden sie. Eine neue Version ersetzt die alte (die alte kommt in den Papierkorb).
+- **Nur öffnen:** einmal starten, ohne etwas abzulegen.
+- **Löschen:** die Datei aus `~/Programme` in den Papierkorb ziehen. Der Eintrag verschwindet beim nächsten Startversuch von selbst.
+- Fehlt `libfuse2`, startet die AppImage trotzdem (`APPIMAGE_EXTRACT_AND_RUN=1`).
+- `.deb`-Pakete öffnet weiter Mints Paket-Installer (Captain) mit „Installieren“-Knopf, `.flatpakref` der App Store.
+
+## Technik
+
+- Programme: `boskoop-fremdes-programm`, `boskoop-appimage` (Python/GTK, läuft nur, solange der Dialog offen ist). Liste der Programme oben in der Datei (`PROGRAMME`).
+- Zuordnung: `/etc/xdg/mimeapps.list` für `application/x-apple-diskimage`, `application/x-xar` (.pkg), `.exe`- und `.msi`-Typen sowie `application/vnd.appimage`. Das boskoop-Paket trägt sie bei jeder Aktualisierung ein, aber nur, wenn noch nichts anderes eingestellt ist (z. B. Wine bleibt).
 - Test ohne Fenster: `boskoop-fremdes-programm --test Discord.dmg`
 - Einzeln einrichten: `sudo sh einrichten.sh`, rückgängig `sudo sh zurueck.sh`.
 
-**English:** Double-clicking a Mac or Windows program (`.dmg`, `.pkg`, `.exe`, `.msi`) now explains that it won't run on Linux and offers the Linux version in one click: its App Store page (Flathub), the already installed app, a web app added to Applications, or the maker's download page. Unknown apps open the App Store with the name copied to the clipboard. `.dmg`/`.pkg` can still be unpacked with 7-Zip.
+**English:** Double-clicking a Mac or Windows program (`.dmg`, `.pkg`, `.exe`, `.msi`) now explains that it won't run on Linux and offers the Linux version in one click: its App Store page (Flathub), the already installed app, a web app added to Applications, or the maker's download page. Unknown apps open the App Store with the name copied to the clipboard. `.dmg`/`.pkg` can still be unpacked with 7-Zip. Double-clicking an `.AppImage` asks once and then moves it to `~/Applications` (shown as `~/Programme` in German), makes it executable and adds it with its own name and icon to Applications and Spotlight.

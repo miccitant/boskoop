@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 13:03+0000\n"
+"POT-Creation-Date: 2026-12-11 13:07+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -232,7 +232,8 @@ msgstr ""
 #: programme/apfelmenue/boskoop-apfel:438
 #: programme/daten-uebernehmen/daten-uebernehmen:1611
 #: programme/daten-uebernehmen/daten-uebernehmen:1847
-#: programme/fremde-programme/boskoop-fremdes-programm:323
+#: programme/fremde-programme/boskoop-appimage:202
+#: programme/fremde-programme/boskoop-fremdes-programm:324
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/systemeinstellungen/boskoop-einstellungen:560
 msgid "Abbrechen"
@@ -295,6 +296,7 @@ msgid "Softwareaktualisierung …"
 msgstr "Software Update…"
 
 #: programme/apfelmenue/boskoop-apfelmenue:112
+#: programme/fremde-programme/boskoop-appimage:35
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:403
 #: programme/systemeinstellungen/boskoop-einstellungen:1548
@@ -1237,25 +1239,74 @@ msgstr "Import More Data"
 msgid "Fertig"
 msgstr "Done"
 
+#: programme/fremde-programme/boskoop-appimage:134
+msgid "Programm in deinem Ordner Programme"
+msgstr "Program in your Applications folder"
+
+#: programme/fremde-programme/boskoop-appimage:163
+msgid "Programm öffnen"
+msgstr "Open program"
+
+#: programme/fremde-programme/boskoop-appimage:185
+#, python-format
+msgid "„%s“ ist ein Programm für Linux."
+msgstr "“%s” is a program for Linux."
+
+#: programme/fremde-programme/boskoop-appimage:190
+msgid ""
+"Wie am Mac kannst du es in deinen Ordner Programme legen. Dann findest du es "
+"unter Programme und mit Spotlight (⌘ Leertaste). Zum Löschen ziehst du es "
+"von dort in den Papierkorb."
+msgstr ""
+"Like on the Mac, you can put it into your Applications folder. Then you "
+"find it in Applications and with Spotlight (⌘ Space). To delete it, "
+"drag it from there to the Trash."
+
+#: programme/fremde-programme/boskoop-appimage:192
+msgid "Öffne nur Programme aus Quellen, denen du vertraust."
+msgstr "Only open programs from sources you trust."
+
+#: programme/fremde-programme/boskoop-appimage:204
+msgid "Nur öffnen"
+msgstr "Just open"
+
+#: programme/fremde-programme/boskoop-appimage:205
+msgid "In Programme legen und öffnen"
+msgstr "Move to Applications and open"
+
+#: programme/fremde-programme/boskoop-appimage:218
+msgid "Lege es in Programme …"
+msgstr "Moving it to Applications …"
+
+#: programme/fremde-programme/boskoop-appimage:230
+#, python-format
+msgid "Das hat nicht geklappt: %s"
+msgstr "That didn’t work: %s"
+
+#: programme/fremde-programme/boskoop-appimage:259
+#, python-format
+msgid "„%s“ gibt es nicht mehr. Der Eintrag wurde entfernt."
+msgstr "“%s” no longer exists. The entry was removed."
+
 #: programme/fremde-programme/boskoop-fremdes-programm:198
 msgid "Web-App"
 msgstr "Web app"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:235
+#: programme/fremde-programme/boskoop-fremdes-programm:236
 msgid "Programm für einen anderen Computer"
 msgstr "Program for another computer"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:258
+#: programme/fremde-programme/boskoop-fremdes-programm:259
 #, python-format
 msgid "„%s“ ist ein Programm für den Mac."
 msgstr "“%s” is a program for the Mac."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:259
+#: programme/fremde-programme/boskoop-fremdes-programm:260
 #, python-format
 msgid "„%s“ ist ein Programm für Windows."
 msgstr "“%s” is a program for Windows."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:264
+#: programme/fremde-programme/boskoop-fremdes-programm:265
 msgid ""
 "boskoop ist Linux. Programme für macOS laufen hier nicht, auch wenn dein "
 "Computer ein Mac ist."
@@ -1263,50 +1314,50 @@ msgstr ""
 "boskoop is Linux. Programs for macOS don’t run here, even though your "
 "computer is a Mac."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:266
+#: programme/fremde-programme/boskoop-fremdes-programm:267
 msgid "boskoop ist Linux. Programme für Windows laufen hier nicht."
 msgstr "boskoop is Linux. Programs for Windows don’t run here."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:268
+#: programme/fremde-programme/boskoop-fremdes-programm:269
 #, python-format
 msgid "Gute Nachricht: %s ist schon auf deinem Mac."
 msgstr "Good news: %s is already on your Mac."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:269
+#: programme/fremde-programme/boskoop-fremdes-programm:270
 #, python-format
 msgid "%s öffnen"
 msgstr "Open %s"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:271
+#: programme/fremde-programme/boskoop-fremdes-programm:272
 #, python-format
 msgid ""
 "Gute Nachricht: %s gibt es auch für Linux. Ein Klick öffnet es im App Store, "
 "dort auf „Installieren“ klicken."
 msgstr ""
-"Good news: %s is also available for Linux. One click opens it in the "
-"App Store, then click “Install”."
+"Good news: %s is also available for Linux. One click opens it in the App "
+"Store, then click “Install”."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:272
+#: programme/fremde-programme/boskoop-fremdes-programm:273
 #, python-format
 msgid "%s für Linux holen"
 msgstr "Get %s for Linux"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:274
+#: programme/fremde-programme/boskoop-fremdes-programm:275
 #, python-format
 msgid ""
 "%s gibt es nicht als Linux-Programm, aber im Browser. boskoop legt es dir "
 "unter Programme ab, damit du es wie ein Programm öffnen kannst."
 msgstr ""
-"%s has no Linux program, but it works in the browser. boskoop adds it "
-"to Applications so you can open it like a program."
+"%s has no Linux program, but it works in the browser. boskoop adds it to "
+"Applications so you can open it like a program."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:275
+#: programme/fremde-programme/boskoop-fremdes-programm:276
 #: programme/willkommen/willkommen:220
 #, python-format
 msgid "%s im Browser öffnen"
 msgstr "Open %s in the browser"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:277
+#: programme/fremde-programme/boskoop-fremdes-programm:278
 #, python-format
 msgid ""
 "%s gibt es auch für Linux, direkt beim Hersteller. Lade dort die Version für "
@@ -1315,11 +1366,11 @@ msgstr ""
 "%s is also available for Linux, directly from the maker. Download the "
 "version for Ubuntu or Debian (.deb) there and double-click it."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:278
+#: programme/fremde-programme/boskoop-fremdes-programm:279
 msgid "Download-Seite öffnen"
 msgstr "Open download page"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:280
+#: programme/fremde-programme/boskoop-fremdes-programm:281
 #, python-format
 msgid ""
 "Viele Programme gibt es auch für Linux. Such im App Store nach „%s“ (der "
@@ -1328,35 +1379,34 @@ msgstr ""
 "Many programs are also available for Linux. Search the App Store for "
 "“%s” (the name is already copied, just press ⌘V)."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:281
+#: programme/fremde-programme/boskoop-fremdes-programm:282
 msgid "App Store öffnen"
 msgstr "Open App Store"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:300
+#: programme/fremde-programme/boskoop-fremdes-programm:301
 msgid "Trotzdem auspacken"
 msgstr "Unpack anyway"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:301
+#: programme/fremde-programme/boskoop-fremdes-programm:302
 msgid ""
 "Die Dateien darin in einen Ordner daneben legen (z. B. Bilder, Schriften, "
 "Anleitungen)"
 msgstr ""
-"Put the files inside into a folder next to it (e.g. pictures, fonts, "
-"manuals)"
+"Put the files inside into a folder next to it (e.g. pictures, fonts, manuals)"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:305
+#: programme/fremde-programme/boskoop-fremdes-programm:306
 msgid "Packe aus …"
 msgstr "Unpacking …"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:317
+#: programme/fremde-programme/boskoop-fremdes-programm:318
 msgid "Das ließ sich leider nicht auspacken."
 msgstr "Sorry, this could not be unpacked."
 
-#: programme/fremde-programme/boskoop-fremdes-programm:350
+#: programme/fremde-programme/boskoop-fremdes-programm:351
 msgid "Öffne den App Store …"
 msgstr "Opening the App Store …"
 
-#: programme/fremde-programme/boskoop-fremdes-programm:363
+#: programme/fremde-programme/boskoop-fremdes-programm:364
 msgid "Keine Verbindung zum App Store. Ist das Internet an?"
 msgstr "Can’t reach the App Store. Are you online?"
 
