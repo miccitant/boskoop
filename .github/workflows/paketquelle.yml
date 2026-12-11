@@ -34,7 +34,7 @@ jobs:
             libxdamage-dev libglib2.0-dev libxtst-dev libatspi2.0-dev
 
       - name: Paket bauen
-        run: sh paket/deb-bauen.sh aus
+        run: sh paket/deb-bauen.sh aus || { echo "::error::Paket bauen fehlgeschlagen"; exit 1; }
 
       - name: Paket pruefen
         run: |
@@ -44,7 +44,7 @@ jobs:
           # keine Datei, die einem Ubuntu-Paket gehoert (dpkg wuerde die Installation abbrechen)
           dpkg-deb -c "$d" | awk '{print substr($6,2)}' | grep -v '/$' > liste
           fremd=$(while read -r f; do dpkg -S "$f" 2>/dev/null; done < liste | grep -v '^diversion' || true)
-          [ -z "$fremd" ] || { echo "Dateien anderer Pakete: $fremd"; exit 1; }
+          [ -z "$fremd" ] || { echo "::error::Dateien anderer Pakete: $fremd"; exit 1; }
 
       - name: Paketquelle signieren
         id: quelle
@@ -56,9 +56,12 @@ jobs:
             echo "signiert=nein" >> "$GITHUB_OUTPUT"; exit 0
           fi
           export GNUPGHOME=$(mktemp -d)
-          printf '%s\n' "$SIGNIERSCHLUESSEL" | gpg --batch --import
-          sh paket/quelle-bauen.sh aus seite
-          gpgv --keyring paket/boskoop-archiv.gpg seite/apt/dists/boskoop/InRelease
+          # Fehler als Anmerkung melden (die sieht man auch ohne Zugriff auf das Protokoll)
+          printf '%s\n' "$SIGNIERSCHLUESSEL" | tr -d '\r' | gpg --batch --import 2> import.log || \
+            { echo "::error::Geheimnis liess sich nicht importieren: $(grep -v '^gpg: key\|Total\|imported' import.log | tr '\n' ' ')"; exit 1; }
+          echo "::notice::Signierschluessel: $(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}'), erwartet: $(gpg --show-keys --with-colons paket/boskoop-archiv.gpg | awk -F: '/^fpr/{print $10; exit}')"
+          sh paket/quelle-bauen.sh aus seite || { echo "::error::Paketquelle bauen/signieren fehlgeschlagen"; exit 1; }
+          gpgv --keyring paket/boskoop-archiv.gpg seite/apt/dists/boskoop/InRelease || { echo "::error::Signatur passt nicht zum Schluessel in paket/boskoop-archiv.gpg"; exit 1; }
           rm -rf "$GNUPGHOME"
           echo "signiert=ja" >> "$GITHUB_OUTPUT"
 
