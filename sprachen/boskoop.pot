@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 13:28+0000\n"
+"POT-Creation-Date: 2026-12-11 14:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -185,7 +185,7 @@ msgstr ""
 
 #: programme/apfelmenue/boskoop-apfel:292
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:481
-#: programme/willkommen/willkommen:917
+#: programme/willkommen/willkommen:918
 msgid "Akku"
 msgstr ""
 
@@ -233,6 +233,7 @@ msgstr ""
 #: programme/daten-uebernehmen/daten-uebernehmen:1847
 #: programme/fremde-programme/boskoop-appimage:193
 #: programme/fremde-programme/boskoop-fremdes-programm:351
+#: programme/iphone-fotos/boskoop-iphone-fotos:237
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
 #: programme/systemeinstellungen/boskoop-einstellungen:560
@@ -339,7 +340,7 @@ msgid "„%s“ abmelden …"
 msgstr ""
 
 #: programme/apfelmenue/boskoop-apfelmenue:133
-#: programme/willkommen/willkommen:1107
+#: programme/willkommen/willkommen:1108
 msgid "Häufige Fragen"
 msgstr ""
 
@@ -881,7 +882,7 @@ msgid "Daten vom Mac übernehmen"
 msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1551
-#: programme/willkommen/willkommen:937
+#: programme/willkommen/willkommen:938
 msgid "Deine Daten vom Mac"
 msgstr ""
 
@@ -933,7 +934,7 @@ msgstr ""
 #: programme/daten-uebernehmen/daten-uebernehmen:1710
 #: programme/daten-uebernehmen/daten-uebernehmen:1786
 #: programme/systemeinstellungen/boskoop-einstellungen:2999
-#: programme/willkommen/willkommen:1206
+#: programme/willkommen/willkommen:1207
 msgid "Zurück"
 msgstr ""
 
@@ -987,7 +988,7 @@ msgid "Neuester: %s"
 msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1708
-#: programme/willkommen/willkommen:1209 programme/willkommen/willkommen:1253
+#: programme/willkommen/willkommen:1210 programme/willkommen/willkommen:1254
 msgid "Weiter"
 msgstr ""
 
@@ -1323,6 +1324,76 @@ msgid ""
 "Anleitungen)"
 msgstr ""
 
+#: programme/iphone-fotos/boskoop-iphone-fotos:164
+msgid "Einen Moment, die Fotos werden gezählt."
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:164
+msgid "Fotos"
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:164
+msgid "Suche iPhone …"
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:169
+msgid "Kein iPhone gefunden"
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:170
+msgid ""
+"Entsperre dein iPhone und tippe auf „Vertrauen“. Danach geht es von selbst "
+"weiter."
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:176
+msgid "Fotos werden gezählt …"
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:188
+msgid "Alle Fotos und Videos sind schon importiert."
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:189
+msgid "Fotos öffnen"
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:194
+#, python-format
+msgid ""
+"%d neues Foto oder Video (%s). Es kommt in den Ordner Bilder/iPhone, auf dem "
+"iPhone bleibt alles."
+msgid_plural ""
+"%d neue Fotos und Videos (%s). Sie kommen in den Ordner Bilder/iPhone, auf "
+"dem iPhone bleibt alles."
+msgstr[0] ""
+msgstr[1] ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:198
+#, python-format
+msgid "%d neues Objekt importieren"
+msgid_plural "Alle %d neuen Objekte importieren"
+msgstr[0] ""
+msgstr[1] ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:211
+#, python-format
+msgid "%d von %d importiert"
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:224
+#, python-format
+msgid "Import unterbrochen: %s. Nochmal versuchen holt nur, was fehlt."
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:235
+msgid "Importieren"
+msgstr ""
+
+#: programme/iphone-fotos/boskoop-iphone-fotos:236
+msgid "Im Finder ansehen"
+msgstr ""
+
 #: programme/leise/leise-leiste:86 programme/leise/leise-power:48
 msgid "Leise / Power"
 msgstr ""
@@ -1385,7 +1456,7 @@ msgstr ""
 
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:56
 #: programme/systemeinstellungen/boskoop-einstellungen:1782
-#: programme/willkommen/willkommen:342
+#: programme/willkommen/willkommen:343
 msgid "Aktive Ecken"
 msgstr ""
 
@@ -1395,7 +1466,7 @@ msgid ""
 msgstr ""
 
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:254
-#: programme/willkommen/willkommen:339 programme/willkommen/willkommen:806
+#: programme/willkommen/willkommen:340 programme/willkommen/willkommen:807
 msgid "Spotlight-Suche"
 msgstr ""
 
@@ -2471,7 +2542,7 @@ msgid ""
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1542
-#: programme/willkommen/willkommen:801 programme/willkommen/willkommen:887
+#: programme/willkommen/willkommen:802 programme/willkommen/willkommen:888
 msgid "Leertaste"
 msgstr ""
 
@@ -2550,7 +2621,7 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1745
 #: programme/systemeinstellungen/boskoop-einstellungen:3008
-#: programme/willkommen/willkommen:846
+#: programme/willkommen/willkommen:847
 msgid "Zoomen"
 msgstr ""
 
@@ -2637,7 +2708,7 @@ msgid "3 Finger seitlich"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1787
-#: programme/willkommen/willkommen:848
+#: programme/willkommen/willkommen:849
 msgid "Schreibtisch wechseln"
 msgstr ""
 
@@ -2990,7 +3061,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:2362
 #: programme/systemeinstellungen/boskoop-einstellungen:2373
 #: programme/systemeinstellungen/boskoop-einstellungen:2633
-#: programme/willkommen/willkommen:946
+#: programme/willkommen/willkommen:947
 msgid "Passwörter"
 msgstr ""
 
@@ -3225,7 +3296,7 @@ msgid "erscheinungsbild hell dunkel dark mode design thema"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2607
-#: programme/willkommen/willkommen:682
+#: programme/willkommen/willkommen:683
 msgid "Menüleiste"
 msgstr ""
 
@@ -3376,17 +3447,17 @@ msgid "Ausschneiden"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2995
-#: programme/willkommen/willkommen:803
+#: programme/willkommen/willkommen:804
 msgid "Kopieren"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2996
-#: programme/willkommen/willkommen:807
+#: programme/willkommen/willkommen:808
 msgid "Alles auswählen"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2996
-#: programme/willkommen/willkommen:803
+#: programme/willkommen/willkommen:804
 msgid "Einsetzen"
 msgstr ""
 
@@ -3407,7 +3478,7 @@ msgid "Im Dock ablegen"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:3009
-#: programme/willkommen/willkommen:805
+#: programme/willkommen/willkommen:806
 msgid "Fenster schließen"
 msgstr ""
 
@@ -3427,537 +3498,537 @@ msgstr ""
 msgid "Dateien und Ordner"
 msgstr ""
 
-#: programme/willkommen/willkommen:339
+#: programme/willkommen/willkommen:340
 msgid "Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden."
 msgstr ""
 
-#: programme/willkommen/willkommen:340
+#: programme/willkommen/willkommen:341
 msgid ""
 "Im Finder eine Datei markieren und Leertaste drücken: schon siehst du sie "
 "groß."
 msgstr ""
 
-#: programme/willkommen/willkommen:340
+#: programme/willkommen/willkommen:341
 msgid "Übersicht mit der Leertaste"
 msgstr ""
 
-#: programme/willkommen/willkommen:341
+#: programme/willkommen/willkommen:342
 msgid ""
 "Drei Finger nach oben für Mission Control, seitlich zum Wechseln der "
 "Schreibtische."
 msgstr ""
 
-#: programme/willkommen/willkommen:341
+#: programme/willkommen/willkommen:342
 msgid "Mac-Gesten am Trackpad"
 msgstr ""
 
-#: programme/willkommen/willkommen:342
+#: programme/willkommen/willkommen:343
 msgid ""
 "Mauszeiger in die Ecke unten links: Mission Control. Unten rechts: "
 "Schreibtisch. Ändern unter „Aktive Ecken“."
 msgstr ""
 
-#: programme/willkommen/willkommen:343
+#: programme/willkommen/willkommen:344
 msgid "Bildschirmfotos wie am Mac"
 msgstr ""
 
-#: programme/willkommen/willkommen:343
+#: programme/willkommen/willkommen:344
 msgid ""
 "⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem "
 "Schreibtisch."
 msgstr ""
 
-#: programme/willkommen/willkommen:344
+#: programme/willkommen/willkommen:345
 msgid "AirDrop-Ersatz (LocalSend)"
 msgstr ""
 
-#: programme/willkommen/willkommen:344
+#: programme/willkommen/willkommen:345
 msgid "Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."
 msgstr ""
 
-#: programme/willkommen/willkommen:345
+#: programme/willkommen/willkommen:346
 msgid "Deine iCloud-Fotos und -Dateien direkt im Browser öffnen."
 msgstr ""
 
-#: programme/willkommen/willkommen:345
+#: programme/willkommen/willkommen:346
 msgid "iCloud Fotos und Drive im Dock"
 msgstr ""
 
-#: programme/willkommen/willkommen:346
+#: programme/willkommen/willkommen:347
 msgid ""
 "Kontrollzentrum und Mitteilungszentrale oben rechts, Night Shift, Emoji mit "
 "⌃⌘ Leertaste, Diktieren mit zweimal fn, ⌘Tab mit großen Symbolen."
 msgstr ""
 
-#: programme/willkommen/willkommen:346
+#: programme/willkommen/willkommen:347
 msgid "Kontrollzentrum, Mitteilungen und mehr"
 msgstr ""
 
-#: programme/willkommen/willkommen:347
+#: programme/willkommen/willkommen:348
 msgid ""
 "Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen "
 "werden sollen."
 msgstr ""
 
-#: programme/willkommen/willkommen:347
+#: programme/willkommen/willkommen:348
 msgid "iPhone-Fotos importieren"
 msgstr ""
 
-#: programme/willkommen/willkommen:348
+#: programme/willkommen/willkommen:349
 msgid ""
 "Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. "
 "Lädt ca. 1 GB aus dem Internet."
 msgstr ""
 
-#: programme/willkommen/willkommen:348
+#: programme/willkommen/willkommen:349
 msgid "OnlyOffice (Pages, Numbers, Keynote)"
 msgstr ""
 
-#: programme/willkommen/willkommen:455
+#: programme/willkommen/willkommen:456
 msgid "Unbekannt"
 msgstr ""
 
-#: programme/willkommen/willkommen:498
+#: programme/willkommen/willkommen:499
 msgid "andere"
 msgstr ""
 
-#: programme/willkommen/willkommen:532
+#: programme/willkommen/willkommen:533
 msgid ""
 "Eine SSD statt der Festplatte macht diesen Mac um ein Vielfaches schneller."
 msgstr ""
 
-#: programme/willkommen/willkommen:534
+#: programme/willkommen/willkommen:535
 msgid ""
 "Mit 4 oder 8 GB Arbeitsspeicher laufen Browser und Programme deutlich "
 "flüssiger."
 msgstr ""
 
-#: programme/willkommen/willkommen:536
+#: programme/willkommen/willkommen:537
 msgid ""
 "Die NVIDIA-Grafik läuft mit dem freien Treiber. Effekte bleiben aus, damit "
 "alles stabil läuft."
 msgstr ""
 
-#: programme/willkommen/willkommen:538
+#: programme/willkommen/willkommen:539
 msgid ""
 "Bei diesem Modell ist die AMD-Grafik oft altersschwach. Bei Bildfehlern "
 "bitte prüfen lassen."
 msgstr ""
 
-#: programme/willkommen/willkommen:682
+#: programme/willkommen/willkommen:683
 msgid "Ablage   Bearbeiten   Darstellung   Fenster   Hilfe"
 msgstr ""
 
-#: programme/willkommen/willkommen:769
+#: programme/willkommen/willkommen:770
 msgid "Hallo."
 msgstr ""
 
-#: programme/willkommen/willkommen:770
+#: programme/willkommen/willkommen:771
 msgid ""
 "Dein Mac hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
 "In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu "
 "ist."
 msgstr ""
 
-#: programme/willkommen/willkommen:797
+#: programme/willkommen/willkommen:798
 msgid "Die Tastatur bleibt, wie du sie kennst"
 msgstr ""
 
-#: programme/willkommen/willkommen:798
+#: programme/willkommen/willkommen:799
 msgid ""
 "Die ⌘-Taste funktioniert wie am Mac. Die Mac-Tastenbelegung hat sich beim "
 "ersten Start von selbst eingestellt."
 msgstr ""
 
-#: programme/willkommen/willkommen:804
+#: programme/willkommen/willkommen:805
 msgid "Programm beenden"
 msgstr ""
 
-#: programme/willkommen/willkommen:804
+#: programme/willkommen/willkommen:805
 msgid "Widerrufen"
 msgstr ""
 
-#: programme/willkommen/willkommen:805
+#: programme/willkommen/willkommen:806
 msgid "Programm wechseln"
 msgstr ""
 
-#: programme/willkommen/willkommen:806
+#: programme/willkommen/willkommen:807
 msgid "Bildschirmfoto (Bereich)"
 msgstr ""
 
-#: programme/willkommen/willkommen:807
+#: programme/willkommen/willkommen:808
 msgid "@ schreiben"
 msgstr ""
 
-#: programme/willkommen/willkommen:808
+#: programme/willkommen/willkommen:809
 msgid "In den Papierkorb"
 msgstr ""
 
-#: programme/willkommen/willkommen:822
+#: programme/willkommen/willkommen:823
 msgid ""
 "Tipp: Sonderzeichen wie € oder { } findest du mit der Option-Taste ⌥, genau "
 "wie am Mac."
 msgstr ""
 
-#: programme/willkommen/willkommen:838
+#: programme/willkommen/willkommen:839
 msgid "Das Trackpad versteht deine Finger"
 msgstr ""
 
-#: programme/willkommen/willkommen:839
+#: programme/willkommen/willkommen:840
 msgid ""
 "Tippen statt Drücken, natürliches Scrollen und die Gesten, die du vom Mac "
 "kennst."
 msgstr ""
 
-#: programme/willkommen/willkommen:843
+#: programme/willkommen/willkommen:844
 msgid "Klicken"
 msgstr ""
 
-#: programme/willkommen/willkommen:843
+#: programme/willkommen/willkommen:844
 msgid "Mit einem Finger tippen"
 msgstr ""
 
-#: programme/willkommen/willkommen:844
+#: programme/willkommen/willkommen:845
 msgid "Mit zwei Fingern tippen"
 msgstr ""
 
-#: programme/willkommen/willkommen:844
+#: programme/willkommen/willkommen:845
 msgid "Rechtsklick"
 msgstr ""
 
-#: programme/willkommen/willkommen:845
+#: programme/willkommen/willkommen:846
 msgid "Scrollen"
 msgstr ""
 
-#: programme/willkommen/willkommen:845
+#: programme/willkommen/willkommen:846
 msgid "Zwei Finger bewegen, natürlich wie am iPhone"
 msgstr ""
 
-#: programme/willkommen/willkommen:846
+#: programme/willkommen/willkommen:847
 msgid "Zwei Finger auseinander"
 msgstr ""
 
-#: programme/willkommen/willkommen:847
+#: programme/willkommen/willkommen:848
 msgid "Drei Finger nach oben: alle Fenster"
 msgstr ""
 
-#: programme/willkommen/willkommen:848
+#: programme/willkommen/willkommen:849
 msgid "Drei Finger zur Seite"
 msgstr ""
 
-#: programme/willkommen/willkommen:849
+#: programme/willkommen/willkommen:850
 msgid "Alle Programme"
 msgstr ""
 
-#: programme/willkommen/willkommen:849
+#: programme/willkommen/willkommen:850
 msgid "Vier Finger zusammenziehen"
 msgstr ""
 
-#: programme/willkommen/willkommen:850
+#: programme/willkommen/willkommen:851
 msgid "Schreibtisch zeigen"
 msgstr ""
 
-#: programme/willkommen/willkommen:850
+#: programme/willkommen/willkommen:851
 msgid "Vier Finger spreizen"
 msgstr ""
 
-#: programme/willkommen/willkommen:862
+#: programme/willkommen/willkommen:863
 msgid "Alles an seinem Platz"
 msgstr ""
 
-#: programme/willkommen/willkommen:864
+#: programme/willkommen/willkommen:865
 msgid ""
 "Das Menü des aktiven Programms steht oben links, wie am Mac. Rechts: WLAN, "
 "Akku, Uhrzeit."
 msgstr ""
 
-#: programme/willkommen/willkommen:864
+#: programme/willkommen/willkommen:865
 msgid "Menüleiste oben"
 msgstr ""
 
-#: programme/willkommen/willkommen:865
+#: programme/willkommen/willkommen:866
 msgid "Deine Programme. Ein Klick startet sie, ein Rechtsklick zeigt mehr."
 msgstr ""
 
-#: programme/willkommen/willkommen:865
+#: programme/willkommen/willkommen:866
 msgid "Dock unten"
 msgstr ""
 
-#: programme/willkommen/willkommen:866
+#: programme/willkommen/willkommen:867
 msgid ""
 "⌘ + Leertaste und lostippen: Programme, Dateien, sogar Rechnungen wie 12*7."
 msgstr ""
 
-#: programme/willkommen/willkommen:867
+#: programme/willkommen/willkommen:868
 msgid ""
 "Im „Software-Manager“ findest du tausende Programme, kostenlos und geprüft, "
 "wie im App Store."
 msgstr ""
 
-#: programme/willkommen/willkommen:867
+#: programme/willkommen/willkommen:868
 msgid "Neue Programme"
 msgstr ""
 
-#: programme/willkommen/willkommen:882
+#: programme/willkommen/willkommen:883
 msgid "Finder, Fotos und Dateien"
 msgstr ""
 
-#: programme/willkommen/willkommen:883
+#: programme/willkommen/willkommen:884
 msgid ""
 "Deine Dateien liegen in deinem persönlichen Ordner: Dokumente, Bilder, "
 "Downloads, Schreibtisch."
 msgstr ""
 
-#: programme/willkommen/willkommen:887
+#: programme/willkommen/willkommen:888
 msgid ""
 "Datei im Finder markieren und Leertaste drücken: große Vorschau, nochmal "
 "drücken schließt sie."
 msgstr ""
 
-#: programme/willkommen/willkommen:887
+#: programme/willkommen/willkommen:888
 msgid "Übersicht"
 msgstr ""
 
-#: programme/willkommen/willkommen:888
+#: programme/willkommen/willkommen:889
 msgid "Bildschirmfoto"
 msgstr ""
 
-#: programme/willkommen/willkommen:888
+#: programme/willkommen/willkommen:889
 msgid ""
 "Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem "
 "Schreibtisch."
 msgstr ""
 
-#: programme/willkommen/willkommen:889
+#: programme/willkommen/willkommen:890
 msgid "AirDrop-Ersatz"
 msgstr ""
 
-#: programme/willkommen/willkommen:889
+#: programme/willkommen/willkommen:890
 msgid ""
 "Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach "
 "senden."
 msgstr ""
 
-#: programme/willkommen/willkommen:890
+#: programme/willkommen/willkommen:891
 msgid ""
 "iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden "
 "übernommen."
 msgstr ""
 
-#: programme/willkommen/willkommen:890
+#: programme/willkommen/willkommen:891
 msgid "iPhone-Fotos"
 msgstr ""
 
-#: programme/willkommen/willkommen:906
+#: programme/willkommen/willkommen:907
 msgid "Gut für Akku und Lüfter"
 msgstr ""
 
-#: programme/willkommen/willkommen:907
+#: programme/willkommen/willkommen:908
 msgid ""
 "Ältere MacBooks haben oft einen müden Akku. Darum ist alles schon schonend "
 "eingestellt."
 msgstr ""
 
-#: programme/willkommen/willkommen:915
+#: programme/willkommen/willkommen:916
 msgid "Akku lädt bis 80 %"
 msgstr ""
 
-#: programme/willkommen/willkommen:915
+#: programme/willkommen/willkommen:916
 msgid ""
 "Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du es "
 "in der App „Akku-Limit“ (Menü > Einstellungen) auf 100 %."
 msgstr ""
 
-#: programme/willkommen/willkommen:917
+#: programme/willkommen/willkommen:918
 msgid ""
 "Dieses MacBook-Modell kann das Laden nicht begrenzen, der Akku lädt normal "
 "bis 100 %. Alles andere funktioniert wie gewohnt."
 msgstr ""
 
-#: programme/willkommen/willkommen:920
+#: programme/willkommen/willkommen:921
 msgid ""
 "Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts "
 "wählst du „Leise“ oder „Power“ für volle Leistung."
 msgstr ""
 
-#: programme/willkommen/willkommen:920
+#: programme/willkommen/willkommen:921
 msgid "Leise und kühl"
 msgstr ""
 
-#: programme/willkommen/willkommen:921
+#: programme/willkommen/willkommen:922
 msgid ""
 "Der Arbeitsspeicher wird komprimiert, so laufen auch mit 4 GB mehrere "
 "Programme flüssig."
 msgstr ""
 
-#: programme/willkommen/willkommen:921
+#: programme/willkommen/willkommen:922
 msgid "Schnell trotz wenig Speicher"
 msgstr ""
 
-#: programme/willkommen/willkommen:922
+#: programme/willkommen/willkommen:923
 msgid ""
 "Die Firewall ist eingeschaltet. Updates kommen über die "
 "Aktualisierungsverwaltung (Schild-Symbol oben rechts)."
 msgstr ""
 
-#: programme/willkommen/willkommen:922
+#: programme/willkommen/willkommen:923
 msgid "Sicher"
 msgstr ""
 
-#: programme/willkommen/willkommen:938
+#: programme/willkommen/willkommen:939
 msgid ""
 "Fotos, Musik, Filme, Dokumente, Mails, Kontakte, Kalender und Lesezeichen: "
 "Der Umzugsassistent holt alles vom alten Mac oder aus deinem Time Machine-"
 "Backup, auch wenn es sich über viele Jahre angesammelt hat."
 msgstr ""
 
-#: programme/willkommen/willkommen:943
+#: programme/willkommen/willkommen:944
 msgid ""
 "Backup-Festplatte anstecken, Stand wählen, fertig. Auf dem Backup wird "
 "nichts verändert."
 msgstr ""
 
-#: programme/willkommen/willkommen:944
+#: programme/willkommen/willkommen:945
 msgid "Alter Mac"
 msgstr ""
 
-#: programme/willkommen/willkommen:944
+#: programme/willkommen/willkommen:945
 msgid ""
 "Ausgebaute Festplatte im USB-Gehäuse, oder den Mac per Kabel im "
 "Festplattenmodus (Taste T)."
 msgstr ""
 
-#: programme/willkommen/willkommen:945
+#: programme/willkommen/willkommen:946
 msgid ""
 "Die Fotos-Mediathek kommt nach Jahren sortiert, Apple Mail wird für "
 "Thunderbird umgewandelt."
 msgstr ""
 
-#: programme/willkommen/willkommen:945
+#: programme/willkommen/willkommen:946
 msgid "Fotos und Mails"
 msgstr ""
 
-#: programme/willkommen/willkommen:946
+#: programme/willkommen/willkommen:947
 msgid ""
 "Firefox nimmt seine Passwörter mit. Für Safari zeigt dir der Assistent, wie "
 "es geht."
 msgstr ""
 
-#: programme/willkommen/willkommen:956
+#: programme/willkommen/willkommen:957
 msgid "Daten jetzt übernehmen …"
 msgstr ""
 
-#: programme/willkommen/willkommen:960
+#: programme/willkommen/willkommen:961
 msgid ""
 "Kein Mac zum Übernehmen? Einfach auf „Weiter“. Du findest den Assistenten "
 "jederzeit im Menü unter Zubehör > „Daten vom Mac übernehmen“."
 msgstr ""
 
-#: programme/willkommen/willkommen:970
+#: programme/willkommen/willkommen:971
 msgid "Wähle deine Extras"
 msgstr ""
 
-#: programme/willkommen/willkommen:971
+#: programme/willkommen/willkommen:972
 msgid ""
 "Alles ist schon eingerichtet. Was du nicht brauchst, schaltest du einfach "
 "aus. Du kannst das jederzeit unter Menü > Einstellungen > Willkommen ändern."
 msgstr ""
 
-#: programme/willkommen/willkommen:1019
+#: programme/willkommen/willkommen:1020
 msgid "Das hat nicht geklappt."
 msgstr ""
 
-#: programme/willkommen/willkommen:1020
+#: programme/willkommen/willkommen:1021
 msgid "Bitte prüfe die Internetverbindung und versuche es nochmal."
 msgstr ""
 
-#: programme/willkommen/willkommen:1036
+#: programme/willkommen/willkommen:1037
 msgid "Dein Mac"
 msgstr ""
 
-#: programme/willkommen/willkommen:1037
+#: programme/willkommen/willkommen:1038
 msgid "Wir haben dein Gerät geprüft und es passend eingestellt."
 msgstr ""
 
-#: programme/willkommen/willkommen:1048
+#: programme/willkommen/willkommen:1049
 #, python-format
 msgid "%d GB Arbeitsspeicher"
 msgstr ""
 
-#: programme/willkommen/willkommen:1048
+#: programme/willkommen/willkommen:1049
 msgid "Arbeitsspeicher ?"
 msgstr ""
 
-#: programme/willkommen/willkommen:1049
+#: programme/willkommen/willkommen:1050
 msgid "Festplatte (HDD)"
 msgstr ""
 
-#: programme/willkommen/willkommen:1050
+#: programme/willkommen/willkommen:1051
 #, python-format
 msgid "Grafik: %s"
 msgstr ""
 
-#: programme/willkommen/willkommen:1057
+#: programme/willkommen/willkommen:1058
 msgid "Volle Effekte"
 msgstr ""
 
-#: programme/willkommen/willkommen:1058
+#: programme/willkommen/willkommen:1059
 msgid "Weiche Animationen und Fenster-Effekte. Für Macs ab 2012 mit SSD."
 msgstr ""
 
-#: programme/willkommen/willkommen:1059
+#: programme/willkommen/willkommen:1060
 msgid "Sparmodus"
 msgstr ""
 
-#: programme/willkommen/willkommen:1060
+#: programme/willkommen/willkommen:1061
 msgid ""
 "Ohne Effekte und Spiele, dafür flott. Ideal für ältere Macs oder wenig "
 "Speicher."
 msgstr ""
 
-#: programme/willkommen/willkommen:1075
+#: programme/willkommen/willkommen:1076
 msgid "Empfohlen"
 msgstr ""
 
-#: programme/willkommen/willkommen:1093
+#: programme/willkommen/willkommen:1094
 msgid "Alles bereit."
 msgstr ""
 
-#: programme/willkommen/willkommen:1094
+#: programme/willkommen/willkommen:1095
 msgid ""
 "Viel Freude mit deinem Mac!\n"
 "Diese Tour findest du jederzeit wieder unter Menü > Einstellungen > "
 "Willkommen."
 msgstr ""
 
-#: programme/willkommen/willkommen:1101
+#: programme/willkommen/willkommen:1102
 msgid "Fragen, Ideen oder etwas klappt nicht?"
 msgstr ""
 
-#: programme/willkommen/willkommen:1102
+#: programme/willkommen/willkommen:1103
 msgid ""
 "boskoop wird von Menschen wie dir besser. Sag uns, was dir fehlt, und zeig "
 "uns deinen Mac. Alles findest du jederzeit im Apfelmenü unter „Hilfe & "
 "Feedback“."
 msgstr ""
 
-#: programme/willkommen/willkommen:1107
+#: programme/willkommen/willkommen:1108
 msgid "Feedback geben"
 msgstr ""
 
-#: programme/willkommen/willkommen:1108
+#: programme/willkommen/willkommen:1109
 msgid "Mein Mac lebt wieder"
 msgstr ""
 
-#: programme/willkommen/willkommen:1148 programme/willkommen/willkommen:1155
-#: programme/willkommen/willkommen:1308
+#: programme/willkommen/willkommen:1149 programme/willkommen/willkommen:1156
+#: programme/willkommen/willkommen:1309
 msgid "Willkommen"
 msgstr ""
 
-#: programme/willkommen/willkommen:1253
+#: programme/willkommen/willkommen:1254
 msgid "Los geht's"
 msgstr ""
 
-#: programme/willkommen/willkommen:1253
+#: programme/willkommen/willkommen:1254
 msgid "Starten"
 msgstr ""

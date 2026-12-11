@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""boskoop-iphone-fotos: iPhone (oder Kamera) anstecken -> Fotos importieren, wie "Digitale Bilder" am Mac.
+Startet von selbst, wenn ein iPhone/eine Kamera angesteckt wird (thunar-volman "autophoto"), oder von Hand.
+Zeigt, wie viele Fotos und Videos neu sind, kopiert sie nach Bilder/iPhone/JJJJ-MM (nichts doppelt,
+nichts wird vom iPhone geloescht) und oeffnet danach Fotos (Shotwell, liest den Bilder-Ordner automatisch ein).
+  boskoop-iphone-fotos             Geraet suchen und fragen
+  boskoop-iphone-fotos --test DIR  nur zaehlen, was in DIR (DCIM) neu waere
+"""
+import gettext
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+N_ = _T.ngettext
+
+ENDUNGEN = (".heic", ".heif", ".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".dng", ".raw", ".cr2", ".nef",
+            ".arw", ".mov", ".mp4", ".m4v", ".avi", ".3gp", ".webp")
+MERKER = os.path.expanduser("~/.local/share/boskoop/fotos-importiert.txt")
+
+
+def bilder_ordner():
+    try:
+        p = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True, timeout=5).stdout.strip()
+        if p and p != os.path.expanduser("~"):
+            return p
+    except Exception:
+        pass
+    return os.path.expanduser("~/Bilder" if SPRACHE == "de" else "~/Pictures")
+
+
+def schon_da():
+    try:
+        return set(open(MERKER, encoding="utf-8").read().split("\n"))
+    except OSError:
+        return set()
+
+
+def schluessel(pfad, groesse):
+    return "%s|%d" % (os.path.basename(pfad), groesse)
+
+
+def neue_dateien(wurzel):
+    """Alle Fotos/Videos unter wurzel (DCIM bevorzugt), die noch nicht importiert sind."""
+    start = wurzel
+    for n in ("DCIM", "Internal Storage/DCIM"):
+        if os.path.isdir(os.path.join(wurzel, n)):
+            start = os.path.join(wurzel, n)
+            break
+    alt = schon_da()
+    erg = []
+    for ordner, _u, dateien in os.walk(start):
+        for d in sorted(dateien):
+            if not d.lower().endswith(ENDUNGEN):
+                continue
+            p = os.path.join(ordner, d)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            if schluessel(p, st.st_size) not in alt:
+                erg.append((p, st.st_size, st.st_mtime))
+    return erg
+
+
+def importieren(dateien, fortschritt):
+    ziel_basis = os.path.join(bilder_ordner(), "iPhone")
+    os.makedirs(os.path.dirname(MERKER), exist_ok=True)
+    gesamt = sum(g for _p, g, _m in dateien) or 1
+    fertig = 0
+    erster = None
+    with open(MERKER, "a", encoding="utf-8") as merk:
+        for i, (p, g, m) in enumerate(dateien):
+            ordner = os.path.join(ziel_basis, time.strftime("%Y-%m", time.localtime(m)))
+            os.makedirs(ordner, exist_ok=True)
+            ziel = os.path.join(ordner, os.path.basename(p))
+            if os.path.exists(ziel) and os.path.getsize(ziel) != g:
+                stamm, endung = os.path.splitext(ziel)
+                ziel = "%s-%d%s" % (stamm, int(m), endung)
+            if not os.path.exists(ziel):
+                tmp = ziel + ".teil"
+                shutil.copyfile(p, tmp)
+                os.utime(tmp, (m, m))
+                os.replace(tmp, ziel)
+            merk.write(schluessel(p, g) + "\n")
+            merk.flush()
+            erster = erster or ordner
+            fertig += g
+            fortschritt(i + 1, len(dateien), fertig / gesamt)
+    return ziel_basis
+
+
+def fotos_oeffnen(ordner):
+    """Fotos (Shotwell) liest den Bilder-Ordner selbst ein, wenn "Ordner beobachten" an ist."""
+    if shutil.which("gsettings"):
+        subprocess.run(["gsettings", "set", "org.yorba.shotwell.preferences.files", "auto-import", "true"],
+                       stderr=subprocess.DEVNULL)
+    for befehl in (["shotwell"], ["xdg-open", ordner]):
+        if shutil.which(befehl[0]):
+            subprocess.Popen(befehl, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+
+
+# ----------------------------------------------------------------------------------- Geraet finden
+def geraet_suchen(fertig):
+    """Kamera-Volumes (gphoto2/afc) einhaengen; fertig(name, pfad) im GTK-Hauptprozess."""
+    from gi.repository import Gio, GLib
+    mon = Gio.VolumeMonitor.get()
+    kandidaten = []
+    for v in mon.get_volumes():
+        a = v.get_activation_root()
+        uri = a.get_uri() if a else ""
+        if uri.startswith(("gphoto2://", "afc://")):
+            kandidaten.append(v)
+    # gphoto2 (Fotos) vor afc (Dateien)
+    kandidaten.sort(key=lambda v: 0 if v.get_activation_root().get_uri().startswith("gphoto2") else 1)
+    if not kandidaten:
+        for m in mon.get_mounts():
+            uri = m.get_root().get_uri()
+            if uri.startswith(("gphoto2://", "afc://")):
+                GLib.idle_add(fertig, m.get_name(), m.get_root().get_path())
+                return
+        GLib.idle_add(fertig, None, None)
+        return
+    v = kandidaten[0]
+    m = v.get_mount()
+    if m:
+        GLib.idle_add(fertig, v.get_name(), m.get_root().get_path())
+        return
+
+    def eingehaengt(vol, res):
+        try:
+            vol.mount_finish(res)
+            mm = vol.get_mount()
+            fertig(vol.get_name(), mm.get_root().get_path() if mm else None)
+        except Exception:
+            fertig(vol.get_name(), None)
+    v.mount(Gio.MountMountFlags.NONE, None, None, eingehaengt)
+
+
+# ----------------------------------------------------------------------------------- Fenster
+def dialog():
+    sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib",
+                    os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "fremde-programme")]
+    from boskoop_hinweis import Hinweis
+    from gi.repository import GLib
+
+    h = Hinweis(_("Suche iPhone …"), _("Einen Moment, die Fotos werden gezählt."), "camera-photo", programm=_("Fotos"))
+    zustand = {"dateien": [], "pfad": None, "name": ""}
+
+    def gefunden(name, pfad):
+        if not pfad:
+            h.titel.set_text(_("Kein iPhone gefunden"))
+            h.text.set_text(_("Entsperre dein iPhone und tippe auf „Vertrauen“. Danach geht es von selbst weiter."))
+            GLib.timeout_add_seconds(3, lambda: (threading.Thread(target=geraet_suchen, args=(gefunden,),
+                                                                    daemon=True).start(), False)[1])
+            return
+        zustand["pfad"], zustand["name"] = pfad, name or "iPhone"
+        h.titel.set_text(zustand["name"])
+        h.text.set_text(_("Fotos werden gezählt …"))
+        h.balken(True)
+
+        def zaehlen():
+            d = neue_dateien(pfad)
+            GLib.idle_add(gezaehlt, d)
+        threading.Thread(target=zaehlen, daemon=True).start()
+
+    def gezaehlt(d):
+        h.balken(False)
+        zustand["dateien"] = d
+        if not d:
+            h.text.set_text(_("Alle Fotos und Videos sind schon importiert."))
+            haupt.set_label(_("Fotos öffnen"))
+            zustand["nur_oeffnen"] = True
+        else:
+            b = sum(g for _p, g, _m in d)
+            groesse = ("%.1f GB" % (b / 1e9)) if b >= 1e9 else ("%d MB" % max(1, round(b / 1e6)))
+            h.text.set_text(N_("%d neues Foto oder Video (%s). Es kommt in den Ordner Bilder/iPhone, "
+                               "auf dem iPhone bleibt alles.",
+                               "%d neue Fotos und Videos (%s). Sie kommen in den Ordner Bilder/iPhone, "
+                               "auf dem iPhone bleibt alles.", len(d)) % (len(d), groesse))
+            haupt.set_label(N_("%d neues Objekt importieren", "Alle %d neuen Objekte importieren", len(d)) % len(d))
+        haupt.set_sensitive(True)
+        finder.set_sensitive(True)
+
+    def los(h):
+        if zustand.get("nur_oeffnen"):
+            fotos_oeffnen(os.path.join(bilder_ordner(), "iPhone"))
+            h.schliessen()
+            return
+        h.gesperrt(True)
+        h.balken(True, 0)
+
+        def fortschritt(i, n, anteil):
+            GLib.idle_add(lambda: (h.balken(True, anteil), h.status(_("%d von %d importiert") % (i, n)), False)[2])
+
+        def arbeit():
+            try:
+                ordner = importieren(zustand["dateien"], fortschritt)
+                GLib.idle_add(fertig, ordner, None)
+            except Exception as e:
+                GLib.idle_add(fertig, None, str(e))
+
+        def fertig(ordner, fehler):
+            h.gesperrt(False)
+            if fehler:
+                h.balken(False)
+                h.status(_("Import unterbrochen: %s. Nochmal versuchen holt nur, was fehlt.") % fehler)
+                return
+            fotos_oeffnen(ordner)
+            h.schliessen()
+        threading.Thread(target=arbeit, daemon=True).start()
+
+    def im_finder(h):
+        if zustand["pfad"]:
+            subprocess.Popen(["xdg-open", zustand["pfad"]], start_new_session=True)
+        h.schliessen()
+
+    haupt = h.knopf(_("Importieren"), los, haupt=True)
+    finder = h.knopf(_("Im Finder ansehen"), im_finder)
+    h.knopf(_("Abbrechen"), lambda h: h.schliessen(), abbrechen=True)
+    haupt.set_sensitive(False)
+    finder.set_sensitive(False)
+    threading.Thread(target=geraet_suchen, args=(gefunden,), daemon=True).start()
+    h.zeigen()
+
+
+def main():
+    a = sys.argv[1:]
+    if len(a) == 2 and a[0] == "--test":
+        d = neue_dateien(a[1])
+        print(len(d), "neu,", sum(g for _p, g, _m in d), "Bytes")
+        return
+    # nur ein Fenster gleichzeitig (thunar-volman meldet ein iPhone manchmal zweimal)
+    sperre = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "boskoop-iphone-fotos.pid")
+    try:
+        alt = int(open(sperre).read())
+        os.kill(alt, 0)
+        return
+    except (OSError, ValueError):
+        pass
+    open(sperre, "w").write(str(os.getpid()))
+    try:
+        dialog()
+    finally:
+        try:
+            os.remove(sperre)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

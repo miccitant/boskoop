@@ -227,6 +227,11 @@ put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-a
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 
+# ---------- iPhone anstecken: Fotos importieren (thunar-volman autophoto) ----------
+IF=$C/programme/iphone-fotos
+put $IF/boskoop-iphone-fotos          usr/local/bin/boskoop-iphone-fotos 755
+put $IF/boskoop-iphone-fotos.desktop  usr/local/share/applications/boskoop-iphone-fotos.desktop 644
+
 # ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------
 PK=$C/programme/papierkorb
 mkdir -p "$R/usr/share/boskoop/papierkorb"; rsync -a --exclude LIESMICH.md "$PK/" "$R/usr/share/boskoop/papierkorb/quelle/"
