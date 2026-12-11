@@ -1991,12 +1991,15 @@ class Markieren:
                "700" if fo.fett else "500", "italic" if fo.kursiv else "normal",
                "underline" if fo.unterstrichen else "none",
                textfarbe[0] * 255, textfarbe[1] * 255, textfarbe[2] * 255, textfarbe[3])).encode())
+        tv.queue_resize()                       # neu messen, sonst wird vorhandener Text abgeschnitten
+        GLib.idle_add(lambda: tv.queue_resize() and False)
         self.flaeche.queue_draw()
 
     def text_geaendert(self, buf):
         if self.textfeld:
             fo = self.textfeld[1]
             fo.text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+            self.textfeld[0].queue_resize()
             self.flaeche.queue_draw()
 
     def text_taste(self, tv, e):
