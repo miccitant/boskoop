@@ -10,7 +10,18 @@ boskoop is a ready-to-use Linux for MacBooks that no longer get a current macOS.
 
 boskoop speaks **English and German**: its own apps follow the language you choose during installation. With any other language they appear in English, while the rest of the system (Linux Mint) uses your language.
 
-![Welcome tour](docs/bilder/vm-livesystem.png)
+![Desktop with dock and menu bar](docs/bilder/22.3.2/02-schreibtisch.jpg)
+
+| | |
+|---|---|
+| ![Apple menu](docs/bilder/22.3.2/04-apfelmenue.jpg) | ![Spotlight](docs/bilder/22.3.2/07-spotlight-treffer.jpg) |
+| Apple menu with Mac shortcuts | Spotlight with ⌘ + Space |
+| ![Dock stack](docs/bilder/22.3.2/11a-dock-stapel-faecher.jpg) | ![Mission Control](docs/bilder/22.3.2/13a-mission-control.jpg) |
+| Folders in the dock as stacks | Mission Control |
+| ![System Settings](docs/bilder/22.3.2/06c-systemeinstellungen-schreibtisch-dock.jpg) | ![Welcome tour](docs/bilder/22.3.2/03i-willkommen-extras.jpg) |
+| System Settings like on a Mac | Welcome tour with Mac extras |
+
+More screenshots and short videos of all features: [presentation](https://github.com/miccitant/boskoop/tree/claude/praesentation-22-3-2/docs/praesentation)
 
 ## Getting boskoop
 
@@ -20,17 +31,17 @@ You don't need any Linux knowledge, and you don't have to type commands.
 2. **Download boskoop:** [big green button on SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (about 4 GB).
 3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io).
 4. **Start from the stick:** turn on the MacBook, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
-5. **Install:** double-click "Install Linux Mint" on the desktop and follow the questions.
+5. **Install:** double-click "Install boskoop 22.3.2" on the desktop and follow the questions.
 6. **Bring your data back** with the migration assistant in the welcome tour.
 
 **Every step explained in detail: [step-by-step guide for Mac users](docs/HOW-TO.md)** · Full description of all features: [guide](docs/GUIDE.md)
 
 **Something doesn't work like on the Mac, or something is missing? [Suggest a feature or ask a question](https://github.com/miccitant/boskoop/issues/new/choose)** (free GitHub account needed)
 
-SHA-256 checksum of the ISO (version 22.3.1, German and English):
+SHA-256 checksum of the ISO (version 22.3.2, German and English):
 
 ```
-bd3733764914501228fefd086107412e046e7a5f67ef132a8cd217454f72d278  boskoop-22.3.1.iso
+be310a22a7ed1aeee63111d36dff97f3fe50e665c6956f3d1a3e6eea215f9856  boskoop-22.3.2.iso
 ```
 
 Older versions (such as 22.3, German only) stay in the [file list on SourceForge](https://sourceforge.net/projects/boskoop/files/).
