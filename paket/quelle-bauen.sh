@@ -10,6 +10,7 @@ DEBS=${1:?DEBORDNER fehlt}; S=${2:?SEITE fehlt}
 K=${SCHLUESSEL:-$(gpg --show-keys --with-colons "$C/paket/boskoop-archiv.gpg" 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')}
 gpg --list-secret-keys "$K" >/dev/null 2>&1 || { echo "Privater Signierschluessel $K fehlt (GNUPGHOME)."; exit 1; }
 rm -rf "$S"; mkdir -p "$S/apt/pool/main" "$S/apt/dists/boskoop/main/binary-amd64"
+S=$(cd "$S" && pwd)
 cp "$DEBS"/*.deb "$S/apt/pool/main/"
 cd "$S/apt"
 apt-ftparchive packages pool > dists/boskoop/main/binary-amd64/Packages
