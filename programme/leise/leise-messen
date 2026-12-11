@@ -12,6 +12,8 @@
 [ -n "${MESSEN_WURZEL:-}" ] || [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten / please run with sudo: sudo leise-messen"; exit 1; }
 L=${LEISE:-/usr/local/bin/leise}
 KL=; [ "$1" = klima ] && { KL=1; shift; }
+# ist boskoop-klima auf diesem Mac ohnehin an, misst auch der einfache Aufruf den neuen Regler
+[ -e "${MESSEN_WURZEL:-}/run/leise/klima" ] && KL=1
 DAUER=150
 case "$1" in ""|*[!0-9]*) ;; *) DAUER=$1; shift;; esac
 [ $# -gt 0 ] || set -- leise ausgewogen power

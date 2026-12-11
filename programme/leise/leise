@@ -8,6 +8,7 @@
 #   leise netz MODUS                     Modus am Netzteil / mode on mains
 #   leise start                          gewaehlten Modus setzen (Start, Aufwachen, Netzteil, Spiel)
 #   leise status | bericht               Zustand zeigen / ausfuehrlich fuer Fehlerberichte
+#   leise klima an|aus                   neuer Luefter-Regler boskoop-klima statt mbpfan (bleibt gemerkt)
 # Werte / values: /etc/leise.conf
 #
 # Was die Modi tun (jeder Mac nutzt, was sein Prozessor kann):
@@ -35,7 +36,7 @@ MODELL=$(cat "$W/sys/class/dmi/id/product_name" 2>/dev/null)
 if [ -n "$MODELL" ] && [ -r "$W/usr/share/boskoop/leise-modelle.conf" ]; then
   for kv in $(awk -v m="$MODELL" '$1 == m { for (i = 2; i <= NF; i++) { if ($i ~ /^#/) break; print $i } }' "$W/usr/share/boskoop/leise-modelle.conf"); do
     case "$kv" in
-      PL1=*|PL2=*|AUSGEWOGEN_PL1=*|AUSGEWOGEN_PL2=*|AUSGEWOGEN_FENSTER=*|GPU_MAX=*|KLIMA=*)
+      PL1=*|PL2=*|AUSGEWOGEN_PL1=*|AUSGEWOGEN_PL2=*|AUSGEWOGEN_FENSTER=*|POWER_PL1=*|POWER_PL2=*|GPU_MAX=*|KLIMA=*)
         case "${kv#*=}" in ""|*[!0-9]*) ;; *) eval "$kv"; MODELL_WERTE="$MODELL_WERTE $kv";; esac;;
     esac
   done
@@ -139,7 +140,17 @@ rapl() {   # MODUS: Dauer- und Spitzenleistung setzen
         if [ -n "$AUSGEWOGEN_PL2" ]; then p2=$((AUSGEWOGEN_PL2 * 1000000)); else p2=$tdp; fi
         f=$((AUSGEWOGEN_FENSTER * 1000000));;
       power)
-        p1=${w1:-$tdp}; p2=${w2:-$((tdp / 4 * 5))}; f=$wf;;
+        # Viele Macs lassen die Grenze ab Werk offen (z. B. 100 W bei einem 28-W-Prozessor), weil macOS selbst
+        # regelt. Unter Linux liefe Dauerlast dann bis an die Temperaturgrenze. Power heisst deshalb: auf Dauer die
+        # Nennleistung, kurz ein Viertel mehr (Intels Vorgabe). POWER_PL1=0 laesst alles wie ab Werk.
+        p1=${w1:-$tdp}; p2=${w2:-$((tdp / 4 * 5))}; f=$wf
+        case "$POWER_PL1" in
+          0) ;;
+          ""|*[!0-9]*) if [ "$p1" -gt "$tdp" ]; then p1=$tdp; [ "$p2" -gt $((tdp / 4 * 5)) ] && p2=$((tdp / 4 * 5)); fi;;
+          *) p1=$((POWER_PL1 * 1000000)); p2=$((p1 / 4 * 5));;
+        esac
+        case "$POWER_PL2" in ""|*[!0-9]*) ;; *) [ "$POWER_PL1" = 0 ] || p2=$((POWER_PL2 * 1000000));; esac
+        [ "$p2" -lt "$p1" ] && p2=$p1;;
     esac
     if [ "$1" != power ]; then
       [ "$p1" -gt "$tdp" ] && p1=$tdp
@@ -319,6 +330,16 @@ case "$1" in
     case "$3" in *[!0-9]*) exit 1;; "") ;; *) case "$2" in leise) PL1=$3; PL2=;; ausgewogen) AUSGEWOGEN_PL1=$3;; esac;; esac
     mkdir -p "$L"; : > "$L/probe"
     anwenden "$2";;
+  klima)
+    # leise klima an|aus: boskoop-klima (statt mbpfan) fuer diesen Mac ein- oder ausschalten, bleibt gemerkt
+    case "$2" in an) kw=1;; aus) kw=0;; *) sag "Aufruf: leise klima an|aus" "Usage: leise klima an|aus (on|off)"; exit 1;; esac
+    [ -e "$W/etc/leise.conf" ] || : > "$W/etc/leise.conf"
+    if grep -q '^KLIMA=' "$W/etc/leise.conf"; then sed -i "s/^KLIMA=.*/KLIMA=$kw/" "$W/etc/leise.conf"
+    else echo "KLIMA=$kw" >> "$W/etc/leise.conf"; fi
+    KLIMA=$kw; anwenden "$(gewaehlt)"
+    if [ -e "$L/klima" ]; then sag "boskoop-klima regelt jetzt Lüfter und Leistung." "boskoop-klima now controls fan and power."
+    elif [ "$kw" = 1 ]; then sag "boskoop-klima geht auf diesem Mac nicht (kein Apple-Lüfter gefunden)." "boskoop-klima cannot run on this Mac (no Apple fan found)."
+    else sag "boskoop-klima ist aus, der Lüfter läuft wie bisher." "boskoop-klima is off, the fan runs as before."; fi;;
   netz)
     rm -f "$L/probe"
     gueltig "$2" || { sag "Aufruf: leise netz leise|ausgewogen|power" "Usage: leise netz leise|ausgewogen|power"; exit 1; }
@@ -359,9 +380,10 @@ case "$1" in
     echo "Turbo-Schalter: $([ -e "$PS/no_turbo" ] && echo intel_pstate || { [ -e "$CPU/cpufreq/boost" ] && echo cpufreq || echo keiner; })   Stufen: $(lies "$CPU/cpufreq/policy0/scaling_available_frequencies")"
     for z in $(zonen); do
       d=$(grenze "$z" long_term) || continue; k=$(grenze "$z" short_term)
-      echo "Leistungsgrenze ${z##*/} ($(lies "$z/name")): ab Werk $(lies "$L/werk-${z##*/}" || echo '?') · max $(lies "$z/constraint_${d}_max_power_uw") · jetzt $(lies "$z/constraint_${d}_power_limit_uw") / ${k:+$(lies "$z/constraint_${k}_power_limit_uw")} · Fenster $(lies "$z/constraint_${d}_time_window_us") · schreibbar $([ -w "$z/constraint_${d}_power_limit_uw" ] && echo ja || echo nein)"
+      echo "Leistungsgrenze ${z##*/} ($(lies "$z/name")): ab Werk $(lies "$L/werk-${z##*/}" || echo '?') · max $(lies "$z/constraint_${d}_max_power_uw") · jetzt $(lies "$z/constraint_${d}_power_limit_uw") / ${k:+$(lies "$z/constraint_${k}_power_limit_uw")} · Fenster $(lies "$z/constraint_${d}_time_window_us") · schreibbar $(if [ -w "$z/constraint_${d}_power_limit_uw" ]; then echo ja; elif [ -z "$W" ] && [ "$(id -u)" != 0 ]; then echo "? (ohne sudo nicht zu sehen)"; else echo nein; fi)"
     done
-    rapl_da || echo "Leistungsgrenze: keine (Prozessor vor 2011 oder gesperrt)"
+    # ohne root laesst sich nicht sagen, ob die Grenze schreibbar ist: dann nichts behaupten
+    { [ -z "$W" ] && [ "$(id -u)" != 0 ]; } || rapl_da || echo "Leistungsgrenze: keine (Prozessor vor 2011 oder gesperrt)"
     echo "Gemessene Werte für dieses Modell:${MODELL_WERTE:- keine (gerechnet aus der Nennleistung)}"
     [ -n "$G" ] && echo "Intel-Grafik: min $(lies "$GD/gt_min_freq_mhz") / max $(lies "$G") / Werk $(lies "$GD/gt_RP0_freq_mhz") MHz"
     echo "Grafikkarten: $(for v in "$W"/sys/class/drm/card[0-9]/device/vendor; do [ -e "$v" ] && printf '%s ' "$(lies "$v"):$(lies "${v%vendor}device")"; done)"

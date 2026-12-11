@@ -54,6 +54,16 @@ m=$(cat "$T/b/mitte.min")
 pruef "warm: danach wieder ab Werk" "$(S "$T/b" fan1_min)" 1300
 pruef "warm: Leistung unberuehrt (unter der Deckel-Temperatur)" "$(P "$T/b")" 13000000
 
+# 2b) Grenze ab Werk offen (100 W) und heiss: Die Ruecknahme setzt beim Verbrauch an (19 W), nicht bei 100 W
+mac "$T/o" 93000
+printf 'modus=power\nt_steigt=64\nt_voll=90\ndeckel=100\npl1=100\nboden=62\n' > "$T/o/run/leise/klima"
+echo 100000000 > "$T/o/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw"; echo 6200 > "$T/o/sys/devices/platform/applesmc.768/fan1_input"
+( sleep 1.2; cp "$T/o/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" "$T/o/mitte.pl1" ) &
+pruef "offen: endet sauber" "$(KLIMA_TEST_WATT=19 lauf "$T/o" 4000)" 0; wait
+p=$(cat "$T/o/mitte.pl1")
+[ "$p" -lt 19000000 ] && [ "$p" -ge 11700000 ] && ok "offen: Leistung vom Verbrauch aus zurueckgenommen ($p)" || fehler "offen: Leistung $p"
+pruef "offen: danach wieder 100 W" "$(P "$T/o")" 100000000
+
 # 3) heiss am Deckel (88 Grad): Leistung wird zurueckgenommen, nicht unter den Boden; am Ende wieder 13 W
 mac "$T/c" 88000
 echo 3260 > "$T/c/sys/devices/platform/applesmc.768/fan1_input"

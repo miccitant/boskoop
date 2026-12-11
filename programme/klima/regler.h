@@ -27,6 +27,7 @@ typedef struct {
     double anteil;      /* Luefter-Soll, 0..1 des Drehzahlbereichs */
     double pl1;         /* Dauerleistung, die gerade gelten soll (Watt) */
     double seit_pl1;    /* Sekunden seit der letzten Aenderung der Leistung */
+    double boden;       /* Watt: tiefste Leistung, die gerade gilt (siehe klima_schritt) */
     int    not;         /* 1 = Notfall, Deckel aufgehoben */
     double seit_not;    /* Sekunden seit Beginn des Notfalls */
 } klima_zustand;
@@ -66,15 +67,19 @@ static double klima_schrittweite(const klima_vorgabe *v) {
 /* Modus gewechselt: Leistung wieder auf den Wert des Modus, Luefter bleibt, wo er ist */
 static void klima_neue_vorgabe(const klima_vorgabe *v, klima_zustand *z) {
     z->pl1 = v->pl1_modus;
+    z->boden = v->pl1_boden;
     z->seit_pl1 = 0.0;
 }
 
-/* Ein Regelschritt. t_roh: waermster Fuehler jetzt (Grad C), dt: Sekunden seit dem letzten Schritt. */
-static void klima_schritt(const klima_vorgabe *v, klima_zustand *z, double t_roh, double dt) {
-    double ziel, auf, ab, grenze, d;
+/* Ein Regelschritt. t_roh: waermster Fuehler jetzt (Grad C), dt: Sekunden seit dem letzten Schritt,
+ * p_ist: was der Prozessor gerade wirklich aufnimmt (Watt, geglaettet; 0 = unbekannt). Liegt die erlaubte
+ * Leistung ueber dem Verbrauch (viele Macs lassen sie ab Werk offen), setzt die Ruecknahme beim Verbrauch an:
+ * sonst vergingen Minuten, bis ein Schritt ueberhaupt etwas bewirkt. */
+static void klima_schritt(const klima_vorgabe *v, klima_zustand *z, double t_roh, double dt, double p_ist) {
+    double ziel, auf, ab, grenze, d, s;
     if (!z->bereit) {
         z->bereit = 1; z->t_f = t_roh; z->anteil = klima_klemme(klima_kurve(v, t_roh), 0.0, v->deckel);
-        z->pl1 = v->pl1_modus; z->seit_pl1 = 0.0; z->not = 0; z->seit_not = 0.0;
+        z->pl1 = v->pl1_modus; z->boden = v->pl1_boden; z->seit_pl1 = 0.0; z->not = 0; z->seit_not = 0.0;
     }
     if (dt <= 0.0) dt = 0.001;
     z->t_f += (dt / (KLIMA_GLAETTUNG_S + dt)) * (t_roh - z->t_f);
@@ -105,15 +110,23 @@ static void klima_schritt(const klima_vorgabe *v, klima_zustand *z, double t_roh
         z->seit_pl1 += dt;
         grenze = klima_t_grenze(v);
         if ((z->not || (z->t_f > grenze && z->anteil >= d - 0.02)) && z->seit_pl1 >= KLIMA_WARTEN_AB_S) {
-            if (z->pl1 > v->pl1_boden) {
-                z->pl1 -= klima_schrittweite(v) * (z->not ? 2.0 : 1.0);
-                if (z->pl1 < v->pl1_boden) z->pl1 = v->pl1_boden;
+            if (p_ist >= 3.0 && p_ist < z->pl1) {
+                z->pl1 = p_ist;
+                if (p_ist * 0.62 < z->boden) z->boden = p_ist * 0.62 < 4.0 ? 4.0 : p_ist * 0.62;
+            }
+            if (z->pl1 > z->boden) {
+                s = klima_schrittweite(v);
+                if (p_ist >= 3.0 && 0.04 * p_ist < s) s = 0.04 * p_ist < 0.5 ? 0.5 : 0.04 * p_ist;   /* Schritt passend zum Verbrauch */
+                z->pl1 -= s * (z->not ? 2.0 : 1.0);
+                if (z->pl1 < z->boden) z->pl1 = z->boden;
                 z->seit_pl1 = 0.0;
             }
         } else if (!z->not && z->pl1 < v->pl1_modus && z->seit_pl1 >= KLIMA_WARTEN_AUF_S &&
                    (z->t_f < grenze - KLIMA_BAND || (z->anteil < d - 0.05 && z->t_f < grenze - 1.0))) {
             /* kuehl genug, oder der Luefter hat noch Luft bis zum Deckel: Leistung geht vor */
-            z->pl1 += klima_schrittweite(v);
+            s = klima_schrittweite(v);
+            if (p_ist >= 3.0 && 0.04 * p_ist < s) s = 0.04 * p_ist < 0.5 ? 0.5 : 0.04 * p_ist;
+            z->pl1 += s;
             if (z->pl1 > v->pl1_modus) z->pl1 = v->pl1_modus;
             z->seit_pl1 = 0.0;
         }

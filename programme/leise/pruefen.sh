@@ -101,6 +101,18 @@ soll imac leise         -- leise kein-turbo:1 pl1=26000000 pl2=32500000 fenster=
 soll imac power         -- power kein-turbo:0 pl1=65000000 pl2=81250000 fenster=1000000 takt=3400000 epp=- epb=0 gpu=- luefter=40 45 65
 
 # boskoop-klima: nur mit KLIMA=1 und Apple-Luefter schreibt "leise" die Vorgaben fuer den Dienst (/run/leise/klima)
+# Grenze ab Werk offen (100 W / 125 W bei einem 28-W-Prozessor, so gemessen am MacBookPro11,1 nach einem Neustart):
+# Power nimmt die Nennleistung, nicht den offenen Wert. POWER_PL1=0 laesst es wie ab Werk, POWER_PL1=20 setzt fest.
+sh "$D/test-mac.sh" "$T/offen" haswell
+echo 100000000 > "$T/offen/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw"
+echo 125000000 > "$T/offen/sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw"
+soll offen power      -- power kein-turbo:0 pl1=28000000 pl2=35000000 fenster=27983872 takt=3100000 epp=- epb=0 gpu=1100 luefter=55 60 80
+soll offen ausgewogen -- ausgewogen kein-turbo:0 pl1=16800000 pl2=28000000 fenster=10000000 takt=3100000 epp=- epb=6 gpu=1100 luefter=62 70 86
+echo POWER_PL1=0 > "$T/offen/etc/leise.conf"
+soll offen power      -- power kein-turbo:0 pl1=100000000 pl2=125000000 fenster=27983872 takt=3100000 epp=- epb=0 gpu=1100 luefter=55 60 80
+echo POWER_PL1=20 > "$T/offen/etc/leise.conf"
+soll offen power      -- power kein-turbo:0 pl1=20000000 pl2=25000000 fenster=27983872 takt=3100000 epp=- epb=0 gpu=1100 luefter=55 60 80
+
 klima_soll() {   # MAC MODUS -- ERWARTET (eine Zeile)
   LEISE_WURZEL=$T/$1 sh "$D/leise" "$2" >/dev/null 2>&1
   ist=$(cat "$T/$1/run/leise/klima" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'); [ -n "$ist" ] || ist=-
@@ -122,6 +134,11 @@ echo "MacBookPro11,1 PL1=8 AUSGEWOGEN_PL1=13 KLIMA=1" > "$T/klima/usr/share/bosk
 klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=8.0 boden=5.0
 echo KLIMA=0 > "$T/klima/etc/leise.conf"
 klima_soll klima leise      -- -
+# "leise klima an|aus" merkt die Wahl in /etc/leise.conf und geht vor die Modell-Tabelle
+LEISE_WURZEL=$T/klima sh "$D/leise" klima an >/dev/null 2>&1
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=8.0 boden=5.0
+LEISE_WURZEL=$T/klima sh "$D/leise" klima aus >/dev/null 2>&1
+[ "$(cat "$T/klima/etc/leise.conf")" = KLIMA=0 ] && [ ! -e "$T/klima/run/leise/klima" ] && echo "ok    klima aus: gemerkt, Vorgabe entfernt" || { echo "FEHLER klima aus"; FEHLER=1; }
 # Mac ohne Apple-Luefter (kein applesmc): nie
 sh "$D/test-mac.sh" "$T/klima2" haswell; echo KLIMA=1 > "$T/klima2/etc/leise.conf"
 klima_soll klima2 ausgewogen -- -

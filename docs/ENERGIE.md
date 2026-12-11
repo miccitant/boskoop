@@ -13,7 +13,7 @@ Tacho-Symbol oben rechts oder Systemeinstellungen → Batterie.
 |---|---|---|---|
 | **Leise** | Surfen, Schreiben, Filme, möglichst still | kein Turbo, Dauerleistung 40 %, Grafik-Takt 60 % | ab 68 °C, voll ab 88 °C |
 | **Ausgewogen** (Standard) | Alltag: schnell, ohne lauten Lüfter | Turbo für kurze Spitzen (bis 10 s), Dauerleistung 60 % | ab 62 °C, voll ab 86 °C |
-| **Power** | Spiele, Video-Export, große Aufgaben | alles offen wie ab Werk | ab 55 °C, voll ab 80 °C |
+| **Power** | Spiele, Video-Export, große Aufgaben | volle Nennleistung des Prozessors, Turbo frei | ab 55 °C, voll ab 80 °C |
 
 Die Idee hinter **Ausgewogen**: Ein Programm starten oder eine Seite laden dauert Sekunden, dafür gibt es volle
 Kraft. Laut wird ein Mac erst, wenn er minutenlang viel Leistung zieht (Videokonferenz, viele Tabs, Spiel). Nur
@@ -46,7 +46,7 @@ getestet hat.
 |---|---|---|---|---|---|
 | Ende 2006 – 2010 | Core 2 Duo, Xeon 5000 | MacBook2,1–7,1 · MacBookPro2,1–5,5 und 7,1 · MacBookAir1,1–3,2 · iMac5,1–10,1 · Macmini2,1–4,1 · MacPro1,1–3,1 | höchster Takt 70 % | voller Takt, Lüfter mittel | voller Takt, Lüfter früh |
 | 2009 – 2010 | erste Core i, Xeon | MacBookPro6,1 und 6,2 · iMac11,1–11,3 · MacPro4,1 und 5,1 | Takt 70 %, kein Turbo | voller Grundtakt, kein Turbo | mit Turbo |
-| 2011 – 2015 | Core i 2. bis 5. Generation | MacBookPro8,1–12,1 · MacBookAir4,1–7,2 · MacBook8,1 · iMac12,1–16,2 · Macmini5,1–7,1 · MacPro6,1 | Dauerleistung 40 % in Watt, kein Turbo, Grafik 60 % | Turbo kurz, Dauerleistung 60 % | Werte ab Werk |
+| 2011 – 2015 | Core i 2. bis 5. Generation | MacBookPro8,1–12,1 · MacBookAir4,1–7,2 · MacBook8,1 · iMac12,1–16,2 · Macmini5,1–7,1 · MacPro6,1 | Dauerleistung 40 % in Watt, kein Turbo, Grafik 60 % | Turbo kurz, Dauerleistung 60 % | Nennleistung auf Dauer (Werte ab Werk, wenn sie darunter liegen) |
 | 2016 – 2017 | Core i 6. und 7. Generation | MacBookPro13,1–14,3 · MacBook9,1 und 10,1 · iMac17,1–18,3 | wie oben, dazu Energie-Vorliebe „sparsam“ | wie oben, Vorliebe „ausgewogen“ | Vorliebe „Leistung“ |
 
 Technik dahinter: ab 2011 die Leistungsgrenze des Prozessors (RAPL: Dauer, Spitze, Zeitfenster) und der Turbo-Schalter;
@@ -98,6 +98,7 @@ YouTube H.264 verlangt. Sie darf nur auf YouTube arbeiten. Ausschalten: im Brows
 PL1=8                  # Leise: Dauerleistung fest in Watt
 AUSGEWOGEN_PL1=17      # Ausgewogen: Dauerleistung fest in Watt
 AUSGEWOGEN_FENSTER=10  # so lange darf eine Spitze dauern (Sekunden)
+POWER_PL1=0            # Power: 0 = Grenze wie ab Werk (oft offen), sonst fest in Watt
 AUSGEWOGEN_LUEFTER="62 70 86"   # Lüfter ab / steigt ab / voll ab (°C)
 STANDARD=ausgewogen    # Modus, solange niemand einen gewählt hat
 SPIEL_MODUS=power      # Modus während eines Spiels (leer = keiner)
@@ -105,7 +106,12 @@ SPIEL_MODUS=power      # Modus während eines Spiels (leer = keiner)
 
 Im Terminal: `leise status` zeigt den Stand, `sudo leise leise|ausgewogen|power` schaltet um.
 
-## Zum Ausprobieren: boskoop-klima
+**Power und die Grenze ab Werk:** Viele Macs lassen die Leistungsgrenze ab Werk offen (gemessen am MacBook Pro 13"
+2013: 100 W bei einem 28-W-Prozessor), weil macOS selbst regelt. Unter Linux liefe Dauerlast von Prozessor und
+Grafik dann bis an die Temperaturgrenze. Power setzt deshalb auf Dauer die Nennleistung des Prozessors und kurz ein
+Viertel mehr. Liegt der Wert ab Werk darunter, bleibt er. `POWER_PL1=0` lässt alles wie ab Werk.
+
+## boskoop-klima: Lüfter und Leistung in einem Regler
 
 Bisher regeln zwei Programme nebeneinander: `leise` begrenzt die Leistung, `mbpfan` den Lüfter. Keines weiß vom
 anderen. `mbpfan` dreht bei steigender Temperatur schnell hoch und erst spät wieder herunter, und wie laut ein
@@ -123,16 +129,28 @@ Sicherheit: Der Lüfter bleibt in Apples Automatik. boskoop-klima hebt nur die M
 jederzeit von sich aus schneller drehen. Hängt der Dienst, regelt der Mac weiter. Endet er mit einem Fehler,
 übernimmt wieder `mbpfan`.
 
-Noch ist der Regler auf keinem Mac von selbst an. Einschalten (MacBooks mit Apple-Lüfter, ab 2011 auch mit
-Leistungsregelung):
+Von selbst an ist der Regler nur auf Modellen, auf denen er gemessen wurde. Bisher ist das das **MacBook Pro 13"
+Ende 2013 / Mitte 2014** (MacBookPro11,1). Gemessen am 12.12.2026, je 150 s Volllast, davor zwei Lastspitzen von 8 s:
+
+| | boskoop-klima | mbpfan |
+|---|---|---|
+| Power, Volllast | 19,5 W, 4620 U/min, 84 °C | 19,3 W, 6180 U/min, 79 °C |
+| Power, kurze Lastspitzen | höchstens 2060 U/min | höchstens 6180 U/min |
+| Ausgewogen, Volllast (13 W) | 2580 U/min, 77 °C | 2600 bis 2900 U/min, 75 bis 77 °C |
+| Leise, Volllast (8 W) | 1300 U/min, 69 °C | 1300 bis 1350 U/min, 67 bis 70 °C |
+
+Der Gewinn liegt in Power und bei kurzen Lastspitzen: gleiche Leistung, deutlich weniger Drehzahl, dafür etwa
+5 °C wärmer. Leise und Ausgewogen sind unter Dauerlast gleich laut wie bisher.
+
+Auf allen anderen Macs mit Apple-Lüfter lässt er sich einschalten und wieder ausschalten:
 
 ```
-sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'
+sudo leise klima an
+sudo leise klima aus
 ```
 
-`leise status` zeigt dann eine Zeile „Klima“, `boskoop-klima --zeigen` alles, was der Regler sieht. Zurück:
-`KLIMA=1` aus `/etc/leise.conf` löschen und `sudo leise start`. Eigene Obergrenzen: `LEISE_DECKEL=15`,
-`AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`.
+`leise status` zeigt dann eine Zeile „Klima“, `boskoop-klima --zeigen` alles, was der Regler sieht. Eigene
+Obergrenzen in `/etc/leise.conf`: `LEISE_DECKEL=15`, `AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`.
 
 Am einfachsten zum Vergleichen: `sudo leise-messen klima` schaltet boskoop-klima nur für die Dauer der Messung
 ein (etwa 13 Minuten: kurze Lastspitzen und volle Last in allen drei Modi) und danach wieder aus.
@@ -190,7 +208,7 @@ Speedometer icon at the top right, or System Settings → Battery.
 |---|---|---|---|
 | **Quiet** | browsing, writing, movies, as silent as possible | no turbo, 40 % sustained power, graphics clock 60 % | from 68 °C, full at 88 °C |
 | **Balanced** (default) | everyday use: fast without a loud fan | turbo for short bursts (up to 10 s), 60 % sustained power | from 62 °C, full at 86 °C |
-| **Power** | games, video export, big tasks | everything open, factory values | from 55 °C, full at 80 °C |
+| **Power** | games, video export, big tasks | the processor's full rated power, turbo free | from 55 °C, full at 80 °C |
 
 The idea behind **Balanced**: launching an app or loading a page takes seconds, and gets full power. A Mac only
 becomes loud when it draws a lot of power for minutes (video call, many tabs, a game). Only that sustained load is
@@ -221,7 +239,7 @@ boskoop does not look up the model but what the processor can do, so it also fit
 |---|---|---|---|---|---|
 | late 2006 – 2010 | Core 2 Duo, Xeon 5000 | MacBook2,1–7,1 · MacBookPro2,1–5,5 and 7,1 · MacBookAir1,1–3,2 · iMac5,1–10,1 · Macmini2,1–4,1 · MacPro1,1–3,1 | highest clock 70 % | full clock, medium fan curve | full clock, early fan |
 | 2009 – 2010 | first Core i, Xeon | MacBookPro6,1 and 6,2 · iMac11,1–11,3 · MacPro4,1 and 5,1 | clock 70 %, no turbo | full base clock, no turbo | with turbo |
-| 2011 – 2015 | Core i 2nd to 5th generation | MacBookPro8,1–12,1 · MacBookAir4,1–7,2 · MacBook8,1 · iMac12,1–16,2 · Macmini5,1–7,1 · MacPro6,1 | 40 % sustained power in watts, no turbo, graphics 60 % | turbo for bursts, 60 % sustained | factory values |
+| 2011 – 2015 | Core i 2nd to 5th generation | MacBookPro8,1–12,1 · MacBookAir4,1–7,2 · MacBook8,1 · iMac12,1–16,2 · Macmini5,1–7,1 · MacPro6,1 | 40 % sustained power in watts, no turbo, graphics 60 % | turbo for bursts, 60 % sustained | rated power sustained (factory values if they are lower) |
 | 2016 – 2017 | Core i 6th and 7th generation | MacBookPro13,1–14,3 · MacBook9,1 and 10,1 · iMac17,1–18,3 | as above plus energy preference "power saving" | as above, preference "balanced" | preference "performance" |
 
 Under the hood: from 2011 the processor's power limit (RAPL: sustained, burst, time window) and the turbo switch;
@@ -266,9 +284,12 @@ H.264. It is only allowed to work on YouTube. To turn it off: in the browser und
 ### Tune it yourself
 
 `/etc/leise.conf` (edit with `sudo`, then pick the mode again). The keys are shown in the German section above.
+Many Macs leave the power limit open at the factory (measured on a MacBook Pro 13" 2013: 100 W for a 28 W
+processor) because macOS manages power itself. Power therefore sets the processor's rated power for sustained load
+and a quarter more for bursts; a lower factory value is kept. `POWER_PL1=0` keeps the factory setting.
 In the terminal: `leise status` shows the state, `sudo leise leise|ausgewogen|power` switches (quiet, balanced, power).
 
-### To try: boskoop-klima
+### boskoop-klima: fan and power in one controller
 
 So far two programs work side by side: `leise` limits power, `mbpfan` drives the fan, and neither knows about
 the other. `boskoop-klima` does both in one controller. Each mode has a **fan ceiling** (Quiet 15 %, Balanced 40 %,
@@ -279,8 +300,11 @@ steps instead of getting louder. Close to the processor's limit there is no ceil
 Safety: the fan stays in Apple's automatic mode. boskoop-klima only raises the minimum speed, so the Mac can
 always spin faster on its own and keeps regulating if the service hangs; if the service fails, `mbpfan` takes over.
 
-It is not on by default on any Mac yet. Switch it on with
-`sudo sh -c 'echo KLIMA=1 >> /etc/leise.conf; leise start'`; `leise status` then shows a “Climate” line.
+It is on by default only on models where it has been measured. So far that is the **MacBook Pro 13" late 2013 /
+mid 2014** (MacBookPro11,1): in Power under full load 4620 rpm at 84 °C instead of 6180 rpm at 79 °C with the same
+19 W, and at most 2060 instead of 6180 rpm during short load spikes; Quiet and Balanced are as loud as before.
+On every other Mac with an Apple fan: `sudo leise klima an` switches it on, `sudo leise klima aus` off;
+`leise status` then shows a “Climate” line.
 
 Easiest way to compare: `sudo leise-messen klima` switches boskoop-klima on just for the measurement (about
 13 minutes: short load spikes and full load in all three modes) and off again afterwards; `sudo leise-messen`
