@@ -4,9 +4,9 @@
 
 [Deutsch](README.md) · **English**
 
-**Give an old Intel MacBook (about 2009–2015) a second life with Linux, and keep the Mac feel.**
+**Give an old Intel Mac (MacBook, iMac, Mac mini, about 2009–2015) a second life with Linux, and keep the Mac feel.**
 
-boskoop is a ready-to-use Linux for MacBooks that no longer get a current macOS. It is based on Linux Mint 22.3 Xfce. It looks like a Mac, the keys work like on a Mac, and a migration assistant brings over your data from the old Mac or from a Time Machine backup.
+boskoop is a ready-to-use Linux for Intel Macs that no longer get a current macOS. It is based on Linux Mint 22.3 Xfce. It looks like a Mac, the keys work like on a Mac, and a migration assistant brings over your data from the old Mac or from a Time Machine backup.
 
 boskoop speaks **English and German**: its own apps follow the language you choose during installation. With any other language they appear in English, while the rest of the system (Linux Mint) uses your language.
 
@@ -30,7 +30,7 @@ You don't need any Linux knowledge, and you don't have to type commands.
 1. **Back up your data**, for example with Time Machine. Installing erases macOS.
 2. **Download boskoop:** [big green button on SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (about 4 GB).
 3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io).
-4. **Start from the stick:** turn on the MacBook, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
+4. **Start from the stick:** turn on the Mac, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
 5. **Install:** double-click "Install boskoop 22.3.2" on the desktop and follow the questions.
 6. **Bring your data back** with the migration assistant in the welcome tour.
 
@@ -57,20 +57,27 @@ Older versions (such as 22.3, German only) stay in the [file list on SourceForge
 - **Finder (Thunar):** hidden files are shown dimmed, like on a Mac; **Space** shows Quick Look (images, PDFs, text, videos). Its own icon, a two-tone pixel face with sunglasses, instead of a copy of the Apple Finder (for systems already installed: `sudo sh programme/finder-symbol/einrichten.sh`, undo with `zurueck.sh`)
 - **Mac habits:** **⌘ Space** Spotlight (apps, files, calculations), **⇧⌘3/4/5** screenshots on the Desktop, **Mission Control** with three fingers, F3 or hot corners, **LocalSend** instead of AirDrop, Timeshift as **Time Machine** ([details](programme/mac-gewohnheiten/LIESMICH.md))
 - **Update-proof:** the boskoop guard checks after every update that the trackpad driver, dimmed Finder, boot logo, Wi-Fi driver and zram setting are still in place and restores them by itself (`sudo boskoop-wache --status` shows the state)
-- **Battery charge limit:** stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
+- **Battery charge limit** (laptops): stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
 - **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games
 - **Quiet / Power:** speedometer icon at the top right. "Quiet" (default) throttles processor and graphics so the fan stays almost silent; "Power" gives full performance.
 - **Wi-Fi driver** for Broadcom chips, APFS read support
 - **Welcome tour** with a device check: adjusts effects, scaling (Retina or normal) and disk tuning to the model
 - **Migration assistant:** reads Time Machine (HFS+), the Mac disk (HFS+/APFS) or a folder; converts Apple Mail, contacts, calendars and bookmarks. The Mac drive is only read, never changed.
 
-## Which MacBooks?
+## Which Macs?
 
-Tested on a 13" MacBook Pro, late 2013. Meant for Intel MacBooks from 2009 to 2015. Not recommended from 2016 on (Touch Bar, T1/T2 chip). Reports about other models are very welcome.
+boskoop is meant for every Intel Mac that no longer gets a current macOS:
+
+- **MacBook, MacBook Air and MacBook Pro 2009–2015:** this is what boskoop is made for. Tested on a 13" MacBook Pro, late 2013.
+- **iMac (2009–2017), Mac mini (2009–2014) and Mac Pro (2009–2013):** should run just as well, but are not tested yet. **Testers wanted!**
+- **Macs from late 2006 to 2008:** experimental, testers wanted.
+- **Not recommended:** MacBooks from 2016 on (Touch Bar, T1 chip). **Doesn't work:** Macs with a T2 chip (2018 and later) and Macs with Apple silicon (M1 and newer).
+
+On an iMac, Mac mini or Mac Pro only the laptop parts drop out: the battery limit and the trackpad tour don't appear there. Does boskoop run on your Mac? Add it to the [model list](docs/MODELLE.md) or tell us through the [form](https://github.com/miccitant/boskoop/issues/new/choose).
 
 ## Why "boskoop"?
 
-The Macintosh is named after an apple variety. Boskoop is one too: an old, sturdy variety that keeps well and still tastes good. That's what an old MacBook should become.
+The Macintosh is named after an apple variety. Boskoop is one too: an old, sturdy variety that keeps well and still tastes good. That's what an old Mac should become.
 
 The logo is a stepped diamond like in a woven kilim, with a blocky pixel apple inside. The pixel apple is by **Heidi Trimmel**, thank you! The name is written in lowercase: **boskoop**.
 
@@ -86,7 +93,7 @@ You don't need to be a programmer to help. [**Suggest a feature or ask a questio
 - **💡 Feature request:** something is missing in boskoop, or could be easier.
 - **🐞 Something doesn't work:** a bug.
 
-English or German, in your own words. Reports of which MacBook models it does or doesn't run on help the most: add yours to the [model list](docs/MODELLE.md). All ways to help, including translating and code: [CONTRIBUTING.md](CONTRIBUTING.md).
+English or German, in your own words. Reports of which Mac models it does or doesn't run on help the most, especially from iMac, Mac mini and Mac Pro owners: add yours to the [model list](docs/MODELLE.md). All ways to help, including translating and code: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Want boskoop in your language? The texts of boskoop's own apps are in `sprachen/` (gettext `.po` files). See [sprachen/README.md](sprachen/README.md) for how to add a language.
 

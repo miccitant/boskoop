@@ -1336,7 +1336,7 @@ class Helfer:
         except Abbruch:
             abgebrochen = True
         except OSError as e:
-            fehler = (_("Auf diesem MacBook ist kein Platz mehr frei.") if e.errno == 28 else str(e))
+            fehler = (_("Auf diesem Mac ist kein Platz mehr frei.") if e.errno == 28 else str(e))
         self.melde({"typ": "fertig", "bericht": bericht, "hinweise": hinweise, "abgebrochen": abgebrochen,
                     "fehler": fehler, "dateien": kop.dateien, "gleich": kop.gleich,
                     "probleme": kop.fehler[:20], "anzahl_probleme": len(kop.fehler), "home": kop.home})
@@ -1575,7 +1575,7 @@ def gui_main(bilder=None):
             tipp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             tipp.get_style_context().add_class("karte")
             tipp.pack_start(lab(_("Tipp: Der alte Mac läuft noch?"), "kartentitel"), False, False, 0)
-            tipp.pack_start(lab(_("Verbinde ihn per Thunderbolt- oder FireWire-Kabel mit diesem MacBook und halte beim "
+            tipp.pack_start(lab(_("Verbinde ihn per Thunderbolt- oder FireWire-Kabel mit diesem Mac und halte beim "
                                   "Einschalten die Taste T gedrückt. Dann erscheint er hier wie eine externe Festplatte. "
                                   "Bei Macs mit Apple-Chip: im Wiederherstellungsmodus „Laufwerk teilen“."), "klein"),
                          False, False, 0)
@@ -1814,7 +1814,7 @@ def gui_main(bilder=None):
             b = sum(self.messung[k]["bytes"] for k in self.gewaehlt())
             self.gesamt = b
             ok = b < (self.frei or 0) - 2e9
-            txt = _("Ausgewählt: {menge} · Frei auf diesem MacBook: {frei}").format(menge=groesse(b), frei=groesse(self.frei or 0))
+            txt = _("Ausgewählt: {menge} · Frei auf diesem Mac: {frei}").format(menge=groesse(b), frei=groesse(self.frei or 0))
             if not ok and b:
                 txt += "\n" + _("Das passt nicht ganz. Lass etwas weg (z. B. Filme oder Downloads).")
             self.summe.set_text(txt)
@@ -1829,7 +1829,7 @@ def gui_main(bilder=None):
             b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
             b.set_valign(Gtk.Align.CENTER)
             b.pack_start(lab(_("Deine Daten kommen herüber …"), "titel", xalign=0.5), False, False, 0)
-            b.pack_start(lab(_("Das kann je nach Menge eine Weile dauern. Lass das MacBook am besten am Netzteil."),
+            b.pack_start(lab(_("Das kann je nach Menge eine Weile dauern. Ein MacBook lässt du am besten am Netzteil."),
                              "untertitel", xalign=0.5), False, False, 0)
             self.balken = Gtk.ProgressBar()
             self.balken.set_margin_top(18)
