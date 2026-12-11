@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>boskoop Paketquelle</title>
+<style>
+  body { margin: 0; background: #241519; color: #fff4dc; font: 17px/1.55 system-ui, -apple-system, "Inter", sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 48px 24px; }
+  h1 { font-size: 2.2em; margin: 0 0 .2em; letter-spacing: -.02em; }
+  h2 { font-size: 1.15em; margin: 2em 0 .4em; color: #f4bd45; }
+  code, pre { font: 15px/1.5 "JetBrains Mono", ui-monospace, monospace; }
+  pre { background: #3a1d14; border: 1px solid #a8352a; border-radius: 10px; padding: 14px 16px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+  a { color: #f4bd45; }
+  .klein { color: #d9c7a8; font-size: .9em; }
+</style>
+</head>
+<body>
+<main>
+<h1>boskoop Paketquelle</h1>
+<p>Hier holt sich boskoop seine Updates. Wer boskoop installiert hat, bekommt neue Versionen von boskoops eigenen
+Programmen (Apfelmenü, Systemeinstellungen, Willkommenstour, Spotlight, Kontrollzentrum …) ganz normal über die
+<strong>Aktualisierungsverwaltung</strong>, zusammen mit den Updates von Linux Mint.</p>
+<p>Aktuelle Version: <strong>boskoop @@VERSION@@</strong></p>
+
+<h2>boskoop 22.3, 22.3.1 oder 22.3.2 installiert?</h2>
+<p>Einmal das Terminal öffnen (schwarzes Symbol im Dock), diese Zeile hineinkopieren und mit der Eingabetaste
+bestätigen. Danach nach dem eigenen Passwort gefragt werden ist normal.</p>
+<pre>curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh</pre>
+<p>Ab dann kommen boskoop-Updates von selbst. Eigene Einstellungen in den Benutzerkonten bleiben, wie sie sind.
+Ab boskoop 22.3.3 ist die Paketquelle schon eingebaut.</p>
+
+<h2>Für Neugierige</h2>
+<pre>deb [arch=amd64 signed-by=/usr/share/keyrings/boskoop-archiv.gpg] https://miccitant.github.io/boskoop/apt boskoop main</pre>
+<p class="klein">Schlüssel: <a href="boskoop-archiv.gpg">boskoop-archiv.gpg</a> ·
+Quelltext und Bauanleitung: <a href="https://github.com/miccitant/boskoop/tree/main/paket">github.com/miccitant/boskoop</a> ·
+Die Pakete baut GitHub automatisch aus dem Quelltext.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,283 @@
+#!/bin/sh
+# Legt alle Dateien des Pakets "boskoop" in ZIEL ab (wie spaeter im System: ZIEL/usr/local/bin/...).
+# Nur boskoops eigene Programme und Systemdateien aus diesem Repo, nichts aus einem Benutzerkonto.
+#   sh paket/inhalt.sh ZIEL
+# Benutzt von paket/deb-bauen.sh (Paketquelle und ISO). Braucht zum Bauen:
+#   gcc pkg-config rsync python3 libgtk-3-dev libx11-dev libxi-dev libxrandr-dev libxcomposite-dev
+#   libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxtst-dev libatspi2.0-dev
+# Regeln: keine Datei, die einem anderen Paket gehoert (dpkg wuerde abbrechen); nichts, was Benutzer
+# selbst einstellen (das bleibt in ihren Konten); Einstellungen in /etc, die man aendern darf
+# (leise.conf, wache.conf), kommen als Vorgabe nach /usr/share/boskoop/vorgaben (postinst ergaenzt sie).
+set -e
+C=$(cd "$(dirname "$0")/.." && pwd)
+R=${1:?Zielordner fehlt}
+mkdir -p "$R"
+put() { install -D -m "$3" "$1" "$R/$2"; }
+# WhiteSur-Symbolthemen, die boskoop mitbringt (das ISO kopiert sie aus dem Referenz-Konto)
+THEMEN="WhiteSur WhiteSur-dark WhiteSur-light"
+BAU=$(mktemp -d); trap 'rm -rf "$BAU"' EXIT
+
+# ---------- Akku-Limit ----------
+cc -O2 -o "$BAU/smc-akku" "$C/programme/akku-limit/smc-akku.c"
+put $BAU/smc-akku                                  usr/local/bin/smc-akku 755
+put $C/programme/akku-limit/akku-limit-apply       usr/local/bin/akku-limit-apply 755
+put $C/programme/akku-limit/akku-limit-gui         usr/local/bin/akku-limit-gui 755
+put $C/programme/akku-limit/akku-limit.service     etc/systemd/system/akku-limit.service 644
+put $C/programme/akku-limit/at.macfixer.akkulimit.policy usr/share/polkit-1/actions/at.macfixer.akkulimit.policy 644
+put $C/programme/akku-limit/akku-limit.desktop     usr/share/applications/akku-limit.desktop 644
+# nur auf Macs mit Apple-SMC starten
+sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"
+# merken, ob dieses MacBook es unterstuetzt (fuer die Willkommenstour)
+sed -i 's#^exit \$RC$#mkdir -p /run/akku-limit; [ $RC = 0 ] \&\& echo ok > /run/akku-limit/status || echo nein > /run/akku-limit/status\nexit $RC#' "$R/usr/local/bin/akku-limit-apply"
+[ "$(grep -c run/akku-limit/status "$R/usr/local/bin/akku-limit-apply")" = 1 ] || { echo "akku-limit-apply: Status-Zeile fehlt"; exit 1; }
+
+# ---------- Erster Start, 32-Bit-EFI, Tastatur, Trackpad ----------
+put $C/iso/erster-start.sh          usr/local/bin/mac-erster-start 755
+put $C/iso/efi32-installieren.sh    usr/local/sbin/boskoop-efi32 755
+put $C/config/root/etc/X11/xorg.conf.d/30-touchpad.conf etc/X11/xorg.conf.d/30-touchpad.conf 644
+put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644
+put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput.conf 644
+# Startbildschirm (Plymouth): Pixel-Apfel statt Linux Mint
+for f in "$C"/extras/startbild/boskoop/*; do put "$f" "usr/share/plymouth/themes/boskoop/$(basename "$f")" 644; done
+mkdir -p "$R/etc/polkit-1/rules.d"
+cat > "$R/etc/polkit-1/rules.d/50-gamemode-governor.rules" <<'EOF'
+// GameMode darf fuer angemeldete Benutzer den CPU-Modus auf "performance" stellen (nur waehrend eines Spiels)
+polkit.addRule(function(action, subject) {
+    if (action.id == "com.feralinteractive.GameMode.governor-helper" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+EOF
+# Option-Taste als AltGr (fuer Toshy), egal welches Tastaturlayout beim Installieren gewaehlt wird
+mkdir -p "$R/etc/X11/xorg.conf.d"
+cat > "$R/etc/X11/xorg.conf.d/00-option-altgr.conf" <<'EOT'
+Section "InputClass"
+    Identifier "Option-Taste als AltGr"
+    MatchIsKeyboard "on"
+    Option "XkbOptions" "lv3:ralt_switch"
+EndSection
+EOT
+# Mac-Tastatur automatisch erkennen (vor dem Anmeldebildschirm)
+put $C/programme/mac-tastatur/mac-tastatur.sh usr/local/sbin/mac-tastatur 755
+cat > "$R/etc/systemd/system/mac-tastatur.service" <<'EOT'
+[Unit]
+Description=Apple-Tastatur erkennen und Mac-Layout einstellen
+After=systemd-udev-settle.service systemd-udev-trigger.service
+Before=display-manager.service lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mac-tastatur
+
+[Install]
+WantedBy=multi-user.target
+EOT
+
+# ---------- Willkommenstour, Umzugsassistent ----------
+put $C/programme/willkommen/willkommen usr/local/bin/willkommen 755
+put $C/programme/willkommen/willkommen.desktop usr/share/applications/willkommen.desktop 644
+U=$C/programme/daten-uebernehmen
+put $U/daten-uebernehmen usr/local/bin/daten-uebernehmen 755
+put $U/daten-uebernehmen.desktop usr/share/applications/daten-uebernehmen.desktop 644
+put $U/at.macfixer.daten-uebernehmen.policy usr/share/polkit-1/actions/at.macfixer.daten-uebernehmen.policy 644
+put $U/daten-uebernehmen.svg usr/share/icons/hicolor/scalable/apps/daten-uebernehmen.svg 644
+
+# ---------- Mac-Gewohnheiten: Spotlight, Uebersicht, Bildschirmfotos, Mission Control, aktive Ecken ----------
+M=$C/programme/mac-gewohnheiten
+cc -O2 -o "$BAU/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr
+cc -O2 -o "$BAU/boskoop-mission" "$M/mission-control/boskoop-mission.c" \
+    $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
+put $BAU/boskoop-mission                      usr/local/bin/boskoop-mission 755
+put $BAU/boskoop-ecken                        usr/local/bin/boskoop-ecken 755
+put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 755
+put $M/spotlight/boskoop-spotlight.desktop    usr/share/applications/boskoop-spotlight.desktop 644
+put $M/uebersicht/boskoop-uebersicht          usr/local/bin/boskoop-uebersicht 755
+put $M/bildschirmfoto/boskoop-bildschirmfoto  usr/local/bin/boskoop-bildschirmfoto 755
+put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
+put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
+put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
+put $M/mission-control/ecken.conf             etc/xdg/boskoop/ecken.conf 644
+put $M/mission-control/boskoop-ecken-einstellen.desktop usr/share/applications/boskoop-ecken-einstellen.desktop 644
+put $M/mission-control/mission-control.desktop usr/share/applications/mission-control.desktop 644
+for f in gewohnheiten-konto toshy-bildschirmfoto.py localsend-aktion.py; do
+    put $M/$f usr/share/boskoop/mac-gewohnheiten/$f 755; done
+put $M/touchegg.conf usr/share/boskoop/mac-gewohnheiten/touchegg.conf 644
+
+# ---------- Mac-Lieblinge: Kontrollzentrum, Mitteilungszentrale, Night Shift, Emoji, Diktieren, Tags ----------
+L=$C/programme/mac-lieblinge
+sh "$L/bauen.sh" "$R/usr/local/bin"
+put $L/diktat/boskoop-diktat                  usr/local/bin/boskoop-diktat 755
+put $L/tags/boskoop-tags                      usr/local/bin/boskoop-tags 755
+put $L/emoji/emoji.tsv                        usr/share/boskoop/emoji.tsv 644
+for f in lieblinge-konto toshy-lieblinge.py tags/tags-aktion.py; do
+    put $L/$f usr/share/boskoop/mac-lieblinge/$(basename $f) 755; done
+put $L/diktat/einrichten.sh                   usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh 755
+put $L/symbole/boskoop-kontrollzentrum.svg    usr/local/share/icons/hicolor/scalable/apps/boskoop-kontrollzentrum.svg 644
+for f in $L/tags/boskoop-tag-*.svg; do put $f usr/local/share/icons/hicolor/scalable/emblems/$(basename $f) 644; done
+for f in boskoop-kontrollzentrum boskoop-nachtmodus boskoop-emoji boskoop-diktat; do
+    put $L/starter/$f.desktop usr/share/applications/$f.desktop 644; done
+put $L/starter/autostart-boskoop-nachtschicht.desktop  etc/xdg/autostart/boskoop-nachtschicht.desktop 644
+put $L/starter/autostart-boskoop-diktat-taste.desktop  etc/xdg/autostart/boskoop-diktat-taste.desktop 644
+
+# ---------- Verschiedene MacBooks: Skalierung, KeePassXC ----------
+put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
+put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
+# Auch Starts ueber den Namen "keepassxc" (Sitzung wiederherstellen) skaliert
+put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc 755
+
+# ---------- Aeltere Macs (2009-2011): Festplatten-Optimierung ----------
+mkdir -p "$R/etc/udev/rules.d" "$R/etc/systemd/system/preload.service.d" "$R/usr/local/sbin"
+cat > "$R/etc/udev/rules.d/60-festplatte-bfq.rules" <<'EOT'
+# Drehende Festplatten (HDD): BFQ-Planer, damit das System beim Kopieren nicht haengt
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
+EOT
+cat > "$R/usr/local/sbin/ist-hdd" <<'EOT'
+#!/bin/sh
+# Erfolg (0), wenn das System auf einer drehenden Festplatte liegt
+src=$(findmnt -n -o SOURCE /); disk=$(lsblk -ndo PKNAME "$src" 2>/dev/null)
+[ -n "$disk" ] && [ "$(cat /sys/block/$disk/queue/rotational 2>/dev/null)" = 1 ]
+EOT
+chmod 755 "$R/usr/local/sbin/ist-hdd"
+cat > "$R/etc/systemd/system/preload.service.d/nur-hdd.conf" <<'EOT'
+[Service]
+# preload laedt oft genutzte Programme vor: lohnt sich nur bei langsamen Festplatten
+ExecCondition=/usr/local/sbin/ist-hdd
+EOT
+
+# ---------- Leise / Power ----------
+P=$C/programme/leise
+put $P/leise usr/local/bin/leise 755
+put $P/leise-power usr/local/bin/leise-power 755
+put $P/leise-leiste usr/local/bin/leise-leiste 755
+put $P/leise.conf usr/share/boskoop/vorgaben/etc/leise.conf 644
+put $P/leise.service etc/systemd/system/leise.service 644
+put $P/leise-resume.service etc/systemd/system/leise-resume.service 644
+put $P/at.macfixer.leise.policy usr/share/polkit-1/actions/at.macfixer.leise.policy 644
+put $P/leise-power.desktop usr/share/applications/leise-power.desktop 644
+put $P/leise-leiste.desktop etc/xdg/autostart/leise-leiste.desktop 644
+
+# ---------- Ausschaltknopf, Schwung ----------
+put $C/programme/ausschaltknopf/ausschaltknopf usr/local/bin/ausschaltknopf 755
+put $C/programme/ausschaltknopf/ausschaltknopf.desktop etc/xdg/autostart/ausschaltknopf.desktop 644
+put $C/programme/schwung/schwung usr/local/bin/schwung 755
+put $C/programme/schwung/schwung.desktop etc/xdg/autostart/schwung.desktop 644
+
+# ---------- boskoop-Wache: Anpassungen nach Updates pruefen und wiederherstellen ----------
+U=$C/programme/updatefest
+W=usr/local/share/boskoop/wache
+put $U/boskoop-wache          usr/local/sbin/boskoop-wache 755
+put $U/boskoop-wache.service  etc/systemd/system/boskoop-wache.service 644
+put $U/boskoop-wache.timer    etc/systemd/system/boskoop-wache.timer 644
+put $U/99boskoop-wache        etc/apt/apt.conf.d/99boskoop-wache 644
+put $U/wache.conf             usr/share/boskoop/vorgaben/etc/boskoop/wache.conf 644
+put $U/quelle-holen.sh        $W/quelle-holen.sh 644
+put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 644
+for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch; do
+    put $C/programme/thunar-blass/$f $W/thunar-blass/$f 644; done
+for f in deb-bauen.sh stapel.patch zoom-fluessig.patch minimiert.patch mac-ordnung.patch log-sicher.patch \
+         papierkorb-zuruecklegen.patch; do
+    put $C/programme/plank-stapel/$f $W/plank-stapel/$f 644; done
+put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
+put $C/programme/fenster-genie/deb-bauen.sh   $W/fenster-genie/deb-bauen.sh 644
+put $C/programme/fenster-genie/genie.patch    $W/fenster-genie/genie.patch 644
+put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
+put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
+# zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
+put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
+
+# ---------- Mac-Programme: Vorschau, Fotos, Mail/Kalender/Kontakte, iCloud, Office ----------
+MP=$C/programme/mac-programme
+mkdir -p "$R/usr/share/boskoop/mac-programme"; rsync -a --exclude LIESMICH.md "$MP/" "$R/usr/share/boskoop/mac-programme/quelle/"
+put $MP/boskoop-mac-namen      usr/local/sbin/boskoop-mac-namen 755
+put $MP/boskoop-icloud         usr/local/bin/boskoop-icloud 755
+for f in "$MP"/boskoop-*.desktop; do put "$f" "usr/share/applications/$(basename "$f")" 644; done
+put $MP/99boskoop-mac-namen    etc/apt/apt.conf.d/99boskoop-mac-namen 644
+put $MP/programme-konto        usr/share/boskoop/mac-programme/programme-konto 755
+put $MP/pdf-aktionen.py        usr/share/boskoop/mac-programme/pdf-aktionen.py 755
+
+# ---------- Finder-Extras: Archive auspacken, Komprimieren, Objektanzahl ----------
+FE=$C/programme/finder-extras
+mkdir -p "$R/usr/share/boskoop/finder-extras"; rsync -a --exclude LIESMICH.md "$FE/" "$R/usr/share/boskoop/finder-extras/quelle/"
+put $FE/boskoop-auspacken          usr/local/bin/boskoop-auspacken 755
+put $FE/boskoop-komprimieren       usr/local/bin/boskoop-komprimieren 755
+put $FE/boskoop-auspacken.desktop  usr/local/share/applications/boskoop-auspacken.desktop 644
+put $FE/konto.py                   usr/share/boskoop/finder-extras/konto.py 755
+put $FE/konto.sh                   usr/share/boskoop/finder-extras/konto.sh 755
+
+# ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------
+PK=$C/programme/papierkorb
+mkdir -p "$R/usr/share/boskoop/papierkorb"; rsync -a --exclude LIESMICH.md "$PK/" "$R/usr/share/boskoop/papierkorb/quelle/"
+put $PK/papierkorb-konto   usr/share/boskoop/papierkorb/papierkorb-konto 755
+put $PK/plank-deutsch.py   usr/share/boskoop/papierkorb/plank-deutsch.py 755
+
+# ---------- Pixel-Symbole (postinst baut sie in die WhiteSur-Themen ein) ----------
+PS=$C/programme/pixel-symbole
+mkdir -p "$R/usr/share/boskoop/pixel-symbole"; rsync -a --exclude LIESMICH.md --exclude quelle "$PS/" "$R/usr/share/boskoop/pixel-symbole/quelle/"
+put $PS/boskoop-kalender-heute   usr/local/bin/boskoop-kalender-heute 755
+put $PS/boskoop-kalender.service etc/systemd/system/boskoop-kalender.service 644
+put $PS/boskoop-kalender.timer   etc/systemd/system/boskoop-kalender.timer 644
+
+# ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
+python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
+
+# ---------- Eigene Hintergrundbilder (10 Motive in allen MacBook-Aufloesungen) ----------
+HG=$C/programme/hintergruende
+mkdir -p "$R/usr/share/boskoop/hintergruende"; rsync -a --exclude LIESMICH.md --exclude machen.py --exclude bilder "$HG/" "$R/usr/share/boskoop/hintergruende/quelle/"
+put $HG/boskoop-hintergrund-passend usr/local/bin/boskoop-hintergrund-passend 755
+BG=$R/usr/share/backgrounds/boskoop
+mkdir -p "$BG/groessen"
+cp "$HG"/bilder/2880x1800/*.jpg "$BG/"
+for g in "$HG"/bilder/*x*; do cp -r "$g" "$BG/groessen/"; done
+ln -s boskoop.jpg "$BG/boskoop.png"        # alter Name (fruehere boskoop-Versionen)
+chmod -R a+rX "$BG"
+
+# ---------- Logo, Finder-Symbol, Systemeinstellungen, Menueleisten-Symbole ----------
+put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
+for n in boskoop-finder org.xfce.thunar Thunar; do
+    put $C/programme/finder-symbol/boskoop-finder.svg usr/local/share/icons/hicolor/scalable/apps/$n.svg 644
+done
+for n in $THEMEN; do
+    put $C/programme/finder-symbol/boskoop-finder.svg "usr/local/share/icons/$n/apps/scalable/file-manager.svg" 644
+done
+put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
+put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
+put $C/programme/systemeinstellungen/boskoop-einstellungen.svg usr/share/icons/hicolor/scalable/apps/boskoop-einstellungen.svg 644
+LS=$C/programme/systemeinstellungen/leiste-symbole
+for n in $THEMEN; do
+    case "$n" in WhiteSur-dark*) art=dunkel;; *) art=hell;; esac
+    for f in "$LS/$art"/*.svg "$LS/boskoop-apfel.svg"; do put "$f" "usr/local/share/icons/$n/apps/scalable/$(basename "$f")" 644; done
+done
+for f in "$LS"/keepassxc/*.png; do put "$f" "usr/local/share/icons/application/scalable/apps/$(basename "$f")" 644; done
+
+# ---------- Apfel-Menue oben links, Programme-Symbol im Dock ----------
+put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
+A=$C/programme/apfelmenue
+put $A/boskoop-apfel usr/local/bin/boskoop-apfel 755
+put $A/boskoop-apfelmenue usr/local/bin/boskoop-apfelmenue 755
+put $A/boskoop-apfelmenue-zeigen usr/local/bin/boskoop-apfelmenue-zeigen 755
+put $A/apfelmenue-konto usr/share/boskoop/apfelmenue/apfelmenue-konto 755
+put $A/boskoop-apfelmenue.desktop usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop 644
+put $A/autostart-boskoop-apfelmenue.desktop etc/xdg/autostart/boskoop-apfelmenue.desktop 644
+put $A/boskoop-programme.desktop usr/share/applications/boskoop-programme.desktop 644
+# eigene Symbolnamen fuer boskoops Programm-Eintraege (sonst teilt sich "Kalender" ein Symbol mit .ics-Dateien)
+for n in boskoop-programme boskoop-spotlight boskoop-kalender boskoop-kontakte boskoop-icloud-fotos \
+         boskoop-icloud-erinnerungen boskoop-icloud-notizen boskoop-icloud-drive; do
+    f=$R/usr/share/applications/$n.desktop
+    [ -f "$f" ] && sed -i "0,/^Icon=/s/^Icon=.*/Icon=$n/" "$f"
+done
+
+# ---------- Mac-Kuerzel in Menues (⌘S statt Strg+S): GTK-Modul ----------
+GTKMOD=$(pkg-config --variable=libdir gtk+-3.0)/gtk-3.0/modules
+gcc -shared -fPIC -O2 -o "$BAU/libmac-kuerzel.so" "$C/programme/mac-kuerzel/mac-kuerzel.c" $(pkg-config --cflags --libs gtk+-3.0)
+put "$BAU/libmac-kuerzel.so" "${GTKMOD#/}/libmac-kuerzel.so" 644
+
+# ---------- boskoop-info (Logo im Terminal) ----------
+put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
+put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
+
+# ---------- Paketquelle: boskoop-Updates kommen mit der Aktualisierungsverwaltung ----------
+put $C/paket/boskoop-archiv.gpg usr/share/keyrings/boskoop-archiv.gpg 644
+put $C/paket/boskoop.list       etc/apt/sources.list.d/boskoop.list 644
+
+find "$R" -name '__pycache__' -prune -exec rm -rf {} +
+echo "Paketinhalt: $(find "$R" -type f | wc -l) Dateien, $(du -sh "$R" | cut -f1)"

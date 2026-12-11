@@ -1,0 +1,46 @@
+#!/bin/sh
+# boskoop-Paket: nach Installation und jedem Update. Bricht nie ab (ein Fehler hier soll kein Update blockieren).
+# Fasst keine Benutzerkonten an: was jemand selbst eingestellt hat, bleibt.
+[ "$1" = configure ] || exit 0
+
+# Einstellungen, die man selbst aendern darf: fehlende Datei aus der Vorgabe anlegen,
+# neue Schluessel ergaenzen, vorhandene Werte nie ueberschreiben
+V=/usr/share/boskoop/vorgaben
+for f in etc/leise.conf etc/boskoop/wache.conf; do
+    [ -f "$V/$f" ] || continue
+    if [ ! -e "/$f" ]; then
+        install -D -m 644 "$V/$f" "/$f"
+    else
+        grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$V/$f" | while IFS= read -r z; do
+            k=${z%%=*}
+            grep -qE "^[#[:space:]]*$k=" "/$f" || printf '%s\n' "$z" >> "/$f"
+        done
+    fi
+done
+
+# Systemdienste neu einlesen (geaenderte .service/.timer-Dateien)
+if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
+
+# Programm-Liste und Symbole auffrischen
+update-desktop-database -q /usr/share/applications /usr/local/share/applications >/dev/null 2>&1 || true
+gtk-update-icon-cache -f -q /usr/share/icons/hicolor >/dev/null 2>&1 || true
+[ -x /usr/local/sbin/boskoop-mac-namen ] && /usr/local/sbin/boskoop-mac-namen --still >/dev/null 2>&1 || true
+
+# Hintergrundbilder: Xfce-Auswahl zeigt die boskoop-Bilder (auch neu dazugekommene)
+if [ -d /usr/share/xfce4/backdrops ]; then
+    for f in /usr/share/backgrounds/boskoop/*.jpg; do
+        [ -f "$f" ] && ln -sfn "$f" "/usr/share/xfce4/backdrops/$(basename "$f")"
+    done
+fi
+
+# Papierkorb im Dock: deutsche Plank-Texte neu erzeugen (nur wenn boskoop sie schon umgeleitet hat)
+MO=/usr/share/locale/de/LC_MESSAGES/plank.mo
+if [ -f "$MO.plank" ] && [ -f /usr/share/boskoop/papierkorb/plank-deutsch.py ]; then
+    python3 -I /usr/share/boskoop/papierkorb/plank-deutsch.py "$MO.plank" "$MO" >/dev/null 2>&1 || true
+fi
+
+# Pixel-Symbole in die WhiteSur-Symbolthemen einbauen (ohne das Dock neu zu starten)
+if ls -d /usr/share/icons/WhiteSur* >/dev/null 2>&1 && [ -f /usr/share/boskoop/pixel-symbole/quelle/einrichten.sh ]; then
+    BOSKOOP_PAKET=1 sh /usr/share/boskoop/pixel-symbole/quelle/einrichten.sh >/dev/null 2>&1 || true
+fi
+exit 0

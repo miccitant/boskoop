@@ -31,7 +31,7 @@ aufraeumen() {
 }
 trap 'echo "FEHLER bei: $SCHRITT"; aufraeumen' EXIT
 
-SCHRITT="== 1/6 Werkzeuge und eigene Pakete (Trackpad-Treiber, Thunar)"; echo "$SCHRITT"
+SCHRITT="== 1/6 Werkzeuge und eigene Pakete (boskoop, Trackpad-Treiber, Thunar)"; echo "$SCHRITT"
 command -v xorriso >/dev/null || apt-get install -y xorriso
 command -v mcopy >/dev/null && command -v mkfs.vfat >/dev/null || apt-get install -y mtools dosfstools
 apt-get install -y --no-install-recommends dpkg-dev debhelper fakeroot quilt \
@@ -56,6 +56,9 @@ apt-get install -y --no-install-recommends libxtst-dev libatspi2.0-dev >/dev/nul
 apt-get install -y --no-install-recommends meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev \
     libxfce4panel-2.0-dev libxfconf-0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/appmenu-fest/deb-bauen.sh" "$D/debs"
+# boskoops eigene Programme als Paket "boskoop": so bekommt das installierte System spaeter
+# Updates ueber die Paketquelle (siehe paket/LIESMICH.md)
+sudo -u "$BENUTZER" sh "$C/paket/deb-bauen.sh" "$D/debs"
 
 SCHRITT="== 2/6 Mint entpacken"; echo "$SCHRITT"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"
@@ -71,8 +74,6 @@ rsync -a --chown=root:root "$D/bundle/root/" "$R/"
 rsync -a --chown=root:root "$D/bundle/skel/" "$R/etc/skel/"
 echo 80 > "$R/etc/akku-limit.conf"
 mkdir -p "$R/etc/boskoop"; echo "$VERSION" > "$R/etc/boskoop/version"
-# Akku-Limit nur auf Macs mit Apple-SMC starten
-sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"
 install -m 755 "$C/iso/im-chroot.sh" "$R/tmp/im-chroot.sh"
 mkdir -p "$R/tmp/debs"; cp "$D"/debs/*.deb "$R/tmp/debs/"
 

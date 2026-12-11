@@ -1,0 +1,36 @@
+#!/bin/sh
+# Baut die signierte Paketquelle (fuer GitHub Pages) aus den .deb-Dateien in DEBORDNER nach SEITE.
+#   sh paket/quelle-bauen.sh DEBORDNER SEITE
+# Der private Signierschluessel muss im gpg-Schluesselbund liegen (GNUPGHOME); SCHLUESSEL=<Fingerabdruck>
+# waehlt ihn, sonst der eigene Schluessel aus paket/boskoop-archiv.gpg.
+# Ergebnis: SEITE/apt (dists/boskoop/..., pool/main/...), Schluessel, Einrichten-Skript, Startseite.
+set -e
+C=$(cd "$(dirname "$0")/.." && pwd)
+DEBS=${1:?DEBORDNER fehlt}; S=${2:?SEITE fehlt}
+K=${SCHLUESSEL:-$(gpg --show-keys --with-colons "$C/paket/boskoop-archiv.gpg" 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')}
+gpg --list-secret-keys "$K" >/dev/null 2>&1 || { echo "Privater Signierschluessel $K fehlt (GNUPGHOME)."; exit 1; }
+rm -rf "$S"; mkdir -p "$S/apt/pool/main" "$S/apt/dists/boskoop/main/binary-amd64"
+cp "$DEBS"/*.deb "$S/apt/pool/main/"
+cd "$S/apt"
+apt-ftparchive packages pool > dists/boskoop/main/binary-amd64/Packages
+gzip -9nk dists/boskoop/main/binary-amd64/Packages
+apt-ftparchive \
+    -o APT::FTPArchive::Release::Origin=boskoop \
+    -o APT::FTPArchive::Release::Label=boskoop \
+    -o APT::FTPArchive::Release::Suite=boskoop \
+    -o APT::FTPArchive::Release::Codename=boskoop \
+    -o APT::FTPArchive::Release::Architectures=amd64 \
+    -o APT::FTPArchive::Release::Components=main \
+    -o "APT::FTPArchive::Release::Description=boskoop - Linux fuer alte Macs" \
+    release dists/boskoop > dists/boskoop/Release.neu
+mv dists/boskoop/Release.neu dists/boskoop/Release
+gpg --batch --yes --local-user "$K" --digest-algo SHA512 -abs -o dists/boskoop/Release.gpg dists/boskoop/Release
+gpg --batch --yes --local-user "$K" --digest-algo SHA512 --clearsign -o dists/boskoop/InRelease dists/boskoop/Release
+cd "$S"
+cp "$C/paket/boskoop-archiv.gpg" boskoop-archiv.gpg
+cp "$C/paket/einrichten.sh" einrichten.sh
+cp "$C/paket/seite.html" index.html
+v=$(ls apt/pool/main/boskoop_*.deb | sed -E 's#.*/boskoop_(.*)_amd64\.deb#\1#' | tail -1)
+sed -i "s#@@VERSION@@#$v#g" index.html
+touch .nojekyll
+echo "Paketquelle gebaut: $S (boskoop $v)"
