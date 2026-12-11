@@ -2455,7 +2455,7 @@ def xf_name(dev):
 
 
 def schwung_conf():
-    werte = {"staerke": 1.0, "reibung": 0.996, "natuerlich": 1, "pixelabstand": 100}
+    werte = {"staerke": 1.0, "reibung": 0.996, "natuerlich": 1, "pixelabstand": 100, "wischen": 1}
     for z in lies(os.path.join(HOME, ".config/schwung.conf")).splitlines():
         if "=" in z and not z.strip().startswith("#"):
             k, v = (t.strip() for t in z.split("=", 1))
@@ -2528,7 +2528,13 @@ def bereich_trackpad(fenster):
                              lambda v: schwung_schreiben({"reibung": round(v, 3)}),
                              links=_("Kurz"), rechts=_("Lang"), marken=[0.998]))
     s.pack_start(gruppe(*zeilen, titel=_("Scrollen und Zoomen")), False, False, 0)
+    wischen = []
+    if shutil.which("schwung"):
+        wischen = [schalter(_("Zwischen Seiten streichen"), sc.get("wischen", 1) == 1,
+                            lambda w: schwung_schreiben({"wischen": 1 if w else 0}),
+                            unter=_("Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und Finder"))]
     s.pack_start(gruppe(
+        *wischen,
         zeile(_("Mission Control"), wert_label(_("Mit 3 Fingern nach oben streichen"))),
         zeile(_("Zwischen Schreibtischen wechseln"), wert_label(_("Mit 3 Fingern seitlich streichen"))),
         zeile(_("Sekundärklick"), wert_label(_("Mit 2 Fingern klicken"))),

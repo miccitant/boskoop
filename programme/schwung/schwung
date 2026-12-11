@@ -18,7 +18,12 @@ DEFAULTS = {
     "mindesttempo": 40,  # mm/s, darunter kein Nachscrollen
     "natuerlich": 1,     # 1 = natuerliche Richtung wie am Mac
     "pixelabstand": 100, # Grundtempo: libinput 'Scrolling Pixel Distance' (hoeher = langsamer)
+    "wischen": 1,        # 1 = mit zwei Fingern schnell zur Seite wischen = zurueck/vor (Browser, Finder)
 }
+
+# Programme, in denen Wischen mit zwei Fingern zurueck/vor blaettert (WM_CLASS, klein geschrieben)
+WISCH_PROGRAMME = ("firefox", "google-chrome", "chromium", "chromium-browser", "brave-browser", "thunar",
+                   "xreader", "yelp", "epiphany", "vivaldi-stable", "microsoft-edge", "opera")
 
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
 ABS_X, ABS_Y = 0, 1
@@ -85,6 +90,47 @@ class Rad:
     def stopp(self):
         self.rest = [0.0, 0.0]; self.klick = [0, 0]
 
+class Tasten:
+    """Tastendruck ueber XTest (an Toshy vorbei, das nur echte Tastaturen umbelegt)."""
+    def __init__(self):
+        import ctypes, ctypes.util
+        self.x = ctypes.cdll.LoadLibrary(ctypes.util.find_library("X11") or "libX11.so.6")
+        self.t = ctypes.cdll.LoadLibrary(ctypes.util.find_library("Xtst") or "libXtst.so.6")
+        self.x.XOpenDisplay.restype = ctypes.c_void_p
+        self.x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+        self.x.XFlush.argtypes = [ctypes.c_void_p]
+        self.d = self.x.XOpenDisplay(None)
+        if not self.d:
+            raise OSError("kein X-Display")
+    def druecken(self, *keysyms):
+        codes = [self.x.XKeysymToKeycode(self.d, k) for k in keysyms]
+        for k in codes:
+            self.t.XTestFakeKeyEvent(self.d, k, 1, 0)
+        for k in reversed(codes):
+            self.t.XTestFakeKeyEvent(self.d, k, 0, 0)
+        self.x.XFlush(self.d)
+
+def aktives_programm():
+    try:
+        w = subprocess.run(["xprop", "-root", "_NET_ACTIVE_WINDOW"], capture_output=True, text=True, timeout=1).stdout
+        wid = w.split()[-1]
+        k = subprocess.run(["xprop", "-id", wid, "WM_CLASS"], capture_output=True, text=True, timeout=1).stdout
+        return k.lower()
+    except Exception:
+        return ""
+
+def gewischt(start, ende_p, resx, resy):
+    """Schnelles, flaches Wischen mit zwei Fingern? -1 = nach links (vor), 1 = nach rechts (zurueck), 0 = nein"""
+    if not start or not ende_p:
+        return 0
+    dauer = ende_p[0] - start[0]
+    dx = (ende_p[1] - start[1]) / resx
+    dy = (ende_p[2] - start[2]) / resy
+    if 0.04 < dauer < 0.6 and abs(dx) > 20 and abs(dx) > 2.5 * abs(dy):
+        return 1 if dx > 0 else -1
+    return 0
+
 def main():
     c = lade_conf()
     pfad = None
@@ -104,6 +150,13 @@ def main():
     mm2hr = 1000 / 25.4 * 0.2968 / c["pixelabstand"] * 120 * c["staerke"]
     sign = 1 if c["natuerlich"] else -1
     rad = Rad()
+    tasten = None
+    if c["wischen"]:
+        try:
+            tasten = Tasten()
+        except OSError:
+            tasten = None
+    start = None                   # erster Punkt des Zwei-Finger-Wischens
     zwei = False; beruehrt = False
     x = y = None; proben = []      # (t, x, y) waehrend Zwei-Finger
     vx = vy = 0.0                  # mm/s fuer Nachscrollen
@@ -131,9 +184,15 @@ def main():
                     if v: vx = vy = 0.0; rad.stopp()
                 elif t == EV_KEY and code == BTN_TOOL_DOUBLETAP:
                     if v:
-                        zwei = True; proben = []; vx = vy = 0.0; rad.stopp()
+                        zwei = True; proben = []; start = None; vx = vy = 0.0; rad.stopp()
                     elif zwei:
                         zwei = False
+                        richtung = gewischt(start, proben[-1] if proben else None, resx, resy) if tasten else 0
+                        if richtung and any('"%s"' % n in aktives_programm() for n in WISCH_PROGRAMME):
+                            # wie am Mac: nach rechts wischen = zurueck, nach links = vor (Alt+Pfeil)
+                            tasten.druecken(0xffe9, 0xff51 if richtung > 0 else 0xff53)
+                            proben = []; vx = vy = 0.0
+                            continue
                         vx, vy = tempo(proben, ts, resx, resy)
                         if math.hypot(vx, vy) < c["mindesttempo"]:
                             vx = vy = 0.0
@@ -144,6 +203,7 @@ def main():
                 elif t == EV_ABS and code == ABS_Y: y = v
                 elif t == EV_SYN and code == 0 and zwei and x is not None and y is not None:
                     proben.append((ts, x, y))
+                    if start is None: start = (ts, x, y)
                     if len(proben) > 40: del proben[:-40]
         if (abs(vx) > 1 or abs(vy) > 1) and not beruehrt:
             dt = jetzt - letzter
