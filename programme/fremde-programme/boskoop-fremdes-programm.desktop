@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Programs for Other Computers
+Name[de]=Programme für andere Computer
+Comment=Explains Mac and Windows programs and finds the Linux version
+Comment[de]=Erklärt Mac- und Windows-Programme und findet die Linux-Version
+Icon=mintinstall
+Exec=boskoop-fremdes-programm %f
+NoDisplay=true
+Terminal=false
+MimeType=application/x-apple-diskimage;application/x-xar;application/x-msdownload;application/x-ms-dos-executable;application/x-dosexec;application/vnd.microsoft.portable-executable;application/x-msi;
