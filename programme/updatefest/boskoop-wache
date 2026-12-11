@@ -101,7 +101,7 @@ an plank && neu_bauen "Dock (Ordner als Stapel, flüssige Vergrößerung)" plank
     libx11-dev valadoc at-spi2-core dbus-x11 xvfb
 
 # 2c. Fenstermanager (xfwm4): Genie-Effekt beim Minimieren, gruener Knopf macht Vollbild
-an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom)" xfwm4 genie5 \
+an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter)" xfwm4 genie6 \
     fenster-genie/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libdrm-dev libepoxy-dev libgtk-3-dev libstartup-notification0-dev libwnck-3-dev \
     libxcomposite-dev libxdamage-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev libxfixes-dev \

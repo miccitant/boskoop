@@ -1,0 +1,270 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -1835,6 +1835,160 @@
+     redraw_glx_rects (screen_info, &root_rect, 1);
+ }
+ 
++/* boskoop: Bedienungshilfen - Farbfilter (Farben umkehren, Graustufen, Farbenblindheit, Farbton).
++ * Ein Programm setzt die Wurzel-Eigenschaft _BOSKOOP_FARBFILTER (12 Zahlen, jeweils mal 10000:
++ * 3x3-Farbmatrix zeilenweise, dann Verschiebung r g b). Fehlt sie, bleibt alles wie es ist.
++ * Wirkt nur mit dem GLX-Bildabgleich (vblank_mode glx), dort kostet es fast nichts (Grafikkarte). */
++static gboolean boskoop_filter_an = FALSE;
++static GLfloat boskoop_filter_matrix[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
++static GLfloat boskoop_filter_plus[3] = { 0, 0, 0 };
++static GLuint boskoop_filter_prog = 0;
++static GLenum boskoop_filter_prog_art = 0;
++static gboolean boskoop_filter_kaputt = FALSE;
++
++static GLuint
++boskoop_filter_programm (ScreenInfo *screen_info)
++{
++    const gchar *rect =
++        "#extension GL_ARB_texture_rectangle : enable\n"
++        "uniform sampler2DRect bild;\n"
++        "#define HOLEN(p) texture2DRect (bild, p)\n";
++    const gchar *flach =
++        "uniform sampler2D bild;\n"
++        "#define HOLEN(p) texture2D (bild, p)\n";
++    const gchar *rest =
++        "uniform mat3 farbe;\n"
++        "uniform vec3 plus;\n"
++        "void main () {\n"
++        "  vec3 c = HOLEN (gl_TexCoord[0].xy).rgb;\n"
++        "  gl_FragColor = vec4 (clamp (farbe * c + plus, 0.0, 1.0), 1.0);\n"
++        "}\n";
++    const gchar *teile[3];
++    GLuint sh, prog;
++    GLint ok = 0;
++
++    if (boskoop_filter_kaputt)
++    {
++        return 0;
++    }
++    if (boskoop_filter_prog && boskoop_filter_prog_art == screen_info->texture_type)
++    {
++        return boskoop_filter_prog;
++    }
++    if (epoxy_gl_version () < 20)
++    {
++        boskoop_filter_kaputt = TRUE;
++        return 0;
++    }
++    teile[0] = "#version 110\n";
++    teile[1] = (screen_info->texture_type == GL_TEXTURE_RECTANGLE_ARB) ? rect : flach;
++    teile[2] = rest;
++    sh = glCreateShader (GL_FRAGMENT_SHADER);
++    glShaderSource (sh, 3, teile, NULL);
++    glCompileShader (sh);
++    glGetShaderiv (sh, GL_COMPILE_STATUS, &ok);
++    if (!ok)
++    {
++        gchar log[512] = "";
++        glGetShaderInfoLog (sh, sizeof (log), NULL, log);
++        g_warning ("boskoop-Farbfilter: Shader geht nicht: %s", log);
++        glDeleteShader (sh);
++        boskoop_filter_kaputt = TRUE;
++        return 0;
++    }
++    prog = glCreateProgram ();
++    glAttachShader (prog, sh);
++    glLinkProgram (prog);
++    glDeleteShader (sh);
++    glGetProgramiv (prog, GL_LINK_STATUS, &ok);
++    if (!ok)
++    {
++        g_warning ("boskoop-Farbfilter: Programm laesst sich nicht binden");
++        glDeleteProgram (prog);
++        boskoop_filter_kaputt = TRUE;
++        return 0;
++    }
++    if (boskoop_filter_prog)
++    {
++        glDeleteProgram (boskoop_filter_prog);
++    }
++    boskoop_filter_prog = prog;
++    boskoop_filter_prog_art = screen_info->texture_type;
++    return prog;
++}
++
++static void
++boskoop_filter_lesen (ScreenInfo *screen_info, Atom atom)
++{
++    Atom typ;
++    int format;
++    unsigned long n = 0, rest = 0;
++    unsigned char *daten = NULL;
++    gboolean an = FALSE;
++    int i;
++
++    if (XGetWindowProperty (myScreenGetXDisplay (screen_info), screen_info->xroot, atom, 0, 12, False,
++                            XA_INTEGER, &typ, &format, &n, &rest, &daten) == Success &&
++        daten && format == 32 && n == 12)
++    {
++        long *w = (long *) daten;
++        for (i = 0; i < 9; i++)
++        {
++            boskoop_filter_matrix[i] = (GLfloat) w[i] / 10000.0f;
++        }
++        for (i = 0; i < 3; i++)
++        {
++            boskoop_filter_plus[i] = (GLfloat) w[9 + i] / 10000.0f;
++        }
++        an = TRUE;
++        for (i = 0; i < 9; i++)
++        {
++            if (boskoop_filter_matrix[i] != ((i % 4 == 0) ? 1.0f : 0.0f))
++            {
++                break;
++            }
++        }
++        if (i == 9 && !boskoop_filter_plus[0] && !boskoop_filter_plus[1] && !boskoop_filter_plus[2])
++        {
++            an = FALSE;   /* Einheitsmatrix: kein Filter */
++        }
++    }
++    if (daten)
++    {
++        XFree (daten);
++    }
++    boskoop_filter_an = an;
++}
++
++static void
++boskoop_filter_anwenden (ScreenInfo *screen_info)
++{
++    GLuint prog;
++
++    if (!boskoop_filter_an)
++    {
++        return;
++    }
++    prog = boskoop_filter_programm (screen_info);
++    if (!prog)
++    {
++        return;
++    }
++    glUseProgram (prog);
++    glUniform1i (glGetUniformLocation (prog, "bild"), 0);
++    glUniformMatrix3fv (glGetUniformLocation (prog, "farbe"), 1, GL_TRUE, boskoop_filter_matrix);
++    glUniform3fv (glGetUniformLocation (prog, "plus"), 1, boskoop_filter_plus);
++}
++
++static void
++boskoop_filter_aus (void)
++{
++    if (boskoop_filter_an && boskoop_filter_prog)
++    {
++        glUseProgram (0);
++    }
++}
++
+ static void
+ redraw_glx_texture (ScreenInfo *screen_info, gushort buffer)
+ {
+@@ -1895,7 +2049,9 @@
+         glTranslated (0.0, 0.0, 0.0);
+     }
+ 
++    boskoop_filter_anwenden (screen_info);
+     redraw_glx_screen (screen_info);
++    boskoop_filter_aus ();
+ 
+     glXSwapBuffers (myScreenGetXDisplay (screen_info),
+                     screen_info->glx_window);
+@@ -4256,6 +4412,84 @@
+     }
+ }
+ 
++/* boskoop: Bedienungshilfen ueber Wurzel-Eigenschaften (gesetzt von boskoop-hilfen):
++ *   _BOSKOOP_FARBFILTER  Farbfilter (siehe oben)
++ *   _BOSKOOP_ZOOM        1 = naeher, 2 = weiter weg, 3 = Zoom an/aus (wie ⌥⌘8 am Mac), 4 = aus
++ * Gibt TRUE zurueck, wenn das Ereignis eine dieser Eigenschaften war. */
++static gboolean
++boskoop_hilfen_eigenschaft (DisplayInfo *display_info, XPropertyEvent *ev)
++{
++    static Atom filter_atom = None, zoom_atom = None;
++    ScreenInfo *screen_info;
++
++    if (filter_atom == None)
++    {
++        filter_atom = XInternAtom (display_info->dpy, "_BOSKOOP_FARBFILTER", False);
++        zoom_atom = XInternAtom (display_info->dpy, "_BOSKOOP_ZOOM", False);
++    }
++    if (ev->atom != filter_atom && ev->atom != zoom_atom)
++    {
++        return FALSE;
++    }
++    screen_info = myDisplayGetScreenFromRoot (display_info, ev->window);
++    if (!screen_info || !screen_info->compositor_active)
++    {
++        return TRUE;
++    }
++    if (ev->atom == filter_atom)
++    {
++#ifdef HAVE_EPOXY
++        boskoop_filter_lesen (screen_info, filter_atom);
++        damage_screen (screen_info);
++#endif /* HAVE_EPOXY */
++    }
++    else if (ev->state == PropertyNewValue)
++    {
++        Atom typ;
++        int format, i;
++        unsigned long n = 0, rest = 0;
++        unsigned char *daten = NULL;
++        long befehl = 0;
++        XfwmEventButton knopf;
++
++        if (XGetWindowProperty (display_info->dpy, ev->window, zoom_atom, 0, 1, False, XA_INTEGER,
++                                &typ, &format, &n, &rest, &daten) == Success && daten && format == 32 && n == 1)
++        {
++            befehl = *(long *) daten;
++        }
++        if (daten)
++        {
++            XFree (daten);
++        }
++        memset (&knopf, 0, sizeof (knopf));
++        getMouseXY (screen_info, &knopf.x_root, &knopf.y_root);
++        if (befehl == 1)
++        {
++            compositorZoomIn (screen_info, &knopf);
++        }
++        else if (befehl == 2)
++        {
++            compositorZoomOut (screen_info, &knopf);
++        }
++        else if (befehl == 3 && !screen_info->zoomed)
++        {
++            /* wie am Mac: gleich deutlich vergroessern (doppelt) */
++            for (i = 0; i < 8; i++)
++            {
++                compositorZoomIn (screen_info, &knopf);
++            }
++        }
++        else if (befehl == 3 || befehl == 4)
++        {
++            for (i = 0; i < 64 && screen_info->zoomed; i++)
++            {
++                compositorZoomOut (screen_info, &knopf);
++            }
++        }
++    }
++    return TRUE;
++}
++
+ static void
+ compositorHandlePropertyNotify (DisplayInfo *display_info, XPropertyEvent *ev)
+ {
+@@ -4268,6 +4502,11 @@
+     g_return_if_fail (ev != NULL);
+     TRACE ("window 0x%lx", ev->window);
+ 
++    if (boskoop_hilfen_eigenschaft (display_info, ev))
++    {
++        return;
++    }
++
+ #if MONITOR_ROOT_PIXMAP
+     backgroundProps[0] = display_info->atoms[XROOTPMAP];
+     backgroundProps[1] = display_info->atoms[XSETROOT];
