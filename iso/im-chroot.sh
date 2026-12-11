@@ -189,6 +189,13 @@ systemctl enable mac-tastatur.service akku-limit.service mbpfan.service touchegg
 systemctl enable leise.service leise-resume.service 2>/dev/null || true
 systemctl enable boskoop-wache.timer 2>/dev/null || true
 sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
+ZULETZT='Datenschutz ab Werk und schneller Start'
+# Keine Telemetrie in Firefox/Chrome, Werbeblocker an, Start wartet nicht aufs Netzwerk
+if [ -x /usr/local/sbin/boskoop-pflege ]; then
+    /usr/local/sbin/boskoop-pflege telemetrie aus >/dev/null || echo "HINWEIS: Telemetrie nicht ausgeschaltet"
+    /usr/local/sbin/boskoop-pflege werbeblocker an >/dev/null || echo "HINWEIS: Werbeblocker nicht eingeschaltet"
+    /usr/local/sbin/boskoop-pflege schnellstart >/dev/null || true
+fi
 ZULETZT='LocalSend (AirDrop-Ersatz) im Heimnetz erlauben'
 # LocalSend (AirDrop-Ersatz) im Heimnetz erlauben
 ufw allow 53317/tcp >/dev/null 2>&1 || sed -i '/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -j ACCEPT' /etc/ufw/user.rules

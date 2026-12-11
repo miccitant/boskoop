@@ -833,13 +833,13 @@ def bereich_netzwerk(fenster):
 
 # ---------------------------------------------------------------- Batterie
 def batterie_pfad():
-    for p in sorted(glob.glob("/sys/class/power_supply/BAT*")):
+    for p in sorted(glob.glob(os.environ.get("BOSKOOP_TEST_WURZEL", "") + "/sys/class/power_supply/BAT*")):
         return p
     return None
 
 
 def netzteil_an():
-    for p in glob.glob("/sys/class/power_supply/*/online"):
+    for p in glob.glob(os.environ.get("BOSKOOP_TEST_WURZEL", "") + "/sys/class/power_supply/*/online"):
         if lies(os.path.join(os.path.dirname(p), "type")) == "Mains":
             return lies(p) == "1"
     return False
@@ -878,10 +878,18 @@ def bereich_batterie(fenster):
         lb.set_halign(Gtk.Align.CENTER)
         stand.pack_start(lb, False, False, 4)
         stand.pack_start(label(status, "dim", xalign=0.5), False, False, 0)
+        rest = restlaufzeit(bat)
+        if rest:
+            stand.pack_start(label(rest[0], "fett", xalign=0.5), False, False, 2)
+            if rest[1]:
+                stand.pack_start(label(rest[1], "dim klein", xalign=0.5, wrap=True), False, False, 0)
         s.pack_start(stand, False, False, 0)
         zyk = lies(bat + "/cycle_count", "")
         s.pack_start(gruppe(zeile(_("Batteriezustand"), wert_label(zustand)),
-                            zeile(_("Ladezyklen"), wert_label(zyk)) if zyk and zyk != "0" else None),
+                            zeile(_("Ladezyklen"), wert_label(zyk)) if zyk and zyk != "0" else None,
+                            zeile(_("Akku-Bericht"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie/bericht"),
+                                  unter=_("Verlauf der letzten 24 Stunden, Zustand und Tipps"),
+                                  kachel=Kachel("gruen", "battery-full-symbolic", 24))),
                      False, False, 0)
     # Energiemodus (leise / Power)
     if have("leise") or os.path.exists("/usr/local/bin/leise"):
@@ -975,6 +983,7 @@ ALLGEMEIN = [
     ("info", _("Info"), "grau", "computer-symbolic"),
     ("softwareupdate", _("Softwareupdate"), "grau", "emblem-system-symbolic"),
     ("speicher", C_("Festplatte", "Speicher"), "grau", "drive-harddisk-symbolic"),
+    ("tempo", _("Tempo"), "orange", "power-profile-performance-symbolic"),
     (None,),
     ("anmeldeobjekte", _("Anmeldeobjekte"), "grau", "view-list-symbolic"),
     ("sprache", _("Sprache & Region"), "blau", "preferences-desktop-locale-symbolic"),
@@ -1062,6 +1071,9 @@ def bereich_info(fenster):
               zeile(_("Basis"), wert_label((osr.get("PRETTY_NAME", "") + " · " if system != osr.get(
                   "PRETTY_NAME") else "") + "Linux " + platform.release().split("-")[0]))]
     s.pack_start(gruppe(*zeilen), False, False, 0)
+    v = versprechen_gruppe()
+    if v:
+        s.pack_start(v, False, False, 0)
     s.pack_start(gruppe(zeile(C_("Festplatte", "Speicher"), pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/speicher"),
                               kachel=Kachel("grau", "drive-harddisk-symbolic", 24))), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Systembericht …"), "mintreport", befehle=["mintreport"])),
@@ -1077,6 +1089,9 @@ def bereich_softwareupdate(fenster):
     s.pack_start(gruppe(zeile(_("Automatische Updates"),
                               wert_label(_("Ein") if auto else _("Aus")),
                               unter=_("Sicherheitsupdates werden im Hintergrund installiert."))), False, False, 0)
+    v = versprechen_gruppe()
+    if v:
+        s.pack_start(v, False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Nach Updates suchen …"), "mintupdate", befehle=["mintupdate"])),
                  False, False, 0)
     return s
@@ -2292,28 +2307,6 @@ def bereich_bildschirmzeit(fenster):
     return s
 
 
-# ---------------------------------------------------------------- Datenschutz & Sicherheit
-def bereich_datenschutz(fenster):
-    s = seite()
-    fw_an = re.search(r"^ENABLED=yes", lies("/etc/ufw/ufw.conf"), re.M) is not None
-    meldung = label("", "dim fuss", wrap=True)
-
-    def fw(w):
-        im_hintergrund(lambda: ok("pkexec", "ufw", "enable" if w else "disable", timeout=90),
-                       lambda e: meldung.set_text("" if e else _("Die Firewall konnte nicht geändert werden.")))
-    s.pack_start(gruppe(schalter(_("Firewall"), fw_an, fw,
-                                 unter=_("Blockiert unerwünschte Verbindungen aus dem Netzwerk.")),
-                        titel=_("Sicherheit")), False, False, 0)
-    s.pack_start(meldung, False, False, 0)
-    auto = ok("systemctl", "is-enabled", "mintupdate-automation-upgrade.timer")
-    s.pack_start(gruppe(zeile(_("Automatische Sicherheitsupdates"), wert_label(_("Ein") if auto else _("Aus")),
-                              pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/softwareupdate"))),
-                 False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Firewall-Einstellungen …"), "gufw", befehle=["gufw"])),
-                 False, False, 0)
-    return s
-
-
 # ---------------------------------------------------------------- Benutzer & Gruppen
 def bereich_benutzer(fenster):
     s = seite()
@@ -2628,6 +2621,819 @@ def bereich_drucker(fenster):
     return s
 
 
+# ================================================================ Besser als macOS auf alten Macs
+# Akku-Bericht, ehrliche Restlaufzeit, Update-Versprechen, Tempo, Datenschutz-Uebersicht.
+PFLEGE = "/usr/local/sbin/boskoop-pflege"
+# Unterstuetzung der Basis (Linux Mint 22.x = Ubuntu 24.04 "noble"): Sicherheitsupdates bis April 2029
+SUPPORT_ENDE = {"noble": (2029, 4), "jammy": (2027, 4)}
+# Letztes macOS je Modell und das Jahr, in dem Apple dafuer die letzten Sicherheitsupdates lieferte
+APPLE_ENDE = {
+    "MacBook4,1": ("Mac OS X Lion", 2013), "MacBook5,1": ("OS X El Capitan", 2018),
+    "MacBook5,2": ("OS X El Capitan", 2018), "MacBook6,1": ("macOS High Sierra", 2020),
+    "MacBook7,1": ("macOS High Sierra", 2020), "MacBookAir3,2": ("macOS High Sierra", 2020),
+    "MacBookAir4,2": ("macOS High Sierra", 2020), "MacBookAir5,2": ("macOS Catalina", 2022),
+    "MacBookAir6,2": ("macOS Big Sur", 2023), "MacBookAir7,2": ("macOS Monterey", 2024),
+    "MacBookPro5,5": ("OS X El Capitan", 2018), "MacBookPro7,1": ("macOS High Sierra", 2020),
+    "MacBookPro8,1": ("macOS High Sierra", 2020), "MacBookPro9,2": ("macOS Catalina", 2022),
+    "MacBookPro10,2": ("macOS Catalina", 2022), "MacBookPro11,1": ("macOS Big Sur", 2023),
+    "MacBookPro12,1": ("macOS Monterey", 2024),
+}
+MONATE = [_("Januar"), _("Februar"), _("März"), _("April"), _("Mai"), _("Juni"), _("Juli"), _("August"),
+          _("September"), _("Oktober"), _("November"), _("Dezember")]
+
+
+def support_ende():
+    """(Jahr, Monat) bis wann dieses System Sicherheitsupdates bekommt, oder None."""
+    for z in lies("/etc/os-release").splitlines():
+        if z.startswith("UBUNTU_CODENAME=") or z.startswith("VERSION_CODENAME="):
+            e = SUPPORT_ENDE.get(z.split("=", 1)[1].strip('"'))
+            if e:
+                return e
+    return None
+
+
+def versprechen_gruppe():
+    """Kasten "Sicherheitsupdates bis April 2029" - und wie lange Apple dieses Modell noch versorgt hat."""
+    ende = support_ende()
+    if not ende:
+        return None
+    jahr, monat = ende
+    bis = _("bis {monat} {jahr}").format(monat=MONATE[monat - 1], jahr=jahr)
+    apple = APPLE_ENDE.get(lies("/sys/class/dmi/id/product_name"))
+    if apple:
+        fuss = _("Apple liefert für dieses MacBook seit {apple_jahr} keine Updates mehr (letztes System: {macos}). "
+                 "boskoop bekommt Sicherheitsupdates noch {bis} – {n} Jahre länger, kostenlos.").format(
+            apple_jahr=apple[1], macos=apple[0], bis=bis, n=jahr - apple[1])
+    else:
+        fuss = _("boskoop bekommt Sicherheitsupdates {bis}, kostenlos und ohne Konto.").format(bis=bis)
+    return gruppe(zeile(_("Sicherheitsupdates"), wert_label(bis), kachel=Kachel("gruen", "security-high-symbolic", 24)),
+                  fuss=fuss)
+
+
+# ---------------------------------------------------------------- Akku
+WURZEL = os.environ.get("BOSKOOP_TEST_WURZEL", "")   # nur fuer Tests: falsches /sys und /var/lib/upower
+
+
+def upower_verlauf(art, seit=0):
+    """Verlauf aus upower (/var/lib/upower/history-charge|rate-*.dat): [(zeit, wert, zustand)]."""
+    dateien = glob.glob(WURZEL + "/var/lib/upower/history-%s-*.dat" % art)
+    if not dateien:
+        return []
+    erg = []
+    for z in lies(max(dateien, key=os.path.getmtime)).splitlines():
+        t = z.split()
+        try:
+            if len(t) >= 3 and int(t[0]) >= seit:
+                erg.append((int(t[0]), float(t[1]), t[2]))
+        except ValueError:
+            continue
+    return erg
+
+
+def akku_werte(bat):
+    """Energie in Wh und Leistung in W aus /sys (manche Akkus melden Ah/A statt Wh/W)."""
+    def zahl(n):
+        try:
+            return int(lies(bat + "/" + n))
+        except ValueError:
+            return None
+    v = zahl("voltage_now") or zahl("voltage_min_design")
+    w = {}
+    for name in ("now", "full", "full_design"):
+        e = zahl("energy_" + name)
+        if e is None and zahl("charge_" + name) is not None and v:
+            e = zahl("charge_" + name) * v / 1e6
+        w[name] = e / 1e6 if e else None
+    p = zahl("power_now")
+    if p is None and zahl("current_now") is not None and v:
+        p = zahl("current_now") * v / 1e6
+    w["leistung"] = abs(p) / 1e6 if p else None
+    return w
+
+
+def dauer_text(stunden):
+    m = int(round(stunden * 60))
+    if m < 60:
+        return _("{m} Min.").format(m=m)
+    return _("{h} Std. {m} Min.").format(h=m // 60, m=m % 60)
+
+
+def restlaufzeit(bat):
+    """Ehrliche Restlaufzeit: nicht der springende Augenblickswert, sondern der Durchschnittsverbrauch
+    der letzten 30 Minuten im Akkubetrieb (sonst der letzten 3 Stunden). Gibt (Text, Erklaerung) oder None."""
+    import time
+    w = akku_werte(bat)
+    st = lies(bat + "/status")
+    jetzt = time.time()
+    if st == "Discharging":
+        for fenster_s in (1800, 3 * 3600):
+            raten = [r for t, r, z in upower_verlauf("rate", jetzt - fenster_s) if z == "discharging" and r > 0.3]
+            if len(raten) >= 4:
+                break
+        else:
+            raten = [w["leistung"]] if w["leistung"] else []
+        if not raten or not w["now"]:
+            return None
+        schnitt = sum(raten) / len(raten)
+        return (_("noch etwa {dauer}").format(dauer=dauer_text(w["now"] / schnitt)),
+                _("Gerechnet mit deinem Durchschnittsverbrauch von {watt} W, nicht mit dem Augenblickswert.").format(
+                    watt=zahl_text(schnitt)))
+    if st == "Charging" and w["now"] and w["full"]:
+        try:
+            limit = int(lies("/etc/akku-limit.conf", "100"))
+        except ValueError:
+            limit = 100
+        ziel = w["full"] * min(limit, 100) / 100
+        raten = [r for t, r, z in upower_verlauf("rate", jetzt - 900) if z == "charging" and r > 0.3]
+        rate = sum(raten) / len(raten) if raten else w["leistung"]
+        if rate and ziel > w["now"]:
+            # die letzten Prozent laedt der Akku langsamer
+            return (_("voll in etwa {dauer}").format(dauer=dauer_text((ziel - w["now"]) / rate * 1.15)),
+                    # xgettext: no-python-format
+                    _("Bis {pz} % geladen (Ladelimit).").format(pz=limit) if limit < 100 else "")
+    return None
+
+
+AKKU_LOG = os.path.join(HOME, ".local/state/boskoop/akku-verlauf")
+
+
+def akku_tagebuch(w, zyklen):
+    """Einmal am Tag die volle Kapazitaet merken, damit man sieht, wie der Akku altert."""
+    import time
+    heute = time.strftime("%Y-%m-%d")
+    alt = lies(AKKU_LOG).splitlines()
+    if w["full"] and not (alt and alt[-1].startswith(heute)):
+        try:
+            os.makedirs(os.path.dirname(AKKU_LOG), exist_ok=True)
+            with open(AKKU_LOG, "a", encoding="utf-8") as f:
+                f.write("%s %.2f %.2f %s\n" % (heute, w["full"], w["full_design"] or 0, zyklen or 0))
+            alt.append("%s %.2f" % (heute, w["full"]))
+        except OSError:
+            pass
+    return alt
+
+
+class AkkuKurve(Gtk.DrawingArea):
+    """Ladestand der letzten 24 Stunden (wie der Batterie-Verlauf am iPhone), eigene Zeichnung."""
+
+    def __init__(self, punkte, jetzt):
+        super().__init__()
+        self.punkte = punkte
+        self.jetzt = jetzt
+        self.set_size_request(440, 150)
+        self.connect("draw", self.malen)
+
+    def malen(self, w, cr):
+        import time
+        b, h = w.get_allocated_width(), w.get_allocated_height()
+        li, re_, ob, un = 34, 8, 8, 22
+        gb, gh = b - li - re_, h - ob - un
+        sc = w.get_style_context()
+        fg = sc.get_color(Gtk.StateFlags.NORMAL)
+        start = self.jetzt - 24 * 3600
+
+        def x(t):
+            return li + (t - start) / (24 * 3600) * gb
+
+        def y(pz):
+            return ob + gh - pz / 100 * gh
+        cr.set_line_width(1)
+        for pz in (0, 50, 100):
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.15)
+            cr.move_to(li, y(pz) + 0.5)
+            cr.line_to(li + gb, y(pz) + 0.5)
+            cr.stroke()
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.55)
+            cr.select_font_face("Inter")
+            cr.set_font_size(10)
+            t = "%d %%" % pz
+            ext = cr.text_extents(t)
+            cr.move_to(li - 6 - ext.width, y(pz) + ext.height / 2)
+            cr.show_text(t)
+        # Stundenmarken alle 6 Stunden
+        for i in range(0, 25, 6):
+            t = start + i * 3600
+            tx = x(t)
+            beschr = time.strftime("%H:%M", time.localtime(t))
+            ext = cr.text_extents(beschr)
+            cr.move_to(min(max(li, tx - ext.width / 2), b - ext.width - 2), h - 6)
+            cr.show_text(beschr)
+        davor = [(start, pz, z) for t, pz, z in self.punkte if t < start][-1:]
+        pkt = davor + [(t, pz, z) for t, pz, z in self.punkte if t >= start]
+        if len(pkt) < 2:
+            cr.move_to(li + 8, ob + gh / 2)
+            cr.show_text(_("Noch keine Daten – upower sammelt sie im Hintergrund."))
+            return
+        gruen = hex_rgb(FARBEN["gruen"])
+        # Flaeche
+        cr.move_to(x(pkt[0][0]), y(0))
+        for t, pz, _z in pkt:
+            cr.line_to(x(t), y(pz))
+        cr.line_to(x(pkt[-1][0]), y(0))
+        cr.close_path()
+        cr.set_source_rgba(*gruen, 0.35)
+        cr.fill()
+        # Linie, rot unter 20 %
+        cr.set_line_width(2)
+        for (t1, p1, _a), (t2, p2, _b) in zip(pkt, pkt[1:]):
+            cr.set_source_rgb(*(hex_rgb(FARBEN["rot"]) if min(p1, p2) < 20 else gruen))
+            cr.move_to(x(t1), y(p1))
+            cr.line_to(x(t2), y(p2))
+            cr.stroke()
+        # Ladephasen als Balken unter der Kurve
+        for (t1, _p1, z1), (t2, _p2, _z2) in zip(pkt, pkt[1:]):
+            if z1 in ("charging", "fully-charged", "pending-charge"):
+                cr.set_source_rgba(*gruen, 0.9)
+                cr.rectangle(x(t1), y(0) + 3, max(1, x(t2) - x(t1)), 4)
+                cr.fill()
+
+
+def bereich_akkubericht(fenster):
+    import time
+    s = seite()
+    bat = batterie_pfad()
+    if not bat:
+        s.pack_start(hinweis(_("Kein Akku gefunden.")), False, False, 0)
+        return s
+    jetzt = time.time()
+    w = akku_werte(bat)
+    zyk = lies(bat + "/cycle_count", "")
+    tagebuch = akku_tagebuch(w, zyk)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    box.get_style_context().add_class("gruppe")
+    box.get_style_context().add_class("kopfkasten")
+    box.pack_start(label(_("Ladestand, letzte 24 Stunden"), "fett"), False, False, 0)
+    box.pack_start(AkkuKurve(upower_verlauf("charge", jetzt - 25 * 3600), jetzt), False, False, 0)
+    raten = [r for t, r, z in upower_verlauf("rate", jetzt - 24 * 3600) if z == "discharging" and r > 0.3]
+    if raten:
+        schnitt = sum(raten) / len(raten)
+        unten = _("Durchschnittlicher Verbrauch im Akkubetrieb: {watt} W").format(
+            watt=zahl_text(schnitt))
+        if w["full"]:
+            unten += " · " + _("ein voller Akku reicht damit etwa {dauer}").format(dauer=dauer_text(w["full"] / schnitt))
+        box.pack_start(label(unten, "dim klein", wrap=True), False, False, 0)
+    s.pack_start(box, False, False, 0)
+
+    # Zustand wie am iPhone
+    zeilen = []
+    pz = None
+    if w["full"] and w["full_design"]:
+        pz = min(100, round(100 * w["full"] / w["full_design"]))
+        zeilen.append(zeile(_("Maximale Kapazität"), wert_label("%d %%" % pz),
+                            unter=_("Neu: {neu} Wh · heute: {jetzt} Wh").format(
+                                neu=zahl_text(w["full_design"]), jetzt=zahl_text(w["full"]))))
+    nenn = 300 if lies("/sys/class/dmi/id/product_name") == "MacBook4,1" else 1000
+    if zyk and zyk != "0":
+        zeilen.append(zeile(_("Ladezyklen"), wert_label(_("{n} von {max}").format(n=zyk, max=nenn)),
+                            unter=_("Apple gibt diesen Akku für {max} volle Ladezyklen an.").format(max=nenn)))
+    if len(tagebuch) > 1:
+        try:
+            erst = tagebuch[0].split()
+            if w["full"] and w["full_design"]:
+                frueher = round(100 * float(erst[1]) / w["full_design"])
+                zeilen.append(zeile(_("Seit {datum}").format(datum=erst[0]),
+                                    wert_label("%+d %%" % (pz - frueher) if pz is not None else "")))
+        except (IndexError, ValueError):
+            pass
+    hersteller = " ".join(x for x in (lies(bat + "/manufacturer"), lies(bat + "/model_name")) if x)
+    if hersteller:
+        zeilen.append(zeile(_("Akku"), wert_label(hersteller)))
+    if pz is None:
+        text = ""
+    elif pz >= 80:
+        text = _("Dein Akku ist in gutem Zustand und liefert die volle Leistung.")
+    elif pz >= 60:
+        text = _("Dein Akku hat merklich Kapazität verloren. Er funktioniert, hält aber kürzer als neu. "
+                 "Ein Tausch lohnt sich, wenn dir die Laufzeit zu kurz wird.")
+    else:
+        text = _("Dein Akku ist stark gealtert. Ein neuer Akku bringt diesem Mac wieder viele Stunden Laufzeit – "
+                 "der Tausch ist bei diesen Modellen günstig und lohnt sich.")
+    s.pack_start(gruppe(*zeilen, titel=_("Akkuzustand"), fuss=text or None), False, False, 0)
+
+    # Tipps
+    tipps = []
+    try:
+        limit = int(lies("/etc/akku-limit.conf", "100"))
+    except ValueError:
+        limit = 100
+    if os.path.exists("/usr/local/bin/akku-limit-apply") and limit >= 100:
+        tipps.append(zeile(_("Ladelimit einschalten"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
+                           unter=_("Hängt dein Mac meist am Netzteil, hält der Akku mit 80 % viel länger."),
+                           kachel=Kachel("gruen", "battery-good-symbolic", 24)))
+    if (have("leise") or os.path.exists("/usr/local/bin/leise")) and lies("/var/lib/leise/modus", "leise") != "leise":
+        tipps.append(zeile(_("Leise-Modus verwenden"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
+                           unter=_("Weniger Wärme und deutlich längere Laufzeit beim Surfen und Schreiben."),
+                           kachel=Kachel("indigo", "weather-clear-night-symbolic", 24)))
+    if tipps:
+        s.pack_start(gruppe(*tipps, titel=_("Tipps")), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Tempo (was bremst, Mach mich schnell)
+def pflege(befehl, fertig):
+    """boskoop-pflege als root ausfuehren (fragt einmal nach dem Passwort), fertig(dict oder None)."""
+    def arbeit():
+        try:
+            r = subprocess.run(["pkexec", PFLEGE] + befehl, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               text=True, timeout=1800)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if r.returncode != 0:
+            return None
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return None
+    im_hintergrund(arbeit, fertig)
+
+
+def pflege_status():
+    try:
+        return json.loads(run(PFLEGE, "status", timeout=10) or "{}")
+    except ValueError:
+        return {}
+
+
+_PROGRAMMNAMEN = None
+
+
+def programmnamen():
+    """Befehlsname -> (Programmname, Symbol) aus den .desktop-Dateien."""
+    global _PROGRAMMNAMEN
+    if _PROGRAMMNAMEN is None:
+        _PROGRAMMNAMEN = {}
+        for a in Gio.AppInfo.get_all():
+            try:
+                exe = os.path.basename((a.get_executable() or "").split()[0]) if a.get_executable() else ""
+            except IndexError:
+                exe = ""
+            if exe and exe not in _PROGRAMMNAMEN and exe not in ("sh", "env", "python3", "bash", "flatpak"):
+                ic = a.get_icon()
+                _PROGRAMMNAMEN[exe] = (a.get_display_name(), ic.to_string() if ic else "application-x-executable")
+        _PROGRAMMNAMEN.update({"firefox-bin": _PROGRAMMNAMEN.get("firefox", ("Firefox", "firefox")),
+                               "chrome": _PROGRAMMNAMEN.get("google-chrome-stable", ("Google Chrome", "google-chrome"))})
+    return _PROGRAMMNAMEN
+
+
+def prozesse_messen():
+    """Prozesse nach Programm gebuendelt: {name: [cpu_prozent, ram_bytes, [pids], eigener]} (misst 1 s)."""
+    import time
+    tick = os.sysconf("SC_CLK_TCK")
+    seite_b = os.sysconf("SC_PAGE_SIZE")
+
+    def schnappschuss():
+        d = {}
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open("/proc/%s/stat" % pid) as f:
+                    st = f.read()
+                rest = st[st.rindex(")") + 2:].split()
+                d[int(pid)] = (int(rest[11]) + int(rest[12]), st[st.index("(") + 1:st.rindex(")")])
+            except (OSError, ValueError):
+                continue
+        return d
+    a = schnappschuss()
+    t0 = time.monotonic()
+    time.sleep(1.0)
+    b = schnappschuss()
+    dt = time.monotonic() - t0
+    gruppen = {}
+    uid = os.getuid()
+    for pid, (zeit, comm) in b.items():
+        try:
+            with open("/proc/%d/cmdline" % pid, "rb") as f:
+                args = [x.decode("utf-8", "replace") for x in f.read().split(b"\0") if x]
+            arg0 = args[0] if args else ""
+            # Skripte (python3 /usr/local/bin/xyz) nach dem Skript benennen, nicht nach "python"
+            if re.match(r"(python[\d.]*|perl|bash|sh|node|gjs)$", os.path.basename(arg0)):
+                skript = next((x for x in args[1:] if not x.startswith("-")), "")
+                arg0 = skript if skript.startswith("/") else arg0
+            with open("/proc/%d/statm" % pid) as f:
+                ram = int(f.read().split()[1]) * seite_b
+            eigen = os.stat("/proc/%d" % pid).st_uid == uid
+        except (OSError, ValueError, IndexError):
+            continue
+        if not arg0:
+            continue        # Kernel-Faeden
+        name = os.path.basename(arg0.split()[0]) if arg0.startswith("/") else comm
+        if pid == os.getpid():
+            continue
+        cpu = 100 * (zeit - a.get(pid, (zeit,))[0]) / tick / dt
+        g = gruppen.setdefault(name, [0.0, 0, [], eigen])
+        g[0] += cpu
+        g[1] += ram
+        g[2].append(pid)
+        g[3] = g[3] and eigen
+    return gruppen
+
+
+def speicher_lage():
+    mi = {}
+    for z in lies("/proc/meminfo").splitlines():
+        k, _d, v = z.partition(":")
+        try:
+            mi[k] = int(v.split()[0]) * 1024
+        except (ValueError, IndexError):
+            pass
+    druck = 0.0
+    m = re.search(r"some avg60=([\d.]+)", lies("/proc/pressure/memory"))
+    if m:
+        druck = float(m.group(1))
+    return mi, druck
+
+
+def cpu_temperatur():
+    for hw in glob.glob("/sys/class/hwmon/hwmon*"):
+        if lies(hw + "/name") in ("coretemp", "k10temp", "applesmc"):
+            for f in sorted(glob.glob(hw + "/temp*_input")):
+                try:
+                    return int(lies(f)) / 1000
+                except ValueError:
+                    continue
+    return None
+
+
+def startzeit():
+    """Sekunden vom Einschalten bis zum fertigen System (systemd-analyze), und die langsamsten Dienste."""
+    t = run("systemd-analyze", timeout=10)
+    gesamt = None
+    m = re.search(r"=\s*(?:(\d+)min\s*)?([\d.]+)s", t)
+    if m:
+        gesamt = int(m.group(1) or 0) * 60 + float(m.group(2))
+    langsam = []
+    for z in run("systemd-analyze", "blame", "--no-pager", timeout=10).splitlines()[:40]:
+        m = re.match(r"\s*(?:(\d+)min\s*)?([\d.]+)(ms|s)\s+(\S+)", z)
+        if m:
+            sek = int(m.group(1) or 0) * 60 + float(m.group(2)) / (1000 if m.group(3) == "ms" else 1)
+            if sek >= 1.5:
+                langsam.append((m.group(4), sek))
+    return gesamt, langsam[:5]
+
+
+def zahl_text(z, stellen=1):
+    t = ("%." + str(stellen) + "f") % z
+    return t.replace(".", ",") if DEUTSCH else t
+
+
+def bereich_tempo(fenster):
+    s = seite()
+    s.pack_start(kopf("orange", "power-profile-performance-symbolic", _("Tempo"),
+                      _("Sieh, was deinen Mac gerade bremst, und mach ihn mit einem Klick wieder flott. "
+                        "boskoop braucht dafür keine Extra-Programme und läuft auch mit 2 GB Arbeitsspeicher.")),
+                 False, False, 0)
+    # Arbeitsspeicher, Temperatur, Start
+    mi, druck = speicher_lage()
+    ges = mi.get("MemTotal", 0)
+    frei = mi.get("MemAvailable", 0)
+    swap = mi.get("SwapTotal", 0) - mi.get("SwapFree", 0)
+    lage = _("niedrig") if druck < 5 else (_("mittel") if druck < 20 else _("hoch"))
+    ram = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    ram.get_style_context().add_class("gruppe")
+    ram.get_style_context().add_class("kopfkasten")
+    h = Gtk.Box()
+    h.pack_start(label(_("Arbeitsspeicher"), "fett"), False, False, 0)
+    h.pack_end(label(_("{frei} von {ges} frei").format(frei=groesse_text(frei), ges=groesse_text(ges)), "dim"),
+               False, False, 0)
+    ram.pack_start(h, False, False, 0)
+    lb = Gtk.LevelBar()
+    lb.set_min_value(0)
+    lb.set_max_value(1)
+    lb.set_value(1 - frei / ges if ges else 0)
+    lb.set_size_request(-1, 12)
+    ram.pack_start(lb, False, False, 0)
+    teile = [_("Speicherdruck: {lage}").format(lage=lage)]
+    if swap > 50e6:
+        teile.append(_("{menge} ausgelagert (komprimiert)").format(menge=groesse_text(swap)))
+    temp = cpu_temperatur()
+    if temp:
+        teile.append(_("Prozessor {grad} °C").format(grad=int(round(temp))))
+    ram.pack_start(label(" · ".join(teile), "dim klein"), False, False, 0)
+    s.pack_start(ram, False, False, 0)
+
+    bremser = gruppe(zeile(_("Wird gemessen …")), titel=_("Was gerade bremst"))
+    s.pack_start(bremser, False, False, 0)
+    startbox = gruppe(zeile(_("Wird gemessen …")), titel=_("Beim Einschalten"))
+    s.pack_start(startbox, False, False, 0)
+
+    def beenden(name, pids, row):
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        row.hide()
+
+    def bremser_zeigen(gruppen):
+        lb = bremser.liste
+        for c in lb.get_children():
+            lb.remove(c)
+        if not gruppen:
+            lb.add(zeile(_("Konnte nicht messen.")))
+            lb.show_all()
+            return False
+        namen = programmnamen()
+        schutz = {"Xorg", "xfwm4", "xfce4-panel", "xfdesktop", "plank", "xfsettingsd", "xfce4-session",
+                  "pipewire", "wireplumber", "pulseaudio", "systemd", "boskoop-einstellungen"}
+        liste = sorted(gruppen.items(), key=lambda e: e[1][0] * 4e8 + e[1][1], reverse=True)
+        n = 0
+        for name, (cpu, ram_b, pids, eigen) in liste:
+            if cpu < 3 and ram_b < 150e6:
+                continue
+            anzeige, symbol = namen.get(name, (name, "application-x-executable"))
+            unter = _("{cpu} % Prozessor · {ram} Arbeitsspeicher").format(cpu=int(round(cpu)), ram=groesse_text(ram_b))
+            knopf_w = None
+            if eigen and name in namen and name not in schutz:
+                knopf_w = Gtk.Button(label=_("Beenden"))
+            r = zeile(anzeige, knopf_w, unter=unter)
+            bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.LARGE_TOOLBAR)
+            bild.set_pixel_size(24)
+            r.get_child().pack_start(bild, False, False, 0)
+            r.get_child().reorder_child(bild, 0)
+            if knopf_w:
+                knopf_w.connect("clicked", lambda _b, nm=name, p=pids, rr=r: beenden(nm, p, rr))
+            lb.add(r)
+            n += 1
+            if n >= 5:
+                break
+        if not n:
+            lb.add(zeile(_("Nichts – dein Mac hat gerade Luft."),
+                         kachel=Kachel("gruen", "emblem-ok-symbolic", 24)))
+        lb.show_all()
+        return False
+
+    def start_zeigen(erg):
+        lb = startbox.liste
+        for c in lb.get_children():
+            lb.remove(c)
+        gesamt, langsam = erg or (None, [])
+        if gesamt:
+            lb.add(zeile(_("Startzeit"), wert_label(_("{s} Sekunden").format(s=zahl_text(gesamt))),
+                         unter=_("Vom Einschalten bis zum Anmeldefenster.")))
+        pf = pflege_status().get("langsame_dienste", [])
+        for name, sek in langsam:
+            unter = _("Wartet beim Start aufs Netzwerk – unnötig, WLAN verbindet sich trotzdem.") \
+                if name in pf else None
+            lb.add(zeile(name.replace(".service", ""), wert_label(_("{s} s").format(s=zahl_text(sek))), unter=unter))
+        anz = sum(1 for e in autostart_eintraege() if e[2])
+        lb.add(zeile(_("Anmeldeobjekte"), wert_label(str(anz)), pfeil=True,
+                     bei_klick=lambda: fenster.zeige("allgemein/anmeldeobjekte"),
+                     unter=_("Programme, die beim Anmelden mitstarten. Weniger ist schneller.")))
+        lb.show_all()
+        return False
+    im_hintergrund(prozesse_messen, bremser_zeigen)
+    im_hintergrund(startzeit, start_zeigen)
+
+    # Mach mich schnell
+    meldung = label("", "dim fuss", wrap=True)
+    knopf_schnell = knopf(_("Mach mich schnell"), lambda: los(), "suggested-action")
+
+    def vorschaubilder_aufraeumen():
+        import time
+        frei = 0
+        grenze = time.time() - 60 * 86400
+        for f in glob.glob(os.path.join(HOME, ".cache/thumbnails/*/*.png")):
+            try:
+                st = os.stat(f)
+                if st.st_atime < grenze:
+                    os.remove(f)
+                    frei += st.st_size
+            except OSError:
+                pass
+        return frei
+
+    def los():
+        knopf_schnell.set_sensitive(False)
+        meldung.set_text(_("Räume auf … das kann ein, zwei Minuten dauern."))
+        konto = vorschaubilder_aufraeumen()
+
+        def nach_aufraeumen(erg):
+            if erg is None:
+                knopf_schnell.set_sensitive(True)
+                meldung.set_text(_("Abgebrochen."))
+                return False
+
+            def nach_start(erg2):
+                frei = erg.get("frei", 0) + konto
+                teile = [_("Fertig! {menge} Speicherplatz frei geworden.").format(menge=groesse_text(frei))]
+                if erg2 and erg2.get("aus"):
+                    teile.append(_("Beim nächsten Einschalten wartet boskoop nicht mehr aufs Netzwerk."))
+                if "trim" in erg.get("erledigt", []):
+                    teile.append(_("Die SSD wurde aufgefrischt (TRIM)."))
+                meldung.set_text(" ".join(teile))
+                knopf_schnell.set_sensitive(True)
+                im_hintergrund(prozesse_messen, bremser_zeigen)
+                return False
+            pflege(["schnellstart"], nach_start)
+            return False
+        pflege(["aufraeumen"], nach_aufraeumen)
+    s.pack_start(gruppe(zeile(_("Mach mich schnell"), knopf_schnell,
+                              unter=_("Leert Zwischenspeicher und alte Protokolle, frischt die SSD auf und "
+                                      "nimmt unnötige Wartezeiten aus dem Start. Deine Dateien bleiben, wie sie sind."),
+                              kachel=Kachel("orange", "power-profile-performance-symbolic", 28))),
+                 False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Datenschutz & Sicherheit
+def wer_benutzt(geraete_muster):
+    """Namen der Programme (eigenes Konto), die eines der Geraete offen haben."""
+    namen = programmnamen()
+    wer = set()
+    for fd in glob.glob("/proc/[0-9]*/fd/*"):
+        try:
+            ziel = os.readlink(fd)
+        except OSError:
+            continue
+        if re.match(geraete_muster, ziel):
+            pid = fd.split("/")[2]
+            comm = lies("/proc/%s/comm" % pid)
+            arg0 = lies("/proc/%s/cmdline" % pid).split("\0")[0]
+            n = os.path.basename(arg0) if arg0.startswith("/") else comm
+            wer.add(namen.get(n, (comm or n,))[0])
+    return sorted(wer)
+
+
+def mikrofon_benutzer():
+    wer = set()
+    blk = None
+    for z in run("pactl", "list", "source-outputs", timeout=4).splitlines():
+        z = z.strip()
+        if z.startswith("Source Output #"):
+            blk = {}
+        elif blk is not None and " = " in z:
+            k, v = z.split(" = ", 1)
+            blk[k] = v.strip('"')
+            if k == "application.name" and "peak" not in blk.get("media.name", "").lower():
+                wer.add(v.strip('"'))
+    return sorted(w for w in wer if w not in ("PulseAudio Volume Control", "pavucontrol", "xfce4-pulseaudio-plugin"))
+
+
+FLATPAK_RECHTE = [  # (Schluessel, Wert, Titel, an-Option, aus-Option)
+    ("shared", "network", _("Internet"), "--share=network", "--unshare=network"),
+    ("filesystems", "home", _("Persönlicher Ordner"), "--filesystem=home", "--nofilesystem=home"),
+    ("filesystems", "host", _("Alle Dateien"), "--filesystem=host", "--nofilesystem=host"),
+    ("devices", "all", _("Kamera und Geräte"), "--device=all", "--nodevice=all"),
+    ("sockets", "pulseaudio", _("Ton und Mikrofon"), "--socket=pulseaudio", "--nosocket=pulseaudio"),
+]
+
+
+def flatpak_rechte(app):
+    """Wirksame Rechte einer Flatpak-App: Metadaten plus Overrides (System, dann Benutzer)."""
+    werte = {}
+
+    def einlesen(text, ueberschreiben):
+        teil = None
+        for z in text.splitlines():
+            z = z.strip()
+            if z.startswith("["):
+                teil = z
+            elif teil == "[Context]" and "=" in z:
+                k, v = z.split("=", 1)
+                menge = werte.setdefault(k, set())
+                for t in v.split(";"):
+                    if not t:
+                        continue
+                    if t.startswith("!"):
+                        menge.discard(t[1:])
+                        menge.discard(t[1:].split(":")[0])
+                    else:
+                        menge.add(t.split(":")[0])
+    einlesen(run("flatpak", "info", "-m", app, timeout=8), False)
+    for p in ("/var/lib/flatpak/overrides/" + app, os.path.join(HOME, ".local/share/flatpak/overrides", app)):
+        einlesen(lies(p), True)
+    return werte
+
+
+def flatpak_apps():
+    apps = []
+    for z in run("flatpak", "list", "--app", "--columns=application,name", timeout=10).splitlines():
+        t = z.split("\t")
+        if len(t) >= 2 and t[0]:
+            apps.append((t[0], t[1]))
+    return apps
+
+
+def flatpak_dialog(fenster, app, name):
+    d = Gtk.Dialog(title=name, transient_for=fenster, modal=True)
+    d.add_button(_("Fertig"), Gtk.ResponseType.OK)
+    d.set_default_size(420, -1)
+    box = d.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(14)
+    box.pack_start(label(_("Was „{name}“ darf:").format(name=name), "fett"), False, False, 0)
+    rechte = flatpak_rechte(app)
+    zeilen = []
+    for k, v, titel, an_o, aus_o in FLATPAK_RECHTE:
+        if v == "host" and "host" not in rechte.get(k, set()):
+            continue
+        zeilen.append(schalter(titel, v in rechte.get(k, set()),
+                               lambda w, a=an_o, b=aus_o: ok("flatpak", "override", "--user", a if w else b, app)))
+    box.pack_start(gruppe(*zeilen, fuss=_("Gilt ab dem nächsten Start des Programms.")), False, False, 0)
+    d.show_all()
+    d.run()
+    d.destroy()
+    fenster.zeige("datenschutz", neu=True)
+
+
+def bereich_datenschutz(fenster):
+    s = seite()
+    s.pack_start(kopf("blau", "security-high-symbolic", _("Datenschutz & Sicherheit"),
+                      _("boskoop braucht kein Konto, sammelt keine Daten und schickt nichts nach Hause. "
+                        "Hier siehst du, wer was darf.")), False, False, 0)
+    st = pflege_status()
+    meldung = label("", "dim fuss", wrap=True)
+    gruen = lambda: Gtk.Image.new_from_icon_name("emblem-ok-symbolic", Gtk.IconSize.BUTTON)  # noqa: E731
+
+    def tel_aus():
+        meldung.set_text(_("Wird ausgeschaltet …"))
+        pflege(["telemetrie", "aus"], lambda e: fenster.zeige("datenschutz", neu=True) if e else
+               meldung.set_text(_("Abgebrochen.")))
+    tel_ok = st.get("telemetrie_aus")
+    zeilen = [
+        zeile(_("Kein Konto nötig"), gruen(), unter=_("Kein Apple-, Google- oder Microsoft-Konto. "
+                                                      "Deine Daten bleiben auf diesem Mac.")),
+        zeile(_("Keine Telemetrie"), gruen() if tel_ok else knopf(_("Ausschalten"), tel_aus),
+              unter=_("Das System, Firefox und Chrome senden keine Nutzungsdaten.") if tel_ok else
+              _("Firefox oder Chrome dürfen noch Nutzungsdaten senden.")),
+    ]
+    if os.path.exists(PFLEGE):
+        def wb(an):
+            meldung.set_text(_("Wird eingestellt …"))
+            pflege(["werbeblocker", "an" if an else "aus"],
+                   lambda e: meldung.set_text((_("Werbeblocker ist an. Firefox und Chrome laden ihn beim nächsten "
+                                                 "Start.") if an else _("Werbeblocker ist aus.")) if e else
+                                              _("Abgebrochen.")))
+        zeilen.append(schalter(_("Werbe- und Trackerblocker"), st.get("werbeblocker"), wb,
+                               unter=_("uBlock Origin in Firefox und Chrome. Webseiten laden schneller, "
+                                       "das spart auf alten Macs Rechenzeit und Akku.")))
+    s.pack_start(gruppe(*zeilen, titel=_("Privatsphäre ab Werk")), False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+
+    jetzt = gruppe(zeile(_("Wird geprüft …")), titel=_("Gerade in Benutzung"))
+    s.pack_start(jetzt, False, False, 0)
+
+    def jetzt_zeigen(erg):
+        lb = jetzt.liste
+        for c in lb.get_children():
+            lb.remove(c)
+        kamera, mikro = erg or ([], [])
+        lb.add(zeile(_("Kamera"), wert_label(", ".join(kamera) if kamera else _("Niemand")),
+                     kachel=Kachel("gruen" if kamera else "grau", "camera-web-symbolic", 24)))
+        lb.add(zeile(_("Mikrofon"), wert_label(", ".join(mikro) if mikro else _("Niemand")),
+                     kachel=Kachel("orange" if mikro else "grau", "audio-input-microphone-symbolic", 24)))
+        lb.show_all()
+        return False
+    im_hintergrund(lambda: (wer_benutzt(r"/dev/video\d+"), mikrofon_benutzer()), jetzt_zeigen)
+
+    if have("flatpak"):
+        apps = gruppe(zeile(_("Wird geprüft …")), titel=_("Programme und ihre Rechte"),
+                      fuss=_("Programme aus dem App Store (Flatpak) laufen abgeschottet. Klick auf ein Programm, "
+                             "um ihm Rechte zu nehmen oder zu geben."))
+        s.pack_start(apps, False, False, 0)
+
+        def apps_zeigen(liste):
+            lb = apps.liste
+            for c in lb.get_children():
+                lb.remove(c)
+            for app, name, rechte in liste or []:
+                hat = [t for k, v, t, _a, _b in FLATPAK_RECHTE if v in rechte.get(k, set())]
+                r = zeile(name, pfeil=True, unter=" · ".join(hat) if hat else _("Keine besonderen Rechte"),
+                          bei_klick=lambda a=app, n=name: flatpak_dialog(fenster, a, n))
+                bild = Gtk.Image.new_from_icon_name(app, Gtk.IconSize.LARGE_TOOLBAR)
+                bild.set_pixel_size(24)
+                r.get_child().pack_start(bild, False, False, 0)
+                r.get_child().reorder_child(bild, 0)
+                lb.add(r)
+            if not liste:
+                lb.add(zeile(_("Keine Programme aus dem App Store installiert.")))
+            lb.show_all()
+            return False
+        im_hintergrund(lambda: [(a, n, flatpak_rechte(a)) for a, n in flatpak_apps()], apps_zeigen)
+
+    fw_an = re.search(r"^ENABLED=yes", lies("/etc/ufw/ufw.conf"), re.M) is not None
+    fw_meldung = label("", "dim fuss", wrap=True)
+
+    def fw(w):
+        im_hintergrund(lambda: ok("pkexec", "ufw", "enable" if w else "disable", timeout=90),
+                       lambda e: fw_meldung.set_text("" if e else _("Die Firewall konnte nicht geändert werden.")))
+    auto = ok("systemctl", "is-enabled", "mintupdate-automation-upgrade.timer")
+    s.pack_start(gruppe(schalter(_("Firewall"), fw_an, fw,
+                                 unter=_("Blockiert unerwünschte Verbindungen aus dem Netzwerk.")),
+                        zeile(_("Automatische Sicherheitsupdates"), wert_label(_("Ein") if auto else _("Aus")),
+                              pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/softwareupdate")),
+                        titel=_("Sicherheit")), False, False, 0)
+    s.pack_start(fw_meldung, False, False, 0)
+    v = versprechen_gruppe()
+    if v:
+        s.pack_start(v, False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Firewall-Einstellungen …"), "gufw", befehle=["gufw"])),
+                 False, False, 0)
+    return s
+
+
 # ================================================================ Verzeichnis der Bereiche
 # (id, Titel, Farbe, Symbol, Suchwoerter, Funktion)
 BEREICHE = [
@@ -2637,9 +3443,10 @@ BEREICHE = [
      ("netzwerk", _("Netzwerk"), "blau", "preferences-system-network-symbolic",
       _("netzwerk ethernet kabel ip firewall vpn"), bereich_netzwerk),
      ("batterie", _("Batterie"), "gruen", "battery-full-symbolic",
-      _("batterie akku laden limit leise power energie strom lüfter"), bereich_batterie)],
+      _("batterie akku laden limit leise power energie strom lüfter bericht zustand restlaufzeit"), bereich_batterie)],
     [("allgemein", _("Allgemein"), "grau", "emblem-system-symbolic",
-      _("allgemein info über update speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart"),
+      _("allgemein info über update speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart "
+        "tempo schnell langsam aufräumen"),
       bereich_allgemein),
      ("bedienungshilfen", _("Bedienungshilfen"), "blau", "preferences-desktop-accessibility-symbolic",
       _("bedienungshilfen zeiger größe text zoom"), bereich_bedienungshilfen),
@@ -2666,7 +3473,7 @@ BEREICHE = [
     [("sperrbildschirm", _("Sperrbildschirm"), "dunkel", "system-lock-screen-symbolic",
       _("sperrbildschirm sperren passwort"), bereich_sperrbildschirm),
      ("datenschutz", _("Datenschutz & Sicherheit"), "blau", "security-high-symbolic",
-      _("datenschutz sicherheit firewall"), bereich_datenschutz),
+      _("datenschutz sicherheit firewall werbeblocker telemetrie kamera mikrofon rechte"), bereich_datenschutz),
      ("benutzer", _("Benutzer & Gruppen"), "blau", "system-users-symbolic",
       _("benutzer gruppen konto account passwort"), bereich_benutzer)],
     [("internetaccounts", _("Internetaccounts"), "blau", "text:@", _("internetaccounts mail icloud kalender"),
@@ -2690,6 +3497,8 @@ UNTERSEITEN = {
     "allgemein/datum": (_("Datum & Uhrzeit"), bereich_datum),
     "allgemein/freigaben": (_("Freigaben"), bereich_freigaben),
     "allgemein/timemachine": (_("Time Machine"), bereich_timemachine),
+    "allgemein/tempo": (_("Tempo"), bereich_tempo),
+    "batterie/bericht": (_("Akku-Bericht"), bereich_akkubericht),
     "konto": (None, bereich_konto),
 }
 
