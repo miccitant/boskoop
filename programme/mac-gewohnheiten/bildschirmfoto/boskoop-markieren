@@ -904,7 +904,7 @@ class Farbwahl(Gtk.Box):
         self._knopf(cr, 7 + self.a * (b - 14), (r, g_, bl, max(self.a, 0.15)))
 
     def deck_maus(self, w, e):
-        self.a = max(0.05, min(1, (e.x - 7) / (self.BREITE - 14)))
+        self.a = max(0.0, min(1, (e.x - 7) / (self.BREITE - 14)))
         self.auffrischen()
         self.m.farbe_setzen(self.farbe())
         return True
