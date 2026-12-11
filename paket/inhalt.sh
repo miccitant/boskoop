@@ -230,6 +230,9 @@ put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-a
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 
+# ---------- AirPlay-Lautsprecher als Tonausgabe (PipeWire RAOP) ----------
+put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/pipewire.conf.d/boskoop-airplay.conf 644
+
 # ---------- iPhone anstecken: Fotos importieren (thunar-volman autophoto) ----------
 IF=$C/programme/iphone-fotos
 put $IF/boskoop-iphone-fotos          usr/local/bin/boskoop-iphone-fotos 755

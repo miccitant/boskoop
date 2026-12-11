@@ -2245,7 +2245,11 @@ def bereich_ton(fenster):
             rb_gruppe = rb_gruppe or rb
             rb.set_active(name == std_sink)
             rb.connect("toggled", lambda b, n=name: b.get_active() and ok("pactl", "set-default-sink", n))
-            zeilen.append(zeile(beschr, rb, kachel=Kachel("grau", "audio-speakers-symbolic", 24)))
+            if name.startswith("raop_sink."):        # AirPlay-Lautsprecher im WLAN (PipeWire RAOP)
+                zeilen.append(zeile(beschr, rb, unter=_("AirPlay"),
+                                    kachel=Kachel("blau", "network-wireless-symbolic", 24)))
+            else:
+                zeilen.append(zeile(beschr, rb, kachel=Kachel("grau", "audio-speakers-symbolic", 24)))
         s.pack_start(gruppe(*zeilen, titel=_("Ausgabegerät")), False, False, 0)
     eingaenge = pa_geraete("sources")
     if eingaenge:
