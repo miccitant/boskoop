@@ -230,6 +230,9 @@ put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-a
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 
+# ---------- Anmeldebildschirm aufgeräumt wie am Mac (slick-greeter-Vorgaben) ----------
+put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib-2.0/schemas/90_boskoop-anmeldung.gschema.override 644
+
 # ---------- AirPlay-Lautsprecher als Tonausgabe (PipeWire RAOP) ----------
 put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/pipewire.conf.d/boskoop-airplay.conf 644
 
