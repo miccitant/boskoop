@@ -151,6 +151,7 @@ EOT
 P=$C/programme/leise
 put $P/leise usr/local/bin/leise 755
 put $P/leise-spiel usr/local/bin/leise-spiel 755
+put $P/leise-messen usr/local/sbin/leise-messen 755
 put $P/leise-wechsel.service etc/systemd/system/leise-wechsel.service 644
 put $P/leise-spiel.path etc/systemd/system/leise-spiel.path 644
 put $P/60-leise-strom.rules etc/udev/rules.d/60-leise-strom.rules 644

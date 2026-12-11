@@ -9,6 +9,7 @@ install -m 755 "$D/leise-power" /usr/local/bin/leise-power
 install -m 755 "$D/leise-leiste" /usr/local/bin/leise-leiste
 [ -e /etc/leise.conf ] || install -m 644 "$D/leise.conf" /etc/leise.conf
 install -m 755 "$D/leise-spiel" /usr/local/bin/leise-spiel
+install -m 755 "$D/leise-messen" /usr/local/sbin/leise-messen
 install -m 644 "$D/leise.service" "$D/leise-resume.service" "$D/leise-wechsel.service" "$D/leise-spiel.path" /etc/systemd/system/
 install -m 644 "$D/60-leise-strom.rules" /etc/udev/rules.d/60-leise-strom.rules
 install -m 644 "$D/leise.tmpfiles" /etc/tmpfiles.d/leise.conf

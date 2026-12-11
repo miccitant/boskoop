@@ -88,6 +88,10 @@ persönliche Daten. Füge die Ausgabe in das
 [Modell-Formular](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml) ein. Besonders hilfreich:
 Wie laut ist der Lüfter in „Ausgewogen“ nach 10 Minuten Video oder Videokonferenz?
 
+Wer 10 Minuten Zeit hat: `sudo leise-messen` vergleicht die drei Modi unter voller Last (Leistung, Takt,
+Temperatur, Lüfter; der Lüfter wird dabei laut) und speichert das Ergebnis in `/var/log/leise-messen.txt`.
+Mit diesen Zahlen stimmen wir die Vorgaben für dein Modell ab.
+
 ## Bekannte Grenzen
 
 - **MacBook Pro 15"/17" mit zwei Grafikkarten (2010 – 2015):** Die zweite Grafik (NVIDIA/AMD) bleibt an und heizt
@@ -173,6 +177,10 @@ In the terminal: `leise status` shows the state, `sudo leise leise|ausgewogen|po
 `leise bericht` in the terminal prints everything we need (model, processor, limits, fans, memory), no personal
 data. Paste the output into the [model form](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml).
 Most helpful: how loud is the fan in "Balanced" after 10 minutes of video or a video call?
+
+If you have 10 minutes: `sudo leise-messen` compares the three modes under full load (power, clock, temperature,
+fan; the fan gets loud) and saves the result to `/var/log/leise-messen.txt`. With these numbers we tune the
+defaults for your model.
 
 ### Known limits
 

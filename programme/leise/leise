@@ -248,6 +248,10 @@ case "$1" in
     # gilt fuer die Stromquelle, an der der Mac gerade haengt
     if auf_akku && gueltig "$(lies "$S/modus-akku")"; then merken modus-akku "$1"; else merken modus "$1"; fi
     m=$(gewaehlt); anwenden "$m"; meldung "$m";;
+  probe)
+    # nur setzen, nicht merken (fuer leise-messen); "leise start" stellt den gewaehlten Modus wieder her
+    gueltig "$2" || exit 1
+    anwenden "$2";;
   netz)
     gueltig "$2" || { sag "Aufruf: leise netz leise|ausgewogen|power" "Usage: leise netz leise|ausgewogen|power"; exit 1; }
     merken modus "$2"; anwenden "$(gewaehlt)";;
