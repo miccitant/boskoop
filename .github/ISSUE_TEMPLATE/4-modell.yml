@@ -1,0 +1,87 @@
+name: "💻 Mein Mac / My Mac: läuft es? / does it work?"
+description: "Sag uns, wie boskoop auf deinem Mac läuft, auch wenn alles klappt. Gerade iMac, Mac mini, Mac Pro und Macs von 2006–2008 sind noch ungetestet. / Tell us how boskoop runs on your Mac, even if everything works. iMac, Mac mini, Mac Pro and Macs from 2006–2008 are still untested."
+title: "Modell / Model: "
+labels: ["modell-bericht"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Tester gesucht!** Probier boskoop vom USB-Stick aus, dabei ändert sich nichts am Mac. Wir tragen dein Ergebnis in die [Modell-Liste](https://github.com/miccitant/boskoop/blob/main/docs/MODELLE.md) ein.
+        **Testers wanted!** Try boskoop from the USB stick, nothing on the Mac changes. We add your result to the [model list](https://github.com/miccitant/boskoop/blob/main/docs/MODELLE.md).
+  - type: dropdown
+    id: mac
+    attributes:
+      label: "Welcher Mac? / Which Mac?"
+      options:
+        - "MacBook / MacBook Air / MacBook Pro (2009–2015)"
+        - "MacBook Pro ab/from 2016"
+        - "iMac (2009–2017)"
+        - "Mac mini (2009–2014)"
+        - "Mac Pro (2009–2013)"
+        - "Mac von/from 2006–2008 (experimentell / experimental)"
+        - "Weiß nicht / Don't know"
+    validations:
+      required: true
+  - type: input
+    id: modell
+    attributes:
+      label: "Genaues Modell (wenn du es weißt) / Exact model (if you know it)"
+      description: "In boskoop: Apfelmenü → „Über diesen Mac“. Am Mac: Apple-Menü → „Über diesen Mac“. / In boskoop: apple menu → \"About This Mac\". On the Mac: Apple menu → \"About This Mac\"."
+      placeholder: "z. B. / e.g. MacBook Pro 13\" Ende/late 2013 (MacBookPro11,1)"
+    validations:
+      required: false
+  - type: dropdown
+    id: version
+    attributes:
+      label: "boskoop-Version / boskoop version"
+      description: "Steht im Apfelmenü unter „Über diesen Mac“ oder im Namen der ISO-Datei. / Shown in the apple menu under \"About This Mac\" or in the ISO file name."
+      options:
+        - "22.3.2 (aktuell / current)"
+        - "22.3.1"
+        - "22.3"
+        - "Weiß nicht / Don't know"
+    validations:
+      required: false
+  - type: dropdown
+    id: wie
+    attributes:
+      label: "Installiert oder vom USB-Stick? / Installed or from the USB stick?"
+      options:
+        - "Installiert / Installed"
+        - "Nur ausprobiert vom USB-Stick / Just trying it from the USB stick"
+    validations:
+      required: false
+  - type: dropdown
+    id: status
+    attributes:
+      label: "Wie läuft es? / How does it run?"
+      options:
+        - "✅ Läuft gut / Works well"
+        - "⚠️ Läuft mit Einschränkungen / Works with issues"
+        - "❌ Läuft nicht / Doesn't work"
+    validations:
+      required: true
+  - type: checkboxes
+    id: geht
+    attributes:
+      label: "Was funktioniert? (ankreuzen, was du probiert hast) / What works? (tick what you tried)"
+      options:
+        - label: "Start vom USB-Stick / Booting from the USB stick"
+        - label: "WLAN / Wi-Fi"
+        - label: "Bluetooth"
+        - label: "Ton und Lautstärketasten / Sound and volume keys"
+        - label: "Bildschirm-Helligkeit / Display brightness"
+        - label: "Trackpad und Gesten / Trackpad and gestures"
+        - label: "Tastatur-Beleuchtung / Keyboard backlight"
+        - label: "Kamera / Camera"
+        - label: "Ruhezustand (Deckel zu/auf) / Sleep (close/open lid)"
+        - label: "Akku-Limit / Battery limit"
+  - type: textarea
+    id: hinweise
+    attributes:
+      label: "Was ist dir aufgefallen? (optional) / Anything you noticed? (optional)"
+      placeholder: |
+        z. B.: Alles geht, nur der Lüfter ist manchmal laut.
+        e.g.: Everything works, only the fan is loud sometimes.
+    validations:
+      required: false

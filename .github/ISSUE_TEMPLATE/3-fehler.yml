@@ -23,18 +23,84 @@ body:
       label: "Was hättest du erwartet? (optional) / What did you expect? (optional)"
     validations:
       required: false
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: "Worum geht es? (optional) / What is it about? (optional)"
+      options:
+        - "Installieren, Startmenü, USB-Stick / Installing, boot menu, USB stick"
+        - "Willkommenstour / Welcome tour"
+        - "Daten vom Mac übernehmen, Time Machine / Migrating data from the Mac, Time Machine"
+        - "Apfelmenü, Menüleiste, Kontrollzentrum, Mitteilungen / Apple menu, menu bar, Control Center, notifications"
+        - "Dock, Stapel, Papierkorb / Dock, stacks, Trash"
+        - "Finder (Dateien), Übersicht mit Leertaste / Finder (files), Quick Look"
+        - "Spotlight, Mission Control, aktive Ecken / Spotlight, Mission Control, hot corners"
+        - "Systemeinstellungen, Hintergrundbilder / System Settings, wallpapers"
+        - "Tastatur, Mac-Kürzel, Umlaute / Keyboard, Mac shortcuts, umlauts"
+        - "Trackpad, Scrollen, Gesten / Trackpad, scrolling, gestures"
+        - "Akku, Akku-Limit, Leise / Power, Lüfter / Battery, battery limit, Quiet / Power, fan"
+        - "WLAN, Bluetooth, Ton, Kamera / Wi-Fi, Bluetooth, sound, camera"
+        - "Bildschirm, Grafik, Ruhezustand / Display, graphics, sleep"
+        - "Programme (Vorschau, Fotos, Mail, Office …) / Apps (Preview, Photos, Mail, Office …)"
+        - "Sprache, Übersetzung / Language, translation"
+        - "Etwas anderes / Something else"
+    validations:
+      required: false
+  - type: dropdown
+    id: mac
+    attributes:
+      label: "Welcher Mac? / Which Mac?"
+      options:
+        - "MacBook / MacBook Air / MacBook Pro (2009–2015)"
+        - "MacBook Pro ab/from 2016"
+        - "iMac (2009–2017)"
+        - "Mac mini (2009–2014)"
+        - "Mac Pro (2009–2013)"
+        - "Mac von/from 2006–2008 (experimentell / experimental)"
+        - "Weiß nicht / Don't know"
+    validations:
+      required: false
   - type: input
     id: modell
     attributes:
-      label: "Mac-Modell (wenn du es weißt) / Mac model (if you know it)"
-      description: "Steht in der Willkommenstour beim Geräte-Check. / Shown in the welcome tour's device check."
-      placeholder: "z. B. / e.g. MacBook Air 11\" 2012"
+      label: "Genaues Modell (wenn du es weißt) / Exact model (if you know it)"
+      description: "In boskoop: Apfelmenü → „Über diesen Mac“. Am Mac: Apple-Menü → „Über diesen Mac“. / In boskoop: apple menu → \"About This Mac\". On the Mac: Apple menu → \"About This Mac\"."
+      placeholder: "z. B. / e.g. MacBook Pro 13\" Ende/late 2013 (MacBookPro11,1)"
+    validations:
+      required: false
+  - type: dropdown
+    id: version
+    attributes:
+      label: "boskoop-Version / boskoop version"
+      description: "Steht im Apfelmenü unter „Über diesen Mac“ oder im Namen der ISO-Datei. / Shown in the apple menu under \"About This Mac\" or in the ISO file name."
+      options:
+        - "22.3.2 (aktuell / current)"
+        - "22.3.1"
+        - "22.3"
+        - "Weiß nicht / Don't know"
+    validations:
+      required: false
+  - type: dropdown
+    id: wie
+    attributes:
+      label: "Installiert oder vom USB-Stick? / Installed or from the USB stick?"
+      options:
+        - "Installiert / Installed"
+        - "Nur ausprobiert vom USB-Stick / Just trying it from the USB stick"
+    validations:
+      required: false
+  - type: textarea
+    id: info
+    attributes:
+      label: "Geräte-Infos (optional) / Device info (optional)"
+      description: "Wer mag: im Terminal `boskoop-info` eingeben und die Ausgabe hier einfügen. / If you like: type `boskoop-info` in the Terminal and paste the output here."
+      render: text
     validations:
       required: false
   - type: textarea
     id: bilder
     attributes:
       label: "Bildschirmfoto (optional) / Screenshot (optional)"
-      description: "Einfach hier hineinziehen. / Just drag it in here."
+      description: "Wie am Mac mit Cmd+Shift+4 aufnehmen, dann einfach hier hineinziehen. / Take it with Cmd+Shift+4 like on the Mac, then just drag it in here."
     validations:
       required: false
