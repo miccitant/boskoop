@@ -410,6 +410,18 @@ MODELLE = {
     "Macmini3,1": ("Mac mini", "2009"), "Macmini4,1": ("Mac mini", "2010"), "Macmini5,1": ("Mac mini", "2011"),
     "Macmini5,2": ("Mac mini", "2011"), "Macmini6,1": ("Mac mini", "2012"), "Macmini6,2": ("Mac mini", "2012"),
     "Macmini7,1": ("Mac mini", "2014"),
+    "iMac5,1": ("iMac", "Ende 2006"), "iMac5,2": ("iMac 17\"", "Ende 2006"), "iMac6,1": ("iMac 24\"", "Ende 2006"),
+    "iMac7,1": ("iMac", "Mitte 2007"), "iMac8,1": ("iMac", "Anfang 2008"), "iMac9,1": ("iMac", "Anfang 2009"),
+    "iMac10,1": ("iMac", "Ende 2009"), "iMac11,1": ("iMac 27\"", "Ende 2009"), "iMac11,2": ("iMac 21,5\"", "Mitte 2010"),
+    "iMac11,3": ("iMac 27\"", "Mitte 2010"), "iMac12,1": ("iMac 21,5\"", "Mitte 2011"), "iMac12,2": ("iMac 27\"", "Mitte 2011"),
+    "iMac13,1": ("iMac 21,5\"", "Ende 2012"), "iMac13,2": ("iMac 27\"", "Ende 2012"), "iMac13,3": ("iMac 21,5\"", "Anfang 2013"),
+    "iMac14,1": ("iMac 21,5\"", "Ende 2013"), "iMac14,2": ("iMac 27\"", "Ende 2013"), "iMac14,3": ("iMac 21,5\"", "Ende 2013"),
+    "iMac14,4": ("iMac 21,5\"", "Mitte 2014"), "iMac15,1": ("iMac 27\" Retina 5K", "Ende 2014 / 2015"),
+    "iMac16,1": ("iMac 21,5\"", "Ende 2015"), "iMac16,2": ("iMac 21,5\" Retina 4K", "Ende 2015"),
+    "iMac17,1": ("iMac 27\" Retina 5K", "Ende 2015"), "iMac18,1": ("iMac 21,5\"", "2017"),
+    "iMac18,2": ("iMac 21,5\" Retina 4K", "2017"), "iMac18,3": ("iMac 27\" Retina 5K", "2017"),
+    "MacPro1,1": ("Mac Pro", "2006"), "MacPro2,1": ("Mac Pro", "2007"), "MacPro3,1": ("Mac Pro", "Anfang 2008"),
+    "MacPro4,1": ("Mac Pro", "2009"), "MacPro5,1": ("Mac Pro", "2010 / 2012"), "MacPro6,1": ("Mac Pro", "Ende 2013"),
 }
 
 
@@ -447,9 +459,10 @@ def geraet():
     if not jahr and "Apple" in vendor:
         # unbekanntes Apple-Modell: grob ueber die Generationsnummer schaetzen
         import re
-        m = re.match(r"(MacBookPro|MacBookAir|MacBook|Macmini)(\d+),", ident)
+        m = re.match(r"(MacBookPro|MacBookAir|MacBook|Macmini|iMac|MacPro)(\d+),", ident)
         if m:
-            basis = {"MacBookPro": 2003, "MacBookAir": 2006, "MacBook": 2004, "Macmini": 2006}[m.group(1)]
+            basis = {"MacBookPro": 2003, "MacBookAir": 2006, "MacBook": 2004, "Macmini": 2006,
+                     "iMac": 1999, "MacPro": 2004}[m.group(1)]
             jahr = basis + int(m.group(2))
     ram = 0
     for line in _read("/proc/meminfo").splitlines():
@@ -485,6 +498,23 @@ def geraet():
             "gpu": sorted(set(gpu)) or [_("andere")]}
 
 
+def hat_akku():
+    """Laptop (MacBook) oder Schreibtisch-Mac (iMac, Mac mini, Mac Pro)?"""
+    try:
+        for d in os.listdir("/sys/class/power_supply"):
+            if _read("/sys/class/power_supply/%s/type" % d) == "Battery":
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def hat_trackpad():
+    """Eingebautes Trackpad oder Magic Trackpad angeschlossen?"""
+    namen = [z for z in _read("/proc/bus/input/devices").splitlines() if z.startswith("N: ")]
+    return any(w in z.lower() for z in namen for w in ("trackpad", "touchpad", "bcm5974"))
+
+
 def empfehlung(g):
     """'voll' fuer neuere Macs mit SSD und genug RAM, sonst 'sparsam'."""
     if g["ram"] and g["ram"] < 4:
@@ -499,7 +529,7 @@ def empfehlung(g):
 def tipps(g):
     t = []
     if not g["ssd"]:
-        t.append(_("Eine SSD statt der Festplatte macht dieses MacBook um ein Vielfaches schneller."))
+        t.append(_("Eine SSD statt der Festplatte macht diesen Mac um ein Vielfaches schneller."))
     if g["ram"] and g["ram"] < 4:
         t.append(_("Mit 4 oder 8 GB Arbeitsspeicher laufen Browser und Programme deutlich flüssiger."))
     if "NVIDIA" in g["gpu"] and g["jahr"] and g["jahr"] < 2012:
@@ -737,7 +767,7 @@ def page_hallo():
     b.set_halign(Gtk.Align.CENTER)
     b.pack_start(img(svg_laptop(), 400, 260), False, False, 0)
     b.pack_start(lab(_("Hallo."), "titel", xalign=0.5), False, False, 0)
-    b.pack_start(lab(_("Dein MacBook hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
+    b.pack_start(lab(_("Dein Mac hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
                        "In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu ist."),
                      "untertitel", xalign=0.5), False, False, 0)
     return b
@@ -1003,7 +1033,7 @@ class GeraetPage(Gtk.Box):
         g = geraet()
         emp = empfehlung(g)
         cur = (profil_aktuell() if live else None) or emp
-        self.pack_start(lab(_("Dein MacBook"), "titel"), False, False, 0)
+        self.pack_start(lab(_("Dein Mac"), "titel"), False, False, 0)
         self.pack_start(lab(_("Wir haben dein Gerät geprüft und es passend eingestellt."), "untertitel"), False, False, 6)
 
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
@@ -1025,9 +1055,9 @@ class GeraetPage(Gtk.Box):
 
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
         self.rb_voll = self.choice(row, None, "voll", _("Volle Effekte"),
-                                   _("Weiche Animationen und Fenster-Effekte. Für MacBooks ab 2012 mit SSD."), emp)
+                                   _("Weiche Animationen und Fenster-Effekte. Für Macs ab 2012 mit SSD."), emp)
         self.rb_spar = self.choice(row, self.rb_voll, "sparsam", _("Sparmodus"),
-                                   _("Ohne Effekte und Spiele, dafür flott. Ideal für ältere MacBooks oder wenig Speicher."), emp)
+                                   _("Ohne Effekte und Spiele, dafür flott. Ideal für ältere Macs oder wenig Speicher."), emp)
         (self.rb_voll if cur == "voll" else self.rb_spar).set_active(True)
         self.pack_start(row, False, False, 6)
 
@@ -1061,7 +1091,7 @@ def page_fertig():
     b.set_halign(Gtk.Align.CENTER)
     b.pack_start(img(svg_check(), 110, 110), False, False, 0)
     b.pack_start(lab(_("Alles bereit."), "titel", xalign=0.5), False, False, 0)
-    b.pack_start(lab(_("Viel Freude mit deinem MacBook!\nDiese Tour findest du jederzeit wieder unter "
+    b.pack_start(lab(_("Viel Freude mit deinem Mac!\nDiese Tour findest du jederzeit wieder unter "
                        "Menü > Einstellungen > Willkommen."), "untertitel", xalign=0.5), False, False, 0)
     return b
 
@@ -1112,8 +1142,11 @@ class Tour(Gtk.Window):
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
         self.stack.set_transition_duration(350)
-        self.pages = [page_hallo(), GeraetPage(live), page_tastatur(), page_trackpad(), page_desktop(), page_finder(),
-                      page_akku(), page_umzug(), ExtrasPage(live), page_fertig()]
+        # Schreibtisch-Macs (iMac, Mac mini, Mac Pro): Akku-Seite nur mit Akku, Trackpad-Seite nur mit Trackpad
+        laptop = hat_akku() or bool(os.environ.get("BOSKOOP_GERAET"))
+        self.pages = [p for p in (page_hallo(), GeraetPage(live), page_tastatur(),
+                                  page_trackpad() if laptop or hat_trackpad() else None, page_desktop(), page_finder(),
+                                  page_akku() if laptop else None, page_umzug(), ExtrasPage(live), page_fertig()) if p]
         for i, p in enumerate(self.pages):
             p.set_margin_start(48)
             p.set_margin_end(48)

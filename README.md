@@ -4,9 +4,9 @@
 
 **Deutsch** · [English](README.en.md)
 
-**Ein altes Intel-MacBook (ca. 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
+**Einen alten Intel-Mac (MacBook, iMac, Mac mini, ca. 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
 
-boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für MacBooks, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
+boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für Intel-Macs, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
 
 ![Schreibtisch mit Dock und Menüleiste](docs/bilder/22.3.2/02-schreibtisch.jpg)
 
@@ -28,7 +28,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 1. **Daten sichern**, zum Beispiel mit Time Machine. Beim Installieren wird macOS gelöscht.
 2. **boskoop herunterladen:** [großer grüner Knopf auf SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (ca. 4 GB).
 3. **Auf einen USB-Stick schreiben** (mind. 8 GB) mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io).
-4. **Vom Stick starten:** MacBook einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop“. Jetzt kannst du alles gefahrlos ausprobieren.
+4. **Vom Stick starten:** Mac einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop“. Jetzt kannst du alles gefahrlos ausprobieren.
 5. **Installieren:** auf dem Schreibtisch „Install boskoop 22.3.2“ doppelklicken und den Fragen folgen.
 6. **Daten zurückholen** mit dem Umzugsassistenten in der Willkommenstour.
 
@@ -58,7 +58,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 ## Warum „boskoop“?
 
-Der Macintosh ist nach einer Apfelsorte benannt. Der Boskoop ist auch eine: eine alte, robuste Sorte, die lange hält und immer noch schmeckt. Genau das soll aus einem alten MacBook werden.
+Der Macintosh ist nach einer Apfelsorte benannt. Der Boskoop ist auch eine: eine alte, robuste Sorte, die lange hält und immer noch schmeckt. Genau das soll aus einem alten Mac werden.
 
 Das Logo ist eine gestufte Raute wie in einem gewebten Kelim, darin ein Pixel-Apfel aus groben Blöcken mit Stiel und Blatt. Flach, in Gold, Orange und Rostrot, und ein bisschen pixelig, wie es sich für alte Computer gehört. Der Pixel-Apfel stammt von **Heidi Trimmel**, danke! Der Name wird klein geschrieben: **boskoop**. Dateien: `iso/boskoop-logo.svg` (App-Symbol), `iso/boskoop-zeichen.svg` (Zeichen), `iso/boskoop-apfel.svg` (nur der Pixel-Apfel, oben links in der Leiste), `iso/boskoop-schriftzug-hell.svg` und `-dunkel.svg` (Schriftzug).
 
@@ -74,9 +74,16 @@ be310a22a7ed1aeee63111d36dff97f3fe50e665c6956f3d1a3e6eea215f9856  boskoop-22.3.2
 
 Ältere Versionen (22.3.1, 22.3) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).
 
-## Welche MacBooks?
+## Welche Macs?
 
-Getestet auf einem MacBook Pro 13" Ende 2013. Gedacht für Intel-MacBooks 2009–2015. Ab 2016 (Touch Bar, T1/T2) nicht empfohlen. Details in der [Anleitung](docs/ANLEITUNG.md#welche-macbooks).
+boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen:
+
+- **MacBook, MacBook Air und MacBook Pro 2009–2015:** dafür ist boskoop gemacht. Getestet auf einem MacBook Pro 13" Ende 2013.
+- **iMac (2009–2017), Mac mini (2009–2014) und Mac Pro (2009–2013):** sollten genauso laufen, sind aber noch ungetestet. **Tester gesucht!**
+- **Macs von Ende 2006 bis 2008:** experimentell, Tester gesucht.
+- **Nicht empfohlen:** MacBooks ab 2016 (Touch Bar, T1-Chip). **Geht nicht:** Macs mit T2-Chip (ab 2018) und Macs mit Apple-Chip (M1 und neuer).
+
+Auf iMac, Mac mini und Mac Pro fallen nur die Laptop-Teile weg: Akku-Limit und Trackpad-Tour erscheinen dort nicht. Läuft boskoop auf deinem Mac? Trag ihn in die [Modell-Liste](docs/MODELLE.md) ein oder schreib uns über das [Formular](https://github.com/miccitant/boskoop/issues/new/choose). Details in der [Anleitung](docs/ANLEITUNG.md#welche-macs).
 
 ## Für Fortgeschrittene
 
@@ -103,7 +110,7 @@ Dieser Teil ist für Leute, die schon mit Linux arbeiten. Zum Installieren brauc
 Wer schon ein Linux Mint Xfce hat und nur das Akku-Limit oder das Mac-Menü oben möchte, kann diese Teile einzeln installieren, statt neu aufzusetzen. Die Befehle kommen ins Terminal, im Repo-Ordner.
 
 ```sh
-# Akku-Limit (Intel-MacBook mit Apple-SMC)
+# Akku-Limit (Intel-MacBook mit Apple-SMC; nur Laptops)
 sudo apt install build-essential
 sudo sh programme/akku-limit/install.sh
 
@@ -128,11 +135,11 @@ sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 
 Ergebnis: `build/boskoop-22.3.2.iso` mit `.sha256`.
 
-**MacBooks 2006–2008 (32-Bit-EFI, experimentell):** Diese Macs haben einen 64-Bit-Prozessor, starten aber nur 32-Bit-Startprogramme. Jedes ISO bringt deshalb `EFI/BOOT/BOOTIA32.EFI` mit (GRUB für i386-efi, zeigt das normale Startmenü). Nach der Installation richtet `boskoop-efi32` im neuen System GRUB für i386-efi ein; der Installer startet es selbst (`ubiquity/success_command`), auf anderen Macs tut es nichts. Falls nötig von Hand, in der Live-Sitzung nach der Installation: `sudo boskoop-efi32 /target`.
+**Macs 2006–2008 (32-Bit-EFI, experimentell):** Diese Macs haben einen 64-Bit-Prozessor, starten aber nur 32-Bit-Startprogramme. Jedes ISO bringt deshalb `EFI/BOOT/BOOTIA32.EFI` mit (GRUB für i386-efi, zeigt das normale Startmenü). Nach der Installation richtet `boskoop-efi32` im neuen System GRUB für i386-efi ein; der Installer startet es selbst (`ubiquity/success_command`), auf anderen Macs tut es nichts. Falls nötig von Hand, in der Live-Sitzung nach der Installation: `sudo boskoop-efi32 /target`.
 
 ### Logo im Terminal
 
-`boskoop-info` zeigt das Logo in Farbe und ein paar Eckdaten des MacBooks.
+`boskoop-info` zeigt das Logo in Farbe und ein paar Eckdaten des Macs.
 
 ```text
                                           ##
@@ -186,7 +193,7 @@ Ergebnis: `build/boskoop-22.3.2.iso` mit `.sha256`.
                        |_.__/ \___/|___/_|\_\___/ \___/| .__/
                                                        |_|
 
-                          Linux für alte MacBooks, mit Mac-Gefühl
+                             Linux für alte Macs, mit Mac-Gefühl
 ```
 
 ## Mitmachen
@@ -197,7 +204,7 @@ Du musst nicht programmieren können, um zu helfen. Über [**Wunsch oder Frage m
 - **💡 Wunsch:** boskoop fehlt etwas, oder etwas könnte einfacher sein.
 - **🐞 Fehler:** etwas funktioniert nicht.
 
-Deutsch oder Englisch, ganz in deinen eigenen Worten. Rückmeldungen, auf welchem MacBook-Modell es (nicht) läuft, helfen besonders: Trag es in die [Modell-Liste](docs/MODELLE.md) ein. Alle Wege zum Mitmachen, auch Übersetzen und Code: [CONTRIBUTING.md](CONTRIBUTING.md).
+Deutsch oder Englisch, ganz in deinen eigenen Worten. Rückmeldungen, auf welchem Mac-Modell es (nicht) läuft, helfen besonders, vor allem von iMac, Mac mini und Mac Pro: Trag es in die [Modell-Liste](docs/MODELLE.md) ein. Alle Wege zum Mitmachen, auch Übersetzen und Code: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Lizenz
 

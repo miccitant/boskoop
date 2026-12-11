@@ -1,8 +1,8 @@
-# boskoop 22.3 (based on Linux Mint Xfce) for older MacBooks
+# boskoop 22.3 (based on Linux Mint Xfce) for older Intel Macs
 
 [Deutsch](ANLEITUNG.md) · **English**
 
-A ready-made Linux Mint that feels like a Mac on an older Intel MacBook (about 2009–2015).
+A ready-made Linux Mint that feels like a Mac on an older Intel Mac (MacBook, iMac, Mac mini, about 2009–2015).
 
 Never used Linux? Then read the [step-by-step guide for Mac users](HOW-TO.md) first.
 
@@ -11,10 +11,10 @@ Never used Linux? Then read the [step-by-step guide for Mac users](HOW-TO.md) fi
 - Mac look: WhiteSur theme (dark), Dock at the bottom (Plank), top bar with a global app menu
 - Mac shortcuts with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q and so on; Option key for special characters
 - Trackpad: natural scrolling, tap to click, two-finger right-click, slow scrolling, gestures (Touchégg)
-- Battery charge limit of 80 % (app "Battery Limit" in the Settings menu), spares old batteries
-- Fan control for MacBooks (mbpfan), so it doesn't get too hot
+- Battery charge limit of 80 % on MacBooks (app "Battery Limit" in the Settings menu), spares old batteries
+- Fan control for Macs (mbpfan), so it doesn't get too hot
 - Quiet / Power (speedometer icon at the top right): "Quiet" keeps the fan almost silent, "Power" gives full performance, for example for games
-- Wi-Fi driver for Broadcom chips (most MacBooks up to 2015)
+- Wi-Fi driver for Broadcom chips (most Macs up to 2015)
 - More performance with little RAM: zram (compressed memory), GameMode for games
 - Firewall switched on
 - KeePassXC (passwords without a cloud), Prism Launcher (Minecraft Java)
@@ -30,28 +30,33 @@ Not included: Google Chrome and other software that may not be redistributed. Ev
 
 ## Installing
 
-1. Plug the stick into the MacBook, turn it on and immediately hold down the **Option key (Alt)**.
+1. Plug the stick into the Mac, turn it on and immediately hold down the **Option key (Alt)**.
 2. Choose the yellow **"EFI Boot"** icon.
 3. In the start menu choose "Start boskoop". Now everything runs from the stick and can be tried out.
 4. On the desktop, double-click **"Install Linux Mint"**: language, keyboard (just choose your country's layout, for example "English (US)": on a MacBook the Mac variant sets itself up at first start), Wi-Fi, "Erase disk and install Linux Mint", name and password.
 5. Restart, pull out the stick, log in. At the first login the Mac setup briefly configures itself. Afterwards **log out and log in again once**.
 
-Warning: "Erase disk" removes macOS and all data on the MacBook. Back up first!
+Warning: "Erase disk" removes macOS and all data on the Mac. Back up first!
 
-## Which MacBooks?
+## Which Macs?
 
-| Model | Wi-Fi | Note |
+| Model | Status | Note |
 |---|---|---|
 | MacBook, MacBook Pro / Air 2009–2011 | ✓ (Broadcom or Atheros driver) | Light mode is chosen automatically; SSD and 4 GB RAM highly recommended |
 | MacBook Pro / Air 2012 | ✓ (Broadcom driver) | Non-Retina screens are scaled normally automatically |
-| MacBook Pro / Air 2013–2014 | ✓ (Broadcom driver) | |
+| MacBook Pro / Air 2013–2014 | ✓ (Broadcom driver) | tested: 13" MacBook Pro, late 2013 |
 | MacBook Pro 2015 | ✓ (kernel driver brcmfmac) | |
 | MacBook Air 2015 | ✓ (Broadcom driver) | |
 | MacBook 12" 2015 | ✓ | Keyboard and trackpad through a separate driver, limited |
-| 2016 and later (Touch Bar, T1/T2 chip) | – | not recommended: keyboard, trackpad and sound cause problems |
+| iMac 2009–2017 | untested, **testers wanted** | should run (same Wi-Fi and graphics chips as the MacBooks) |
+| Mac mini 2009–2014 | untested, **testers wanted** | should run |
+| Mac Pro 2009–2013 | untested, **testers wanted** | should run |
+| Macs from late 2006–2008 (MacBook, iMac, Mac mini, Mac Pro) | experimental, **testers wanted** | 32-bit EFI on some models, runs in light mode |
+| MacBooks from 2016 on (Touch Bar, T1 chip) | – | not recommended: keyboard, trackpad and sound cause problems |
+| Macs with a T2 chip (2018 and later) or Apple silicon (M1 and newer) | – | doesn't work |
 
-At first start a **device check** looks at model, year, memory, disk and graphics and picks the matching profile: "Full effects" for MacBooks from 2012 with an SSD, otherwise "Light mode" (no window effects, quicker). You can switch this in the Welcome tour. On old hard disks, apps are also preloaded.
-Macs from 2006–2007 (32-bit EFI) don't start the ISO. If an old Mac with NVIDIA graphics only shows black at startup, choose "compatibility mode" in the start menu.
+At first start a **device check** looks at model, year, memory, disk and graphics and picks the matching profile: "Full effects" for Macs from 2012 with an SSD, otherwise "Light mode" (no window effects, quicker). You can switch this in the Welcome tour. On old hard disks, apps are also preloaded.
+Macs from late 2006 to 2008 with 32-bit EFI start the ISO from 22.3.2 on through their own boot loader (experimental). Core Duo Macs from early 2006 (32-bit processor) don't work. If an old Mac with NVIDIA graphics only shows black at startup, choose "compatibility mode" in the start menu.
 
 Retina screens automatically get double size, normal screens single size. The Mac keyboard and the battery limit set themselves up depending on the model.
 Tip: Before installing, briefly try from the stick whether Wi-Fi, sound and the trackpad work.
@@ -74,6 +79,16 @@ The Mac drive is only read. Files already imported are skipped on a second run.
 
 Limits: Decrypt FileVault drives on the Mac first. Linux can't read Time Machine on APFS (macOS 11 and later) yet; in that case copy the data to a stick on the Mac. Export passwords from Safari/Keychain on the Mac as CSV and import them into Firefox or KeePassXC, then delete the CSV.
 
-## Only for MacBooks
+## iMac, Mac mini and Mac Pro
+
+On desktop Macs everything works like on a MacBook. Only the laptop parts drop out: the battery limit and the trackpad page of the Welcome tour don't appear (the trackpad page does appear when a Magic Trackpad is connected). Quiet/Power and fan control are tuned for MacBooks. The first testers will show how well they suit desktop Macs.
+
+- **Starting from the stick:** best hold the Option key (⌥) on an Apple keyboard or a wired keyboard. On a Windows keyboard it is the Alt key.
+- **iMac with Fusion Drive:** the installer shows the SSD and the hard disk as two separate drives. Install boskoop on the SSD (the smaller one); you can use the hard disk for data afterwards.
+- **Mac mini and Mac Pro:** connect screen, keyboard and mouse as usual.
+
+Have you tried boskoop on an iMac, Mac mini or Mac Pro? Please add your model to the [model list](MODELLE.md), even if something doesn't work.
+
+## Only for Apple hardware
 
 Battery limit, fan control and trackpad settings are meant for Apple hardware. The system also starts on other computers; these parts then simply do nothing.

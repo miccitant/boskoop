@@ -55,7 +55,7 @@ class Win(Gtk.Window):
         self.leise = Gtk.RadioButton.new_with_label(None, "")
         self.power = Gtk.RadioButton.new_with_label_from_widget(self.leise, "")
         for b, titel, text in (
-                (self.leise, _("Leise"), _("Lüfter fast still, MacBook etwas langsamer.\nFür Surfen, Mails, Filme.")),
+                (self.leise, _("Leise"), _("Lüfter fast still, Mac etwas langsamer.\nFür Surfen, Mails, Filme.")),
                 (self.power, _("Power"), _("Volle Leistung, Lüfter darf laut werden.\nFür Spiele und große Aufgaben."))):
             b.get_child().set_markup("<big><b>%s</b></big>\n<small>%s</small>"
                                      % (GLib.markup_escape_text(titel), GLib.markup_escape_text(text)))

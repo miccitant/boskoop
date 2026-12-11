@@ -1,4 +1,6 @@
-# Auf welchen MacBooks läuft boskoop? · Which MacBooks does boskoop run on?
+# Auf welchen Macs läuft boskoop? · Which Macs does boskoop run on?
+
+**Tester gesucht · Testers wanted:** iMac, Mac mini, Mac Pro und Macs von 2006–2008 sind noch ungetestet. Probier boskoop vom USB-Stick aus (dabei ändert sich nichts am Mac) und sag uns, was geht. · iMac, Mac mini, Mac Pro and Macs from 2006–2008 are still untested. Try boskoop from the USB stick (nothing on the Mac changes) and tell us what works.
 
 Hilf mit: Trag dein Modell ein (Datei bearbeiten → Pull Request) oder schreib es in ein [Formular](https://github.com/miccitant/boskoop/issues/new/choose).
 Das Modell findest du am Mac im Apple-Menü unter „Über diesen Mac“. Unter boskoop zeigt es der Befehl `boskoop-info`.
