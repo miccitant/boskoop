@@ -1294,18 +1294,26 @@ def bereich_timemachine(fenster):
             plan.append(_("monatlich"))
         ziel = cfg.get("backup_device_uuid", "")
         name = _("nicht angeschlossen")
+        intern = False
         for p in glob.glob("/dev/disk/by-uuid/*"):
             if os.path.basename(p) == ziel:
                 dev = os.path.realpath(p)
-                t = run("lsblk", "-dno", "LABEL,SIZE,RM", dev).split()
-                gr = t[-2] if len(t) >= 2 else ""
+                t = run("lsblk", "-bdno", "LABEL,SIZE,RM", dev).split()
+                try:
+                    gr = groesse_text(int(t[-2])).replace(".", ",") if DEUTSCH else groesse_text(int(t[-2]))
+                except (ValueError, IndexError):
+                    gr = ""
+                intern = t[-1:] == ["0"]
                 if len(t) >= 3:
                     name = "%s (%s)" % (t[0], gr)
                 else:
                     name = (_("Wechselmedium") if t[-1:] == ["1"] else _("Eingebaute Festplatte")) + \
                         (" (%s)" % gr if gr else "")
         s.pack_start(gruppe(
-            zeile(_("Backup-Volume"), wert_label(name)),
+            zeile(_("Backup-Volume"), wert_label(name),
+                  unter=_("Achtung: Die Backups liegen auf derselben Festplatte. Geht sie kaputt, sind sie mit "
+                          "weg. Besser eine externe Festplatte wählen.") if intern else None,
+                  kachel=Kachel("orange", "dialog-warning-symbolic", 24) if intern else None),
             zeile(_("Automatische Backups"), wert_label(", ".join(plan) if plan else _("Aus"))),
         ), False, False, 0)
     else:
@@ -3170,8 +3178,23 @@ class AkkuKurve(Gtk.DrawingArea):
             ext = cr.text_extents(beschr)
             cr.move_to(min(max(li, tx - ext.width / 2), b - ext.width - 2), h - 6)
             cr.show_text(beschr)
-        davor = [(start, pz, z) for t, pz, z in self.punkte if t < start][-1:]
-        pkt = davor + [(t, pz, z) for t, pz, z in self.punkte if t >= start]
+        # "unknown" mit 0 % schreibt upower beim Herunterfahren: kein echter Ladestand
+        gute = [(t, pz, z) for t, pz, z in self.punkte if not (z == "unknown" and pz <= 0)]
+        davor = [(start, pz, z) for t, pz, z in gute if t < start][-1:]
+        pkt = davor + [(t, pz, z) for t, pz, z in gute if t >= start]
+        # upower schreibt nur, wenn sich etwas aendert: bleibt der Stand gleich (Netzteil, Ladelimit), weiterziehen
+        roh, pkt = pkt, []
+        for a_, b_ in zip(roh, roh[1:] + [None]):
+            pkt.append(a_)
+            bis = None
+            if b_ is not None and b_[0] - a_[0] > 1800 and abs(b_[1] - a_[1]) < 3:
+                bis = b_[0]
+            elif b_ is None and self.jetzt - a_[0] > 1800 and a_[2] in ("charging", "fully-charged", "pending-charge"):
+                bis = self.jetzt
+            if bis:
+                pkt.extend((t, a_[1], a_[2]) for t in range(a_[0] + 900, int(bis), 900))
+                if b_ is None:
+                    pkt.append((bis, a_[1], a_[2]))
         if len(pkt) < 2:
             cr.move_to(li + 8, ob + gh / 2)
             cr.show_text(_("Noch keine Daten – upower sammelt sie im Hintergrund."))
