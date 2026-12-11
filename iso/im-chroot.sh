@@ -173,7 +173,7 @@ dock firefox firefox.desktop
 dock mail thunderbird.desktop
 dock kalender boskoop-kalender.desktop
 dock fotos org.gnome.Shotwell.desktop shotwell.desktop
-dock appstore mintinstall.desktop
+dock appstore boskoop-appstore.desktop mintinstall.desktop
 dock keepassxc org.keepassxc.KeePassXC.desktop
 dock prismlauncher org.prismlauncher.PrismLauncher.desktop
 dock xfce4-terminal xfce4-terminal.desktop

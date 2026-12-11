@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""boskoop-appstore: ein kleiner App Store wie am Mac, mit ausgesuchten Programmen für Mac-Umsteiger.
+Jede App mit einem Satz, was sie ersetzt ("statt Pages"), und einem Knopf: Laden → Fortschritt → Öffnen.
+Installiert aus Flathub (flatpak, systemweit) oder aus den Mint-Paketquellen (apt über pkexec).
+Was nicht im Katalog ist: „Im großen Katalog suchen“ öffnet die Anwendungsverwaltung (mintinstall).
+  boskoop-appstore              Fenster öffnen
+  boskoop-appstore --liste      Katalog mit Status ausgeben (zum Testen)
+Sparsam: lädt nichts aus dem Netz außer beim Installieren; Symbole aus dem Flathub-Katalog auf der Platte.
+"""
+import gettext
+import os
+import shutil
+import subprocess
+import sys
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+_T = gettext.NullTranslations() if _sprache() == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [_sprache(), "en"], fallback=True)
+_ = _T.gettext
+
+# Bereich, Name, Art (flatpak|apt), Kennung, .desktop zum Öffnen, Text
+KATALOG = [
+    ("entdecken", "LibreOffice", "apt", "libreoffice", "libreoffice-startcenter.desktop",
+     _("Texte, Tabellen, Präsentationen. Statt Pages, Numbers, Keynote und Office; öffnet auch deren Dateien.")),
+    ("entdecken", "LocalSend", "flatpak", "org.localsend.localsend_app", "",
+     _("Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen. Statt AirDrop.")),
+    ("entdecken", "VLC", "flatpak", "org.videolan.VLC", "", _("Spielt fast jedes Video und jede Musik ab.")),
+    ("entdecken", "Spotify", "flatpak", "com.spotify.Client", "", _("Musik hören, wie am Mac.")),
+    ("entdecken", "Signal", "flatpak", "org.signal.Signal", "", _("Sichere Nachrichten, auch mit dem iPhone verbunden.")),
+    ("entdecken", "Zoom", "flatpak", "us.zoom.Zoom", "", _("Videokonferenzen.")),
+    ("arbeiten", "Thunderbird", "apt", "thunderbird", "thunderbird.desktop",
+     _("Mail, Kalender und Kontakte, auch mit iCloud. Statt Mail, Kalender, Kontakte.")),
+    ("arbeiten", "KeePassXC", "apt", "keepassxc", "org.keepassxc.KeePassXC.desktop",
+     _("Passwörter sicher aufbewahren, ohne Cloud. Statt Schlüsselbund/Passwörter.")),
+    ("arbeiten", "Xournal++", "apt", "xournalpp", "com.github.xournalpp.xournalpp.desktop",
+     _("PDFs unterschreiben und mit dem Stift notieren.")),
+    ("arbeiten", "PDF Arranger", "apt", "pdfarranger", "com.github.jeromerobert.pdfarranger.desktop",
+     _("PDF-Seiten ziehen, drehen, löschen und zusammenfügen, wie in der Vorschau.")),
+    ("arbeiten", "Obsidian", "flatpak", "md.obsidian.Obsidian", "", _("Notizen und Wissen ordnen. Statt Notizen.")),
+    ("arbeiten", "Bitwarden", "flatpak", "com.bitwarden.desktop", "", _("Passwörter in der Cloud, auch am iPhone.")),
+    ("arbeiten", "Nextcloud", "flatpak", "com.nextcloud.desktopclient.nextcloud", "",
+     _("Eigene Cloud statt iCloud Drive.")),
+    ("arbeiten", "Dropbox", "flatpak", "com.dropbox.Client", "", _("Dateien in der Dropbox.")),
+    ("arbeiten", "Visual Studio Code", "flatpak", "com.visualstudio.code", "", _("Programmieren. Statt Xcode-Editor.")),
+    ("kreativ", "GIMP", "flatpak", "org.gimp.GIMP", "", _("Fotos bearbeiten. Statt Pixelmator und Photoshop.")),
+    ("kreativ", "Inkscape", "flatpak", "org.inkscape.Inkscape", "", _("Vektorgrafik. Statt Illustrator und Affinity.")),
+    ("kreativ", "Krita", "flatpak", "org.kde.krita", "", _("Malen und Zeichnen.")),
+    ("kreativ", "darktable", "flatpak", "org.darktable.Darktable", "", _("RAW-Fotos entwickeln. Statt Lightroom.")),
+    ("kreativ", "Shotcut", "flatpak", "org.shotcut.Shotcut", "", _("Videos schneiden, einfach. Statt iMovie.")),
+    ("kreativ", "Kdenlive", "flatpak", "org.kde.kdenlive", "", _("Videos schneiden, mit mehr Möglichkeiten. Statt Final Cut.")),
+    ("kreativ", "Audacity", "flatpak", "org.audacityteam.Audacity", "", _("Ton aufnehmen und schneiden.")),
+    ("kreativ", "MuseScore", "flatpak", "org.musescore.MuseScore", "", _("Noten schreiben.")),
+    ("kreativ", "OBS Studio", "flatpak", "com.obsproject.Studio", "", _("Aufnehmen und streamen.")),
+    ("kreativ", "Blender", "flatpak", "org.blender.Blender", "", _("3D-Modelle und Animationen (braucht viel Leistung).")),
+    ("spielen", "Steam", "flatpak", "com.valvesoftware.Steam", "", _("Spiele kaufen und spielen.")),
+    ("spielen", "Prism Launcher", "flatpak", "org.prismlauncher.PrismLauncher", "", _("Minecraft (Java Edition) starten.")),
+    ("spielen", "Heroic", "flatpak", "com.heroicgameslauncher.hgl", "", _("Spiele von Epic Games und GOG.")),
+    ("spielen", "SuperTuxKart", "flatpak", "net.supertuxkart.SuperTuxKart", "", _("Kartrennen, gratis.")),
+    ("spielen", "Mindustry", "flatpak", "com.github.Anuken.Mindustry", "", _("Fabrik-Strategiespiel, läuft auch auf alten Macs.")),
+    ("unterhaltung", "Kodi", "flatpak", "tv.kodi.Kodi", "", _("Mediencenter für Filme, Serien und Musik.")),
+    ("unterhaltung", "calibre", "flatpak", "com.calibre_ebook.calibre", "", _("E-Books verwalten. Statt Bücher.")),
+    ("unterhaltung", "Shortwave", "flatpak", "de.haeckerfelix.Shortwave", "", _("Internetradio.")),
+    ("unterhaltung", "Discord", "flatpak", "com.discordapp.Discord", "", _("Chatten und Sprachchat.")),
+    ("unterhaltung", "Telegram", "flatpak", "org.telegram.desktop", "", _("Nachrichten.")),
+    ("iphone", "KDE Connect", "apt", "kdeconnect", "org.kde.kdeconnect.app.desktop",
+     _("iPhone und Mac verbinden: Zwischenablage teilen, Dateien schicken, iPhone als Fernbedienung. "
+       "Braucht die App „KDE Connect“ am iPhone.")),
+    ("iphone", "LocalSend", "flatpak", "org.localsend.localsend_app", "",
+     _("Wie AirDrop: Dateien und Fotos zwischen iPhone und Mac schicken (App „LocalSend“ am iPhone).")),
+    ("iphone", "Fotos vom iPhone", "da", "", "boskoop-iphone-fotos.desktop",
+     _("Schon da: iPhone per Kabel anstecken, boskoop fragt, ob die neuen Fotos geholt werden sollen.")),
+]
+
+BEREICHE = [("entdecken", _("Entdecken"), "starred-symbolic"), ("arbeiten", _("Arbeiten"), "x-office-document-symbolic"),
+            ("kreativ", _("Kreativ"), "applications-graphics-symbolic"), ("spielen", _("Spielen"), "input-gaming-symbolic"),
+            ("unterhaltung", _("Unterhaltung"), "applications-multimedia-symbolic"),
+            ("iphone", _("iPhone & Mac"), "phone-symbolic")]
+
+ANWENDUNGEN = ["/usr/share/applications", "/usr/local/share/applications", "/var/lib/flatpak/exports/share/applications",
+               os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+               os.path.expanduser("~/.local/share/applications")]
+
+
+def desktop_pfad(name):
+    for d in ANWENDUNGEN:
+        p = os.path.join(d, name)
+        if name and os.path.exists(p):
+            return p
+    return None
+
+
+def installiert(eintrag):
+    _b, _n, art, ken, desk, _t = eintrag
+    if art == "flatpak":
+        return desktop_pfad(ken + ".desktop") is not None
+    if art == "apt":
+        if desk and desktop_pfad(desk):
+            return True
+        r = subprocess.run(["dpkg-query", "-W", "-f=${Status}", ken], capture_output=True, text=True)
+        return "install ok installed" in r.stdout
+    return desktop_pfad(desk) is not None
+
+
+def symbol_datei(eintrag):
+    _b, _n, art, ken, desk, _t = eintrag
+    if art == "flatpak":
+        for basis in ("/var/lib/flatpak/appstream/flathub/x86_64/active/icons",
+                      os.path.expanduser("~/.local/share/flatpak/appstream/flathub/x86_64/active/icons")):
+            for g in ("128x128", "64x64"):
+                p = os.path.join(basis, g, ken + ".png")
+                if os.path.exists(p):
+                    return p
+        for g in ("128x128", "scalable"):
+            for e in (".png", ".svg"):
+                p = "/var/lib/flatpak/exports/share/icons/hicolor/%s/apps/%s%s" % (g, ken, e)
+                if os.path.exists(p):
+                    return p
+    return None
+
+
+# Ersatzsymbole, wenn weder Flathub-Katalog noch .desktop-Datei eins liefern
+SYMBOLE = {"kdeconnect": "kdeconnect", "boskoop-iphone-fotos.desktop": "camera-photo",
+           "com.dropbox.Client": "dropbox", "org.kde.kdenlive": "kdenlive"}
+
+
+def symbol_name(eintrag):
+    ersatz = SYMBOLE.get(eintrag[3]) or SYMBOLE.get(eintrag[4])
+    if ersatz and Gtk_symbol_da(ersatz):
+        return ersatz
+    p = desktop_pfad(eintrag[4] or (eintrag[3] + ".desktop"))
+    if p:
+        try:
+            for z in open(p, encoding="utf-8", errors="replace"):
+                if z.startswith("Icon="):
+                    return z[5:].strip()
+        except OSError:
+            pass
+    return None
+
+
+def Gtk_symbol_da(name):
+    try:
+        from gi.repository import Gtk
+        return Gtk.IconTheme.get_default().has_icon(name)
+    except Exception:
+        return False
+
+
+def oeffnen(eintrag):
+    _b, _n, art, ken, desk, _t = eintrag
+    name = desk or (ken + ".desktop")
+    if art == "flatpak" and not desktop_pfad(name):
+        subprocess.Popen(["flatpak", "run", ken], start_new_session=True)
+        return
+    subprocess.Popen(["gtk-launch", name[:-8] if name.endswith(".desktop") else name], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def befehl_laden(eintrag):
+    _b, _n, art, ken, _d, _t = eintrag
+    if art == "flatpak":
+        return ["flatpak", "install", "--system", "-y", "--noninteractive", "flathub", ken]
+    return ["pkexec", "apt-get", "install", "-y", ken]
+
+
+# --------------------------------------------------------------------------- Fenster
+def fenster():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
+
+    CSS = b"""
+    .boskoop-store .seite { background-color: @theme_base_color; }
+    .boskoop-store .leiste { background-color: alpha(@theme_fg_color, 0.04); border-right: 1px solid alpha(@theme_fg_color, 0.10); }
+    .boskoop-store .leiste row { border-radius: 7px; padding: 5px 8px; margin: 1px 8px; }
+    .boskoop-store .leiste row:selected { background-color: alpha(@theme_fg_color, 0.12); color: @theme_fg_color; }
+    .boskoop-store .gross { font-size: 20pt; font-weight: bold; }
+    .boskoop-store .karte { border-radius: 12px; padding: 12px; background-color: alpha(@theme_fg_color, 0.04); }
+    .boskoop-store .name { font-weight: bold; font-size: 11pt; }
+    .boskoop-store .text { font-size: 9pt; color: alpha(@theme_fg_color, 0.70); }
+    .boskoop-store button.laden { border-radius: 99px; padding: 2px 16px; min-height: 0; font-weight: bold;
+        background-image: none; background-color: alpha(@theme_fg_color, 0.10); color: @theme_selected_bg_color;
+        border: none; box-shadow: none; }
+    .boskoop-store button.laden:hover { background-color: alpha(@theme_fg_color, 0.16); }
+    .boskoop-store button.oeffnen { color: @theme_selected_bg_color; }
+    """
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    w = Gtk.Window(title=_("App Store"))
+    w.set_icon_name("mintinstall")
+    w.set_default_size(900, 620)
+    w.get_style_context().add_class("boskoop-store")
+    w.connect("destroy", Gtk.main_quit)
+    w.connect("key-press-event", lambda w, e: (e.keyval == Gdk.KEY_Escape and w.destroy()) or
+              (e.state & Gdk.ModifierType.CONTROL_MASK and e.keyval in (Gdk.KEY_q, Gdk.KEY_w) and w.destroy()))
+    haupt = Gtk.Box()
+    w.add(haupt)
+
+    # links: Suche + Bereiche
+    links = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    links.get_style_context().add_class("leiste")
+    links.set_size_request(210, -1)
+    such = Gtk.SearchEntry()
+    such.set_placeholder_text(_("Suchen"))
+    such.set_margin_top(14)
+    such.set_margin_start(12)
+    such.set_margin_end(12)
+    links.pack_start(such, False, False, 0)
+    liste = Gtk.ListBox()
+    liste.set_selection_mode(Gtk.SelectionMode.BROWSE)
+    for ken, name, sym in BEREICHE + [("updates", _("Updates"), "software-update-available-symbolic")]:
+        r = Gtk.ListBoxRow()
+        r.ken = ken
+        b = Gtk.Box(spacing=8)
+        b.pack_start(Gtk.Image.new_from_icon_name(sym, Gtk.IconSize.MENU), False, False, 0)
+        b.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0)
+        r.add(b)
+        liste.add(r)
+    links.pack_start(liste, False, False, 0)
+    haupt.pack_start(links, False, False, 0)
+
+    # rechts: Titel + Karten
+    rechts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    rechts.get_style_context().add_class("seite")
+    titel = Gtk.Label(xalign=0)
+    titel.get_style_context().add_class("gross")
+    titel.set_margin_start(24)
+    titel.set_margin_top(18)
+    titel.set_margin_bottom(10)
+    rechts.pack_start(titel, False, False, 0)
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    gitter = Gtk.FlowBox()
+    gitter.set_selection_mode(Gtk.SelectionMode.NONE)
+    gitter.set_homogeneous(True)
+    gitter.set_min_children_per_line(1)
+    gitter.set_max_children_per_line(3)
+    gitter.set_column_spacing(12)
+    gitter.set_row_spacing(12)
+    gitter.set_margin_start(20)
+    gitter.set_margin_end(20)
+    gitter.set_margin_bottom(20)
+    gitter.set_valign(Gtk.Align.START)
+    scroll.add(gitter)
+    rechts.pack_start(scroll, True, True, 0)
+    haupt.pack_start(rechts, True, True, 0)
+
+    laeuft = {}          # Kennung -> Prozess (nur eine Installation zur Zeit, wie am Mac in der Warteschlange)
+
+    def bild(eintrag):
+        f = symbol_datei(eintrag)
+        skala = w.get_scale_factor()
+        if f:
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_size(f, 56 * skala, 56 * skala)
+                surf = Gdk.cairo_surface_create_from_pixbuf(pb, skala, None)
+                return Gtk.Image.new_from_surface(surf)
+            except Exception:
+                pass
+        ersatz = {"iphone": "phone", "spielen": "applications-games", "kreativ": "applications-graphics",
+                  "arbeiten": "applications-office", "unterhaltung": "applications-multimedia"}.get(eintrag[0])
+        i = Gtk.Image.new_from_icon_name(symbol_name(eintrag) or ersatz or "application-x-executable",
+                                         Gtk.IconSize.DIALOG)
+        i.set_pixel_size(56)
+        return i
+
+    def knopf_setzen(k, eintrag):
+        ctx = k.get_style_context()
+        ctx.remove_class("oeffnen")
+        if eintrag[3] in laeuft:
+            k.set_label(_("Lädt …"))
+            k.set_sensitive(False)
+        elif installiert(eintrag):
+            k.set_label(_("Öffnen"))
+            ctx.add_class("oeffnen")
+            k.set_sensitive(True)
+        elif eintrag[2] == "da":
+            k.set_label(_("Mehr"))
+            k.set_sensitive(False)
+        else:
+            k.set_label(_("Laden"))
+            k.set_sensitive(not laeuft)
+
+    knoepfe = []
+
+    def alle_knoepfe():
+        for k, e in knoepfe:
+            knopf_setzen(k, e)
+
+    def gedrueckt(k, eintrag, balken):
+        if installiert(eintrag):
+            oeffnen(eintrag)
+            return
+        try:
+            p = subprocess.Popen(befehl_laden(eintrag), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        except OSError:
+            return
+        laeuft[eintrag[3]] = p
+        balken.show()
+        alle_knoepfe()
+
+        def puls():
+            if p.poll() is None:
+                balken.pulse()
+                return True
+            del laeuft[eintrag[3]]
+            balken.hide()
+            if p.returncode != 0:
+                fehler = (p.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines()
+                k.set_tooltip_text(_("Laden hat nicht geklappt: %s") % (fehler[-1] if fehler else p.returncode))
+            alle_knoepfe()
+            return False
+        GLib.timeout_add(150, puls)
+
+    def karte(eintrag):
+        box = Gtk.Box(spacing=12)
+        box.get_style_context().add_class("karte")
+        box.pack_start(bild(eintrag), False, False, 0)
+        mitte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        n = Gtk.Label(label=eintrag[1], xalign=0)
+        n.get_style_context().add_class("name")
+        t = Gtk.Label(label=eintrag[5], xalign=0, wrap=True, lines=3, ellipsize=Pango.EllipsizeMode.END)
+        t.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        t.set_max_width_chars(30)
+        t.get_style_context().add_class("text")
+        mitte.pack_start(n, False, False, 0)
+        mitte.pack_start(t, False, False, 0)
+        balken = Gtk.ProgressBar()
+        balken.set_no_show_all(True)
+        mitte.pack_start(balken, False, False, 4)
+        box.pack_start(mitte, True, True, 0)
+        k = Gtk.Button()
+        k.get_style_context().add_class("laden")
+        k.set_valign(Gtk.Align.CENTER)
+        k.connect("clicked", gedrueckt, eintrag, balken)
+        knopf_setzen(k, eintrag)
+        knoepfe.append((k, eintrag))
+        box.pack_start(k, False, False, 0)
+        return box
+
+    def zeigen(eintraege, ueberschrift, gross_suchen=None):
+        titel.set_text(ueberschrift)
+        knoepfe.clear()
+        for c in gitter.get_children():
+            gitter.remove(c)
+        for e in eintraege:
+            gitter.add(karte(e))
+        if gross_suchen is not None:
+            b = Gtk.Button(label=_("Im großen Katalog suchen …"))
+            b.set_halign(Gtk.Align.START)
+            b.connect("clicked", lambda *_a: katalog(gross_suchen))
+            gitter.add(b)
+        gitter.show_all()
+
+    def katalog(text):
+        if text:
+            cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            cb.set_text(text, -1)
+            cb.store()
+        subprocess.Popen(["mintinstall"], start_new_session=True)
+
+    def bereich(_l, r):
+        if r is None:
+            return
+        if r.ken == "updates":
+            for b in ("mintupdate", "update-manager"):
+                if shutil.which(b):
+                    subprocess.Popen([b], start_new_session=True)
+                    break
+            return
+        such.set_text("")
+        name = dict((k, n) for k, n, _s in BEREICHE)[r.ken]
+        gesehen, auswahl = set(), []
+        for e in KATALOG:
+            if e[0] == r.ken and (e[1], e[3]) not in gesehen:
+                gesehen.add((e[1], e[3]))
+                auswahl.append(e)
+        zeigen(auswahl, name)
+
+    def suchen(e):
+        t = e.get_text().strip().lower()
+        if not t:
+            bereich(liste, liste.get_selected_row())
+            return
+        gesehen, treffer = set(), []
+        for x in KATALOG:
+            if (t in x[1].lower() or t in x[5].lower()) and x[3] + x[1] not in gesehen:
+                gesehen.add(x[3] + x[1])
+                treffer.append(x)
+        zeigen(treffer, _("Ergebnisse für „%s“") % e.get_text().strip(), gross_suchen=e.get_text().strip())
+
+    liste.connect("row-selected", bereich)
+    such.connect("search-changed", suchen)
+    w.show_all()
+    liste.select_row(liste.get_row_at_index(0))
+    Gtk.main()
+
+
+def main():
+    if sys.argv[1:] == ["--liste"]:
+        for e in KATALOG:
+            print("%-13s %-20s %-8s %-40s %s" % (e[0], e[1], e[2], e[3], "installiert" if installiert(e) else "-"))
+        return
+    fenster()
+
+
+if __name__ == "__main__":
+    main()

@@ -8,6 +8,7 @@ boskoop-apfelmenue-zeigen auf; das schickt diesem Programm das Signal USR1.
 import gettext
 import os
 import pwd
+import shutil
 import signal
 import subprocess
 import sys
@@ -106,7 +107,7 @@ class ApfelMenue:
         self.trenner()
         self.eintrag(_("Systemeinstellungen …"), lambda: starten(
             "boskoop-einstellungen" if GLib.find_program_in_path("boskoop-einstellungen") else "xfce4-settings-manager"))
-        self.eintrag(_("App Store …"), lambda: starten("mintinstall"))
+        self.eintrag(_("App Store …"), lambda: starten("boskoop-appstore" if shutil.which("boskoop-appstore") else "mintinstall"))
         self.eintrag(_("Softwareaktualisierung …"), lambda: starten("mintupdate"))
         self.trenner()
         prog = self.eintrag(_("Programme"), None)

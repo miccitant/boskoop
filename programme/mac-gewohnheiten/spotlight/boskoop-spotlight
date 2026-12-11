@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """boskoop-spotlight: Suchfeld wie Spotlight am Mac (⌘ Leertaste).
-Findet Programme, Dateien im eigenen Ordner und rechnet (12*7, 3,5+2, 2^10, 15%).
+Findet Programme, Dateien im eigenen Ordner, rechnet (12*7, 3,5+2, 2^10, 15%) und rechnet um
+(5 km in Meilen, 70 °F, 2 lb, 100 $ in €; Währungen mit den Tageskursen der EZB).
 Laeuft nur, solange das Fenster offen ist (kein Speicher im Hintergrund).
   boskoop-spotlight        Fenster oeffnen (nochmal aufrufen schliesst es wieder)
 Tasten: ↑ ↓ waehlen, ⏎ oeffnen, ⌘⏎ im Finder zeigen, ⌘C Ergebnis kopieren, esc schliessen.
@@ -112,6 +113,207 @@ def rechnen(text):
     if SPRACHE == "de":
         s = s.replace(",", " ").replace(".", ",").replace(" ", ".")
     return s
+
+
+# ---------------------------------------------------------------- Umrechnen (Einheiten, Währungen)
+# (Faktor zur Grundeinheit, Kurzname, Größe). Temperatur gesondert.
+_E = {}
+
+
+def _einheit(groesse, faktor, kurz, *namen):
+    for n in (kurz,) + namen:
+        _E[n.lower()] = (groesse, faktor, kurz)
+
+
+for _g, _f, _k, _n in [
+        ("laenge", 0.001, "mm", ("millimeter",)), ("laenge", 0.01, "cm", ("zentimeter", "centimeter")),
+        ("laenge", 1, "m", ("meter", "metre")), ("laenge", 1000, "km", ("kilometer",)),
+        ("laenge", 0.0254, "in", ("zoll", "inch", "inches", '"')), ("laenge", 0.3048, "ft", ("fuß", "fuss", "feet", "foot")),
+        ("laenge", 0.9144, "yd", ("yard", "yards")), ("laenge", 1609.344, "mi", ("meile", "meilen", "mile", "miles")),
+        ("laenge", 1852, "sm", ("seemeile", "seemeilen", "nmi")),
+        ("masse", 0.001, "g", ("gramm", "gram", "grams")), ("masse", 1, "kg", ("kilogramm", "kilo", "kilogram")),
+        ("masse", 1000, "t", ("tonne", "tonnen")), ("masse", 0.45359237, "lb", ("lbs", "pound", "pounds")),
+        ("masse", 0.028349523, "oz", ("unze", "unzen", "ounce", "ounces")), ("masse", 6.35029318, "st", ("stone",)),
+        ("volumen", 0.001, "ml", ("milliliter",)), ("volumen", 0.01, "cl", ("zentiliter",)),
+        ("volumen", 1, "l", ("liter", "litre")), ("volumen", 3.785411784, "gal", ("gallone", "gallonen", "gallon", "gallons")),
+        ("volumen", 0.0295735, "fl oz", ("floz", "fluid ounce")), ("volumen", 0.2365882, "cup", ("cups", "tasse", "tassen")),
+        ("volumen", 0.473176, "pt", ("pint", "pints")),
+        ("tempo", 1 / 3.6, "km/h", ("kmh", "kph")), ("tempo", 0.44704, "mph", ()), ("tempo", 1, "m/s", ()),
+        ("tempo", 0.514444, "kn", ("knoten", "knots")),
+        ("flaeche", 1, "m²", ("m2", "qm", "quadratmeter")), ("flaeche", 1e6, "km²", ("km2", "quadratkilometer")),
+        ("flaeche", 1e4, "ha", ("hektar", "hectare")), ("flaeche", 4046.8564, "acre", ("acres",)),
+        ("flaeche", 0.09290304, "ft²", ("ft2", "sq ft", "sqft")),
+        ("daten", 1, "B", ("byte", "bytes")), ("daten", 1e3, "KB", ("kilobyte",)), ("daten", 1e6, "MB", ("megabyte",)),
+        ("daten", 1e9, "GB", ("gigabyte",)), ("daten", 1e12, "TB", ("terabyte",)),
+        ("zeit", 1, "s", ("sekunde", "sekunden", "sec", "second", "seconds")),
+        ("zeit", 60, "min", ("minute", "minuten", "minutes")), ("zeit", 3600, "h", ("std", "stunde", "stunden", "hour", "hours")),
+        ("zeit", 86400, "Tage", ("tag", "d", "day", "days")), ("zeit", 604800, "Wochen", ("woche", "week", "weeks"))]:
+    _einheit(_g, _f, _k, *_n)
+
+# ohne Ziel: wohin umgerechnet wird (wie am Mac: metrisch <-> US)
+_STANDARD = {"mm": ["in"], "cm": ["in", "ft"], "m": ["ft", "yd"], "km": ["mi"], "in": ["cm"], "ft": ["m", "cm"],
+             "yd": ["m"], "mi": ["km"], "sm": ["km"], "g": ["oz"], "kg": ["lb"], "t": ["lb"], "lb": ["kg"],
+             "oz": ["g"], "st": ["kg"], "ml": ["fl oz"], "cl": ["fl oz"], "l": ["gal"], "gal": ["l"], "fl oz": ["ml"],
+             "cup": ["ml"], "pt": ["l"], "km/h": ["mph"], "mph": ["km/h"], "m/s": ["km/h"], "kn": ["km/h"],
+             "m²": ["ft²"], "km²": ["acre", "ha"], "ha": ["acre", "m²"], "acre": ["m²", "ha"], "ft²": ["m²"],
+             "B": ["KB"], "KB": ["MB", "B"], "MB": ["GB", "KB"], "GB": ["MB", "TB"], "TB": ["GB"],
+             "s": ["min"], "min": ["h", "s"], "h": ["min", "Tage"], "Tage": ["h", "Wochen"], "Wochen": ["Tage"]}
+
+_TEMP = {"°c": "°C", "c": "°C", "celsius": "°C", "grad": "°C", "°f": "°F", "f": "°F", "fahrenheit": "°F",
+         "k": "K", "kelvin": "K"}
+
+_WAEHRUNG = {"€": "EUR", "eur": "EUR", "euro": "EUR", "$": "USD", "usd": "USD", "dollar": "USD", "us$": "USD",
+             "£": "GBP", "gbp": "GBP", "pfund": "GBP", "chf": "CHF", "franken": "CHF", "¥": "JPY", "jpy": "JPY",
+             "yen": "JPY", "cad": "CAD", "aud": "AUD", "sek": "SEK", "nok": "NOK", "dkk": "DKK", "pln": "PLN",
+             "czk": "CZK", "kronen": "CZK", "huf": "HUF", "forint": "HUF", "cny": "CNY", "yuan": "CNY",
+             "try": "TRY", "lira": "TRY", "inr": "INR", "rupie": "INR", "brl": "BRL", "mxn": "MXN",
+             "hkd": "HKD", "sgd": "SGD", "nzd": "NZD", "krw": "KRW", "won": "KRW", "zar": "ZAR",
+             "ron": "RON", "bgn": "BGN", "isk": "ISK", "ils": "ILS", "thb": "THB", "php": "PHP", "idr": "IDR",
+             "myr": "MYR"}
+KURSE_DATEI = os.path.expanduser("~/.cache/boskoop/wechselkurse.xml")
+KURSE_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+
+
+def kurse():
+    """Euro-Referenzkurse der EZB aus dem Zwischenspeicher: ({Währung: Kurs je 1 €}, Datum) oder ({}, None)."""
+    try:
+        t = open(KURSE_DATEI, encoding="utf-8").read()
+    except OSError:
+        return {}, None
+    k = {m.group(1): float(m.group(2)) for m in re.finditer(r"currency='(\w{3})'\s+rate='([\d.]+)'", t)}
+    d = re.search(r"time='([\d-]+)'", t)
+    k["EUR"] = 1.0
+    return k, d.group(1) if d else None
+
+
+def _datum(d):
+    if not d:
+        return "?"
+    j, m, t = d.split("-")
+    return "%s.%s.%s" % (t, m, j) if SPRACHE == "de" else d
+
+
+def kurse_holen(fertig=None):
+    """Im Hintergrund neue Kurse holen (höchstens alle 6 Stunden, nur die öffentliche EZB-Datei)."""
+    try:
+        if time.time() - os.path.getmtime(KURSE_DATEI) < 6 * 3600:
+            return
+    except OSError:
+        pass
+
+    def holen():
+        import urllib.request
+        try:
+            with urllib.request.urlopen(KURSE_URL, timeout=6) as r:
+                daten = r.read(200000)
+            if b"currency=" in daten:
+                os.makedirs(os.path.dirname(KURSE_DATEI), exist_ok=True)
+                with open(KURSE_DATEI + ".teil", "wb") as f:
+                    f.write(daten)
+                os.replace(KURSE_DATEI + ".teil", KURSE_DATEI)
+                if fertig:
+                    GLib.idle_add(fertig)
+        except Exception:
+            pass
+    import threading
+    threading.Thread(target=holen, daemon=True).start()
+
+
+def _zahl(s):
+    s = s.strip().replace(" ", "")
+    if SPRACHE == "de" and re.fullmatch(r"\d{1,3}(\.\d{3})+", s):
+        s = s.replace(".", "")              # 1.000 = tausend
+    if "," in s:
+        s = re.sub(r"\.(?=\d{3}\b)", "", s).replace(",", ".")
+    else:
+        s = re.sub(r",(?=\d{3}\b)", "", s)
+    return float(s)
+
+
+def _schoen(w, stellen=None):
+    if stellen is not None:
+        s = "{:,.{}f}".format(w, stellen)
+    elif w != 0 and (abs(w) >= 1e12 or abs(w) < 1e-3):
+        s = "{:.3g}".format(w)
+    elif abs(w) >= 1 or w == 0:
+        s = "{:,.2f}".format(w).rstrip("0").rstrip(".")
+    else:
+        s = "{:.3g}".format(w)
+    if SPRACHE == "de":
+        s = s.replace(",", " ").replace(".", ",").replace(" ", ".")
+    return s
+
+
+def _einheit_finden(s):
+    s = s.strip().lower().replace("grad ", "°").rstrip(".")
+    if s in _TEMP:
+        return ("temp", _TEMP[s])
+    if s in _WAEHRUNG:
+        return ("geld", _WAEHRUNG[s])
+    if s.upper() in kurse()[0] and len(s) == 3:
+        return ("geld", s.upper())
+    if s in _E:
+        return ("einheit", _E[s])
+    return None
+
+
+_MUSTER = re.compile(r"^\s*([-+]?\d[\d.,]*)\s*([^\d\s].*?)?\s*(?:(?:in|nach|to|zu|=|->|→)\s+(.+?))?\s*$", re.I)
+_MUSTER_VORNE = re.compile(r"^\s*([€$£¥])\s*(\d[\d.,]*)\s*(?:(?:in|nach|to|zu|=|->|→)\s+(.+?))?\s*$", re.I)
+
+
+def umrechnen(text):
+    """[(Ergebnis zum Anzeigen, Zahl zum Kopieren, Erklärung)] oder []"""
+    m = _MUSTER_VORNE.match(text)
+    if m:
+        zahl, von, nach = m.group(2), m.group(1), m.group(3)
+    else:
+        m = _MUSTER.match(text)
+        if not m or not m.group(2):
+            return []
+        zahl, von, nach = m.group(1), m.group(2), m.group(3)
+    try:
+        w = _zahl(zahl)
+    except ValueError:
+        return []
+    q = _einheit_finden(von)
+    if not q:
+        return []
+    ziele = []
+    if nach:
+        z = _einheit_finden(nach)
+        if not z or z[0] != q[0]:
+            return []
+        ziele = [z]
+    erg = []
+    if q[0] == "temp":
+        c = {"°C": w, "°F": (w - 32) * 5 / 9, "K": w - 273.15}[q[1]]
+        for z in (ziele or [("temp", "°F" if q[1] == "°C" else "°C")]):
+            r = {"°C": c, "°F": c * 9 / 5 + 32, "K": c + 273.15}[z[1]]
+            erg.append((_schoen(r, 1) + " " + z[1], _schoen(r, 1), "%s %s" % (_schoen(w), q[1])))
+    elif q[0] == "geld":
+        k, datum = kurse()
+        if q[1] not in k:
+            return []
+        if not ziele:
+            standard = "EUR" if q[1] != "EUR" else "USD"
+            ziele = [("geld", standard)] + ([("geld", "CHF")] if q[1] == "EUR" else [])
+        for z in ziele:
+            if z[1] not in k:
+                continue
+            r = w / k[q[1]] * k[z[1]]
+            erg.append((_schoen(r, 2) + " " + z[1], _schoen(r, 2),
+                        _("%s %s, EZB-Kurs vom %s") % (_schoen(w), q[1], _datum(datum))))
+    else:
+        g, f, kurz = q[1]
+        zk = [z[1][2] for z in ziele] if ziele else _STANDARD.get(kurz, [])
+        for ziel in zk:
+            g2, f2, k2 = _E[ziel.lower()]
+            if g2 != g:
+                continue
+            r = w * f / f2
+            nenn = {"Tage": _("Tage"), "Wochen": _("Wochen")}
+            erg.append((_schoen(r) + " " + nenn.get(k2, k2), _schoen(r), "%s %s" % (_schoen(w), nenn.get(kurz, kurz))))
+    return erg
 
 
 # ---------------------------------------------------------------- Programme
@@ -331,8 +533,8 @@ class Spotlight(Gtk.Application):
             return True
         if strg and k in (Gdk.KEY_c, Gdk.KEY_C) and not self.eingabe.get_selection_bounds():
             z = self.liste.get_selected_row()
-            if z and z.art == "rechnung":
-                self.kopieren(z.wert)
+            if z and z.art in ("rechnung", "umrechnung"):
+                self.kopieren(z.wert if z.art == "rechnung" else z.wert[1])
                 return True
         return False
 
@@ -352,6 +554,10 @@ class Spotlight(Gtk.Application):
         erg = rechnen(frage)
         if erg is not None:
             self.zeilen.append(("rechnung", erg, frage))
+        for anzeige, zahl, erkl in umrechnen(frage):
+            self.zeilen.append(("umrechnung", (anzeige, zahl), erkl))
+        if re.search(r"[€$£¥]|\b[a-z]{3}\b|euro|dollar|pfund|franken|yen", frage, re.I):
+            kurse_holen(lambda: self.geaendert(self.eingabe))
         if self.programme is not None:
             for a in programme_suchen(self.programme, frage):
                 self.zeilen.append(("programm", a, None))
@@ -400,7 +606,7 @@ class Spotlight(Gtk.Application):
 
     # ---- Anzeige
     def kopfzeile(self, zeile, davor):
-        titel = {"rechnung": _("Rechner"), "programm": _("Programme"), "datei": _("Dateien"),
+        titel = {"rechnung": _("Rechner"), "umrechnung": _("Umrechnung"), "programm": _("Programme"), "datei": _("Dateien"),
                  "web": _("Im Internet")}.get(zeile.art)
         if davor is None or davor.art != zeile.art:
             l = Gtk.Label(label=titel.upper(), xalign=0)
@@ -431,6 +637,10 @@ class Spotlight(Gtk.Application):
             bild = Gtk.Image.new_from_icon_name("accessories-calculator", Gtk.IconSize.DND)
             text = "= " + wert
             unter = _("⏎ kopiert das Ergebnis")
+        elif art == "umrechnung":
+            bild = Gtk.Image.new_from_icon_name("accessories-calculator", Gtk.IconSize.DND)
+            text = "= " + wert[0]
+            unter = extra + " · " + _("⏎ kopiert das Ergebnis")
         elif art == "programm":
             bild = Gtk.Image.new_from_gicon(wert.get_icon() or Gio.ThemedIcon.new("application-x-executable"),
                                             Gtk.IconSize.DND)
@@ -451,7 +661,7 @@ class Spotlight(Gtk.Application):
         box.pack_start(bild, False, False, 0)
         tb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
         l = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
-        if art == "rechnung":
+        if art in ("rechnung", "umrechnung"):
             l.get_style_context().add_class("ergebnis")
             l.set_selectable(False)
         tb.pack_start(l, False, False, 0)
@@ -478,6 +688,8 @@ class Spotlight(Gtk.Application):
         try:
             if z.art == "rechnung":
                 self.kopieren(z.wert)
+            elif z.art == "umrechnung":
+                self.kopieren(z.wert[1])
             elif z.art == "programm":
                 z.wert.launch([], ctx)
             elif z.art == "datei":

@@ -1,0 +1,19 @@
+# boskoop: Anmeldebildschirm (slick-greeter) aufgeräumt wie am Mac:
+# Benutzer in der Mitte, kein Raster, kein Rechnername, kein Logo, Uhr oben, schlichte Schrift.
+# Das sind nur Vorgaben: Was in /etc/lightdm/slick-greeter.conf steht (z. B. vom Programm
+# "Anmeldefenster"), hat Vorrang. Hintergrund setzt boskoop dort (programme/hintergruende).
+[x.dm.slick-greeter]
+content-align='center'
+draw-grid=false
+draw-user-backgrounds=false
+show-hostname=false
+show-a11y=false
+show-keyboard=false
+show-power=true
+show-clock=true
+clock-format='%a. %e. %b.  %H:%M'
+logo=''
+other-monitors-logo=''
+theme-name='WhiteSur-Dark-solid'
+icon-theme-name='WhiteSur-dark'
+font-name='Inter 11'

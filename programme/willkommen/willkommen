@@ -226,7 +226,8 @@ def icloud(on):
 
 def iphone(on):
     xfconf("thunar-volman", "/autophoto/enabled", "true" if on else "false", "bool")
-    xfconf("thunar-volman", "/autophoto/command", "pix --import-photos")
+    xfconf("thunar-volman", "/autophoto/command",
+           "boskoop-iphone-fotos" if shutil.which("boskoop-iphone-fotos") else "pix --import-photos")
 
 
 # ⇧⌘3/4/5 belegt Toshy mit Print, Shift+Print, Ctrl+Print (Mac-Tastaturen haben keine Drucktaste)

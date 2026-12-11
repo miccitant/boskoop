@@ -55,4 +55,6 @@ fi
 if ls -d /usr/share/icons/WhiteSur* >/dev/null 2>&1 && [ -f /usr/share/boskoop/pixel-symbole/quelle/einrichten.sh ]; then
     BOSKOOP_PAKET=1 sh /usr/share/boskoop/pixel-symbole/quelle/einrichten.sh >/dev/null 2>&1 || true
 fi
+# Anmeldebildschirm-Vorgaben (gschema.override) sofort wirksam (der dpkg-Trigger macht es sonst etwas später)
+command -v glib-compile-schemas >/dev/null && glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
 exit 0

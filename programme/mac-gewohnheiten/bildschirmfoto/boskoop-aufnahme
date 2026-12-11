@@ -1,0 +1,584 @@
+#!/usr/bin/env python3
+"""boskoop-aufnahme: das ⇧⌘5-Fenster wie am Mac.
+Unten in der Mitte erscheint eine Leiste: Bildschirmfoto (ganzer Bildschirm, Fenster, Bereich) oder
+Bildschirmaufnahme als Video (ganzer Bildschirm oder Bereich), Optionen (Mikrofon, Zeiger, Ort).
+Während einer Aufnahme steht oben in der Menüleiste ein Stopp-Knopf; ⇧⌘5 noch einmal stoppt auch.
+Das Video landet als "Bildschirmaufnahme 2026-12-11 um 15.30.00.mp4" auf dem Schreibtisch.
+Aufnahme mit ffmpeg (x11grab, H.264 "ultrafast", 25 Bilder/s): sparsam genug für alte MacBooks.
+  boskoop-aufnahme            Leiste zeigen (läuft eine Aufnahme: stoppen)
+  boskoop-aufnahme stopp      laufende Aufnahme beenden
+Selbst gezeichnete Symbole, keine Apple-Grafiken.
+"""
+import gettext
+import os
+import signal
+import shutil
+import subprocess
+import sys
+import time
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib  # noqa: E402
+import cairo  # noqa: E402
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+LAUF = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+PIDDATEI = os.path.join(LAUF, "boskoop-aufnahme.pid")      # pid des Aufnahme-Waechters
+KONF = os.path.expanduser("~/.config/boskoop/aufnahme.conf")
+
+CSS = b"""
+window.boskoop-leiste { background-color: transparent; }
+.boskoop-leiste .leiste {
+    background-color: alpha(@theme_bg_color, 0.97); border-radius: 12px;
+    border: 1px solid alpha(@theme_fg_color, 0.16); padding: 6px 8px;
+}
+.boskoop-leiste .leiste.eckig { border-radius: 0; }
+.boskoop-leiste button { border-radius: 7px; padding: 4px 6px; min-height: 0; min-width: 0;
+    background-image: none; background-color: transparent; border: 1px solid transparent; box-shadow: none; }
+.boskoop-leiste button:hover { background-color: alpha(@theme_fg_color, 0.10); }
+.boskoop-leiste button:checked { background-color: alpha(@theme_fg_color, 0.20); }
+.boskoop-leiste button.schliessen { border-radius: 99px; padding: 2px; }
+.boskoop-leiste button.los { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; padding: 4px 14px; }
+.boskoop-leiste button.los:hover { background-color: shade(@theme_selected_bg_color, 1.08); }
+.boskoop-leiste .trenner { background-color: alpha(@theme_fg_color, 0.20); min-width: 1px; margin: 4px 6px; }
+.boskoop-leiste .optionen { font-size: 10pt; }
+"""
+
+# Werkzeuge: (art, ziel)  art foto|video, ziel ganz|fenster|bereich
+WERKZEUGE = [("foto", "ganz", _("Ganzen Bildschirm aufnehmen")),
+             ("foto", "fenster", _("Ausgewähltes Fenster aufnehmen")),
+             ("foto", "bereich", _("Ausgewählten Bereich aufnehmen")),
+             None,
+             ("video", "ganz", _("Ganzen Bildschirm als Video aufnehmen")),
+             ("video", "bereich", _("Ausgewählten Bereich als Video aufnehmen"))]
+
+
+# ----------------------------------------------------------------------------- Einstellungen
+def konf_lesen():
+    k = {"mikrofon": "aus", "zeiger": "an", "werkzeug": "foto-bereich", "ort": ""}
+    try:
+        for z in open(KONF, encoding="utf-8"):
+            if "=" in z:
+                a, b = z.strip().split("=", 1)
+                k[a.strip()] = b.strip()
+    except OSError:
+        pass
+    return k
+
+
+def konf_schreiben(k):
+    os.makedirs(os.path.dirname(KONF), exist_ok=True)
+    with open(KONF, "w", encoding="utf-8") as f:
+        for a, b in k.items():
+            f.write("%s=%s\n" % (a, b))
+
+
+def zielordner(k):
+    if k.get("ort") and os.path.isdir(os.path.expanduser(k["ort"])):
+        return os.path.expanduser(k["ort"])
+    try:
+        p = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True, timeout=5).stdout.strip()
+        if p and os.path.isdir(p):
+            return p
+    except Exception:
+        pass
+    return os.path.expanduser("~")
+
+
+def dateiname(art):
+    jetzt = time.localtime()
+    if SPRACHE == "de":
+        stamm = ("Bildschirmaufnahme" if art == "video" else "Bildschirmfoto") + time.strftime(" %Y-%m-%d um %H.%M.%S", jetzt)
+    else:
+        stamm = ("Screen Recording" if art == "video" else "Screenshot") + time.strftime(" %Y-%m-%d at %H.%M.%S", jetzt)
+    return stamm + (".mp4" if art == "video" else ".png")
+
+
+def ton(name):
+    if shutil.which("boskoop-ton"):
+        subprocess.Popen(["boskoop-ton", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def melden(titel, text, datei=None):
+    if shutil.which("notify-send"):
+        a = ["notify-send", "-a", _("Bildschirmfoto"), "-i", "camera-video", titel, text]
+        subprocess.Popen(a, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ----------------------------------------------------------------------------- laufende Aufnahme
+def laufende_pid():
+    try:
+        pid = int(open(PIDDATEI).read().split()[0])
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def stoppen():
+    pid = laufende_pid()
+    if pid:
+        os.kill(pid, signal.SIGUSR1)
+        return True
+    return False
+
+
+def mikrofon_quelle():
+    """Standard-Mikrofon von PulseAudio/PipeWire, None wenn keins."""
+    if not shutil.which("pactl"):
+        return None
+    try:
+        q = subprocess.run(["pactl", "get-default-source"], capture_output=True, text=True, timeout=3).stdout.strip()
+        return q if q and not q.endswith(".monitor") else None
+    except Exception:
+        return None
+
+
+def ffmpeg_befehl(x, y, b, h, f, k, teil, hardware):
+    """Aufnahme in echten Pixeln, Video in Punkten (bei 2-fach-Skalierung halb so gross: spart viel Rechenzeit,
+    sieht auf demselben Bildschirm gleich aus). Mit Grafikchip (VA-API) fast ohne Prozessorlast, sonst x264."""
+    zb, zh = int(b / f) // 2 * 2, int(h / f) // 2 * 2
+    befehl = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    if hardware:
+        befehl += ["-vaapi_device", "/dev/dri/renderD128"]
+    befehl += ["-f", "x11grab", "-framerate", "25", "-draw_mouse", "1" if k.get("zeiger") != "aus" else "0",
+               "-video_size", "%dx%d" % (b, h), "-i", "%s+%d,%d" % (os.environ.get("DISPLAY", ":0"), x, y)]
+    mik = mikrofon_quelle() if k.get("mikrofon") == "an" else None
+    if mik:
+        befehl += ["-f", "pulse", "-i", mik, "-c:a", "aac", "-b:a", "128k"]
+    if hardware:
+        befehl += ["-vf", "format=nv12,hwupload,scale_vaapi=w=%d:h=%d" % (zb, zh), "-c:v", "h264_vaapi", "-qp", "24"]
+    else:
+        befehl += ["-vf", "scale=%d:%d" % (zb, zh), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26",
+                   "-pix_fmt", "yuv420p"]
+    return befehl + ["-movflags", "+faststart", teil]
+
+
+def aufnehmen(x, y, b, h, f, k):
+    """Als eigener Prozess: ffmpeg starten, Stopp-Knopf in der Menüleiste zeigen, auf Stopp warten."""
+    b -= b % 2
+    h -= h % 2
+    datei = os.path.join(zielordner(k), dateiname("video"))
+    teil = datei[:-4] + ".teil.mp4"
+    if not shutil.which("ffmpeg"):
+        melden(_("Bildschirmaufnahme fehlgeschlagen"), _("Für Videos fehlt das Programm ffmpeg."))
+        return
+    hardware = os.path.exists("/dev/dri/renderD128") and os.environ.get("BOSKOOP_AUFNAHME_OHNE_VAAPI") != "1"
+    proc = subprocess.Popen(ffmpeg_befehl(x, y, b, h, f, k, teil, hardware), stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    if hardware:
+        try:
+            proc.wait(timeout=1.5)            # bricht ab, wenn der Grafikchip kein H.264 kann
+            proc = subprocess.Popen(ffmpeg_befehl(x, y, b, h, f, k, teil, False), stdin=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+        except subprocess.TimeoutExpired:
+            pass
+    open(PIDDATEI, "w").write("%d\n" % os.getpid())
+    beginn = time.time()
+
+    symbol = Gtk.StatusIcon()
+    symbol.set_from_icon_name("media-playback-stop")
+    symbol.set_tooltip_text(_("Bildschirmaufnahme stoppen"))
+    symbol.set_title(_("Bildschirmaufnahme"))
+
+    def tick():
+        s = int(time.time() - beginn)
+        symbol.set_tooltip_text(_("Bildschirmaufnahme stoppen") + " (%d:%02d)" % (s // 60, s % 60))
+        if proc.poll() is not None:
+            ende()
+            return False
+        return True
+
+    fertig = {"schon": False}
+
+    def ende(*_a):
+        if fertig["schon"]:
+            return False
+        fertig["schon"] = True
+        symbol.set_visible(False)
+        if proc.poll() is None:
+            try:
+                proc.stdin.write(b"q")
+                proc.stdin.flush()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait()
+        try:
+            os.remove(PIDDATEI)
+        except OSError:
+            pass
+        if os.path.exists(teil) and os.path.getsize(teil) > 0:
+            os.replace(teil, datei)
+            ton("screen-capture")
+            melden(_("Bildschirmaufnahme gesichert"), os.path.basename(datei), datei)
+        else:
+            fehler = (proc.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines()
+            melden(_("Bildschirmaufnahme fehlgeschlagen"), fehler[-1] if fehler else "ffmpeg")
+        Gtk.main_quit()
+        return False
+
+    symbol.connect("activate", ende)
+    symbol.connect("popup-menu", lambda *a: ende())
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, ende)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, ende)
+    GLib.timeout_add(1000, tick)
+    Gtk.main()
+
+
+def aufnahme_starten(rechteck, k):
+    """Aufnahme in einem eigenen, abgekoppelten Prozess, damit die Leiste sofort zu ist."""
+    # GTK rechnet in logischen Punkten, ffmpeg in echten Pixeln (bei 2-fach-Skalierung mal 2)
+    f = Gdk.get_default_root_window().get_scale_factor()
+    x, y, b, h = [int(z * f) for z in rechteck]
+    subprocess.Popen([sys.executable, os.path.realpath(__file__), "--aufnehmen", str(x), str(y), str(b), str(h), str(f)],
+                     start_new_session=True)
+
+
+# ----------------------------------------------------------------------------- Symbole zeichnen
+def symbol_zeichnen(cr, art, ziel, farbe):
+    cr.set_source_rgba(*farbe)
+    cr.set_line_width(1.6)
+    if ziel == "ganz":
+        cr.rectangle(3, 5, 22, 15)
+        cr.stroke()
+        cr.rectangle(11, 21, 6, 2)
+        cr.fill()
+    elif ziel == "fenster":
+        cr.rectangle(5, 6, 18, 14)
+        cr.stroke()
+        cr.rectangle(5, 6, 18, 4)
+        cr.fill()
+    else:
+        cr.set_dash([3, 2.2])
+        cr.rectangle(4, 6, 20, 14)
+        cr.stroke()
+        cr.set_dash([])
+    if art == "video":
+        cr.arc(25, 20, 4.5, 0, 6.3)
+        cr.set_source_rgba(*farbe)
+        cr.fill()
+        cr.arc(25, 20, 2.2, 0, 6.3)
+        cr.set_source_rgba(0.9, 0.25, 0.2, 1)
+        cr.fill()
+
+
+def symbol_knopf(art, ziel, hinweis):
+    bereich = Gtk.DrawingArea()
+    bereich.set_size_request(30, 26)
+
+    def malen(w, cr):
+        f = w.get_style_context().get_color(w.get_state_flags())
+        symbol_zeichnen(cr, art, ziel, (f.red, f.green, f.blue, f.alpha))
+    bereich.connect("draw", malen)
+    k = Gtk.ToggleButton()
+    k.add(bereich)
+    k.set_tooltip_text(hinweis)
+    k.set_relief(Gtk.ReliefStyle.NONE)
+    return k
+
+
+# ----------------------------------------------------------------------------- Bereich auswählen
+class Auswahl:
+    """Bildschirm wird abgedunkelt (Standbild), Bereich mit der Maus aufziehen. Rückgabe über fertig(rechteck)."""
+
+    def __init__(self, fertig, art):
+        self.fertig = fertig
+        self.art = art
+        anz = Gdk.Display.get_default()
+        root = Gdk.get_default_root_window()
+        self.sb, self.sh = root.get_width(), root.get_height()
+        self.bild = Gdk.pixbuf_get_from_window(root, 0, 0, self.sb, self.sh)
+        self.start = self.ende = None
+        w = self.win = Gtk.Window(type=Gtk.WindowType.POPUP)
+        w.move(0, 0)
+        w.set_default_size(self.sb, self.sh)
+        w.set_app_paintable(True)
+        w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                     Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+        w.connect("draw", self.malen)
+        w.connect("button-press-event", self.druck)
+        w.connect("motion-notify-event", self.bewegung)
+        w.connect("button-release-event", self.los)
+        w.connect("key-press-event", self.taste)
+        w.show_all()
+        w.get_window().set_cursor(Gdk.Cursor.new_from_name(anz, "crosshair"))
+        sitz = anz.get_default_seat()
+        sitz.grab(w.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
+
+    def rechteck(self):
+        if not self.start or not self.ende:
+            return None
+        x0, y0 = self.start
+        x1, y1 = self.ende
+        return int(min(x0, x1)), int(min(y0, y1)), int(abs(x1 - x0)), int(abs(y1 - y0))
+
+    def malen(self, w, cr):
+        Gdk.cairo_set_source_pixbuf(cr, self.bild, 0, 0)
+        cr.paint()
+        cr.set_source_rgba(0, 0, 0, 0.35)
+        r = self.rechteck()
+        cr.rectangle(0, 0, self.sb, self.sh)
+        if r:
+            cr.rectangle(r[0], r[1] + r[3], r[2], -r[3])   # Loch (andere Richtung)
+        cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+        cr.fill()
+        if r:
+            cr.set_source_rgba(1, 1, 1, 0.9)
+            cr.set_line_width(1)
+            cr.rectangle(r[0] + 0.5, r[1] + 0.5, r[2], r[3])
+            cr.stroke()
+            text = "%d × %d" % (r[2], r[3])
+            cr.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            cr.set_font_size(12)
+            ex = cr.text_extents(text)
+            tx, ty = r[0] + r[2] + 8, r[1] + r[3] + 18
+            if tx + ex.width + 10 > self.sb:
+                tx = r[0] + r[2] - ex.width - 10
+            if ty + 8 > self.sh:
+                ty = r[1] + r[3] - 8
+            cr.set_source_rgba(0, 0, 0, 0.6)
+            cr.rectangle(tx - 5, ty - 14, ex.width + 10, 19)
+            cr.fill()
+            cr.set_source_rgba(1, 1, 1, 1)
+            cr.move_to(tx, ty)
+            cr.show_text(text)
+
+    def druck(self, w, e):
+        self.start = self.ende = (e.x_root, e.y_root)
+        w.queue_draw()
+
+    def bewegung(self, w, e):
+        if self.start and e.state & Gdk.ModifierType.BUTTON1_MASK:
+            self.ende = (e.x_root, e.y_root)
+            w.queue_draw()
+
+    def los(self, w, e):
+        r = self.rechteck()
+        self.schliessen()
+        self.fertig(r if r and r[2] > 8 and r[3] > 8 else None)
+
+    def taste(self, w, e):
+        if e.keyval == Gdk.KEY_Escape:
+            self.schliessen()
+            self.fertig(None)
+
+    def schliessen(self):
+        Gdk.Display.get_default().get_default_seat().ungrab()
+        self.win.destroy()
+
+
+# ----------------------------------------------------------------------------- die Leiste
+class Leiste:
+    def __init__(self):
+        self.k = konf_lesen()
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        w = self.win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        w.set_title(_("Bildschirmfoto"))
+        w.get_style_context().add_class("boskoop-leiste")
+        w.set_decorated(False)
+        w.set_resizable(False)
+        w.set_keep_above(True)
+        w.set_skip_taskbar_hint(True)
+        w.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        w.set_icon_name("applets-screenshooter")
+        sc = w.get_screen()
+        rund = bool(sc.get_rgba_visual() and sc.is_composited())
+        if rund:
+            w.set_visual(sc.get_rgba_visual())
+            w.set_app_paintable(True)
+        w.connect("key-press-event", self.taste)
+        w.connect("destroy", lambda *_: Gtk.main_quit())
+
+        box = Gtk.Box(spacing=2)
+        box.get_style_context().add_class("leiste")
+        if not rund:
+            box.get_style_context().add_class("eckig")
+        w.add(box)
+
+        zu = Gtk.Button()
+        zu.add(Gtk.Image.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU))
+        zu.get_style_context().add_class("schliessen")
+        zu.set_tooltip_text(_("Abbrechen"))
+        zu.connect("clicked", lambda *_: w.destroy())
+        box.pack_start(zu, False, False, 0)
+        box.pack_start(self.trenner(), False, False, 0)
+
+        self.knoepfe = {}
+        for wz in WERKZEUGE:
+            if wz is None:
+                box.pack_start(self.trenner(), False, False, 0)
+                continue
+            art, ziel, hinweis = wz
+            kn = symbol_knopf(art, ziel, hinweis)
+            kn.connect("toggled", self.gewaehlt, art + "-" + ziel)
+            self.knoepfe[art + "-" + ziel] = kn
+            box.pack_start(kn, False, False, 0)
+        box.pack_start(self.trenner(), False, False, 0)
+
+        opt = Gtk.MenuButton(label=_("Optionen"))
+        opt.get_style_context().add_class("optionen")
+        opt.set_relief(Gtk.ReliefStyle.NONE)
+        opt.set_popup(self.optionen_menue())
+        box.pack_start(opt, False, False, 0)
+
+        self.los_knopf = Gtk.Button(label=_("Aufnehmen"))
+        self.los_knopf.get_style_context().add_class("los")
+        self.los_knopf.connect("clicked", lambda *_: self.los())
+        box.pack_start(self.los_knopf, False, False, 4)
+
+        wahl = self.k.get("werkzeug", "foto-bereich")
+        if not shutil.which("ffmpeg"):
+            for n in ("video-ganz", "video-bereich"):
+                self.knoepfe[n].set_sensitive(False)
+                self.knoepfe[n].set_tooltip_text(_("Für Videos fehlt das Programm ffmpeg."))
+            if wahl.startswith("video"):
+                wahl = "foto-bereich"
+        self.knoepfe.get(wahl, self.knoepfe["foto-bereich"]).set_active(True)
+
+        w.show_all()
+        # unten in der Mitte, wie am Mac
+        anz = Gdk.Display.get_default()
+        mon = anz.get_monitor_at_point(*self.zeiger()) or anz.get_primary_monitor() or anz.get_monitor(0)
+        g = mon.get_workarea()
+        bb, hh = w.get_size()
+        w.move(g.x + (g.width - bb) // 2, g.y + g.height - hh - 90)
+        w.present()
+
+    @staticmethod
+    def zeiger():
+        s = Gdk.Display.get_default().get_default_seat().get_pointer()
+        _scr, x, y = s.get_position()
+        return x, y
+
+    @staticmethod
+    def trenner():
+        t = Gtk.Box()
+        t.get_style_context().add_class("trenner")
+        return t
+
+    def optionen_menue(self):
+        m = Gtk.Menu()
+        ueber = Gtk.MenuItem(label=_("Sichern unter"))
+        ueber.set_sensitive(False)
+        m.append(ueber)
+        for name, pfad in ((_("Schreibtisch"), ""), (_("Dokumente"), "DOCUMENTS"), (_("Bilder"), "PICTURES")):
+            p = ""
+            if pfad:
+                try:
+                    p = subprocess.run(["xdg-user-dir", pfad], capture_output=True, text=True, timeout=3).stdout.strip()
+                except Exception:
+                    p = ""
+            e = Gtk.CheckMenuItem(label=name)
+            e.set_draw_as_radio(True)
+            e.set_active(self.k.get("ort", "") == p)
+            e.connect("activate", self.ort_setzen, p)
+            m.append(e)
+        m.append(Gtk.SeparatorMenuItem())
+        mik = Gtk.CheckMenuItem(label=_("Mikrofon aufnehmen"))
+        mik.set_active(self.k.get("mikrofon") == "an")
+        mik.set_sensitive(mikrofon_quelle() is not None)
+        mik.connect("toggled", lambda e: self.setzen("mikrofon", "an" if e.get_active() else "aus"))
+        m.append(mik)
+        mi = Gtk.CheckMenuItem(label=_("Schwebende Miniatur anzeigen"))
+        mi.set_active(self.k.get("miniatur") != "aus")
+        mi.connect("toggled", lambda e: self.setzen("miniatur", "an" if e.get_active() else "aus"))
+        m.append(mi)
+        zg = Gtk.CheckMenuItem(label=_("Mauszeiger zeigen"))
+        zg.set_active(self.k.get("zeiger") != "aus")
+        zg.connect("toggled", lambda e: self.setzen("zeiger", "an" if e.get_active() else "aus"))
+        m.append(zg)
+        m.show_all()
+        return m
+
+    def ort_setzen(self, e, p):
+        if e.get_active():
+            self.setzen("ort", p)
+
+    def setzen(self, a, b):
+        if self.k.get(a) == b:
+            return                  # nur schreiben, wenn sich wirklich etwas aendert
+        self.k[a] = b
+        konf_schreiben(self.k)
+
+    def gewaehlt(self, kn, name):
+        if not kn.get_active():
+            if not any(k.get_active() for k in self.knoepfe.values()):
+                kn.set_active(True)
+            return
+        for n, k in self.knoepfe.items():
+            if n != name and k.get_active():
+                k.set_active(False)
+        self.wahl = name
+        self.setzen("werkzeug", name)
+        self.los_knopf.set_label(_("Aufnehmen") if name.startswith("video") else _("Bildschirmfoto"))
+
+    def taste(self, w, e):
+        if e.keyval == Gdk.KEY_Escape:
+            w.destroy()
+        elif e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.los()
+
+    def los(self):
+        art, ziel = self.wahl.split("-")
+        self.win.hide()
+        # kurz warten, bis die Leiste wirklich weg ist (sonst ist sie im Bild)
+        GLib.timeout_add(250, self.ausfuehren, art, ziel)
+
+    def ausfuehren(self, art, ziel):
+        if art == "foto":
+            datei = os.path.join(zielordner(self.k), dateiname("foto"))
+            schalter = {"ganz": "-f", "fenster": "-w", "bereich": "-r"}[ziel]
+            subprocess.run(["xfce4-screenshooter", schalter, "-s", datei])
+            if os.path.exists(datei) and os.path.getsize(datei) > 0:
+                ton("screen-capture")
+                if self.k.get("miniatur") != "aus" and shutil.which("boskoop-markieren"):
+                    subprocess.Popen(["boskoop-markieren", "--vorschau", datei], start_new_session=True)
+            self.win.destroy()
+        elif ziel == "ganz":
+            root = Gdk.get_default_root_window()
+            aufnahme_starten((0, 0, root.get_width(), root.get_height()), self.k)
+            self.win.destroy()
+        else:
+            Auswahl(self.bereich_fertig, art)
+        return False
+
+    def bereich_fertig(self, r):
+        if r:
+            aufnahme_starten(r, self.k)
+        self.win.destroy()
+
+
+def main():
+    a = sys.argv[1:]
+    if a[:1] == ["stopp"]:
+        sys.exit(0 if stoppen() else 1)
+    if a[:1] == ["--aufnehmen"] and len(a) in (5, 6):
+        aufnehmen(*[int(z) for z in a[1:5]], int(a[5]) if len(a) == 6 else 1, konf_lesen())
+        return
+    if stoppen():          # ⇧⌘5 während einer Aufnahme: stoppen (wie Stopp-Knopf)
+        return
+    Leiste()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

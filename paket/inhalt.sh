@@ -93,6 +93,9 @@ put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 75
 put $M/spotlight/boskoop-spotlight.desktop    usr/share/applications/boskoop-spotlight.desktop 644
 put $M/uebersicht/boskoop-uebersicht          usr/local/bin/boskoop-uebersicht 755
 put $M/bildschirmfoto/boskoop-bildschirmfoto  usr/local/bin/boskoop-bildschirmfoto 755
+put $M/bildschirmfoto/boskoop-aufnahme       usr/local/bin/boskoop-aufnahme 755
+put $M/bildschirmfoto/boskoop-markieren      usr/local/bin/boskoop-markieren 755
+put $M/bildschirmfoto/boskoop-markieren.desktop usr/local/share/applications/boskoop-markieren.desktop 644
 put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
@@ -226,6 +229,21 @@ put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
 put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
+
+# ---------- App Store: ausgesuchte Programme für Mac-Umsteiger ----------
+put $C/programme/appstore/boskoop-appstore          usr/local/bin/boskoop-appstore 755
+put $C/programme/appstore/boskoop-appstore.desktop  usr/local/share/applications/boskoop-appstore.desktop 644
+
+# ---------- Anmeldebildschirm aufgeräumt wie am Mac (slick-greeter-Vorgaben) ----------
+put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib-2.0/schemas/90_boskoop-anmeldung.gschema.override 644
+
+# ---------- AirPlay-Lautsprecher als Tonausgabe (PipeWire RAOP) ----------
+put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/pipewire.conf.d/boskoop-airplay.conf 644
+
+# ---------- iPhone anstecken: Fotos importieren (thunar-volman autophoto) ----------
+IF=$C/programme/iphone-fotos
+put $IF/boskoop-iphone-fotos          usr/local/bin/boskoop-iphone-fotos 755
+put $IF/boskoop-iphone-fotos.desktop  usr/local/share/applications/boskoop-iphone-fotos.desktop 644
 
 # ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------
 PK=$C/programme/papierkorb
