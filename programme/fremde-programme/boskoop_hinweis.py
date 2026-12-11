@@ -27,11 +27,11 @@ window.boskoop-hinweis { background-color: transparent; }
 .boskoop-hinweis button {
     border-radius: 7px; min-height: 26px; padding: 2px 10px;
     font-size: 10pt; box-shadow: none;
-    background-image: none; background-color: alpha(@theme_fg_color, 0.09);
-    border: 1px solid alpha(@theme_fg_color, 0.16); color: @theme_fg_color;
+    background-image: none; background-color: alpha(@theme_fg_color, 0.13);
+    border: 1px solid alpha(@theme_fg_color, 0.24); color: @theme_fg_color;
 }
-.boskoop-hinweis button:hover { background-color: alpha(@theme_fg_color, 0.14); }
-.boskoop-hinweis button:active { background-color: alpha(@theme_fg_color, 0.20); }
+.boskoop-hinweis button:hover { background-color: alpha(@theme_fg_color, 0.18); }
+.boskoop-hinweis button:active { background-color: alpha(@theme_fg_color, 0.24); }
 .boskoop-hinweis button.haupt {
     background-image: none; background-color: @theme_selected_bg_color;
     color: @theme_selected_fg_color; border-color: transparent;

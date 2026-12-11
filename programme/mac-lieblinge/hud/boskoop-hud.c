@@ -354,20 +354,41 @@ zeichnen (void)
 }
 
 /* ------------------------------------------------------------------ Fenster */
+/* Wie GTK: Fensterfaktor (GDK_SCALE oder Xfce xsettings WindowScalingFactor)
+   mal Xft.dpi/96. Bei Xfce mit 2-fach-Skalierung bleibt Xft.dpi 96. */
+static int
+fensterfaktor_lesen (void)
+{
+  const char *e = g_getenv ("GDK_SCALE");
+  if (e && atoi (e) >= 1) return atoi (e);
+  gchar *f = g_build_filename (g_get_user_config_dir (), "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml", NULL), *t = NULL;
+  int w = 1;
+  if (g_file_get_contents (f, &t, NULL, NULL))
+    {
+      char *p = strstr (t, "name=\"WindowScalingFactor\"");
+      if (p)
+        {
+          char *v = strstr (p, "value=\"");
+          char *ende = strchr (p, '>');
+          if (v && ende && v < ende && atoi (v + 7) >= 1) w = atoi (v + 7);
+        }
+    }
+  g_free (t);
+  g_free (f);
+  return w;
+}
+
 static double
 skala_lesen (Display *d)
 {
+  double dpi = 96;
   char *rm = XResourceManagerString (d);
   if (rm)
     {
       char *p = strstr (rm, "Xft.dpi:");
-      if (p)
-        {
-          double dpi = atof (p + 8);
-          if (dpi >= 96) return dpi / 96.0;
-        }
+      if (p && atof (p + 8) >= 96) dpi = atof (p + 8);
     }
-  return 1;
+  return fensterfaktor_lesen () * dpi / 96.0;
 }
 
 static int
