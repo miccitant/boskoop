@@ -86,6 +86,7 @@ PY
 }
 
 dock_neu() { # $1 = Konto: Dock neu starten, damit es die neuen Bilder sofort zeigt
+    [ -n "$BOSKOOP_PAKET" ] && return 0   # Paket-Update: Dock nicht mitten in der Arbeit neu starten
     uid=$(id -u "$1" 2>/dev/null) || return 0
     pgrep -u "$uid" -x plank >/dev/null || return 0
     pkill -u "$uid" -x plank; sleep 1

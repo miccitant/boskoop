@@ -74,6 +74,16 @@ be310a22a7ed1aeee63111d36dff97f3fe50e665c6956f3d1a3e6eea215f9856  boskoop-22.3.2
 
 Ältere Versionen (22.3.1, 22.3) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).
 
+### Updates
+
+Linux Mint und boskoop selbst bekommen Updates über die **Softwareaktualisierung** (Schild-Symbol oben rechts), ohne Neuinstallation. boskoops eigene Programme kommen dabei aus der [boskoop-Paketquelle](https://miccitant.github.io/boskoop/). Wer **boskoop 22.3, 22.3.1 oder 22.3.2** installiert hat, schaltet das einmal im Terminal ein (schwarzes Symbol im Dock):
+
+```
+curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
+```
+
+Eigene Einstellungen in den Benutzerkonten bleiben dabei, wie sie sind. Wie die Paketquelle funktioniert: [paket/LIESMICH.md](paket/LIESMICH.md)
+
 ## Welche Macs?
 
 boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen:

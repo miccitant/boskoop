@@ -1,0 +1,78 @@
+# boskoop-Paketquelle
+
+boskoops eigene Programme (Apfelmenü, Systemeinstellungen, Willkommenstour, Spotlight, Mission Control,
+Kontrollzentrum, Leise/Power, Akku-Limit, Hintergrundbilder, Pixel-Symbole, boskoop-Wache …) sind ein
+Debian-Paket namens **boskoop**. Es liegt in einer eigenen, signierten Paketquelle auf GitHub Pages:
+
+    https://miccitant.github.io/boskoop/
+
+So kommen Verbesserungen an boskoop über die **Softwareaktualisierung** von Linux Mint, wie jedes andere Update.
+Neu installieren muss niemand.
+
+## Für Nutzer
+
+- **boskoop 22.3.3 und neuer:** Paket und Paketquelle sind schon eingebaut. Nichts zu tun.
+- **boskoop 22.3, 22.3.1, 22.3.2:** einmal im Terminal (schwarzes Symbol im Dock):
+
+  ```
+  curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
+  ```
+
+  Das trägt Schlüssel und Paketquelle ein und installiert das Paket. Es ersetzt boskoops Programme durch die
+  neueste Fassung (gleiche Orte wie bisher, z. B. `/usr/local/bin/willkommen`). Einstellungen in den
+  Benutzerkonten bleiben, wie sie sind.
+
+## Was im Paket ist und was nicht
+
+| im Paket (wird mit jedem Update erneuert) | nicht im Paket |
+|---|---|
+| Programme in `/usr/local/bin`, `/usr/local/sbin`, `/usr/share/boskoop` | Einstellungen in den Benutzerkonten (`~/.config` …) |
+| boskoops Dienste, Autostarts, Regeln in `/etc` (ohne Rückfrage, keine conffiles) | `/etc/skel` (Vorlage für neue Konten, kommt mit dem ISO) |
+| Symbole, Hintergrundbilder, Startbild, Übersetzungen, GTK-Modul Mac-Kürzel | WhiteSur-Theme, Toshy, Programme aus Mint/Ubuntu/PPAs |
+| Bauskripte und Patches der boskoop-Wache | Dateien anderer Pakete (`/etc/default/zramswap`, `/etc/mbpfan.conf`, Firefox-Regel) |
+
+- `paket/inhalt.sh` ist die **einzige Liste**, was ins Paket kommt. Das ISO baut dasselbe Paket
+  (`iso/iso-bauen.sh`) und installiert es (`iso/im-chroot.sh`); `iso/bundle-sammeln.sh` sammelt nur noch, was
+  allein ins ISO gehört.
+- Einstellungen, die man selbst ändern darf (`/etc/leise.conf`, `/etc/boskoop/wache.conf`), liegen als Vorgabe
+  in `/usr/share/boskoop/vorgaben`. `paket/postinst` legt fehlende Dateien an und ergänzt neue Schlüssel,
+  vorhandene Werte bleiben.
+- Gepatchte Mint-Pakete (Trackpad-Treiber, Thunar, Plank, xfwm4, Menü) baut weiterhin die boskoop-Wache auf
+  jedem Rechner. Neue Patches kommen mit dem Paket; eine höhere Kennung in `boskoop-wache` (z. B. `stapel10`)
+  lässt die Wache nach dem Update neu bauen.
+- Neue Datei für alle? In `paket/inhalt.sh` eintragen. Nie eine Datei aufnehmen, die einem anderen Paket gehört:
+  dann bricht die Installation ab (der Bau prüft das gegen Ubuntu).
+
+## Versionen
+
+`paket/version` (z. B. `22.3.2`) plus Anzahl der Commits: `22.3.2+57`. Jeder Commit auf `main` ergibt eine höhere
+Version, jede neue ISO-Nummer in `paket/version` sowieso. Die Commit-Geschichte von `main` darf deshalb nicht
+umgeschrieben werden (sonst sinkt die Zahl und Updates kommen erst wieder, wenn sie höher ist).
+
+## Wie die Quelle entsteht
+
+`.github/workflows/paketquelle.yml` läuft bei jedem Push auf `main`:
+
+1. `paket/deb-bauen.sh` baut `boskoop_<version>_amd64.deb` auf Ubuntu 24.04 (Grundlage von Mint 22.3).
+2. `paket/quelle-bauen.sh` baut daraus die Paketquelle (`apt/dists/boskoop`, `apt/pool/main`) und signiert
+   sie mit dem Schlüssel aus dem GitHub-Geheimnis `BOSKOOP_SIGNIERSCHLUESSEL`.
+3. GitHub Pages veröffentlicht sie samt `einrichten.sh`, Schlüssel und Startseite.
+
+Fehlt das Geheimnis, wird nur das Paket gebaut (als Download am Workflow-Lauf), nichts veröffentlicht.
+
+Selbst bauen und testen:
+
+```
+sh paket/deb-bauen.sh /tmp/aus
+sudo apt install /tmp/aus/boskoop_*.deb
+```
+
+## Signierschlüssel
+
+- Öffentlicher Teil: `paket/boskoop-archiv.gpg` (Fingerabdruck `32B4 3EAF 5B5F ECE4 1757 3B4F 4583 D920 DEFC 4B26`),
+  im System unter `/usr/share/keyrings/boskoop-archiv.gpg`.
+- Privater Teil: nur im GitHub-Geheimnis `BOSKOOP_SIGNIERSCHLUESSEL` und als Sicherung beim Projektbetreuer.
+  **Nie ins Repo.**
+- Neuer Schlüssel (falls der alte verloren geht): neuen öffentlichen Schlüssel nach `paket/boskoop-archiv.gpg`,
+  mit dem **alten** noch ein Update ausliefern, dann das Geheimnis tauschen. Ohne den alten Schlüssel müssen
+  alle einmal `einrichten.sh` neu ausführen.

@@ -1,0 +1,40 @@
+#!/bin/sh
+# Baut das Paket boskoop_<version>_amd64.deb nach AUSGABE (Standard: build/debs).
+#   sh paket/deb-bauen.sh [AUSGABE]
+# Version: paket/version + Anzahl der Commits (steigt mit jedem Commit, z. B. 22.3.2+412);
+# PAKET_VERSION=... setzt sie fest. Was ins Paket kommt: paket/inhalt.sh
+set -e
+C=$(cd "$(dirname "$0")/.." && pwd)
+A=${1:-$C/build/debs}
+mkdir -p "$A"; A=$(cd "$A" && pwd)
+V=${PAKET_VERSION:-$(cat "$C/paket/version")+$(git -C "$C" rev-list --count HEAD 2>/dev/null || echo 0)}
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+sh "$C/paket/inhalt.sh" "$T/root"
+D=$T/root/DEBIAN
+mkdir -p "$D"
+install -m 755 "$C/paket/postinst" "$D/postinst"
+groesse=$(du -sk "$T/root" | cut -f1)
+cat > "$D/control" <<EOT
+Package: boskoop
+Version: $V
+Architecture: amd64
+Maintainer: miccitant <15572973+miccitant@users.noreply.github.com>
+Installed-Size: $groesse
+Depends: python3, python3-gi, gir1.2-gtk-3.0, libc6, libglib2.0-0t64, libgtk-3-0t64, libx11-6, libxi6, libxrandr2, libxcomposite1, libxrender1, libxft2, libxdamage1, libxtst6, libatspi2.0-0t64
+Section: misc
+Priority: optional
+Homepage: https://github.com/miccitant/boskoop
+Description: boskoop: Linux fuer alte Macs, eigene Programme und Einstellungen
+ Apfelmenue, Systemeinstellungen, Willkommenstour, Spotlight, Mission Control,
+ Kontrollzentrum, Leise/Power, Akku-Limit, Hintergrundbilder, Pixel-Symbole,
+ boskoop-Wache und alles Weitere, was boskoop ausmacht. Mit diesem Paket kommen
+ Verbesserungen ueber die Aktualisierungsverwaltung; eigene Einstellungen in den
+ Benutzerkonten bleiben unveraendert.
+EOT
+# keine conffiles: boskoops Dateien in /etc (Dienste, Autostarts, Regeln) bringt jedes Update ohne Rueckfrage
+# auf den neuen Stand. Was man selbst aendern darf (leise.conf, wache.conf), legt postinst nur an.
+(cd "$T/root" && find . -path ./DEBIAN -prune -o -type f -print | sed 's#^\./##' | LC_ALL=C sort | \
+    while IFS= read -r f; do md5sum "$f"; done) > "$D/md5sums"
+rm -f "$A"/boskoop_*.deb
+dpkg-deb --root-owner-group -Zxz --build "$T/root" "$A/boskoop_${V}_amd64.deb" >/dev/null
+echo "Gebaut: $A/boskoop_${V}_amd64.deb ($(du -h "$A/boskoop_${V}_amd64.deb" | cut -f1))"

@@ -46,6 +46,16 @@ be310a22a7ed1aeee63111d36dff97f3fe50e665c6956f3d1a3e6eea215f9856  boskoop-22.3.2
 
 Older versions (such as 22.3, German only) stay in the [file list on SourceForge](https://sourceforge.net/projects/boskoop/files/).
 
+### Updates
+
+Linux Mint and boskoop itself get updates through **Software Update** (shield icon top right), no reinstall needed. boskoop's own programs come from the [boskoop package repository](https://miccitant.github.io/boskoop/). If you installed **boskoop 22.3, 22.3.1 or 22.3.2**, switch this on once in the Terminal (black icon in the Dock):
+
+```
+curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
+```
+
+Your own settings in the user accounts stay as they are. How the repository works: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
+
 ## What's inside
 
 - **Mac look:** WhiteSur theme (dark), dock at the bottom (Plank), top bar with a global app menu

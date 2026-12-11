@@ -12,6 +12,7 @@ Spotlight, Übersicht mit der Leertaste, Mission Control, aktive Ecken, Dock mit
 
 ## 🔨 Jetzt: die nächste Version
 
+- **boskoop-Updates ohne Neuinstallation:** Verbesserungen an boskoop kommen über die Softwareaktualisierung, auch für 22.3.1 und 22.3.2 ([so geht's](paket/LIESMICH.md))
 - **Papierkorb:** „Zurücklegen“ im Dock funktioniert wieder (schon repariert)
 - **Hilfe & Feedback** im Apfelmenü und in der Willkommenstour: Fragen, Wünsche, Fehler und dein Mac mit einem Klick
 - **Programme im Dock:** das Symbol „Programme“ soll sich anfühlen wie das Launchpad am Mac
@@ -47,6 +48,7 @@ Spotlight, Quick Look with the space bar, Mission Control, hot corners, dock wit
 
 ### 🔨 Now: the next version
 
+- **boskoop updates without reinstalling:** improvements to boskoop arrive through Software Update, also for 22.3.1 and 22.3.2 ([how](paket/LIESMICH.md))
 - **Trash:** "Put Back" in the dock works again (already fixed)
 - **Help & Feedback** in the apple menu and the welcome tour: questions, wishes, bugs and your Mac in one click
 - **Applications in the dock:** the "Applications" icon should feel like Launchpad on the Mac

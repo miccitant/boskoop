@@ -8,8 +8,7 @@ Q=$(cd "$(dirname "$0")" && pwd)
 D=/usr/share/backgrounds/boskoop
 STANDARD=boskoop
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
-[ -d "$Q/bilder/2880x1800" ] || { echo "Bilder fehlen in $Q/bilder"; exit 1; }
-
+if [ -d "$Q/bilder/2880x1800" ]; then
 # 1. eigene Bilder: grosse Fassung zum Waehlen, alle Groessen unter groessen/
 rm -rf "$D.neu"; mkdir -p "$D.neu/groessen"
 cp "$Q"/bilder/2880x1800/*.jpg "$D.neu/"
@@ -18,6 +17,9 @@ ln -s "$STANDARD.jpg" "$D.neu/boskoop.png"        # alter Name (fruehere boskoop
 chmod -R a+rX "$D.neu"
 rm -rf "$D.alt"; [ -d "$D" ] && mv "$D" "$D.alt"; mv "$D.neu" "$D"; rm -rf "$D.alt"
 install -m 755 "$Q/boskoop-hintergrund-passend" /usr/local/bin/boskoop-hintergrund-passend
+elif [ -f "$D/$STANDARD.jpg" ]; then
+    : # 1. Bilder hat schon das Paket "boskoop" gebracht (/usr/share/backgrounds/boskoop)
+else echo "Bilder fehlen in $Q/bilder"; exit 1; fi
 
 # 2. fremde Hintergruende weg, und Updates bringen sie nicht wieder
 cat > /etc/dpkg/dpkg.cfg.d/boskoop-hintergruende <<'EOT'

@@ -76,8 +76,12 @@ netz flatpak install -y --noninteractive --system flathub org.prismlauncher.Pris
 ZULETZT='Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen, Thunar mit b'
 # Eigene Pakete: Trackpad-Treiber mit langsamerem Scrollen, Thunar mit blassen versteckten Dateien, Dock mit Stapeln.
 # Nicht festgehalten: ersetzt ein Update sie, baut die boskoop-Wache die neue Version gleich wieder an.
+# Zuerst boskoop selbst (eigene Programme, Paketquelle fuer Updates); apt holt fehlende Abhaengigkeiten
+apt-get install -y /tmp/debs/boskoop_*.deb || echo "HINWEIS: Paket boskoop nicht installiert"
+dpkg -s boskoop >/dev/null 2>&1 && echo "boskoop-Paket: $(dpkg-query -W -f='${Version}' boskoop)"
 neu=""
 for d in /tmp/debs/*.deb; do
+    [ "$(dpkg-deb -f "$d" Package)" = boskoop ] && continue
     p=$(dpkg-deb -f "$d" Package); dpkg -s "$p" >/dev/null 2>&1 && neu="$neu $d"
 done
 dpkg -i $neu || echo "HINWEIS: eigene Pakete (Trackpad, Thunar, Dock, Menue) nicht installiert"
