@@ -1086,6 +1086,24 @@ class GeraetPage(Gtk.Box):
             set_profil(key)
 
 
+# Jahr, in dem Apple die letzten Sicherheitsupdates fuer das neueste macOS dieses Modells lieferte
+APPLE_ENDE = {"MacBook4,1": 2013, "MacBook5,1": 2018, "MacBook5,2": 2018, "MacBook6,1": 2020, "MacBook7,1": 2020,
+              "MacBookAir3,2": 2020, "MacBookAir4,2": 2020, "MacBookAir5,2": 2022, "MacBookAir6,2": 2023,
+              "MacBookAir7,2": 2024, "MacBookPro5,5": 2018, "MacBookPro7,1": 2020, "MacBookPro8,1": 2020,
+              "MacBookPro9,2": 2022, "MacBookPro10,2": 2022, "MacBookPro11,1": 2023, "MacBookPro12,1": 2024}
+
+
+def update_versprechen():
+    """Ein Satz fuer die letzte Seite: wie lange boskoop Updates bekommt (Basis Ubuntu 24.04 "noble")."""
+    if "noble" not in _read("/etc/os-release"):
+        return ""
+    apple = APPLE_ENDE.get(_read("/sys/class/dmi/id/product_name"))
+    if apple:
+        return _("Apple hat für diesen Mac {jahr} die letzten Updates geliefert. boskoop bekommt "
+                 "Sicherheitsupdates bis April 2029 – kostenlos.").format(jahr=apple)
+    return _("boskoop bekommt Sicherheitsupdates bis April 2029 – kostenlos.")
+
+
 def page_fertig():
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
     b.set_valign(Gtk.Align.CENTER)
@@ -1094,6 +1112,9 @@ def page_fertig():
     b.pack_start(lab(_("Alles bereit."), "titel", xalign=0.5), False, False, 0)
     b.pack_start(lab(_("Viel Freude mit deinem Mac!\nDiese Tour findest du jederzeit wieder unter "
                        "Menü > Einstellungen > Willkommen."), "untertitel", xalign=0.5), False, False, 0)
+    v = update_versprechen()
+    if v:
+        b.pack_start(lab(v, "klein", xalign=0.5), False, False, 0)
     # Hilfe und Rueckmeldung: die meisten finden sonst nie zu den Fragen und Formularen
     karte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     karte.get_style_context().add_class("karte")

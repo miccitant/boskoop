@@ -36,6 +36,16 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 **Etwas geht nicht wie am Mac, oder dir fehlt etwas? [Wunsch oder Frage melden](https://github.com/miccitant/boskoop/issues/new/choose)** (kostenloses GitHub-Konto nötig)
 
+## Wo boskoop alte Macs besser macht als macOS
+
+- **Sicherheitsupdates bis April 2029**, kostenlos. Apple hat für ein MacBook von 2013 schon 2023 aufgehört. Unter Systemeinstellungen > Allgemein > Info steht, wie viele Jahre dein Modell dazugewinnt.
+- **Schnell bleiben:** Allgemein > Tempo zeigt, was gerade bremst, wie lange der Start dauert, und macht den Mac mit **„Mach mich schnell“** wieder flott.
+- **Akku-Bericht wie am iPhone:** Ladestand der letzten 24 Stunden, maximale Kapazität, Ladezyklen, eine ehrliche Restlaufzeit aus deinem Durchschnittsverbrauch, dazu Ladelimit und Leise-Modus.
+- **Privatsphäre ab Werk:** kein Konto nötig, keine Telemetrie, Werbe- und Trackerblocker in Firefox und Chrome, Übersicht, welches Programm Kamera, Mikrofon, Internet und Dateien benutzen darf.
+- **Bildschirmzeit ohne Apple-Konto:** Zeiten und Filter je Kind, alles bleibt auf dem Mac.
+- **Umzug in einem Rutsch:** Fotos, Mails, Kontakte, Lesezeichen und Passwörter vom alten Mac übernehmen.
+- **Mac retten:** Der boskoop-Stick ist auch ein Rettungs-Stick: Dateien retten, Startprobleme beheben, frühere Stände zurückholen.
+
 ## Was drin ist
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
