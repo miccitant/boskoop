@@ -124,7 +124,8 @@ class Tasten:
 def aktives_programm():
     try:
         w = subprocess.run(["xprop", "-root", "_NET_ACTIVE_WINDOW"], capture_output=True, text=True, timeout=1).stdout
-        wid = w.split()[-1]
+        # xfwm4 meldet manchmal zwei Werte ("0x3a00004, 0x0"): den ersten nehmen
+        wid = w.split("#", 1)[1].split(",")[0].strip()
         k = subprocess.run(["xprop", "-id", wid, "WM_CLASS"], capture_output=True, text=True, timeout=1).stdout
         return k.lower()
     except Exception:
