@@ -230,6 +230,10 @@ put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-a
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 
+# ---------- App Store: ausgesuchte Programme für Mac-Umsteiger ----------
+put $C/programme/appstore/boskoop-appstore          usr/local/bin/boskoop-appstore 755
+put $C/programme/appstore/boskoop-appstore.desktop  usr/local/share/applications/boskoop-appstore.desktop 644
+
 # ---------- Anmeldebildschirm aufgeräumt wie am Mac (slick-greeter-Vorgaben) ----------
 put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib-2.0/schemas/90_boskoop-anmeldung.gschema.override 644
 

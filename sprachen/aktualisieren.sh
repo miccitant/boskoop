@@ -15,7 +15,7 @@ xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyw
     programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen \
     programme/systemeinstellungen/boskoop-einstellungen \
     programme/mac-lieblinge/diktat/boskoop-diktat programme/mac-lieblinge/tags/boskoop-tags \
-    programme/fremde-programme/boskoop-fremdes-programm programme/fremde-programme/boskoop-appimage programme/papierkorb/boskoop-papierkorb-leeren programme/iphone-fotos/boskoop-iphone-fotos programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren
+    programme/fremde-programme/boskoop-fremdes-programm programme/fremde-programme/boskoop-appimage programme/papierkorb/boskoop-papierkorb-leeren programme/iphone-fotos/boskoop-iphone-fotos programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren programme/appstore/boskoop-appstore
 # C-Programme (Kontrollzentrum, Mitteilungszentrale, Emoji) dazu
 xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing --sort-by-file \
     --package-name=boskoop -o sprachen/boskoop.pot \
