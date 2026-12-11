@@ -1003,6 +1003,29 @@ def bereich_allgemein(fenster):
     return s
 
 
+def boskoop_version():
+    """Version wie am Mac: "22.3.2 (67)". Das Paket boskoop (Paketquelle) zaehlt, sonst die
+    Datei /etc/boskoop/version aus dem ISO. Die Zahl hinter "+" ist der Bau (wie die Build-Nummer)."""
+    v = ""
+    try:
+        with open("/var/lib/dpkg/status", encoding="utf-8", errors="replace") as f:
+            for block in f.read().split("\n\n"):
+                if re.search(r"^Package: boskoop$", block, re.M) and re.search(r"^Status: .* installed$", block, re.M):
+                    m = re.search(r"^Version: (\S+)$", block, re.M)
+                    v = m.group(1) if m else ""
+                    break
+    except OSError:
+        pass
+    if not v:
+        try:
+            with open("/etc/boskoop/version", encoding="utf-8") as f:
+                v = f.read().strip()
+        except OSError:
+            return ""
+    grund, _plus, bau = v.partition("+")
+    return "%s (%s)" % (grund, bau) if bau else grund
+
+
 def bereich_info(fenster):
     s = seite()
     oben = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1029,7 +1052,7 @@ def bereich_info(fenster):
         if "=" in z:
             k, v = z.split("=", 1)
             osr[k] = v.strip('"')
-    bv = lies("/etc/boskoop/version")
+    bv = boskoop_version()
     system = ("boskoop " + bv).strip() if bv or os.path.exists("/etc/boskoop") else osr.get("PRETTY_NAME", "Linux")
     zeilen = [zeile(_("Name"), wert_label(platform.node())),
               zeile(_("Prozessor"), wert_label(cpu)),
