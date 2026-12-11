@@ -3,6 +3,7 @@
 #   sh paket/deb-bauen.sh [AUSGABE]
 # Version: paket/version + Anzahl der Commits (steigt mit jedem Commit, z. B. 22.3.2+412);
 # PAKET_VERSION=... setzt sie fest. Was ins Paket kommt: paket/inhalt.sh
+# Was die Aktualisierungsverwaltung zum Update anzeigt: paket/neu/*.txt (paket/neuigkeiten.py)
 set -e
 C=$(cd "$(dirname "$0")/.." && pwd)
 A=${1:-$C/build/debs}
@@ -24,13 +25,16 @@ Depends: earlyoom, python3, python3-gi, python3-gi-cairo, ffmpeg, gir1.2-gtk-3.0
 Section: misc
 Priority: optional
 Homepage: https://github.com/miccitant/boskoop
-Description: boskoop: Linux fuer alte Macs, eigene Programme und Einstellungen
- Apfelmenue, Systemeinstellungen, Willkommenstour, Spotlight, Mission Control,
- Kontrollzentrum, Leise/Power, Akku-Limit, Hintergrundbilder, Pixel-Symbole,
- boskoop-Wache und alles Weitere, was boskoop ausmacht. Mit diesem Paket kommen
- Verbesserungen ueber die Aktualisierungsverwaltung; eigene Einstellungen in den
- Benutzerkonten bleiben unveraendert.
 EOT
+# Beschreibung = was ist neu (paket/neu/*.txt): die Aktualisierungsverwaltung zeigt die erste Zeile in der
+# Liste und den Rest unter "Beschreibung". Siehe paket/neuigkeiten.py.
+python3 "$C/paket/neuigkeiten.py" "$V" "$C" > "$T/beschreibung" 2>/dev/null || cat > "$T/beschreibung" <<EOT
+Description: boskoop: Linux für alte Macs, eigene Programme und Einstellungen
+ Apfelmenü, Systemeinstellungen, Willkommenstour, Spotlight, Mission Control,
+ Kontrollzentrum, Energiemodus, Akku-Limit und alles Weitere, was boskoop ausmacht.
+ Deine eigenen Einstellungen bleiben bei jedem Update, wie sie sind.
+EOT
+cat "$T/beschreibung" >> "$D/control"
 # keine conffiles: boskoops Dateien in /etc (Dienste, Autostarts, Regeln) bringt jedes Update ohne Rueckfrage
 # auf den neuen Stand. Was man selbst aendern darf (leise.conf, wache.conf), legt postinst nur an.
 (cd "$T/root" && find . -path ./DEBIAN -prune -o -type f -print | sed 's#^\./##' | LC_ALL=C sort | \

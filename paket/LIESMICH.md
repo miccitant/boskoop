@@ -49,6 +49,29 @@ Neu installieren muss niemand.
 Version, jede neue ISO-Nummer in `paket/version` sowieso. Die Commit-Geschichte von `main` darf deshalb nicht
 umgeschrieben werden (sonst sinkt die Zahl und Updates kommen erst wieder, wenn sie höher ist).
 
+## Was ist neu? (paket/neu)
+
+Die Aktualisierungsverwaltung zeigt von einem Paket aus fremder Quelle nur seine Beschreibung: die erste Zeile
+in der Liste, den Rest im Reiter „Beschreibung“ (ein Änderungsprotokoll holt sie nur für Mint, Ubuntu, Debian
+und PPAs). Deshalb baut `paket/neuigkeiten.py` die Beschreibung bei jedem Bau neu: oben, was diese Version
+bringt, darunter die Versionen davor.
+
+**Jede Änderung, die Nutzer bemerken, legt eine Datei `paket/neu/<thema>.txt` an:**
+
+```
+de: Freundlichere Passwortabfrage: ein klarer Satz statt Fachbegriffen
+en: Friendlier password prompt: one clear sentence instead of jargon
+```
+
+- ein kurzer Satz je Zeile (unter 70 Zeichen, ohne Punkt am Ende), was man davon hat, nicht wie es gebaut ist
+- mehrere Paare je Datei sind erlaubt; der erste Eintrag steht in der Liste der Aktualisierungsverwaltung
+- eine Datei je Änderung, damit sich gleichzeitige PRs nicht in die Quere kommen; die Versionsnummer findet
+  das Skript selbst (der Commit, mit dem die Datei auf `main` kam)
+- ohne Datei erscheint die Betreffzeile des Commits
+- deutsche Systeme sehen `de:`, alle anderen `en:` (Felder `Description-de` und `Description-en` im Paket)
+
+Ansehen, was die Aktualisierungsverwaltung zeigen wird: `python3 paket/neuigkeiten.py --text 22.3.2+80 [en]`
+
 ## Wie die Quelle entsteht
 
 `.github/workflows/paketquelle.yml` läuft bei jedem Push auf `main`:
