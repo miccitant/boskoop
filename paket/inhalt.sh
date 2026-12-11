@@ -217,6 +217,7 @@ put $FP/boskoop-fremdes-programm.desktop  usr/local/share/applications/boskoop-f
 put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
 put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
+put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 
 # ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------
 PK=$C/programme/papierkorb

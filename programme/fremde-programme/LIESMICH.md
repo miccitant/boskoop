@@ -24,7 +24,7 @@ Linux-Programme, die als einzelne `.AppImage`-Datei kommen (z. B. Obsidian, Jopl
 
 ## Technik
 
-- Programme: `boskoop-fremdes-programm`, `boskoop-appimage` (Python/GTK, läuft nur, solange der Dialog offen ist). Liste der Programme oben in der Datei (`PROGRAMME`).
+- Programme: `boskoop-fremdes-programm`, `boskoop-appimage`; Hinweisfenster wie am Mac (ohne Titelleiste, runde Ecken, Symbol oben, Knöpfe untereinander) aus `boskoop_hinweis.py` (nach `/usr/share/boskoop/lib`, auch für spätere Dialoge) (Python/GTK, läuft nur, solange der Dialog offen ist). Liste der Programme oben in der Datei (`PROGRAMME`).
 - Zuordnung: `/etc/xdg/mimeapps.list` für `application/x-apple-diskimage`, `application/x-xar` (.pkg), `.exe`- und `.msi`-Typen sowie `application/vnd.appimage`. Das boskoop-Paket trägt sie bei jeder Aktualisierung ein, aber nur, wenn noch nichts anderes eingestellt ist (z. B. Wine bleibt).
 - Test ohne Fenster: `boskoop-fremdes-programm --test Discord.dmg`
 - Einzeln einrichten: `sudo sh einrichten.sh`, rückgängig `sudo sh zurueck.sh`.

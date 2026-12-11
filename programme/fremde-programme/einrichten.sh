@@ -9,6 +9,7 @@ install -Dm644 "$D/boskoop-fremdes-programm.desktop" /usr/local/share/applicatio
 install -Dm755 "$D/boskoop-appimage" /usr/local/bin/boskoop-appimage
 install -Dm644 "$D/boskoop-appimage.desktop" /usr/local/share/applications/boskoop-appimage.desktop
 install -Dm644 "$D/mimeapps.list" /usr/share/boskoop/mimeapps/fremde-programme.list
+install -Dm644 "$D/boskoop_hinweis.py" /usr/share/boskoop/lib/boskoop_hinweis.py
 update-desktop-database -q /usr/local/share/applications 2>/dev/null || true
 M=/etc/xdg/mimeapps.list
 [ -f $M ] || printf '[Default Applications]\n' > $M

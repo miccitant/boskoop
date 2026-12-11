@@ -1,0 +1,166 @@
+"""Hinweisfenster wie am Mac (macOS-Alert): ohne Titelleiste, runde Ecken, grosses Symbol oben,
+fetter Titel und Text mittig, Knoepfe untereinander ueber die ganze Breite (der wichtigste blau oben).
+Folgt dem hellen/dunklen Erscheinungsbild des Themas. Selbst gezeichnet, keine Apple-Grafiken.
+
+    from boskoop_hinweis import Hinweis
+    h = Hinweis("Titel", "Text", symbol="mintinstall")
+    h.knopf("Los", lambda h: ..., haupt=True)
+    h.knopf("Abbrechen", lambda h: h.schliessen(), abbrechen=True)
+    h.zeigen()                    # blockiert bis zum Schliessen (Gtk.main)
+"""
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib  # noqa: E402
+
+CSS = b"""
+window.boskoop-hinweis { background-color: transparent; }
+.boskoop-hinweis .karte {
+    background-color: @theme_bg_color;
+    border-radius: 14px;
+    border: 1px solid alpha(@theme_fg_color, 0.14);
+    padding: 22px 18px 16px 18px;
+}
+.boskoop-hinweis .karte.eckig { border-radius: 0; }
+.boskoop-hinweis .titel { font-weight: bold; font-size: 11.5pt; }
+.boskoop-hinweis .text { font-size: 9.5pt; color: alpha(@theme_fg_color, 0.80); }
+.boskoop-hinweis .status { font-size: 9pt; color: alpha(@theme_fg_color, 0.55); }
+.boskoop-hinweis button {
+    border-radius: 7px; min-height: 26px; padding: 2px 10px;
+    font-size: 10pt; box-shadow: none;
+}
+.boskoop-hinweis button.haupt {
+    background-image: none; background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color; border-color: transparent;
+}
+.boskoop-hinweis button.haupt:hover { background-image: none; background-color: shade(@theme_selected_bg_color, 1.08); }
+.boskoop-hinweis button.haupt:active { background-color: shade(@theme_selected_bg_color, 0.92); }
+"""
+
+
+class Hinweis:
+    def __init__(self, titel, text="", symbol="dialog-information", breite=272):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.win = w = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        w.set_title(titel)
+        w.get_style_context().add_class("boskoop-hinweis")
+        w.set_decorated(False)
+        w.set_resizable(False)
+        w.set_position(Gtk.WindowPosition.CENTER)
+        w.set_keep_above(True)
+        w.set_skip_taskbar_hint(False)
+        w.set_icon_name(symbol)
+        screen = w.get_screen()
+        vis = screen.get_rgba_visual()
+        rund = bool(vis and screen.is_composited())
+        if rund:
+            w.set_visual(vis)
+            w.set_app_paintable(True)
+        w.connect("destroy", lambda *_: Gtk.main_quit())
+        w.connect("key-press-event", self._taste)
+        # ueberall greifen und verschieben (keine Titelleiste)
+        w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        w.connect("button-press-event", self._ziehen)
+
+        self.karte = k = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        k.get_style_context().add_class("karte")
+        if not rund:
+            k.get_style_context().add_class("eckig")
+        k.set_size_request(breite, -1)
+        w.add(k)
+
+        bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DIALOG)
+        bild.set_pixel_size(64)
+        bild.set_margin_bottom(12)
+        k.pack_start(bild, False, False, 0)
+
+        self.titel = Gtk.Label(label=titel, justify=Gtk.Justification.CENTER)
+        self.titel.set_line_wrap(True)
+        self.titel.set_max_width_chars(28)
+        self.titel.get_style_context().add_class("titel")
+        k.pack_start(self.titel, False, False, 0)
+
+        self.text = Gtk.Label(label=text, justify=Gtk.Justification.CENTER)
+        self.text.set_line_wrap(True)
+        self.text.set_max_width_chars(34)
+        self.text.set_margin_top(8)
+        self.text.get_style_context().add_class("text")
+        k.pack_start(self.text, False, False, 0)
+
+        self.status_label = Gtk.Label(justify=Gtk.Justification.CENTER)
+        self.status_label.set_line_wrap(True)
+        self.status_label.set_max_width_chars(34)
+        self.status_label.get_style_context().add_class("status")
+        self.status_label.set_no_show_all(True)
+        k.pack_start(self.status_label, False, False, 0)
+
+        self.knopfleiste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.knopfleiste.set_margin_top(18)
+        k.pack_start(self.knopfleiste, False, False, 0)
+        self.knoepfe = []
+        self._haupt = self._abbrechen = None
+
+    # ------------------------------------------------------------------ Knoepfe
+    def knopf(self, beschriftung, wenn, haupt=False, abbrechen=False, hinweis=None):
+        b = Gtk.Button(label=beschriftung)
+        b.set_can_focus(True)
+        if hinweis:
+            b.set_tooltip_text(hinweis)
+        if haupt:
+            b.get_style_context().add_class("haupt")
+            b.set_can_default(True)
+            self._haupt = b
+        if abbrechen:
+            self._abbrechen = b
+        b.connect("clicked", lambda _b: wenn(self))
+        self.knoepfe.append((b, haupt))
+        return b
+
+    def _taste(self, w, e):
+        if e.keyval == Gdk.KEY_Escape:
+            if self._abbrechen and self._abbrechen.get_sensitive():
+                self._abbrechen.clicked()
+            else:
+                self.schliessen()
+            return True
+        if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and self._haupt and self._haupt.get_sensitive():
+            if not isinstance(w.get_focus(), Gtk.Button) or w.get_focus() is self._haupt:
+                self._haupt.clicked()
+                return True
+        return False
+
+    def _ziehen(self, w, e):
+        if e.button == 1:
+            w.begin_move_drag(e.button, int(e.x_root), int(e.y_root), e.time)
+        return False
+
+    # ------------------------------------------------------------------ Steuern
+    def status(self, text):
+        self.status_label.set_text(text or "")
+        self.status_label.set_margin_top(10 if text else 0)
+        self.status_label.set_visible(bool(text))
+
+    def gesperrt(self, ja):
+        for b, _h in self.knoepfe:
+            b.set_sensitive(not ja)
+
+    def schliessen(self):
+        self.win.destroy()
+
+    def zeigen(self):
+        # wichtigster Knopf oben, Abbrechen ganz unten (wie macOS bei untereinander stehenden Knoepfen)
+        reihe = [b for b, h in self.knoepfe if h] + [b for b, h in self.knoepfe if not h and b is not self._abbrechen]
+        if self._abbrechen:
+            reihe.append(self._abbrechen)
+        for b in reihe:
+            self.knopfleiste.pack_start(b, False, False, 0)
+        self.win.show_all()
+        if self._haupt:
+            self._haupt.grab_default()
+            self._haupt.grab_focus()
+        Gtk.main()
+
+    @staticmethod
+    def spaeter(f, *a):
+        GLib.idle_add(lambda: (f(*a), False)[1])

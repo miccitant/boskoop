@@ -155,67 +155,19 @@ def aufraeumen(pfad):
 
 
 def dialog(pfad):
-    import gi
-    gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk, Gdk, GLib
+    sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
+    from boskoop_hinweis import Hinweis
+    from gi.repository import GLib
+    import threading
 
-    datei = os.path.basename(pfad)
-    win = Gtk.Window(title=_("Programm öffnen"))
-    win.set_resizable(False)
-    win.set_position(Gtk.WindowPosition.CENTER)
-    win.set_keep_above(True)
-    win.set_icon_name("application-x-executable")
-    win.connect("destroy", Gtk.main_quit)
-    win.connect("key-press-event", lambda w, e: e.keyval == Gdk.KEY_Escape and w.destroy())
+    h = Hinweis(_("„%s“ ist ein Programm für Linux.") % os.path.basename(pfad),
+                _("Leg es wie am Mac in deinen Ordner Programme, dann findest du es dort und mit Spotlight.")
+                + "\n\n" + _("Öffne nur Programme aus Quellen, denen du vertraust."),
+                "application-x-executable")
 
-    rand = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
-    rand.set_border_width(22)
-    win.add(rand)
-    bild = Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DIALOG)
-    bild.set_pixel_size(64)
-    bild.set_valign(Gtk.Align.START)
-    rand.pack_start(bild, False, False, 0)
-    spalte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-    rand.pack_start(spalte, True, True, 0)
-
-    titel = Gtk.Label(xalign=0)
-    titel.set_line_wrap(True)
-    titel.set_max_width_chars(46)
-    titel.set_markup("<b><big>%s</big></b>" % GLib.markup_escape_text(
-        _("„%s“ ist ein Programm für Linux.") % datei))
-    spalte.pack_start(titel, False, False, 0)
-    text = Gtk.Label(xalign=0)
-    text.set_line_wrap(True)
-    text.set_max_width_chars(52)
-    text.set_text(_("Wie am Mac kannst du es in deinen Ordner Programme legen. Dann findest du es unter "
-                    "Programme und mit Spotlight (⌘ Leertaste). Zum Löschen ziehst du es von dort in den Papierkorb.")
-                  + "\n\n" + _("Öffne nur Programme aus Quellen, denen du vertraust."))
-    spalte.pack_start(text, False, False, 0)
-    status = Gtk.Label(xalign=0)
-    status.get_style_context().add_class("dim-label")
-    spalte.pack_start(status, False, False, 0)
-
-    knoepfe = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-    knoepfe.set_halign(Gtk.Align.END)
-    knoepfe.set_margin_top(8)
-    spalte.pack_start(knoepfe, False, False, 0)
-    b_ab = Gtk.Button(label=_("Abbrechen"))
-    b_ab.connect("clicked", lambda b: win.destroy())
-    b_einmal = Gtk.Button(label=_("Nur öffnen"))
-    b_ok = Gtk.Button(label=_("In Programme legen und öffnen"))
-    b_ok.get_style_context().add_class("suggested-action")
-    b_ok.set_can_default(True)
-    for b in (b_ab, b_einmal, b_ok):
-        knoepfe.pack_start(b, False, False, 0)
-
-    def einmal(_b):
-        starten(pfad)
-        win.destroy()
-
-    def ok(_b):
-        for b in (b_ab, b_einmal, b_ok):
-            b.set_sensitive(False)
-        status.set_text(_("Lege es in Programme …"))
+    def ok(h):
+        h.gesperrt(True)
+        h.status(_("Lege es in Programme …"))
 
         def arbeit():
             try:
@@ -224,22 +176,22 @@ def dialog(pfad):
                 GLib.idle_add(fehler, str(e))
                 return
             starten(ziel)
-            GLib.idle_add(win.destroy)
+            GLib.idle_add(h.schliessen)
 
         def fehler(t):
-            status.set_text(_("Das hat nicht geklappt: %s") % t)
-            for b in (b_ab, b_einmal, b_ok):
-                b.set_sensitive(True)
+            h.status(_("Das hat nicht geklappt: %s") % t)
+            h.gesperrt(False)
 
-        import threading
         threading.Thread(target=arbeit, daemon=True).start()
 
-    b_einmal.connect("clicked", einmal)
-    b_ok.connect("clicked", ok)
-    win.show_all()
-    b_ok.grab_default()
-    b_ok.grab_focus()
-    Gtk.main()
+    def einmal(h):
+        starten(pfad)
+        h.schliessen()
+
+    h.knopf(_("In Programme legen und öffnen"), ok, haupt=True)
+    h.knopf(_("Nur öffnen"), einmal)
+    h.knopf(_("Abbrechen"), lambda h: h.schliessen(), abbrechen=True)
+    h.zeigen()
 
 
 def hinweis(text):

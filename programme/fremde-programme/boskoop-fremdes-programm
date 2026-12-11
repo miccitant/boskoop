@@ -224,132 +224,87 @@ def auspacken(pfad):
 
 
 # ----------------------------------------------------------------------------------- Fenster
-def dialog(pfad):
+def symbol_fuer(art, ziel):
+    """App-Symbol, wenn es schon da ist (wie am Mac zeigt der Hinweis das Programm), sonst App Store."""
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk, Gdk, GLib, Pango
+    from gi.repository import Gtk
+    thema = Gtk.IconTheme.get_default()
+    kandidaten = []
+    if art == "da":
+        for o in DESKTOP_ORDNER:
+            f = os.path.join(o, ziel)
+            if os.path.isfile(f):
+                m = re.search(r"^Icon=(.+)$", open(f, encoding="utf-8", errors="replace").read(), re.M)
+                if m:
+                    kandidaten.append(m.group(1).strip())
+                break
+    elif art in ("flatpak", "flatpak-da"):
+        kandidaten.append(ziel)
+    elif art == "web":
+        kandidaten.append("web-browser")
+    for k in kandidaten:
+        if k.startswith("/") and os.path.isfile(k):
+            return k
+        if thema.has_icon(k):
+            return k
+    return "mintinstall" if thema.has_icon("mintinstall") else "system-software-install"
+
+
+def dialog(pfad):
+    sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
+    from boskoop_hinweis import Hinweis
+    from gi.repository import Gtk, Gdk, GLib
 
     datei = os.path.basename(pfad.rstrip("/"))
     system = system_von(pfad)
     name, art, ziel = erkennen(pfad)
 
-    win = Gtk.Window(title=_("Programm für einen anderen Computer"))
-    win.set_resizable(False)
-    win.set_position(Gtk.WindowPosition.CENTER)
-    win.set_keep_above(True)
-    win.set_icon_name("system-software-install")
-    win.connect("destroy", Gtk.main_quit)
-    win.connect("key-press-event", lambda w, e: e.keyval == Gdk.KEY_Escape and w.destroy())
-
-    rand = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
-    rand.set_border_width(22)
-    win.add(rand)
-    thema = Gtk.IconTheme.get_default()
-    symbol = "mintinstall" if thema.has_icon("mintinstall") else "system-software-install"   # Pixel-App-Store
-    bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DIALOG)
-    bild.set_pixel_size(64)
-    bild.set_valign(Gtk.Align.START)
-    rand.pack_start(bild, False, False, 0)
-    spalte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-    rand.pack_start(spalte, True, True, 0)
-
-    titel = Gtk.Label(xalign=0)
-    titel.set_line_wrap(True)
-    titel.set_max_width_chars(46)
-    t = (_("„%s“ ist ein Programm für den Mac.") if system == "mac"
-         else _("„%s“ ist ein Programm für Windows.")) % datei
-    titel.set_markup("<b><big>%s</big></b>" % GLib.markup_escape_text(t))
-    spalte.pack_start(titel, False, False, 0)
-
+    titel = (_("„%s“ ist ein Programm für den Mac.") if system == "mac"
+             else _("„%s“ ist ein Programm für Windows.")) % datei
     if system == "mac":
-        grund = _("boskoop ist Linux. Programme für macOS laufen hier nicht, auch wenn dein Computer ein Mac ist.")
+        grund = _("Programme für macOS laufen unter boskoop nicht, auch auf einem Mac.")
     else:
-        grund = _("boskoop ist Linux. Programme für Windows laufen hier nicht.")
+        grund = _("Programme für Windows laufen unter boskoop nicht.")
     if art in ("da", "flatpak-da"):
-        weiter = _("Gute Nachricht: %s ist schon auf deinem Mac.") % name
+        weiter = _("Aber %s ist schon da.") % name
         knopf = _("%s öffnen") % name
     elif art == "flatpak":
-        weiter = _("Gute Nachricht: %s gibt es auch für Linux. Ein Klick öffnet es im App Store, dort auf „Installieren“ klicken.") % name
+        weiter = _("Aber %s gibt es auch für Linux, im App Store mit einem Klick auf „Installieren“.") % name
         knopf = _("%s für Linux holen") % name
     elif art == "web":
-        weiter = _("%s gibt es nicht als Linux-Programm, aber im Browser. boskoop legt es dir unter Programme ab, damit du es wie ein Programm öffnen kannst.") % name
+        weiter = _("Aber %s läuft im Browser. boskoop legt es dir wie ein Programm unter Programme ab.") % name
         knopf = _("%s im Browser öffnen") % name
     elif art == "link":
-        weiter = _("%s gibt es auch für Linux, direkt beim Hersteller. Lade dort die Version für Ubuntu oder Debian (.deb) herunter und klicke sie doppelt.") % name
+        weiter = _("Aber %s gibt es beim Hersteller auch für Linux: dort die Version für Ubuntu (.deb) laden und doppelklicken.") % name
         knopf = _("Download-Seite öffnen")
     else:
-        weiter = _("Viele Programme gibt es auch für Linux. Such im App Store nach „%s“ (der Name ist schon kopiert, einfach ⌘V drücken).") % name
+        weiter = _("Viele Programme gibt es auch für Linux. Such im App Store nach „%s“, der Name ist schon kopiert (⌘V).") % name
         knopf = _("App Store öffnen")
-    text = Gtk.Label(label=grund + "\n\n" + weiter, xalign=0)
-    text.set_line_wrap(True)
-    text.set_max_width_chars(52)
-    spalte.pack_start(text, False, False, 0)
 
-    status = Gtk.Label(xalign=0)
-    status.set_line_wrap(True)
-    status.set_max_width_chars(52)
-    status.get_style_context().add_class("dim-label")
-    spalte.pack_start(status, False, False, 0)
+    h = Hinweis(titel, grund + "\n\n" + weiter, symbol_fuer(art, ziel))
 
-    knoepfe = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-    knoepfe.set_halign(Gtk.Align.END)
-    knoepfe.set_margin_top(8)
-    spalte.pack_start(knoepfe, False, False, 0)
-
-    z7 = shutil.which("7z") or shutil.which("7zz")
-    if system == "mac" and z7 and os.path.isfile(pfad) and re.search(r"\.(dmg|pkg)$", pfad, re.I):
-        b_aus = Gtk.Button(label=_("Trotzdem auspacken"))
-        b_aus.set_tooltip_text(_("Die Dateien darin in einen Ordner daneben legen (z. B. Bilder, Schriften, Anleitungen)"))
-        knoepfe.pack_start(b_aus, False, False, 0)
-
-        def aus_klick(_b):
-            status.set_text(_("Packe aus …"))
-            b_aus.set_sensitive(False)
-
-            def arbeit():
-                ordner, ok = auspacken(pfad)
-                GLib.idle_add(fertig, ordner, ok)
-
-            def fertig(ordner, ok):
-                if ok:
-                    starten(["xdg-open", ordner])
-                    win.destroy()
-                else:
-                    status.set_text(_("Das ließ sich leider nicht auspacken."))
-                    b_aus.set_sensitive(True)
-
-            threading.Thread(target=arbeit, daemon=True).start()
-        b_aus.connect("clicked", aus_klick)
-
-    b_ab = Gtk.Button(label=_("Abbrechen"))
-    b_ab.connect("clicked", lambda b: win.destroy())
-    knoepfe.pack_start(b_ab, False, False, 0)
-    b_ok = Gtk.Button(label=knopf)
-    b_ok.get_style_context().add_class("suggested-action")
-    b_ok.set_can_default(True)
-    knoepfe.pack_start(b_ok, False, False, 0)
-
-    def ok_klick(_b):
+    def ok(h):
         if art == "da":
             starten(["gtk-launch", ziel])
-            win.destroy()
+            h.schliessen()
         elif art == "flatpak-da":
             starten(["flatpak", "run", ziel])
-            win.destroy()
+            h.schliessen()
         elif art == "web":
             webapp_anlegen(name, ziel)
             starten([sys.argv[0], "--web", ziel])
-            win.destroy()
+            h.schliessen()
         elif art == "link":
             starten(["xdg-open", ziel])
-            win.destroy()
+            h.schliessen()
         elif art == "flatpak":
             if not shutil.which("mintinstall"):
                 starten(["xdg-open", "https://flathub.org/apps/" + ziel])
-                win.destroy()
+                h.schliessen()
                 return
-            status.set_text(_("Öffne den App Store …"))
-            b_ok.set_sensitive(False)
+            h.status(_("Öffne den App Store …"))
+            h.gesperrt(True)
 
             def arbeit():
                 try:
@@ -358,26 +313,46 @@ def dialog(pfad):
                     GLib.idle_add(fehler)
                     return
                 starten(["mintinstall", "install", ref])
-                GLib.idle_add(win.destroy)
+                GLib.idle_add(h.schliessen)
 
             def fehler():
-                status.set_text(_("Keine Verbindung zum App Store. Ist das Internet an?"))
-                b_ok.set_sensitive(True)
+                h.status(_("Keine Verbindung zum App Store. Ist das Internet an?"))
+                h.gesperrt(False)
 
             threading.Thread(target=arbeit, daemon=True).start()
         else:
             cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
             cb.set_text(name, -1)
             cb.store()
-            starten(["mintinstall"] if shutil.which("mintinstall") else ["xdg-open", "https://flathub.org/apps/search?q="
-                                                                       + urllib.parse.quote(name)])
-            GLib.timeout_add(400, win.destroy)
-    b_ok.connect("clicked", ok_klick)
+            starten(["mintinstall"] if shutil.which("mintinstall") else
+                    ["xdg-open", "https://flathub.org/apps/search?q=" + urllib.parse.quote(name)])
+            GLib.timeout_add(400, h.schliessen)
 
-    win.show_all()
-    b_ok.grab_default()
-    b_ok.grab_focus()
-    Gtk.main()
+    h.knopf(knopf, ok, haupt=True)
+
+    z7 = shutil.which("7z") or shutil.which("7zz")
+    if system == "mac" and z7 and os.path.isfile(pfad) and re.search(r"\.(dmg|pkg)$", pfad, re.I):
+        def aus(h):
+            h.status(_("Packe aus …"))
+            h.gesperrt(True)
+
+            def arbeit():
+                ordner, erfolg = auspacken(pfad)
+                GLib.idle_add(fertig, ordner, erfolg)
+
+            def fertig(ordner, erfolg):
+                if erfolg:
+                    starten(["xdg-open", ordner])
+                    h.schliessen()
+                else:
+                    h.status(_("Das ließ sich leider nicht auspacken."))
+                    h.gesperrt(False)
+
+            threading.Thread(target=arbeit, daemon=True).start()
+        h.knopf(_("Trotzdem auspacken"), aus,
+                hinweis=_("Die Dateien darin in einen Ordner daneben legen (z. B. Bilder, Schriften, Anleitungen)"))
+    h.knopf(_("Abbrechen"), lambda h: h.schliessen(), abbrechen=True)
+    h.zeigen()
 
 
 def main():
