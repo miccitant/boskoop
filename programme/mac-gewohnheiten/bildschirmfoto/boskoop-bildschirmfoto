@@ -4,7 +4,7 @@
 #   boskoop-bildschirmfoto ganz      ⇧⌘3  ganzer Bildschirm
 #   boskoop-bildschirmfoto bereich   ⇧⌘4  Bereich aufziehen (esc bricht ab)
 #   boskoop-bildschirmfoto fenster   ⇧⌘4 dann Leertaste am Mac; hier: aktives Fenster
-#   boskoop-bildschirmfoto menue     ⇧⌘5  Fenster mit allen Moeglichkeiten
+#   boskoop-bildschirmfoto menue     ⇧⌘5  Leiste mit allen Moeglichkeiten, auch Video (boskoop-aufnahme)
 # Die Tasten belegt Toshy (Cmd+Shift+3/4/5 -> Print, Shift+Print, Ctrl+Print), Xfce ruft dann dies hier auf.
 case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in
     de*) NAME="Bildschirmfoto $(date '+%Y-%m-%d um %H.%M.%S')";;
@@ -18,7 +18,7 @@ case "$1" in
     ganz|"")  xfce4-screenshooter -f -s "$DATEI"; klick;;
     bereich)  xfce4-screenshooter -r -s "$DATEI"; klick;;
     fenster)  xfce4-screenshooter -w -s "$DATEI"; klick;;
-    menue)    exec xfce4-screenshooter;;
+    menue)    command -v boskoop-aufnahme >/dev/null && exec boskoop-aufnahme; exec xfce4-screenshooter;;
     *) echo "Aufruf: boskoop-bildschirmfoto ganz|bereich|fenster|menue"; exit 1;;
 esac
 exit 0

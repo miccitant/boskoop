@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 14:23+0000\n"
+"POT-Creation-Date: 2026-12-11 14:26+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -235,6 +235,7 @@ msgstr ""
 #: programme/fremde-programme/boskoop-appimage:193
 #: programme/fremde-programme/boskoop-fremdes-programm:351
 #: programme/iphone-fotos/boskoop-iphone-fotos:237
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:398
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
 #: programme/systemeinstellungen/boskoop-einstellungen:560
@@ -746,6 +747,7 @@ msgstr "Everything from the \"Documents\" folder"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1042
 #: programme/daten-uebernehmen/daten-uebernehmen:2014
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:461
 msgid "Dokumente"
 msgstr "Documents"
 
@@ -754,6 +756,7 @@ msgid "Dateien, die auf dem Mac-Schreibtisch lagen"
 msgstr "Files that were on the Mac desktop"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1044
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:461
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:28
 #: programme/systemeinstellungen/boskoop-einstellungen:1552
 #: programme/systemeinstellungen/boskoop-einstellungen:1767
@@ -766,6 +769,7 @@ msgstr "All original photos and videos from Photos and iPhoto, sorted by year"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1048
 #: programme/daten-uebernehmen/daten-uebernehmen:2014
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:461
 #: programme/systemeinstellungen/boskoop-einstellungen:2056
 msgid "Bilder"
 msgstr "Pictures"
@@ -1533,6 +1537,75 @@ msgstr "Processor: %d °C"
 #, python-format
 msgid "Lüfter: %d U/min"
 msgstr "Fan: %d rpm"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:62
+msgid "Ganzen Bildschirm aufnehmen"
+msgstr "Capture Entire Screen"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:63
+msgid "Ausgewähltes Fenster aufnehmen"
+msgstr "Capture Selected Window"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:64
+msgid "Ausgewählten Bereich aufnehmen"
+msgstr "Capture Selected Portion"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:66
+msgid "Ganzen Bildschirm als Video aufnehmen"
+msgstr "Record Entire Screen"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:67
+msgid "Ausgewählten Bereich als Video aufnehmen"
+msgstr "Record Selected Portion"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:118
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:373
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:504
+#: programme/willkommen/willkommen:889
+msgid "Bildschirmfoto"
+msgstr "Screenshot"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:172
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:177
+msgid "Bildschirmaufnahme stoppen"
+msgstr "Stop Screen Recording"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:173
+msgid "Bildschirmaufnahme"
+msgstr "Screen Recording"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:208
+msgid "Bildschirmaufnahme gesichert"
+msgstr "Screen recording saved"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:211
+msgid "Bildschirmaufnahme fehlgeschlagen"
+msgstr "Screen recording failed"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:415
+msgid "Optionen"
+msgstr "Options"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:421
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:504
+msgid "Aufnehmen"
+msgstr "Capture"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:430
+msgid "Für Videos fehlt das Programm ffmpeg."
+msgstr "Videos need the program ffmpeg."
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:458
+msgid "Sichern unter"
+msgstr "Save to"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:474
+msgid "Mikrofon aufnehmen"
+msgstr "Record Microphone"
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:479
+msgid "Mauszeiger zeigen"
+msgstr "Show Mouse Pointer"
 
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:28
 msgid "–"
@@ -3913,10 +3986,6 @@ msgstr ""
 #: programme/willkommen/willkommen:888
 msgid "Übersicht"
 msgstr "Quick Look"
-
-#: programme/willkommen/willkommen:889
-msgid "Bildschirmfoto"
-msgstr "Screenshot"
 
 #: programme/willkommen/willkommen:889
 msgid ""

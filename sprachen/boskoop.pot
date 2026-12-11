@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 14:23+0000\n"
+"POT-Creation-Date: 2026-12-11 14:26+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -234,6 +234,7 @@ msgstr ""
 #: programme/fremde-programme/boskoop-appimage:193
 #: programme/fremde-programme/boskoop-fremdes-programm:351
 #: programme/iphone-fotos/boskoop-iphone-fotos:237
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:398
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
 #: programme/systemeinstellungen/boskoop-einstellungen:560
@@ -709,6 +710,7 @@ msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1042
 #: programme/daten-uebernehmen/daten-uebernehmen:2014
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:461
 msgid "Dokumente"
 msgstr ""
 
@@ -717,6 +719,7 @@ msgid "Dateien, die auf dem Mac-Schreibtisch lagen"
 msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1044
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:461
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:28
 #: programme/systemeinstellungen/boskoop-einstellungen:1552
 #: programme/systemeinstellungen/boskoop-einstellungen:1767
@@ -729,6 +732,7 @@ msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1048
 #: programme/daten-uebernehmen/daten-uebernehmen:2014
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:461
 #: programme/systemeinstellungen/boskoop-einstellungen:2056
 msgid "Bilder"
 msgstr ""
@@ -1443,6 +1447,75 @@ msgstr ""
 #: programme/leise/leise-power:85
 #, python-format
 msgid "Lüfter: %d U/min"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:62
+msgid "Ganzen Bildschirm aufnehmen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:63
+msgid "Ausgewähltes Fenster aufnehmen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:64
+msgid "Ausgewählten Bereich aufnehmen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:66
+msgid "Ganzen Bildschirm als Video aufnehmen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:67
+msgid "Ausgewählten Bereich als Video aufnehmen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:118
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:373
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:504
+#: programme/willkommen/willkommen:889
+msgid "Bildschirmfoto"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:172
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:177
+msgid "Bildschirmaufnahme stoppen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:173
+msgid "Bildschirmaufnahme"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:208
+msgid "Bildschirmaufnahme gesichert"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:211
+msgid "Bildschirmaufnahme fehlgeschlagen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:415
+msgid "Optionen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:421
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:504
+msgid "Aufnehmen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:430
+msgid "Für Videos fehlt das Programm ffmpeg."
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:458
+msgid "Sichern unter"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:474
+msgid "Mikrofon aufnehmen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:479
+msgid "Mauszeiger zeigen"
 msgstr ""
 
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:28
@@ -3787,10 +3860,6 @@ msgstr ""
 
 #: programme/willkommen/willkommen:888
 msgid "Übersicht"
-msgstr ""
-
-#: programme/willkommen/willkommen:889
-msgid "Bildschirmfoto"
 msgstr ""
 
 #: programme/willkommen/willkommen:889

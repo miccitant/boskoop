@@ -93,6 +93,7 @@ put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 75
 put $M/spotlight/boskoop-spotlight.desktop    usr/share/applications/boskoop-spotlight.desktop 644
 put $M/uebersicht/boskoop-uebersicht          usr/local/bin/boskoop-uebersicht 755
 put $M/bildschirmfoto/boskoop-bildschirmfoto  usr/local/bin/boskoop-bildschirmfoto 755
+put $M/bildschirmfoto/boskoop-aufnahme       usr/local/bin/boskoop-aufnahme 755
 put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
