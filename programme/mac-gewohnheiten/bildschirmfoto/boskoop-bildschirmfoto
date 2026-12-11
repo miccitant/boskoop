@@ -13,7 +13,14 @@ esac
 ZIEL=$(xdg-user-dir DESKTOP 2>/dev/null); [ -d "$ZIEL" ] || ZIEL=$HOME
 DATEI=$ZIEL/$NAME.png
 # Verschlussgeraeusch wie am Mac, wenn das Bild wirklich gespeichert wurde (boskoop-ton, abschaltbar)
-klick() { [ -s "$DATEI" ] && command -v boskoop-ton >/dev/null && boskoop-ton screen-capture; }
+# danach wie am Mac ein kleines Vorschaubild unten rechts (klicken = markieren), abschaltbar in der ⇧⌘5-Leiste
+klick() {
+    [ -s "$DATEI" ] || return 0
+    command -v boskoop-ton >/dev/null && boskoop-ton screen-capture
+    if command -v boskoop-markieren >/dev/null && ! grep -qs '^miniatur=aus' "$HOME/.config/boskoop/aufnahme.conf"; then
+        setsid boskoop-markieren --vorschau "$DATEI" >/dev/null 2>&1 &
+    fi
+}
 case "$1" in
     ganz|"")  xfce4-screenshooter -f -s "$DATEI"; klick;;
     bereich)  xfce4-screenshooter -r -s "$DATEI"; klick;;

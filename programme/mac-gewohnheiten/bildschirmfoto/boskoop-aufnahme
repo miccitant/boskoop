@@ -498,6 +498,10 @@ class Leiste:
         mik.set_sensitive(mikrofon_quelle() is not None)
         mik.connect("toggled", lambda e: self.setzen("mikrofon", "an" if e.get_active() else "aus"))
         m.append(mik)
+        mi = Gtk.CheckMenuItem(label=_("Schwebende Miniatur anzeigen"))
+        mi.set_active(self.k.get("miniatur") != "aus")
+        mi.connect("toggled", lambda e: self.setzen("miniatur", "an" if e.get_active() else "aus"))
+        m.append(mi)
         zg = Gtk.CheckMenuItem(label=_("Mauszeiger zeigen"))
         zg.set_active(self.k.get("zeiger") != "aus")
         zg.connect("toggled", lambda e: self.setzen("zeiger", "an" if e.get_active() else "aus"))
@@ -546,6 +550,8 @@ class Leiste:
             subprocess.run(["xfce4-screenshooter", schalter, "-s", datei])
             if os.path.exists(datei) and os.path.getsize(datei) > 0:
                 ton("screen-capture")
+                if self.k.get("miniatur") != "aus" and shutil.which("boskoop-markieren"):
+                    subprocess.Popen(["boskoop-markieren", "--vorschau", datei], start_new_session=True)
             self.win.destroy()
         elif ziel == "ganz":
             root = Gdk.get_default_root_window()

@@ -1,0 +1,573 @@
+#!/usr/bin/env python3
+"""boskoop-markieren: Bilder markieren wie am Mac ("Markierungen" nach dem Bildschirmfoto).
+  boskoop-markieren BILD               Bild öffnen und markieren (Fertig sichert ins selbe Bild)
+  boskoop-markieren --vorschau BILD    kleines Vorschaubild unten rechts, ca. 5 s (nach ⇧⌘3/4/5):
+                                       klicken = markieren, ziehen = Datei woandershin ziehen
+Werkzeuge: Stift, Textmarker, Rechteck, Oval, Pfeil, Text, Zuschneiden; Farben, Strichstärke,
+⌘Z widerrufen. Klein und sparsam (GTK + cairo), selbst gezeichnete Symbole, keine Apple-Grafiken.
+"""
+import gettext
+import math
+import os
+import sys
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango, PangoCairo  # noqa: E402
+import cairo  # noqa: E402
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+_T = gettext.NullTranslations() if _sprache() == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [_sprache(), "en"], fallback=True)
+_ = _T.gettext
+
+FARBEN = [(0.93, 0.26, 0.21), (1.0, 0.62, 0.04), (1.0, 0.84, 0.04), (0.20, 0.78, 0.35),
+          (0.04, 0.52, 1.0), (0.69, 0.32, 0.87), (0, 0, 0), (1, 1, 1)]
+STAERKEN = [2, 4, 8]
+
+CSS = b"""
+.boskoop-markieren .werkzeuge { padding: 4px 8px; border-bottom: 1px solid alpha(@theme_fg_color, 0.12); }
+.boskoop-markieren .werkzeuge button { padding: 3px 5px; min-height: 0; min-width: 0; border-radius: 6px;
+    background-image: none; background-color: transparent; border: 1px solid transparent; box-shadow: none; }
+.boskoop-markieren .werkzeuge button:hover { background-color: alpha(@theme_fg_color, 0.10); }
+.boskoop-markieren .werkzeuge button:checked { background-color: alpha(@theme_fg_color, 0.20); }
+.boskoop-markieren .werkzeuge button.fertig { background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color; padding: 3px 14px; }
+.boskoop-markieren .flaeche { background-color: alpha(@theme_fg_color, 0.06); }
+window.boskoop-vorschau { background-color: transparent; }
+"""
+
+
+# --------------------------------------------------------------------------- Formen
+class Form:
+    def __init__(self, art, farbe, staerke):
+        self.art, self.farbe, self.staerke = art, farbe, staerke
+        self.punkte = []
+        self.text = ""
+
+    def malen(self, cr):
+        r, g, b = self.farbe
+        p = self.punkte
+        if not p:
+            return
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        if self.art == "stift":
+            cr.set_source_rgb(r, g, b)
+            cr.set_line_width(self.staerke)
+            cr.move_to(*p[0])
+            for q in p[1:]:
+                cr.line_to(*q)
+            cr.stroke()
+        elif self.art == "marker":
+            cr.set_source_rgba(r, g, b, 0.38)
+            cr.set_line_width(self.staerke * 4 + 8)
+            cr.set_line_cap(cairo.LINE_CAP_SQUARE)
+            cr.move_to(*p[0])
+            for q in p[1:]:
+                cr.line_to(*q)
+            cr.stroke()
+        elif self.art in ("rechteck", "oval") and len(p) > 1:
+            (x0, y0), (x1, y1) = p[0], p[-1]
+            cr.set_source_rgb(r, g, b)
+            cr.set_line_width(self.staerke)
+            if self.art == "rechteck":
+                cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+            else:
+                cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, max(abs(x1 - x0) / 2, 1), max(abs(y1 - y0) / 2, 1)
+                cr.save()
+                cr.translate(cx, cy)
+                cr.scale(rx, ry)
+                cr.arc(0, 0, 1, 0, 2 * math.pi)
+                cr.restore()
+            cr.stroke()
+        elif self.art == "pfeil" and len(p) > 1:
+            (x0, y0), (x1, y1) = p[0], p[-1]
+            w = math.atan2(y1 - y0, x1 - x0)
+            spitze = 10 + self.staerke * 3
+            cr.set_source_rgb(r, g, b)
+            cr.set_line_width(self.staerke)
+            cr.move_to(x0, y0)
+            cr.line_to(x1 - math.cos(w) * spitze * 0.6, y1 - math.sin(w) * spitze * 0.6)
+            cr.stroke()
+            cr.move_to(x1, y1)
+            cr.line_to(x1 - spitze * math.cos(w - 0.45), y1 - spitze * math.sin(w - 0.45))
+            cr.line_to(x1 - spitze * math.cos(w + 0.45), y1 - spitze * math.sin(w + 0.45))
+            cr.close_path()
+            cr.fill()
+        elif self.art == "text":
+            lay = PangoCairo.create_layout(cr)
+            lay.set_font_description(Pango.FontDescription("Inter Semi-Bold %d" % (10 + self.staerke * 2)))
+            lay.set_text(self.text or " ", -1)
+            cr.move_to(*p[0])
+            cr.set_source_rgb(r, g, b)
+            PangoCairo.show_layout(cr, lay)
+
+
+def symbol(art):
+    """Kleine selbst gezeichnete Werkzeug-Symbole."""
+    def malen(w, cr):
+        f = w.get_style_context().get_color(w.get_state_flags())
+        cr.set_source_rgba(f.red, f.green, f.blue, f.alpha)
+        cr.set_line_width(1.6)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        if art == "stift":
+            cr.move_to(4, 16); cr.curve_to(7, 6, 11, 16, 14, 8); cr.line_to(17, 4); cr.stroke()
+        elif art == "marker":
+            cr.set_line_width(5); cr.set_source_rgba(f.red, f.green, f.blue, 0.45)
+            cr.move_to(4, 13); cr.line_to(16, 7); cr.stroke()
+        elif art == "rechteck":
+            cr.rectangle(3.5, 5.5, 13, 9); cr.stroke()
+        elif art == "oval":
+            cr.save(); cr.translate(10, 10); cr.scale(7, 5); cr.arc(0, 0, 1, 0, 6.3); cr.restore(); cr.stroke()
+        elif art == "pfeil":
+            cr.move_to(4, 16); cr.line_to(15, 5); cr.stroke()
+            cr.move_to(16.5, 3.5); cr.line_to(10, 5); cr.line_to(15, 10); cr.close_path(); cr.fill()
+        elif art == "text":
+            cr.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(15); cr.move_to(4.5, 15.5); cr.show_text("A")
+        elif art == "zuschneiden":
+            cr.move_to(6, 2); cr.line_to(6, 14); cr.line_to(18, 14)
+            cr.move_to(2, 6); cr.line_to(14, 6); cr.line_to(14, 18); cr.stroke()
+        elif art == "zurueck":
+            cr.arc_negative(11, 11, 5.5, 0.2, -3.6); cr.stroke()
+            cr.move_to(2.5, 6); cr.line_to(6.2, 10.5); cr.line_to(8.6, 5.2); cr.close_path(); cr.fill()
+    d = Gtk.DrawingArea()
+    d.set_size_request(20, 20)
+    d.connect("draw", malen)
+    return d
+
+
+# --------------------------------------------------------------------------- Fenster zum Markieren
+class Markieren:
+    def __init__(self, pfad):
+        self.pfad = pfad
+        self.bild = GdkPixbuf.Pixbuf.new_from_file(pfad)
+        self.formen = []
+        self.aktuell = None
+        self.art = "stift"
+        self.farbe = FARBEN[0]
+        self.staerke = STAERKEN[1]
+        self.zuschnitt = None           # (x, y, b, h) in Bildpixeln
+        self.textfeld = None
+
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        w = self.win = Gtk.Window(title=os.path.basename(pfad))
+        w.get_style_context().add_class("boskoop-markieren")
+        w.set_icon_name("applets-screenshooter")
+        w.connect("destroy", lambda *_: Gtk.main_quit())
+        w.connect("key-press-event", self.taste)
+
+        aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        w.add(aussen)
+        leiste = Gtk.Box(spacing=2)
+        leiste.get_style_context().add_class("werkzeuge")
+        aussen.pack_start(leiste, False, False, 0)
+
+        self.knoepfe = {}
+        for art, hinweis in (("stift", _("Skizzieren")), ("marker", _("Hervorheben")), ("rechteck", _("Rechteck")),
+                             ("oval", _("Oval")), ("pfeil", _("Pfeil")), ("text", _("Text")),
+                             ("zuschneiden", _("Zuschneiden"))):
+            k = Gtk.ToggleButton()
+            k.add(symbol(art))
+            k.set_tooltip_text(hinweis)
+            k.connect("toggled", self.werkzeug, art)
+            self.knoepfe[art] = k
+            leiste.pack_start(k, False, False, 0)
+        leiste.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 6)
+
+        self.farb_knopf = Gtk.MenuButton()
+        self.farb_flaeche = Gtk.DrawingArea()
+        self.farb_flaeche.set_size_request(20, 20)
+        self.farb_flaeche.connect("draw", self.farbe_malen)
+        self.farb_knopf.add(self.farb_flaeche)
+        self.farb_knopf.set_tooltip_text(_("Farbe"))
+        self.farb_knopf.set_popover(self.farben_popover())
+        leiste.pack_start(self.farb_knopf, False, False, 0)
+        st = Gtk.ComboBoxText()
+        for n in (_("Dünn"), _("Mittel"), _("Dick")):
+            st.append_text(n)
+        st.set_active(1)
+        st.set_tooltip_text(_("Strichstärke"))
+        st.connect("changed", lambda c: setattr(self, "staerke", STAERKEN[c.get_active()]))
+        leiste.pack_start(st, False, False, 4)
+        zur = Gtk.Button()
+        zur.add(symbol("zurueck"))
+        zur.set_tooltip_text(_("Widerrufen") + " (⌘Z)")
+        zur.connect("clicked", lambda *_: self.widerrufen())
+        leiste.pack_start(zur, False, False, 0)
+
+        fertig = Gtk.Button(label=_("Fertig"))
+        fertig.get_style_context().add_class("fertig")
+        fertig.connect("clicked", lambda *_: self.sichern())
+        leiste.pack_end(fertig, False, False, 0)
+        ab = Gtk.Button(label=_("Abbrechen"))
+        ab.connect("clicked", lambda *_: w.destroy())
+        leiste.pack_end(ab, False, False, 4)
+
+        self.flaeche = Gtk.DrawingArea()
+        self.flaeche.get_style_context().add_class("flaeche")
+        self.flaeche.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                                Gdk.EventMask.POINTER_MOTION_MASK)
+        self.flaeche.connect("draw", self.malen)
+        self.flaeche.connect("button-press-event", self.druck)
+        self.flaeche.connect("motion-notify-event", self.bewegung)
+        self.flaeche.connect("button-release-event", self.loslassen)
+        self.overlay = Gtk.Overlay()
+        self.overlay.add(self.flaeche)
+        aussen.pack_start(self.overlay, True, True, 0)
+
+        # Fenstergroesse: Bild in logischen Punkten, hoechstens 85 % des Bildschirms
+        mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+        g = mon.get_workarea()
+        f = mon.get_scale_factor()
+        bb, bh = self.bild.get_width() / f, self.bild.get_height() / f
+        m = min(1.0, g.width * 0.85 / bb, (g.height * 0.85 - 50) / bh)
+        w.set_default_size(int(bb * m) + 24, int(bh * m) + 24 + 44)
+        self.knoepfe["stift"].set_active(True)
+        w.show_all()
+
+    # -- Darstellung: Bild in die Flaeche einpassen
+    def massstab(self):
+        a = self.flaeche.get_allocation()
+        bb, bh = self.bild.get_width(), self.bild.get_height()
+        m = min((a.width - 24) / bb, (a.height - 24) / bh)
+        return m, (a.width - bb * m) / 2, (a.height - bh * m) / 2
+
+    def ins_bild(self, x, y):
+        m, ox, oy = self.massstab()
+        return ((x - ox) / m, (y - oy) / m)
+
+    def malen(self, w, cr):
+        m, ox, oy = self.massstab()
+        cr.save()
+        cr.translate(ox, oy)
+        cr.scale(m, m)
+        cr.set_source_rgba(0, 0, 0, 0.25)
+        cr.rectangle(2, 3, self.bild.get_width(), self.bild.get_height())
+        cr.fill()
+        Gdk.cairo_set_source_pixbuf(cr, self.bild, 0, 0)
+        cr.paint()
+        for fo in self.formen + ([self.aktuell] if self.aktuell else []):
+            fo.malen(cr)
+        if self.zuschnitt:
+            x, y, b, h = self.zuschnitt
+            cr.set_source_rgba(0, 0, 0, 0.45)
+            cr.rectangle(0, 0, self.bild.get_width(), self.bild.get_height())
+            cr.rectangle(x, y + h, b, -h)
+            cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+            cr.fill()
+            cr.set_source_rgb(1, 1, 1)
+            cr.set_line_width(2 / m)
+            cr.rectangle(x, y, b, h)
+            cr.stroke()
+        cr.restore()
+
+    def farbe_malen(self, w, cr):
+        cr.arc(10, 10, 7.5, 0, 2 * math.pi)
+        cr.set_source_rgb(*self.farbe)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.5, 0.5, 0.5, 0.6)
+        cr.set_line_width(1)
+        cr.stroke()
+
+    def farben_popover(self):
+        pop = Gtk.Popover()
+        box = Gtk.Box(spacing=4)
+        box.set_border_width(6)
+        for fa in FARBEN:
+            k = Gtk.Button()
+            d = Gtk.DrawingArea()
+            d.set_size_request(20, 20)
+            d.connect("draw", lambda w, cr, fa=fa: (cr.arc(10, 10, 8, 0, 6.3), cr.set_source_rgb(*fa), cr.fill_preserve(),
+                                                    cr.set_source_rgba(0.5, 0.5, 0.5, 0.6), cr.set_line_width(1), cr.stroke()))
+            k.add(d)
+            k.set_relief(Gtk.ReliefStyle.NONE)
+            k.connect("clicked", self.farbe_waehlen, fa, pop)
+            box.pack_start(k, False, False, 0)
+        box.show_all()
+        pop.add(box)
+        return pop
+
+    def farbe_waehlen(self, k, fa, pop):
+        self.farbe = fa
+        self.farb_flaeche.queue_draw()
+        pop.popdown()
+
+    def werkzeug(self, k, art):
+        if not k.get_active():
+            if not any(x.get_active() for x in self.knoepfe.values()):
+                k.set_active(True)
+            return
+        for n, x in self.knoepfe.items():
+            if n != art and x.get_active():
+                x.set_active(False)
+        self.text_uebernehmen()
+        self.art = art
+        if art != "zuschneiden":
+            self.zuschnitt = None
+            self.flaeche.queue_draw()
+
+    # -- Maus
+    def druck(self, w, e):
+        if e.button != 1:
+            return
+        p = self.ins_bild(e.x, e.y)
+        if self.art == "text":
+            self.text_uebernehmen()
+            self.text_beginnen(p, e.x, e.y)
+            return
+        if self.art == "zuschneiden":
+            self.zuschnitt_start = p
+            self.zuschnitt = (p[0], p[1], 0, 0)
+            return
+        self.aktuell = Form(self.art, self.farbe, self.staerke)
+        self.aktuell.punkte = [p, p]
+
+    def bewegung(self, w, e):
+        if not e.state & Gdk.ModifierType.BUTTON1_MASK:
+            return
+        p = self.ins_bild(e.x, e.y)
+        if self.art == "zuschneiden" and self.zuschnitt is not None and getattr(self, "zuschnitt_start", None):
+            x0, y0 = self.zuschnitt_start
+            bb, bh = self.bild.get_width(), self.bild.get_height()
+            x1, y1 = min(max(p[0], 0), bb), min(max(p[1], 0), bh)
+            x0, y0 = min(max(x0, 0), bb), min(max(y0, 0), bh)
+            self.zuschnitt = (min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+        elif self.aktuell:
+            if self.art in ("stift", "marker"):
+                self.aktuell.punkte.append(p)
+            else:
+                self.aktuell.punkte[-1] = p
+        self.flaeche.queue_draw()
+
+    def loslassen(self, w, e):
+        if self.aktuell:
+            self.formen.append(self.aktuell)
+            self.aktuell = None
+        self.zuschnitt_start = None
+        self.flaeche.queue_draw()
+
+    # -- Text direkt im Bild tippen
+    def text_beginnen(self, p, x, y):
+        fo = Form("text", self.farbe, self.staerke)
+        fo.punkte = [p]
+        e = Gtk.Entry()
+        e.set_placeholder_text(_("Text"))
+        e.set_halign(Gtk.Align.START)
+        e.set_valign(Gtk.Align.START)
+        e.set_margin_start(int(x))
+        e.set_margin_top(int(y))
+        e.set_width_chars(16)
+        e.connect("activate", lambda *_: self.text_uebernehmen())
+        self.overlay.add_overlay(e)
+        e.show()
+        e.grab_focus()
+        self.textfeld = (e, fo)
+
+    def text_uebernehmen(self):
+        if not self.textfeld:
+            return
+        e, fo = self.textfeld
+        self.textfeld = None
+        fo.text = e.get_text().strip()
+        e.destroy()
+        if fo.text:
+            self.formen.append(fo)
+        self.flaeche.queue_draw()
+
+    def widerrufen(self):
+        if self.zuschnitt:
+            self.zuschnitt = None
+        elif self.formen:
+            self.formen.pop()
+        self.flaeche.queue_draw()
+
+    def taste(self, w, e):
+        strg = e.state & Gdk.ModifierType.CONTROL_MASK
+        if self.textfeld and e.keyval != Gdk.KEY_Escape:
+            return False
+        if strg and e.keyval in (Gdk.KEY_z, Gdk.KEY_Z):
+            self.widerrufen()
+            return True
+        if strg and e.keyval in (Gdk.KEY_s, Gdk.KEY_S):
+            self.sichern()
+            return True
+        if e.keyval == Gdk.KEY_Escape:
+            if self.textfeld:
+                self.textfeld[0].destroy()
+                self.textfeld = None
+            elif self.zuschnitt:
+                self.zuschnitt = None
+                self.flaeche.queue_draw()
+            else:
+                w.destroy()
+            return True
+        if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.sichern()
+            return True
+        return False
+
+    def sichern(self):
+        self.text_uebernehmen()
+        bb, bh = self.bild.get_width(), self.bild.get_height()
+        fl = cairo.ImageSurface(cairo.FORMAT_ARGB32, bb, bh)
+        cr = cairo.Context(fl)
+        Gdk.cairo_set_source_pixbuf(cr, self.bild, 0, 0)
+        cr.paint()
+        for fo in self.formen:
+            fo.malen(cr)
+        if self.zuschnitt and self.zuschnitt[2] > 4 and self.zuschnitt[3] > 4:
+            x, y, b, h = [int(round(z)) for z in self.zuschnitt]
+            neu = cairo.ImageSurface(cairo.FORMAT_ARGB32, b, h)
+            c2 = cairo.Context(neu)
+            c2.set_source_surface(fl, -x, -y)
+            c2.paint()
+            fl = neu
+        tmp = self.pfad + ".teil.png"
+        fl.write_to_png(tmp)
+        if not self.pfad.lower().endswith(".png"):
+            pb = GdkPixbuf.Pixbuf.new_from_file(tmp)
+            typ = "jpeg" if self.pfad.lower().endswith((".jpg", ".jpeg")) else "png"
+            pb.savev(tmp, typ, [], [])
+        os.replace(tmp, self.pfad)
+        self.win.destroy()
+
+
+# --------------------------------------------------------------------------- Vorschaubild unten rechts
+class Vorschau:
+    def __init__(self, pfad):
+        self.pfad = pfad
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        w = self.win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        w.set_title(_("Bildschirmfoto"))
+        w.get_style_context().add_class("boskoop-vorschau")
+        w.set_decorated(False)
+        w.set_keep_above(True)
+        w.set_skip_taskbar_hint(True)
+        w.set_skip_pager_hint(True)
+        w.set_accept_focus(False)
+        w.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        sc = w.get_screen()
+        self.rund = bool(sc.get_rgba_visual() and sc.is_composited())
+        if self.rund:
+            w.set_visual(sc.get_rgba_visual())
+        w.set_app_paintable(True)
+        w.connect("destroy", lambda *_: Gtk.main_quit())
+
+        pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
+        f = w.get_scale_factor()
+        lang = 170
+        m = lang / max(pb.get_width(), pb.get_height())
+        self.bb, self.bh = max(int(pb.get_width() * m), 40), max(int(pb.get_height() * m), 40)
+        self.klein = pb.scale_simple(self.bb * f, self.bh * f, GdkPixbuf.InterpType.BILINEAR)
+        self.f = f
+        w.set_default_size(self.bb + 8, self.bh + 8)
+        d = Gtk.DrawingArea()
+        d.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                     Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        d.connect("draw", self.malen)
+        d.connect("button-release-event", self.klick)
+        d.connect("enter-notify-event", lambda *_: self.halten(True))
+        d.connect("leave-notify-event", lambda *_: self.halten(False))
+        # wegziehen: Datei in Finder, Mail, Browser ...
+        d.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
+        d.drag_source_add_uri_targets()
+        d.connect("drag-data-get", lambda w, c, sel, i, t: sel.set_uris([GLib.filename_to_uri(self.pfad)]))
+        d.connect("drag-begin", lambda w, c: (Gtk.drag_set_icon_pixbuf(c, self.klein.scale_simple(
+            self.bb // 2 * f, self.bh // 2 * f, GdkPixbuf.InterpType.BILINEAR), 0, 0), setattr(self, "gezogen", True)))
+        d.connect("drag-end", lambda *_: w.destroy())
+        self.gezogen = False
+        w.add(d)
+        anz = Gdk.Display.get_default()
+        mon = anz.get_primary_monitor() or anz.get_monitor(0)
+        g = mon.get_workarea()
+        w.move(g.x + g.width - self.bb - 8 - 20, g.y + g.height - self.bh - 8 - 20)
+        w.show_all()
+        self.uhr = GLib.timeout_add(5000, self.weg)
+
+    def malen(self, w, cr):
+        b, h = self.bb + 8, self.bh + 8
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        r = 8 if self.rund else 0
+
+        def rund(x, y, bb, hh, rr):
+            cr.new_sub_path()
+            cr.arc(x + bb - rr, y + rr, rr, -math.pi / 2, 0)
+            cr.arc(x + bb - rr, y + hh - rr, rr, 0, math.pi / 2)
+            cr.arc(x + rr, y + hh - rr, rr, math.pi / 2, math.pi)
+            cr.arc(x + rr, y + rr, rr, math.pi, 3 * math.pi / 2)
+            cr.close_path()
+        rund(0, 0, b, h, r)
+        cr.set_source_rgba(1, 1, 1, 0.95)
+        cr.fill()
+        cr.save()
+        rund(4, 4, self.bb, self.bh, max(r - 3, 0))
+        cr.clip()
+        cr.translate(4, 4)
+        cr.scale(1 / self.f, 1 / self.f)
+        Gdk.cairo_set_source_pixbuf(cr, self.klein, 0, 0)
+        cr.paint()
+        cr.restore()
+        rund(0.5, 0.5, b - 1, h - 1, r)
+        cr.set_source_rgba(0, 0, 0, 0.25)
+        cr.set_line_width(1)
+        cr.stroke()
+
+    def halten(self, drin):
+        if self.uhr:
+            GLib.source_remove(self.uhr)
+            self.uhr = None
+        if not drin:
+            self.uhr = GLib.timeout_add(2500, self.weg)
+
+    def weg(self):
+        self.uhr = None
+        if not self.gezogen:
+            self.win.destroy()
+        return False
+
+    def klick(self, w, e):
+        if e.button == 1 and not self.gezogen:
+            if self.uhr:
+                GLib.source_remove(self.uhr)
+                self.uhr = None
+            self.gezogen = True          # Zeitablauf schliesst jetzt nichts mehr
+            self.win.hide()
+            GLib.idle_add(self.markieren)
+
+    def markieren(self):
+        Markieren(self.pfad)            # Gtk.main endet, wenn das Markieren-Fenster zugeht
+        return False
+
+
+def main():
+    a = sys.argv[1:]
+    if len(a) == 2 and a[0] == "--vorschau" and os.path.isfile(a[1]):
+        Vorschau(os.path.abspath(a[1]))
+        Gtk.main()
+    elif len(a) == 1 and os.path.isfile(a[0]):
+        Markieren(os.path.abspath(a[0]))
+        Gtk.main()
+    else:
+        print(__doc__)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
