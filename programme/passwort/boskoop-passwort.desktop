@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=boskoop Passwortabfrage
+Name[en]=boskoop password prompt
+Comment=Fragt freundlich nach dem Passwort, bevor etwas am System geändert wird
+Comment[en]=Asks kindly for the password before anything on the system is changed
+# Geht boskoops Abfrage nicht (Ende ungleich 0), übernimmt Mints eigene: ohne Agenten ließe sich nichts mehr installieren.
+Exec=sh -c "/usr/local/bin/boskoop-passwort || exec /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1"
+Terminal=false
+NoDisplay=true
+OnlyShowIn=XFCE;

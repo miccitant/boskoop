@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 18:53+0000\n"
+"POT-Creation-Date: 2026-12-11 20:07+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -27,7 +27,9 @@ msgstr "Memory was full"
 msgid ""
 "boskoop hat %s beendet, damit der Mac nicht einfriert. Weniger Tabs oder "
 "Programme zugleich offen halten hilft."
-msgstr "boskoop quit %s so your Mac would not freeze. Keeping fewer tabs or apps open at once helps."
+msgstr ""
+"boskoop quit %s so your Mac would not freeze. Keeping fewer tabs or apps "
+"open at once helps."
 
 #: programme/akku-limit/akku-limit-gui:28
 msgid "Entlädt (Akkubetrieb)"
@@ -259,6 +261,7 @@ msgstr ""
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2224
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
+#: programme/passwort/boskoop-passwort.c:453
 #: programme/systemeinstellungen/boskoop-einstellungen:560
 #: programme/systemeinstellungen/boskoop-einstellungen:2618
 #: programme/systemeinstellungen/boskoop-einstellungen:2640
@@ -2903,6 +2906,65 @@ msgstr "You can’t undo this action."
 msgid "Papierkorb entleeren"
 msgstr "Empty Trash"
 
+#: programme/passwort/boskoop-passwort.c:158
+msgid "Die Aktualisierungsverwaltung möchte Updates installieren."
+msgstr "Update Manager wants to install updates."
+
+#: programme/passwort/boskoop-passwort.c:160
+msgid "Die Anwendungsverwaltung möchte Programme installieren oder entfernen."
+msgstr "Software Manager wants to install or remove apps."
+
+#: programme/passwort/boskoop-passwort.c:161
+msgid "Ein Programm möchte Software installieren oder entfernen."
+msgstr "An app wants to install or remove software."
+
+#: programme/passwort/boskoop-passwort.c:171
+#, c-format
+msgid "„%s“ möchte mit Administratorrechten starten."
+msgstr "“%s” wants to start with administrator rights."
+
+#: programme/passwort/boskoop-passwort.c:186
+msgid "Für diese Änderung ist ein Passwort nötig."
+msgstr "A password is needed for this change."
+
+#: programme/passwort/boskoop-passwort.c:190
+msgid "So bleibt dein Mac vor ungewollten Änderungen geschützt."
+msgstr "This keeps your Mac safe from unwanted changes."
+
+#: programme/passwort/boskoop-passwort.c:192
+msgid "Gib dein Passwort ein, um das zu erlauben."
+msgstr "Enter your password to allow this."
+
+#: programme/passwort/boskoop-passwort.c:194
+msgid "Dafür braucht es das Passwort eines Administrators."
+msgstr "This needs an administrator’s password."
+
+#: programme/passwort/boskoop-passwort.c:198
+#, c-format
+msgid "Dafür braucht es das Passwort von %s."
+msgstr "This needs the password of %s."
+
+#: programme/passwort/boskoop-passwort.c:389
+msgid "Passwort"
+msgstr "Password"
+
+#: programme/passwort/boskoop-passwort.c:432
+msgid "Name:"
+msgstr "Name:"
+
+#: programme/passwort/boskoop-passwort.c:437
+#: programme/passwort/boskoop-passwort.c:534
+msgid "Passwort:"
+msgstr "Password:"
+
+#: programme/passwort/boskoop-passwort.c:454
+msgid "OK"
+msgstr "OK"
+
+#: programme/passwort/boskoop-passwort.c:590
+msgid "Das Passwort stimmt nicht. Versuch es noch einmal."
+msgstr "That password is not right. Try again."
+
 #: programme/systemeinstellungen/boskoop-einstellungen:572
 msgid "Passwort einblenden"
 msgstr "Show password"
@@ -4872,7 +4934,11 @@ msgid ""
 "Anstecken von selbst), für Server mit vielen Prozessoren, Fehlerberichte an "
 "Dritte und ein zweites Systemprotokoll. Spart Arbeitsspeicher und schont die "
 "SSD."
-msgstr "Services that do nothing on a Mac: for mobile broadband sticks (starts by itself when you plug one in), for servers with many processors, error reports to third parties and a second system log. Saves memory and is easier on the SSD."
+msgstr ""
+"Services that do nothing on a Mac: for mobile broadband sticks (starts by "
+"itself when you plug one in), for servers with many processors, error "
+"reports to third parties and a second system log. Saves memory and is easier "
+"on the SSD."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:3704
 msgid "Internet"

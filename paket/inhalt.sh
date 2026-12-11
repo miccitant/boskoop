@@ -4,7 +4,7 @@
 #   sh paket/inhalt.sh ZIEL
 # Benutzt von paket/deb-bauen.sh (Paketquelle und ISO). Braucht zum Bauen:
 #   gcc pkg-config rsync python3 libgtk-3-dev libx11-dev libxi-dev libxrandr-dev libxcomposite-dev
-#   libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxtst-dev libatspi2.0-dev
+#   libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev
 # Regeln: keine Datei, die einem anderen Paket gehoert (dpkg wuerde abbrechen); nichts, was Benutzer
 # selbst einstellen (das bleibt in ihren Konten); Einstellungen in /etc, die man aendern darf
 # (leise.conf, wache.conf), kommen als Vorgabe nach /usr/share/boskoop/vorgaben (postinst ergaenzt sie).
@@ -178,6 +178,12 @@ put $AB/boskoop-anpassen.service  etc/systemd/system/boskoop-anpassen.service 64
 put $AB/61-boskoop-mobilfunk.rules etc/udev/rules.d/61-boskoop-mobilfunk.rules 644
 put $AB/boskoop-speicherhinweis   usr/local/bin/boskoop-speicherhinweis 755
 put $AB/boskoop-speicherhinweis.desktop etc/xdg/autostart/boskoop-speicherhinweis.desktop 644
+
+# ---------- Passwortabfrage (polkit-Agent) ----------
+PW=$C/programme/passwort
+cc -O2 -o "$BAU/boskoop-passwort" "$PW/boskoop-passwort.c" $(pkg-config --cflags --libs gtk+-3.0 polkit-agent-1 x11)
+put "$BAU/boskoop-passwort"       usr/local/bin/boskoop-passwort 755
+put $PW/boskoop-passwort.desktop  etc/xdg/autostart/boskoop-passwort.desktop 644
 
 # ---------- Ausschaltknopf, Schwung ----------
 put $C/programme/ausschaltknopf/ausschaltknopf usr/local/bin/ausschaltknopf 755

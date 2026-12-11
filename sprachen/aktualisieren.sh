@@ -20,7 +20,8 @@ xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyw
 xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing --sort-by-file \
     --package-name=boskoop -o sprachen/boskoop.pot \
     programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c \
-    programme/mac-lieblinge/emoji/boskoop-emoji.c programme/mac-lieblinge/hud/boskoop-hud.c
+    programme/mac-lieblinge/emoji/boskoop-emoji.c programme/mac-lieblinge/hud/boskoop-hud.c \
+    programme/passwort/boskoop-passwort.c
 # Shell-Skripte (gettext "...") dazu
 xgettext --language=Shell --from-code=UTF-8 --join-existing --sort-by-file --package-name=boskoop \
     -o sprachen/boskoop.pot programme/abstimmung/boskoop-speicherhinweis
