@@ -172,6 +172,9 @@ put $P/leise-modelle.conf usr/share/boskoop/leise-modelle.conf 644
 cc -O2 -o "$BAU/boskoop-klima" "$C/programme/klima/boskoop-klima.c"
 put "$BAU/boskoop-klima" usr/local/sbin/boskoop-klima 755
 put $C/programme/klima/boskoop-klima.service etc/systemd/system/boskoop-klima.service 644
+# boskoop-sparsam: Stromspar-Schalter fuer den Leerlauf (von selbst ist nichts an, siehe docs/ENERGIE.md)
+put $C/programme/sparsam/boskoop-sparsam usr/local/sbin/boskoop-sparsam 755
+put $C/programme/sparsam/boskoop-sparsam.service etc/systemd/system/boskoop-sparsam.service 644
 
 # ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
 AB=$C/programme/abstimmung

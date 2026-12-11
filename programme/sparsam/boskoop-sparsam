@@ -1,0 +1,231 @@
+#!/bin/sh
+# boskoop-sparsam: Strom sparen im Leerlauf (mehr Akkulaufzeit, weniger Waerme), ohne dass etwas langsamer wird.
+# Jeder Schalter ist einzeln, wird am Geraet gemessen und laesst sich zuruecknehmen. Von selbst ist nichts an:
+# erst messen (sudo boskoop-sparsam messen), dann entscheiden.
+#
+#   boskoop-sparsam status                was es auf diesem Mac gibt und wie es steht (nur lesen)
+#   sudo boskoop-sparsam an [SCHALTER]    alle (oder einen) einschalten und merken
+#   sudo boskoop-sparsam aus [SCHALTER]   zurueck auf den Stand vom Start, merken
+#   sudo boskoop-sparsam start            beim Hochfahren: gemerkte Schalter setzen
+#   sudo boskoop-sparsam messen           am Akku: Verbrauch ohne, mit jedem Schalter einzeln und mit allen
+#                                         (rund 8 Minuten, den Mac dabei nicht anfassen) -> /var/log/boskoop-sparsam.txt
+#
+# Schalter:
+#   platte       Verbindung zur SSD darf schlafen (SATA: med_power_with_dipm; nie die riskante Stufe min_power)
+#   waechter     NMI-Waechter des Kernels aus (weckt den Prozessor sonst regelmaessig)
+#   kartenleser  eingebauter SD-Kartenleser schlaeft, solange keine Karte steckt (USB-Autosuspend)
+#   ungenutzt    Geraete ohne Treiber duerfen abschalten (z. B. die FaceTime-HD-Kamera ohne Treiber)
+#   funk         Stromsparen auf den PCIe-Verbindungen zu WLAN und SSD (ASPM "powersave"); nur wo der Mac es erlaubt
+#
+# boskoop-sparsam: idle power savings (battery life, less heat) without slowing anything down. Every switch is
+# separate, measured on the device and reversible. Nothing is on by default.
+W=${SPARSAM_WURZEL:-}
+CONF=$W/etc/boskoop/sparsam.conf
+MERK=$W/run/boskoop-sparsam
+ALLE="platte waechter kartenleser ungenutzt funk"
+case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esac
+sag() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
+lies() { cat "$1" 2>/dev/null; }
+wurzel() { [ -n "$W" ] || [ "$(id -u)" = 0 ] || { sag "Bitte mit sudo starten." "Please run with sudo."; exit 1; }; }
+gueltig() { case " $ALLE " in *" $1 "*) return 0;; esac; return 1; }
+
+# --- gemerkter Wunsch: Zeilen SCHALTER=1 in /etc/boskoop/sparsam.conf
+gewollt() { grep -qx "$1=1" "$CONF" 2>/dev/null; }
+merken() {   # SCHALTER 0|1
+  mkdir -p "${CONF%/*}"; [ -e "$CONF" ] || : > "$CONF"
+  if grep -q "^$1=" "$CONF"; then sed -i "s/^$1=.*/$1=$2/" "$CONF"; else echo "$1=$2" >> "$CONF"; fi
+}
+# --- Stand vom Start festhalten: DATEI -> Wert, einmal je Start (in /run)
+alt_merken() {   # DATEI
+  mkdir -p "$MERK"; k=$MERK/$(echo "$1" | tr '/:' '__')
+  [ -e "$k" ] || lies "$1" > "$k"
+}
+alt_holen() { lies "$MERK/$(echo "$1" | tr '/:' '__')"; }
+setz() {   # DATEI WERT: schreiben und pruefen, ob es angekommen ist
+  [ -e "$1" ] || return 1
+  alt_merken "$1"
+  echo "$2" > "$1" 2>/dev/null || return 1
+  return 0
+}
+zurueck() {   # DATEI: Wert vom Start wieder herstellen
+  [ -e "$1" ] || return 0
+  a=$(alt_holen "$1"); [ -n "$a" ] || return 0
+  echo "$a" > "$1" 2>/dev/null
+  return 0
+}
+aspm_wahl() {   # der Kernel zeigt alle Stufen und klammert die gewaehlte ein: default performance [powersave] ...
+  a=$(lies "$W/sys/module/pcie_aspm/parameters/policy")
+  case "$a" in *"["*"]"*) echo "$a" | sed -n 's/.*\[\(.*\)\].*/\1/p';; *) echo "$a" | tr -d ' ';; esac
+}
+
+# --- welche Dateien zu einem Schalter gehoeren (eine je Zeile); leer = gibt es auf diesem Mac nicht
+dateien() {
+  case "$1" in
+    platte) ls "$W"/sys/class/scsi_host/host*/link_power_management_policy 2>/dev/null;;
+    waechter) [ -e "$W/proc/sys/kernel/nmi_watchdog" ] && echo "$W/proc/sys/kernel/nmi_watchdog";;
+    kartenleser)
+      for d in "$W"/sys/bus/usb/devices/*; do
+        [ -e "$d/product" ] && [ "$(lies "$d/idVendor")" = 05ac ] || continue
+        case "$(lies "$d/product")" in *"Card Reader"*) echo "$d/power/control";; esac
+      done;;
+    ungenutzt)
+      for d in "$W"/sys/bus/pci/devices/*; do
+        [ -e "$d/power/control" ] && [ ! -e "$d/driver" ] || continue
+        # Bruecken und Grundgeraete des Chipsatzes in Ruhe lassen: nur Geraete, die einen Treiber haben koennten
+        case "$(lies "$d/class")" in 0x06*|0x05*|0x08*|0x0c05*) continue;; esac
+        echo "$d/power/control"
+      done;;
+    funk) [ -e "$W/sys/module/pcie_aspm/parameters/policy" ] && echo "$W/sys/module/pcie_aspm/parameters/policy";;
+  esac
+  return 0
+}
+ziel() { case "$1" in platte) echo med_power_with_dipm;; waechter) echo 0;; kartenleser|ungenutzt) echo auto;; funk) echo powersave;; esac; }
+jetzt() {   # DATEI -> Wert, bei ASPM die gewaehlte Stufe
+  case "$1" in */pcie_aspm/parameters/policy) aspm_wahl;; *) lies "$1";; esac
+}
+ein() {   # SCHALTER -> 0 = gesetzt, 1 = gibt es nicht oder ging nicht
+  f=$(dateien "$1"); [ -n "$f" ] || return 1
+  r=1
+  for x in $f; do
+    case "$1" in
+      # nur von "volle Leistung" aus umstellen: steht schon eine sparsame Stufe da, bleibt sie
+      platte) [ "$(lies "$x")" = max_performance ] || { [ "$(lies "$x")" = med_power_with_dipm ] && r=0; continue; };;
+      funk) mkdir -p "$MERK"; [ -e "$MERK/aspm" ] || aspm_wahl > "$MERK/aspm";;
+    esac
+    setz "$x" "$(ziel "$1")" && [ "$(jetzt "$x")" = "$(ziel "$1")" ] && r=0
+    [ "$1" = kartenleser ] && [ -e "${x%control}autosuspend_delay_ms" ] && echo 2000 > "${x%control}autosuspend_delay_ms" 2>/dev/null
+  done
+  return $r
+}
+ausm() {   # SCHALTER
+  for x in $(dateien "$1"); do
+    case "$1" in
+      funk) a=$(lies "$MERK/aspm"); [ -n "$a" ] && echo "$a" > "$x" 2>/dev/null;;
+      *) zurueck "$x";;
+    esac
+  done
+  return 0
+}
+zeile() {   # SCHALTER -> eine Zeile fuer status
+  f=$(dateien "$1")
+  if [ -z "$f" ]; then st=$(sag "gibt es hier nicht" "not on this Mac")
+  else
+    st=; for x in $f; do st="$st $(jetzt "$x")"; done
+    st="$(sag jetzt now):$st"
+  fi
+  printf '%-12s %-9s %s\n' "$1" "$(gewollt "$1" && sag gewollt wanted || echo -)" "$st"
+}
+
+# --- Messung: Akku-Leistung und Prozessor-Leistung ueber SEK Sekunden mitteln (Milliwatt)
+akku_dir() { for b in "$W"/sys/class/power_supply/BAT*; do [ -e "$b/status" ] && { echo "$b"; return; }; done; }
+akku_mw() {
+  b=$(akku_dir); [ -n "$b" ] || { echo 0; return; }
+  if [ -e "$b/power_now" ]; then echo $(( $(lies "$b/power_now") / 1000 ))
+  else
+    i=$(lies "$b/current_now"); u=$(lies "$b/voltage_now"); i=${i#-}
+    echo $(( ${i:-0} / 1000 * ${u:-0} / 1000000 ))
+  fi
+}
+RAPL=$W/sys/class/powercap/intel-rapl:0/energy_uj
+phase() {   # NAME SEK -> "akku_mw prozessor_mw" nach 20 s Einschwingen
+  sek=$2; ruhe=${SPARSAM_RUHE:-20}; takt=${SPARSAM_TAKT:-5}
+  sleep "$ruhe"
+  e0=$(lies "$RAPL"); t0=$(date +%s%N); s=0; n=0; el=0
+  while [ "$el" -lt "$sek" ]; do sleep "$takt"; el=$((el + takt)); s=$((s + $(akku_mw))); n=$((n + 1)); done
+  e1=$(lies "$RAPL"); t1=$(date +%s%N); p=0
+  [ -n "$e0" ] && [ -n "$e1" ] && [ "$e1" -gt "$e0" ] && p=$(( (e1 - e0) * 1000 / ((t1 - t0) / 1000) ))
+  [ "$n" -gt 0 ] || n=1
+  echo "$((s / n)) $p"
+}
+# Waehrend der Messung darf der Bildschirm weder dunkler werden noch ausgehen (am Akku sonst nach wenigen Minuten):
+# Praesentationsmodus der Xfce-Energieverwaltung fuer die Dauer der Messung, danach wieder wie vorher.
+xf() {   # xfconf-query als der angemeldete Mensch
+  u=${SUDO_USER:-}; [ -n "$u" ] && [ "$u" != root ] || return 1
+  bus=/run/user/$(id -u "$u" 2>/dev/null)/bus; [ -S "$bus" ] || return 1
+  command -v xfconf-query >/dev/null 2>&1 || return 1
+  runuser -u "$u" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/presentation-mode "$@" 2>/dev/null
+}
+wach() {   # an|aus
+  [ -z "$W" ] || return 0
+  if [ "$1" = an ]; then wach_alt=$(xf) || wach_alt=fehlt; xf -n -t bool -s true >/dev/null && wach_gesetzt=1
+  elif [ -n "$wach_gesetzt" ]; then
+    if [ "$wach_alt" = true ]; then :; elif [ "$wach_alt" = false ]; then xf -s false >/dev/null; else xf -r >/dev/null; fi
+    wach_gesetzt=
+  fi
+  return 0
+}
+hell() { for l in "$W"/sys/class/backlight/*; do [ -e "$l/actual_brightness" ] && { lies "$l/actual_brightness"; return; }; done; echo -; }
+w3() { printf '%d.%02d' $(($1 / 1000)) $(($1 % 1000 / 10)); }      # Milliwatt -> Watt mit zwei Stellen
+diff3() { if [ "$1" -lt 0 ]; then printf -- '-%s' "$(w3 $((0 - $1)))"; else printf '+%s' "$(w3 "$1")"; fi; }
+
+case "$1" in
+  status|"")
+    printf '%-12s %-9s %s\n' "$(sag Schalter Switch)" "$(sag gemerkt saved)" "$(sag Stand State)"
+    for s in $ALLE; do zeile "$s"; done
+    b=$(akku_dir); [ -n "$b" ] && echo "$(sag Akku Battery): $(lies "$b/status"), $(w3 "$(akku_mw)") W"
+    exit 0;;
+  an|aus)
+    wurzel
+    if [ -n "$2" ]; then gueltig "$2" || { sag "Unbekannter Schalter: $2 (es gibt: $ALLE)" "Unknown switch: $2 (there are: $ALLE)"; exit 1; }; set -- "$1" "$2"
+    else a=$1; set -- "$a" $ALLE; fi
+    w=$1; shift
+    for s in "$@"; do
+      if [ "$w" = an ]; then
+        if ein "$s"; then merken "$s" 1; sag "$s: an" "$s: on"
+        elif [ -z "$(dateien "$s")" ]; then sag "$s: gibt es auf diesem Mac nicht" "$s: not on this Mac"
+        else sag "$s: lässt sich hier nicht umstellen" "$s: cannot be changed here"; fi
+      else ausm "$s"; merken "$s" 0; sag "$s: aus" "$s: off"; fi
+    done;;
+  start)
+    wurzel
+    for s in $ALLE; do gewollt "$s" && ein "$s"; done
+    exit 0;;
+  messen)
+    wurzel
+    b=$(akku_dir)
+    [ -n "$b" ] && [ "$(lies "$b/status")" = Discharging ] || {
+      sag "Bitte erst das Netzteil abziehen: Der Verbrauch lässt sich nur am Akku messen." \
+          "Please unplug the charger first: consumption can only be measured on battery."; exit 1; }
+    SEK=${2:-50}; AUS=${SPARSAM_AUSGABE:-$W/var/log/boskoop-sparsam.txt}; mkdir -p "${AUS%/*}"
+    vorher=; for s in $ALLE; do gewollt "$s" && vorher="$vorher $s"; done
+    ende() { for s in $ALLE; do ausm "$s"; done; for s in $vorher; do ein "$s"; done; wach aus; }
+    trap 'ende; exit 1' INT TERM HUP
+    wach_gesetzt=; wach an
+    {
+      echo "boskoop-sparsam messen $(date '+%Y-%m-%d %H:%M')   Modell: $(lies "$W/sys/class/dmi/id/product_name")   je Stufe $SEK s"
+      sag "Bitte den Mac jetzt nicht anfassen (Bildschirm bleibt an, Helligkeit nicht ändern)." "Please do not touch the Mac now (screen stays on, do not change brightness)."
+      printf '%-12s %8s %10s %8s %6s   %s\n' "$(sag Stufe Stage)" "$(sag Akku Battery)" "$(sag Prozessor Processor)" "$(sag Rest Rest)" "$(sag Hell. Bright.)" "$(sag 'gegen ohne: Akku / Rest' 'vs. without: battery / rest')"
+    } | tee "$AUS"
+    for s in $ALLE; do ausm "$s"; done
+    basis=; n=0
+    stufe() {   # NAME: misst, druckt; setzt $rest
+      set -- "$1" $(phase "$1" "$SEK")
+      rest=$(($2 - $3))
+      if [ -n "$basis" ]; then d="$(diff3 $(($2 - basis_a))) / $(diff3 $((rest - basis)))"; else d=; fi; akku=$2
+      h=$(hell); [ -n "$h0" ] || h0=$h; [ "$h" = "$h0" ] || hwechsel=1
+      printf '%-12s %6s W %8s W %6s W %6s   %s\n' "$1" "$(w3 "$2")" "$(w3 "$3")" "$(w3 "$rest")" "$h" "$d" | tee -a "$AUS"
+    }
+    h0=; hwechsel=
+    stufe ohne; basis=$rest; basis_a=$akku; erste=$rest; erste_a=$akku
+    for s in $ALLE; do
+      if ein "$s"; then stufe "$s"; ausm "$s"
+      else printf '%-12s %s\n' "$s" "$(sag 'gibt es hier nicht oder nicht umstellbar' 'not available here')" | tee -a "$AUS"; fi
+    done
+    for s in $ALLE; do ein "$s" >/dev/null; done
+    stufe alle
+    for s in $ALLE; do ausm "$s"; done
+    stufe ohne; zweite=$rest; zweite_a=$akku
+    ende; trap - INT TERM HUP
+    {
+      sag "Akku = alles zusammen. Rest = Akku minus Prozessor (Bildschirm, SSD, WLAN ...): die ruhigere Zahl, wenn im Hintergrund Programme arbeiten." \
+          "Battery = everything. Rest = battery minus processor (screen, SSD, Wi-Fi ...): the steadier number when programs work in the background."
+      sag "Die beiden Stufen \"ohne\" unterscheiden sich um $(diff3 $((zweite_a - erste_a))) / $(diff3 $((zweite - erste))) W: Kleinere Unterschiede als das sind Zufall." \
+          "The two \"without\" stages differ by $(diff3 $((zweite_a - erste_a))) / $(diff3 $((zweite - erste))) W: smaller differences than that are noise."
+      [ -n "$hwechsel" ] && sag "ACHTUNG: Die Helligkeit des Bildschirms hat sich während der Messung geändert. Die Zahlen sind so nicht vergleichbar, bitte wiederholen." \
+          "WARNING: the screen brightness changed during the measurement. The numbers are not comparable, please repeat."
+      echo "$(sag Akku Battery): $(lies "$b/status")   Kernel: $(uname -r)   $(lies "$W/proc/cmdline" | tr -s ' ' | cut -c1-80)"
+    } | tee -a "$AUS"
+    sag "Gespeichert: $AUS" "Saved: $AUS";;
+  *) sag "Aufruf: boskoop-sparsam status | an [SCHALTER] | aus [SCHALTER] | messen" \
+         "Usage: boskoop-sparsam status | an (on) [SWITCH] | aus (off) [SWITCH] | messen (measure)"; exit 1;;
+esac
