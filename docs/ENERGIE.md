@@ -166,6 +166,43 @@ Grad): Power darf rund 85 statt 78 Grad warm werden und braucht dafür deutlich 
 Tests ohne Mac: `sh programme/klima/pruefen.sh` (Regler an einem nachgebildeten MacBook Pro 2013, Dienst mit
 falschem `/sys`).
 
+## Stromsparen im Leerlauf: boskoop-sparsam
+
+Die Energiemodi regeln, was der Mac unter Last darf. Wie lange der Akku hält, entscheidet aber meist der Leerlauf:
+Lesen, Schreiben, ein Video. Dort verbraucht ein MacBook unter Linux oft etwas mehr als unter macOS, weil Linux
+einige Stromspar-Funktionen der Hardware vorsichtshalber nicht nutzt. `boskoop-sparsam` schaltet fünf davon ein,
+jede einzeln und jede zurücknehmbar. Langsamer wird dadurch nichts.
+
+| Schalter | Was er tut |
+|---|---|
+| `platte` | Die Verbindung zur SSD darf schlafen, wenn nichts gelesen oder geschrieben wird (`med_power_with_dipm`; die riskante Stufe `min_power` nutzt boskoop nie). |
+| `waechter` | Schaltet den NMI-Wächter des Kernels ab, der den Prozessor sonst regelmäßig weckt. Er hilft nur beim Suchen nach Kernel-Fehlern. |
+| `kartenleser` | Der eingebaute SD-Kartenleser schläft, solange keine Karte steckt. |
+| `ungenutzt` | Geräte ohne Treiber dürfen abschalten (zum Beispiel die FaceTime-HD-Kamera, für die Linux keinen Treiber mitbringt). |
+| `funk` | Stromsparen auf den Verbindungen zu WLAN-Karte und SSD (ASPM `powersave`), wo der Mac es zulässt. |
+
+**Von selbst ist nichts davon an.** Wie viel ein Schalter bringt, hängt vom Mac ab, und manche bringen auf
+manchen Macs nichts. Deshalb misst boskoop zuerst:
+
+    sudo boskoop-sparsam messen
+
+Das geht nur am Akku (Netzteil abziehen) und dauert rund 8 Minuten. Den Mac in der Zeit nicht anfassen. Gemessen
+wird der Verbrauch ohne Schalter, mit jedem einzeln, mit allen und zum Schluss noch einmal ohne: Der Unterschied
+zwischen den beiden Messungen „ohne“ zeigt, wie stark die Zahlen von selbst schwanken. Kleinere Unterschiede als
+das sind Zufall. Der Bildschirm bleibt währenddessen an (boskoop hält ihn für die Messung wach), danach ist alles
+wie vorher. Das Ergebnis steht in `/var/log/boskoop-sparsam.txt`. Schick es uns zusammen mit `leise bericht`:
+Schalter, die auf einem Modell messbar etwas bringen, schalten wir dort für alle ein.
+
+    boskoop-sparsam status          # was es auf diesem Mac gibt und wie es steht
+    sudo boskoop-sparsam an         # alle einschalten (bleibt nach dem Neustart)
+    sudo boskoop-sparsam an platte  # nur einen
+    sudo boskoop-sparsam aus        # alles zurück
+
+Sollte mit einem Schalter etwas haken (zum Beispiel das WLAN mit `funk`), nimmt `sudo boskoop-sparsam aus SCHALTER`
+ihn sofort zurück. Die Messung selbst merkt sich nichts: Nach ihr und nach jedem Neustart ist alles wie vorher.
+
+Tests ohne Mac: `sh programme/sparsam/pruefen.sh`.
+
 ## Hilf mit: Bericht von deinem Mac
 
 `leise bericht` im Terminal zeigt alles, was wir brauchen (Modell, Prozessor, Grenzen, Lüfter, Speicher), ohne
@@ -312,6 +349,29 @@ measures the same with the current `mbpfan`. Sending us both results (`/var/log/
 `/var/log/leise-messen-klima.txt`) helps us enable it for your model. boskoop-klima has its own curves
 (`LEISE_KLIMA="75 88"`, `AUSGEWOGEN_KLIMA="70 86"`, `POWER_KLIMA="64 90"`: "rises from" and "full at" in °C);
 Power may run at about 85 °C instead of 78 °C and needs far less fan speed for it.
+
+### Saving power at idle: boskoop-sparsam
+
+The energy modes control what the Mac may do under load. Battery life, however, is mostly decided at idle. There a
+MacBook often draws a bit more under Linux than under macOS, because Linux leaves some hardware power saving unused
+to be on the safe side. `boskoop-sparsam` switches on five of them, each one separately and each one reversible.
+Nothing gets slower.
+
+| Switch | What it does |
+|---|---|
+| `platte` | The link to the SSD may sleep when nothing is read or written (`med_power_with_dipm`; boskoop never uses the risky `min_power`). |
+| `waechter` | Turns off the kernel's NMI watchdog, which otherwise wakes the processor regularly. |
+| `kartenleser` | The built-in SD card reader sleeps while no card is inserted. |
+| `ungenutzt` | Devices without a driver may power down (for example the FaceTime HD camera). |
+| `funk` | Power saving on the links to the Wi-Fi card and SSD (ASPM `powersave`), where the Mac allows it. |
+
+**None of this is on by default.** How much a switch saves depends on the Mac. So boskoop measures first:
+`sudo boskoop-sparsam messen` (on battery only, about 8 minutes, do not touch the Mac). It measures without any
+switch, with each one alone, with all, and without again; the difference between the two "without" stages shows
+the noise. The result is in `/var/log/boskoop-sparsam.txt`; send it to us with `leise bericht` and we enable the
+switches that measurably help on your model. `boskoop-sparsam status` shows the state, `sudo boskoop-sparsam an`
+switches all on (kept across restarts), `sudo boskoop-sparsam aus` reverts everything (or one switch, for example
+`aus funk` if Wi-Fi acts up). The measurement itself saves nothing.
 
 ### Help out: a report from your Mac
 

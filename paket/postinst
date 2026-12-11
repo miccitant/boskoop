@@ -46,6 +46,8 @@ fi
 # dort regelt der Mac die Luefter selbst.
 rm -f /var/lib/boskoop/angepasst
 systemctl enable boskoop-anpassen.service >/dev/null 2>&1 || true
+# Stromspar-Schalter: der Dienst tut nur etwas, wenn jemand Schalter eingeschaltet hat (/etc/boskoop/sparsam.conf)
+systemctl enable boskoop-sparsam.service >/dev/null 2>&1 || true
 if [ -d /run/systemd/system ]; then
     udevadm control --reload >/dev/null 2>&1 || true
     systemctl try-restart earlyoom.service >/dev/null 2>&1 || true

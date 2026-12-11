@@ -1,0 +1,14 @@
+[Unit]
+Description=boskoop-sparsam: gemerkte Stromspar-Schalter setzen
+Documentation=https://github.com/miccitant/boskoop/blob/main/docs/ENERGIE.md
+# Nur wenn jemand Schalter eingeschaltet hat (sudo boskoop-sparsam an). Von selbst ist nichts an.
+ConditionPathExists=/etc/boskoop/sparsam.conf
+# auch nach dem Aufwachen: manche Geraete melden sich dann neu an
+After=systemd-modules-load.service suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boskoop-sparsam start
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
