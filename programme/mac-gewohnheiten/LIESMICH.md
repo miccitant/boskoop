@@ -4,7 +4,7 @@ Was Mac-Umsteiger sofort vermissen, sparsam nachgebaut (nichts davon braucht Spe
 
 | Am Mac | in boskoop | Programm |
 |---|---|---|
-| **⌘ Leertaste** Spotlight | Suchfeld für Programme, Dateien im eigenen Ordner (plocate + Schreibtisch/Dokumente/Downloads live) und Rechnungen (`12*7`, `3,5+2`, `15%`). ⏎ öffnet, ⌘⏎ zeigt im Finder, esc schließt | `spotlight/boskoop-spotlight` |
+| **⌘ Leertaste** Spotlight | Suchfeld für Programme, Dateien im eigenen Ordner (plocate + Schreibtisch/Dokumente/Downloads live) und Rechnungen (`12*7`, `3,5+2`, `15%`), rechnet um (`5 km`, `70 °F`, `2 lb in kg`, `100 $ in €`; Währungen mit den Tageskursen der EZB, nur geholt, wenn du eine Währung eintippst). ⏎ öffnet, ⌘⏎ zeigt im Finder, esc schließt | `spotlight/boskoop-spotlight` |
 | **Leertaste** im Finder (Übersicht) | Bilder, PDFs, Texte, Filme, Musik, sonst Symbol mit Größe und Datum. ← → blättert, Leertaste/esc schließt, ⏎ öffnet | `uebersicht/boskoop-uebersicht` + `../thunar-blass/uebersicht.patch` |
 | **⇧⌘3 / ⇧⌘4** | ganzer Bildschirm / Bereich, als „Bildschirmfoto 2026-12-09 um 20.15.30.png“ auf dem Schreibtisch | `bildschirmfoto/boskoop-bildschirmfoto`, Tasten über Toshy (`toshy-bildschirmfoto.py`) |
 | **⇧⌘5** | Leiste unten wie am Mac: Foto von Bildschirm, Fenster oder Bereich, **Video** vom ganzen Bildschirm oder einem Bereich (ffmpeg, 25 Bilder/s, sparsam), Optionen (Ort, Mikrofon, Zeiger). Stopp-Knopf in der Menüleiste oder nochmal ⇧⌘5; das Video landet als „Bildschirmaufnahme … .mp4“ auf dem Schreibtisch | `bildschirmfoto/boskoop-aufnahme` |

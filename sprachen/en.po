@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 14:42+0000\n"
+"POT-Creation-Date: 2026-12-11 14:48+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -302,7 +302,7 @@ msgstr "Software Update…"
 #: programme/apfelmenue/boskoop-apfelmenue:112
 #: programme/fremde-programme/boskoop-appimage:35
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:403
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:609
 #: programme/systemeinstellungen/boskoop-einstellungen:1553
 msgid "Programme"
 msgstr "Applications"
@@ -1690,28 +1690,46 @@ msgid ""
 "Fahr mit dem Mauszeiger in eine Bildschirmecke, um die Aktion zu starten."
 msgstr "Move the pointer into a screen corner to start the action."
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:254
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:305
+#, python-format
+msgid "%s %s, EZB-Kurs vom %s"
+msgstr "%s %s, ECB rate of %s"
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:314
+msgid "Tage"
+msgstr "days"
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:314
+msgid "Wochen"
+msgstr "weeks"
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:456
 #: programme/willkommen/willkommen:340 programme/willkommen/willkommen:807
 msgid "Spotlight-Suche"
 msgstr "Spotlight Search"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:403
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:609
 msgid "Dateien"
 msgstr "Files"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:403
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:609
 msgid "Rechner"
 msgstr "Calculator"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:404
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:609
+msgid "Umrechnung"
+msgstr "Conversion"
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:610
 msgid "Im Internet"
 msgstr "Web"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:433
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:639
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:643
 msgid "⏎ kopiert das Ergebnis"
 msgstr "⏎ copies the result"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:448
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:658
 #, python-format
 msgid "„%s“ im Internet suchen"
 msgstr "Search the web for “%s”"
@@ -3435,8 +3453,8 @@ msgid ""
 "Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und "
 "Finder"
 msgstr ""
-"Swipe left or right with two fingers: back and forward in the browser "
-"and Finder"
+"Swipe left or right with two fingers: back and forward in the browser and "
+"Finder"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2538
 msgid "Mit 3 Fingern nach oben streichen"
