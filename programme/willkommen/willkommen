@@ -205,6 +205,15 @@ ICLOUD = [("icloud-fotos", "iCloud Fotos", "https://www.icloud.com/photos/", "im
 def icloud(on):
     for key, name, url, icon in ICLOUD:
         path = os.path.join(APPS, key + ".desktop")
+        # boskoop bringt eigene iCloud-Programme (eigenes Fenster, Mac-Programme): die nehmen statt Browser-Links
+        system = "/usr/share/applications/boskoop-%s.desktop" % key
+        if os.path.exists(system):
+            remove(path)
+            if on:
+                dock_item(key, system)
+            else:
+                dock_remove(key)
+            continue
         if on:
             write(path, "[Desktop Entry]\nType=Application\nName=%s\nComment=%s\n"
                         "Exec=firefox --new-window %s\nIcon=%s\nCategories=Network;\nTerminal=false\n"
@@ -316,6 +325,15 @@ def onlyoffice(on):
     return True
 
 
+def lieblinge(on):
+    """Mac-Lieblinge: Kontrollzentrum, Mitteilungszentrale, Night Shift, Emoji, Diktieren, ⌘Tab, Dock-Vergroesserung, Tags."""
+    k = "/usr/share/boskoop/mac-lieblinge/lieblinge-konto"
+    if not os.path.exists(k):
+        return False
+    r = run("sh", k, "an" if on else "aus")
+    return r is not None and r.returncode == 0
+
+
 # key, Titel, Beschreibung, Standard, Funktion, dauert lange?
 EXTRAS = [
     ("spotlight", _("Spotlight-Suche"), _("Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden."), True, spotlight, False),
@@ -325,6 +343,7 @@ EXTRAS = [
     ("bildschirmfoto", _("Bildschirmfotos wie am Mac"), _("⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem Schreibtisch."), True, bildschirmfoto, False),
     ("airdrop", _("AirDrop-Ersatz (LocalSend)"), _("Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."), True, airdrop, False),
     ("icloud", _("iCloud Fotos und Drive im Dock"), _("Deine iCloud-Fotos und -Dateien direkt im Browser öffnen."), True, icloud, False),
+    ("lieblinge", _("Kontrollzentrum, Mitteilungen und mehr"), _("Kontrollzentrum und Mitteilungszentrale oben rechts, Night Shift, Emoji mit ⌃⌘ Leertaste, Diktieren mit zweimal fn, ⌘Tab mit großen Symbolen."), True, lieblinge, False),
     ("iphone", _("iPhone-Fotos importieren"), _("Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen werden sollen."), True, iphone, False),
     ("onlyoffice", _("OnlyOffice (Pages, Numbers, Keynote)"), _("Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. Lädt ca. 1 GB aus dem Internet."), False, onlyoffice, True),
 ]
@@ -391,6 +410,18 @@ MODELLE = {
     "Macmini3,1": ("Mac mini", "2009"), "Macmini4,1": ("Mac mini", "2010"), "Macmini5,1": ("Mac mini", "2011"),
     "Macmini5,2": ("Mac mini", "2011"), "Macmini6,1": ("Mac mini", "2012"), "Macmini6,2": ("Mac mini", "2012"),
     "Macmini7,1": ("Mac mini", "2014"),
+    "iMac5,1": ("iMac", "Ende 2006"), "iMac5,2": ("iMac 17\"", "Ende 2006"), "iMac6,1": ("iMac 24\"", "Ende 2006"),
+    "iMac7,1": ("iMac", "Mitte 2007"), "iMac8,1": ("iMac", "Anfang 2008"), "iMac9,1": ("iMac", "Anfang 2009"),
+    "iMac10,1": ("iMac", "Ende 2009"), "iMac11,1": ("iMac 27\"", "Ende 2009"), "iMac11,2": ("iMac 21,5\"", "Mitte 2010"),
+    "iMac11,3": ("iMac 27\"", "Mitte 2010"), "iMac12,1": ("iMac 21,5\"", "Mitte 2011"), "iMac12,2": ("iMac 27\"", "Mitte 2011"),
+    "iMac13,1": ("iMac 21,5\"", "Ende 2012"), "iMac13,2": ("iMac 27\"", "Ende 2012"), "iMac13,3": ("iMac 21,5\"", "Anfang 2013"),
+    "iMac14,1": ("iMac 21,5\"", "Ende 2013"), "iMac14,2": ("iMac 27\"", "Ende 2013"), "iMac14,3": ("iMac 21,5\"", "Ende 2013"),
+    "iMac14,4": ("iMac 21,5\"", "Mitte 2014"), "iMac15,1": ("iMac 27\" Retina 5K", "Ende 2014 / 2015"),
+    "iMac16,1": ("iMac 21,5\"", "Ende 2015"), "iMac16,2": ("iMac 21,5\" Retina 4K", "Ende 2015"),
+    "iMac17,1": ("iMac 27\" Retina 5K", "Ende 2015"), "iMac18,1": ("iMac 21,5\"", "2017"),
+    "iMac18,2": ("iMac 21,5\" Retina 4K", "2017"), "iMac18,3": ("iMac 27\" Retina 5K", "2017"),
+    "MacPro1,1": ("Mac Pro", "2006"), "MacPro2,1": ("Mac Pro", "2007"), "MacPro3,1": ("Mac Pro", "Anfang 2008"),
+    "MacPro4,1": ("Mac Pro", "2009"), "MacPro5,1": ("Mac Pro", "2010 / 2012"), "MacPro6,1": ("Mac Pro", "Ende 2013"),
 }
 
 
@@ -428,9 +459,10 @@ def geraet():
     if not jahr and "Apple" in vendor:
         # unbekanntes Apple-Modell: grob ueber die Generationsnummer schaetzen
         import re
-        m = re.match(r"(MacBookPro|MacBookAir|MacBook|Macmini)(\d+),", ident)
+        m = re.match(r"(MacBookPro|MacBookAir|MacBook|Macmini|iMac|MacPro)(\d+),", ident)
         if m:
-            basis = {"MacBookPro": 2003, "MacBookAir": 2006, "MacBook": 2004, "Macmini": 2006}[m.group(1)]
+            basis = {"MacBookPro": 2003, "MacBookAir": 2006, "MacBook": 2004, "Macmini": 2006,
+                     "iMac": 1999, "MacPro": 2004}[m.group(1)]
             jahr = basis + int(m.group(2))
     ram = 0
     for line in _read("/proc/meminfo").splitlines():
@@ -466,6 +498,23 @@ def geraet():
             "gpu": sorted(set(gpu)) or [_("andere")]}
 
 
+def hat_akku():
+    """Laptop (MacBook) oder Schreibtisch-Mac (iMac, Mac mini, Mac Pro)?"""
+    try:
+        for d in os.listdir("/sys/class/power_supply"):
+            if _read("/sys/class/power_supply/%s/type" % d) == "Battery":
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def hat_trackpad():
+    """Eingebautes Trackpad oder Magic Trackpad angeschlossen?"""
+    namen = [z for z in _read("/proc/bus/input/devices").splitlines() if z.startswith("N: ")]
+    return any(w in z.lower() for z in namen for w in ("trackpad", "touchpad", "bcm5974"))
+
+
 def empfehlung(g):
     """'voll' fuer neuere Macs mit SSD und genug RAM, sonst 'sparsam'."""
     if g["ram"] and g["ram"] < 4:
@@ -480,7 +529,7 @@ def empfehlung(g):
 def tipps(g):
     t = []
     if not g["ssd"]:
-        t.append(_("Eine SSD statt der Festplatte macht dieses MacBook um ein Vielfaches schneller."))
+        t.append(_("Eine SSD statt der Festplatte macht diesen Mac um ein Vielfaches schneller."))
     if g["ram"] and g["ram"] < 4:
         t.append(_("Mit 4 oder 8 GB Arbeitsspeicher laufen Browser und Programme deutlich flüssiger."))
     if "NVIDIA" in g["gpu"] and g["jahr"] and g["jahr"] < 2012:
@@ -718,7 +767,7 @@ def page_hallo():
     b.set_halign(Gtk.Align.CENTER)
     b.pack_start(img(svg_laptop(), 400, 260), False, False, 0)
     b.pack_start(lab(_("Hallo."), "titel", xalign=0.5), False, False, 0)
-    b.pack_start(lab(_("Dein MacBook hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
+    b.pack_start(lab(_("Dein Mac hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
                        "In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu ist."),
                      "untertitel", xalign=0.5), False, False, 0)
     return b
@@ -984,7 +1033,7 @@ class GeraetPage(Gtk.Box):
         g = geraet()
         emp = empfehlung(g)
         cur = (profil_aktuell() if live else None) or emp
-        self.pack_start(lab(_("Dein MacBook"), "titel"), False, False, 0)
+        self.pack_start(lab(_("Dein Mac"), "titel"), False, False, 0)
         self.pack_start(lab(_("Wir haben dein Gerät geprüft und es passend eingestellt."), "untertitel"), False, False, 6)
 
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
@@ -1006,9 +1055,9 @@ class GeraetPage(Gtk.Box):
 
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
         self.rb_voll = self.choice(row, None, "voll", _("Volle Effekte"),
-                                   _("Weiche Animationen und Fenster-Effekte. Für MacBooks ab 2012 mit SSD."), emp)
+                                   _("Weiche Animationen und Fenster-Effekte. Für Macs ab 2012 mit SSD."), emp)
         self.rb_spar = self.choice(row, self.rb_voll, "sparsam", _("Sparmodus"),
-                                   _("Ohne Effekte und Spiele, dafür flott. Ideal für ältere MacBooks oder wenig Speicher."), emp)
+                                   _("Ohne Effekte und Spiele, dafür flott. Ideal für ältere Macs oder wenig Speicher."), emp)
         (self.rb_voll if cur == "voll" else self.rb_spar).set_active(True)
         self.pack_start(row, False, False, 6)
 
@@ -1042,12 +1091,39 @@ def page_fertig():
     b.set_halign(Gtk.Align.CENTER)
     b.pack_start(img(svg_check(), 110, 110), False, False, 0)
     b.pack_start(lab(_("Alles bereit."), "titel", xalign=0.5), False, False, 0)
-    b.pack_start(lab(_("Viel Freude mit deinem MacBook!\nDiese Tour findest du jederzeit wieder unter "
+    b.pack_start(lab(_("Viel Freude mit deinem Mac!\nDiese Tour findest du jederzeit wieder unter "
                        "Menü > Einstellungen > Willkommen."), "untertitel", xalign=0.5), False, False, 0)
     return b
 
 
 # ---------------------------------------------------------------- Fenster
+def warte_auf_ersten_start():
+    """Beim ersten Anmelden warten, bis mac-erster-start fertig ist (hoechstens 2 Minuten):
+    es ersetzt Fenstermanager, Leiste und Schreibtisch, und ein Fenster, das in diesem
+    Moment erscheint, bleibt sonst unsichtbar."""
+    import time
+    marke = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-erster-start")
+    start = os.path.expanduser("~/.config/autostart/mac-erster-start.desktop")
+    time.sleep(2)
+    for _i in range(120):
+        if not os.path.exists(marke) and not os.path.exists(start):
+            break
+        time.sleep(1)
+
+
+def arbeitsflaeche(fenster=None):
+    """Freier Bereich des Bildschirms (ohne Leiste und Dock), auf dem das Fenster liegt, oder None."""
+    try:
+        d = Gdk.Display.get_default()
+        m = None
+        if fenster is not None and fenster.get_window() is not None:
+            m = d.get_monitor_at_window(fenster.get_window())
+        m = m or d.get_primary_monitor() or d.get_monitor(0)
+        return m.get_workarea()
+    except Exception:
+        return None
+
+
 class Tour(Gtk.Window):
     def __init__(self, live=True):
         super().__init__(title=_("Willkommen"))
@@ -1066,14 +1142,24 @@ class Tour(Gtk.Window):
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
         self.stack.set_transition_duration(350)
-        self.pages = [page_hallo(), GeraetPage(live), page_tastatur(), page_trackpad(), page_desktop(), page_finder(),
-                      page_akku(), page_umzug(), ExtrasPage(live), page_fertig()]
+        # Schreibtisch-Macs (iMac, Mac mini, Mac Pro): Akku-Seite nur mit Akku, Trackpad-Seite nur mit Trackpad
+        laptop = hat_akku() or bool(os.environ.get("BOSKOOP_GERAET"))
+        self.pages = [p for p in (page_hallo(), GeraetPage(live), page_tastatur(),
+                                  page_trackpad() if laptop or hat_trackpad() else None, page_desktop(), page_finder(),
+                                  page_akku() if laptop else None, page_umzug(), ExtrasPage(live), page_fertig()) if p]
         for i, p in enumerate(self.pages):
             p.set_margin_start(48)
             p.set_margin_end(48)
             p.set_margin_top(14)
             self.stack.add_named(p, str(i))
-        outer.pack_start(self.stack, True, True, 0)
+        # Seiten immer scrollbar: auf kleinen Bildschirmen (1024x768, 1280x800 mit Leiste und Dock)
+        # passt das Fenster so in den freien Bereich statt abgeschnitten zu werden
+        sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        sc.add(self.stack)
+        outer.pack_start(sc, True, True, 0)
+        self.set_resizable(True)
+        self.einpassen()
 
         foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         foot.set_margin_start(32)
@@ -1086,7 +1172,9 @@ class Tour(Gtk.Window):
                 marke = f.read().strip()
         except OSError:
             pass
-        foot.pack_start(lab(marke, "marke", wrap=False), False, False, 0)
+        ml = lab(marke, "marke", wrap=False)
+        ml.set_ellipsize(Pango.EllipsizeMode.END)
+        foot.pack_start(ml, False, False, 0)
         self.dots = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.dots.set_valign(Gtk.Align.CENTER)
         for _seite in self.pages:
@@ -1108,6 +1196,29 @@ class Tour(Gtk.Window):
         self.idx = 0
         self.go(0)
         self.connect("key-press-event", self.on_key)
+        # Bildschirmgroesse kann sich beim ersten Anmelden noch aendern (Skalierung, Fenstermanager-
+        # Wechsel): danach neu einpassen und mittig setzen
+        self.connect("map-event", lambda *_: GLib.timeout_add(300, self.einpassen) and False)
+        try:
+            self.get_screen().connect("monitors-changed", lambda *_: GLib.timeout_add(500, self.einpassen))
+        except Exception:
+            pass
+        for ms in (2000, 6000):
+            GLib.timeout_add(ms, self.einpassen)
+
+    def einpassen(self, *_):
+        """Fenster in den freien Bereich des Bildschirms setzen (hoechstens 940x640) und mittig."""
+        frei = arbeitsflaeche(self)
+        if not frei or frei.width < 200 or frei.height < 200:
+            self.set_default_size(940, 640)
+            return False
+        b = min(940, frei.width - 16)
+        h = min(640, frei.height - 16)
+        self.set_default_size(b, h)
+        if self.get_realized():
+            self.resize(b, h)
+            self.move(frei.x + (frei.width - b) // 2, frei.y + max(0, (frei.height - h) // 2))
+        return False
 
     def go(self, i):
         i = max(0, min(i, len(self.pages) - 1))
@@ -1187,6 +1298,8 @@ def main():
         return
     if a[:1] == ["--einmal"] and os.path.exists(os.path.join(CFG, "tour-gesehen")):
         return
+    if a[:1] == ["--einmal"]:
+        warte_auf_ersten_start()
     if a and a[0] not in ("--einmal",):
         print(__doc__)
         return

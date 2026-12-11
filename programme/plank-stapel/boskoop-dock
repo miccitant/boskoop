@@ -1,0 +1,23 @@
+#!/bin/sh
+# Startet das Dock (Plank) und startet es nach einem Absturz von selbst neu,
+# hoechstens 5 Mal in 2 Minuten. Normales Beenden (pkill, Abmelden) beendet auch diese Wache.
+# Beim ersten Anmelden erst warten, bis mac-erster-start alle Einstellungen geschrieben hat
+# (hoechstens 2 Minuten), sonst startet das Dock mitten in die Aenderungen hinein
+M="${XDG_RUNTIME_DIR:-/tmp}/boskoop-erster-start"
+i=0
+while [ $i -lt 120 ] && { [ -e "$M" ] || [ -e "$HOME/.config/autostart/mac-erster-start.desktop" ]; }; do
+    sleep 1; i=$((i + 1))
+done
+pgrep -u "$(id -u)" -x plank >/dev/null && exit 0     # laeuft schon
+n=0; t0=$(date +%s)
+while :; do
+    plank "$@"; rc=$?
+    case $rc in 0|129|130|143) exit $rc;; esac      # normal beendet oder HUP/INT/TERM
+    xprop -root >/dev/null 2>&1 || exit $rc          # Sitzung ist zu Ende
+    jetzt=$(date +%s)
+    [ $((jetzt - t0)) -gt 120 ] && { n=0; t0=$jetzt; }
+    n=$((n + 1))
+    if [ $n -gt 5 ]; then logger -t boskoop-dock "Dock stuerzt immer wieder ab (Code $rc), gebe auf"; exit $rc; fi
+    logger -t boskoop-dock "Dock abgestuerzt (Code $rc), starte neu"
+    sleep 2
+done

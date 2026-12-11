@@ -6,7 +6,7 @@ Schön, dass du helfen willst! Du musst dafür nicht programmieren können.
 
 ## So kannst du helfen
 
-1. **Sag uns, auf welchem MacBook boskoop läuft.** Das hilft am meisten. Trag dein Modell in die [Modell-Liste](docs/MODELLE.md) ein oder schreib es einfach in ein [Wunsch- oder Frage-Formular](https://github.com/miccitant/boskoop/issues/new/choose).
+1. **Sag uns, auf welchem Mac boskoop läuft.** Das hilft am meisten, besonders von iMac, Mac mini und Mac Pro, die noch niemand getestet hat. Trag dein Modell in die [Modell-Liste](docs/MODELLE.md) ein oder schreib es einfach in ein [Wunsch- oder Frage-Formular](https://github.com/miccitant/boskoop/issues/new/choose).
 2. **Melde Wünsche und Fehler** über die [drei Formulare](https://github.com/miccitant/boskoop/issues/new/choose): 🍏 Wie am Mac?, 💡 Wunsch, 🐞 Fehler. Deutsch oder Englisch, in deinen eigenen Worten.
 3. **Übersetze boskoop** in deine Sprache. Wie das geht, steht in [sprachen/README.md](sprachen/README.md). Du brauchst nur einen Texteditor.
 4. **Verbessere die Anleitungen** ([SO-GEHTS.md](docs/SO-GEHTS.md), [HOW-TO.md](docs/HOW-TO.md)). Tippfehler, unklare Schritte, fehlende Bilder: alles willkommen.
@@ -15,7 +15,7 @@ Schön, dass du helfen willst! Du musst dafür nicht programmieren können.
 ## Für Code-Beiträge
 
 - boskoop ist ein Linux Mint 22.3 Xfce mit eigenen kleinen Programmen (Python/GTK, Shell, ein bisschen C). Den Aufbau des Repos erklärt das [README](README.md#für-fortgeschrittene).
-- Bitte kleine Pull Requests, ein Thema pro PR. Sag dazu, auf welchem MacBook du getestet hast.
+- Bitte kleine Pull Requests, ein Thema pro PR. Sag dazu, auf welchem Mac du getestet hast.
 - Texte, die Nutzer sehen, sind auf Deutsch im Code und werden über gettext übersetzt. Neue Texte bitte auch in `sprachen/en.po` eintragen.
 - Zielgruppe sind Mac-Umsteiger ohne Linux-Kenntnisse: nichts, wofür man das Terminal braucht.
 
@@ -35,7 +35,7 @@ Glad you want to help! You don't need to be a programmer.
 
 ### Ways to help
 
-1. **Tell us which MacBook boskoop runs on.** This helps the most. Add your model to the [model list](docs/MODELLE.md), or just mention it in a [feature or question form](https://github.com/miccitant/boskoop/issues/new/choose).
+1. **Tell us which Mac boskoop runs on.** This helps the most, especially from iMac, Mac mini and Mac Pro, which nobody has tested yet. Add your model to the [model list](docs/MODELLE.md), or just mention it in a [feature or question form](https://github.com/miccitant/boskoop/issues/new/choose).
 2. **Report wishes and bugs** using the [three forms](https://github.com/miccitant/boskoop/issues/new/choose): 🍏 Like on the Mac?, 💡 Feature request, 🐞 Something doesn't work. English or German, in your own words.
 3. **Translate boskoop** into your language. See [sprachen/README.md](sprachen/README.md). A text editor is all you need.
 4. **Improve the guides** ([HOW-TO.md](docs/HOW-TO.md), [SO-GEHTS.md](docs/SO-GEHTS.md)). Typos, unclear steps, missing pictures: all welcome.
@@ -44,7 +44,7 @@ Glad you want to help! You don't need to be a programmer.
 ### For code contributions
 
 - boskoop is Linux Mint 22.3 Xfce plus a few small programs of its own (Python/GTK, shell, a little C). The repo layout is explained in the [German README](README.md#für-fortgeschrittene).
-- Please keep pull requests small, one topic each, and say which MacBook you tested on.
+- Please keep pull requests small, one topic each, and say which Mac you tested on.
 - User-facing strings are German in the code and translated with gettext. Please add new strings to `sprachen/en.po` too.
 - The audience is Mac users with no Linux knowledge: nothing should need the terminal.
 

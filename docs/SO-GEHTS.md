@@ -4,7 +4,7 @@
 
 Diese Anleitung ist für dich, wenn du bisher nur einen Mac benutzt hast und noch nie mit Linux zu tun hattest. Du brauchst keine Vorkenntnisse und musst keine Befehle eintippen.
 
-**Was ist boskoop?** Ein kostenloses Betriebssystem für alte MacBooks, also ein Ersatz für macOS. Es heißt Linux, sieht aber aus wie ein Mac und lässt sich auch so bedienen: Dock unten, Menüleiste oben, Cmd+C und Cmd+V wie gewohnt.
+**Was ist boskoop?** Ein kostenloses Betriebssystem für alte Intel-Macs (MacBook, iMac, Mac mini), also ein Ersatz für macOS. Es heißt Linux, sieht aber aus wie ein Mac und lässt sich auch so bedienen: Dock unten, Menüleiste oben, Cmd+C und Cmd+V wie gewohnt.
 
 **Dauer:** etwa eine Stunde, plus Zeit fürs Herunterladen.
 
@@ -12,17 +12,18 @@ Diese Anleitung ist für dich, wenn du bisher nur einen Mac benutzt hast und noc
 
 ## Was du brauchst
 
-- Dein altes MacBook (Intel, Baujahr etwa 2009 bis 2015), am Strom
+- Deinen alten Mac (Intel, Baujahr etwa 2009 bis 2015), ein MacBook am Strom. iMac und Mac mini gehen auch, sind aber noch ungetestet: Wir freuen uns über deine Rückmeldung.
 - Einen **USB-Stick mit mindestens 8 GB**. Alles, was darauf ist, wird gelöscht.
-- Einen Computer mit Internet zum Herunterladen. Das kann das alte MacBook selbst sein, solange es noch startet.
+- Einen Computer mit Internet zum Herunterladen. Das kann der alte Mac selbst sein, solange er noch startet.
 - Bei MacBooks ab 2015 mit nur USB-C: einen Adapter für den Stick
+- Bei iMac, Mac mini und Mac Pro: eine Tastatur mit Option-Taste (⌥), am besten eine Apple-Tastatur oder eine mit Kabel
 - Für WLAN während der Einrichtung: dein WLAN-Passwort
 
-Nicht sicher, welches MacBook du hast? Am Mac oben links auf das Apfel-Menü und „Über diesen Mac“ klicken. Dort steht zum Beispiel „MacBook Pro (13 Zoll, Ende 2013)“.
+Nicht sicher, welchen Mac du hast? Am Mac oben links auf das Apfel-Menü und „Über diesen Mac“ klicken. Dort steht zum Beispiel „MacBook Pro (13 Zoll, Ende 2013)“.
 
 ## Schritt 1: Deine Daten sichern
 
-**Wichtig:** Beim Installieren wird macOS mit allen Daten vom MacBook gelöscht. Sichere deshalb vorher alles, was du behalten willst.
+**Wichtig:** Beim Installieren wird macOS mit allen Daten vom Mac gelöscht. Sichere deshalb vorher alles, was du behalten willst.
 
 - Am einfachsten mit **Time Machine** auf eine externe Festplatte (Systemeinstellungen › Time Machine).
 - Oder Fotos, Dokumente und Musik von Hand auf eine externe Festplatte oder einen zweiten Stick kopieren.
@@ -50,20 +51,20 @@ Dafür gibt es das kostenlose Programm **balenaEtcher**.
    - **„Flash!“** klicken und dein Passwort eingeben, wenn der Mac danach fragt.
 4. Warten, bis „Flash Complete“ erscheint (etwa 10 Minuten). Danach meldet der Mac vielleicht, dass er den Stick nicht lesen kann. Das ist normal, einfach auf „Auswerfen“ klicken.
 
-## Schritt 4: Das MacBook vom Stick starten
+## Schritt 4: Den Mac vom Stick starten
 
-1. Das MacBook ausschalten und den Stick einstecken.
+1. Den Mac ausschalten und den Stick einstecken.
 2. Einschalten und **sofort die Option-Taste (⌥, auch „alt“) gedrückt halten**, bis Symbole erscheinen.
 3. Das gelbe Symbol **„EFI Boot“** anklicken (oder mit den Pfeiltasten wählen und Enter drücken).
 4. Es erscheint ein Menü mit weißer Schrift. **„Start boskoop“** wählen und Enter drücken. Nach ein bis zwei Minuten siehst du den boskoop-Schreibtisch.
 
-Jetzt läuft boskoop nur vom Stick. Auf dem MacBook ist noch nichts verändert. Probier in Ruhe aus, ob WLAN, Ton und Trackpad gehen. Wenn du doch nicht willst: ausschalten, Stick abziehen, und dein Mac startet wie vorher.
+Jetzt läuft boskoop nur vom Stick. Auf dem Mac ist noch nichts verändert. Probier in Ruhe aus, ob WLAN, Ton und Trackpad gehen. Wenn du doch nicht willst: ausschalten, Stick abziehen, und dein Mac startet wie vorher.
 
 Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompatibilitätsmodus“ wählen.
 
 ## Schritt 5: boskoop fest installieren
 
-1. Auf dem Schreibtisch doppelt auf **„Linux Mint installieren“** klicken. (boskoop baut auf Linux Mint auf, darum heißt das Symbol so.)
+1. Auf dem Schreibtisch doppelt auf **„Install boskoop 22.3.2“** klicken. (Das Symbol ist englisch beschriftet, weil das Live-System englisch startet. Im Installer wählst du gleich als Erstes Deutsch.)
 2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“. Diese Sprache gilt auch für die boskoop-Programme wie die Willkommenstour.
 3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
 4. Mit dem WLAN verbinden, wenn gefragt.
@@ -76,7 +77,7 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 ## Schritt 6: Der erste Start
 
 1. Mit deinem Passwort anmelden.
-2. boskoop richtet sich kurz selbst ein: Mac-Tastatur, Bildschirmgröße und Akku-Schutz passend zu deinem MacBook.
+2. boskoop richtet sich kurz selbst ein: Mac-Tastatur, Bildschirmgröße und beim MacBook der Akku-Schutz, passend zu deinem Mac.
 3. Wenn es darum bittet, **einmal abmelden und wieder anmelden**.
 4. Die **Willkommenstour** öffnet sich. Sie zeigt dir die wichtigsten Dinge und bietet an, deine Daten vom Mac zu übernehmen.
 
@@ -106,4 +107,4 @@ Ab und zu erscheint oben rechts ein Schild-Symbol. Draufklicken, „Updates inst
 
 ## Hilfe
 
-Die ausführliche Beschreibung aller Funktionen und eine Liste der MacBook-Modelle steht in der [Anleitung](ANLEITUNG.md). Fragen und Probleme kannst du auf [macfixer.org](https://macfixer.org) oder als [Issue auf GitHub](https://github.com/miccitant/boskoop/issues) melden. Schreib dazu, welches MacBook du hast.
+Die ausführliche Beschreibung aller Funktionen und eine Liste der Mac-Modelle steht in der [Anleitung](ANLEITUNG.md). Fragen und Probleme kannst du auf [macfixer.org](https://macfixer.org) oder als [Issue auf GitHub](https://github.com/miccitant/boskoop/issues) melden. Schreib dazu, welchen Mac du hast.

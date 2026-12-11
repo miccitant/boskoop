@@ -1,0 +1,170 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -742,6 +742,20 @@
+ 		
+ 		inline Surface get_item_surface (DockItem item, int icon_size)
+ 		{
++			// boskoop: during magnification every icon passes through dozens of sizes. Drawing each
++			// size anew from the icon theme makes the dock stutter on old Macs, so zoomed sizes (in
++			// 2 px steps) are scaled once from the surface at the largest zoom size and then cached.
++			if (screen_is_composited) {
++				unowned PositionManager zoom_pm = controller.position_manager;
++				var base_size = zoom_pm.IconSize * window_scale_factor;
++				var max_size = zoom_pm.ZoomIconSize * window_scale_factor;
++				if (icon_size > base_size && icon_size < max_size) {
++					item.get_surface (max_size, max_size, item_buffer);
++					icon_size = int.min (max_size, (icon_size + 1) & ~1);
++					return item.get_surface (icon_size, icon_size, item_buffer);
++				}
++			}
++			
+ 			var private_icon_surface = item.get_surface (icon_size, icon_size, item_buffer);
+ 			if (!screen_is_composited)
+ 				return private_icon_surface;
+--- lib/Items/DockItem.vala
++++ lib/Items/DockItem.vala
+@@ -140,7 +140,8 @@
+ 		
+ 		construct
+ 		{
+-			buffer = new SurfaceCache<DockItem> (SurfaceCacheFlags.NONE);
++			// boskoop: smaller sizes may be scaled from a larger cached icon (cached as well)
++			buffer = new SurfaceCache<DockItem> (SurfaceCacheFlags.ALLOW_DOWNSCALE);
+ 			background_buffer = new SurfaceCache<DockItem> (SurfaceCacheFlags.ALLOW_SCALE);
+ 			
+ 			Prefs.deleted.connect (handle_deleted);
+--- lib/Drawing/SurfaceCache.vala
++++ lib/Drawing/SurfaceCache.vala
+@@ -178,10 +178,21 @@
+ 				
+ 				cache_mutex.unlock ();
+ 				
+-				if (needs_scaling)
+-					return surface.scaled_copy (width, height);
+-				else
++				if (!needs_scaling)
+ 					return surface;
++				
++				// boskoop: keep the scaled copy, so the next frame finds it (icon caches only)
++				var scaled = surface.scaled_copy (width, height);
++				if ((flags & SurfaceCacheFlags.ALLOW_UPSCALE) == 0) {
++					cache_mutex.lock ();
++					var scaled_info = new SurfaceInfo ((uint16) width, (uint16) height, access_time, 0);
++					scaled_info.access_count++;
++					cache_map.set (scaled_info, scaled);
++					infos.add (scaled_info);
++					last_info = scaled_info;
++					cache_mutex.unlock ();
++				}
++				return scaled;
+ 			}
+ 			
+ 			surface = draw_func (width, height, model, draw_data_func);
+@@ -211,75 +222,37 @@
+ 		
+ 		unowned SurfaceInfo? find_match (uint16 width, uint16 height, out bool needs_scaling)
+ 		{
++			// boskoop: an exact match first; otherwise scale from the largest (downscale) or
++			// the closest smaller (upscale) surface, so quality does not degrade step by step
+ 			needs_scaling = false;
+ 			
+ 			if (infos.is_empty)
+ 				return null;
+ 			
+-			unowned SurfaceInfo? info;
+-			// Check if the last requested entry matches already
+-			if (last_info != null) {
+-				info = last_info;
++			if (last_info != null && last_info.width == width && last_info.height == height)
++				return last_info;
++			
++			unowned SurfaceInfo? larger = null, smaller = null;
++			foreach (unowned SurfaceInfo info in infos) {
+ 				if (info.width == width && info.height == height)
+ 					return info;
+-				
+-				if ((flags & SurfaceCacheFlags.ALLOW_DOWNSCALE) != 0
+-					&& info.width > width && info.height > height) {
+-					needs_scaling = true;
+-					return info;
+-				}
+-				
+-				if ((flags & SurfaceCacheFlags.ALLOW_UPSCALE) != 0
+-					&& info.width < width && info.height < height) {
+-					needs_scaling = true;
+-					return info;
++				if (info.width > width && info.height > height) {
++					if (larger == null || info.width > larger.width)
++						larger = info;
++				} else if (info.width < width && info.height < height) {
++					if (smaller == null || info.width > smaller.width)
++						smaller = info;
+ 				}
+ 			}
+ 			
+-			Gee.BidirIterator<unowned SurfaceInfo> infos_it;
+-			if (last_info != null)
+-				infos_it = (Gee.BidirIterator<unowned SurfaceInfo>) infos.iterator_at (last_info);
+-			else
+-				infos_it = infos.bidir_iterator ();
+-			
+-			if (last_info != null && last_info.compare_with (width, height) > 0) {
+-				while (infos_it.previous ()) {
+-					info = infos_it.get ();
+-					
+-					if (info.width == width && info.height == height)
+-						return info;
+-					
+-					if ((flags & SurfaceCacheFlags.ALLOW_DOWNSCALE) != 0
+-						&& info.width > width && info.height > height) {
+-						needs_scaling = true;
+-						return info;
+-					}
+-					
+-					if ((flags & SurfaceCacheFlags.ALLOW_UPSCALE) != 0
+-						&& info.width < width && info.height < height) {
+-						needs_scaling = true;
+-						return info;
+-					}
+-				}
+-			} else {
+-				while (infos_it.next ()) {
+-					info = infos_it.get ();
+-					
+-					if (info.width == width && info.height == height)
+-						return info;
+-					
+-					if ((flags & SurfaceCacheFlags.ALLOW_DOWNSCALE) != 0
+-						&& info.width > width && info.height > height) {
+-						needs_scaling = true;
+-						return info;
+-					}
+-					
+-					if ((flags & SurfaceCacheFlags.ALLOW_UPSCALE) != 0
+-						&& info.width < width && info.height < height) {
+-						needs_scaling = true;
+-						return info;
+-					}
+-				}
++			if ((flags & SurfaceCacheFlags.ALLOW_DOWNSCALE) != 0 && larger != null) {
++				needs_scaling = true;
++				return larger;
++			}
++			
++			if ((flags & SurfaceCacheFlags.ALLOW_UPSCALE) != 0 && smaller != null) {
++				needs_scaling = true;
++				return smaller;
+ 			}
+ 			
+ 			return null;
+--- lib/Drawing/Surface.vala
++++ lib/Drawing/Surface.vala
+@@ -142,6 +142,8 @@
+ 			cr.save ();
+ 			cr.scale ((double) width / Width, (double) height / Height);
+ 			cr.set_source_surface (Internal, 0, 0);
++			// boskoop: bilinear instead of cairo's default box filter, much cheaper on old CPUs
++			cr.get_source ().set_filter (Cairo.Filter.BILINEAR);
+ 			cr.paint ();
+ 			cr.restore ();
+ 			

@@ -1,0 +1,275 @@
+--- lib/Items/DockItem.vala
++++ lib/Items/DockItem.vala
+@@ -116,6 +116,26 @@
+ 		}
+ 		
+ 		/**
++		 * boskoop: like on the Mac the Finder is always first and the trash always last;
++		 * neither can be moved or removed.
++		 */
++		public bool is_fixed_finder ()
++		{
++			var launcher = Launcher.down ();
++			return launcher.has_suffix ("/thunar.desktop") || launcher.has_suffix ("/org.xfce.thunar.desktop");
++		}
++		
++		public bool is_fixed_trash ()
++		{
++			return Launcher == "docklet://trash";
++		}
++		
++		public bool is_fixed ()
++		{
++			return is_fixed_finder () || is_fixed_trash ();
++		}
++		
++		/**
+ 		 * The underlying preferences for this item.
+ 		 */
+ 		public DockItemPreferences Prefs { get; construct; }
+--- lib/Items/DockContainer.vala
++++ lib/Items/DockContainer.vala
+@@ -74,6 +74,11 @@
+ 		protected Gee.ArrayList<DockElement> internal_elements;
+ 		
+ 		/**
++		 * boskoop: whether an empty container shows Plank's "+" placeholder
++		 */
++		protected bool show_placeholder = true;
++		
++		/**
+ 		 * Creates a new container for dock elements.
+ 		 */
+ 		protected DockContainer ()
+@@ -213,6 +218,18 @@
+ 		 * @param element the dock-element to remove
+ 		 * @return whether removing the element was successful
+ 		 */
++		/**
++		 * boskoop: put an element first (used for the Finder).
++		 */
++		public void move_to_front (DockElement element)
++		{
++			if (internal_elements.index_of (element) <= 0)
++				return;
++			internal_elements.remove (element);
++			internal_elements.insert (0, element);
++			update_visible_elements ();
++		}
++		
+ 		public bool remove (DockElement element)
+ 		{
+ 			if (!internal_elements.contains (element)) {
+@@ -292,7 +309,7 @@
+ 			var removed_items = old_items;
+ 			removed_items.remove_all (visible_elements);
+ 			
+-			if (visible_elements.size <= 0)
++			if (visible_elements.size <= 0 && show_placeholder)
+ 				visible_elements.add (placeholder_item);
+ 			
+ 			if (added_items.size > 0 || removed_items.size > 0)
+@@ -312,6 +329,12 @@
+ 			if (move == target)
+ 				return true;
+ 			
++			// boskoop: Finder (first) and trash (last) keep their places
++			unowned DockItem? move_item = (move as DockItem);
++			unowned DockItem? target_item = (target as DockItem);
++			if ((move_item != null && move_item.is_fixed ()) || (target_item != null && target_item.is_fixed ()))
++				return false;
++			
+ 			int index_move, index_target;
+ 			
+ 			if ((index_move = internal_elements.index_of (move)) < 0) {
+--- lib/DockController.vala
++++ lib/DockController.vala
+@@ -177,8 +177,29 @@
+ 			if (!has_default_provider)
+ 				add (default_provider);
+ 			
+-			// boskoop: minimized windows sit at the right end of the dock, like on the Mac
++			// boskoop: like on the Mac the Finder comes first, then the apps and stacks, the minimized
++			// windows and finally the trash, which gets its own place at the very end
++			DockItem? finder = null, trash = null;
++			foreach (var element in default_provider.Elements) {
++				unowned DockItem? item = (element as DockItem);
++				if (item == null)
++					continue;
++				if (finder == null && item.is_fixed_finder ())
++					finder = item;
++				else if (trash == null && item.is_fixed_trash ())
++					trash = item;
++			}
++			if (finder != null)
++				default_provider.move_to_front (finder);
++			
+ 			add (new MinimizedWindowsProvider ());
++			
++			if (trash != null) {
++				default_provider.remove (trash);
++				var trash_provider = new DockItemProvider ();
++				trash_provider.add (trash);
++				add (trash_provider);
++			}
+ 
+ 			schedule_serialize_item_positions ();
+ 		}
+--- lib/DragManager.vala
++++ lib/DragManager.vala
+@@ -316,7 +316,7 @@
+ 			if (!drag_canceled && DragItem != null) {
+ 				hide_manager.update_hovered ();
+ 				if (!hide_manager.Hovered) {
+-					if (DragItem.can_be_removed ()) {
++					if (DragItem.can_be_removed () && !DragItem.is_fixed ()) {
+ 						// Remove from dock
+ 						unowned ApplicationDockItem? app_item = (DragItem as ApplicationDockItem);
+ 						if (app_item == null || !(app_item.is_running () || app_item.has_unity_info ())) {
+--- lib/Items/ApplicationDockItem.vala
++++ lib/Items/ApplicationDockItem.vala
+@@ -408,7 +408,8 @@
+ 			unowned DefaultApplicationDockItemProvider? default_provider = (Container as DefaultApplicationDockItemProvider);
+ 			if (default_provider != null
+ 				&& !default_provider.Prefs.LockItems
+-				&& !is_window ()) {
++				&& !is_window ()
++				&& !is_fixed ()) {
+ 				var item = new Gtk.CheckMenuItem.with_mnemonic (_("_Keep in Dock"));
+ 				item.active = !(this is TransientDockItem);
+ 				item.activate.connect (() => pin_launcher ());
+--- lib/Items/DockItemProvider.vala
++++ lib/Items/DockItemProvider.vala
+@@ -325,6 +325,9 @@
+ 		
+ 		construct
+ 		{
++			// no "+" while nothing is minimized
++			show_placeholder = false;
++			
+ 			unowned Wnck.Screen screen = Wnck.Screen.get_default ();
+ 			screen.force_update ();
+ 			screen.window_opened.connect (handle_window_opened);
+@@ -386,7 +389,10 @@
+ 		void update (Wnck.Window window)
+ 		{
+ 			unowned MinimizedWindowDockItem? item = item_for_window (window);
+-			var show = window.is_minimized () && !window.is_skip_tasklist ();
++			// System Settings > Dock: "Minimize windows into application icon"
++			var into_icon = GLib.FileUtils.test (GLib.Path.build_filename (GLib.Environment.get_user_config_dir (),
++				"boskoop", "minimieren-ins-symbol"), GLib.FileTest.EXISTS);
++			var show = window.is_minimized () && !window.is_skip_tasklist () && !into_icon;
+ 			if (show && item == null)
+ 				add (new MinimizedWindowDockItem (window));
+ 			else if (!show && item != null)
+--- lib/Widgets/DockWindow.vala
++++ lib/Widgets/DockWindow.vala
+@@ -555,6 +555,7 @@
+ 				
+ 				var region = controller.position_manager.get_icon_geometry (appitem, use_hidden_region);
+ 				WindowControl.update_icon_regions (appitem.App, region);
++				update_app_symbol_regions (appitem);
+ 			}
+ 			
+ 			update_minimized_regions ();
+@@ -607,6 +608,91 @@
+ 			Gdk.error_trap_pop_ignored ();
+ 		}
+ 		
++		/**
++		 * boskoop: place of the app icon in device pixels for each of its windows (Genie target when
++		 * windows are minimized into the application icon)
++		 */
++		void update_app_symbol_regions (ApplicationDockItem appitem)
++		{
++			unowned Gdk.Window? gdk_window = get_window ();
++			if (gdk_window == null || appitem.App == null)
++				return;
++			var region = controller.position_manager.get_hover_region_for_element (appitem);
++			int win_x, win_y;
++			gdk_window.get_origin (out win_x, out win_y);
++			var scale = gdk_window.get_scale_factor ();
++			region.x = (region.x + win_x) * scale;
++			region.y = (region.y + win_y) * scale;
++			region.width *= scale;
++			region.height *= scale;
++			if (region.width <= 0 || region.height <= 0)
++				return;
++			unowned X.Display display = Gdk.X11.get_default_xdisplay ();
++			var atom = display.intern_atom ("_BOSKOOP_DOCK_SYMBOL", false);
++			Gdk.error_trap_push ();
++			foreach (var window in appitem.App.get_windows ())
++				set_rectangle (display, (X.Window) window.get_xid (), atom, region);
++			Gdk.error_trap_pop_ignored ();
++		}
++		
++		/**
++		 * boskoop: right-click on an empty part of the dock, like on the Mac
++		 */
++		Gee.ArrayList<Gtk.MenuItem> mac_dock_menu_items ()
++		{
++			var de = GLib.Intl.get_language_names ()[0].has_prefix ("de");
++			unowned DockPreferences prefs = controller.prefs;
++			var items = new Gee.ArrayList<Gtk.MenuItem> ();
++			
++			var zoom = new Gtk.CheckMenuItem.with_label (de ? "Vergrößerung" : "Magnification");
++			zoom.active = prefs.ZoomEnabled;
++			zoom.toggled.connect (() => { prefs.ZoomEnabled = zoom.active; });
++			items.add (zoom);
++			
++			var hide = new Gtk.CheckMenuItem.with_label (de ? "Automatisch ein- und ausblenden" : "Automatically hide and show");
++			hide.active = (prefs.HideMode != HideType.NONE);
++			hide.toggled.connect (() => { prefs.HideMode = (hide.active ? HideType.AUTO : HideType.NONE); });
++			items.add (hide);
++			
++			var position = new Gtk.MenuItem.with_label (de ? "Position auf dem Bildschirm" : "Position on Screen");
++			var submenu = new Gtk.Menu ();
++			unowned SList<Gtk.RadioMenuItem>? group = null;
++			Gtk.PositionType[] places = { Gtk.PositionType.LEFT, Gtk.PositionType.BOTTOM, Gtk.PositionType.RIGHT };
++			string[] names = de ? new string[] { "Links", "Unten", "Rechts" } : new string[] { "Left", "Bottom", "Right" };
++			for (var i = 0; i < places.length; i++) {
++				var place = places[i];
++				var radio = new Gtk.RadioMenuItem.with_label (group, names[i]);
++				group = radio.get_group ();
++				radio.active = (prefs.Position == place);
++				radio.toggled.connect (() => {
++					if (radio.active)
++						prefs.Position = place;
++				});
++				radio.show ();
++				submenu.append (radio);
++			}
++			position.set_submenu (submenu);
++			items.add (position);
++			
++			items.add (new Gtk.SeparatorMenuItem ());
++			
++			var settings = new Gtk.MenuItem.with_label (de ? "Dock-Einstellungen …" : "Dock Settings…");
++			settings.activate.connect (() => {
++				try {
++					if (GLib.Environment.find_program_in_path ("boskoop-einstellungen") != null)
++						GLib.Process.spawn_command_line_async ("boskoop-einstellungen dock");
++					else
++						foreach (var item in Factory.item_factory.get_item_for_dock ().get_menu_items ())
++							if (item.get_label () != null) { item.activate (); break; }
++				} catch (GLib.Error e) {
++					warning (e.message);
++				}
++			});
++			items.add (settings);
++			
++			return items;
++		}
++		
+ 		static void set_rectangle (X.Display display, X.Window window, X.Atom atom, Gdk.Rectangle rect)
+ 		{
+ 			long data[4] = { rect.x, rect.y, rect.width, rect.height };
+@@ -662,7 +748,7 @@
+ 			
+ 			if ((button & PopupButton.RIGHT) != 0
+ 				&& (item == null || (event.state & Gdk.ModifierType.CONTROL_MASK) != 0)) {
+-				menu_items = Factory.item_factory.get_item_for_dock ().get_menu_items ();
++				menu_items = mac_dock_menu_items ();
+ 				if ((event.state & Gdk.ModifierType.MOD1_MASK) != 0
+ 					&& (event.state & Gdk.ModifierType.SHIFT_MASK) != 0)
+ 					menu_items.add_all (get_dock_debug_menu_items (controller));

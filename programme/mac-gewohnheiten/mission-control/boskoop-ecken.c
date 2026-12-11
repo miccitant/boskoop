@@ -66,14 +66,26 @@ static void starten (const char *was)
     }
 }
 
-/* In welcher Ecke welches Bildschirms steht der Zeiger? -1 = keine */
-static int ecke_bei (Display *d, Window root, int x, int y, int *weit)
+/* Bildschirm-Anordnung nur bei Aenderung neu holen (nicht bei jeder Mausbewegung) */
+static XRRMonitorInfo *mon = NULL;
+static int anz_mon = 0;
+
+static void monitore_holen (Display *d, Window root)
 {
-  int i, n = 0, e = -1, best = 1 << 30;
-  XRRMonitorInfo *m = XRRGetMonitors (d, root, True, &n);
-  for (i = 0; i < n; i++)
+  if (mon) XRRFreeMonitors (mon);
+  anz_mon = 0;
+  mon = XRRGetMonitors (d, root, True, &anz_mon);
+  if (!mon) anz_mon = 0;
+}
+
+/* In welcher Ecke welches Bildschirms steht der Zeiger? -1 = keine */
+static int ecke_bei (int x, int y, int *weit)
+{
+  int i, e = -1, best = 1 << 30;
+  for (i = 0; i < anz_mon; i++)
     {
-      int l = m[i].x, o = m[i].y, r = m[i].x + m[i].width - 1, u = m[i].y + m[i].height - 1;
+      XRRMonitorInfo *m = &mon[i];
+      int l = m->x, o = m->y, r = m->x + m->width - 1, u = m->y + m->height - 1;
       int cx[4] = { l, r, l, r }, cy[4] = { o, o, u, u }, k;
       if (x < l || x > r || y < o || y > u)
         continue;
@@ -83,7 +95,6 @@ static int ecke_bei (Display *d, Window root, int x, int y, int *weit)
           if (dist < best) { best = dist; if (dist <= RAND) e = k; }
         }
     }
-  if (m) XRRFreeMonitors (m);
   *weit = best;
   return e;
 }
@@ -91,7 +102,7 @@ static int ecke_bei (Display *d, Window root, int x, int y, int *weit)
 int main (void)
 {
   Display *d = XOpenDisplay (NULL);
-  int opcode, ev, err, ecke = -1, bereit = 1, zieht_zuletzt = 0;
+  int opcode, ev, err, ecke = -1, bereit = 1, rr_ev = -1, rr_err, zieht_zuletzt = 0;
   long seit = 0;
   Window root;
   XIEventMask maske;
@@ -111,6 +122,9 @@ int main (void)
   maske.mask_len = sizeof bits;
   maske.mask = bits;
   XISelectEvents (d, root, &maske, 1);
+  if (XRRQueryExtension (d, &rr_ev, &rr_err))
+    XRRSelectInput (d, root, RRScreenChangeNotifyMask);
+  monitore_holen (d, root);
   XFlush (d);
   pf.fd = ConnectionNumber (d);
   pf.events = POLLIN;
@@ -127,6 +141,12 @@ int main (void)
         {
           XEvent e;
           XNextEvent (d, &e);
+          if (rr_ev >= 0 && e.type == rr_ev + RRScreenChangeNotify)
+            {
+              XRRUpdateConfiguration (&e);
+              monitore_holen (d, root);
+              continue;
+            }
           if (e.xcookie.type == GenericEvent && e.xcookie.extension == opcode && XGetEventData (d, &e.xcookie))
             XFreeEventData (d, &e.xcookie);
         }
@@ -134,7 +154,7 @@ int main (void)
         Window r, c; int x, y, wx, wy, weit; unsigned int knoepfe;
         if (!XQueryPointer (d, root, &r, &c, &x, &y, &wx, &wy, &knoepfe))
           continue;
-        int neu = ecke_bei (d, root, x, y, &weit);
+        int neu = ecke_bei (x, y, &weit);
         if (weit >= WEG) bereit = 1;
         if (neu != ecke) { ecke = neu; seit = jetzt_ms (); }
         /* Beim Ziehen (Maustaste gedrueckt, z.B. ein Bildschirmfoto vom Schreibtisch in ein Fenster) wirkt

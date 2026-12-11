@@ -12,16 +12,21 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | mbpfan | GPL-3.0 | https://github.com/linux-on-mac/mbpfan |
 | Plank | GPL-3.0 | https://launchpad.net/plank |
 | KeePassXC | GPL-2.0/3.0 | https://keepassxc.org |
+| KeePassXC-Symbole für die Menüleiste, geändert: grau statt schwarz, damit sie hell und dunkel passen | GPL-2.0/3.0 | KeePassXC 2.7.10 (monochrome-SVGs grau gefärbt, als PNG), `programme/systemeinstellungen/leiste-symbole/keepassxc` |
 | Prism Launcher (Flatpak) | GPL-3.0 | https://prismlauncher.org |
 | LocalSend (Flatpak) | Apache-2.0 | https://localsend.org |
 | Ulauncher | GPL-3.0 | https://ulauncher.io |
 | apfs-fuse/linux-apfs-rw (apfs-dkms) | GPL-2.0 | https://github.com/linux-apfs/linux-apfs-rw |
 | xf86-input-libinput (Trackpad-Treiber), geändert: höhere Grenze für ScrollPixelDistance | MIT | Ubuntu-Quelle 1.4.0-1ubuntu24.04.1, Änderung in `programme/trackpad-treiber/deb-bauen.sh` |
 | Thunar (Dateimanager), geändert: versteckte Dateien blass, Leertaste für die Übersicht, Umbenennen im Fenster | GPL-2.0 | Linux-Mint-Quelle 4.18.8+mint1, Änderungen in `programme/thunar-blass/versteckt-blass.patch` `uebersicht.patch` und `umbenennen.patch` |
+| xfwm4 (Fenstermanager), geändert: Genie-Effekt beim Minimieren, grüner Knopf = Vollbild | GPL-2.0 | Ubuntu-Quelle 4.18.0-1build3, Änderung in `programme/fenster-genie/genie.patch` |
+| Vosk (Offline-Spracherkennung) mit kleinen Modellen de/en | Apache-2.0 | https://alphacephei.com/vosk |
+| Emoji-Namen und -Liste (Unicode emoji-test.txt, CLDR annotations) | Unicode License v3 | https://www.unicode.org/license.txt |
+| Wetterdaten Open-Meteo (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com |
 | broadcom-sta (WLAN-Treiber) | proprietär, über Ubuntu „restricted“ weitergebbar | Ubuntu-Archiv |
 
 ## Grafik
 
-Der Pixel-Apfel im boskoop-Logo, App-Symbol, Apfelmenü und Startbild stammt von **Heidi Trimmel**.
+Der Pixel-Apfel im boskoop-Logo, App-Symbol, Apfelmenü, Startbild und in den Hintergrundbildern stammt von **Heidi Trimmel**.
 
 Nicht enthalten: Google Chrome und andere Programme, die nicht weitergegeben werden dürfen.

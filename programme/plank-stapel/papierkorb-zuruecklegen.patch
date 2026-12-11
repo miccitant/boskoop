@@ -1,0 +1,43 @@
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -226,14 +226,35 @@
+ 		
+ 		void restore_file (File f)
+ 		{
++			// boskoop: Das FileInfo muss leben, solange der Pfad gebraucht wird (vorher "unowned" auf
++			// ein sofort freigegebenes Objekt). Verschieben mit Rueckfall auf Kopieren, fehlende Ordner
++			// anlegen, nichts ueberschreiben; klappt das nicht, macht es "gio trash --restore".
+ 			try {
+-				unowned string? orig_path = f.query_info (FileAttribute.TRASH_ORIG_PATH, 0, null).get_attribute_string (FileAttribute.TRASH_ORIG_PATH);
+-				if (orig_path != null) {
+-					var destFile = File.new_for_path (orig_path);
+-					f.move (destFile, FileCopyFlags.NOFOLLOW_SYMLINKS | FileCopyFlags.ALL_METADATA | FileCopyFlags.NO_FALLBACK_FOR_MOVE, null, null);
++				var info = f.query_info (FileAttribute.TRASH_ORIG_PATH, FileQueryInfoFlags.NONE, null);
++				string? orig_path = info.get_attribute_string (FileAttribute.TRASH_ORIG_PATH);
++				if (orig_path == null)
++					throw new IOError.NOT_FOUND ("no original path");
++				var destFile = File.new_for_path (orig_path);
++				var parent = destFile.get_parent ();
++				if (parent != null && !parent.query_exists ())
++					parent.make_directory_with_parents ();
++				if (parent != null && destFile.query_exists ()) {
++					var basis = destFile.get_basename ();
++					var punkt = basis.last_index_of_char ('.');
++					var name = punkt > 0 ? basis.substring (0, punkt) : basis;
++					var endung = punkt > 0 ? basis.substring (punkt) : "";
++					for (var n = 2; destFile.query_exists () && n < 100; n++)
++						destFile = parent.get_child ("%s %d%s".printf (name, n, endung));
+ 				}
++				f.move (destFile, FileCopyFlags.NOFOLLOW_SYMLINKS, null, null);
+ 			} catch (GLib.Error e) {
+-				warning ("Could not restore file from the trash.");
++				warning ("Could not restore file from the trash (%s), trying gio", e.message);
++				try {
++					Process.spawn_async (null, { "gio", "trash", "--restore", f.get_uri () }, null,
++						SpawnFlags.SEARCH_PATH, null, null);
++				} catch (SpawnError e2) {
++					warning ("Could not restore file from the trash: %s", e2.message);
++				}
+ 			}
+ 		}
+ 		

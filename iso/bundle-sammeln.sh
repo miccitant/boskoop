@@ -40,6 +40,19 @@ done
 
 # Persoenliches / Geraeteabhaengiges raus
 rm -rf "$K/.config/toshy/"*.bak* "$K/.config/xfce4/xfce4-screenshooter" "$K/.config/toshy/keymapper-temp"
+# Toshy-Leistensymbol: Einstellungen nur alle 3 s statt jede Sekunde neu lesen, Dienste alle 5 s statt 2 s
+# pruefen (spart im Leerlauf ~1 % CPU; frueher meldete es Aenderungen nur schneller)
+TM=$K/.config/toshy/toshy_common/monitoring.py
+if [ -f "$TM" ]; then
+    python3 -I - "$TM" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p).read()
+s2 = re.sub(r"(def _monitor_loop\(self\):.*?while not self\.stop_monitoring:\s*\n\s*)time\.sleep\(1\)", r"\1time.sleep(3)", s, count=1, flags=re.S)
+s2 = s2.replace("time.sleep(2)  # Check every 2 seconds", "time.sleep(5)  # boskoop: alle 5 s")
+open(p, "w").write(s2)
+print("Toshy-Symbol sparsamer:", "ja" if s2 != s else "nicht gefunden (Toshy geaendert?)")
+PY
+fi
 rm -f  "$K/.config/xfce4/desktop/"icons.screen*.rc "$K/.config/gtk-3.0/bookmarks"
 X=$K/.config/xfce4/xfconf/xfce-perchannel-xml
 rm -f "$X/displays.xml" "$X/keyboard-layout.xml" "$X/xfce4-screenshooter.xml"   # Bildschirm/Tastatur waehlt jeder selbst
@@ -53,6 +66,10 @@ rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-
 # Knopf-Aktion des power-managers auf 0; der Wert des Referenz-Kontos darf nicht ins ISO (Mint-Standard: fragen)
 rm -f  "$K/.config/autostart/ausschaltknopf.desktop"
 sed -i '/name="power-button-action"/d' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml" 2>/dev/null || true
+# Bildschirmschoner und Zeiten fuer dunklen Bildschirm/Energiesparen sind persoenlich: Mint-Standard behalten
+rm -f "$X/xfce4-screensaver.xml"
+sed -i -E '/name="(blank-on-(ac|battery)|dpms-on-(ac|battery)-(off|sleep)|inactivity-on-(ac|battery)|inactivity-sleep-mode-on-(ac|battery))"/d' \
+    "$X/xfce4-power-manager.xml" 2>/dev/null || true
 # Schwung startet systemweit aus /etc/xdg/autostart; KeePassXC-Autostart ist persoenlich (feste Skalierung);
 # light-locker abgeschaltet heisst ohne eigenen Bildschirmschoner: keine Bildschirmsperre
 rm -f  "$K/.config/autostart/schwung.desktop" "$K/.config/autostart/org.keepassxc.KeePassXC.desktop" \
@@ -62,18 +79,8 @@ rm -rf "$K/.config/systemd/user/thunar.service.d"
 rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
-# Dock: Finder, Programme (wie Launchpad), Firefox, Terminal, KeePassXC, Prism Launcher, ganz rechts Papierkorb
-L=$K/.config/plank/dock1/launchers
-item() { printf '[PlankDockItemPreferences]\nLauncher=file://%s\n' "$2" > "$L/$1.dockitem"; }
-item thunar @@HOME@@/.local/share/applications/thunar.desktop
-item boskoop-programme /usr/share/applications/boskoop-programme.desktop
-item firefox /usr/share/applications/firefox.desktop
-item xfce4-terminal /usr/share/applications/xfce4-terminal.desktop
-item keepassxc @@HOME@@/.local/share/applications/org.keepassxc.KeePassXC.desktop
-item prismlauncher /var/lib/flatpak/exports/share/applications/org.prismlauncher.PrismLauncher.desktop
-item boskoop-einstellungen /usr/share/applications/boskoop-einstellungen.desktop
-# Papierkorb: Plank's eingebautes Docklet (leer/voll, Dateien darauf ziehen, Rechtsklick leeren)
-printf '[PlankDockItemPreferences]\nLauncher=docklet://trash\n' > "$L/trash.dockitem"
+# Dock: die Eintraege baut im-chroot.sh, wenn alle Programme installiert sind (nur was es wirklich gibt,
+# keine Pfade ins eigene Home: Plank wirft Eintraege weg, deren Programm es beim ersten Start nicht findet)
 
 # Icons/Themes liegen im ISO systemweit -> Pfade umbiegen
 grep -rIl "$S/.local/share/icons" "$K" | while read -r f; do
@@ -188,6 +195,12 @@ printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfc
 sed -i 's/^Name=Thunar File Manager$/Name=Finder/' "$K/.local/share/applications/thunar.desktop"
 # Finder: eigenes Symbol (Pixel-Gesicht mit Sonnenbrille) statt des Apple-Finders aus WhiteSur
 sed -i 's#^Icon=.*#Icon=boskoop-finder#' "$K/.local/share/applications/thunar.desktop"
+# ... und systemweit, damit das Dock "Finder" ohne Pfad ins eigene Home starten kann
+if grep -q '@@HOME@@' "$K/.local/share/applications/thunar.desktop"; then
+    echo "HINWEIS: thunar.desktop enthaelt Pfade ins Home, Dock nimmt das normale Thunar"
+else
+    put "$K/.local/share/applications/thunar.desktop" usr/local/share/applications/thunar.desktop 644
+fi
 # Finder: versteckte Dateien wie am Mac zuerst ausgeblendet, keine Fenstergroesse des Referenz-Kontos
 sed -i -E '/name="last-(show-hidden|window-width|window-height|window-maximized)"/d' \
     "$K/.config/xfce4/xfconf/xfce-perchannel-xml/thunar.xml"
@@ -206,7 +219,7 @@ cat > "$K/.config/autostart/willkommen.desktop" <<'EOT'
 [Desktop Entry]
 Type=Application
 Name=Willkommen
-Exec=sh -c "sleep 4; willkommen --einmal"
+Exec=willkommen --einmal
 NoDisplay=true
 EOT
 # Umzugsassistent "Daten vom Mac uebernehmen" (Time Machine, Mac-Festplatte, Ordner)
@@ -239,12 +252,31 @@ put $M/touchegg.conf usr/share/boskoop/mac-gewohnheiten/touchegg.conf 644
 install -D -m 644 "$M/touchegg.conf" "$K/.config/touchegg/touchegg.conf"
 rm -f "$K/.config/touchegg/touchegg.conf.vor-boskoop" "$K/.config/Thunar/keine-uebersicht" "$K/.config/boskoop/ecken.conf"
 
+# ---------- Mac-Lieblinge: Kontrollzentrum, Mitteilungszentrale, Night Shift, Emoji, Diktieren, ⌘Tab/⌘`, Tags ----------
+# Konten bekommen es ueber die Willkommenstour (Extra "lieblinge", Standard an); siehe programme/mac-lieblinge
+L=$C/programme/mac-lieblinge
+sh "$L/bauen.sh" "$R/usr/local/bin"
+put $L/diktat/boskoop-diktat                  usr/local/bin/boskoop-diktat 755
+put $L/tags/boskoop-tags                      usr/local/bin/boskoop-tags 755
+put $L/emoji/emoji.tsv                        usr/share/boskoop/emoji.tsv 644
+for f in lieblinge-konto toshy-lieblinge.py tags/tags-aktion.py; do
+    put $L/$f usr/share/boskoop/mac-lieblinge/$(basename $f) 755; done
+put $L/diktat/einrichten.sh                   usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh 755
+put $L/symbole/boskoop-kontrollzentrum.svg    usr/local/share/icons/hicolor/scalable/apps/boskoop-kontrollzentrum.svg 644
+for f in $L/tags/boskoop-tag-*.svg; do put $f usr/local/share/icons/hicolor/scalable/emblems/$(basename $f) 644; done
+for f in boskoop-kontrollzentrum boskoop-nachtmodus boskoop-emoji boskoop-diktat; do
+    put $L/starter/$f.desktop usr/share/applications/$f.desktop 644; done
+put $L/starter/autostart-boskoop-nachtschicht.desktop  etc/xdg/autostart/boskoop-nachtschicht.desktop 644
+put $L/starter/autostart-boskoop-diktat-taste.desktop  etc/xdg/autostart/boskoop-diktat-taste.desktop 644
+
 # ---------- Verschiedene MacBooks (2012-2015): Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
 # Auch Starts ueber den Namen "keepassxc" (Sitzung wiederherstellen) skaliert
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc 755
-sed -i 's#^Exec=env QT_SCALE_FACTOR=[0-9]* keepassxc#Exec=keepassxc-skaliert#' "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop"
+# alle Exec-Zeilen (auch Aktionen): fruehere feste Skalierung oder der Wrapper im eigenen Home (~/.local/bin/keepassxc)
+sed -i -E 's#^Exec=env QT_SCALE_FACTOR=[0-9.]* keepassxc#Exec=keepassxc-skaliert#; s#^Exec=[^ ]*/keepassxc( |$)#Exec=keepassxc-skaliert\1#' \
+    "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop"
 cat > "$K/.config/autostart/mac-skalierung.desktop" <<'EOT'
 [Desktop Entry]
 Type=Application
@@ -256,6 +288,17 @@ EOT
 # Akku-Limit: merken, ob dieses MacBook es unterstuetzt (fuer die Willkommenstour)
 sed -i 's#^exit \$RC$#mkdir -p /run/akku-limit; [ $RC = 0 ] \&\& echo ok > /run/akku-limit/status || echo nein > /run/akku-limit/status\nexit $RC#' "$R/usr/local/bin/akku-limit-apply"
 echo "KeePassXC-Start: $(grep -c '^Exec=keepassxc-skaliert' "$K/.local/share/applications/org.keepassxc.KeePassXC.desktop")  (soll >=1)"
+# Starter, die auf ein Programm im eigenen Home zeigen, das neue Konten gar nicht haben
+kaputt=0
+for f in $(grep -rlE '^Exec=@@HOME@@/' "$K" --include='*.desktop' 2>/dev/null); do
+    for z in $(sed -nE 's#^Exec=@@HOME@@/([^ ]*).*#\1#p' "$f"); do
+        p="$K/$z"
+        # Verweise in /etc/skel zeigen auf @@HOME@@/...: im Bundle selbst nachsehen
+        if [ -L "$p" ]; then t=$(readlink "$p"); case "$t" in @@HOME@@/*) p="$K/${t#@@HOME@@/}";; esac; fi
+        [ -e "$p" ] || { kaputt=$((kaputt+1)); echo "  kaputter Starter: $f -> ~/$z"; }
+    done
+done
+echo "Kaputte Starter: $kaputt  (soll 0)"
 echo "Akku-Status: $(grep -c run/akku-limit/status "$R/usr/local/bin/akku-limit-apply")  (soll 1)"
 
 # ---------- Aeltere Macs (2009-2011): Festplatten-Optimierung ----------
@@ -313,6 +356,18 @@ put $C/programme/thunar-blass/umbenennen.patch usr/local/share/boskoop/wache/thu
 put $C/programme/thunar-blass/info-folgt.patch usr/local/share/boskoop/wache/thunar-blass/info-folgt.patch 644
 put $C/programme/plank-stapel/deb-bauen.sh      usr/local/share/boskoop/wache/plank-stapel/deb-bauen.sh 644
 put $C/programme/plank-stapel/stapel.patch      usr/local/share/boskoop/wache/plank-stapel/stapel.patch 644
+put $C/programme/plank-stapel/zoom-fluessig.patch usr/local/share/boskoop/wache/plank-stapel/zoom-fluessig.patch 644
+put $C/programme/plank-stapel/minimiert.patch  usr/local/share/boskoop/wache/plank-stapel/minimiert.patch 644
+put $C/programme/plank-stapel/mac-ordnung.patch usr/local/share/boskoop/wache/plank-stapel/mac-ordnung.patch 644
+put $C/programme/plank-stapel/log-sicher.patch usr/local/share/boskoop/wache/plank-stapel/log-sicher.patch 644
+put $C/programme/plank-stapel/papierkorb-zuruecklegen.patch usr/local/share/boskoop/wache/plank-stapel/papierkorb-zuruecklegen.patch 644
+put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
+# Dock ueber die Absturz-Wache starten (Referenz-Konto startet evtl. plain "plank")
+install -D -m 644 "$C/config/skel/.config/autostart/plank.desktop" "$K/.config/autostart/plank.desktop"
+put $C/programme/fenster-genie/deb-bauen.sh     usr/local/share/boskoop/wache/fenster-genie/deb-bauen.sh 644
+put $C/programme/fenster-genie/genie.patch      usr/local/share/boskoop/wache/fenster-genie/genie.patch 644
+put $C/programme/appmenu-fest/deb-bauen.sh      usr/local/share/boskoop/wache/appmenu-fest/deb-bauen.sh 644
+put $C/programme/appmenu-fest/absturz-fix.patch usr/local/share/boskoop/wache/appmenu-fest/absturz-fix.patch 644
 put $U/quelle-holen.sh       usr/local/share/boskoop/wache/quelle-holen.sh 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
@@ -329,12 +384,16 @@ rsync -a --exclude LIESMICH.md "$C/programme/finder-extras/" "$R/usr/share/bosko
 # Papierkorb im Dock: deutsche Texte fuer Plank (im-chroot.sh richtet sie ein)
 mkdir -p "$R/usr/share/boskoop/papierkorb"
 rsync -a --exclude LIESMICH.md "$C/programme/papierkorb/" "$R/usr/share/boskoop/papierkorb/quelle/"
+# Pixel-Symbole (Mac-Programme, Ordner, Papierkorb; im-chroot.sh baut sie in WhiteSur ein)
+mkdir -p "$R/usr/share/boskoop/pixel-symbole"
+rsync -a --exclude LIESMICH.md --exclude quelle "$C/programme/pixel-symbole/" "$R/usr/share/boskoop/pixel-symbole/quelle/"
 
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 
-# ---------- Eigenes Hintergrundbild ----------
-put $C/iso/boskoop.png usr/share/backgrounds/boskoop/boskoop.png 644
+# ---------- Eigene Hintergrundbilder (10 Motive in allen MacBook-Aufloesungen; im-chroot.sh richtet sie ein) ----------
+mkdir -p "$R/usr/share/boskoop/hintergruende"
+rsync -a --exclude LIESMICH.md --exclude machen.py "$C/programme/hintergruende/" "$R/usr/share/boskoop/hintergruende/quelle/"
 put $C/iso/boskoop-logo.svg usr/share/icons/hicolor/scalable/apps/boskoop.svg 644
 # Finder-Symbol: eigener Name, Thunars Fenstersymbol und WhiteSurs "file-manager" (dort der Apple-Finder)
 for n in boskoop-finder org.xfce.thunar Thunar; do
@@ -347,12 +406,14 @@ done
 # Systemeinstellungen wie am Mac; siehe programme/systemeinstellungen
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
 put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
+put $C/programme/systemeinstellungen/boskoop-einstellungen.svg usr/share/icons/hicolor/scalable/apps/boskoop-einstellungen.svg 644
 # Menueleisten-Symbole passend zu Hell/Dunkel (Toshy als ⌘, Apfel in Akzentfarbe)
 LS=$C/programme/systemeinstellungen/leiste-symbole
 for t in "$R"/usr/share/icons/WhiteSur*; do
     n=$(basename "$t"); case "$n" in WhiteSur-dark*) art=dunkel;; WhiteSur|WhiteSur-light) art=hell;; *) continue;; esac
     for f in "$LS/$art"/*.svg "$LS/boskoop-apfel.svg"; do put "$f" "usr/local/share/icons/$n/apps/scalable/$(basename "$f")" 644; done
 done
+for f in "$LS"/keepassxc/*.png; do put "$f" "usr/local/share/icons/application/scalable/apps/$(basename "$f")" 644; done
 # Apfel-Menue oben links (wie das Apple-Menue), Programme-Symbol im Dock; siehe programme/apfelmenue
 put $C/iso/boskoop-apfel.svg usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg 644
 A=$C/programme/apfelmenue
@@ -398,5 +459,5 @@ open(p, "w", encoding="utf-8").write(s2)
 PY
 put $C/extras/ascii/boskoop.ans usr/share/boskoop/boskoop.ans 644
 put $C/extras/ascii/boskoop-info usr/local/bin/boskoop-info 755
-sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.png"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
-echo "Hintergrund: $(grep -c boskoop/boskoop.png "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"
+sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.jpg"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+echo "Hintergrund: $(grep -c boskoop/boskoop.jpg "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"

@@ -4,7 +4,7 @@
 
 This guide is for you if you have only ever used a Mac and have never touched Linux. You don't need any prior knowledge, and you don't have to type any commands.
 
-**What is boskoop?** A free operating system for old MacBooks, in other words a replacement for macOS. It is Linux, but it looks like a Mac and works like one: Dock at the bottom, menu bar at the top, Cmd+C and Cmd+V as usual.
+**What is boskoop?** A free operating system for old Intel Macs (MacBook, iMac, Mac mini), in other words a replacement for macOS. It is Linux, but it looks like a Mac and works like one: Dock at the bottom, menu bar at the top, Cmd+C and Cmd+V as usual.
 
 **Time needed:** about an hour, plus the download.
 
@@ -12,17 +12,18 @@ This guide is for you if you have only ever used a Mac and have never touched Li
 
 ## What you need
 
-- Your old MacBook (Intel, made roughly 2009 to 2015), plugged in
+- Your old Mac (Intel, made roughly 2009 to 2015), a MacBook plugged in. iMac and Mac mini work too but are not tested yet: we'd love to hear how it goes.
 - A **USB stick with at least 8 GB**. Everything on it will be erased.
-- A computer with internet for the download. This can be the old MacBook itself, as long as it still starts.
+- A computer with internet for the download. This can be the old Mac itself, as long as it still starts.
 - For MacBooks from 2015 with USB-C only: an adapter for the stick
+- For an iMac, Mac mini or Mac Pro: a keyboard with an Option key (⌥), ideally an Apple keyboard or a wired one
 - Your Wi-Fi password, for Wi-Fi during setup
 
-Not sure which MacBook you have? On the Mac, click the Apple menu at the top left and choose "About This Mac". It says something like "MacBook Pro (13-inch, Late 2013)".
+Not sure which Mac you have? On the Mac, click the Apple menu at the top left and choose "About This Mac". It says something like "MacBook Pro (13-inch, Late 2013)".
 
 ## Step 1: Back up your data
 
-**Important:** Installing erases macOS and all data on the MacBook. So back up everything you want to keep first.
+**Important:** Installing erases macOS and all data on the Mac. So back up everything you want to keep first.
 
 - The easiest way is **Time Machine** to an external drive (System Preferences › Time Machine).
 - Or copy photos, documents and music by hand to an external drive or a second stick.
@@ -50,14 +51,14 @@ There is a free app for this called **balenaEtcher**.
    - Click **"Flash!"** and enter your password when the Mac asks for it.
 4. Wait until "Flash Complete" appears (about 10 minutes). Afterwards the Mac may say it can't read the stick. That's normal, just click "Eject".
 
-## Step 4: Start the MacBook from the stick
+## Step 4: Start the Mac from the stick
 
-1. Turn off the MacBook and plug in the stick.
+1. Turn off the Mac and plug in the stick.
 2. Turn it on and **immediately hold down the Option key (⌥, also "alt")** until icons appear.
 3. Click the yellow **"EFI Boot"** icon (or choose it with the arrow keys and press Enter).
 4. A menu with white text appears. Choose **"Start boskoop"** and press Enter. After a minute or two you see the boskoop desktop.
 
-Now boskoop runs from the stick only. Nothing on the MacBook has changed yet. Take your time to check that Wi-Fi, sound and the trackpad work. If you change your mind: turn it off, pull out the stick, and your Mac starts as before.
+Now boskoop runs from the stick only. Nothing on the Mac has changed yet. Take your time to check that Wi-Fi, sound and the trackpad work. If you change your mind: turn it off, pull out the stick, and your Mac starts as before.
 
 The screen stays black? Start again and choose "compatibility mode" in the white menu.
 
@@ -76,7 +77,7 @@ The screen stays black? Start again and choose "compatibility mode" in the white
 ## Step 6: The first start
 
 1. Log in with your password.
-2. boskoop briefly sets itself up: Mac keyboard, screen size and battery protection to match your MacBook.
+2. boskoop briefly sets itself up: Mac keyboard, screen size and on a MacBook battery protection, to match your Mac.
 3. If asked, **log out and log in again once**.
 4. The **Welcome tour** opens. It shows you the most important things and offers to bring over your data from the Mac.
 
@@ -106,4 +107,4 @@ Every now and then a shield icon appears at the top right. Click it, choose "Ins
 
 ## Help
 
-The full description of all features and a list of MacBook models is in the [guide](GUIDE.md). You can ask questions and report problems on [macfixer.org](https://macfixer.org) or as an [issue on GitHub](https://github.com/miccitant/boskoop/issues), in English or German. Please say which MacBook you have.
+The full description of all features and a list of Mac models is in the [guide](GUIDE.md). You can ask questions and report problems on [macfixer.org](https://macfixer.org) or as an [issue on GitHub](https://github.com/miccitant/boskoop/issues), in English or German. Please say which Mac you have.

@@ -12,12 +12,13 @@ BENUTZER=${SUDO_USER:?Bitte mit sudo als normaler Benutzer starten}
 W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
-VERSION=${VERSION:-22.3.2}   # 22.3.2: langsameres Trackpad + Nachscrollen, blasse versteckte Dateien
+VERSION=${VERSION:-22.3.2}   # 22.3.2: Apfel-Menue, Mission Control, Spotlight, Mac-Programme, Startbild, 32-Bit-EFI fuer 2006-2008
 OUT=$D/boskoop-$VERSION.iso
 NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
+SCHRITT="Start"
 [ -f "$ISO" ] || { echo "Mint-ISO fehlt in $D"; exit 1; }
-echo "== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"
+SCHRITT="== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"; echo "$SCHRITT"
 # aktive Ecken (boskoop-ecken) und Mission Control (boskoop-mission) werden beim Einsammeln gebaut
 apt-get install -y --no-install-recommends gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
@@ -28,9 +29,9 @@ R=$W/root
 aufraeumen() {
     for m in run dev/pts dev sys proc; do umount -lf "$R/$m" 2>/dev/null || true; done
 }
-trap 'echo "FEHLER in Zeile $LINENO"; aufraeumen' EXIT
+trap 'echo "FEHLER bei: $SCHRITT"; aufraeumen' EXIT
 
-echo "== 1/6 Werkzeuge und eigene Pakete (Trackpad-Treiber, Thunar)"
+SCHRITT="== 1/6 Werkzeuge und eigene Pakete (Trackpad-Treiber, Thunar)"; echo "$SCHRITT"
 command -v xorriso >/dev/null || apt-get install -y xorriso
 command -v mcopy >/dev/null && command -v mkfs.vfat >/dev/null || apt-get install -y mtools dosfstools
 apt-get install -y --no-install-recommends dpkg-dev debhelper fakeroot quilt \
@@ -45,8 +46,18 @@ apt-get install -y --no-install-recommends gnome-common valac libbamf3-dev libca
     libgdk-pixbuf-2.0-dev libgee-0.8-dev libgnome-menu-3-dev libwnck-3-dev libxml2-utils libx11-dev \
     valadoc at-spi2-core dbus-x11 xvfb >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/plank-stapel/deb-bauen.sh" "$D/debs"
+# Fenstermanager (xfwm4) mit Genie-Effekt und gruenem Knopf = Vollbild
+apt-get install -y --no-install-recommends libdrm-dev libepoxy-dev libstartup-notification0-dev libxfixes-dev \
+    libxpresent-dev libxres-dev x11proto-present-dev >/dev/null
+sudo -u "$BENUTZER" sh "$C/programme/fenster-genie/deb-bauen.sh" "$D/debs"
+# Mac-Lieblinge (Kontrollzentrum, Emoji ...) werden beim Einsammeln gebaut
+apt-get install -y --no-install-recommends libxtst-dev libatspi2.0-dev >/dev/null
+# Globales Menue oben ohne Abstuerze (Korrektur im Menue-Modul)
+apt-get install -y --no-install-recommends meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev \
+    libxfce4panel-2.0-dev libxfconf-0-dev >/dev/null
+sudo -u "$BENUTZER" sh "$C/programme/appmenu-fest/deb-bauen.sh" "$D/debs"
 
-echo "== 2/6 Mint entpacken"
+SCHRITT="== 2/6 Mint entpacken"; echo "$SCHRITT"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"
 xorriso -osirrox on -indev "$ISO" -extract /casper/filesystem.squashfs "$W/filesystem.squashfs" \
         -extract /md5sum.txt "$W/md5sum.txt" -extract /.disk/info "$W/info" \
@@ -55,7 +66,7 @@ xorriso -osirrox on -indev "$ISO" -extract /casper/filesystem.squashfs "$W/files
 unsquashfs -d "$R" "$W/filesystem.squashfs"
 rm "$W/filesystem.squashfs"
 
-echo "== 3/6 Unser Setup hineinkopieren"
+SCHRITT="== 3/6 Unser Setup hineinkopieren"; echo "$SCHRITT"
 rsync -a --chown=root:root "$D/bundle/root/" "$R/"
 rsync -a --chown=root:root "$D/bundle/skel/" "$R/etc/skel/"
 echo 80 > "$R/etc/akku-limit.conf"
@@ -65,21 +76,29 @@ sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R
 install -m 755 "$C/iso/im-chroot.sh" "$R/tmp/im-chroot.sh"
 mkdir -p "$R/tmp/debs"; cp "$D"/debs/*.deb "$R/tmp/debs/"
 
-echo "== 4/6 Programme installieren (Internet noetig)"
+SCHRITT="== 4/6 Programme installieren (Internet noetig)"; echo "$SCHRITT"
 for m in proc sys dev dev/pts run; do mount --bind "/$m" "$R/$m"; done
 mv "$R/etc/resolv.conf" "$R/etc/resolv.conf.orig" 2>/dev/null || true
-cp -L /etc/resolv.conf "$R/etc/resolv.conf"
+# Namensaufloesung im chroot: zuerst wie der Rechner selbst, faellt die aus (manche Router liefern
+# zeitweise kein DNS), weiter zu oeffentlichen Servern. Gilt nur waehrend des Baus.
+{ grep '^nameserver' /etc/resolv.conf | head -1
+  echo "nameserver 9.9.9.9"; echo "nameserver 1.1.1.1"
+  echo "options timeout:3 attempts:3"; } > "$R/etc/resolv.conf"
+# ... und wirklich ueber diese Datei fragen (nicht ueber systemd-resolved des Rechners)
+cp -p "$R/etc/nsswitch.conf" "$R/etc/nsswitch.conf.bau"
+sed -i 's/^hosts:.*/hosts: files dns/' "$R/etc/nsswitch.conf"
 printf '#!/bin/sh\nexit 101\n' > "$R/usr/sbin/policy-rc.d"; chmod 755 "$R/usr/sbin/policy-rc.d"
 chroot "$R" /bin/sh /tmp/im-chroot.sh 2>&1 | tee "$D/bau-protokoll.txt"
 [ "$(tail -1 "$D/bau-protokoll.txt")" = "chroot fertig." ] || { echo "Installation im ISO fehlgeschlagen, siehe bau-protokoll.txt"; exit 1; }
 rm -f "$R/usr/sbin/policy-rc.d" "$R/tmp/im-chroot.sh"
 rm -f "$W/BOOTIA32.EFI"; [ -f "$R/tmp/BOOTIA32.EFI" ] && mv "$R/tmp/BOOTIA32.EFI" "$W/BOOTIA32.EFI"
 rm -f "$R/etc/resolv.conf"; mv "$R/etc/resolv.conf.orig" "$R/etc/resolv.conf" 2>/dev/null || true
+mv "$R/etc/nsswitch.conf.bau" "$R/etc/nsswitch.conf"
 aufraeumen
 
 # MacBooks 2006-2008 (32-Bit-EFI): BOOTIA32.EFI in die EFI-Startpartition des ISOs,
 # und nach der Installation GRUB fuer i386-efi einrichten (boskoop-efi32 via ubiquity/success_command)
-EXTRA=""; EXTRA_NACH_REPLAY=""; EFI_IM_BAUM=""; SEED=""
+EXTRA=""; EXTRA_NACH_REPLAY=""; EFI_IM_BAUM=""; SEED=""; SEED_NEU=""
 efi32_einbauen() {
     mkdir -p "$W/neu/.disk"
     [ -f "$W/BOOTIA32.EFI" ] || { echo "HINWEIS: BOOTIA32.EFI fehlt, ISO startet nicht auf MacBooks 2006-2008"; return 0; }
@@ -93,12 +112,13 @@ efi32_einbauen() {
         dd if="$ISO" of="$W/efi-alt.img" bs=512 skip="$1" count=$(( $2 - $1 + 1 )) status=none
     fi
     rm -rf "$W/efi-inhalt"; mkdir -p "$W/efi-inhalt"
-    mcopy -s -n -i "$W/efi-alt.img" '::/*' "$W/efi-inhalt/"
+    mcopy -s -n -D o -i "$W/efi-alt.img" '::/*' "$W/efi-inhalt/" </dev/null
     kb=$(( $(du -sk "$W/efi-inhalt" | cut -f1) + $(du -k "$W/BOOTIA32.EFI" | cut -f1) + 1024 ))
     rm -f "$W/neu/efi.img"; mkfs.vfat -C -n BOSKOOP "$W/neu/efi.img" "$kb" >/dev/null
-    mcopy -s -i "$W/neu/efi.img" "$W/efi-inhalt"/* ::/
-    mmd -i "$W/neu/efi.img" ::/EFI ::/EFI/BOOT 2>/dev/null || true
-    mcopy -o -i "$W/neu/efi.img" "$W/BOOTIA32.EFI" ::/EFI/BOOT/BOOTIA32.EFI
+    # mtools fragt sonst bei schon vorhandenen Namen nach (unsichtbar, der Bau haengt): -D o/s, keine Eingabe
+    mcopy -s -D o -i "$W/neu/efi.img" "$W/efi-inhalt"/* ::/ </dev/null
+    mmd -D s -i "$W/neu/efi.img" ::/EFI ::/EFI/BOOT </dev/null 2>/dev/null || true
+    mcopy -D o -i "$W/neu/efi.img" "$W/BOOTIA32.EFI" ::/EFI/BOOT/BOOTIA32.EFI </dev/null
     echo "EFI-Startpartition ($kb KB):"; mdir -/ -b -i "$W/neu/efi.img" ::/EFI
     if [ -n "$EFI_IM_BAUM" ]; then mkdir -p "$W/neu/boot/grub"; mv "$W/neu/efi.img" "$W/neu/$EFI_IM_BAUM"
         EXTRA="$EXTRA -map $W/neu/$EFI_IM_BAUM /$EFI_IM_BAUM"
@@ -118,23 +138,34 @@ efi32_einbauen() {
         EXTRA="$EXTRA -map $W/neu/$SEED /$SEED"
         echo "Installer-Befehl: $(grep success_command "$W/neu/$SEED")"
     else
-        SEED=""; echo "HINWEIS: Preseed nicht gefunden, nach der Installation auf MacBooks 2006-2008 von Hand: sudo boskoop-efi32 /target"
+        # Mint 22.3 startet ohne Preseed-Datei: eigene mitgeben und in Schritt 5 in die Startzeilen haengen
+        SEED=preseed/boskoop.seed; SEED_NEU=ja
+        mkdir -p "$W/neu/preseed"
+        echo "ubiquity ubiquity/success_command string /usr/local/sbin/boskoop-efi32 /target || true" > "$W/neu/$SEED"
+        EXTRA="$EXTRA -map $W/neu/$SEED /$SEED"
+        echo "Installer-Befehl (eigene Preseed-Datei): $(cat "$W/neu/$SEED")"
     fi
 }
 efi32_einbauen
 
-echo "== 5/6 System wieder einpacken (dauert am laengsten)"
+SCHRITT="== 5/6 System wieder einpacken (dauert am laengsten)"; echo "$SCHRITT"
 mkdir -p "$W/neu/casper" "$W/neu/.disk"
 chroot "$R" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$W/neu/casper/filesystem.manifest"
 du -sx --block-size=1 "$R" | cut -f1 > "$W/neu/casper/filesystem.size"
 mksquashfs "$R" "$W/neu/casper/filesystem.squashfs" -noappend -comp xz -b 1M -mem 1G
-sed 's/^Linux Mint/boskoop (basierend auf Linux Mint)/' "$W/info" > "$W/neu/.disk/info"
+# Der Live-Installer nimmt die ersten zwei Woerter als Namen ("Install boskoop 22.3.2")
+sed "s/^Linux Mint/$NAME auf Basis von Linux Mint/" "$W/info" > "$W/neu/.disk/info"
 # Startmenue: "boskoop" statt "Linux Mint"
 mkdir -p "$W/neu/boot/grub" "$W/neu/isolinux"
 for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
     if [ -f "$W/$(basename $f)" ]; then
         sed -e "s/Linux Mint 22\\.3 Xfce 64-bit/$NAME (Linux Mint Xfce)/g" -e 's/Start Linux Mint\( \|$\)/Start boskoop\1/' "$W/$(basename $f)" > "$W/neu/$f"
     else cp /dev/null "$W/neu/$f.fehlt"; echo "HINWEIS: $f nicht im ISO"; fi
+    # eigene Preseed-Datei an jede Startzeile des Live-Systems haengen (nur einmal)
+    if [ -n "$SEED_NEU" ] && [ -s "$W/neu/$f" ]; then
+        sed -i "/boot=casper/{/file=\/cdrom\//!s#boot=casper#boot=casper file=/cdrom/$SEED#}" "$W/neu/$f"
+        grep -q "file=/cdrom/$SEED" "$W/neu/$f" || echo "HINWEIS: keine Startzeile mit boot=casper in $f"
+    fi
 done
 # Live-Stick: Startbild (Pixel-Apfel) als kleines Zusatz-Archiv hinten an die Start-RAM-Disk haengen
 # (der Kernel liest aneinandergehaengte cpio-Archive; spaetere Dateien ersetzen fruehere)
@@ -168,10 +199,12 @@ for f in casper/filesystem.squashfs casper/filesystem.manifest casper/filesystem
          boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg $EFI_IM_BAUM $SEED $INITRD; do
     [ -f "$W/neu/$f" ] || continue
     sum=$(md5sum "$W/neu/$f" | cut -d' ' -f1)
-    sed -i "s#^[0-9a-f]*  \./$f\$#$sum  ./$f#" "$W/neu/md5sum.txt"
+    if grep -q "  \./$f\$" "$W/neu/md5sum.txt"; then
+        sed -i "s#^[0-9a-f]*  \./$f\$#$sum  ./$f#" "$W/neu/md5sum.txt"
+    else echo "$sum  ./$f" >> "$W/neu/md5sum.txt"; fi
 done
 
-echo "== 6/6 ISO schreiben"
+SCHRITT="== 6/6 ISO schreiben"; echo "$SCHRITT"
 rm -f "$OUT"
 xorriso -indev "$ISO" -outdev "$OUT" -boot_image any replay \
     -map "$W/neu/casper/filesystem.squashfs" /casper/filesystem.squashfs \

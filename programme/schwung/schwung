@@ -115,6 +115,8 @@ def main():
         if r:
             try:
                 daten = os.read(fd, EVSIZE * 64)
+            except BlockingIOError:
+                daten = b""
             except OSError:
                 os.close(fd); time.sleep(1)
                 pfad = None

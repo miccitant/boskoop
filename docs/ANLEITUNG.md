@@ -1,8 +1,8 @@
-# boskoop 22.3 (basierend auf Linux Mint Xfce) für ältere MacBooks
+# boskoop 22.3 (basierend auf Linux Mint Xfce) für ältere Intel-Macs
 
 **Deutsch** · [English](GUIDE.md)
 
-Ein fertig eingerichtetes Linux Mint, das sich auf einem älteren Intel-MacBook (ca. 2009–2015) wie ein Mac anfühlt.
+Ein fertig eingerichtetes Linux Mint, das sich auf einem älteren Intel-Mac (MacBook, iMac, Mac mini, ca. 2009–2015) wie ein Mac anfühlt.
 
 Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](SO-GEHTS.md).
 
@@ -11,10 +11,10 @@ Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung fü
 - Mac-Look: WhiteSur-Theme (dunkel), Dock unten (Plank), Leiste oben mit globalem App-Menü
 - Mac-Tastenkürzel mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q usw.; Option-Taste für Sonderzeichen
 - Trackpad: natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, langsames Scrollen, Gesten (Touchégg)
-- Akku-Ladelimit 80 % (App „Akku-Limit“ im Menü Einstellungen), schont alte Akkus
-- Lüftersteuerung für MacBooks (mbpfan), damit es nicht zu heiß wird
+- Akku-Ladelimit 80 % bei MacBooks (App „Akku-Limit“ im Menü Einstellungen), schont alte Akkus
+- Lüftersteuerung für Macs (mbpfan), damit es nicht zu heiß wird
 - Leise / Power (Tacho-Symbol oben rechts): „Leise“ hält den Lüfter fast still, „Power“ gibt volle Leistung, z. B. für Spiele
-- WLAN-Treiber für Broadcom-Chips (die meisten MacBooks bis 2015)
+- WLAN-Treiber für Broadcom-Chips (die meisten Macs bis 2015)
 - Mehr Leistung bei wenig RAM: zram (komprimierter Arbeitsspeicher), GameMode für Spiele
 - Firewall eingeschaltet
 - KeePassXC (Passwörter ohne Cloud), Prism Launcher (Minecraft Java)
@@ -30,28 +30,33 @@ Nicht dabei: Google Chrome und andere Programme, die man nicht weitergeben darf.
 
 ## Installieren
 
-1. Stick ins MacBook stecken, einschalten und sofort die **Option-Taste (Alt)** gedrückt halten.
+1. Stick in den Mac stecken, einschalten und sofort die **Option-Taste (Alt)** gedrückt halten.
 2. Das gelbe Symbol **„EFI Boot“** wählen.
 3. Im Startmenü „Start boskoop“ wählen. Jetzt läuft alles vom Stick und kann ausprobiert werden.
 4. Auf dem Schreibtisch auf **„Linux Mint installieren“** doppelklicken: Sprache, Tastatur (einfach die Sprache wählen, z. B. „Deutsch“: die Mac-Variante stellt sich auf einem MacBook beim ersten Start selbst ein), WLAN, „Festplatte löschen und Linux Mint installieren“, Name und Passwort.
 5. Neu starten, Stick abziehen, anmelden. Beim ersten Anmelden richtet sich das Mac-Setup kurz selbst ein. Danach **einmal ab- und wieder anmelden**.
 
-Achtung: „Festplatte löschen“ entfernt macOS und alle Daten auf dem MacBook. Vorher sichern!
+Achtung: „Festplatte löschen“ entfernt macOS und alle Daten auf dem Mac. Vorher sichern!
 
-## Welche MacBooks?
+## Welche Macs?
 
-| Modell | WLAN | Hinweis |
+| Modell | Status | Hinweis |
 |---|---|---|
 | MacBook, MacBook Pro / Air 2009–2011 | ✓ (Broadcom- oder Atheros-Treiber) | Sparmodus wird automatisch gewählt; SSD und 4 GB RAM sehr empfohlen |
 | MacBook Pro / Air 2012 | ✓ (Broadcom-Treiber) | Bildschirm ohne Retina wird automatisch normal skaliert |
-| MacBook Pro / Air 2013–2014 | ✓ (Broadcom-Treiber) | |
+| MacBook Pro / Air 2013–2014 | ✓ (Broadcom-Treiber) | getestet: MacBook Pro 13" Ende 2013 |
 | MacBook Pro 2015 | ✓ (Kernel-Treiber brcmfmac) | |
 | MacBook Air 2015 | ✓ (Broadcom-Treiber) | |
 | MacBook 12" 2015 | ✓ | Tastatur und Trackpad über eigenen Treiber, eingeschränkt |
-| ab 2016 (Touch Bar, T1/T2-Chip) | – | nicht empfohlen: Tastatur, Trackpad und Ton machen Probleme |
+| iMac 2009–2017 | ungetestet, **Tester gesucht** | sollte laufen (gleiche WLAN- und Grafikchips wie die MacBooks) |
+| Mac mini 2009–2014 | ungetestet, **Tester gesucht** | sollte laufen |
+| Mac Pro 2009–2013 | ungetestet, **Tester gesucht** | sollte laufen |
+| Macs Ende 2006–2008 (MacBook, iMac, Mac mini, Mac Pro) | experimentell, **Tester gesucht** | 32-Bit-EFI bei manchen Modellen, läuft im Sparmodus |
+| MacBooks ab 2016 (Touch Bar, T1-Chip) | – | nicht empfohlen: Tastatur, Trackpad und Ton machen Probleme |
+| Macs mit T2-Chip (ab 2018) oder Apple-Chip (M1 und neuer) | – | geht nicht |
 
-Beim ersten Start prüft ein **Geräte-Check** Modell, Baujahr, Arbeitsspeicher, Festplatte und Grafik und stellt das passende Profil ein: „Volle Effekte“ für MacBooks ab 2012 mit SSD, sonst den „Sparmodus“ (ohne Fenstereffekte, flotter). In der Willkommenstour lässt sich das umschalten. Bei alten Festplatten werden zusätzlich Programme vorgeladen.
-Macs von 2006–2007 (32-Bit-EFI) starten das ISO nicht. Zeigt ein alter Mac mit NVIDIA-Grafik beim Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen.
+Beim ersten Start prüft ein **Geräte-Check** Modell, Baujahr, Arbeitsspeicher, Festplatte und Grafik und stellt das passende Profil ein: „Volle Effekte“ für Macs ab 2012 mit SSD, sonst den „Sparmodus“ (ohne Fenstereffekte, flotter). In der Willkommenstour lässt sich das umschalten. Bei alten Festplatten werden zusätzlich Programme vorgeladen.
+Macs von Ende 2006 bis 2008 mit 32-Bit-EFI starten das ISO ab 22.3.2 über ein eigenes Startprogramm (experimentell). Macs mit Core Duo von Anfang 2006 (32-Bit-Prozessor) gehen nicht. Zeigt ein alter Mac mit NVIDIA-Grafik beim Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen.
 
 Retina-Bildschirme bekommen automatisch doppelte Größe, normale Bildschirme einfache. Die Mac-Tastatur und das Akku-Limit stellen sich je nach Modell selbst ein.
 Tipp: Vor dem Installieren kurz vom Stick ausprobieren, ob WLAN, Ton und Trackpad gehen.
@@ -74,6 +79,16 @@ Das Mac-Laufwerk wird nur gelesen. Schon übernommene Dateien werden beim zweite
 
 Grenzen: Mit FileVault verschlüsselte Laufwerke vorher am Mac entschlüsseln. Time Machine auf APFS (ab macOS 11) kann Linux noch nicht lesen, dann die Daten am Mac auf einen Stick holen. Passwörter aus Safari/Schlüsselbund am Mac als CSV exportieren und in Firefox oder KeePassXC importieren, danach die CSV löschen.
 
-## Nur für MacBooks
+## iMac, Mac mini und Mac Pro
+
+Auf Schreibtisch-Macs läuft alles wie auf einem MacBook. Nur die Laptop-Teile fallen weg: Akku-Limit und die Trackpad-Seite der Willkommenstour erscheinen nicht (die Trackpad-Seite kommt, wenn ein Magic Trackpad verbunden ist). Leise/Power und die Lüftersteuerung sind auf MacBooks abgestimmt. Wie gut sie auf Schreibtisch-Macs passen, sollen die ersten Tester zeigen.
+
+- **Vom Stick starten:** Die Option-Taste (⌥) am besten an einer Apple-Tastatur oder einer Tastatur mit Kabel halten. Bei einer Windows-Tastatur ist es die Alt-Taste.
+- **iMac mit Fusion Drive:** Der Installer zeigt SSD und Festplatte als zwei getrennte Laufwerke. Installiere boskoop auf die SSD (die kleinere), die Festplatte kannst du danach als Datenlaufwerk nutzen.
+- **Mac mini und Mac Pro:** Bildschirm, Tastatur und Maus wie gewohnt anschließen.
+
+Hast du boskoop auf einem iMac, Mac mini oder Mac Pro ausprobiert? Bitte trag dein Modell in die [Modell-Liste](MODELLE.md) ein, auch wenn etwas nicht geht.
+
+## Nur für Apple-Hardware
 
 Akku-Limit, Lüftersteuerung und Trackpad-Einstellungen sind für Apple-Hardware gedacht. Auf anderen Computern startet das System auch, diese Teile tun dann einfach nichts.
