@@ -2144,6 +2144,22 @@ def ins_symbol_da():
     return False
 
 
+DOCK_FREI = os.path.join(HOME, ".config/boskoop/dock-frei")
+DOCK_OHNE_STRICH = os.path.join(HOME, ".config/boskoop/dock-ohne-strich")
+
+
+def dock_ordnung_da():
+    """Kennt das Dock die Mac-Ordnung mit Trennstrich (boskoop-Plank)?"""
+    for p in glob.glob("/usr/lib/*/libplank.so*") + glob.glob("/usr/lib/libplank.so*"):
+        try:
+            with open(p, "rb") as f:
+                if b"dock-ohne-strich" in f.read():
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 def datei_schalten(pfad, an):
     if an:
         os.makedirs(os.path.dirname(pfad), exist_ok=True)
@@ -2216,6 +2232,14 @@ def bereich_dock(fenster):
         if ins_symbol_da():
             zeilen.append(schalter(_("Fenster hinter Programmsymbol minimieren"), os.path.exists(INS_SYMBOL),
                                    lambda an: datei_schalten(INS_SYMBOL, an)))
+        if dock_ordnung_da():
+            # wie am Mac: Programme links, Strich, Ordner und Papierkorb rechts
+            zeilen.append(schalter(_("Ordner rechts vom Strich halten, neue Programme links davon"),
+                                   not os.path.exists(DOCK_FREI),
+                                   lambda an: datei_schalten(DOCK_FREI, not an)))
+            zeilen.append(schalter(_("Trennstrich zwischen Programmen und Ordnern"),
+                                   not os.path.exists(DOCK_OHNE_STRICH),
+                                   lambda an: datei_schalten(DOCK_OHNE_STRICH, not an)))
         zeilen += [
             auswahl(_("Doppelklick auf die Titelleiste eines Fensters"),
                     [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),

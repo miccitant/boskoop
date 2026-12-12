@@ -1,0 +1,357 @@
+--- lib/Items/DockContainer.vala
++++ lib/Items/DockContainer.vala
+@@ -140,9 +140,8 @@
+ 			
+ 			add_without_signaling (element);
+ 			
+-			if (target != null && target != placeholder_item)
+-				move_to (element, target);
+-			else
++			// boskoop: move_to refuses a place in the other group (apps | folders), then sort it in
++			if (target == null || target == placeholder_item || !move_to (element, target))
+ 				update_visible_elements ();
+ 			
+ 			return true;
+@@ -293,6 +292,9 @@
+ 		{
+ 			Logger.verbose ("DockContainer.update_visible_elements ()");
+ 			
++			// boskoop: apps left of the divider, folders and files right of it, like on the Mac
++			sort_apps_first ();
++			
+ 			var old_items = new Gee.ArrayList<DockElement> ();
+ 			old_items.add_all (visible_elements);
+ 			
+@@ -334,6 +336,9 @@
+ 			unowned DockItem? target_item = (target as DockItem);
+ 			if ((move_item != null && move_item.is_fixed ()) || (target_item != null && target_item.is_fixed ()))
+ 				return false;
++			// boskoop: apps stay left of the divider, folders and files right of it
++			if (DockOrder.get_default ().Grouped && DockOrder.is_app (move) != DockOrder.is_app (target))
++				return false;
+ 			
+ 			int index_move, index_target;
+ 			
+@@ -362,6 +367,52 @@
+ 		}
+ 		
+ 		/**
++		 * boskoop: stable sort, apps first, then folders, files and docklets (only when grouped)
++		 *
++		 * @return whether the order changed
++		 */
++		bool sort_apps_first ()
++		{
++			if (!DockOrder.get_default ().Grouped)
++				return false;
++			
++			var apps = new Gee.ArrayList<DockElement> ();
++			var others = new Gee.ArrayList<DockElement> ();
++			var sorted = true;
++			foreach (var element in internal_elements) {
++				if (DockOrder.is_app (element)) {
++					if (others.size > 0)
++						sorted = false;
++					apps.add (element);
++				} else {
++					others.add (element);
++				}
++			}
++			if (sorted)
++				return false;
++			
++			internal_elements.clear ();
++			internal_elements.add_all (apps);
++			internal_elements.add_all (others);
++			return true;
++		}
++		
++		/**
++		 * boskoop: sort again after the setting changed
++		 */
++		public void resort ()
++		{
++			if (!sort_apps_first ())
++				return;
++			
++			update_visible_elements ();
++			var moved = new Gee.ArrayList<unowned DockElement> ();
++			for (var i = 0; i < visible_elements.size; i++)
++				moved.add (visible_elements[i]);
++			positions_changed (moved);
++		}
++		
++		/**
+ 		 * Reset internal buffers of all elements.
+ 		 */
+ 		public override void reset_buffers ()
+@@ -487,4 +538,64 @@
+ 			elements[to] = item;
+ 		}
+ 	}
++
++	/**
++	 * boskoop: order of the dock like on the Mac, set in System Settings > Dock.
++	 * ~/.config/boskoop/dock-frei: no fixed groups (apps and folders mixed freely)
++	 * ~/.config/boskoop/dock-ohne-strich: no divider between apps and folders
++	 */
++	public class DockOrder : GLib.Object
++	{
++		static DockOrder? instance = null;
++		
++		public static unowned DockOrder get_default ()
++		{
++			if (instance == null)
++				instance = new DockOrder ();
++			return instance;
++		}
++		
++		/**
++		 * Whether an element belongs left of the divider (apps, also running ones)
++		 */
++		public static bool is_app (DockElement element)
++		{
++			return (element is ApplicationDockItem || element is PlankDockItem || element is PlaceholderDockItem);
++		}
++		
++		public bool Grouped { get; private set; default = true; }
++		public bool Divider { get; private set; default = true; }
++		
++		public signal void changed ();
++		
++		string folder;
++		FileMonitor? monitor = null;
++		
++		DockOrder ()
++		{
++			folder = Path.build_filename (Environment.get_user_config_dir (), "boskoop");
++			read ();
++			DirUtils.create_with_parents (folder, 0755);
++			try {
++				monitor = File.new_for_path (folder).monitor_directory (FileMonitorFlags.NONE);
++				monitor.changed.connect ((f, o, e) => {
++					if (f.get_basename ().has_prefix ("dock-") && read ())
++						changed ();
++				});
++			} catch (Error e) {
++				warning (e.message);
++			}
++		}
++		
++		bool read ()
++		{
++			var grouped = !FileUtils.test (Path.build_filename (folder, "dock-frei"), FileTest.EXISTS);
++			var divider = !FileUtils.test (Path.build_filename (folder, "dock-ohne-strich"), FileTest.EXISTS);
++			if (grouped == Grouped && divider == Divider)
++				return false;
++			Grouped = grouped;
++			Divider = divider;
++			return true;
++		}
++	}
+ }
+--- lib/PositionManager.vala
++++ lib/PositionManager.vala
+@@ -416,7 +416,7 @@
+ 			
+ 			// Check if the dock is oversized and doesn't fit the targeted screen-edge
+ 			var item_count = controller.VisibleItems.size;
+-			var width = item_count * (ItemPadding + IconSize) + 2 * HorizPadding + 4 * LineWidth;
++			var width = item_count * (ItemPadding + IconSize) + 2 * HorizPadding + 4 * LineWidth + divider_gap (controller.VisibleItems);
+ 			var max_width = (is_horizontal_dock () ? monitor_geo.width : monitor_geo.height);
+ 			var step_size = int.max (1, (int) (Math.fabs (width - max_width) / item_count));
+ 			
+@@ -437,6 +437,37 @@
+ 			update_max_icon_size (theme);
+ 		}
+ 		
++		/**
++		 * boskoop: the item right of the divider between apps and folders (null without divider)
++		 */
++		public unowned DockItem? DividerItem { get; private set; default = null; }
++		
++		/**
++		 * boskoop: the item left of the divider
++		 */
++		public unowned DockItem? DividerBefore { get; private set; default = null; }
++		
++		/**
++		 * boskoop: index of the first item right of the divider, -1 without divider
++		 */
++		public static int divider_index (Gee.List<unowned DockItem> items)
++		{
++			if (!DockOrder.get_default ().Divider)
++				return -1;
++			for (var i = 1; i < items.size; i++)
++				if (DockOrder.is_app (items[i - 1]) && !DockOrder.is_app (items[i]))
++					return i;
++			return -1;
++		}
++		
++		/**
++		 * boskoop: room the divider takes (half an icon, like on the Mac)
++		 */
++		public int divider_gap (Gee.List<unowned DockItem> items)
++		{
++			return (divider_index (items) > 0 ? (IconSize + ItemPadding) / 2 : 0);
++		}
++		
+ 		void update_dimensions ()
+ 		{
+ 			Logger.verbose ("PositionManager.update_dimensions ()");
+@@ -459,7 +490,7 @@
+ 			case Gtk.Align.START:
+ 			case Gtk.Align.END:
+ 			case Gtk.Align.CENTER:
+-				width = controller.VisibleItems.size * (ItemPadding + IconSize) + 2 * HorizPadding + 4 * LineWidth;
++				width = controller.VisibleItems.size * (ItemPadding + IconSize) + 2 * HorizPadding + 4 * LineWidth + divider_gap (controller.VisibleItems);
+ 				break;
+ 			case Gtk.Align.FILL:
+ 				if (is_horizontal_dock ())
+@@ -595,7 +626,7 @@
+ 			var old_region = static_dock_region;
+ 			
+ 			// width of the items-area of the dock
+-			items_width = controller.VisibleItems.size * (ItemPadding + IconSize);
++			items_width = controller.VisibleItems.size * (ItemPadding + IconSize) + divider_gap (controller.VisibleItems);
+ 			
+ 			static_dock_region.width = VisibleDockWidth;
+ 			static_dock_region.height = VisibleDockHeight;
+@@ -788,7 +819,16 @@
+ 			double zoom_in_percent = (zoom_enabled ? 1.0 + (ZoomPercent - 1.0) * zoom_in_progress : 1.0);
+ 			double zoom_icon_size = ZoomIconSize;
+ 			
++			// boskoop: room for the divider between apps and folders
++			var divider_at = divider_index (items);
++			DividerItem = (divider_at > 0 ? items[divider_at] : null);
++			DividerBefore = (divider_at > 0 ? items[divider_at - 1] : null);
++			var gap = divider_gap (items);
++			var index = 0;
++			
+ 			foreach (unowned DockItem item in items) {
++				if (index++ == divider_at)
++					center.x += gap;
+ 				DockItemDrawValue val = new DockItemDrawValue ();
+ 				val.opacity = 1.0;
+ 				val.darken = 0.0;
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -417,6 +417,8 @@
+ #endif
+ 			// draw background-layer
+ 			draw_dock_background (main_cr, background_rect, x_offset, y_offset);
++			// boskoop: divider between apps and folders, like on the Mac
++			draw_divider (main_cr, x_offset, y_offset);
+ #if BENCHMARK
+ 			end2 = new DateTime.now_local ();
+ 			benchmark.add ("background render time - %f ms".printf (end2.difference (start2) / 1000.0));
+@@ -505,6 +507,53 @@
+ 			}
+ 		}
+ 		
++		/**
++		 * boskoop: a thin line (dark and light side by side, visible on any background)
++		 */
++		void draw_divider (Cairo.Context cr, int x_offset, int y_offset)
++		{
++			unowned PositionManager position_manager = controller.position_manager;
++			unowned DockItem? before = position_manager.DividerBefore;
++			unowned DockItem? after = position_manager.DividerItem;
++			if (before == null || after == null)
++				return;
++			
++			var a = position_manager.get_draw_value_for_item (before);
++			var b = position_manager.get_draw_value_for_item (after);
++			var horizontal = position_manager.is_horizontal_dock ();
++			// as high as an icon (unzoomed), centred on the icons
++			var size = position_manager.IconSize;
++			double mid, start, length = size * 0.86;
++			if (horizontal) {
++				mid = ((a.center.x + a.icon_size / 2.0) + (b.center.x - b.icon_size / 2.0)) / 2.0 + x_offset;
++				start = b.static_center.y - length / 2.0 + y_offset;
++			} else {
++				mid = ((a.center.y + a.icon_size / 2.0) + (b.center.y - b.icon_size / 2.0)) / 2.0 + y_offset;
++				start = b.static_center.x - length / 2.0 + x_offset;
++			}
++			
++			cr.save ();
++			cr.set_line_width (1.0);
++			cr.set_line_cap (Cairo.LineCap.ROUND);
++			double[] offsets = { -0.5, 0.5 };
++			double[] alphas = { 0.30, 0.45 };
++			for (var i = 0; i < 2; i++) {
++				if (i == 0)
++					cr.set_source_rgba (0.0, 0.0, 0.0, alphas[i]);
++				else
++					cr.set_source_rgba (1.0, 1.0, 1.0, alphas[i]);
++				if (horizontal) {
++					cr.move_to (mid + offsets[i], start);
++					cr.line_to (mid + offsets[i], start + length);
++				} else {
++					cr.move_to (start, mid + offsets[i]);
++					cr.line_to (start + length, mid + offsets[i]);
++				}
++				cr.stroke ();
++			}
++			cr.restore ();
++		}
++		
+ 		void draw_dock_background (Cairo.Context cr, Gdk.Rectangle background_rect, int x_offset, int y_offset)
+ 		{
+ 			unowned PositionManager position_manager = controller.position_manager;
+--- lib/DockController.vala
++++ lib/DockController.vala
+@@ -138,6 +138,8 @@
+ 			positions_changed.connect (handle_positions_changed);
+ 			states_changed.connect (handle_states_changed);
+ 			elements_changed.connect (handle_elements_changed);
++			// boskoop: System Settings > Dock changed the order or the divider
++			DockOrder.get_default ().changed.connect (handle_order_changed);
+ 			
+ 			position_manager.initialize ();
+ 			drag_manager.initialize ();
+@@ -364,8 +366,11 @@
+ 			update_visible_elements ();
+ 			update_items ();
+ 			
+-			if (added.size != removed.size)
++			// boskoop: the divider also changes the width of the dock
++			var divider = (PositionManager.divider_index (visible_items) > 0);
++			if (added.size != removed.size || divider != had_divider)
+ 				position_manager.update (renderer.theme);
++			had_divider = divider;
+ 			
+ 			window.update_icon_regions ();
+ 			// boskoop: once the add/remove animation is over the item places are final (Genie target)
+@@ -383,9 +388,31 @@
+ 			}
+ 		}
+ 		
++		bool had_divider = false;
++		
++		void handle_order_changed ()
++		{
++			foreach (var element in internal_elements) {
++				unowned DockContainer? container = (element as DockContainer);
++				if (container != null)
++					container.resort ();
++			}
++			update_visible_elements ();
++			had_divider = (PositionManager.divider_index (visible_items) > 0);
++			position_manager.update (renderer.theme);
++			window.update_icon_regions ();
++			renderer.animated_draw ();
++		}
++		
+ 		void handle_positions_changed (DockContainer container, Gee.List<unowned DockElement> moved_items)
+ 		{
+ 			update_visible_elements ();
++			// boskoop: with free order a move can make or remove the divider
++			var divider = (PositionManager.divider_index (visible_items) > 0);
++			if (divider != had_divider) {
++				had_divider = divider;
++				position_manager.update (renderer.theme);
++			}
+ 			
+ 			foreach (unowned DockElement item in moved_items) {
+ 				unowned ApplicationDockItem? app_item = (item as ApplicationDockItem);
