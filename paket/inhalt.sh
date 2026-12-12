@@ -88,6 +88,9 @@ M=$C/programme/mac-gewohnheiten
 cc -O2 -o "$BAU/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr
 cc -O2 -o "$BAU/boskoop-mission" "$M/mission-control/boskoop-mission.c" \
     $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
+cc -O2 -o "$BAU/boskoop-auswahl" "$M/bildschirmfoto/boskoop-auswahl.c" \
+    $(pkg-config --cflags --libs x11 xcomposite xrender xext xtst gdk-pixbuf-2.0) -lm
+put $BAU/boskoop-auswahl                      usr/local/bin/boskoop-auswahl 755
 put $BAU/boskoop-mission                      usr/local/bin/boskoop-mission 755
 put $BAU/boskoop-ecken                        usr/local/bin/boskoop-ecken 755
 put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 755

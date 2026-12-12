@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Traegt in Toshy (~/.config/toshy/toshy_config.py) die Mac-Tasten fuer Bildschirmfotos ein:
-⇧⌘3 -> Print, ⇧⌘4 -> Shift+Print, ⇧⌘5 -> Ctrl+Print (Xfce startet damit boskoop-bildschirmfoto),
+⇧⌘3 / ⇧⌘4 / ⇧⌘5 startet Toshy direkt boskoop-bildschirmfoto ganz / bereich / menue (geht auch bei offenem Menue),
 dazu die Finder-Tasten auf dem Schreibtisch (xfdesktop, Toshy kennt ihn nicht als Dateiverwaltung):
 ⌘⌫ in den Papierkorb, ⌘↓ oeffnen.
 Steht im Bereich "user_apps", den Toshy bei Updates behaelt.   --weg  nimmt es wieder heraus."""
@@ -11,10 +11,19 @@ DATEI = os.path.expanduser("~/.config/toshy/toshy_config.py")
 ANFANG = "# boskoop-bildschirmfoto: Anfang"
 ENDE = "# boskoop-bildschirmfoto: Ende"
 BLOCK = [ANFANG,
+         '# Toshy startet die Bildschirmfotos selbst: so gehen sie auch, wenn ein Menue offen ist',
+         '# (ein offenes Menue haelt die Tastatur fest, Xfce-Tastenkuerzel kommen dann nicht an)',
+         'def _boskoop_foto(art):',
+         '    def los():',
+         '        import shutil, subprocess',
+         '        p = shutil.which("boskoop-bildschirmfoto") or "/usr/local/bin/boskoop-bildschirmfoto"',
+         '        subprocess.Popen([p, art], start_new_session=True,',
+         '                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)',
+         '    return los',
          'keymap("boskoop: Bildschirmfotos wie am Mac", {',
-         '    C("RC-Shift-Key_3"): C("Print"),          # ganzer Bildschirm auf den Schreibtisch',
-         '    C("RC-Shift-Key_4"): C("Shift-Print"),    # Bereich',
-         '    C("RC-Shift-Key_5"): C("C-Print"),        # Fenster mit allen Moeglichkeiten',
+         '    C("RC-Shift-Key_3"): _boskoop_foto("ganz"),     # ganzer Bildschirm auf den Schreibtisch',
+         '    C("RC-Shift-Key_4"): _boskoop_foto("bereich"),  # Bereich, Leertaste: Fenster',
+         '    C("RC-Shift-Key_5"): _boskoop_foto("menue"),    # Leiste mit allen Moeglichkeiten',
          '}, when = lambda ctx: cnfg.screen_has_focus)',
          'keymap("boskoop: Schreibtisch wie der Finder", {',
          '    C("RC-Backspace"): C("Delete"),          # in den Papierkorb',

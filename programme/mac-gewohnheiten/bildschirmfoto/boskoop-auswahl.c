@@ -4,12 +4,15 @@
  * das Fenster unter der Maus wird blau hinterlegt, der Zeiger wird zur Kamera, ein Klick fotografiert
  * nur dieses Fenster (auch wenn andere darueber liegen, mit runden Ecken und ohne Hintergrund).
  * Nochmal Leertaste: zurueck zum Bereich.  esc bricht ab.
+ * Ist gerade ein Menue offen (es haelt Maus und Tastatur fest), wird der Bildschirm mit dem Menue
+ * eingefroren, das Menue geschlossen und im eingefrorenen Bild ausgewaehlt: wie am Mac ist das
+ * offene Menue dann mit auf dem Bild.
  *
  *   boskoop-auswahl DATEI.png
  * Rueckgabe: 0 gespeichert, 1 abgebrochen, 2 geht hier nicht (keine Fenstereffekte) -> anderes Werkzeug nehmen.
  *
  * Laeuft nur waehrend der Auswahl.  Alles selbst gezeichnet, Kamera-Zeiger eigene Pixelgrafik.
- * Bauen: cc -O2 -o boskoop-auswahl boskoop-auswahl.c $(pkg-config --cflags --libs x11 xcomposite xrender xext gdk-pixbuf-2.0) -lm
+ * Bauen: cc -O2 -o boskoop-auswahl boskoop-auswahl.c $(pkg-config --cflags --libs x11 xcomposite xrender xext xtst gdk-pixbuf-2.0) -lm
  */
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -19,6 +22,7 @@
 #include <X11/extensions/Xcomposite.h>
 #include <X11/extensions/Xrender.h>
 #include <X11/extensions/shape.h>
+#include <X11/extensions/XTest.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <math.h>
 #include <stdio.h>
@@ -36,6 +40,8 @@ static int zieht = 0, ax, ay, mx, my;
 static Window ziel = None;      /* Rahmen des Fensters unter der Maus */
 static XRectangle ziel_r;
 static Cursor kreuz, kamera;
+static Pixmap standbild = None;      /* eingefrorener Bildschirm (wenn ein Menue offen war) */
+static Picture standbild_bild = None;
 
 static Atom A (const char *n) { return XInternAtom (d, n, False); }
 
@@ -97,7 +103,10 @@ static Window fenster_unter (int x, int y, XRectangle *r)
 static void malen (void)
 {
   XRenderColor leer = { 0, 0, 0, 0 };
-  XRenderFillRectangle (d, PictOpSrc, bild, &leer, 0, 0, W, H);
+  if (standbild_bild)
+    XRenderComposite (d, PictOpSrc, standbild_bild, None, bild, 0, 0, 0, 0, 0, 0, W, H);
+  else
+    XRenderFillRectangle (d, PictOpSrc, bild, &leer, 0, 0, W, H);
   if (fenstermodus)
     {
       if (ziel != None)
@@ -236,6 +245,30 @@ int main (int argc, char **argv)
   XSync (d, False);
   for (i = 0; i < 100; i++)
     {
+      if (i == 15 && standbild == None)
+        {
+          /* jemand haelt Maus/Tastatur fest, meist ein offenes Menue: Bildschirm samt Menue einfrieren,
+           * (das Menue wird danach mit esc geschlossen, damit wir auswaehlen koennen) */
+          XGCValues gv = { .subwindow_mode = IncludeInferiors };
+          GC gc = XCreateGC (d, root, GCSubwindowMode, &gv);
+          standbild = XCreatePixmap (d, root, W, H, DefaultDepth (d, scr));
+          XCopyArea (d, root, standbild, gc, 0, 0, W, H, 0, 0);
+          XFreeGC (d, gc);
+          standbild_bild = XRenderCreatePicture (d, standbild, XRenderFindVisualFormat (d, DefaultVisual (d, scr)), 0, NULL);
+          malen ();
+        }
+      if (standbild != None && (i == 15 || i == 35 || i == 55))
+        {
+          /* das Menue mit esc schliessen (einmal; fuer Untermenues spaeter nochmal, solange es noch festhaelt) */
+          int ev_, er_, ma_, mi_;
+          if (XTestQueryExtension (d, &ev_, &er_, &ma_, &mi_))
+            {
+              KeyCode esc = XKeysymToKeycode (d, XK_Escape);
+              XTestFakeKeyEvent (d, esc, True, 0);
+              XTestFakeKeyEvent (d, esc, False, 0);
+              XSync (d, False);
+            }
+        }
       if (XGrabPointer (d, win, False, ButtonPressMask | ButtonReleaseMask | PointerMotionMask, GrabModeAsync, GrabModeAsync,
                         None, kreuz, CurrentTime) == GrabSuccess &&
           XGrabKeyboard (d, win, False, GrabModeAsync, GrabModeAsync, CurrentTime) == GrabSuccess)
@@ -314,7 +347,7 @@ int main (int argc, char **argv)
             zieht = 0;
             if (w < 3 || h < 3) { malen (); break; }        /* nur geklickt: weiter auswaehlen */
             weg ();
-            XImage *im = XGetImage (d, root, x, y, w, h, AllPlanes, ZPixmap);
+            XImage *im = XGetImage (d, standbild ? standbild : root, x, y, w, h, AllPlanes, ZPixmap);
             if (im) { ok = speichern (im, w, h, 0, NULL, argv[1]); XDestroyImage (im); }
             return ok ? 0 : 1;
           }
