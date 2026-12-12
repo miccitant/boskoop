@@ -3,7 +3,8 @@
 #   sh paket/quelle-bauen.sh DEBORDNER SEITE
 # Der private Signierschluessel muss im gpg-Schluesselbund liegen (GNUPGHOME); SCHLUESSEL=<Fingerabdruck>
 # waehlt ihn, sonst der eigene Schluessel aus paket/boskoop-archiv.gpg.
-# Ergebnis: SEITE/apt (dists/boskoop/..., pool/main/...), Schluessel, Einrichten-Skript, Startseite.
+# Ergebnis: SEITE/apt (dists/boskoop/..., pool/main/...), Schluessel, Einrichten-Skript, Startseite,
+# boskoop-updates-einschalten.deb (neuestes Paket zum Doppelklicken).
 set -e
 C=$(cd "$(dirname "$0")/.." && pwd)
 DEBS=${1:?DEBORDNER fehlt}; S=${2:?SEITE fehlt}
@@ -35,5 +36,8 @@ cp "$C/paket/einrichten.sh" einrichten.sh
 cp "$C/paket/seite.html" index.html
 v=$(ls apt/pool/main/boskoop_*.deb | sed -E 's#.*/boskoop_(.*)_amd64\.deb#\1#' | sort -V | tail -1)
 sed -i "s#@@VERSION@@#$v#g" index.html
+# Zum Herunterladen und Doppelklicken (boskoop 22.3 bis 22.3.2, ganz ohne Terminal): das neueste Paket unter
+# festem Namen. Es bringt Schluessel und Paketquelle selbst mit, danach kommen Updates von allein.
+cp "apt/pool/main/boskoop_${v}_amd64.deb" boskoop-updates-einschalten.deb
 touch .nojekyll
 echo "Paketquelle gebaut: $S (boskoop $v)"

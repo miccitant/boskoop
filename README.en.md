@@ -57,14 +57,11 @@ Linux Mint and boskoop itself get updates through **Software Update** (shield ic
 
 Only needed if you installed **boskoop 22.3, 22.3.1 or 22.3.2**. Do it once, never again:
 
-1. **Open the Terminal:** click the black icon in the Dock.
-2. **Paste this line** and press Return:
-   ```
-   curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
-   ```
-3. **Enter your password** (the one you log in with) and press Return. Nothing appears while you type, that's normal.
+1. **[Download this file](https://miccitant.github.io/boskoop/boskoop-updates-einschalten.deb)** (boskoop-updates-einschalten.deb).
+2. **Double-click it in your Downloads folder.**
+3. **Click "Install"** and enter your password (the one you log in with).
 
-After about a minute it says "Done". From then on new boskoop versions arrive through Software Update, together with the Mint updates. No reinstall needed, your files and your own settings stay as they are. Something not working? [Tell us](https://github.com/miccitant/boskoop/issues/new/choose).
+After about a minute it is done, no Terminal needed. From then on new boskoop versions arrive through Software Update, together with the Mint updates. No reinstall needed, your files and your own settings stay as they are. Something not working? [Tell us](https://github.com/miccitant/boskoop/issues/new/choose).
 
 How the repository works: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
 

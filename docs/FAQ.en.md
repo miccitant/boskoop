@@ -49,11 +49,7 @@ Yes. Plug in the iPhone, tap "Trust" on it, and your photos are imported. Swap f
 ### Does boskoop get updates?
 Yes. boskoop is based on Linux Mint 22.3, which gets security updates until 2029. They arrive for free through Software Update (shield icon top right). The Mac tweaks survive them.
 
-boskoop itself keeps improving too: new versions of the Apple menu, System Settings, the welcome tour and all other boskoop programs arrive the same way, together with the Mint updates. boskoop 22.3.3 and later have this built in. If you installed boskoop 22.3, 22.3.1 or 22.3.2, switch it on once: open the Terminal (black icon in the Dock), paste this line, press Return and enter your password (nothing appears while you type, that's normal).
-
-```
-curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
-```
+boskoop itself keeps improving too: new versions of the Apple menu, System Settings, the welcome tour and all other boskoop programs arrive the same way, together with the Mint updates. boskoop 22.3.3 and later have this built in. If you installed boskoop 22.3, 22.3.1 or 22.3.2, switch it on once, no Terminal needed: [download this file](https://miccitant.github.io/boskoop/boskoop-updates-einschalten.deb), double-click it in your Downloads folder, click "Install" and enter your password.
 
 No reinstall needed, and your own settings stay as they are.
 

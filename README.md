@@ -96,14 +96,11 @@ Linux Mint und boskoop selbst bekommen Updates über die **Softwareaktualisierun
 
 Nur nötig, wenn du **boskoop 22.3, 22.3.1 oder 22.3.2** installiert hast. Einmal machen, dann nie wieder:
 
-1. **Terminal öffnen:** das schwarze Symbol im Dock anklicken.
-2. **Diese Zeile hineinkopieren** und die Eingabetaste drücken:
-   ```
-   curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
-   ```
-3. **Dein Passwort eingeben** (dasselbe wie beim Anmelden) und die Eingabetaste drücken. Beim Tippen erscheinen keine Zeichen, das ist normal.
+1. **[Diese Datei herunterladen](https://miccitant.github.io/boskoop/boskoop-updates-einschalten.deb)** (boskoop-updates-einschalten.deb).
+2. **Im Ordner Downloads doppelklicken.**
+3. **Auf „Installieren“ klicken** und dein Passwort eingeben (dasselbe wie beim Anmelden).
 
-Nach etwa einer Minute steht da „Fertig“. Ab jetzt kommen neue boskoop-Versionen ganz normal über die Softwareaktualisierung, zusammen mit den Mint-Updates. Neu installieren musst du nicht, deine Dateien und eigenen Einstellungen bleiben, wie sie sind. Klappt etwas nicht? [Schreib uns](https://github.com/miccitant/boskoop/issues/new/choose).
+Nach etwa einer Minute ist es fertig, ganz ohne Terminal. Ab jetzt kommen neue boskoop-Versionen ganz normal über die Softwareaktualisierung, zusammen mit den Mint-Updates. Neu installieren musst du nicht, deine Dateien und eigenen Einstellungen bleiben, wie sie sind. Klappt etwas nicht? [Schreib uns](https://github.com/miccitant/boskoop/issues/new/choose).
 
 Wie die Paketquelle funktioniert: [paket/LIESMICH.md](paket/LIESMICH.md)
 
