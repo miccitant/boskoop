@@ -6,6 +6,9 @@
 
 **Einen alten Intel-Mac (MacBook, iMac, Mac mini, ca. 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
 
+> [!IMPORTANT]
+> **Du hast boskoop 22.3, 22.3.1 oder 22.3.2 schon installiert?** Dann schalte bitte einmal die boskoop-Updates ein. Sonst bekommst du Verbesserungen an boskoop nicht. Das dauert eine Minute: [so geht's](#updates-einschalten).
+
 boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für Intel-Macs, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
 
 ![Schreibtisch mit Dock und Menüleiste](docs/bilder/22.3.2/02-schreibtisch.jpg)
@@ -87,13 +90,22 @@ be310a22a7ed1aeee63111d36dff97f3fe50e665c6956f3d1a3e6eea215f9856  boskoop-22.3.2
 
 ### Updates
 
-Linux Mint und boskoop selbst bekommen Updates über die **Softwareaktualisierung** (Schild-Symbol oben rechts), ohne Neuinstallation. boskoops eigene Programme kommen dabei aus der [boskoop-Paketquelle](https://miccitant.github.io/boskoop/). Wer **boskoop 22.3, 22.3.1 oder 22.3.2** installiert hat, schaltet das einmal im Terminal ein (schwarzes Symbol im Dock):
+Linux Mint und boskoop selbst bekommen Updates über die **Softwareaktualisierung** (Schild-Symbol oben rechts), ohne Neuinstallation. boskoops eigene Programme kommen dabei aus der [boskoop-Paketquelle](https://miccitant.github.io/boskoop/). Ab boskoop 22.3.3 ist das eingebaut.
 
-```
-curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
-```
+#### Updates einschalten
 
-Eigene Einstellungen in den Benutzerkonten bleiben dabei, wie sie sind. Wie die Paketquelle funktioniert: [paket/LIESMICH.md](paket/LIESMICH.md)
+Nur nötig, wenn du **boskoop 22.3, 22.3.1 oder 22.3.2** installiert hast. Einmal machen, dann nie wieder:
+
+1. **Terminal öffnen:** das schwarze Symbol im Dock anklicken.
+2. **Diese Zeile hineinkopieren** und die Eingabetaste drücken:
+   ```
+   curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
+   ```
+3. **Dein Passwort eingeben** (dasselbe wie beim Anmelden) und die Eingabetaste drücken. Beim Tippen erscheinen keine Zeichen, das ist normal.
+
+Nach etwa einer Minute steht da „Fertig“. Ab jetzt kommen neue boskoop-Versionen ganz normal über die Softwareaktualisierung, zusammen mit den Mint-Updates. Neu installieren musst du nicht, deine Dateien und eigenen Einstellungen bleiben, wie sie sind. Klappt etwas nicht? [Schreib uns](https://github.com/miccitant/boskoop/issues/new/choose).
+
+Wie die Paketquelle funktioniert: [paket/LIESMICH.md](paket/LIESMICH.md)
 
 ## Welche Macs?
 

@@ -49,7 +49,7 @@ Ja. iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden üb
 ### Bekommt boskoop Updates?
 Ja. boskoop beruht auf Linux Mint 22.3, das bis 2029 Sicherheitsupdates bekommt. Sie kommen kostenlos über die Softwareaktualisierung (Schild-Symbol oben rechts). Die Mac-Anpassungen bleiben dabei erhalten.
 
-Auch boskoop selbst wird besser: Neue Versionen von Apfelmenü, Systemeinstellungen, Willkommenstour und allen anderen boskoop-Programmen kommen auf demselben Weg, zusammen mit den Mint-Updates. Ab boskoop 22.3.3 ist das eingebaut. Hast du boskoop 22.3, 22.3.1 oder 22.3.2 installiert, schaltest du es einmal so ein: Terminal öffnen (schwarzes Symbol im Dock), diese Zeile hineinkopieren, Eingabetaste, eigenes Passwort eingeben.
+Auch boskoop selbst wird besser: Neue Versionen von Apfelmenü, Systemeinstellungen, Willkommenstour und allen anderen boskoop-Programmen kommen auf demselben Weg, zusammen mit den Mint-Updates. Ab boskoop 22.3.3 ist das eingebaut. Hast du boskoop 22.3, 22.3.1 oder 22.3.2 installiert, schaltest du es einmal so ein: Terminal öffnen (schwarzes Symbol im Dock), diese Zeile hineinkopieren, Eingabetaste, eigenes Passwort eingeben (beim Tippen erscheinen keine Zeichen, das ist normal).
 
 ```
 curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
