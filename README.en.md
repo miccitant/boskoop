@@ -6,6 +6,9 @@
 
 **Give an old Intel Mac (MacBook, iMac, Mac mini, about 2009–2015) a second life with Linux, and keep the Mac feel.**
 
+> [!IMPORTANT]
+> **Already installed boskoop 22.3, 22.3.1 or 22.3.2?** Please switch on boskoop updates once. Otherwise you won't get the improvements to boskoop. It takes a minute: [here's how](#switch-on-updates).
+
 boskoop is a ready-to-use Linux for Intel Macs that no longer get a current macOS. It is based on Linux Mint 22.3 Xfce. It looks like a Mac, the keys work like on a Mac, and a migration assistant brings over your data from the old Mac or from a Time Machine backup.
 
 boskoop speaks **English and German**: its own apps follow the language you choose during installation. With any other language they appear in English, while the rest of the system (Linux Mint) uses your language.
@@ -48,13 +51,22 @@ Older versions (such as 22.3, German only) stay in the [file list on SourceForge
 
 ### Updates
 
-Linux Mint and boskoop itself get updates through **Software Update** (shield icon top right), no reinstall needed. boskoop's own programs come from the [boskoop package repository](https://miccitant.github.io/boskoop/). If you installed **boskoop 22.3, 22.3.1 or 22.3.2**, switch this on once in the Terminal (black icon in the Dock):
+Linux Mint and boskoop itself get updates through **Software Update** (shield icon top right), no reinstall needed. boskoop's own programs come from the [boskoop package repository](https://miccitant.github.io/boskoop/). boskoop 22.3.3 and later have this built in.
 
-```
-curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
-```
+#### Switch on updates
 
-Your own settings in the user accounts stay as they are. How the repository works: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
+Only needed if you installed **boskoop 22.3, 22.3.1 or 22.3.2**. Do it once, never again:
+
+1. **Open the Terminal:** click the black icon in the Dock.
+2. **Paste this line** and press Return:
+   ```
+   curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
+   ```
+3. **Enter your password** (the one you log in with) and press Return. Nothing appears while you type, that's normal.
+
+After about a minute it says "Done". From then on new boskoop versions arrive through Software Update, together with the Mint updates. No reinstall needed, your files and your own settings stay as they are. Something not working? [Tell us](https://github.com/miccitant/boskoop/issues/new/choose).
+
+How the repository works: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
 
 ## Where boskoop beats macOS on old Macs
 
