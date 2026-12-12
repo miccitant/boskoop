@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dateimanager im Hintergrund
+Name[en]=File manager in the background
+Comment=Der Dateimanager läuft wie der Finder am Mac immer, Ordner öffnen sich sofort
+Comment[en]=The file manager always runs like the Finder on the Mac, folders open instantly
+Exec=thunar --daemon
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
