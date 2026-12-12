@@ -33,10 +33,9 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 
 ## Schritt 2: boskoop herunterladen
 
-1. Diese Seite öffnen: **[sourceforge.net/projects/boskoop](https://sourceforge.net/projects/boskoop/)**
-2. Auf den großen grünen Knopf **„Download“** klicken.
-3. Die Datei heißt `boskoop-22.3.2.iso` und ist etwa 4 GB groß. Je nach Internet dauert das eine halbe Stunde oder länger.
-4. **Geht es sehr langsam oder bricht ab?** Dann lade boskoop vom zweiten Download-Ort: **[boskoop-22.3.2.iso auf archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso)**. Das ist genau dieselbe Datei. Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): der macht nach einem Abbruch einfach weiter.
+1. Auf diesen Link klicken: **[boskoop-22.3.2.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. Der Download startet sofort.
+2. Die Datei heißt `boskoop-22.3.2.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
+3. **Klappt es nicht?** Dieselbe Datei gibt es auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso). Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): der macht nach einem Abbruch einfach weiter.
 
 Eine „ISO“ ist eine Art Paket, in dem das ganze System steckt. Öffne sie nicht per Doppelklick, sie kommt im nächsten Schritt auf den Stick.
 

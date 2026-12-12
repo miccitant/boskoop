@@ -33,10 +33,9 @@ Later, the built-in migration assistant brings your data back from the backup.
 
 ## Step 2: Download boskoop
 
-1. Open this page: **[sourceforge.net/projects/boskoop](https://sourceforge.net/projects/boskoop/)**
-2. Click the big green **"Download"** button.
-3. The file is called `boskoop-22.3.2.iso` and is about 4 GB. Depending on your internet, this takes half an hour or longer.
-4. **Very slow or it stops halfway?** Download it from the second location instead: **[boskoop-22.3.2.iso on archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso)**. It is exactly the same file. If you have a torrent app, use the [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): it simply resumes after an interruption.
+1. Click this link: **[download boskoop-22.3.2.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. The download starts right away.
+2. The file is called `boskoop-22.3.2.iso` and is about 4 GB. With fast internet this takes a few minutes, otherwise half an hour or longer.
+3. **Doesn't work?** The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso). If you have a torrent app, use the [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): it simply resumes after an interruption.
 
 An "ISO" is a kind of package that holds the whole system. Don't open it with a double-click; it goes onto the stick in the next step.
 

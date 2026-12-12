@@ -1,15 +1,20 @@
 #!/bin/sh
-# Laedt ein fertig gebautes und getestetes boskoop-ISO an beide Download-Orte:
+# Laedt ein fertig gebautes und getestetes boskoop-ISO an alle Download-Orte:
+#   0. Cloudflare R2 https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso
+#      (Haupt-Download, schnell auch in Europa; dort liegt immer NUR die neueste Version, der feste
+#      Link auf macfixer.org und im README bleibt gleich, der Browser speichert boskoop-<VERSION>.iso)
 #   1. SourceForge   https://sourceforge.net/projects/boskoop/files/<VERSION>/   (rsync, SSH-Schluessel)
 #   2. archive.org   https://archive.org/details/boskoop-<VERSION>                (S3-Schnittstelle, macht selbst einen Torrent)
 # Start (im Repo-Ordner, als normaler Benutzer, OHNE sudo):
-#   sh iso/veroeffentlichen.sh 22.3.3            beide Orte
-#   NUR=archive sh iso/veroeffentlichen.sh 22.3.3   nur archive.org (NUR=sourceforge entsprechend)
+#   sh iso/veroeffentlichen.sh 22.3.3                alle Orte
+#   NUR=archive sh iso/veroeffentlichen.sh 22.3.3    nur archive.org (NUR=sourceforge, NUR=r2 entsprechend)
 # Voraussetzungen:
 #   - build/boskoop-<VERSION>.iso und .sha256 (legt iso-bauen.sh an)
 #   - SourceForge: SSH-Schluessel in den SF-Kontoeinstellungen hinterlegt (SF_BENUTZER, Standard miccitant)
 #   - archive.org: Schluessel von https://archive.org/account/s3.php in ~/.config/boskoop/archive-org.keys
 #     als eine Zeile  ZUGRIFF:GEHEIM  (chmod 600). Die Datei gehoert nie ins Repo.
+#   - Cloudflare R2: Schluessel (Bucket boskoop, Object Read & Write) in ~/.config/boskoop/r2.keys,
+#     ebenso eine Zeile ZUGRIFF:GEHEIM (chmod 600). Einzelner PUT, geht bis 5 GiB.
 # Ordner auf SourceForge werden NICHT "staged" angelegt (sonst 3 Tage unsichtbar).
 set -e
 VERSION=${1:?Version angeben, z. B. 22.3.3}
@@ -17,7 +22,9 @@ C=$(cd "$(dirname "$0")/.." && pwd)
 D=${BUILDORDNER:-$C/build}
 ISO=$D/boskoop-$VERSION.iso
 SUM=$ISO.sha256
-NUR=${NUR:-beide}
+NUR=${NUR:-alle}
+R2_ZIEL=${R2_ZIEL:-https://3a765ba7c44ba6385fabc82468404e37.r2.cloudflarestorage.com/boskoop/aktuell}
+R2_SCHLUESSEL=${R2_SCHLUESSEL:-$HOME/.config/boskoop/r2.keys}
 SF_BENUTZER=${SF_BENUTZER:-miccitant}
 KENNUNG=boskoop-$VERSION
 SCHLUESSEL=${ARCHIVE_SCHLUESSEL:-$HOME/.config/boskoop/archive-org.keys}
@@ -29,13 +36,26 @@ echo "Pruefe Pruefsumme ..."
 (cd "$D" && sha256sum -c "$(basename "$SUM")")
 GROESSE=$(stat -c %s "$ISO")
 
-if [ "$NUR" = beide ] || [ "$NUR" = sourceforge ]; then
+if [ "$NUR" = alle ] || [ "$NUR" = r2 ]; then
+    [ -f "$R2_SCHLUESSEL" ] || { echo "R2-Schluessel fehlt: $R2_SCHLUESSEL"; exit 1; }
+    R2K=$(tr -d ' \n' < "$R2_SCHLUESSEL")
+    r2() { curl --fail --retry 5 --retry-delay 30 --aws-sigv4 "aws:amz:auto:s3" --user "$R2K" \
+        --header "x-amz-content-sha256: UNSIGNED-PAYLOAD" "$@"; }
+    echo "== Cloudflare R2: aktuell/boskoop.iso (ersetzt die vorige Version)"
+    r2 --progress-bar -o /dev/null --header "Content-Type: application/x-iso9660-image" \
+        --header "Content-Disposition: attachment; filename=\"boskoop-$VERSION.iso\"" \
+        --upload-file "$ISO" "$R2_ZIEL/boskoop.iso"
+    r2 -sS -o /dev/null --header "Content-Type: text/plain" --upload-file "$SUM" "$R2_ZIEL/boskoop.iso.sha256"
+    echo "R2 fertig: https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso"
+fi
+
+if [ "$NUR" = alle ] || [ "$NUR" = sourceforge ]; then
     echo "== SourceForge: Ordner $VERSION"
     rsync -avP -e ssh "$ISO" "$SUM" "$SF_BENUTZER@frs.sourceforge.net:/home/frs/project/boskoop/$VERSION/"
     echo "SourceForge fertig. Als Standard-Download setzen: Dateiliste > ⓘ neben der ISO > Default Download fuer alle Systeme."
 fi
 
-if [ "$NUR" = beide ] || [ "$NUR" = archive ]; then
+if [ "$NUR" = alle ] || [ "$NUR" = archive ]; then
     [ -f "$SCHLUESSEL" ] || { echo "archive.org-Schluessel fehlt: $SCHLUESSEL"; exit 1; }
     AUTH="LOW $(tr -d ' \n' < "$SCHLUESSEL")"
     hochladen() {   # $1 Datei, weitere Argumente: zusaetzliche Kopfzeilen
