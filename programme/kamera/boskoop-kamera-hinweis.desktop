@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=boskoop camera hint
+Name[de]=boskoop Kamera-Hinweis
+Comment=On Macs with a FaceTime HD camera: offer to set it up (once)
+Comment[de]=Auf Macs mit FaceTime-HD-Kamera: einmal anbieten, sie einzurichten
+Exec=/usr/local/bin/boskoop-kamera-hinweis
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

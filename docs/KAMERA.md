@@ -1,0 +1,56 @@
+# Die eingebaute Kamera
+
+Die meisten Macs haben eine Kamera, die unter boskoop von selbst funktioniert (iSight und FaceTime am internen
+USB-Anschluss, bis etwa 2012). Die **FaceTime-HD-Kamera der MacBooks von 2013 bis 2017** ist anders gebaut: Sie
+hängt am PCIe-Bus, und Linux bringt dafür keinen Treiber mit. boskoop richtet sie auf Wunsch ein.
+
+> **Stand:** zum Ausprobieren. Der Treiber ist gegen den Kernel von boskoop gebaut und geprüft, auf einem echten
+> Mac ist die Einrichtung aber noch nicht bestätigt. Rückmeldungen sind willkommen.
+
+## Einrichten
+
+    sudo boskoop-kamera einrichten
+
+Das dauert rund zwei Minuten und braucht Internet. Was dabei passiert:
+
+1. Der Treiber wird für deinen Mac gebaut. Er stammt vom Community-Projekt
+   [facetimehd](https://github.com/patjak/facetimehd) und wird bei jedem künftigen Kernel-Update von selbst neu
+   gebaut.
+2. Die Firmware der Kamera kommt direkt von Apple (rund 18 MB aus einem macOS-Update). Sie gehört Apple und darf
+   nicht weitergegeben werden, deshalb ist sie nicht in boskoop enthalten. Jede Datei wird gegen eine feste
+   Prüfsumme geprüft.
+3. boskoop startet die Kamera und prüft, ob wirklich ein Bild kommt (die grüne Lampe blinkt kurz). Erst danach
+   lädt der Mac den Treiber bei jedem Start von selbst.
+
+Dasselbe mit einem Fenster: `boskoop-kamera-fenster`. Dort gibt es auch „Ausprobieren“.
+
+| Befehl | Was er tut |
+|---|---|
+| `boskoop-kamera status` | zeigt, ob dein Mac diese Kamera hat und ob sie eingerichtet ist |
+| `sudo boskoop-kamera einrichten` | richtet sie ein |
+| `sudo boskoop-kamera einrichten --alte-firmware` | nimmt die ältere Firmware 1.43.0 (falls das Bild fehlt oder falsch aussieht) |
+| `sudo boskoop-kamera entfernen` | nimmt alles wieder weg: Treiber, Firmware, Einstellungen |
+
+## Gut zu wissen
+
+- Welche Macs: MacBook Air 2013 bis 2017, MacBook Pro 2013 bis 2015, MacBook 12" 2015 bis 2017 (Kennung `14e4:1570`).
+  Die MacBook Pro ab 2016 haben wieder eine Kamera am USB-Anschluss, die von selbst läuft.
+- Der Treiber ist nach eigener Angabe experimentell. Kommt kein Bild, bleibt er abgeschaltet und boskoop sagt es.
+- Programme, die schon offen sind (Browser), sehen die Kamera erst nach einem Neustart des Programms.
+- Tests ohne Mac: `sh programme/kamera/pruefen.sh`.
+
+## English
+
+Most Macs have a camera that works out of the box (iSight and FaceTime on internal USB, until about 2012). The
+**FaceTime HD camera of 2013-2017 MacBooks** sits on PCIe and has no driver in Linux. boskoop sets it up on request.
+
+**Status:** to try out. The driver is built and checked against boskoop's kernel, but the setup is not yet confirmed
+on a real Mac.
+
+`sudo boskoop-kamera einrichten` takes about two minutes and needs internet: it builds the community driver
+[facetimehd](https://github.com/patjak/facetimehd) for your Mac (rebuilt automatically on kernel updates), fetches the
+camera firmware straight from Apple (about 18 MB from a macOS update; it belongs to Apple, must not be redistributed
+and is therefore not part of boskoop; every file is verified by checksum), starts the camera and checks that a picture
+really arrives. Only then does the Mac load the driver at every start. `boskoop-kamera status` shows the state,
+`sudo boskoop-kamera einrichten --alte-firmware` uses the older firmware 1.43.0, `sudo boskoop-kamera entfernen`
+removes everything again. A window for the same: `boskoop-kamera-fenster`.

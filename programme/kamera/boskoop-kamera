@@ -1,0 +1,158 @@
+#!/bin/sh
+# boskoop-kamera: die eingebaute FaceTime-HD-Kamera der MacBooks von 2013 bis 2017 einrichten
+# (Broadcom 1570 am PCIe-Bus, Kennung 14e4:1570). Linux bringt dafuer keinen Treiber mit.
+#
+#   boskoop-kamera status              was da ist und was fehlt (nur lesen)
+#   sudo boskoop-kamera einrichten     Treiber bauen (DKMS, auch fuer kuenftige Kernel), Firmware von Apple holen,
+#                                      Kamera starten und pruefen, ob ein Bild kommt
+#   sudo boskoop-kamera einrichten --alte-firmware    die aeltere Firmware 1.43.0 nehmen (falls kein Bild kommt)
+#   sudo boskoop-kamera entfernen      alles wieder weg: Treiber, Firmware, Einstellungen
+#
+# Der Treiber ist das Community-Projekt facetimehd (GPL 2, github.com/patjak/facetimehd), Version siehe unten;
+# sein Quelltext liegt in /usr/share/boskoop/kamera/facetimehd. Die Firmware gehoert Apple und darf nicht
+# weitergegeben werden: Sie wird auf diesem Mac aus Apples eigenem Update geholt (rund 18 MB von
+# updates.cdn-apple.com) und gegen feste Pruefsummen geprueft (Skript des Treiber-Projekts, unveraendert).
+#
+# boskoop-kamera: set up the built-in FaceTime HD camera of 2013-2017 MacBooks (driver facetimehd via DKMS,
+# firmware fetched from Apple's own update on this machine, verified by checksum).
+V=0.7.2
+W=${KAMERA_WURZEL:-}
+TEIL=${KAMERA_TEILE:-/usr/share/boskoop/kamera}
+K=${KAMERA_KERNEL:-$(uname -r)}
+FW=$W/lib/firmware/facetimehd
+MODCONF=$W/etc/modprobe.d/boskoop-kamera.conf
+QUELLE=${KAMERA_QUELLE:-/usr/src}                 # dort sucht DKMS den Quelltext
+LOG=${KAMERA_LOG:-/var/log/boskoop-kamera.log}
+case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esac
+sag() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
+lies() { cat "$1" 2>/dev/null; }
+wurzel() { [ -n "$KAMERA_TEST" ] || [ "$(id -u)" = 0 ] || { sag "Bitte mit sudo starten." "Please run with sudo."; exit 1; }; }
+
+vorhanden() {   # gibt es die Kamera in diesem Mac?
+  for d in "$W"/sys/bus/pci/devices/*; do
+    [ "$(lies "$d/vendor")" = 0x14e4 ] && [ "$(lies "$d/device")" = 0x1570 ] && return 0
+  done
+  return 1
+}
+gebaut() { dkms status "facetimehd/$V" -k "$K" 2>/dev/null | grep -q installed; }
+geladen() { [ -d "$W/sys/module/facetimehd" ]; }
+firmware_da() { [ -s "$FW/firmware.bin" ]; }
+geraet() {   # -> /dev/videoN der Kamera, sobald der Treiber sie angemeldet hat
+  for v in "$W"/sys/class/video4linux/video*; do
+    case "$(lies "$v/name")" in *[Ff]ace[Tt]ime*) echo "/dev/${v##*/}"; return 0;; esac
+  done
+  return 1
+}
+bild() {   # DEV -> 0, wenn die Kamera wirklich ein Bild liefert (ein einziges, die Lampe blinkt kurz)
+  [ -n "$KAMERA_TEST" ] && return "${KAMERA_TEST_BILD:-0}"
+  command -v ffmpeg >/dev/null 2>&1 || return 0
+  timeout 20 ffmpeg -nostdin -loglevel error -f v4l2 -i "$1" -frames:v 1 -f null - >/dev/null 2>&1
+}
+zustand() {   # ein Wort: keine | fehlt | bereit
+  vorhanden || { echo keine; return; }
+  if geladen && firmware_da && geraet >/dev/null; then echo bereit; else echo fehlt; fi
+}
+
+kein_bild() {
+  sag "Die Kamera liefert kein Bild. Der Treiber bleibt abgeschaltet. Bitte melde das mit der Ausgabe von: sudo dmesg | grep -i -e fthd -e facetimehd" \
+      "The camera delivers no picture. The driver stays switched off. Please report this with the output of: sudo dmesg | grep -i -e fthd -e facetimehd"
+}
+sperre() {   # [ZUSATZZEILE]: schreibt /etc/modprobe.d/boskoop-kamera.conf
+  { echo "# boskoop-kamera: der Kernel-Treiber bdc_pci greift sonst nach der FaceTime-HD-Kamera"; echo "blacklist bdc_pci"
+    [ -n "$1" ] && { echo "# bis die Kamera einmal ein Bild geliefert hat (boskoop-kamera einrichten nimmt das weg)"; echo "$1"; }
+  } > "$MODCONF"
+}
+entladen() { [ -n "$KAMERA_TEST" ] || modprobe -r facetimehd 2>/dev/null; }
+firmware_holen() {   # [--osx-10.11.5]
+  sag "Firmware von Apple holen (rund 18 MB) ..." "Fetching the firmware from Apple (about 18 MB) ..."
+  if [ -n "$KAMERA_TEST" ]; then sh "$KAMERA_TEST_FIRMWARE" "$FW" "$@"; return $?; fi
+  bash "$TEIL/firmware/facetimehd-firmware-install.sh" "$@" || return 1
+  firmware_da
+}
+laden() {
+  [ -n "$KAMERA_TEST" ] && return 0
+  modprobe -r bdc_pci 2>/dev/null
+  modprobe -r facetimehd 2>/dev/null
+  modprobe facetimehd || return 1
+  i=0; while [ "$i" -lt 20 ]; do geraet >/dev/null && return 0; sleep 0.5; i=$((i + 1)); done
+  return 1
+}
+
+case "$1" in
+  status|"")
+    [ "$2" = --wort ] && { zustand; exit 0; }
+    case "$(zustand)" in
+      keine) sag "Dieser Mac hat keine FaceTime-HD-Kamera, die einen eigenen Treiber braucht. Hier ist nichts zu tun." \
+                 "This Mac has no FaceTime HD camera that needs its own driver. Nothing to do here.";;
+      bereit) sag "Die Kamera ist eingerichtet: $(geraet)" "The camera is set up: $(geraet)";;
+      fehlt)
+        sag "Dieser Mac hat eine FaceTime-HD-Kamera, sie ist noch nicht eingerichtet." "This Mac has a FaceTime HD camera that is not set up yet."
+        sag "  Treiber für Kernel $K: $(gebaut && echo ja || echo nein)   geladen: $(geladen && echo ja || echo nein)   Firmware: $(firmware_da && echo ja || echo nein)" \
+            "  driver for kernel $K: $(gebaut && echo yes || echo no)   loaded: $(geladen && echo yes || echo no)   firmware: $(firmware_da && echo yes || echo no)"
+        sag "Einrichten: sudo boskoop-kamera einrichten" "Set up: sudo boskoop-kamera einrichten";;
+    esac
+    exit 0;;
+  einrichten)
+    wurzel
+    vorhanden || { sag "Dieser Mac hat keine FaceTime-HD-Kamera. Hier ist nichts zu tun." "This Mac has no FaceTime HD camera. Nothing to do here."; exit 2; }
+    alt=; [ "$2" = --alte-firmware ] && alt=1
+    # 1. Was zum Bauen und Holen noetig ist
+    fehlt=
+    command -v dkms >/dev/null 2>&1 || fehlt="$fehlt dkms"
+    [ -e "/lib/modules/$K/build/Makefile" ] || fehlt="$fehlt linux-headers-$K"
+    command -v curl >/dev/null 2>&1 || fehlt="$fehlt curl"
+    command -v xzcat >/dev/null 2>&1 || fehlt="$fehlt xz-utils"
+    command -v cpio >/dev/null 2>&1 || fehlt="$fehlt cpio"
+    if [ -n "$fehlt" ] && [ -z "$KAMERA_TEST" ]; then
+      sag "Fehlende Pakete installieren:$fehlt ..." "Installing missing packages:$fehlt ..."
+      # shellcheck disable=SC2086
+      DEBIAN_FRONTEND=noninteractive apt-get install -y $fehlt >/dev/null 2>&1 || {
+        sag "Das ging nicht (kein Internet?). Bitte später noch einmal versuchen." "That failed (no internet?). Please try again later."; exit 1; }
+    fi
+    # 2. Treiber bauen und einhaengen; DKMS baut ihn bei jedem neuen Kernel von selbst neu
+    if gebaut; then sag "Treiber ist schon gebaut." "Driver is already built."
+    else
+      sag "Treiber bauen (rund eine Minute) ..." "Building the driver (about a minute) ..."
+      for a in $(dkms status facetimehd 2>/dev/null | sed -n 's|^facetimehd/\([^,: ]*\).*|\1|p' | sort -u); do
+        [ "$a" = "$V" ] || dkms remove "facetimehd/$a" --all >/dev/null 2>&1
+      done
+      mkdir -p "$QUELLE/facetimehd-$V" && cp -r "$TEIL/facetimehd/." "$QUELLE/facetimehd-$V/" || exit 1
+      dkms status "facetimehd/$V" 2>/dev/null | grep -q . || dkms add "facetimehd/$V" >/dev/null 2>&1
+      dkms install "facetimehd/$V" -k "$K" > "$LOG" 2>&1 || {
+        sag "Der Treiber ließ sich für Kernel $K nicht bauen. Details: $LOG" \
+            "The driver could not be built for kernel $K. Details: $LOG"; exit 1; }
+    fi
+    # Ein aelterer Broadcom-Treiber des Kernels greift sonst nach derselben Karte. Und zur Sicherheit: Solange die
+    # Kamera noch kein Bild geliefert hat, laedt der Mac den neuen Treiber beim Hochfahren NICHT von selbst. Sollte
+    # er auf einem Modell beim Laden haengen bleiben, genuegt so ein Neustart.
+    mkdir -p "${MODCONF%/*}"
+    sperre "blacklist facetimehd"
+    # 3. Firmware (bleibt, wenn sie schon da ist; --alte-firmware holt die aeltere)
+    if [ -n "$alt" ]; then firmware_holen --osx-10.11.5 || { sag "Die Firmware ließ sich nicht holen (Internet?)." "The firmware could not be fetched (internet?)."; exit 1; }
+    elif ! firmware_da; then firmware_holen || { sag "Die Firmware ließ sich nicht holen (Internet?). Der Treiber ist fertig, bitte später noch einmal starten." \
+        "The firmware could not be fetched (internet?). The driver is ready, please run this again later."; exit 1; }
+    fi
+    # 4. Starten und pruefen, ob wirklich ein Bild kommt; sonst einmal mit der aelteren Firmware
+    sag "Kamera starten ..." "Starting the camera ..."
+    if laden && bild "$(geraet)"; then :
+    elif [ -z "$alt" ]; then
+      sag "Mit dieser Firmware kommt kein Bild, ich versuche die ältere ..." "No picture with this firmware, trying the older one ..."
+      firmware_holen --osx-10.11.5 && laden && bild "$(geraet)" || { entladen; kein_bild; exit 1; }
+    else entladen; kein_bild; exit 1
+    fi
+    sperre
+    sag "Fertig: Die Kamera ist bereit ($(geraet)). Programme, die schon offen sind, bitte einmal neu starten." \
+        "Done: the camera is ready ($(geraet)). Please restart programs that are already open.";;
+  entfernen)
+    wurzel
+    if [ -z "$KAMERA_TEST" ]; then modprobe -r facetimehd 2>/dev/null; fi
+    for a in $(dkms status facetimehd 2>/dev/null | sed -n 's|^facetimehd/\([^,: ]*\).*|\1|p' | sort -u); do
+      dkms remove "facetimehd/$a" --all >/dev/null 2>&1
+    done
+    rm -rf "$QUELLE/facetimehd-$V"
+    rm -f "$FW"/firmware.bin "$FW"/*_01XX.dat "$MODCONF"
+    rmdir "$FW" 2>/dev/null
+    sag "Entfernt: Treiber, Firmware und Einstellungen der Kamera." "Removed: camera driver, firmware and settings.";;
+  *) sag "Aufruf: boskoop-kamera status | einrichten [--alte-firmware] | entfernen" \
+         "Usage: boskoop-kamera status | einrichten (set up) [--alte-firmware] | entfernen (remove)"; exit 1;;
+esac
