@@ -131,9 +131,13 @@ p=$(cat "$T/n/mitte.pl1")
 [ "$p" -lt 20000000 ] && [ "$p" -ge 11200000 ] && grep -q "^netzteil_grenze=[1-9]" "$T/n/mitte.stand" \
   && ok "Netzteil zu schwach: Leistung zurueckgenommen ($((p / 100000)) Zehntel-Watt, Boden 11,2 W)" || fehler "Netzteil zu schwach: Leistung $p"
 pruef "Netzteil zu schwach: danach wieder 28 W" "$(P "$T/n")" 28000000
-netzmac "$T/m" 88
+netzmac "$T/m" 90
 lauf "$T/m" 3000 >/dev/null & ( sleep 1; cp "$T/m/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" "$T/m/mitte.pl1" ); wait
-pruef "am Ladelimit (88 von 90 %): Leistung bleibt" "$(cat "$T/m/mitte.pl1")" 28000000
+pruef "am Ladelimit (90 von 90 %): Leistung bleibt" "$(cat "$T/m/mitte.pl1")" 28000000
+netzmac "$T/q" 89
+( sleep 1; cp "$T/q/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" "$T/q/mitte.pl1" ) &
+KLIMA_TEST_WATT=20 lauf "$T/q" 3000 >/dev/null; wait
+[ "$(cat "$T/q/mitte.pl1")" -lt 20000000 ] && ok "1 % unter dem Limit (89 von 90 %): Leistung zurueckgenommen" || fehler "89 von 90 %: $(cat "$T/q/mitte.pl1")"
 netzmac "$T/l" 65 'laden=0
 '
 lauf "$T/l" 3000 >/dev/null & ( sleep 1; cp "$T/l/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" "$T/l/mitte.pl1" ); wait

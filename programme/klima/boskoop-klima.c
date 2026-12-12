@@ -206,8 +206,9 @@ static int netz_lesen(double *strom) {
     if (!lies(p, &pz)) return 0;
     snprintf(p, sizeof p, "%s/etc/akku-limit.conf", W);
     if (!lies(p, &limit) || limit < 50 || limit > 100) limit = 100;
-    /* knapp unter dem Limit haelt der Mac die Ladung absichtlich (laedt nicht, entlaedt etwas): kein Mangel */
-    return pz < limit - 3;
+    /* Am Limit haelt der Mac die Ladung an (Strom 0, "Full"/"Not charging"), darueber darf er absichtlich entladen.
+     * Darunter ist Entladen am Netzteil immer Mangel: auch 1 % unter dem Limit (MintBook 12.12.2026: 89 von 90 %). */
+    return pz < limit;
 }
 
 static int temperatur(double *t) {
