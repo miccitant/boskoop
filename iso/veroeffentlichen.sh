@@ -14,7 +14,7 @@
 set -e
 VERSION=${1:?Version angeben, z. B. 22.3.3}
 C=$(cd "$(dirname "$0")/.." && pwd)
-D=$C/build
+D=${BUILDORDNER:-$C/build}
 ISO=$D/boskoop-$VERSION.iso
 SUM=$ISO.sha256
 NUR=${NUR:-beide}
