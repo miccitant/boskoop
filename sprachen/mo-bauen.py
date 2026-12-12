@@ -1,7 +1,8 @@
 """Uebersetzt sprachen/*.po in .mo-Dateien, ohne das Paket gettext zu brauchen.
 Compiles sprachen/*.po into .mo files without needing the gettext package.
 Aufruf / usage:  python3 -I sprachen/mo-bauen.py ZIELORDNER     (z. B. .../usr/share/locale)
-Ergebnis: ZIELORDNER/<sprache>/LC_MESSAGES/boskoop.mo"""
+Ergebnis: ZIELORDNER/<sprache>/LC_MESSAGES/boskoop.mo
+Einzelne Datei / single file:  python3 -I sprachen/mo-bauen.py --datei TEXTE.po ZIEL.mo"""
 import ast
 import glob
 import os
@@ -73,6 +74,11 @@ def schreibe_mo(eintraege, ziel):
 
 
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "--datei":
+        e = lies_po(sys.argv[2])
+        schreibe_mo(e, sys.argv[3])
+        print("%s: %d Texte" % (os.path.basename(sys.argv[3]), len(e) - ("" in e)))
+        return
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     hier = os.path.dirname(os.path.abspath(__file__))
