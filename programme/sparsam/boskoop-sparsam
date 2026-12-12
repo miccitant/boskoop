@@ -1,7 +1,7 @@
 #!/bin/sh
 # boskoop-sparsam: Strom sparen im Leerlauf (mehr Akkulaufzeit, weniger Waerme), ohne dass etwas langsamer wird.
-# Jeder Schalter ist einzeln, wird am Geraet gemessen und laesst sich zuruecknehmen. Von selbst ist nichts an:
-# erst messen (sudo boskoop-sparsam messen), dann entscheiden.
+# Jeder Schalter ist einzeln, wird am Geraet gemessen und laesst sich zuruecknehmen. Von selbst ist nur an, was
+# an genau diesem Modell gemessen etwas bringt (sparsam-modelle.conf): erst messen, dann entscheiden.
 #
 #   boskoop-sparsam status                was es auf diesem Mac gibt und wie es steht (nur lesen)
 #   sudo boskoop-sparsam an [SCHALTER]    alle (oder einen) einschalten und merken
@@ -20,7 +20,7 @@
 #   funk         Stromsparen auf den PCIe-Verbindungen zu WLAN und SSD (ASPM "powersave"); nur wo der Mac es erlaubt
 #
 # boskoop-sparsam: idle power savings (battery life, less heat) without slowing anything down. Every switch is
-# separate, measured on the device and reversible. Nothing is on by default.
+# separate, measured on the device and reversible. On by default is only what was measured to help on this very model.
 W=${SPARSAM_WURZEL:-}
 CONF=$W/etc/boskoop/sparsam.conf
 MERK=$W/run/boskoop-sparsam
@@ -32,7 +32,20 @@ wurzel() { [ -n "$W" ] || [ "$(id -u)" = 0 ] || { sag "Bitte mit sudo starten." 
 gueltig() { case " $ALLE " in *" $1 "*) return 0;; esac; return 1; }
 
 # --- gemerkter Wunsch: Zeilen SCHALTER=1 in /etc/boskoop/sparsam.conf
-gewollt() { grep -qx "$1=1" "$CONF" 2>/dev/null; }
+# Fuer Modelle, an denen ein Schalter gemessen etwas bringt, ist er von selbst an (sparsam-modelle.conf).
+# Was der Mensch gewaehlt hat (an oder aus), gilt immer zuerst.
+MODELLE=$W/usr/share/boskoop/sparsam-modelle.conf
+vom_modell() {   # SCHALTER -> 0, wenn er fuer dieses Modell von selbst an ist
+  m=$(lies "$W/sys/class/dmi/id/product_name"); [ -n "$m" ] && [ -e "$MODELLE" ] || return 1
+  awk -v m="$m" -v s="$1" '$1 == m { for (i = 2; i <= NF; i++) if ($i == s) f = 1 } END { exit f ? 0 : 1 }' "$MODELLE" 2>/dev/null
+}
+gewaehlt() { grep -qx "$1=$2" "$CONF" 2>/dev/null; }   # SCHALTER 0|1
+gewollt() { gewaehlt "$1" 1 && return 0; gewaehlt "$1" 0 && return 1; vom_modell "$1"; }
+merkwort() {   # SCHALTER -> Wort fuer die Spalte "gemerkt"
+  if gewaehlt "$1" 1; then sag gewollt wanted
+  elif vom_modell "$1"; then if gewaehlt "$1" 0; then sag abgewählt 'turned off'; else sag Modell model; fi
+  else echo -; fi
+}
 merken() {   # SCHALTER 0|1
   mkdir -p "${CONF%/*}"; [ -e "$CONF" ] || : > "$CONF"
   if grep -q "^$1=" "$CONF"; then sed -i "s/^$1=.*/$1=$2/" "$CONF"; else echo "$1=$2" >> "$CONF"; fi
@@ -115,7 +128,7 @@ zeile() {   # SCHALTER -> eine Zeile fuer status
     st=; for x in $f; do st="$st $(jetzt "$x")"; done
     st="$(sag jetzt now):$st"
   fi
-  printf '%-12s %-9s %s\n' "$1" "$(gewollt "$1" && sag gewollt wanted || echo -)" "$st"
+  printf '%-12s %-10s %s\n' "$1" "$(merkwort "$1")" "$st"
 }
 
 # --- Messung: Akku-Leistung und Prozessor-Leistung ueber SEK Sekunden mitteln (Milliwatt)
@@ -161,8 +174,10 @@ w3() { printf '%d.%02d' $(($1 / 1000)) $(($1 % 1000 / 10)); }      # Milliwatt -
 
 case "$1" in
   status|"")
-    printf '%-12s %-9s %s\n' "$(sag Schalter Switch)" "$(sag gemerkt saved)" "$(sag Stand State)"
+    printf '%-12s %-10s %s\n' "$(sag Schalter Switch)" "$(sag gemerkt saved)" "$(sag Stand State)"
     for s in $ALLE; do zeile "$s"; done
+    for s in $ALLE; do vom_modell "$s" && { sag "Modell = an diesem Mac gemessen und deshalb von selbst an (abschalten: sudo boskoop-sparsam aus SCHALTER)." \
+        "model = measured on this Mac and therefore on by default (turn off: sudo boskoop-sparsam aus SWITCH)."; break; }; done
     b=$(akku_dir); [ -n "$b" ] && echo "$(sag Akku Battery): $(lies "$b/status"), $(w3 "$(akku_mw)") W"
     exit 0;;
   an|aus)
