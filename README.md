@@ -29,7 +29,7 @@ Mehr Bilder und kurze Videos aller Funktionen: [Präsentation](https://github.co
 Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 1. **Daten sichern**, zum Beispiel mit Time Machine. Beim Installieren wird macOS gelöscht.
-2. **boskoop herunterladen:** [großer grüner Knopf auf SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (ca. 4 GB). Lädt es langsam oder bricht ab, nimm den [zweiten Download-Ort in Europa auf archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso).
+2. **boskoop herunterladen:** [großer grüner Knopf auf SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (ca. 4 GB). Lädt es langsam oder bricht ab, nimm den [zweiten Download-Ort auf archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso).
 3. **Auf einen USB-Stick schreiben** (mind. 8 GB) mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io).
 4. **Vom Stick starten:** Mac einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop“. Jetzt kannst du alles gefahrlos ausprobieren.
 5. **Installieren:** auf dem Schreibtisch „Install boskoop 22.3.2“ doppelklicken und den Fragen folgen.
