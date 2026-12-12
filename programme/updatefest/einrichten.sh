@@ -14,7 +14,7 @@ install -m 755 "$C/boskoop-wache" /usr/local/sbin/boskoop-wache
 install -m 644 "$C/boskoop-wache.service" "$C/boskoop-wache.timer" /etc/systemd/system/
 install -m 644 "$C/99boskoop-wache" /etc/apt/apt.conf.d/99boskoop-wache
 install -d "$B/trackpad-treiber" "$B/thunar-blass" "$B/plank-stapel" "$B/fenster-genie" "$B/appmenu-fest"
-install -m 644 "$P/fenster-genie/deb-bauen.sh" "$P/fenster-genie/genie.patch" "$B/fenster-genie/"
+install -m 644 "$P/fenster-genie/deb-bauen.sh" "$P"/fenster-genie/*.patch "$B/fenster-genie/"
 install -m 644 "$P/appmenu-fest/deb-bauen.sh" "$P/appmenu-fest/absturz-fix.patch" "$B/appmenu-fest/"
 # alle Aenderungen am Dock (deb-bauen.sh wendet sie an), damit keine fehlt
 install -m 644 "$P/plank-stapel/deb-bauen.sh" "$P"/plank-stapel/*.patch "$B/plank-stapel/"
