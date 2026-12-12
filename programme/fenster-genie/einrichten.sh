@@ -34,4 +34,4 @@ for KID in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
         SESSION_MANAGER="$SM" setsid xfwm4 --replace >/dev/null 2>&1 &
     echo "  $K2: Fenstermanager neu gestartet"
 done
-echo "Fertig. Gelber Knopf oder ⌘M: Genie-Effekt. Grüner Knopf: Vollbild (⌃⌘F zurück), mit ⌥: maximieren."
+echo "Fertig. Gelber Knopf oder ⌘M: Genie-Effekt. Grüner Knopf: Vollbild (⌃⌘F zurück), mit ⌥: maximieren. ⌘Tab: Q beendet, H blendet das Programm aus."
