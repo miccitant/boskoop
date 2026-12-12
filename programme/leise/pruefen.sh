@@ -147,6 +147,42 @@ sh "$D/test-mac.sh" "$T/klima3" core2; echo KLIMA=1 > "$T/klima3/etc/leise.conf"
 mkdir -p "$T/klima3/sys/devices/platform/applesmc.768"; echo 1800 > "$T/klima3/sys/devices/platform/applesmc.768/fan1_min"
 klima_soll klima3 ausgewogen -- modus=ausgewogen t_steigt=55 t_voll=71 deckel=40 laden=1
 
+# Display im Akkubetrieb leicht abdunkeln: beim Abziehen 25 % dunkler, beim Anstecken wie vorher
+LI=$T/licht; sh "$D/test-mac.sh" "$LI" haswell
+for b in intel_backlight:raw:1000 acpi_video0:firmware:100; do
+  n=${b%%:*}; r=${b#*:}; mkdir -p "$LI/sys/class/backlight/$n"
+  echo "${r%%:*}" > "$LI/sys/class/backlight/$n/type"; echo "${r##*:}" > "$LI/sys/class/backlight/$n/max_brightness"; echo "${r##*:}" > "$LI/sys/class/backlight/$n/brightness"
+done
+HB=$LI/sys/class/backlight/acpi_video0/brightness
+lz() { LEISE_WURZEL=$LI LANG=de_DE.UTF-8 sh "$D/leise" "$@" 2>&1; }
+netzteil() { echo "$1" > "$LI/sys/class/power_supply/ADP1/online"; lz start >/dev/null; }
+hell() { if [ "$(cat "$HB")" = "$2" ]; then echo "ok    licht: $1"; else echo "FEHLER licht: $1 (soll $2, ist $(cat "$HB"))"; FEHLER=1; fi; }
+netzteil 1;                hell "erster Start am Netzteil: nichts aendert sich" 100
+netzteil 0;                hell "Netzteil ab: 25 % dunkler" 75
+[ "$(cat "$LI/sys/class/backlight/intel_backlight/brightness")" = 1000 ] || { echo "FEHLER licht: falsches Geraet angefasst"; FEHLER=1; }
+lz status | grep -q "Display im Akkubetrieb: 25 % dunkler (gerade abgedunkelt)" || { echo "FEHLER licht: status nennt das Abdunkeln nicht"; FEHLER=1; }
+netzteil 0;                hell "noch ein Start am Akku (Spiel, Aufwachen): nicht noch dunkler" 75
+netzteil 1;                hell "Netzteil an: wieder wie vorher" 100
+netzteil 0; echo 40 > "$HB"
+netzteil 1;                hell "selbst nachgestellt: bleibt beim Anstecken, wie es ist" 40
+echo 10 > "$HB"; netzteil 0; hell "schon dunkel: wird nicht noch dunkler (und nicht heller)" 10
+netzteil 1; echo 18 > "$HB"; netzteil 0; hell "nie unter 15 % der vollen Helligkeit" 15
+netzteil 1;                hell "und zurueck" 18
+echo 80 > "$HB"; netzteil 0; hell "80 wird 60" 60
+lz abdunkeln aus >/dev/null; hell "abdunkeln aus im Akkubetrieb: sofort wieder wie vorher" 80
+grep -qx 'AKKU_DUNKLER=0' "$LI/etc/leise.conf" || { echo "FEHLER licht: aus nicht gemerkt"; FEHLER=1; }
+netzteil 1; netzteil 0;    hell "abgeschaltet: Netzteil ab aendert nichts" 80
+lz abdunkeln an >/dev/null;  hell "abdunkeln an im Akkubetrieb: gilt sofort" 60
+netzteil 1;                hell "und beim Anstecken zurueck" 80
+rm -rf "$LI/run/leise"; echo 0 > "$LI/sys/class/power_supply/ADP1/online"; lz start >/dev/null
+                           hell "Einschalten im Akkubetrieb: Helligkeit bleibt" 80
+# Schreibtisch-Mac (kein Netzteil-Geraet, kein Akku): nie
+mkdir -p "$T/imac/sys/class/backlight/acpi_video0"; echo firmware > "$T/imac/sys/class/backlight/acpi_video0/type"
+echo 100 > "$T/imac/sys/class/backlight/acpi_video0/max_brightness"; echo 100 > "$T/imac/sys/class/backlight/acpi_video0/brightness"
+LEISE_WURZEL=$T/imac sh "$D/leise" start >/dev/null 2>&1; LEISE_WURZEL=$T/imac sh "$D/leise" start >/dev/null 2>&1
+[ "$(cat "$T/imac/sys/class/backlight/acpi_video0/brightness")" = 100 ] && echo "ok    licht: iMac bleibt hell" || { echo "FEHLER licht: iMac abgedunkelt"; FEHLER=1; }
+LEISE_WURZEL=$T/imac LANG=de_DE.UTF-8 sh "$D/leise" status | grep -q "Display im Akkubetrieb" && { echo "FEHLER licht: iMac-Status nennt den Akkubetrieb"; FEHLER=1; }
+
 # "leise-messen klima": schaltet boskoop-klima nur fuer die Messung ein und danach wieder aus
 M=$T/messen; sh "$D/test-mac.sh" "$M" haswell
 mkdir -p "$M/sys/devices/platform/applesmc.768" "$M/run/boskoop-klima" "$M/bin"

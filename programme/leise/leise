@@ -9,6 +9,7 @@
 #   leise start                          gewaehlten Modus setzen (Start, Aufwachen, Netzteil, Spiel)
 #   leise status | bericht               Zustand zeigen / ausfuehrlich fuer Fehlerberichte
 #   leise klima an|aus                   neuer Luefter-Regler boskoop-klima statt mbpfan (bleibt gemerkt)
+#   leise abdunkeln an|aus               Display im Akkubetrieb leicht abdunkeln, wie am Mac (bleibt gemerkt)
 # Werte / values: /etc/leise.conf
 #
 # Was die Modi tun (jeder Mac nutzt, was sein Prozessor kann):
@@ -32,6 +33,9 @@ LEISE_KLIMA="75 88"; AUSGEWOGEN_KLIMA="70 86"; POWER_KLIMA="64 90"
 # Am Netzteil soll der Akku laden: Entlaedt er dort unter Volllast (Netzteil reicht nicht), nimmt boskoop-klima
 # Leistung zurueck, bis er wieder laedt. AKKU_LADEN=0: Leistung geht vor, der Akku darf am Netzteil leerer werden.
 AKKU_LADEN=1
+# Display im Akkubetrieb leicht abdunkeln (wie die gleichnamige Option in macOS): Beim Abziehen des Netzteils wird
+# das Display um so viele Prozent dunkler, beim Anstecken wieder wie vorher. 0 = aus.
+AKKU_DUNKLER=25
 # LEISE_WURZEL: nur fuer Tests (falsches /sys, /etc, /run, /var). pkexec reicht die Variable nicht durch.
 W=${LEISE_WURZEL:-}
 # gemessene Werte fuer dieses Modell (nur Zeilen der Form NAME=ZAHL), danach die eigenen aus /etc/leise.conf
@@ -271,6 +275,45 @@ klima() {   # MODUS
 }
 
 # ---------------------------------------------------------------- Modus setzen
+# ---------------------------------------------------------------- Display im Akkubetrieb leicht abdunkeln
+licht() {   # -> Ordner der Display-Beleuchtung (dieselbe Wahl wie die Helligkeitstasten: firmware vor platform vor raw)
+  li=; lr=0
+  for lb in "$W"/sys/class/backlight/*; do
+    [ -e "$lb/brightness" ] && [ -e "$lb/max_brightness" ] || continue
+    case "$(lies "$lb/type")" in firmware) lx=3;; platform) lx=2;; *) lx=1;; esac
+    [ "$lx" -gt "$lr" ] && { li=$lb; lr=$lx; }
+  done
+  [ -n "$li" ] && echo "$li"
+}
+dunkler_an() { case "$AKKU_DUNKLER" in ""|*[!0-9]*|0) return 1;; esac; [ "$AKKU_DUNKLER" -lt 100 ]; }
+dunkler() {   # jetzt abdunkeln und die Helligkeit von vorher merken ("vorher gesetzt" in /run/leise/hell)
+  li=$(licht) || return 0
+  lmax=$(lies "$li/max_brightness"); lh=$(lies "$li/brightness")
+  case "$lmax" in ""|*[!0-9]*) return 0;; esac; case "$lh" in ""|*[!0-9]*) return 0;; esac
+  ln=$(( lh * (100 - AKKU_DUNKLER) / 100 )); lu=$(( lmax * 15 / 100 ))
+  # nie unter 15 % der vollen Helligkeit: Wer das Display schon dunkel hat, behaelt es so
+  [ "$ln" -lt "$lu" ] && ln=$lu
+  [ "$ln" -lt "$lh" ] || return 0
+  schreib "$li/brightness" "$ln" && echo "$lh $(lies "$li/brightness")" > "$L/hell"
+}
+heller() {   # Helligkeit von vorher zurueck, aber nur, wenn seither niemand selbst nachgestellt hat
+  [ -e "$L/hell" ] || return 0
+  read -r lv lg < "$L/hell"; rm -f "$L/hell"
+  li=$(licht) || return 0
+  case "$lv" in ""|*[!0-9]*) return 0;; esac
+  [ "$(lies "$li/brightness")" = "$lg" ] && schreib "$li/brightness" "$lv"
+  return 0
+}
+abdunkeln() {   # bei jedem "start": handelt nur, wenn die Stromquelle seit dem letzten Mal gewechselt hat
+  [ -d "$L" ] || return 0
+  if auf_akku; then lq=akku; else lq=netz; fi
+  la=$(lies "$L/quelle"); echo "$lq" > "$L/quelle"
+  # erster Aufruf nach dem Einschalten: nur merken, wo der Mac haengt
+  [ -n "$la" ] && [ "$la" != "$lq" ] || return 0
+  if [ "$lq" = akku ]; then rm -f "$L/hell"; dunkler_an && dunkler; else heller; fi
+  return 0
+}
+
 anwenden() {
   m=$1
   [ -d "$L" ] || { mkdir -p "$L" && chmod 755 "$L"; }
@@ -317,7 +360,7 @@ case "$1" in
   start)
     # laeuft gerade eine Messung (leise probe, hoechstens 20 Minuten alt), bleibt deren Modus stehen
     [ -n "$(find "$L/probe" -mmin -20 2>/dev/null)" ] && exit 0
-    anwenden "$(gewaehlt)";;
+    anwenden "$(gewaehlt)"; abdunkeln;;
   probe-ende)
     rm -f "$L/probe"; anwenden "$(gewaehlt)";;
   leise|ausgewogen|power)
@@ -343,6 +386,18 @@ case "$1" in
     if [ -e "$L/klima" ]; then sag "boskoop-klima regelt jetzt Lüfter und Leistung." "boskoop-klima now controls fan and power."
     elif [ "$kw" = 1 ]; then sag "boskoop-klima geht auf diesem Mac nicht (kein Apple-Lüfter gefunden)." "boskoop-klima cannot run on this Mac (no Apple fan found)."
     else sag "boskoop-klima ist aus, der Lüfter läuft wie bisher." "boskoop-klima is off, the fan runs as before."; fi;;
+  abdunkeln)
+    # leise abdunkeln an|aus: Display im Akkubetrieb leicht abdunkeln, bleibt gemerkt; gilt sofort
+    case "$2" in an) kw=25;; aus) kw=0;; *) sag "Aufruf: leise abdunkeln an|aus" "Usage: leise abdunkeln an|aus (on|off)"; exit 1;; esac
+    [ -e "$W/etc/leise.conf" ] || : > "$W/etc/leise.conf"
+    if grep -q '^AKKU_DUNKLER=' "$W/etc/leise.conf"; then sed -i "s/^AKKU_DUNKLER=.*/AKKU_DUNKLER=$kw/" "$W/etc/leise.conf"
+    else echo "AKKU_DUNKLER=$kw" >> "$W/etc/leise.conf"; fi
+    AKKU_DUNKLER=$kw; mkdir -p "$L"
+    if [ "$kw" = 0 ]; then heller; sag "Das Display bleibt im Akkubetrieb so hell wie am Netzteil." "The display stays as bright on battery as on mains."
+    else
+      auf_akku && [ ! -e "$L/hell" ] && dunkler
+      sag "Im Akkubetrieb wird das Display etwas dunkler ($kw %), am Netzteil wieder wie vorher." "On battery the display gets slightly dimmer ($kw %), on mains it returns to what it was."
+    fi;;
   netz)
     rm -f "$L/probe"
     gueltig "$2" || { sag "Aufruf: leise netz leise|ausgewogen|power" "Usage: leise netz leise|ausgewogen|power"; exit 1; }
@@ -358,6 +413,10 @@ case "$1" in
     sag "Modus: $(name "$m")" "Mode: $(name "$m")"
     a=$(lies "$S/modus-akku"); gueltig "$a" && sag "Im Akkubetrieb: $(name "$a")" "On battery: $(name "$a")"
     spiel_laeuft && sag "Ein Spiel läuft (GameMode)" "A game is running (GameMode)"
+    if licht >/dev/null && ls -d "$W"/sys/class/power_supply/BAT* >/dev/null 2>&1; then
+      if dunkler_an; then sag "Display im Akkubetrieb: $AKKU_DUNKLER % dunkler$([ -e "$L/hell" ] && echo ' (gerade abgedunkelt)')" "Display on battery: $AKKU_DUNKLER % dimmer$([ -e "$L/hell" ] && echo ' (dimmed right now)')"
+      else sag "Display im Akkubetrieb: wie am Netzteil" "Display on battery: as on mains"; fi
+    fi
     [ -e "$PS/no_turbo" ] && sag "Turbo aus: $(lies "$PS/no_turbo")" "Turbo off: $(lies "$PS/no_turbo")"
     [ -e "$PS/no_turbo" ] || { [ -e "$CPU/cpufreq/boost" ] && sag "Turbo an: $(lies "$CPU/cpufreq/boost")" "Turbo on: $(lies "$CPU/cpufreq/boost")"; }
     for z in $(zonen); do
@@ -408,9 +467,10 @@ case "$1" in
     done
     echo "boskoop-klima: $(if [ -e "$L/klima" ]; then echo "an ($(tr '\n' ' ' < "$L/klima"))"; else echo aus; fi)   Stand: $(cat "$W/run/boskoop-klima/stand" 2>/dev/null | tr '\n' ' ')"
     echo "mbpfan: $([ -z "$W" ] && systemctl is-active mbpfan 2>/dev/null)   Kurve: $(grep -E '^(low|high|max)_temp' "$W/etc/mbpfan.conf" 2>/dev/null | tr -s ' \t\n' ' ')"
+    echo "Display: $(li=$(licht) && echo "${li##*/} $(lies "$li/brightness")/$(lies "$li/max_brightness")" || echo keines)   im Akkubetrieb dunkler: ${AKKU_DUNKLER:-0} %   gemerkt: $(lies "$L/hell" || echo -)"
     echo "Modus: $(lies "$L/modus")   gewählt: $(lies "$S/modus")   Akku: $(lies "$S/modus-akku")   auf Akku: $(auf_akku && echo ja || echo nein)"
     echo "zram: $(lies "$W/sys/block/zram0/comp_algorithm" | sed 's/.*\[\(.*\)\].*/\1/') $(( $(lies "$W/sys/block/zram0/disksize" || echo 0) / 1048576 )) MB   swappiness: $(lies "$W/proc/sys/vm/swappiness")   page-cluster: $(lies "$W/proc/sys/vm/page-cluster")"
     exit 0;;
-  *) sag "Aufruf: leise leise | ausgewogen | power | akku MODUS | netz MODUS | start | status | bericht" \
-         "Usage: leise leise (quiet) | ausgewogen (balanced) | power | akku MODE | netz MODE | start | status | bericht"; exit 1;;
+  *) sag "Aufruf: leise leise | ausgewogen | power | akku MODUS | netz MODUS | abdunkeln an|aus | start | status | bericht" \
+         "Usage: leise leise (quiet) | ausgewogen (balanced) | power | akku MODE | netz MODE | abdunkeln an|aus | start | status | bericht"; exit 1;;
 esac
