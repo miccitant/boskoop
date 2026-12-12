@@ -175,6 +175,20 @@ put $C/programme/klima/boskoop-klima.service etc/systemd/system/boskoop-klima.se
 # boskoop-sparsam: Stromspar-Schalter fuer den Leerlauf (von selbst nur an, was am Modell gemessen ist, siehe docs/ENERGIE.md)
 put $C/programme/sparsam/boskoop-sparsam usr/local/sbin/boskoop-sparsam 755
 put $C/programme/sparsam/sparsam-modelle.conf usr/share/boskoop/sparsam-modelle.conf 644
+# boskoop-kamera: FaceTime-HD-Kamera der MacBooks 2013 bis 2017 einrichten. Der Treiber (facetimehd, GPL 2) liegt als
+# Quelltext bei und wird erst beim Einrichten auf dem Mac mit DKMS gebaut; die Firmware holt das Skript des
+# Treiber-Projekts beim Nutzer von Apple (sie darf nicht weitergegeben werden und ist NICHT im Paket).
+KA=$C/programme/kamera
+put $KA/boskoop-kamera usr/local/sbin/boskoop-kamera 755
+put $KA/boskoop-kamera-fenster usr/local/bin/boskoop-kamera-fenster 755
+put $KA/boskoop-kamera-hinweis usr/local/bin/boskoop-kamera-hinweis 755
+for f in "$KA"/facetimehd/*; do put "$f" "usr/share/boskoop/kamera/facetimehd/$(basename "$f")" 644; done
+put $KA/firmware/facetimehd-firmware-install.sh usr/share/boskoop/kamera/firmware/facetimehd-firmware-install.sh 644
+put $KA/firmware/LICENSE usr/share/boskoop/kamera/firmware/LICENSE 644
+put $KA/boskoop-kamera.desktop usr/share/boskoop/kamera/boskoop-kamera.desktop 644
+# Der Hinweis beim Anmelden (boskoop-kamera-hinweis.desktop nach etc/xdg/autostart) kommt erst ins Paket, wenn die
+# Kamera auf einem echten Mac bestaetigt ist. Bis dahin: sudo boskoop-kamera einrichten oder boskoop-kamera-fenster.
+put $KA/at.macfixer.boskoop-kamera.policy usr/share/polkit-1/actions/at.macfixer.boskoop-kamera.policy 644
 put $C/programme/sparsam/boskoop-sparsam.service etc/systemd/system/boskoop-sparsam.service 644
 
 # ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------

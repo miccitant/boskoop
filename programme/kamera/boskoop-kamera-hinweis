@@ -1,0 +1,5 @@
+#!/bin/sh
+# Beim Anmelden (Autostart): nur auf Macs mit FaceTime-HD-Kamera den Eintrag "Kamera einrichten" ins Menue legen
+# und einmal anbieten, sie einzurichten. Auf allen anderen Macs endet das hier sofort, ohne Python zu starten.
+[ "$(/usr/local/sbin/boskoop-kamera status --wort 2>/dev/null)" = keine ] && exit 0
+exec /usr/local/bin/boskoop-kamera-fenster --hinweis

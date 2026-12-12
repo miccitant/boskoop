@@ -1,0 +1,204 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-kamera-fenster: kleines Fenster "Kamera einrichten" fuer die FaceTime-HD-Kamera (MacBooks 2013-2017).
+
+Die Arbeit macht /usr/local/sbin/boskoop-kamera (als root ueber pkexec, Regel at.macfixer.boskoop-kamera).
+  boskoop-kamera-fenster            Fenster zeigen
+  boskoop-kamera-fenster --hinweis  beim Anmelden: Eintrag "Kamera einrichten" ins Programm-Menue legen (nur auf
+                                    Macs mit dieser Kamera) und einmal darauf hinweisen, solange sie nicht laeuft
+"""
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+KAMERA = os.environ.get("BOSKOOP_KAMERA", "/usr/local/sbin/boskoop-kamera")   # Umgebung nur fuer Tests
+EINTRAG = os.environ.get("BOSKOOP_KAMERA_EINTRAG", "/usr/share/boskoop/kamera/boskoop-kamera.desktop")
+
+
+def _deutsch():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.startswith("de")
+    return False
+
+
+DE = _deutsch()
+
+
+def T(de, en):
+    return de if DE else en
+
+
+def zustand():
+    try:
+        return subprocess.run([KAMERA, "status", "--wort"], stdout=subprocess.PIPE, text=True, timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return "keine"
+
+
+def geraet():
+    try:
+        for n in sorted(os.listdir("/sys/class/video4linux")):
+            with open("/sys/class/video4linux/%s/name" % n) as f:
+                if "facetime" in f.read().lower():
+                    return "/dev/" + n
+    except OSError:
+        pass
+    return ""
+
+
+def hinweis():
+    """Beim Anmelden. Macht nur auf Macs mit dieser Kamera etwas."""
+    z = zustand()
+    if z == "keine":
+        return 0
+    ziel = os.path.expanduser("~/.local/share/applications/boskoop-kamera.desktop")
+    if not os.path.exists(ziel) and os.path.exists(EINTRAG):
+        os.makedirs(os.path.dirname(ziel), exist_ok=True)
+        shutil.copyfile(EINTRAG, ziel)
+    marke = os.path.expanduser("~/.config/boskoop/kamera-hinweis")
+    if z != "fehlt" or os.path.exists(marke):
+        return 0
+    os.makedirs(os.path.dirname(marke), exist_ok=True)
+    open(marke, "w").close()
+    time.sleep(25)          # erst wenn der Schreibtisch steht
+    try:
+        r = subprocess.run(["notify-send", "-a", "boskoop", "-i", "camera-web", "-t", "30000",
+                            "-A", "einrichten=" + T("Kamera einrichten", "Set up camera"),
+                            T("Dein Mac hat eine Kamera", "Your Mac has a camera"),
+                            T("Sie braucht unter Linux einen eigenen Treiber. boskoop richtet sie in zwei Minuten ein.",
+                              "It needs its own driver on Linux. boskoop sets it up in two minutes.")],
+                           stdout=subprocess.PIPE, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    return fenster() if r.stdout.strip() == "einrichten" else 0
+
+
+def fenster():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib
+
+    class Win(Gtk.Window):
+        def __init__(self):
+            super().__init__(title=T("Kamera", "Camera"))
+            self.set_border_width(22)
+            self.set_resizable(False)
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.set_icon_name("camera-web")
+            self.laeuft = None
+            self.vorschau = None
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            self.add(box)
+            kopf = Gtk.Box(spacing=16)
+            box.pack_start(kopf, False, False, 0)
+            kopf.pack_start(Gtk.Image.new_from_icon_name("camera-web", Gtk.IconSize.DIALOG), False, False, 0)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            kopf.pack_start(text, True, True, 0)
+            self.titel = Gtk.Label(xalign=0)
+            self.text = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
+            self.klein = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
+            self.klein.get_style_context().add_class("dim-label")
+            for w in (self.titel, self.text, self.klein):
+                text.pack_start(w, False, False, 0)
+            self.knoepfe = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+            box.pack_start(self.knoepfe, False, False, 0)
+            self.dreher = Gtk.Spinner()
+            self.connect("destroy", self.schluss)
+            self.zeigen(zustand())
+
+        def knopf(self, name, tun, wichtig=False):
+            b = Gtk.Button(label=name)
+            if wichtig:
+                b.get_style_context().add_class("suggested-action")
+            b.connect("clicked", lambda *_: tun())
+            self.knoepfe.pack_start(b, False, False, 0)
+            return b
+
+        def zeigen(self, z, fehler=""):
+            for k in self.knoepfe.get_children():
+                self.knoepfe.remove(k)
+            self.klein.set_text("")
+            if z == "arbeit":
+                self.titel.set_markup("<b>%s</b>" % T("Die Kamera wird eingerichtet …", "Setting up the camera …"))
+                self.text.set_text(T("Das dauert rund zwei Minuten. Du kannst währenddessen weiterarbeiten.",
+                                     "This takes about two minutes. You can keep working meanwhile."))
+                self.knoepfe.pack_start(self.dreher, False, False, 0)
+                self.dreher.start()
+            elif z == "bereit":
+                self.titel.set_markup("<b>%s</b>" % T("Die Kamera ist bereit", "The camera is ready"))
+                self.text.set_text(T("Sie funktioniert jetzt in allen Programmen, zum Beispiel für Videoanrufe im Browser. "
+                                     "Programme, die schon offen sind, bitte einmal neu starten.",
+                                     "It now works in all programs, for example for video calls in the browser. "
+                                     "Please restart programs that are already open."))
+                self.knopf(T("Wieder entfernen", "Remove again"), lambda: self.los("entfernen"))
+                self.knopf(T("Ausprobieren", "Try it"), self.probe, True)
+            elif z == "fehlt":
+                self.titel.set_markup("<b>%s</b>" % T("Dein Mac hat eine FaceTime-HD-Kamera", "Your Mac has a FaceTime HD camera"))
+                self.text.set_text(T("Linux bringt dafür keinen Treiber mit. boskoop richtet sie in rund zwei Minuten ein.",
+                                     "Linux has no driver for it. boskoop sets it up in about two minutes."))
+                self.klein.set_text(fehler or T(
+                    "Der Treiber wird für deinen Mac gebaut. Die Firmware kommt direkt von Apple (rund 18 MB, Internet nötig).",
+                    "The driver is built for your Mac. The firmware comes straight from Apple (about 18 MB, internet needed)."))
+                self.knopf(T("Kamera einrichten", "Set up camera"), lambda: self.los("einrichten"), True)
+            else:
+                self.titel.set_markup("<b>%s</b>" % T("Hier ist nichts zu tun", "Nothing to do here"))
+                self.text.set_text(T("Dieser Mac hat keine FaceTime-HD-Kamera, die einen eigenen Treiber braucht. "
+                                     "Andere eingebaute Kameras (iSight) funktionieren von selbst.",
+                                     "This Mac has no FaceTime HD camera that needs its own driver. "
+                                     "Other built-in cameras (iSight) work out of the box."))
+                self.knopf(T("Schließen", "Close"), self.destroy, True)
+            self.show_all()
+
+        def los(self, befehl):
+            self.schluss()
+            self.zeigen("arbeit")
+
+            def arbeit():
+                letzte = ""
+                try:
+                    p = subprocess.Popen(["pkexec", KAMERA, befehl], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                    self.laeuft = p
+                    for zeile in p.stdout:
+                        if zeile.strip():
+                            letzte = zeile.strip()
+                            GLib.idle_add(self.klein.set_text, letzte)
+                    rc = p.wait()
+                except OSError as e:
+                    rc, letzte = 1, str(e)
+                self.laeuft = None
+                # 126/127: Passwortfenster abgebrochen
+                GLib.idle_add(self.fertig, "" if rc in (0, 126, 127) else letzte)
+            threading.Thread(target=arbeit, daemon=True).start()
+
+        def fertig(self, fehler):
+            self.dreher.stop()
+            self.zeigen(zustand(), fehler)
+            return False
+
+        def probe(self):
+            g = geraet()
+            if not g or (self.vorschau and self.vorschau.poll() is None):
+                return
+            try:
+                self.vorschau = subprocess.Popen(["ffplay", "-loglevel", "quiet", "-f", "v4l2", "-i", g, "-x", "640", "-y", "360",
+                                                  "-window_title", T("Kamera (zum Schließen: Fenster zumachen)", "Camera (close the window to stop)")])
+            except OSError:
+                pass
+
+        def schluss(self, *_):
+            if self.vorschau and self.vorschau.poll() is None:
+                self.vorschau.terminate()
+
+    w = Win()
+    w.connect("destroy", Gtk.main_quit)
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(hinweis() if "--hinweis" in sys.argv[1:] else fenster())

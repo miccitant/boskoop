@@ -23,10 +23,12 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | Vosk (Offline-Spracherkennung) mit kleinen Modellen de/en | Apache-2.0 | https://alphacephei.com/vosk |
 | Emoji-Namen und -Liste (Unicode emoji-test.txt, CLDR annotations) | Unicode License v3 | https://www.unicode.org/license.txt |
 | Wetterdaten Open-Meteo (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com |
+| facetimehd (Treiber für die FaceTime-HD-Kamera), Quelltext Version 0.7.2 liegt bei, geändert: nur `dkms.conf` (Version, Bauzeile) | GPL-2.0 | https://github.com/patjak/facetimehd, in `programme/kamera/facetimehd` |
+| facetimehd-firmware-install.sh (holt die Kamera-Firmware beim Nutzer von Apple), unverändert, Stand 961774d | GPL-2.0 | https://github.com/patjak/facetimehd-firmware, in `programme/kamera/firmware` |
 | broadcom-sta (WLAN-Treiber) | proprietär, über Ubuntu „restricted“ weitergebbar | Ubuntu-Archiv |
 
 ## Grafik
 
 Der Pixel-Apfel im boskoop-Logo, App-Symbol, Apfelmenü, Startbild und in den Hintergrundbildern stammt von **Heidi Trimmel**.
 
-Nicht enthalten: Google Chrome und andere Programme, die nicht weitergegeben werden dürfen.
+Nicht enthalten: Google Chrome und andere Programme, die nicht weitergegeben werden dürfen. Auch die Firmware der FaceTime-HD-Kamera (Apple) ist nicht enthalten: „Kamera einrichten“ holt sie auf dem Mac des Nutzers direkt von Apple.
