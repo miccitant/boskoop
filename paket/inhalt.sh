@@ -229,8 +229,8 @@ put $U/quelle-holen.sh        $W/quelle-holen.sh 644
 put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 644
 for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch; do
     put $C/programme/thunar-blass/$f $W/thunar-blass/$f 644; done
-for f in deb-bauen.sh stapel.patch zoom-fluessig.patch minimiert.patch mac-ordnung.patch log-sicher.patch \
-         papierkorb-zuruecklegen.patch papierkorb-leeren.patch; do
+# alle Aenderungen am Dock (deb-bauen.sh wendet sie an), damit der Wache keine fehlt
+for f in deb-bauen.sh $(cd $C/programme/plank-stapel && ls *.patch); do
     put $C/programme/plank-stapel/$f $W/plank-stapel/$f 644; done
 put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
 put $C/programme/fenster-genie/deb-bauen.sh   $W/fenster-genie/deb-bauen.sh 644

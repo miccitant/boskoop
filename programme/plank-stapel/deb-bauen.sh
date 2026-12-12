@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel16
+NEU=$V+stapel17
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -37,6 +37,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-zuruecklegen.patch"
 patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-leeren.patch" || { echo "Entleeren-Aenderung passt nicht auf Plank $V"; exit 1; }
 # ausgeblendetes Dock klappt an der ganzen Bildschirmkante auf, nicht nur unter dem Dock (wie am Mac)
 patch -p0 --no-backup-if-mismatch --forward < "$P/kante.patch" || { echo "Kanten-Aenderung passt nicht auf Plank $V"; exit 1; }
+# Apps links, Strich, Ordner und Papierkorb rechts (wie am Mac; Systemeinstellungen > Dock)
+patch -p0 --no-backup-if-mismatch --forward < "$P/ordnung-strich.patch" || { echo "Ordnungs-Strich-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
@@ -47,7 +49,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/kante.patch" || { echo "Kanten
   printf '  * Logger: no regex on long or invalid UTF-8 messages, fixes crash at first login (boskoop).\n'
   printf '  * Trash: restoring a file works (move with copy fallback, create folder, no overwrite) (boskoop).\n'
   printf '  * Hidden dock is revealed anywhere along its screen edge, like on the Mac (boskoop).\n'
-  printf '  * Trash: emptying uses boskoop-papierkorb-leeren (Mac-style alert, sound) when installed (boskoop).\n\n'
+  printf '  * Trash: emptying uses boskoop-papierkorb-leeren (Mac-style alert, sound) when installed (boskoop).\n'
+  printf '  * Apps left, divider, folders and trash right, like on the Mac; switchable in System Settings (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)

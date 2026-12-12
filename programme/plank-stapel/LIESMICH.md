@@ -36,6 +36,8 @@ Minimierte Fenster (`minimiert.patch`): Wie am Mac bekommt jedes minimierte Fens
 
 Ordnung wie am Mac (`mac-ordnung.patch`): Der Finder steht immer ganz links, der Papierkorb immer ganz rechts (eigener Platz hinter den minimierten Fenstern). Beide lassen sich weder verschieben noch aus dem Dock ziehen, und „Im Dock behalten“ fehlt beim Finder.
 
+Trennstrich wie am Mac (`ordnung-strich.patch`): Links stehen die Programme (auch geöffnete, die nicht im Dock behalten werden), dann kommt ein dünner Strich, rechts davon die Ordner, Dateien, minimierten Fenster und der Papierkorb. Neu angeheftete Programme landen immer links vom Strich, Ordner immer rechts davon, auch wenn sie beim Ziehen woanders abgelegt werden. Ein Programm lässt sich nicht zwischen die Ordner ziehen und umgekehrt. Einstellbar in Systemeinstellungen > Dock (sofort wirksam): `~/.config/boskoop/dock-frei` hebt die feste Ordnung auf, `~/.config/boskoop/dock-ohne-strich` blendet den Strich aus.
+
 ## Absturzschutz
 
 - `log-sicher.patch`: Plank schickte jede Meldung durch einen regulären Ausdruck. Eine lange oder
