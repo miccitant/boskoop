@@ -8,9 +8,12 @@ if [ -n "$1" ]; then
 fi
 VAL=$(cat "$CONF" 2>/dev/null)
 case "$VAL" in ''|*[!0-9]*) VAL=80;; esac
-FAN=0
+# smc-akku spricht den SMC direkt an; Luefter-Dienste, die gleichzeitig ueber applesmc schreiben, kurz anhalten
+FAN=0; KLIMA=0
 systemctl is-active --quiet mbpfan && FAN=1 && systemctl stop mbpfan
+systemctl is-active --quiet boskoop-klima && KLIMA=1 && systemctl stop boskoop-klima
 /usr/local/bin/smc-akku set "$VAL"
 RC=$?
 [ $FAN = 1 ] && systemctl start mbpfan
+[ $KLIMA = 1 ] && systemctl start boskoop-klima
 exit $RC

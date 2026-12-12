@@ -114,5 +114,33 @@ mac "$T/j" 60000
 KLIMA_WURZEL=$T/j "$T/klima" --zeigen > "$T/j/zeigen"
 grep -q "Luefter 1: 1300 bis 6200" "$T/j/zeigen" && [ "$(S "$T/j" fan1_manual)" = 1 ] && ok "--zeigen liest nur" || fehler "--zeigen: $(cat "$T/j/zeigen")"
 
+# 10) Netzteil reicht nicht (MintBook 12.12.2026): am Netzteil, unter dem Ladelimit, Akku entlaedt
+netzmac() {   # netzmac ORDNER PROZENT [laden=0]
+  mac "$1" 60000
+  printf 'modus=power\nt_steigt=64\nt_voll=90\ndeckel=100\npl1=28\nboden=17\n%s' "${3:-}" > "$1/run/leise/klima"
+  echo 28000000 > "$1/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw"
+  A=$1/sys/class/power_supply; mkdir -p "$A/ADP1" "$A/BAT0" "$1/etc"
+  echo Mains > "$A/ADP1/type"; echo 1 > "$A/ADP1/online"
+  echo Battery > "$A/BAT0/type"; echo Discharging > "$A/BAT0/status"; echo 400000 > "$A/BAT0/current_now"; echo "$2" > "$A/BAT0/capacity"
+  echo 90 > "$1/etc/akku-limit.conf"
+}
+netzmac "$T/n" 65
+( sleep 1.2; cp "$T/n/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" "$T/n/mitte.pl1"; cp "$T/n/run/boskoop-klima/stand" "$T/n/mitte.stand" ) &
+pruef "Netzteil zu schwach: endet sauber" "$(KLIMA_TEST_WATT=20 lauf "$T/n" 4000)" 0; wait
+p=$(cat "$T/n/mitte.pl1")
+[ "$p" -lt 20000000 ] && [ "$p" -ge 11200000 ] && grep -q "^netzteil_grenze=[1-9]" "$T/n/mitte.stand" \
+  && ok "Netzteil zu schwach: Leistung zurueckgenommen ($((p / 100000)) Zehntel-Watt, Boden 11,2 W)" || fehler "Netzteil zu schwach: Leistung $p"
+pruef "Netzteil zu schwach: danach wieder 28 W" "$(P "$T/n")" 28000000
+netzmac "$T/m" 88
+lauf "$T/m" 3000 >/dev/null & ( sleep 1; cp "$T/m/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" "$T/m/mitte.pl1" ); wait
+pruef "am Ladelimit (88 von 90 %): Leistung bleibt" "$(cat "$T/m/mitte.pl1")" 28000000
+netzmac "$T/l" 65 'laden=0
+'
+lauf "$T/l" 3000 >/dev/null & ( sleep 1; cp "$T/l/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" "$T/l/mitte.pl1" ); wait
+pruef "laden=0 (abgeschaltet): Leistung bleibt" "$(cat "$T/l/mitte.pl1")" 28000000
+netzmac "$T/k" 65; echo 0 > "$T/k/sys/class/power_supply/ADP1/online"
+lauf "$T/k" 3000 >/dev/null & ( sleep 1; cp "$T/k/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" "$T/k/mitte.pl1" ); wait
+pruef "ohne Netzteil: Leistung bleibt" "$(cat "$T/k/mitte.pl1")" 28000000
+
 [ $FEHLER = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER

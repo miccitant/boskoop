@@ -132,4 +132,52 @@ static void klima_schritt(const klima_vorgabe *v, klima_zustand *z, double t_roh
         }
     }
 }
+/* ------------------------------------------------------------------ Netzteil reicht nicht
+ * Am Netzteil soll der Akku laden, solange er unter dem Ladelimit ist. Unter Volllast im Modus Power braucht
+ * ein MacBook aber manchmal mehr, als das Netzteil liefert: Dann entlaedt der Akku trotz Netzteil, die LED am
+ * Stecker bleibt orange ("will laden") und der Bildschirm meldet "entlaedt". Dieser Teil nimmt dann die
+ * Dauerleistung in kleinen Schritten zurueck, bis wieder Strom in den Akku fliesst, und gibt sie langsam frei.
+ *
+ * Power supply too weak: on AC below the charge limit, trim sustained power until the battery charges again. */
+typedef struct {
+    double strom;       /* geglaetteter Akkustrom in A: + laedt, - entlaedt */
+    double deckel;      /* Watt: hoechste Dauerleistung wegen des Netzteils, 0 = keine Grenze */
+    double seit;        /* Sekunden seit der letzten Aenderung */
+    double seit_minus;  /* Sekunden seit der Akku zuletzt entladen hat */
+} klima_netz;
+
+#define NETZ_GLAETTUNG_S   20.0     /* der Status des Akkus springt alle paar Sekunden: ruhig mitteln */
+#define NETZ_ZU_WENIG_A    0.10     /* darunter (geglaettet), und zuletzt entladen: das Netzteil reicht nicht */
+#define NETZ_MINUS_S      60.0      /* "zuletzt entladen": in der letzten Minute */
+#define NETZ_REICHT_A      0.50     /* darueber laedt er mit Reserve: Leistung darf wieder steigen */
+#define NETZ_WARTEN_AB_S   20.0
+#define NETZ_WARTEN_AUF_S  45.0
+
+/* netz: 1 = Netzteil steckt und der Akku soll laden (unter dem Limit), strom: Akkustrom jetzt (A, + laedt),
+ * p_ist: Verbrauch des Prozessors (W, 0 = unbekannt). Gibt die Grenze in Watt zurueck, 0 = keine. */
+static double klima_netz_schritt(const klima_vorgabe *v, klima_netz *n, int netz, double strom, double dt, double p_ist) {
+    double s, boden;
+    if (v->pl1_modus <= 0.0 || !netz) { n->deckel = 0.0; n->strom = 0.0; n->seit = 0.0; n->seit_minus = 1e9; return 0.0; }
+    if (dt <= 0.0) dt = 0.001;
+    n->strom += (dt / (NETZ_GLAETTUNG_S + dt)) * (strom - n->strom);
+    n->seit += dt;
+    /* Haelt der Mac die Ladung absichtlich an (Akku zu warm, Limit), fliesst nichts, entladen wird aber nicht */
+    n->seit_minus = strom < -0.05 ? 0.0 : n->seit_minus + dt;
+    boden = v->pl1_modus * 0.4 < 4.0 ? 4.0 : v->pl1_modus * 0.4;
+    s = klima_schrittweite(v);
+    if (p_ist >= 3.0 && 0.06 * p_ist < s) s = 0.06 * p_ist < 0.5 ? 0.5 : 0.06 * p_ist;
+    if (n->strom < NETZ_ZU_WENIG_A && n->seit_minus < NETZ_MINUS_S && n->seit >= NETZ_WARTEN_AB_S) {
+        if (n->deckel <= 0.0) n->deckel = (p_ist >= 3.0 && p_ist < v->pl1_modus) ? p_ist : v->pl1_modus;
+        if (n->deckel > boden) {
+            n->deckel -= s * (n->strom < -0.3 ? 2.0 : 1.0);     /* entlaedt er kraeftig, groessere Schritte */
+            if (n->deckel < boden) n->deckel = boden;
+        }
+        n->seit = 0.0;
+    } else if (n->deckel > 0.0 && n->strom > NETZ_REICHT_A && n->seit >= NETZ_WARTEN_AUF_S) {
+        n->deckel += s;
+        if (n->deckel >= v->pl1_modus) n->deckel = 0.0;
+        n->seit = 0.0;
+    }
+    return n->deckel;
+}
 #endif
