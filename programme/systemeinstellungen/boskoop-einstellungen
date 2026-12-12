@@ -966,6 +966,15 @@ def bereich_batterie(fenster):
                 lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-ac-sleep", "uint", v),
                            xset(pm, "/xfce4-power-manager/dpms-on-ac-off", "uint", v))),
         titel=_("Bei Inaktivität")), False, False, 0)
+    if bat:
+        # Deckel zu = Ruhezustand, wie am Mac (1 = Ruhezustand, 3 = nur sperren; ohne Einstellung sperrt Xfce nur)
+        s.pack_start(gruppe(
+            schalter(_("Beim Zuklappen am Netzteil in den Ruhezustand"),
+                     xint(pm, "/xfce4-power-manager/lid-action-on-ac", 3) == 1,
+                     lambda w: xset(pm, "/xfce4-power-manager/lid-action-on-ac", "uint", 1 if w else 3),
+                     unter=_("Wie am Mac. Ausgeschaltet sperrt der Mac nur den Bildschirm und läuft zugeklappt "
+                             "weiter, zum Beispiel an einem externen Bildschirm.")),
+            titel=_("Deckel")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce4-power-manager-settings",
                                             befehle=["xfce4-power-manager-settings"])), False, False, 0)
     return s

@@ -1,0 +1,5 @@
+#!/bin/sh
+# systemd ruft alles in /usr/lib/systemd/system-sleep vor ("pre") und nach ("post") dem Ruhezustand auf.
+# Kamera-Treiber facetimehd vorher entladen, danach wieder laden (nur wenn er geladen war).
+[ -x /usr/local/sbin/boskoop-kamera ] || exit 0
+exec /usr/local/sbin/boskoop-kamera schlaf "$1"

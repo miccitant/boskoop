@@ -42,6 +42,9 @@ Das Fenster „Kamera einrichten“ (`boskoop-kamera-fenster`) macht dasselbe. D
   Die MacBook Pro ab 2016 haben wieder eine Kamera am USB-Anschluss, die von selbst läuft.
 - Der Treiber ist nach eigener Angabe experimentell. Kommt kein Bild, bleibt er abgeschaltet und boskoop sagt es.
 - Programme, die schon offen sind (Browser), sehen die Kamera erst nach einem Neustart des Programms.
+- Ruhezustand: boskoop entlädt den Treiber vor dem Einschlafen und lädt ihn nach dem Aufwachen wieder, weil er den
+  Ruhezustand nicht auf jedem Mac übersteht. Ein Videoanruf, der beim Zuklappen läuft, muss danach neu gestartet
+  werden.
 - Tests ohne Mac: `sh programme/kamera/pruefen.sh`.
 
 ## English
@@ -63,4 +66,5 @@ and is therefore not part of boskoop; every file is verified by checksum), start
 really arrives. Only then does the Mac load the driver at every start. `boskoop-kamera status` shows the state,
 `sudo boskoop-kamera einrichten --alte-firmware` uses the older firmware 1.43.0, `sudo boskoop-kamera entfernen`
 removes everything again. The window "Set up camera" (`boskoop-kamera-fenster`) does the same and has a "Try it"
-button.
+button. Before the Mac goes to sleep boskoop unloads the driver and loads it again after wake-up, because the driver
+does not survive sleep on every Mac.
