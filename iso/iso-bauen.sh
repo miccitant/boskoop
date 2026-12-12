@@ -12,7 +12,7 @@ BENUTZER=${SUDO_USER:?Bitte mit sudo als normaler Benutzer starten}
 W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
-VERSION=${VERSION:-22.3.2}   # 22.3.2: Apfel-Menue, Mission Control, Spotlight, Mac-Programme, Startbild, 32-Bit-EFI fuer 2006-2008
+VERSION=${VERSION:-22.3.3}   # 22.3.3: eigene Paketquelle, ganz ohne Terminal + Pfluecker, ⌘Tab, eigene Namen, Dock-Ordnung, Kamera, Sperrbild-Fix
 OUT=$D/boskoop-$VERSION.iso
 NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
@@ -154,7 +154,7 @@ mkdir -p "$W/neu/casper" "$W/neu/.disk"
 chroot "$R" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$W/neu/casper/filesystem.manifest"
 du -sx --block-size=1 "$R" | cut -f1 > "$W/neu/casper/filesystem.size"
 mksquashfs "$R" "$W/neu/casper/filesystem.squashfs" -noappend -comp xz -b 1M -mem 1G
-# Der Live-Installer nimmt die ersten zwei Woerter als Namen ("Install boskoop 22.3.2")
+# Der Live-Installer nimmt die ersten zwei Woerter als Namen ("Install boskoop 22.3.3")
 sed "s/^Linux Mint/$NAME auf Basis von Linux Mint/" "$W/info" > "$W/neu/.disk/info"
 # Startmenue: "boskoop" statt "Linux Mint"
 mkdir -p "$W/neu/boot/grub" "$W/neu/isolinux"
