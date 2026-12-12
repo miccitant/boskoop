@@ -40,6 +40,9 @@ About an hour, plus download time (3.8 GB). The [step-by-step guide](HOW-TO.md) 
 ### Which apps are included?
 Firefox, Thunderbird for mail, calendar and contacts (also with iCloud), LibreOffice for documents, spreadsheets and presentations (it also opens Pages, Numbers and Keynote files), a preview app for PDFs and images, Photos, Music, KeePassXC for passwords and LocalSend instead of AirDrop. Thousands more are free in boskoop's App Store.
 
+### I found a program on GitHub. How do I install it?
+With **Picker** (apple icon, in the Fruit Basket or in the App Store under "Get from GitHub …"): copy the address in your browser, open Picker, click "Get". It finds the right version itself, puts the program in the Fruit Basket and the Dock and keeps it up to date. If the program only exists for Mac, Windows or as source code, it tells you honestly. You never need a terminal for this.
+
 ### Is there Microsoft Office, Photoshop or iMovie?
 Not as desktop apps. Microsoft 365 and Google Docs work in the browser. Instead of Photoshop there's GIMP or Krita, instead of iMovie Kdenlive or Shotcut, all free in the App Store.
 
@@ -49,11 +52,7 @@ Yes. Plug in the iPhone, tap "Trust" on it, and your photos are imported. Swap f
 ### Does boskoop get updates?
 Yes. boskoop is based on Linux Mint 22.3, which gets security updates until 2029. They arrive for free through Software Update (shield icon top right). The Mac tweaks survive them.
 
-boskoop itself keeps improving too: new versions of the Apple menu, System Settings, the welcome tour and all other boskoop programs arrive the same way, together with the Mint updates. boskoop 22.3.3 and later have this built in. If you installed boskoop 22.3, 22.3.1 or 22.3.2, switch it on once: open the Terminal (black icon in the Dock), paste this line, press Return and enter your password (nothing appears while you type, that's normal).
-
-```
-curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
-```
+boskoop itself keeps improving too: new versions of the Apple menu, System Settings, the welcome tour and all other boskoop programs arrive the same way, together with the Mint updates. boskoop 22.3.3 and later have this built in. If you installed boskoop 22.3, 22.3.1 or 22.3.2, switch it on once, no Terminal needed: [download this file](https://miccitant.github.io/boskoop/boskoop-updates-einschalten.deb), double-click it in your Downloads folder, click "Install" and enter your password.
 
 No reinstall needed, and your own settings stay as they are.
 

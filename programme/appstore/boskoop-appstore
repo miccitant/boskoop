@@ -9,6 +9,7 @@ Sparsam: lädt nichts aus dem Netz außer beim Installieren; Symbole aus dem Fla
 """
 import gettext
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -226,6 +227,20 @@ def fenster():
         r.add(b)
         liste.add(r)
     links.pack_start(liste, False, False, 0)
+    if shutil.which("boskoop-pfluecker"):
+        # Programme, die nicht im Katalog sind, direkt von GitHub (Pflücker)
+        gh = Gtk.Button()
+        gb = Gtk.Box(spacing=8)
+        gb.pack_start(Gtk.Image.new_from_icon_name("boskoop-pfluecker", Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+        gb.pack_start(Gtk.Label(label=_("Von GitHub laden …"), xalign=0), True, True, 0)
+        gh.add(gb)
+        gh.set_relief(Gtk.ReliefStyle.NONE)
+        gh.set_margin_start(8)
+        gh.set_margin_end(8)
+        gh.set_margin_bottom(12)
+        gh.set_tooltip_text(_("Ein Programm auf GitHub entdeckt? Link einfügen, boskoop installiert es."))
+        gh.connect("clicked", lambda *_a: subprocess.Popen(["boskoop-pfluecker"], start_new_session=True))
+        links.pack_end(gh, False, False, 0)
     haupt.pack_start(links, False, False, 0)
 
     # rechts: Titel + Karten
@@ -390,6 +405,13 @@ def fenster():
         t = e.get_text().strip().lower()
         if not t:
             bereich(liste, liste.get_selected_row())
+            return
+        vorher, e.vorher = getattr(e, "vorher", 0), len(t)
+        # eingefügt (nicht getippt): ein GitHub-Link mit Besitzer und Projekt
+        if re.search(r"github\.com/[\w.-]+/[\w.-]+", t) and len(t) - vorher > 8 and shutil.which("boskoop-pfluecker"):
+            # ein GitHub-Link in der Suche: gleich im Pflücker ansehen
+            subprocess.Popen(["boskoop-pfluecker", e.get_text().strip()], start_new_session=True)
+            e.set_text("")
             return
         gesehen, treffer = set(), []
         for x in KATALOG:

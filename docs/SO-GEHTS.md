@@ -99,7 +99,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Time Machine | Einmachglas (Datensicherung) |
 | AirDrop | Brieftaube (LocalSend) |
 | VoiceOver (⌘F5) | Vorleser (⌘F5) |
-| App Store | Anwendungsverwaltung (im Menü) |
+| App Store | App Store (im Menü), dazu der Pflücker für Programme von GitHub |
 | Systemeinstellungen | Einstellungen (im Menü) |
 | Safari | Firefox |
 | Mail | Thunderbird |

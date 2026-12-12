@@ -99,7 +99,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Time Machine | Preserves (backups) |
 | AirDrop | Carrier Pigeon (LocalSend) |
 | VoiceOver (⌘F5) | Screen Reader (⌘F5) |
-| App Store | Software Manager (in the menu) |
+| App Store | App Store (in the menu), plus Picker for programs from GitHub |
 | System Preferences | Settings (in the menu) |
 | Safari | Firefox |
 | Mail | Thunderbird |

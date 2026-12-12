@@ -144,7 +144,12 @@ def fenster():
                 self.klein.set_text(fehler or T(
                     "Der Treiber wird für deinen Mac gebaut. Die Firmware kommt direkt von Apple (rund 18 MB, Internet nötig).",
                     "The driver is built for your Mac. The firmware comes straight from Apple (about 18 MB, internet needed)."))
-                self.knopf(T("Kamera einrichten", "Set up camera"), lambda: self.los("einrichten"), True)
+                if fehler:
+                    # früher nur im Terminal: sudo boskoop-kamera einrichten --alte-firmware
+                    self.knopf(T("Mit älterer Firmware versuchen", "Try the older firmware"),
+                               lambda: self.los("einrichten", "--alte-firmware"))
+                self.knopf(T("Kamera einrichten", "Set up camera") if not fehler else T("Nochmal versuchen", "Try again"),
+                           lambda: self.los("einrichten"), True)
             else:
                 self.titel.set_markup("<b>%s</b>" % T("Hier ist nichts zu tun", "Nothing to do here"))
                 self.text.set_text(T("Dieser Mac hat keine FaceTime-HD-Kamera, die einen eigenen Treiber braucht. "
@@ -154,14 +159,14 @@ def fenster():
                 self.knopf(T("Schließen", "Close"), self.destroy, True)
             self.show_all()
 
-        def los(self, befehl):
+        def los(self, *befehl):
             self.schluss()
             self.zeigen("arbeit")
 
             def arbeit():
                 letzte = ""
                 try:
-                    p = subprocess.Popen(["pkexec", KAMERA, befehl], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                    p = subprocess.Popen(["pkexec", KAMERA, *befehl], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
                     self.laeuft = p
                     for zeile in p.stdout:
                         if zeile.strip():

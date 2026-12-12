@@ -4,6 +4,7 @@
 # an genau diesem Modell gemessen etwas bringt (sparsam-modelle.conf): erst messen, dann entscheiden.
 #
 #   boskoop-sparsam status                was es auf diesem Mac gibt und wie es steht (nur lesen)
+#   boskoop-sparsam liste                 dasselbe zum Auslesen (Systemeinstellungen): SCHALTER DA AN MODELL
 #   sudo boskoop-sparsam an [SCHALTER]    alle (oder einen) einschalten und merken
 #   sudo boskoop-sparsam aus [SCHALTER]   zurueck auf den Stand vom Start, merken
 #   sudo boskoop-sparsam start            beim Hochfahren: gemerkte Schalter setzen
@@ -155,7 +156,8 @@ phase() {   # NAME SEK -> "akku_mw prozessor_mw" nach 10 s Einschwingen
 # Waehrend der Messung darf der Bildschirm weder dunkler werden noch ausgehen (am Akku sonst nach wenigen Minuten):
 # Praesentationsmodus der Xfce-Energieverwaltung fuer die Dauer der Messung, danach wieder wie vorher.
 xf() {   # xfconf-query als der angemeldete Mensch
-  u=${SUDO_USER:-}; [ -n "$u" ] && [ "$u" != root ] || return 1
+  u=${SUDO_USER:-}; [ -n "$u" ] || { [ -n "${PKEXEC_UID:-}" ] && u=$(id -nu "$PKEXEC_UID" 2>/dev/null); }   # sudo oder pkexec (Systemeinstellungen)
+  [ -n "$u" ] && [ "$u" != root ] || return 1
   bus=/run/user/$(id -u "$u" 2>/dev/null)/bus; [ -S "$bus" ] || return 1
   command -v xfconf-query >/dev/null 2>&1 || return 1
   runuser -u "$u" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/presentation-mode "$@" 2>/dev/null
@@ -179,6 +181,15 @@ case "$1" in
     for s in $ALLE; do vom_modell "$s" && { sag "Modell = an diesem Mac gemessen und deshalb von selbst an (abschalten: sudo boskoop-sparsam aus SCHALTER)." \
         "model = measured on this Mac and therefore on by default (turn off: sudo boskoop-sparsam aus SWITCH)."; break; }; done
     b=$(akku_dir); [ -n "$b" ] && echo "$(sag Akku Battery): $(lies "$b/status"), $(w3 "$(akku_mw)") W"
+    exit 0;;
+  liste)
+    # fuer die Systemeinstellungen: je Zeile SCHALTER DA(1/0) AN(1/0) MODELL(1/0); AN = gewollt (gemerkt oder vom Modell)
+    for s in $ALLE; do
+      da=0; [ -n "$(dateien "$s")" ] && da=1
+      an=0; gewollt "$s" && an=1
+      mo=0; vom_modell "$s" && mo=1
+      echo "$s $da $an $mo"
+    done
     exit 0;;
   an|aus)
     wurzel

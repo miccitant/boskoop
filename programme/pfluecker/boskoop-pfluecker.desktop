@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Picker
+Name[de]=Pflücker
+GenericName=Install programs from GitHub
+GenericName[de]=Programme von GitHub laden
+Comment=Found a program on GitHub? Paste the link, boskoop installs it.
+Comment[de]=Ein Programm auf GitHub entdeckt? Link einfügen, boskoop installiert es.
+Exec=boskoop-pfluecker %U
+Icon=boskoop-pfluecker
+Terminal=false
+Categories=System;PackageManager;
+MimeType=x-scheme-handler/boskoop-pfluecker;
+Keywords=github;install;download;app;program;appimage;deb;flatpak;
+Keywords[de]=github;installieren;laden;herunterladen;programm;app;appimage;deb;flatpak;
+StartupNotify=true

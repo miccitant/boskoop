@@ -927,6 +927,10 @@ def bereich_batterie(fenster):
                                                "Verbraucher im Akkubetrieb.")))
         s.pack_start(gruppe(*zeilen, titel=_("Energie")), False, False, 0)
         s.pack_start(hinweis_l, False, False, 0)
+    if os.path.exists(SPARSAM) or klima_geht() or os.path.exists(LEISE_MESSEN):
+        s.pack_start(gruppe(zeile(_("Strom sparen & Lüfter"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie/sparen"),
+                                  unter=_("Weniger Verbrauch im Leerlauf, Lüftersteuerung, auf deinem Mac messen"),
+                                  kachel=Kachel("orange", "weather-clear-symbolic", 24))), False, False, 0)
     # Ladelimit
     if os.path.exists("/usr/local/bin/akku-limit-apply"):
         try:
@@ -3673,6 +3677,265 @@ class AkkuKurve(Gtk.DrawingArea):
                 cr.fill()
 
 
+# ---------------------------------------------------------------- Batterie → Strom sparen & Lüfter
+# Alles, wofür es früher einen Befehl im Terminal gab (boskoop-sparsam, leise klima, leise-messen), als Schalter
+# und Knöpfe. Die Befehle laufen über pkexec mit boskoops eigenem Passwortfenster (meist ganz ohne Passwort).
+SPARSAM = "/usr/local/sbin/boskoop-sparsam"
+LEISE_MESSEN = "/usr/local/sbin/leise-messen"
+SPAR_SCHALTER = [
+    ("platte", _("SSD-Verbindung darf schlafen"),
+     _("Die Leitung zur SSD ruht, wenn nichts zu tun ist. Wacht in Sekundenbruchteilen auf.")),
+    ("waechter", _("Kernel-Wächter ausschalten"),
+     _("Ein Prüfprogramm für Entwickler, das den Prozessor sonst regelmäßig weckt.")),
+    ("kartenleser", _("SD-Kartenleser schläft ohne Karte"),
+     _("Wacht auf, sobald du eine Karte hineinsteckst.")),
+    ("ungenutzt", _("Unbenutzte Geräte abschalten"),
+     _("Teile ohne Treiber, die nichts tun, bekommen keinen Strom mehr.")),
+    ("funk", _("WLAN- und SSD-Verbindung sparsam"),
+     _("Stromsparen auf den inneren Verbindungen (ASPM). Hakt danach das WLAN, einfach wieder ausschalten.")),
+]
+
+
+def sparsam_liste():
+    """{schalter: (da, an, vom_modell)} aus 'boskoop-sparsam liste' (nur lesen, ohne Passwort)."""
+    erg = {}
+    for z in run(SPARSAM, "liste", timeout=10).splitlines():
+        t = z.split()
+        if len(t) == 4:
+            erg[t[0]] = (t[1] == "1", t[2] == "1", t[3] == "1")
+    return erg
+
+
+def klima_geht():
+    return os.path.exists("/usr/local/sbin/boskoop-klima") and bool(
+        glob.glob("/sys/devices/platform/applesmc.768/fan*_min"))
+
+
+def bericht_schicken(titel, text):
+    """Ergebnis als neues GitHub-Issue vorbereiten (der Mensch sieht es vor dem Abschicken)."""
+    from urllib.parse import quote
+    modell_kennung = lies("/sys/class/dmi/id/product_name")
+    body = "%s\n\n```\n%s\n```\n" % (_("Modell: {m}").format(m=modell_kennung), text[-6000:])
+    start("xdg-open", "https://github.com/miccitant/boskoop/issues/new?title=%s&body=%s"
+          % (quote("%s: %s" % (titel, modell_kennung)), quote(body)))
+
+
+class Messfenster(Gtk.Window):
+    """Eine Messung (lange laufender Befehl mit pkexec) mit Fortschritt, laufendem Protokoll und Ergebnis.
+    Statt 'sudo leise-messen' im Terminal: Knopf drücken, zusehen, Ergebnis kopieren oder an boskoop schicken."""
+
+    def __init__(self, eltern, titel, text, befehl, minuten, nur_akku=False, nachher=None):
+        super().__init__(title=titel, transient_for=eltern, modal=True)
+        self.get_style_context().add_class("einst")
+        self.set_default_size(560, 460)
+        self.befehl, self.minuten, self.nur_akku, self.nachher, self.titel = befehl, minuten, nur_akku, nachher, titel
+        self.proz = None
+        self.wach_alt = None
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for r in ("start", "end", "top", "bottom"):
+            getattr(box, "set_margin_" + r)(18)
+        box.pack_start(label(titel, "kopftitel"), False, False, 0)
+        box.pack_start(label(text, "dim", wrap=True), False, False, 0)
+        self.stand = label("", "fett", wrap=True)
+        box.pack_start(self.stand, False, False, 0)
+        self.balken = Gtk.ProgressBar()
+        box.pack_start(self.balken, False, False, 0)
+        self.puffer = Gtk.TextBuffer()
+        tv = Gtk.TextView(buffer=self.puffer, editable=False, cursor_visible=False, monospace=True)
+        tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.tv = tv
+        sw = Gtk.ScrolledWindow()
+        sw.set_vexpand(True)
+        sw.add(tv)
+        sw.get_style_context().add_class("gruppe")
+        box.pack_start(sw, True, True, 0)
+        leiste = Gtk.Box(spacing=8)
+        self.k_kopie = knopf(_("Kopieren"), self.kopieren)
+        self.k_schicken = knopf(_("An boskoop schicken …"), lambda: bericht_schicken(self.titel, self.text()))
+        self.k_los = knopf(_("Messung starten"), self.los, "suggested-action")
+        self.k_zu = knopf(_("Abbrechen"), self.zu)
+        for k in (self.k_kopie, self.k_schicken):
+            k.set_sensitive(False)
+            leiste.pack_start(k, False, False, 0)
+        leiste.pack_end(self.k_los, False, False, 0)
+        leiste.pack_end(self.k_zu, False, False, 0)
+        box.pack_start(leiste, False, False, 0)
+        self.add(box)
+        self.connect("delete-event", lambda *_a: self.zu() or True)
+        self.bereit()
+        self.show_all()
+
+    def text(self):
+        return self.puffer.get_text(self.puffer.get_start_iter(), self.puffer.get_end_iter(), False)
+
+    def kopieren(self):
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(self.text(), -1)
+        self.stand.set_text(_("Ergebnis kopiert."))
+
+    def am_akku(self):
+        b = batterie_pfad()
+        return bool(b) and lies(b + "/status") == "Discharging"
+
+    def bereit(self):
+        if self.nur_akku and not self.am_akku():
+            self.stand.set_text(_("Bitte zuerst das Netzteil abziehen: Den Verbrauch kann der Mac nur am Akku messen."))
+            self.k_los.set_sensitive(False)
+            GLib.timeout_add_seconds(2, self.warten_auf_akku)
+        else:
+            self.stand.set_text(_("Dauert etwa {n} Minuten. Den Mac währenddessen bitte nicht benutzen.").format(
+                n=self.minuten))
+            self.k_los.set_sensitive(True)
+
+    def warten_auf_akku(self):
+        if self.proz is None and self.get_visible():
+            if self.am_akku():
+                self.bereit()
+                return False
+            return True
+        return False
+
+    def wach(self, an):
+        # Bildschirm bleibt an (Präsentationsmodus der Energieverwaltung), danach wie vorher
+        pm, p = "xfce4-power-manager", "/xfce4-power-manager/presentation-mode"
+        if an:
+            self.wach_alt = run("xfconf-query", "-c", pm, "-p", p).strip() or "fehlt"
+            ok("xfconf-query", "-c", pm, "-p", p, "-n", "-t", "bool", "-s", "true")
+        elif self.wach_alt:
+            if self.wach_alt == "fehlt":
+                ok("xfconf-query", "-c", pm, "-p", p, "-r")
+            else:
+                ok("xfconf-query", "-c", pm, "-p", p, "-s", self.wach_alt)
+            self.wach_alt = None
+
+    def los(self):
+        self.k_los.set_sensitive(False)
+        self.k_zu.set_label(_("Abbrechen"))
+        self.puffer.set_text("")
+        try:
+            self.proz = subprocess.Popen(["pkexec"] + self.befehl, stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT, bufsize=0)
+        except OSError:
+            self.stand.set_text(_("Die Messung ließ sich nicht starten."))
+            return
+        self.wach(True)
+        self.beginn = GLib.get_monotonic_time()
+        self.stand.set_text(_("Misst … bitte nicht anfassen."))
+        GLib.io_add_watch(self.proz.stdout, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, self.lesen)
+        GLib.timeout_add(500, self.ticken)
+
+    def ticken(self):
+        if self.proz is None:
+            return False
+        sek = (GLib.get_monotonic_time() - self.beginn) / 1e6
+        gesamt = self.minuten * 60
+        self.balken.set_fraction(min(0.97, sek / gesamt))
+        rest = max(1, int(round((gesamt - sek) / 60)))
+        self.balken.set_show_text(True)
+        self.balken.set_text(_("noch etwa {n} Min.").format(n=rest) if sek < gesamt else _("gleich fertig …"))
+        return True
+
+    def lesen(self, quelle, bedingung):
+        daten = os.read(quelle.fileno(), 4096) if bedingung & GLib.IO_IN else b""
+        if daten:
+            t = daten.decode("utf-8", "replace")
+            # Hinweise auf Terminal-Befehle braucht hier niemand
+            t = "".join(z for z in t.splitlines(True) if "sudo " not in z)
+            self.puffer.insert(self.puffer.get_end_iter(), t)
+            self.tv.scroll_to_iter(self.puffer.get_end_iter(), 0, False, 0, 0)
+            return True
+        rc = self.proz.wait()
+        self.proz = None
+        self.wach(False)
+        self.k_zu.set_label(_("Fertig"))
+        if rc == 0:
+            self.balken.set_fraction(1)
+            self.balken.set_text(_("fertig"))
+            self.stand.set_text(_("Fertig. Mit „An boskoop schicken“ hilfst du, boskoop auf deinem Mac-Modell "
+                                  "noch besser abzustimmen."))
+            self.k_kopie.set_sensitive(True)
+            self.k_schicken.set_sensitive(True)
+        elif rc in (126, 127):
+            self.stand.set_text(_("Abgebrochen: Das Passwort wurde nicht eingegeben."))
+            self.k_los.set_sensitive(True)
+        else:
+            self.stand.set_text(_("Die Messung wurde nicht fertig."))
+            self.k_kopie.set_sensitive(bool(self.text().strip()))
+            self.k_los.set_sensitive(True)
+        if self.nachher:
+            self.nachher()
+        return False
+
+    def zu(self):
+        if self.proz is not None:
+            # pkexec reicht SIGTERM an das Messprogramm weiter; es stellt alles zurück (trap)
+            try:
+                self.proz.terminate()
+            except OSError:
+                pass
+            self.stand.set_text(_("Wird abgebrochen, alles wird zurückgestellt …"))
+            return
+        self.wach(False)
+        self.destroy()
+
+
+def bereich_sparen(fenster):
+    s = seite()
+    s.pack_start(kopf("gruen", "battery-full-charged-symbolic", _("Strom sparen & Lüfter"),
+                      _("Mehr Akkulaufzeit und ein leiser Mac, ohne dass etwas langsamer wird. "
+                        "Was auf deinem Modell gemessen etwas bringt, ist schon eingeschaltet.")), False, False, 0)
+    meldung = hinweis("")
+    # Stromspar-Schalter
+    if os.path.exists(SPARSAM):
+        stand = sparsam_liste()
+        zeilen = []
+
+        def umlegen(name, an):
+            im_hintergrund(lambda: ok("pkexec", SPARSAM, "an" if an else "aus", name, timeout=60),
+                           lambda e: meldung.set_text("" if e else _("Konnte das nicht umstellen.")))
+        for name, titel, text in SPAR_SCHALTER:
+            da, an, vom_modell = stand.get(name, (False, False, False))
+            if not da:
+                continue
+            if vom_modell:
+                text += " " + _("Auf deinem Mac-Modell gemessen: spart Strom.")
+            zeilen.append(schalter(titel, an, lambda w, n=name: umlegen(n, w), unter=text))
+        if zeilen:
+            s.pack_start(gruppe(*zeilen, titel=_("Im Leerlauf sparen")), False, False, 0)
+        s.pack_start(knopfleiste(knopf(_("Auf diesem Mac messen …"), lambda: Messfenster(
+            fenster, _("Stromsparen messen"),
+            _("Der Mac misst seinen Verbrauch mit jedem Schalter einzeln und ohne. So siehst du, was auf "
+              "deinem Mac wirklich etwas bringt. Am Ende stehen die Schalter wieder wie vorher."),
+            [SPARSAM, "messen"], 10, nur_akku=True))), False, False, 0)
+    # Lüfter: boskoop-klima statt mbpfan
+    if klima_geht():
+        an = re.search(r"^KLIMA=1", lies("/etc/leise.conf", ""), re.M) is not None
+
+        def klima(w):
+            im_hintergrund(lambda: ok("pkexec", "/usr/local/bin/leise", "klima", "an" if w else "aus", timeout=60),
+                           lambda e: meldung.set_text("" if e else _("Konnte die Lüftersteuerung nicht umstellen.")))
+        s.pack_start(gruppe(schalter(_("Neue Lüftersteuerung (Klima)"), an, klima,
+                                     unter=_("Regelt Lüfter und Leistung gemeinsam: lieber kurz etwas langsamer als "
+                                             "laut. Noch in Erprobung; ausgeschaltet läuft der Lüfter wie bisher.")),
+                            titel=_("Lüfter")), False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+    if os.path.exists(LEISE_MESSEN):
+        s.pack_start(gruppe(zeile(
+            _("Energiemodi vergleichen"), knopf(_("Messen …"), lambda: Messfenster(
+                fenster, _("Energiemodi vergleichen"),
+                _("Der Mac probiert Leise, Ausgewogen und Power nacheinander mit kurzen und langen Aufgaben aus "
+                  "und misst Leistung, Wärme und Lüfter. Der Lüfter wird dabei zeitweise laut. Danach gilt "
+                  "wieder dein gewählter Modus."),
+                [LEISE_MESSEN], 13)),
+            unter=_("Hilft boskoop, die Modi für dein Mac-Modell abzustimmen. Etwa 13 Minuten."),
+            kachel=Kachel("orange", "utilities-system-monitor-symbolic", 24)),
+            zeile(_("Diesen Mac melden"), knopf(_("Melden …"), lambda: start("boskoop-apfel", "link", "modell")),
+                  unter=_("Öffnet das Formular für die Modell-Liste, Modell und Energie-Bericht sind schon "
+                          "eingetragen. Keine persönlichen Daten."),
+                  kachel=Kachel("blau", "computer-symbolic", 24)) if have("boskoop-apfel") else None,
+            titel=_("Für Tester")), False, False, 0)
+    return s
+
+
 def bereich_akkubericht(fenster):
     import time
     s = seite()
@@ -4357,6 +4620,7 @@ UNTERSEITEN = {
     "allgemein/timemachine": (_("Einmachglas"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),
     "batterie/bericht": (_("Akku-Bericht"), bereich_akkubericht),
+    "batterie/sparen": (_("Strom sparen & Lüfter"), bereich_sparen),
     "bedienungshilfen/voiceover": (_("Vorleser"), bereich_hilfen_voiceover),
     "bedienungshilfen/zoom": (_("Zoom"), bereich_hilfen_zoom),
     "bedienungshilfen/anzeige": (_("Anzeige"), bereich_hilfen_anzeige),

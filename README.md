@@ -52,15 +52,15 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 ## Was drin ist
 
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
-- **Startbild:** Beim Hoch- und Herunterfahren erscheint wie am Mac nur der helle Pixel-Apfel mit drei Ladepunkten (statt Linux Mint). Für schon installierte Systeme: `sudo sh extras/startbild/einrichten.sh`, zurück mit `zurueck.sh`.
-- **Finder-Symbol:** Der Dateimanager hat ein eigenes Symbol, ein zweifarbiges Pixel-Gesicht mit Sonnenbrille, statt des nachgezeichneten Apple-Finders. Für schon installierte Systeme: `sudo sh programme/finder-symbol/einrichten.sh`, zurück mit `zurueck.sh`.
+- **Startbild:** Beim Hoch- und Herunterfahren erscheint wie am Mac nur der helle Pixel-Apfel mit drei Ladepunkten (statt Linux Mint).
+- **Finder-Symbol:** Der Dateimanager hat ein eigenes Symbol, ein zweifarbiges Pixel-Gesicht mit Sonnenbrille, statt des nachgezeichneten Apple-Finders.
 - **Apfel-Menü oben links** wie am Mac: Über diesen Mac, Systemeinstellungen, App Store, Programme, Sofort beenden ⌥⌘⎋, Ruhezustand, Neustart, Ausschalten, Sperren ⌃⌘Q, Abmelden ⇧⌘Q. Programme startest du am besten aus dem Dock (Symbol „Obstkorb“, wie Launchpad).
 - **Kürzel wie am Mac in den Menüs:** ⌘S statt Strg+S, ⌥ statt Alt, ⇧ statt Umschalt
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+Ausschaltknopf zum Herunterfahren; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
 - **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
 - **Spürnase (Dateien, wie der Finder; Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme)
 - **Mac-Gewohnheiten:** **⌘ Leertaste** Lupe wie Spotlight (Programme, Dateien, Rechnungen), **⇧⌘3/4/5** Bildschirmfotos auf den Schreibtisch, **Vogelperspektive** wie Mission Control mit drei Fingern, F3 oder aktiven Ecken, **Brieftaube** (LocalSend) statt AirDrop, **Kerzenlicht** statt Night Shift, Timeshift als **Einmachglas** (Datensicherung wie Time Machine). Warum eigene Namen: [eigene-namen](programme/eigene-namen/LIESMICH.md) ([Details](programme/mac-gewohnheiten/LIESMICH.md))
-- **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasse Spürnase, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her (`sudo boskoop-wache --status` zeigt den Stand)
+- **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasse Spürnase, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
 - **FaceTime-HD-Kamera der MacBooks 2013 bis 2017:** Linux bringt dafür keinen Treiber mit. boskoop bietet nach dem Anmelden an, sie einzurichten (Community-Treiber facetimehd, Firmware direkt von Apple), siehe [Die eingebaute Kamera](docs/KAMERA.md).
@@ -96,14 +96,11 @@ Linux Mint und boskoop selbst bekommen Updates über die **Softwareaktualisierun
 
 Nur nötig, wenn du **boskoop 22.3, 22.3.1 oder 22.3.2** installiert hast. Einmal machen, dann nie wieder:
 
-1. **Terminal öffnen:** das schwarze Symbol im Dock anklicken.
-2. **Diese Zeile hineinkopieren** und die Eingabetaste drücken:
-   ```
-   curl -fsSL https://miccitant.github.io/boskoop/einrichten.sh | sudo sh
-   ```
-3. **Dein Passwort eingeben** (dasselbe wie beim Anmelden) und die Eingabetaste drücken. Beim Tippen erscheinen keine Zeichen, das ist normal.
+1. **[Diese Datei herunterladen](https://miccitant.github.io/boskoop/boskoop-updates-einschalten.deb)** (boskoop-updates-einschalten.deb).
+2. **Im Ordner Downloads doppelklicken.**
+3. **Auf „Installieren“ klicken** und dein Passwort eingeben (dasselbe wie beim Anmelden).
 
-Nach etwa einer Minute steht da „Fertig“. Ab jetzt kommen neue boskoop-Versionen ganz normal über die Softwareaktualisierung, zusammen mit den Mint-Updates. Neu installieren musst du nicht, deine Dateien und eigenen Einstellungen bleiben, wie sie sind. Klappt etwas nicht? [Schreib uns](https://github.com/miccitant/boskoop/issues/new/choose).
+Nach etwa einer Minute ist es fertig, ganz ohne Terminal. Ab jetzt kommen neue boskoop-Versionen ganz normal über die Softwareaktualisierung, zusammen mit den Mint-Updates. Neu installieren musst du nicht, deine Dateien und eigenen Einstellungen bleiben, wie sie sind. Klappt etwas nicht? [Schreib uns](https://github.com/miccitant/boskoop/issues/new/choose).
 
 Wie die Paketquelle funktioniert: [paket/LIESMICH.md](paket/LIESMICH.md)
 

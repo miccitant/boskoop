@@ -175,6 +175,7 @@ put $C/programme/klima/boskoop-klima.service etc/systemd/system/boskoop-klima.se
 # boskoop-sparsam: Stromspar-Schalter fuer den Leerlauf (von selbst nur an, was am Modell gemessen ist, siehe docs/ENERGIE.md)
 put $C/programme/sparsam/boskoop-sparsam usr/local/sbin/boskoop-sparsam 755
 put $C/programme/sparsam/sparsam-modelle.conf usr/share/boskoop/sparsam-modelle.conf 644
+put $C/programme/sparsam/at.macfixer.boskoop-sparsam.policy usr/share/polkit-1/actions/at.macfixer.boskoop-sparsam.policy 644
 # boskoop-kamera: FaceTime-HD-Kamera der MacBooks 2013 bis 2017 einrichten. Der Treiber (facetimehd, GPL 2) liegt als
 # Quelltext bei und wird erst beim Einrichten auf dem Mac mit DKMS gebaut; die Firmware holt das Skript des
 # Treiber-Projekts beim Nutzer von Apple (sie darf nicht weitergegeben werden und ist NICHT im Paket).
@@ -300,6 +301,15 @@ put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.p
 # ---------- App Store: ausgesuchte Programme für Mac-Umsteiger ----------
 put $C/programme/appstore/boskoop-appstore          usr/local/bin/boskoop-appstore 755
 put $C/programme/appstore/boskoop-appstore.desktop  usr/local/share/applications/boskoop-appstore.desktop 644
+
+# ---------- Pflücker: Programme von GitHub installieren, ohne Terminal ----------
+PF=$C/programme/pfluecker
+put $PF/boskoop-pfluecker                 usr/local/bin/boskoop-pfluecker 755
+put $PF/pfluecker_kern.py                 usr/share/boskoop/lib/pfluecker_kern.py 644
+put $PF/pfluecker_laden.py                usr/share/boskoop/lib/pfluecker_laden.py 644
+put $PF/boskoop-pfluecker.desktop         usr/local/share/applications/boskoop-pfluecker.desktop 644
+put $PF/boskoop-pfluecker-updates.desktop etc/xdg/autostart/boskoop-pfluecker-updates.desktop 644
+put $C/programme/pixel-symbole/symbole/pfluecker.svg usr/share/icons/hicolor/scalable/apps/boskoop-pfluecker.svg 644
 
 # ---------- Anmeldebildschirm aufgeräumt wie am Mac (slick-greeter-Vorgaben) ----------
 put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib-2.0/schemas/90_boskoop-anmeldung.gschema.override 644
