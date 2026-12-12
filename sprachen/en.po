@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 18:31+0000\n"
+"POT-Creation-Date: 2026-12-12 19:26+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -263,8 +263,8 @@ msgstr ""
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
 #: programme/passwort/boskoop-passwort.c:453
-#: programme/pfluecker/boskoop-pfluecker:619
-#: programme/pfluecker/boskoop-pfluecker:683
+#: programme/pfluecker/boskoop-pfluecker:632
+#: programme/pfluecker/boskoop-pfluecker:696
 #: programme/systemeinstellungen/boskoop-einstellungen:562
 #: programme/systemeinstellungen/boskoop-einstellungen:3041
 #: programme/systemeinstellungen/boskoop-einstellungen:3063
@@ -643,9 +643,9 @@ msgstr "Loading …"
 
 #: programme/appstore/boskoop-appstore:298
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:184
-#: programme/pfluecker/boskoop-pfluecker:392
-#: programme/pfluecker/boskoop-pfluecker:534
-#: programme/pfluecker/boskoop-pfluecker:650
+#: programme/pfluecker/boskoop-pfluecker:393
+#: programme/pfluecker/boskoop-pfluecker:539
+#: programme/pfluecker/boskoop-pfluecker:663
 #: programme/systemeinstellungen/boskoop-einstellungen:1301
 #: programme/systemeinstellungen/boskoop-einstellungen:3041
 #: programme/systemeinstellungen/boskoop-einstellungen:3154
@@ -657,7 +657,7 @@ msgid "Mehr"
 msgstr "More"
 
 #: programme/appstore/boskoop-appstore:305
-#: programme/pfluecker/boskoop-pfluecker:537
+#: programme/pfluecker/boskoop-pfluecker:542
 msgid "Laden"
 msgstr "Get"
 
@@ -833,7 +833,7 @@ msgstr "Settings …"
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:95
 #: programme/mac-lieblinge/diktat/boskoop-diktat:141
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:624
-#: programme/pfluecker/pfluecker_laden.py:389
+#: programme/pfluecker/pfluecker_laden.py:471
 #: programme/systemeinstellungen/boskoop-einstellungen:1633
 #: programme/systemeinstellungen/boskoop-einstellungen:3849
 #: programme/systemeinstellungen/boskoop-einstellungen:4440
@@ -1663,7 +1663,7 @@ msgstr "Close"
 #: programme/daten-uebernehmen/daten-uebernehmen:1708
 #: programme/daten-uebernehmen/daten-uebernehmen:1710
 #: programme/daten-uebernehmen/daten-uebernehmen:1797
-#: programme/pfluecker/boskoop-pfluecker:743
+#: programme/pfluecker/boskoop-pfluecker:756
 #: programme/systemeinstellungen/boskoop-einstellungen:4980
 #: programme/willkommen/willkommen:1287
 msgid "Zurück"
@@ -1853,7 +1853,7 @@ msgid "{fertig} von {gesamt}"
 msgstr "{fertig} of {gesamt}"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1880
-#: programme/pfluecker/boskoop-pfluecker:606
+#: programme/pfluecker/boskoop-pfluecker:619
 msgid "Wird abgebrochen …"
 msgstr "Cancelling …"
 
@@ -2042,7 +2042,7 @@ msgstr ""
 "and copies “%s”, just press ⌘V there."
 
 #: programme/fremde-programme/boskoop-fremdes-programm:271
-#: programme/pfluecker/boskoop-pfluecker:736
+#: programme/pfluecker/boskoop-pfluecker:749
 msgid "Im App Store suchen"
 msgstr "Search the App Store"
 
@@ -3015,7 +3015,7 @@ msgid "vor %d Min."
 msgstr "%d min ago"
 
 #: programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c:189
-#: programme/pfluecker/boskoop-pfluecker:684
+#: programme/pfluecker/boskoop-pfluecker:697
 msgid "Entfernen"
 msgstr "Remove"
 
@@ -3382,12 +3382,12 @@ msgstr "Removing did not work"
 
 #: programme/pfluecker/boskoop-pfluecker:140
 #: programme/pfluecker/boskoop-pfluecker:239
-#: programme/pfluecker/boskoop-pfluecker:244
+#: programme/pfluecker/boskoop-pfluecker:245
 msgid "Pflücker"
 msgstr "Picker"
 
 #: programme/pfluecker/boskoop-pfluecker:141
-#: programme/pfluecker/boskoop-pfluecker:390
+#: programme/pfluecker/boskoop-pfluecker:391
 msgid "Aktualisieren"
 msgstr "Update"
 
@@ -3395,11 +3395,11 @@ msgstr "Update"
 msgid "Neue Versionen von GitHub"
 msgstr "New versions from GitHub"
 
-#: programme/pfluecker/boskoop-pfluecker:279
+#: programme/pfluecker/boskoop-pfluecker:280
 msgid "Programm von GitHub laden"
 msgstr "Get a program from GitHub"
 
-#: programme/pfluecker/boskoop-pfluecker:280
+#: programme/pfluecker/boskoop-pfluecker:281
 msgid ""
 "Hast du auf GitHub ein Programm entdeckt? Kopiere die Adresse aus dem "
 "Browser und füge sie hier ein, oder zieh den Link einfach in dieses Fenster. "
@@ -3408,11 +3408,11 @@ msgstr ""
 "Found a program on GitHub? Copy the address from your browser and paste it "
 "here, or just drag the link into this window. boskoop does the rest."
 
-#: programme/pfluecker/boskoop-pfluecker:291
+#: programme/pfluecker/boskoop-pfluecker:292
 msgid "Ansehen"
 msgstr "Look"
 
-#: programme/pfluecker/boskoop-pfluecker:303
+#: programme/pfluecker/boskoop-pfluecker:304
 msgid ""
 "Tipp: Am bequemsten ist es, wenn du im Browser die Projektseite offen hast, "
 "oben die Adresse anklickst, ⌘C drückst und dann den Pflücker öffnest. Er "
@@ -3422,138 +3422,146 @@ msgstr ""
 "address at the top, press ⌘C and then open Picker. It offers the link by "
 "itself."
 
-#: programme/pfluecker/boskoop-pfluecker:352
+#: programme/pfluecker/boskoop-pfluecker:353
 msgid "Von GitHub geladen"
 msgstr "Installed from GitHub"
 
-#: programme/pfluecker/boskoop-pfluecker:373
+#: programme/pfluecker/boskoop-pfluecker:374
 #, python-brace-format
 msgid "neu: {v}"
 msgstr "new: {v}"
 
-#: programme/pfluecker/boskoop-pfluecker:380
-#: programme/pfluecker/boskoop-pfluecker:593
-#: programme/pfluecker/boskoop-pfluecker:741
+#: programme/pfluecker/boskoop-pfluecker:381
+#: programme/pfluecker/boskoop-pfluecker:606
+#: programme/pfluecker/boskoop-pfluecker:754
 msgid "Auf GitHub ansehen"
 msgstr "View on GitHub"
 
-#: programme/pfluecker/boskoop-pfluecker:381
-#: programme/pfluecker/boskoop-pfluecker:540
+#: programme/pfluecker/boskoop-pfluecker:382
+#: programme/pfluecker/boskoop-pfluecker:545
 msgid "Ins Dock legen"
 msgstr "Add to Dock"
 
-#: programme/pfluecker/boskoop-pfluecker:382
-#: programme/pfluecker/boskoop-pfluecker:544
-#: programme/pfluecker/pfluecker_laden.py:356
+#: programme/pfluecker/boskoop-pfluecker:383
+#: programme/pfluecker/boskoop-pfluecker:552
+#: programme/pfluecker/pfluecker_laden.py:438
 msgid "Entfernen …"
 msgstr "Remove …"
 
-#: programme/pfluecker/boskoop-pfluecker:420
+#: programme/pfluecker/boskoop-pfluecker:421
 msgid "Gerade kopiert:"
 msgstr "Just copied:"
 
-#: programme/pfluecker/boskoop-pfluecker:450
+#: programme/pfluecker/boskoop-pfluecker:451
 #, python-brace-format
 msgid "Sehe mir {p} an …"
 msgstr "Looking at {p} …"
 
-#: programme/pfluecker/boskoop-pfluecker:489
+#: programme/pfluecker/boskoop-pfluecker:490
 msgid "wird nicht mehr gepflegt"
 msgstr "no longer maintained"
 
-#: programme/pfluecker/boskoop-pfluecker:521
+#: programme/pfluecker/boskoop-pfluecker:522
 #, python-brace-format
 msgid "von {b}"
 msgstr "by {b}"
 
-#: programme/pfluecker/boskoop-pfluecker:548
+#: programme/pfluecker/boskoop-pfluecker:545
+msgid "Im Dock"
+msgstr "In the Dock"
+
+#: programme/pfluecker/boskoop-pfluecker:556
 msgid "Andere Wege"
 msgstr "Other ways"
 
-#: programme/pfluecker/boskoop-pfluecker:560
+#: programme/pfluecker/boskoop-pfluecker:570
+msgid "Ist schon auf deinem Mac. Du kannst es gleich öffnen."
+msgstr "Already on your Mac. You can open it right away."
+
+#: programme/pfluecker/boskoop-pfluecker:572
 #, python-brace-format
 msgid "Schon installiert ({v})."
 msgstr "Already installed ({v})."
 
-#: programme/pfluecker/boskoop-pfluecker:596
+#: programme/pfluecker/boskoop-pfluecker:609
 msgid "Webseite"
 msgstr "Website"
 
-#: programme/pfluecker/boskoop-pfluecker:654
+#: programme/pfluecker/boskoop-pfluecker:667
 msgid "Du findest es im Obstkorb und mit der Lupe (⌘ Leertaste)"
 msgstr "You'll find it in the Fruit Basket and with the Loupe (⌘ Space)"
 
-#: programme/pfluecker/boskoop-pfluecker:656
+#: programme/pfluecker/boskoop-pfluecker:669
 msgid " und im Dock"
 msgstr " and in the Dock"
 
-#: programme/pfluecker/boskoop-pfluecker:657
+#: programme/pfluecker/boskoop-pfluecker:670
 msgid "Fertig! "
 msgstr "Done! "
 
-#: programme/pfluecker/boskoop-pfluecker:681
+#: programme/pfluecker/boskoop-pfluecker:694
 #, python-brace-format
 msgid "„{name}“ entfernen?"
 msgstr "Remove “{name}”?"
 
-#: programme/pfluecker/boskoop-pfluecker:682
+#: programme/pfluecker/boskoop-pfluecker:695
 msgid ""
 "Das Programm wird gelöscht. Deine eigenen Dateien und Einstellungen bleiben."
 msgstr "The program will be deleted. Your own files and settings stay."
 
-#: programme/pfluecker/boskoop-pfluecker:691
+#: programme/pfluecker/boskoop-pfluecker:704
 #, python-brace-format
 msgid "„{name}“ wird entfernt …"
 msgstr "Removing “{name}” …"
 
-#: programme/pfluecker/boskoop-pfluecker:721
+#: programme/pfluecker/boskoop-pfluecker:734
 msgid "Details"
 msgstr "Details"
 
-#: programme/pfluecker/boskoop-pfluecker:730
+#: programme/pfluecker/boskoop-pfluecker:743
 msgid "Trotzdem installieren"
 msgstr "Install anyway"
 
-#: programme/pfluecker/boskoop-pfluecker:738
+#: programme/pfluecker/boskoop-pfluecker:751
 msgid "Webseite öffnen"
 msgstr "Open website"
 
-#: programme/pfluecker/pfluecker_laden.py:128
-#: programme/pfluecker/pfluecker_laden.py:130
+#: programme/pfluecker/pfluecker_laden.py:207
+#: programme/pfluecker/pfluecker_laden.py:209
 msgid "Wird aus Flathub geladen …"
 msgstr "Downloading from Flathub …"
 
-#: programme/pfluecker/pfluecker_laden.py:148
-#: programme/pfluecker/pfluecker_laden.py:150
-#: programme/pfluecker/pfluecker_laden.py:187
-#: programme/pfluecker/pfluecker_laden.py:192
-#: programme/pfluecker/pfluecker_laden.py:240
+#: programme/pfluecker/pfluecker_laden.py:230
+#: programme/pfluecker/pfluecker_laden.py:232
+#: programme/pfluecker/pfluecker_laden.py:269
+#: programme/pfluecker/pfluecker_laden.py:274
+#: programme/pfluecker/pfluecker_laden.py:322
 msgid "Wird installiert …"
 msgstr "Installing …"
 
-#: programme/pfluecker/pfluecker_laden.py:163
+#: programme/pfluecker/pfluecker_laden.py:245
 #, python-brace-format
 msgid "Wird geladen … {a} von {b} MB"
 msgstr "Downloading … {a} of {b} MB"
 
-#: programme/pfluecker/pfluecker_laden.py:164
+#: programme/pfluecker/pfluecker_laden.py:246
 msgid "Wird geladen …"
 msgstr "Downloading …"
 
-#: programme/pfluecker/pfluecker_laden.py:224
+#: programme/pfluecker/pfluecker_laden.py:306
 msgid "Wird in Programme gelegt …"
 msgstr "Moving to Applications …"
 
-#: programme/pfluecker/pfluecker_laden.py:266
+#: programme/pfluecker/pfluecker_laden.py:348
 msgid "Wird ausgepackt …"
 msgstr "Unpacking …"
 
-#: programme/pfluecker/pfluecker_laden.py:401
-#: programme/pfluecker/pfluecker_laden.py:406
+#: programme/pfluecker/pfluecker_laden.py:483
+#: programme/pfluecker/pfluecker_laden.py:488
 msgid "Wird entfernt …"
 msgstr "Removing …"
 
-#: programme/pfluecker/pfluecker_laden.py:427
+#: programme/pfluecker/pfluecker_laden.py:509
 msgid "Entfernt"
 msgstr "Removed"
 
