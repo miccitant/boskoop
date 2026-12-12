@@ -31,7 +31,7 @@ More screenshots and short videos of all features: [presentation](https://github
 You don't need any Linux knowledge, and you don't have to type commands.
 
 1. **Back up your data**, for example with Time Machine. Installing erases macOS.
-2. **Download boskoop:** [big green button on SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (about 4 GB).
+2. **Download boskoop:** [big green button on SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) (about 4 GB). If it is slow or stops halfway, use the [second download location on archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso).
 3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io).
 4. **Start from the stick:** turn on the Mac, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
 5. **Install:** double-click "Install boskoop 22.3.2" on the desktop and follow the questions.
@@ -40,6 +40,8 @@ You don't need any Linux knowledge, and you don't have to type commands.
 **Every step explained in detail: [step-by-step guide for Mac users](docs/HOW-TO.md)** · Full description of all features: [guide](docs/GUIDE.md)
 
 **Something doesn't work like on the Mac, or something is missing? [Suggest a feature or ask a question](https://github.com/miccitant/boskoop/issues/new/choose)** (free GitHub account needed)
+
+Second download location, if SourceForge is slow or stops: **archive.org** ([ISO](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent), resumes after an interruption · [page](https://archive.org/details/boskoop-22.3.2)). Same file, same checksum.
 
 SHA-256 checksum of the ISO (version 22.3.2, German and English):
 
