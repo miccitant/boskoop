@@ -34,6 +34,10 @@ Ausgewogen läuft dort also mit knapp vier Fünfteln des Tempos bei weniger als 
 
 - **Im Akkubetrieb** kann ein eigener Modus gelten (Systemeinstellungen → Batterie → „Im Akkubetrieb“), zum
   Beispiel Leise unterwegs und Ausgewogen am Netzteil. Beim Ein- und Ausstecken schaltet boskoop selbst um.
+- **Display im Akkubetrieb leicht abdunkeln** (wie die gleichnamige Option in macOS): Beim Abziehen des Netzteils
+  wird das Display um ein Viertel dunkler, beim Anstecken wieder so hell wie vorher. Das Display ist im Leerlauf
+  der größte Verbraucher. Wer unterwegs selbst nachstellt, behält seine Helligkeit, und dunkler als 15 % stellt
+  boskoop nie. Aus- und einschalten: Systemeinstellungen → Batterie, oder `sudo leise abdunkeln aus`.
 - **Spiele:** Startet ein Spiel über GameMode (z. B. Minecraft im Prism Launcher), gilt solange Power. Danach
   kommt der gewählte Modus zurück.
 
@@ -102,6 +106,7 @@ POWER_PL1=0            # Power: 0 = Grenze wie ab Werk (oft offen), sonst fest i
 AUSGEWOGEN_LUEFTER="62 70 86"   # Lüfter ab / steigt ab / voll ab (°C)
 STANDARD=ausgewogen    # Modus, solange niemand einen gewählt hat
 SPIEL_MODUS=power      # Modus während eines Spiels (leer = keiner)
+AKKU_DUNKLER=25        # im Akkubetrieb das Display um so viele Prozent abdunkeln (0 = aus)
 ```
 
 Im Terminal: `leise status` zeigt den Stand, `sudo leise leise|ausgewogen|power` schaltet um.
@@ -288,6 +293,11 @@ So Balanced runs at almost four fifths of the speed with less than half the fan 
 
 - **On battery** a separate mode can apply (System Settings → Battery → "On battery"). boskoop switches by itself
   when you plug or unplug the charger.
+- **Slightly dim the display on battery** (like the macOS option of the same name): unplugging the charger makes the
+  display a quarter dimmer, plugging it in restores the previous brightness. The display is the biggest consumer at
+  idle. If you adjust the brightness yourself on battery, it stays as you set it, and boskoop never goes below 15 %.
+  Turn it off or on in System Settings → Battery, or with `sudo leise abdunkeln aus` (`an` = on). The amount is
+  `AKKU_DUNKLER=25` (percent, 0 = off) in `/etc/leise.conf`.
 - **Games:** while a game runs through GameMode (for example Minecraft in Prism Launcher), Power applies.
   Afterwards the chosen mode returns.
 

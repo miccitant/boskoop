@@ -916,6 +916,15 @@ def bereich_batterie(fenster):
             zeilen.append(auswahl(_("Im Akkubetrieb"), [("gleich", _("Wie am Netzteil"))] + modi, akku_modus,
                                   lambda m: setzen("akku", m),
                                   unter=_("Zum Beispiel „Leise“ für mehr Laufzeit unterwegs.")))
+            if glob.glob("/sys/class/backlight/*/brightness"):
+                # wie die gleichnamige Option in macOS; "leise" merkt es in /etc/leise.conf (AKKU_DUNKLER, 0 = aus)
+                dunkler = re.search(r"^AKKU_DUNKLER=(\d+)", lies("/etc/leise.conf", ""), re.M)
+                zeilen.append(schalter(_("Display im Akkubetrieb leicht abdunkeln"),
+                                       not dunkler or int(dunkler.group(1)) > 0,
+                                       lambda w: setzen("abdunkeln", "an" if w else "aus"),
+                                       unter=_("Beim Abziehen des Netzteils wird das Display etwas dunkler, "
+                                               "beim Anstecken wieder wie vorher. Das Display ist der größte "
+                                               "Verbraucher im Akkubetrieb.")))
         s.pack_start(gruppe(*zeilen, titel=_("Energie")), False, False, 0)
         s.pack_start(hinweis_l, False, False, 0)
     # Ladelimit
