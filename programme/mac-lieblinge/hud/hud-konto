@@ -4,10 +4,10 @@
 # Nachruesten (boskoop-nachruesten) aufgerufen.   hud-konto an|aus
 # Die Leisten-Lautstaerke und die Energieverwaltung lassen dafuer die Tasten los; ihr alter Wert wird
 # gemerkt und bei "aus" zurueckgesetzt.
-# Wichtig: xfce4-power-manager haelt die Helligkeits- und Tastaturlicht-Tasten fest (XGrabKey beim Start,
-# egal was handle-brightness-keys sagt), und wer zuerst greift, bekommt sie. Beim Anmelden startet
-# xfsettingsd vor der Energieverwaltung, dann passt es. Aendern wir das aber in einer laufenden Sitzung,
-# waeren die Tasten bis zum naechsten Anmelden tot. Darum gibt die Energieverwaltung sie hier kurz ab.
+# Wichtig (Fehler vom 11.12.2026): xfsettingsd greift ein Kuerzel nur in dem Moment, in dem es gesetzt
+# wird. Haelt die Energieverwaltung (oder die Leisten-Lautstaerke) die Taste da noch, scheitert das
+# leise und die Taste ist bis zum naechsten Anmelden tot. Darum: erst die anderen loslassen, dann die
+# Kuerzel setzen, und zum Schluss alles noch einmal neu greifen (Energieverwaltung kurz neu starten).
 K="xfconf-query -c xfce4-keyboard-shortcuts"
 X="xfconf-query -c xfce4-panel"
 B=$HOME/.config/boskoop
@@ -25,38 +25,42 @@ TASTEN="XF86AudioRaiseVolume:lauter XF86AudioLowerVolume:leiser XF86AudioMute:st
 XF86MonBrightnessUp:heller XF86MonBrightnessDown:dunkler
 XF86KbdBrightnessUp:tastatur-heller XF86KbdBrightnessDown:tastatur-dunkler"
 
-LICHT="XF86MonBrightnessUp:heller XF86MonBrightnessDown:dunkler
-XF86KbdBrightnessUp:tastatur-heller XF86KbdBrightnessDown:tastatur-dunkler"
+# laeuft die Energieverwaltung in dieser Sitzung? (Prozessname ist auf 15 Zeichen gekuerzt, darum -f)
+xfpm_laeuft() { pgrep -u "$(id -u)" -f '^xfce4-power-manager' >/dev/null 2>&1; }
 
-# Energieverwaltung dieser Sitzung beenden, Licht-Kuerzel neu setzen (xfsettingsd greift dann), wieder starten
+# Energieverwaltung dieser Sitzung beenden, boskoop-hud-Kuerzel neu setzen (xfsettingsd greift sie dann
+# sicher), Energieverwaltung wieder starten. Bei "aus" bekommt sie so die Tasten zurueck.
 neu_greifen() {
     [ -n "$DISPLAY" ] || return 0
-    pgrep -u "$(id -u)" -x xfce4-power-manager >/dev/null 2>&1 || return 0
-    xfce4-power-manager -q >/dev/null 2>&1
-    i=0; while pgrep -u "$(id -u)" -x xfce4-power-manager >/dev/null 2>&1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+    lief=; if xfpm_laeuft; then lief=1; xfce4-power-manager -q >/dev/null 2>&1
+        i=0; while xfpm_laeuft && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; fi
     if [ "$1" = an ]; then
-        for t in $LICHT; do for p in "${t%%:*}" "<Shift><Alt>${t%%:*}"; do
+        for t in $TASTEN; do for p in "${t%%:*}" "<Shift><Alt>${t%%:*}"; do
             v=$($K -p "/commands/custom/$p" 2>/dev/null) || continue
             case "$v" in boskoop-hud*) $K -p "/commands/custom/$p" -r; $K -p "/commands/custom/$p" -n -t string -s "$v" ;; esac
         done; done
         sleep 0.5
     fi
-    setsid -f xfce4-power-manager >/dev/null 2>&1 </dev/null
+    [ -n "$lief" ] && setsid -f xfce4-power-manager >/dev/null 2>&1 </dev/null
+    return 0
 }
 
 if [ "${1:-an}" = an ]; then
-    for t in $TASTEN; do
-        kurz "/commands/custom/${t%%:*}" "boskoop-hud ${t#*:}"
-        # ⇧⌥ + Taste: Viertelschritte wie am Mac
-        kurz "/commands/custom/<Shift><Alt>${t%%:*}" "boskoop-hud ${t#*:} fein"
-    done
-    # Leisten-Lautstaerke (pulseaudio-Modul): Tasten loslassen
+    # zuerst die anderen die Tasten loslassen lassen ...
+    # Leisten-Lautstaerke (pulseaudio-Modul)
     for p in $($X -l -v 2>/dev/null | awk '$2=="pulseaudio" && $1 ~ /^\/plugins\/plugin-[0-9]+$/ {print $1}'); do
         setzen xfce4-panel "$p/enable-keyboard-shortcuts" bool false
     done
     # Energieverwaltung: Helligkeitstasten und ihr Fensterchen abgeben
     setzen xfce4-power-manager /xfce4-power-manager/handle-brightness-keys bool false
     setzen xfce4-power-manager /xfce4-power-manager/show-brightness-popup bool false
+    sleep 0.5
+    # ... dann die Kuerzel fuer boskoop-hud setzen
+    for t in $TASTEN; do
+        kurz "/commands/custom/${t%%:*}" "boskoop-hud ${t#*:}"
+        # ⇧⌥ + Taste: Viertelschritte wie am Mac
+        kurz "/commands/custom/<Shift><Alt>${t%%:*}" "boskoop-hud ${t#*:} fein"
+    done
     neu_greifen an
 else
     for t in $TASTEN; do kurz_weg "/commands/custom/${t%%:*}"; kurz_weg "/commands/custom/<Shift><Alt>${t%%:*}"; done
