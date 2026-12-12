@@ -1,5 +1,6 @@
 #!/bin/sh
 # Baut den Fenstermanager (xfwm4) aus der Ubuntu-Quelle mit einer Aenderung (genie.patch):
+#  - in der ⌘Tab-Leiste beendet Q das ausgewaehlte Programm, H blendet es aus (app-beenden.patch)
 #  - Genie-Effekt wie am Mac: minimierte Fenster werden ins Dock gesaugt und kommen so zurueck
 #  - gruener Fensterknopf macht Vollbild, mit ⌥ (Alt) gedrueckt wird maximiert
 # Start:  sh deb-bauen.sh ZIELORDNER [UBUNTU-VERSION]
@@ -10,7 +11,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie6
+NEU=$V+genie7
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -23,10 +24,13 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/genie.patch" || { echo "Aender
 patch -p0 --no-backup-if-mismatch --forward < "$P/zoom.patch" || { echo "Zoom-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Bedienungshilfen: Farbfilter (umkehren, Graustufen, Farbenblindheit) und Zoom per Tastatur (⌥⌘8, ⌥⌘=, ⌥⌘-)
 patch -p0 --no-backup-if-mismatch --forward < "$P/bedienungshilfen.patch" || { echo "Bedienungshilfen-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# ⌘Tab wie am Mac: Q beendet das ausgewaehlte Programm, H blendet es aus
+patch -p0 --no-backup-if-mismatch --forward < "$P/app-beenden.patch" || { echo "⌘Tab-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
-  printf '  * Accessibility: colour filters and keyboard zoom via root properties (boskoop).\n\n'
+  printf '  * Accessibility: colour filters and keyboard zoom via root properties (boskoop).\n'
+  printf '  * Cmd+Tab switcher: Q quits, H hides the selected app like on the Mac (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
