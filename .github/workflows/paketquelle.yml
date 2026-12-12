@@ -47,6 +47,19 @@ jobs:
           fremd=$(while read -r f; do dpkg -S "$f" 2>/dev/null; done < liste | grep -v '^diversion' || true)
           [ -z "$fremd" ] || { echo "::error::Dateien anderer Pakete: $fremd"; exit 1; }
 
+      - name: Vorige Pakete behalten
+        # Die letzten Versionen bleiben im Pool: Wer kurz vor einer neuen Veroeffentlichung "apt update"
+        # gemacht hat, kann sein Paket sonst nicht mehr laden (404 auf die gerade ersetzte Datei).
+        run: |
+          U=https://miccitant.github.io/boskoop/apt
+          mkdir -p alt
+          curl -fsSL "$U/dists/boskoop/main/binary-amd64/Packages" 2>/dev/null | sed -n 's/^Filename: //p' \
+            | sort -V | tail -n 4 | while read -r f; do
+              n=$(basename "$f"); [ -e "aus/$n" ] && continue
+              curl -fsSL -o "alt/$n" "$U/$f" || { rm -f "alt/$n"; echo "::warning::$n nicht geholt"; }
+          done
+          ls -1 alt
+
       - name: Paketquelle signieren
         id: quelle
         env:
@@ -61,7 +74,7 @@ jobs:
           printf '%s\n' "$SIGNIERSCHLUESSEL" | tr -d '\r' | gpg --batch --import 2> import.log || \
             { echo "::error::Geheimnis liess sich nicht importieren: $(grep -v '^gpg: key\|Total\|imported' import.log | tr '\n' ' ')"; exit 1; }
           echo "::notice::Signierschluessel: $(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}'), erwartet: $(gpg --show-keys --with-colons paket/boskoop-archiv.gpg | awk -F: '/^fpr/{print $10; exit}')"
-          sh paket/quelle-bauen.sh aus seite || { echo "::error::Paketquelle bauen/signieren fehlgeschlagen"; exit 1; }
+          ALTE=alt sh paket/quelle-bauen.sh aus seite || { echo "::error::Paketquelle bauen/signieren fehlgeschlagen"; exit 1; }
           gpgv --keyring paket/boskoop-archiv.gpg seite/apt/dists/boskoop/InRelease || { echo "::error::Signatur passt nicht zum Schluessel in paket/boskoop-archiv.gpg"; exit 1; }
           rm -rf "$GNUPGHOME"
           echo "signiert=ja" >> "$GITHUB_OUTPUT"

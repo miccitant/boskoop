@@ -11,6 +11,8 @@ K=${SCHLUESSEL:-$(gpg --show-keys --with-colons "$C/paket/boskoop-archiv.gpg" 2>
 gpg --list-secret-keys "$K" >/dev/null 2>&1 || { echo "Privater Signierschluessel $K fehlt (GNUPGHOME)."; exit 1; }
 rm -rf "$S"; mkdir -p "$S/apt/pool/main" "$S/apt/dists/boskoop/main/binary-amd64"
 S=$(cd "$S" && pwd)
+# ALTE=ORDNER: vorige Versionen mit in den Pool (zuerst, damit die neuen aus DEBORDNER gewinnen)
+if [ -n "${ALTE:-}" ] && [ -d "$ALTE" ]; then find "$ALTE" -maxdepth 1 -name '*.deb' -exec cp {} "$S/apt/pool/main/" \; ; fi
 cp "$DEBS"/*.deb "$S/apt/pool/main/"
 cd "$S/apt"
 apt-ftparchive packages pool > dists/boskoop/main/binary-amd64/Packages
@@ -31,7 +33,7 @@ cd "$S"
 cp "$C/paket/boskoop-archiv.gpg" boskoop-archiv.gpg
 cp "$C/paket/einrichten.sh" einrichten.sh
 cp "$C/paket/seite.html" index.html
-v=$(ls apt/pool/main/boskoop_*.deb | sed -E 's#.*/boskoop_(.*)_amd64\.deb#\1#' | tail -1)
+v=$(ls apt/pool/main/boskoop_*.deb | sed -E 's#.*/boskoop_(.*)_amd64\.deb#\1#' | sort -V | tail -1)
 sed -i "s#@@VERSION@@#$v#g" index.html
 touch .nojekyll
 echo "Paketquelle gebaut: $S (boskoop $v)"
