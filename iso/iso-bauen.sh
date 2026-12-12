@@ -8,7 +8,11 @@
 set -e
 C=$(cd "$(dirname "$0")/.." && pwd)
 D=$C/build
-BENUTZER=${SUDO_USER:?Bitte mit sudo als normaler Benutzer starten}
+# sudo setzt SUDO_USER, pkexec (boskoop-Passwortfenster) setzt PKEXEC_UID
+if [ -z "${SUDO_USER:-}" ] && [ -n "${PKEXEC_UID:-}" ]; then
+    SUDO_USER=$(getent passwd "$PKEXEC_UID" | cut -d: -f1)
+fi
+BENUTZER=${SUDO_USER:?Bitte mit sudo oder pkexec als normaler Benutzer starten}
 W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
