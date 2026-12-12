@@ -95,6 +95,12 @@ for i in 1 2; do
   HOME=$T/h3 PATH=$T/bin:$PATH BOSKOOP_KAMERA_WARTEN=0 BOSKOOP_KAMERA=$T/k-fehlt BOSKOOP_KAMERA_EINTRAG=$D/boskoop-kamera.desktop "$PY" -I "$D/boskoop-kamera-fenster" --hinweis
 done
 pruef "Hinweis: Mac mit Kamera ohne Treiber bekommt Menue-Eintrag und genau einen Hinweis" "$(ls "$T/h3/.local/share/applications" 2>/dev/null) $(grep -c einrichten= "$T/h3/gemeldet" 2>/dev/null)" "boskoop-kamera.desktop 1"
+# Eintrag fuer alle Konten (macht das Paket bei jedem Update): nur auf Macs mit Kamera, sonst wieder weg
+mac "$T/m1"; K eintrag
+pruef "Eintrag: Mac mit Kamera bekommt 'Kamera einrichten' ins Programm-Menue" "$(ls "$R/usr/local/share/applications" 2>/dev/null)" "boskoop-kamera.desktop"
+mac "$T/m2" ohne; mkdir -p "$R/usr/local/share/applications"; : > "$R/usr/local/share/applications/boskoop-kamera.desktop"; K eintrag
+pruef "Eintrag: Mac ohne Kamera bekommt keinen (ein alter verschwindet)" "$(ls "$R/usr/local/share/applications" | wc -l)" 0
+pruef "Paket: das Update legt den Eintrag an" "$(grep -c '^\[ -x /usr/local/sbin/boskoop-kamera \] && /usr/local/sbin/boskoop-kamera eintrag' "$D/../../paket/postinst")" 1
 # Der Hinweis ist im Paket, und was er startet, auch
 I=$D/../../paket/inhalt.sh
 pruef "Paket: Hinweis beim Anmelden ist drin, samt Skript" "$(grep -c '^put .*boskoop-kamera-hinweis.desktop etc/xdg/autostart/' "$I") $(grep -c '^put .*usr/local/bin/boskoop-kamera-hinweis 755' "$I") $(grep -c '^Exec=/usr/local/bin/boskoop-kamera-hinweis$' "$D/boskoop-kamera-hinweis.desktop")" "1 1 1"

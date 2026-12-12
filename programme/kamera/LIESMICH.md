@@ -9,6 +9,8 @@ Treiber im Kernel. `boskoop-kamera` richtet sie ein. Beschreibung für Nutzer: [
   die ältere Firmware 1.43.0.
 - `boskoop-kamera-fenster` (Python/GTK): Fenster „Kamera einrichten“ (pkexec, Regel
   `at.macfixer.boskoop-kamera.policy`), „Ausprobieren“ zeigt das Bild mit `ffplay`.
+- `boskoop-kamera eintrag` (ruft das Paket bei jedem Update auf): legt „Kamera einrichten“ für alle Konten nach
+  `/usr/local/share/applications`, wenn der Mac diese Kamera hat, sonst nimmt es den Eintrag weg.
 - `boskoop-kamera-hinweis` (+ Autostart): legt nur auf Macs mit dieser Kamera den Menü-Eintrag ins Konto und weist
   einmal darauf hin, solange sie nicht läuft. Auf allen anderen Macs endet es sofort.
 - `facetimehd/`: Quelltext des Treibers, Version 0.7.2 von https://github.com/patjak/facetimehd (GPL 2), unverändert
