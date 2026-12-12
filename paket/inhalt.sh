@@ -186,8 +186,9 @@ for f in "$KA"/facetimehd/*; do put "$f" "usr/share/boskoop/kamera/facetimehd/$(
 put $KA/firmware/facetimehd-firmware-install.sh usr/share/boskoop/kamera/firmware/facetimehd-firmware-install.sh 644
 put $KA/firmware/LICENSE usr/share/boskoop/kamera/firmware/LICENSE 644
 put $KA/boskoop-kamera.desktop usr/share/boskoop/kamera/boskoop-kamera.desktop 644
-# Der Hinweis beim Anmelden (boskoop-kamera-hinweis.desktop nach etc/xdg/autostart) kommt erst ins Paket, wenn die
-# Kamera auf einem echten Mac bestaetigt ist. Bis dahin: sudo boskoop-kamera einrichten oder boskoop-kamera-fenster.
+# Hinweis beim Anmelden: seit der Bestaetigung auf einem echten Mac (MacBookPro11,1, 12.12.2026) im Paket. Er tut nur
+# auf Macs mit dieser Kamera etwas: Menue-Eintrag "Kamera einrichten" und einmal das Angebot, sie einzurichten.
+put $KA/boskoop-kamera-hinweis.desktop etc/xdg/autostart/boskoop-kamera-hinweis.desktop 644
 put $KA/at.macfixer.boskoop-kamera.policy usr/share/polkit-1/actions/at.macfixer.boskoop-kamera.policy 644
 put $C/programme/sparsam/boskoop-sparsam.service etc/systemd/system/boskoop-sparsam.service 644
 

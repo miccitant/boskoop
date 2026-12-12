@@ -87,6 +87,17 @@ HOME=$T/h1 BOSKOOP_KAMERA=$T/k-keine BOSKOOP_KAMERA_EINTRAG=$D/boskoop-kamera.de
 pruef "Hinweis: Mac ohne Kamera bekommt nichts" "$(find "$T/h1" -type f | wc -l)" 0
 HOME=$T/h2 BOSKOOP_KAMERA=$T/k-bereit BOSKOOP_KAMERA_EINTRAG=$D/boskoop-kamera.desktop "$PY" -I "$D/boskoop-kamera-fenster" --hinweis
 pruef "Hinweis: Mac mit fertiger Kamera bekommt den Menue-Eintrag, keinen Hinweis" "$(ls "$T/h2/.local/share/applications" 2>/dev/null) $(ls "$T/h2/.config/boskoop" 2>/dev/null | wc -l)" "boskoop-kamera.desktop 0"
+# Kamera da, aber nicht eingerichtet: Menue-Eintrag, genau ein Hinweis (auch beim zweiten Anmelden kein weiterer)
+printf '#!/bin/sh\necho fehlt\n' > "$T/k-fehlt"; chmod +x "$T/k-fehlt"
+mkdir -p "$T/h3" "$T/bin"
+printf '#!/bin/sh\necho "$@" >> "%s"\n' "$T/h3/gemeldet" > "$T/bin/notify-send"; chmod +x "$T/bin/notify-send"
+for i in 1 2; do
+  HOME=$T/h3 PATH=$T/bin:$PATH BOSKOOP_KAMERA_WARTEN=0 BOSKOOP_KAMERA=$T/k-fehlt BOSKOOP_KAMERA_EINTRAG=$D/boskoop-kamera.desktop "$PY" -I "$D/boskoop-kamera-fenster" --hinweis
+done
+pruef "Hinweis: Mac mit Kamera ohne Treiber bekommt Menue-Eintrag und genau einen Hinweis" "$(ls "$T/h3/.local/share/applications" 2>/dev/null) $(grep -c einrichten= "$T/h3/gemeldet" 2>/dev/null)" "boskoop-kamera.desktop 1"
+# Der Hinweis ist im Paket, und was er startet, auch
+I=$D/../../paket/inhalt.sh
+pruef "Paket: Hinweis beim Anmelden ist drin, samt Skript" "$(grep -c '^put .*boskoop-kamera-hinweis.desktop etc/xdg/autostart/' "$I") $(grep -c '^put .*usr/local/bin/boskoop-kamera-hinweis 755' "$I") $(grep -c '^Exec=/usr/local/bin/boskoop-kamera-hinweis$' "$D/boskoop-kamera-hinweis.desktop")" "1 1 1"
 
 # --- echter Bau mit DKMS (nur auf Wunsch, als root): fuer jeden Kernel mit installierten Headern
 if [ "$1" = --bauen ]; then

@@ -28,7 +28,7 @@ Hak ab, was klappt. Was nicht klappt, ist genauso wichtig.
 | ☐ | **Tastatur** | ⌘C und ⌘V, Umlaute wie ä und ö, das @-Zeichen. Leuchtet die Tastatur-Beleuchtung? |
 | ☐ | **Trackpad oder Maus** | Tippen zum Klicken, Scrollen mit zwei Fingern, drei Finger nach oben für Mission Control. |
 | ☐ | **Bluetooth** | Eine Maus, Kopfhörer oder ein Handy koppeln. |
-| ☐ | **Kamera** | In Firefox [meet.jit.si](https://meet.jit.si) öffnen, „Meeting starten“ und die Kamera erlauben. Siehst du dich? |
+| ☐ | **Kamera** | In Firefox [meet.jit.si](https://meet.jit.si) öffnen, „Meeting starten“ und die Kamera erlauben. Siehst du dich? MacBooks von 2013 bis 2017 brauchen vorher einmal **Kamera einrichten** (boskoop bietet es nach dem Anmelden an, [mehr dazu](KAMERA.md)). |
 | ☐ | **Ruhezustand** | Deckel zu, kurz warten, wieder auf (beim iMac: Apfelmenü › Ruhezustand). Kommt alles zurück, auch das WLAN? |
 | ☐ | **Lüfter** | Bleibt er beim Surfen ruhig? Wird er sehr laut? Tacho-Symbol oben rechts: Leise, Ausgewogen, Power ausprobieren. Hilfreich: Ausgabe von `leise bericht` (Terminal) ins Formular kopieren. |
 | ☐ | **Akku** (nur MacBooks) | Oben rechts den Akku anklicken. Wird der Stand angezeigt? |
@@ -84,7 +84,7 @@ Tick what works. What doesn't work matters just as much.
 | ☐ | **Keyboard** | ⌘C and ⌘V, the @ sign, special characters with ⌥. Does the keyboard backlight work? |
 | ☐ | **Trackpad or mouse** | Tap to click, two-finger scrolling, three fingers up for Mission Control. |
 | ☐ | **Bluetooth** | Pair a mouse, headphones or a phone. |
-| ☐ | **Camera** | In Firefox open [meet.jit.si](https://meet.jit.si), start a meeting and allow the camera. Can you see yourself? |
+| ☐ | **Camera** | In Firefox open [meet.jit.si](https://meet.jit.si), start a meeting and allow the camera. Can you see yourself? MacBooks from 2013 to 2017 first need **Set up camera** once (boskoop offers it after login, [details](KAMERA.md#english)). |
 | ☐ | **Sleep** | Close the lid, wait, open it (iMac: apple menu › Sleep). Does everything come back, including Wi-Fi? |
 | ☐ | **Fan** | Does it stay quiet while browsing? Does it get very loud? Speedometer icon at the top right: try Quiet, Balanced, Power. Helpful: copy the output of `leise bericht` (Terminal) into the form. |
 | ☐ | **Battery** (MacBooks only) | Click the battery top right. Is the charge shown? |
