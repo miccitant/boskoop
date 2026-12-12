@@ -15,7 +15,8 @@ paket/neu/<thema>.txt (eine Datei je Aenderung, damit sich gleichzeitige PRs nic
 
 Mehrere Paare je Datei sind erlaubt; "en:" gehoert zum "de:" davor. Zur Version gehoert ein Eintrag ueber
 den Commit, der die Datei angelegt hat (22.3.2+N, N = Anzahl der Commits). "version: N" in der Datei setzt
-N fest (fuer Nachtraege). Commits ohne Eintrag erscheinen mit ihrer Betreffzeile.
+N fest (fuer Nachtraege). Commits ohne Eintrag (Bau-Skripte, interne Aenderungen) erscheinen nicht: was
+Nutzer nicht merken, gehoert nicht in die Aktualisierungsverwaltung.
 """
 import glob
 import os
@@ -24,7 +25,8 @@ import signal
 import subprocess
 import sys
 
-WIE_VIELE = 8          # so viele Versionen zurueck
+WIE_VIELE = 8          # so viele Versionen mit Neuigkeiten zeigen
+ZURUECK = 60           # so viele Commits zurueck danach suchen
 HOECHSTENS = 16        # so viele Punkte insgesamt
 ZEILE = 96             # mintupdate schneidet die Listenzeile bei 100 Zeichen ab
 LEER = "  \u00a0"      # Leerzeile: geschuetztes Leerzeichen, weil dpkg keine leeren Zeilen im Feld erlaubt
@@ -78,7 +80,7 @@ def sammeln(repo, version):
     basis = version.split("+")[0]
     # die letzten Commits: Nummer, Betreff, damalige Grundversion
     commits = {}
-    for zeile in git(repo, "log", "--first-parent", "-n", str(WIE_VIELE), "--format=%H%x09%s").splitlines():
+    for zeile in git(repo, "log", "--first-parent", "-n", str(ZURUECK), "--format=%H%x09%s").splitlines():
         h, _, betreff = zeile.partition("\t")
         n = git(repo, "rev-list", "--count", h).strip()
         if not n.isdigit():
@@ -94,10 +96,10 @@ def sammeln(repo, version):
         for nummer, e in lesen(pfad):
             eintraege.setdefault(nummer if nummer is not None else angelegt, []).append(e)
     aus, punkte = [], 0
-    nummern = sorted(set(commits) | {n for n in eintraege if n > kopf - WIE_VIELE}, reverse=True)
-    for n in nummern[:WIE_VIELE]:
-        liste = eintraege.get(n) or ([{"de": commits[n][1]}] if n in commits and commits[n][1] else [])
-        if not liste or punkte >= HOECHSTENS:
+    nummern = sorted(n for n in eintraege if n > kopf - ZURUECK)
+    for n in sorted(nummern, reverse=True)[:WIE_VIELE]:
+        liste = eintraege[n]
+        if punkte >= HOECHSTENS:
             continue
         liste = liste[:HOECHSTENS - punkte]
         punkte += len(liste)
@@ -124,21 +126,21 @@ def kurz(versionen, sprache):
     return zeile
 
 
-def lang(versionen, sprache):
+def lang(versionen, sprache, aktuell=None):
     """Zeilen des langen Teils (ohne das fuehrende Leerzeichen des control-Formats)."""
     _, neu, davor, worum, alle, _ = FEST[sprache]
     # Zeilen mit zwei Leerzeichen davor bleiben, wie sie sind (kein Umbruch). Nach so einer Zeile macht "."
     # in python-apt (und damit in der Aktualisierungsverwaltung) keine Leerzeile; LEER macht eine.
     z = []
     for i, (v, liste) in enumerate(versionen):
-        z.append((neu if i == 0 else davor).format(v=v))
+        z.append((neu if i == 0 and v == aktuell else davor).format(v=v))
         z += [f"  • {e.get(sprache) or e['de']}" for e in liste]
         z.append(LEER)
     return z + worum + [".", alle]
 
 
-def feld(name, versionen, sprache):
-    return "\n".join([f"{name}: {kurz(versionen, sprache)}"] + [f" {z}" for z in lang(versionen, sprache)])
+def feld(name, versionen, sprache, aktuell=None):
+    return "\n".join([f"{name}: {kurz(versionen, sprache)}"] + [f" {z}" for z in lang(versionen, sprache, aktuell)])
 
 
 def main():
@@ -155,15 +157,15 @@ def main():
         sprache = arg[1] if len(arg) > 1 else "de"
         v = sammeln(hier, version)
         print(kurz(v, sprache), "\n")
-        for z in lang(v, sprache):
+        for z in lang(v, sprache, version):
             print("" if z in (".", LEER) else z)
         return
     v = sammeln(arg[1] if len(arg) > 1 else hier, version)
     # Description: unuebersetzt (steht in der Liste der Aktualisierungsverwaltung). Description-de muss dabei
     # sein: sonst naehme apt fuer deutsche Systeme die englische Fassung (Sprachen: de, dann en, dann keine).
-    print(feld("Description", v, "de"))
-    print(feld("Description-de", v, "de"))
-    print(feld("Description-en", v, "en"))
+    print(feld("Description", v, "de", version))
+    print(feld("Description-de", v, "de", version))
+    print(feld("Description-en", v, "en", version))
 
 
 if __name__ == "__main__":
