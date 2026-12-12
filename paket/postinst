@@ -59,6 +59,10 @@ if [ -d /run/systemd/system ]; then
     ls /sys/class/power_supply/BAT* >/dev/null 2>&1 || systemctl stop mbpfan.service >/dev/null 2>&1 || true
 fi
 
+# Kamera: auf Macs mit FaceTime-HD-Kamera (2013 bis 2017) steht "Kamera einrichten" gleich nach dem Update im
+# Programm-Menue und in Spotlight, fuer alle Konten; auf allen anderen Macs gibt es den Eintrag nicht
+[ -x /usr/local/sbin/boskoop-kamera ] && /usr/local/sbin/boskoop-kamera eintrag >/dev/null 2>&1 || true
+
 # Programm-Liste und Symbole auffrischen
 update-desktop-database -q /usr/share/applications /usr/local/share/applications >/dev/null 2>&1 || true
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor >/dev/null 2>&1 || true

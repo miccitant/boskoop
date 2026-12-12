@@ -10,8 +10,9 @@ hängt am PCIe-Bus, und Linux bringt dafür keinen Treiber mit. boskoop richtet 
 
 ## Einrichten
 
-Auf einem Mac mit dieser Kamera bietet boskoop das nach dem Anmelden einmal von selbst an. Später findest du es im
-Programm-Menü unter **Kamera einrichten**. Auf allen anderen Macs taucht beides nicht auf. Im Terminal geht es so:
+Auf einem Mac mit dieser Kamera bietet boskoop das nach dem Anmelden einmal von selbst an. Jederzeit findest du es
+unter **Kamera einrichten**: mit Spotlight (⌘ Leertaste) oder im Programm-Menü. Dort gibt es auch „Ausprobieren“.
+Auf allen anderen Macs taucht beides nicht auf. Im Terminal geht es so:
 
     sudo boskoop-kamera einrichten
 
@@ -52,8 +53,8 @@ Most Macs have a camera that works out of the box (iSight and FaceTime on intern
 the setup went through at the first attempt and the camera delivers pictures. Reports from the other models are still
 missing and [welcome](TESTEN.md#english).
 
-On a Mac with this camera boskoop offers the setup once after login; later it is in the application menu as
-**Set up camera**. On all other Macs neither appears. In a terminal:
+On a Mac with this camera boskoop offers the setup once after login; at any time it is available as
+**Set up camera** via Spotlight (⌘ Space) or the application menu. On all other Macs neither appears. In a terminal:
 
 `sudo boskoop-kamera einrichten` takes about two minutes and needs internet: it builds the community driver
 [facetimehd](https://github.com/patjak/facetimehd) for your Mac (rebuilt automatically on kernel updates), fetches the

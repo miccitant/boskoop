@@ -7,6 +7,8 @@
 #                                      Kamera starten und pruefen, ob ein Bild kommt
 #   sudo boskoop-kamera einrichten --alte-firmware    die aeltere Firmware 1.43.0 nehmen (falls kein Bild kommt)
 #   sudo boskoop-kamera entfernen      alles wieder weg: Treiber, Firmware, Einstellungen
+#   sudo boskoop-kamera eintrag        (macht das Paket bei jedem Update) "Kamera einrichten" ins Programm-Menue
+#                                      legen, wenn dieser Mac die Kamera hat, sonst den Eintrag wegnehmen
 #
 # Der Treiber ist das Community-Projekt facetimehd (GPL 2, github.com/patjak/facetimehd), Version siehe unten;
 # sein Quelltext liegt in /usr/share/boskoop/kamera/facetimehd. Die Firmware gehoert Apple und darf nicht
@@ -23,6 +25,7 @@ FW=$W/lib/firmware/facetimehd
 MODCONF=$W/etc/modprobe.d/boskoop-kamera.conf
 QUELLE=${KAMERA_QUELLE:-/usr/src}                 # dort sucht DKMS den Quelltext
 LOG=${KAMERA_LOG:-/var/log/boskoop-kamera.log}
+EINTRAG=$W/usr/local/share/applications/boskoop-kamera.desktop
 case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esac
 sag() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
 lies() { cat "$1" 2>/dev/null; }
@@ -153,6 +156,14 @@ case "$1" in
     rm -f "$FW"/firmware.bin "$FW"/*_01XX.dat "$MODCONF"
     rmdir "$FW" 2>/dev/null
     sag "Entfernt: Treiber, Firmware und Einstellungen der Kamera." "Removed: camera driver, firmware and settings.";;
+  eintrag)
+    # Fuer alle Konten und sofort (Programm-Menue und Spotlight), ohne neu anzumelden. Nur auf Macs mit dieser Kamera.
+    wurzel
+    if vorhanden && [ -f "$TEIL/boskoop-kamera.desktop" ]; then
+      mkdir -p "${EINTRAG%/*}" && cp "$TEIL/boskoop-kamera.desktop" "$EINTRAG" && chmod 644 "$EINTRAG"
+    else
+      rm -f "$EINTRAG"
+    fi;;
   *) sag "Aufruf: boskoop-kamera status | einrichten [--alte-firmware] | entfernen" \
          "Usage: boskoop-kamera status | einrichten (set up) [--alte-firmware] | entfernen (remove)"; exit 1;;
 esac
