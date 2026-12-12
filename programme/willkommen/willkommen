@@ -163,7 +163,7 @@ def spotlight(on):
 
 def finder_desktop(exe):
     write(os.path.join(APPS, "finder.desktop"),
-          "[Desktop Entry]\nType=Application\nName=Finder\nComment=%s\n"
+          "[Desktop Entry]\nType=Application\nName=Files\nName[de]=Dateien\nComment=%s\n"
           "Exec=%s %%U\nIcon=%s/file-manager.svg\nTerminal=false\nCategories=System;FileManager;\n"
           "MimeType=inode/directory;\nStartupNotify=true\n" % (_("Dateien und Ordner"), exe, ICONS))
 
@@ -337,14 +337,14 @@ def lieblinge(on):
 
 # key, Titel, Beschreibung, Standard, Funktion, dauert lange?
 EXTRAS = [
-    ("spotlight", _("Spotlight-Suche"), _("Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden."), True, spotlight, False),
-    ("vorschau", _("Übersicht mit der Leertaste"), _("Im Finder eine Datei markieren und Leertaste drücken: schon siehst du sie groß."), True, vorschau, False),
-    ("gesten", _("Mac-Gesten am Trackpad"), _("Drei Finger nach oben für Mission Control, seitlich zum Wechseln der Schreibtische."), True, gesten, False),
-    ("ecken", _("Aktive Ecken"), _("Mauszeiger in die Ecke unten links: Mission Control. Unten rechts: Schreibtisch. Ändern unter „Aktive Ecken“."), True, ecken, False),
+    ("spotlight", _("Suche"), _("Mit ⌘ + Leertaste Programme, Dateien und Rechnungen finden."), True, spotlight, False),
+    ("vorschau", _("Übersicht mit der Leertaste"), _("Eine Datei markieren und Leertaste drücken: schon siehst du sie groß."), True, vorschau, False),
+    ("gesten", _("Mac-Gesten am Trackpad"), _("Drei Finger nach oben für alle Fenster, seitlich zum Wechseln der Schreibtische."), True, gesten, False),
+    ("ecken", _("Aktive Ecken"), _("Mauszeiger in die Ecke unten links: alle Fenster. Unten rechts: Schreibtisch. Ändern unter „Aktive Ecken“."), True, ecken, False),
     ("bildschirmfoto", _("Bildschirmfotos wie am Mac"), _("⌘ ⇧ 3 für alles, ⌘ ⇧ 4 für einen Bereich. Das Bild liegt danach auf dem Schreibtisch."), True, bildschirmfoto, False),
-    ("airdrop", _("AirDrop-Ersatz (LocalSend)"), _("Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."), True, airdrop, False),
+    ("airdrop", _("LocalSend (statt AirDrop)"), _("Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."), True, airdrop, False),
     ("icloud", _("iCloud Fotos und Drive im Dock"), _("Deine iCloud-Fotos und -Dateien direkt im Browser öffnen."), True, icloud, False),
-    ("lieblinge", _("Kontrollzentrum, Mitteilungen und mehr"), _("Kontrollzentrum und Mitteilungszentrale oben rechts, Night Shift, Emoji mit ⌃⌘ Leertaste, Diktieren mit zweimal fn, ⌘Tab mit großen Symbolen."), True, lieblinge, False),
+    ("lieblinge", _("Kontrollzentrum, Mitteilungen und mehr"), _("Kontrollzentrum und Mitteilungszentrale oben rechts, Nachtmodus, Emoji mit ⌃⌘ Leertaste, Diktieren mit zweimal fn, ⌘Tab mit großen Symbolen."), True, lieblinge, False),
     ("iphone", _("iPhone-Fotos importieren"), _("Beim Anstecken eines iPhones fragt der Computer, ob die Fotos übernommen werden sollen."), True, iphone, False),
     ("onlyoffice", _("OnlyOffice (Pages, Numbers, Keynote)"), _("Büroprogramme, die auch Word-, Excel- und PowerPoint-Dateien sauber öffnen. Lädt ca. 1 GB aus dem Internet."), False, onlyoffice, True),
 ]
@@ -664,7 +664,7 @@ def svg_desktop():
 <stop offset="0" stop-color="#3a3a8c"/><stop offset="1" stop-color="#0a84ff"/></linearGradient></defs>
 <rect x="0" y="0" width="440" height="250" rx="14" fill="url(#bg)"/>
 <rect x="0" y="0" width="440" height="22" rx="0" fill="#1c1c1e" opacity="0.85"/>
-<text x="14" y="15" font-family="Inter" font-size="11" font-weight="700" fill="#fff">Finder</text>
+<text x="14" y="15" font-family="Inter" font-size="11" font-weight="700" fill="#fff">%s</text>
 <text x="66" y="15" font-family="Inter" font-size="11" fill="#e5e5ea" xml:space="preserve">%s</text>
 <text x="388" y="15" font-family="Inter" font-size="11" fill="#e5e5ea">10:41</text>
 <rect x="60" y="44" width="230" height="140" rx="10" fill="#2c2c2e" stroke="#48484a"/>
@@ -680,7 +680,7 @@ def svg_desktop():
 <rect x="302" y="206" width="20" height="28" rx="7" fill="#8e8e93" opacity="0.6"/>
 <text x="345" y="210" font-family="Inter" font-size="11" fill="#fff">Dock</text>
 <text x="300" y="38" font-family="Inter" font-size="11" fill="#fff">%s</text>
-</svg>""" % (escape(_("Ablage   Bearbeiten   Darstellung   Fenster   Hilfe")), escape(_("Menüleiste"))))
+</svg>""" % (escape(_("Dateien")), escape(_("Ablage   Bearbeiten   Darstellung   Fenster   Hilfe")), escape(_("Menüleiste"))))
 
 
 def svg_check():
@@ -822,7 +822,7 @@ def page_hilfen():
     r = run("pgrep", "-x", "orca")
     vo_an = r is not None and r.returncode == 0
     karten = [
-        (_("VoiceOver"), _("Dein Mac liest vor, was auf dem Bildschirm steht. Ein und aus: ⌘F5."),
+        (_("Bildschirmleser"), _("Dein Mac liest vor, was auf dem Bildschirm steht. Ein und aus: ⌘F5."),
          vo_an,
          lambda an: start_bg("boskoop-hilfen", "voiceover", "an" if an else "aus"), vo_da),
         (_("Größerer Text und Zeiger"), _("Schrift und Mauszeiger werden größer."), gross_an, gross, True),
@@ -863,7 +863,7 @@ def page_tastatur():
         (("⌘", "C"), _("Kopieren")), (("⌘", "V"), _("Einsetzen")),
         (("⌘", "Z"), _("Widerrufen")), (("⌘", "Q"), _("Programm beenden")),
         (("⌘", "Tab"), _("Programm wechseln")), (("⌘", "W"), _("Fenster schließen")),
-        (("⌘", leer), _("Spotlight-Suche")), (("⌘", "⇧", "4"), _("Bildschirmfoto (Bereich)")),
+        (("⌘", leer), _("Suche")), (("⌘", "⇧", "4"), _("Bildschirmfoto (Bereich)")),
         ((at_tasten(), _("@ schreiben")) if at_tasten() else (("⌘", "A"), _("Alles auswählen"))),
         (("⌘", "⌫"), _("In den Papierkorb")),
     ]
@@ -904,7 +904,7 @@ def page_trackpad():
         (svg_trackpad(2, "tap"), _("Rechtsklick"), _("Mit zwei Fingern tippen")),
         (svg_trackpad(2, "down"), _("Scrollen"), _("Zwei Finger bewegen, natürlich wie am iPhone")),
         (svg_trackpad(2, "out"), _("Zoomen"), _("Zwei Finger auseinander")),
-        (svg_trackpad(3, "up"), "Mission Control", _("Drei Finger nach oben: alle Fenster")),
+        (svg_trackpad(3, "up"), _("Alle Fenster"), _("Drei Finger nach oben: alle Fenster")),
         (svg_trackpad(3, "left"), _("Schreibtisch wechseln"), _("Drei Finger zur Seite")),
         (svg_trackpad(4, "in"), _("Alle Programme"), _("Vier Finger zusammenziehen")),
         (svg_trackpad(4, "out"), _("Schreibtisch zeigen"), _("Vier Finger spreizen")),
@@ -923,7 +923,7 @@ def page_desktop():
     for title, text in [
         (_("Menüleiste oben"), _("Das Menü des aktiven Programms steht oben links, wie am Mac. Rechts: WLAN, Akku, Uhrzeit.")),
         (_("Dock unten"), _("Deine Programme. Ein Klick startet sie, ein Rechtsklick zeigt mehr.")),
-        ("Spotlight", _("⌘ + Leertaste und lostippen: Programme, Dateien, sogar Rechnungen wie 12*7.")),
+        (_("Suche"), _("⌘ + Leertaste und lostippen: Programme, Dateien, sogar Rechnungen wie 12*7.")),
         (_("Neue Programme"), _("Im „Software-Manager“ findest du tausende Programme, kostenlos und geprüft, wie im App Store.")),
     ]:
         grp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -939,14 +939,14 @@ def page_desktop():
 
 def page_finder():
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    b.pack_start(lab(_("Finder, Fotos und Dateien"), "titel"), False, False, 0)
+    b.pack_start(lab(_("Dateien und Fotos"), "titel"), False, False, 0)
     b.pack_start(lab(_("Deine Dateien liegen in deinem persönlichen Ordner: Dokumente, Bilder, Downloads, Schreibtisch."),
                      "untertitel"), False, False, 6)
     g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
     items = [
-        (_("Übersicht"), keys(_("Leertaste")), _("Datei im Finder markieren und Leertaste drücken: große Vorschau, nochmal drücken schließt sie.")),
+        (_("Übersicht"), keys(_("Leertaste")), _("Datei markieren und Leertaste drücken: große Vorschau, nochmal drücken schließt sie.")),
         (_("Bildschirmfoto"), keys("⌘", "⇧", "3"), _("Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem Schreibtisch.")),
-        (_("AirDrop-Ersatz"), lab("LocalSend", "taste", wrap=False, xalign=0.5), _("Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach senden.")),
+        (_("Dateien senden"), lab("LocalSend", "taste", wrap=False, xalign=0.5), _("Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach senden.")),
         (_("iPhone-Fotos"), lab("USB", "taste", wrap=False, xalign=0.5), _("iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen.")),
     ]
     for i, (t, w, d) in enumerate(items):

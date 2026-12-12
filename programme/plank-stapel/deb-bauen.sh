@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel15
+NEU=$V+stapel16
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -42,7 +42,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/kante.patch" || { echo "Kanten
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
   printf '  * Smooth magnification: zoomed icon sizes are scaled from one cached surface (boskoop).\n'
   printf '  * Minimized windows get their own item at the right end of the dock (boskoop).\n'
-  printf '  * Finder always first, trash always last, neither movable nor removable (boskoop).\n'
+  printf '  * Stacks: "Open in Files" instead of Apple'"'"'s name "Finder" (boskoop).\n'
+  printf '  * Files (like the Finder) always first, trash always last, neither movable nor removable (boskoop).\n'
   printf '  * Logger: no regex on long or invalid UTF-8 messages, fixes crash at first login (boskoop).\n'
   printf '  * Trash: restoring a file works (move with copy fallback, create folder, no overwrite) (boskoop).\n'
   printf '  * Hidden dock is revealed anywhere along its screen edge, like on the Mac (boskoop).\n'

@@ -427,7 +427,7 @@ class Spotlight(Gtk.Application):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, 800)
         w = Gtk.ApplicationWindow(application=self)
         self.fenster = w
-        w.set_title("Spotlight")
+        w.set_title(_("Suche"))
         w.set_decorated(False)
         w.set_skip_taskbar_hint(True)
         w.set_skip_pager_hint(True)
@@ -453,7 +453,7 @@ class Spotlight(Gtk.Application):
         lupe = Gtk.Image.new_from_icon_name("edit-find-symbolic", Gtk.IconSize.DND)
         lupe.get_style_context().add_class("lupe")
         kopf.pack_start(lupe, False, False, 0)
-        self.eingabe = Gtk.Entry(placeholder_text=_("Spotlight-Suche"), hexpand=True)
+        self.eingabe = Gtk.Entry(placeholder_text=_("Suche"), hexpand=True)
         self.eingabe.connect("changed", self.geaendert)
         self.eingabe.connect("activate", lambda *_a: self.oeffnen(self.liste.get_selected_row(), False))
         kopf.pack_start(self.eingabe, True, True, 0)

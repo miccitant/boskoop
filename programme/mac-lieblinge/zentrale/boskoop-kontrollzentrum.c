@@ -560,7 +560,7 @@ static void
 ns_einstellungen (GtkApplication *app)
 {
   GtkWidget *w = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (w), "Night Shift");
+  gtk_window_set_title (GTK_WINDOW (w), _("Nachtmodus"));
   gtk_window_set_position (GTK_WINDOW (w), GTK_WIN_POS_CENTER);
   gtk_window_set_resizable (GTK_WINDOW (w), FALSE);
   gtk_window_set_icon_name (GTK_WINDOW (w), "boskoop-kontrollzentrum");
@@ -568,7 +568,7 @@ ns_einstellungen (GtkApplication *app)
   gtk_grid_set_row_spacing (GTK_GRID (g), 12);
   gtk_grid_set_column_spacing (GTK_GRID (g), 12);
   gtk_container_set_border_width (GTK_CONTAINER (g), 18);
-  GtkWidget *info = gtk_label_new (_("Night Shift macht die Bildschirmfarben nachts wärmer. Das ist angenehmer für die Augen."));
+  GtkWidget *info = gtk_label_new (_("Der Nachtmodus macht die Bildschirmfarben nachts wärmer. Das ist angenehmer für die Augen."));
   gtk_label_set_line_wrap (GTK_LABEL (info), TRUE);
   gtk_label_set_max_width_chars (GTK_LABEL (info), 46);
   gtk_label_set_xalign (GTK_LABEL (info), 0);
@@ -707,10 +707,10 @@ aufbauen (GtkApplication *app)
   GtkWidget *rechts = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
   GtkWidget *k1 = kachel (), *k2 = kachel ();
   gtk_box_pack_start (GTK_BOX (k1), schalter_zeile ("weather-clear-night-symbolic", _("Nicht stören"), &kz.dnd_knopf, &kz.dnd_text), TRUE, TRUE, 0);
-  GtkWidget *nz = schalter_zeile ("display-brightness-symbolic", "Night Shift", &kz.ns_knopf, &kz.ns_text);
+  GtkWidget *nz = schalter_zeile ("display-brightness-symbolic", _("Nachtmodus"), &kz.ns_knopf, &kz.ns_text);
   GtkWidget *npf = gtk_button_new_from_icon_name ("pan-end-symbolic", GTK_ICON_SIZE_MENU);
   gtk_style_context_add_class (gtk_widget_get_style_context (npf), "flach");
-  gtk_widget_set_tooltip_text (npf, _("Night Shift-Einstellungen"));
+  gtk_widget_set_tooltip_text (npf, _("Nachtmodus-Einstellungen"));
   g_signal_connect (npf, "clicked", G_CALLBACK (ns_mehr), app);
   gtk_box_pack_end (GTK_BOX (nz), npf, FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (k2), nz, TRUE, TRUE, 0);

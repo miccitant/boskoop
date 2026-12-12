@@ -262,6 +262,7 @@ put $BH/boskoop-hilfen-kurzbefehle.desktop  usr/share/applications/boskoop-hilfe
 put $BH/boskoop-untertitel.desktop          usr/share/applications/boskoop-untertitel.desktop 644
 
 # ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
+put $C/programme/eigene-namen/boskoop-eigene-namen usr/local/sbin/boskoop-eigene-namen 755
 NR=$C/programme/nachruesten
 put $NR/boskoop-nachruesten          usr/local/bin/boskoop-nachruesten 755
 put $NR/boskoop-nachruesten.desktop  etc/xdg/autostart/boskoop-nachruesten.desktop 644

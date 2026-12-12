@@ -49,6 +49,6 @@ sh "$D/konten.sh" an
 [ -f /etc/skel/.config/Thunar/uca.xml ] && python3 -I $S/pdf-aktionen.py /etc/skel/.config/Thunar/uca.xml
 
 echo "5/5 Fertig."
-echo "Spotlight (⌘ Leertaste) findet jetzt z. B. Vorschau, Fotos, Mail, Kalender, Kontakte, Pages, Numbers, Keynote,"
+echo "Die Suche (⌘ Leertaste) findet jetzt z. B. Vorschau, Fotos, Mail, Kalender, Kontakte, Pages, Numbers, Keynote,"
 echo "Aktivitätsanzeige, Festplattendienstprogramm, Systemeinstellungen und App Store."
 echo "iCloud mit dem iPhone verbinden: Programm „Mit iPhone abgleichen (iCloud)“."

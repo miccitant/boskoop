@@ -1,0 +1,20 @@
+#!/bin/sh
+# boskoop-eigene-namen: benennt alte Programm-Eintraege mit Apple-Namen in eigene Namen um.
+# Renames old menu entries that carried Apple trademark names to boskoop's own names.
+#   Finder (Thunar)        -> Dateien / Files
+#   Time Machine (Timeshift) -> Datensicherung / Backup
+# Aufruf / usage: boskoop-eigene-namen ORDNER...   (z. B. /usr/local/share/applications ~/.local/share/applications)
+# Aendert nur Eintraege, die noch den alten Namen tragen; was jemand selbst umbenannt hat, bleibt.
+for d in "$@"; do
+    [ -d "$d" ] || continue
+    for f in "$d/thunar.desktop" "$d/org.xfce.thunar.desktop" "$d/finder.desktop"; do
+        [ -f "$f" ] && grep -q '^Name=Finder$' "$f" || continue
+        sed -i -e '/^Name\[/d' -e 's/^Name=Finder$/Name=Files\nName[de]=Dateien/' "$f" && echo "$f: Dateien"
+    done
+    f="$d/timeshift-gtk.desktop"
+    if [ -f "$f" ] && grep -q '^Name=Time Machine$' "$f"; then
+        sed -i -e '/^Name\[/d' -e '/^GenericName/d' \
+            -e 's/^Name=Time Machine$/Name=Backup\nName[de]=Datensicherung\nGenericName=Timeshift/' "$f" && echo "$f: Datensicherung"
+    fi
+done
+exit 0

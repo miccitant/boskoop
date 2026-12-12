@@ -1240,7 +1240,7 @@ int main (int argc, char **argv)
     wa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
     win = XCreateWindow (d, root, 0, 0, W, H, 0, CopyFromParent, InputOutput, CopyFromParent,
                          CWOverrideRedirect | CWBackPixmap | CWEventMask, &wa);
-    XStoreName (d, win, "Mission Control");
+    XStoreName (d, win, "Alle Fenster");
     {
       XClassHint ch = { "boskoop-mission", "Boskoop-mission" };
       XSetClassHint (d, win, &ch);

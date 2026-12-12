@@ -63,6 +63,9 @@ fi
 # Programm-Menue und in Spotlight, fuer alle Konten; auf allen anderen Macs gibt es den Eintrag nicht
 [ -x /usr/local/sbin/boskoop-kamera ] && /usr/local/sbin/boskoop-kamera eintrag >/dev/null 2>&1 || true
 
+# Eigene Namen statt Apple-Namen (Finder -> Dateien, Time Machine -> Datensicherung) in alten Eintraegen
+[ -x /usr/local/sbin/boskoop-eigene-namen ] && /usr/local/sbin/boskoop-eigene-namen /usr/local/share/applications >/dev/null 2>&1 || true
+
 # Programm-Liste und Symbole auffrischen
 update-desktop-database -q /usr/share/applications /usr/local/share/applications >/dev/null 2>&1 || true
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor >/dev/null 2>&1 || true

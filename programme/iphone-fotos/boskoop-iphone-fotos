@@ -233,7 +233,7 @@ def dialog():
         h.schliessen()
 
     haupt = h.knopf(_("Importieren"), los, haupt=True)
-    finder = h.knopf(_("Im Finder ansehen"), im_finder)
+    finder = h.knopf(_("Ordner öffnen"), im_finder)
     h.knopf(_("Abbrechen"), lambda h: h.schliessen(), abbrechen=True)
     haupt.set_sensitive(False)
     finder.set_sensitive(False)

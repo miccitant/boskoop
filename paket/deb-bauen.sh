@@ -31,7 +31,7 @@ EOT
 # Liste und den Rest unter "Beschreibung". Siehe paket/neuigkeiten.py.
 python3 "$C/paket/neuigkeiten.py" "$V" "$C" > "$T/beschreibung" 2>/dev/null || cat > "$T/beschreibung" <<EOT
 Description: boskoop: Linux für alte Macs, eigene Programme und Einstellungen
- Apfelmenü, Systemeinstellungen, Willkommenstour, Spotlight, Mission Control,
+ Apfelmenü, Systemeinstellungen, Willkommenstour, Suche, alle Fenster,
  Kontrollzentrum, Energiemodus, Akku-Limit und alles Weitere, was boskoop ausmacht.
  Deine eigenen Einstellungen bleiben bei jedem Update, wie sie sind.
 EOT

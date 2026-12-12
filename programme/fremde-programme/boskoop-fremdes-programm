@@ -308,7 +308,7 @@ def dialog(pfad):
                 h.gesperrt(False)
                 if erfolg:
                     zustand["art"] = "flatpak-da"
-                    h.status(_("%s ist installiert. Du findest es unter Programme und mit Spotlight.") % name)
+                    h.status(_("%s ist installiert. Du findest es unter Programme und mit der Suche (⌘ Leertaste).") % name)
                     haupt.set_label(_("%s öffnen") % name)
                     h.nur_noch(_("Fertig"))
                 elif "network" in ausgabe.lower() or "resolve" in ausgabe.lower():

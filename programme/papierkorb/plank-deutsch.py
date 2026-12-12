@@ -39,8 +39,10 @@ STAPEL = {
     "Grid": "Raster",
     "List": "Liste",
     "Open \u201c%s\u201d": "\u201e%s\u201c öffnen",
-    "Open in Finder": "Im Finder öffnen",
-    "%u more in Finder": "%u weitere im Finder",
+    "Open in Files": "In Dateien öffnen",
+    "%u more in Files": "%u weitere in Dateien",
+    "Open in Finder": "In Dateien öffnen",           # aelteres Dock (bis stapel15)
+    "%u more in Finder": "%u weitere in Dateien",
     "Back": "Zurück",
     "Folder is empty": "Ordner ist leer",
 }

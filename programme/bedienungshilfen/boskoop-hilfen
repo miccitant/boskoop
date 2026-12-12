@@ -394,7 +394,7 @@ def voiceover(befehl, w=None):
         befehl = "aus" if lauft else "an"
     if befehl == "an":
         if not shutil.which("orca"):
-            hud(_("VoiceOver ist nicht installiert (Paket „orca“)."))
+            hud(_("Der Bildschirmleser ist nicht installiert (Paket „orca“)."))
             return False
         orca_einrichten(w)
         # Programme melden sich nur bei eingeschalteter Barrierefreiheits-Schnittstelle beim Bildschirmleser
@@ -404,14 +404,14 @@ def voiceover(befehl, w=None):
         if not lauft:
             start("orca", "--replace")
         w["voiceover"] = "1"
-        hud(_("VoiceOver ist an. Feststelltaste (⇪) ist die VoiceOver-Taste. Aus: ⌘F5"))
+        hud(_("Bildschirmleser ist an. Feststelltaste (⇪) ist die Bildschirmleser-Taste. Aus: ⌘F5"))
     else:
         ok("orca", "--quit", timeout=5)
         if laeuft("orca"):
             ok("pkill", "-u", str(os.getuid()), "-x", "orca")
         ok("gsettings", "set", "org.gnome.desktop.a11y.applications", "screen-reader-enabled", "false")
         w["voiceover"] = "0"
-        sagen(_("VoiceOver aus"), w, warten=False)
+        sagen(_("Bildschirmleser aus"), w, warten=False)
     schreiben(w)
     return True
 
@@ -693,7 +693,7 @@ def kurzbefehle():
 
     w = lesen()
     eintraege = [
-        ("voiceover", _("VoiceOver"), lambda: laeuft("orca"), lambda e: voiceover("an" if e else "aus")),
+        ("voiceover", _("Bildschirmleser"), lambda: laeuft("orca"), lambda e: voiceover("an" if e else "aus")),
         ("zoom", _("Zoom"), None, lambda e: zoom("umschalten")),
         ("umkehren", _("Farben umkehren"), lambda: an(lesen(), "umkehren"), lambda e: setzen("umkehren", "1" if e else "0")),
         ("filter", _("Farbfilter"), lambda: lesen().get("filter", "aus") != "aus",
