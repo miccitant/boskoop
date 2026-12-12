@@ -13,9 +13,9 @@ boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für Intel-Macs, die 
 | | |
 |---|---|
 | ![Apfelmenü](docs/bilder/22.3.2/04-apfelmenue.jpg) | ![Spotlight](docs/bilder/22.3.2/07-spotlight-treffer.jpg) |
-| Apfelmenü mit Mac-Kürzeln | Spotlight mit ⌘ + Leertaste |
+| Apfelmenü mit Mac-Kürzeln | Lupe mit ⌘ + Leertaste (wie Spotlight) |
 | ![Stapel im Dock](docs/bilder/22.3.2/11a-dock-stapel-faecher.jpg) | ![Mission Control](docs/bilder/22.3.2/13a-mission-control.jpg) |
-| Ordner im Dock als Stapel | Mission Control |
+| Ordner im Dock als Stapel | Vogelperspektive (wie Mission Control) |
 | ![Systemeinstellungen](docs/bilder/22.3.2/06c-systemeinstellungen-schreibtisch-dock.jpg) | ![Willkommenstour](docs/bilder/22.3.2/03i-willkommen-extras.jpg) |
 | Systemeinstellungen wie am Mac | Willkommenstour mit Mac-Extras |
 
@@ -51,13 +51,13 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Mac-Look:** WhiteSur-Theme (dunkel), Dock unten (Plank), Menüleiste oben mit globalem App-Menü
 - **Startbild:** Beim Hoch- und Herunterfahren erscheint wie am Mac nur der helle Pixel-Apfel mit drei Ladepunkten (statt Linux Mint). Für schon installierte Systeme: `sudo sh extras/startbild/einrichten.sh`, zurück mit `zurueck.sh`.
 - **Finder-Symbol:** Der Dateimanager hat ein eigenes Symbol, ein zweifarbiges Pixel-Gesicht mit Sonnenbrille, statt des nachgezeichneten Apple-Finders. Für schon installierte Systeme: `sudo sh programme/finder-symbol/einrichten.sh`, zurück mit `zurueck.sh`.
-- **Apfel-Menü oben links** wie am Mac: Über diesen Mac, Systemeinstellungen, App Store, Programme, Sofort beenden ⌥⌘⎋, Ruhezustand, Neustart, Ausschalten, Sperren ⌃⌘Q, Abmelden ⇧⌘Q. Programme startest du am besten aus dem Dock (Symbol „Programme“, wie Launchpad).
+- **Apfel-Menü oben links** wie am Mac: Über diesen Mac, Systemeinstellungen, App Store, Programme, Sofort beenden ⌥⌘⎋, Ruhezustand, Neustart, Ausschalten, Sperren ⌃⌘Q, Abmelden ⇧⌘Q. Programme startest du am besten aus dem Dock (Symbol „Obstkorb“, wie Launchpad).
 - **Kürzel wie am Mac in den Menüs:** ⌘S statt Strg+S, ⌥ statt Alt, ⇧ statt Umschalt
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+Ausschaltknopf zum Herunterfahren; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
 - **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
-- **Finder (Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme)
-- **Mac-Gewohnheiten:** **⌘ Leertaste** Spotlight (Programme, Dateien, Rechnungen), **⇧⌘3/4/5** Bildschirmfotos auf den Schreibtisch, **Mission Control** mit drei Fingern, F3 oder aktiven Ecken, **LocalSend** statt AirDrop, Timeshift als **Time Machine** ([Details](programme/mac-gewohnheiten/LIESMICH.md))
-- **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasser Finder, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her (`sudo boskoop-wache --status` zeigt den Stand)
+- **Spürnase (Dateien, wie der Finder; Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme)
+- **Mac-Gewohnheiten:** **⌘ Leertaste** Lupe wie Spotlight (Programme, Dateien, Rechnungen), **⇧⌘3/4/5** Bildschirmfotos auf den Schreibtisch, **Vogelperspektive** wie Mission Control mit drei Fingern, F3 oder aktiven Ecken, **Brieftaube** (LocalSend) statt AirDrop, **Kerzenlicht** statt Night Shift, Timeshift als **Einmachglas** (Datensicherung wie Time Machine). Warum eigene Namen: [eigene-namen](programme/eigene-namen/LIESMICH.md) ([Details](programme/mac-gewohnheiten/LIESMICH.md))
+- **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasse Spürnase, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her (`sudo boskoop-wache --status` zeigt den Stand)
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
 - **FaceTime-HD-Kamera der MacBooks 2013 bis 2017:** Linux bringt dafür keinen Treiber mit. boskoop bietet nach dem Anmelden an, sie einzurichten (Community-Treiber facetimehd, Firmware direkt von Apple), siehe [Die eingebaute Kamera](docs/KAMERA.md).
@@ -240,4 +240,4 @@ In boskoop selbst findest du das alles im **Apfelmenü › Hilfe & Feedback**.
 
 Eigener Code: **GNU GPL v3** (siehe [LICENSE](LICENSE)). Mitgelieferte Fremdsoftware behält ihre Lizenz, siehe [THIRD-PARTY.md](THIRD-PARTY.md).
 
-boskoop ist ein unabhängiges Projekt und nicht mit Apple Inc. oder dem Linux-Mint-Team verbunden. „Mac“, „MacBook“ und „Time Machine“ sind Marken von Apple Inc.
+boskoop ist ein unabhängiges Projekt und nicht mit Apple Inc. oder dem Linux-Mint-Team verbunden. „Mac“, „MacBook“, „Finder“, „Spotlight“, „Mission Control“, „Launchpad“, „Night Shift“, „Time Machine“, „AirDrop“ und „VoiceOver“ sind Marken von Apple Inc. und werden hier nur zum Vergleich genannt.

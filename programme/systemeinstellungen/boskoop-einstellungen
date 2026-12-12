@@ -1020,7 +1020,7 @@ ALLGEMEIN = [
     ("datum", _("Datum & Uhrzeit"), "blau", "preferences-system-time-symbolic"),
     ("freigaben", _("Freigaben"), "grau", "preferences-system-sharing-symbolic"),
     (None,),
-    ("timemachine", _("Datensicherung"), "gruen", "document-open-recent-symbolic"),
+    ("timemachine", _("Einmachglas"), "gruen", "document-open-recent-symbolic"),
 ]
 
 
@@ -1028,7 +1028,7 @@ def bereich_allgemein(fenster):
     s = seite()
     s.pack_start(kopf("grau", "emblem-system-symbolic", _("Allgemein"),
                       _("Systemaktualisierungen und Speicher verwalten, Sprache, Datum und Uhrzeit festlegen "
-                        "und Datensicherungen einrichten.")), False, False, 0)
+                        "und mit dem Einmachglas Sicherungen einrichten.")), False, False, 0)
     blk = []
     for e in ALLGEMEIN + [(None,)]:
         if e[0] is None:
@@ -1293,7 +1293,7 @@ def bereich_freigaben(fenster):
     s = seite()
     s.pack_start(gruppe(zeile(_("Gerätename"), wert_label(platform.node()),
                               unter=_("So sehen andere Geräte im Netzwerk diesen Mac."))), False, False, 0)
-    s.pack_start(gruppe(zeile(_("LocalSend (wie AirDrop)"),
+    s.pack_start(gruppe(zeile(_("Brieftaube (LocalSend, wie AirDrop)"),
                               programm_knopf(_("Öffnen"), "org.localsend.localsend_app", "localsend_app",
                                              "localsend", befehle=["localsend_app", "localsend"])
                               or wert_label(_("Nicht installiert")),
@@ -1305,9 +1305,9 @@ def bereich_freigaben(fenster):
 
 def bereich_timemachine(fenster):
     s = seite()
-    s.pack_start(kopf("gruen", "document-open-recent-symbolic", _("Datensicherung"),
+    s.pack_start(kopf("gruen", "document-open-recent-symbolic", _("Einmachglas"),
                       _("Sichert deine Dateien und das System regelmäßig auf eine externe Festplatte. "
-                        "Ältere Stände kannst du jederzeit zurückholen.")), False, False, 0)
+                        "Ältere Stände kannst du jederzeit zurückholen. Wie Time Machine am Mac.")), False, False, 0)
     try:
         cfg = json.load(open("/etc/timeshift/timeshift.json"))
     except (OSError, ValueError):
@@ -1348,7 +1348,7 @@ def bereich_timemachine(fenster):
         ), False, False, 0)
     else:
         s.pack_start(gruppe(zeile(_("Noch kein Backup-Volume eingerichtet"))), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Datensicherung öffnen …"), "timeshift-gtk",
+    s.pack_start(knopfleiste(programm_knopf(_("Einmachglas öffnen …"), "timeshift-gtk",
                                             befehle=["timeshift-launcher"])), False, False, 0)
     if have("boskoop-rettung"):
         s.pack_start(gruppe(zeile(_("Rettungs-Stick"), pfeil=True, bei_klick=lambda: start("boskoop-rettung"),
@@ -1410,7 +1410,7 @@ def tasten_hinweis(*paare):
 
 HILFEN_BEREICHE = [
     (_("Sehen"), [
-        ("voiceover", _("Bildschirmleser"), "dunkel", "text:VO"),
+        ("voiceover", _("Vorleser"), "dunkel", "text:VO"),
         ("zoom", _("Zoom"), "dunkel", "system-search-symbolic"),
         ("anzeige", _("Anzeige"), "blau", "video-display-symbolic"),
         ("gesprochen", _("Gesprochene Inhalte"), "dunkel", "audio-speakers-symbolic")]),
@@ -1443,15 +1443,15 @@ def bereich_bedienungshilfen(fenster):
 def bereich_hilfen_voiceover(fenster):
     s = seite()
     w = hilfen_werte()
-    s.pack_start(kopf("dunkel", "text:VO", _("Bildschirmleser"),
-                      _("Der Bildschirmleser liest vor, was auf dem Bildschirm ist, und lässt dich den Mac mit der Tastatur "
+    s.pack_start(kopf("dunkel", "text:VO", _("Vorleser"),
+                      _("Der Vorleser liest vor, was auf dem Bildschirm ist, und lässt dich den Mac mit der Tastatur "
                         "bedienen, ohne hinzusehen.")), False, False, 0)
     if not have("orca"):
-        s.pack_start(hinweis(_("Der Bildschirmleser braucht das Paket „orca“. Installiere es in der Softwareverwaltung.")),
+        s.pack_start(hinweis(_("Der Vorleser braucht das Paket „orca“. Installiere es in der Softwareverwaltung.")),
                      False, False, 0)
         return s
     w["voiceover"] = "1" if ok("pgrep", "-u", str(os.getuid()), "-x", "orca") else "0"
-    s.pack_start(gruppe(hilfen_schalter(w, _("Bildschirmleser"), "voiceover",
+    s.pack_start(gruppe(hilfen_schalter(w, _("Vorleser"), "voiceover",
                                         unter=_("Ein- und ausschalten: ⌘F5")),
                         titel=None), False, False, 0)
     stimmen = [("", _("Automatisch"))]
@@ -1468,15 +1468,15 @@ def bereich_hilfen_voiceover(fenster):
                links=_("Langsam"), rechts=_("Schnell"), marken=[50]),
         titel=_("Sprache")), False, False, 0)
     s.pack_start(gruppe(tasten_hinweis(
-        ("⇪", _("Bildschirmleser-Taste (Feststelltaste) – mit anderen Tasten zusammen drücken")),
+        ("⇪", _("Vorleser-Taste (Feststelltaste) – mit anderen Tasten zusammen drücken")),
         ("⇪ H", _("Lernmodus: jede Taste wird angesagt (Esc beendet)")),
-        ("⇪ ␣", _("Bildschirmleser-Einstellungen")),
+        ("⇪ ␣", _("Vorleser-Einstellungen")),
         ("⌘", _("Sprechen sofort anhalten")),
         ("⇥  ⇧⇥", _("zum nächsten / vorigen Bedienelement")),
-        ("⌘F5", _("Bildschirmleser ein oder aus"))), titel=_("Wichtige Tasten")), False, False, 0)
+        ("⌘F5", _("Vorleser ein oder aus"))), titel=_("Wichtige Tasten")), False, False, 0)
     s.pack_start(knopfleiste(knopf(_("Orca-Einstellungen öffnen …"), lambda: start("orca", "-s"))),
                  False, False, 0)
-    s.pack_start(hinweis(_("Der Bildschirmleser ist bei boskoop das freie Programm Orca (wie VoiceOver am Mac). Er arbeitet mit den meisten "
+    s.pack_start(hinweis(_("Der Vorleser ist bei boskoop der freie Bildschirmleser Orca (wie VoiceOver am Mac). Er arbeitet mit den meisten "
                            "Programmen zusammen, am besten mit Firefox, LibreOffice und den Mac-ähnlichen "
                            "boskoop-Programmen.")), False, False, 0)
     return s
@@ -1766,7 +1766,7 @@ def bereich_hilfen_zeiger(fenster):
         zeilen.append(schalter(_("Mit drei Fingern ziehen"), schwung_conf().get("dreifinger", 0) == 1,
                                dreifinger_setzen,
                                unter=_("Fenster und Dateien mit drei Fingern bewegen, Text markieren. "
-                                       "Alle Fenster und Schreibtisch-Wechsel gehen dann mit vier Fingern.")))
+                                       "Vogelperspektive und Schreibtisch-Wechsel gehen dann mit vier Fingern.")))
     s.pack_start(gruppe(*zeilen, titel=None), False, False, 0)
     s.pack_start(knopfleiste(knopf(_("Trackpad-Einstellungen …"), lambda: fenster.zeige("trackpad"))),
                  False, False, 0)
@@ -1780,7 +1780,7 @@ def bereich_hilfen_kurzbefehl(fenster):
                         "dort Funktionen schnell ein oder aus.")), False, False, 0)
     s.pack_start(gruppe(tasten_hinweis(
         (_("⌥⌘F5"), _("Bedienungshilfen-Kurzbefehle")),
-        (_("⌘F5"), _("Bildschirmleser ein oder aus")),
+        (_("⌘F5"), _("Vorleser ein oder aus")),
         (_("⌥⌘8"), _("Zoom ein oder aus")),
         (_("⌥⌘=  ⌥⌘−"), _("Zoom vergrößern / verkleinern")),
         (_("⌃⌥⌘8"), _("Farben umkehren")),
@@ -2008,12 +2008,12 @@ def bereich_menueleiste(fenster):
 # ---------------------------------------------------------------- Spotlight
 def bereich_spotlight(fenster):
     s = seite()
-    s.pack_start(kopf("grau", "system-search-symbolic", _("Suche"),
-                      _("Programme, Dateien und Einstellungen schnell finden. Drücke ⌘ + Leertaste.")),
+    s.pack_start(kopf("grau", "system-search-symbolic", _("Lupe"),
+                      _("Programme, Dateien und Einstellungen schnell finden, wie Spotlight am Mac. Drücke ⌘ + Leertaste.")),
                  False, False, 0)
     s.pack_start(gruppe(zeile(_("Tastenkürzel"), wert_label("⌘ + " + _("Leertaste"))),
                         zeile(_("Durchsucht"), wert_label(_("Programme, Dateien, Einstellungen")))), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Suche öffnen"), befehle=["boskoop-spotlight"])), False, False, 0)
+    s.pack_start(knopfleiste(programm_knopf(_("Lupe öffnen"), befehle=["boskoop-spotlight"])), False, False, 0)
     return s
 
 
@@ -2021,8 +2021,8 @@ def bereich_spotlight(fenster):
 PLANK = "net.launchpad.plank.dock.settings"
 PLANK_PFAD = "/net/launchpad/plank/docks/dock1/"
 ECKEN = ["oben-links", "oben-rechts", "unten-links", "unten-rechts"]
-ECKEN_AKTIONEN = [("nichts", "–"), ("fenster", _("Alle Fenster")), ("schreibtisch", _("Schreibtisch")),
-                  ("programme", _("Programme")), ("spotlight", _("Suche")),
+ECKEN_AKTIONEN = [("nichts", "–"), ("fenster", _("Vogelperspektive")), ("schreibtisch", _("Schreibtisch")),
+                  ("programme", _("Programme")), ("spotlight", _("Lupe")),
                   ("bildschirmschoner", _("Bildschirmschoner starten")), ("sperren", _("Bildschirm sperren"))]
 
 
@@ -2254,7 +2254,7 @@ def bereich_dock(fenster):
                         titel=_("Aktive Ecken"),
                         fuss=_("Was passiert, wenn der Zeiger in eine Bildschirmecke fährt.")), False, False, 0)
     # Mission Control
-    s.pack_start(gruppe(zeile(_("Alle Fenster"), wert_label(_("3 Finger nach oben")),
+    s.pack_start(gruppe(zeile(_("Vogelperspektive"), wert_label(_("3 Finger nach oben")),
                               unter=_("Alle Fenster und Schreibtische im Überblick.")),
                         zeile(_("Schreibtisch wechseln"), wert_label(_("3 Finger seitlich"))),
                         titel=_("Fenster und Schreibtische")), False, False, 0)
@@ -2352,11 +2352,11 @@ def bereich_displays(fenster):
     if have("boskoop-nachtschicht"):
         st = run("boskoop-nachtschicht", "status").lower()
         an = st.startswith(("an", "on", "ein")) or " an" in st.split("\n")[0] or "aktiv" in st
-        zeilen.append(schalter(_("Nachtmodus"), an,
+        zeilen.append(schalter(_("Kerzenlicht"), an,
                                lambda w: ok("boskoop-nachtschicht", "an" if w else "aus"),
                                unter=_("Wärmere Farben am Abend, schont die Augen.")))
     s.pack_start(gruppe(*zeilen), False, False, 0)
-    nacht = programm_knopf(_("Nachtmodus …"), "boskoop-nachtmodus", "redshift-gtk", befehle=["redshift-gtk"])
+    nacht = programm_knopf(_("Kerzenlicht …"), "boskoop-nachtmodus", "redshift-gtk", befehle=["redshift-gtk"])
     s.pack_start(knopfleiste(nacht, programm_knopf(_("Anordnen und weitere Optionen …"), "xfce-display-settings",
                                                    befehle=["xfce4-display-settings"])), False, False, 0)
     return s
@@ -3307,10 +3307,10 @@ def bereich_trackpad(fenster):
     if shutil.which("schwung"):
         wischen = [schalter(_("Zwischen Seiten streichen"), sc.get("wischen", 1) == 1,
                             lambda w: schwung_schreiben({"wischen": 1 if w else 0}),
-                            unter=_("Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und in Dateien"))]
+                            unter=_("Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und in der Spürnase"))]
     s.pack_start(gruppe(
         *wischen,
-        zeile(_("Alle Fenster"), wert_label(_("Mit 4 Fingern nach oben streichen") if sc.get("dreifinger") == 1
+        zeile(_("Vogelperspektive"), wert_label(_("Mit 4 Fingern nach oben streichen") if sc.get("dreifinger") == 1
                                                else _("Mit 3 Fingern nach oben streichen"))),
         zeile(_("Zwischen Schreibtischen wechseln"), wert_label(_("Mit 4 Fingern seitlich streichen")
                                                                 if sc.get("dreifinger") == 1
@@ -4312,7 +4312,7 @@ BEREICHE = [
       _("erscheinungsbild hell dunkel dark mode design thema"), bereich_erscheinungsbild),
      ("menueleiste", _("Menüleiste"), "dunkel", "view-app-grid-symbolic", _("menüleiste leiste uhr panel"),
       bereich_menueleiste),
-     ("spotlight", _("Suche"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
+     ("spotlight", _("Lupe"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
      ("dock", _("Schreibtisch & Dock"), "dunkel", "user-desktop-symbolic",
       _("dock schreibtisch aktive ecken mission control fenster"), bereich_dock),
      ("displays", _("Displays"), "blau", "video-display-symbolic",
@@ -4354,10 +4354,10 @@ UNTERSEITEN = {
     "allgemein/sprache": (_("Sprache & Region"), bereich_sprache),
     "allgemein/datum": (_("Datum & Uhrzeit"), bereich_datum),
     "allgemein/freigaben": (_("Freigaben"), bereich_freigaben),
-    "allgemein/timemachine": (_("Datensicherung"), bereich_timemachine),
+    "allgemein/timemachine": (_("Einmachglas"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),
     "batterie/bericht": (_("Akku-Bericht"), bereich_akkubericht),
-    "bedienungshilfen/voiceover": (_("Bildschirmleser"), bereich_hilfen_voiceover),
+    "bedienungshilfen/voiceover": (_("Vorleser"), bereich_hilfen_voiceover),
     "bedienungshilfen/zoom": (_("Zoom"), bereich_hilfen_zoom),
     "bedienungshilfen/anzeige": (_("Anzeige"), bereich_hilfen_anzeige),
     "bedienungshilfen/gesprochen": (_("Gesprochene Inhalte"), bereich_hilfen_gesprochen),

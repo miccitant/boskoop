@@ -13,8 +13,8 @@ body:
     attributes:
       label: "Was wünschst du dir? / What would you like?"
       placeholder: |
-        z. B.: In Dateien sollen Ordner wie am Mac farbige Tags bekommen können.
-        e.g.: In Files, folders should get coloured tags like on the Mac.
+        z. B.: In der Spürnase sollen Ordner wie am Mac farbige Tags bekommen können.
+        e.g.: In Sniffer, folders should get coloured tags like on the Mac.
     validations:
       required: true
   - type: textarea
@@ -33,8 +33,8 @@ body:
         - "Daten vom Mac übernehmen, Time Machine / Migrating data from the Mac, Time Machine"
         - "Apfelmenü, Menüleiste, Kontrollzentrum, Mitteilungen / Apple menu, menu bar, Control Center, notifications"
         - "Dock, Stapel, Papierkorb / Dock, stacks, Trash"
-        - "Dateien (wie Finder), Übersicht mit Leertaste / Files (like Finder), Quick Look"
-        - "Suche, alle Fenster, aktive Ecken (wie Spotlight, Mission Control) / Search, All Windows, hot corners"
+        - "Spürnase (Dateien, wie Finder), Übersicht mit Leertaste / Sniffer (files, like Finder), Quick Look"
+        - "Lupe, Vogelperspektive, aktive Ecken (wie Spotlight, Mission Control) / Loupe, Bird's Eye, hot corners"
         - "Systemeinstellungen, Hintergrundbilder / System Settings, wallpapers"
         - "Tastatur, Mac-Kürzel, Umlaute / Keyboard, Mac shortcuts, umlauts"
         - "Trackpad, Scrollen, Gesten / Trackpad, scrolling, gestures"

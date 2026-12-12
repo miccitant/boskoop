@@ -1,17 +1,17 @@
 # Eigene Namen statt Apple-Namen
 
-boskoop benutzt für seine eigenen Funktionen keine Markennamen von Apple. Der Vergleich mit dem Mac steht nur in der Beschreibung („wie Spotlight am Mac“) und in den Suchwörtern, damit Umsteiger alles finden.
+boskoop benutzt für seine eigenen Funktionen keine Markennamen von Apple, sondern eigene, verspielte Namen rund um den Apfel. Der Vergleich mit dem Mac steht nur in der Beschreibung („wie Spotlight am Mac“) und in den Suchwörtern, damit Umsteiger alles finden.
 
 | Am Mac | boskoop (Deutsch) | boskoop (English) |
 |---|---|---|
-| Finder | Dateien | Files |
-| Spotlight | Suche | Search |
-| Mission Control | Alle Fenster | All Windows |
-| Launchpad | Programme | Applications |
-| Night Shift | Nachtmodus | Night Mode |
-| Time Machine (eigene Sicherung) | Datensicherung | Backup |
-| AirDrop | LocalSend | LocalSend |
-| VoiceOver | Bildschirmleser | Screen Reader |
+| Finder | Spürnase | Sniffer |
+| Spotlight | Lupe | Loupe |
+| Mission Control | Vogelperspektive | Bird's Eye |
+| Launchpad | Obstkorb | Fruit Basket |
+| Night Shift | Kerzenlicht | Candlelight |
+| Time Machine (eigene Sicherung) | Einmachglas | Preserves |
+| AirDrop (LocalSend) | Brieftaube | Carrier Pigeon |
+| VoiceOver | Vorleser | Screen Reader |
 
 Wo boskoop echte Apple-Dinge nur benennt, bleibt der Name: „Über diesen Mac“ (das Gerät ist ein Mac), Daten aus einem Time-Machine-Backup oder aus Safari übernehmen, iCloud-Notizen, FaceTime-HD-Kamera, Retina-Display, AirPlay-Empfang vom iPhone.
 

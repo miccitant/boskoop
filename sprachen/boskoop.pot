@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 16:16+0000\n"
+"POT-Creation-Date: 2026-12-12 16:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -597,6 +597,7 @@ msgid "App Store"
 msgstr ""
 
 #: programme/appstore/boskoop-appstore:213
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:456
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:602
 #: programme/systemeinstellungen/boskoop-einstellungen:4480
 #: programme/systemeinstellungen/boskoop-einstellungen:4717
@@ -659,17 +660,15 @@ msgid "Standard"
 msgstr ""
 
 #: programme/bedienungshilfen/boskoop-hilfen:397
-msgid "Der Bildschirmleser ist nicht installiert (Paket „orca“)."
+msgid "Der Vorleser ist nicht installiert (Paket „orca“)."
 msgstr ""
 
 #: programme/bedienungshilfen/boskoop-hilfen:407
-msgid ""
-"Bildschirmleser ist an. Feststelltaste (⇪) ist die Bildschirmleser-Taste. "
-"Aus: ⌘F5"
+msgid "Vorleser ist an. Feststelltaste (⇪) ist die Vorleser-Taste. Aus: ⌘F5"
 msgstr ""
 
 #: programme/bedienungshilfen/boskoop-hilfen:414
-msgid "Bildschirmleser aus"
+msgid "Vorleser aus"
 msgstr ""
 
 #: programme/bedienungshilfen/boskoop-hilfen:426
@@ -721,7 +720,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1454
 #: programme/systemeinstellungen/boskoop-einstellungen:4360
 #: programme/willkommen/willkommen:825
-msgid "Bildschirmleser"
+msgid "Vorleser"
 msgstr ""
 
 #: programme/bedienungshilfen/boskoop-hilfen:697
@@ -1801,7 +1800,7 @@ msgstr ""
 #: programme/fremde-programme/boskoop-appimage:164
 msgid ""
 "Leg es wie am Mac in deinen Ordner Programme, dann findest du es dort und "
-"mit der Suche (⌘ Leertaste)."
+"mit der Lupe (⌘ Leertaste)."
 msgstr ""
 
 #: programme/fremde-programme/boskoop-appimage:165
@@ -1916,7 +1915,7 @@ msgstr ""
 #: programme/fremde-programme/boskoop-fremdes-programm:311
 #, python-format
 msgid ""
-"%s ist installiert. Du findest es unter Programme und mit der Suche (⌘ "
+"%s ist installiert. Du findest es unter Programme und mit der Lupe (⌘ "
 "Leertaste)."
 msgstr ""
 
@@ -2202,6 +2201,13 @@ msgid "Sprechblase"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:53
+#: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:430
+#: programme/systemeinstellungen/boskoop-einstellungen:2011
+#: programme/systemeinstellungen/boskoop-einstellungen:2025
+#: programme/systemeinstellungen/boskoop-einstellungen:4315
+#: programme/willkommen/willkommen:340 programme/willkommen/willkommen:866
+#: programme/willkommen/willkommen:926
 msgid "Lupe"
 msgstr ""
 
@@ -2478,22 +2484,11 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:2257
 #: programme/systemeinstellungen/boskoop-einstellungen:3313
 #: programme/willkommen/willkommen:907
-msgid "Alle Fenster"
+msgid "Vogelperspektive"
 msgstr ""
 
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:28
 msgid "–"
-msgstr ""
-
-#: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:430
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:456
-#: programme/systemeinstellungen/boskoop-einstellungen:2011
-#: programme/systemeinstellungen/boskoop-einstellungen:2025
-#: programme/systemeinstellungen/boskoop-einstellungen:4315
-#: programme/willkommen/willkommen:340 programme/willkommen/willkommen:866
-#: programme/willkommen/willkommen:926
-msgid "Suche"
 msgstr ""
 
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:30
@@ -2526,7 +2521,6 @@ msgid "Wochen"
 msgstr ""
 
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:609
-#: programme/willkommen/willkommen:683
 msgid "Dateien"
 msgstr ""
 
@@ -2781,13 +2775,13 @@ msgstr ""
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:563
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:710
 #: programme/systemeinstellungen/boskoop-einstellungen:2355
-msgid "Nachtmodus"
+msgid "Kerzenlicht"
 msgstr ""
 
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:571
 msgid ""
-"Der Nachtmodus macht die Bildschirmfarben nachts wärmer. Das ist angenehmer "
-"für die Augen."
+"Kerzenlicht macht die Bildschirmfarben nachts wärmer. Das ist angenehmer für "
+"die Augen."
 msgstr ""
 
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:591
@@ -2832,6 +2826,11 @@ msgstr ""
 msgid "Geräte anzeigen"
 msgstr ""
 
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:699
+#: programme/willkommen/willkommen:949
+msgid "Brieftaube"
+msgstr ""
+
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:700
 msgid "Statt AirDrop"
 msgstr ""
@@ -2842,7 +2841,7 @@ msgid "Nicht stören"
 msgstr ""
 
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:713
-msgid "Nachtmodus-Einstellungen"
+msgid "Kerzenlicht-Einstellungen"
 msgstr ""
 
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:782
@@ -3384,7 +3383,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1023
 #: programme/systemeinstellungen/boskoop-einstellungen:1308
 #: programme/systemeinstellungen/boskoop-einstellungen:4357
-msgid "Datensicherung"
+msgid "Einmachglas"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1029
@@ -3396,7 +3395,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1030
 msgid ""
 "Systemaktualisierungen und Speicher verwalten, Sprache, Datum und Uhrzeit "
-"festlegen und Datensicherungen einrichten."
+"festlegen und mit dem Einmachglas Sicherungen einrichten."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1096
@@ -3541,7 +3540,7 @@ msgid "So sehen andere Geräte im Netzwerk diesen Mac."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1296
-msgid "LocalSend (wie AirDrop)"
+msgid "Brieftaube (LocalSend, wie AirDrop)"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1299
@@ -3559,7 +3558,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1309
 msgid ""
 "Sichert deine Dateien und das System regelmäßig auf eine externe Festplatte. "
-"Ältere Stände kannst du jederzeit zurückholen."
+"Ältere Stände kannst du jederzeit zurückholen. Wie Time Machine am Mac."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1318
@@ -3609,7 +3608,7 @@ msgid "Noch kein Backup-Volume eingerichtet"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1351
-msgid "Datensicherung öffnen …"
+msgid "Einmachglas öffnen …"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1354
@@ -3692,13 +3691,13 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1447
 msgid ""
-"Der Bildschirmleser liest vor, was auf dem Bildschirm ist, und lässt dich "
-"den Mac mit der Tastatur bedienen, ohne hinzusehen."
+"Der Vorleser liest vor, was auf dem Bildschirm ist, und lässt dich den Mac "
+"mit der Tastatur bedienen, ohne hinzusehen."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1450
 msgid ""
-"Der Bildschirmleser braucht das Paket „orca“. Installiere es in der "
+"Der Vorleser braucht das Paket „orca“. Installiere es in der "
 "Softwareverwaltung."
 msgstr ""
 
@@ -3744,8 +3743,7 @@ msgid "Sprache"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1471
-msgid ""
-"Bildschirmleser-Taste (Feststelltaste) – mit anderen Tasten zusammen drücken"
+msgid "Vorleser-Taste (Feststelltaste) – mit anderen Tasten zusammen drücken"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1472
@@ -3753,7 +3751,7 @@ msgid "Lernmodus: jede Taste wird angesagt (Esc beendet)"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1473
-msgid "Bildschirmleser-Einstellungen"
+msgid "Vorleser-Einstellungen"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1474
@@ -3766,7 +3764,7 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1476
 #: programme/systemeinstellungen/boskoop-einstellungen:1783
-msgid "Bildschirmleser ein oder aus"
+msgid "Vorleser ein oder aus"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1476
@@ -3779,7 +3777,7 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1479
 msgid ""
-"Der Bildschirmleser ist bei boskoop das freie Programm Orca (wie VoiceOver "
+"Der Vorleser ist bei boskoop der freie Bildschirmleser Orca (wie VoiceOver "
 "am Mac). Er arbeitet mit den meisten Programmen zusammen, am besten mit "
 "Firefox, LibreOffice und den Mac-ähnlichen boskoop-Programmen."
 msgstr ""
@@ -4128,8 +4126,8 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1768
 msgid ""
-"Fenster und Dateien mit drei Fingern bewegen, Text markieren. Alle Fenster "
-"und Schreibtisch-Wechsel gehen dann mit vier Fingern."
+"Fenster und Dateien mit drei Fingern bewegen, Text markieren. "
+"Vogelperspektive und Schreibtisch-Wechsel gehen dann mit vier Fingern."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1771
@@ -4226,7 +4224,8 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2012
 msgid ""
-"Programme, Dateien und Einstellungen schnell finden. Drücke ⌘ + Leertaste."
+"Programme, Dateien und Einstellungen schnell finden, wie Spotlight am Mac. "
+"Drücke ⌘ + Leertaste."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2014
@@ -4243,7 +4242,7 @@ msgid "Programme, Dateien, Einstellungen"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2016
-msgid "Suche öffnen"
+msgid "Lupe öffnen"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2194
@@ -4420,7 +4419,7 @@ msgid "Wärmere Farben am Abend, schont die Augen."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2359
-msgid "Nachtmodus …"
+msgid "Kerzenlicht …"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2360
@@ -5000,7 +4999,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:3310
 msgid ""
 "Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und "
-"in Dateien"
+"in der Spürnase"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:3313
@@ -5822,7 +5821,7 @@ msgstr ""
 
 #: programme/willkommen/willkommen:342
 msgid ""
-"Drei Finger nach oben für alle Fenster, seitlich zum Wechseln der "
+"Drei Finger nach oben für die Vogelperspektive, seitlich zum Wechseln der "
 "Schreibtische."
 msgstr ""
 
@@ -5832,7 +5831,7 @@ msgstr ""
 
 #: programme/willkommen/willkommen:343
 msgid ""
-"Mauszeiger in die Ecke unten links: alle Fenster. Unten rechts: "
+"Mauszeiger in die Ecke unten links: Vogelperspektive. Unten rechts: "
 "Schreibtisch. Ändern unter „Aktive Ecken“."
 msgstr ""
 
@@ -5847,11 +5846,11 @@ msgid ""
 msgstr ""
 
 #: programme/willkommen/willkommen:345
-msgid "Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."
+msgid "Brieftaube (LocalSend, statt AirDrop)"
 msgstr ""
 
 #: programme/willkommen/willkommen:345
-msgid "LocalSend (statt AirDrop)"
+msgid "Fotos und Dateien drahtlos mit iPhone, iPad, Mac und Windows tauschen."
 msgstr ""
 
 #: programme/willkommen/willkommen:346
@@ -5864,7 +5863,7 @@ msgstr ""
 
 #: programme/willkommen/willkommen:347
 msgid ""
-"Kontrollzentrum und Mitteilungszentrale oben rechts, Nachtmodus, Emoji mit "
+"Kontrollzentrum und Mitteilungszentrale oben rechts, Kerzenlicht, Emoji mit "
 "⌃⌘ Leertaste, Diktieren mit zweimal fn, ⌘Tab mit großen Symbolen."
 msgstr ""
 
@@ -5925,6 +5924,10 @@ msgstr ""
 
 #: programme/willkommen/willkommen:683
 msgid "Ablage   Bearbeiten   Darstellung   Fenster   Hilfe"
+msgstr ""
+
+#: programme/willkommen/willkommen:683
+msgid "Spürnase"
 msgstr ""
 
 #: programme/willkommen/willkommen:770
@@ -6054,7 +6057,7 @@ msgid "Drei Finger zur Seite"
 msgstr ""
 
 #: programme/willkommen/willkommen:909
-msgid "Alle Programme"
+msgid "Obstkorb"
 msgstr ""
 
 #: programme/willkommen/willkommen:909
@@ -6107,7 +6110,7 @@ msgid "Neue Programme"
 msgstr ""
 
 #: programme/willkommen/willkommen:942
-msgid "Dateien und Fotos"
+msgid "Spürnase, Fotos und Dateien"
 msgstr ""
 
 #: programme/willkommen/willkommen:943
@@ -6130,10 +6133,6 @@ msgstr ""
 msgid ""
 "Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem "
 "Schreibtisch."
-msgstr ""
-
-#: programme/willkommen/willkommen:949
-msgid "Dateien senden"
 msgstr ""
 
 #: programme/willkommen/willkommen:949

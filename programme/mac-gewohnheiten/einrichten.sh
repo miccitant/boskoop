@@ -37,13 +37,13 @@ install -Dm644 -t /usr/share/applications "$D/mission-control/boskoop-ecken-eins
 install -Dm755 -t $S "$D/gewohnheiten-konto" "$D/toshy-bildschirmfoto.py" "$D/localsend-aktion.py"
 install -Dm644 "$D/touchegg.conf" $S/touchegg.conf
 
-echo "2/6 Datensicherung ..."
-# Timeshift heisst im Menue "Datensicherung" (wie Time Machine am Mac) (eigene Kopie in /usr/local: Updates von Timeshift lassen sie in Ruhe)
+echo "2/6 Einmachglas (Datensicherung) ..."
+# Timeshift heisst im Menue "Einmachglas" (Datensicherung wie Time Machine am Mac) (eigene Kopie in /usr/local: Updates von Timeshift lassen sie in Ruhe)
 T=/usr/share/applications/timeshift-gtk.desktop
 if [ -f $T ]; then
     mkdir -p /usr/local/share/applications
     sed -E -e '/^(Name|GenericName|Comment|Keywords)(\[[^]]*\])?=/d' \
-        -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nName=Backup\nName[de]=Datensicherung\nGenericName=Timeshift\nComment=Make backups and go back to an earlier state\nComment[de]=Sicherungen anlegen und zu einem früheren Stand zurückkehren\nKeywords=Timeshift;Time Machine;Backup;Restore;Sicherung;Datensicherung;Wiederherstellen;/' \
+        -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nName=Preserves\nName[de]=Einmachglas\nGenericName=Backup (Timeshift)\nGenericName[de]=Datensicherung (Timeshift)\nComment=Make backups and go back to an earlier state\nComment[de]=Sicherungen anlegen und zu einem früheren Stand zurückkehren\nKeywords=Timeshift;Time Machine;Einmachglas;Preserves;Backup;Restore;Sicherung;Datensicherung;Wiederherstellen;/' \
         $T > /usr/local/share/applications/timeshift-gtk.desktop
 else
     echo "Hinweis: Timeshift ist nicht installiert."
@@ -67,7 +67,7 @@ sh "$D/konten.sh" an
 # neue Konten bekommen die Gesten ueber /etc/skel
 install -Dm644 $S/touchegg.conf /etc/skel/.config/touchegg/touchegg.conf
 
-echo "6/6 Dateien mit Übersicht (Leertaste) ..."
+echo "6/6 Spürnase mit Übersicht (Leertaste) ..."
 if [ -x /usr/local/sbin/boskoop-wache ] && grep -qs '^thunar=an' /etc/boskoop/wache.conf; then
     # die boskoop-Wache baut den Finder mit der neuen Aenderung (dauert einige Minuten)
     if [ -f "$B/programme/updatefest/einrichten.sh" ]; then sh "$B/programme/updatefest/einrichten.sh" >/dev/null; fi
@@ -78,6 +78,6 @@ if [ -x /usr/local/sbin/boskoop-wache ] && grep -qs '^thunar=an' /etc/boskoop/wa
         [ -S /run/user/$KID/bus ] && runuser -u "$K" -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus thunar -q 2>/dev/null
     done
 else
-    echo "Hinweis: Die Leertaste in Dateien braucht das boskoop-Thunar (programme/thunar-blass) und die boskoop-Wache."
+    echo "Hinweis: Die Leertaste in der Spürnase braucht das boskoop-Thunar (programme/thunar-blass) und die boskoop-Wache."
 fi
-echo "Fertig. ⌘ Leertaste: Suche. Leertaste in Dateien: Übersicht. ⇧⌘3/4/5: Bildschirmfoto. F3 oder drei Finger nach oben: alle Fenster."
+echo "Fertig. ⌘ Leertaste: Lupe. Leertaste in der Spürnase: Übersicht. ⇧⌘3/4/5: Bildschirmfoto. F3 oder drei Finger nach oben: Vogelperspektive."

@@ -87,7 +87,7 @@ an trackpad && neu_bauen "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-in
 
 # 2. Thunar (Finder) mit blassen versteckten Dateien, Leertaste-Uebersicht, Umbenennen im Fenster
 #    und Infofenster, das der Auswahl folgt ("blass4"; aeltere "blass1/2/3" werden dabei nachgeruestet)
-an thunar && neu_bauen "Dateien (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster)" thunar blass4 \
+an thunar && neu_bauen "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster)" thunar blass4 \
     thunar-blass/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
     libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
