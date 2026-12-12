@@ -7,7 +7,7 @@ Deine Frage fehlt? Stell sie in den [Diskussionen](https://github.com/miccitant/
 ## Vor dem Umstieg
 
 ### Was ist boskoop?
-Ein kostenloses Betriebssystem für alte Intel-Macs, die kein neues macOS mehr bekommen. Unter der Haube steckt Linux Mint, obendrauf alles, was du vom Mac kennst: Dock, Menüleiste, ⌘-Tasten, Trackpad-Gesten, Spotlight und ein Umzugsassistent für deine Daten.
+Ein kostenloses Betriebssystem für alte Intel-Macs, die kein neues macOS mehr bekommen. Unter der Haube steckt Linux Mint, obendrauf alles, was du vom Mac kennst: Dock, Menüleiste, ⌘-Tasten, Trackpad-Gesten, die Lupe (wie Spotlight) und ein Umzugsassistent für deine Daten.
 
 ### Kostet das etwas?
 Nein. boskoop ist kostenlos und quelloffen (GPL 3.0), ohne Werbung und ohne Konto.

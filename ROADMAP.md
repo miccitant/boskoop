@@ -8,14 +8,14 @@ Zuletzt aktualisiert: Dezember 2026
 
 ## ✅ Gerade erschienen: boskoop 22.3.2
 
-Spotlight, Übersicht mit der Leertaste, Mission Control, aktive Ecken, Dock mit Papierkorb und Stapeln, eigene Systemeinstellungen, Apfelmenü, Kontrollzentrum, eigene Pixel-Symbole und Hintergründe, Start auch auf Macs von 2006 bis 2008. Alle Neuerungen: [macfixer.org](https://macfixer.org/apps/boskoop/#versionen).
+Lupe, Übersicht mit der Leertaste, Vogelperspektive, aktive Ecken, Dock mit Papierkorb und Stapeln, eigene Systemeinstellungen, Apfelmenü, Kontrollzentrum, eigene Pixel-Symbole und Hintergründe, Start auch auf Macs von 2006 bis 2008. Alle Neuerungen: [macfixer.org](https://macfixer.org/apps/boskoop/#versionen).
 
 ## 🔨 Jetzt: die nächste Version
 
 - **boskoop-Updates ohne Neuinstallation:** Verbesserungen an boskoop kommen über die Softwareaktualisierung, auch für 22.3.1 und 22.3.2 ([so geht's](paket/LIESMICH.md))
 - **Papierkorb:** „Zurücklegen“ im Dock funktioniert wieder (schon repariert)
 - **Hilfe & Feedback** im Apfelmenü und in der Willkommenstour: Fragen, Wünsche, Fehler und dein Mac mit einem Klick
-- **Programme im Dock:** das Symbol „Programme“ soll sich anfühlen wie das Launchpad am Mac
+- **Obstkorb im Dock:** er soll sich anfühlen wie das Launchpad am Mac
 - **Stapel im Dock:** kleine Vorschaubilder der Dateien
 - **Startmenü beim Einschalten** schlichter und auf Deutsch
 
@@ -23,8 +23,8 @@ Spotlight, Übersicht mit der Leertaste, Mission Control, aktive Ecken, Dock mit
 
 - **Mehr Macs bestätigen:** iMac, Mac mini, Mac Pro und Macs von 2006 bis 2008 testen. Dafür brauchen wir dich: [Tester-Checkliste](docs/TESTEN.md)
 - **Der USB-Stick spricht Deutsch:** Sprache schon beim Ausprobieren wählen, nicht erst beim Installieren
-- **Mission Control:** eigener Hintergrund pro Schreibtisch, Fenster nach Programm gruppiert
-- **Ein Finder, der mehr kann als der Finder:** Spalten-Ansicht (⌘3), Ordnergrößen in der Liste, „Terminal hier öffnen“ für Fortgeschrittene
+- **Vogelperspektive:** eigener Hintergrund pro Schreibtisch, Fenster nach Programm gruppiert
+- **Eine Spürnase, die mehr kann als der Finder:** Spalten-Ansicht (⌘3), Ordnergrößen in der Liste, „Terminal hier öffnen“ für Fortgeschrittene
 - **Mehr Sprachen:** boskoop auf Französisch, Italienisch, Spanisch und mehr ([so geht's](sprachen/README.md))
 
 ## ❓ Wir fragen dich: Braucht ihr das?
@@ -50,14 +50,14 @@ Last updated: December 2026
 
 ### ✅ Just released: boskoop 22.3.2
 
-Spotlight, Quick Look with the space bar, Mission Control, hot corners, dock with trash and stacks, own System Settings, apple menu, Control Center, own pixel icons and wallpapers, and it now also boots Macs from 2006 to 2008. All changes: [macfixer.org](https://macfixer.org/en/apps/boskoop/#versions).
+Loupe, Quick Look with the space bar, Bird's Eye, hot corners, dock with trash and stacks, own System Settings, apple menu, Control Center, own pixel icons and wallpapers, and it now also boots Macs from 2006 to 2008. All changes: [macfixer.org](https://macfixer.org/en/apps/boskoop/#versions).
 
 ### 🔨 Now: the next version
 
 - **boskoop updates without reinstalling:** improvements to boskoop arrive through Software Update, also for 22.3.1 and 22.3.2 ([how](paket/LIESMICH.md))
 - **Trash:** "Put Back" in the dock works again (already fixed)
 - **Help & Feedback** in the apple menu and the welcome tour: questions, wishes, bugs and your Mac in one click
-- **Applications in the dock:** the "Applications" icon should feel like Launchpad on the Mac
+- **Fruit Basket in the dock:** it should feel like Launchpad on the Mac
 - **Dock stacks:** small previews of the files
 - **Boot menu** simpler and in your language
 
@@ -65,8 +65,8 @@ Spotlight, Quick Look with the space bar, Mission Control, hot corners, dock wit
 
 - **Confirm more Macs:** test iMac, Mac mini, Mac Pro and Macs from 2006 to 2008. We need you for that: [tester checklist](docs/TESTEN.md#english)
 - **The USB stick speaks your language:** pick the language while trying boskoop, not only when installing
-- **Mission Control:** a wallpaper per desktop, windows grouped by app
-- **A Finder that does more than the Finder:** column view (⌘3), folder sizes in list view, "open terminal here" for power users
+- **Bird's Eye:** a wallpaper per desktop, windows grouped by app
+- **A Sniffer that does more than the Finder:** column view (⌘3), folder sizes in list view, "open terminal here" for power users
 - **More languages:** boskoop in French, Italian, Spanish and more ([how to](sprachen/README.md))
 
 ### ❓ We're asking you: do you need this?

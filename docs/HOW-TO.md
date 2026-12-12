@@ -91,7 +91,14 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 
 | On the Mac | In boskoop |
 |---|---|
-| Finder | File manager (folder icon in the Dock) |
+| Finder | Sniffer (first icon in the Dock) |
+| Spotlight (⌘ Space) | Loupe (⌘ Space) |
+| Mission Control | Bird's Eye (three fingers up, F3) |
+| Launchpad | Fruit Basket (in the Dock) |
+| Night Shift | Candlelight (in Control Center) |
+| Time Machine | Preserves (backups) |
+| AirDrop | Carrier Pigeon (LocalSend) |
+| VoiceOver (⌘F5) | Screen Reader (⌘F5) |
 | App Store | Software Manager (in the menu) |
 | System Preferences | Settings (in the menu) |
 | Safari | Firefox |
