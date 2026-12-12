@@ -200,12 +200,12 @@ ZULETZT='LocalSend (AirDrop-Ersatz) im Heimnetz erlauben'
 # LocalSend (AirDrop-Ersatz) im Heimnetz erlauben
 ufw allow 53317/tcp >/dev/null 2>&1 || sed -i '/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -j ACCEPT' /etc/ufw/user.rules
 ufw allow 53317/udp >/dev/null 2>&1 || true
-ZULETZT='Time Machine: Timeshift unter Mac-Namen im Menue (Kopie in /usr/local,'
-# Time Machine: Timeshift unter Mac-Namen im Menue (Kopie in /usr/local, Updates lassen sie in Ruhe)
+ZULETZT='Einmachglas: Timeshift unter eigenem Namen im Menue (Kopie in /usr/local,'
+# Einmachglas (Datensicherung wie Time Machine): Timeshift unter eigenem Namen im Menue (Kopie in /usr/local, Updates lassen sie in Ruhe)
 if [ -f /usr/share/applications/timeshift-gtk.desktop ]; then
     mkdir -p /usr/local/share/applications
     sed -E -e '/^(Name|GenericName|Comment|Keywords)(\[[^]]*\])?=/d' \
-        -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nName=Time Machine\nGenericName=Backup (Timeshift)\nGenericName[de]=Datensicherung (Timeshift)\nComment=Make backups and go back to an earlier state\nComment[de]=Sicherungen anlegen und zu einem früheren Stand zurückkehren\nKeywords=Timeshift;Time Machine;Backup;Restore;Sicherung;Datensicherung;Wiederherstellen;/' \
+        -e 's/^\[Desktop Entry\]$/[Desktop Entry]\nName=Preserves\nName[de]=Einmachglas\nGenericName=Backup (Timeshift)\nGenericName[de]=Datensicherung (Timeshift)\nComment=Make backups and go back to an earlier state\nComment[de]=Sicherungen anlegen und zu einem früheren Stand zurückkehren\nKeywords=Timeshift;Time Machine;Einmachglas;Preserves;Backup;Restore;Sicherung;Datensicherung;Wiederherstellen;/' \
         /usr/share/applications/timeshift-gtk.desktop > /usr/local/share/applications/timeshift-gtk.desktop
 fi
 dconf update

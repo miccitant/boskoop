@@ -91,7 +91,14 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 
 | Am Mac | In boskoop |
 |---|---|
-| Finder | Dateimanager (Ordner-Symbol im Dock) |
+| Finder | Spürnase (erstes Symbol im Dock) |
+| Spotlight (⌘ Leertaste) | Lupe (⌘ Leertaste) |
+| Mission Control | Vogelperspektive (drei Finger nach oben, F3) |
+| Launchpad | Obstkorb (im Dock) |
+| Night Shift | Kerzenlicht (im Kontrollzentrum) |
+| Time Machine | Einmachglas (Datensicherung) |
+| AirDrop | Brieftaube (LocalSend) |
+| VoiceOver (⌘F5) | Vorleser (⌘F5) |
 | App Store | Anwendungsverwaltung (im Menü) |
 | Systemeinstellungen | Einstellungen (im Menü) |
 | Safari | Firefox |

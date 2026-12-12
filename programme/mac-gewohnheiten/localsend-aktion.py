@@ -6,8 +6,8 @@ import sys
 
 AKTION = """<action>
 	<icon>localsend</icon>
-	<name>Send with LocalSend (AirDrop)</name>
-	<name xml:lang="de">Mit LocalSend senden (AirDrop)</name>
+	<name>Send by Carrier Pigeon (LocalSend)</name>
+	<name xml:lang="de">Per Brieftaube senden (LocalSend)</name>
 	<submenu></submenu>
 	<unique-id>boskoop-localsend-1</unique-id>
 	<command>flatpak run org.localsend.localsend_app %F</command>
