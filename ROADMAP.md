@@ -33,6 +33,10 @@ Hier sind wir unsicher, ob es sich lohnt. Sag uns mit einem 👍 im [💡 Wunsch
 
 - **iPhone-Bildschirm auf dem Mac zeigen** (wie AirPlay): Wofür würdest du es nutzen? Auf alten Macs ruckelt das vermutlich, darum bauen wir es nur, wenn viele es wollen.
 
+## 👀 Wir beobachten
+
+- **Mac-Programme direkt unter boskoop starten:** Cutefish OS hat mit „Reef“ gezeigt, dass manche macOS-Programme unter Linux laufen können. Reef ist aber noch nicht quelloffen und an Cutefish und Debian 13 gebunden. Wir bauen es ein, sobald Reef quelloffen ist oder als eigenes Paket kommt. Die quelloffene Alternative Darling behalten wir auch im Blick. Ein 👍 hilft: [Wunsch #108](https://github.com/miccitant/boskoop/issues/108)
+
 ## 🌱 Später
 
 - **Die nächste Linux-Mint-Version** als Grundlage, damit boskoop noch viele Jahre Updates bekommt
@@ -74,6 +78,10 @@ Loupe, Quick Look with the space bar, Bird's Eye, hot corners, dock with trash a
 We're not sure these are worth it. Tell us with a 👍 in the [💡 feature request form](https://github.com/miccitant/boskoop/issues/new?template=2-wunsch.yml) if you need them:
 
 - **Show the iPhone screen on the Mac** (like AirPlay): what would you use it for? It will probably stutter on old Macs, so we only build it if many people want it.
+
+### 👀 Watching
+
+- **Run Mac apps directly on boskoop:** Cutefish OS showed with "Reef" that some macOS apps can run on Linux. Reef isn't open source yet and is tied to Cutefish and Debian 13. We'll add it once Reef is open source or ships as its own package. We're also keeping an eye on the open-source alternative Darling. A 👍 helps: [request #108](https://github.com/miccitant/boskoop/issues/108)
 
 ### 🌱 Later
 
