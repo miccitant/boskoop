@@ -343,6 +343,9 @@ put $PS/boskoop-kalender.timer   etc/systemd/system/boskoop-kalender.timer 644
 
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
+# Menueleiste oben: deutsche Texte fuer das Ersatzmenue (Ubuntu liefert sie leer), im Sprachpaket-Pfad (wird zuerst gelesen)
+python3 -I "$C/sprachen/mo-bauen.py" --datei "$C/programme/menueleiste-deutsch/vala-panel-appmenu.de.po" \
+    "$R/usr/share/locale-langpack/de/LC_MESSAGES/vala-panel-appmenu.mo"
 
 # ---------- Eigene Hintergrundbilder (10 Motive in allen MacBook-Aufloesungen) ----------
 HG=$C/programme/hintergruende
