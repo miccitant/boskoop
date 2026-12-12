@@ -7,6 +7,8 @@
 #                                      Kamera starten und pruefen, ob ein Bild kommt
 #   sudo boskoop-kamera einrichten --alte-firmware    die aeltere Firmware 1.43.0 nehmen (falls kein Bild kommt)
 #   sudo boskoop-kamera entfernen      alles wieder weg: Treiber, Firmware, Einstellungen
+#   boskoop-kamera schlaf pre|post     (ruft der Ruhezustand auf) Treiber vor dem Einschlafen entladen und nach dem
+#                                      Aufwachen wieder laden: Er uebersteht den Ruhezustand nicht auf jedem Mac
 #   sudo boskoop-kamera eintrag        (macht das Paket bei jedem Update) "Kamera einrichten" ins Programm-Menue
 #                                      legen, wenn dieser Mac die Kamera hat, sonst den Eintrag wegnehmen
 #
@@ -156,6 +158,25 @@ case "$1" in
     rm -f "$FW"/firmware.bin "$FW"/*_01XX.dat "$MODCONF"
     rmdir "$FW" 2>/dev/null
     sag "Entfernt: Treiber, Firmware und Einstellungen der Kamera." "Removed: camera driver, firmware and settings.";;
+  schlaf)
+    # Von systemd vor und nach dem Ruhezustand aufgerufen (/usr/lib/systemd/system-sleep/boskoop-kamera).
+    # Der Treiber baut die Kamera beim Aufwachen selbst neu auf; ob das klappt, haengt laut seinem Projekt vom Mac
+    # ab, andere Systeme (NixOS) entladen ihn deshalb vor dem Schlafen. Das tun wir auch. Benutzt gerade ein
+    # Programm die Kamera, laesst sich der Treiber nicht entladen: Dann bleibt er, wie er ist.
+    wurzel
+    MARKE=$W/run/boskoop-kamera-schlaf
+    case "$2" in
+      pre)
+        geladen || exit 0
+        if [ -n "$KAMERA_TEST" ]; then [ -n "$KAMERA_TEST_BENUTZT" ] || rm -rf "$W/sys/module/facetimehd"
+        else timeout 10 modprobe -r facetimehd 2>/dev/null; fi
+        geladen || { mkdir -p "${MARKE%/*}"; : > "$MARKE"; };;
+      post)
+        [ -e "$MARKE" ] || exit 0
+        rm -f "$MARKE"
+        if [ -n "$KAMERA_TEST" ]; then mkdir -p "$W/sys/module/facetimehd"; else timeout 30 modprobe facetimehd 2>/dev/null; fi;;
+    esac
+    exit 0;;
   eintrag)
     # Fuer alle Konten und sofort (Programm-Menue und Spotlight), ohne neu anzumelden. Nur auf Macs mit dieser Kamera.
     wurzel

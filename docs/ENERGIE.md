@@ -38,6 +38,10 @@ Ausgewogen läuft dort also mit knapp vier Fünfteln des Tempos bei weniger als 
   wird das Display um ein Viertel dunkler, beim Anstecken wieder so hell wie vorher. Das Display ist im Leerlauf
   der größte Verbraucher. Wer unterwegs selbst nachstellt, behält seine Helligkeit, und dunkler als 15 % stellt
   boskoop nie. Aus- und einschalten: Systemeinstellungen → Batterie, oder `sudo leise abdunkeln aus`.
+- **Deckel zu = Ruhezustand**, wie am Mac, auch am Netzteil. Ohne diese Einstellung sperrt Xfce beim Zuklappen nur
+  den Bildschirm, und der Mac läuft zugeklappt weiter (gemessen am MacBook Pro 13" 2013: 81 °C im Power-Modus).
+  Wer den Mac zugeklappt an einem externen Bildschirm nutzt, schaltet das ab: Systemeinstellungen → Batterie →
+  „Beim Zuklappen am Netzteil in den Ruhezustand“.
 - **Spiele:** Startet ein Spiel über GameMode (z. B. Minecraft im Prism Launcher), gilt solange Power. Danach
   kommt der gewählte Modus zurück.
 
@@ -298,6 +302,10 @@ So Balanced runs at almost four fifths of the speed with less than half the fan 
   idle. If you adjust the brightness yourself on battery, it stays as you set it, and boskoop never goes below 15 %.
   Turn it off or on in System Settings → Battery, or with `sudo leise abdunkeln aus` (`an` = on). The amount is
   `AKKU_DUNKLER=25` (percent, 0 = off) in `/etc/leise.conf`.
+- **Closing the lid = sleep**, like on a Mac, also on the charger. Without this setting Xfce only locks the screen
+  and the Mac keeps running with the lid closed (measured on the MacBook Pro 13" 2013: 81 °C in Power mode). If you
+  use the Mac closed with an external display, turn it off in System Settings → Battery → "Sleep when the lid is
+  closed on the charger".
 - **Games:** while a game runs through GameMode (for example Minecraft in Prism Launcher), Power applies.
   Afterwards the chosen mode returns.
 

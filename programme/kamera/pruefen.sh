@@ -95,6 +95,15 @@ for i in 1 2; do
   HOME=$T/h3 PATH=$T/bin:$PATH BOSKOOP_KAMERA_WARTEN=0 BOSKOOP_KAMERA=$T/k-fehlt BOSKOOP_KAMERA_EINTRAG=$D/boskoop-kamera.desktop "$PY" -I "$D/boskoop-kamera-fenster" --hinweis
 done
 pruef "Hinweis: Mac mit Kamera ohne Treiber bekommt Menue-Eintrag und genau einen Hinweis" "$(ls "$T/h3/.local/share/applications" 2>/dev/null) $(grep -c einrichten= "$T/h3/gemeldet" 2>/dev/null)" "boskoop-kamera.desktop 1"
+# Ruhezustand: Treiber vorher entladen, danach wieder laden; nur wenn er geladen war, und nicht, wenn er benutzt wird
+mac "$T/s1"; treiber_laeuft
+K schlaf pre;  pruef "Schlaf: vor dem Einschlafen ist der Treiber entladen" "$([ -d "$R/sys/module/facetimehd" ] && echo da || echo weg) $([ -e "$R/run/boskoop-kamera-schlaf" ] && echo Marke)" "weg Marke"
+K schlaf post; pruef "Schlaf: nach dem Aufwachen ist er wieder geladen" "$([ -d "$R/sys/module/facetimehd" ] && echo da || echo weg) $([ -e "$R/run/boskoop-kamera-schlaf" ] && echo Marke)" "da "
+mac "$T/s2"
+K schlaf pre; K schlaf post; pruef "Schlaf: war er nicht geladen, wird er auch nicht geladen" "$([ -d "$R/sys/module/facetimehd" ] && echo da || echo weg)" "weg"
+mac "$T/s3"; treiber_laeuft
+KAMERA_TEST_BENUTZT=1 K schlaf pre; pruef "Schlaf: Kamera in Benutzung bleibt, wie sie ist" "$([ -d "$R/sys/module/facetimehd" ] && echo da || echo weg) $([ -e "$R/run/boskoop-kamera-schlaf" ] && echo Marke)" "da "
+pruef "Paket: der Ruhezustand ruft boskoop-kamera" "$(grep -c '^put .*boskoop-kamera-schlaf usr/lib/systemd/system-sleep/boskoop-kamera 755' "$D/../../paket/inhalt.sh") $(sh -n "$D/boskoop-kamera-schlaf" && echo ok)" "1 ok"
 # Eintrag fuer alle Konten (macht das Paket bei jedem Update): nur auf Macs mit Kamera, sonst wieder weg
 mac "$T/m1"; K eintrag
 pruef "Eintrag: Mac mit Kamera bekommt 'Kamera einrichten' ins Programm-Menue" "$(ls "$R/usr/local/share/applications" 2>/dev/null)" "boskoop-kamera.desktop"

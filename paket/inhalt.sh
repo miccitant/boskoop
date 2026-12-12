@@ -182,6 +182,7 @@ KA=$C/programme/kamera
 put $KA/boskoop-kamera usr/local/sbin/boskoop-kamera 755
 put $KA/boskoop-kamera-fenster usr/local/bin/boskoop-kamera-fenster 755
 put $KA/boskoop-kamera-hinweis usr/local/bin/boskoop-kamera-hinweis 755
+put $KA/boskoop-kamera-schlaf usr/lib/systemd/system-sleep/boskoop-kamera 755
 for f in "$KA"/facetimehd/*; do put "$f" "usr/share/boskoop/kamera/facetimehd/$(basename "$f")" 644; done
 put $KA/firmware/facetimehd-firmware-install.sh usr/share/boskoop/kamera/firmware/facetimehd-firmware-install.sh 644
 put $KA/firmware/LICENSE usr/share/boskoop/kamera/firmware/LICENSE 644
