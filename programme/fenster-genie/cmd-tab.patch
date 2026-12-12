@@ -1,0 +1,551 @@
+diff --git src/cycle.c src/cycle.c
+index 69a4982..909c668 100644
+--- src/cycle.c
++++ src/cycle.c
+@@ -89,6 +89,28 @@ clientGetCycleRange (ScreenInfo *screen_info)
+     return range;
+ }
+ 
++/* boskoop: ⌘Tab wie am Mac - ein Symbol pro Programm, Q beendet, H blendet aus */
++static gboolean
++clientCycleSameApp (Client *a, Client *b)
++{
++    if (a == b)
++    {
++        return TRUE;
++    }
++    /* gleiche Fensterklasse = gleiches Programm (wie im Dock); nur ohne Klasse die Prozessnummer */
++    if (a->class.res_class != NULL && b->class.res_class != NULL)
++    {
++        return g_ascii_strcasecmp (a->class.res_class, b->class.res_class) == 0;
++    }
++    return (a->pid != 0 && a->pid == b->pid);
++}
++
++static gint
++clientCycleCompareApp (gconstpointer a, gconstpointer b)
++{
++    return clientCycleSameApp ((Client *) a, (Client *) b) ? 0 : 1;
++}
++
+ static GList *
+ clientCycleCreateList (Client *c)
+ {
+@@ -120,6 +142,11 @@ clientCycleCreateList (Client *c)
+             TRACE ("%s not in select mask", c2->name);
+             continue;
+         }
++        /* boskoop: wie am Mac jedes Programm nur einmal (das zuletzt benutzte Fenster steht vorne) */
++        if (g_list_find_custom (client_list, c2, clientCycleCompareApp))
++        {
++            continue;
++        }
+         if (screen_info->params->cycle_apps_only)
+         {
+             /*
+@@ -240,6 +267,49 @@ clientCycleUpdateWireframe (Client *c, ClientCycleData *passdata)
+     return FALSE;
+ }
+ 
++static Client *
++clientCycleAppAction (Client *sel, gboolean quit, Tabwin *tabwin)
++{
++    ScreenInfo *screen_info;
++    GList *list, *li;
++    Client *c2;
++    guint i;
++
++    screen_info = sel->screen_info;
++    list = NULL;
++    for (c2 = screen_info->clients, i = 0; c2 && i < screen_info->client_count; i++, c2 = c2->next)
++    {
++        if (!FLAG_TEST (c2->xfwm_flags, XFWM_FLAG_MANAGED) || !clientCycleSameApp (sel, c2))
++        {
++            continue;
++        }
++        if (!quit && (!CLIENT_CAN_HIDE_WINDOW (c2) || FLAG_TEST (c2->flags, CLIENT_FLAG_ICONIFIED)))
++        {
++            continue;
++        }
++        list = g_list_append (list, c2);
++    }
++    for (li = list; li; li = li->next)
++    {
++        c2 = (Client *) li->data;
++        if (quit)
++        {
++            clientClose (c2);
++        }
++        else
++        {
++            clientWithdraw (c2, c2->win_workspace, TRUE);
++            /* zeigt die Leiste keine minimierten Fenster, das Programm gleich herausnehmen */
++            if (!screen_info->params->cycle_minimized)
++            {
++                tabwinRemoveClient (tabwin, c2);
++            }
++        }
++    }
++    g_list_free (list);
++    return tabwinGetSelected (tabwin);
++}
++
+ static eventFilterStatus
+ clientCycleEventFilter (XfwmEvent *event, gpointer data)
+ {
+@@ -251,6 +321,7 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
+     eventFilterStatus status;
+     KeyCode cancel, left, right, up, down;
+     int key, modifiers;
++    KeySym ks = NoSymbol;
+     gboolean cycling;
+     GList *li;
+ 
+@@ -310,6 +381,18 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
+                 {
+                     c2 = tabwinSelectDelta(passdata->tabwin, -0, 1);
+                 }
++                else if (key == KEY_CLOSE_WINDOW || key == KEY_HIDE_WINDOW ||
++                         (ks = XkbKeycodeToKeysym (display_info->dpy, event->key.keycode, 0, 0)) == XK_q ||
++                         ks == XK_h)
++                {
++                    /* boskoop: Q beendet, H blendet aus (ueber Toshy kommt ⌘Q als Alt+F4, ⌘H als Alt+F9) */
++                    c2 = clientCycleAppAction (c, key == KEY_CLOSE_WINDOW || (key != KEY_HIDE_WINDOW && ks == XK_q),
++                                               passdata->tabwin);
++                    if (c2 == NULL)
++                    {
++                        cycling = FALSE;
++                    }
++                }
+                 else if (key == KEY_CYCLE_REVERSE_WINDOWS)
+                 {
+                     TRACE ("cycle: previous");
+@@ -426,6 +509,12 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
+                             break; /* No need to go any further */
+                         }
+                     }
++                    /* boskoop: ausgeblendete/minimierte Programme bleiben wie am Mac in der Leiste */
++                    if (event->meta.xevent->type == UnmapNotify && screen_info->params->cycle_minimized &&
++                        FLAG_TEST (removed->flags, CLIENT_FLAG_ICONIFIED))
++                    {
++                        break;
++                    }
+                     c = tabwinRemoveClient(passdata->tabwin, removed);
+                     cycling = clientCycleUpdateWireframe (c, passdata);
+                     break;
+diff --git src/tabwin.c src/tabwin.c
+index 34a117d..4b43702 100644
+--- src/tabwin.c
++++ src/tabwin.c
+@@ -48,6 +48,7 @@
+ #include <glib.h>
+ #include <gdk/gdk.h>
+ #include <gtk/gtk.h>
++#include <gio/gdesktopappinfo.h>
+ #include <libxfce4util/libxfce4util.h>
+ 
+ #include <common/xfwm-common.h>
+@@ -70,6 +71,185 @@ static const gchar *xfwm_tabwin_default_css =
+ 
+ static void tabwin_widget_class_init (TabwinWidgetClass *klass, gpointer data);
+ 
++/* boskoop: ⌘Tab-Leiste wie am Mac - grosse Programmsymbole, Name unter dem ausgewaehlten,
++ * runde halbdurchsichtige Leiste, hell oder dunkel passend zum Erscheinungsbild */
++static const gchar *boskoop_tabwin_css_dunkel =
++"#" XFWM_TABWIN_NAME " {"
++"  background-color: rgba(36,36,38,0.84); background-image: none;"
++"  border: 1px solid rgba(255,255,255,0.16); border-radius: 22px; padding: 10px; box-shadow: none; }"
++"#" XFWM_TABWIN_NAME " button {"
++"  background: none; border: none; box-shadow: none; outline-width: 0; text-shadow: none;"
++"  border-radius: 14px; padding: 6px 4px 4px 4px; margin: 0; min-width: 0; min-height: 0; }"
++"#" XFWM_TABWIN_NAME " button:hover { background-color: rgba(255,255,255,0.08); }"
++"#" XFWM_TABWIN_NAME " button:checked, #" XFWM_TABWIN_NAME " button:checked:hover {"
++"  background-color: rgba(255,255,255,0.20); }"
++"#" XFWM_TABWIN_NAME " label { color: rgba(255,255,255,0.94); text-shadow: none; }";
++
++static const gchar *boskoop_tabwin_css_hell =
++"#" XFWM_TABWIN_NAME " {"
++"  background-color: rgba(242,242,244,0.90); background-image: none;"
++"  border: 1px solid rgba(0,0,0,0.12); border-radius: 22px; padding: 10px; box-shadow: none; }"
++"#" XFWM_TABWIN_NAME " button {"
++"  background: none; border: none; box-shadow: none; outline-width: 0; text-shadow: none;"
++"  border-radius: 14px; padding: 6px 4px 4px 4px; margin: 0; min-width: 0; min-height: 0; }"
++"#" XFWM_TABWIN_NAME " button:hover { background-color: rgba(0,0,0,0.06); }"
++"#" XFWM_TABWIN_NAME " button:checked, #" XFWM_TABWIN_NAME " button:checked:hover {"
++"  background-color: rgba(0,0,0,0.13); }"
++"#" XFWM_TABWIN_NAME " label { color: rgba(29,29,31,0.94); text-shadow: none; }";
++
++static GHashTable *boskoop_app_cache = NULL;
++
++static gboolean
++boskoopGleich (const gchar *a, const gchar *b)
++{
++    return (a != NULL && b != NULL && *a && g_ascii_strcasecmp (a, b) == 0);
++}
++
++/* Passende .desktop-Datei zu einem Fenster finden (StartupWMClass, Dateiname, Suche) */
++static GDesktopAppInfo *
++boskoopAppInfo (Client *c)
++{
++    GList *alle, *li;
++    GDesktopAppInfo *info = NULL;
++    const gchar *klasse, *name;
++    gchar *schluessel, *id, *kurz, *punkt;
++    gchar ***treffer;
++    int i, j;
++
++    klasse = c->class.res_class;
++    name = c->class.res_name;
++    if (klasse == NULL && name == NULL)
++    {
++        return NULL;
++    }
++    if (boskoop_app_cache == NULL)
++    {
++        boskoop_app_cache = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_object_unref);
++    }
++    schluessel = g_strdup_printf ("%s\n%s", klasse ? klasse : "", name ? name : "");
++    if (g_hash_table_contains (boskoop_app_cache, schluessel))
++    {
++        info = g_hash_table_lookup (boskoop_app_cache, schluessel);
++        g_free (schluessel);
++        return info;
++    }
++
++    alle = g_app_info_get_all ();
++    /* 1. StartupWMClass */
++    for (li = alle; li && !info; li = li->next)
++    {
++        const gchar *wm = g_desktop_app_info_get_startup_wm_class (G_DESKTOP_APP_INFO (li->data));
++        if (boskoopGleich (wm, klasse) || boskoopGleich (wm, name))
++        {
++            info = g_object_ref (li->data);
++        }
++    }
++    /* 2. Dateiname (auch org.gnome.Calculator -> calculator) */
++    for (li = alle; li && !info; li = li->next)
++    {
++        id = g_strdup (g_app_info_get_id (G_APP_INFO (li->data)));
++        if (id && g_str_has_suffix (id, ".desktop"))
++        {
++            id[strlen (id) - 8] = '\0';
++        }
++        punkt = id ? strrchr (id, '.') : NULL;
++        kurz = punkt ? punkt + 1 : id;
++        if (boskoopGleich (id, klasse) || boskoopGleich (id, name) ||
++            boskoopGleich (kurz, klasse) || boskoopGleich (kurz, name))
++        {
++            info = g_object_ref (li->data);
++        }
++        g_free (id);
++    }
++    g_list_free_full (alle, g_object_unref);
++    /* 3. Suche nach dem Namen */
++    if (!info && (name || klasse))
++    {
++        treffer = g_desktop_app_info_search (name ? name : klasse);
++        for (i = 0; treffer[i] && !info; i++)
++        {
++            for (j = 0; treffer[i][j] && !info; j++)
++            {
++                info = g_desktop_app_info_new (treffer[i][j]);
++            }
++        }
++        for (i = 0; treffer[i]; i++)
++        {
++            g_strfreev (treffer[i]);
++        }
++        g_free (treffer);
++    }
++    g_hash_table_insert (boskoop_app_cache, schluessel, info);
++    return info;
++}
++
++/* Name wie im Dock: Programmname aus der .desktop-Datei, sonst die Fensterklasse */
++static gchar *
++boskoopAppName (Client *c)
++{
++    GDesktopAppInfo *info = boskoopAppInfo (c);
++
++    if (info != NULL && g_app_info_get_name (G_APP_INFO (info)) != NULL)
++    {
++        return g_strdup (g_app_info_get_name (G_APP_INFO (info)));
++    }
++    if (c->class.res_class != NULL)
++    {
++        return g_strdup (c->class.res_class);
++    }
++    return g_strdup (c->name ? c->name : "");
++}
++
++/* Symbol wie im Dock (aus dem Symbolthema), scharf in voller Groesse; sonst das Fenstersymbol */
++static GdkPixbuf *
++boskoopAppIcon (Client *c, gint size, gint scale)
++{
++    GDesktopAppInfo *info = boskoopAppInfo (c);
++    GtkIconInfo *icon_info;
++    GdkPixbuf *pixbuf = NULL;
++    GIcon *icon;
++
++    if (info != NULL && (icon = g_app_info_get_icon (G_APP_INFO (info))) != NULL)
++    {
++        icon_info = gtk_icon_theme_lookup_by_gicon_for_scale (gtk_icon_theme_get_default (), icon, size, scale,
++                                                              GTK_ICON_LOOKUP_FORCE_SIZE);
++        if (icon_info != NULL)
++        {
++            pixbuf = gtk_icon_info_load_icon (icon_info, NULL);
++            g_object_unref (icon_info);
++        }
++    }
++    if (pixbuf == NULL)
++    {
++        pixbuf = getAppIcon (c, size * scale, size * scale);
++    }
++    return pixbuf;
++}
++
++static gboolean
++boskoopDunkel (void)
++{
++    GtkSettings *settings = gtk_settings_get_default ();
++    gchar *theme = NULL;
++    gboolean dunkel = FALSE;
++    const gchar *env = g_getenv ("GTK_THEME");
++
++    if (env != NULL && strstr (env, ":dark") != NULL)
++    {
++        return TRUE;
++    }
++
++    g_object_get (settings, "gtk-theme-name", &theme, "gtk-application-prefer-dark-theme", &dunkel, NULL);
++    if (theme != NULL)
++    {
++        gchar *klein = g_ascii_strdown (theme, -1);
++        dunkel = dunkel || (strstr (klein, "dark") != NULL);
++        g_free (klein);
++        g_free (theme);
++    }
++    return dunkel;
++}
++
+ static GType
+ tabwin_widget_get_type (void)
+ {
+@@ -148,6 +328,13 @@ tabwin_draw (GtkWidget *tabwin_widget, cairo_t *cr, gpointer data)
+     return FALSE;
+ }
+ 
++static void
++boskoopCssWeg (GtkCssProvider *bosk)
++{
++    gtk_style_context_remove_provider_for_screen (gdk_screen_get_default (), GTK_STYLE_PROVIDER (bosk));
++    g_object_unref (bosk);
++}
++
+ static void
+ apply_default_theme (TabwinWidget *tabwin_widget, ScreenInfo *screen_info)
+ {
+@@ -185,26 +372,17 @@ apply_default_theme (TabwinWidget *tabwin_widget, ScreenInfo *screen_info)
+                                         GTK_STYLE_PROVIDER (screen_info->tabwin_provider),
+                                         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+     }
+-}
+ 
+-/* Efficiency is definitely *not* the goal here! */
+-static gchar *
+-pretty_string (const gchar *s)
+-{
+-    gchar *canonical;
+-
+-    if (s)
++    /* boskoop: eigenes Aussehen ueber dem Thema, fuer die Leiste und alles darin */
+     {
+-        canonical = g_strdup_printf ("%s",s);
+-        g_strcanon (canonical, "[]()0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", ' ');
+-        g_strstrip (canonical);
++        GtkCssProvider *bosk = gtk_css_provider_new ();
++        gtk_css_provider_load_from_data (bosk, boskoopDunkel () ? boskoop_tabwin_css_dunkel : boskoop_tabwin_css_hell,
++                                         -1, NULL);
++        gtk_style_context_add_provider_for_screen (screen_info->gscr, GTK_STYLE_PROVIDER (bosk),
++                                                   GTK_STYLE_PROVIDER_PRIORITY_USER + 10);
++        g_object_set_data_full (G_OBJECT (tabwin_widget), "boskoop-css", bosk, NULL);
++        g_signal_connect_swapped (tabwin_widget, "destroy", G_CALLBACK (boskoopCssWeg), bosk);
+     }
+-    else
+-    {
+-        canonical = g_strdup ("...");
+-    }
+-
+-    return canonical;
+ }
+ 
+ static void
+@@ -216,9 +394,7 @@ tabwinSetLabel (TabwinWidget *tabwin_widget, GtkWidget *buttonlabel, gchar *clas
+     g_return_if_fail (tabwin_widget);
+     TRACE ("class \"%s\", label \"%s\", workspace %i", class, label, workspace);
+ 
+-    message = pretty_string (class);
+-    gtk_label_set_text (GTK_LABEL (buttonlabel), message);
+-    g_free (message);
++    gtk_label_set_text (GTK_LABEL (buttonlabel), class ? class : "");
+ 
+     if (tabwin_widget->tabwin->display_workspace)
+     {
+@@ -265,7 +441,7 @@ tabwinSetSelected (TabwinWidget *tabwin_widget, GtkWidget *w, GtkWidget *l)
+             return;
+         }
+ 
+-        classname = g_strdup(c->class.res_class);
++        classname = boskoopAppName (c);
+         tabwinSetLabel (tabwin_widget, l, classname, c->name, c->win_workspace);
+         g_free (classname);
+     }
+@@ -411,7 +587,7 @@ cb_window_button_enter (GtkWidget *widget, GdkEvent *event, gpointer user_data)
+         buttonlabel = GTK_WIDGET (g_list_nth_data (children, 1));
+         g_list_free (children);
+ 
+-        classname = g_strdup (c->class.res_class);
++        classname = boskoopAppName (c);
+         tabwinSetLabel (tabwin_widget, buttonlabel, classname, c->name, c->win_workspace);
+         g_free (classname);
+     }
+@@ -655,7 +831,8 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
+     tabwin->monitor_width = getMinMonitorWidth (screen_info);
+     tabwin->monitor_height = getMinMonitorHeight (screen_info);
+     tabwin->label_height = 30;
+-    preview = screen_info->params->cycle_preview && compositorIsActive (screen_info);
++    /* boskoop: wie am Mac immer Programmsymbole statt Fenster-Vorschau */
++    preview = FALSE;
+     tabwin->icon_scale = gtk_widget_get_scale_factor (GTK_WIDGET (tabwin_widget));
+ 
+     /* We need to account for changes to the font size in the user's
+@@ -666,9 +843,8 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
+ 
+     if (screen_info->params->cycle_tabwin_mode == STANDARD_ICON_GRID)
+     {
+-        tabwin->icon_size = WIN_ICON_SIZE;
+-        gtk_widget_style_get (GTK_WIDGET (tabwin_widget),
+-                              "icon-size", &tabwin->icon_size, NULL);
++        /* boskoop: grosse Symbole wie am Mac (kleiner auf kleinen Bildschirmen) */
++        tabwin->icon_size = (tabwin->monitor_width >= 1200) ? 96 : 72;
+         standard_icon_size = tabwin->icon_size;
+ 
+         if (preview)
+@@ -740,8 +916,7 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
+             }
+             else
+             {
+-                icon_pixbuf = getAppIcon (c, tabwin->icon_size * tabwin->icon_scale,
+-                                          tabwin->icon_size * tabwin->icon_scale);
++                icon_pixbuf = boskoopAppIcon (c, tabwin->icon_size, tabwin->icon_scale);
+             }
+         }
+         else
+@@ -805,6 +980,8 @@ tabwinCreateWidget (Tabwin *tabwin, ScreenInfo *screen_info, gint monitor_num)
+                            NULL);
+     gtk_style_context_get_border (ctx, GTK_STATE_FLAG_NORMAL, &border);
+     gtk_style_context_get_padding (ctx, GTK_STATE_FLAG_NORMAL, &padding);
++    /* boskoop: Rundung nicht zusaetzlich als Rand (sonst wirkt die Leiste aufgeblasen) */
++    border_radius = 0;
+     gtk_container_set_border_width (GTK_CONTAINER (tabwin_widget),
+                                     border_radius +
+                                     MAX (border.left, MAX (border.top, (MAX (border.right, border.bottom)))) +
+@@ -824,6 +1001,8 @@ tabwinCreateWidget (Tabwin *tabwin, ScreenInfo *screen_info, gint monitor_num)
+         gtk_label_set_justify (GTK_LABEL (tabwin_widget->label), GTK_JUSTIFY_CENTER);
+         gtk_label_set_ellipsize (GTK_LABEL (tabwin_widget->label), PANGO_ELLIPSIZE_END);
+         gtk_box_pack_end (GTK_BOX (vbox), tabwin_widget->label, TRUE, TRUE, 0);
++        /* boskoop: wie am Mac nur der Programmname unter dem Symbol, kein Fenstertitel */
++        gtk_widget_set_no_show_all (tabwin_widget->label, TRUE);
+ 
+         gtk_style_context_add_class (ctx, "tabwin-app-grid");
+     }
+@@ -959,12 +1138,47 @@ tabwinGetSelected (Tabwin *tabwin)
+     return NULL;
+ }
+ 
++static void
++tabwinNeuAufbauen (Tabwin *tabwin)
++{
++    GList *tabwin_list;
++    TabwinWidget *tabwin_widget;
++    GtkWidget *parent, *windowlist;
++    ScreenInfo *screen_info;
++
++    if (!*tabwin->client_list || !tabwin->selected || !tabwin->tabwin_list)
++    {
++        return;
++    }
++    screen_info = ((Client *) tabwin->selected->data)->screen_info;
++    tabwin->client_count = g_list_length (*tabwin->client_list);
++    g_list_free_full (tabwin->icon_list, g_object_unref);
++    tabwin->icon_list = NULL;
++    computeTabwinData (screen_info, (TabwinWidget *) tabwin->tabwin_list->data);
++
++    for (tabwin_list = tabwin->tabwin_list; tabwin_list; tabwin_list = g_list_next (tabwin_list))
++    {
++        tabwin_widget = (TabwinWidget *) tabwin_list->data;
++        parent = gtk_widget_get_parent (tabwin_widget->container);
++        gtk_widget_destroy (tabwin_widget->container);
++        g_list_free (tabwin_widget->widgets);
++        tabwin_widget->widgets = NULL;
++        tabwin_widget->selected = NULL;
++        tabwin_widget->hovered = NULL;
++        windowlist = createWindowlist (screen_info, tabwin_widget);
++        tabwin_widget->container = windowlist;
++        gtk_box_pack_start (GTK_BOX (parent), windowlist, TRUE, TRUE, 0);
++        gtk_widget_show_all (windowlist);
++        /* auf die neue, kleinere Groesse schrumpfen; tabwinConfigure zentriert dann neu */
++        gtk_window_resize (GTK_WINDOW (tabwin_widget), 1, 1);
++    }
++}
++
+ Client *
+ tabwinRemoveClient (Tabwin *tabwin, Client *c)
+ {
+-    GList *client_list, *tabwin_list, *widgets;
+-    GtkWidget *icon;
+-    TabwinWidget *tabwin_widget;
++    GList *client_list;
++    gboolean gefunden = FALSE;
+ 
+     g_return_val_if_fail (tabwin != NULL, NULL);
+     g_return_val_if_fail (c != NULL, NULL);
+@@ -984,26 +1198,26 @@ tabwinRemoveClient (Tabwin *tabwin, Client *c)
+             {
+                 tabwinSelectNext (tabwin);
+             }
++            /* boskoop: war es das letzte Fenster, zeigt die Auswahl sonst auf freigegebenen Speicher */
++            if (client_list == tabwin->selected)
++            {
++                tabwin->selected = NULL;
++            }
+             *tabwin->client_list = g_list_delete_link (*tabwin->client_list, client_list);
++            gefunden = TRUE;
+             break;
+         }
+     }
+ 
+-    /* Second, remove the icon from all boxes */
+-    for (tabwin_list = tabwin->tabwin_list; tabwin_list; tabwin_list = g_list_next (tabwin_list))
++    if (!gefunden)
+     {
+-        tabwin_widget = (TabwinWidget *) tabwin_list->data;
+-        for (widgets = tabwin_widget->widgets; widgets; widgets = g_list_next (widgets))
+-        {
+-            icon = GTK_WIDGET (widgets->data);
+-            if (((Client *) g_object_get_data (G_OBJECT(icon), "client-ptr-val")) == c)
+-            {
+-                gtk_container_remove (GTK_CONTAINER (tabwin_widget->container), icon);
+-                tabwin_widget->widgets = g_list_delete_link (tabwin_widget->widgets, widgets);
+-            }
+-        }
++        return tabwinGetSelected (tabwin);
+     }
+ 
++    /* boskoop: Leiste neu aufbauen statt nur das Symbol zu entfernen - so wird sie sofort
++     * schmaler und bleibt mittig (vorher blieb die alte Breite mit Luecken stehen) */
++    tabwinNeuAufbauen (tabwin);
++
+     return tabwinGetSelected (tabwin);
+ }
+ 
