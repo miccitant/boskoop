@@ -123,20 +123,20 @@ sh "$D/test-mac.sh" "$T/klima" haswell
 mkdir -p "$T/klima/sys/devices/platform/applesmc.768"; echo 1300 > "$T/klima/sys/devices/platform/applesmc.768/fan1_min"
 klima_soll klima ausgewogen -- -
 echo KLIMA=1 > "$T/klima/etc/leise.conf"
-klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=40 pl1=16.8 boden=10.4
-klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=11.2 boden=6.9
-klima_soll klima power      -- modus=power t_steigt=64 t_voll=90 deckel=100 pl1=28.0 boden=17.4
+klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=40 laden=1 pl1=16.8 boden=10.4
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 laden=1 pl1=11.2 boden=6.9
+klima_soll klima power      -- modus=power t_steigt=64 t_voll=90 deckel=100 laden=1 pl1=28.0 boden=17.4
 printf 'KLIMA=1\nAUSGEWOGEN_DECKEL=30\nAUSGEWOGEN_PL1=13\n' > "$T/klima/etc/leise.conf"
-klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=30 pl1=13.0 boden=8.1
+klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=30 laden=1 pl1=13.0 boden=8.1
 # aus der Modell-Tabelle (nur NAME=ZAHL), eigene Datei geht vor
 rm -f "$T/klima/etc/leise.conf"; mkdir -p "$T/klima/usr/share/boskoop"
 echo "MacBookPro11,1 PL1=8 AUSGEWOGEN_PL1=13 KLIMA=1" > "$T/klima/usr/share/boskoop/leise-modelle.conf"
-klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=8.0 boden=5.0
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 laden=1 pl1=8.0 boden=5.0
 echo KLIMA=0 > "$T/klima/etc/leise.conf"
 klima_soll klima leise      -- -
 # "leise klima an|aus" merkt die Wahl in /etc/leise.conf und geht vor die Modell-Tabelle
 LEISE_WURZEL=$T/klima sh "$D/leise" klima an >/dev/null 2>&1
-klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 pl1=8.0 boden=5.0
+klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 laden=1 pl1=8.0 boden=5.0
 LEISE_WURZEL=$T/klima sh "$D/leise" klima aus >/dev/null 2>&1
 [ "$(cat "$T/klima/etc/leise.conf")" = KLIMA=0 ] && [ ! -e "$T/klima/run/leise/klima" ] && echo "ok    klima aus: gemerkt, Vorgabe entfernt" || { echo "FEHLER klima aus"; FEHLER=1; }
 # Mac ohne Apple-Luefter (kein applesmc): nie
@@ -145,7 +145,7 @@ klima_soll klima2 ausgewogen -- -
 # Prozessor mit 85 Grad Grenze: Kurve 15 Grad tiefer, ohne Leistungsgrenze keine Watt
 sh "$D/test-mac.sh" "$T/klima3" core2; echo KLIMA=1 > "$T/klima3/etc/leise.conf"; echo 85000 > "$T/klima3/sys/class/hwmon/hwmon1/temp1_crit"
 mkdir -p "$T/klima3/sys/devices/platform/applesmc.768"; echo 1800 > "$T/klima3/sys/devices/platform/applesmc.768/fan1_min"
-klima_soll klima3 ausgewogen -- modus=ausgewogen t_steigt=55 t_voll=71 deckel=40
+klima_soll klima3 ausgewogen -- modus=ausgewogen t_steigt=55 t_voll=71 deckel=40 laden=1
 
 # "leise-messen klima": schaltet boskoop-klima nur fuer die Messung ein und danach wieder aus
 M=$T/messen; sh "$D/test-mac.sh" "$M" haswell

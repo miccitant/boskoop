@@ -163,6 +163,14 @@ Erste Messung auf einem MacBook Pro 13" 2013 (11.12.2026): Der Regler lief saube
 (`LEISE_KLIMA="75 88"`, `AUSGEWOGEN_KLIMA="70 86"`, `POWER_KLIMA="64 90"`, jeweils „steigt ab“ und „voll bei“ in
 Grad): Power darf rund 85 statt 78 Grad warm werden und braucht dafür deutlich weniger Drehzahl.
 
+**Am Netzteil lädt der Akku.** Unter Volllast im Modus Power braucht ein MacBook manchmal mehr, als das Netzteil
+liefert (gemessen am MacBook Pro 13" 2013: 28 W für den Prozessor, der Akku verlor dabei 1 bis 8 W). Dann bleibt
+die LED am Stecker orange („will laden“), am Bildschirm steht aber „entlädt“. boskoop-klima merkt das am
+Akkustrom und nimmt die Dauerleistung in kleinen Schritten zurück, bis der Akku wieder lädt (nicht unter 40 %
+des Modus), und gibt sie frei, sobald genug übrig ist. Knapp unter dem Ladelimit und ohne Netzteil greift das
+nicht. Wer lieber die volle Leistung will: `AKKU_LADEN=0` in `/etc/leise.conf`. `leise status` zeigt, wenn das
+Netzteil gerade nicht reicht.
+
 Tests ohne Mac: `sh programme/klima/pruefen.sh` (Regler an einem nachgebildeten MacBook Pro 2013, Dienst mit
 falschem `/sys`).
 
@@ -364,6 +372,13 @@ measures the same with the current `mbpfan`. Sending us both results (`/var/log/
 `/var/log/leise-messen-klima.txt`) helps us enable it for your model. boskoop-klima has its own curves
 (`LEISE_KLIMA="75 88"`, `AUSGEWOGEN_KLIMA="70 86"`, `POWER_KLIMA="64 90"`: "rises from" and "full at" in °C);
 Power may run at about 85 °C instead of 78 °C and needs far less fan speed for it.
+
+**On the charger the battery charges.** Under full load in Power a MacBook sometimes needs more than its adapter
+delivers (MacBook Pro 13" 2013: 28 W for the processor, the battery lost 1 to 8 W). The LED on the plug then stays
+orange ("wants to charge") while the screen says "discharging". boskoop-klima notices this from the battery current
+and trims sustained power in small steps until the battery charges again (never below 40 % of the mode), and gives
+it back once there is enough headroom. It does nothing just below the charge limit or without the adapter. To keep
+full power instead: `AKKU_LADEN=0` in `/etc/leise.conf`. `leise status` shows when the adapter is not enough.
 
 ### Saving power at idle: boskoop-sparsam
 

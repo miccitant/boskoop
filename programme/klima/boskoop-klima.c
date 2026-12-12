@@ -45,6 +45,9 @@ static double energie_max;       /* der Zaehler laeuft bei diesem Wert ueber */
 static double p_ist;             /* Verbrauch jetzt in Watt (siehe verbrauch), 0 = unbekannt */
 static double t_krit = 100.0;
 static int gedrosselt;
+static char NETZ[PFAD], AKKU[PFAD];   /* Netzteil (.../online) und Akku (Ordner), leer = keins */
+static klima_netz netz;
+static int netz_laden = 1;           /* aus /run/leise/klima "laden=": 0 = Akku am Netzteil nicht schuetzen */
 
 /* ------------------------------------------------------------------ Dateien */
 static int lies(const char *pfad, long *wert) {
@@ -136,6 +139,22 @@ static void suchen(void) {
         }
         globfree(&g);
     }
+    /* Netzteil und Akku */
+    snprintf(p, sizeof p, "%s/sys/class/power_supply/*/type", W);
+    if (glob(p, 0, NULL, &g) == 0) {
+        for (i = 0; i < g.gl_pathc; i++) {
+            name[0] = 0;
+            if ((f = fopen(g.gl_pathv[i], "r"))) { if (fscanf(f, "%63s", name) != 1) name[0] = 0; fclose(f); }
+            g.gl_pathv[i][strlen(g.gl_pathv[i]) - 5] = 0;                 /* ohne "/type" */
+            if (!strcmp(name, "Mains") && !NETZ[0]) snprintf(NETZ, PFAD, "%s/online", g.gl_pathv[i]);
+            if (!strcmp(name, "Battery") && !AKKU[0]) {
+                snprintf(p, sizeof p, "%s/current_now", g.gl_pathv[i]);
+                if (access(p, R_OK) == 0) snprintf(AKKU, PFAD, "%s", g.gl_pathv[i]);
+            }
+        }
+        globfree(&g);
+    }
+
     snprintf(p, sizeof p, "%s/sys/class/powercap/intel-rapl:0/energy_uj", W);
     if (access(p, R_OK) == 0) {
         snprintf(ENERGIE, PFAD, "%s", p);
@@ -168,6 +187,29 @@ static double verbrauch(double dt) {
     return p_halte;
 }
 
+/* 1 = Netzteil steckt und der Akku ist unter dem Ladelimit (soll also laden). *strom: Akkustrom in A, + laedt.
+ * Der Kernel meldet den Strom ohne Vorzeichen, die Richtung steht in "status". */
+static int netz_lesen(double *strom) {
+    char p[PFAD + 16], st[32] = "";
+    long an = 0, ua = 0, pz = 0, limit = 100;
+    FILE *f;
+    *strom = 0;
+    if (!NETZ[0] || !AKKU[0] || !lies(NETZ, &an) || an != 1) return 0;
+    snprintf(p, sizeof p, "%s/status", AKKU);
+    if ((f = fopen(p, "r"))) { if (fscanf(f, "%31s", st) != 1) st[0] = 0; fclose(f); }
+    snprintf(p, sizeof p, "%s/current_now", AKKU);
+    lies(p, &ua);
+    if (ua < 0) ua = -ua;
+    if (!strcmp(st, "Charging")) *strom = ua / 1e6;
+    else if (!strcmp(st, "Discharging")) *strom = -ua / 1e6;
+    snprintf(p, sizeof p, "%s/capacity", AKKU);
+    if (!lies(p, &pz)) return 0;
+    snprintf(p, sizeof p, "%s/etc/akku-limit.conf", W);
+    if (!lies(p, &limit) || limit < 50 || limit > 100) limit = 100;
+    /* knapp unter dem Limit haelt der Mac die Ladung absichtlich (laedt nicht, entlaedt etwas): kein Mangel */
+    return pz < limit - 3;
+}
+
 static int temperatur(double *t) {
     int i, n = 0;
     long w, hoch = -1000000;
@@ -192,6 +234,7 @@ static int vorgaben_lesen(vorgaben *g, int *neu) {
     if (st.st_mtime == g->geaendert && st.st_size == g->groesse && g->v.t_voll > 0) return 1;
     if (!(f = fopen(p, "r"))) return 0;
     g->modus[0] = 0;
+    netz_laden = 1;
     while (fgets(zeile, sizeof zeile, f)) {
         if (sscanf(zeile, "modus=%31s", g->modus) == 1) continue;
         if (sscanf(zeile, "%31[a-z_0-9]=%lf", schluessel, &wert) != 2) continue;
@@ -200,6 +243,7 @@ static int vorgaben_lesen(vorgaben *g, int *neu) {
         else if (!strcmp(schluessel, "deckel")) deckel = wert;
         else if (!strcmp(schluessel, "pl1")) pl1 = wert;
         else if (!strcmp(schluessel, "boden")) boden = wert;
+        else if (!strcmp(schluessel, "laden")) netz_laden = wert != 0;
     }
     fclose(f);
     /* Unsinnige Werte: lieber laut und sicher (Kurve wie Power, kein Deckel) */
@@ -260,9 +304,11 @@ static void stand_schreiben(const vorgaben *g, const klima_zustand *z, double t)
     if (!(f = fopen(neu, "w"))) return;
     if (nl) lies(L[0].ist, &ist);
     fprintf(f, "modus=%s\ntemperatur=%.1f\ngeglaettet=%.1f\nluefter_soll=%ld\nluefter_ist=%ld\ndeckel=%ld\n"
-               "leistung=%.1f\nleistung_modus=%.1f\nverbrauch=%.1f\nnotfall=%d\n",
+               "leistung=%.1f\nleistung_modus=%.1f\nverbrauch=%.1f\nnotfall=%d\nnetzteil_grenze=%.1f\nakku_strom=%.2f\n",
             g->modus, t, z->t_f, nl ? soll_drehzahl(&L[0], z->anteil) : 0, ist,
-            nl ? soll_drehzahl(&L[0], g->v.deckel) : 0, z->pl1, g->v.pl1_modus, p_ist, z->not);
+            nl ? soll_drehzahl(&L[0], g->v.deckel) : 0,
+            netz.deckel > 0 && netz.deckel < z->pl1 ? netz.deckel : z->pl1, g->v.pl1_modus, p_ist, z->not,
+            netz.deckel, netz.strom);
     fclose(f);
     rename(neu, p);
 }
@@ -291,7 +337,7 @@ int main(int argc, char **argv) {
     vorgaben g;
     klima_zustand z;
     char p[PFAD];
-    double t, davor, jetzt, dt;
+    double t, davor, jetzt, dt, pl1_jetzt;
     long takt = 2000, schritte = 0, n = 0;
     int i, neu, blind = 0;
     struct timespec pause;
@@ -348,7 +394,7 @@ int main(int argc, char **argv) {
     while (!ende) {
         int da = vorgaben_lesen(&g, &neu);
         if (!da) break;                                   /* "leise" hat Klima abgeschaltet */
-        if (neu && z.bereit) klima_neue_vorgabe(&g.v, &z);
+        if (neu && z.bereit) { klima_neue_vorgabe(&g.v, &z); memset(&netz, 0, sizeof netz); }
         jetzt = sekunden();
         dt = getenv("KLIMA_SCHRITTE") ? 2.0 : jetzt - davor;        /* im Test: feste Schrittweite */
         if (dt > 10) dt = 10;                             /* nach dem Aufwachen nicht alles auf einmal */
@@ -359,12 +405,19 @@ int main(int argc, char **argv) {
             blind = 0;
             p_ist = verbrauch(dt);
             klima_schritt(&g.v, &z, t, dt, p_ist);
+            {
+                double strom, grenze;
+                int soll_laden = netz_lesen(&strom) && netz_laden;
+                grenze = klima_netz_schritt(&g.v, &netz, soll_laden, strom, dt, p_ist);
+                if (grenze > 0 && grenze < z.pl1) pl1_jetzt = grenze;
+                else pl1_jetzt = z.pl1;
+            }
             if (!luefter_stellen(z.anteil, dt)) {
                 fprintf(stderr, "boskoop-klima: der Luefter folgt nicht\n");
                 aufraeumen(&g);
                 return 4;
             }
-            leistung_stellen(&g.v, z.pl1);
+            leistung_stellen(&g.v, pl1_jetzt);
             stand_schreiben(&g, &z, t);
         }
         if (schritte && ++n >= schritte) break;

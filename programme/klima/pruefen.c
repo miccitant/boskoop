@@ -80,6 +80,37 @@ static void pruef(const char *name, int ok, ergebnis e) {
     if (!ok) fehler = 1;
 }
 
+/* Netzteil reicht nicht: das Netzteil liefert dem Mac "netz_w" Watt, ausser dem Prozessor braucht er "rest_w"
+ * (Bildschirm, Luefter, SSD, WLAN). Was fehlt, kommt aus dem Akku (11,4 V). Der gemeldete Strom springt wie auf
+ * dem MintBook (12.12.2026) um bis zu 0,5 A hin und her. Gibt die Grenze am Ende zurueck, *a_ende den mittleren
+ * Akkustrom der letzten 5 Minuten, *g_min die tiefste Grenze. */
+static double netz_lauf(const klima_vorgabe *v, double netz_w, double rest_w, double (*last)(double), double dauer,
+                        double ab_steckt_nicht, double *a_ende, double *g_min) {
+    klima_netz n; double t, dt = 2.0, p, a, grenze = 0, summe = 0, anzahl = 0, wackeln[] = {0.45, -0.3, 0.1, -0.5, 0.25};
+    int i = 0;
+    memset(&n, 0, sizeof n); *g_min = v->pl1_modus;
+    for (t = 0; t < dauer; t += dt, i++) {
+        int steckt = ab_steckt_nicht <= 0 || t < ab_steckt_nicht;
+        p = last(t);
+        if (p > v->pl1_modus) p = v->pl1_modus;
+        if (grenze > 0 && p > grenze) p = grenze;
+        a = steckt ? (netz_w - p - rest_w) / 11.4 : -(p + rest_w) / 11.4;
+        if (a > 3.0) a = 3.0;
+        a += wackeln[i % 5];
+        grenze = klima_netz_schritt(v, &n, steckt, a, dt, p);
+        if (grenze > 0 && grenze < *g_min) *g_min = grenze;
+        if (t >= dauer - 300) { summe += a; anzahl++; }
+    }
+    *a_ende = anzahl ? summe / anzahl : 0;
+    return grenze;
+}
+static double voll_dann_ruhe(double t) { return t < 1200 ? 28.0 : 5.0; }
+static double schwer(double t) { (void)t; return 28.0; }
+static void pruef_netz(const char *name, int ok, double grenze, double a, double g_min) {
+    printf("%-6s %-46s Grenze am Ende %4.1f W, tiefste %4.1f W, Akku %+5.2f A\n", ok ? "ok" : "FEHLER", name, grenze, g_min, a);
+    if (!ok) fehler = 1;
+}
+
 int main(void) {
     /* Vorgaben wie "leise" sie schreibt: Kurve "steigt voll", Deckel, Not = Grenze des Prozessors (100) - 8 */
     klima_vorgabe leise      = { 75, 88, 0.15, 92,  8,  5 };
@@ -127,6 +158,20 @@ int main(void) {
     e = lauf(&power, voll, 1500, 23, 0, 0);
     pruef("Power -> Leise unter Last: wird leise, 8 W", e.pl1_ende == 8 && e.u_ende < deckel_l + 30 && e.t_max < 90, e);
     wechsel_zu = NULL;
+    {
+        double g, a, gm;
+        /* MintBook 12.12.2026: Power, 28 W Last, Akku entlaedt 0,1 bis 0,8 A am Netzteil */
+        g = netz_lauf(&power, 44, 18, schwer, 1500, 0, &a, &gm);
+        pruef_netz("Netzteil zu schwach: Akku laedt wieder", g > 0 && g < 26.5 && g >= 11.2 && a > -0.05, g, a, gm);
+        g = netz_lauf(&power, 44, 18, voll_dann_ruhe, 2400, 0, &a, &gm);
+        pruef_netz("... danach Ruhe: Grenze wieder weg", g == 0 && a > 0.5, g, a, gm);
+        g = netz_lauf(&power, 60, 18, schwer, 1500, 0, &a, &gm);
+        pruef_netz("Netzteil reicht: keine Grenze", g == 0 && gm == 28, g, a, gm);
+        g = netz_lauf(&power, 44, 18, schwer, 1500, 900, &a, &gm);
+        pruef_netz("Netzteil abgezogen: Grenze sofort weg", g == 0, g, a, gm);
+        g = netz_lauf(&power, 20, 18, schwer, 1500, 0, &a, &gm);
+        pruef_netz("viel zu schwaches Netzteil: nie unter den Boden", g >= 11.2 - 0.01, g, a, gm);
+    }
     printf(fehler ? "FEHLER im Regler\n" : "Regler in Ordnung.\n");
     return fehler;
 }

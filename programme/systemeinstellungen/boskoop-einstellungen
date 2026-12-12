@@ -3494,6 +3494,14 @@ def restlaufzeit(bat):
     except ValueError:
         limit = 100
     if st != "Charging" and netzteil_an():
+        try:
+            pz_jetzt = int(lies(bat + "/capacity", "0"))
+        except ValueError:
+            pz_jetzt = 0
+        if st == "Discharging" and pz_jetzt < min(limit, 100) - 3:
+            return (_("Netzteil reicht gerade nicht"),
+                    _("Der Mac braucht im Moment mehr Strom, als das Netzteil liefert, und nimmt den Rest aus dem Akku. "
+                      "Die LED am Stecker bleibt dabei orange. Im Modus „Ausgewogen“ oder mit weniger Last lädt er wieder."))
         if st == "Discharging" and limit < 100:
             return (_("Über dem Ladelimit"),
                     # xgettext: no-python-format

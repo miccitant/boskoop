@@ -461,6 +461,25 @@ ton_lesen (void)
 }
 
 /* ---------- Akku ---------- */
+/* steckt ein Netzteil? (irgendein "Mains" mit online=1) */
+static gboolean
+netzteil_steckt (void)
+{
+  GDir *d = g_dir_open ("/sys/class/power_supply", 0, NULL);
+  const char *n;
+  gboolean an = FALSE;
+  while (d && (n = g_dir_read_name (d)) && !an)
+    {
+      gchar *t = g_build_filename ("/sys/class/power_supply", n, "type", NULL), *o = g_build_filename ("/sys/class/power_supply", n, "online", NULL);
+      gchar *tw = NULL, *ow = NULL;
+      if (g_file_get_contents (t, &tw, NULL, NULL) && g_str_has_prefix (tw, "Mains") && g_file_get_contents (o, &ow, NULL, NULL))
+        an = atoi (ow) == 1;
+      g_free (t); g_free (o); g_free (tw); g_free (ow);
+    }
+  if (d) g_dir_close (d);
+  return an;
+}
+
 static gchar *
 akku_text (void)
 {
@@ -478,7 +497,8 @@ akku_text (void)
           if (s) g_strstrip (s);
           aus = g_strdup_printf ("%d %%  ·  %s", atoi (k),
                                  !s ? "" : !strcmp (s, "Charging") ? _("Lädt") : (!strcmp (s, "Full") && atoi (k) >= 95) ? _("Voll")
-                                 : (!strcmp (s, "Not charging") || !strcmp (s, "Full")) ? _("Am Netzteil") : _("Akku"));
+                                 : (!strcmp (s, "Not charging") || !strcmp (s, "Full")) ? _("Am Netzteil")
+                                 : netzteil_steckt () ? _("Netzteil reicht nicht") : _("Akku"));
         }
       g_free (f); g_free (f2); g_free (k); g_free (s);
     }

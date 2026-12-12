@@ -29,6 +29,9 @@ KLIMA=; LEISE_DECKEL=15; AUSGEWOGEN_DECKEL=40; POWER_DECKEL=100
 # Eigene Kurven fuer boskoop-klima, "steigt voll" in Grad C: Der Regler glaettet und nimmt notfalls Leistung
 # zurueck, deshalb darf Power waermer werden als mit mbpfan (rund 85 statt 78 Grad) und bleibt dafuer deutlich leiser.
 LEISE_KLIMA="75 88"; AUSGEWOGEN_KLIMA="70 86"; POWER_KLIMA="64 90"
+# Am Netzteil soll der Akku laden: Entlaedt er dort unter Volllast (Netzteil reicht nicht), nimmt boskoop-klima
+# Leistung zurueck, bis er wieder laedt. AKKU_LADEN=0: Leistung geht vor, der Akku darf am Netzteil leerer werden.
+AKKU_LADEN=1
 # LEISE_WURZEL: nur fuer Tests (falsches /sys, /etc, /run, /var). pkexec reicht die Variable nicht durch.
 W=${LEISE_WURZEL:-}
 # gemessene Werte fuer dieses Modell (nur Zeilen der Form NAME=ZAHL), danach die eigenen aus /etc/leise.conf
@@ -260,7 +263,7 @@ klima() {   # MODUS
   kp=; kz=$(zonen | head -1)
   [ -n "$kz" ] && kd=$(grenze "$kz" long_term) && kp=$(lies "$kz/constraint_${kd}_power_limit_uw")
   {
-    echo "modus=$1"; echo "t_steigt=$4"; echo "t_voll=$5"; echo "deckel=$2"
+    echo "modus=$1"; echo "t_steigt=$4"; echo "t_voll=$5"; echo "deckel=$2"; echo "laden=${AKKU_LADEN:-1}"
     if [ "${kp:-0}" -gt 0 ]; then awk -v p="$kp" 'BEGIN { printf "pl1=%.1f\nboden=%.1f\n", p / 1e6, p / 1e6 * 0.62 }'; fi
   } > "$L/klima.neu" && mv "$L/klima.neu" "$L/klima"
   [ -z "$W" ] && systemctl --no-block start boskoop-klima 2>/dev/null
@@ -368,6 +371,9 @@ case "$1" in
       wert() { sed -n "s/^$1=//p" "$W/run/boskoop-klima/stand"; }
       sag "Klima: $(wert temperatur) °C, Lüfter mindestens $(wert luefter_soll) U/min (Obergrenze $(wert deckel)), $(wert leistung) W" \
           "Climate: $(wert temperatur) °C, fan at least $(wert luefter_soll) rpm (ceiling $(wert deckel)), $(wert leistung) W"
+      case "$(wert netzteil_grenze)" in ""|0|0.0) ;; *)
+        sag "Netzteil reicht gerade nicht: Leistung auf $(wert netzteil_grenze) W, damit der Akku lädt" \
+            "Power adapter too weak right now: power held at $(wert netzteil_grenze) W so the battery charges";; esac
     fi
     [ -z "$W" ] && sensors 2>/dev/null | grep -E 'TC0P|Package id 0|RPM'
     exit 0;;
