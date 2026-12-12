@@ -4,6 +4,10 @@
 # Nachruesten (boskoop-nachruesten) aufgerufen.   hud-konto an|aus
 # Die Leisten-Lautstaerke und die Energieverwaltung lassen dafuer die Tasten los; ihr alter Wert wird
 # gemerkt und bei "aus" zurueckgesetzt.
+# Wichtig: xfce4-power-manager haelt die Helligkeits- und Tastaturlicht-Tasten fest (XGrabKey beim Start,
+# egal was handle-brightness-keys sagt), und wer zuerst greift, bekommt sie. Beim Anmelden startet
+# xfsettingsd vor der Energieverwaltung, dann passt es. Aendern wir das aber in einer laufenden Sitzung,
+# waeren die Tasten bis zum naechsten Anmelden tot. Darum gibt die Energieverwaltung sie hier kurz ab.
 K="xfconf-query -c xfce4-keyboard-shortcuts"
 X="xfconf-query -c xfce4-panel"
 B=$HOME/.config/boskoop
@@ -21,6 +25,25 @@ TASTEN="XF86AudioRaiseVolume:lauter XF86AudioLowerVolume:leiser XF86AudioMute:st
 XF86MonBrightnessUp:heller XF86MonBrightnessDown:dunkler
 XF86KbdBrightnessUp:tastatur-heller XF86KbdBrightnessDown:tastatur-dunkler"
 
+LICHT="XF86MonBrightnessUp:heller XF86MonBrightnessDown:dunkler
+XF86KbdBrightnessUp:tastatur-heller XF86KbdBrightnessDown:tastatur-dunkler"
+
+# Energieverwaltung dieser Sitzung beenden, Licht-Kuerzel neu setzen (xfsettingsd greift dann), wieder starten
+neu_greifen() {
+    [ -n "$DISPLAY" ] || return 0
+    pgrep -u "$(id -u)" -x xfce4-power-manager >/dev/null 2>&1 || return 0
+    xfce4-power-manager -q >/dev/null 2>&1
+    i=0; while pgrep -u "$(id -u)" -x xfce4-power-manager >/dev/null 2>&1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+    if [ "$1" = an ]; then
+        for t in $LICHT; do for p in "${t%%:*}" "<Shift><Alt>${t%%:*}"; do
+            v=$($K -p "/commands/custom/$p" 2>/dev/null) || continue
+            case "$v" in boskoop-hud*) $K -p "/commands/custom/$p" -r; $K -p "/commands/custom/$p" -n -t string -s "$v" ;; esac
+        done; done
+        sleep 0.5
+    fi
+    setsid -f xfce4-power-manager >/dev/null 2>&1 </dev/null
+}
+
 if [ "${1:-an}" = an ]; then
     for t in $TASTEN; do
         kurz "/commands/custom/${t%%:*}" "boskoop-hud ${t#*:}"
@@ -34,6 +57,7 @@ if [ "${1:-an}" = an ]; then
     # Energieverwaltung: Helligkeitstasten und ihr Fensterchen abgeben
     setzen xfce4-power-manager /xfce4-power-manager/handle-brightness-keys bool false
     setzen xfce4-power-manager /xfce4-power-manager/show-brightness-popup bool false
+    neu_greifen an
 else
     for t in $TASTEN; do kurz_weg "/commands/custom/${t%%:*}"; kurz_weg "/commands/custom/<Shift><Alt>${t%%:*}"; done
     if [ -f "$F" ]; then
@@ -44,5 +68,6 @@ else
         done < "$F"
         rm -f "$F"
     fi
+    neu_greifen aus
 fi
 echo "$(id -un): Mac-Quadrat fuer Lautstaerke/Helligkeit ${1:-an}"
