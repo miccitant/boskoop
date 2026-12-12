@@ -102,9 +102,10 @@ boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen
 - **MacBook, MacBook Air und MacBook Pro 2009–2015:** dafür ist boskoop gemacht. Getestet auf einem MacBook Pro 13" Ende 2013.
 - **iMac (2009–2017), Mac mini (2009–2014) und Mac Pro (2009–2013):** sollten genauso laufen, sind aber noch ungetestet. **Tester gesucht!**
 - **Macs von Ende 2006 bis 2008:** experimentell, Tester gesucht.
+- **Jedes Modell einzeln**, mit „getestet“, „sollte laufen“ und bekannten Grenzen: [Modell-Liste](docs/MODELLE.md).
 - **Nicht empfohlen:** MacBooks ab 2016 (Touch Bar, T1-Chip). **Geht nicht:** Macs mit T2-Chip (ab 2018) und Macs mit Apple-Chip (M1 und neuer).
 
-Auf iMac, Mac mini und Mac Pro fallen nur die Laptop-Teile weg: Akku-Limit und Trackpad-Tour erscheinen dort nicht. Läuft boskoop auf deinem Mac? Trag ihn in die [Modell-Liste](docs/MODELLE.md) ein oder schreib uns über das [Formular](https://github.com/miccitant/boskoop/issues/new/choose). Details in der [Anleitung](docs/ANLEITUNG.md#welche-macs).
+Auf iMac, Mac mini und Mac Pro fallen nur die Laptop-Teile weg: Akku-Limit und Trackpad-Tour erscheinen dort nicht. Läuft boskoop auf deinem Mac? Trag ihn in die [Modell-Liste](docs/MODELLE.md) ein oder schreib uns über das [Formular](https://github.com/miccitant/boskoop/issues/new/choose).
 
 ## Für Fortgeschrittene
 
