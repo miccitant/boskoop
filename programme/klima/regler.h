@@ -157,7 +157,7 @@ typedef struct {
  * p_ist: Verbrauch des Prozessors (W, 0 = unbekannt). Gibt die Grenze in Watt zurueck, 0 = keine. */
 static double klima_netz_schritt(const klima_vorgabe *v, klima_netz *n, int netz, double strom, double dt, double p_ist) {
     double s, boden;
-    if (v->pl1_modus <= 0.0 || !netz) { n->deckel = 0.0; n->strom = 0.0; n->seit = 0.0; n->seit_minus = 1e9; return 0.0; }
+    if (v->pl1_modus <= 0.0 || !netz) { n->deckel = 0.0; n->strom = strom; n->seit = 0.0; n->seit_minus = 1e9; return 0.0; }
     if (dt <= 0.0) dt = 0.001;
     n->strom += (dt / (NETZ_GLAETTUNG_S + dt)) * (strom - n->strom);
     n->seit += dt;
