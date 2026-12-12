@@ -228,7 +228,7 @@
 +				menu.append (leer);
 +			}
 +			menu.append (new Gtk.SeparatorMenuItem ());
-+			var open = new Gtk.MenuItem.with_label (_("Open in Finder"));
++			var open = new Gtk.MenuItem.with_label (_("Open in Sniffer"));
 +			open.activate.connect (() => {
 +				System.get_default ().open (dir);
 +			});
@@ -915,7 +915,7 @@
 +			
 +			// at the top: open the folder in the Finder (with the number of items not shown)
 +			var rest = entries.size - fan_count;
-+			var text = rest > 0 ? _("%u more in Finder").printf (rest) : _("Open in Finder");
++			var text = rest > 0 ? _("%u more in Sniffer").printf (rest) : _("Open in Sniffer");
 +			var tl = create_pango_layout ("↗ " + text);
 +			int tw, th;
 +			tl.get_pixel_size (out tw, out th);
@@ -1024,7 +1024,7 @@
 +			}
 +			
 +			var foot = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
-+			var open = new Gtk.Button.with_label (_("Open in Finder") + " ›");
++			var open = new Gtk.Button.with_label (_("Open in Sniffer") + " ›");
 +			open.get_style_context ().add_class ("stapel-knopf");
 +			open.relief = Gtk.ReliefStyle.NONE;
 +			open.clicked.connect (() => open_file (dir));

@@ -87,14 +87,14 @@ an trackpad && neu_bauen "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-in
 
 # 2. Thunar (Finder) mit blassen versteckten Dateien, Leertaste-Uebersicht, Umbenennen im Fenster
 #    und Infofenster, das der Auswahl folgt ("blass4"; aeltere "blass1/2/3" werden dabei nachgeruestet)
-an thunar && neu_bauen "Finder (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster)" thunar blass4 \
+an thunar && neu_bauen "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster)" thunar blass4 \
     thunar-blass/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
     libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
     libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev xfce4-dev-tools
 
 # 2b. Dock (Plank): Ordner im Dock als Stapel wie am Mac (Faecher, Raster, Liste)
-an plank && neu_bauen "Dock (Ordner als Stapel, flüssige Vergrößerung)" plank stapel15 \
+an plank && neu_bauen "Dock (Ordner als Stapel, flüssige Vergrößerung)" plank stapel16 \
     plank-stapel/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gnome-common valac libbamf3-dev libcairo2-dev libdbusmenu-gtk3-dev libgdk-pixbuf-2.0-dev \
     libgee-0.8-dev libglib2.0-dev libgnome-menu-3-dev libgtk-3-dev libwnck-3-dev libxml2-utils \

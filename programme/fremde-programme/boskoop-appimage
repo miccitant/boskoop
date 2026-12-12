@@ -161,7 +161,7 @@ def dialog(pfad):
     import threading
 
     h = Hinweis(_("„%s“ ist ein Programm für Linux.") % os.path.basename(pfad),
-                _("Leg es wie am Mac in deinen Ordner Programme, dann findest du es dort und mit Spotlight.")
+                _("Leg es wie am Mac in deinen Ordner Programme, dann findest du es dort und mit der Lupe (⌘ Leertaste).")
                 + "\n\n" + _("Öffne nur Programme aus Quellen, denen du vertraust."),
                 "application-x-executable")
 

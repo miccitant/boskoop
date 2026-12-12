@@ -152,10 +152,10 @@ echo "Private Schluessel: $(grep -rIlE "PRIVATE KEY|PrivateKey|BEGIN OPENSSH" "$
 # ---------- Persoenliche Reste in den Einstellungen saeubern ----------
 python3 -I "$C/iso/panel-saeubern.py" "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfce4/helpers.rc"
-sed -i 's/^Name=Thunar File Manager$/Name=Finder/' "$K/.local/share/applications/thunar.desktop"
-# Finder: eigenes Symbol (Pixel-Gesicht mit Sonnenbrille) statt des Apple-Finders aus WhiteSur
+sed -i -E -e '/^(Name|GenericName)\[/d' -e 's/^GenericName=.*/GenericName=File Manager\nGenericName[de]=Dateiverwaltung/' -e 's/^Name=(Thunar File Manager|Finder)$/Name=Sniffer\nName[de]=Spürnase/' "$K/.local/share/applications/thunar.desktop"
+# Spuernase (wie der Finder): eigenes Symbol (Pixel-Gesicht mit Sonnenbrille) statt des Apple-Finders aus WhiteSur
 sed -i 's#^Icon=.*#Icon=boskoop-finder#' "$K/.local/share/applications/thunar.desktop"
-# ... und systemweit, damit das Dock "Finder" ohne Pfad ins eigene Home starten kann
+# ... und systemweit, damit das Dock die "Spürnase" ohne Pfad ins eigene Home starten kann
 if grep -q '@@HOME@@' "$K/.local/share/applications/thunar.desktop"; then
     echo "HINWEIS: thunar.desktop enthaelt Pfade ins Home, Dock nimmt das normale Thunar"
 else

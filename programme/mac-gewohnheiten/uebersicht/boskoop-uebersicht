@@ -177,7 +177,7 @@ class Uebersicht(Gtk.Application):
                 pass
         app = Gio.AppInfo.get_default_for_type(typ, False) if typ != "inode/directory" else None
         if typ == "inode/directory":
-            self.oeffnen_knopf.set_label(_("Im Finder öffnen"))
+            self.oeffnen_knopf.set_label(_("Ordner öffnen"))
         elif app:
             self.oeffnen_knopf.set_label(_("Mit %s öffnen") % app.get_display_name())
         else:
