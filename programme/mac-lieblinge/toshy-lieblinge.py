@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Traegt in Toshy (~/.config/toshy/toshy_config.py) Mac-Tasten der Mac-Lieblinge ein:
-⌘` -> Super+Alt+` (boskoop-fensterwechsel), ⌃⌘ Leertaste und ⌃⌘F unveraendert an Xfce (Emoji, Vollbild).
+⌘` -> Super+Alt+` (boskoop-fensterwechsel), ⌃⌘ Leertaste und ⌃⌘F unveraendert an Xfce (Emoji, Vollbild),
+⌘Q beendet Brave (wie Chrome, mit Alt+F4).
 Steht im Bereich "user_apps", den Toshy bei Updates behaelt.   --weg  nimmt es wieder heraus."""
 import os
 import sys
@@ -15,6 +16,9 @@ BLOCK = [ANFANG,
          '    C("Super-RC-Space"): C("Super-RC-Space"),         # ⌃⌘ Leertaste: Emoji',
          '    C("Super-RC-f"): C("Super-RC-f"),                 # ⌃⌘F: Vollbild',
          '}, when = lambda ctx: cnfg.screen_has_focus)',
+         'keymap("boskoop: Brave mit Cmd+Q beenden", {',
+         '    C("RC-q"): C("Alt-F4"),   # ⌘Q wie bei Chrome (Toshy schickt sonst Strg+Q, das Brave ignoriert)',
+         '}, when = lambda ctx: cnfg.screen_has_focus and matchProps(clas=browsers_braveStr)(ctx))',
          ENDE]
 
 if not os.path.exists(DATEI):
