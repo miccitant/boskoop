@@ -14,6 +14,7 @@ for H in /home/*; do
 done
 [ -d /etc/skel/.config ] && python3 -I $S/konto.py /etc/skel/.config/Thunar/uca.xml \
     /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/thunar.xml --weg
+rm -f /etc/xdg/autostart/boskoop-finder-dienst.desktop
 rm -f /usr/local/bin/boskoop-auspacken /usr/local/bin/boskoop-komprimieren \
       /usr/local/share/applications/boskoop-auspacken.desktop
 rm -rf $S

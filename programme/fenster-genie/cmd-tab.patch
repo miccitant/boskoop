@@ -1,18 +1,31 @@
 diff --git src/cycle.c src/cycle.c
-index 69a4982..909c668 100644
+index 69a4982..df2c3fa 100644
 --- src/cycle.c
 +++ src/cycle.c
-@@ -89,6 +89,28 @@ clientGetCycleRange (ScreenInfo *screen_info)
+@@ -89,6 +89,41 @@ clientGetCycleRange (ScreenInfo *screen_info)
      return range;
  }
  
 +/* boskoop: ⌘Tab wie am Mac - ein Symbol pro Programm, Q beendet, H blendet aus */
++/* Finder = Thunar-Fenster und der Schreibtisch (xfdesktop), wie am Mac */
++static gboolean
++clientCycleIsFinder (Client *c)
++{
++    return (c->class.res_class != NULL &&
++            (g_ascii_strcasecmp (c->class.res_class, "Thunar") == 0 ||
++             g_ascii_strcasecmp (c->class.res_class, "Xfdesktop") == 0));
++}
++
 +static gboolean
 +clientCycleSameApp (Client *a, Client *b)
 +{
 +    if (a == b)
 +    {
 +        return TRUE;
++    }
++    if (clientCycleIsFinder (a) || clientCycleIsFinder (b))
++    {
++        return clientCycleIsFinder (a) && clientCycleIsFinder (b);
 +    }
 +    /* gleiche Fensterklasse = gleiches Programm (wie im Dock); nur ohne Klasse die Prozessnummer */
 +    if (a->class.res_class != NULL && b->class.res_class != NULL)
@@ -31,7 +44,7 @@ index 69a4982..909c668 100644
  static GList *
  clientCycleCreateList (Client *c)
  {
-@@ -120,6 +142,11 @@ clientCycleCreateList (Client *c)
+@@ -120,6 +155,11 @@ clientCycleCreateList (Client *c)
              TRACE ("%s not in select mask", c2->name);
              continue;
          }
@@ -43,7 +56,35 @@ index 69a4982..909c668 100644
          if (screen_info->params->cycle_apps_only)
          {
              /*
-@@ -240,6 +267,49 @@ clientCycleUpdateWireframe (Client *c, ClientCycleData *passdata)
+@@ -162,6 +202,27 @@ clientCycleCreateList (Client *c)
+         client_list = g_list_append (client_list, c2);
+     }
+ 
++    /* boskoop: der Finder steht wie am Mac immer in der Leiste - ohne Finder-Fenster
++     * vertritt ihn der Schreibtisch (auswaehlen = zum Schreibtisch) */
++    {
++        GList *li;
++        gboolean finder = FALSE;
++
++        for (li = client_list; li; li = li->next)
++        {
++            finder = finder || clientCycleIsFinder ((Client *) li->data);
++        }
++        for (c2 = screen_info->clients, i = 0; !finder && c2 && i < screen_info->client_count; i++, c2 = c2->next)
++        {
++            if ((c2->type & WINDOW_DESKTOP) && clientCycleIsFinder (c2) &&
++                FLAG_TEST (c2->xfwm_flags, XFWM_FLAG_MANAGED | XFWM_FLAG_VISIBLE) == (XFWM_FLAG_MANAGED | XFWM_FLAG_VISIBLE))
++            {
++                client_list = g_list_append (client_list, c2);
++                finder = TRUE;
++            }
++        }
++    }
++
+     return client_list;
+ }
+ 
+@@ -240,6 +301,54 @@ clientCycleUpdateWireframe (Client *c, ClientCycleData *passdata)
      return FALSE;
  }
  
@@ -57,6 +98,11 @@ index 69a4982..909c668 100644
 +
 +    screen_info = sel->screen_info;
 +    list = NULL;
++    /* Den Finder kann man wie am Mac nicht beenden */
++    if (quit && clientCycleIsFinder (sel))
++    {
++        return tabwinGetSelected (tabwin);
++    }
 +    for (c2 = screen_info->clients, i = 0; c2 && i < screen_info->client_count; i++, c2 = c2->next)
 +    {
 +        if (!FLAG_TEST (c2->xfwm_flags, XFWM_FLAG_MANAGED) || !clientCycleSameApp (sel, c2))
@@ -93,7 +139,7 @@ index 69a4982..909c668 100644
  static eventFilterStatus
  clientCycleEventFilter (XfwmEvent *event, gpointer data)
  {
-@@ -251,6 +321,7 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
+@@ -251,6 +360,7 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
      eventFilterStatus status;
      KeyCode cancel, left, right, up, down;
      int key, modifiers;
@@ -101,7 +147,7 @@ index 69a4982..909c668 100644
      gboolean cycling;
      GList *li;
  
-@@ -310,6 +381,18 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
+@@ -310,6 +420,18 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
                  {
                      c2 = tabwinSelectDelta(passdata->tabwin, -0, 1);
                  }
@@ -120,7 +166,7 @@ index 69a4982..909c668 100644
                  else if (key == KEY_CYCLE_REVERSE_WINDOWS)
                  {
                      TRACE ("cycle: previous");
-@@ -426,6 +509,12 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
+@@ -426,6 +548,12 @@ clientCycleEventFilter (XfwmEvent *event, gpointer data)
                              break; /* No need to go any further */
                          }
                      }
@@ -134,7 +180,7 @@ index 69a4982..909c668 100644
                      cycling = clientCycleUpdateWireframe (c, passdata);
                      break;
 diff --git src/tabwin.c src/tabwin.c
-index 34a117d..4b43702 100644
+index 34a117d..9d9789c 100644
 --- src/tabwin.c
 +++ src/tabwin.c
 @@ -48,6 +48,7 @@
@@ -145,7 +191,7 @@ index 34a117d..4b43702 100644
  #include <libxfce4util/libxfce4util.h>
  
  #include <common/xfwm-common.h>
-@@ -70,6 +71,185 @@ static const gchar *xfwm_tabwin_default_css =
+@@ -70,6 +71,196 @@ static const gchar *xfwm_tabwin_default_css =
  
  static void tabwin_widget_class_init (TabwinWidgetClass *klass, gpointer data);
  
@@ -196,6 +242,12 @@ index 34a117d..4b43702 100644
 +
 +    klasse = c->class.res_class;
 +    name = c->class.res_name;
++    /* Der Schreibtisch gehoert wie am Mac zum Finder (Thunar) */
++    if (boskoopGleich (klasse, "Xfdesktop"))
++    {
++        klasse = "Thunar";
++        name = "thunar";
++    }
 +    if (klasse == NULL && name == NULL)
 +    {
 +        return NULL;
@@ -265,8 +317,13 @@ index 34a117d..4b43702 100644
 +static gchar *
 +boskoopAppName (Client *c)
 +{
-+    GDesktopAppInfo *info = boskoopAppInfo (c);
++    GDesktopAppInfo *info;
 +
++    if (boskoopGleich (c->class.res_class, "Thunar") || boskoopGleich (c->class.res_class, "Xfdesktop"))
++    {
++        return g_strdup ("Finder");
++    }
++    info = boskoopAppInfo (c);
 +    if (info != NULL && g_app_info_get_name (G_APP_INFO (info)) != NULL)
 +    {
 +        return g_strdup (g_app_info_get_name (G_APP_INFO (info)));
@@ -331,7 +388,7 @@ index 34a117d..4b43702 100644
  static GType
  tabwin_widget_get_type (void)
  {
-@@ -148,6 +328,13 @@ tabwin_draw (GtkWidget *tabwin_widget, cairo_t *cr, gpointer data)
+@@ -148,6 +339,13 @@ tabwin_draw (GtkWidget *tabwin_widget, cairo_t *cr, gpointer data)
      return FALSE;
  }
  
@@ -345,24 +402,28 @@ index 34a117d..4b43702 100644
  static void
  apply_default_theme (TabwinWidget *tabwin_widget, ScreenInfo *screen_info)
  {
-@@ -185,26 +372,17 @@ apply_default_theme (TabwinWidget *tabwin_widget, ScreenInfo *screen_info)
+@@ -185,26 +383,17 @@ apply_default_theme (TabwinWidget *tabwin_widget, ScreenInfo *screen_info)
                                          GTK_STYLE_PROVIDER (screen_info->tabwin_provider),
                                          GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
      }
 -}
- 
+-
 -/* Efficiency is definitely *not* the goal here! */
 -static gchar *
 -pretty_string (const gchar *s)
 -{
 -    gchar *canonical;
--
+ 
 -    if (s)
-+    /* boskoop: eigenes Aussehen ueber dem Thema, fuer die Leiste und alles darin */
-     {
+-    {
 -        canonical = g_strdup_printf ("%s",s);
 -        g_strcanon (canonical, "[]()0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", ' ');
 -        g_strstrip (canonical);
+-    }
+-    else
++    /* boskoop: eigenes Aussehen ueber dem Thema, fuer die Leiste und alles darin */
+     {
+-        canonical = g_strdup ("...");
 +        GtkCssProvider *bosk = gtk_css_provider_new ();
 +        gtk_css_provider_load_from_data (bosk, boskoopDunkel () ? boskoop_tabwin_css_dunkel : boskoop_tabwin_css_hell,
 +                                         -1, NULL);
@@ -371,16 +432,12 @@ index 34a117d..4b43702 100644
 +        g_object_set_data_full (G_OBJECT (tabwin_widget), "boskoop-css", bosk, NULL);
 +        g_signal_connect_swapped (tabwin_widget, "destroy", G_CALLBACK (boskoopCssWeg), bosk);
      }
--    else
--    {
--        canonical = g_strdup ("...");
--    }
 -
 -    return canonical;
  }
  
  static void
-@@ -216,9 +394,7 @@ tabwinSetLabel (TabwinWidget *tabwin_widget, GtkWidget *buttonlabel, gchar *clas
+@@ -216,9 +405,7 @@ tabwinSetLabel (TabwinWidget *tabwin_widget, GtkWidget *buttonlabel, gchar *clas
      g_return_if_fail (tabwin_widget);
      TRACE ("class \"%s\", label \"%s\", workspace %i", class, label, workspace);
  
@@ -391,7 +448,7 @@ index 34a117d..4b43702 100644
  
      if (tabwin_widget->tabwin->display_workspace)
      {
-@@ -265,7 +441,7 @@ tabwinSetSelected (TabwinWidget *tabwin_widget, GtkWidget *w, GtkWidget *l)
+@@ -265,7 +452,7 @@ tabwinSetSelected (TabwinWidget *tabwin_widget, GtkWidget *w, GtkWidget *l)
              return;
          }
  
@@ -400,7 +457,7 @@ index 34a117d..4b43702 100644
          tabwinSetLabel (tabwin_widget, l, classname, c->name, c->win_workspace);
          g_free (classname);
      }
-@@ -411,7 +587,7 @@ cb_window_button_enter (GtkWidget *widget, GdkEvent *event, gpointer user_data)
+@@ -411,7 +598,7 @@ cb_window_button_enter (GtkWidget *widget, GdkEvent *event, gpointer user_data)
          buttonlabel = GTK_WIDGET (g_list_nth_data (children, 1));
          g_list_free (children);
  
@@ -409,7 +466,7 @@ index 34a117d..4b43702 100644
          tabwinSetLabel (tabwin_widget, buttonlabel, classname, c->name, c->win_workspace);
          g_free (classname);
      }
-@@ -655,7 +831,8 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
+@@ -655,7 +842,8 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
      tabwin->monitor_width = getMinMonitorWidth (screen_info);
      tabwin->monitor_height = getMinMonitorHeight (screen_info);
      tabwin->label_height = 30;
@@ -419,7 +476,7 @@ index 34a117d..4b43702 100644
      tabwin->icon_scale = gtk_widget_get_scale_factor (GTK_WIDGET (tabwin_widget));
  
      /* We need to account for changes to the font size in the user's
-@@ -666,9 +843,8 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
+@@ -666,9 +854,8 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
  
      if (screen_info->params->cycle_tabwin_mode == STANDARD_ICON_GRID)
      {
@@ -431,7 +488,7 @@ index 34a117d..4b43702 100644
          standard_icon_size = tabwin->icon_size;
  
          if (preview)
-@@ -740,8 +916,7 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
+@@ -740,8 +927,7 @@ computeTabwinData (ScreenInfo *screen_info, TabwinWidget *tabwin_widget)
              }
              else
              {
@@ -441,7 +498,7 @@ index 34a117d..4b43702 100644
              }
          }
          else
-@@ -805,6 +980,8 @@ tabwinCreateWidget (Tabwin *tabwin, ScreenInfo *screen_info, gint monitor_num)
+@@ -805,6 +991,8 @@ tabwinCreateWidget (Tabwin *tabwin, ScreenInfo *screen_info, gint monitor_num)
                             NULL);
      gtk_style_context_get_border (ctx, GTK_STATE_FLAG_NORMAL, &border);
      gtk_style_context_get_padding (ctx, GTK_STATE_FLAG_NORMAL, &padding);
@@ -450,7 +507,7 @@ index 34a117d..4b43702 100644
      gtk_container_set_border_width (GTK_CONTAINER (tabwin_widget),
                                      border_radius +
                                      MAX (border.left, MAX (border.top, (MAX (border.right, border.bottom)))) +
-@@ -824,6 +1001,8 @@ tabwinCreateWidget (Tabwin *tabwin, ScreenInfo *screen_info, gint monitor_num)
+@@ -824,6 +1012,8 @@ tabwinCreateWidget (Tabwin *tabwin, ScreenInfo *screen_info, gint monitor_num)
          gtk_label_set_justify (GTK_LABEL (tabwin_widget->label), GTK_JUSTIFY_CENTER);
          gtk_label_set_ellipsize (GTK_LABEL (tabwin_widget->label), PANGO_ELLIPSIZE_END);
          gtk_box_pack_end (GTK_BOX (vbox), tabwin_widget->label, TRUE, TRUE, 0);
@@ -459,7 +516,7 @@ index 34a117d..4b43702 100644
  
          gtk_style_context_add_class (ctx, "tabwin-app-grid");
      }
-@@ -959,12 +1138,47 @@ tabwinGetSelected (Tabwin *tabwin)
+@@ -959,12 +1149,47 @@ tabwinGetSelected (Tabwin *tabwin)
      return NULL;
  }
  
@@ -510,7 +567,7 @@ index 34a117d..4b43702 100644
  
      g_return_val_if_fail (tabwin != NULL, NULL);
      g_return_val_if_fail (c != NULL, NULL);
-@@ -984,26 +1198,26 @@ tabwinRemoveClient (Tabwin *tabwin, Client *c)
+@@ -984,26 +1209,26 @@ tabwinRemoveClient (Tabwin *tabwin, Client *c)
              {
                  tabwinSelectNext (tabwin);
              }

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Finder im Hintergrund
+Name[en]=Finder in the background
+Comment=Der Finder läuft wie am Mac immer, Ordner öffnen sich sofort
+Comment[en]=The Finder always runs like on the Mac, folders open instantly
+Exec=thunar --daemon
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

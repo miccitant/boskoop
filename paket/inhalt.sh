@@ -285,6 +285,7 @@ put $FE/boskoop-komprimieren       usr/local/bin/boskoop-komprimieren 755
 put $FE/boskoop-auspacken.desktop  usr/local/share/applications/boskoop-auspacken.desktop 644
 put $FE/konto.py                   usr/share/boskoop/finder-extras/konto.py 755
 put $FE/konto.sh                   usr/share/boskoop/finder-extras/konto.sh 755
+put $FE/boskoop-finder-dienst.desktop etc/xdg/autostart/boskoop-finder-dienst.desktop 644
 
 # ---------- Mac-/Windows-Programme: Linux-Version anbieten; AppImage in Programme legen ----------
 FP=$C/programme/fremde-programme

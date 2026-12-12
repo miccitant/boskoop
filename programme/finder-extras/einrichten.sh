@@ -15,6 +15,8 @@ done
 install -Dm755 "$D/boskoop-auspacken" /usr/local/bin/boskoop-auspacken
 install -Dm755 "$D/boskoop-komprimieren" /usr/local/bin/boskoop-komprimieren
 install -Dm644 "$D/boskoop-auspacken.desktop" /usr/local/share/applications/boskoop-auspacken.desktop
+# Finder laeuft wie am Mac immer im Hintergrund (Ordner oeffnen sich sofort)
+install -Dm644 "$D/boskoop-finder-dienst.desktop" /etc/xdg/autostart/boskoop-finder-dienst.desktop
 install -Dm644 -t $S "$D/konto.py" "$D/konto.sh"
 update-desktop-database -q /usr/local/share/applications 2>/dev/null || true
 
