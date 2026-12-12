@@ -7,7 +7,7 @@ Your question is missing? Ask it in the [Discussions](https://github.com/miccita
 ## Before you switch
 
 ### What is boskoop?
-A free operating system for old Intel Macs that no longer get a new macOS. Under the hood it's Linux Mint; on top is everything you know from the Mac: dock, menu bar, ⌘ keys, trackpad gestures, Spotlight and a migration assistant for your data.
+A free operating system for old Intel Macs that no longer get a new macOS. Under the hood it's Linux Mint; on top is everything you know from the Mac: dock, menu bar, ⌘ keys, trackpad gestures, Loupe (like Spotlight) and a migration assistant for your data.
 
 ### Does it cost anything?
 No. boskoop is free and open source (GPL 3.0), with no ads and no account.

@@ -26,7 +26,7 @@ Hak ab, was klappt. Was nicht klappt, ist genauso wichtig.
 | ☐ | **Ton** | Ein Video im Browser abspielen. Gehen die Lautstärke-Tasten? |
 | ☐ | **Helligkeit** | Die Helligkeits-Tasten drücken (beim iMac: in den Systemeinstellungen unter Displays). |
 | ☐ | **Tastatur** | ⌘C und ⌘V, Umlaute wie ä und ö, das @-Zeichen. Leuchtet die Tastatur-Beleuchtung? |
-| ☐ | **Trackpad oder Maus** | Tippen zum Klicken, Scrollen mit zwei Fingern, drei Finger nach oben für Mission Control. |
+| ☐ | **Trackpad oder Maus** | Tippen zum Klicken, Scrollen mit zwei Fingern, drei Finger nach oben für die Vogelperspektive (wie Mission Control). |
 | ☐ | **Bluetooth** | Eine Maus, Kopfhörer oder ein Handy koppeln. |
 | ☐ | **Kamera** | In Firefox [meet.jit.si](https://meet.jit.si) öffnen, „Meeting starten“ und die Kamera erlauben. Siehst du dich? MacBooks von 2013 bis 2017 brauchen vorher einmal **Kamera einrichten** (boskoop bietet es nach dem Anmelden an, [mehr dazu](KAMERA.md)). |
 | ☐ | **Ruhezustand** | Deckel zu, kurz warten, wieder auf (beim iMac: Apfelmenü › Ruhezustand). Kommt alles zurück, auch das WLAN? |
@@ -34,7 +34,7 @@ Hak ab, was klappt. Was nicht klappt, ist genauso wichtig.
 | ☐ | **Akku** (nur MacBooks) | Oben rechts den Akku anklicken. Wird der Stand angezeigt? |
 | ☐ | **Externer Bildschirm** (wenn du einen hast) | Anstecken. Erscheint das Bild? |
 
-Mehr Zeit? Probier noch Spotlight (⌘ Leertaste), ein Bildschirmfoto (⌘⇧4) und „Daten vom Mac übernehmen“ mit einer Time-Machine-Festplatte. Keine Sorge: Der Umzugsassistent liest deine Sicherung nur und verändert darauf nichts.
+Mehr Zeit? Probier noch die Lupe (⌘ Leertaste), ein Bildschirmfoto (⌘⇧4) und „Daten vom Mac übernehmen“ mit einer Time-Machine-Festplatte. Keine Sorge: Der Umzugsassistent liest deine Sicherung nur und verändert darauf nichts.
 
 ## So schickst du dein Ergebnis
 
@@ -82,7 +82,7 @@ Tick what works. What doesn't work matters just as much.
 | ☐ | **Sound** | Play a video in the browser. Do the volume keys work? |
 | ☐ | **Brightness** | Press the brightness keys (iMac: System Settings › Displays). |
 | ☐ | **Keyboard** | ⌘C and ⌘V, the @ sign, special characters with ⌥. Does the keyboard backlight work? |
-| ☐ | **Trackpad or mouse** | Tap to click, two-finger scrolling, three fingers up for Mission Control. |
+| ☐ | **Trackpad or mouse** | Tap to click, two-finger scrolling, three fingers up for Bird's Eye (like Mission Control). |
 | ☐ | **Bluetooth** | Pair a mouse, headphones or a phone. |
 | ☐ | **Camera** | In Firefox open [meet.jit.si](https://meet.jit.si), start a meeting and allow the camera. Can you see yourself? MacBooks from 2013 to 2017 first need **Set up camera** once (boskoop offers it after login, [details](KAMERA.md#english)). |
 | ☐ | **Sleep** | Close the lid, wait, open it (iMac: apple menu › Sleep). Does everything come back, including Wi-Fi? |
@@ -90,7 +90,7 @@ Tick what works. What doesn't work matters just as much.
 | ☐ | **Battery** (MacBooks only) | Click the battery top right. Is the charge shown? |
 | ☐ | **External display** (if you have one) | Plug it in. Does a picture appear? |
 
-More time? Try Spotlight (⌘ Space), a screenshot (⌘⇧4) and "Import Data from Mac" with a Time Machine drive. Don't worry: the migration assistant only reads your backup and changes nothing on it.
+More time? Try Loupe (⌘ Space), a screenshot (⌘⇧4) and "Import Data from Mac" with a Time Machine drive. Don't worry: the migration assistant only reads your backup and changes nothing on it.
 
 ### Sending your result
 
