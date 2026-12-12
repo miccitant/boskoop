@@ -65,7 +65,7 @@ def hinweis():
         return 0
     os.makedirs(os.path.dirname(marke), exist_ok=True)
     open(marke, "w").close()
-    time.sleep(25)          # erst wenn der Schreibtisch steht
+    time.sleep(float(os.environ.get("BOSKOOP_KAMERA_WARTEN", "25")))   # erst wenn der Schreibtisch steht
     try:
         r = subprocess.run(["notify-send", "-a", "boskoop", "-i", "camera-web", "-t", "30000",
                             "-A", "einrichten=" + T("Kamera einrichten", "Set up camera"),

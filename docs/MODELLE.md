@@ -14,6 +14,6 @@ On the Mac you find the model in the Apple menu under "About This Mac". In bosko
 
 | Modell / Model | Kennung / ID | boskoop | Status | Hinweise / Notes | Getestet von / Tested by |
 |---|---|---|---|---|---|
-| MacBook Pro 13" Ende 2013 / Late 2013 | MacBookPro11,1 | 22.3.2 | ✅ | Referenzgerät. WLAN (Broadcom), Trackpad, Akku-Limit, Lüfter, Retina-Skalierung getestet. | [@miccitant](https://github.com/miccitant) |
+| MacBook Pro 13" Ende 2013 / Late 2013 | MacBookPro11,1 | 22.3.2 | ✅ | Referenzgerät. WLAN (Broadcom), Trackpad, Akku-Limit, Lüfter, Retina-Skalierung getestet. FaceTime-HD-Kamera nach [Kamera einrichten](KAMERA.md). | [@miccitant](https://github.com/miccitant) |
 
 **Danke an alle Tester!** Wer ein Modell testet, steht unter „Getestet von“. · **Thanks to all testers!** Everyone who tests a model is credited under "Tested by".

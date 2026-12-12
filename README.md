@@ -60,6 +60,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasser Finder, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her (`sudo boskoop-wache --status` zeigt den Stand)
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
+- **FaceTime-HD-Kamera der MacBooks 2013 bis 2017:** Linux bringt dafür keinen Treiber mit. boskoop bietet nach dem Anmelden an, sie einzurichten (Community-Treiber facetimehd, Firmware direkt von Apple), siehe [Die eingebaute Kamera](docs/KAMERA.md).
 - **Energiemodus Leise / Ausgewogen / Power:** Tacho-Symbol oben rechts. „Leise“ drosselt Prozessor und Grafik, damit der Lüfter fast still bleibt; „Ausgewogen“ gibt kurz volle Kraft (Programmstart, Seite laden) und deckelt nur die Dauerlast; „Power“ gibt volle Leistung. Passt sich an den Prozessor des jeweiligen Macs an (Core 2 Duo von 2006 bis Core i von 2017), siehe [Energie und Lüfter](docs/ENERGIE.md).
 - **WLAN-Treiber** für Broadcom-Chips, APFS-Lesetreiber
 - **Willkommenstour** mit Geräte-Check: passt Effekte, Skalierung (Retina/normal) und Festplatten-Optimierung ans Modell an
