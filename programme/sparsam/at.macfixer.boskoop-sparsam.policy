@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <!-- Systemeinstellungen → Batterie → Strom sparen & Lüfter: Schalter umlegen und am Gerät messen -->
+  <action id="at.macfixer.boskoop-sparsam">
+    <description>Change power saving switches or measure them</description>
+    <description xml:lang="de">Stromspar-Schalter ändern oder messen</description>
+    <message>Authentication is required to change power saving</message>
+    <message xml:lang="de">Zum Ändern des Stromsparens ist eine Anmeldung nötig</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/sbin/boskoop-sparsam</annotate>
+  </action>
+  <action id="at.macfixer.leise-messen">
+    <description>Compare the energy modes on this Mac</description>
+    <description xml:lang="de">Energiemodi auf diesem Mac vergleichen</description>
+    <message>Authentication is required to measure the energy modes</message>
+    <message xml:lang="de">Zum Messen der Energiemodi ist eine Anmeldung nötig</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/sbin/leise-messen</annotate>
+  </action>
+</policyconfig>

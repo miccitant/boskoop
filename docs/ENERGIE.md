@@ -37,7 +37,7 @@ Ausgewogen läuft dort also mit knapp vier Fünfteln des Tempos bei weniger als 
 - **Display im Akkubetrieb leicht abdunkeln** (wie die gleichnamige Option in macOS): Beim Abziehen des Netzteils
   wird das Display um ein Viertel dunkler, beim Anstecken wieder so hell wie vorher. Das Display ist im Leerlauf
   der größte Verbraucher. Wer unterwegs selbst nachstellt, behält seine Helligkeit, und dunkler als 15 % stellt
-  boskoop nie. Aus- und einschalten: Systemeinstellungen → Batterie, oder `sudo leise abdunkeln aus`.
+  boskoop nie. Aus- und einschalten: Systemeinstellungen → Batterie.
 - **Deckel zu = Ruhezustand**, wie am Mac, auch am Netzteil. Ohne diese Einstellung sperrt Xfce beim Zuklappen nur
   den Bildschirm, und der Mac läuft zugeklappt weiter (gemessen am MacBook Pro 13" 2013: 81 °C im Power-Modus).
   Wer den Mac zugeklappt an einem externen Bildschirm nutzt, schaltet das ab: Systemeinstellungen → Batterie →
@@ -84,7 +84,7 @@ Festplatte und Netzteil kühlen. Die Energiemodi wirken dort über die Leistung 
 - **Weniger Hintergrunddienste:** boskoop schaltet einmal ab, was auf einem Mac nichts tut: `ModemManager`
   (startet von selbst, wenn ein Mobilfunk-Stick angesteckt wird), `irqbalance` (für Server), `kerneloops`
   (Fehlerberichte an Dritte), `rsyslog` (zweites Protokoll neben dem Journal) und das Warten aufs Netzwerk beim
-  Start. Zurück: Systemeinstellungen → Allgemein → Tempo, oder `sudo boskoop-pflege entruempeln zurueck`.
+  Start. Zurück: Systemeinstellungen → Allgemein → Tempo.
   Die Leisten-Helfer `hp-systray` und `mintreport-tray` starten nicht mehr mit (zurück unter Anmeldeobjekte).
 
 ## Videos
@@ -98,7 +98,7 @@ Chrome, Chromium und Brave rechnen unter Linux jedes Video im Prozessor. H.264 k
 MacBooks und auf Macs vor 2011 richtet boskoop dort deshalb die Erweiterung „enhanced-h264ify“ ein, die auf
 YouTube H.264 verlangt. Sie darf nur auf YouTube arbeiten. Ausschalten: im Browser unter Erweiterungen.
 
-## Selbst einstellen
+## Selbst einstellen (für Profis)
 
 `/etc/leise.conf` (mit `sudo` bearbeiten, danach den Modus neu wählen):
 
@@ -151,21 +151,12 @@ Ende 2013 / Mitte 2014** (MacBookPro11,1). Gemessen am 12.12.2026, je 150 s Voll
 Der Gewinn liegt in Power und bei kurzen Lastspitzen: gleiche Leistung, deutlich weniger Drehzahl, dafür etwa
 5 °C wärmer. Leise und Ausgewogen sind unter Dauerlast gleich laut wie bisher.
 
-Auf allen anderen Macs mit Apple-Lüfter lässt er sich einschalten und wieder ausschalten:
+Auf allen anderen Macs mit Apple-Lüfter schaltest du ihn mit einem Klick ein und wieder aus:
+**Systemeinstellungen → Batterie → Strom sparen & Lüfter → Neue Lüftersteuerung (Klima)**.
 
-```
-sudo leise klima an
-sudo leise klima aus
-```
-
-`leise status` zeigt dann eine Zeile „Klima“, `boskoop-klima --zeigen` alles, was der Regler sieht. Eigene
-Obergrenzen in `/etc/leise.conf`: `LEISE_DECKEL=15`, `AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`.
-
-Am einfachsten zum Vergleichen: `sudo leise-messen klima` schaltet boskoop-klima nur für die Dauer der Messung
-ein (etwa 13 Minuten: kurze Lastspitzen und volle Last in allen drei Modi) und danach wieder aus.
-`sudo leise-messen` misst dasselbe mit dem bisherigen `mbpfan`. Wer beide Ergebnisse schickt
-(`/var/log/leise-messen.txt` und `/var/log/leise-messen-klima.txt`), hilft uns, den Regler für sein Modell
-freizugeben.
+Zum Vergleichen: Dort unter „Für Tester“ auf **Energiemodi vergleichen → Messen …** klicken, einmal mit und einmal
+ohne Klima (je etwa 13 Minuten: kurze Lastspitzen und volle Last in allen drei Modi). Mit **An boskoop schicken**
+landen beide Ergebnisse bei uns, und wir können den Regler für dein Modell freigeben.
 
 Erste Messung auf einem MacBook Pro 13" 2013 (11.12.2026): Der Regler lief sauber, Leise und Ausgewogen wie mit
 `mbpfan` (1300 und 2470 U/min), Power aber mit vollem Lüfter. Seither hat boskoop-klima eigene Kurven
@@ -205,52 +196,56 @@ Mac ab, und manche bringen auf manchen Macs nichts. Bisher gemessen:
 |---|---|---|
 | MacBook Pro 13" Ende 2013 / Mitte 2014 (`MacBookPro11,1`) | `funk` | im Leerlauf 0,8 W weniger am Akku (von 13,2 W bei voller Helligkeit), davon 0,5 W am Prozessor; in fünf von fünf Runden. `platte` geht dort nicht, die anderen Schalter waren nicht messbar. |
 
-`boskoop-sparsam status` zeigt solche Schalter mit „Modell“, `sudo boskoop-sparsam aus funk` schaltet einen wieder
-ab (das bleibt dann so). Auf allen anderen Macs misst boskoop zuerst:
+Alle Schalter, die es auf deinem Mac gibt, findest du unter **Systemeinstellungen → Batterie → Strom sparen & Lüfter**. Dort steht bei
+den gemessenen „Auf deinem Mac-Modell gemessen“. Ausschalten bleibt auch nach dem Neustart so.
 
-    sudo boskoop-sparsam messen
-
-Das geht nur am Akku (Netzteil abziehen) und dauert rund 10 Minuten. Den Mac in der Zeit nicht anfassen. Zwischen
+Auf allen anderen Macs misst boskoop zuerst: Am selben Ort auf **Auf diesem Mac messen …** klicken. Das geht nur
+am Akku (Netzteil abziehen, das Fenster wartet darauf) und dauert rund 10 Minuten. Den Mac in der Zeit nicht anfassen. Zwischen
 zwei Stufen misst boskoop jedes Mal den Verbrauch ohne Schalter und vergleicht jede Stufe mit den beiden
 Vergleichsstufen direkt davor und danach. So fällt heraus, dass der Verbrauch von selbst langsam wandert, und man
 sieht, wie stark die Zahlen ohnehin schwanken: Kleinere Unterschiede als das sind Zufall. Der Bildschirm bleibt
 währenddessen an (boskoop hält ihn für die Messung wach), danach ist alles wie vorher.
 
-Fällt ein Schalter im Überblick auf, gibt die zweite Messung die verlässliche Antwort. Sie schaltet einen einzigen
-Schalter fünfmal ein und aus (rund 8 Minuten) und sagt am Ende, ob alle Runden in dieselbe Richtung zeigen:
+Am Ende klickst du auf **An boskoop schicken**: Schalter, die auf einem Modell messbar etwas bringen, schalten wir
+dort für alle ein. Am besten misst es sich, wenn sonst nichts offen ist.
 
-    sudo boskoop-sparsam messen funk
-
-Das Ergebnis steht jeweils in `/var/log/boskoop-sparsam.txt`. Schick es uns zusammen mit `leise bericht`: Schalter,
-die auf einem Modell messbar etwas bringen, schalten wir dort für alle ein. Am besten misst es sich, wenn außer dem
-Terminal nichts offen ist.
-
-    boskoop-sparsam status          # was es auf diesem Mac gibt und wie es steht
-    sudo boskoop-sparsam an         # alle einschalten (bleibt nach dem Neustart)
-    sudo boskoop-sparsam an platte  # nur einen
-    sudo boskoop-sparsam aus        # alles zurück
-
-Sollte mit einem Schalter etwas haken (zum Beispiel das WLAN mit `funk`), nimmt `sudo boskoop-sparsam aus SCHALTER`
-ihn sofort zurück. Die Messung selbst merkt sich nichts: Nach ihr und nach jedem Neustart ist alles wie vorher.
+Sollte mit einem Schalter etwas haken (zum Beispiel das WLAN mit „WLAN- und SSD-Verbindung sparsam“), schaltest du
+ihn am selben Ort einfach wieder aus. Die Messung selbst merkt sich nichts: Danach ist alles wie vorher.
 
 Tests ohne Mac: `sh programme/sparsam/pruefen.sh`.
 
 ## Hilf mit: Bericht von deinem Mac
 
-`leise bericht` im Terminal zeigt alles, was wir brauchen (Modell, Prozessor, Grenzen, Lüfter, Speicher), ohne
-persönliche Daten. Füge die Ausgabe in das
-[Modell-Formular](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml) ein. Besonders hilfreich:
+Im **Apfelmenü → Hilfe & Feedback → Diesen Mac in die Modell-Liste eintragen** (oder unter
+„Für Tester“ in den Systemeinstellungen → **Diesen Mac melden**) öffnet sich das
+[Modell-Formular](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml) im Browser. Modell und
+Energie-Bericht (Prozessor, Grenzen, Lüfter, Speicher, ohne persönliche Daten) sind schon eingetragen. Besonders hilfreich:
 Wie laut ist der Lüfter in „Ausgewogen“ nach 10 Minuten Video oder Videokonferenz?
 
-Wer eine Viertelstunde Zeit hat: `sudo leise-messen` vergleicht die drei Modi bei kurzen Lastspitzen und unter
-voller Last (Leistung, Takt, Temperatur, Lüfter; der Lüfter wird dabei laut) und speichert das Ergebnis in `/var/log/leise-messen.txt`.
-Mit diesen Zahlen stimmen wir die Vorgaben für dein Modell ab. Einzelne Stufen ausprobieren geht auch:
-`sudo leise-messen 150 ausgewogen:13 ausgewogen:15`.
+Wer eine Viertelstunde Zeit hat: **Systemeinstellungen → Batterie → Strom sparen & Lüfter → Energiemodi vergleichen** misst die drei Modi bei kurzen Lastspitzen
+und unter voller Last (Leistung, Takt, Temperatur, Lüfter; der Lüfter wird dabei laut). Mit diesen Zahlen stimmen
+wir die Vorgaben für dein Modell ab.
 
 Gemessene Werte stehen je Modell in
 [`leise-modelle.conf`](../programme/leise/leise-modelle.conf). Fehlt dein Mac dort, rechnet boskoop aus der
 Nennleistung des Prozessors (Leise 40 %, Ausgewogen 60 %). Das trifft nicht jeden Mac gleich gut: Beim MacBook
 Pro 13" 2013 stehen 28 W auf dem Prozessor, unter Volllast nimmt er aber nur 19 W.
+
+## Für Profis: dasselbe im Terminal
+
+Brauchst du nicht, alles oben geht mit der Maus. Wer trotzdem tippen mag:
+
+    leise status                       # Stand der Energiemodi (mit Zeile „Klima“)
+    sudo leise klima an|aus            # neue Lüftersteuerung
+    boskoop-klima --zeigen             # alles, was der Regler sieht
+    boskoop-sparsam status             # Stromspar-Schalter
+    sudo boskoop-sparsam an|aus [SCHALTER]
+    sudo boskoop-sparsam messen [SCHALTER]   # mit Schalter: fünf Runden nur dieser (rund 8 Minuten)
+    sudo leise-messen [klima] [SEKUNDEN] [MODUS[:WATT] ...]
+    leise bericht                      # Energie-Bericht zum Einfügen
+
+Ergebnisse: `/var/log/boskoop-sparsam.txt`, `/var/log/leise-messen.txt`. Eigene Obergrenzen für Klima in
+`/etc/leise.conf`: `LEISE_DECKEL=15`, `AUSGEWOGEN_DECKEL=40`, `POWER_DECKEL=100`.
 
 ## Bekannte Grenzen
 
@@ -300,7 +295,7 @@ So Balanced runs at almost four fifths of the speed with less than half the fan 
 - **Slightly dim the display on battery** (like the macOS option of the same name): unplugging the charger makes the
   display a quarter dimmer, plugging it in restores the previous brightness. The display is the biggest consumer at
   idle. If you adjust the brightness yourself on battery, it stays as you set it, and boskoop never goes below 15 %.
-  Turn it off or on in System Settings → Battery, or with `sudo leise abdunkeln aus` (`an` = on). The amount is
+  Turn it off or on in System Settings → Battery. The amount is
   `AKKU_DUNKLER=25` (percent, 0 = off) in `/etc/leise.conf`.
 - **Closing the lid = sleep**, like on a Mac, also on the charger. Without this setting Xfce only locks the screen
   and the Mac keeps running with the lid closed (measured on the MacBook Pro 13" 2013: 81 °C in Power mode). If you
@@ -345,7 +340,7 @@ supply. There the energy modes act through processor power.
 - **Fewer background services:** boskoop turns off, once, what does nothing on a Mac: `ModemManager` (starts by
   itself when a mobile broadband stick is plugged in), `irqbalance` (for servers), `kerneloops` (error reports to
   third parties), `rsyslog` (a second log next to the journal) and waiting for the network at boot. To undo:
-  System Settings → General → Speed, or `sudo boskoop-pflege entruempeln zurueck`. The tray helpers `hp-systray`
+  System Settings → General → Speed. The tray helpers `hp-systray`
   and `mintreport-tray` no longer start at login (undo under Login Items).
 
 ### Videos
@@ -381,13 +376,10 @@ always spin faster on its own and keeps regulating if the service hangs; if the 
 It is on by default only on models where it has been measured. So far that is the **MacBook Pro 13" late 2013 /
 mid 2014** (MacBookPro11,1): in Power under full load 4620 rpm at 84 °C instead of 6180 rpm at 79 °C with the same
 19 W, and at most 2060 instead of 6180 rpm during short load spikes; Quiet and Balanced are as loud as before.
-On every other Mac with an Apple fan: `sudo leise klima an` switches it on, `sudo leise klima aus` off;
-`leise status` then shows a “Climate” line.
-
-Easiest way to compare: `sudo leise-messen klima` switches boskoop-klima on just for the measurement (about
-13 minutes: short load spikes and full load in all three modes) and off again afterwards; `sudo leise-messen`
-measures the same with the current `mbpfan`. Sending us both results (`/var/log/leise-messen.txt` and
-`/var/log/leise-messen-klima.txt`) helps us enable it for your model. boskoop-klima has its own curves
+On every other Mac with an Apple fan you switch it on and off with one click: **System Settings → Battery → Power Saving & Fan → New fan control
+(Klima)**. To compare, click **Compare energy modes → Measure …** under "For testers" there, once with and once
+without Klima (about 13 minutes each). **Send to boskoop** gets both results to us so we can enable it for your
+model. boskoop-klima has its own curves
 (`LEISE_KLIMA="75 88"`, `AUSGEWOGEN_KLIMA="70 86"`, `POWER_KLIMA="64 90"`: "rises from" and "full at" in °C);
 Power may run at about 85 °C instead of 78 °C and needs far less fan speed for it.
 
@@ -415,25 +407,23 @@ Nothing gets slower.
 
 **On by default is only what was measured to help on that very model.** So far: on the MacBook Pro 13" late 2013 /
 mid 2014 (`MacBookPro11,1`) `funk` is on (0.8 W less at idle on battery, 0.5 W of it in the processor, in five of
-five rounds); `sudo boskoop-sparsam aus funk` turns it off for good. On every other Mac boskoop measures first:
-`sudo boskoop-sparsam messen` (on battery only, about 10 minutes, do not touch the Mac). Between any two stages it
+five rounds); all switches available on your Mac are in **System Settings → Battery → Power Saving & Fan**, and turning one off sticks. On every other Mac
+boskoop measures first: click **Measure on this Mac …** there (on battery only, about 10 minutes, do not touch the Mac). Between any two stages it
 measures without switches and compares each stage with the two reference stages right before and after it, so slow
-drift cancels out and the noise becomes visible. If a switch stands out, `sudo boskoop-sparsam messen funk` toggles
-that one switch five times (about 8 minutes) and tells you whether all rounds point the same way. The result is in
-`/var/log/boskoop-sparsam.txt`; send it to us with `leise bericht` and we enable the switches that measurably help
-on your model. `boskoop-sparsam status` shows the state, `sudo boskoop-sparsam an`
-switches all on (kept across restarts), `sudo boskoop-sparsam aus` reverts everything (or one switch, for example
-`aus funk` if Wi-Fi acts up). The measurement itself saves nothing.
+drift cancels out and the noise becomes visible. Click **Send to boskoop** at the end and we enable the switches
+that measurably help on your model. If a switch causes trouble (for example Wi-Fi with "Thrifty Wi-Fi and SSD
+links"), just turn it off in the same place. The measurement itself saves nothing.
 
 ### Help out: a report from your Mac
 
-`leise bericht` in the terminal prints everything we need (model, processor, limits, fans, memory), no personal
-data. Paste the output into the [model form](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml).
+**Apple menu → Help & Feedback → Add this Mac to the model list** (or **Report this Mac** under "For testers" in
+System Settings) opens the [model form](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml) with
+your model and the energy report (processor, limits, fans, memory, no personal data) already filled in.
 Most helpful: how loud is the fan in "Balanced" after 10 minutes of video or a video call?
 
-If you have a quarter of an hour: `sudo leise-messen` compares the three modes with short load spikes and under
-full load (power, clock, temperature, fan; the fan gets loud) and saves the result to `/var/log/leise-messen.txt`. With these numbers we tune the
-defaults for your model. You can also try single levels: `sudo leise-messen 150 ausgewogen:13 ausgewogen:15`.
+If you have a quarter of an hour: **System Settings → Battery → Power Saving & Fan → Compare energy modes** measures the three modes with short load
+spikes and under full load (the fan gets loud). With these numbers we tune the defaults for your model. Terminal
+commands for all of this are listed in the German section "Für Profis" above.
 
 Measured values per model live in [`leise-modelle.conf`](../programme/leise/leise-modelle.conf). If your Mac is
 not listed, boskoop derives the limits from the processor's rated power (Quiet 40 %, Balanced 60 %). That does not

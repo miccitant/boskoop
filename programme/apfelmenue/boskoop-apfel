@@ -486,6 +486,15 @@ def link_adresse(ziel):
             return adresse.replace("&modell={modell}", "")
         text = " ".join(t for t in (name, zusatz, "(%s)" % kennung if kennung and kennung != name else "") if t)
         adresse = adresse.replace("{modell}", urllib.parse.quote(text))
+    if ziel == "modell":
+        # Energie-Bericht gleich mitschicken (früher: "leise bericht" im Terminal und selbst einfügen)
+        try:
+            bericht = subprocess.run(["leise", "bericht"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     text=True, timeout=15).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            bericht = ""
+        if bericht:
+            adresse += "&energie=" + urllib.parse.quote(bericht[:4000])
     return adresse
 
 

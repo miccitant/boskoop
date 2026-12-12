@@ -175,6 +175,7 @@ put $C/programme/klima/boskoop-klima.service etc/systemd/system/boskoop-klima.se
 # boskoop-sparsam: Stromspar-Schalter fuer den Leerlauf (von selbst nur an, was am Modell gemessen ist, siehe docs/ENERGIE.md)
 put $C/programme/sparsam/boskoop-sparsam usr/local/sbin/boskoop-sparsam 755
 put $C/programme/sparsam/sparsam-modelle.conf usr/share/boskoop/sparsam-modelle.conf 644
+put $C/programme/sparsam/at.macfixer.boskoop-sparsam.policy usr/share/polkit-1/actions/at.macfixer.boskoop-sparsam.policy 644
 # boskoop-kamera: FaceTime-HD-Kamera der MacBooks 2013 bis 2017 einrichten. Der Treiber (facetimehd, GPL 2) liegt als
 # Quelltext bei und wird erst beim Einrichten auf dem Mac mit DKMS gebaut; die Firmware holt das Skript des
 # Treiber-Projekts beim Nutzer von Apple (sie darf nicht weitergegeben werden und ist NICHT im Paket).

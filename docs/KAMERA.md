@@ -11,10 +11,8 @@ hängt am PCIe-Bus, und Linux bringt dafür keinen Treiber mit. boskoop richtet 
 ## Einrichten
 
 Auf einem Mac mit dieser Kamera bietet boskoop das nach dem Anmelden einmal von selbst an. Jederzeit findest du es
-unter **Kamera einrichten**: mit Spotlight (⌘ Leertaste) oder im Programm-Menü. Dort gibt es auch „Ausprobieren“.
-Auf allen anderen Macs taucht beides nicht auf. Im Terminal geht es so:
-
-    sudo boskoop-kamera einrichten
+unter **Kamera einrichten**: mit der Lupe (⌘ Leertaste) oder im Programm-Menü. Dort gibt es auch „Ausprobieren“.
+Auf allen anderen Macs taucht beides nicht auf. Ein Klick auf **Kamera einrichten**, dann dein Passwort, fertig.
 
 Das dauert rund zwei Minuten und braucht Internet. Was dabei passiert:
 
@@ -27,7 +25,10 @@ Das dauert rund zwei Minuten und braucht Internet. Was dabei passiert:
 3. boskoop startet die Kamera und prüft, ob wirklich ein Bild kommt (die grüne Lampe blinkt kurz). Erst danach
    lädt der Mac den Treiber bei jedem Start von selbst.
 
-Das Fenster „Kamera einrichten“ (`boskoop-kamera-fenster`) macht dasselbe. Dort gibt es auch „Ausprobieren“.
+Kommt kein Bild, bietet das Fenster **Mit älterer Firmware versuchen** an (Firmware 1.43.0). Mit **Wieder
+entfernen** nimmst du alles wieder weg: Treiber, Firmware, Einstellungen.
+
+Für Profis, dasselbe im Terminal (brauchst du nicht):
 
 | Befehl | Was er tut |
 |---|---|
@@ -57,14 +58,14 @@ the setup went through at the first attempt and the camera delivers pictures. Re
 missing and [welcome](TESTEN.md#english).
 
 On a Mac with this camera boskoop offers the setup once after login; at any time it is available as
-**Set up camera** via Spotlight (⌘ Space) or the application menu. On all other Macs neither appears. In a terminal:
+**Set up camera** via the Loupe (⌘ Space) or the application menu. On all other Macs neither appears. One click on
+**Set up camera**, then your password, done.
 
-`sudo boskoop-kamera einrichten` takes about two minutes and needs internet: it builds the community driver
+It takes about two minutes and needs internet: it builds the community driver
 [facetimehd](https://github.com/patjak/facetimehd) for your Mac (rebuilt automatically on kernel updates), fetches the
 camera firmware straight from Apple (about 18 MB from a macOS update; it belongs to Apple, must not be redistributed
 and is therefore not part of boskoop; every file is verified by checksum), starts the camera and checks that a picture
-really arrives. Only then does the Mac load the driver at every start. `boskoop-kamera status` shows the state,
-`sudo boskoop-kamera einrichten --alte-firmware` uses the older firmware 1.43.0, `sudo boskoop-kamera entfernen`
-removes everything again. The window "Set up camera" (`boskoop-kamera-fenster`) does the same and has a "Try it"
-button. Before the Mac goes to sleep boskoop unloads the driver and loads it again after wake-up, because the driver
+really arrives. Only then does the Mac load the driver at every start. If no picture comes, the window offers **Try the older
+firmware** (1.43.0); **Remove again** takes everything away. "Try it" shows the camera picture. For power users the
+same is available in a terminal: `sudo boskoop-kamera einrichten [--alte-firmware]`, `sudo boskoop-kamera entfernen`. Before the Mac goes to sleep boskoop unloads the driver and loads it again after wake-up, because the driver
 does not survive sleep on every Mac.

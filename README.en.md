@@ -78,14 +78,14 @@ How the repository works: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
 ## What's inside
 
 - **Mac look:** WhiteSur theme (dark), dock at the bottom (Plank), top bar with a global app menu
-- **Boot screen:** like on a Mac, just the light pixel apple with three loading dots appears while starting and shutting down (instead of Linux Mint). For systems already installed: `sudo sh extras/startbild/einrichten.sh`, undo with `zurueck.sh`.
+- **Boot screen:** like on a Mac, just the light pixel apple with three loading dots appears while starting and shutting down (instead of Linux Mint).
 - **Apple-style menu top left:** About This Mac, System Settings, App Store, Applications, Force Quit ⌥⌘⎋, Sleep, Restart, Shut Down, Lock Screen ⌃⌘Q, Log Out ⇧⌘Q. Start apps from the dock (“Fruit Basket” icon, like Launchpad).
 - **Mac-style shortcuts in menus:** ⌘S instead of Ctrl+S, ⌥ instead of Alt, ⇧ instead of Shift
 - **Mac shortcuts** with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+power button to shut down; Option key for special characters. Apple keyboards get the Mac layout automatically on first start.
 - **Trackpad:** natural scrolling, calmer than usual on Linux and with Mac-like momentum scrolling ("Schwung"), tap to click, two-finger right-click, gestures (Touchégg)
-- **Sniffer (files, like the Finder; Thunar):** hidden files are shown dimmed, like on a Mac; **Space** shows Quick Look (images, PDFs, text, videos). Its own icon, a two-tone pixel face with sunglasses, instead of a copy of the Apple Finder (for systems already installed: `sudo sh programme/finder-symbol/einrichten.sh`, undo with `zurueck.sh`)
+- **Sniffer (files, like the Finder; Thunar):** hidden files are shown dimmed, like on a Mac; **Space** shows Quick Look (images, PDFs, text, videos). Its own icon, a two-tone pixel face with sunglasses, instead of a copy of the Apple Finder
 - **Mac habits:** **⌘ Space** Loupe like Spotlight (apps, files, calculations), **⇧⌘3/4/5** screenshots on the Desktop, **Bird's Eye** like Mission Control with three fingers, F3 or hot corners, **Carrier Pigeon** (LocalSend) instead of AirDrop, **Candlelight** instead of Night Shift, Timeshift as **Preserves** (backups like Time Machine). Why own names: [eigene-namen](programme/eigene-namen/LIESMICH.md) ([details](programme/mac-gewohnheiten/LIESMICH.md))
-- **Update-proof:** the boskoop guard checks after every update that the trackpad driver, dimmed Sniffer, boot logo, Wi-Fi driver and zram setting are still in place and restores them by itself (`sudo boskoop-wache --status` shows the state)
+- **Update-proof:** the boskoop guard checks after every update that the trackpad driver, dimmed Sniffer, boot logo, Wi-Fi driver and zram setting are still in place and restores them by itself
 - **Battery charge limit** (laptops): stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
 - **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games
 - **FaceTime HD camera of 2013-2017 MacBooks:** Linux has no driver for it. After login boskoop offers to set it up (community driver facetimehd, firmware straight from Apple), see [The built-in camera](docs/KAMERA.md#english).
