@@ -58,7 +58,7 @@ Dann behalte deine Daten so, ganz einfach:
 
 ## English
 
-Do you have a Mac that's missing from the [model list](MODELLE.md)? Then you help everyone with the same model. The test takes about 15 minutes, and **nothing changes on your Mac**: boskoop runs only from the USB stick.
+Do you have a Mac that's missing from the [model list](MODELLE.en.md)? Then you help everyone with the same model. The test takes about 15 minutes, and **nothing changes on your Mac**: boskoop runs only from the USB stick.
 
 Especially wanted: **iMac, Mac mini, Mac Pro** and **Macs from 2006 to 2008**.
 
@@ -98,7 +98,7 @@ Easiest with the form **[💻 My Mac: does it work?](https://github.com/miccitan
 
 You need a free GitHub account. English or German, in your own words.
 
-**Thank you:** we add your result to the [model list](MODELLE.md), with your name under "Tested by" (or anonymously, if you prefer).
+**Thank you:** we add your result to the [model list](MODELLE.en.md), with your name under "Tested by" (or anonymously, if you prefer).
 
 ### And if I want to install boskoop afterwards?
 

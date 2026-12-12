@@ -13,7 +13,7 @@ A free operating system for old Intel Macs that no longer get a new macOS. Under
 No. boskoop is free and open source (GPL 3.0), with no ads and no account.
 
 ### Does boskoop run on my Mac?
-MacBook, MacBook Air and MacBook Pro from 2009 to 2015 are ideal. iMac (2009–2017), Mac mini (2009–2014) and Mac Pro (2009–2013) should work but are still untested. Macs from 2006 to 2008 run experimentally. Macs with a T2 chip (2018 and later) or Apple silicon (M1 and newer) don't work. Details are in the [model list](MODELLE.md).
+MacBook, MacBook Air and MacBook Pro from 2009 to 2015 are ideal. iMac (2009–2017), Mac mini (2009–2014) and Mac Pro (2009–2013) should work but are still untested. Macs from 2006 to 2008 run experimentally. Macs with a T2 chip (2018 and later) or Apple silicon (M1 and newer) don't work. Details are in the [model list](MODELLE.en.md).
 
 ### Can I try boskoop without changing anything?
 Yes. Started from the USB stick, everything runs in memory. Nothing on your Mac changes. Only installing erases the drive.

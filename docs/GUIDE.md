@@ -55,6 +55,8 @@ Warning: "Erase disk" removes macOS and all data on the Mac. Back up first!
 | MacBooks from 2016 on (Touch Bar, T1 chip) | – | not recommended: keyboard, trackpad and sound cause problems |
 | Macs with a T2 chip (2018 and later) or Apple silicon (M1 and newer) | – | doesn't work |
 
+Every model one by one, marked "tested" or "should work": [model list](MODELLE.en.md).
+
 At first start a **device check** looks at model, year, memory, disk and graphics and picks the matching profile: "Full effects" for Macs from 2012 with an SSD, otherwise "Light mode" (no window effects, quicker). You can switch this in the Welcome tour. On old hard disks, apps are also preloaded.
 Macs from late 2006 to 2008 with 32-bit EFI start the ISO from 22.3.2 on through their own boot loader (experimental). Core Duo Macs from early 2006 (32-bit processor) don't work. If an old Mac with NVIDIA graphics only shows black at startup, choose "compatibility mode" in the start menu.
 
@@ -87,7 +89,7 @@ On desktop Macs everything works like on a MacBook. Only the laptop parts drop o
 - **iMac with Fusion Drive:** the installer shows the SSD and the hard disk as two separate drives. Install boskoop on the SSD (the smaller one); you can use the hard disk for data afterwards.
 - **Mac mini and Mac Pro:** connect screen, keyboard and mouse as usual.
 
-Have you tried boskoop on an iMac, Mac mini or Mac Pro? Please add your model to the [model list](MODELLE.md), even if something doesn't work.
+Have you tried boskoop on an iMac, Mac mini or Mac Pro? Please add your model to the [model list](MODELLE.en.md), even if something doesn't work.
 
 ## Only for Apple hardware
 

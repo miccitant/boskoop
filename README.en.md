@@ -92,9 +92,10 @@ boskoop is meant for every Intel Mac that no longer gets a current macOS:
 - **MacBook, MacBook Air and MacBook Pro 2009–2015:** this is what boskoop is made for. Tested on a 13" MacBook Pro, late 2013.
 - **iMac (2009–2017), Mac mini (2009–2014) and Mac Pro (2009–2013):** should run just as well, but are not tested yet. **Testers wanted!**
 - **Macs from late 2006 to 2008:** experimental, testers wanted.
+- **Every model one by one**, marked “tested” or “should work”, with known limits: [model list](docs/MODELLE.en.md).
 - **Not recommended:** MacBooks from 2016 on (Touch Bar, T1 chip). **Doesn't work:** Macs with a T2 chip (2018 and later) and Macs with Apple silicon (M1 and newer).
 
-On an iMac, Mac mini or Mac Pro only the laptop parts drop out: the battery limit and the trackpad tour don't appear there. Does boskoop run on your Mac? Add it to the [model list](docs/MODELLE.md) or tell us through the [form](https://github.com/miccitant/boskoop/issues/new/choose).
+On an iMac, Mac mini or Mac Pro only the laptop parts drop out: the battery limit and the trackpad tour don't appear there. Does boskoop run on your Mac? Add it to the [model list](docs/MODELLE.en.md) or tell us through the [form](https://github.com/miccitant/boskoop/issues/new/choose).
 
 ## Why "boskoop"?
 
@@ -114,7 +115,7 @@ You don't need to be a programmer to help. [**Suggest a feature or ask a questio
 - **💡 Feature request:** something is missing in boskoop, or could be easier.
 - **🐞 Something doesn't work:** a bug.
 
-English or German, in your own words. Reports of which Mac models it does or doesn't run on help the most, especially from iMac, Mac mini and Mac Pro owners: add yours to the [model list](docs/MODELLE.md). All ways to help, including translating and code: [CONTRIBUTING.md](CONTRIBUTING.md#english).
+English or German, in your own words. Reports of which Mac models it does or doesn't run on help the most, especially from iMac, Mac mini and Mac Pro owners: add yours to the [model list](docs/MODELLE.en.md). All ways to help, including translating and code: [CONTRIBUTING.md](CONTRIBUTING.md#english).
 
 - **❓ [FAQ](docs/FAQ.en.md)** and **💬 [Discussions](https://github.com/miccitant/boskoop/discussions)** for anything still open
 - **📋 [Tester checklist](docs/TESTEN.md#english):** test from the USB stick in 15 minutes; testers are credited in the model list

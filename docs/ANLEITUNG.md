@@ -58,6 +58,8 @@ Achtung: „Festplatte löschen“ entfernt macOS und alle Daten auf dem Mac. Vo
 Beim ersten Start prüft ein **Geräte-Check** Modell, Baujahr, Arbeitsspeicher, Festplatte und Grafik und stellt das passende Profil ein: „Volle Effekte“ für Macs ab 2012 mit SSD, sonst den „Sparmodus“ (ohne Fenstereffekte, flotter). In der Willkommenstour lässt sich das umschalten. Bei alten Festplatten werden zusätzlich Programme vorgeladen.
 Macs von Ende 2006 bis 2008 mit 32-Bit-EFI starten das ISO ab 22.3.2 über ein eigenes Startprogramm (experimentell). Macs mit Core Duo von Anfang 2006 (32-Bit-Prozessor) gehen nicht. Zeigt ein alter Mac mit NVIDIA-Grafik beim Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen.
 
+Jedes Modell einzeln, mit „getestet“ und „sollte laufen“: [Modell-Liste](MODELLE.md).
+
 Retina-Bildschirme bekommen automatisch doppelte Größe, normale Bildschirme einfache. Die Mac-Tastatur und das Akku-Limit stellen sich je nach Modell selbst ein.
 Tipp: Vor dem Installieren kurz vom Stick ausprobieren, ob WLAN, Ton und Trackpad gehen.
 

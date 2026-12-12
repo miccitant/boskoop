@@ -41,7 +41,7 @@ Glad you want to help! You don't need to be a programmer.
 
 ### Ways to help
 
-1. **Tell us which Mac boskoop runs on.** This helps the most, especially from iMac, Mac mini and Mac Pro, which nobody has tested yet. Add your model to the [model list](docs/MODELLE.md), or just use the form [💻 My Mac: does it work?](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml).
+1. **Tell us which Mac boskoop runs on.** This helps the most, especially from iMac, Mac mini and Mac Pro, which nobody has tested yet. Add your model to the [model list](docs/MODELLE.en.md), or just use the form [💻 My Mac: does it work?](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml).
 2. **Report wishes and bugs** using the [forms](https://github.com/miccitant/boskoop/issues/new/choose): 🍏 Like on the Mac?, 💡 Feature request, 🐞 Something doesn't work. English or German, in your own words.
 3. **Translate boskoop** into your language. See [sprachen/README.md](sprachen/README.md). A text editor is all you need.
 4. **Show your revived Mac** in the gallery [📸 My Mac lives again](docs/GALERIE.md#english): a photo and a few sentences. It encourages others.
