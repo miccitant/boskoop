@@ -79,7 +79,16 @@ rsync -a --chown=root:root "$D/bundle/skel/" "$R/etc/skel/"
 echo 80 > "$R/etc/akku-limit.conf"
 mkdir -p "$R/etc/boskoop"; echo "$VERSION" > "$R/etc/boskoop/version"
 install -m 755 "$C/iso/im-chroot.sh" "$R/tmp/im-chroot.sh"
-mkdir -p "$R/tmp/debs"; cp "$D"/debs/*.deb "$R/tmp/debs/"
+# Nur die neueste Fassung jedes Pakets: in build/debs liegen auch Pakete frueherer Baue (z. B. plank +stapel8
+# neben +stapel17). Alle zu installieren hiesse, die letzte nach Dateinamen gewinnt, nicht die neueste.
+mkdir -p "$R/tmp/debs"
+for d in "$D"/debs/*.deb; do
+    p=$(dpkg-deb -f "$d" Package); v=$(dpkg-deb -f "$d" Version); a=$(dpkg-deb -f "$d" Architecture)
+    ziel="$R/tmp/debs/${p}_${a}.deb"
+    if [ -e "$ziel" ] && dpkg --compare-versions "$(dpkg-deb -f "$ziel" Version)" ge "$v"; then continue; fi
+    cp "$d" "$ziel"
+done
+for d in "$R"/tmp/debs/*.deb; do echo "  ins ISO: $(dpkg-deb -f "$d" Package) $(dpkg-deb -f "$d" Version)"; done
 
 SCHRITT="== 4/6 Programme installieren (Internet noetig)"; echo "$SCHRITT"
 for m in proc sys dev dev/pts run; do mount --bind "/$m" "$R/$m"; done
