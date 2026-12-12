@@ -1,0 +1,786 @@
+#!/usr/bin/env python3
+"""boskoop-pfluecker (Pflücker): Programme von GitHub installieren, ohne Terminal.
+
+Link einfügen oder aus dem Browser ins Fenster (oder aufs Dock-Symbol) ziehen: Der Pflücker sieht sich das
+Projekt an, sucht den besten Weg (Flathub, Mint-Paketquellen, .deb, AppImage, Flatpak, Archiv) und
+installiert mit einem Knopf, samt Eintrag unter Programme, Symbol im Dock, Updates und Entfernen.
+Was nicht geht, sagt er ehrlich.
+  boskoop-pfluecker [LINK]           Fenster (mit Link: gleich ansehen)
+  boskoop-pfluecker --entfernen B/P  Nachfrage, dann entfernen (aus dem Rechtsklick-Menü)
+  boskoop-pfluecker --updates        nach Updates sehen, Mitteilung zeigen (einmal am Tag, von selbst)
+  boskoop-pfluecker --plan LINK      nur ausgeben, was er tun würde (zum Testen, ohne Fenster)
+"""
+import gettext
+import os
+import sys
+import threading
+import time
+
+sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
+import pfluecker_kern as kern      # noqa: E402
+import pfluecker_laden as laden    # noqa: E402
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+laden.uebersetzen(_)
+
+
+def weg_text(w):
+    """Ein Satz unter dem Laden-Knopf: woher es kommt und wie es aktuell bleibt."""
+    a = w["art"]
+    mb = round((w.get("groesse") or 0) / 1e6)
+    groesse = (" · %d MB" % mb) if mb else ""
+    if a == "flathub":
+        return _("Aus Flathub. Bekommt Updates automatisch.")
+    if a == "apt":
+        return _("Aus den Paketquellen von Linux Mint. Bekommt Updates mit der Aktualisierungsverwaltung.")
+    v = w.get("version", "")
+    art = {"deb": _("Paket (.deb)"), "appimage": "AppImage", "flatpakref": "Flatpak", "flatpak-datei": "Flatpak",
+           "archiv": _("Archiv")}.get(a, a)
+    return _("Von GitHub, Version {v}, {art}{gr}. boskoop sieht täglich nach Updates.").format(
+        v=v, art=art, gr=groesse)
+
+
+def weg_kurz(w):
+    a = w["art"]
+    if a == "flathub":
+        return _("Flathub (empfohlen)")
+    if a == "apt":
+        return _("Linux-Mint-Paketquellen")
+    return {"deb": _("GitHub: Paket (.deb)"), "appimage": _("GitHub: AppImage"), "flatpakref": _("GitHub: Flatpak"),
+            "flatpak-datei": _("GitHub: Flatpak"), "archiv": _("GitHub: Archiv")}.get(a, a) + \
+        ("  " + w["version"] if w.get("version") else "")
+
+
+GRUENDE = {
+    "nur_mac_windows": (_("„{name}“ gibt es nur für Mac und Windows"),
+                        _("Die Mac-Version läuft unter boskoop leider nicht, auch nicht mit einem Trick. "
+                          "Vielleicht gibt es im App Store etwas Ähnliches.")),
+    "anderer_prozessor": (_("„{name}“ gibt es nur für andere Prozessoren"),
+                          _("Die fertigen Dateien sind für ARM-Prozessoren (wie im Raspberry Pi oder in neuen Macs), "
+                            "nicht für den Intel-Prozessor in deinem Mac.")),
+    "nur_quelltext": (_("Für „{name}“ gibt es nichts Fertiges zum Installieren"),
+                      _("Auf GitHub liegt nur der Quelltext, also die Bauanleitung für Programmierer. Selbst bauen "
+                        "dauert auf einem älteren Mac sehr lange und geht oft schief, deshalb macht boskoop das "
+                        "nicht. Vielleicht hat das Projekt eine Webseite mit einer fertigen Version.")),
+    "keine_linux_datei": (_("Für „{name}“ gibt es keine Linux-Version"),
+                          _("Es gibt Dateien zum Herunterladen, aber keine, die auf diesem Mac läuft.")),
+    "kein_fenster": (_("„{name}“ ist ein Werkzeug für das Terminal"),
+                     _("Es hat kein eigenes Fenster und kein Symbol, man bedient es mit getippten Befehlen. "
+                       "Für die meisten Menschen ist es deshalb nicht nützlich.")),
+    "kein_programm": (_("In „{name}“ steckt kein startbares Programm"),
+                      _("Das Archiv enthält kein Programm, das boskoop starten kann.")),
+    "gibts_nicht": (_("Dieses Projekt gibt es auf GitHub nicht"),
+                    _("Vielleicht ist der Link falsch abgeschrieben, oder das Projekt wurde gelöscht oder umbenannt.")),
+    "netz": (_("Keine Verbindung zu GitHub"),
+             _("Bitte prüfe, ob das Internet geht, und versuche es noch einmal.")),
+    "grenze": (_("GitHub bremst gerade"),
+               _("Von deinem Internetanschluss kamen in letzter Zeit sehr viele Anfragen an GitHub. "
+                 "In spätestens einer Stunde geht es wieder.")),
+    "kein_link": (_("Das ist kein Link zu GitHub"),
+                  _("Der Pflücker versteht Links wie github.com/besitzer/projekt. Kopiere die Adresse oben "
+                    "im Browser, während du die Projektseite auf GitHub ansiehst.")),
+    "passwort": (_("Abgebrochen"), _("Ohne dein Passwort kann boskoop nichts installieren.")),
+    "installieren": (_("Das hat nicht geklappt"),
+                     _("Die Installation ist fehlgeschlagen. Probier einen anderen Weg unter „Andere Wege“, "
+                       "oder schick uns die Details.")),
+    "kaputt": (_("Die Datei ist beschädigt"), _("Bitte versuche es noch einmal.")),
+    "entfernen": (_("Entfernen hat nicht geklappt"), _("Bitte versuche es noch einmal.")),
+}
+
+
+# ================================================================ ohne Fenster
+def plan_ausgeben(link):
+    t = kern.link_lesen(link)
+    if not t:
+        print("kein GitHub-Link")
+        return 1
+    p = kern.projekt(t[0], t[1])
+    f = kern.flathub_treffer(p["besitzer"], p["name"], p["homepage"])
+    a = kern.apt_treffer(p["besitzer"], p["name"], p["homepage"])
+    print("%s: %s" % (p["voll"], p["beschreibung"]))
+    wege = kern.plan(p, t[2], f, a)
+    for w in wege:
+        print("  %-14s %s %s" % (w["art"], w.get("kennung") or w.get("asset"), w.get("version", "")))
+    if not wege:
+        print("  geht nicht:", kern.warum_nicht(p)[0])
+    return 0
+
+
+def updates_melden():
+    """Einmal am Tag: Updates für Programme aus GitHub-Releases suchen und mit einer Mitteilung zeigen."""
+    stempel = os.path.join(kern.DATEN, "zuletzt-gesucht")
+    heute = time.strftime("%Y-%m-%d")
+    if not any(e.get("art") in ("deb", "appimage", "archiv", "flatpak-datei") for e in kern.register().values()):
+        return 0
+    try:
+        if open(stempel).read().strip() == heute:
+            return 0
+    except OSError:
+        pass
+    neu = kern.updates_suchen()
+    os.makedirs(kern.DATEN, exist_ok=True)
+    with open(stempel, "w") as f:
+        f.write(heute)
+    if not neu:
+        return 0
+    namen = ", ".join(e.get("titel", k) for k, e, _v, _w in neu[:3])
+    import subprocess
+    r = subprocess.run(["notify-send", "-i", "boskoop-pfluecker", "-a", _("Pflücker"), "-A",
+                        "ansehen=" + _("Aktualisieren"), "--wait",
+                        _("Neue Versionen von GitHub"), namen], stdout=subprocess.PIPE, text=True)
+    if r.stdout.strip() == "ansehen":
+        os.execvp(sys.argv[0], [sys.argv[0]])
+    return 0
+
+
+# ================================================================ Fenster
+def fenster(start_link=None, entfernen_schluessel=None):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango, Gio
+
+    CSS = b"""
+    .pfl { background-color: @theme_base_color; }
+    .pfl .gross { font-size: 19pt; font-weight: 700; }
+    .pfl .titel { font-size: 15pt; font-weight: 700; }
+    .pfl .dim { color: alpha(@theme_fg_color, 0.62); }
+    .pfl .klein { font-size: 9pt; }
+    .pfl .karte { border-radius: 14px; padding: 16px; background-color: alpha(@theme_fg_color, 0.045);
+                  border: 1px solid alpha(@theme_fg_color, 0.07); }
+    .pfl entry.link { border-radius: 12px; min-height: 40px; padding: 0 14px; font-size: 11.5pt; }
+    .pfl button.pille { border-radius: 99px; padding: 6px 26px; font-weight: 700; font-size: 11pt;
+        background-image: none; background-color: @theme_selected_bg_color; color: #ffffff; border: none;
+        box-shadow: none; }
+    .pfl button.pille:hover { background-color: shade(@theme_selected_bg_color, 1.08); }
+    .pfl button.pille:disabled { background-color: alpha(@theme_fg_color, 0.15); color: alpha(@theme_fg_color, 0.5); }
+    .pfl button.leise { border-radius: 99px; padding: 4px 14px; background-image: none; border: none; box-shadow: none;
+        background-color: alpha(@theme_fg_color, 0.08); color: @theme_selected_bg_color; font-weight: 600; }
+    .pfl button.leise:hover { background-color: alpha(@theme_fg_color, 0.13); }
+    .pfl button.link-knopf { background: none; border: none; box-shadow: none; color: @theme_selected_bg_color; padding: 2px 4px; }
+    .pfl .chip { border-radius: 99px; padding: 2px 10px; background-color: alpha(@theme_fg_color, 0.07); font-size: 9pt; }
+    .pfl .ablage { border: 2px dashed @theme_selected_bg_color; border-radius: 16px; }
+    .pfl .zeile { padding: 8px 4px; }
+    .pfl list.karte, .pfl list.karte row { background-color: transparent; }
+    .pfl list.karte { background-color: alpha(@theme_fg_color, 0.045); padding: 4px 12px; }
+    .pfl progressbar trough { min-height: 8px; border-radius: 99px; }
+    .pfl progressbar progress { min-height: 8px; border-radius: 99px; }
+    .pfl .bild { border-radius: 10px; }
+    """
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
+                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    def label(text, klassen="", xalign=0.0, wrap=False, markup=False, breite=None):
+        l = Gtk.Label(xalign=xalign)
+        (l.set_markup if markup else l.set_text)(text)
+        if wrap:
+            l.set_line_wrap(True)
+            l.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            l.set_max_width_chars(breite or 64)
+        for k in klassen.split():
+            l.get_style_context().add_class(k)
+        return l
+
+    def knopf(text, tun, klasse=None):
+        b = Gtk.Button(label=text)
+        if klasse:
+            b.get_style_context().add_class(klasse)
+        b.connect("clicked", lambda _b: tun())
+        return b
+
+    def hintergrund(arbeit, fertig):
+        def f():
+            try:
+                e = (True, arbeit())
+            except Exception as x:  # noqa: BLE001 - Fehler zeigt das Fenster
+                e = (False, x)
+            GLib.idle_add(lambda: fertig(*e) and False)
+        threading.Thread(target=f, daemon=True).start()
+
+    def bild_laden(url, groesse, ziel, rund=False):
+        """Bild aus dem Netz in ein Gtk.Image (mit Zwischenspeicher)."""
+        def arbeit():
+            import hashlib
+            p = os.path.join(kern.CACHE, "bilder", hashlib.sha1(url.encode()).hexdigest())
+            if not os.path.exists(p):
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                kern.herunterladen(url, p)
+            return p
+
+        def fertig(ok, p):
+            if not ok:
+                ziel.hide()
+                return
+            try:
+                skala = ziel.get_scale_factor()
+                w, h = groesse
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(p, w * skala, h * skala, True)
+                surf = Gdk.cairo_surface_create_from_pixbuf(pb, skala, None)
+                ziel.set_from_surface(surf)
+                ziel.show()
+            except GLib.Error:
+                ziel.hide()
+        hintergrund(arbeit, fertig)
+
+    w = Gtk.Window(title=_("Pflücker"))
+    w.set_icon_name("boskoop-pfluecker")
+    w.set_default_size(780, 640)
+    w.get_style_context().add_class("pfl")
+    w.connect("destroy", Gtk.main_quit)
+    kopf = Gtk.HeaderBar(show_close_button=True, title=_("Pflücker"))
+    zurueck = Gtk.Button.new_from_icon_name("go-previous-symbolic", Gtk.IconSize.BUTTON)
+    zurueck.set_no_show_all(True)
+    kopf.pack_start(zurueck)
+    w.set_titlebar(kopf)
+    stapel = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=160)
+    w.add(stapel)
+    zustand = {"projekt": None, "wege": [], "weg": None, "abbruch": False, "laeuft": False, "link": None}
+
+    def scroll_seite(inhalt):
+        sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        mitte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        mitte.set_halign(Gtk.Align.CENTER)
+        mitte.set_size_request(640, -1)
+        for r in ("top", "bottom"):
+            getattr(mitte, "set_margin_" + r)(22)
+        mitte.pack_start(inhalt, False, False, 0)
+        sc.add(mitte)
+        return sc
+
+    # ------------------------------------------------------------ Start
+    start = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    oben = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    oben.set_margin_top(10)
+    symbol = Gtk.Image.new_from_icon_name("boskoop-pfluecker", Gtk.IconSize.DIALOG)
+    symbol.set_pixel_size(96)
+    if not Gtk.IconTheme.get_default().has_icon("boskoop-pfluecker"):
+        # aus dem Repo gestartet: Symbol direkt aus den Pixel-Symbolen
+        svg = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "pixel-symbole", "symbole", "pfluecker.svg")
+        if os.path.exists(svg):
+            sk = symbol.get_scale_factor()
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_size(svg, 96 * sk, 96 * sk)
+            symbol.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, sk, None))
+    oben.pack_start(symbol, False, False, 0)
+    oben.pack_start(label(_("Programm von GitHub laden"), "gross", 0.5), False, False, 0)
+    t = label(_("Hast du auf GitHub ein Programm entdeckt? Kopiere die Adresse aus dem Browser und füge sie hier "
+                "ein, oder zieh den Link einfach in dieses Fenster. boskoop erledigt den Rest."), "dim", 0.5, True, breite=60)
+    t.set_justify(Gtk.Justification.CENTER)
+    oben.pack_start(t, False, False, 0)
+    start.pack_start(oben, False, False, 0)
+    zeile = Gtk.Box(spacing=8)
+    eingabe = Gtk.Entry()
+    eingabe.get_style_context().add_class("link")
+    eingabe.set_placeholder_text("github.com/…")
+    eingabe.set_hexpand(True)
+    eingabe.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "web-browser-symbolic")
+    ansehen_k = knopf(_("Ansehen"), lambda: ansehen(eingabe.get_text()), "pille")
+    zeile.pack_start(eingabe, True, True, 0)
+    zeile.pack_start(ansehen_k, False, False, 0)
+    start.pack_start(zeile, False, False, 0)
+    eingabe.connect("activate", lambda e: ansehen(e.get_text()))
+    kopiert = Gtk.Box(spacing=6)
+    kopiert.set_halign(Gtk.Align.CENTER)
+    kopiert.set_no_show_all(True)
+    start.pack_start(kopiert, False, False, 0)
+    meine_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    meine_box.set_margin_top(14)
+    start.pack_start(meine_box, False, False, 0)
+    tipp = label(_("Tipp: Am bequemsten ist es, wenn du im Browser die Projektseite offen hast, oben die Adresse "
+                   "anklickst, ⌘C drückst und dann den Pflücker öffnest. Er bietet den Link dann von selbst an."),
+                 "dim klein", 0.5, True, breite=70)
+    tipp.set_justify(Gtk.Justification.CENTER)
+    tipp.set_margin_top(10)
+    start.pack_start(tipp, False, False, 0)
+    stapel.add_named(scroll_seite(start), "start")
+
+    # ------------------------------------------------------------ Suchen
+    suchen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    suchen.set_valign(Gtk.Align.CENTER)
+    dreher = Gtk.Spinner()
+    dreher.set_size_request(36, 36)
+    suchen.pack_start(dreher, False, False, 0)
+    such_text = label("", "dim", 0.5)
+    suchen.pack_start(such_text, False, False, 0)
+    stapel.add_named(suchen, "suchen")
+
+    # ------------------------------------------------------------ Projekt
+    proj = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+    stapel.add_named(scroll_seite(proj), "projekt")
+
+    # ------------------------------------------------------------ Geht nicht
+    nein = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    stapel.add_named(scroll_seite(nein), "nein")
+
+    def seite(name):
+        stapel.set_visible_child_name(name)
+        zurueck.set_visible(name != "start")
+        if name != "suchen":
+            dreher.stop()
+
+    def nach_start():
+        if zustand["laeuft"]:
+            return
+        meine_fuellen()
+        seite("start")
+        eingabe.grab_focus()
+    zurueck.connect("clicked", lambda _b: nach_start())
+
+    # ------------------------------------------------------------ Meine Programme
+    updates = {}
+
+    def meine_fuellen():
+        for c in meine_box.get_children():
+            meine_box.remove(c)
+        reg = kern.register()
+        if not reg:
+            return
+        meine_box.pack_start(label(_("Von GitHub geladen"), "titel"), False, False, 0)
+        liste = Gtk.ListBox()
+        liste.set_selection_mode(Gtk.SelectionMode.NONE)
+        liste.get_style_context().add_class("karte")
+        for k, e in sorted(reg.items(), key=lambda x: x[1].get("titel", x[0]).lower()):
+            r = Gtk.Box(spacing=12)
+            r.get_style_context().add_class("zeile")
+            sym = Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND)
+            try:
+                info = Gio.DesktopAppInfo.new_from_filename(e.get("desktop", ""))
+                if info and info.get_icon():
+                    sym = Gtk.Image.new_from_gicon(info.get_icon(), Gtk.IconSize.DND)
+            except TypeError:
+                pass
+            sym.set_pixel_size(40)
+            r.pack_start(sym, False, False, 0)
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            txt.set_valign(Gtk.Align.CENTER)
+            txt.pack_start(label(e.get("titel", k), "", 0), False, False, 0)
+            unter = k + ("  ·  " + e["version"] if e.get("version") else "")
+            if k in updates:
+                unter += "  ·  " + _("neu: {v}").format(v=updates[k][2])
+            txt.pack_start(label(unter, "dim klein", 0), False, False, 0)
+            r.pack_start(txt, True, True, 0)
+            menue = Gtk.MenuButton()
+            menue.set_image(Gtk.Image.new_from_icon_name("view-more-symbolic", Gtk.IconSize.BUTTON))
+            menue.set_relief(Gtk.ReliefStyle.NONE)
+            m = Gtk.Menu()
+            for text, tun in ((_("Auf GitHub ansehen"), lambda _i, q=e.get("quelle"): Gtk.show_uri_on_window(w, q, 0)),
+                              (_("Ins Dock legen"), lambda _i, d=e.get("desktop"): laden.ins_dock(d)),
+                              (_("Entfernen …"), lambda _i, kk=k: entfernen_fragen(kk))):
+                i = Gtk.MenuItem(label=text)
+                i.connect("activate", tun)
+                m.append(i)
+            m.show_all()
+            menue.set_popup(m)
+            r.pack_end(menue, False, False, 0)
+            if k in updates:
+                r.pack_end(knopf(_("Aktualisieren"), lambda kk=k: aktualisieren(kk), "leise"), False, False, 0)
+            else:
+                r.pack_end(knopf(_("Öffnen"), lambda ee=e: laden.oeffnen(ee), "leise"), False, False, 0)
+            liste.add(r)
+        meine_box.pack_start(liste, False, False, 0)
+        meine_box.show_all()
+
+    def updates_holen():
+        def fertig(ok, neu):
+            if ok and neu:
+                updates.clear()
+                updates.update({k: (k, e, v, wg) for k, e, v, wg in neu})
+                if stapel.get_visible_child_name() == "start":
+                    meine_fuellen()
+            return False
+        hintergrund(kern.updates_suchen, fertig)
+
+    def aktualisieren(k):
+        _k, e, v, weg = updates[k]
+        ansehen(e.get("quelle", k), sofort_weg=weg)
+
+    # ------------------------------------------------------------ Zwischenablage und Ziehen
+    def zwischenablage_pruefen(*_a):
+        cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+
+        def da(_cb, text):
+            for c in kopiert.get_children():
+                kopiert.remove(c)
+            t = kern.link_lesen(text) if text and len(text) < 400 else None
+            if t and stapel.get_visible_child_name() == "start" and eingabe.get_text().strip() != text.strip():
+                kopiert.pack_start(label(_("Gerade kopiert:"), "dim", 0), False, False, 0)
+                kopiert.pack_start(knopf("%s/%s  ›" % (t[0], t[1]), lambda: ansehen(text), "leise"), False, False, 0)
+                kopiert.show_all()
+                kopiert.show()
+            else:
+                kopiert.hide()
+        cb.request_text(da)
+    w.connect("focus-in-event", zwischenablage_pruefen)
+
+    def gezogen(_w, _ctx, _x, _y, daten, _info, _zeit):
+        text = daten.get_text() or ""
+        uris = daten.get_uris() or []
+        link = (uris[0] if uris else text).strip().splitlines()[0] if (uris or text.strip()) else ""
+        if link:
+            eingabe.set_text(link)
+            ansehen(link)
+    w.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY | Gdk.DragAction.LINK)
+    w.drag_dest_add_uri_targets()
+    w.drag_dest_add_text_targets()
+    w.connect("drag-data-received", gezogen)
+
+    # ------------------------------------------------------------ Ansehen
+    def ansehen(text, sofort_weg=None):
+        if zustand["laeuft"]:
+            return
+        t = kern.link_lesen(text)
+        if not t:
+            geht_nicht("kein_link", {"name": text})
+            return
+        zustand["link"] = t
+        such_text.set_text(_("Sehe mir {p} an …").format(p="%s/%s" % (t[0], t[1])))
+        dreher.start()
+        seite("suchen")
+
+        def arbeit():
+            p = kern.projekt(t[0], t[1])
+            f = kern.flathub_treffer(p["besitzer"], p["name"], p["homepage"])
+            a = kern.apt_treffer(p["besitzer"], p["name"], p["homepage"])
+            return p, kern.plan(p, t[2], f, a)
+
+        def fertig(ok, erg):
+            if not ok:
+                art = getattr(erg, "art", "netz")
+                geht_nicht(art if art in GRUENDE else "netz", {"name": "%s/%s" % (t[0], t[1])})
+                return
+            p, wege = erg
+            zustand["projekt"], zustand["wege"] = p, wege
+            if sofort_weg:
+                wege = [sofort_weg] + [x for x in wege if x is not sofort_weg]
+                zustand["wege"] = wege
+            if not wege:
+                geht_nicht(kern.warum_nicht(p)[0], p)
+                return
+            projekt_zeigen(p, wege[0])
+            if sofort_weg:
+                los()
+        hintergrund(arbeit, fertig)
+
+    def chips(p, weg):
+        box = Gtk.Box(spacing=6)
+        werte = []
+        if p.get("sterne"):
+            s = p["sterne"]
+            werte.append("★ " + (("%.1fk" % (s / 1000)).replace(".0k", "k") if s >= 1000 else str(s)))
+        if weg.get("version"):
+            werte.append(weg["version"] + ("  ·  " + weg["datum"] if weg.get("datum") else ""))
+        if p.get("lizenz") and p["lizenz"] != "NOASSERTION":
+            werte.append(p["lizenz"])
+        if p.get("archiviert"):
+            werte.append(_("wird nicht mehr gepflegt"))
+        for x in werte:
+            box.pack_start(label(x, "chip", 0.5), False, False, 0)
+        return box
+
+    aktion = {}
+
+    def projekt_zeigen(p, weg):
+        zustand["weg"] = weg
+        for c in proj.get_children():
+            proj.remove(c)
+        kopfzeile = Gtk.Box(spacing=16)
+        avatar = Gtk.Image.new_from_icon_name("boskoop-pfluecker", Gtk.IconSize.DIALOG)
+        avatar.set_pixel_size(72)
+        avatar.set_valign(Gtk.Align.START)
+        kopfzeile.pack_start(avatar, False, False, 0)
+        if weg["art"] == "flathub":
+            ic = None
+            for basis in ("/var/lib/flatpak/appstream/flathub/x86_64/active/icons/128x128",
+                          os.path.join(kern.HOME, ".local/share/flatpak/appstream/flathub/x86_64/active/icons/128x128")):
+                if os.path.exists(os.path.join(basis, weg["kennung"] + ".png")):
+                    ic = os.path.join(basis, weg["kennung"] + ".png")
+            if ic:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(ic, 72 * w.get_scale_factor(), 72 * w.get_scale_factor(), True)
+                avatar.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, w.get_scale_factor(), None))
+            elif p.get("avatar"):
+                bild_laden(p["avatar"] + "&s=144", (72, 72), avatar)
+        elif p.get("avatar"):
+            bild_laden(p["avatar"] + ("&" if "?" in p["avatar"] else "?") + "s=144", (72, 72), avatar)
+        rechts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        name = weg.get("titel") or p["name"]
+        rechts.pack_start(label(name, "gross", 0), False, False, 0)
+        rechts.pack_start(label(_("von {b}").format(b=p["besitzer"]), "dim", 0), False, False, 0)
+        if p.get("beschreibung") or weg.get("text"):
+            rechts.pack_start(label(weg.get("text") or p["beschreibung"], "", 0, True, breite=58), False, False, 4)
+        rechts.pack_start(chips(p, weg), False, False, 2)
+        kopfzeile.pack_start(rechts, True, True, 0)
+        proj.pack_start(kopfzeile, False, False, 0)
+
+        # Laden-Bereich
+        karte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        karte.get_style_context().add_class("karte")
+        reihe = Gtk.Box(spacing=12)
+        installiert = kern.register().get(p["voll"])
+        if installiert:
+            haupt = knopf(_("Öffnen"), lambda: laden.oeffnen(installiert), "pille")
+        else:
+            zustand["fertig"] = None
+            haupt = knopf(_("Laden"), haupt_klick, "pille")
+        aktion["haupt"] = haupt
+        reihe.pack_start(haupt, False, False, 0)
+        dock = Gtk.CheckButton(label=_("Ins Dock legen"))
+        dock.set_active(True)
+        aktion["dock"] = dock
+        if installiert:
+            reihe.pack_start(knopf(_("Entfernen …"), lambda: entfernen_fragen(p["voll"]), "leise"), False, False, 0)
+        else:
+            reihe.pack_start(dock, False, False, 0)
+        if len(zustand["wege"]) > 1:
+            andere = Gtk.MenuButton(label=_("Andere Wege"))
+            andere.get_style_context().add_class("link-knopf")
+            m = Gtk.Menu()
+            for x in zustand["wege"]:
+                i = Gtk.MenuItem(label=weg_kurz(x) + ("  ✓" if x is weg else ""))
+                i.connect("activate", lambda _i, xx=x: projekt_zeigen(p, xx))
+                m.append(i)
+            m.show_all()
+            andere.set_popup(m)
+            reihe.pack_end(andere, False, False, 0)
+        karte.pack_start(reihe, False, False, 0)
+        info = label(weg_text(weg) if not installiert else
+                     _("Schon installiert ({v}).").format(v=installiert.get("version") or weg_kurz(installiert)),
+                     "dim klein", 0, True)
+        aktion["info"] = info
+        karte.pack_start(info, False, False, 0)
+        balken = Gtk.ProgressBar()
+        balken.set_no_show_all(True)
+        aktion["balken"] = balken
+        karte.pack_start(balken, False, False, 0)
+        proj.pack_start(karte, False, False, 0)
+
+        # Bildschirmfotos aus der README
+        bilder = Gtk.Box(spacing=10)
+        bilder_sc = Gtk.ScrolledWindow()
+        bilder_sc.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        bilder_sc.set_min_content_height(230)
+        bilder_sc.add(bilder)
+        bilder_sc.set_no_show_all(True)
+        proj.pack_start(bilder_sc, False, False, 0)
+
+        def bilder_da(ok, urls):
+            if not ok or not urls:
+                return
+            for u in urls:
+                im = Gtk.Image()
+                im.get_style_context().add_class("bild")
+                im.set_no_show_all(True)
+                bilder.pack_start(im, False, False, 0)
+                bild_laden(u, (380, 220), im)
+            bilder_sc.show()
+            bilder.show()
+        hintergrund(lambda: kern.readme_bilder(p), bilder_da)
+
+        unten = Gtk.Box(spacing=8)
+        unten.pack_start(knopf(_("Auf GitHub ansehen"), lambda: Gtk.show_uri_on_window(w, p["url"], 0), "link-knopf"),
+                         False, False, 0)
+        if p.get("homepage"):
+            unten.pack_start(knopf(_("Webseite"), lambda: Gtk.show_uri_on_window(w, p["homepage"], 0), "link-knopf"),
+                             False, False, 0)
+        proj.pack_start(unten, False, False, 0)
+        proj.show_all()
+        seite("projekt")
+
+    # ------------------------------------------------------------ Laden
+    def haupt_klick():
+        if zustand["laeuft"]:
+            zustand["abbruch"] = True
+            aktion["info"].set_text(_("Wird abgebrochen …"))
+        elif zustand.get("fertig"):
+            laden.oeffnen(zustand["fertig"])
+        else:
+            los()
+
+    def los(ohne_fenster_ok=False):
+        p, weg = zustand["projekt"], zustand["weg"]
+        if not p or not weg or zustand["laeuft"]:
+            return
+        zustand["laeuft"], zustand["abbruch"] = True, False
+        zurueck.set_sensitive(False)
+        haupt, info, balken = aktion["haupt"], aktion["info"], aktion["balken"]
+        haupt.set_label(_("Abbrechen"))
+        haupt.get_style_context().remove_class("pille")
+        haupt.get_style_context().add_class("leise")
+        balken.show()
+        balken.set_fraction(0)
+        puls = {"an": True}
+
+        def pulsieren():
+            if puls["an"]:
+                balken.pulse()
+            return zustand["laeuft"]
+        GLib.timeout_add(120, pulsieren)
+
+        def melden(text, anteil):
+            def f():
+                if text:
+                    info.set_text(text)
+                if anteil is None:
+                    puls["an"] = True
+                else:
+                    puls["an"] = False
+                    balken.set_fraction(max(0.0, min(1.0, anteil)))
+                return False
+            GLib.idle_add(f)
+
+        def fertig(ok, erg):
+            zustand["laeuft"] = False
+            zurueck.set_sensitive(True)
+            balken.hide()
+            if ok:
+                updates.pop(p["voll"], None)
+                haupt.set_label(_("Öffnen"))
+                haupt.get_style_context().remove_class("leise")
+                haupt.get_style_context().add_class("pille")
+                zustand["fertig"] = erg
+                ort = _("Du findest es im Obstkorb und mit der Lupe (⌘ Leertaste)")
+                if erg.get("dock"):
+                    ort += _(" und im Dock")
+                info.set_text(_("Fertig! ") + ort + ".")
+                aktion["dock"].hide()
+                return
+            if isinstance(erg, laden.Abbruch):
+                projekt_zeigen(p, weg)
+                return
+            art = getattr(erg, "art", "installieren")
+            if art == "kein_fenster":
+                geht_nicht("kein_fenster", p, trotzdem=lambda: (projekt_zeigen(p, weg), los(True)))
+                return
+            geht_nicht(art if art in GRUENDE else "installieren", p, details=str(erg))
+        hintergrund(lambda: laden.installieren(weg, p, melden, lambda: zustand["abbruch"],
+                                               dock=aktion["dock"].get_active(), ohne_fenster_ok=ohne_fenster_ok),
+                    fertig)
+
+    # ------------------------------------------------------------ Entfernen
+    def entfernen_fragen(k, danach_beenden=False):
+        e = kern.register().get(k)
+        if not e:
+            if danach_beenden:
+                w.destroy()
+            return
+        d = Gtk.MessageDialog(transient_for=w, modal=True, message_type=Gtk.MessageType.QUESTION,
+                              buttons=Gtk.ButtonsType.NONE,
+                              text=_("„{name}“ entfernen?").format(name=e.get("titel", k)))
+        d.format_secondary_text(_("Das Programm wird gelöscht. Deine eigenen Dateien und Einstellungen bleiben."))
+        d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+        d.add_button(_("Entfernen"), Gtk.ResponseType.OK).get_style_context().add_class("destructive-action")
+        antwort = d.run()
+        d.destroy()
+        if antwort != Gtk.ResponseType.OK:
+            if danach_beenden:
+                w.destroy()
+            return
+        such_text.set_text(_("„{name}“ wird entfernt …").format(name=e.get("titel", k)))
+        dreher.start()
+        seite("suchen")
+
+        def fertig(ok, erg):
+            if danach_beenden and ok:
+                w.destroy()
+                return
+            if not ok:
+                geht_nicht(getattr(erg, "art", "entfernen"), {"name": e.get("titel", k)}, details=str(erg))
+                return
+            nach_start()
+        hintergrund(lambda: laden.entfernen(k), fertig)
+
+    # ------------------------------------------------------------ Geht nicht
+    def geht_nicht(art, p, details="", trotzdem=None):
+        for c in nein.get_children():
+            nein.remove(c)
+        name = (p or {}).get("name", "")
+        titel, text = GRUENDE.get(art, GRUENDE["installieren"])
+        sym = Gtk.Image.new_from_icon_name("dialog-information" if art not in ("installieren", "kaputt", "entfernen")
+                                           else "dialog-warning", Gtk.IconSize.DIALOG)
+        sym.set_pixel_size(64)
+        sym.set_margin_top(30)
+        nein.pack_start(sym, False, False, 0)
+        nein.pack_start(label(titel.format(name=name), "titel", 0.5, True), False, False, 0)
+        tx = label(text, "dim", 0.5, True, breite=56)
+        tx.set_justify(Gtk.Justification.CENTER)
+        nein.pack_start(tx, False, False, 0)
+        if details.strip() and art in ("installieren", "kaputt", "entfernen"):
+            ex = Gtk.Expander(label=_("Details"))
+            dl = label(details.strip()[-1500:], "dim klein", 0, True, breite=70)
+            dl.set_selectable(True)
+            ex.add(dl)
+            nein.pack_start(ex, False, False, 0)
+        knoepfe = Gtk.Box(spacing=8)
+        knoepfe.set_halign(Gtk.Align.CENTER)
+        knoepfe.set_margin_top(8)
+        if trotzdem:
+            knoepfe.pack_start(knopf(_("Trotzdem installieren"), trotzdem, "leise"), False, False, 0)
+        if art in ("nur_mac_windows", "keine_linux_datei", "nur_quelltext", "anderer_prozessor") and name:
+            def im_store(n=name):
+                Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(n, -1)
+                import subprocess
+                subprocess.Popen(["boskoop-appstore"], start_new_session=True)
+            knoepfe.pack_start(knopf(_("Im App Store suchen"), im_store, "leise"), False, False, 0)
+        if (p or {}).get("homepage"):
+            knoepfe.pack_start(knopf(_("Webseite öffnen"), lambda: Gtk.show_uri_on_window(w, p["homepage"], 0), "leise"),
+                               False, False, 0)
+        if (p or {}).get("url"):
+            knoepfe.pack_start(knopf(_("Auf GitHub ansehen"), lambda: Gtk.show_uri_on_window(w, p["url"], 0), "leise"),
+                               False, False, 0)
+        knoepfe.pack_start(knopf(_("Zurück"), nach_start, "pille"), False, False, 0)
+        nein.pack_start(knoepfe, False, False, 0)
+        nein.show_all()
+        seite("nein")
+
+    w.connect("key-press-event", lambda _w, e: (e.keyval == Gdk.KEY_Escape and not zustand["laeuft"] and nach_start())
+              or (e.state & Gdk.ModifierType.CONTROL_MASK and e.keyval in (Gdk.KEY_q, Gdk.KEY_w) and w.destroy()))
+    w.show_all()
+    meine_fuellen()
+    seite("start")
+    if entfernen_schluessel:
+        w.hide()
+        GLib.idle_add(lambda: entfernen_fragen(entfernen_schluessel, danach_beenden=True) and False)
+    elif start_link:
+        eingabe.set_text(start_link)
+        ansehen(start_link)
+    else:
+        updates_holen()
+    Gtk.main()
+    return 0
+
+
+def main():
+    a = sys.argv[1:]
+    if a[:1] == ["--plan"] and len(a) > 1:
+        return plan_ausgeben(a[1])
+    if a[:1] == ["--updates"]:
+        return updates_melden()
+    if a[:1] == ["--entfernen"] and len(a) > 1:
+        return fenster(entfernen_schluessel=a[1])
+    if a[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
+    link = a[0] if a else None
+    if link and link.startswith("boskoop-pfluecker:"):
+        # boskoop-pfluecker:https://github.com/... (Link-Knopf auf Webseiten, z. B. macfixer.org)
+        link = link[len("boskoop-pfluecker:"):].lstrip("/") or None
+    if link and link.startswith("file://"):
+        link = None
+    return fenster(start_link=link)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

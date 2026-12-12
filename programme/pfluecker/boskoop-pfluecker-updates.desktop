@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Picker updates
+Name[de]=Pflücker-Updates
+Comment=Once a day: look for new versions of programs installed from GitHub
+Comment[de]=Einmal am Tag: nach neuen Versionen der Programme von GitHub sehen
+Exec=sh -c "sleep 240; exec boskoop-pfluecker --updates"
+Icon=boskoop-pfluecker
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

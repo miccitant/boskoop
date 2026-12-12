@@ -302,6 +302,15 @@ put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.p
 put $C/programme/appstore/boskoop-appstore          usr/local/bin/boskoop-appstore 755
 put $C/programme/appstore/boskoop-appstore.desktop  usr/local/share/applications/boskoop-appstore.desktop 644
 
+# ---------- Pflücker: Programme von GitHub installieren, ohne Terminal ----------
+PF=$C/programme/pfluecker
+put $PF/boskoop-pfluecker                 usr/local/bin/boskoop-pfluecker 755
+put $PF/pfluecker_kern.py                 usr/share/boskoop/lib/pfluecker_kern.py 644
+put $PF/pfluecker_laden.py                usr/share/boskoop/lib/pfluecker_laden.py 644
+put $PF/boskoop-pfluecker.desktop         usr/local/share/applications/boskoop-pfluecker.desktop 644
+put $PF/boskoop-pfluecker-updates.desktop etc/xdg/autostart/boskoop-pfluecker-updates.desktop 644
+put $C/programme/pixel-symbole/symbole/pfluecker.svg usr/share/icons/hicolor/scalable/apps/boskoop-pfluecker.svg 644
+
 # ---------- Anmeldebildschirm aufgeräumt wie am Mac (slick-greeter-Vorgaben) ----------
 put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib-2.0/schemas/90_boskoop-anmeldung.gschema.override 644
 

@@ -40,6 +40,9 @@ About an hour, plus download time (3.8 GB). The [step-by-step guide](HOW-TO.md) 
 ### Which apps are included?
 Firefox, Thunderbird for mail, calendar and contacts (also with iCloud), LibreOffice for documents, spreadsheets and presentations (it also opens Pages, Numbers and Keynote files), a preview app for PDFs and images, Photos, Music, KeePassXC for passwords and LocalSend instead of AirDrop. Thousands more are free in boskoop's App Store.
 
+### I found a program on GitHub. How do I install it?
+With **Picker** (apple icon, in the Fruit Basket or in the App Store under "Get from GitHub …"): copy the address in your browser, open Picker, click "Get". It finds the right version itself, puts the program in the Fruit Basket and the Dock and keeps it up to date. If the program only exists for Mac, Windows or as source code, it tells you honestly. You never need a terminal for this.
+
 ### Is there Microsoft Office, Photoshop or iMovie?
 Not as desktop apps. Microsoft 365 and Google Docs work in the browser. Instead of Photoshop there's GIMP or Krita, instead of iMovie Kdenlive or Shotcut, all free in the App Store.
 
