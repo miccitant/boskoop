@@ -239,6 +239,7 @@ def fenster(start_link=None, entfernen_schluessel=None):
     w = Gtk.Window(title=_("Pflücker"))
     w.set_icon_name("boskoop-pfluecker")
     w.set_default_size(780, 640)
+    w.set_position(Gtk.WindowPosition.CENTER)
     w.get_style_context().add_class("pfl")
     w.connect("destroy", Gtk.main_quit)
     kopf = Gtk.HeaderBar(show_close_button=True, title=_("Pflücker"))

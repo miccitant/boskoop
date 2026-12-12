@@ -218,9 +218,11 @@ def datei_wert(name):
     if art == "archiv":
         if not LINUX.search(name):
             return None          # Archiv ohne "linux" im Namen ist meist Quelltext oder für andere Systeme
-        if "musl" in name.lower():
-            w -= 2
     n = name.lower()
+    if "musl" in n:
+        w -= 4      # laeuft, aber die normale (glibc) Fassung passt besser
+    if "sciter" in n:
+        w -= 3      # RustDesk: alte Oberflaeche
     if re.search(r"(24\.04|noble)", n):
         w += 4
     elif re.search(r"(22\.04|jammy)", n):
@@ -269,7 +271,7 @@ def flathub_index():
     quelle = next((k for k in FLATHUB_KATALOGE if os.path.exists(k)), None)
     if not quelle:
         return {}
-    merk = os.path.join(CACHE, "flathub-index.json")
+    merk = os.path.join(CACHE, "flathub-index-2.json")
     try:
         if os.path.getmtime(merk) > os.path.getmtime(quelle):
             with open(merk, encoding="utf-8") as f:
@@ -278,6 +280,7 @@ def flathub_index():
         pass
     import xml.etree.ElementTree as ET
     idx = {}
+    seiten = {}
     oeffner = gzip.open if quelle.endswith(".gz") else open
     try:
         with oeffner(quelle, "rb") as f:
@@ -291,12 +294,18 @@ def flathub_index():
                     n = _norm(u.text)
                     if n.startswith("github.com/") and n.count("/") == 2:
                         idx.setdefault(n, [kid, name, summ])
+                    elif u.get("type") == "homepage" and n and not n.startswith("github.com"):
+                        # eigene Webseite (obsidian.md): nur wenn sie genau ein Programm hat, siehe unten
+                        seiten.setdefault(n, []).append([kid, name, summ])
                 m = re.match(r"^(io|com)\.github\.([\w-]+)\.([\w-]+)$", kid, re.I)
                 if m:
                     idx.setdefault(("github.com/%s/%s" % (m.group(2), m.group(3))).lower(), [kid, name, summ])
                 el.clear()
     except (OSError, ET.ParseError, EOFError):
         return {}
+    for n, liste in seiten.items():
+        if len(liste) == 1:
+            idx.setdefault("seite:" + n, liste[0])
     try:
         os.makedirs(CACHE, exist_ok=True)
         with open(merk, "w", encoding="utf-8") as f:
@@ -308,19 +317,30 @@ def flathub_index():
 
 def flathub_treffer(besitzer, name, homepage=""):
     idx = flathub_index()
-    for schluessel in ("github.com/%s/%s" % (besitzer, name), _norm(homepage)):
+    schluessel_liste = ["github.com/%s/%s" % (besitzer, name)]
+    if homepage:
+        schluessel_liste += [_norm(homepage), "seite:" + _norm(homepage)]
+    for schluessel in schluessel_liste:
         t = idx.get(schluessel.lower())
         if t:
             return {"art": "flathub", "kennung": t[0], "titel": t[1], "text": t[2]}
     return None
 
 
+class _Liste(list):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_a):
+        return False
+
+
 def apt_index():
     """{github.com/besitzer/projekt: paket} aus den apt-Listen (Feld Homepage), zwischengespeichert."""
     listen = "/var/lib/apt/lists"
-    merk = os.path.join(CACHE, "apt-index.json")
+    merk = os.path.join(CACHE, "apt-index-2.json")
     try:
-        stand = max(os.path.getmtime(os.path.join(listen, f)) for f in os.listdir(listen) if f.endswith("Packages"))
+        stand = max(os.path.getmtime(os.path.join(listen, f)) for f in os.listdir(listen) if "_Packages" in f)
     except (OSError, ValueError):
         return {}
     try:
@@ -330,23 +350,38 @@ def apt_index():
     except (OSError, ValueError):
         pass
     idx = {}
+    seiten = {}
     for f in os.listdir(listen):
-        if not f.endswith("_Packages") or "i386" in f:
+        if "_Packages" not in f or "i386" in f or f.endswith(".diff_Index"):
             continue
         paket = None
         try:
-            with open(os.path.join(listen, f), encoding="utf-8", errors="replace") as d:
+            if f.endswith("_Packages"):
+                d = open(os.path.join(listen, f), encoding="utf-8", errors="replace")
+            else:
+                # gepackte Listen (Acquire::GzipIndexes): apt packt sie selbst aus
+                import subprocess
+                d = subprocess.run(["/usr/lib/apt/apt-helper", "cat-file", os.path.join(listen, f)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                   errors="replace", timeout=60).stdout.splitlines()
+            with (d if hasattr(d, "__enter__") else _Liste(d)) as d:
                 for z in d:
                     if z.startswith("Package: "):
                         paket = z[9:].strip()
                     elif z.startswith("Homepage: ") and paket:
                         n = _norm(z[10:])
+                        if not n.startswith("github.com/") and n and \
+                                not re.search(r"(-dev|-doc|-dbg|^lib|-common|-data|-l10n|-locale)", paket):
+                            seiten.setdefault(n, set()).add(paket)
                         if n.startswith("github.com/") and not re.search(r"(-dev|-doc|-dbg|^lib|-common|-data)", paket):
                             # das kürzeste Paket gewinnt (meist das Programm selbst, nicht ein Zusatz)
                             if n not in idx or len(paket) < len(idx[n]):
                                 idx[n] = paket
         except OSError:
             continue
+    for n, pakete in seiten.items():
+        if len(pakete) == 1:
+            idx.setdefault("seite:" + n, next(iter(pakete)))
     try:
         os.makedirs(CACHE, exist_ok=True)
         with open(merk, "w", encoding="utf-8") as f:
@@ -358,7 +393,7 @@ def apt_index():
 
 def apt_treffer(besitzer, name, homepage=""):
     idx = apt_index()
-    for s in ("github.com/%s/%s" % (besitzer, name), _norm(homepage)):
+    for s in ["github.com/%s/%s" % (besitzer, name)] + (["seite:" + _norm(homepage)] if homepage else []):
         p = idx.get(s.lower())
         if p:
             return {"art": "apt", "kennung": p}
