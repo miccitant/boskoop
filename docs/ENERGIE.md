@@ -42,6 +42,10 @@ Ausgewogen läuft dort also mit knapp vier Fünfteln des Tempos bei weniger als 
   den Bildschirm, und der Mac läuft zugeklappt weiter (gemessen am MacBook Pro 13" 2013: 81 °C im Power-Modus).
   Wer den Mac zugeklappt an einem externen Bildschirm nutzt, schaltet das ab: Systemeinstellungen → Batterie →
   „Beim Zuklappen am Netzteil in den Ruhezustand“.
+- **Sperrbild nach dem Aufklappen sichtbar:** boskoop schaltet im Fenstermanager das direkte Anzeigen von
+  Vollbild-Fenstern ab (`unredirect_overlays`). Mit der Xfce-Vorgabe kann das Sperrbild nach Deckel auf unsichtbar
+  bleiben: Man sieht den Schreibtisch, aber nichts reagiert (alter Xfce-Fehler, Launchpad 1881387). Falls es doch
+  einmal passiert: Esc drücken, Passwort blind tippen, Enter.
 - **Spiele:** Startet ein Spiel über GameMode (z. B. Minecraft im Prism Launcher), gilt solange Power. Danach
   kommt der gewählte Modus zurück.
 
@@ -301,6 +305,10 @@ So Balanced runs at almost four fifths of the speed with less than half the fan 
   and the Mac keeps running with the lid closed (measured on the MacBook Pro 13" 2013: 81 °C in Power mode). If you
   use the Mac closed with an external display, turn it off in System Settings → Battery → "Sleep when the lid is
   closed on the charger".
+- **Lock screen visible after opening the lid:** boskoop turns off direct display of fullscreen windows in the
+  window manager (`unredirect_overlays`). With the Xfce default the lock screen can stay invisible after opening
+  the lid: you see the desktop but nothing responds (old Xfce bug, Launchpad 1881387). If it ever happens anyway:
+  press Esc, type your password blind, press Enter.
 - **Games:** while a game runs through GameMode (for example Minecraft in Prism Launcher), Power applies.
   Afterwards the chosen mode returns.
 
