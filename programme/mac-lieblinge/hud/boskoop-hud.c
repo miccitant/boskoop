@@ -179,7 +179,8 @@ licht_aendern (const char *klasse, const char *bevorzugt, int richtung, int fein
   double n = round (w / schritt) + richtung;
   w = CLAMP (n * schritt, 0, 1);
   int roh = (int) lround (w * max);
-  if (!strcmp (klasse, "backlight") && roh < 1) roh = 1;          /* Bildschirm nie ganz schwarz */
+  /* Wie am Mac: die unterste Stufe der Tasten schaltet das Licht ganz aus (heller holt es zurueck).
+   * Nur der Regler im Kontrollzentrum bleibt bei mindestens 1 %. */
   GDBusConnection *sys = g_bus_get_sync (G_BUS_TYPE_SYSTEM, NULL, NULL);
   if (sys)
     {
