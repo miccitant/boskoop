@@ -181,8 +181,15 @@ jede einzeln und jede zurücknehmbar. Langsamer wird dadurch nichts.
 | `ungenutzt` | Geräte ohne Treiber dürfen abschalten (zum Beispiel die FaceTime-HD-Kamera, für die Linux keinen Treiber mitbringt). |
 | `funk` | Stromsparen auf den Verbindungen zu WLAN-Karte und SSD (ASPM `powersave`), wo der Mac es zulässt. |
 
-**Von selbst ist nichts davon an.** Wie viel ein Schalter bringt, hängt vom Mac ab, und manche bringen auf
-manchen Macs nichts. Deshalb misst boskoop zuerst:
+**Von selbst ist nur an, was an genau diesem Modell gemessen etwas bringt.** Wie viel ein Schalter spart, hängt vom
+Mac ab, und manche bringen auf manchen Macs nichts. Bisher gemessen:
+
+| Mac | von selbst an | gemessen |
+|---|---|---|
+| MacBook Pro 13" Ende 2013 / Mitte 2014 (`MacBookPro11,1`) | `funk` | im Leerlauf 0,8 W weniger am Akku (von 13,2 W bei voller Helligkeit), davon 0,5 W am Prozessor; in fünf von fünf Runden. `platte` geht dort nicht, die anderen Schalter waren nicht messbar. |
+
+`boskoop-sparsam status` zeigt solche Schalter mit „Modell“, `sudo boskoop-sparsam aus funk` schaltet einen wieder
+ab (das bleibt dann so). Auf allen anderen Macs misst boskoop zuerst:
 
     sudo boskoop-sparsam messen
 
@@ -373,7 +380,9 @@ Nothing gets slower.
 | `ungenutzt` | Devices without a driver may power down (for example the FaceTime HD camera). |
 | `funk` | Power saving on the links to the Wi-Fi card and SSD (ASPM `powersave`), where the Mac allows it. |
 
-**None of this is on by default.** How much a switch saves depends on the Mac. So boskoop measures first:
+**On by default is only what was measured to help on that very model.** So far: on the MacBook Pro 13" late 2013 /
+mid 2014 (`MacBookPro11,1`) `funk` is on (0.8 W less at idle on battery, 0.5 W of it in the processor, in five of
+five rounds); `sudo boskoop-sparsam aus funk` turns it off for good. On every other Mac boskoop measures first:
 `sudo boskoop-sparsam messen` (on battery only, about 10 minutes, do not touch the Mac). Between any two stages it
 measures without switches and compares each stage with the two reference stages right before and after it, so slow
 drift cancels out and the noise becomes visible. If a switch stands out, `sudo boskoop-sparsam messen funk` toggles

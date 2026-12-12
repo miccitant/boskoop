@@ -1,8 +1,8 @@
 [Unit]
 Description=boskoop-sparsam: gemerkte Stromspar-Schalter setzen
 Documentation=https://github.com/miccitant/boskoop/blob/main/docs/ENERGIE.md
-# Nur wenn jemand Schalter eingeschaltet hat (sudo boskoop-sparsam an). Von selbst ist nichts an.
-ConditionPathExists=/etc/boskoop/sparsam.conf
+# Setzt, was der Mensch eingeschaltet hat (sudo boskoop-sparsam an) und was fuer dieses Modell gemessen ist
+# (/usr/share/boskoop/sparsam-modelle.conf). Auf allen anderen Macs tut der Dienst nichts.
 # auch nach dem Aufwachen: manche Geraete melden sich dann neu an
 After=systemd-modules-load.service suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
 

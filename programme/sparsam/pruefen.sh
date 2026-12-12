@@ -97,5 +97,25 @@ pruef "Ueberblick: die anderen fallen nicht auf" "$(grep -cE '^(platte|waechter|
 kill $WANDER 2>/dev/null; wait $WANDER 2>/dev/null
 pruef "messen mit Schalter, den es nicht gibt" "$(mac "$T/j"; rm -rf "$R/sys/module/pcie_aspm"; S messen funk >/dev/null 2>&1; echo $?)" 1
 
+# Modell-Tabelle: am MacBook Pro 13" 2013 ist funk von selbst an, anderswo nichts; die eigene Wahl geht vor
+mac "$T/k"; mkdir -p "$R/usr/share/boskoop"; cp "$D/sparsam-modelle.conf" "$R/usr/share/boskoop/"
+pruef "Modell: vor dem Start noch nichts gesetzt" "$(l sys/module/pcie_aspm/parameters/policy | cut -c1-9)" "[default]"
+S start
+pruef "Modell: start setzt funk und sonst nichts" "$(l sys/module/pcie_aspm/parameters/policy) $(l proc/sys/kernel/nmi_watchdog) $(l sys/bus/usb/devices/2-3/power/control)" "powersave 1 on"
+pruef "Modell: status nennt es" "$(LANG=de_DE.UTF-8 S status | grep -c '^funk  *Modell ')" 1
+[ -e "$R/etc/boskoop/sparsam.conf" ] && fehler "Modell: start hat eine Einstellungsdatei angelegt" || ok "Modell: start legt keine Einstellungsdatei an"
+SPARSAM_WURZEL=$R SPARSAM_RUHE=0 SPARSAM_TAKT=1 SPARSAM_SEK=1 sh "$D/boskoop-sparsam" messen waechter 1 >/dev/null 2>&1
+pruef "Modell: nach einer Messung wieder an" "$(l sys/module/pcie_aspm/parameters/policy)" powersave
+S aus funk >/dev/null
+pruef "Modell: aus funk stellt zurueck und merkt es" "$(l sys/module/pcie_aspm/parameters/policy) $(cat "$R/etc/boskoop/sparsam.conf")" "default funk=0"
+S start
+pruef "Modell: abgewaehlt bleibt aus" "$(l sys/module/pcie_aspm/parameters/policy) $(LANG=de_DE.UTF-8 S status | grep -c '^funk  *abgewählt ')" "default 1"
+S an funk >/dev/null
+pruef "Modell: wieder an" "$(l sys/module/pcie_aspm/parameters/policy) $(LANG=de_DE.UTF-8 S status | grep -c '^funk  *gewollt ')" "powersave 1"
+mac "$T/l"; mkdir -p "$R/usr/share/boskoop"; cp "$D/sparsam-modelle.conf" "$R/usr/share/boskoop/"; echo MacBookPro12,1 > "$R/sys/class/dmi/id/product_name"
+S start
+pruef "anderes Modell: start setzt nichts" "$(l sys/module/pcie_aspm/parameters/policy | cut -c1-9) $(LANG=de_DE.UTF-8 S status | grep -c Modell)" "[default] 0"
+pruef "Modell-Tabelle: nur bekannte Schalter" "$(grep -v '^#' "$D/sparsam-modelle.conf" | awk 'NF { for (i = 2; i <= NF; i++) print $i }' | grep -cvxE 'platte|waechter|kartenleser|ungenutzt|funk')" 0
+
 [ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER
