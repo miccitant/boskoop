@@ -64,7 +64,8 @@ mac "$T/d"; echo Charging > "$R/sys/class/power_supply/BAT0/status"
 pruef "messen am Netzteil: Abbruch" "$(S messen >/dev/null 2>&1; echo $?)" 1
 mac "$T/e"; echo waechter=1 > "$R/etc/boskoop/sparsam.conf"
 SPARSAM_WURZEL=$R SPARSAM_RUHE=0 SPARSAM_TAKT=1 LANG=de_DE.UTF-8 sh "$D/boskoop-sparsam" messen 1 > "$R/aus" 2>&1
-pruef "messen: alle Stufen gemessen" "$(grep -cE '^(ohne|platte|waechter|kartenleser|ungenutzt|funk|alle) +7\.50 W' "$R/var/log/boskoop-sparsam.txt")" 8
+pruef "messen: alle Stufen gemessen, dazwischen jedes Mal ohne" "$(grep -cE '^(ohne|platte|waechter|kartenleser|ungenutzt|funk|alle) +7\.50 W' "$R/var/log/boskoop-sparsam.txt") $(grep -cE '^ohne +7\.50 W' "$R/var/log/boskoop-sparsam.txt")" "13 7"
+pruef "messen: Vergleich ohne Unterschied" "$(grep -cE '^(platte|waechter|kartenleser|ungenutzt|funk|alle) +\+0\.00 W +\+0\.00 W$' "$R/var/log/boskoop-sparsam.txt")" 6
 pruef "messen: danach wieder der gemerkte Stand" "$(l proc/sys/kernel/nmi_watchdog) $(l sys/class/scsi_host/host1/link_power_management_policy) $(l sys/module/pcie_aspm/parameters/policy)" "0 max_performance default"
 grep -q "ACHTUNG" "$R/var/log/boskoop-sparsam.txt" && fehler "Helligkeits-Warnung ohne Grund" || ok "messen: keine Warnung bei gleicher Helligkeit"
 
@@ -79,6 +80,22 @@ pruef "ASPM-Anzeige des Kernels wird verstanden" "$(LANG=de_DE.UTF-8 S status | 
 # Akku ohne power_now (Strom mal Spannung), englische Ausgabe
 mac "$T/h"; rm "$R/sys/class/power_supply/BAT0/power_now"; echo -650000 > "$R/sys/class/power_supply/BAT0/current_now"; echo 11400000 > "$R/sys/class/power_supply/BAT0/voltage_now"
 pruef "Akku-Leistung aus Strom und Spannung, englisch" "$(LANG=en_US.UTF-8 S status | tail -1)" "Battery: Discharging, 7.41 W"
+
+# Ein Mac, an dem ASPM wirklich 0,5 W spart und der Verbrauch dabei langsam wandert: der Vergleich mit den
+# Nachbarstufen findet den Unterschied trotzdem
+mac "$T/i"
+( v=7500000; while [ -d "$R" ]; do
+    v=$((v - 4000)); if grep -q '^powersave' "$R/sys/module/pcie_aspm/parameters/policy" 2>/dev/null; then echo $((v - 500000)); else echo $v; fi > "$R/sys/class/power_supply/BAT0/power_now.neu" 2>/dev/null
+    mv "$R/sys/class/power_supply/BAT0/power_now.neu" "$R/sys/class/power_supply/BAT0/power_now" 2>/dev/null; sleep 0.1; done ) &
+WANDER=$!
+SPARSAM_WURZEL=$R SPARSAM_RUHE=1 SPARSAM_TAKT=1 SPARSAM_SEK=2 LANG=de_DE.UTF-8 sh "$D/boskoop-sparsam" messen funk 3 > "$R/aus" 2>&1
+pruef "messen funk: drei Runden" "$(grep -c '^Runde ' "$R/var/log/boskoop-sparsam.txt")" 3
+grep -qE '^Akku: in allen 3 Runden weniger, im Mittel -0\.(4[5-9]|5[0-5]) W' "$R/var/log/boskoop-sparsam.txt" && ok "messen funk: Unterschied trotz Wandern gefunden" || fehler "messen funk: $(grep -E '^(Runde|Akku:|Prozessor:)' "$R/var/log/boskoop-sparsam.txt" | tr '\n' '|')"
+SPARSAM_WURZEL=$R SPARSAM_RUHE=1 SPARSAM_TAKT=1 LANG=de_DE.UTF-8 sh "$D/boskoop-sparsam" messen 2 > "$R/aus" 2>&1
+grep -qE '^funk +-0\.(4[5-9]|5[0-5]) W .*spart mehr als die Schwankung' "$R/var/log/boskoop-sparsam.txt" && ok "Ueberblick: funk faellt auf" || fehler "Ueberblick: $(grep -E '^(funk|waechter|Schwankung)' "$R/var/log/boskoop-sparsam.txt" | tr '\n' '|')"
+pruef "Ueberblick: die anderen fallen nicht auf" "$(grep -cE '^(platte|waechter|kartenleser|ungenutzt) .*spart mehr' "$R/var/log/boskoop-sparsam.txt")" 0
+kill $WANDER 2>/dev/null; wait $WANDER 2>/dev/null
+pruef "messen mit Schalter, den es nicht gibt" "$(mac "$T/j"; rm -rf "$R/sys/module/pcie_aspm"; S messen funk >/dev/null 2>&1; echo $?)" 1
 
 [ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER

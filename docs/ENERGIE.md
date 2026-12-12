@@ -186,12 +186,20 @@ manchen Macs nichts. Deshalb misst boskoop zuerst:
 
     sudo boskoop-sparsam messen
 
-Das geht nur am Akku (Netzteil abziehen) und dauert rund 8 Minuten. Den Mac in der Zeit nicht anfassen. Gemessen
-wird der Verbrauch ohne Schalter, mit jedem einzeln, mit allen und zum Schluss noch einmal ohne: Der Unterschied
-zwischen den beiden Messungen „ohne“ zeigt, wie stark die Zahlen von selbst schwanken. Kleinere Unterschiede als
-das sind Zufall. Der Bildschirm bleibt währenddessen an (boskoop hält ihn für die Messung wach), danach ist alles
-wie vorher. Das Ergebnis steht in `/var/log/boskoop-sparsam.txt`. Schick es uns zusammen mit `leise bericht`:
-Schalter, die auf einem Modell messbar etwas bringen, schalten wir dort für alle ein.
+Das geht nur am Akku (Netzteil abziehen) und dauert rund 10 Minuten. Den Mac in der Zeit nicht anfassen. Zwischen
+zwei Stufen misst boskoop jedes Mal den Verbrauch ohne Schalter und vergleicht jede Stufe mit den beiden
+Vergleichsstufen direkt davor und danach. So fällt heraus, dass der Verbrauch von selbst langsam wandert, und man
+sieht, wie stark die Zahlen ohnehin schwanken: Kleinere Unterschiede als das sind Zufall. Der Bildschirm bleibt
+währenddessen an (boskoop hält ihn für die Messung wach), danach ist alles wie vorher.
+
+Fällt ein Schalter im Überblick auf, gibt die zweite Messung die verlässliche Antwort. Sie schaltet einen einzigen
+Schalter fünfmal ein und aus (rund 8 Minuten) und sagt am Ende, ob alle Runden in dieselbe Richtung zeigen:
+
+    sudo boskoop-sparsam messen funk
+
+Das Ergebnis steht jeweils in `/var/log/boskoop-sparsam.txt`. Schick es uns zusammen mit `leise bericht`: Schalter,
+die auf einem Modell messbar etwas bringen, schalten wir dort für alle ein. Am besten misst es sich, wenn außer dem
+Terminal nichts offen ist.
 
     boskoop-sparsam status          # was es auf diesem Mac gibt und wie es steht
     sudo boskoop-sparsam an         # alle einschalten (bleibt nach dem Neustart)
@@ -366,10 +374,12 @@ Nothing gets slower.
 | `funk` | Power saving on the links to the Wi-Fi card and SSD (ASPM `powersave`), where the Mac allows it. |
 
 **None of this is on by default.** How much a switch saves depends on the Mac. So boskoop measures first:
-`sudo boskoop-sparsam messen` (on battery only, about 8 minutes, do not touch the Mac). It measures without any
-switch, with each one alone, with all, and without again; the difference between the two "without" stages shows
-the noise. The result is in `/var/log/boskoop-sparsam.txt`; send it to us with `leise bericht` and we enable the
-switches that measurably help on your model. `boskoop-sparsam status` shows the state, `sudo boskoop-sparsam an`
+`sudo boskoop-sparsam messen` (on battery only, about 10 minutes, do not touch the Mac). Between any two stages it
+measures without switches and compares each stage with the two reference stages right before and after it, so slow
+drift cancels out and the noise becomes visible. If a switch stands out, `sudo boskoop-sparsam messen funk` toggles
+that one switch five times (about 8 minutes) and tells you whether all rounds point the same way. The result is in
+`/var/log/boskoop-sparsam.txt`; send it to us with `leise bericht` and we enable the switches that measurably help
+on your model. `boskoop-sparsam status` shows the state, `sudo boskoop-sparsam an`
 switches all on (kept across restarts), `sudo boskoop-sparsam aus` reverts everything (or one switch, for example
 `aus funk` if Wi-Fi acts up). The measurement itself saves nothing.
 

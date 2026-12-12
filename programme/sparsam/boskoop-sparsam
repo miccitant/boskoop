@@ -7,8 +7,10 @@
 #   sudo boskoop-sparsam an [SCHALTER]    alle (oder einen) einschalten und merken
 #   sudo boskoop-sparsam aus [SCHALTER]   zurueck auf den Stand vom Start, merken
 #   sudo boskoop-sparsam start            beim Hochfahren: gemerkte Schalter setzen
-#   sudo boskoop-sparsam messen           am Akku: Verbrauch ohne, mit jedem Schalter einzeln und mit allen
-#                                         (rund 8 Minuten, den Mac dabei nicht anfassen) -> /var/log/boskoop-sparsam.txt
+#   sudo boskoop-sparsam messen           am Akku: Verbrauch mit jedem Schalter einzeln und mit allen, dazwischen
+#                                         jedes Mal ohne (rund 10 Minuten, den Mac dabei nicht anfassen)
+#   sudo boskoop-sparsam messen SCHALTER  ein Schalter fuenfmal an und aus (rund 8 Minuten): die verlaessliche Antwort
+#                                         Ergebnis jeweils in /var/log/boskoop-sparsam.txt
 #
 # Schalter:
 #   platte       Verbindung zur SSD darf schlafen (SATA: med_power_with_dipm; nie die riskante Stufe min_power)
@@ -127,8 +129,8 @@ akku_mw() {
   fi
 }
 RAPL=$W/sys/class/powercap/intel-rapl:0/energy_uj
-phase() {   # NAME SEK -> "akku_mw prozessor_mw" nach 15 s Einschwingen
-  sek=$2; ruhe=${SPARSAM_RUHE:-15}; takt=${SPARSAM_TAKT:-5}
+phase() {   # NAME SEK -> "akku_mw prozessor_mw" nach 10 s Einschwingen
+  sek=$2; ruhe=${SPARSAM_RUHE:-10}; takt=${SPARSAM_TAKT:-1}
   sleep "$ruhe"
   e0=$(lies "$RAPL"); t0=$(date +%s%N); s=0; n=0; el=0
   while [ "$el" -lt "$sek" ]; do sleep "$takt"; el=$((el + takt)); s=$((s + $(akku_mw))); n=$((n + 1)); done
@@ -156,7 +158,6 @@ wach() {   # an|aus
 }
 hell() { for l in "$W"/sys/class/backlight/*; do [ -e "$l/actual_brightness" ] && { lies "$l/actual_brightness"; return; }; done; echo -; }
 w3() { printf '%d.%02d' $(($1 / 1000)) $(($1 % 1000 / 10)); }      # Milliwatt -> Watt mit zwei Stellen
-diff3() { if [ "$1" -lt 0 ]; then printf -- '-%s' "$(w3 $((0 - $1)))"; else printf '+%s' "$(w3 "$1")"; fi; }
 
 case "$1" in
   status|"")
@@ -181,51 +182,105 @@ case "$1" in
     for s in $ALLE; do gewollt "$s" && ein "$s"; done
     exit 0;;
   messen)
+    # messen             Ueberblick: jeder Schalter einmal, dazu alle zusammen
+    # messen SCHALTER [RUNDEN]   ein Schalter mehrmals hintereinander (5 Runden): die verlaessliche Antwort
+    # Zwischen zwei Stufen liegt immer eine Vergleichsstufe "ohne". Jede Stufe wird mit den beiden "ohne" direkt
+    # davor und danach verglichen: so faellt heraus, dass der Verbrauch waehrend der Messung langsam wandert.
     wurzel
     b=$(akku_dir)
     [ -n "$b" ] && [ "$(lies "$b/status")" = Discharging ] || {
       sag "Bitte erst das Netzteil abziehen: Der Verbrauch lässt sich nur am Akku messen." \
           "Please unplug the charger first: consumption can only be measured on battery."; exit 1; }
-    SEK=${2:-45}; AUS=${SPARSAM_AUSGABE:-$W/var/log/boskoop-sparsam.txt}; mkdir -p "${AUS%/*}"
+    nur=; runden=5; SEK=${SPARSAM_SEK:-35}
+    if [ -n "$2" ]; then
+      if gueltig "$2"; then nur=$2; case "$3" in ""|*[!0-9]*) ;; *) [ "$3" -ge 1 ] && runden=$3;; esac
+      else case "$2" in
+        *[!0-9]*) sag "Unbekannter Schalter: $2 (es gibt: $ALLE)" "Unknown switch: $2 (there are: $ALLE)"; exit 1;;
+        *) SEK=$2;; esac
+      fi
+    fi
+    [ -z "$nur" ] || [ -n "$(dateien "$nur")" ] || { sag "$nur: gibt es auf diesem Mac nicht" "$nur: not on this Mac"; exit 1; }
+    AUS=${SPARSAM_AUSGABE:-$W/var/log/boskoop-sparsam.txt}; mkdir -p "${AUS%/*}" "$MERK"; ROH=$MERK/messung; : > "$ROH"
     vorher=; for s in $ALLE; do gewollt "$s" && vorher="$vorher $s"; done
     ende() { for s in $ALLE; do ausm "$s"; done; for s in $vorher; do ein "$s"; done; wach aus; }
     trap 'ende; exit 1' INT TERM HUP
     wach_gesetzt=; wach an
     {
-      echo "boskoop-sparsam messen $(date '+%Y-%m-%d %H:%M')   Modell: $(lies "$W/sys/class/dmi/id/product_name")   je Stufe $SEK s"
+      echo "boskoop-sparsam messen $nur $(date '+%Y-%m-%d %H:%M')   Modell: $(lies "$W/sys/class/dmi/id/product_name")   je Stufe $SEK s"
       sag "Bitte den Mac jetzt nicht anfassen (Bildschirm bleibt an, Helligkeit nicht ändern)." "Please do not touch the Mac now (screen stays on, do not change brightness)."
-      printf '%-12s %8s %10s %8s %6s   %s\n' "$(sag Stufe Stage)" "$(sag Akku Battery)" "$(sag Prozessor Processor)" "$(sag Rest Rest)" "$(sag Hell. Bright.)" "$(sag 'gegen ohne: Akku / Rest' 'vs. without: battery / rest')"
+      printf '%-12s %8s %10s %6s\n' "$(sag Stufe Stage)" "$(sag Akku Battery)" "$(sag Prozessor Processor)" "$(sag Hell. Bright.)"
     } | tee "$AUS"
     for s in $ALLE; do ausm "$s"; done
-    basis=; n=0
-    stufe() {   # NAME: misst, druckt; setzt $rest
+    stufe() {   # NAME: misst, druckt und merkt sich die Zahlen
       set -- "$1" $(phase "$1" "$SEK")
-      rest=$(($2 - $3))
-      if [ -n "$basis" ]; then d="$(diff3 $(($2 - basis_a))) / $(diff3 $((rest - basis)))"; else d=; fi; akku=$2
       h=$(hell); [ -n "$h0" ] || h0=$h; [ "$h" = "$h0" ] || hwechsel=1
-      printf '%-12s %6s W %8s W %6s W %6s   %s\n' "$1" "$(w3 "$2")" "$(w3 "$3")" "$(w3 "$rest")" "$h" "$d" | tee -a "$AUS"
+      printf '%-12s %6s W %8s W %6s\n' "$1" "$(w3 "$2")" "$(w3 "$3")" "$h" | tee -a "$AUS"
+      echo "$1 $2 $3" >> "$ROH"
     }
     h0=; hwechsel=
-    stufe ohne; basis=$rest; basis_a=$akku; erste=$rest; erste_a=$akku
-    for s in $ALLE; do
-      if ein "$s"; then stufe "$s"; ausm "$s"
-      else printf '%-12s %s\n' "$s" "$(sag 'gibt es hier nicht oder nicht umstellbar' 'not available here')" | tee -a "$AUS"; fi
-    done
-    for s in $ALLE; do ein "$s" >/dev/null; done
-    stufe alle
-    for s in $ALLE; do ausm "$s"; done
-    stufe ohne; zweite=$rest; zweite_a=$akku
+    stufe ohne
+    if [ -n "$nur" ]; then
+      i=0
+      while [ "$i" -lt "$runden" ]; do
+        i=$((i + 1))
+        ein "$nur" || { sag "$nur: lässt sich hier nicht umstellen" "$nur: cannot be changed here" | tee -a "$AUS"; break; }
+        stufe "$nur"; ausm "$nur"; stufe ohne
+      done
+    else
+      da=0
+      for s in $ALLE; do
+        if ein "$s"; then da=$((da + 1)); stufe "$s"; ausm "$s"; stufe ohne
+        else printf '%-12s %s\n' "$s" "$(sag 'gibt es hier nicht oder nicht umstellbar' 'not available here')" | tee -a "$AUS"; fi
+      done
+      if [ "$da" -ge 2 ]; then
+        for s in $ALLE; do ein "$s" >/dev/null; done
+        stufe alle
+        for s in $ALLE; do ausm "$s"; done
+        stufe ohne
+      fi
+    fi
     ende; trap - INT TERM HUP
     {
-      sag "Akku = alles zusammen. Rest = Akku minus Prozessor (Bildschirm, SSD, WLAN ...): die ruhigere Zahl, wenn im Hintergrund Programme arbeiten." \
-          "Battery = everything. Rest = battery minus processor (screen, SSD, Wi-Fi ...): the steadier number when programs work in the background."
-      sag "Die beiden Stufen \"ohne\" unterscheiden sich um $(diff3 $((zweite_a - erste_a))) / $(diff3 $((zweite - erste))) W: Kleinere Unterschiede als das sind Zufall." \
-          "The two \"without\" stages differ by $(diff3 $((zweite_a - erste_a))) / $(diff3 $((zweite - erste))) W: smaller differences than that are noise."
+      LC_ALL=C awk -v de="$DE" -v nur="$nur" '
+        function w(x) { return sprintf("%+.2f W", x / 1000) }
+        function betrag(x) { return x < 0 ? -x : x }
+        function t(d, e) { return de != "" ? d : e }
+        function urteil(was, k, neg, pos, mittel) {
+          if (k < 3) return ""
+          if (neg == k) return sprintf(t("%s: in allen %d Runden weniger, im Mittel %s. Das ist ein echter Unterschied.", "%s: lower in all %d rounds, %s on average. That is a real difference."), was, k, w(mittel))
+          if (pos == k) return sprintf(t("%s: in allen %d Runden mehr, im Mittel %s. Der Schalter spart hier nichts.", "%s: higher in all %d rounds, %s on average. The switch saves nothing here."), was, k, w(mittel))
+          return sprintf(t("%s: %d mal weniger, %d mal mehr (Mittel %s). Kein verlässlicher Unterschied.", "%s: %d times lower, %d times higher (mean %s). No reliable difference."), was, neg, pos, w(mittel))
+        }
+        { n++; nm[n] = $1; a[n] = $2; p[n] = $3 }
+        END {
+          ra = -1; rp = -1
+          for (i = 3; i <= n - 2; i++) if (nm[i] == "ohne" && nm[i-2] == "ohne" && nm[i+2] == "ohne") {
+            d = betrag(a[i] - (a[i-2] + a[i+2]) / 2); if (d > ra) ra = d
+            d = betrag(p[i] - (p[i-2] + p[i+2]) / 2); if (d > rp) rp = d
+          }
+          print ""
+          print t("Vergleich: jede Stufe gegen die beiden \"ohne\" direkt davor und danach (Minus = spart)", "Comparison: each stage against the two \"without\" stages right before and after (minus = saves)")
+          printf "%-12s %10s %10s\n", t("Stufe", "Stage"), t("Akku", "Battery"), t("Prozessor", "Processor")
+          for (i = 2; i < n; i++) if (nm[i] != "ohne" && nm[i-1] == "ohne" && nm[i+1] == "ohne") {
+            da = a[i] - (a[i-1] + a[i+1]) / 2; dp = p[i] - (p[i-1] + p[i+1]) / 2; k++
+            sa += da; sp += dp; if (da < 0) na++; if (da > 0) pa++; if (dp < 0) np++; if (dp > 0) pp++
+            m = ""
+            if (nur == "" && ra >= 0 && da < -ra) m = t("   spart mehr als die Schwankung", "   saves more than the noise")
+            printf "%-12s %10s %10s%s\n", (nur != "" ? t("Runde ", "round ") k : nm[i]), w(da), w(dp), m
+          }
+          if (ra >= 0) printf t("Schwankung der \"ohne\"-Stufen untereinander: bis %.2f W am Akku, %.2f W am Prozessor. Kleinere Unterschiede sind Zufall.\n", "Noise between the \"without\" stages: up to %.2f W battery, %.2f W processor. Smaller differences are chance.\n"), ra / 1000, rp / 1000
+          if (nur != "" && k > 0) {
+            u = urteil(t("Akku", "Battery"), k, na, pa, sa / k); if (u != "") print u
+            u = urteil(t("Prozessor", "Processor"), k, np, pp, sp / k); if (u != "") print u
+          } else if (k > 0) print t("Genauer für einen Schalter (rund 8 Minuten): sudo boskoop-sparsam messen SCHALTER", "More precise for one switch (about 8 minutes): sudo boskoop-sparsam messen SWITCH")
+        }' "$ROH"
+      sag "Akku = alles zusammen (Bildschirm, WLAN, SSD, Prozessor). Prozessor = der Anteil von Prozessor und Grafik, sehr genau gezählt." \
+          "Battery = everything (screen, Wi-Fi, SSD, processor). Processor = the share of processor and graphics, counted very precisely."
       [ -n "$hwechsel" ] && sag "ACHTUNG: Die Helligkeit des Bildschirms hat sich während der Messung geändert. Die Zahlen sind so nicht vergleichbar, bitte wiederholen." \
           "WARNING: the screen brightness changed during the measurement. The numbers are not comparable, please repeat."
       echo "$(sag Akku Battery): $(lies "$b/status")   Kernel: $(uname -r)   $(lies "$W/proc/cmdline" | tr -s ' ' | cut -c1-80)"
     } | tee -a "$AUS"
     sag "Gespeichert: $AUS" "Saved: $AUS";;
-  *) sag "Aufruf: boskoop-sparsam status | an [SCHALTER] | aus [SCHALTER] | messen" \
-         "Usage: boskoop-sparsam status | an (on) [SWITCH] | aus (off) [SWITCH] | messen (measure)"; exit 1;;
+  *) sag "Aufruf: boskoop-sparsam status | an [SCHALTER] | aus [SCHALTER] | messen [SCHALTER]" \
+         "Usage: boskoop-sparsam status | an (on) [SWITCH] | aus (off) [SWITCH] | messen (measure) [SWITCH]"; exit 1;;
 esac
