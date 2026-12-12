@@ -531,6 +531,10 @@ def fenster(start_link=None, entfernen_schluessel=None):
         karte.get_style_context().add_class("karte")
         reihe = Gtk.Box(spacing=12)
         installiert = kern.register().get(p["voll"])
+        if not installiert:
+            vorhanden = laden.schon_da(weg)
+            if vorhanden is not None:
+                installiert = laden.uebernehmen(weg, p, vorhanden)
         if installiert:
             haupt = knopf(_("Öffnen"), lambda: laden.oeffnen(installiert), "pille")
         else:
@@ -538,10 +542,13 @@ def fenster(start_link=None, entfernen_schluessel=None):
             haupt = knopf(_("Laden"), haupt_klick, "pille")
         aktion["haupt"] = haupt
         reihe.pack_start(haupt, False, False, 0)
-        dock = Gtk.CheckButton(label=_("Ins Dock legen"))
-        dock.set_active(True)
+        dock = Gtk.CheckButton(label=_("Im Dock") if installiert else _("Ins Dock legen"))
+        dock.set_active(bool(installiert.get("dock")) if installiert else True)
         aktion["dock"] = dock
         if installiert:
+            if installiert.get("desktop"):
+                dock.connect("toggled", lambda c: laden.dock_setzen(p["voll"], c.get_active()))
+                reihe.pack_start(dock, False, False, 0)
             reihe.pack_start(knopf(_("Entfernen …"), lambda: entfernen_fragen(p["voll"]), "leise"), False, False, 0)
         else:
             reihe.pack_start(dock, False, False, 0)
@@ -557,8 +564,13 @@ def fenster(start_link=None, entfernen_schluessel=None):
             andere.set_popup(m)
             reihe.pack_end(andere, False, False, 0)
         karte.pack_start(reihe, False, False, 0)
-        info = label(weg_text(weg) if not installiert else
-                     _("Schon installiert ({v}).").format(v=installiert.get("version") or weg_kurz(installiert)),
+        if not installiert:
+            info_text = weg_text(weg)
+        elif installiert.get("vorher_da"):
+            info_text = _("Ist schon auf deinem Mac. Du kannst es gleich öffnen.")
+        else:
+            info_text = _("Schon installiert ({v}).").format(v=installiert.get("version") or weg_kurz(installiert))
+        info = label(info_text,
                      "dim klein", 0, True)
         aktion["info"] = info
         karte.pack_start(info, False, False, 0)

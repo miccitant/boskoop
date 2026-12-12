@@ -108,6 +108,16 @@ def ins_dock(desktop):
     return True
 
 
+def im_dock(desktop):
+    for f in glob.glob(os.path.join(DOCK, "*.dockitem")):
+        try:
+            if desktop and desktop in open(f, encoding="utf-8").read():
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def aus_dem_dock(desktop):
     for f in glob.glob(os.path.join(DOCK, "*.dockitem")):
         try:
@@ -122,16 +132,85 @@ def _eintraege_neu_lesen():
         subprocess.run(["update-desktop-database", "-q", EINTRAEGE], stderr=subprocess.DEVNULL)
 
 
+# ---------------------------------------------------------------- schon auf dem Mac?
+def _flatpak_da(kid):
+    """Ist die Flatpak-App schon installiert (System oder Konto)? Gibt den Ort ihres Eintrags oder None."""
+    if not kid or not shutil.which("flatpak"):
+        return None
+    try:
+        rc = subprocess.run(["flatpak", "info", kid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            timeout=20).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if rc != 0:
+        return None
+    for ordner in (FLATPAK_EINTRAEGE, os.path.join(HOME, ".local/share/flatpak/exports/share/applications")):
+        d = os.path.join(ordner, kid + ".desktop")
+        if os.path.exists(d):
+            return d
+    return ""
+
+
+def _paket_da(paket):
+    try:
+        out = subprocess.run(["dpkg-query", "-W", "-f=${Status}", paket], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return out.strip().endswith(" installed")
+
+
+def schon_da(weg):
+    """Wenn das Programm dieses Wegs schon im System ist (z. B. von boskoop mitgebracht oder früher aus dem
+    App-Store geholt): Register-Eintrag dafür, sonst None."""
+    art, kid = weg.get("art"), weg.get("kennung")
+    if art == "flathub":
+        d = _flatpak_da(kid)
+        if d is None:
+            return None
+        return {"art": "flathub", "kennung": kid, "desktop": d}
+    if art == "apt" and kid and _paket_da(kid):
+        e = _paket_eintraege(kid)
+        return {"art": "apt", "kennung": kid, "desktop": e[0] if e else ""}
+    return None
+
+
+def uebernehmen(weg, p, e):
+    """Ein schon vorhandenes Programm in die Liste des Pflückers aufnehmen (ohne etwas zu laden)."""
+    e = dict(e)
+    e.update({"titel": eintrag_name(e.get("desktop", "")) or weg.get("titel") or p["name"], "quelle": p["url"],
+              "installiert": time.strftime("%Y-%m-%d"), "vorher_da": True,
+              "dock": im_dock(e.get("desktop", ""))})
+    kern.register_setzen(p["voll"], e)
+    return e
+
+
+def dock_setzen(schluessel, an):
+    """Dock-Haken eines Register-Eintrags umschalten."""
+    e = kern.register().get(schluessel)
+    if not e or not e.get("desktop"):
+        return False
+    if an:
+        e["dock"] = ins_dock(e["desktop"])
+    else:
+        aus_dem_dock(e["desktop"])
+        e["dock"] = False
+    kern.register_setzen(schluessel, e)
+    return e["dock"]
+
+
 # ---------------------------------------------------------------- die einzelnen Wege
 def flathub(weg, melden, abbruch):
     kid = weg["kennung"]
-    melden(_("Wird aus Flathub geladen …"), None)
-    rc, letzte = _laufen(["flatpak", "install", "--system", "-y", "--noninteractive", "flathub", kid],
-                         melden, abbruch, _prozent, _("Wird aus Flathub geladen …"))
-    if rc != 0:
-        raise kern.Fehler("installieren", "\n".join(letzte[-4:]))
-    desktop = os.path.join(FLATPAK_EINTRAEGE, kid + ".desktop")
-    return {"art": "flathub", "kennung": kid, "desktop": desktop if os.path.exists(desktop) else ""}
+    da = _flatpak_da(kid)
+    if da is None:
+        melden(_("Wird aus Flathub geladen …"), None)
+        rc, letzte = _laufen(["flatpak", "install", "--system", "-y", "--noninteractive", "flathub", kid],
+                             melden, abbruch, _prozent, _("Wird aus Flathub geladen …"))
+        da = _flatpak_da(kid)
+        if rc != 0 and da is None:
+            raise kern.Fehler("installieren", "\n".join(letzte[-4:]))
+    return {"art": "flathub", "kennung": kid, "desktop": da or ""}
 
 
 def _paket_eintraege(paket):
@@ -145,6 +224,9 @@ def _paket_eintraege(paket):
 
 def apt(weg, melden, abbruch):
     paket = weg["kennung"]
+    if _paket_da(paket):
+        e = _paket_eintraege(paket)
+        return {"art": "apt", "kennung": paket, "desktop": e[0] if e else ""}
     melden(_("Wird installiert …"), None)
     rc, letzte = _laufen(["pkexec", "apt-get", "install", "-y", "-o", "APT::Status-Fd=1", paket],
                          melden, abbruch, _apt_status, _("Wird installiert …"))
