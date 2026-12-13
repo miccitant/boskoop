@@ -44,46 +44,11 @@ ABBRECHEN="$(t Abbrechen Cancel)"
 # ---------- Dialoge (Text kommt als Argument, nie in den Skripttext: keine Anfuehrungszeichen-Probleme) ----------
 # dialog TEXT KNOEPFE(mit | getrennt) STANDARD [SEKUNDEN] [warnung]  -> gibt den Knopf aus, "" bei Zeitablauf
 dialog() {
-	osascript - "$1" "$2" "$3" "${4:-0}" "${5:-}" "$NAME" "$SYMBOL" <<'EOF' 2>>"$LOG" | tee -a "$LOG"
-on run argv
-	set {txt, kn, std, sek, art, titel, sym} to argv
-	set AppleScript's text item delimiters to "|"
-	set knoepfe to text items of kn
-	set sek to sek as integer
-	if sek < 1 then set sek to 86400
-	activate
-	-- 1. Versuch: mit Symbol und Standardknopf; bei Fehler einfacher nochmal
-	repeat with stufe from 1 to 3
-		try
-			if stufe is 1 and art is "warnung" then
-				if std is "" then
-					set r to display dialog txt with title titel buttons knoepfe with icon caution giving up after sek
-				else
-					set r to display dialog txt with title titel buttons knoepfe default button std with icon caution giving up after sek
-				end if
-			else if stufe is 1 then
-				set ic to (POSIX file sym) as alias
-				if std is "" then
-					set r to display dialog txt with title titel buttons knoepfe with icon ic giving up after sek
-				else
-					set r to display dialog txt with title titel buttons knoepfe default button std with icon ic giving up after sek
-				end if
-			else if stufe is 2 then
-				set r to display dialog txt with title titel buttons knoepfe giving up after sek
-			else
-				set r to display dialog (txt as text) buttons {"OK"}
-				return ""
-			end if
-			if gave up of r then return ""
-			return button returned of r
-		on error m number n
-			if n is -128 then return item 1 of knoepfe
-			log "Dialog Stufe " & stufe & ": " & n & " " & m
-		end try
-	end repeat
-	return ""
-end run
-EOF
+	local nr
+	nr="$(osascript "$RES/dialog.applescript" "$1" "$2" "$3" "${4:-0}" "${5:-}" "$NAME" "$SYMBOL" 2>>"$LOG")"
+	log "Dialog-Antwort: ${nr:-keine}"
+	# Knopf Nummer nr -> Knopftext (Antwort kommt als Zahl, damit Umlaute unterwegs nichts kaputt machen)
+	case "$nr" in [1-9]) printf '%s\n' "$2" | tr '|' '\n' | sed -n "${nr}p" ;; esac
 }
 
 ende() { log "Ende: $1"; [ -n "$1" ] && dialog "$1" "OK" "OK" 0 warnung >/dev/null; exit 1; }
