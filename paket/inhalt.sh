@@ -324,6 +324,10 @@ put $C/programme/pixel-symbole/symbole/pfluecker.svg usr/share/icons/hicolor/sca
 # ---------- Anmeldebildschirm aufgeräumt wie am Mac (slick-greeter-Vorgaben) ----------
 put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib-2.0/schemas/90_boskoop-anmeldung.gschema.override 644
 
+# ---------- PreSonus Studio 1810: Pro Audio + 96 kHz, sonst haengt es sich auf ----------
+put $C/programme/audio/51-boskoop-presonus-studio-1810.lua   usr/share/wireplumber/main.lua.d/51-boskoop-presonus-studio-1810.lua 644
+put $C/programme/audio/51-boskoop-presonus-studio-1810.conf  usr/share/wireplumber/wireplumber.conf.d/51-boskoop-presonus-studio-1810.conf 644
+
 # ---------- AirPlay-Lautsprecher als Tonausgabe (PipeWire RAOP) ----------
 put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/pipewire.conf.d/boskoop-airplay.conf 644
 put $C/programme/airplay/boskoop-airplay-kennung  usr/local/sbin/boskoop-airplay-kennung 755
