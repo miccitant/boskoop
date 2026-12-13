@@ -302,25 +302,34 @@ menue_regler (Regler *r)
 }
 
 /* ---------- Fenster ---------- */
-/* Das offene Menue haelt die Tastatur fest; Sondertasten (Lautstaerke, Helligkeit …) wuerden sonst
+/* Das offene Menue haelt die Tastatur fest; Sondertasten (Lautstaerke, Helligkeit, Druck …) wuerden sonst
  * nicht beim System-Kuerzel ankommen. Darum: Kuerzel aus xfce4-keyboard-shortcuts nachschlagen und starten. */
 static gboolean
 menue_sondertaste (GdkEventKey *e)
 {
-  /* XF86-Sondertasten liegen bei 0x1008FFxx; GDK nennt sie ohne "XF86" (z. B. AudioRaiseVolume) */
-  if ((e->keyval & 0xFFFFFF00) != 0x1008FF00) return FALSE;
-  const char *k = gdk_keyval_name (e->keyval);
-  if (!k) return FALSE;
+  /* XF86-Sondertasten liegen bei 0x1008FFxx; GDK nennt sie ohne "XF86" (z. B. AudioRaiseVolume).
+   * Dazu die Druck-Taste (Bildschirmfotos, falls Toshy sie nicht selbst startet). */
   char n[64];
-  g_snprintf (n, sizeof n, "%s%s", g_str_has_prefix (k, "XF86") ? "" : "XF86", k);
-  char *pfade[2] = { NULL, NULL };
-  int i = 0;
-  if ((e->state & GDK_SHIFT_MASK) && (e->state & GDK_MOD1_MASK)) pfade[i++] = g_strdup_printf ("/commands/custom/<Shift><Alt>%s", n);
-  pfade[i] = g_strdup_printf ("/commands/custom/%s", n);
-  gboolean getan = FALSE;
-  for (int k = 0; k < 2 && pfade[k] && !getan; k++)
+  if ((e->keyval & 0xFFFFFF00) == 0x1008FF00)
     {
-      char *argv[] = { "xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-p", pfade[k], NULL };
+      const char *name = gdk_keyval_name (e->keyval);
+      if (!name) return FALSE;
+      g_snprintf (n, sizeof n, "%s%s", g_str_has_prefix (name, "XF86") ? "" : "XF86", name);
+    }
+  else if (e->keyval == GDK_KEY_Print || e->keyval == GDK_KEY_Sys_Req) g_strlcpy (n, "Print", sizeof n);
+  else return FALSE;
+  gboolean sh = (e->state & GDK_SHIFT_MASK) != 0, alt = (e->state & GDK_MOD1_MASK) != 0, ctl = (e->state & GDK_CONTROL_MASK) != 0;
+  char *pfade[3] = { NULL, NULL, NULL };
+  int i = 0;
+  if (sh && alt) pfade[i++] = g_strdup_printf ("/commands/custom/<Shift><Alt>%s", n);
+  else if (sh) pfade[i++] = g_strdup_printf ("/commands/custom/<Shift>%s", n);
+  else if (alt) pfade[i++] = g_strdup_printf ("/commands/custom/<Alt>%s", n);
+  else if (ctl) pfade[i++] = g_strdup_printf ("/commands/custom/<Primary>%s", n);
+  if (!(sh || alt || ctl) || (sh && alt)) pfade[i] = g_strdup_printf ("/commands/custom/%s", n);
+  gboolean getan = FALSE;
+  for (int j = 0; j < 3 && pfade[j] && !getan; j++)
+    {
+      char *argv[] = { "xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-p", pfade[j], NULL };
       char *aus = NULL;
       int st = 1;
       if (g_spawn_sync (NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, &aus, NULL, &st, NULL)
@@ -328,8 +337,7 @@ menue_sondertaste (GdkEventKey *e)
         getan = g_spawn_command_line_async (aus, NULL);
       g_free (aus);
     }
-  g_free (pfade[0]);
-  g_free (pfade[1]);
+  for (int j = 0; j < 3; j++) g_free (pfade[j]);
   return getan;
 }
 
