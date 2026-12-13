@@ -5,7 +5,7 @@
 # Benutzt von paket/deb-bauen.sh (Paketquelle und ISO). Braucht zum Bauen:
 #   gcc pkg-config rsync python3 libgtk-3-dev libx11-dev libxi-dev libxrandr-dev libxcomposite-dev
 #   libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev
-#   libxfixes-dev libxext-dev libcairo2-dev
+#   libxfixes-dev libxext-dev libcairo2-dev libpulse-dev libnm-dev libxfce4panel-2.0-dev
 # Regeln: keine Datei, die einem anderen Paket gehoert (dpkg wuerde abbrechen); nichts, was Benutzer
 # selbst einstellen (das bleibt in ihren Konten); Einstellungen in /etc, die man aendern darf
 # (leise.conf, wache.conf), kommen als Vorgabe nach /usr/share/boskoop/vorgaben (postinst ergaenzt sie).
@@ -264,6 +264,13 @@ put $BH/toshy-hilfen.py                     usr/share/boskoop/bedienungshilfen/t
 put $BH/autostart-boskoop-hilfen.desktop    etc/xdg/autostart/boskoop-hilfen.desktop 644
 put $BH/boskoop-hilfen-kurzbefehle.desktop  usr/share/applications/boskoop-hilfen-kurzbefehle.desktop 644
 put $BH/boskoop-untertitel.desktop          usr/share/applications/boskoop-untertitel.desktop 644
+
+# ---------- Leisten-Menues: WLAN, Bluetooth, Akku, Ton oben rechts im boskoop-Stil (Xfce-Leisten-Plugin) ----------
+LM=$C/programme/leisten-menues
+sh $LM/bauen.sh "$BAU/leiste"
+put $BAU/leiste/libboskoop-leiste.so   usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libboskoop-leiste.so 644
+for f in $LM/boskoop-leiste*.desktop; do put "$f" "usr/share/xfce4/panel/plugins/$(basename "$f")" 644; done
+put $LM/leiste-konto                   usr/local/bin/boskoop-leiste-konto 755
 
 # ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
 put $C/programme/eigene-namen/boskoop-eigene-namen usr/local/sbin/boskoop-eigene-namen 755

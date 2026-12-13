@@ -23,7 +23,7 @@ xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing
     --package-name=boskoop -o sprachen/boskoop.pot \
     programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c \
     programme/mac-lieblinge/emoji/boskoop-emoji.c programme/mac-lieblinge/hud/boskoop-hud.c \
-    programme/passwort/boskoop-passwort.c
+    programme/passwort/boskoop-passwort.c programme/leisten-menues/ton.h programme/leisten-menues/akku.h programme/leisten-menues/bt.h programme/leisten-menues/wlan.h programme/leisten-menues/leiste.c
 # Shell-Skripte (gettext "...") dazu
 xgettext --language=Shell --from-code=UTF-8 --join-existing --sort-by-file --package-name=boskoop \
     -o sprachen/boskoop.pot programme/abstimmung/boskoop-speicherhinweis
