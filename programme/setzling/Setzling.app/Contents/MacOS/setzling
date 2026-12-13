@@ -1,0 +1,315 @@
+#!/bin/bash
+# Setzling (EN: Seedling): macht am Mac einen boskoop-USB-Stick, ganz ohne Terminal.
+# Laedt das aktuelle boskoop-ISO, prueft die Pruefsumme, laesst nur externe Datentraeger waehlen,
+# schreibt das Abbild (Admin-Passwort) und liest es zur Kontrolle wieder zurueck.
+# Laeuft mit dem, was jedes macOS ab 10.9 mitbringt: bash 3.2, osascript, curl, shasum, diskutil, dd.
+# Siehe programme/setzling/LIESMICH.md
+
+URL="https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso"
+ANLEITUNG_DE="https://github.com/miccitant/boskoop/blob/main/docs/SO-GEHTS.md#schritt-4-den-mac-vom-stick-starten"
+ANLEITUNG_EN="https://github.com/miccitant/boskoop/blob/main/docs/HOW-TO.md"
+MIN_GROESSE=4000000000          # kleinere Datentraeger passen nicht
+MAX_GROESSE=300000000000        # groessere sind fast sicher Festplatten, keine Sticks
+
+# SETZLING_TEST: nur fuer test.sh (Attrappen fuer osascript, diskutil ... unter Linux)
+export LC_ALL=en_US.UTF-8 PATH="${SETZLING_TEST:+$SETZLING_TEST:}/usr/bin:/bin:/usr/sbin:/sbin"
+PLISTBUDDY=/usr/libexec/PlistBuddy; [ -n "$SETZLING_TEST" ] && PLISTBUDDY="$SETZLING_TEST/PlistBuddy"
+RES="$(cd "$(dirname "$0")/../Resources" && pwd)"
+SYMBOL="$RES/setzling.icns"
+ZIEL="$HOME/Downloads/boskoop.iso"
+TMP="$(mktemp -d /tmp/setzling.XXXXXX)" || exit 1
+trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$TMP"' EXIT
+
+# Mac waehrend der Arbeit nicht einschlafen lassen
+caffeinate -i -w $$ >/dev/null 2>&1 &
+
+case "$(defaults read -g AppleLanguages 2>/dev/null | sed -n 2p)" in
+	*de*) DE=1 ;; *) DE= ;;
+esac
+t() { if [ -n "$DE" ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+NAME="$(t Setzling Seedling)"
+ABBRECHEN="$(t Abbrechen Cancel)"
+
+# ---------- Dialoge (Text kommt als Argument, nie in den Skripttext: keine Anfuehrungszeichen-Probleme) ----------
+# dialog TEXT KNOEPFE(mit | getrennt) STANDARD [SEKUNDEN] [warnung]  -> gibt den Knopf aus, "" bei Zeitablauf
+dialog() {
+	osascript - "$1" "$2" "$3" "${4:-0}" "${5:-}" "$NAME" "$SYMBOL" <<'EOF' 2>/dev/null
+on run argv
+	set {txt, kn, std, sek, art, titel, sym} to argv
+	set AppleScript's text item delimiters to "|"
+	set knoepfe to text items of kn
+	activate
+	try
+		set ic to (POSIX file sym) as alias
+	on error
+		set ic to note
+	end try
+	if art is "warnung" then set ic to caution
+	if (sek as integer) > 0 then
+		set r to display dialog txt with title titel buttons knoepfe default button std with icon ic giving up after (sek as integer)
+		if gave up of r then return ""
+	else
+		set r to display dialog txt with title titel buttons knoepfe default button std with icon ic
+	end if
+	return button returned of r
+end run
+EOF
+}
+
+ende() { [ -n "$1" ] && dialog "$1" "OK" "OK" 0 warnung >/dev/null; exit 1; }
+
+gb() { awk -v b="$1" 'BEGIN{ printf "%.1f", b/1000000000 }' | sed "s/\./$(t , .)/"; }
+
+prozent() { awk -v a="$1" -v b="$2" 'BEGIN{ if (b>0) printf "%d", a*100/b; else print 0 }'; }
+
+groesse() { stat -f %z "$1" 2>/dev/null || echo 0; }
+
+# ---------- 1. Begruessung ----------
+WAHL="$(dialog "$(t "Setzling macht einen boskoop-USB-Stick.
+
+1. boskoop laden (etwa 4 GB)
+2. prüfen, ob die Datei heil angekommen ist
+3. auf deinen USB-Stick schreiben und nachprüfen
+
+Du brauchst einen USB-Stick mit mindestens 8 GB. Alles, was darauf ist, wird gelöscht." \
+"Seedling makes a boskoop USB stick.
+
+1. download boskoop (about 4 GB)
+2. check that the file arrived intact
+3. write it to your USB stick and check it again
+
+You need a USB stick with at least 8 GB. Everything on it will be erased.")" \
+	"$ABBRECHEN|$(t "Eigene ISO-Datei …" "Own ISO file …")|$(t Los Start)" "$(t Los Start)")"
+case "$WAHL" in
+	"$(t Los Start)") ;;
+	"$(t "Eigene ISO-Datei …" "Own ISO file …")")
+		ZIEL="$(osascript - "$(t "Wähle das boskoop-ISO" "Choose the boskoop ISO")" <<'EOF' 2>/dev/null
+on run argv
+	activate
+	return POSIX path of (choose file with prompt (item 1 of argv))
+end run
+EOF
+)" || exit 0
+		[ -f "$ZIEL" ] || exit 0
+		EIGENE=1 ;;
+	*) exit 0 ;;
+esac
+
+# ---------- 2. Pruefsumme holen ----------
+SOLL="$(curl -fsSL --max-time 30 "$URL.sha256" 2>/dev/null | grep -Eo '[0-9a-fA-F]{64}' | head -1 | tr 'A-F' 'a-f')"
+if [ -z "$SOLL" ]; then
+	if [ -n "$EIGENE" ]; then
+		[ "$(dialog "$(t "Ich erreiche den boskoop-Server gerade nicht und kann die Datei deshalb nicht mit der offiziellen Prüfsumme vergleichen. Sie wird trotzdem nach dem Schreiben mit dem Stick verglichen." \
+			"I can't reach the boskoop server right now, so I can't compare the file with the official checksum. It will still be compared with the stick after writing.")" \
+			"$ABBRECHEN|$(t Weiter Continue)" "$(t Weiter Continue)" 0 warnung)" = "$(t Weiter Continue)" ] || exit 0
+	else
+		ende "$(t "Keine Verbindung zum boskoop-Server. Ist der Mac mit dem Internet verbunden? Dann versuch es bitte gleich nochmal." \
+			"No connection to the boskoop server. Is the Mac connected to the internet? Then please try again in a moment.")"
+	fi
+fi
+
+# laeuft im Hintergrund, zeigt alle 3 s den Stand; Abbrechen beendet den Hintergrundprozess
+# warten PID TEXT-FUNKTION
+warten() {
+	pid=$1; text=$2
+	while kill -0 "$pid" 2>/dev/null; do
+		k="$(dialog "$($text)" "$ABBRECHEN" "$ABBRECHEN" 4)"
+		if [ "$k" = "$ABBRECHEN" ] && kill -0 "$pid" 2>/dev/null; then
+			kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return 2
+		fi
+	done
+	wait "$pid"
+}
+
+pruefen_text() { t "Prüfe die Datei … (1 bis 3 Minuten)" "Checking the file … (1 to 3 minutes)"; }
+
+# pruefen DATEI -> 0 wenn Pruefsumme passt (oder keine bekannt), 1 falsch, 2 abgebrochen
+pruefen() {
+	[ -z "$SOLL" ] && return 0
+	shasum -a 256 "$1" > "$TMP/summe" 2>/dev/null &
+	warten $! pruefen_text || return 2
+	[ "$(cut -c1-64 "$TMP/summe")" = "$SOLL" ]
+}
+
+# ---------- 3. Laden (oder vorhandene Datei nehmen) ----------
+if [ -z "$EIGENE" ] && [ -f "$ZIEL" ]; then
+	pruefen "$ZIEL"; r=$?
+	[ $r = 2 ] && exit 0
+	[ $r = 0 ] && FERTIG=1 || rm -f "$ZIEL"
+fi
+if [ -n "$EIGENE" ]; then
+	pruefen "$ZIEL"; r=$?
+	[ $r = 2 ] && exit 0
+	if [ $r = 1 ]; then
+		[ "$(dialog "$(t "Diese Datei ist nicht das aktuelle boskoop oder sie ist beim Laden beschädigt worden. Lass Setzling lieber selbst laden." \
+			"This file is not the current boskoop, or it got damaged while downloading. Better let Seedling download it.")" \
+			"$ABBRECHEN|$(t "Selbst laden" "Download")" "$(t "Selbst laden" "Download")" 0 warnung)" = "$(t "Selbst laden" "Download")" ] || exit 0
+		EIGENE=; ZIEL="$HOME/Downloads/boskoop.iso"
+	else
+		FERTIG=1
+	fi
+fi
+
+laden_text() {
+	jetzt=$(groesse "$ZIEL.teil")
+	t "boskoop wird geladen … $(prozent "$jetzt" "$GESAMT") %
+$(gb "$jetzt") von $(gb "$GESAMT") GB
+
+Abbrechen geht jederzeit, beim nächsten Mal geht es an derselben Stelle weiter." \
+	"Downloading boskoop … $(prozent "$jetzt" "$GESAMT") %
+$(gb "$jetzt") of $(gb "$GESAMT") GB
+
+You can cancel any time, next time it continues where it stopped."
+}
+
+while [ -z "$FERTIG" ]; do
+	GESAMT="$(curl -fsIL --max-time 30 "$URL" 2>/dev/null | tr -d '\r' | awk 'tolower($1)=="content-length:"{n=$2} END{print n+0}')"
+	[ "$GESAMT" -gt 1000000000 ] 2>/dev/null || ende "$(t "Keine Verbindung zum boskoop-Server. Bitte gleich nochmal versuchen." "No connection to the boskoop server. Please try again in a moment.")"
+	frei=$(( $(df -k "$HOME/Downloads" | awk 'NR==2{print $4}') * 1024 ))
+	[ $(( GESAMT - $(groesse "$ZIEL.teil") + 200000000 )) -lt "$frei" ] || \
+		ende "$(t "Auf dem Mac ist zu wenig Platz. Es braucht etwa $(gb "$GESAMT") GB frei im Ordner Downloads." \
+			"Not enough free space on the Mac. About $(gb "$GESAMT") GB must be free in the Downloads folder.")"
+	curl -fsSL --retry 5 -C - -o "$ZIEL.teil" "$URL" 2>"$TMP/curl" &
+	warten $! laden_text; r=$?
+	[ $r = 2 ] && exit 0
+	if [ $r != 0 ] && [ "$(groesse "$ZIEL.teil")" -lt "$GESAMT" ]; then
+		[ "$(dialog "$(t "Das Laden ist abgebrochen (Internet weg?)." "The download stopped (internet gone?).")" \
+			"$ABBRECHEN|$(t "Nochmal" "Try again")" "$(t "Nochmal" "Try again")" 0 warnung)" = "$(t "Nochmal" "Try again")" ] || exit 0
+		continue
+	fi
+	mv -f "$ZIEL.teil" "$ZIEL"
+	pruefen "$ZIEL"; r=$?
+	[ $r = 2 ] && exit 0
+	if [ $r = 0 ]; then FERTIG=1; else
+		rm -f "$ZIEL"
+		[ "$(dialog "$(t "Die Datei ist beim Laden beschädigt worden. Noch einmal laden?" "The file got damaged while downloading. Download again?")" \
+			"$ABBRECHEN|$(t "Nochmal" "Try again")" "$(t "Nochmal" "Try again")" 0 warnung)" = "$(t "Nochmal" "Try again")" ] || exit 0
+	fi
+done
+ISO_GROESSE=$(groesse "$ZIEL")
+
+# ---------- 4. Stick waehlen: nur externe Datentraeger in Stick-Groesse ----------
+ganz() { df "$1" 2>/dev/null | awk 'NR==2{print $1}' | sed -E 's#^/dev/(disk[0-9]+).*#\1#'; }
+NICHT="$(ganz /) $(ganz "$ZIEL")"
+pb() { "$PLISTBUDDY" -c "Print :$1" "$2" 2>/dev/null; }
+
+# stick_ok DISK -> gibt "Name|Bytes" aus, wenn es ein waehlbarer Stick ist
+stick_ok() {
+	d=$1; p="$TMP/$d.plist"
+	case " $NICHT " in *" $d "*) return 1 ;; esac
+	diskutil info -plist "$d" > "$p" 2>/dev/null || return 1
+	[ "$(pb WholeDisk "$p")" = true ] || return 1
+	proto="$(pb BusProtocol "$p")"
+	[ "$proto" = "Disk Image" ] && return 1
+	[ "$(pb VirtualOrPhysical "$p")" = Virtual ] && return 1
+	if [ "$(pb Internal "$p")" = true ] && [ "$proto" != "Secure Digital" ]; then return 1; fi
+	bytes="$(pb TotalSize "$p")"; [ -z "$bytes" ] && bytes="$(pb Size "$p")"
+	[ "${bytes:-0}" -ge "$MIN_GROESSE" ] && [ "$bytes" -le "$MAX_GROESSE" ] && [ "$bytes" -gt "$ISO_GROESSE" ] || return 1
+	name="$(pb MediaName "$p")"; [ -z "$name" ] && name="$(t "USB-Stick" "USB stick")"
+	echo "$name|$bytes"
+}
+
+while :; do
+	: > "$TMP/liste"
+	for d in $(diskutil list 2>/dev/null | grep -Eo '^/dev/disk[0-9]+' | sed 's#/dev/##'); do
+		s="$(stick_ok "$d")" || continue
+		echo "${s%|*} ($(gb "${s#*|}") GB) – $d" >> "$TMP/liste"
+	done
+	[ -s "$TMP/liste" ] && break
+	[ "$(dialog "$(t "Steck jetzt den USB-Stick ein (mindestens 8 GB) und klick dann auf „Suchen“.
+
+Interne Festplatten und große externe Festplatten zeigt Setzling absichtlich nicht an." \
+		"Plug in the USB stick now (at least 8 GB), then click “Search”.
+
+Seedling deliberately never shows internal disks or big external hard drives.")" \
+		"$ABBRECHEN|$(t Suchen Search)" "$(t Suchen Search)")" = "$(t Suchen Search)" ] || exit 0
+	sleep 2
+done
+
+LISTE=()
+while IFS= read -r z; do LISTE+=("$z"); done < "$TMP/liste"
+STICK="$(osascript - "$NAME" "$(t "Auf welchen Stick soll boskoop?" "Which stick should boskoop go to?")" "${LISTE[@]}" <<'EOF' 2>/dev/null
+on run argv
+	set l to items 3 thru -1 of argv
+	activate
+	set w to choose from list l with title (item 1 of argv) with prompt (item 2 of argv) default items {item 1 of l}
+	if w is false then return ""
+	return item 1 of w
+end run
+EOF
+)"
+[ -n "$STICK" ] || exit 0
+DISK="${STICK##* }"
+case "$DISK" in disk[0-9]*) ;; *) exit 1 ;; esac
+STICK_NAME="${STICK% – *}"
+
+[ "$(dialog "$(t "Alles auf „$STICK_NAME“ wird gelöscht.
+
+Danach steht dort boskoop drauf. Wirklich?" \
+	"Everything on “$STICK_NAME” will be erased.
+
+Afterwards it will hold boskoop. Are you sure?")" \
+	"$ABBRECHEN|$(t "Löschen und schreiben" "Erase and write")" "$ABBRECHEN" 0 warnung)" = "$(t "Löschen und schreiben" "Erase and write")" ] || exit 0
+# Noch einmal pruefen, kurz bevor geschrieben wird (Stick getauscht?)
+s="$(stick_ok "$DISK")" && [ "${s%|*} ($(gb "${s#*|}") GB)" = "$STICK_NAME" ] || \
+	ende "$(t "Der Stick hat sich inzwischen geändert. Bitte Setzling nochmal öffnen." "The stick changed in the meantime. Please open Seedling again.")"
+
+# ---------- 5. Schreiben und nachpruefen (als Administrator) ----------
+STAND="$TMP/stand"; : > "$STAND"
+osascript - "$RES/schreiben.sh" "$DISK" "$ZIEL" "$STAND" "$SOLL" "$(t "Setzling braucht dein Passwort, um den USB-Stick zu beschreiben." "Seedling needs your password to write the USB stick.")" <<'EOF' >/dev/null 2>&1 &
+on run argv
+	set {skript, disk, iso, stand, soll, frage} to argv
+	do shell script "/bin/sh " & quoted form of skript & " " & quoted form of disk & " " & quoted form of iso & " " & quoted form of stand & " " & quoted form of soll with prompt frage with administrator privileges
+end run
+EOF
+ADMIN=$!
+
+schreiben_text() {
+	z="$(tail -1 "$STAND" 2>/dev/null)"
+	case "$z" in
+		schreibe*) n=${z#schreibe }
+			t "boskoop wird auf den Stick geschrieben … $(prozent "$n" "$ISO_GROESSE") %
+$(gb "$n") von $(gb "$ISO_GROESSE") GB
+
+Bitte den Stick nicht abziehen." \
+			"Writing boskoop to the stick … $(prozent "$n" "$ISO_GROESSE") %
+$(gb "$n") of $(gb "$ISO_GROESSE") GB
+
+Please don't unplug the stick." ;;
+		start) t "Der Stick wird vorbereitet …" "Preparing the stick …" ;;
+		pruefe*) t "Fast fertig: Setzling liest den Stick zur Kontrolle noch einmal …" "Almost done: Seedling reads the stick back to check it …" ;;
+		*) t "Warte auf dein Passwort …" "Waiting for your password …" ;;
+	esac
+}
+# Solange das Passwortfenster offen ist, keinen Dialog zeigen (der wuerde ihm den Fokus stehlen)
+while kill -0 "$ADMIN" 2>/dev/null && [ ! -s "$STAND" ]; do sleep 1; done
+# Abbrechen geht hier nicht (der Schreibvorgang laeuft als Administrator), nur ein Knopf zum Weiterwarten
+while kill -0 "$ADMIN" 2>/dev/null; do
+	dialog "$(schreiben_text)" "$(t "Bitte warten" "Please wait")" "$(t "Bitte warten" "Please wait")" 3 >/dev/null
+done
+
+ERGEBNIS="$(tail -1 "$STAND" 2>/dev/null)"
+case "$ERGEBNIS" in
+	"fertig ok")
+		if [ -n "$DE" ]; then ANL="$ANLEITUNG_DE"; else ANL="$ANLEITUNG_EN"; fi
+		k="$(dialog "$(t "Fertig! Der boskoop-Stick ist geschrieben und geprüft. Du kannst ihn jetzt abziehen.
+
+So startest du boskoop: Mac ausschalten, Stick einstecken, beim Einschalten die Wahltaste (Alt) gedrückt halten und „EFI Boot“ wählen.
+
+Meldet der Mac jetzt, dass er den Stick nicht lesen kann: einfach „Auswerfen“ klicken, das ist normal." \
+			"Done! The boskoop stick is written and checked. You can unplug it now.
+
+To start boskoop: shut down the Mac, plug in the stick, hold the Option (Alt) key while switching on and choose “EFI Boot”.
+
+If the Mac now says it can't read the stick: just click “Eject”, that's normal.")" \
+			"$(t Anleitung Guide)|OK" "OK")"
+		[ "$k" = "$(t Anleitung Guide)" ] && open "$ANL"
+		exit 0 ;;
+	"fehler pruefung")
+		ende "$(t "Der Stick wurde beschrieben, aber beim Nachprüfen stimmte etwas nicht. Der Stick ist vielleicht kaputt. Versuch es bitte mit einem anderen Stick." \
+			"The stick was written, but the check found a problem. The stick may be faulty. Please try another stick.")" ;;
+	fehler*)
+		ende "$(t "Das Schreiben hat nicht geklappt ($ERGEBNIS). Zieh den Stick ab, steck ihn wieder ein und versuch es nochmal." \
+			"Writing did not work ($ERGEBNIS). Unplug the stick, plug it in again and try once more.")" ;;
+	*)	exit 0 ;;   # Passwortfenster abgebrochen
+esac
