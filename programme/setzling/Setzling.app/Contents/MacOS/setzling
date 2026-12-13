@@ -117,12 +117,17 @@ fi
 FENSTER="$TMP/fenster"; FPID=
 # fenster_zeigen TITEL fest|offen VON BIS  (VON/BIS: Wachstum des Setzlings, Stufen 0..9)
 fenster_zeigen() {
-	printf '%s\n' -1 > "$FENSTER"
-	osascript -l JavaScript "$RES/fortschritt.js" "$FENSTER" "$1" "$2" "$(t de en)" "$RES" "$3" "$4" > "$TMP/fenster.antwort" 2>>"$LOG" &
+	VON=$3; BIS=$4; ST=$3
+	printf '%s\n' "-1 $VON" > "$FENSTER"
+	osascript -l JavaScript "$RES/fortschritt.js" "$FENSTER" "$1" "$2" "$(t de en)" "$RES" > "$TMP/fenster.antwort" 2>>"$LOG" &
 	FPID=$!
 }
-# fenster_stand "PROZENT\nTEXT"
-fenster_stand() { printf '%s\n' "$1" > "$FENSTER.neu" && mv -f "$FENSTER.neu" "$FENSTER"; }
+# fenster_stand "PROZENT\nTEXT": rechnet dazu die Groesse des Setzlings (VON..BIS) aus
+fenster_stand() {
+	p=$(printf '%s\n' "$1" | head -1)
+	if [ "$p" -ge 0 ] 2>/dev/null; then st=$(( VON + p * (BIS - VON + 1) / 101 )); [ "$st" -gt "$ST" ] && ST=$st; fi
+	{ echo "$p $ST"; printf '%s\n' "$1" | tail -n +2; } > "$FENSTER.neu" && mv -f "$FENSTER.neu" "$FENSTER"
+}
 fenster_zu() {
 	[ -n "$FPID" ] || return 0
 	echo ENDE > "$FENSTER"; wait "$FPID" 2>/dev/null; FPID=

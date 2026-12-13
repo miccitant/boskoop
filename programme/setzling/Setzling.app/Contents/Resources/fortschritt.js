@@ -1,9 +1,9 @@
 // Setzling: ein Fortschrittsfenster mit Balken, das offen bleibt (JavaScript for Automation, macOS 10.10+).
-// Aufruf: osascript -l JavaScript fortschritt.js STANDDATEI TITEL fest|offen de|en RESSOURCEN VON BIS
-// VON/BIS: Wachstumsstufen (0..9), zwischen denen der Baum mit 0..100 % waechst.
+// Aufruf: osascript -l JavaScript fortschritt.js STANDDATEI TITEL fest|offen de|en RESSOURCEN
 // Links waechst ein Pixel-Setzling mit dem Fortschritt (baum/baum-STUFE-WIND.png) und wiegt sich im Wind;
 // unten wechseln kurze Saetze ueber boskoop (tipps.de.txt / tipps.en.txt).
-// STANDDATEI: 1. Zeile Prozent (-1 = unbestimmt), danach der Text; "ENDE" schliesst das Fenster.
+// STANDDATEI: 1. Zeile "PROZENT STUFE" (Prozent -1 = unbestimmt, Stufe 0..9 = Groesse des Setzlings),
+// danach der Text; "ENDE" schliesst das Fenster.
 // Ohne "fest" hat das Fenster einen Schliessknopf: Schliessen = Abbrechen (Rueckgabe "abbruch").
 ObjC.import('Cocoa');
 
@@ -15,8 +15,6 @@ function lesen(datei) {
 
 function run(argv) {
 	var datei = argv[0], titel = argv[1], fest = argv[2] === 'fest', sprache = argv[3] || 'de', res = argv[4] || '';
-	function zahl(x, sonst) { var n = parseInt(String(x), 10); return isNaN(n) ? sonst : Math.max(0, Math.min(9, n)); }
-	var von = zahl(argv[5], 0), bis = zahl(argv[6], 9);
 	var tipps = (lesen(res + '/tipps.' + sprache + '.txt') || '').split('\n').filter(function (z) { return z.length > 0; });
 	var bilder = {};
 	function baum(stufe, wind) {
@@ -49,9 +47,9 @@ function run(argv) {
 	win.contentView.addSubview(text);
 	win.contentView.addSubview(balken);
 	win.contentView.addSubview(tipp);
-	var stufe = von, wind = 0, takt = 0, tippNr = 0;
+	var stufe = 0, wind = 0, takt = 0, tippNr = 0;
 	if (tipps.length) tipp.stringValue = tipps[0];
-	bildfeld.image = baum(von, 0);
+	bildfeld.image = baum(0, 0);
 	win.center;
 	win.makeKeyAndOrderFront(null);
 	app.activateIgnoringOtherApps(true);
@@ -64,7 +62,9 @@ function run(argv) {
 			zuletzt = s;
 			if (s.indexOf('ENDE') === 0) break;
 			var nl = s.indexOf('\n');
-			var p = parseInt(nl < 0 ? s : s.slice(0, nl), 10);
+			var kopf = (nl < 0 ? s : s.slice(0, nl)).split(' ');
+			var p = parseInt(kopf[0], 10), st = parseInt(kopf[1], 10);
+			if (!isNaN(st)) stufe = Math.max(0, Math.min(9, st));
 			text.stringValue = nl < 0 ? '' : s.slice(nl + 1);
 			if (isNaN(p) || p < 0) { balken.indeterminate = true; balken.startAnimation(null); }
 			else {

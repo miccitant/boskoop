@@ -29,10 +29,10 @@ jobs:
         run: |
           set -e
           R=programme/setzling/Setzling.app/Contents/Resources
-          F=$(mktemp); printf '%s\n' -1 "Probe …" > "$F"
-          osascript -l JavaScript $R/fortschritt.js "$F" "Setzling" offen de "$PWD/$R" 0 9 > antwort.txt 2> fehler.txt &
+          F=$(mktemp); printf '%s\n' "-1 0" "Probe …" > "$F"
+          osascript -l JavaScript $R/fortschritt.js "$F" "Setzling" offen de "$PWD/$R" > antwort.txt 2> fehler.txt &
           P=$!
-          for i in 10 30 50 70 85; do sleep 2; printf '%s\n' "$i" "boskoop wird geladen … $i %" "1,2 von 4,1 GB" > "$F"; done
+          for i in 10 30 50 70 85; do sleep 2; printf '%s\n' "$i $((i/11))" "boskoop wird geladen … $i %" "1,2 von 4,1 GB" > "$F"; done
           sleep 3
           # Bildschirmfoto ins Protokoll (zum Ansehen ohne Mac): verkleinert, base64
           if screencapture -x bild.png 2>/dev/null && [ -s bild.png ]; then
