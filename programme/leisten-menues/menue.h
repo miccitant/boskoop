@@ -38,6 +38,7 @@ typedef struct {
   gpointer daten;
   void (*leiste_zu) (gpointer); /* danach: Leiste (Knopf zuruecksetzen) */
   gpointer leiste_daten;
+  gboolean (*taste) (gpointer daten, GdkEventKey *e); /* eigene Tasten des Teils (z. B. Lautstaerke im Tonmenue) */
 } Menue;
 
 static void
@@ -302,51 +303,13 @@ menue_regler (Regler *r)
 }
 
 /* ---------- Fenster ---------- */
-/* Das offene Menue haelt die Tastatur fest; Sondertasten (Lautstaerke, Helligkeit, Druck …) wuerden sonst
- * nicht beim System-Kuerzel ankommen. Darum: Kuerzel aus xfce4-keyboard-shortcuts nachschlagen und starten. */
-static gboolean
-menue_sondertaste (GdkEventKey *e)
-{
-  /* XF86-Sondertasten liegen bei 0x1008FFxx; GDK nennt sie ohne "XF86" (z. B. AudioRaiseVolume).
-   * Dazu die Druck-Taste (Bildschirmfotos, falls Toshy sie nicht selbst startet). */
-  char n[64];
-  if ((e->keyval & 0xFFFFFF00) == 0x1008FF00)
-    {
-      const char *name = gdk_keyval_name (e->keyval);
-      if (!name) return FALSE;
-      g_snprintf (n, sizeof n, "%s%s", g_str_has_prefix (name, "XF86") ? "" : "XF86", name);
-    }
-  else if (e->keyval == GDK_KEY_Print || e->keyval == GDK_KEY_Sys_Req) g_strlcpy (n, "Print", sizeof n);
-  else return FALSE;
-  gboolean sh = (e->state & GDK_SHIFT_MASK) != 0, alt = (e->state & GDK_MOD1_MASK) != 0, ctl = (e->state & GDK_CONTROL_MASK) != 0;
-  char *pfade[3] = { NULL, NULL, NULL };
-  int i = 0;
-  if (sh && alt) pfade[i++] = g_strdup_printf ("/commands/custom/<Shift><Alt>%s", n);
-  else if (sh) pfade[i++] = g_strdup_printf ("/commands/custom/<Shift>%s", n);
-  else if (alt) pfade[i++] = g_strdup_printf ("/commands/custom/<Alt>%s", n);
-  else if (ctl) pfade[i++] = g_strdup_printf ("/commands/custom/<Primary>%s", n);
-  if (!(sh || alt || ctl) || (sh && alt)) pfade[i] = g_strdup_printf ("/commands/custom/%s", n);
-  gboolean getan = FALSE;
-  for (int j = 0; j < 3 && pfade[j] && !getan; j++)
-    {
-      char *argv[] = { "xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-p", pfade[j], NULL };
-      char *aus = NULL;
-      int st = 1;
-      if (g_spawn_sync (NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, &aus, NULL, &st, NULL)
-          && st == 0 && aus && *g_strstrip (aus))
-        getan = g_spawn_command_line_async (aus, NULL);
-      g_free (aus);
-    }
-  for (int j = 0; j < 3; j++) g_free (pfade[j]);
-  return getan;
-}
-
 static gboolean
 menue_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
 {
-  (void) u;
+  Menue *m = u;
   if (e->keyval == GDK_KEY_Escape) { gtk_widget_destroy (w); return TRUE; }
-  return menue_sondertaste (e);
+  if (m->taste && m->taste (m->daten, e)) return TRUE;
+  return overlay_sondertaste (e);
 }
 
 static void
@@ -375,7 +338,7 @@ menue_neu (Menue *m)
   gtk_window_set_resizable (GTK_WINDOW (w), FALSE);
   gtk_window_set_type_hint (GTK_WINDOW (w), GDK_WINDOW_TYPE_HINT_POPUP_MENU);
   overlay_einrichten (w);
-  g_signal_connect (w, "key-press-event", G_CALLBACK (menue_taste), NULL);
+  g_signal_connect (w, "key-press-event", G_CALLBACK (menue_taste), m);
   g_signal_connect (w, "destroy", G_CALLBACK (menue_weg), m);
   m->tafel = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   menue_klasse (m->tafel, "tafel");
