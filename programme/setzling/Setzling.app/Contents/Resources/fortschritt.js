@@ -69,8 +69,6 @@ function run(argv) {
 			if (isNaN(p) || p < 0) { balken.indeterminate = true; balken.startAnimation(null); }
 			else {
 				balken.stopAnimation(null); balken.indeterminate = false; balken.doubleValue = p;
-				var neu = von + Math.floor(p / 100 * (bis - von + 0.999));
-				if (!isNaN(neu)) stufe = Math.max(stufe, Math.min(bis, neu));    // waechst nur, schrumpft nie
 			}
 		}
 		// Animation: alle 0,5 s ein Windbild, alle 7 s ein neuer Satz
@@ -80,9 +78,9 @@ function run(argv) {
 		if (tipps.length && takt % 14 === 0) { tippNr = (tippNr + 1) % tipps.length; tipp.stringValue = tipps[tippNr]; }
 		if (!win.isVisible) return 'abbruch';
 		// Ereignisse (Klicks, Schliessknopf) eine halbe Sekunde lang abarbeiten
-		var bis = $.NSDate.dateWithTimeIntervalSinceNow(0.5);
+		var frist = $.NSDate.dateWithTimeIntervalSinceNow(0.5);
 		while (true) {
-			var ev = app.nextEventMatchingMaskUntilDateInModeDequeue(maske, bis, $.NSDefaultRunLoopMode, true);
+			var ev = app.nextEventMatchingMaskUntilDateInModeDequeue(maske, frist, $.NSDefaultRunLoopMode, true);
 			if (!ev || ev.isNil()) break;
 			app.sendEvent(ev);
 		}
