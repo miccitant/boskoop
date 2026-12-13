@@ -20,7 +20,10 @@ function run(argv) {
 	var bilder = {};
 	function baum(stufe, wind) {
 		var k = stufe + '-' + wind;
-		if (!bilder[k]) bilder[k] = $.NSImage.alloc.initWithContentsOfFile(res + '/baum/baum-' + k + '.png');
+		if (!bilder[k]) {
+			bilder[k] = $.NSImage.alloc.initWithContentsOfFile($(res + '/baum/baum-' + k + '.png'));
+			if (!bilder[k] || bilder[k].isNil()) console.log('Bild fehlt: ' + res + '/baum/baum-' + k + '.png');
+		}
 		return bilder[k];
 	}
 	var app = $.NSApplication.sharedApplication;
@@ -31,7 +34,7 @@ function run(argv) {
 	win.releasedWhenClosed = false;
 	win.level = 3;                                    // schwebt ueber anderen Fenstern
 	var bildfeld = $.NSImageView.alloc.initWithFrame($.NSMakeRect(20, 40, 128, 128));
-	bildfeld.imageScaling = 0;                       // nicht weichzeichnen: Pixel bleiben scharf
+	bildfeld.imageScaling = 3;                       // NSImageScaleNone: in Originalgroesse (128 px)
 	var text = $.NSTextField.alloc.initWithFrame($.NSMakeRect(168, 96, 372, 84));
 	text.bezeled = false; text.drawsBackground = false; text.editable = false; text.selectable = false;
 	text.font = $.NSFont.systemFontOfSize(13);
