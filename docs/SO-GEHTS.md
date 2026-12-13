@@ -37,6 +37,18 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 2. Die Datei heißt `boskoop-22.3.3.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
 3. **Klappt es nicht?** Dieselbe Datei gibt es auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso). Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): der macht nach einem Abbruch einfach weiter.
 
+4. **Prüfen, ob der Download heil ist** (empfohlen, dauert eine Minute): Terminal öffnen (Programme › Dienstprogramme › Terminal), diese Zeile hineinkopieren und Enter drücken:
+
+   ```
+   shasum -a 256 ~/Downloads/boskoop-22.3.3.iso
+   ```
+
+   Wichtig ist das Leerzeichen zwischen `256` und `~/Downloads`. Herauskommen muss genau diese Zeichenfolge:
+
+   `d6231268136965d87c157cfe2b36c7da586e89913cb93b4de29eb6af25412305`
+
+   Steht dort etwas anderes, die Datei löschen und noch einmal herunterladen.
+
 Eine „ISO“ ist eine Art Paket, in dem das ganze System steckt. Öffne sie nicht per Doppelklick, sie kommt im nächsten Schritt auf den Stick.
 
 ## Schritt 3: Den USB-Stick vorbereiten
@@ -44,6 +56,8 @@ Eine „ISO“ ist eine Art Paket, in dem das ganze System steckt. Öffne sie ni
 Dafür gibt es das kostenlose Programm **balenaEtcher**.
 
 1. Auf **[etcher.balena.io](https://etcher.balena.io)** balenaEtcher für deinen Computer herunterladen und öffnen. Am Mac: die Datei öffnen und das Programm in den Ordner „Programme“ ziehen.
+   - **Älterer Mac mit macOS 10.11 El Capitan bis 10.15 Catalina?** Die neueste Version braucht macOS 11 oder neuer, ihr Symbol ist dann durchgestrichen. Nimm stattdessen **[balenaEtcher 1.18.11](https://github.com/balena-io/etcher/releases/download/v1.18.11/balenaEtcher-1.18.11.dmg)**, sie macht genau dasselbe.
+   - Sagt macOS beim ersten Start, es könne das Programm nicht öffnen: Rechtsklick auf balenaEtcher, dann „Öffnen“.
 2. Den USB-Stick einstecken.
 3. In balenaEtcher:
    - **„Flash from file“** klicken und `boskoop-22.3.3.iso` aus dem Ordner „Downloads“ wählen.

@@ -26,7 +26,7 @@ Nicht dabei: Google Chrome und andere Programme, die man nicht weitergeben darf.
 ## Auf einen USB-Stick schreiben (mind. 8 GB, wird gelöscht)
 
 - Linux Mint: Rechtsklick auf die ISO-Datei → „Mit USB-Abbilderstellung öffnen“ → Stick wählen → Schreiben
-- Mac oder Windows: mit balenaEtcher (etcher.balena.io)
+- Mac oder Windows: mit balenaEtcher (etcher.balena.io). Auf macOS 10.11 bis 10.15 (Catalina) ist dessen Symbol durchgestrichen, dort [balenaEtcher 1.18.11](https://github.com/balena-io/etcher/releases/download/v1.18.11/balenaEtcher-1.18.11.dmg) nehmen.
 
 ## Installieren
 

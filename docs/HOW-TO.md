@@ -37,6 +37,18 @@ Later, the built-in migration assistant brings your data back from the backup.
 2. The file is called `boskoop-22.3.3.iso` and is about 4 GB. With fast internet this takes a few minutes, otherwise half an hour or longer.
 3. **Doesn't work?** The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso). If you have a torrent app, use the [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): it simply resumes after an interruption.
 
+4. **Check that the download is intact** (recommended, takes a minute): open Terminal (Applications › Utilities › Terminal), paste this line and press Return:
+
+   ```
+   shasum -a 256 ~/Downloads/boskoop-22.3.3.iso
+   ```
+
+   Mind the space between `256` and `~/Downloads`. The result must be exactly this string:
+
+   `d6231268136965d87c157cfe2b36c7da586e89913cb93b4de29eb6af25412305`
+
+   If it shows something else, delete the file and download it again.
+
 An "ISO" is a kind of package that holds the whole system. Don't open it with a double-click; it goes onto the stick in the next step.
 
 ## Step 3: Prepare the USB stick
@@ -44,6 +56,8 @@ An "ISO" is a kind of package that holds the whole system. Don't open it with a 
 There is a free app for this called **balenaEtcher**.
 
 1. Download balenaEtcher for your computer from **[etcher.balena.io](https://etcher.balena.io)** and open it. On a Mac: open the file and drag the app into the "Applications" folder.
+   - **Older Mac with macOS 10.11 El Capitan to 10.15 Catalina?** The latest version needs macOS 11 or newer, so its icon is crossed out. Use **[balenaEtcher 1.18.11](https://github.com/balena-io/etcher/releases/download/v1.18.11/balenaEtcher-1.18.11.dmg)** instead, it does exactly the same.
+   - If macOS says it can't open the app the first time: right-click balenaEtcher, then "Open".
 2. Plug in the USB stick.
 3. In balenaEtcher:
    - Click **"Flash from file"** and choose `boskoop-22.3.3.iso` from the "Downloads" folder.

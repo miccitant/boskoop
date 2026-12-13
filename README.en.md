@@ -32,7 +32,7 @@ You don't need any Linux knowledge, and you don't have to type commands.
 
 1. **Back up your data**, for example with Time Machine. Installing erases macOS.
 2. **Download boskoop:** [download boskoop-22.3.3.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (about 4 GB, fast in Europe too). Other locations: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent).
-3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io).
+3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io). On macOS 10.11 to 10.15 (Catalina) its icon is crossed out; use [balenaEtcher 1.18.11](https://github.com/balena-io/etcher/releases/download/v1.18.11/balenaEtcher-1.18.11.dmg) there. Step by step with checksum: [How-to](docs/HOW-TO.md).
 4. **Start from the stick:** turn on the Mac, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
 5. **Install:** double-click "Install boskoop 22.3.3" on the desktop and follow the questions.
 6. **Bring your data back** with the migration assistant in the welcome tour.
