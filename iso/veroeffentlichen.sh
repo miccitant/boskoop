@@ -41,10 +41,33 @@ if [ "$NUR" = alle ] || [ "$NUR" = r2 ]; then
     R2K=$(tr -d ' \n' < "$R2_SCHLUESSEL")
     r2() { curl --fail --retry 5 --retry-delay 30 --aws-sigv4 "aws:amz:auto:s3" --user "$R2K" \
         --header "x-amz-content-sha256: UNSIGNED-PAYLOAD" "$@"; }
-    echo "== Cloudflare R2: aktuell/boskoop.iso (ersetzt die vorige Version)"
-    r2 --progress-bar -o /dev/null --header "Content-Type: application/x-iso9660-image" \
-        --header "Content-Disposition: attachment; filename=\"boskoop-$VERSION.iso\"" \
-        --upload-file "$ISO" "$R2_ZIEL/boskoop.iso"
+    echo "== Cloudflare R2: aktuell/boskoop.iso (ersetzt die vorige Version, in Teilen)"
+    # In Teilen (S3 Multipart): ein einzelner PUT ueber 4 GB brach bei 22.3.3 nach 58 % ab
+    # (connection reset). Jeder Teil wird einzeln wiederholt; erst "Abschliessen" ersetzt die alte Datei.
+    URL="$R2_ZIEL/boskoop.iso"
+    TEIL_MB=${TEIL_MB:-64}
+    TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+    r2 -sS -X POST -o "$TMP/start.xml" --header "Content-Type: application/x-iso9660-image" \
+        --header "Content-Disposition: attachment; filename=\"boskoop-$VERSION.iso\"" "$URL?uploads="
+    UPLOAD=$(sed -n 's:.*<UploadId>\(.*\)</UploadId>.*:\1:p' "$TMP/start.xml")
+    [ -n "$UPLOAD" ] || { echo "R2: kein UploadId"; cat "$TMP/start.xml"; exit 1; }
+    UID_Q=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$UPLOAD")
+    TEILE=$(( (GROESSE + TEIL_MB*1048576 - 1) / (TEIL_MB*1048576) ))
+    echo "<CompleteMultipartUpload>" > "$TMP/ende.xml"
+    n=1
+    while [ $n -le $TEILE ]; do
+        dd if="$ISO" of="$TMP/teil" bs=1M skip=$(( (n-1)*TEIL_MB )) count=$TEIL_MB status=none
+        r2 -sS -o /dev/null -D "$TMP/kopf" --upload-file "$TMP/teil" "$URL?partNumber=$n&uploadId=$UID_Q"
+        ETAG=$(tr -d '\r' < "$TMP/kopf" | sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' | tail -1)
+        [ -n "$ETAG" ] || { echo "R2: Teil $n ohne ETag"; exit 1; }
+        echo "<Part><PartNumber>$n</PartNumber><ETag>$ETAG</ETag></Part>" >> "$TMP/ende.xml"
+        echo "  R2 Teil $n/$TEILE fertig ($(( n*100/TEILE )) %)"
+        n=$((n + 1))
+    done
+    echo "</CompleteMultipartUpload>" >> "$TMP/ende.xml"
+    r2 -sS -X POST -o "$TMP/fertig.xml" --header "Content-Type: application/xml" \
+        --data-binary @"$TMP/ende.xml" "$URL?uploadId=$UID_Q"
+    grep -q "<CompleteMultipartUploadResult" "$TMP/fertig.xml" || { echo "R2: Abschliessen fehlgeschlagen"; cat "$TMP/fertig.xml"; exit 1; }
     r2 -sS -o /dev/null --header "Content-Type: text/plain" --upload-file "$SUM" "$R2_ZIEL/boskoop.iso.sha256"
     echo "R2 fertig: https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso"
 fi
