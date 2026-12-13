@@ -115,10 +115,10 @@ fi
 
 # ---------- Fortschrittsfenster (eins, mit Balken; Resources/fortschritt.js) ----------
 FENSTER="$TMP/fenster"; FPID=
-# fenster_zeigen TITEL [fest]
+# fenster_zeigen TITEL fest|offen VON BIS  (VON/BIS: Wachstum des Setzlings, Stufen 0..9)
 fenster_zeigen() {
 	printf '%s\n' -1 > "$FENSTER"
-	osascript -l JavaScript "$RES/fortschritt.js" "$FENSTER" "$1" "${2:-}" > "$TMP/fenster.antwort" 2>/dev/null &
+	osascript -l JavaScript "$RES/fortschritt.js" "$FENSTER" "$1" "$2" "$(t de en)" "$RES" "$3" "$4" > "$TMP/fenster.antwort" 2>>"$LOG" &
 	FPID=$!
 }
 # fenster_stand "PROZENT\nTEXT"
@@ -128,10 +128,10 @@ fenster_zu() {
 	echo ENDE > "$FENSTER"; wait "$FPID" 2>/dev/null; FPID=
 }
 
-# warten PID TEXT-FUNKTION: zeigt den Stand, bis PID fertig ist. Fenster schliessen = abbrechen (Rueckgabe 2)
+# warten PID TEXT-FUNKTION VON BIS: zeigt den Stand, bis PID fertig ist. Fenster schliessen = abbrechen (Rueckgabe 2)
 warten() {
 	pid=$1; text=$2
-	fenster_zeigen "$NAME"
+	fenster_zeigen "$NAME" offen "$3" "$4"
 	while kill -0 "$pid" 2>/dev/null; do
 		fenster_stand "$($text)"
 		if ! kill -0 "$FPID" 2>/dev/null && grep -q abbruch "$TMP/fenster.antwort" 2>/dev/null; then
@@ -149,7 +149,7 @@ pruefen_text() { echo -1; t "Prüfe, ob die Datei heil ist … (1 bis 3 Minuten)
 pruefen() {
 	[ -z "$SOLL" ] && return 0
 	shasum -a 256 "$1" > "$TMP/summe" 2>/dev/null &
-	warten $! pruefen_text || return 2
+	warten $! pruefen_text 6 6 || return 2
 	[ "$(cut -c1-64 "$TMP/summe")" = "$SOLL" ]
 }
 
@@ -193,7 +193,7 @@ while [ -z "$FERTIG" ]; do
 		ende "$(t "Auf dem Mac ist zu wenig Platz. Es braucht etwa $(gb "$GESAMT") GB frei im Ordner Downloads." \
 			"Not enough free space on the Mac. About $(gb "$GESAMT") GB must be free in the Downloads folder.")"
 	curl -fsSL --retry 5 -C - -o "$ZIEL.teil" "$URL" 2>"$TMP/curl" &
-	warten $! laden_text; r=$?
+	warten $! laden_text 0 6; r=$?
 	[ $r = 2 ] && exit 0
 	if [ $r != 0 ] && [ "$(groesse "$ZIEL.teil")" -lt "$GESAMT" ]; then
 		[ "$(dialog "$(t "Das Laden ist abgebrochen (Internet weg?)." "The download stopped (internet gone?).")" \
@@ -313,7 +313,7 @@ Please don't unplug the stick." ;;
 while kill -0 "$ADMIN" 2>/dev/null && [ ! -s "$STAND" ]; do sleep 1; done
 # Abbrechen geht hier nicht (der Schreibvorgang laeuft als Administrator): Fenster ohne Schliessknopf
 if kill -0 "$ADMIN" 2>/dev/null; then
-	fenster_zeigen "$NAME" fest
+	fenster_zeigen "$NAME" fest 6 9
 	while kill -0 "$ADMIN" 2>/dev/null; do fenster_stand "$(schreiben_text)"; sleep 1; done
 	fenster_zu
 fi
@@ -322,6 +322,7 @@ ERGEBNIS="$(tail -1 "$STAND" 2>/dev/null)"
 log "Ergebnis: ${ERGEBNIS:-leer} | $(tr '\n' ' ' < "$STAND") | $(cat "$TMP/admin.fehler" "$STAND.fehler" 2>/dev/null | tr '\n' ' ')"
 case "$ERGEBNIS" in
 	"fertig ok")
+		[ -f "$RES/fertig.icns" ] && SYMBOL="$RES/fertig.icns"   # der ausgewachsene Setzling mit Aepfeln
 		if [ -n "$DE" ]; then ANL="$ANLEITUNG_DE"; else ANL="$ANLEITUNG_EN"; fi
 		k="$(dialog "$(t "Fertig! Der boskoop-Stick ist geschrieben und geprüft. Du kannst ihn jetzt abziehen.
 
