@@ -47,6 +47,9 @@ jobs:
           printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/z.p12"
           security import "$RUNNER_TEMP/z.p12" -k "$KC" -P "$P12_PW" -T /usr/bin/codesign
           rm -f "$RUNNER_TEMP/z.p12"
+          # Zwischenzertifikat Developer ID G2 (fehlt sonst womoeglich in der Signatur)
+          curl -fsSL -o "$RUNNER_TEMP/g2.der" http://certs.apple.com/devidg2.der && \
+            security import "$RUNNER_TEMP/g2.der" -k "$KC" || echo "::warning::G2-Zwischenzertifikat nicht geladen"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KC" >/dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           ID=$(security find-identity -v -p codesigning "$KC" | awk -F'"' '/Developer ID Application/{print $2; exit}')
