@@ -36,53 +36,23 @@ typedef struct {
   XfcePanelPlugin *plugin;
   GtkWidget *knopf, *bild;
   Teil *teil;
+  const char *symbol;
   int groesse;
 } Leiste;
-
-/* Pixel je Symbol-Pixel in Geraete-Pixeln: ganzzahlig, damit es scharf bleibt */
-static double
-einheit (Leiste *l, int *geraet)
-{
-  int f = gtk_widget_get_scale_factor (l->bild);
-  int g = xfce_panel_plugin_get_icon_size (l->plugin);
-  int d = MAX (1, (int) (g * f / 9.0 + 0.5));
-  if (geraet) *geraet = d;
-  return (double) d / f;
-}
-
-static gboolean
-bild_malen (GtkWidget *w, cairo_t *cr, gpointer u)
-{
-  Leiste *l = u;
-  GtkStyleContext *k = gtk_widget_get_style_context (l->knopf);
-  GdkRGBA c;
-  gtk_style_context_get_color (k, gtk_style_context_get_state (k), &c);
-  PixelFarbe f = { c.red, c.green, c.blue };
-  double e = einheit (l, NULL);
-  int b = l->teil->bild (l->teil, NULL, e, &f);
-  int f2 = gtk_widget_get_scale_factor (w);
-  /* auf ganze Geraete-Pixel runden, sonst wird es unscharf */
-  double x = floor ((gtk_widget_get_allocated_width (w) - b * e) / 2 * f2) / f2;
-  double y = floor ((gtk_widget_get_allocated_height (w) - 8 * e) / 2 * f2) / f2;
-  cairo_translate (cr, x, y);
-  cairo_set_antialias (cr, CAIRO_ANTIALIAS_NONE);
-  l->teil->bild (l->teil, cr, e, &f);
-  return TRUE;
-}
 
 static void
 symbol_neu (gpointer u)
 {
   Leiste *l = u;
-  double e = einheit (l, NULL);
-  PixelFarbe f = { 1, 1, 1 };
-  int b = (int) ceil (l->teil->bild (l->teil, NULL, e, &f) * e);
-  if (b != l->groesse)
+  const char *s = l->teil->symbol (l->teil);
+  int g = xfce_panel_plugin_get_icon_size (l->plugin);
+  if (!l->symbol || !g_str_equal (l->symbol, s) || l->groesse != g)
     {
-      l->groesse = b;
-      gtk_widget_set_size_request (l->bild, b, (int) ceil (8 * e));
+      l->symbol = g_intern_string (s);
+      l->groesse = g;
+      gtk_image_set_from_icon_name (GTK_IMAGE (l->bild), s, GTK_ICON_SIZE_BUTTON);
+      gtk_image_set_pixel_size (GTK_IMAGE (l->bild), g);
     }
-  gtk_widget_queue_draw (l->bild);
   if (l->teil->da) gtk_widget_set_visible (l->knopf, l->teil->da (l->teil));
   char *tip = l->teil->menue.fenster ? NULL : l->teil->tipp (l->teil);
   gtk_widget_set_tooltip_text (l->knopf, tip);
@@ -131,7 +101,6 @@ groesse (XfcePanelPlugin *p, gint g, gpointer u)
 {
   Leiste *l = u;
   g /= xfce_panel_plugin_get_nrows (p);
-  /* Knopf mindestens quadratisch, breitere Symbole (Akku) duerfen ihn verbreitern */
   gtk_widget_set_size_request (l->knopf, g, g);
   l->groesse = -1;
   symbol_neu (l);
@@ -158,10 +127,7 @@ bauen (XfcePanelPlugin *p)
   l->plugin = p;
   l->knopf = xfce_panel_create_toggle_button ();
   gtk_widget_add_events (l->knopf, GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
-  l->bild = gtk_drawing_area_new ();
-  gtk_widget_set_halign (l->bild, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (l->bild, GTK_ALIGN_CENTER);
-  g_signal_connect (l->bild, "draw", G_CALLBACK (bild_malen), l);
+  l->bild = gtk_image_new ();
   gtk_container_add (GTK_CONTAINER (l->knopf), l->bild);
   gtk_container_add (GTK_CONTAINER (p), l->knopf);
   xfce_panel_plugin_add_action_widget (p, l->knopf);

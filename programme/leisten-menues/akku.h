@@ -397,41 +397,6 @@ akku_teil_symbol (Teil *t)
   return m[akku_modus ()];
 }
 
-/* Akku-Symbol: Pixel-Batterie, Füllung nach Ladestand, Stecker-Blitz am Netz, rot wenn fast leer.
- * Ohne Akku (iMac, Mac mini …): Symbol des Energiemodus (Blatt, Waage, Blitz). */
-static int
-akku_teil_bild (Teil *t, cairo_t *cr, double u, const PixelFarbe *f)
-{
-  Akku *a = (Akku *) t;
-  if (!a->vorhanden)
-    {
-      static const char *m[3] = { "blatt", "waage", "blitz" };
-      const PixelSymbol *p = pixel_suchen (m[akku_modus ()]);
-      if (cr) { pixel_farbe (cr, f, 1); pixel_ebene (cr, p->zeilen, 0, 0, u, 0); }
-      return pixel_breite (p->zeilen);
-    }
-  int x0 = a->am_netz ? pixel_breite (LEISTE_STECKER) + 1 : 0;
-  if (cr)
-    {
-      if (a->am_netz) { pixel_farbe (cr, f, 1); pixel_ebene (cr, LEISTE_STECKER, 0, 0, u, 0); }
-      double x = x0 * u, y = u;           /* Batterie 13 x 6, mittig in 8 Zeilen */
-      pixel_farbe (cr, f, 1);
-      cairo_rectangle (cr, x, y, 12 * u, u);
-      cairo_rectangle (cr, x, y + 5 * u, 12 * u, u);
-      cairo_rectangle (cr, x, y + u, u, 4 * u);
-      cairo_rectangle (cr, x + 11 * u, y + u, u, 4 * u);
-      cairo_rectangle (cr, x + 12 * u, y + 2 * u, u, 2 * u);
-      cairo_fill (cr);
-      int voll = (int) ceil (CLAMP (a->prozent, 0, 100) / 100.0 * 8 - 0.01);
-      if (a->prozent > 0.5 && voll < 1) voll = 1;
-      if (voll > 8) voll = 8;
-      if (a->prozent <= 10 && !a->am_netz) cairo_set_source_rgb (cr, 0.93, 0.32, 0.27);
-      cairo_rectangle (cr, x + 2 * u, y + 2 * u, voll * u, 2 * u);
-      cairo_fill (cr);
-    }
-  return x0 + 13;
-}
-
 static char *
 akku_teil_tipp (Teil *t)
 {
@@ -449,7 +414,6 @@ akku_neu (void)
 {
   Akku *a = g_new0 (Akku, 1);
   a->teil.symbol = akku_teil_symbol;
-  a->teil.bild = akku_teil_bild;
   a->teil.tipp = akku_teil_tipp;
   a->teil.oeffnen = akku_teil_oeffnen;
   a->teil.da = akku_teil_da;

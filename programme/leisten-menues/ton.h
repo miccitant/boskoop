@@ -496,25 +496,6 @@ ton_schritt (Ton *t, int richtung)
 }
 
 /* ---------- als Teil der Leiste ---------- */
-static int
-ton_teil_bild (Teil *teil, cairo_t *cr, double u, const PixelFarbe *f)
-{
-  Ton *t = (Ton *) teil;
-  gboolean stumm = !t->bereit || t->stumm || t->wert <= 0.001;
-  const char *const *z = stumm ? LEISTE_STUMM : LEISTE_TON;
-  if (cr)
-    {
-      if (stumm) { pixel_farbe (cr, f, 1); pixel_ebene (cr, z, 0, 0, u, 'S'); pixel_farbe (cr, f, 0.7); pixel_ebene (cr, z, 0, 0, u, 'X'); }
-      else
-        {
-          pixel_farbe (cr, f, 1); pixel_ebene (cr, z, 0, 0, u, 'S');
-          pixel_farbe (cr, f, t->wert >= 0.34 ? 1 : PIXEL_GEDIMMT); pixel_ebene (cr, z, 0, 0, u, 'I');
-          pixel_farbe (cr, f, t->wert >= 0.67 ? 1 : PIXEL_GEDIMMT); pixel_ebene (cr, z, 0, 0, u, 'O');
-        }
-    }
-  return pixel_breite (z);
-}
-
 static const char *ton_teil_symbol (Teil *t) { return ton_symbolname ((Ton *) t); }
 static char *
 ton_teil_tipp (Teil *t)
@@ -530,7 +511,6 @@ ton_neu (void)
 {
   Ton *t = g_new0 (Ton, 1);
   t->teil.symbol = ton_teil_symbol;
-  t->teil.bild = ton_teil_bild;
   t->teil.tipp = ton_teil_tipp;
   t->teil.oeffnen = ton_teil_oeffnen;
   t->teil.rad = ton_teil_rad;
