@@ -56,8 +56,14 @@ Eine „ISO“ ist eine Art Paket, in dem das ganze System steckt. Öffne sie ni
 Dafür gibt es das kostenlose Programm **balenaEtcher**.
 
 1. Auf **[etcher.balena.io](https://etcher.balena.io)** balenaEtcher für deinen Computer herunterladen und öffnen. Am Mac: die Datei öffnen und das Programm in den Ordner „Programme“ ziehen.
-   - **Älterer Mac mit macOS 10.11 El Capitan bis 10.15 Catalina?** Die neueste Version braucht macOS 11 oder neuer, ihr Symbol ist dann durchgestrichen. Nimm stattdessen **[balenaEtcher 1.18.11](https://github.com/balena-io/etcher/releases/download/v1.18.11/balenaEtcher-1.18.11.dmg)**, sie macht genau dasselbe.
-   - Sagt macOS beim ersten Start, es könne das Programm nicht öffnen: Rechtsklick auf balenaEtcher, dann „Öffnen“.
+   - **Mac mit macOS 10.15 Catalina?** Die neueste Version braucht macOS 11 oder neuer, ihr Symbol ist dann durchgestrichen. Nimm stattdessen **[balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg)**, sie macht genau dasselbe.
+   - **Mac mit macOS 10.11 El Capitan bis 10.14 Mojave?** Hier läuft nur das ältere [balenaEtcher 1.18.11](https://github.com/balena-io/etcher/releases/download/v1.18.11/balenaEtcher-1.18.11.dmg). macOS meldet dann „beschädigt deinen Computer“. Das ist keine Schadsoftware, Apple hat nur balenas altes Zertifikat zurückgezogen. Bei der Meldung auf „Abbrechen“ klicken, Etcher in „Programme“ ziehen, im Terminal diese Zeile einfügen, Enter drücken und dein Passwort eingeben:
+
+     ```
+     sudo xattr -cr /Applications/balenaEtcher.app && sudo codesign --force --deep --sign - /Applications/balenaEtcher.app
+     ```
+
+     Danach startet Etcher normal. Einfacher geht es oft an einem anderen Computer mit neuerem macOS, Windows oder Linux Mint.
 2. Den USB-Stick einstecken.
 3. In balenaEtcher:
    - **„Flash from file“** klicken und `boskoop-22.3.3.iso` aus dem Ordner „Downloads“ wählen.
