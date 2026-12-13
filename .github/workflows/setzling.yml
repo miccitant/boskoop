@@ -44,7 +44,10 @@ jobs:
           security create-keychain -p "$KP" "$KC"
           security set-keychain-settings -lut 3600 "$KC"
           security unlock-keychain -p "$KP" "$KC"
-          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/z.p12"
+          # beim Einfuegen mitkopierte Zeilenumbrueche/Leerzeichen entfernen
+          P12_PW=$(printf '%s' "$P12_PW" | tr -d '\r\n')
+          printf '%s' "$P12" | tr -d ' \r\n' | base64 --decode > "$RUNNER_TEMP/z.p12"
+          echo "p12: $(wc -c < "$RUNNER_TEMP/z.p12") Bytes, Passwort: ${#P12_PW} Zeichen"
           security import "$RUNNER_TEMP/z.p12" -k "$KC" -P "$P12_PW" -T /usr/bin/codesign
           rm -f "$RUNNER_TEMP/z.p12"
           # Zwischenzertifikat Developer ID G2 (fehlt sonst womoeglich in der Signatur)
