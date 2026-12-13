@@ -20,6 +20,11 @@ ZIEL="$HOME/Downloads/boskoop.iso"
 TMP="$(mktemp -d /tmp/setzling.XXXXXX)" || exit 1
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$TMP"' EXIT
 
+# Protokoll zur Fehlersuche: ~/Library/Logs/Setzling.log (Konsole.app zeigt es auch)
+LOG="$HOME/Library/Logs/Setzling.log"; mkdir -p "$(dirname "$LOG")" 2>/dev/null
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
+log "--- Setzling $(defaults read "$RES/../Info" CFBundleShortVersionString 2>/dev/null) auf macOS $(sw_vers -productVersion 2>/dev/null), App: $0"
+
 # Mac waehrend der Arbeit nicht einschlafen lassen
 caffeinate -i -w $$ >/dev/null 2>&1 &
 
@@ -274,7 +279,10 @@ s="$(stick_ok "$DISK")" && [ "${s%|*} ($(gb "${s#*|}") GB)" = "$STICK_NAME" ] ||
 
 # ---------- 5. Schreiben und nachpruefen (als Administrator) ----------
 STAND="$TMP/stand"; : > "$STAND"
-osascript - "$RES/schreiben.sh" "$DISK" "$ZIEL" "$STAND" "$SOLL" "$(t "Setzling braucht dein Passwort, um den USB-Stick zu beschreiben." "Seedling needs your password to write the USB stick.")" <<'EOF' >/dev/null 2>&1 &
+# Hilfsskript nach /tmp kopieren: Als Administrator darf es sonst je nach macOS nicht in "Downloads" lesen
+cp "$RES/schreiben.sh" "$TMP/schreiben.sh" 2>>"$LOG"
+log "schreibe $ZIEL ($ISO_GROESSE Bytes) auf $DISK ($STICK_NAME)"
+osascript - "$TMP/schreiben.sh" "$DISK" "$ZIEL" "$STAND" "$SOLL" "$(t "Setzling braucht dein Passwort, um den USB-Stick zu beschreiben." "Seedling needs your password to write the USB stick.")" <<'EOF' >/dev/null 2>"$TMP/admin.fehler" &
 on run argv
 	set {skript, disk, iso, stand, soll, frage} to argv
 	do shell script "/bin/sh " & quoted form of skript & " " & quoted form of disk & " " & quoted form of iso & " " & quoted form of stand & " " & quoted form of soll with prompt frage with administrator privileges
@@ -310,6 +318,7 @@ if kill -0 "$ADMIN" 2>/dev/null; then
 fi
 
 ERGEBNIS="$(tail -1 "$STAND" 2>/dev/null)"
+log "Ergebnis: ${ERGEBNIS:-leer} | $(tr '\n' ' ' < "$STAND") | $(cat "$TMP/admin.fehler" "$STAND.fehler" 2>/dev/null | tr '\n' ' ')"
 case "$ERGEBNIS" in
 	"fertig ok")
 		if [ -n "$DE" ]; then ANL="$ANLEITUNG_DE"; else ANL="$ANLEITUNG_EN"; fi
@@ -332,5 +341,8 @@ If the Mac now says it can't read the stick: just click “Eject”, that's norm
 	fehler*)
 		ende "$(t "Das Schreiben hat nicht geklappt ($ERGEBNIS). Zieh den Stick ab, steck ihn wieder ein und versuch es nochmal." \
 			"Writing did not work ($ERGEBNIS). Unplug the stick, plug it in again and try once more.")" ;;
-	*)	exit 0 ;;   # Passwortfenster abgebrochen
+	*)	# Passwortfenster abgebrochen (-128): still beenden; sonst ist etwas schiefgegangen
+		grep -q -- '-128' "$TMP/admin.fehler" 2>/dev/null && exit 0
+		ende "$(t "Das Schreiben ist nicht gestartet. Details stehen im Protokoll ~/Library/Logs/Setzling.log, bitte schick es an boskoop." \
+			"Writing did not start. Details are in the log ~/Library/Logs/Setzling.log, please send it to boskoop.")" ;;
 esac

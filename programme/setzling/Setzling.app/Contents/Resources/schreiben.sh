@@ -8,6 +8,7 @@ export LC_ALL=C PATH="${SETZLING_TEST:+$SETZLING_TEST:}/usr/bin:/bin:/usr/sbin:/
 PLISTBUDDY=/usr/libexec/PlistBuddy DEV=/dev; [ -n "$SETZLING_TEST" ] && PLISTBUDDY="$SETZLING_TEST/PlistBuddy" DEV="$SETZLING_TEST/dev"
 D=$1 ISO=$2 STAND=$3 SOLL=$4
 melde() { echo "$*" >> "$STAND"; }
+exec 2>> "$STAND.fehler"
 fehler() { melde "fehler $1"; exit 1; }
 melde start
 
