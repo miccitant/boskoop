@@ -31,10 +31,10 @@ More screenshots and short videos of all features: [presentation](https://github
 You don't need any Linux knowledge, and you don't have to type commands.
 
 1. **Back up your data**, for example with Time Machine. Installing erases macOS.
-2. **Download boskoop:** [download boskoop-22.3.2.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (about 4 GB, fast in Europe too). Other locations: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent).
+2. **Download boskoop:** [download boskoop-22.3.3.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (about 4 GB, fast in Europe too). Other locations: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent).
 3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io).
 4. **Start from the stick:** turn on the Mac, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
-5. **Install:** double-click "Install boskoop 22.3.2" on the desktop and follow the questions.
+5. **Install:** double-click "Install boskoop 22.3.3" on the desktop and follow the questions.
 6. **Bring your data back** with the migration assistant in the welcome tour.
 
 **Every step explained in detail: [step-by-step guide for Mac users](docs/HOW-TO.md)** · Full description of all features: [guide](docs/GUIDE.md)
@@ -43,10 +43,10 @@ You don't need any Linux knowledge, and you don't have to type commands.
 
 The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and **archive.org** ([ISO](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent), resumes after an interruption · [page](https://archive.org/details/boskoop-22.3.2)).
 
-SHA-256 checksum of the ISO (version 22.3.2, German and English):
+SHA-256 checksum of the ISO (version 22.3.3, German and English):
 
 ```
-be310a22a7ed1aeee63111d36dff97f3fe50e665c6956f3d1a3e6eea215f9856  boskoop-22.3.2.iso
+d6231268136965d87c157cfe2b36c7da586e89913cb93b4de29eb6af25412305  boskoop-22.3.3.iso
 ```
 
 Older versions (such as 22.3, German only) stay in the [file list on SourceForge](https://sourceforge.net/projects/boskoop/files/).

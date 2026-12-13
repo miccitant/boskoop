@@ -33,8 +33,8 @@ Later, the built-in migration assistant brings your data back from the backup.
 
 ## Step 2: Download boskoop
 
-1. Click this link: **[download boskoop-22.3.2.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. The download starts right away.
-2. The file is called `boskoop-22.3.2.iso` and is about 4 GB. With fast internet this takes a few minutes, otherwise half an hour or longer.
+1. Click this link: **[download boskoop-22.3.3.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. The download starts right away.
+2. The file is called `boskoop-22.3.3.iso` and is about 4 GB. With fast internet this takes a few minutes, otherwise half an hour or longer.
 3. **Doesn't work?** The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso). If you have a torrent app, use the [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): it simply resumes after an interruption.
 
 An "ISO" is a kind of package that holds the whole system. Don't open it with a double-click; it goes onto the stick in the next step.
@@ -46,7 +46,7 @@ There is a free app for this called **balenaEtcher**.
 1. Download balenaEtcher for your computer from **[etcher.balena.io](https://etcher.balena.io)** and open it. On a Mac: open the file and drag the app into the "Applications" folder.
 2. Plug in the USB stick.
 3. In balenaEtcher:
-   - Click **"Flash from file"** and choose `boskoop-22.3.2.iso` from the "Downloads" folder.
+   - Click **"Flash from file"** and choose `boskoop-22.3.3.iso` from the "Downloads" folder.
    - Click **"Select target"** and choose your USB stick. Make sure it really is the stick and not an external drive.
    - Click **"Flash!"** and enter your password when the Mac asks for it.
 4. Wait until "Flash Complete" appears (about 10 minutes). Afterwards the Mac may say it can't read the stick. That's normal, just click "Eject".
