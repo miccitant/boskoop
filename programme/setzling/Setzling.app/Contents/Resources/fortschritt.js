@@ -15,7 +15,8 @@ function lesen(datei) {
 
 function run(argv) {
 	var datei = argv[0], titel = argv[1], fest = argv[2] === 'fest', sprache = argv[3] || 'de', res = argv[4] || '';
-	var von = parseInt(argv[5] || '0', 10), bis = parseInt(argv[6] || '9', 10);
+	function zahl(x, sonst) { var n = parseInt(String(x), 10); return isNaN(n) ? sonst : Math.max(0, Math.min(9, n)); }
+	var von = zahl(argv[5], 0), bis = zahl(argv[6], 9);
 	var tipps = (lesen(res + '/tipps.' + sprache + '.txt') || '').split('\n').filter(function (z) { return z.length > 0; });
 	var bilder = {};
 	function baum(stufe, wind) {
@@ -68,7 +69,8 @@ function run(argv) {
 			if (isNaN(p) || p < 0) { balken.indeterminate = true; balken.startAnimation(null); }
 			else {
 				balken.stopAnimation(null); balken.indeterminate = false; balken.doubleValue = p;
-				stufe = Math.max(stufe, Math.min(bis, von + Math.floor(p / 100 * (bis - von + 0.999))));    // waechst nur, schrumpft nie
+				var neu = von + Math.floor(p / 100 * (bis - von + 0.999));
+				if (!isNaN(neu)) stufe = Math.max(stufe, Math.min(bis, neu));    // waechst nur, schrumpft nie
 			}
 		}
 		// Animation: alle 0,5 s ein Windbild, alle 7 s ein neuer Satz
