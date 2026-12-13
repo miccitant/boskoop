@@ -26,7 +26,7 @@ Not included: Google Chrome and other software that may not be redistributed. Ev
 ## Writing it to a USB stick (8 GB or more, will be erased)
 
 - Linux Mint: right-click the ISO file → "Open With USB Image Writer" → choose the stick → Write
-- Mac or Windows: with balenaEtcher (etcher.balena.io). On macOS 10.15 (Catalina) its icon is crossed out; use [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) there. For macOS 10.11 to 10.14 see the [how-to](HOW-TO.md#step-3-prepare-the-usb-stick).
+- Mac or Windows: with balenaEtcher (etcher.balena.io). On macOS 10.15 (Catalina) its icon is crossed out; use [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) there. On macOS 10.14 and older, make the stick on another computer.
 
 ## Installing
 
