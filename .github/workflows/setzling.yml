@@ -25,6 +25,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Fortschrittsfenster probieren (echtes macOS)
+        run: |
+          set -e
+          F=$(mktemp); printf '%s\n' -1 "Probe …" > "$F"
+          osascript -l JavaScript programme/setzling/Setzling.app/Contents/Resources/fortschritt.js "$F" "Setzling" > antwort.txt 2> fehler.txt &
+          P=$!
+          for i in 10 40 80 100; do sleep 1; printf '%s\n' "$i" "Probe $i %" > "$F"; done
+          sleep 1; echo ENDE > "$F"
+          for i in $(seq 1 20); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          kill -0 $P 2>/dev/null && { echo "::error::Fortschrittsfenster schliesst nicht"; kill $P; exit 1; }
+          cat fehler.txt; echo "Antwort: $(cat antwort.txt)"
+          [ "$(cat antwort.txt)" = ok ] || { echo "::error::Fortschrittsfenster: $(cat fehler.txt)"; exit 1; }
+
       - name: Signieren und notarisieren
         env:
           P12: ${{ secrets.SETZLING_P12 }}

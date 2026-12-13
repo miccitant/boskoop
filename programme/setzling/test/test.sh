@@ -13,6 +13,11 @@ export SETZLING_TEST="$B" HOME="$W/home" W
 
 cat > "$B/osascript" <<'X'
 #!/bin/bash
+if [ "$1" = -l ]; then   # Fortschrittsfenster: bis ENDE den Stand mitschreiben
+  f=$4; a=
+  while ! grep -q '^ENDE' "$f" 2>/dev/null; do b=$(sed -n 2p "$f"); [ "$b" != "$a" ] && echo "FENSTER: $(head -1 "$f") $b" >> "$W/log"; a=$b; sleep 0.2; done
+  echo ok; exit
+fi
 shift; s=$(cat)
 case "$s" in
  *"display dialog"*) echo "DIALOG: $(echo "$1" | head -1) [$2]" >> "$W/log"

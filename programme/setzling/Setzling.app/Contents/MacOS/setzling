@@ -108,20 +108,37 @@ if [ -z "$SOLL" ]; then
 	fi
 fi
 
-# laeuft im Hintergrund, zeigt alle 3 s den Stand; Abbrechen beendet den Hintergrundprozess
-# warten PID TEXT-FUNKTION
+# ---------- Fortschrittsfenster (eins, mit Balken; Resources/fortschritt.js) ----------
+FENSTER="$TMP/fenster"; FPID=
+# fenster_zeigen TITEL [fest]
+fenster_zeigen() {
+	printf '%s\n' -1 > "$FENSTER"
+	osascript -l JavaScript "$RES/fortschritt.js" "$FENSTER" "$1" "${2:-}" > "$TMP/fenster.antwort" 2>/dev/null &
+	FPID=$!
+}
+# fenster_stand "PROZENT\nTEXT"
+fenster_stand() { printf '%s\n' "$1" > "$FENSTER.neu" && mv -f "$FENSTER.neu" "$FENSTER"; }
+fenster_zu() {
+	[ -n "$FPID" ] || return 0
+	echo ENDE > "$FENSTER"; wait "$FPID" 2>/dev/null; FPID=
+}
+
+# warten PID TEXT-FUNKTION: zeigt den Stand, bis PID fertig ist. Fenster schliessen = abbrechen (Rueckgabe 2)
 warten() {
 	pid=$1; text=$2
+	fenster_zeigen "$NAME"
 	while kill -0 "$pid" 2>/dev/null; do
-		k="$(dialog "$($text)" "$ABBRECHEN" "$ABBRECHEN" 4)"
-		if [ "$k" = "$ABBRECHEN" ] && kill -0 "$pid" 2>/dev/null; then
-			kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return 2
+		fenster_stand "$($text)"
+		if ! kill -0 "$FPID" 2>/dev/null && grep -q abbruch "$TMP/fenster.antwort" 2>/dev/null; then
+			kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; FPID=; return 2
 		fi
+		sleep 1
 	done
+	fenster_zu
 	wait "$pid"
 }
 
-pruefen_text() { t "Prüfe die Datei … (1 bis 3 Minuten)" "Checking the file … (1 to 3 minutes)"; }
+pruefen_text() { echo -1; t "Prüfe, ob die Datei heil ist … (1 bis 3 Minuten)" "Checking that the file is intact … (1 to 3 minutes)"; }
 
 # pruefen DATEI -> 0 wenn Pruefsumme passt (oder keine bekannt), 1 falsch, 2 abgebrochen
 pruefen() {
@@ -152,14 +169,15 @@ fi
 
 laden_text() {
 	jetzt=$(groesse "$ZIEL.teil")
+	prozent "$jetzt" "$GESAMT"; echo
 	t "boskoop wird geladen … $(prozent "$jetzt" "$GESAMT") %
 $(gb "$jetzt") von $(gb "$GESAMT") GB
 
-Abbrechen geht jederzeit, beim nächsten Mal geht es an derselben Stelle weiter." \
+Abbrechen: Fenster schließen. Beim nächsten Mal geht es an derselben Stelle weiter." \
 	"Downloading boskoop … $(prozent "$jetzt" "$GESAMT") %
 $(gb "$jetzt") of $(gb "$GESAMT") GB
 
-You can cancel any time, next time it continues where it stopped."
+To cancel, close this window. Next time it continues where it stopped."
 }
 
 while [ -z "$FERTIG" ]; do
@@ -268,6 +286,7 @@ schreiben_text() {
 	z="$(tail -1 "$STAND" 2>/dev/null)"
 	case "$z" in
 		schreibe*) n=${z#schreibe }
+			prozent "$n" "$ISO_GROESSE"; echo
 			t "boskoop wird auf den Stick geschrieben … $(prozent "$n" "$ISO_GROESSE") %
 $(gb "$n") von $(gb "$ISO_GROESSE") GB
 
@@ -276,17 +295,19 @@ Bitte den Stick nicht abziehen." \
 $(gb "$n") of $(gb "$ISO_GROESSE") GB
 
 Please don't unplug the stick." ;;
-		start) t "Der Stick wird vorbereitet …" "Preparing the stick …" ;;
-		pruefe*) t "Fast fertig: Setzling liest den Stick zur Kontrolle noch einmal …" "Almost done: Seedling reads the stick back to check it …" ;;
-		*) t "Warte auf dein Passwort …" "Waiting for your password …" ;;
+		start) echo -1; t "Der Stick wird vorbereitet …" "Preparing the stick …" ;;
+		pruefe*) echo -1; t "Fast fertig: Setzling liest den Stick zur Kontrolle noch einmal …" "Almost done: Seedling reads the stick back to check it …" ;;
+		*) echo -1; t "Warte auf dein Passwort …" "Waiting for your password …" ;;
 	esac
 }
 # Solange das Passwortfenster offen ist, keinen Dialog zeigen (der wuerde ihm den Fokus stehlen)
 while kill -0 "$ADMIN" 2>/dev/null && [ ! -s "$STAND" ]; do sleep 1; done
-# Abbrechen geht hier nicht (der Schreibvorgang laeuft als Administrator), nur ein Knopf zum Weiterwarten
-while kill -0 "$ADMIN" 2>/dev/null; do
-	dialog "$(schreiben_text)" "$(t "Bitte warten" "Please wait")" "$(t "Bitte warten" "Please wait")" 3 >/dev/null
-done
+# Abbrechen geht hier nicht (der Schreibvorgang laeuft als Administrator): Fenster ohne Schliessknopf
+if kill -0 "$ADMIN" 2>/dev/null; then
+	fenster_zeigen "$NAME" fest
+	while kill -0 "$ADMIN" 2>/dev/null; do fenster_stand "$(schreiben_text)"; sleep 1; done
+	fenster_zu
+fi
 
 ERGEBNIS="$(tail -1 "$STAND" 2>/dev/null)"
 case "$ERGEBNIS" in
