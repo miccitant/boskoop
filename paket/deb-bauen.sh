@@ -1,7 +1,7 @@
 #!/bin/sh
 # Baut das Paket boskoop_<version>_amd64.deb nach AUSGABE (Standard: build/debs).
 #   sh paket/deb-bauen.sh [AUSGABE]
-# Version: paket/version + Anzahl der Commits (steigt mit jedem Commit, z. B. 22.3.2+412);
+# Version: paket/version + Anzahl der Commits (steigt mit jedem Commit, z. B. 22.3.3+412);
 # PAKET_VERSION=... setzt sie fest. Was ins Paket kommt: paket/inhalt.sh
 # Was die Aktualisierungsverwaltung zum Update anzeigt: paket/neu/*.txt (paket/neuigkeiten.py)
 set -e
