@@ -25,6 +25,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Starter bauen (echtes Programm vor dem Skript)
+        run: |
+          set -e
+          A=programme/setzling/Setzling.app
+          mkdir -p $A/Contents/MacOS
+          clang -O2 -Wall -arch x86_64 -arch arm64 -mmacosx-version-min=10.9 \
+            -o $A/Contents/MacOS/Setzling programme/setzling/quelle/starter.c 2>&1 | tee starter.log
+          lipo -info $A/Contents/MacOS/Setzling
+          otool -l $A/Contents/MacOS/Setzling | grep -A3 -E 'LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION' | grep -E 'version|minos' | head -4
+
       - name: Fortschrittsfenster probieren (echtes macOS)
         run: |
           set -e

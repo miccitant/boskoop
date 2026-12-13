@@ -14,7 +14,7 @@ MAX_GROESSE=300000000000        # groessere sind fast sicher Festplatten, keine 
 # SETZLING_TEST: nur fuer test.sh (Attrappen fuer osascript, diskutil ... unter Linux)
 export LC_ALL=en_US.UTF-8 PATH="${SETZLING_TEST:+$SETZLING_TEST:}/usr/bin:/bin:/usr/sbin:/sbin"
 PLISTBUDDY=/usr/libexec/PlistBuddy; [ -n "$SETZLING_TEST" ] && PLISTBUDDY="$SETZLING_TEST/PlistBuddy"
-RES="$(cd "$(dirname "$0")/../Resources" && pwd)"
+RES="$(cd "$(dirname "$0")" && pwd)"   # dieses Skript liegt in Resources (gestartet vom Starter MacOS/Setzling)
 SYMBOL="$RES/setzling.icns"
 # Ablage: ~/Library/Caches/Setzling (nicht "Downloads": dort verbietet macOS ab 10.15 Skript-Programmen das Lesen,
 # "Operation not permitted"). Nach erfolgreichem Schreiben wird die Datei geloescht.

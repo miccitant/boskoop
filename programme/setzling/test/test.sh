@@ -65,7 +65,7 @@ printf '#!/bin/sh\nexit 0\n' > "$B/caffeinate"; cp "$B/caffeinate" "$B/open"
 printf '#!/bin/bash\nexec /bin/dd "${@//bs=1m/bs=1M}"\n' > "$B/dd"
 chmod +x "$B"/*
 
-r=0; bash ${TRACE:+-x} "$APP/Contents/MacOS/setzling" || r=$?
+r=0; bash ${TRACE:+-x} "$APP/Contents/Resources/setzling.sh" || r=$?
 cat "$W/log"
 grep -q "LISTE: SanDisk Cruzer Blade (16,0 GB) – disk2$" "$W/log" || { echo "FEHLER: Stick-Liste falsch"; exit 1; }
 grep -q "DIALOG: Fertig!" "$W/log" || { echo "FEHLER: nicht fertig"; exit 1; }

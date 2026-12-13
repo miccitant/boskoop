@@ -47,7 +47,8 @@ bietet Setzling an, selbst zu laden.
 
 ## Technik
 
-`Setzling.app/Contents/MacOS/setzling` ist ein bash-3.2-Skript, Dialoge über `osascript` (Texte als
+`Setzling.app/Contents/MacOS/Setzling` ist ein winziger Starter (`quelle/starter.c`, baut der Workflow), der
+`Resources/setzling.sh` als Kindprozess startet: So fragt macOS nach „Setzling“, nicht nach „bash“. Das Skript ist bash 3.2, Dialoge über `osascript` (Texte als
 Argumente, Sprache aus `AppleLanguages`). `Resources/schreiben.sh` läuft per `do shell script … with
 administrator privileges`: `diskutil unmountDisk`, `dd bs=1m` auf `/dev/rdiskN` (Fortschritt per SIGINFO),
 zurücklesen, `diskutil eject`. `zip-bauen.sh` packt die App unsigniert (zum Testen unter Linux). Symbol: boskoop-Zeichen
