@@ -39,7 +39,5 @@ sed -i "s#@@VERSION@@#$v#g" index.html
 # Zum Herunterladen und Doppelklicken (boskoop 22.3 bis 22.3.2, ganz ohne Terminal): das neueste Paket unter
 # festem Namen. Es bringt Schluessel und Paketquelle selbst mit, danach kommen Updates von allein.
 cp "apt/pool/main/boskoop_${v}_amd64.deb" boskoop-updates-einschalten.deb
-# Setzling: macOS-Programm, das am alten Mac den boskoop-Stick macht (programme/setzling)
-sh "$C/programme/setzling/zip-bauen.sh" "$S/Setzling.zip"
 touch .nojekyll
 echo "Paketquelle gebaut: $S (boskoop $v)"

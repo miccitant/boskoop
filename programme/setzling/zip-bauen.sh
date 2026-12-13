@@ -1,6 +1,6 @@
 #!/bin/sh
 # Packt Setzling.app als Setzling.zip (mit Ausfuehrungsrechten, die das macOS-Archivprogramm uebernimmt).
-# Aufruf: sh programme/setzling/zip-bauen.sh ZIEL.zip   (paket/quelle-bauen.sh legt es auf GitHub Pages)
+# Aufruf: sh programme/setzling/zip-bauen.sh ZIEL.zip   (unsigniert; signiert baut es .github/workflows/setzling.yml)
 set -e
 H=$(cd "$(dirname "$0")" && pwd)
 python3 - "$H" "$1" <<'PY'

@@ -5,14 +5,15 @@ prüft die Datei, schreibt sie auf den USB-Stick und prüft den Stick danach noc
 auch auf **macOS 10.11 bis 10.14**, wo kein brauchbares balenaEtcher mehr läuft (neue Versionen brauchen
 macOS 11, alte meldet macOS als „beschädigt“, weil balenas altes Zertifikat zurückgezogen ist).
 
-Herunterladen: **https://miccitant.github.io/boskoop/Setzling.zip** (baut die Paketquelle bei jedem Merge neu).
+Herunterladen: **https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip**
+(`.github/workflows/setzling.yml` signiert es mit Michaels Developer-ID, lässt es von Apple notarisieren und
+lädt es bei jedem Merge neu hoch).
 
 ## So geht es
 
 1. `Setzling.zip` laden. Safari packt es von selbst aus, sonst die Zip-Datei doppelklicken.
-2. **Beim ersten Mal: Rechtsklick (oder ctrl-Klick) auf „Setzling“ → „Öffnen“ → „Öffnen“.** Ein normaler
-   Doppelklick meldet „nicht verifizierter Entwickler“, weil boskoop keinen bezahlten Apple-Entwickler-Zugang
-   (99 €/Jahr) hat. Danach geht Doppelklick.
+2. „Setzling“ doppelklicken, macOS fragt einmal „aus dem Internet geladen, öffnen?“ → „Öffnen“.
+   (Signiert und notarisiert. Nur ein unsigniertes Zip, z. B. selbst gebaut, braucht Rechtsklick → Öffnen.)
 3. „Los“ → boskoop wird geladen (etwa 4 GB, liegt danach als `boskoop.iso` im Ordner Downloads und wird
    beim nächsten Mal wiederverwendet; Abbrechen setzt später an derselben Stelle fort) → geprüft.
 4. Stick aus der Liste wählen → „Löschen und schreiben“ → Mac-Passwort → warten (etwa 10 Minuten).
@@ -36,10 +37,8 @@ bietet Setzling an, selbst zu laden.
 - **Noch auf keinem echten Mac getestet.** Der Ablauf ist unter Linux mit Attrappen geprüft
   (`bash programme/setzling/test/test.sh`: laden, prüfen, Stick-Liste filtert interne Platte, Disk-Image und
   2-TB-Festplatte heraus, schreiben, zurücklesen). Erst nach einem Test am Mac in die Anleitungen aufnehmen.
-- **Gatekeeper:** ohne Apple-Developer-ID (99 €/Jahr) geht es nicht ohne den einmaligen Rechtsklick → Öffnen.
-  Das klappt von macOS 10.9 bis macOS 14. Ab macOS 15 gibt es den Rechtsklick-Weg nicht mehr (dort:
-  Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“), aber dort läuft ohnehin das aktuelle
-  balenaEtcher. Mit Developer-ID + Notarisierung entfiele der Rechtsklick auf 10.15 und neuer.
+- **Gatekeeper:** Mit Developer-ID-Signatur und Notarisierung (Workflow) startet Setzling per Doppelklick.
+  Ohne die Geheimnisse baut der Workflow ein unsigniertes Zip: dann einmal Rechtsklick → Öffnen (bis macOS 14).
 - Ältere Systeme ohne aktuelle Zertifikate (vor allem 10.11): Falls das Laden über HTTPS scheitert, ISO an
   einem anderen Gerät laden, auf den Mac kopieren und „Eigene ISO-Datei …“ nehmen.
 - Fortschritt: ein Fenster, das sich alle paar Sekunden erneuert (nur Bordmittel: bash + AppleScript, damit
@@ -50,13 +49,13 @@ bietet Setzling an, selbst zu laden.
 `Setzling.app/Contents/MacOS/setzling` ist ein bash-3.2-Skript, Dialoge über `osascript` (Texte als
 Argumente, Sprache aus `AppleLanguages`). `Resources/schreiben.sh` läuft per `do shell script … with
 administrator privileges`: `diskutil unmountDisk`, `dd bs=1m` auf `/dev/rdiskN` (Fortschritt per SIGINFO),
-zurücklesen, `diskutil eject`. `zip-bauen.sh` packt die App mit Ausführungsrechten. Symbol: boskoop-Zeichen
+zurücklesen, `diskutil eject`. `zip-bauen.sh` packt die App unsigniert (zum Testen unter Linux). Symbol: boskoop-Zeichen
 (`iso/boskoop-zeichen.svg`).
 
 ---
 
 **English:** A small macOS app that downloads the current boskoop ISO, verifies its SHA-256, lets you pick
 only external USB sticks, writes the image (admin password) and reads it back to verify. Works without a
-terminal on macOS 10.9 and newer, including 10.11–10.14 where balenaEtcher no longer runs. First launch:
-right-click → Open (no paid Apple Developer ID). Not yet tested on a real Mac; logic tested on Linux with
-mocks (`test/test.sh`). Download: https://miccitant.github.io/boskoop/Setzling.zip
+terminal on macOS 10.9 and newer, including 10.11–10.14 where balenaEtcher no longer runs. Signed with a
+Developer ID and notarized by the workflow, so it opens with a double-click. Not yet tested on a real Mac; logic tested on Linux with
+mocks (`test/test.sh`). Download: https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip

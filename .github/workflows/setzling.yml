@@ -1,0 +1,86 @@
+# Setzling (macOS-Programm, programme/setzling): mit Michaels Developer-ID signieren, von Apple
+# notarisieren lassen und als Setzling.zip veroeffentlichen. Dann startet es am Mac per Doppelklick.
+# Fester Link: https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip
+# Geheimnisse (Einstellungen -> Secrets and variables -> Actions):
+#   SETZLING_P12            Developer-ID-Application-Zertifikat mit Schluessel, .p12 als base64
+#   SETZLING_P12_PASSWORT   Passwort der .p12
+#   NOTAR_SCHLUESSEL        App-Store-Connect-API-Schluessel (Inhalt der AuthKey_XXXX.p8)
+#   NOTAR_SCHLUESSEL_ID     dessen Key ID
+#   NOTAR_AUSSTELLER        Issuer ID
+# Fehlen sie, entsteht ein unsigniertes Zip (Start dann per Rechtsklick -> Oeffnen).
+name: Setzling
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['programme/setzling/**', '.github/workflows/setzling.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  signieren:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Signieren und notarisieren
+        env:
+          P12: ${{ secrets.SETZLING_P12 }}
+          P12_PW: ${{ secrets.SETZLING_P12_PASSWORT }}
+          NOTAR: ${{ secrets.NOTAR_SCHLUESSEL }}
+          NOTAR_ID: ${{ secrets.NOTAR_SCHLUESSEL_ID }}
+          NOTAR_AUS: ${{ secrets.NOTAR_AUSSTELLER }}
+        run: |
+          set -e
+          A=programme/setzling/Setzling.app
+          xattr -cr "$A"
+          if [ -z "$P12" ]; then
+            echo "::warning::Keine Signier-Geheimnisse: Setzling.zip bleibt unsigniert."
+            ditto -c -k --keepParent "$A" Setzling.zip; exit 0
+          fi
+          KC="$RUNNER_TEMP/setzling.keychain-db"; KP=$(uuidgen)
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/z.p12"
+          security import "$RUNNER_TEMP/z.p12" -k "$KC" -P "$P12_PW" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/z.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -v -p codesigning "$KC" | awk -F'"' '/Developer ID Application/{print $2; exit}')
+          [ -n "$ID" ] || { echo "::error::Kein 'Developer ID Application'-Zertifikat in SETZLING_P12"; exit 1; }
+          echo "Signiere mit: $ID"
+          codesign --force --options runtime --timestamp --sign "$ID" "$A"
+          codesign --verify --deep --strict --verbose=2 "$A"
+          printf '%s\n' "$NOTAR" > "$RUNNER_TEMP/notar.p8"
+          ditto -c -k --keepParent "$A" "$RUNNER_TEMP/notar.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notar.zip" --key "$RUNNER_TEMP/notar.p8" --key-id "$NOTAR_ID" \
+            --issuer "$NOTAR_AUS" --wait --timeout 30m --output-format json > "$RUNNER_TEMP/notar.json" || true
+          cat "$RUNNER_TEMP/notar.json"
+          if ! grep -q '"status":"Accepted"' "$RUNNER_TEMP/notar.json"; then
+            sub=$(sed -n 's/.*"id":"\([^"]*\)".*/\1/p' "$RUNNER_TEMP/notar.json")
+            [ -n "$sub" ] && xcrun notarytool log "$sub" --key "$RUNNER_TEMP/notar.p8" --key-id "$NOTAR_ID" --issuer "$NOTAR_AUS" || true
+            echo "::error::Apple hat Setzling nicht notarisiert"; exit 1
+          fi
+          rm -f "$RUNNER_TEMP/notar.p8"
+          xcrun stapler staple "$A"
+          spctl --assess --type execute --verbose=4 "$A"
+          ditto -c -k --keepParent "$A" Setzling.zip
+          security delete-keychain "$KC"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Setzling
+          path: Setzling.zip
+
+      - name: Veroeffentlichen (nur main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view setzling >/dev/null 2>&1 || \
+            gh release create setzling --title "Setzling – boskoop-Stick am Mac machen" --latest=false \
+              --notes "Setzling lädt boskoop, prüft es und schreibt es auf einen USB-Stick (macOS 10.9 und neuer). Siehe programme/setzling/LIESMICH.md"
+          gh release upload setzling Setzling.zip --clobber
