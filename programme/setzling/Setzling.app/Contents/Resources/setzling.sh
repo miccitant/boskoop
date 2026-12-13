@@ -259,16 +259,23 @@ done
 
 LISTE=()
 while IFS= read -r z; do LISTE+=("$z"); done < "$TMP/liste"
-STICK="$(osascript - "$NAME" "$(t "Auf welchen Stick soll boskoop?" "Which stick should boskoop go to?")" "${LISTE[@]}" <<'EOF' 2>/dev/null
+NR="$(osascript - "$NAME" "$(t "Auf welchen Stick soll boskoop?" "Which stick should boskoop go to?")" "${LISTE[@]}" <<'EOF' 2>/dev/null
 on run argv
 	set l to items 3 thru -1 of argv
 	activate
 	set w to choose from list l with title (item 1 of argv) with prompt (item 2 of argv) default items {item 1 of l}
 	if w is false then return ""
-	return item 1 of w
+	-- Nummer statt Text zurueck: der Text kaeme auf dem Rueckweg verbogen an (Fehler -1700 danach)
+	set x to item 1 of w
+	repeat with i from 1 to count of l
+		if (item i of l) is x then return (i as text)
+	end repeat
+	return ""
 end run
 EOF
 )"
+STICK=
+case "$NR" in [1-9]|[1-9][0-9]) STICK="${LISTE[$((NR-1))]}" ;; esac
 log "Stick: ${STICK:-keiner gewaehlt}"
 [ -n "$STICK" ] || exit 0
 DISK="${STICK##* }"

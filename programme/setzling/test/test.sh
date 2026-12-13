@@ -30,7 +30,7 @@ case "$s" in
    if [ "$4" != 0 ]; then sleep 0.3; echo; exit; fi
    case "$2" in *"Löschen und schreiben"*) echo "Löschen und schreiben"; exit ;; esac
    echo "$3" ;;
- *"choose from list"*) echo "LISTE: ${*:3}" >> "$W/log"; echo "$3" ;;
+ *"choose from list"*) echo "LISTE: ${*:3}" >> "$W/log"; echo 1 ;;
  *"do shell script"*) sh "$1" "$2" "$3" "$4" "$5" ;;
 esac
 X
