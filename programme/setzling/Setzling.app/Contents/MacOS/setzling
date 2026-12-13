@@ -23,6 +23,7 @@ trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$TMP"' EXIT
 # Protokoll zur Fehlersuche: ~/Library/Logs/Setzling.log (Konsole.app zeigt es auch)
 LOG="$HOME/Library/Logs/Setzling.log"; mkdir -p "$(dirname "$LOG")" 2>/dev/null
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
+trap 'r=$?; log "beendet (Status $r, Zeile $LINENO)"; kill $(jobs -p) 2>/dev/null; rm -rf "$TMP"' EXIT
 log "--- Setzling $(defaults read "$RES/../Info" CFBundleShortVersionString 2>/dev/null) auf macOS $(sw_vers -productVersion 2>/dev/null), App: $0"
 
 # Mac waehrend der Arbeit nicht einschlafen lassen
@@ -38,7 +39,7 @@ ABBRECHEN="$(t Abbrechen Cancel)"
 # ---------- Dialoge (Text kommt als Argument, nie in den Skripttext: keine Anfuehrungszeichen-Probleme) ----------
 # dialog TEXT KNOEPFE(mit | getrennt) STANDARD [SEKUNDEN] [warnung]  -> gibt den Knopf aus, "" bei Zeitablauf
 dialog() {
-	osascript - "$1" "$2" "$3" "${4:-0}" "${5:-}" "$NAME" "$SYMBOL" <<'EOF' 2>/dev/null
+	osascript - "$1" "$2" "$3" "${4:-0}" "${5:-}" "$NAME" "$SYMBOL" <<'EOF' 2>>"$LOG" | tee -a "$LOG"
 on run argv
 	set {txt, kn, std, sek, art, titel, sym} to argv
 	set AppleScript's text item delimiters to "|"
@@ -61,7 +62,7 @@ end run
 EOF
 }
 
-ende() { [ -n "$1" ] && dialog "$1" "OK" "OK" 0 warnung >/dev/null; exit 1; }
+ende() { log "Ende: $1"; [ -n "$1" ] && dialog "$1" "OK" "OK" 0 warnung >/dev/null; exit 1; }
 
 gb() { awk -v b="$1" 'BEGIN{ printf "%.1f", b/1000000000 }' | sed "s/\./$(t , .)/"; }
 
@@ -70,6 +71,7 @@ prozent() { awk -v a="$1" -v b="$2" 'BEGIN{ if (b>0) printf "%d", a*100/b; else 
 groesse() { stat -f %z "$1" 2>/dev/null || echo 0; }
 
 # ---------- 1. Begruessung ----------
+log "Begruessung"
 WAHL="$(dialog "$(t "Setzling macht einen boskoop-USB-Stick.
 
 1. boskoop laden (etwa 4 GB)
@@ -100,6 +102,7 @@ EOF
 	*) exit 0 ;;
 esac
 
+log "Wahl: $WAHL"
 # ---------- 2. Pruefsumme holen ----------
 SOLL="$(curl -fsSL --max-time 30 "$URL.sha256" 2>/dev/null | grep -Eo '[0-9a-fA-F]{64}' | head -1 | tr 'A-F' 'a-f')"
 if [ -z "$SOLL" ]; then
@@ -140,6 +143,7 @@ warten() {
 	while kill -0 "$pid" 2>/dev/null; do
 		fenster_stand "$($text)"
 		if ! kill -0 "$FPID" 2>/dev/null && grep -q abbruch "$TMP/fenster.antwort" 2>/dev/null; then
+			log "Fenster geschlossen: Abbruch"
 			kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; FPID=; return 2
 		fi
 		sleep 1
@@ -152,9 +156,11 @@ pruefen_text() { echo -1; t "Prüfe, ob die Datei heil ist … (1 bis 3 Minuten)
 
 # pruefen DATEI -> 0 wenn Pruefsumme passt (oder keine bekannt), 1 falsch, 2 abgebrochen
 pruefen() {
+	log "Pruefsumme soll: ${SOLL:-unbekannt}, pruefe $1"
 	[ -z "$SOLL" ] && return 0
 	shasum -a 256 "$1" > "$TMP/summe" 2>/dev/null &
-	warten $! pruefen_text 6 6 || return 2
+	warten $! pruefen_text 6 6 || { log "Pruefen abgebrochen"; return 2; }
+	log "Pruefsumme ist: $(cut -c1-64 "$TMP/summe")"
 	[ "$(cut -c1-64 "$TMP/summe")" = "$SOLL" ]
 }
 
@@ -198,7 +204,9 @@ while [ -z "$FERTIG" ]; do
 		ende "$(t "Auf dem Mac ist zu wenig Platz. Es braucht etwa $(gb "$GESAMT") GB frei im Ordner Downloads." \
 			"Not enough free space on the Mac. About $(gb "$GESAMT") GB must be free in the Downloads folder.")"
 	curl -fsSL --retry 5 -C - -o "$ZIEL.teil" "$URL" 2>"$TMP/curl" &
+	log "lade $URL ($GESAMT Bytes) nach $ZIEL.teil"
 	warten $! laden_text 0 6; r=$?
+	log "Laden beendet: $r, $(groesse "$ZIEL.teil") Bytes, $(tail -c 300 "$TMP/curl" 2>/dev/null)"
 	[ $r = 2 ] && exit 0
 	if [ $r != 0 ] && [ "$(groesse "$ZIEL.teil")" -lt "$GESAMT" ]; then
 		[ "$(dialog "$(t "Das Laden ist abgebrochen (Internet weg?)." "The download stopped (internet gone?).")" \
@@ -266,6 +274,7 @@ on run argv
 end run
 EOF
 )"
+log "Stick: ${STICK:-keiner gewaehlt}"
 [ -n "$STICK" ] || exit 0
 DISK="${STICK##* }"
 case "$DISK" in disk[0-9]*) ;; *) exit 1 ;; esac
