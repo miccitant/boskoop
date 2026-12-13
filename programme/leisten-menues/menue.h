@@ -302,12 +302,43 @@ menue_regler (Regler *r)
 }
 
 /* ---------- Fenster ---------- */
+/* Das offene Menue haelt die Tastatur fest; Sondertasten (Lautstaerke, Helligkeit …) wuerden sonst
+ * nicht beim System-Kuerzel ankommen. Darum: Kuerzel aus xfce4-keyboard-shortcuts nachschlagen und starten. */
+static gboolean
+menue_sondertaste (GdkEventKey *e)
+{
+  /* XF86-Sondertasten liegen bei 0x1008FFxx; GDK nennt sie ohne "XF86" (z. B. AudioRaiseVolume) */
+  if ((e->keyval & 0xFFFFFF00) != 0x1008FF00) return FALSE;
+  const char *k = gdk_keyval_name (e->keyval);
+  if (!k) return FALSE;
+  char n[64];
+  g_snprintf (n, sizeof n, "%s%s", g_str_has_prefix (k, "XF86") ? "" : "XF86", k);
+  char *pfade[2] = { NULL, NULL };
+  int i = 0;
+  if ((e->state & GDK_SHIFT_MASK) && (e->state & GDK_MOD1_MASK)) pfade[i++] = g_strdup_printf ("/commands/custom/<Shift><Alt>%s", n);
+  pfade[i] = g_strdup_printf ("/commands/custom/%s", n);
+  gboolean getan = FALSE;
+  for (int k = 0; k < 2 && pfade[k] && !getan; k++)
+    {
+      char *argv[] = { "xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-p", pfade[k], NULL };
+      char *aus = NULL;
+      int st = 1;
+      if (g_spawn_sync (NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, &aus, NULL, &st, NULL)
+          && st == 0 && aus && *g_strstrip (aus))
+        getan = g_spawn_command_line_async (aus, NULL);
+      g_free (aus);
+    }
+  g_free (pfade[0]);
+  g_free (pfade[1]);
+  return getan;
+}
+
 static gboolean
 menue_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
 {
   (void) u;
   if (e->keyval == GDK_KEY_Escape) { gtk_widget_destroy (w); return TRUE; }
-  return FALSE;
+  return menue_sondertaste (e);
 }
 
 static void
