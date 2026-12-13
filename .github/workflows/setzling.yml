@@ -38,6 +38,18 @@ jobs:
           grep -q probe-ok probe.txt || { echo "::error::Starter findet das Skript nicht"; exit 1; }
           arch -x86_64 env SETZLING_PROBE=1 $A/Contents/MacOS/Setzling | grep -q probe-ok && echo "x86_64 (Rosetta) ok"
 
+      - name: Dialoge probieren (Fehler -1700 suchen)
+        continue-on-error: true
+        run: |
+          S=programme/setzling/Setzling.app/Contents/Resources/setzling.sh
+          # dialog()-AppleScript aus dem Skript holen und mit den Texten der Loesch-Frage aufrufen
+          awk '/^dialog\(\) \{/{f=1} f&&/^on run argv/{g=1} g{print} g&&/^end run/{exit}' $S > dialog.applescript
+          probe() { ( osascript dialog.applescript "$@" 2>&1 & p=$!; sleep 4; kill $p 2>/dev/null && echo "(blockiert = Dialog offen, gut)" ) ; }
+          echo "1:"; probe "Alles auf „ProductCode (31,5 GB)“ wird gelöscht." "Abbrechen|Löschen und schreiben" "Abbrechen" 0 warnung Setzling /x.icns
+          echo "2:"; probe "Alles auf ProductCode wird gelöscht." "Abbrechen|Löschen und schreiben" "Abbrechen" 0 warnung Setzling /x.icns
+          echo "3:"; probe "Alles auf „ProductCode (31,5 GB)“ wird gelöscht." "Abbrechen|Löschen und schreiben" "Löschen und schreiben" 0 warnung Setzling /x.icns
+          echo "4:"; probe "x" "Abbrechen|Weiter" "Abbrechen" 0 warnung Setzling /x.icns
+
       - name: Fortschrittsfenster probieren (echtes macOS)
         run: |
           set -e
