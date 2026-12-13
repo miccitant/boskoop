@@ -49,20 +49,39 @@ on run argv
 	set {txt, kn, std, sek, art, titel, sym} to argv
 	set AppleScript's text item delimiters to "|"
 	set knoepfe to text items of kn
+	set sek to sek as integer
+	if sek < 1 then set sek to 86400
 	activate
-	try
-		set ic to (POSIX file sym) as alias
-	on error
-		set ic to note
-	end try
-	if art is "warnung" then set ic to caution
-	if (sek as integer) > 0 then
-		set r to display dialog txt with title titel buttons knoepfe default button std with icon ic giving up after (sek as integer)
-		if gave up of r then return ""
-	else
-		set r to display dialog txt with title titel buttons knoepfe default button std with icon ic
-	end if
-	return button returned of r
+	-- 1. Versuch: mit Symbol und Standardknopf; bei Fehler einfacher nochmal
+	repeat with stufe from 1 to 3
+		try
+			if stufe is 1 and art is "warnung" then
+				if std is "" then
+					set r to display dialog txt with title titel buttons knoepfe with icon caution giving up after sek
+				else
+					set r to display dialog txt with title titel buttons knoepfe default button std with icon caution giving up after sek
+				end if
+			else if stufe is 1 then
+				set ic to (POSIX file sym) as alias
+				if std is "" then
+					set r to display dialog txt with title titel buttons knoepfe with icon ic giving up after sek
+				else
+					set r to display dialog txt with title titel buttons knoepfe default button std with icon ic giving up after sek
+				end if
+			else if stufe is 2 then
+				set r to display dialog txt with title titel buttons knoepfe giving up after sek
+			else
+				set r to display dialog (txt as text) buttons {"OK"}
+				return ""
+			end if
+			if gave up of r then return ""
+			return button returned of r
+		on error m number n
+			if n is -128 then return item 1 of knoepfe
+			log "Dialog Stufe " & stufe & ": " & n & " " & m
+		end try
+	end repeat
+	return ""
 end run
 EOF
 }
@@ -297,7 +316,7 @@ Danach steht dort boskoop drauf. Wirklich?" \
 	"Everything on “$STICK_NAME” will be erased.
 
 Afterwards it will hold boskoop. Are you sure?")" \
-	"$ABBRECHEN|$(t "Löschen und schreiben" "Erase and write")" "$ABBRECHEN" 0 warnung)" = "$(t "Löschen und schreiben" "Erase and write")" ] || \
+	"$ABBRECHEN|$(t "Löschen und schreiben" "Erase and write")" "" 0 warnung)" = "$(t "Löschen und schreiben" "Erase and write")" ] || \
 	{ dialog "$(t "Abgebrochen. Der Stick wurde nicht verändert." "Cancelled. The stick was not changed.")" "OK" "OK" >/dev/null; exit 0; }
 # Noch einmal pruefen, kurz bevor geschrieben wird (Stick getauscht?)
 s="$(stick_ok "$DISK")" && [ "${s%|*} ($(gb "${s#*|}") GB)" = "$STICK_NAME" ] || \
