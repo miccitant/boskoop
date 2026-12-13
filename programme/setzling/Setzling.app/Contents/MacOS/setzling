@@ -149,7 +149,11 @@ warten() {
 		sleep 1
 	done
 	fenster_zu
-	wait "$pid"
+	# Status des Hintergrundprozesses nur melden; 2 heisst hier immer "abgebrochen"
+	wait "$pid"; rc=$?
+	log "$text fertig (Status $rc)"
+	[ $rc = 2 ] && rc=1
+	return $rc
 }
 
 pruefen_text() { echo -1; t "Prüfe, ob die Datei heil ist … (1 bis 3 Minuten)" "Checking that the file is intact … (1 to 3 minutes)"; }
@@ -158,8 +162,10 @@ pruefen_text() { echo -1; t "Prüfe, ob die Datei heil ist … (1 bis 3 Minuten)
 pruefen() {
 	log "Pruefsumme soll: ${SOLL:-unbekannt}, pruefe $1"
 	[ -z "$SOLL" ] && return 0
-	shasum -a 256 "$1" > "$TMP/summe" 2>/dev/null &
-	warten $! pruefen_text 6 6 || { log "Pruefen abgebrochen"; return 2; }
+	: > "$TMP/summe"
+	shasum -a 256 "$1" > "$TMP/summe" 2>>"$LOG" &
+	warten $! pruefen_text 6 6
+	[ $? = 2 ] && { log "Pruefen abgebrochen"; return 2; }
 	log "Pruefsumme ist: $(cut -c1-64 "$TMP/summe")"
 	[ "$(cut -c1-64 "$TMP/summe")" = "$SOLL" ]
 }
