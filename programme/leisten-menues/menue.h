@@ -302,12 +302,37 @@ menue_regler (Regler *r)
 }
 
 /* ---------- Fenster ---------- */
+
+/* Solange das Menue offen ist, hat es die Tastatur (Grab): die Tastenkuerzel von Xfce
+ * kommen dann nicht an. Lauter/leiser/stumm und die Helligkeit reichen wir selbst an
+ * boskoop-hud weiter (wie die Kuerzel; Shift+Option = feine Stufen). */
+static gboolean
+menue_medientaste (GdkEventKey *e)
+{
+  const char *was = NULL;
+  switch (e->keyval)
+    {
+    case GDK_KEY_AudioRaiseVolume:   was = "lauter"; break;
+    case GDK_KEY_AudioLowerVolume:   was = "leiser"; break;
+    case GDK_KEY_AudioMute:          was = "stumm"; break;
+    case GDK_KEY_MonBrightnessUp:    was = "heller"; break;
+    case GDK_KEY_MonBrightnessDown:  was = "dunkler"; break;
+    case GDK_KEY_KbdBrightnessUp:    was = "tastatur-heller"; break;
+    case GDK_KEY_KbdBrightnessDown:  was = "tastatur-dunkler"; break;
+    default: return FALSE;
+    }
+  gboolean fein = (e->state & (GDK_SHIFT_MASK | GDK_MOD1_MASK)) == (GDK_SHIFT_MASK | GDK_MOD1_MASK);
+  char *argv[] = { (char *) "boskoop-hud", (char *) was, fein ? (char *) "fein" : NULL, NULL };
+  g_spawn_async (NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+  return TRUE;
+}
+
 static gboolean
 menue_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
 {
   (void) u;
   if (e->keyval == GDK_KEY_Escape) { gtk_widget_destroy (w); return TRUE; }
-  return FALSE;
+  return menue_medientaste (e);
 }
 
 static void
