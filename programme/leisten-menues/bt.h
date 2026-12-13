@@ -281,13 +281,6 @@ bt_teil_symbol (Teil *t)
   return "bluetooth-active-symbolic";
 }
 
-static int
-bt_teil_bild (Teil *t, cairo_t *cr, double u, const PixelFarbe *f)
-{
-  if (cr) { pixel_farbe (cr, f, ((Bt *) t)->an ? 1 : PIXEL_GEDIMMT); pixel_ebene (cr, LEISTE_BT, 0, 0, u, 0); }
-  return pixel_breite (LEISTE_BT);
-}
-
 static char *
 bt_teil_tipp (Teil *t)
 {
@@ -303,7 +296,6 @@ bt_neu (void)
 {
   Bt *b = g_new0 (Bt, 1);
   b->teil.symbol = bt_teil_symbol;
-  b->teil.bild = bt_teil_bild;
   b->teil.tipp = bt_teil_tipp;
   b->teil.oeffnen = bt_teil_oeffnen;
   b->teil.da = bt_teil_da;

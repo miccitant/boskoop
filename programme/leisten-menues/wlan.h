@@ -381,34 +381,6 @@ wlan_teil_symbol (Teil *t)
   return s[striche (nm_access_point_get_strength (ap))];
 }
 
-/* WLAN-Symbol: Boegen je nach Stärke hell, sonst gedimmt; Kabel-Netz eigenes Symbol */
-static int
-wlan_teil_bild (Teil *t, cairo_t *cr, double u, const PixelFarbe *f)
-{
-  const char *s = wlan_teil_symbol (t);
-  if (g_str_equal (s, "network-wired-symbolic"))
-    {
-      if (cr) { pixel_farbe (cr, f, 1); pixel_ebene (cr, LEISTE_KABEL, 0, 0, u, 0); }
-      return pixel_breite (LEISTE_KABEL);
-    }
-  int n = 0;   /* helle Ebenen von innen: D (Punkt), C, B, A */
-  if (g_str_has_suffix (s, "excellent-symbolic")) n = 4;
-  else if (g_str_has_suffix (s, "good-symbolic")) n = 3;
-  else if (g_str_has_suffix (s, "ok-symbolic")) n = 2;
-  else if (g_str_has_suffix (s, "weak-symbolic")) n = 1;
-  if (cr)
-    {
-      const char e[4] = { 'D', 'C', 'B', 'A' };
-      gboolean sucht = g_str_has_suffix (s, "acquiring-symbolic");
-      for (int i = 0; i < 4; i++)
-        {
-          pixel_farbe (cr, f, i < n ? 1 : sucht ? 0.6 : PIXEL_GEDIMMT);
-          pixel_ebene (cr, LEISTE_WLAN, 0, 0, u, e[i]);
-        }
-    }
-  return pixel_breite (LEISTE_WLAN);
-}
-
 static char *
 wlan_teil_tipp (Teil *t)
 {
@@ -427,7 +399,6 @@ wlan_neu (void)
 {
   Wlan *w = g_new0 (Wlan, 1);
   w->teil.symbol = wlan_teil_symbol;
-  w->teil.bild = wlan_teil_bild;
   w->teil.tipp = wlan_teil_tipp;
   w->teil.oeffnen = wlan_teil_oeffnen;
   nm_client_new_async (NULL, wlan_bereit, w);

@@ -13,9 +13,6 @@ Abfrage im Takt: es hört direkt auf PipeWire/PulseAudio, NetworkManager, BlueZ 
 | Akku | Ladestand groß, wie lange er reicht, Akku schonen (Ladelimit), Energiemodus Leise/Ausgewogen/Power, Temperatur und Lüfter. Ohne Akku (iMac, Mac mini): nur Energiemodus |
 | Ton | Lautstärke, Ausgabe und Eingabe mit einem Klick wechseln (laufende Töne ziehen mit) |
 
-- Die Symbole in der Leiste sind eigene Pixel-Symbole in der Textfarbe der Leiste: WLAN-Bögen je nach Empfang hell,
-  Bluetooth gedimmt wenn aus, Pixel-Batterie mit Füllstand (rot ab 10 %, Stecker-Blitz am Netzteil), Lautsprecher
-  mit Wellen je nach Lautstärke. Ohne Akku zeigt das Akku-Symbol den Energiemodus (Blatt, Waage, Blitz).
 - Ein Klick aufs Symbol öffnet, ein zweiter Klick, Escape oder ein Klick daneben schließt.
 - Mausrad auf dem Ton-Symbol: lauter/leiser in 16 Stufen. Pfeiltasten im Menü ebenso.
 - Geräte bekommen verständliche Namen: „Eingebaute Lautsprecher“, „Kopfhörer“ (Buchse), „Bildschirm“ (HDMI),

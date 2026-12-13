@@ -442,9 +442,6 @@ struct Teil {
   void (*oeffnen) (Teil *, GtkWidget *);  /* Menue unter dem Anker oeffnen */
   void (*rad) (Teil *, int);              /* Mausrad auf dem Symbol (darf NULL sein) */
   gboolean (*da) (Teil *);                /* gibt es das Geraet? sonst Symbol verstecken */
-  /* Pixel-Symbol fuer die Leiste: zeichnet in ein 8 Pixel hohes Feld ab (0,0), ein Pixel = u.
-   * Gibt die Breite in Pixeln zurueck; bei cr == NULL nur messen. */
-  int (*bild) (Teil *, cairo_t *, double u, const PixelFarbe *);
 };
 
 static void
