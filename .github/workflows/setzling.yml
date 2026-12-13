@@ -43,6 +43,10 @@ jobs:
         run: |
           D=programme/setzling/Setzling.app/Contents/Resources/dialog.applescript
           probe() { echo "Antwort: [$(osascript $D "$@" 2>&1)]"; }
+          defaults write -g AppleLanguages -array de-AT de; defaults write -g AppleLocale de_AT
+          export LC_ALL=en_US.UTF-8
+          T="$(printf 'Alles auf \xe2\x80\x9eProductCode (31,5 GB)\xe2\x80\x9c wird gel\xc3\xb6scht.\n\nDanach steht dort boskoop drauf. Wirklich?')"
+          echo "0 (deutsch, ganzer Text):"; probe "$T" "Abbrechen|Löschen und schreiben" "" 3 warnung Setzling /x.icns
           echo "1:"; probe "Alles auf „ProductCode (31,5 GB)“ wird gelöscht." "Abbrechen|Löschen und schreiben" "" 3 warnung Setzling /x.icns
           echo "2:"; probe "Begrüßung" "Abbrechen|Los" "Los" 3 "" Setzling programme/setzling/Setzling.app/Contents/Resources/setzling.icns
 

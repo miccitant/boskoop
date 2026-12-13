@@ -44,10 +44,26 @@ ABBRECHEN="$(t Abbrechen Cancel)"
 # ---------- Dialoge (Text kommt als Argument, nie in den Skripttext: keine Anfuehrungszeichen-Probleme) ----------
 # dialog TEXT KNOEPFE(mit | getrennt) STANDARD [SEKUNDEN] [warnung]  -> gibt den Knopf aus, "" bei Zeitablauf
 dialog() {
-	local nr
-	nr="$(osascript "$RES/dialog.applescript" "$1" "$2" "$3" "${4:-0}" "${5:-}" "$NAME" "$SYMBOL" 2>>"$LOG")"
+	local nr fe="$TMP/dialog.fehler" txt="$1" kn="$2" std="$3" v
+	# Ersatz-Versuche, falls macOS den Text nicht annimmt (Fehler -1700 bei der Loesch-Frage):
+	# 1 = wie er ist, 2 = ohne Steuerzeichen, 3 = nur ASCII-Zeichen
+	for v in 1 2 3; do
+		: > "$fe"
+		nr="$(osascript "$RES/dialog.applescript" "$txt" "$kn" "$std" "${4:-0}" "${5:-}" "$NAME" "$SYMBOL" 2>"$fe")"
+		cat "$fe" >> "$LOG"
+		grep -q -- '-1700\|-1708\|-1728' "$fe" 2>/dev/null || break
+		log "Dialog-Text nicht angenommen (Versuch $v), Zeichen: $(printf '%s' "$1" | od -An -tx1 | tr -s ' \n' ' ' | cut -c1-600)"
+		log "Knoepfe: $(printf '%s' "$2" | od -An -tx1 | tr -s ' \n' ' ')"
+		case $v in
+		1) txt="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\011\013-\037\177')"
+		   kn="$(printf '%s' "$2" | LC_ALL=C tr -d '\000-\037\177')" ;;
+		2) txt="$(printf '%s' "$txt" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null || printf '%s' "$txt" | LC_ALL=C tr -cd '\012\040-\176')"
+		   kn="$(printf '%s' "$kn" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null || printf '%s' "$kn" | LC_ALL=C tr -cd '\040-\176')"
+		   std="$(printf '%s' "$std" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null)" ;;
+		esac
+	done
 	log "Dialog-Antwort: ${nr:-keine}"
-	# Knopf Nummer nr -> Knopftext (Antwort kommt als Zahl, damit Umlaute unterwegs nichts kaputt machen)
+	# Knopf Nummer nr -> Knopftext (immer der Original-Text, auch nach einem Ersatz-Versuch)
 	case "$nr" in [1-9]) printf '%s\n' "$2" | tr '|' '\n' | sed -n "${nr}p" ;; esac
 }
 

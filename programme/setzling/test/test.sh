@@ -19,9 +19,10 @@ if [ "$1" = -l ]; then   # Fortschrittsfenster: bis ENDE den Stand mitschreiben
   echo ok; exit
 fi
 if [ "${1##*.}" = applescript ]; then   # Dialog: Antwort ist die Knopf-Nummer
-  shift; echo "DIALOG: $(echo "$1" | head -1) [$2]" >> "$W/log"
+  shift; case "$1" in *„*) echo "execution error: Probe-Fehler (-1700)" >&2; exit 1 ;; esac   # wie am deutschen Mac
+  echo "DIALOG: $(echo "$1" | head -1) [$2]" >> "$W/log"
   if [ "$4" != 0 ]; then sleep 0.3; echo; exit; fi
-  case "$2" in *"Löschen und schreiben"*) echo 2; exit ;; esac
+  case "$2" in *"schen und schreiben"*) echo 2; exit ;; esac
   printf '%s\n' "$2" | tr '|' '\n' | grep -nxF -- "$3" | cut -d: -f1; exit
 fi
 shift; s=$(cat)
