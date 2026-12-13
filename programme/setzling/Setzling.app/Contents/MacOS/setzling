@@ -272,7 +272,8 @@ Danach steht dort boskoop drauf. Wirklich?" \
 	"Everything on “$STICK_NAME” will be erased.
 
 Afterwards it will hold boskoop. Are you sure?")" \
-	"$ABBRECHEN|$(t "Löschen und schreiben" "Erase and write")" "$ABBRECHEN" 0 warnung)" = "$(t "Löschen und schreiben" "Erase and write")" ] || exit 0
+	"$ABBRECHEN|$(t "Löschen und schreiben" "Erase and write")" "$ABBRECHEN" 0 warnung)" = "$(t "Löschen und schreiben" "Erase and write")" ] || \
+	{ dialog "$(t "Abgebrochen. Der Stick wurde nicht verändert." "Cancelled. The stick was not changed.")" "OK" "OK" >/dev/null; exit 0; }
 # Noch einmal pruefen, kurz bevor geschrieben wird (Stick getauscht?)
 s="$(stick_ok "$DISK")" && [ "${s%|*} ($(gb "${s#*|}") GB)" = "$STICK_NAME" ] || \
 	ende "$(t "Der Stick hat sich inzwischen geändert. Bitte Setzling nochmal öffnen." "The stick changed in the meantime. Please open Seedling again.")"
