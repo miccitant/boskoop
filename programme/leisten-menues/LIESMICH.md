@@ -13,6 +13,9 @@ Abfrage im Takt: es hört direkt auf PipeWire/PulseAudio, NetworkManager, BlueZ 
 | Akku | Ladestand groß, wie lange er reicht, Akku schonen (Ladelimit), Energiemodus Leise/Ausgewogen/Power, Temperatur und Lüfter. Ohne Akku (iMac, Mac mini): nur Energiemodus |
 | Ton | Lautstärke, Ausgabe und Eingabe mit einem Klick wechseln (laufende Töne ziehen mit) |
 
+- Die Symbole in der Leiste sind eigene Pixel-Symbole in der Textfarbe der Leiste: WLAN-Bögen je nach Empfang hell,
+  Bluetooth gedimmt wenn aus, Pixel-Batterie mit Füllstand (rot ab 10 %, Stecker-Blitz am Netzteil), Lautsprecher
+  mit Wellen je nach Lautstärke. Ohne Akku zeigt das Akku-Symbol den Energiemodus (Blatt, Waage, Blitz).
 - Ein Klick aufs Symbol öffnet, ein zweiter Klick, Escape oder ein Klick daneben schließt.
 - Mausrad auf dem Ton-Symbol: lauter/leiser in 16 Stufen. Pfeiltasten im Menü ebenso.
 - Geräte bekommen verständliche Namen: „Eingebaute Lautsprecher“, „Kopfhörer“ (Buchse), „Bildschirm“ (HDMI),
@@ -22,7 +25,7 @@ Plugins (gleiche Bibliothek): `boskoop-leiste` (Ton), `boskoop-leiste-wlan`, `bo
 
 `boskoop-leiste-konto an|aus` (pro Konto): ersetzt das Xfce-Lautstärke-Symbol an derselben Stelle durch WLAN,
 Bluetooth, Akku und Ton; nimmt das Batterie-Symbol der Energieverwaltung und das Leise/Power-Symbol weg (steckt im
-Akku-Menü); versteckt die Statusbereich-Symbole von nm-applet und blueman (die Programme laufen weiter für Passwörter
+Akku-Menü); versteckt die Statusbereich-Symbole von nm-applet und blueman (nm-applet zusätzlich mit show-applet aus; die Programme laufen weiter für Passwörter
 und Kopplungs-PINs). `aus` stellt alles wieder her (gemerkt in `~/.config/boskoop/leiste-vorher-menues`).
 Bestehende Konten bekommen es über `programme/nachruesten/schritte/95-leisten-menues.sh`.
 

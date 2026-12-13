@@ -5,7 +5,8 @@
 #        WLAN, Bluetooth, Akku und Ton von boskoop ersetzt,
 #      - das Batterie-Symbol der Energieverwaltung und das Leise/Power-Symbol verschwinden
 #        (stecken jetzt im Akku-Menue),
-#      - WLAN- und Bluetooth-Symbol des Statusbereichs werden versteckt; die Programme laufen
+#      - WLAN- und Bluetooth-Symbol des Statusbereichs werden versteckt (nm-applet: show-applet aus);
+#        die Programme laufen
 #        weiter, weil sie Passwoerter und Kopplungs-PINs abfragen.
 # aus: alles wie vorher (gemerkt in ~/.config/boskoop/leiste-vorher-menues).
 X="xfconf-query -c xfce4-panel"
@@ -86,6 +87,11 @@ if [ "${1:-an}" = an ]; then
             geaendert=1
         fi
     fi
+    # WLAN-Symbol, das nm-applet ueber den XApp-Statusbereich zeigt: aus (Passwort-Abfrage bleibt)
+    if grep -qs '^menues ' "$V" && ! grep -qs '^nm-applet ' "$V" && gsettings list-keys org.gnome.nm-applet 2>/dev/null | grep -qx show-applet; then
+        printf 'nm-applet %s\n' "$(gsettings get org.gnome.nm-applet show-applet)" >> "$V"
+        gsettings set org.gnome.nm-applet show-applet false
+    fi
 else
     if [ -s "$V" ]; then
         while read -r art a b rest; do
@@ -95,6 +101,7 @@ else
                 xfpm-tray) if [ "$a" = "@leer@" ]; then xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon -r 2>/dev/null
                            else xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon -s "$a" 2>/dev/null; fi ;;
                 versteckt) zeigen "$a" "$b" "$rest" ;;
+                nm-applet) gsettings set org.gnome.nm-applet show-applet "$a" 2>/dev/null ;;
                 autostart) rm -f "$HOME/.config/autostart/leise-leiste.desktop"
                            [ -x /usr/local/bin/leise-leiste ] && (setsid /usr/local/bin/leise-leiste >/dev/null 2>&1 &) ;;
             esac
