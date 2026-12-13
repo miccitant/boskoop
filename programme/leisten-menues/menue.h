@@ -22,13 +22,22 @@ static const char *MENUE_CSS =
   "window.bm button.zeile { background: none; border: none; box-shadow: none; border-radius: 9px; padding: 5px 8px; min-height: 0; }\n"
   "window.bm button.zeile:hover, window.bm button.zeile:focus { background: rgba(255,255,255,0.08); }\n"
   "window.bm button.zeile:active { background: rgba(255,255,255,0.14); }\n"
+  "window.bm label.gross { font-size: 190%; font-weight: bold; }\n"
+  "window.bm button.modus { background: rgba(255,255,255,0.07); border: none; box-shadow: none; border-radius: 9px; padding: 8px 2px 6px 2px; }\n"
+  "window.bm button.modus:hover { background: rgba(255,255,255,0.12); }\n"
+  "window.bm button.modus.an { background: alpha(@theme_selected_bg_color, 0.30); }\n"
+  "window.bm entry { background: rgba(255,255,255,0.10); color: #fff; border: none; border-radius: 7px; box-shadow: none; min-height: 26px; }\n"
+  "window.bm button.klein { background: @theme_selected_bg_color; color: #fff; border: none; box-shadow: none; border-radius: 7px; padding: 2px 10px; }\n"
+  "window.bm button.klein label { color: #fff; }\n"
   "window.bm separator { background: rgba(255,255,255,0.08); min-height: 1px; margin: 4px 8px; }\n";
 
 typedef struct {
   GtkWidget *fenster, *tafel, *inhalt;
   GtkWidget *anker;          /* Knopf in der Leiste */
-  void (*zu) (gpointer);     /* wird beim Schliessen aufgerufen */
+  void (*zu) (gpointer);     /* wird beim Schliessen aufgerufen (Teil) */
   gpointer daten;
+  void (*leiste_zu) (gpointer); /* danach: Leiste (Knopf zuruecksetzen) */
+  gpointer leiste_daten;
 } Menue;
 
 static void
@@ -309,6 +318,7 @@ menue_weg (GtkWidget *w, gpointer u)
   m->fenster = NULL;
   m->tafel = m->inhalt = NULL;
   if (m->zu) m->zu (m->daten);
+  if (m->leiste_zu) m->leiste_zu (m->leiste_daten);
 }
 
 /* Neues Menue unter dem Knopf in der Leiste. Inhalt kommt nach m->inhalt; danach menue_zeigen(). */
@@ -403,6 +413,8 @@ menue_zeigen (Menue *m)
   gtk_widget_show_all (m->tafel);
   menue_platzieren (m);
   gtk_widget_show_all (m->fenster);
+  /* keine Zeile vorausgewaehlt (sieht sonst aus wie unter der Maus); Tab waehlt aus */
+  gtk_window_set_focus (GTK_WINDOW (m->fenster), NULL);
 }
 
 static void
@@ -417,4 +429,105 @@ menue_starten (Menue *m, const char *befehl)
 {
   g_spawn_command_line_async (befehl, NULL);
   menue_schliessen (m);
+}
+
+/* ---------- Teil der Leiste (Ton, WLAN, Bluetooth, Akku): gemeinsame Schnittstelle ---------- */
+typedef struct Teil Teil;
+struct Teil {
+  Menue menue;
+  void (*symbol_neu) (gpointer);          /* Leiste: Symbol/Tooltip neu zeigen */
+  gpointer symbol_daten;
+  const char *(*symbol) (Teil *);         /* Name des Symbols (Symbolthema) */
+  char *(*tipp) (Teil *);                 /* Tooltip */
+  void (*oeffnen) (Teil *, GtkWidget *);  /* Menue unter dem Anker oeffnen */
+  void (*rad) (Teil *, int);              /* Mausrad auf dem Symbol (darf NULL sein) */
+  gboolean (*da) (Teil *);                /* gibt es das Geraet? sonst Symbol verstecken */
+};
+
+static void
+teil_neu (Teil *t)
+{
+  if (t->symbol_neu) t->symbol_neu (t->symbol_daten);
+}
+
+/* ---------- Schalter im Kopf (eckig-rund, Akzentfarbe) ---------- */
+static gboolean
+schalter_malen (GtkWidget *w, cairo_t *cr, gpointer u)
+{
+  (void) u;
+  gboolean an = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (w), "an"));
+  double b = 36, h = 20, x = gtk_widget_get_allocated_width (w) - b, y = (gtk_widget_get_allocated_height (w) - h) / 2, r = 6;
+  cairo_new_sub_path (cr);
+  cairo_arc (cr, x + b - r, y + r, r, -G_PI / 2, 0);
+  cairo_arc (cr, x + b - r, y + h - r, r, 0, G_PI / 2);
+  cairo_arc (cr, x + r, y + h - r, r, G_PI / 2, G_PI);
+  cairo_arc (cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
+  cairo_close_path (cr);
+  if (an) { GdkRGBA a; menue_akzent (w, &a); gdk_cairo_set_source_rgba (cr, &a); }
+  else cairo_set_source_rgba (cr, 1, 1, 1, 0.18);
+  cairo_fill (cr);
+  double k = h - 6, kx = an ? x + b - 3 - k : x + 3, ky = y + 3, kr = 4;
+  cairo_new_sub_path (cr);
+  cairo_arc (cr, kx + k - kr, ky + kr, kr, -G_PI / 2, 0);
+  cairo_arc (cr, kx + k - kr, ky + k - kr, kr, 0, G_PI / 2);
+  cairo_arc (cr, kx + kr, ky + k - kr, kr, G_PI / 2, G_PI);
+  cairo_arc (cr, kx + kr, ky + kr, kr, G_PI, 3 * G_PI / 2);
+  cairo_close_path (cr);
+  cairo_set_source_rgb (cr, 1, 1, 1);
+  cairo_fill (cr);
+  return FALSE;
+}
+
+/* Schalter: Klick ruft geklickt (GtkWidget*, GdkEventButton*, daten) */
+static GtkWidget *
+menue_schalter (gboolean an, GCallback geklickt, gpointer daten)
+{
+  GtkWidget *d = gtk_drawing_area_new ();
+  gtk_widget_set_size_request (d, 40, 22);
+  gtk_widget_set_valign (d, GTK_ALIGN_CENTER);
+  g_object_set_data (G_OBJECT (d), "an", GINT_TO_POINTER (an));
+  g_signal_connect (d, "draw", G_CALLBACK (schalter_malen), NULL);
+  gtk_widget_add_events (d, GDK_BUTTON_PRESS_MASK);
+  g_signal_connect (d, "button-press-event", geklickt, daten);
+  return d;
+}
+
+static void
+menue_schalter_setzen (GtkWidget *d, gboolean an)
+{
+  g_object_set_data (G_OBJECT (d), "an", GINT_TO_POINTER (an));
+  gtk_widget_queue_draw (d);
+}
+
+/* Liste leeren (Kinder einer Box) */
+static void
+menue_leeren (GtkWidget *box)
+{
+  GList *alt = gtk_container_get_children (GTK_CONTAINER (box));
+  for (GList *l = alt; l; l = l->next) gtk_widget_destroy (l->data);
+  g_list_free (alt);
+}
+
+/* nach Aenderung der Groesse neu einpassen */
+static void
+menue_einpassen (Menue *m)
+{
+  if (!m->fenster) return;
+  gtk_window_resize (GTK_WINDOW (m->fenster), 1, 1);
+  menue_platzieren (m);
+}
+
+/* kleiner grauer Hinweis */
+static void
+menue_hinweis (GtkWidget *box, const char *text)
+{
+  GtkWidget *l = menue_label (text, "klein");
+  gtk_label_set_line_wrap (GTK_LABEL (l), TRUE);
+  gtk_label_set_ellipsize (GTK_LABEL (l), PANGO_ELLIPSIZE_NONE);
+  gtk_label_set_max_width_chars (GTK_LABEL (l), 40);
+  gtk_widget_set_margin_start (l, 8);
+  gtk_widget_set_margin_end (l, 8);
+  gtk_widget_set_margin_top (l, 2);
+  gtk_widget_set_margin_bottom (l, 4);
+  gtk_box_pack_start (GTK_BOX (box), l, FALSE, FALSE, 0);
 }

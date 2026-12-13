@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 16:17+0000\n"
+"POT-Creation-Date: 2026-12-13 17:12+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -35,7 +35,7 @@ msgstr ""
 msgid "Entlädt (Akkubetrieb)"
 msgstr "Discharging (on battery)"
 
-#: programme/akku-limit/akku-limit-gui:28
+#: programme/akku-limit/akku-limit-gui:28 programme/leisten-menues/akku.h:212
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:499
 msgid "Lädt"
 msgstr "Charging"
@@ -161,7 +161,8 @@ msgstr "Cycle count"
 msgid "Ladestand"
 msgstr "Charge"
 
-#: programme/apfelmenue/boskoop-apfel:262
+#: programme/apfelmenue/boskoop-apfel:262 programme/leisten-menues/wlan.h:287
+#: programme/leisten-menues/wlan.h:390
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:677
 #: programme/systemeinstellungen/boskoop-einstellungen:650
 #: programme/systemeinstellungen/boskoop-einstellungen:651
@@ -202,7 +203,8 @@ msgstr "Memory"
 msgid "Speicherplatz"
 msgstr "Storage"
 
-#: programme/apfelmenue/boskoop-apfel:292
+#: programme/apfelmenue/boskoop-apfel:292 programme/leisten-menues/akku.h:197
+#: programme/leisten-menues/akku.h:298 programme/leisten-menues/akku.h:405
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:501
 #: programme/systemeinstellungen/boskoop-einstellungen:4012
 #: programme/willkommen/willkommen:977
@@ -2161,6 +2163,7 @@ msgid "Ordner öffnen"
 msgstr "Open Folder"
 
 #: programme/leise/leise-leiste:94 programme/leise/leise-power:57
+#: programme/leisten-menues/akku.h:324 programme/leisten-menues/akku.h:406
 #: programme/systemeinstellungen/boskoop-einstellungen:912
 msgid "Energiemodus"
 msgstr "Energy Mode"
@@ -2178,14 +2181,17 @@ msgid "Power  (volle Leistung)"
 msgstr "Power  (full performance)"
 
 #: programme/leise/leise-leiste:136 programme/leise/leise-power:68
+#: programme/leisten-menues/akku.h:329 programme/leisten-menues/akku.h:404
 msgid "Ausgewogen"
 msgstr "Balanced"
 
 #: programme/leise/leise-leiste:136 programme/leise/leise-power:67
+#: programme/leisten-menues/akku.h:329 programme/leisten-menues/akku.h:404
 msgid "Leise"
 msgstr "Quiet"
 
 #: programme/leise/leise-leiste:136 programme/leise/leise-power:69
+#: programme/leisten-menues/akku.h:329 programme/leisten-menues/akku.h:404
 msgid "Power"
 msgstr "Power"
 
@@ -2232,7 +2238,219 @@ msgstr "Processor: %d °C"
 msgid "Lüfter: %d U/min"
 msgstr "Fan: %d rpm"
 
-#: programme/leisten-menues/leiste.c:41 programme/leisten-menues/ton.h:445
+#: programme/leisten-menues/akku.h:115
+msgid "weniger als 1 Min."
+msgstr "less than 1 min"
+
+#: programme/leisten-menues/akku.h:116
+#, c-format
+msgid "%d Min."
+msgstr "%d min"
+
+#: programme/leisten-menues/akku.h:117
+#, c-format
+msgid "%d Std. %d Min."
+msgstr "%d h %d min"
+
+#: programme/leisten-menues/akku.h:183
+#, c-format
+msgid "Lüfter %d U/min"
+msgstr "Fan %d rpm"
+
+#: programme/leisten-menues/akku.h:197
+msgid "Netzteil"
+msgstr "Power adapter"
+
+#: programme/leisten-menues/akku.h:212
+#, c-format
+msgid "Lädt · voll in etwa %s"
+msgstr "Charging · full in about %s"
+
+#: programme/leisten-menues/akku.h:217
+msgid "Läuft mit Akku"
+msgstr "On battery"
+
+#: programme/leisten-menues/akku.h:217
+#, c-format
+msgid "Reicht noch etwa %s"
+msgstr "About %s left"
+
+#: programme/leisten-menues/akku.h:220
+msgid "Voll geladen"
+msgstr "Fully charged"
+
+#: programme/leisten-menues/akku.h:221
+msgid "Lädt gerade nicht"
+msgstr "Not charging"
+
+#: programme/leisten-menues/akku.h:221
+msgid "Lädt gerade nicht, um den Akku zu schonen"
+msgstr "Not charging, to protect the battery"
+
+#: programme/leisten-menues/akku.h:222
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:500
+msgid "Am Netzteil"
+msgstr "On power adapter"
+
+#: programme/leisten-menues/akku.h:224
+#, c-format
+msgid ""
+"%s\n"
+"Lädt nur bis %d %% (Akku schonen)"
+msgstr ""
+"%s\n"
+"Charges only up to %d %% (battery care)"
+
+#: programme/leisten-menues/akku.h:298
+#: programme/systemeinstellungen/boskoop-einstellungen:928
+msgid "Energie"
+msgstr "Energy"
+
+#: programme/leisten-menues/akku.h:355
+msgid "Batterie-Einstellungen …"
+msgstr "Battery Settings …"
+
+#: programme/leisten-menues/akku.h:355
+msgid "Energie-Einstellungen …"
+msgstr "Energy Settings …"
+
+#: programme/leisten-menues/bt.h:95
+msgid "Nicht erreichbar"
+msgstr "Not reachable"
+
+#: programme/leisten-menues/bt.h:176
+msgid "Kein Bluetooth gefunden."
+msgstr "No Bluetooth found."
+
+#: programme/leisten-menues/bt.h:178
+msgid "Bluetooth ist aus."
+msgstr "Bluetooth is off."
+
+#: programme/leisten-menues/bt.h:186
+#: programme/systemeinstellungen/boskoop-einstellungen:790
+#: programme/systemeinstellungen/boskoop-einstellungen:793
+msgid "Meine Geräte"
+msgstr "My Devices"
+
+#: programme/leisten-menues/bt.h:187
+msgid "Noch kein Gerät gekoppelt."
+msgstr "No device paired yet."
+
+#: programme/leisten-menues/bt.h:198
+msgid "Trennen …"
+msgstr "Disconnecting …"
+
+#: programme/leisten-menues/bt.h:198
+msgid "Verbinden …"
+msgstr "Connecting …"
+
+#: programme/leisten-menues/bt.h:200
+#, c-format
+msgid "Verbunden · %d %%"
+msgstr "Connected · %d %%"
+
+#: programme/leisten-menues/bt.h:201
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:142
+#: programme/systemeinstellungen/boskoop-einstellungen:783
+#: programme/systemeinstellungen/boskoop-einstellungen:817
+msgid "Nicht verbunden"
+msgstr "Not Connected"
+
+#: programme/leisten-menues/bt.h:201 programme/leisten-menues/bt.h:288
+#: programme/leisten-menues/wlan.h:225
+#: programme/systemeinstellungen/boskoop-einstellungen:703
+#: programme/systemeinstellungen/boskoop-einstellungen:783
+#: programme/systemeinstellungen/boskoop-einstellungen:817
+msgid "Verbunden"
+msgstr "Connected"
+
+#: programme/leisten-menues/bt.h:243
+msgid "Neues Gerät koppeln …"
+msgstr "Pair New Device …"
+
+#: programme/leisten-menues/bt.h:246
+msgid "Bluetooth-Einstellungen …"
+msgstr "Bluetooth Settings …"
+
+#: programme/leisten-menues/bt.h:288
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:142
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:157
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:285
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:299
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:318
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:332
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:342
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:596
+#: programme/systemeinstellungen/boskoop-einstellungen:1127
+#: programme/systemeinstellungen/boskoop-einstellungen:1287
+#: programme/systemeinstellungen/boskoop-einstellungen:1351
+#: programme/systemeinstellungen/boskoop-einstellungen:2915
+#: programme/systemeinstellungen/boskoop-einstellungen:3198
+#: programme/systemeinstellungen/boskoop-einstellungen:4568
+msgid "Aus"
+msgstr "Off"
+
+#: programme/leisten-menues/bt.h:288
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:285
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:299
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:318
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:332
+#: programme/systemeinstellungen/boskoop-einstellungen:1127
+#: programme/systemeinstellungen/boskoop-einstellungen:1287
+#: programme/systemeinstellungen/boskoop-einstellungen:4568
+msgid "Ein"
+msgstr "On"
+
+#: programme/leisten-menues/ton.h:70
+#, c-format
+msgid "USB · %d Kanäle"
+msgstr "USB · %d channels"
+
+#: programme/leisten-menues/ton.h:76
+#: programme/mac-lieblinge/hud/boskoop-hud.c:314
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:734
+msgid "Bildschirm"
+msgstr "Display"
+
+#: programme/leisten-menues/ton.h:77
+msgid "Digital"
+msgstr "Digital"
+
+#: programme/leisten-menues/ton.h:82
+msgid "Headset-Mikrofon"
+msgstr "Headset microphone"
+
+#: programme/leisten-menues/ton.h:83
+msgid "Eingebautes Mikrofon"
+msgstr "Built-in microphone"
+
+#: programme/leisten-menues/ton.h:88
+msgid "Kopfhörer"
+msgstr "Headphones"
+
+#: programme/leisten-menues/ton.h:89
+msgid "Kopfhörer-Buchse"
+msgstr "Headphone jack"
+
+#: programme/leisten-menues/ton.h:94
+msgid "Eingebaute Lautsprecher"
+msgstr "Built-in speakers"
+
+#: programme/leisten-menues/ton.h:395
+#: programme/systemeinstellungen/boskoop-einstellungen:2739
+msgid "Ausgabe"
+msgstr "Output"
+
+#: programme/leisten-menues/ton.h:395
+#: programme/systemeinstellungen/boskoop-einstellungen:2760
+msgid "Eingabe"
+msgstr "Input"
+
+#: programme/leisten-menues/ton.h:408
+msgid "Der Tondienst startet gerade …"
+msgstr "The sound service is starting …"
+
+#: programme/leisten-menues/ton.h:443 programme/leisten-menues/ton.h:504
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:744
 #: programme/systemeinstellungen/boskoop-einstellungen:2711
@@ -2240,58 +2458,51 @@ msgstr "Fan: %d rpm"
 msgid "Ton"
 msgstr "Sound"
 
-#: programme/leisten-menues/ton.h:72
-#, c-format
-msgid "USB · %d Kanäle"
-msgstr "USB · %d channels"
-
-#: programme/leisten-menues/ton.h:78
-#: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:734
-msgid "Bildschirm"
-msgstr "Display"
-
-#: programme/leisten-menues/ton.h:79
-msgid "Digital"
-msgstr "Digital"
-
-#: programme/leisten-menues/ton.h:84
-msgid "Headset-Mikrofon"
-msgstr "Headset microphone"
-
-#: programme/leisten-menues/ton.h:85
-msgid "Eingebautes Mikrofon"
-msgstr "Built-in microphone"
-
-#: programme/leisten-menues/ton.h:90
-msgid "Kopfhörer"
-msgstr "Headphones"
-
-#: programme/leisten-menues/ton.h:91
-msgid "Kopfhörer-Buchse"
-msgstr "Headphone jack"
-
-#: programme/leisten-menues/ton.h:96
-msgid "Eingebaute Lautsprecher"
-msgstr "Built-in speakers"
-
-#: programme/leisten-menues/ton.h:397
-#: programme/systemeinstellungen/boskoop-einstellungen:2739
-msgid "Ausgabe"
-msgstr "Output"
-
-#: programme/leisten-menues/ton.h:397
-#: programme/systemeinstellungen/boskoop-einstellungen:2760
-msgid "Eingabe"
-msgstr "Input"
-
-#: programme/leisten-menues/ton.h:410
-msgid "Der Tondienst startet gerade …"
-msgstr "The sound service is starting …"
-
-#: programme/leisten-menues/ton.h:468
+#: programme/leisten-menues/ton.h:466
 msgid "Ton-Einstellungen …"
 msgstr "Sound Settings …"
+
+#: programme/leisten-menues/wlan.h:209
+msgid "Das Netzwerk-Programm läuft gerade nicht."
+msgstr "The network service is not running."
+
+#: programme/leisten-menues/wlan.h:213
+msgid "Kein WLAN-Gerät, aber mit dem Internet verbunden (Kabel)."
+msgstr "No Wi-Fi device, but connected to the internet (cable)."
+
+#: programme/leisten-menues/wlan.h:214
+msgid "Kein WLAN-Gerät gefunden."
+msgstr "No Wi-Fi device found."
+
+#: programme/leisten-menues/wlan.h:217
+msgid "WLAN ist aus."
+msgstr "Wi-Fi is off."
+
+#: programme/leisten-menues/wlan.h:225
+msgid "Verbinde …"
+msgstr "Connecting …"
+
+#: programme/leisten-menues/wlan.h:250
+#: programme/systemeinstellungen/boskoop-einstellungen:720
+msgid "Andere Netzwerke"
+msgstr "Other Networks"
+
+#: programme/leisten-menues/wlan.h:250
+msgid "Netzwerke"
+msgstr "Networks"
+
+#: programme/leisten-menues/wlan.h:251
+#: programme/systemeinstellungen/boskoop-einstellungen:730
+msgid "Suche Netzwerke …"
+msgstr "Looking for networks …"
+
+#: programme/leisten-menues/wlan.h:300
+msgid "Anderes Netzwerk …"
+msgstr "Other Network …"
+
+#: programme/leisten-menues/wlan.h:304
+msgid "WLAN-Einstellungen …"
+msgstr "Wi-Fi Settings …"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:62
 msgid "Ganzen Bildschirm aufnehmen"
@@ -2886,29 +3097,6 @@ msgstr "Gray"
 msgid "Lila"
 msgstr "Purple"
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:142
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:157
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:285
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:299
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:318
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:332
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:342
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:596
-#: programme/systemeinstellungen/boskoop-einstellungen:1127
-#: programme/systemeinstellungen/boskoop-einstellungen:1287
-#: programme/systemeinstellungen/boskoop-einstellungen:1351
-#: programme/systemeinstellungen/boskoop-einstellungen:2915
-#: programme/systemeinstellungen/boskoop-einstellungen:3198
-#: programme/systemeinstellungen/boskoop-einstellungen:4568
-msgid "Aus"
-msgstr "Off"
-
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:142
-#: programme/systemeinstellungen/boskoop-einstellungen:783
-#: programme/systemeinstellungen/boskoop-einstellungen:817
-msgid "Nicht verbunden"
-msgstr "Not Connected"
-
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:157
 msgid "Sucht …"
 msgstr "Searching …"
@@ -2947,26 +3135,12 @@ msgid "Sucht Netze …"
 msgstr "Looking for networks …"
 
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:285
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:299
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:318
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:332
-#: programme/systemeinstellungen/boskoop-einstellungen:1127
-#: programme/systemeinstellungen/boskoop-einstellungen:1287
-#: programme/systemeinstellungen/boskoop-einstellungen:4568
-msgid "Ein"
-msgstr "On"
-
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:285
 msgid "Nicht verfügbar"
 msgstr "Not available"
 
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:342
 msgid "Ein bis morgen"
 msgstr "On until tomorrow"
-
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:500
-msgid "Am Netzteil"
-msgstr "On power adapter"
 
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:501
 msgid "Netzteil reicht nicht"
@@ -3640,12 +3814,6 @@ msgstr "Please check the password and try again."
 msgid "WLAN ist ausgeschaltet."
 msgstr "Wi-Fi is turned off."
 
-#: programme/systemeinstellungen/boskoop-einstellungen:703
-#: programme/systemeinstellungen/boskoop-einstellungen:783
-#: programme/systemeinstellungen/boskoop-einstellungen:817
-msgid "Verbunden"
-msgstr "Connected"
-
 #: programme/systemeinstellungen/boskoop-einstellungen:716
 msgid "Bekannte Netzwerke"
 msgstr "Known Networks"
@@ -3653,10 +3821,6 @@ msgstr "Known Networks"
 #: programme/systemeinstellungen/boskoop-einstellungen:719
 msgid "Keine weiteren Netzwerke gefunden"
 msgstr "No other networks found"
-
-#: programme/systemeinstellungen/boskoop-einstellungen:720
-msgid "Andere Netzwerke"
-msgstr "Other Networks"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:721
 msgid "Neu suchen"
@@ -3672,10 +3836,6 @@ msgstr "Scan Again"
 msgid "Weitere Optionen …"
 msgstr "More Options …"
 
-#: programme/systemeinstellungen/boskoop-einstellungen:730
-msgid "Suche Netzwerke …"
-msgstr "Looking for networks …"
-
 #: programme/systemeinstellungen/boskoop-einstellungen:753
 msgid "Bluetooth ist auf diesem Gerät nicht verfügbar."
 msgstr "Bluetooth is not available on this device."
@@ -3688,11 +3848,6 @@ msgstr "This Mac is discoverable as “{name}”."
 #: programme/systemeinstellungen/boskoop-einstellungen:778
 msgid "Trennen"
 msgstr "Disconnect"
-
-#: programme/systemeinstellungen/boskoop-einstellungen:790
-#: programme/systemeinstellungen/boskoop-einstellungen:793
-msgid "Meine Geräte"
-msgstr "My Devices"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:793
 msgid "Keine Geräte gekoppelt"
@@ -3813,10 +3968,6 @@ msgstr ""
 "When you unplug the charger the display gets slightly dimmer, and returns to "
 "what it was when you plug it in. The display is the biggest consumer on "
 "battery."
-
-#: programme/systemeinstellungen/boskoop-einstellungen:928
-msgid "Energie"
-msgstr "Energy"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:931
 #: programme/systemeinstellungen/boskoop-einstellungen:3907

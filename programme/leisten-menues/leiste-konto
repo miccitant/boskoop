@@ -1,11 +1,16 @@
 #!/bin/sh
-# boskoop-Ton-Menue fuer EIN Konto ein- oder ausschalten (laeuft als dieses Konto, angemeldet).
-#   boskoop-leiste-konto an|aus
-# an:  das Lautstaerke-Symbol der Leiste (Xfce-PulseAudio-Plugin) wird durch boskoops Ton-Menue ersetzt,
-#      an derselben Stelle. Die alten Einstellungen bleiben fuer "aus" aufgehoben.
-# aus: altes Symbol zurueck.
+# boskoops Menues oben rechts (WLAN, Bluetooth, Akku, Ton) fuer EIN Konto ein- oder ausschalten.
+# Laeuft als dieses Konto, angemeldet.        boskoop-leiste-konto an|aus
+# an:  - das Lautstaerke-Symbol (Xfce-PulseAudio-Plugin) wird an derselben Stelle durch
+#        WLAN, Bluetooth, Akku und Ton von boskoop ersetzt,
+#      - das Batterie-Symbol der Energieverwaltung und das Leise/Power-Symbol verschwinden
+#        (stecken jetzt im Akku-Menue),
+#      - WLAN- und Bluetooth-Symbol des Statusbereichs werden versteckt; die Programme laufen
+#        weiter, weil sie Passwoerter und Kopplungs-PINs abfragen.
+# aus: alles wie vorher (gemerkt in ~/.config/boskoop/leiste-vorher-menues).
 X="xfconf-query -c xfce4-panel"
 B=$HOME/.config/boskoop
+V=$B/leiste-vorher-menues
 mkdir -p "$B"
 $X -l >/dev/null 2>&1 || { echo "$(id -un): Einstellungen nicht erreichbar"; exit 1; }
 [ -e /usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libboskoop-leiste.so ] || { echo "boskoop-leiste fehlt"; exit 1; }
@@ -13,35 +18,95 @@ $X -l >/dev/null 2>&1 || { echo "$(id -un): Einstellungen nicht erreichbar"; exi
 ids_von() { $X -p "$1" 2>/dev/null | tail -n +3 | tr -d ' ' | grep -E '^[0-9]+$'; }
 ids_setzen() { p=$1; shift; $X -p "$p" -r 2>/dev/null
     set -- $(for i in "$@"; do printf -- '-t int -s %s ' "$i"; done); $X -p "$p" -n -a "$@"; }
-plugin_typ() { $X -p "/plugins/plugin-$1" 2>/dev/null; }
+typ() { $X -p "/plugins/plugin-$1" 2>/dev/null; }
 id_mit_typ() { $X -l -v | awk -v t="$1" '$2==t && $1 ~ /^\/plugins\/plugin-[0-9]+$/ {sub(/.*-/,"",$1); print $1}'; }
 panel_von() { for p in $($X -l | grep -E '^/panels/panel-[0-9]+/plugin-ids$'); do ids_von "$p" | grep -qx "$1" && echo "$p"; done; }
+liste_von() { $X -p "$1" 2>/dev/null | tail -n +3 | sed 's/^ *//' | grep -v '^$'; }
+neue_id() { MAX=$($X -l | sed -n 's#^/plugins/plugin-\([0-9]*\)$#\1#p' | sort -n | tail -1); echo $((MAX + 1)); }
 geaendert=""
 
+# Statusbereich-Eintraege verstecken: SNI (hidden-items) und alte (hidden-legacy-items)
+
+verstecken() { # $1 Systray-Plugin-Id, $2 Eigenschaft, $3 Namen (durch | getrennt)
+    sp=$1; ei=$2; namen=$3
+    liste_von "/plugins/plugin-$sp/$ei" > "$B/.liste"
+    IFS='|'; for n in $namen; do
+        grep -qxF "$n" "$B/.liste" && continue
+        printf '%s\n' "$n" >> "$B/.liste"
+        printf 'versteckt %s %s %s\n' "$sp" "$ei" "$n" >> "$V"
+    done; unset IFS
+    $X -p "/plugins/plugin-$sp/$ei" -r 2>/dev/null
+    set --; while IFS= read -r n; do set -- "$@" -t string -s "$n"; done < "$B/.liste"; rm -f "$B/.liste"
+    [ $# -gt 0 ] && $X -p "/plugins/plugin-$sp/$ei" -n -a "$@"
+}
+
+zeigen() { # versteckte Namen wieder herausnehmen
+    sp=$1; ei=$2; n=$3
+    liste_von "/plugins/plugin-$sp/$ei" | grep -vxF "$n" > "$B/.liste"
+    $X -p "/plugins/plugin-$sp/$ei" -r 2>/dev/null
+    set --; while IFS= read -r x; do set -- "$@" -t string -s "$x"; done < "$B/.liste"; rm -f "$B/.liste"
+    [ $# -gt 0 ] && $X -p "/plugins/plugin-$sp/$ei" -n -a "$@"
+}
+
 if [ "${1:-an}" = an ]; then
-    for alt in $(id_mit_typ pulseaudio); do
-        PANEL=$(panel_von "$alt" | head -n1); [ -n "$PANEL" ] || continue
-        MAX=$($X -l | sed -n 's#^/plugins/plugin-\([0-9]*\)$#\1#p' | sort -n | tail -1)
-        NEU=$((MAX + 1))
-        $X -p "/plugins/plugin-$NEU" -n -t string -s boskoop-leiste
-        IDS=""; for i in $(ids_von "$PANEL"); do [ "$i" = "$alt" ] && IDS="$IDS $NEU" || IDS="$IDS $i"; done
-        ids_setzen "$PANEL" $IDS
-        echo "$PANEL $alt $NEU" >> "$B/leiste-ton-vorher"
-        geaendert=1
-    done
+    if ! grep -qs '^menues ' "$V"; then
+        ALT=$(id_mit_typ pulseaudio | head -n1)
+        PANEL=${ALT:+$(panel_von "$ALT" | head -n1)}
+        if [ -n "$PANEL" ]; then
+            W=$(neue_id); $X -p "/plugins/plugin-$W" -n -t string -s boskoop-leiste-wlan
+            BT=$(neue_id); $X -p "/plugins/plugin-$BT" -n -t string -s boskoop-leiste-bluetooth
+            AK=$(neue_id); $X -p "/plugins/plugin-$AK" -n -t string -s boskoop-leiste-akku
+            TON=$(neue_id); $X -p "/plugins/plugin-$TON" -n -t string -s boskoop-leiste
+            VORHER=$(ids_von "$PANEL" | tr '\n' ' ')
+            IDS=""
+            for i in $VORHER; do
+                case "$(typ "$i")" in
+                    power-manager-plugin) continue ;;     # Batterie: steckt jetzt im Akku-Menue
+                esac
+                [ "$i" = "$ALT" ] && IDS="$IDS $W $BT $AK $TON" || IDS="$IDS $i"
+            done
+            ids_setzen "$PANEL" $IDS
+            printf 'menues %s %s\n' "$PANEL" "$VORHER" >> "$V"
+            printf 'neu %s %s %s %s\n' "$W" "$BT" "$AK" "$TON" >> "$V"
+            # Energieverwaltung: eigenes Tray-Symbol aus (falls sie keins als Plugin hatte)
+            T=$(xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon 2>/dev/null)
+            printf 'xfpm-tray %s\n' "${T:-@leer@}" >> "$V"
+            xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon -n -t bool -s false 2>/dev/null
+            for sp in $(id_mit_typ systray); do
+                verstecken "$sp" hidden-items "nm-applet|blueman|leise-power"
+                verstecken "$sp" hidden-legacy-items "netzwerk-manager-applet|nm-applet|network-manager-applet|blueman-applet|blueman-tray|leise / power"
+            done
+            # Leise/Power-Symbol (eigenes Programm) nicht mehr starten: steckt im Akku-Menue
+            mkdir -p "$HOME/.config/autostart"
+            if [ ! -e "$HOME/.config/autostart/leise-leiste.desktop" ]; then
+                printf '[Desktop Entry]\nType=Application\nName=Leise / Power\nHidden=true\n' > "$HOME/.config/autostart/leise-leiste.desktop"
+                echo "autostart leise-leiste" >> "$V"
+            fi
+            pkill -u "$(id -u)" -f /usr/local/bin/leise-leiste 2>/dev/null
+            geaendert=1
+        fi
+    fi
 else
-    [ -s "$B/leiste-ton-vorher" ] && while read -r PANEL alt neu; do
-        IDS=""; for i in $(ids_von "$PANEL"); do [ "$i" = "$neu" ] && IDS="$IDS $alt" || IDS="$IDS $i"; done
-        ids_setzen "$PANEL" $IDS
-        $X -p "/plugins/plugin-$neu" -r -R 2>/dev/null
+    if [ -s "$V" ]; then
+        while read -r art a b rest; do
+            case "$art" in
+                menues) ids_setzen "$a" $b $rest ;;
+                neu) for i in $a $b $rest; do $X -p "/plugins/plugin-$i" -r -R 2>/dev/null; done ;;
+                xfpm-tray) if [ "$a" = "@leer@" ]; then xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon -r 2>/dev/null
+                           else xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon -s "$a" 2>/dev/null; fi ;;
+                versteckt) zeigen "$a" "$b" "$rest" ;;
+                autostart) rm -f "$HOME/.config/autostart/leise-leiste.desktop"
+                           [ -x /usr/local/bin/leise-leiste ] && (setsid /usr/local/bin/leise-leiste >/dev/null 2>&1 &) ;;
+            esac
+        done < "$V"
+        rm -f "$V"
         geaendert=1
-    done < "$B/leiste-ton-vorher"
-    rm -f "$B/leiste-ton-vorher"
+    fi
 fi
 
 # Leiste neu laden (behaelt ihre Umgebung; globales Menue bleibt). Haengt, wenn keine Leiste laeuft.
 if [ -n "$geaendert" ] && pgrep -u "$(id -u)" -x xfce4-panel >/dev/null; then
     timeout 15 xfce4-panel -r >/dev/null 2>&1 || true
 fi
-echo "$(id -un): Ton-Menue ${1:-an}${geaendert:+ (Leiste umgebaut)}"
+echo "$(id -un): Menues oben rechts ${1:-an}${geaendert:+ (Leiste umgebaut)}"
 exit 0

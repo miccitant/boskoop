@@ -1,10 +1,14 @@
 /* boskoop-leiste: eigene Menues oben rechts in der Menueleiste, im boskoop-Stil.
- * Ein Xfce-Leisten-Plugin; zuerst das Ton-Menue (ersetzt das PulseAudio-Plugin).
- * Bauen: siehe bauen.sh. Zum Ausprobieren ohne Leiste: boskoop-leiste-probe ton */
+ * Ein Xfce-Leisten-Plugin, das je nach Eintrag ein Teil ist:
+ *   boskoop-leiste (Ton), boskoop-leiste-wlan, boskoop-leiste-bluetooth, boskoop-leiste-akku
+ * Bauen: siehe bauen.sh. Zum Ausprobieren ohne Leiste: probe ton|wlan|bluetooth|akku */
 #include <gtk/gtk.h>
 #include <glib/gi18n.h>
 #include <locale.h>
 #include "ton.h"
+#include "akku.h"
+#include "bt.h"
+#include "wlan.h"
 
 static void
 sprache (void)
@@ -15,40 +19,53 @@ sprache (void)
   textdomain ("boskoop");
 }
 
+static Teil *
+teil_fuer (const char *name)
+{
+  if (!name) return ton_neu ();
+  if (g_str_has_suffix (name, "wlan")) return wlan_neu ();
+  if (g_str_has_suffix (name, "bluetooth")) return bt_neu ();
+  if (g_str_has_suffix (name, "akku")) return akku_neu ();
+  return ton_neu ();
+}
+
 #ifndef PROBE
 #include <libxfce4panel/libxfce4panel.h>
 
 typedef struct {
   XfcePanelPlugin *plugin;
   GtkWidget *knopf, *bild;
-  Ton ton;
+  Teil *teil;
   const char *symbol;
+  int groesse;
 } Leiste;
 
 static void
 symbol_neu (gpointer u)
 {
   Leiste *l = u;
-  const char *s = ton_symbolname (&l->ton);
-  if (l->symbol != s)
+  const char *s = l->teil->symbol (l->teil);
+  int g = xfce_panel_plugin_get_icon_size (l->plugin);
+  if (!l->symbol || !g_str_equal (l->symbol, s) || l->groesse != g)
     {
-      l->symbol = s;
-      int g = xfce_panel_plugin_get_icon_size (l->plugin);
+      l->symbol = g_intern_string (s);
+      l->groesse = g;
       gtk_image_set_from_icon_name (GTK_IMAGE (l->bild), s, GTK_ICON_SIZE_BUTTON);
       gtk_image_set_pixel_size (GTK_IMAGE (l->bild), g);
     }
-  char tip[64];
-  g_snprintf (tip, sizeof tip, "%s: %d %%", _("Ton"), (int) lround ((l->ton.stumm ? 0 : l->ton.wert) * 100));
-  gtk_widget_set_tooltip_text (l->knopf, l->ton.menue.fenster ? NULL : tip);
+  if (l->teil->da) gtk_widget_set_visible (l->knopf, l->teil->da (l->teil));
+  char *tip = l->teil->menue.fenster ? NULL : l->teil->tipp (l->teil);
+  gtk_widget_set_tooltip_text (l->knopf, tip);
+  g_free (tip);
 }
 
 static void
 menue_zu (gpointer u)
 {
   Leiste *l = u;
-  ton_menue_zu (&l->ton);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (l->knopf), FALSE);
   xfce_panel_plugin_block_autohide (l->plugin, FALSE);
+  symbol_neu (l);
 }
 
 static gboolean
@@ -57,13 +74,13 @@ knopf_druck (GtkWidget *w, GdkEventButton *e, gpointer u)
   (void) w;
   Leiste *l = u;
   if (e->button != 1 || e->type != GDK_BUTTON_PRESS) return FALSE;
-  if (l->ton.menue.fenster) { menue_schliessen (&l->ton.menue); return TRUE; }
+  if (l->teil->menue.fenster) { menue_schliessen (&l->teil->menue); return TRUE; }
   xfce_panel_plugin_block_autohide (l->plugin, TRUE);
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (l->knopf), TRUE);
   gtk_widget_set_tooltip_text (l->knopf, NULL);
-  ton_menue_oeffnen (&l->ton, l->knopf);
-  l->ton.menue.zu = menue_zu;
-  l->ton.menue.daten = l;
+  l->teil->menue.leiste_zu = menue_zu;
+  l->teil->menue.leiste_daten = l;
+  l->teil->oeffnen (l->teil, l->knopf);
   return TRUE;
 }
 
@@ -72,9 +89,10 @@ knopf_rad (GtkWidget *w, GdkEventScroll *e, gpointer u)
 {
   (void) w;
   Leiste *l = u;
-  if (e->direction == GDK_SCROLL_UP) ton_schritt (&l->ton, 1);
-  else if (e->direction == GDK_SCROLL_DOWN) ton_schritt (&l->ton, -1);
-  else if (e->direction == GDK_SCROLL_SMOOTH && fabs (e->delta_y) > 0.5) ton_schritt (&l->ton, e->delta_y < 0 ? 1 : -1);
+  if (!l->teil->rad) return FALSE;
+  if (e->direction == GDK_SCROLL_UP) l->teil->rad (l->teil, 1);
+  else if (e->direction == GDK_SCROLL_DOWN) l->teil->rad (l->teil, -1);
+  else if (e->direction == GDK_SCROLL_SMOOTH && fabs (e->delta_y) > 0.5) l->teil->rad (l->teil, e->delta_y < 0 ? 1 : -1);
   return TRUE;
 }
 
@@ -84,7 +102,7 @@ groesse (XfcePanelPlugin *p, gint g, gpointer u)
   Leiste *l = u;
   g /= xfce_panel_plugin_get_nrows (p);
   gtk_widget_set_size_request (l->knopf, g, g);
-  l->symbol = NULL;
+  l->groesse = -1;
   symbol_neu (l);
   return TRUE;
 }
@@ -94,9 +112,9 @@ frei (XfcePanelPlugin *p, gpointer u)
 {
   (void) p;
   Leiste *l = u;
-  menue_schliessen (&l->ton.menue);
-  if (l->ton.ctx) { pa_context_disconnect (l->ton.ctx); pa_context_unref (l->ton.ctx); }
-  if (l->ton.schleife) pa_glib_mainloop_free (l->ton.schleife);
+  l->teil->menue.leiste_zu = NULL;
+  menue_schliessen (&l->teil->menue);
+  /* Teil bleibt bis Prozessende (Wrapper endet mit dem Plugin) */
   g_free (l);
 }
 
@@ -118,18 +136,18 @@ bauen (XfcePanelPlugin *p)
   g_signal_connect (p, "size-changed", G_CALLBACK (groesse), l);
   g_signal_connect (p, "free-data", G_CALLBACK (frei), l);
   xfce_panel_plugin_set_small (p, TRUE);
-  l->ton.symbol_neu = symbol_neu;
-  l->ton.symbol_daten = l;
-  ton_start (&l->ton);
-  symbol_neu (l);
   gtk_widget_show_all (l->knopf);
+  l->teil = teil_fuer (xfce_panel_plugin_get_name (p));
+  l->teil->symbol_neu = symbol_neu;
+  l->teil->symbol_daten = l;
+  symbol_neu (l);
 }
 
 XFCE_PANEL_PLUGIN_REGISTER (bauen);
 
 #else
 /* ---------- Probe ohne Leiste: Menue sofort oben rechts zeigen ---------- */
-static Ton probe;
+static Teil *probe;
 
 static void
 probe_zu (gpointer u)
@@ -142,8 +160,8 @@ static gboolean
 probe_oeffnen (gpointer u)
 {
   (void) u;
-  ton_menue_oeffnen (&probe, NULL);
-  probe.menue.zu = probe_zu;
+  probe->menue.leiste_zu = probe_zu;
+  probe->oeffnen (probe, NULL);
   return G_SOURCE_REMOVE;
 }
 
@@ -153,8 +171,8 @@ main (int argc, char **argv)
   setlocale (LC_ALL, "");
   sprache ();
   gtk_init (&argc, &argv);
-  ton_start (&probe);
-  g_timeout_add (400, probe_oeffnen, NULL);
+  probe = teil_fuer (argc > 1 ? argv[1] : "ton");
+  g_timeout_add (600, probe_oeffnen, NULL);
   gtk_main ();
   return 0;
 }

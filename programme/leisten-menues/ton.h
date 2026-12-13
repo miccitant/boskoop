@@ -13,6 +13,7 @@ typedef struct {
 } TonGeraet;
 
 typedef struct {
+  Teil teil;                      /* muss vorne stehen */
   pa_glib_mainloop *schleife;
   pa_context *ctx;
   gboolean bereit;
@@ -23,11 +24,8 @@ typedef struct {
   gboolean stumm;
   double wert;                    /* 0..1 der Standard-Ausgabe */
   guint nachladen_id, setzen_id, wieder_id;
-  Menue menue;
   Regler regler;
   GtkWidget *regler_w, *prozent, *liste;
-  void (*symbol_neu) (gpointer);  /* Leiste: Symbol anpassen */
-  gpointer symbol_daten;
 } Ton;
 
 static void ton_nachladen (Ton *t);
@@ -113,8 +111,8 @@ ton_fertig (Ton *t)
   g_ptr_array_unref (t->eingaenge); t->eingaenge = t->neu_ein; t->neu_ein = NULL;
   g_free (t->std_aus); t->std_aus = t->neu_std_aus; t->neu_std_aus = NULL;
   g_free (t->std_ein); t->std_ein = t->neu_std_ein; t->neu_std_ein = NULL;
-  if (t->symbol_neu) t->symbol_neu (t->symbol_daten);
-  if (t->menue.fenster)
+  teil_neu (&t->teil);
+  if (t->teil.menue.fenster)
     {
       if (!t->regler.zieht && !t->setzen_id)
         {
@@ -183,8 +181,8 @@ ton_std_senke (pa_context *c, const pa_sink_info *i, int ende, void *u)
   t->lautstaerke = i->volume;
   t->stumm = i->mute;
   t->wert = CLAMP ((double) pa_cvolume_max (&i->volume) / PA_VOLUME_NORM, 0, 1);
-  if (t->symbol_neu) t->symbol_neu (t->symbol_daten);
-  if (t->menue.fenster && !t->regler.zieht && !t->setzen_id)
+  teil_neu (&t->teil);
+  if (t->teil.menue.fenster && !t->regler.zieht && !t->setzen_id)
     {
       t->regler.wert = t->stumm ? 0 : t->wert;
       if (t->regler_w) gtk_widget_queue_draw (t->regler_w);
@@ -261,7 +259,7 @@ ton_zustand (pa_context *c, void *u)
           /* Tondienst neu gestartet (z. B. nach Update): spaeter wieder verbinden */
           if (!t->wieder_id) t->wieder_id = g_timeout_add_seconds (2, ton_verbinden, t);
         }
-      if (t->symbol_neu) t->symbol_neu (t->symbol_daten);
+      teil_neu (&t->teil);
       break;
     default:
       break;
@@ -325,7 +323,7 @@ ton_regler_geaendert (double v, gpointer u)
       g_snprintf (p, sizeof p, "%d %%", (int) lround (v * 100));
       gtk_label_set_text (GTK_LABEL (t->prozent), p);
     }
-  if (t->menue.fenster) gtk_widget_queue_draw (t->menue.fenster);
+  if (t->teil.menue.fenster) gtk_widget_queue_draw (t->teil.menue.fenster);
   if (!t->setzen_id) t->setzen_id = g_timeout_add (40, ton_setzen_jetzt, t);
 }
 
@@ -354,7 +352,7 @@ ton_geraet_klick (GtkButton *b, gpointer u)
   if (!g || !t->bereit) return;
   /* Name bleibt bis zum Ende der Abfragen gueltig */
   char *name = g_strdup (g->name);
-  g_object_set_data_full (G_OBJECT (t->menue.fenster), g->eingang ? "neu-ein" : "neu-aus", name, g_free);
+  g_object_set_data_full (G_OBJECT (t->teil.menue.fenster), g->eingang ? "neu-ein" : "neu-aus", name, g_free);
   if (g->eingang)
     {
       pa_operation_unref (pa_context_set_default_source (t->ctx, name, NULL, NULL));
@@ -377,7 +375,7 @@ ton_einstellungen (GtkButton *b, gpointer u)
   (void) b;
   Ton *t = u;
   gchar *e = g_find_program_in_path ("boskoop-einstellungen");
-  menue_starten (&t->menue, e ? "boskoop-einstellungen ton" : "pavucontrol");
+  menue_starten (&t->teil.menue, e ? "boskoop-einstellungen ton" : "pavucontrol");
   g_free (e);
 }
 
@@ -412,7 +410,7 @@ ton_liste_bauen (Ton *t)
       gtk_box_pack_start (GTK_BOX (box), l, FALSE, FALSE, 4);
     }
   gtk_widget_show_all (box);
-  if (t->menue.fenster) gtk_window_resize (GTK_WINDOW (t->menue.fenster), 1, 1);
+  if (t->teil.menue.fenster) gtk_window_resize (GTK_WINDOW (t->teil.menue.fenster), 1, 1);
 }
 
 static gboolean
@@ -437,7 +435,7 @@ ton_menue_zu (gpointer u)
 static void
 ton_menue_oeffnen (Ton *t, GtkWidget *anker)
 {
-  Menue *m = &t->menue;
+  Menue *m = &t->teil.menue;
   m->anker = anker;
   m->zu = ton_menue_zu;
   m->daten = t;
@@ -494,5 +492,28 @@ ton_schritt (Ton *t, int richtung)
   t->wert = t->regler.wert;
   t->stumm = t->wert <= 0;
   ton_setzen_jetzt (t);
-  if (t->symbol_neu) t->symbol_neu (t->symbol_daten);
+  teil_neu (&t->teil);
+}
+
+/* ---------- als Teil der Leiste ---------- */
+static const char *ton_teil_symbol (Teil *t) { return ton_symbolname ((Ton *) t); }
+static char *
+ton_teil_tipp (Teil *t)
+{
+  Ton *o = (Ton *) t;
+  return g_strdup_printf ("%s: %d %%", _("Ton"), (int) lround ((o->stumm ? 0 : o->wert) * 100));
+}
+static void ton_teil_oeffnen (Teil *t, GtkWidget *a) { ton_menue_oeffnen ((Ton *) t, a); }
+static void ton_teil_rad (Teil *t, int r) { ton_schritt ((Ton *) t, r); }
+
+static Teil *
+ton_neu (void)
+{
+  Ton *t = g_new0 (Ton, 1);
+  t->teil.symbol = ton_teil_symbol;
+  t->teil.tipp = ton_teil_tipp;
+  t->teil.oeffnen = ton_teil_oeffnen;
+  t->teil.rad = ton_teil_rad;
+  ton_start (t);
+  return &t->teil;
 }
