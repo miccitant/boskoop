@@ -34,6 +34,9 @@ jobs:
             -o $A/Contents/MacOS/Setzling programme/setzling/quelle/starter.c 2>&1 | tee starter.log
           lipo -info $A/Contents/MacOS/Setzling
           otool -l $A/Contents/MacOS/Setzling | grep -A3 -E 'LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION' | grep -E 'version|minos' | head -4
+          SETZLING_PROBE=1 $A/Contents/MacOS/Setzling | tee probe.txt
+          grep -q probe-ok probe.txt || { echo "::error::Starter findet das Skript nicht"; exit 1; }
+          arch -x86_64 env SETZLING_PROBE=1 $A/Contents/MacOS/Setzling | grep -q probe-ok && echo "x86_64 (Rosetta) ok"
 
       - name: Fortschrittsfenster probieren (echtes macOS)
         run: |

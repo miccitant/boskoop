@@ -16,6 +16,8 @@ export LC_ALL=en_US.UTF-8 PATH="${SETZLING_TEST:+$SETZLING_TEST:}/usr/bin:/bin:/
 PLISTBUDDY=/usr/libexec/PlistBuddy; [ -n "$SETZLING_TEST" ] && PLISTBUDDY="$SETZLING_TEST/PlistBuddy"
 RES="$(cd "$(dirname "$0")" && pwd)"   # dieses Skript liegt in Resources (gestartet vom Starter MacOS/Setzling)
 SYMBOL="$RES/setzling.icns"
+# Probe fuer den Workflow: startet der Starter das Skript und findet es seine Dateien?
+if [ -n "$SETZLING_PROBE" ]; then [ -f "$RES/fortschritt.js" ] && echo "probe-ok $RES"; exit 0; fi
 # Ablage: ~/Library/Caches/Setzling (nicht "Downloads": dort verbietet macOS ab 10.15 Skript-Programmen das Lesen,
 # "Operation not permitted"). Nach erfolgreichem Schreiben wird die Datei geloescht.
 ABLAGE="$HOME/Library/Caches/Setzling"; mkdir -p "$ABLAGE" 2>/dev/null
