@@ -432,12 +432,40 @@ ton_menue_zu (gpointer u)
   t->regler.zieht = FALSE;
 }
 
+static void ton_schritt (Ton *t, int richtung);
+
+/* Lautstaerketasten bei offenem Tonmenue: hier selbst, ohne das Overlay (der Regler zeigt es schon) */
+static gboolean
+ton_menue_taste (gpointer u, GdkEventKey *e)
+{
+  Ton *t = u;
+  if (!t->bereit) return FALSE;
+  gboolean fein = (e->state & GDK_SHIFT_MASK) && (e->state & GDK_MOD1_MASK);
+  int r = 0;
+  if (e->keyval == GDK_KEY_AudioRaiseVolume) r = 1;
+  else if (e->keyval == GDK_KEY_AudioLowerVolume) r = -1;
+  else if (e->keyval == GDK_KEY_AudioMute)
+    {
+      if (t->std_aus) pa_operation_unref (pa_context_set_sink_mute_by_name (t->ctx, t->std_aus, !t->stumm, NULL, NULL));
+      return TRUE;
+    }
+  else return FALSE;
+  if (!fein) { ton_schritt (t, r); return TRUE; }
+  t->regler.wert = CLAMP ((t->stumm ? 0 : t->wert) + r / (4.0 * STUFEN), 0, 1);
+  t->wert = t->regler.wert;
+  t->stumm = t->wert <= 0;
+  ton_setzen_jetzt (t);
+  teil_neu (&t->teil);
+  return TRUE;
+}
+
 static void
 ton_menue_oeffnen (Ton *t, GtkWidget *anker)
 {
   Menue *m = &t->teil.menue;
   m->anker = anker;
   m->zu = ton_menue_zu;
+  m->taste = ton_menue_taste;
   m->daten = t;
   menue_neu (m);
   menue_kopf (m, _("Ton"), &t->prozent);

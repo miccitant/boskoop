@@ -16,6 +16,8 @@ typedef struct {
   int licht_max, tastatur_max;
   guint ton_timer, licht_timer;
   int ton_wert, licht_wert, tastatur_wert;
+  GtkWidget *licht_r, *tastatur_r, *ton_r;   /* Regler: die Sondertasten bewegen sie */
+  int ton_vorher;                            /* fuer die Stumm-Taste */
 } KZ;
 
 static KZ kz;
@@ -657,10 +659,52 @@ fenster_weg (GtkWidget *w, gpointer u)
   kz.wlan_liste_box = NULL;
 }
 
+/* Lautstaerke- und Helligkeitstasten bei offenem Kontrollzentrum: die Regler hier bewegen
+ * (ohne das Overlay darueber, wie am Mac). Andere Sondertasten an die Kuerzel weiterreichen. */
+static gboolean
+kz_regler_schritt (GtkWidget *r, double schritt)
+{
+  if (!r) return FALSE;
+  double v = gtk_range_get_value (GTK_RANGE (r));
+  gtk_range_set_value (GTK_RANGE (r), CLAMP (v + schritt, 0, 100));
+  return TRUE;
+}
+
+static gboolean
+kz_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
+{
+  (void) w; (void) u;
+  double s = ((e->state & GDK_SHIFT_MASK) && (e->state & GDK_MOD1_MASK)) ? 100.0 / 64 : 100.0 / 16;
+  gboolean getan = FALSE;
+  switch (e->keyval)
+    {
+    case GDK_KEY_AudioRaiseVolume: getan = kz_regler_schritt (kz.ton_r, s); break;
+    case GDK_KEY_AudioLowerVolume: getan = kz_regler_schritt (kz.ton_r, -s); break;
+    case GDK_KEY_AudioMute:
+      if (kz.ton_r)
+        {
+          double v = gtk_range_get_value (GTK_RANGE (kz.ton_r));
+          if (v > 0) { kz.ton_vorher = (int) v; gtk_range_set_value (GTK_RANGE (kz.ton_r), 0); }
+          else gtk_range_set_value (GTK_RANGE (kz.ton_r), kz.ton_vorher > 0 ? kz.ton_vorher : 50);
+          getan = TRUE;
+        }
+      break;
+    case GDK_KEY_MonBrightnessUp: getan = kz_regler_schritt (kz.licht_r, s); break;
+    case GDK_KEY_MonBrightnessDown: getan = kz_regler_schritt (kz.licht_r, -s); break;
+    case GDK_KEY_KbdBrightnessUp: getan = kz_regler_schritt (kz.tastatur_r, s); break;
+    case GDK_KEY_KbdBrightnessDown: getan = kz_regler_schritt (kz.tastatur_r, -s); break;
+    default: break;
+    }
+  return getan || overlay_sondertaste (e);
+}
+
 static void
 aufbauen (GtkApplication *app)
 {
   kz.fenster = zentrale_fenster (app);
+  kz.licht_r = kz.tastatur_r = kz.ton_r = NULL;
+  g_object_set_data (G_OBJECT (kz.fenster), "tasten-selbst", GINT_TO_POINTER (1));
+  g_signal_connect (kz.fenster, "key-press-event", G_CALLBACK (kz_taste), NULL);
   g_signal_connect (kz.fenster, "destroy", G_CALLBACK (fenster_weg), NULL);
   GtkWidget *rahmen = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
   gtk_style_context_add_class (gtk_widget_get_style_context (rahmen), "rahmen");
@@ -732,17 +776,17 @@ aufbauen (GtkApplication *app)
   kz.licht_name = licht_suchen ("backlight", &kz.licht_max, &lw, NULL);
   if (kz.licht_name)
     gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Bildschirm"), "display-brightness-symbolic",
-                                                        (int) lround (100.0 * lw / kz.licht_max), G_CALLBACK (licht_regler), NULL),
+                                                        (int) lround (100.0 * lw / kz.licht_max), G_CALLBACK (licht_regler), &kz.licht_r),
                         FALSE, FALSE, 0);
   int tw = 0;
   g_free (kz.tastatur_name);
   kz.tastatur_name = licht_suchen ("leds", &kz.tastatur_max, &tw, "kbd_backlight");
   if (kz.tastatur_name)
     gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Tastaturbeleuchtung"), "keyboard-brightness-symbolic",
-                                                        (int) lround (100.0 * tw / kz.tastatur_max), G_CALLBACK (tastatur_regler), NULL),
+                                                        (int) lround (100.0 * tw / kz.tastatur_max), G_CALLBACK (tastatur_regler), &kz.tastatur_r),
                         FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Ton"), "audio-volume-high-symbolic", ton_lesen (),
-                                                      G_CALLBACK (ton_regler), NULL), FALSE, FALSE, 0);
+                                                      G_CALLBACK (ton_regler), &kz.ton_r), FALSE, FALSE, 0);
 
   /* Bedienungshilfen-Kurzbefehle (wie das Modul im Kontrollzentrum am Mac, auch mit ⌥⌘F5) */
   gchar *hilfen = g_find_program_in_path ("boskoop-hilfen");

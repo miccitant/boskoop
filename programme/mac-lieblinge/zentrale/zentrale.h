@@ -65,7 +65,8 @@ zentrale_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
 {
   (void) u;
   if (e->keyval == GDK_KEY_Escape) { gtk_widget_destroy (w); return TRUE; }
-  return FALSE;
+  if (g_object_get_data (G_OBJECT (w), "tasten-selbst")) return FALSE;  /* das Programm macht es selbst */
+  return overlay_sondertaste (e);
 }
 
 static GtkWidget *
