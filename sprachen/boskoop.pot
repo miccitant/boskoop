@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 19:38+0000\n"
+"POT-Creation-Date: 2026-12-13 16:17+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2106,6 +2106,67 @@ msgstr ""
 msgid "Lüfter: %d U/min"
 msgstr ""
 
+#: programme/leisten-menues/leiste.c:41 programme/leisten-menues/ton.h:445
+#: programme/mac-lieblinge/hud/boskoop-hud.c:314
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:744
+#: programme/systemeinstellungen/boskoop-einstellungen:2711
+#: programme/systemeinstellungen/boskoop-einstellungen:4613
+msgid "Ton"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:72
+#, c-format
+msgid "USB · %d Kanäle"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:78
+#: programme/mac-lieblinge/hud/boskoop-hud.c:314
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:734
+msgid "Bildschirm"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:79
+msgid "Digital"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:84
+msgid "Headset-Mikrofon"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:85
+msgid "Eingebautes Mikrofon"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:90
+msgid "Kopfhörer"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:91
+msgid "Kopfhörer-Buchse"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:96
+msgid "Eingebaute Lautsprecher"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:397
+#: programme/systemeinstellungen/boskoop-einstellungen:2739
+msgid "Ausgabe"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:397
+#: programme/systemeinstellungen/boskoop-einstellungen:2760
+msgid "Eingabe"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:410
+msgid "Der Tondienst startet gerade …"
+msgstr ""
+
+#: programme/leisten-menues/ton.h:468
+msgid "Ton-Einstellungen …"
+msgstr ""
+
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:62
 msgid "Ganzen Bildschirm aufnehmen"
 msgstr ""
@@ -2667,20 +2728,8 @@ msgid "Keine Emoji gefunden"
 msgstr ""
 
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:734
-msgid "Bildschirm"
-msgstr ""
-
-#: programme/mac-lieblinge/hud/boskoop-hud.c:314
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:741
 msgid "Tastaturbeleuchtung"
-msgstr ""
-
-#: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:744
-#: programme/systemeinstellungen/boskoop-einstellungen:2711
-#: programme/systemeinstellungen/boskoop-einstellungen:4613
-msgid "Ton"
 msgstr ""
 
 #: programme/mac-lieblinge/tags/boskoop-tags:20
@@ -5015,10 +5064,6 @@ msgstr ""
 msgid "Ausgabelautstärke"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:2739
-msgid "Ausgabe"
-msgstr ""
-
 #: programme/systemeinstellungen/boskoop-einstellungen:2749
 msgid "AirPlay"
 msgstr ""
@@ -5029,10 +5074,6 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2757
 msgid "Eingangslautstärke"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:2760
-msgid "Eingabe"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2814

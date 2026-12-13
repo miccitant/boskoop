@@ -1,0 +1,47 @@
+#!/bin/sh
+# boskoop-Ton-Menue fuer EIN Konto ein- oder ausschalten (laeuft als dieses Konto, angemeldet).
+#   boskoop-leiste-konto an|aus
+# an:  das Lautstaerke-Symbol der Leiste (Xfce-PulseAudio-Plugin) wird durch boskoops Ton-Menue ersetzt,
+#      an derselben Stelle. Die alten Einstellungen bleiben fuer "aus" aufgehoben.
+# aus: altes Symbol zurueck.
+X="xfconf-query -c xfce4-panel"
+B=$HOME/.config/boskoop
+mkdir -p "$B"
+$X -l >/dev/null 2>&1 || { echo "$(id -un): Einstellungen nicht erreichbar"; exit 1; }
+[ -e /usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libboskoop-leiste.so ] || { echo "boskoop-leiste fehlt"; exit 1; }
+
+ids_von() { $X -p "$1" 2>/dev/null | tail -n +3 | tr -d ' ' | grep -E '^[0-9]+$'; }
+ids_setzen() { p=$1; shift; $X -p "$p" -r 2>/dev/null
+    set -- $(for i in "$@"; do printf -- '-t int -s %s ' "$i"; done); $X -p "$p" -n -a "$@"; }
+plugin_typ() { $X -p "/plugins/plugin-$1" 2>/dev/null; }
+id_mit_typ() { $X -l -v | awk -v t="$1" '$2==t && $1 ~ /^\/plugins\/plugin-[0-9]+$/ {sub(/.*-/,"",$1); print $1}'; }
+panel_von() { for p in $($X -l | grep -E '^/panels/panel-[0-9]+/plugin-ids$'); do ids_von "$p" | grep -qx "$1" && echo "$p"; done; }
+geaendert=""
+
+if [ "${1:-an}" = an ]; then
+    for alt in $(id_mit_typ pulseaudio); do
+        PANEL=$(panel_von "$alt" | head -n1); [ -n "$PANEL" ] || continue
+        MAX=$($X -l | sed -n 's#^/plugins/plugin-\([0-9]*\)$#\1#p' | sort -n | tail -1)
+        NEU=$((MAX + 1))
+        $X -p "/plugins/plugin-$NEU" -n -t string -s boskoop-leiste
+        IDS=""; for i in $(ids_von "$PANEL"); do [ "$i" = "$alt" ] && IDS="$IDS $NEU" || IDS="$IDS $i"; done
+        ids_setzen "$PANEL" $IDS
+        echo "$PANEL $alt $NEU" >> "$B/leiste-ton-vorher"
+        geaendert=1
+    done
+else
+    [ -s "$B/leiste-ton-vorher" ] && while read -r PANEL alt neu; do
+        IDS=""; for i in $(ids_von "$PANEL"); do [ "$i" = "$neu" ] && IDS="$IDS $alt" || IDS="$IDS $i"; done
+        ids_setzen "$PANEL" $IDS
+        $X -p "/plugins/plugin-$neu" -r -R 2>/dev/null
+        geaendert=1
+    done < "$B/leiste-ton-vorher"
+    rm -f "$B/leiste-ton-vorher"
+fi
+
+# Leiste neu laden (behaelt ihre Umgebung; globales Menue bleibt). Haengt, wenn keine Leiste laeuft.
+if [ -n "$geaendert" ] && pgrep -u "$(id -u)" -x xfce4-panel >/dev/null; then
+    timeout 15 xfce4-panel -r >/dev/null 2>&1 || true
+fi
+echo "$(id -un): Ton-Menue ${1:-an}${geaendert:+ (Leiste umgebaut)}"
+exit 0

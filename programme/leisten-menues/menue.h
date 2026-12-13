@@ -1,0 +1,420 @@
+/* boskoop: gemeinsames Aussehen der Menues oben rechts (Ton, WLAN, Bluetooth, Akku).
+ * Dunkle runde Tafel, Titel mit Pixel-Zickzack in der Akzentfarbe, Kacheln mit Pixel-Symbolen,
+ * Regler aus 16 Stufen. Das Menue ist ein Popup (override-redirect) mit Grab: Klick daneben,
+ * Escape oder ein zweiter Klick aufs Symbol schliesst es. */
+#pragma once
+#include <gtk/gtk.h>
+#include <glib/gi18n.h>
+#include <math.h>
+#include "pixel.h"
+#include "../mac-lieblinge/zentrale/overlay.h"
+
+#define MENUE_BREITE 320
+
+static const char *MENUE_CSS =
+  "window.bm { background: transparent; }\n"
+  "window.bm .tafel { background: rgba(36,34,38,0.98); border-radius: 14px; border: 1px solid rgba(255,255,255,0.10); padding: 12px 8px 6px 8px; }\n"
+  "window.bm label { color: #f3efe7; }\n"
+  "window.bm label.titel { font-weight: bold; font-size: 115%; }\n"
+  "window.bm label.klein, window.bm label.wert { font-size: 82%; color: rgba(243,239,231,0.58); }\n"
+  "window.bm label.abschnitt { font-size: 82%; font-weight: bold; color: rgba(243,239,231,0.55); margin: 8px 8px 2px 8px; }\n"
+  "window.bm label.haken { color: shade(@theme_selected_bg_color, 1.25); font-weight: bold; }\n"
+  "window.bm button.zeile { background: none; border: none; box-shadow: none; border-radius: 9px; padding: 5px 8px; min-height: 0; }\n"
+  "window.bm button.zeile:hover, window.bm button.zeile:focus { background: rgba(255,255,255,0.08); }\n"
+  "window.bm button.zeile:active { background: rgba(255,255,255,0.14); }\n"
+  "window.bm separator { background: rgba(255,255,255,0.08); min-height: 1px; margin: 4px 8px; }\n";
+
+typedef struct {
+  GtkWidget *fenster, *tafel, *inhalt;
+  GtkWidget *anker;          /* Knopf in der Leiste */
+  void (*zu) (gpointer);     /* wird beim Schliessen aufgerufen */
+  gpointer daten;
+} Menue;
+
+static void
+menue_stil_laden (GdkScreen *s)
+{
+  static GdkScreen *geladen = NULL;
+  if (geladen == s) return;
+  geladen = s;
+  GtkCssProvider *p = gtk_css_provider_new ();
+  gtk_css_provider_load_from_data (p, MENUE_CSS, -1, NULL);
+  gtk_style_context_add_provider_for_screen (s, GTK_STYLE_PROVIDER (p), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 2);
+  g_object_unref (p);
+}
+
+/* Akzentfarbe des Themas (Auswahlfarbe), Ersatz: boskoop-Blau */
+static void
+menue_akzent (GtkWidget *w, GdkRGBA *f)
+{
+  GtkStyleContext *c = gtk_widget_get_style_context (w);
+  if (!gtk_style_context_lookup_color (c, "theme_selected_bg_color", f))
+    gdk_rgba_parse (f, "#2f7cf6");
+}
+
+static void
+menue_klasse (GtkWidget *w, const char *k)
+{
+  gtk_style_context_add_class (gtk_widget_get_style_context (w), k);
+}
+
+static GtkWidget *
+menue_label (const char *text, const char *klasse)
+{
+  GtkWidget *l = gtk_label_new (text);
+  gtk_label_set_xalign (GTK_LABEL (l), 0);
+  gtk_label_set_ellipsize (GTK_LABEL (l), PANGO_ELLIPSIZE_END);
+  if (klasse) menue_klasse (l, klasse);
+  return l;
+}
+
+/* ---------- Pixel-Zickzack unter dem Titel (Kelim-Muster in der Akzentfarbe) ---------- */
+static gboolean
+zickzack_malen (GtkWidget *w, cairo_t *cr, gpointer u)
+{
+  (void) u;
+  GdkRGBA a;
+  menue_akzent (w, &a);
+  gdk_cairo_set_source_rgba (cr, &a);
+  static const int stufe[6] = { 3, 2, 1, 0, 1, 2 };
+  for (int i = 0; i < 36; i++) cairo_rectangle (cr, i * 2, stufe[i % 6] * 2, 2, 2);
+  cairo_fill (cr);
+  return FALSE;
+}
+
+static GtkWidget *
+menue_zickzack (void)
+{
+  GtkWidget *z = gtk_drawing_area_new ();
+  gtk_widget_set_size_request (z, 72, 8);
+  gtk_widget_set_halign (z, GTK_ALIGN_START);
+  gtk_widget_set_margin_start (z, 8);
+  gtk_widget_set_margin_top (z, 6);
+  gtk_widget_set_margin_bottom (z, 6);
+  g_signal_connect (z, "draw", G_CALLBACK (zickzack_malen), NULL);
+  return z;
+}
+
+/* ---------- Kachel mit Pixel-Symbol ---------- */
+static gboolean
+kachel_malen (GtkWidget *w, cairo_t *cr, gpointer u)
+{
+  (void) u;
+  const char *sym = g_object_get_data (G_OBJECT (w), "symbol");
+  gboolean an = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (w), "an"));
+  double b = gtk_widget_get_allocated_width (w), h = gtk_widget_get_allocated_height (w), r = 8;
+  cairo_new_sub_path (cr);
+  cairo_arc (cr, b - r, r, r, -G_PI / 2, 0);
+  cairo_arc (cr, b - r, h - r, r, 0, G_PI / 2);
+  cairo_arc (cr, r, h - r, r, G_PI / 2, G_PI);
+  cairo_arc (cr, r, r, r, G_PI, 3 * G_PI / 2);
+  cairo_close_path (cr);
+  if (an)
+    {
+      GdkRGBA a;
+      menue_akzent (w, &a);
+      gdk_cairo_set_source_rgba (cr, &a);
+    }
+  else cairo_set_source_rgba (cr, 1, 1, 1, 0.12);
+  cairo_fill (cr);
+  if (an) cairo_set_source_rgb (cr, 1, 1, 1);
+  else cairo_set_source_rgba (cr, 0.953, 0.937, 0.906, 1);
+  pixel_malen (cr, sym ? sym : "laut", 0, 0, b, h, 2);
+  return FALSE;
+}
+
+static GtkWidget *
+menue_kachel (const char *symbol, gboolean an)
+{
+  GtkWidget *k = gtk_drawing_area_new ();
+  gtk_widget_set_size_request (k, 30, 30);
+  gtk_widget_set_valign (k, GTK_ALIGN_CENTER);
+  g_object_set_data_full (G_OBJECT (k), "symbol", g_strdup (symbol), g_free);
+  g_object_set_data (G_OBJECT (k), "an", GINT_TO_POINTER (an));
+  g_signal_connect (k, "draw", G_CALLBACK (kachel_malen), NULL);
+  return k;
+}
+
+/* Zeile: Kachel, Name (+ kleiner Untertitel), Haken wenn gewaehlt. Gibt den Knopf zurueck. */
+static GtkWidget *
+menue_zeile (const char *symbol, const char *name, const char *unter, gboolean an)
+{
+  GtkWidget *knopf = gtk_button_new ();
+  menue_klasse (knopf, "zeile");
+  gtk_widget_set_can_focus (knopf, TRUE);
+  GtkWidget *z = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
+  gtk_box_pack_start (GTK_BOX (z), menue_kachel (symbol, an), FALSE, FALSE, 0);
+  GtkWidget *t = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  gtk_widget_set_valign (t, GTK_ALIGN_CENTER);
+  gtk_box_pack_start (GTK_BOX (t), menue_label (name, NULL), FALSE, FALSE, 0);
+  if (unter && *unter) gtk_box_pack_start (GTK_BOX (t), menue_label (unter, "klein"), FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (z), t, TRUE, TRUE, 0);
+  if (an) gtk_box_pack_end (GTK_BOX (z), menue_label ("✓", "haken"), FALSE, FALSE, 2);
+  gtk_container_add (GTK_CONTAINER (knopf), z);
+  return knopf;
+}
+
+/* Textzeile unten ("Ton-Einstellungen …") */
+static GtkWidget *
+menue_textzeile (const char *text)
+{
+  GtkWidget *knopf = gtk_button_new ();
+  menue_klasse (knopf, "zeile");
+  gtk_container_add (GTK_CONTAINER (knopf), menue_label (text, NULL));
+  return knopf;
+}
+
+/* ---------- Regler aus 16 Stufen ---------- */
+typedef struct {
+  double wert;               /* 0..1 */
+  void (*geaendert) (double, gpointer);
+  gpointer daten;
+  gboolean zieht;
+} Regler;
+
+#define STUFEN 16
+
+static gboolean
+regler_malen (GtkWidget *w, cairo_t *cr, gpointer u)
+{
+  Regler *r = u;
+  double b = gtk_widget_get_allocated_width (w), h = gtk_widget_get_allocated_height (w);
+  GdkRGBA a;
+  menue_akzent (w, &a);
+  /* Rinne */
+  double rr = 7;
+  cairo_new_sub_path (cr);
+  cairo_arc (cr, b - rr, rr, rr, -G_PI / 2, 0);
+  cairo_arc (cr, b - rr, h - rr, rr, 0, G_PI / 2);
+  cairo_arc (cr, rr, h - rr, rr, G_PI / 2, G_PI);
+  cairo_arc (cr, rr, rr, rr, G_PI, 3 * G_PI / 2);
+  cairo_close_path (cr);
+  cairo_set_source_rgba (cr, 1, 1, 1, gtk_widget_has_focus (w) ? 0.11 : 0.07);
+  cairo_fill (cr);
+  double pad = 4, gap = 3;
+  double sb = (b - 2 * pad - (STUFEN - 1) * gap) / STUFEN, sh = h - 2 * pad;
+  double voll = r->wert * STUFEN;
+  for (int i = 0; i < STUFEN; i++)
+    {
+      double x = pad + i * (sb + gap);
+      cairo_rectangle (cr, x, pad, sb, sh);
+      cairo_set_source_rgba (cr, 1, 1, 1, 0.13);
+      cairo_fill (cr);
+      double teil = CLAMP (voll - i, 0, 1);
+      if (teil > 0)
+        {
+          cairo_rectangle (cr, x, pad, sb * teil, sh);
+          gdk_cairo_set_source_rgba (cr, &a);
+          cairo_fill (cr);
+        }
+    }
+  return FALSE;
+}
+
+static void
+regler_setzen_x (GtkWidget *w, Regler *r, double x)
+{
+  double b = gtk_widget_get_allocated_width (w);
+  double v = CLAMP ((x - 4) / (b - 8), 0, 1);
+  if (v < 0.02) v = 0;
+  r->wert = v;
+  gtk_widget_queue_draw (w);
+  if (r->geaendert) r->geaendert (v, r->daten);
+}
+
+static gboolean
+regler_druck (GtkWidget *w, GdkEventButton *e, gpointer u)
+{
+  Regler *r = u;
+  if (e->button != 1) return FALSE;
+  gtk_widget_grab_focus (w);
+  r->zieht = TRUE;
+  regler_setzen_x (w, r, e->x);
+  return TRUE;
+}
+
+static gboolean
+regler_los (GtkWidget *w, GdkEventButton *e, gpointer u)
+{
+  (void) w; (void) e;
+  ((Regler *) u)->zieht = FALSE;
+  return TRUE;
+}
+
+static gboolean
+regler_zug (GtkWidget *w, GdkEventMotion *e, gpointer u)
+{
+  Regler *r = u;
+  if (r->zieht) regler_setzen_x (w, r, e->x);
+  return TRUE;
+}
+
+static void
+regler_schritt (GtkWidget *w, Regler *r, int richtung)
+{
+  double v = round (r->wert * STUFEN) + richtung;
+  r->wert = CLAMP (v / STUFEN, 0, 1);
+  gtk_widget_queue_draw (w);
+  if (r->geaendert) r->geaendert (r->wert, r->daten);
+}
+
+static gboolean
+regler_rad (GtkWidget *w, GdkEventScroll *e, gpointer u)
+{
+  if (e->direction == GDK_SCROLL_UP || e->direction == GDK_SCROLL_RIGHT) regler_schritt (w, u, 1);
+  else if (e->direction == GDK_SCROLL_DOWN || e->direction == GDK_SCROLL_LEFT) regler_schritt (w, u, -1);
+  else if (e->direction == GDK_SCROLL_SMOOTH && fabs (e->delta_y) > 0.3) regler_schritt (w, u, e->delta_y < 0 ? 1 : -1);
+  return TRUE;
+}
+
+static gboolean
+regler_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
+{
+  if (e->keyval == GDK_KEY_Right || e->keyval == GDK_KEY_Up) { regler_schritt (w, u, 1); return TRUE; }
+  if (e->keyval == GDK_KEY_Left || e->keyval == GDK_KEY_Down) { regler_schritt (w, u, -1); return TRUE; }
+  return FALSE;
+}
+
+static GtkWidget *
+menue_regler (Regler *r)
+{
+  GtkWidget *w = gtk_drawing_area_new ();
+  gtk_widget_set_size_request (w, -1, 22);
+  gtk_widget_set_can_focus (w, TRUE);
+  gtk_widget_add_events (w, GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_BUTTON1_MOTION_MASK
+                            | GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK | GDK_KEY_PRESS_MASK);
+  g_signal_connect (w, "draw", G_CALLBACK (regler_malen), r);
+  g_signal_connect (w, "button-press-event", G_CALLBACK (regler_druck), r);
+  g_signal_connect (w, "button-release-event", G_CALLBACK (regler_los), r);
+  g_signal_connect (w, "motion-notify-event", G_CALLBACK (regler_zug), r);
+  g_signal_connect (w, "scroll-event", G_CALLBACK (regler_rad), r);
+  g_signal_connect (w, "key-press-event", G_CALLBACK (regler_taste), r);
+  return w;
+}
+
+/* ---------- Fenster ---------- */
+static gboolean
+menue_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
+{
+  (void) u;
+  if (e->keyval == GDK_KEY_Escape) { gtk_widget_destroy (w); return TRUE; }
+  return FALSE;
+}
+
+static void
+menue_weg (GtkWidget *w, gpointer u)
+{
+  (void) w;
+  Menue *m = u;
+  m->fenster = NULL;
+  m->tafel = m->inhalt = NULL;
+  if (m->zu) m->zu (m->daten);
+}
+
+/* Neues Menue unter dem Knopf in der Leiste. Inhalt kommt nach m->inhalt; danach menue_zeigen(). */
+static void
+menue_neu (Menue *m)
+{
+  GtkWidget *w = gtk_window_new (GTK_WINDOW_POPUP);
+  m->fenster = w;
+  GdkScreen *s = gtk_widget_get_screen (w);
+  menue_stil_laden (s);
+  GdkVisual *v = gdk_screen_get_rgba_visual (s);
+  if (v && gdk_screen_is_composited (s)) gtk_widget_set_visual (w, v);
+  gtk_widget_set_app_paintable (w, TRUE);
+  menue_klasse (w, "bm");
+  gtk_window_set_resizable (GTK_WINDOW (w), FALSE);
+  gtk_window_set_type_hint (GTK_WINDOW (w), GDK_WINDOW_TYPE_HINT_POPUP_MENU);
+  overlay_einrichten (w);
+  g_signal_connect (w, "key-press-event", G_CALLBACK (menue_taste), NULL);
+  g_signal_connect (w, "destroy", G_CALLBACK (menue_weg), m);
+  m->tafel = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  menue_klasse (m->tafel, "tafel");
+  gtk_widget_set_size_request (m->tafel, MENUE_BREITE, -1);
+  /* Platz fuer den Schatten des Themas lassen wir weg: die Tafel fuellt das Fenster */
+  gtk_container_add (GTK_CONTAINER (w), m->tafel);
+  m->inhalt = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  gtk_box_pack_start (GTK_BOX (m->tafel), m->inhalt, TRUE, TRUE, 0);
+}
+
+/* Kopf: Titel links, rechts ein kleiner Text (z. B. "62 %"); darunter das Zickzack */
+static GtkWidget *
+menue_kopf (Menue *m, const char *titel, GtkWidget **rechts)
+{
+  GtkWidget *k = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+  gtk_widget_set_margin_start (k, 8);
+  gtk_widget_set_margin_end (k, 8);
+  gtk_box_pack_start (GTK_BOX (k), menue_label (titel, "titel"), TRUE, TRUE, 0);
+  GtkWidget *r = menue_label ("", "wert");
+  gtk_label_set_xalign (GTK_LABEL (r), 1);
+  gtk_box_pack_end (GTK_BOX (k), r, FALSE, FALSE, 0);
+  if (rechts) *rechts = r;
+  gtk_box_pack_start (GTK_BOX (m->inhalt), k, FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (m->inhalt), menue_zickzack (), FALSE, FALSE, 0);
+  return k;
+}
+
+static void
+menue_abschnitt (GtkWidget *box, const char *text)
+{
+  gtk_box_pack_start (GTK_BOX (box), menue_label (text, "abschnitt"), FALSE, FALSE, 0);
+}
+
+static void
+menue_trenner (GtkWidget *box)
+{
+  gtk_box_pack_start (GTK_BOX (box), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 0);
+}
+
+/* Unter dem Anker zeigen: linke Kante wie das Symbol, aber ganz auf dem Bildschirm */
+static void
+menue_platzieren (Menue *m)
+{
+  GtkWidget *w = m->fenster;
+  GtkRequisition nat;
+  gtk_widget_get_preferred_size (w, NULL, &nat);
+  GdkDisplay *d = gtk_widget_get_display (w);
+  int ax = 0, ay = 0, ab = 0, ah = 0;
+  GdkMonitor *mon = NULL;
+  if (m->anker && gtk_widget_get_window (m->anker))
+    {
+      GtkAllocation al;
+      gtk_widget_get_allocation (m->anker, &al);
+      gdk_window_get_origin (gtk_widget_get_window (m->anker), &ax, &ay);
+      if (!gtk_widget_get_has_window (m->anker)) { ax += al.x; ay += al.y; }
+      ab = al.width; ah = al.height;
+      mon = gdk_display_get_monitor_at_window (d, gtk_widget_get_window (m->anker));
+    }
+  if (!mon) mon = gdk_display_get_primary_monitor (d);
+  if (!mon) mon = gdk_display_get_monitor (d, 0);
+  GdkRectangle g;
+  gdk_monitor_get_geometry (mon, &g);
+  int x = ax - 6, y = ay + ah + 4;
+  if (!m->anker) { x = g.x + g.width - nat.width - 8; y = g.y + 34; }
+  if (x + nat.width > g.x + g.width - 6) x = g.x + g.width - 6 - nat.width;
+  if (x < g.x + 6) x = g.x + 6;
+  (void) ab;
+  gtk_window_move (GTK_WINDOW (w), x, y);
+}
+
+static void
+menue_zeigen (Menue *m)
+{
+  gtk_widget_show_all (m->tafel);
+  menue_platzieren (m);
+  gtk_widget_show_all (m->fenster);
+}
+
+static void
+menue_schliessen (Menue *m)
+{
+  if (m->fenster) gtk_widget_destroy (m->fenster);
+}
+
+/* Programm starten und Menue schliessen */
+static void
+menue_starten (Menue *m, const char *befehl)
+{
+  g_spawn_command_line_async (befehl, NULL);
+  menue_schliessen (m);
+}

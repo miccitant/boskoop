@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 19:38+0000\n"
+"POT-Creation-Date: 2026-12-13 16:17+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -2232,6 +2232,67 @@ msgstr "Processor: %d °C"
 msgid "Lüfter: %d U/min"
 msgstr "Fan: %d rpm"
 
+#: programme/leisten-menues/leiste.c:41 programme/leisten-menues/ton.h:445
+#: programme/mac-lieblinge/hud/boskoop-hud.c:314
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:744
+#: programme/systemeinstellungen/boskoop-einstellungen:2711
+#: programme/systemeinstellungen/boskoop-einstellungen:4613
+msgid "Ton"
+msgstr "Sound"
+
+#: programme/leisten-menues/ton.h:72
+#, c-format
+msgid "USB · %d Kanäle"
+msgstr "USB · %d channels"
+
+#: programme/leisten-menues/ton.h:78
+#: programme/mac-lieblinge/hud/boskoop-hud.c:314
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:734
+msgid "Bildschirm"
+msgstr "Display"
+
+#: programme/leisten-menues/ton.h:79
+msgid "Digital"
+msgstr "Digital"
+
+#: programme/leisten-menues/ton.h:84
+msgid "Headset-Mikrofon"
+msgstr "Headset microphone"
+
+#: programme/leisten-menues/ton.h:85
+msgid "Eingebautes Mikrofon"
+msgstr "Built-in microphone"
+
+#: programme/leisten-menues/ton.h:90
+msgid "Kopfhörer"
+msgstr "Headphones"
+
+#: programme/leisten-menues/ton.h:91
+msgid "Kopfhörer-Buchse"
+msgstr "Headphone jack"
+
+#: programme/leisten-menues/ton.h:96
+msgid "Eingebaute Lautsprecher"
+msgstr "Built-in speakers"
+
+#: programme/leisten-menues/ton.h:397
+#: programme/systemeinstellungen/boskoop-einstellungen:2739
+msgid "Ausgabe"
+msgstr "Output"
+
+#: programme/leisten-menues/ton.h:397
+#: programme/systemeinstellungen/boskoop-einstellungen:2760
+msgid "Eingabe"
+msgstr "Input"
+
+#: programme/leisten-menues/ton.h:410
+msgid "Der Tondienst startet gerade …"
+msgstr "The sound service is starting …"
+
+#: programme/leisten-menues/ton.h:468
+msgid "Ton-Einstellungen …"
+msgstr "Sound Settings …"
+
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:62
 msgid "Ganzen Bildschirm aufnehmen"
 msgstr "Capture Entire Screen"
@@ -2793,21 +2854,9 @@ msgid "Keine Emoji gefunden"
 msgstr "No emoji found"
 
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:734
-msgid "Bildschirm"
-msgstr "Display"
-
-#: programme/mac-lieblinge/hud/boskoop-hud.c:314
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:741
 msgid "Tastaturbeleuchtung"
 msgstr "Keyboard Brightness"
-
-#: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:744
-#: programme/systemeinstellungen/boskoop-einstellungen:2711
-#: programme/systemeinstellungen/boskoop-einstellungen:4613
-msgid "Ton"
-msgstr "Sound"
 
 #: programme/mac-lieblinge/tags/boskoop-tags:20
 msgid "Gelb"
@@ -5217,10 +5266,6 @@ msgstr "Mute"
 msgid "Ausgabelautstärke"
 msgstr "Output volume"
 
-#: programme/systemeinstellungen/boskoop-einstellungen:2739
-msgid "Ausgabe"
-msgstr "Output"
-
 #: programme/systemeinstellungen/boskoop-einstellungen:2749
 msgid "AirPlay"
 msgstr "AirPlay"
@@ -5232,10 +5277,6 @@ msgstr "Output Device"
 #: programme/systemeinstellungen/boskoop-einstellungen:2757
 msgid "Eingangslautstärke"
 msgstr "Input volume"
-
-#: programme/systemeinstellungen/boskoop-einstellungen:2760
-msgid "Eingabe"
-msgstr "Input"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2814
 msgid "Di"
