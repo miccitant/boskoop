@@ -70,5 +70,5 @@ cat "$W/log"
 grep -q "LISTE: SanDisk Cruzer Blade (16,0 GB) – disk2$" "$W/log" || { echo "FEHLER: Stick-Liste falsch"; exit 1; }
 grep -q "DIALOG: Fertig!" "$W/log" || { echo "FEHLER: nicht fertig"; exit 1; }
 cmp -n 1100000000 "$W/server/boskoop.iso" "$B/dev/rdisk2" || { echo "FEHLER: Stick-Inhalt"; exit 1; }
-[ -f "$W/home/Downloads/boskoop.iso" ] || { echo "FEHLER: ISO fehlt"; exit 1; }
+[ ! -f "$W/home/Library/Caches/Setzling/boskoop.iso" ] || { echo "FEHLER: ISO nicht aufgeraeumt"; exit 1; }
 echo "OK (Rueckgabe $r)"

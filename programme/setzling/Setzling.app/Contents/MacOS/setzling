@@ -16,7 +16,10 @@ export LC_ALL=en_US.UTF-8 PATH="${SETZLING_TEST:+$SETZLING_TEST:}/usr/bin:/bin:/
 PLISTBUDDY=/usr/libexec/PlistBuddy; [ -n "$SETZLING_TEST" ] && PLISTBUDDY="$SETZLING_TEST/PlistBuddy"
 RES="$(cd "$(dirname "$0")/../Resources" && pwd)"
 SYMBOL="$RES/setzling.icns"
-ZIEL="$HOME/Downloads/boskoop.iso"
+# Ablage: ~/Library/Caches/Setzling (nicht "Downloads": dort verbietet macOS ab 10.15 Skript-Programmen das Lesen,
+# "Operation not permitted"). Nach erfolgreichem Schreiben wird die Datei geloescht.
+ABLAGE="$HOME/Library/Caches/Setzling"; mkdir -p "$ABLAGE" 2>/dev/null
+ZIEL="$ABLAGE/boskoop.iso"
 TMP="$(mktemp -d /tmp/setzling.XXXXXX)" || exit 1
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$TMP"' EXIT
 
@@ -183,7 +186,7 @@ if [ -n "$EIGENE" ]; then
 		[ "$(dialog "$(t "Diese Datei ist nicht das aktuelle boskoop oder sie ist beim Laden beschädigt worden. Lass Setzling lieber selbst laden." \
 			"This file is not the current boskoop, or it got damaged while downloading. Better let Seedling download it.")" \
 			"$ABBRECHEN|$(t "Selbst laden" "Download")" "$(t "Selbst laden" "Download")" 0 warnung)" = "$(t "Selbst laden" "Download")" ] || exit 0
-		EIGENE=; ZIEL="$HOME/Downloads/boskoop.iso"
+		EIGENE=; ZIEL="$ABLAGE/boskoop.iso"
 	else
 		FERTIG=1
 	fi
@@ -205,10 +208,10 @@ To cancel, close this window. Next time it continues where it stopped."
 while [ -z "$FERTIG" ]; do
 	GESAMT="$(curl -fsIL --max-time 30 "$URL" 2>/dev/null | tr -d '\r' | awk 'tolower($1)=="content-length:"{n=$2} END{print n+0}')"
 	[ "$GESAMT" -gt 1000000000 ] 2>/dev/null || ende "$(t "Keine Verbindung zum boskoop-Server. Bitte gleich nochmal versuchen." "No connection to the boskoop server. Please try again in a moment.")"
-	frei=$(( $(df -k "$HOME/Downloads" | awk 'NR==2{print $4}') * 1024 ))
+	frei=$(( $(df -k "$ABLAGE" | awk 'NR==2{print $4}') * 1024 ))
 	[ $(( GESAMT - $(groesse "$ZIEL.teil") + 200000000 )) -lt "$frei" ] || \
-		ende "$(t "Auf dem Mac ist zu wenig Platz. Es braucht etwa $(gb "$GESAMT") GB frei im Ordner Downloads." \
-			"Not enough free space on the Mac. About $(gb "$GESAMT") GB must be free in the Downloads folder.")"
+		ende "$(t "Auf dem Mac ist zu wenig Platz. Es braucht etwa $(gb "$GESAMT") GB freien Platz." \
+			"Not enough free space on the Mac. About $(gb "$GESAMT") GB of free space are needed.")"
 	curl -fsSL --retry 5 -C - -o "$ZIEL.teil" "$URL" 2>"$TMP/curl" &
 	log "lade $URL ($GESAMT Bytes) nach $ZIEL.teil"
 	warten $! laden_text 0 6; r=$?
@@ -342,6 +345,7 @@ ERGEBNIS="$(tail -1 "$STAND" 2>/dev/null)"
 log "Ergebnis: ${ERGEBNIS:-leer} | $(tr '\n' ' ' < "$STAND") | $(cat "$TMP/admin.fehler" "$STAND.fehler" 2>/dev/null | tr '\n' ' ')"
 case "$ERGEBNIS" in
 	"fertig ok")
+		[ -z "$EIGENE" ] && rm -f "$ZIEL"   # 4 GB nicht versteckt liegen lassen; naechstes Mal wird neu geladen
 		[ -f "$RES/fertig.icns" ] && SYMBOL="$RES/fertig.icns"   # der ausgewachsene Setzling mit Aepfeln
 		if [ -n "$DE" ]; then ANL="$ANLEITUNG_DE"; else ANL="$ANLEITUNG_EN"; fi
 		k="$(dialog "$(t "Fertig! Der boskoop-Stick ist geschrieben und geprüft. Du kannst ihn jetzt abziehen.

@@ -14,8 +14,9 @@ lädt es bei jedem Merge neu hoch).
 1. `Setzling.zip` laden. Safari packt es von selbst aus, sonst die Zip-Datei doppelklicken.
 2. „Setzling“ doppelklicken, macOS fragt einmal „aus dem Internet geladen, öffnen?“ → „Öffnen“.
    (Signiert und notarisiert. Nur ein unsigniertes Zip, z. B. selbst gebaut, braucht Rechtsklick → Öffnen.)
-3. „Los“ → boskoop wird geladen (etwa 4 GB, liegt danach als `boskoop.iso` im Ordner Downloads und wird
-   beim nächsten Mal wiederverwendet; Abbrechen setzt später an derselben Stelle fort) → geprüft.
+3. „Los“ → boskoop wird geladen (etwa 4 GB nach `~/Library/Caches/Setzling`, nicht nach Downloads: dort
+   verbietet macOS ab 10.15 Skript-Programmen das Lesen; Abbrechen setzt später an derselben Stelle fort;
+   nach dem erfolgreichen Schreiben wird die Datei gelöscht) → geprüft. Protokoll: `~/Library/Logs/Setzling.log`.
 4. Stick aus der Liste wählen → „Löschen und schreiben“ → Mac-Passwort → warten (etwa 10 Minuten).
 5. „Fertig!“ → Stick abziehen, am Ziel-Mac beim Einschalten die Wahltaste halten, „EFI Boot“ wählen.
 
