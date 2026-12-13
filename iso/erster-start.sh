@@ -60,6 +60,13 @@ sleep 2
 # Kontrolle: Ist die Leiste wirklich sichtbar (vom Fenstermanager uebernommen)? Sonst neu laden.
 for _n in 1 2; do
     wmctrl -lx 2>/dev/null | grep -q 'xfce4-panel' && break
-    leiste_da && timeout 15 xfce4-panel -r >/dev/null 2>&1
+    if leiste_da; then timeout 15 xfce4-panel -r >/dev/null 2>&1
+    else setsid -f xfce4-panel >/dev/null 2>&1      # ganz weg (Live-Sitzung): neu starten
+    fi
     sleep 3
 done
+# Spaete Kontrolle: In der Live-Sitzung verschwand die Leiste nach dem Start manchmal still.
+# Nach 20 und 45 Sekunden nachsehen und sie notfalls wieder starten.
+( for w in 20 25; do sleep $w
+      pgrep -u "$U" -x xfce4-panel >/dev/null || setsid -f xfce4-panel >/dev/null 2>&1
+  done ) >/dev/null 2>&1 &
