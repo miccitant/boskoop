@@ -56,8 +56,14 @@ An "ISO" is a kind of package that holds the whole system. Don't open it with a 
 There is a free app for this called **balenaEtcher**.
 
 1. Download balenaEtcher for your computer from **[etcher.balena.io](https://etcher.balena.io)** and open it. On a Mac: open the file and drag the app into the "Applications" folder.
-   - **Older Mac with macOS 10.11 El Capitan to 10.15 Catalina?** The latest version needs macOS 11 or newer, so its icon is crossed out. Use **[balenaEtcher 1.18.11](https://github.com/balena-io/etcher/releases/download/v1.18.11/balenaEtcher-1.18.11.dmg)** instead, it does exactly the same.
-   - If macOS says it can't open the app the first time: right-click balenaEtcher, then "Open".
+   - **Mac with macOS 10.15 Catalina?** The latest version needs macOS 11 or newer, so its icon is crossed out. Use **[balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg)** instead, it does exactly the same.
+   - **Mac with macOS 10.11 El Capitan to 10.14 Mojave?** Only the older [balenaEtcher 1.18.11](https://github.com/balena-io/etcher/releases/download/v1.18.11/balenaEtcher-1.18.11.dmg) runs here. macOS then says it "will damage your computer". That is not malware, Apple just revoked balena's old certificate. At the warning, click "Cancel", drag Etcher into "Applications", paste this line into Terminal, press Return and enter your password:
+
+     ```
+     sudo xattr -cr /Applications/balenaEtcher.app && sudo codesign --force --deep --sign - /Applications/balenaEtcher.app
+     ```
+
+     After that Etcher starts normally. It is often easier to use another computer with a newer macOS, Windows or Linux Mint.
 2. Plug in the USB stick.
 3. In balenaEtcher:
    - Click **"Flash from file"** and choose `boskoop-22.3.3.iso` from the "Downloads" folder.
