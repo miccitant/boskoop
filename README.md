@@ -29,10 +29,10 @@ Mehr Bilder und kurze Videos aller Funktionen: [Präsentation](https://github.co
 Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 
 1. **Daten sichern**, zum Beispiel mit Time Machine. Beim Installieren wird macOS gelöscht.
-2. **boskoop herunterladen:** [boskoop-22.3.2.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Weitere Orte: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [Torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent).
+2. **boskoop herunterladen:** [boskoop-22.3.3.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Weitere Orte: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [Torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent).
 3. **Auf einen USB-Stick schreiben** (mind. 8 GB) mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io).
 4. **Vom Stick starten:** Mac einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop“. Jetzt kannst du alles gefahrlos ausprobieren.
-5. **Installieren:** auf dem Schreibtisch „Install boskoop 22.3.2“ doppelklicken und den Fragen folgen.
+5. **Installieren:** auf dem Schreibtisch „Install boskoop 22.3.3“ doppelklicken und den Fragen folgen.
 6. **Daten zurückholen** mit dem Umzugsassistenten in der Willkommenstour.
 
 **Jeden Schritt ausführlich erklärt: [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](docs/SO-GEHTS.md)**
@@ -80,12 +80,12 @@ Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
 ## Herunterladen
 
-Das fertige ISO (ca. 4 GB): **[boskoop-22.3.2.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** (Cloudflare, schnell auch in Europa). Prüfsumme (SHA-256):
+Das fertige ISO (ca. 4 GB): **[boskoop-22.3.3.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** (Cloudflare, schnell auch in Europa). Prüfsumme (SHA-256):
 
 Dieselbe Datei liegt auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf **archive.org** ([ISO direkt](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [Torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent), lädt nach einem Abbruch einfach weiter · [Seite](https://archive.org/details/boskoop-22.3.2)).
 
 ```
-be310a22a7ed1aeee63111d36dff97f3fe50e665c6956f3d1a3e6eea215f9856  boskoop-22.3.2.iso
+d6231268136965d87c157cfe2b36c7da586e89913cb93b4de29eb6af25412305  boskoop-22.3.3.iso
 ```
 
 Ältere Versionen (22.3.1, 22.3) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).
@@ -166,7 +166,7 @@ mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
 sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
-Ergebnis: `build/boskoop-22.3.2.iso` mit `.sha256`.
+Ergebnis: `build/boskoop-22.3.3.iso` mit `.sha256`.
 
 **Macs 2006–2008 (32-Bit-EFI, experimentell):** Diese Macs haben einen 64-Bit-Prozessor, starten aber nur 32-Bit-Startprogramme. Jedes ISO bringt deshalb `EFI/BOOT/BOOTIA32.EFI` mit (GRUB für i386-efi, zeigt das normale Startmenü). Nach der Installation richtet `boskoop-efi32` im neuen System GRUB für i386-efi ein; der Installer startet es selbst (`ubiquity/success_command`), auf anderen Macs tut es nichts. Falls nötig von Hand, in der Live-Sitzung nach der Installation: `sudo boskoop-efi32 /target`.
 

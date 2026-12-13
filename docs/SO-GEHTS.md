@@ -33,8 +33,8 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 
 ## Schritt 2: boskoop herunterladen
 
-1. Auf diesen Link klicken: **[boskoop-22.3.2.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. Der Download startet sofort.
-2. Die Datei heißt `boskoop-22.3.2.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
+1. Auf diesen Link klicken: **[boskoop-22.3.3.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. Der Download startet sofort.
+2. Die Datei heißt `boskoop-22.3.3.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
 3. **Klappt es nicht?** Dieselbe Datei gibt es auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso). Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): der macht nach einem Abbruch einfach weiter.
 
 Eine „ISO“ ist eine Art Paket, in dem das ganze System steckt. Öffne sie nicht per Doppelklick, sie kommt im nächsten Schritt auf den Stick.
@@ -46,7 +46,7 @@ Dafür gibt es das kostenlose Programm **balenaEtcher**.
 1. Auf **[etcher.balena.io](https://etcher.balena.io)** balenaEtcher für deinen Computer herunterladen und öffnen. Am Mac: die Datei öffnen und das Programm in den Ordner „Programme“ ziehen.
 2. Den USB-Stick einstecken.
 3. In balenaEtcher:
-   - **„Flash from file“** klicken und `boskoop-22.3.2.iso` aus dem Ordner „Downloads“ wählen.
+   - **„Flash from file“** klicken und `boskoop-22.3.3.iso` aus dem Ordner „Downloads“ wählen.
    - **„Select target“** klicken und deinen USB-Stick wählen. Achte darauf, dass es wirklich der Stick ist und nicht eine externe Festplatte.
    - **„Flash!“** klicken und dein Passwort eingeben, wenn der Mac danach fragt.
 4. Warten, bis „Flash Complete“ erscheint (etwa 10 Minuten). Danach meldet der Mac vielleicht, dass er den Stick nicht lesen kann. Das ist normal, einfach auf „Auswerfen“ klicken.
@@ -64,7 +64,7 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 
 ## Schritt 5: boskoop fest installieren
 
-1. Auf dem Schreibtisch doppelt auf **„Install boskoop 22.3.2“** klicken. (Das Symbol ist englisch beschriftet, weil das Live-System englisch startet. Im Installer wählst du gleich als Erstes Deutsch.)
+1. Auf dem Schreibtisch doppelt auf **„Install boskoop 22.3.3“** klicken. (Das Symbol ist englisch beschriftet, weil das Live-System englisch startet. Im Installer wählst du gleich als Erstes Deutsch.)
 2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“. Diese Sprache gilt auch für die boskoop-Programme wie die Willkommenstour.
 3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
 4. Mit dem WLAN verbinden, wenn gefragt.
