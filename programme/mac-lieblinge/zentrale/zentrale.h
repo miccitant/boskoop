@@ -60,12 +60,17 @@ zentrale_flaeche (GdkRectangle *r, int *zeiger_x)
   if (zeiger_x) *zeiger_x = x;
 }
 
+/* Eigene Tasten des Programms bei offenem Fenster (Kontrollzentrum: Regler mit den Sondertasten bewegen) */
+static gboolean (*zentrale_eigene_taste) (GdkEventKey *e) = NULL;
+
 static gboolean
 zentrale_taste (GtkWidget *w, GdkEventKey *e, gpointer u)
 {
   (void) u;
   if (e->keyval == GDK_KEY_Escape) { gtk_widget_destroy (w); return TRUE; }
-  return FALSE;
+  if (zentrale_eigene_taste && zentrale_eigene_taste (e)) return TRUE;
+  /* sonst Lautstaerke, Helligkeit, Bildschirmfoto … wie ueber die Tastenkuerzel */
+  return overlay_kuerzel (e);
 }
 
 static GtkWidget *

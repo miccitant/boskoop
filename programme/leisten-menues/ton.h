@@ -432,6 +432,8 @@ ton_menue_zu (gpointer u)
   t->regler.zieht = FALSE;
 }
 
+static gboolean ton_menue_taste (gpointer u, GdkEventKey *e);
+
 static void
 ton_menue_oeffnen (Ton *t, GtkWidget *anker)
 {
@@ -439,6 +441,7 @@ ton_menue_oeffnen (Ton *t, GtkWidget *anker)
   m->anker = anker;
   m->zu = ton_menue_zu;
   m->daten = t;
+  m->taste = ton_menue_taste;
   menue_neu (m);
   menue_kopf (m, _("Ton"), &t->prozent);
   GtkWidget *r = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
@@ -482,17 +485,53 @@ ton_symbolname (Ton *t)
   return "audio-volume-high-symbolic";
 }
 
-/* Mausrad auf dem Symbol: lauter/leiser in 16 Stufen */
+/* lauter/leiser in 16 Stufen (fein: Viertelstufen wie Shift+Option am Mac) */
 static void
-ton_schritt (Ton *t, int richtung)
+ton_schritt_fein (Ton *t, int richtung, gboolean fein)
 {
   if (!t->bereit) return;
-  double v = round ((t->stumm ? 0 : t->wert) * STUFEN) + richtung;
-  t->regler.wert = CLAMP (v / STUFEN, 0, 1);
+  double n = STUFEN * (fein ? 4 : 1);
+  double v = round ((t->stumm ? 0 : t->wert) * n) + richtung;
+  t->regler.wert = CLAMP (v / n, 0, 1);
   t->wert = t->regler.wert;
   t->stumm = t->wert <= 0;
   ton_setzen_jetzt (t);
   teil_neu (&t->teil);
+}
+
+/* Mausrad auf dem Symbol */
+static void
+ton_schritt (Ton *t, int richtung)
+{
+  ton_schritt_fein (t, richtung, FALSE);
+}
+
+/* Bei offenem Tonmenue: Lautstaerketasten bewegen den Regler im Menue, ohne die grosse Anzeige
+ * (der Regler zeigt es ja schon). Helligkeit usw. geht weiter ueber die Kuerzel. */
+static gboolean
+ton_menue_taste (gpointer u, GdkEventKey *e)
+{
+  Ton *t = u;
+  gboolean fein = (e->state & GDK_SHIFT_MASK) && (e->state & GDK_MOD1_MASK);
+  int r = 0;
+  if (e->keyval == GDK_KEY_AudioRaiseVolume) r = 1;
+  else if (e->keyval == GDK_KEY_AudioLowerVolume) r = -1;
+  else if (e->keyval == GDK_KEY_AudioMute)
+    {
+      if (t->bereit && t->std_aus)
+        pa_operation_unref (pa_context_set_sink_mute_by_name (t->ctx, t->std_aus, !t->stumm, NULL, NULL));
+      return TRUE;
+    }
+  else return FALSE;
+  ton_schritt_fein (t, r, fein);
+  if (t->regler_w) gtk_widget_queue_draw (t->regler_w);
+  if (t->prozent)
+    {
+      char p[16];
+      g_snprintf (p, sizeof p, "%d %%", (int) lround (t->regler.wert * 100));
+      gtk_label_set_text (GTK_LABEL (t->prozent), p);
+    }
+  return TRUE;
 }
 
 /* ---------- als Teil der Leiste ---------- */

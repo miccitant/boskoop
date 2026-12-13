@@ -16,6 +16,8 @@ typedef struct {
   int licht_max, tastatur_max;
   guint ton_timer, licht_timer;
   int ton_wert, licht_wert, tastatur_wert;
+  GtkWidget *licht_regler_w, *tastatur_regler_w, *ton_regler_w;
+  gboolean ruhig;            /* Regler nur zeigen, nichts setzen */
 } KZ;
 
 static KZ kz;
@@ -440,6 +442,7 @@ static void
 ton_regler (GtkRange *r, gpointer u)
 {
   (void) u;
+  if (kz.ruhig) return;
   kz.ton_wert = (int) lround (gtk_range_get_value (r));
   if (!kz.ton_timer) kz.ton_timer = g_timeout_add (60, ton_jetzt, NULL);
 }
@@ -458,6 +461,43 @@ ton_lesen (void)
   if (m && strstr (m, "yes")) v = 0;
   g_free (s); g_free (m);
   return CLAMP (v, 0, 100);
+}
+
+/* ---------- Sondertasten bei offenem Kontrollzentrum ----------
+ * Das Kontrollzentrum haelt die Tastatur fest. Lautstaerke- und Helligkeitstasten bewegen darum hier
+ * direkt die Regler (16 Stufen, Shift+Option = Viertelstufen wie am Mac), ohne die grosse Anzeige. */
+static gboolean
+regler_tippen (GtkWidget *r, int richtung, gboolean fein)
+{
+  if (!r) return FALSE;
+  double n = fein ? 64 : 16;
+  double v = round (gtk_range_get_value (GTK_RANGE (r)) / 100.0 * n) + richtung;
+  gtk_range_set_value (GTK_RANGE (r), CLAMP (v / n * 100.0, 0, 100));
+  return TRUE;
+}
+
+static gboolean
+kz_taste (GdkEventKey *e)
+{
+  gboolean fein = (e->state & GDK_SHIFT_MASK) && (e->state & GDK_MOD1_MASK);
+  switch (e->keyval)
+    {
+    case GDK_KEY_AudioRaiseVolume:  return regler_tippen (kz.ton_regler_w, 1, fein);
+    case GDK_KEY_AudioLowerVolume:  return regler_tippen (kz.ton_regler_w, -1, fein);
+    case GDK_KEY_MonBrightnessUp:   return regler_tippen (kz.licht_regler_w, 1, fein);
+    case GDK_KEY_MonBrightnessDown: return regler_tippen (kz.licht_regler_w, -1, fein);
+    case GDK_KEY_KbdBrightnessUp:   return regler_tippen (kz.tastatur_regler_w, 1, fein);
+    case GDK_KEY_KbdBrightnessDown: return regler_tippen (kz.tastatur_regler_w, -1, fein);
+    case GDK_KEY_AudioMute:
+      if (!kz.ton_regler_w) return FALSE;
+      g_spawn_command_line_sync ("pactl set-sink-mute @DEFAULT_SINK@ toggle", NULL, NULL, NULL, NULL);
+      kz.ruhig = TRUE;   /* Regler zeigt nur an: stumm = 0, sonst die alte Lautstaerke */
+      gtk_range_set_value (GTK_RANGE (kz.ton_regler_w), ton_lesen ());
+      kz.ruhig = FALSE;
+      return TRUE;
+    default:
+      return FALSE;
+    }
 }
 
 /* ---------- Akku ---------- */
@@ -655,11 +695,13 @@ fenster_weg (GtkWidget *w, gpointer u)
   (void) w; (void) u;
   kz.fenster = NULL;
   kz.wlan_liste_box = NULL;
+  kz.licht_regler_w = kz.tastatur_regler_w = kz.ton_regler_w = NULL;
 }
 
 static void
 aufbauen (GtkApplication *app)
 {
+  zentrale_eigene_taste = kz_taste;
   kz.fenster = zentrale_fenster (app);
   g_signal_connect (kz.fenster, "destroy", G_CALLBACK (fenster_weg), NULL);
   GtkWidget *rahmen = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
@@ -732,17 +774,17 @@ aufbauen (GtkApplication *app)
   kz.licht_name = licht_suchen ("backlight", &kz.licht_max, &lw, NULL);
   if (kz.licht_name)
     gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Bildschirm"), "display-brightness-symbolic",
-                                                        (int) lround (100.0 * lw / kz.licht_max), G_CALLBACK (licht_regler), NULL),
+                                                        (int) lround (100.0 * lw / kz.licht_max), G_CALLBACK (licht_regler), &kz.licht_regler_w),
                         FALSE, FALSE, 0);
   int tw = 0;
   g_free (kz.tastatur_name);
   kz.tastatur_name = licht_suchen ("leds", &kz.tastatur_max, &tw, "kbd_backlight");
   if (kz.tastatur_name)
     gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Tastaturbeleuchtung"), "keyboard-brightness-symbolic",
-                                                        (int) lround (100.0 * tw / kz.tastatur_max), G_CALLBACK (tastatur_regler), NULL),
+                                                        (int) lround (100.0 * tw / kz.tastatur_max), G_CALLBACK (tastatur_regler), &kz.tastatur_regler_w),
                         FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Ton"), "audio-volume-high-symbolic", ton_lesen (),
-                                                      G_CALLBACK (ton_regler), NULL), FALSE, FALSE, 0);
+                                                      G_CALLBACK (ton_regler), &kz.ton_regler_w), FALSE, FALSE, 0);
 
   /* Bedienungshilfen-Kurzbefehle (wie das Modul im Kontrollzentrum am Mac, auch mit ⌥⌘F5) */
   gchar *hilfen = g_find_program_in_path ("boskoop-hilfen");
