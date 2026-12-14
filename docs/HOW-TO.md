@@ -57,7 +57,9 @@ There is a free app for this called **balenaEtcher**.
 
 1. Download balenaEtcher for your computer from **[etcher.balena.io](https://etcher.balena.io)** and open it. On a Mac: open the file and drag the app into the "Applications" folder.
    - **Mac with macOS 10.15 Catalina?** The latest version needs macOS 11 or newer, so its icon is crossed out. Use **[balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg)** instead, it does exactly the same.
-   - **Mac with macOS 10.14 Mojave or older?** No usable balenaEtcher runs there any more: macOS reports older versions as "will damage your computer" because Apple revoked balena's old certificate. Make the stick on another computer then, for example a Mac with a newer macOS or a Windows PC.
+   - **Mac with macOS 10.14 Mojave or older?** No usable balenaEtcher runs there any more. Use **[Seedling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (see below) or make the stick on another computer.
+
+   > 🌱 **New, please test: Seedling.** Our own small Mac app makes the stick without balenaEtcher: download [Setzling.zip](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip), open it, click "Start", choose the stick, enter your password. It downloads boskoop itself, checks it and verifies the stick after writing. Meant for macOS 10.11 and newer. Tested so far on macOS 13 Ventura. **Please tell us whether it works on your Mac**: [open an issue](https://github.com/miccitant/boskoop/issues/new/choose), ideally with your macOS version. If it fails, attach the log `~/Library/Logs/Setzling.log`.
 2. Plug in the USB stick.
 3. In balenaEtcher:
    - Click **"Flash from file"** and choose `boskoop-22.3.3.iso` from the "Downloads" folder.
