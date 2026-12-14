@@ -22,7 +22,7 @@ jobs:
     outputs:
       signiert: ${{ steps.quelle.outputs.signiert }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0     # Versionsnummer zaehlt die Commits
 
@@ -79,13 +79,13 @@ jobs:
           rm -rf "$GNUPGHOME"
           echo "signiert=ja" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: boskoop-paket
           path: aus/*.deb
 
       - if: steps.quelle.outputs.signiert == 'ja'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: seite
 
@@ -98,4 +98,4 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - id: pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
