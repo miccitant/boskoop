@@ -41,6 +41,10 @@ t() { if [ -n "$DE" ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 NAME="$(t Setzling Seedling)"
 ABBRECHEN="$(t Abbrechen Cancel)"
 
+# WICHTIG: Variable direkt vor einem Sonderzeichen (z. B. „ “ –) immer mit Klammern schreiben: ${X}.
+# bash 3.2 (macOS) zaehlt das erste Byte von „“ sonst zum Variablennamen: Name leer, Text kaputt (Fehler -1700).
+# test/test.sh prueft das.
+
 # ---------- Dialoge (Text kommt als Argument, nie in den Skripttext: keine Anfuehrungszeichen-Probleme) ----------
 # dialog TEXT KNOEPFE(mit | getrennt) STANDARD [SEKUNDEN] [warnung]  -> gibt den Knopf aus, "" bei Zeitablauf
 dialog() {
@@ -254,8 +258,7 @@ while :; do
 	: > "$TMP/liste"; : > "$TMP/namen"; : > "$TMP/disks"
 	for d in $(diskutil list 2>/dev/null | grep -Eo '^/dev/disk[0-9]+' | sed 's#/dev/##'); do
 		s="$(stick_ok "$d")" || continue
-		# Name und Disk getrennt merken: bash 3.2 schneidet bei "–" (mehrere Bytes) mitten im Zeichen,
-		# das ergab ungueltigen Text und den macOS-Fehler -1700 bei der Loesch-Frage
+		# Name und Disk getrennt merken (kein Zerschneiden von Text mit Sonderzeichen noetig)
 		echo "${s%|*} ($(gb "${s#*|}") GB)" >> "$TMP/namen"; echo "$d" >> "$TMP/disks"
 		echo "${s%|*} ($(gb "${s#*|}") GB) – $d" >> "$TMP/liste"
 	done
@@ -282,10 +285,10 @@ log "Stick: ${STICK_NAME:-keiner gewaehlt} – ${DISK:-}"
 [ -n "$DISK" ] || exit 0
 case "$DISK" in disk[0-9]*) ;; *) exit 1 ;; esac
 
-[ "$(dialog "$(t "Alles auf „$STICK_NAME“ wird gelöscht.
+[ "$(dialog "$(t "Alles auf „${STICK_NAME}“ wird gelöscht.
 
 Danach steht dort boskoop drauf. Wirklich?" \
-	"Everything on “$STICK_NAME” will be erased.
+	"Everything on “${STICK_NAME}” will be erased.
 
 Afterwards it will hold boskoop. Are you sure?")" \
 	"$ABBRECHEN|$(t "Löschen und schreiben" "Erase and write")" "" 0 warnung)" = "$(t "Löschen und schreiben" "Erase and write")" ] || \

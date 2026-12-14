@@ -10,6 +10,8 @@ H="$(cd "$(dirname "$0")" && pwd)"; APP="$H/../Setzling.app"
 W=$(mktemp -d /tmp/setzling-test.XXXXXX); trap 'rm -rf "$W"' EXIT
 B="$W/bin"; mkdir -p "$B" "$B/dev" "$W/home/Downloads" "$W/server"
 MAC=; [ "$(uname)" = Darwin ] && MAC=1
+# bash 3.2 am Mac: "$NAME„" liest das Sonderzeichen-Byte als Teil des Namens -> immer "${NAME}„"
+if LC_ALL=C grep -n '\$[A-Za-z_][A-Za-z0-9_]*[^ -~[:space:]]' "$APP"/Contents/Resources/*.sh; then echo "FEHLER: Variable vor Sonderzeichen ohne {}"; exit 1; fi
 dd if=/dev/zero of="$W/server/boskoop.iso" bs=1 count=0 seek=1100000000 2>/dev/null; head -c 3000000 /dev/urandom | dd of="$W/server/boskoop.iso" conv=notrunc status=none
 { if [ -n "$MAC" ]; then shasum -a 256 "$W/server/boskoop.iso"; else sha256sum "$W/server/boskoop.iso"; fi; } | sed 's#  .*#  boskoop-test.iso#' > "$W/server/boskoop.iso.sha256"
 : > "$B/dev/rdisk7"; : > "$W/log"
