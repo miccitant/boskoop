@@ -51,8 +51,8 @@ dialog() {
 	printf '%s' "$NAME" > "$d/titel"; printf '%s' "$SYMBOL" > "$d/symbol"
 	nr="$(osascript "$RES/dialog.applescript" "$d" "${4:-0}" "${5:-}" 2>"$fe")"
 	cat "$fe" >> "$LOG"
-	if [ -z "$nr" ] && [ -s "$fe" ]; then
-		log "Dialog-Text (hex): $(printf '%s' "$1" | od -An -tx1 | tr -s ' \n' ' ' | cut -c1-900)"
+	if [ -n "$SETZLING_AUTO" ] || { [ -z "$nr" ] && [ -s "$fe" ]; }; then
+		log "Dialog-Text (hex): $(printf '%s' "$1" | od -An -tx1 | tr -s ' \n' ' ' | cut -c1-900) | Datei: $(od -An -tx1 "$d/text" | tr -s ' \n' ' ' | cut -c1-300)"
 	fi
 	log "Dialog-Antwort: ${nr:-keine}"
 	# Knopf-Nummer -> Knopftext
