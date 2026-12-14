@@ -297,30 +297,26 @@ Afterwards it will hold boskoop. Are you sure?")" \
 s="$(stick_ok "$DISK")" && [ "${s%|*} ($(gb "${s#*|}") GB)" = "$STICK_NAME" ] || \
 	ende "$(t "Der Stick hat sich inzwischen geändert. Bitte Setzling nochmal öffnen." "The stick changed in the meantime. Please open Seedling again.")"
 
-# ---------- 5. Schreiben und nachpruefen (als Administrator) ----------
+# ---------- 5. Schreiben und nachpruefen ----------
+# Das Schreiben macht MacOS/stickschreiber (quelle/stickschreiber.c). Es oeffnet den Stick ueber Apples
+# authopen (Passwortfenster von macOS). dd "als Administrator" scheitert ab macOS 10.15 am Datenschutz:
+# "dd: /dev/rdisk4: Operation not permitted" (Ventura, 14.12.2026).
 STAND="$TMP/stand"; : > "$STAND"
-# Hilfsskript nach /tmp kopieren: Als Administrator darf es sonst je nach macOS nicht in "Downloads" lesen
-cp "$RES/schreiben.sh" "$TMP/schreiben.sh" 2>>"$LOG"
-log "schreibe $ZIEL ($ISO_GROESSE Bytes) auf $DISK ($STICK_NAME)"
-# Startskript mit allen Werten; AppleScript bekommt nur den (reinen ASCII-)Pfad dazu
-{ printf 'exec /bin/sh %s' "$(q "$TMP/schreiben.sh")"; for a in "$DISK" "$ZIEL" "$STAND" "$SOLL"; do printf ' %s' "$(q "$a")"; done; echo; } > "$TMP/los.sh"
-t "Setzling braucht dein Passwort, um den USB-Stick zu beschreiben." "Seedling needs your password to write the USB stick." > "$TMP/admin.frage"
-osascript - "$TMP" <<'EOF' >/dev/null 2>"$TMP/admin.fehler" &
-on run argv
-	set o to item 1 of argv
-	set frage to read (POSIX file (o & "/admin.frage")) as «class utf8»
-	set probe to ""
-	try
-		set probe to system attribute "SETZLING_AUTO"
-	end try
-	if probe is not "" then
-		-- Probelauf auf dem Test-Mac: sudo ohne Passwort statt Passwortfenster
-		do shell script "sudo SETZLING_TEST=" & quoted form of (system attribute "SETZLING_TEST") & " SETZLING_DEV=" & quoted form of (system attribute "SETZLING_DEV") & " STICK=" & quoted form of (system attribute "STICK") & " /bin/sh " & quoted form of (o & "/los.sh")
-	else
-		do shell script "/bin/sh " & quoted form of (o & "/los.sh") with prompt frage with administrator privileges
-	end if
-end run
-EOF
+DEVDIR=/dev; [ -n "$SETZLING_TEST" ] && DEVDIR="${SETZLING_DEV:-$SETZLING_TEST/dev}"
+SCHREIBER="${SETZLING_SCHREIBER:-$RES/../MacOS/stickschreiber}"
+log "schreibe $ZIEL ($ISO_GROESSE Bytes) auf $DISK ($STICK_NAME) mit $SCHREIBER"
+if ! diskutil unmountDisk "/dev/$DISK" >>"$LOG" 2>&1; then
+	sleep 2
+	diskutil unmountDisk force "/dev/$DISK" >>"$LOG" 2>&1 || \
+		ende "$(t "Der Stick lässt sich nicht aushängen. Ist darauf noch eine Datei geöffnet? Schließ sie und versuch es nochmal." \
+			"The stick can't be unmounted. Is a file on it still open? Close it and try again.")"
+fi
+if [ -n "$SETZLING_AUTO" ]; then
+	# Probelauf auf dem Test-Mac: als root, authopen fragt dann nicht nach dem Passwort
+	sudo "$SCHREIBER" "$DEVDIR/r$DISK" "$ZIEL" "$STAND" "$SOLL" 2>"$TMP/admin.fehler" &
+else
+	"$SCHREIBER" "$DEVDIR/r$DISK" "$ZIEL" "$STAND" "$SOLL" 2>"$TMP/admin.fehler" &
+fi
 ADMIN=$!
 
 schreiben_text() {
@@ -351,7 +347,8 @@ if kill -0 "$ADMIN" 2>/dev/null; then
 fi
 
 ERGEBNIS="$(tail -1 "$STAND" 2>/dev/null)"
-log "Ergebnis: ${ERGEBNIS:-leer} | $(tr '\n' ' ' < "$STAND") | $(cat "$TMP/admin.fehler" "$STAND.fehler" 2>/dev/null | tr '\n' ' ')"
+log "Ergebnis: ${ERGEBNIS:-leer} | $(tr '\n' ' ' < "$STAND") | $(tr '\n' ' ' < "$TMP/admin.fehler" 2>/dev/null)"
+diskutil eject "/dev/$DISK" >>"$LOG" 2>&1
 case "$ERGEBNIS" in
 	"fertig ok")
 		[ -z "$EIGENE" ] && rm -f "$ZIEL"   # 4 GB nicht versteckt liegen lassen; naechstes Mal wird neu geladen
@@ -370,6 +367,9 @@ If the Mac now says it can't read the stick: just click “Eject”, that's norm
 			"$(t Anleitung Guide)|OK" "OK")"
 		[ "$k" = "$(t Anleitung Guide)" ] && open "$ANL"
 		exit 0 ;;
+	"fehler zugang")
+		ende "$(t "Setzling hat keinen Zugriff auf den Stick bekommen (Passwort abgebrochen?). Der Stick wurde nicht verändert. Versuch es nochmal; klappt es wieder nicht, schick bitte das Protokoll ~/Library/Logs/Setzling.log an boskoop." \
+			"Seedling didn't get access to the stick (password cancelled?). The stick was not changed. Try again; if it fails again, please send the log ~/Library/Logs/Setzling.log to boskoop.")" ;;
 	"fehler pruefung")
 		ende "$(t "Der Stick wurde beschrieben, aber beim Nachprüfen stimmte etwas nicht. Der Stick ist vielleicht kaputt. Versuch es bitte mit einem anderen Stick." \
 			"The stick was written, but the check found a problem. The stick may be faulty. Please try another stick.")" ;;

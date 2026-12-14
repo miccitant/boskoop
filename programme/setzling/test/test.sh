@@ -80,6 +80,18 @@ else
   rm -f "$B/osascript"   # echtes osascript: echte Dialoge, echtes Fenster
 fi
 printf '#!/bin/sh\nexit 0\n' > "$B/caffeinate"; cp "$B/caffeinate" "$B/open"
+if [ -z "$MAC" ]; then   # Linux: Stickschreiber als Skript nachgebaut (am Mac laeuft der echte, MacOS/stickschreiber)
+cat > "$B/stickschreiber" <<'X'
+#!/bin/bash
+g=$1 iso=$2 st=$3 soll=$4
+echo start >> "$st"
+n=$(stat -c %s "$iso")
+dd if="$iso" of="$g" bs=1M conv=sync,notrunc status=none || { echo "fehler schreiben" >> "$st"; exit 1; }
+echo "schreibe $n" >> "$st"; echo pruefe >> "$st"
+[ "$(head -c "$n" "$g" | sha256sum | cut -c1-64)" = "$soll" ] && echo "fertig ok" >> "$st" || echo "fehler pruefung" >> "$st"
+X
+export SETZLING_SCHREIBER="$B/stickschreiber"
+fi
 chmod +x "$B"/*
 
 r=0; bash ${TRACE:+-x} "$APP/Contents/Resources/setzling.sh" || r=$?

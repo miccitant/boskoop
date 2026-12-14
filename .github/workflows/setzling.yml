@@ -32,7 +32,9 @@ jobs:
           mkdir -p $A/Contents/MacOS
           clang -O2 -Wall -arch x86_64 -arch arm64 -mmacosx-version-min=10.9 \
             -o $A/Contents/MacOS/Setzling programme/setzling/quelle/starter.c 2>&1 | tee starter.log
-          lipo -info $A/Contents/MacOS/Setzling
+          clang -O2 -Wall -arch x86_64 -arch arm64 -mmacosx-version-min=10.9 \
+            -o $A/Contents/MacOS/stickschreiber programme/setzling/quelle/stickschreiber.c 2>&1 | tee -a starter.log
+          lipo -info $A/Contents/MacOS/Setzling $A/Contents/MacOS/stickschreiber
           otool -l $A/Contents/MacOS/Setzling | grep -A3 -E 'LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION' | grep -E 'version|minos' | head -4
           SETZLING_PROBE=1 $A/Contents/MacOS/Setzling | tee probe.txt
           grep -q probe-ok probe.txt || { echo "::error::Starter findet das Skript nicht"; exit 1; }
@@ -124,6 +126,7 @@ jobs:
           ID=$(security find-identity -v -p codesigning "$KC" | awk -F'"' '/Developer ID Application/{print $2; exit}')
           [ -n "$ID" ] || { echo "::error::Kein 'Developer ID Application'-Zertifikat in SETZLING_P12"; exit 1; }
           echo "Signiere mit: $ID"
+          codesign --force --options runtime --timestamp --sign "$ID" "$A/Contents/MacOS/stickschreiber"
           codesign --force --options runtime --timestamp --sign "$ID" "$A"
           codesign --verify --deep --strict --verbose=2 "$A"
           printf '%s\n' "$NOTAR" > "$RUNNER_TEMP/notar.p8"

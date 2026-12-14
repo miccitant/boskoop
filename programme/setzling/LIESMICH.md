@@ -28,7 +28,7 @@ bietet Setzling an, selbst zu laden.
 - In der Liste stehen nur **ganze, externe Datenträger** (oder SD-Karten) zwischen 4 und 300 GB, die größer als
   das ISO sind. Nie die Startplatte, nie die Platte mit dem ISO, nie Disk-Images, nie interne Platten.
 - Vor dem Schreiben eine Rückfrage mit dem Namen des Sticks; direkt davor wird noch einmal geprüft, ob es
-  derselbe Stick ist. `schreiben.sh` (läuft als Administrator) prüft das alles selbst noch einmal.
+  derselbe Stick ist.
 - Prüfsumme: `boskoop.iso.sha256` vom Hauptlink (Cloudflare R2). Nach dem Schreiben wird der Stick roh
   zurückgelesen (`/dev/rdiskN`, ohne Zwischenspeicher) und mit derselben Prüfsumme verglichen.
 - Der Mac schläft währenddessen nicht ein (`caffeinate`).
@@ -49,9 +49,19 @@ bietet Setzling an, selbst zu laden.
 
 `Setzling.app/Contents/MacOS/Setzling` ist ein winziger Starter (`quelle/starter.c`, baut der Workflow), der
 `Resources/setzling.sh` als Kindprozess startet: So fragt macOS nach „Setzling“, nicht nach „bash“. Das Skript ist bash 3.2, Dialoge über `osascript` (Texte als
-Argumente, Sprache aus `AppleLanguages`). `Resources/schreiben.sh` läuft per `do shell script … with
-administrator privileges`: `diskutil unmountDisk`, `dd bs=1m` auf `/dev/rdiskN` (Fortschritt per SIGINFO),
-zurücklesen, `diskutil eject`. `zip-bauen.sh` packt die App unsigniert (zum Testen unter Linux). Symbol: boskoop-Zeichen
+UTF-8-Dateien, nie als Argumente; Sprache aus `AppleLanguages`). Geschrieben wird von
+`MacOS/stickschreiber` (`quelle/stickschreiber.c`): Es öffnet `/dev/rdiskN` über Apples `/usr/libexec/authopen
+-stdoutpipe` (Passwortfenster von macOS, die geöffnete Datei kommt per SCM_RIGHTS zurück), schreibt ganze 1-MB-Blöcke
+und liest zur Kontrolle zurück (SHA-256). `dd` „als Administrator“ (`do shell script … with administrator
+privileges`) geht ab macOS 10.15 nicht: Der Datenschutz verweigert das Öffnen des Sticks („Operation not permitted“).
+Davor `diskutil unmountDisk`, danach `diskutil eject`.
+
+**Wichtig in bash 3.2:** Variable vor Sonderzeichen immer mit Klammern (`„${NAME}“`), sonst zählt bash das erste
+Byte von „ “ zum Namen (leerer Name, kaputter Text, AppleScript-Fehler -1700). `test/test.sh` prüft das.
+
+**Probelauf:** `test/test.sh` läuft unter Linux mit Attrappen und im Workflow auf echtem macOS mit deutscher
+Sprache: echte Dialoge (`SETZLING_AUTO=1` antwortet nach 2 s selbst), echter `stickschreiber` mit authopen, einmal in
+eine Datei und einmal auf ein echtes Gerät (RAM-Disk). Bildschirmfotos stehen base64 im Protokoll. `zip-bauen.sh` packt die App unsigniert (zum Testen unter Linux). Symbol: boskoop-Zeichen
 (`iso/boskoop-zeichen.svg`).
 
 ---
