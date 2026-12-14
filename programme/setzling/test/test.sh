@@ -92,7 +92,8 @@ if [ -n "$MAC" ]; then
   ! grep -q "Dialog-Fehler\|Dialog Stufe\|execution error\|Textlaenge 0)" "$L" || { echo "FEHLER: Dialog-Fehler im Protokoll"; exit 1; }
   grep -q "): Alles auf „ProductCode (31,5 GB)“ wird gelöscht." "$L" || { echo "FEHLER: Loesch-Frage ohne richtigen Text"; exit 1; }
   [ "$(grep -c 'Dialog-Antwort: [1-9]' "$L")" -ge 3 ] || { echo "FEHLER: zu wenige Dialog-Antworten"; exit 1; }
-  sudo cmp -n 1100000000 "$W/server/boskoop.iso" "$GERAET" || { echo "FEHLER: Stick-Inhalt"; exit 1; }
+  a=$(sudo dd if="$GERAET" bs=1m count=1050 2>/dev/null | head -c 1100000000 | shasum -a 256 | cut -c1-64)
+  [ "$a" = "$(shasum -a 256 < "$W/server/boskoop.iso" | cut -c1-64)" ] || { echo "FEHLER: Stick-Inhalt ($a)"; exit 1; }
   echo "OK auf echtem macOS (Rueckgabe $r)"; exit 0
 fi
 grep -q "LISTE: ProductCode (31,5 GB) – disk7#$" "$W/log" || { echo "FEHLER: Stick-Liste falsch"; exit 1; }
