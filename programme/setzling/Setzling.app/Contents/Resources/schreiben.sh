@@ -31,7 +31,8 @@ LOG=$(mktemp /tmp/setzling-dd.XXXXXX) || fehler tmp
 # bis zu 3 Versuche: macOS haengt einen frischen Stick manchmal gleich wieder ein ("Resource busy")
 for versuch in 1 2 3; do
 	: > "$LOG"
-	dd if="$ISO" of="$DEV/r$D" bs=1m 2> "$LOG" &
+	# conv=sync: letzten Block auf 1 MB auffuellen; ein Rohgeraet nimmt nur ganze Sektoren ("Invalid argument")
+	dd if="$ISO" of="$DEV/r$D" bs=1m conv=sync 2> "$LOG" &
 	PID=$!
 	while kill -0 $PID 2>/dev/null; do
 		sleep 2
@@ -43,7 +44,7 @@ for versuch in 1 2 3; do
 	wait $PID
 	# Erfolg an der Schlusszeile von dd messen (wait liefert in manchen sh nach dem Ende nur 127)
 	n=$(grep -Eo '^[0-9]+ bytes' "$LOG" | tail -1 | cut -d' ' -f1)
-	[ "$n" = "$GROESSE" ] && break
+	[ -n "$n" ] && [ "$n" -ge "$GROESSE" ] && break
 	# Fehlermeldung von dd ins Protokoll (kommt im Setzling-Log an)
 	echo "dd Versuch $versuch: $(grep -v '^[0-9]* records\|bytes' "$LOG" | tr '\n' ' ') ($n Bytes)" >&2
 	ls -l "$DEV/r$D" >&2
@@ -53,7 +54,7 @@ for versuch in 1 2 3; do
 	diskutil unmountDisk force "/dev/$D" >/dev/null 2>&1
 done
 rm -f "$LOG"
-[ "$n" = "$GROESSE" ] || fehler schreiben
+[ -n "$n" ] && [ "$n" -ge "$GROESSE" ] || fehler schreiben
 sync
 melde "schreibe $GROESSE"
 
