@@ -1,0 +1,13 @@
+# Hält die GitHub Actions (Paketquelle, Setzling) aktuell. Einmal im Monat, gesammelt in einem PR.
+# Keeps the GitHub Actions up to date. Once a month, grouped in one PR.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Actions"
