@@ -27,7 +27,7 @@ Was als Nächstes geplant ist, steht in der [Roadmap](ROADMAP.md).
 
 ## Umgang miteinander
 
-Freundlich und geduldig, auch mit Anfängerfragen. Viele hier haben gerade zum ersten Mal Linux installiert.
+Freundlich und geduldig, auch mit Anfängerfragen. Viele hier haben gerade zum ersten Mal Linux installiert. Details im [Verhaltenskodex](CODE_OF_CONDUCT.md). Sicherheitslücken bitte privat melden, siehe [SECURITY.md](SECURITY.md).
 
 Mit deinem Beitrag stimmst du zu, dass er unter der [GNU GPL v3](LICENSE) steht.
 
@@ -62,6 +62,6 @@ What's planned next is in the [roadmap](ROADMAP.md#english).
 
 ### How we treat each other
 
-Be friendly and patient, also with beginner questions. Many people here just installed Linux for the first time.
+Be friendly and patient, also with beginner questions. Many people here just installed Linux for the first time. Details in the [Code of Conduct](CODE_OF_CONDUCT.md#english). Please report security issues privately, see [SECURITY.md](SECURITY.md#english).
 
 By contributing you agree that your contribution is licensed under the [GNU GPL v3](LICENSE).
