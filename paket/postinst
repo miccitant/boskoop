@@ -110,4 +110,7 @@ if command -v ufw >/dev/null 2>&1; then
         ufw allow from "$netz" to any port 6001:6002 proto udp comment 'boskoop AirPlay Zeitabgleich' >/dev/null 2>&1 || true
     done
 fi
+# Dock: schon installierte System-Flatpaks (z.B. Signal) sofort berichtigen; danach macht es Flatpak selbst
+T=/usr/share/flatpak/triggers/boskoop-fensterklasse.trigger
+[ -x "$T" ] && [ -d /var/lib/flatpak ] && "$T" /var/lib/flatpak >/dev/null 2>&1 || true
 exit 0
