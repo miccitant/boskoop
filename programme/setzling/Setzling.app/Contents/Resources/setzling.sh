@@ -44,30 +44,24 @@ ABBRECHEN="$(t Abbrechen Cancel)"
 # ---------- Dialoge (Text kommt als Argument, nie in den Skripttext: keine Anfuehrungszeichen-Probleme) ----------
 # dialog TEXT KNOEPFE(mit | getrennt) STANDARD [SEKUNDEN] [warnung]  -> gibt den Knopf aus, "" bei Zeitablauf
 dialog() {
-	local nr fe="$TMP/dialog.fehler" txt="$1" kn="$2" std="$3" v
-	# Ersatz-Versuche, falls macOS den Text nicht annimmt (Fehler -1700 bei der Loesch-Frage):
-	# 1 = wie er ist, 2 = ohne Steuerzeichen, 3 = nur ASCII-Zeichen
-	for v in 1 2 3; do
-		: > "$fe"
-		nr="$(osascript "$RES/dialog.applescript" "$txt" "$kn" "$std" "${4:-0}" "${5:-}" "$NAME" "$SYMBOL" 2>"$fe")"
-		cat "$fe" >> "$LOG"
-		grep -q -- '-1700\|-1708\|-1728' "$fe" 2>/dev/null || break
-		log "Dialog-Text nicht angenommen (Versuch $v), Zeichen: $(printf '%s' "$1" | od -An -tx1 | tr -s ' \n' ' ' | cut -c1-600)"
-		log "Knoepfe: $(printf '%s' "$2" | od -An -tx1 | tr -s ' \n' ' ')"
-		case $v in
-		1) txt="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\011\013-\037\177')"
-		   kn="$(printf '%s' "$2" | LC_ALL=C tr -d '\000-\037\177')" ;;
-		2) txt="$(printf '%s' "$txt" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null || printf '%s' "$txt" | LC_ALL=C tr -cd '\012\040-\176')"
-		   kn="$(printf '%s' "$kn" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null || printf '%s' "$kn" | LC_ALL=C tr -cd '\040-\176')"
-		   std="$(printf '%s' "$std" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null)" ;;
-		esac
-	done
+	# Texte als Dateien uebergeben (nicht als Argumente): macOS nahm die Loesch-Frage als Argument nicht an (-1700)
+	local nr d="$TMP/dialog" fe="$TMP/dialog.fehler"
+	rm -rf "$d"; mkdir -p "$d"
+	printf '%s' "$1" > "$d/text"; printf '%s' "$2" > "$d/knoepfe"; printf '%s' "$3" > "$d/std"
+	printf '%s' "$NAME" > "$d/titel"; printf '%s' "$SYMBOL" > "$d/symbol"
+	nr="$(osascript "$RES/dialog.applescript" "$d" "${4:-0}" "${5:-}" 2>"$fe")"
+	cat "$fe" >> "$LOG"
+	if [ -z "$nr" ] && [ -s "$fe" ]; then
+		log "Dialog-Text (hex): $(printf '%s' "$1" | od -An -tx1 | tr -s ' \n' ' ' | cut -c1-900)"
+	fi
 	log "Dialog-Antwort: ${nr:-keine}"
-	# Knopf Nummer nr -> Knopftext (immer der Original-Text, auch nach einem Ersatz-Versuch)
+	# Knopf-Nummer -> Knopftext
 	case "$nr" in [1-9]) printf '%s\n' "$2" | tr '|' '\n' | sed -n "${nr}p" ;; esac
 }
 
 ende() { log "Ende: $1"; [ -n "$1" ] && dialog "$1" "OK" "OK" 0 warnung >/dev/null; exit 1; }
+
+q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 gb() { awk -v b="$1" 'BEGIN{ printf "%.1f", b/1000000000 }' | sed "s/\./$(t , .)/"; }
 
@@ -275,21 +269,9 @@ done
 
 LISTE=()
 while IFS= read -r z; do LISTE+=("$z"); done < "$TMP/liste"
-NR="$(osascript - "$NAME" "$(t "Auf welchen Stick soll boskoop?" "Which stick should boskoop go to?")" "${LISTE[@]}" <<'EOF' 2>/dev/null
-on run argv
-	set l to items 3 thru -1 of argv
-	activate
-	set w to choose from list l with title (item 1 of argv) with prompt (item 2 of argv) default items {item 1 of l}
-	if w is false then return ""
-	-- Nummer statt Text zurueck: der Text kaeme auf dem Rueckweg verbogen an (Fehler -1700 danach)
-	set x to item 1 of w
-	repeat with i from 1 to count of l
-		if (item i of l) is x then return (i as text)
-	end repeat
-	return ""
-end run
-EOF
-)"
+printf '%s' "$NAME" > "$TMP/liste.titel"
+t "Auf welchen Stick soll boskoop?" "Which stick should boskoop go to?" > "$TMP/liste.frage"
+NR="$(osascript "$RES/liste.applescript" "$TMP" 2>>"$LOG")"
 STICK=
 case "$NR" in [1-9]|[1-9][0-9]) STICK="${LISTE[$((NR-1))]}" ;; esac
 log "Stick: ${STICK:-keiner gewaehlt}"
@@ -315,10 +297,23 @@ STAND="$TMP/stand"; : > "$STAND"
 # Hilfsskript nach /tmp kopieren: Als Administrator darf es sonst je nach macOS nicht in "Downloads" lesen
 cp "$RES/schreiben.sh" "$TMP/schreiben.sh" 2>>"$LOG"
 log "schreibe $ZIEL ($ISO_GROESSE Bytes) auf $DISK ($STICK_NAME)"
-osascript - "$TMP/schreiben.sh" "$DISK" "$ZIEL" "$STAND" "$SOLL" "$(t "Setzling braucht dein Passwort, um den USB-Stick zu beschreiben." "Seedling needs your password to write the USB stick.")" <<'EOF' >/dev/null 2>"$TMP/admin.fehler" &
+# Startskript mit allen Werten; AppleScript bekommt nur den (reinen ASCII-)Pfad dazu
+{ printf 'exec /bin/sh %s' "$(q "$TMP/schreiben.sh")"; for a in "$DISK" "$ZIEL" "$STAND" "$SOLL"; do printf ' %s' "$(q "$a")"; done; echo; } > "$TMP/los.sh"
+t "Setzling braucht dein Passwort, um den USB-Stick zu beschreiben." "Seedling needs your password to write the USB stick." > "$TMP/admin.frage"
+osascript - "$TMP" <<'EOF' >/dev/null 2>"$TMP/admin.fehler" &
 on run argv
-	set {skript, disk, iso, stand, soll, frage} to argv
-	do shell script "/bin/sh " & quoted form of skript & " " & quoted form of disk & " " & quoted form of iso & " " & quoted form of stand & " " & quoted form of soll with prompt frage with administrator privileges
+	set o to item 1 of argv
+	set frage to read (POSIX file (o & "/admin.frage")) as «class utf8»
+	set probe to ""
+	try
+		set probe to system attribute "SETZLING_AUTO"
+	end try
+	if probe is not "" then
+		-- Probelauf auf dem Test-Mac: sudo ohne Passwort statt Passwortfenster
+		do shell script "sudo SETZLING_TEST=" & quoted form of (system attribute "SETZLING_TEST") & " /bin/sh " & quoted form of (o & "/los.sh")
+	else
+		do shell script "/bin/sh " & quoted form of (o & "/los.sh") with prompt frage with administrator privileges
+	end if
 end run
 EOF
 ADMIN=$!

@@ -38,17 +38,25 @@ jobs:
           grep -q probe-ok probe.txt || { echo "::error::Starter findet das Skript nicht"; exit 1; }
           arch -x86_64 env SETZLING_PROBE=1 $A/Contents/MacOS/Setzling | grep -q probe-ok && echo "x86_64 (Rosetta) ok"
 
-      - name: Dialoge probieren
-        continue-on-error: true
+      - name: Ganzer Probelauf auf deutschem macOS (echte Dialoge, Stick "ProductCode")
         run: |
-          D=programme/setzling/Setzling.app/Contents/Resources/dialog.applescript
-          probe() { echo "Antwort: [$(osascript $D "$@" 2>&1)]"; }
-          defaults write -g AppleLanguages -array de-AT de; defaults write -g AppleLocale de_AT
-          export LC_ALL=en_US.UTF-8
-          T="$(printf 'Alles auf \xe2\x80\x9eProductCode (31,5 GB)\xe2\x80\x9c wird gel\xc3\xb6scht.\n\nDanach steht dort boskoop drauf. Wirklich?')"
-          echo "0 (deutsch, ganzer Text):"; probe "$T" "Abbrechen|Löschen und schreiben" "" 3 warnung Setzling /x.icns
-          echo "1:"; probe "Alles auf „ProductCode (31,5 GB)“ wird gelöscht." "Abbrechen|Löschen und schreiben" "" 3 warnung Setzling /x.icns
-          echo "2:"; probe "Begrüßung" "Abbrechen|Los" "Los" 3 "" Setzling programme/setzling/Setzling.app/Contents/Resources/setzling.icns
+          defaults write -g AppleLanguages -array de-AT de
+          defaults write -g AppleLocale de_AT
+          mkdir -p probelauf-bilder
+          ( i=0; while [ $i -lt 200 ]; do screencapture -x "probelauf-bilder/$(printf %03d $i).png" 2>/dev/null; i=$((i+1)); sleep 1.5; done ) &
+          BILDER=$!
+          bash programme/setzling/test/test.sh
+          kill $BILDER 2>/dev/null || true
+          # nur die Bilder behalten, auf denen sich etwas geaendert hat
+          prev=; for f in probelauf-bilder/*.png; do h=$(shasum "$f" | cut -c1-40); [ "$h" = "$prev" ] && rm "$f"; prev=$h; done
+          for f in probelauf-bilder/*.png; do sips -Z 900 "$f" >/dev/null; done
+          ls probelauf-bilder | wc -l
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Probelauf-Bilder
+          path: probelauf-bilder
 
       - name: Fortschrittsfenster probieren (echtes macOS)
         run: |
