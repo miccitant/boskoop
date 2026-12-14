@@ -1,0 +1,161 @@
+# Setzling (macOS-Programm, programme/setzling): mit Michaels Developer-ID signieren, von Apple
+# notarisieren lassen und als Setzling.zip veroeffentlichen. Dann startet es am Mac per Doppelklick.
+# Fester Link: https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip
+# Geheimnisse (Einstellungen -> Secrets and variables -> Actions):
+#   SETZLING_P12            Developer-ID-Application-Zertifikat mit Schluessel, .p12 als base64
+#   SETZLING_P12_PASSWORT   Passwort der .p12
+#   NOTAR_SCHLUESSEL        App-Store-Connect-API-Schluessel (Inhalt der AuthKey_XXXX.p8)
+#   NOTAR_SCHLUESSEL_ID     dessen Key ID
+#   NOTAR_AUSSTELLER        Issuer ID
+# Fehlen sie, entsteht ein unsigniertes Zip (Start dann per Rechtsklick -> Oeffnen).
+name: Setzling
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['programme/setzling/**', '.github/workflows/setzling.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  signieren:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Starter bauen (echtes Programm vor dem Skript)
+        run: |
+          set -e
+          A=programme/setzling/Setzling.app
+          mkdir -p $A/Contents/MacOS
+          clang -O2 -Wall -arch x86_64 -arch arm64 -mmacosx-version-min=10.9 \
+            -o $A/Contents/MacOS/Setzling programme/setzling/quelle/starter.c 2>&1 | tee starter.log
+          clang -O2 -Wall -arch x86_64 -arch arm64 -mmacosx-version-min=10.9 \
+            -o $A/Contents/MacOS/stickschreiber programme/setzling/quelle/stickschreiber.c 2>&1 | tee -a starter.log
+          lipo -info $A/Contents/MacOS/Setzling $A/Contents/MacOS/stickschreiber
+          otool -l $A/Contents/MacOS/Setzling | grep -A3 -E 'LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION' | grep -E 'version|minos' | head -4
+          SETZLING_PROBE=1 $A/Contents/MacOS/Setzling | tee probe.txt
+          grep -q probe-ok probe.txt || { echo "::error::Starter findet das Skript nicht"; exit 1; }
+          arch -x86_64 env SETZLING_PROBE=1 $A/Contents/MacOS/Setzling | grep -q probe-ok && echo "x86_64 (Rosetta) ok"
+
+      - name: Ganzer Probelauf auf deutschem macOS (echte Dialoge, Stick "ProductCode")
+        run: |
+          defaults write -g AppleLanguages -array de-AT de
+          defaults write -g AppleLocale de_AT
+          mkdir -p probelauf-bilder
+          ( i=0; while [ $i -lt 200 ]; do screencapture -x "probelauf-bilder/$(printf %03d $i).png" 2>/dev/null; i=$((i+1)); sleep 1.5; done ) &
+          BILDER=$!
+          r=0; bash programme/setzling/test/test.sh || r=$?
+          kill $BILDER 2>/dev/null || true
+          # nur die Bilder behalten, auf denen sich etwas geaendert hat
+          prev=; for f in probelauf-bilder/*.png; do h=$(shasum "$f" | cut -c1-40); [ "$h" = "$prev" ] && rm "$f"; prev=$h; done
+          # Bilder ins Protokoll (zum Ansehen ohne Mac), klein als JPEG
+          for f in probelauf-bilder/*.png; do
+            sips -Z 800 -s format jpeg -s formatOptions 60 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "BILD-ANFANG $f"; base64 -i "${f%.png}.jpg" | fold -w 1000; echo "BILD-ENDE"
+          done
+          exit $r
+
+      - name: Schreiben auf ein echtes Geraet (RAM-Disk, /dev/rdiskN wie ein Stick)
+        run: |
+          defaults write -g AppleLanguages -array de-AT de
+          R=$(hdiutil attach -nomount ram://2400000 | awk '{print $1}' | sed 's#/dev/##')
+          echo "RAM-Disk: $R"; diskutil info $R | grep -E "Device Node|Disk Size|Protocol"
+          r=0; STICK_DISK=$R SETZLING_DEV=/dev bash programme/setzling/test/test.sh || r=$?
+          hdiutil detach /dev/$R || true
+          exit $r
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Probelauf-Bilder
+          path: probelauf-bilder
+
+      - name: Fortschrittsfenster probieren (echtes macOS)
+        run: |
+          set -e
+          R=programme/setzling/Setzling.app/Contents/Resources
+          F=$(mktemp); printf '%s\n' "-1 0" "Probe …" > "$F"
+          osascript -l JavaScript $R/fortschritt.js "$F" "Setzling" offen de "$PWD/$R" > antwort.txt 2> fehler.txt &
+          P=$!
+          for i in 10 30 50 70 85; do sleep 2; printf '%s\n' "$i $((i/11))" "boskoop wird geladen … $i %" "1,2 von 4,1 GB" > "$F"; done
+          sleep 3
+          # Bildschirmfoto ins Protokoll (zum Ansehen ohne Mac): verkleinert, base64
+          if screencapture -x bild.png 2>/dev/null && [ -s bild.png ]; then
+            sips -Z 1100 bild.png --out klein.png >/dev/null
+            echo "BILD-ANFANG"; base64 -i klein.png | fold -w 1000; echo "BILD-ENDE"
+          else echo "::warning::kein Bildschirmfoto moeglich"; fi
+          echo ENDE > "$F"
+          for i in $(seq 1 20); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          kill -0 $P 2>/dev/null && { echo "::error::Fortschrittsfenster schliesst nicht"; kill $P; exit 1; }
+          cat fehler.txt; echo "Antwort: $(cat antwort.txt)"
+          [ "$(cat antwort.txt)" = ok ] || { echo "::error::Fortschrittsfenster: $(cat fehler.txt)"; exit 1; }
+
+      - name: Signieren und notarisieren
+        env:
+          P12: ${{ secrets.SETZLING_P12 }}
+          P12_PW: ${{ secrets.SETZLING_P12_PASSWORT }}
+          NOTAR: ${{ secrets.NOTAR_SCHLUESSEL }}
+          NOTAR_ID: ${{ secrets.NOTAR_SCHLUESSEL_ID }}
+          NOTAR_AUS: ${{ secrets.NOTAR_AUSSTELLER }}
+        run: |
+          set -e
+          A=programme/setzling/Setzling.app
+          xattr -cr "$A"
+          if [ -z "$P12" ]; then
+            echo "::warning::Keine Signier-Geheimnisse: Setzling.zip bleibt unsigniert."
+            ditto -c -k --keepParent "$A" Setzling.zip; exit 0
+          fi
+          KC="$RUNNER_TEMP/setzling.keychain-db"; KP=$(uuidgen)
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          # beim Einfuegen mitkopierte Zeilenumbrueche/Leerzeichen entfernen
+          P12_PW=$(printf '%s' "$P12_PW" | tr -d '\r\n')
+          printf '%s' "$P12" | tr -d ' \r\n' | base64 --decode > "$RUNNER_TEMP/z.p12"
+          echo "p12: $(wc -c < "$RUNNER_TEMP/z.p12") Bytes, Passwort: ${#P12_PW} Zeichen"
+          security import "$RUNNER_TEMP/z.p12" -k "$KC" -P "$P12_PW" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/z.p12"
+          # Zwischenzertifikat Developer ID G2 (fehlt sonst womoeglich in der Signatur)
+          curl -fsSL -o "$RUNNER_TEMP/g2.der" http://certs.apple.com/devidg2.der && \
+            security import "$RUNNER_TEMP/g2.der" -k "$KC" || echo "::warning::G2-Zwischenzertifikat nicht geladen"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -v -p codesigning "$KC" | awk -F'"' '/Developer ID Application/{print $2; exit}')
+          [ -n "$ID" ] || { echo "::error::Kein 'Developer ID Application'-Zertifikat in SETZLING_P12"; exit 1; }
+          echo "Signiere mit: $ID"
+          codesign --force --options runtime --timestamp --sign "$ID" "$A/Contents/MacOS/stickschreiber"
+          codesign --force --options runtime --timestamp --sign "$ID" "$A"
+          codesign --verify --deep --strict --verbose=2 "$A"
+          printf '%s\n' "$NOTAR" > "$RUNNER_TEMP/notar.p8"
+          ditto -c -k --keepParent "$A" "$RUNNER_TEMP/notar.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notar.zip" --key "$RUNNER_TEMP/notar.p8" --key-id "$NOTAR_ID" \
+            --issuer "$NOTAR_AUS" --wait --timeout 30m --output-format json > "$RUNNER_TEMP/notar.json" || true
+          cat "$RUNNER_TEMP/notar.json"
+          if ! grep -q '"status":"Accepted"' "$RUNNER_TEMP/notar.json"; then
+            sub=$(sed -n 's/.*"id":"\([^"]*\)".*/\1/p' "$RUNNER_TEMP/notar.json")
+            [ -n "$sub" ] && xcrun notarytool log "$sub" --key "$RUNNER_TEMP/notar.p8" --key-id "$NOTAR_ID" --issuer "$NOTAR_AUS" || true
+            echo "::error::Apple hat Setzling nicht notarisiert"; exit 1
+          fi
+          rm -f "$RUNNER_TEMP/notar.p8"
+          xcrun stapler staple "$A"
+          spctl --assess --type execute --verbose=4 "$A"
+          ditto -c -k --keepParent "$A" Setzling.zip
+          security delete-keychain "$KC"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Setzling
+          path: Setzling.zip
+
+      - name: Veroeffentlichen (nur main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view setzling >/dev/null 2>&1 || \
+            gh release create setzling --title "Setzling – boskoop-Stick am Mac machen" --latest=false \
+              --notes "Setzling lädt boskoop, prüft es und schreibt es auf einen USB-Stick (macOS 10.9 und neuer). Siehe programme/setzling/LIESMICH.md"
+          gh release upload setzling Setzling.zip --clobber
