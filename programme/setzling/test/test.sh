@@ -85,7 +85,8 @@ if [ -n "$MAC" ]; then
   L="$W/home/Library/Logs/Setzling.log"
   grep -q "Stick: ProductCode (31,5 GB) – disk7$" "$L" || { echo "FEHLER: Stick-Auswahl"; exit 1; }
   grep -q "Ergebnis: fertig ok" "$L" || { echo "FEHLER: nicht fertig"; exit 1; }
-  ! grep -q "Dialog-Fehler\|Dialog Stufe\|execution error" "$L" || { echo "FEHLER: Dialog-Fehler im Protokoll"; exit 1; }
+  ! grep -q "Dialog-Fehler\|Dialog Stufe\|execution error\|Textlaenge 0)" "$L" || { echo "FEHLER: Dialog-Fehler im Protokoll"; exit 1; }
+  grep -q "): Alles auf „ProductCode (31,5 GB)“ wird gelöscht." "$L" || { echo "FEHLER: Loesch-Frage ohne richtigen Text"; exit 1; }
   [ "$(grep -c 'Dialog-Antwort: [1-9]' "$L")" -ge 3 ] || { echo "FEHLER: zu wenige Dialog-Antworten"; exit 1; }
   cmp -n 1100000000 "$W/server/boskoop.iso" "$B/dev/rdisk7" || { echo "FEHLER: Stick-Inhalt"; exit 1; }
   echo "OK auf echtem macOS (Rueckgabe $r)"; exit 0

@@ -251,9 +251,12 @@ stick_ok() {
 }
 
 while :; do
-	: > "$TMP/liste"
+	: > "$TMP/liste"; : > "$TMP/namen"; : > "$TMP/disks"
 	for d in $(diskutil list 2>/dev/null | grep -Eo '^/dev/disk[0-9]+' | sed 's#/dev/##'); do
 		s="$(stick_ok "$d")" || continue
+		# Name und Disk getrennt merken: bash 3.2 schneidet bei "–" (mehrere Bytes) mitten im Zeichen,
+		# das ergab ungueltigen Text und den macOS-Fehler -1700 bei der Loesch-Frage
+		echo "${s%|*} ($(gb "${s#*|}") GB)" >> "$TMP/namen"; echo "$d" >> "$TMP/disks"
 		echo "${s%|*} ($(gb "${s#*|}") GB) – $d" >> "$TMP/liste"
 	done
 	[ -s "$TMP/liste" ] && break
@@ -267,18 +270,17 @@ Seedling deliberately never shows internal disks or big external hard drives.")"
 	sleep 2
 done
 
-LISTE=()
-while IFS= read -r z; do LISTE+=("$z"); done < "$TMP/liste"
+NAMEN=(); DISKS=()
+while IFS= read -r z; do NAMEN+=("$z"); done < "$TMP/namen"
+while IFS= read -r z; do DISKS+=("$z"); done < "$TMP/disks"
 printf '%s' "$NAME" > "$TMP/liste.titel"
 t "Auf welchen Stick soll boskoop?" "Which stick should boskoop go to?" > "$TMP/liste.frage"
 NR="$(osascript "$RES/liste.applescript" "$TMP" 2>>"$LOG")"
-STICK=
-case "$NR" in [1-9]|[1-9][0-9]) STICK="${LISTE[$((NR-1))]}" ;; esac
-log "Stick: ${STICK:-keiner gewaehlt}"
-[ -n "$STICK" ] || exit 0
-DISK="${STICK##* }"
+STICK_NAME= DISK=
+case "$NR" in [1-9]|[1-9][0-9]) STICK_NAME="${NAMEN[$((NR-1))]}" DISK="${DISKS[$((NR-1))]}" ;; esac
+log "Stick: ${STICK_NAME:-keiner gewaehlt} – ${DISK:-}"
+[ -n "$DISK" ] || exit 0
 case "$DISK" in disk[0-9]*) ;; *) exit 1 ;; esac
-STICK_NAME="${STICK% – *}"
 
 [ "$(dialog "$(t "Alles auf „$STICK_NAME“ wird gelöscht.
 
