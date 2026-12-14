@@ -63,7 +63,7 @@ on zeigen(argv)
 			if gave up of r then
 				if auto is "" then return ""
 				-- Probelauf: Standardknopf, sonst der letzte (bei der Loesch-Frage "Loeschen und schreiben")
-				log "AUTO-Antwort fuer: " & txt
+				log "AUTO-Antwort (Textlaenge " & (count of txt) & "): " & txt
 				repeat with i from 1 to count of knoepfe
 					if (item i of knoepfe) is std then return (i as text)
 				end repeat

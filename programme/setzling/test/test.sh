@@ -42,7 +42,7 @@ cat > "$B/diskutil" <<'X'
 case "$1" in
  list) printf '/dev/disk0 (internal, physical):\n/dev/disk1 (synthesized):\n/dev/disk7 (external, physical):\n/dev/disk3 (disk image):\n/dev/disk4 (external, physical):\n' ;;
  info) echo "$3" ;;
- *) echo "diskutil $*" >> "$W/log" ;;
+ *) echo "diskutil $*" >> "${W:-/tmp}/log" 2>/dev/null; exit 0 ;;
 esac
 X
 cat > "$B/PlistBuddy" <<'X'

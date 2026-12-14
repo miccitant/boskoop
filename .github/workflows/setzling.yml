@@ -45,12 +45,16 @@ jobs:
           mkdir -p probelauf-bilder
           ( i=0; while [ $i -lt 200 ]; do screencapture -x "probelauf-bilder/$(printf %03d $i).png" 2>/dev/null; i=$((i+1)); sleep 1.5; done ) &
           BILDER=$!
-          bash programme/setzling/test/test.sh
+          r=0; bash programme/setzling/test/test.sh || r=$?
           kill $BILDER 2>/dev/null || true
           # nur die Bilder behalten, auf denen sich etwas geaendert hat
           prev=; for f in probelauf-bilder/*.png; do h=$(shasum "$f" | cut -c1-40); [ "$h" = "$prev" ] && rm "$f"; prev=$h; done
-          for f in probelauf-bilder/*.png; do sips -Z 900 "$f" >/dev/null; done
-          ls probelauf-bilder | wc -l
+          # Bilder ins Protokoll (zum Ansehen ohne Mac), klein als JPEG
+          for f in probelauf-bilder/*.png; do
+            sips -Z 800 -s format jpeg -s formatOptions 60 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "BILD-ANFANG $f"; base64 -i "${f%.png}.jpg" | fold -w 1000; echo "BILD-ENDE"
+          done
+          exit $r
 
       - uses: actions/upload-artifact@v4
         if: always()
