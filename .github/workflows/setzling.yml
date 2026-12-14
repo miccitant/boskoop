@@ -56,6 +56,15 @@ jobs:
           done
           exit $r
 
+      - name: Schreiben auf ein echtes Geraet (RAM-Disk, /dev/rdiskN wie ein Stick)
+        run: |
+          defaults write -g AppleLanguages -array de-AT de
+          R=$(hdiutil attach -nomount ram://2400000 | awk '{print $1}' | sed 's#/dev/##')
+          echo "RAM-Disk: $R"; diskutil info $R | grep -E "Device Node|Disk Size|Protocol"
+          r=0; STICK_DISK=$R SETZLING_DEV=/dev bash programme/setzling/test/test.sh || r=$?
+          hdiutil detach /dev/$R || true
+          exit $r
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

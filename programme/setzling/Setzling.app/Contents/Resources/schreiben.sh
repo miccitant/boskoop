@@ -5,7 +5,7 @@
 #   start | schreibe BYTES | pruefe | fertig ok | fehler GRUND
 # Aufruf: schreiben.sh DISK ISO STAND [SHA256]
 export LC_ALL=C PATH="${SETZLING_TEST:+$SETZLING_TEST:}/usr/bin:/bin:/usr/sbin:/sbin"
-PLISTBUDDY=/usr/libexec/PlistBuddy DEV=/dev; [ -n "$SETZLING_TEST" ] && PLISTBUDDY="$SETZLING_TEST/PlistBuddy" DEV="$SETZLING_TEST/dev"
+PLISTBUDDY=/usr/libexec/PlistBuddy DEV=/dev; [ -n "$SETZLING_TEST" ] && PLISTBUDDY="$SETZLING_TEST/PlistBuddy" DEV="${SETZLING_DEV:-$SETZLING_TEST/dev}"
 D=$1 ISO=$2 STAND=$3 SOLL=$4
 melde() { echo "$*" >> "$STAND"; }
 exec 2>> "$STAND.fehler"
@@ -28,18 +28,30 @@ GROESSE=$(stat -f %z "$ISO")
 diskutil unmountDisk force "/dev/$D" >/dev/null 2>&1 || fehler aushaengen
 
 LOG=$(mktemp /tmp/setzling-dd.XXXXXX) || fehler tmp
-dd if="$ISO" of="$DEV/r$D" bs=1m 2> "$LOG" &
-PID=$!
-while kill -0 $PID 2>/dev/null; do
-	sleep 2
-	kill -INFO $PID 2>/dev/null
-	sleep 0.2
+# bis zu 3 Versuche: macOS haengt einen frischen Stick manchmal gleich wieder ein ("Resource busy")
+for versuch in 1 2 3; do
+	: > "$LOG"
+	dd if="$ISO" of="$DEV/r$D" bs=1m 2> "$LOG" &
+	PID=$!
+	while kill -0 $PID 2>/dev/null; do
+		sleep 2
+		kill -INFO $PID 2>/dev/null
+		sleep 0.2
+		n=$(grep -Eo '^[0-9]+ bytes' "$LOG" | tail -1 | cut -d' ' -f1)
+		[ -n "$n" ] && melde "schreibe $n"
+	done
+	wait $PID
+	# Erfolg an der Schlusszeile von dd messen (wait liefert in manchen sh nach dem Ende nur 127)
 	n=$(grep -Eo '^[0-9]+ bytes' "$LOG" | tail -1 | cut -d' ' -f1)
-	[ -n "$n" ] && melde "schreibe $n"
+	[ "$n" = "$GROESSE" ] && break
+	# Fehlermeldung von dd ins Protokoll (kommt im Setzling-Log an)
+	echo "dd Versuch $versuch: $(grep -v '^[0-9]* records\|bytes' "$LOG" | tr '\n' ' ') ($n Bytes)" >&2
+	ls -l "$DEV/r$D" >&2
+	mount | grep "/dev/$D" >&2
+	grep -q 'busy' "$LOG" || break
+	sleep 2
+	diskutil unmountDisk force "/dev/$D" >/dev/null 2>&1
 done
-wait $PID
-# Erfolg an der Schlusszeile von dd messen (wait liefert in manchen sh nach dem Ende nur 127)
-n=$(grep -Eo '^[0-9]+ bytes' "$LOG" | tail -1 | cut -d' ' -f1)
 rm -f "$LOG"
 [ "$n" = "$GROESSE" ] || fehler schreiben
 sync

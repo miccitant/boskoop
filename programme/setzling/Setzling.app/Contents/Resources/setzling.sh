@@ -315,7 +315,7 @@ on run argv
 	end try
 	if probe is not "" then
 		-- Probelauf auf dem Test-Mac: sudo ohne Passwort statt Passwortfenster
-		do shell script "sudo SETZLING_TEST=" & quoted form of (system attribute "SETZLING_TEST") & " /bin/sh " & quoted form of (o & "/los.sh")
+		do shell script "sudo SETZLING_TEST=" & quoted form of (system attribute "SETZLING_TEST") & " SETZLING_DEV=" & quoted form of (system attribute "SETZLING_DEV") & " STICK=" & quoted form of (system attribute "STICK") & " /bin/sh " & quoted form of (o & "/los.sh")
 	else
 		do shell script "/bin/sh " & quoted form of (o & "/los.sh") with prompt frage with administrator privileges
 	end if

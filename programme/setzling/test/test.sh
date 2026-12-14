@@ -15,6 +15,8 @@ if LC_ALL=C grep -n '\$[A-Za-z_][A-Za-z0-9_]*[^ -~[:space:]]' "$APP"/Contents/Re
 dd if=/dev/zero of="$W/server/boskoop.iso" bs=1 count=0 seek=1100000000 2>/dev/null; head -c 3000000 /dev/urandom | dd of="$W/server/boskoop.iso" conv=notrunc status=none
 { if [ -n "$MAC" ]; then shasum -a 256 "$W/server/boskoop.iso"; else sha256sum "$W/server/boskoop.iso"; fi; } | sed 's#  .*#  boskoop-test.iso#' > "$W/server/boskoop.iso.sha256"
 : > "$B/dev/rdisk7"; : > "$W/log"
+# STICK_DISK=diskN SETZLING_DEV=/dev: echtes Geraet (am Test-Mac eine RAM-Disk) statt Datei beschreiben
+export STICK="${STICK_DISK:-disk7}"; GERAET="${SETZLING_DEV:+$SETZLING_DEV/r$STICK}"; GERAET="${GERAET:-$B/dev/rdisk7}"
 export SETZLING_TEST="$B" HOME="$W/home" W
 [ -n "$MAC" ] && export SETZLING_AUTO=1
 
@@ -42,7 +44,7 @@ X
 cat > "$B/diskutil" <<'X'
 #!/bin/sh
 case "$1" in
- list) printf '/dev/disk0 (internal, physical):\n/dev/disk1 (synthesized):\n/dev/disk7 (external, physical):\n/dev/disk3 (disk image):\n/dev/disk4 (external, physical):\n' ;;
+ list) printf '/dev/disk0 (internal, physical):\n/dev/disk1 (synthesized):\n/dev/%s (external, physical):\n/dev/disk97 (disk image):\n/dev/disk98 (external, physical):\n' "$STICK" ;;
  info) echo "$3" ;;
  *) echo "diskutil $*" >> "${W:-/tmp}/log" 2>/dev/null; exit 0 ;;
 esac
@@ -54,11 +56,11 @@ case "$d:$k" in
  *:WholeDisk) echo true ;;
  disk0:Internal|disk1:Internal) echo true ;;
  *:Internal) echo false ;;
- disk3:BusProtocol) echo "Disk Image" ;;
+ disk97:BusProtocol) echo "Disk Image" ;;
  *:BusProtocol) echo USB ;;
- disk4:TotalSize) echo 2000398934016 ;;
+ disk98:TotalSize) echo 2000398934016 ;;
  *:TotalSize) echo 31500000000 ;;
- disk7:MediaName) echo "ProductCode" ;;
+ "$STICK":MediaName) echo "ProductCode" ;;
  *) exit 1 ;;
 esac
 X
@@ -85,12 +87,12 @@ cat "$W/log"
 echo "----- Setzling.log -----"; cat "$W/home/Library/Logs/Setzling.log"; echo "-----"
 if [ -n "$MAC" ]; then
   L="$W/home/Library/Logs/Setzling.log"
-  grep -q "Stick: ProductCode (31,5 GB) – disk7$" "$L" || { echo "FEHLER: Stick-Auswahl"; exit 1; }
+  grep -q "Stick: ProductCode (31,5 GB) – $STICK$" "$L" || { echo "FEHLER: Stick-Auswahl"; exit 1; }
   grep -q "Ergebnis: fertig ok" "$L" || { echo "FEHLER: nicht fertig"; exit 1; }
   ! grep -q "Dialog-Fehler\|Dialog Stufe\|execution error\|Textlaenge 0)" "$L" || { echo "FEHLER: Dialog-Fehler im Protokoll"; exit 1; }
   grep -q "): Alles auf „ProductCode (31,5 GB)“ wird gelöscht." "$L" || { echo "FEHLER: Loesch-Frage ohne richtigen Text"; exit 1; }
   [ "$(grep -c 'Dialog-Antwort: [1-9]' "$L")" -ge 3 ] || { echo "FEHLER: zu wenige Dialog-Antworten"; exit 1; }
-  cmp -n 1100000000 "$W/server/boskoop.iso" "$B/dev/rdisk7" || { echo "FEHLER: Stick-Inhalt"; exit 1; }
+  sudo cmp -n 1100000000 "$W/server/boskoop.iso" "$GERAET" || { echo "FEHLER: Stick-Inhalt"; exit 1; }
   echo "OK auf echtem macOS (Rueckgabe $r)"; exit 0
 fi
 grep -q "LISTE: ProductCode (31,5 GB) – disk7#$" "$W/log" || { echo "FEHLER: Stick-Liste falsch"; exit 1; }
