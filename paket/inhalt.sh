@@ -277,6 +277,8 @@ put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen
 put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
 put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
 put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
+put $C/programme/tippen-ueberall/deb-bauen.sh $W/tippen-ueberall/deb-bauen.sh 644
+put $C/programme/tippen-ueberall/tippen.patch $W/tippen-ueberall/tippen.patch 644
 put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644

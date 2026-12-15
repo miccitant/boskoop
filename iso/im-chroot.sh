@@ -91,6 +91,7 @@ dpkg -s xfwm4 | grep -q '+genie' || echo "HINWEIS: Fenstermanager ohne Genie-Eff
 dpkg -s xfce4-appmenu-plugin | grep -q '+fest' || echo "HINWEIS: Menue oben ohne Absturz-Korrektur (appmenu-fest nicht installiert)"
 dpkg -s xfdesktop4 | grep -q '+klick' || echo "HINWEIS: Schreibtisch ohne Klick wie am Mac (schreibtisch-klick nicht installiert)"
 dpkg -s xfce4-appfinder | grep -q '+sofort' || echo "HINWEIS: Obstkorb geht langsam auf (obstkorb-sofort nicht installiert)"
+dpkg -s libinput10 | grep -q '+tippen' || echo "HINWEIS: Tippen unten am Trackpad klickt nicht (tippen-ueberall nicht installiert)"
 ZULETZT='MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlege'
 # MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
 # - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)

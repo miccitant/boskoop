@@ -1,7 +1,7 @@
 # Angepasste Mint-Pakete aus der boskoop-Paketquelle
 
 boskoop ändert ein paar Programme von Mint/Ubuntu mit eigenen Patches: Dock (Plank), Fenstermanager (xfwm4),
-Spürnase (Thunar), Trackpad-Treiber, Schreibtisch (xfdesktop4), Obstkorb (xfce4-appfinder) und das Menü oben.
+Spürnase (Thunar), Trackpad-Treiber, Schreibtisch (xfdesktop4), Obstkorb (xfce4-appfinder), Tippen am Trackpad (libinput) und das Menü oben.
 Diese Pakete kommen **fertig gebaut aus der boskoop-Paketquelle**, genau wie das Paket `boskoop` selbst.
 
 ## Das Problem
