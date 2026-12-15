@@ -626,7 +626,10 @@ def mac_laden():
     """Die Mac-Begriffe mit dem, was hier wirklich da ist: [([(Kern, Begriff, ist Name am Mac)], MacZiel)]"""
     liste = []
     for am_mac, auch, ziele, titel, symbol in MAC_BEGRIFFE:
-        ziel = _mac_ziel(ziele, titel, symbol)
+        try:
+            ziel = _mac_ziel(ziele, titel, symbol)
+        except Exception:           # ein kaputter Eintrag darf die Lupe nicht aufhalten
+            ziel = None
         if ziel is None:
             continue
         begriffe = [(_kern(b), b, True) for b in am_mac.split(";") if b]
