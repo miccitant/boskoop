@@ -93,7 +93,9 @@ cc -O2 -o "$BAU/boskoop-auswahl" "$M/bildschirmfoto/boskoop-auswahl.c" \
 put $BAU/boskoop-auswahl                      usr/local/bin/boskoop-auswahl 755
 put $BAU/boskoop-mission                      usr/local/bin/boskoop-mission 755
 put $BAU/boskoop-ecken                        usr/local/bin/boskoop-ecken 755
-put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 755
+put $M/spotlight/boskoop-spotlight.sh         usr/local/bin/boskoop-spotlight 755
+put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight-fenster 755
+put $M/spotlight/autostart-boskoop-spotlight.desktop etc/xdg/autostart/boskoop-spotlight.desktop 644
 put $M/spotlight/boskoop-spotlight.desktop    usr/share/applications/boskoop-spotlight.desktop 644
 put $M/uebersicht/boskoop-uebersicht          usr/local/bin/boskoop-uebersicht 755
 put $M/bildschirmfoto/boskoop-bildschirmfoto  usr/local/bin/boskoop-bildschirmfoto 755
@@ -246,6 +248,9 @@ put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
 put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
 put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
+put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
+put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
+put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 

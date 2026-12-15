@@ -15,7 +15,10 @@ echo "1/6 Programme ..."
 # Uebersicht braucht PDF- und Film-Anzeige, aktive Ecken werden hier gebaut
 inst gir1.2-poppler-0.18 gir1.2-gst-plugins-base-1.0 gstreamer1.0-gtk3 xfce4-screenshooter xfdashboard wmctrl plocate \
     || echo "Hinweis: nicht alle Pakete installiert (kein Internet?)"
-install -Dm755 -t /usr/local/bin "$D/spotlight/boskoop-spotlight" "$D/uebersicht/boskoop-uebersicht" \
+install -Dm755 "$D/spotlight/boskoop-spotlight.sh" /usr/local/bin/boskoop-spotlight
+install -Dm755 "$D/spotlight/boskoop-spotlight" /usr/local/bin/boskoop-spotlight-fenster
+install -Dm644 "$D/spotlight/autostart-boskoop-spotlight.desktop" /etc/xdg/autostart/boskoop-spotlight.desktop
+install -Dm755 -t /usr/local/bin "$D/uebersicht/boskoop-uebersicht" \
     "$D/bildschirmfoto/boskoop-bildschirmfoto" "$D/bildschirmfoto/boskoop-aufnahme" "$D/bildschirmfoto/boskoop-markieren" "$D/mission-control/boskoop-mission-control" \
     "$D/mission-control/boskoop-ecken-einstellen"
 # aktive Ecken und Mission Control werden hier gebaut (kleine C-Programme)

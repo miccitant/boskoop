@@ -1,0 +1,248 @@
+--- src/main.c
++++ src/main.c
+@@ -22,6 +22,8 @@
+ 
+ #ifdef HAVE_STDLIB_H
+ #include <stdlib.h>
++#include <string.h>
++#include <sys/sysinfo.h>
+ #endif
+ #ifdef HAVE_UNISTD_H
+ #include <unistd.h>
+@@ -50,6 +52,7 @@
+ static gboolean            opt_disable_server = FALSE;
+ static GSList             *windows = NULL;
+ static gboolean            service_owner = FALSE;
++static gboolean            boskoop_versteckt = FALSE;
+ static XfceAppfinderModel *model_cache = NULL;
+ 
+ #ifdef DEBUG
+@@ -178,12 +181,51 @@
+ 
+ 
+ 
++static gboolean
++appfinder_bleibt_bereit (void)
++{
++  gchar    *aus;
++  gboolean  ja;
++
++  if (!service_owner
++      || !xfconf_channel_get_bool (xfconf_channel_get ("xfce4-appfinder"), "/enable-service", TRUE))
++    return FALSE;
++  /* boskoop: abschaltbar pro Konto */
++  aus = g_build_filename (g_get_user_config_dir (), "boskoop", "obstkorb-nicht-bereithalten", NULL);
++  ja = !g_file_test (aus, G_FILE_TEST_EXISTS);
++  g_free (aus);
++  return ja;
++}
++
++
++
++gboolean
++appfinder_window_close (GtkWidget *window)
++{
++  if (appfinder_bleibt_bereit ())
++    gtk_widget_hide (window);
++  else
++    gtk_widget_destroy (window);
++  return TRUE;
++}
++
++
++
+ void
+ appfinder_window_new (const gchar *startup_id,
+                       gboolean     expanded)
+ {
+   GtkWidget *window;
+   XfconfChannel *channel;
++  GSList        *li;
++
++  /* boskoop: ein verstecktes Fenster wieder hervorholen statt ein neues zu bauen (spart fast eine Sekunde) */
++  for (li = windows; li != NULL; li = li->next)
++    if (!gtk_widget_get_visible (GTK_WIDGET (li->data)))
++      {
++        xfce_appfinder_window_wieder_zeigen (XFCE_APPFINDER_WINDOW (li->data), startup_id, expanded);
++        return;
++      }
+ 
+   if (g_slist_length (windows) > 0)
+     {
+@@ -201,7 +243,14 @@
+                          NULL);
+   appfinder_refcount_debug_add (G_OBJECT (window), startup_id);
+   xfce_appfinder_window_set_expanded (XFCE_APPFINDER_WINDOW (window), expanded);
+-  gtk_widget_show (window);
++  if (boskoop_versteckt)
++    {
++      /* beim Anmelden: fertig bauen, aber nicht zeigen */
++      boskoop_versteckt = FALSE;
++      gtk_widget_realize (window);
++    }
++  else
++    gtk_widget_show (window);
+ 
+   windows = g_slist_prepend (windows, window);
+   g_signal_connect (G_OBJECT (window), "destroy",
+@@ -229,6 +278,60 @@
+   /* get the startup notification id */
+   startup_id = g_getenv ("DESKTOP_STARTUP_ID");
+ 
++  /* boskoop: steht schon ein Obstkorb im Hintergrund bereit, ihn direkt rufen, ohne erst GTK zu laden
++   * (das allein dauert auf alten Macs mehr als eine halbe Sekunde) */
++  if (argc == 2 && strcmp (argv[1], "--im-hintergrund") == 0)
++    {
++      /* boskoop-Autostart: den Obstkorb versteckt bereitstellen, damit er gleich beim ersten Mal sofort aufgeht.
++       * Nur mit mindestens 3 GB Arbeitsspeicher und wenn nicht abgeschaltet. */
++      struct sysinfo  si;
++      gchar          *aus = g_build_filename (g_get_user_config_dir (), "boskoop", "obstkorb-nicht-bereithalten", NULL);
++      gboolean        nein = g_file_test (aus, G_FILE_TEST_EXISTS);
++
++      g_free (aus);
++      if (nein || sysinfo (&si) != 0 || (guint64) si.totalram * si.mem_unit < G_GUINT64_CONSTANT (3000000000))
++        return EXIT_SUCCESS;
++      boskoop_versteckt = TRUE;
++      argc = 1;
++
++      /* laeuft schon einer, nichts tun */
++      {
++        GDBusConnection *bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
++        GVariant        *antwort = NULL;
++        gboolean         da = FALSE;
++
++        if (bus != NULL)
++          antwort = g_dbus_connection_call_sync (bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
++                                                 "org.freedesktop.DBus", "NameHasOwner",
++                                                 g_variant_new ("(s)", "org.xfce.Appfinder"), G_VARIANT_TYPE ("(b)"),
++                                                 G_DBUS_CALL_FLAGS_NONE, 2000, NULL, NULL);
++        if (antwort != NULL)
++          {
++            g_variant_get (antwort, "(b)", &da);
++            g_variant_unref (antwort);
++          }
++        if (bus != NULL)
++          g_object_unref (bus);
++        if (da)
++          return EXIT_SUCCESS;
++      }
++    }
++
++  if (!boskoop_versteckt && argc <= 2 && strcmp (*argv, "xfrun4") != 0 && g_strrstr (*argv, "xfrun4") == NULL)
++    {
++      gboolean klein = FALSE, schnell = TRUE;
++
++      if (argc == 2)
++        {
++          if (strcmp (argv[1], "-c") == 0 || strcmp (argv[1], "--collapsed") == 0)
++            klein = TRUE;
++          else
++            schnell = FALSE;
++        }
++      if (schnell && appfinder_gdbus_open_window (!klein, startup_id, NULL))
++        return EXIT_SUCCESS;
++    }
++
+   if (!gtk_init_with_args (&argc, &argv, NULL, option_entries, GETTEXT_PACKAGE, &error))
+     {
+       g_printerr ("%s: %s.\n", PACKAGE_NAME, error->message);
+--- src/appfinder-window.c
++++ src/appfinder-window.c
+@@ -58,6 +58,8 @@
+ 
+ static void       xfce_appfinder_window_finalize                      (GObject                     *object);
+ static void       xfce_appfinder_window_unmap                         (GtkWidget                   *widget);
++static gboolean   xfce_appfinder_window_delete_event                  (GtkWidget                   *widget,
++                                                                       GdkEventAny                 *event);
+ static gboolean   xfce_appfinder_window_key_press_event               (GtkWidget                   *widget,
+                                                                        GdkEventKey                 *event);
+ static gboolean   xfce_appfinder_window_window_state_event            (GtkWidget                   *widget,
+@@ -195,6 +197,7 @@
+   gtkwidget_class = GTK_WIDGET_CLASS (klass);
+   gtkwidget_class->unmap = xfce_appfinder_window_unmap;
+   gtkwidget_class->key_press_event = xfce_appfinder_window_key_press_event;
++  gtkwidget_class->delete_event = xfce_appfinder_window_delete_event;
+   gtkwidget_class->window_state_event = xfce_appfinder_window_window_state_event;
+ }
+ 
+@@ -473,6 +476,39 @@
+ 
+ 
+ static gboolean
++xfce_appfinder_window_delete_event (GtkWidget   *widget,
++                                    GdkEventAny *event)
++{
++  /* Schliessknopf: wie Escape (als Hintergrunddienst nur verstecken) */
++  return appfinder_window_close (widget);
++}
++
++
++
++void
++xfce_appfinder_window_wieder_zeigen (XfceAppfinderWindow *window,
++                                     const gchar         *startup_id,
++                                     gboolean             expanded)
++{
++  GdkWindow *gw;
++  guint32    zeit = GDK_CURRENT_TIME;
++
++  /* wie ein frisches Fenster: leere Suche, Fokus im Suchfeld */
++  gtk_entry_set_text (GTK_ENTRY (window->entry), "");
++  xfce_appfinder_window_set_expanded (window, expanded);
++  if (startup_id != NULL && *startup_id != '\0')
++    gtk_window_set_startup_id (GTK_WINDOW (window), startup_id);
++  gtk_widget_show (GTK_WIDGET (window));
++  gw = gtk_widget_get_window (GTK_WIDGET (window));
++  if (gw != NULL && GDK_IS_X11_WINDOW (gw))
++    zeit = gdk_x11_get_server_time (gw);
++  gtk_window_present_with_time (GTK_WINDOW (window), zeit);
++  gtk_widget_grab_focus (window->entry);
++}
++
++
++
++static gboolean
+ xfce_appfinder_window_key_press_event (GtkWidget   *widget,
+                                        GdkEventKey *event)
+ {
+@@ -482,7 +518,7 @@
+ 
+   if (event->keyval == GDK_KEY_Escape)
+     {
+-      gtk_widget_destroy (widget);
++      appfinder_window_close (widget);
+       return TRUE;
+     }
+ 
+@@ -1976,7 +2012,7 @@
+     }
+ 
+   if (result && close_on_succeed)
+-    gtk_widget_destroy (GTK_WIDGET (window));
++    appfinder_window_close (GTK_WIDGET (window));
+ }
+ 
+ 
+--- src/appfinder-window.h
++++ src/appfinder-window.h
+@@ -38,6 +38,10 @@
+ void       xfce_appfinder_window_set_expanded (XfceAppfinderWindow *window,
+                                                gboolean             expanded);
+ 
++void   xfce_appfinder_window_wieder_zeigen (XfceAppfinderWindow *window,
++                                           const gchar         *startup_id,
++                                           gboolean             expanded);
++
+ G_END_DECLS
+ 
+ #endif /* !__XFCE_APPFINDER_WINDOW_H__ */
+--- src/appfinder-private.h
++++ src/appfinder-private.h
+@@ -70,4 +70,7 @@
+ void appfinder_window_new (const gchar *startup_id,
+                            gboolean     expanded);
+ 
++/* boskoop: Fenster schliessen; als Hintergrunddienst nur verstecken, damit es beim naechsten Mal sofort da ist */
++gboolean appfinder_window_close (GtkWidget *window);
++
+ #endif /* !__XFCE_APPFINDER_PRIVATE_H__ */
