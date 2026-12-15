@@ -20,11 +20,13 @@ VERSION=${VERSION:-22.3.4}   # 22.3.4: Einstellungen wie am Mac, auf externe Pla
 OUT=$D/boskoop-$VERSION.iso
 NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
+# Laeuft gerade die Softwareaktualisierung, wartet apt bis zu 15 Minuten auf sie, statt abzubrechen
+WARTEN="-o DPkg::Lock::Timeout=900"
 SCHRITT="Start"
 [ -f "$ISO" ] || { echo "Mint-ISO fehlt in $D"; exit 1; }
 SCHRITT="== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"; echo "$SCHRITT"
 # aktive Ecken (boskoop-ecken) und Mission Control (boskoop-mission) werden beim Einsammeln gebaut
-apt-get install -y --no-install-recommends gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxext-dev libxtst-dev libgdk-pixbuf-2.0-dev >/dev/null
+apt-get $WARTEN install -y --no-install-recommends gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxext-dev libxtst-dev libgdk-pixbuf-2.0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
 [ -d "$D/bundle/skel" ] || { echo "bundle fehlt"; exit 1; }
 mkdir -p "$D/bundle/root/etc/boskoop"; printf "%s\n" "$VERSION" > "$D/bundle/root/etc/boskoop/version"   # fuer "Ueber diesen Mac"
@@ -36,9 +38,9 @@ aufraeumen() {
 trap 'echo "FEHLER bei: $SCHRITT"; aufraeumen' EXIT
 
 SCHRITT="== 1/6 Werkzeuge und eigene Pakete (boskoop, Trackpad-Treiber, Thunar)"; echo "$SCHRITT"
-command -v xorriso >/dev/null || apt-get install -y xorriso
-command -v mcopy >/dev/null && command -v mkfs.vfat >/dev/null || apt-get install -y mtools dosfstools
-apt-get install -y --no-install-recommends dpkg-dev debhelper fakeroot quilt \
+command -v xorriso >/dev/null || apt-get $WARTEN install -y xorriso
+command -v mcopy >/dev/null && command -v mkfs.vfat >/dev/null || apt-get $WARTEN install -y mtools dosfstools
+apt-get $WARTEN install -y --no-install-recommends dpkg-dev debhelper fakeroot quilt \
     libinput-dev libudev-dev xserver-xorg-dev x11proto-dev xutils-dev pkg-config \
     gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
     libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
@@ -46,22 +48,22 @@ apt-get install -y --no-install-recommends dpkg-dev debhelper fakeroot quilt \
 sudo -u "$BENUTZER" sh "$C/programme/trackpad-treiber/deb-bauen.sh" "$D/debs"
 sudo -u "$BENUTZER" sh "$C/programme/thunar-blass/deb-bauen.sh" "$D/debs"
 # Dock (Plank) mit Ordnern als Stapel wie am Mac
-apt-get install -y --no-install-recommends gnome-common valac libbamf3-dev libcairo2-dev libdbusmenu-gtk3-dev \
+apt-get $WARTEN install -y --no-install-recommends gnome-common valac libbamf3-dev libcairo2-dev libdbusmenu-gtk3-dev \
     libgdk-pixbuf-2.0-dev libgee-0.8-dev libgnome-menu-3-dev libwnck-3-dev libxml2-utils libx11-dev \
     valadoc at-spi2-core dbus-x11 xvfb >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/plank-stapel/deb-bauen.sh" "$D/debs"
 # Fenstermanager (xfwm4) mit Genie-Effekt und gruenem Knopf = Vollbild
-apt-get install -y --no-install-recommends libdrm-dev libepoxy-dev libstartup-notification0-dev libxfixes-dev \
+apt-get $WARTEN install -y --no-install-recommends libdrm-dev libepoxy-dev libstartup-notification0-dev libxfixes-dev \
     libxpresent-dev libxres-dev x11proto-present-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/fenster-genie/deb-bauen.sh" "$D/debs"
 # Mac-Lieblinge (Kontrollzentrum, Emoji ...) werden beim Einsammeln gebaut
-apt-get install -y --no-install-recommends libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev libxfixes-dev libxext-dev libcairo2-dev libpulse-dev libnm-dev libxfce4panel-2.0-dev >/dev/null
+apt-get $WARTEN install -y --no-install-recommends libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev libxfixes-dev libxext-dev libcairo2-dev libpulse-dev libnm-dev libxfce4panel-2.0-dev >/dev/null
 # Globales Menue oben ohne Abstuerze (Korrektur im Menue-Modul)
-apt-get install -y --no-install-recommends meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev \
+apt-get $WARTEN install -y --no-install-recommends meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev \
     libxfce4panel-2.0-dev libxfconf-0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/appmenu-fest/deb-bauen.sh" "$D/debs"
 # Schreibtisch: Klick auf eine freie Stelle zeigt ihn wie am Mac
-apt-get install -y --no-install-recommends intltool libcairo2-dev libexo-2-dev libgarcon-1-dev libgarcon-gtk3-1-dev \
+apt-get $WARTEN install -y --no-install-recommends intltool libcairo2-dev libexo-2-dev libgarcon-1-dev libgarcon-gtk3-1-dev \
     libnotify-dev libwnck-3-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/schreibtisch-klick/deb-bauen.sh" "$D/debs"
 # Obstkorb (alle Programme): geht sofort auf
