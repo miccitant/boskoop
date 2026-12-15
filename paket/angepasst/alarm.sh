@@ -15,7 +15,7 @@ for o in $(sh "$C/paket/angepasst/liste.sh" | awk '{print $1}'); do
     nr=$(offen "$o")
     case "$status" in
     neu|vorhanden)
-        [ -n "$nr" ] && gh issue close "$nr" --comment "Klappt wieder: \`$paket $ziel\` ist gebaut und in der Paketquelle. ($LAUF)
+        [ -z "$nr" ] || gh issue close "$nr" --comment "Klappt wieder: \`$paket $ziel\` ist gebaut und in der Paketquelle. ($LAUF)
 
 ---
 _Automatisch vom Workflow Paketquelle_" && echo "$o: Issue #$nr geschlossen"
@@ -44,3 +44,5 @@ _Automatisch vom Workflow Paketquelle_"
         ;;
     esac
 done
+# (sonst waere der Rueckgabewert der letzten Pruefung oben der des Skripts)
+exit 0
