@@ -1,0 +1,108 @@
+--- src/client.c
++++ src/client.c
+@@ -3311,6 +3311,33 @@
+     }
+ }
+ 
++/* boskoop: Kacheln mit Abstand wie am Mac (Datei ~/.config/boskoop/kacheln-abstand) */
++static void
++boskoopKachelAbstand (Client *c, XWindowChanges *wc, GdkRectangle *full)
++{
++    gchar *f;
++    gboolean an;
++    int g, h, l, r, o, u;
++
++    f = g_build_filename (g_get_user_config_dir (), "boskoop", "kacheln-abstand", NULL);
++    an = g_file_test (f, G_FILE_TEST_EXISTS);
++    g_free (f);
++    if (!an)
++    {
++        return;
++    }
++    g = (full->height >= 1400) ? 16 : 8;
++    h = g / 2;
++    l = (wc->x - frameExtentLeft (c) <= full->x) ? g : h;
++    o = (wc->y - frameExtentTop (c) <= full->y) ? g : h;
++    r = (wc->x + wc->width + frameExtentRight (c) >= full->x + full->width) ? g : h;
++    u = (wc->y + wc->height + frameExtentBottom (c) >= full->y + full->height) ? g : h;
++    wc->x += l;
++    wc->y += o;
++    wc->width -= l + r;
++    wc->height -= o + u;
++}
++
+ static gboolean
+ clientNewTileSize (Client *c, XWindowChanges *wc, GdkRectangle *rect, tilePositionType tile)
+ {
+@@ -3371,6 +3398,7 @@
+         default:
+             break;
+     }
++    boskoopKachelAbstand (c, wc, &full);
+ 
+     return ((wc->height >= c->size->min_height) && (wc->height <= c->size->max_height) &&
+             (wc->width >= c->size->min_width) && (wc->width <= c->size->max_width));
+--- src/moveresize.c
++++ src/moveresize.c
+@@ -781,6 +781,20 @@
+     }
+ }
+ 
++/* boskoop: Fenster an den oberen Rand ziehen macht wie am Mac Vollbild (beim Loslassen).
++ * Abschalten pro Konto: ~/.config/boskoop/kein-oben-vollbild (dann wird wie bisher maximiert). */
++static gboolean boskoop_oben = FALSE;
++
++static gboolean
++boskoopObenVollbild (void)
++{
++    gchar *f = g_build_filename (g_get_user_config_dir (), "boskoop", "kein-oben-vollbild", NULL);
++    gboolean aus = g_file_test (f, G_FILE_TEST_EXISTS);
++
++    g_free (f);
++    return !aus;
++}
++
+ static gboolean
+ clientMoveTile (Client *c, XfwmEventMotion *event)
+ {
+@@ -789,6 +803,7 @@
+     int x, y, disp_x, disp_y, disp_max_x, disp_max_y, dist, dist_corner;
+ 
+     screen_info = c->screen_info;
++    boskoop_oben = FALSE;
+ 
+     /* We cannot tile windows if wrapping is enabled */
+     if (!screen_info->params->tile_on_move || screen_info->params->wrap_windows)
+@@ -833,6 +848,7 @@
+             /* mouse pointer on top edge excluding corners */
+             if (y < disp_y + dist)
+             {
++                boskoop_oben = TRUE;
+                 return clientToggleMaximizedAtPoint (c, x, y, CLIENT_FLAG_MAXIMIZED, FALSE);
+             }
+         }
+@@ -1148,6 +1164,7 @@
+     gboolean g1, g2;
+ 
+     g_return_if_fail (c != NULL);
++    boskoop_oben = FALSE;
+     TRACE ("client \"%s\" (0x%lx)", c->name, c->window);
+ 
+     if (FLAG_TEST (c->xfwm_flags, XFWM_FLAG_MOVING_RESIZING) ||
+@@ -1287,6 +1304,16 @@
+         eventFilterPop (display_info->xfilter);
+     }
+ 
++    /* boskoop: oben losgelassen -> Vollbild statt nur maximiert */
++    if (boskoop_oben && FLAG_TEST_ALL (c->flags, CLIENT_FLAG_MAXIMIZED)
++        && !FLAG_TEST (c->flags, CLIENT_FLAG_FULLSCREEN)
++        && FLAG_TEST (c->xfwm_flags, XFWM_FLAG_HAS_RESIZE) && boskoopObenVollbild ())
++    {
++        boskoop_oben = FALSE;
++        clientToggleMaximized (c, CLIENT_FLAG_MAXIMIZED, FALSE);
++        clientToggleFullscreen (c);
++    }
++
+ move_cleanup:
+     /* Put back the sidewalks as they ought to be */
+     placeSidewalks (screen_info, screen_info->params->wrap_workspaces);
