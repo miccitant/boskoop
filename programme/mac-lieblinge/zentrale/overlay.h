@@ -56,6 +56,17 @@ overlay_gezeigt (GtkWidget *w, GdkEvent *e, gpointer u)
   return FALSE;
 }
 
+/* Zeitpunkt, zu dem ein Klick in die Menueleiste (oberhalb des Overlays) es geschlossen hat. Galt der Klick dem
+ * Symbol, das das Overlay oeffnet, startet die Leiste es beim Loslassen gleich wieder; mit overlay_gerade_zu ()
+ * erkennt das Programm das und bleibt zu (zweiter Klick aufs Symbol schliesst, wie am Mac). */
+static gint64 overlay_leiste_zu;
+
+static gboolean
+overlay_gerade_zu (void)
+{
+  return overlay_leiste_zu && g_get_monotonic_time () - overlay_leiste_zu < 700000;
+}
+
 /* Klick ausserhalb schliesst (wie am Mac); der Klick geht nicht an das Fenster darunter */
 static gboolean
 overlay_klick (GtkWidget *w, GdkEventButton *e, gpointer u)
@@ -67,6 +78,7 @@ overlay_klick (GtkWidget *w, GdkEventButton *e, gpointer u)
   int bw = gtk_widget_get_allocated_width (w), bh = gtk_widget_get_allocated_height (w);
   if (e->x_root < x || e->y_root < y || e->x_root >= x + bw || e->y_root >= y + bh)
     {
+      overlay_leiste_zu = e->y_root < y ? g_get_monotonic_time () : 0;
       gtk_widget_destroy (w);
       return TRUE;
     }

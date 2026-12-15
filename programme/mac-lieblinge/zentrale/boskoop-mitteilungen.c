@@ -728,6 +728,7 @@ aktivieren (GtkApplication *app, gpointer u)
 {
   (void) u;
   if (mz.fenster) { gtk_widget_destroy (mz.fenster); return; }
+  if (overlay_gerade_zu ()) { overlay_leiste_zu = 0; return; }   /* Klick aufs Symbol hat es eben schon geschlossen */
   aufbauen (app);
 }
 
