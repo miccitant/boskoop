@@ -2,7 +2,7 @@
 
 **Deutsch:** Ein kleines GTK-3-Modul (`mac-kuerzel.c`) ändert, wie Programme ihre Tastenkürzel in Menüs anzeigen: `⇧⌘S` statt `Umschalt+Strg+S`, `⌥` statt `Alt`. Toshy gibt die Cmd-Taste als Strg weiter, darum stimmt das angezeigte ⌘-Kürzel. Gilt für alle GTK-3-Programme (Finder/Thunar, Textbearbeitung, Einstellungen …) und die Menüleiste oben. Firefox, Chrome und LibreOffice zeichnen ihre Menüs selbst und zeigen weiter „Strg“.
 
-- Außerdem wie am Mac: Scrollen über Schiebereglern, Auswahllisten und Zahlenfeldern verstellt sie nicht, die Seite darunter scrollt weiter (Bildlaufleisten bleiben normal). Zurück zum alten Verhalten: Systemeinstellungen > Trackpad (oder Maus) > „Auf Reglern und Auswahllisten scrollen“; das legt `~/.config/boskoop/regler-scrollen` an und gilt sofort.
+- Außerdem wie am Mac: Scrollen über Schiebereglern, Auswahllisten und Zahlenfeldern verstellt sie nicht, die Seite darunter scrollt weiter (Bildlaufleisten bleiben normal). Zurück zum alten Verhalten: Systemeinstellungen > Trackpad (oder Maus) > „Auf Reglern und Auswahllisten scrollen“; das legt `~/.config/boskoop/regler-scrollen` an und gilt sofort. Beim Scrollen mit dem Trackpad bleibt außerdem der normale Zeiger (GTK zeigt sonst ein Kreuz, das über Reglern flackert).
 - Geladen über die Einstellung `/Gtk/Modules` (xsettings) jedes Kontos.
 - Bestehende Installation, alle Konten: `sudo sh programme/mac-kuerzel/einrichten.sh` (baut das Modul mit gcc und libgtk-3-dev); zurück: `zurueck.sh`.
 - ISO: `iso/bundle-sammeln.sh` baut das Modul und trägt es in /etc/skel ein.
