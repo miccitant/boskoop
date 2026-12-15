@@ -38,7 +38,29 @@ typedef struct {
   Teil *teil;
   const char *symbol;
   int groesse;
+  const char *schluessel;      /* wlan, bluetooth, akku, ton: Zeile in leiste.conf */
+  char zeigen[16];             /* immer, aktiv (nur wenn verbunden/aktiv) oder aus */
+  GFileMonitor *waechter;
 } Leiste;
+
+/* Systemeinstellungen > Menueleiste: ~/.config/boskoop/leiste.conf, z. B. "bluetooth=aktiv", "ton=aus" */
+static void
+zeigen_lesen (Leiste *l)
+{
+  char *p = g_build_filename (g_get_user_config_dir (), "boskoop", "leiste.conf", NULL), *inhalt = NULL;
+  g_strlcpy (l->zeigen, "immer", sizeof l->zeigen);
+  if (g_file_get_contents (p, &inhalt, NULL, NULL))
+    {
+      char **z = g_strsplit (inhalt, "\n", -1);
+      size_t n = strlen (l->schluessel);
+      for (int i = 0; z[i]; i++)
+        if (strncmp (z[i], l->schluessel, n) == 0 && z[i][n] == '=')
+          g_strlcpy (l->zeigen, g_strstrip (z[i] + n + 1), sizeof l->zeigen);
+      g_strfreev (z);
+      g_free (inhalt);
+    }
+  g_free (p);
+}
 
 static void
 symbol_neu (gpointer u)
@@ -53,7 +75,14 @@ symbol_neu (gpointer u)
       gtk_image_set_from_icon_name (GTK_IMAGE (l->bild), s, GTK_ICON_SIZE_BUTTON);
       gtk_image_set_pixel_size (GTK_IMAGE (l->bild), g);
     }
-  if (l->teil->da) gtk_widget_set_visible (l->knopf, l->teil->da (l->teil));
+  {
+    gboolean sichtbar = !l->teil->da || l->teil->da (l->teil);
+    if (g_str_equal (l->zeigen, "aus")) sichtbar = FALSE;
+    else if (g_str_equal (l->zeigen, "aktiv") && l->teil->aktiv && !l->teil->menue.fenster)
+      sichtbar = sichtbar && l->teil->aktiv (l->teil);
+    gtk_widget_set_visible (l->knopf, sichtbar);
+    gtk_widget_set_visible (GTK_WIDGET (l->plugin), sichtbar);
+  }
   char *tip = l->teil->menue.fenster ? NULL : l->teil->tipp (l->teil);
   gtk_widget_set_tooltip_text (l->knopf, tip);
   g_free (tip);
@@ -108,10 +137,22 @@ groesse (XfcePanelPlugin *p, gint g, gpointer u)
 }
 
 static void
+conf_geaendert (GFileMonitor *m, GFile *f, GFile *f2, GFileMonitorEvent e, gpointer u)
+{
+  (void) m; (void) f; (void) f2;
+  Leiste *l = u;
+  if (e != G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT && e != G_FILE_MONITOR_EVENT_DELETED
+      && e != G_FILE_MONITOR_EVENT_CREATED) return;
+  zeigen_lesen (l);
+  symbol_neu (l);
+}
+
+static void
 frei (XfcePanelPlugin *p, gpointer u)
 {
   (void) p;
   Leiste *l = u;
+  if (l->waechter) { g_signal_handlers_disconnect_by_data (l->waechter, l); g_object_unref (l->waechter); }
   l->teil->menue.leiste_zu = NULL;
   menue_schliessen (&l->teil->menue);
   /* Teil bleibt bis Prozessende (Wrapper endet mit dem Plugin) */
@@ -138,6 +179,18 @@ bauen (XfcePanelPlugin *p)
   xfce_panel_plugin_set_small (p, TRUE);
   gtk_widget_show_all (l->knopf);
   l->teil = teil_fuer (xfce_panel_plugin_get_name (p));
+  {
+    const char *n = xfce_panel_plugin_get_name (p);
+    l->schluessel = !n ? "ton" : g_str_has_suffix (n, "wlan") ? "wlan" : g_str_has_suffix (n, "bluetooth") ? "bluetooth"
+                  : g_str_has_suffix (n, "akku") ? "akku" : "ton";
+    zeigen_lesen (l);
+    char *pf = g_build_filename (g_get_user_config_dir (), "boskoop", "leiste.conf", NULL);
+    GFile *f = g_file_new_for_path (pf);
+    l->waechter = g_file_monitor_file (f, G_FILE_MONITOR_NONE, NULL, NULL);
+    if (l->waechter) g_signal_connect (l->waechter, "changed", G_CALLBACK (conf_geaendert), l);
+    g_object_unref (f);
+    g_free (pf);
+  }
   l->teil->symbol_neu = symbol_neu;
   l->teil->symbol_daten = l;
   symbol_neu (l);
