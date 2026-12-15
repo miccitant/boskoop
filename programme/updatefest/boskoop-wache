@@ -102,7 +102,7 @@ an plank && neu_bauen "Dock (Ordner als Stapel, flüssige Vergrößerung)" plank
 
 # 2c. Fenstermanager (xfwm4): Genie-Effekt beim Minimieren, gruener Knopf macht Vollbild,
 #     Schreibtisch zeigen wie am Mac (Fenster an den Rand)
-an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac, Vollbild oben, Kacheln mit Abstand)" xfwm4 genie10 \
+an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac, Vollbild oben, Kacheln mit Abstand, weiches Einblenden)" xfwm4 genie11 \
     fenster-genie/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libdrm-dev libepoxy-dev libgtk-3-dev libstartup-notification0-dev libwnck-3-dev \
     libxcomposite-dev libxdamage-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev libxfixes-dev \
