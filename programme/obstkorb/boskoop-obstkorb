@@ -40,6 +40,8 @@ HOME = os.path.expanduser("~")
 KONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "boskoop")
 REIHENFOLGE = os.path.join(KONF, "obstkorb.json")
 LUPE = "/usr/local/bin/boskoop-spotlight-fenster"
+# zur Fehlersuche: BOSKOOP_OBSTKORB_PROTOKOLL=datei schreibt jedes Roll-Ereignis mit
+PROTOKOLL = open(os.environ["BOSKOOP_OBSTKORB_PROTOKOLL"], "a") if os.environ.get("BOSKOOP_OBSTKORB_PROTOKOLL") else None
 
 
 def _sprache():
@@ -852,7 +854,7 @@ class Fenster(Gtk.Window):
                 weiter = True
         if self.pos:
             weiter = self.positionen_nachziehen() or weiter
-        if self.finger is not None and time.monotonic() - self.finger[2] > 0.14:
+        if self.finger is not None and time.monotonic() - self.finger[2] > 0.2:
             self.finger_ende()
             weiter = True
         if self.zieh_rand is not None:
@@ -1179,6 +1181,14 @@ class Fenster(Gtk.Window):
         quelle = ev.get_source_device()
         trackpad = quelle is not None and quelle.get_source() == Gdk.InputSource.TOUCHPAD
         ok, dx, dy = ev.get_scroll_deltas()
+        if PROTOKOLL:
+            print("%.3f ok=%s dx=%.3f dy=%.3f stop=%s quelle=%s" % (
+                time.monotonic(), ok, dx, dy, ev.is_stop, quelle.get_name() if quelle else "-"),
+                file=PROTOKOLL, flush=True)
+        if ok and not trackpad:
+            # Trackpad, das Xorg nicht als solches meldet (oder Schwung, der Nachschwung schickt): feine,
+            # krumme Schritte sind Finger, ganze Schritte (1,0) ein Mausrad
+            trackpad = ev.is_stop or any(abs(v) > 0 and abs(v - round(v)) > 0.001 for v in (dx, dy))
         if not ok:
             richtung = {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.LEFT: -1,
                         Gdk.ScrollDirection.DOWN: 1, Gdk.ScrollDirection.RIGHT: 1}.get(ev.direction, 0)
@@ -1204,8 +1214,12 @@ class Fenster(Gtk.Window):
             self.finger = (self.seite_pos, 0.0, jetzt, 0.0)
             self.blaettern = None
         start, summe, _z, _v = self.finger
-        summe += d * 10.0
-        tempo = d * 10.0 / max(0.004, jetzt - _z)
+        # so viele Punkte pro Schritt, wie GTK selbst beim Rollen nimmt (Seitenbreite hoch 2/3): die Seite
+        # liegt dann unter den Fingern wie Text in einem Fenster
+        px = d * self.W ** (2.0 / 3.0)
+        dt = max(0.004, jetzt - _z)
+        tempo = 0.6 * _v + 0.4 * (px / dt) if summe else px / dt
+        summe += px
         self.finger = (start, summe, jetzt, tempo)
         pos = start + summe / self.W
         hoechst = self.seiten() - 1
@@ -1221,9 +1235,9 @@ class Fenster(Gtk.Window):
         start, summe, _z, tempo = self.finger
         self.finger = None
         ziel = round(start)
-        if summe / self.W > 0.12 or tempo > 900:
+        if summe / self.W > 0.18 or (summe > 0 and tempo > 600):
             ziel += 1
-        elif summe / self.W < -0.12 or tempo < -900:
+        elif summe / self.W < -0.18 or (summe < 0 and tempo < -600):
             ziel -= 1
         self.sperre_bis = time.monotonic() + 0.35
         self.zu_seite(ziel)
