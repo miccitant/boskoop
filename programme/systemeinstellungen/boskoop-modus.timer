@@ -1,0 +1,10 @@
+[Unit]
+Description=boskoop: Erscheinungsbild um 7 und 19 Uhr wechseln (Systemeinstellungen > Erscheinungsbild > Automatisch)
+
+[Timer]
+OnCalendar=*-*-* 07,19:00:05
+OnStartupSec=20
+Persistent=true
+
+[Install]
+WantedBy=timers.target
