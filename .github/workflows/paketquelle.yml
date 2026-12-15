@@ -1,10 +1,15 @@
-# Baut bei jeder Aenderung an main das Paket "boskoop", signiert die Paketquelle und stellt sie
-# auf GitHub Pages: https://miccitant.github.io/boskoop/  (siehe paket/LIESMICH.md)
+# Baut bei jeder Aenderung an main das Paket "boskoop" und die angepassten Mint-Pakete (Dock, Fenstermanager,
+# Finder, Trackpad ...), signiert die Paketquelle und stellt sie auf GitHub Pages:
+# https://miccitant.github.io/boskoop/  (siehe paket/LIESMICH.md und paket/angepasst/LIESMICH.md)
+# Alle 6 Stunden schaut er zusaetzlich nach, ob Mint/Ubuntu eine neue Version eines angepassten Pakets hat,
+# baut die boskoop-Fassung davon und veroeffentlicht sie. Passt ein Patch nicht mehr, oeffnet er ein Issue.
 name: Paketquelle
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '37 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,7 +22,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  liste:
+    runs-on: ubuntu-24.04
+    outputs:
+      ordner: ${{ steps.liste.outputs.ordner }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: liste
+        run: echo "ordner=$(sh paket/angepasst/liste.sh --json)" >> "$GITHUB_OUTPUT"
+
+  angepasst:
+    # jedes angepasste Paket in einem echten Linux-Mint-22.3-System bauen (gleiche Bibliotheken wie bei den Nutzern)
+    needs: liste
+    runs-on: ubuntu-24.04
+    container: linuxmintd/mint22.3-amd64
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        ordner: ${{ fromJSON(needs.liste.outputs.ordner) }}
+    steps:
+      - name: Grundwerkzeuge
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates curl gpgv
+      - uses: actions/checkout@v5
+      - name: Bauen oder uebernehmen
+        run: sh paket/angepasst/bauen.sh "${{ matrix.ordner }}" angepasst
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: angepasst-${{ matrix.ordner }}
+          path: angepasst/
+
   bauen:
+    needs: angepasst
+    # auch wenn ein angepasstes Paket scheitert: der Rest (und die vorige Fassung davon) wird veroeffentlicht
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04   # gleiche Grundlage wie Linux Mint 22.3
     outputs:
       signiert: ${{ steps.quelle.outputs.signiert }}
@@ -26,7 +67,31 @@ jobs:
         with:
           fetch-depth: 0     # Versionsnummer zaehlt die Commits
 
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: angepasst-*
+          path: angepasst
+
+      - name: Angepasste Pakete pruefen
+        id: angepasst
+        run: |
+          cat angepasst/*/status 2>/dev/null || true
+          # ohne Ergebnis eines Pakets (Abbruch, Netz) nichts veroeffentlichen: sonst fehlte es in der Quelle
+          for o in $(sh paket/angepasst/liste.sh | awk '{print $1}'); do
+            [ -s "angepasst/angepasst-$o/status" ] || { echo "::error::Kein Ergebnis fuer $o, nichts veroeffentlicht (Lauf wiederholen)"; exit 1; }
+          done
+          # zeitgesteuert nur veroeffentlichen, wenn wirklich etwas Neues gebaut wurde
+          if [ "${{ github.event_name }}" = schedule ] && ! cat angepasst/*/status 2>/dev/null | awk '$3=="neu"' | grep -q .; then
+            echo "Nichts Neues von Mint/Ubuntu."; echo "noetig=nein" >> "$GITHUB_OUTPUT"
+          else
+            echo "noetig=ja" >> "$GITHUB_OUTPUT"
+          fi
+          # Alle angepassten Pakete kommen mit in den Pool (neben den vorigen boskoop-Paketen)
+          mkdir -p alt; find angepasst -name '*.deb' -exec cp {} alt/ \;
+          ls -1 alt
+
       - name: Bauwerkzeuge
+        if: steps.angepasst.outputs.noetig == 'ja'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends gcc pkg-config rsync python3 apt-utils \
@@ -35,9 +100,11 @@ jobs:
             libxfixes-dev libxext-dev libcairo2-dev libpulse-dev libnm-dev libxfce4panel-2.0-dev
 
       - name: Paket bauen
+        if: steps.angepasst.outputs.noetig == 'ja'
         run: sh paket/deb-bauen.sh aus || { echo "::error::Paket bauen fehlgeschlagen"; exit 1; }
 
       - name: Paket pruefen
+        if: steps.angepasst.outputs.noetig == 'ja'
         run: |
           d=$(ls aus/boskoop_*.deb)
           dpkg-deb -I "$d" | sed -n '/Package:/,/Description:/p'
@@ -48,19 +115,24 @@ jobs:
           [ -z "$fremd" ] || { echo "::error::Dateien anderer Pakete: $fremd"; exit 1; }
 
       - name: Vorige Pakete behalten
+        if: steps.angepasst.outputs.noetig == 'ja'
         # Die letzten Versionen bleiben im Pool: Wer kurz vor einer neuen Veroeffentlichung "apt update"
         # gemacht hat, kann sein Paket sonst nicht mehr laden (404 auf die gerade ersetzte Datei).
         run: |
           U=https://miccitant.github.io/boskoop/apt
           mkdir -p alt
           curl -fsSL "$U/dists/boskoop/main/binary-amd64/Packages" 2>/dev/null | sed -n 's/^Filename: //p' \
-            | sort -V | tail -n 4 | while read -r f; do
-              n=$(basename "$f"); [ -e "aus/$n" ] && continue
-              curl -fsSL -o "alt/$n" "$U/$f" || { rm -f "alt/$n"; echo "::warning::$n nicht geholt"; }
+            | grep '/boskoop_' | sort -V | tail -n 4 | while read -r f; do
+              n=$(basename "$f")
+              # gleiche Version schon veroeffentlicht (Lauf ohne neuen Commit): die veroeffentlichte Datei nehmen,
+              # sonst aendert sich ihre Pruefsumme und "apt update" von vorhin passt nicht mehr
+              z=alt/$n; [ -e "aus/$n" ] && z=aus/$n
+              curl -fsSL -o "$z.neu" "$U/$f" && mv "$z.neu" "$z" || { rm -f "$z.neu"; echo "::warning::$n nicht geholt"; }
           done
           ls -1 alt
 
       - name: Paketquelle signieren
+        if: steps.angepasst.outputs.noetig == 'ja'
         id: quelle
         env:
           SIGNIERSCHLUESSEL: ${{ secrets.BOSKOOP_SIGNIERSCHLUESSEL }}
@@ -80,18 +152,19 @@ jobs:
           echo "signiert=ja" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
+        if: steps.angepasst.outputs.noetig == 'ja'
         with:
           name: boskoop-paket
           path: aus/*.deb
 
-      - if: steps.quelle.outputs.signiert == 'ja'
+      - if: steps.angepasst.outputs.noetig == 'ja' && steps.quelle.outputs.signiert == 'ja'
         uses: actions/upload-pages-artifact@v3
         with:
           path: seite
 
   veroeffentlichen:
     needs: bauen
-    if: needs.bauen.outputs.signiert == 'ja'
+    if: ${{ !cancelled() && needs.bauen.outputs.signiert == 'ja' }}
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
@@ -99,3 +172,23 @@ jobs:
     steps:
       - id: pages
         uses: actions/deploy-pages@v4
+
+  alarm:
+    # Passt ein Patch nicht mehr auf die neue Mint/Ubuntu-Version, ein Issue oeffnen (GitHub schickt eine Mail);
+    # klappt der Bau wieder, schliesst es sich von selbst
+    needs: [angepasst, bauen]
+    if: ${{ !cancelled() && github.repository == 'miccitant/boskoop' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: angepasst-*
+          path: angepasst
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: sh paket/angepasst/alarm.sh angepasst
