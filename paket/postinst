@@ -34,6 +34,15 @@ if [ -f "$G" ] && command -v update-initramfs >/dev/null 2>&1 && [ "$(md5sum < "
     update-initramfs -u >/dev/null 2>&1 && md5sum < "$G" > "$GS" || true
 fi
 
+# Startmenue ohne vt.handoff=7 (aeltere Einrichtung): dann laeuft das Startbild auf einer anderen Konsole als
+# das Anmeldefenster und der Bildschirm springt dazwischen einmal ins Schwarze. Neu erzeugen holt es nach.
+GC=/boot/grub/grub.cfg
+if [ -f "$GC" ] && command -v update-grub >/dev/null 2>&1 && grep -qs vt_handoff /etc/grub.d/10_linux \
+   && grep -qE '^[[:space:]]*linux[[:space:]].* splash' "$GC" && ! grep -qE '^[[:space:]]*linux[[:space:]].*vt_handoff' "$GC"; then
+    echo "boskoop: Startmenue wird neu erzeugt (ruhiger Wechsel zum Anmeldefenster) ..."
+    update-grub >/dev/null 2>&1 || true
+fi
+
 # Systemdienste neu einlesen (geaenderte .service/.timer-Dateien)
 if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
 

@@ -37,3 +37,6 @@ ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist
   wenn sich diese Liste geändert hat (~6 MB größer).
 - `lightdm-ohne-flackern.conf`: X startet mit `-background none` und lässt das Startbild stehen, bis das
   Anmeldefenster gezeichnet ist, statt kurz schwarz zu werden.
+- postinst erzeugt das Startmenue neu, wenn dessen Kernel-Zeilen `splash` aber kein `vt_handoff` haben (aeltere
+  Einrichtung). Ohne `vt.handoff=7` laeuft das Startbild auf Konsole 1, lightdm aber auf 7: lightdm beendet das
+  Startbild dann, statt es zu uebernehmen, und der Bildschirm wird dazwischen schwarz.
