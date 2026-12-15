@@ -1,0 +1,89 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -1186,12 +1186,14 @@
+ 
+ 		// boskoop: Huepfen wie ein echter Ball, nach dem Vorbild des Mac-Docks (dort: Sinusbogen, Hoehe halbiert sich bei
+ 		// jedem Aufprall, Dauer schrumpft mit der Wurzel der Hoehe). Solange das Programm startet, volle Spruenge von
+-		// 0,55 s; sobald das Fenster da ist, federt das Symbol mit zwei kleinen Nachspruengen aus statt hart zu stoppen.
+-		const int64 HUEPFER = 550000;
+-		const int64 HUEPFER_2 = 348000;     // 0,55 s * Wurzel (0,4)
+-		const int64 HUEPFER_3 = 213000;     // 0,55 s * Wurzel (0,15)
++		// 0,62 s; sobald das Fenster da ist, federt das Symbol mit zwei kleinen Nachspruengen aus statt hart zu stoppen.
++		const int64 HUEPFER = 620000;
++		const int64 HUEPFER_2 = 392000;     // 0,62 s * Wurzel (0,4)
++		const int64 HUEPFER_3 = 240000;     // 0,62 s * Wurzel (0,15)
+ 		const int64 HUEPFER_GANZ = HUEPFER + HUEPFER_2 + HUEPFER_3;
+-		const double HUEPF_HOEHE = 0.9;
++		// boskoop: niedriger und etwas ruhiger als zuerst (0,9 / 0,55 s): am Boden ist ein Sinusbogen am schnellsten,
++		// und grosse Spruenge pro Bild ziehen auf den traegen Displays alter MacBooks Schlieren.
++		const double HUEPF_HOEHE = 0.7;
+ 
+ 		// Bogen eines Sprungs: schnell hoch, kurz oben schweben, schnell runter, harter Richtungswechsel am Boden
+ 		static double bogen (int64 t, int64 dauer)
+--- lib/Items/ApplicationDockItem.vala
++++ lib/Items/ApplicationDockItem.vala
+@@ -309,17 +309,42 @@
+ 				Indicator = IndicatorState.NONE;
+ 		}
+ 		
+-		// boskoop: Zeitpunkt des Starts aus dem Dock. Bis das erste Fenster da ist (hoechstens 20 s), huepft das
+-		// Symbol weiter wie am Mac, damit man sieht, dass das Programm noch laedt.
++		// boskoop: Zeitpunkt des Starts aus dem Dock. Bis das erste Fenster da ist, huepft das Symbol weiter wie am
++		// Mac, damit man sieht, dass das Programm noch laedt. Schluss ist auch, sobald der gestartete Prozess wieder
++		// endet (Programme, die nur ein schon laufendes Fenster oder eine Einblendung wie den Obstkorb wecken) und
++		// spaetestens nach 10 s.
+ 		int64 startet_seit = 0;
+-		const int64 STARTEN_HOECHSTENS = 20 * 1000000;
++		int startet_pid = 0;
++		int64 startet_geprueft = 0;
++		const int64 STARTEN_HOECHSTENS = 10 * 1000000;
++
++		static bool prozess_beendet (int pid)
++		{
++			string inhalt;
++			try {
++				if (!FileUtils.get_contents ("/proc/%d/stat".printf (pid), out inhalt))
++					return true;
++			} catch (Error e) {
++				return true;
++			}
++			// Feld 3 hinter dem Programmnamen in Klammern: Z = beendet, wartet nur noch aufs Abholen
++			var ende = inhalt.last_index_of (")");
++			return ende < 0 || inhalt.length < ende + 3 || inhalt[ende + 2] == 'Z' || inhalt[ende + 2] == 'X';
++		}
+ 
+ 		public bool startet (int64 jetzt, int64 periode)
+ 		{
+ 			if (startet_seit == 0)
+ 				return false;
+-			if (jetzt - startet_seit > STARTEN_HOECHSTENS || (App != null && App.get_windows ().length () > 0)) {
++			var fertig = jetzt - startet_seit > STARTEN_HOECHSTENS || (App != null && App.get_windows ().length () > 0);
++			// hoechstens zehnmal pro Sekunde nachsehen, ob der gestartete Prozess noch lebt
++			if (!fertig && startet_pid > 0 && jetzt - startet_geprueft > 100000) {
++				startet_geprueft = jetzt;
++				fertig = prozess_beendet (startet_pid);
++			}
++			if (fertig) {
+ 				startet_seit = 0;
++				startet_pid = 0;
+ 				// den laufenden Huepfer zu Ende springen lassen statt abrupt abzubrechen
+ 				if (periode > 0 && jetzt - LastClicked > periode)
+ 					LastClicked = jetzt - ((jetzt - LastClicked) % periode);
+@@ -331,7 +356,17 @@
+ 		void launch ()
+ 		{
+ 			startet_seit = GLib.get_monotonic_time ();
++			startet_pid = 0;
++			startet_geprueft = startet_seit;
++			// boskoop: die Prozessnummer merken, um zu sehen, ob der Start gleich wieder endet
++			unowned AppLaunchContext kontext = System.get_default ().context;
++			var merker = kontext.launched.connect ((info, daten) => {
++				int pid = 0;
++				if (daten != null && daten.lookup ("pid", "i", out pid))
++					startet_pid = pid;
++			});
+ 			System.get_default ().launch (File.new_for_uri (Prefs.Launcher));
++			kontext.disconnect (merker);
+ 		}
+ 		
+ 		/**

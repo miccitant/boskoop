@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel24
+NEU=$V+stapel25
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -51,6 +51,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/lupe-weich.patch" || { echo "L
 patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-ton.patch" || { echo "Papierkorb-Ton-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Genie-Ziel: das neue Minimiert-Symbol kommt vor den Papierkorb, das mittige Dock rueckt dabei ein halbes Symbol
 patch -p0 --no-backup-if-mismatch --forward < "$P/genie-ziel.patch" || { echo "Genie-Ziel-Aenderung passt nicht auf Plank $V"; exit 1; }
+# ruhigeres Huepfen (niedriger, etwas langsamer, keine Schlieren) und Schluss, wenn der Start gleich wieder endet
+patch -p0 --no-backup-if-mismatch --forward < "$P/huepfen-ruhig.patch" || { echo "Huepf-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
@@ -68,7 +70,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/genie-ziel.patch" || { echo "G
   printf '  * Show Desktop: windows pushed aside get no minimized item in the dock (boskoop).\n'
   printf '  * Softer magnification: slightly wider, neighbours grow and shrink without a jump, zoom eases out both ways and reverses smoothly (boskoop).\n'
   printf '  * Trash: short crumple sound when something is moved to the trash, like on the Mac (boskoop).\n'
-  printf '  * Genie target: minimized windows land exactly where their new dock item appears (before the trash, centred dock shift) (boskoop).\n\n'
+  printf '  * Genie target: minimized windows land exactly where their new dock item appears (before the trash, centred dock shift) (boskoop).\n'
+  printf '  * Calmer launch bounce (lower, a little slower, no smearing on old displays); stops when the launched process ends (e.g. Fruit Basket overlay) and after 10 s at most (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)
