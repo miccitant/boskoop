@@ -97,6 +97,24 @@ zentrale_starten (const char *befehl)
   g_spawn_command_line_async (befehl, NULL);
 }
 
+/* Programm oeffnen, dessen Fenster man danach vor sich haben will (Einstellungen, LocalSend …). boskoop-nach-vorn
+ * holt das Fenster nach vorn, auch wenn das Programm schon laeuft, und zeigt bis dahin den Zeiger "beschaeftigt".
+ * wahl: Schalter fuer boskoop-nach-vorn (z. B. "-e -k KLASSE") oder NULL. Das eigene Overlay vorher schliessen. */
+static void
+zentrale_oeffnen (const char *wahl, const char *befehl)
+{
+  gchar *h = g_find_program_in_path ("boskoop-nach-vorn");
+  if (h)
+    {
+      gchar *b = g_strdup_printf ("boskoop-nach-vorn %s -- %s", wahl ? wahl : "", befehl);
+      g_spawn_command_line_async (b, NULL);
+      g_free (b);
+    }
+  else
+    g_spawn_command_line_async (befehl, NULL);
+  g_free (h);
+}
+
 static void
 zentrale_sprache (void)
 {

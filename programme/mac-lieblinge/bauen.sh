@@ -17,6 +17,8 @@ cc -O2 -I"$D/zentrale" -o "$Z/boskoop-mitteilungen-fenster" "$D/zentrale/boskoop
 install -m755 "$D/zentrale/boskoop-kontrollzentrum.sh" "$Z/boskoop-kontrollzentrum"
 install -m755 "$D/zentrale/boskoop-mitteilungen.sh" "$Z/boskoop-mitteilungen"
 install -m755 "$D/zentrale/boskoop-zentrale-bereit" "$Z/boskoop-zentrale-bereit"
+# Fenster eines Programms nach vorn holen (Kontrollzentrum, Menues oben rechts): nur Xlib
+cc -O2 -o "$Z/boskoop-nach-vorn" "$D/vorne/boskoop-nach-vorn.c" -lX11
 # Uhr in der Menueleiste: nur C-Bibliothek, die Leiste ruft sie alle 2 s auf
 cc -O2 -o "$Z/boskoop-uhr" "$D/uhr/boskoop-uhr.c"
 cc -O2 -o "$Z/boskoop-emoji" "$D/emoji/boskoop-emoji.c" $G $(pkg-config --cflags --libs x11 xtst atspi-2)

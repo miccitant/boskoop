@@ -425,12 +425,17 @@ menue_schliessen (Menue *m)
   if (m->fenster) gtk_widget_destroy (m->fenster);
 }
 
-/* Programm starten und Menue schliessen */
+/* Programm starten und Menue schliessen. boskoop-nach-vorn holt das Fenster nach vorn, auch wenn das Programm
+ * schon laeuft (z. B. die Einstellungen hinter anderen Fenstern), und zeigt bis dahin den Zeiger "beschaeftigt". */
 static void
 menue_starten (Menue *m, const char *befehl)
 {
-  g_spawn_command_line_async (befehl, NULL);
+  gchar *h = g_find_program_in_path ("boskoop-nach-vorn");
+  gchar *b = h ? g_strdup_printf ("boskoop-nach-vorn -- %s", befehl) : NULL;
   menue_schliessen (m);
+  g_spawn_command_line_async (b ? b : befehl, NULL);
+  g_free (b);
+  g_free (h);
 }
 
 /* ---------- Teil der Leiste (Ton, WLAN, Bluetooth, Akku): gemeinsame Schnittstelle ---------- */
