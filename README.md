@@ -35,7 +35,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 5. **Installieren:** auf dem Schreibtisch „Install boskoop 22.3.3“ doppelklicken und den Fragen folgen.
 6. **Daten zurückholen** mit dem Umzugsassistenten in der Willkommenstour.
 
-**macOS behalten?** boskoop lässt sich auch auf eine externe Platte installieren, die mit ⌥ startet. Die eingebaute Festplatte bleibt dabei unberührt: [so geht das](docs/ANLEITUNG.md#auf-eine-externe-platte-installieren-macos-bleibt) (ab dem ISO nach 22.3.3).
+**macOS behalten?** boskoop lässt sich auch auf eine externe Platte installieren, die mit ⌥ startet. Die eingebaute Festplatte bleibt dabei unberührt: [so geht das](docs/ANLEITUNG.md#auf-eine-externe-platte-installieren-macos-bleibt) (ab boskoop 22.3.4).
 
 **Jeden Schritt ausführlich erklärt: [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](docs/SO-GEHTS.md)**
 

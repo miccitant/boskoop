@@ -19,7 +19,7 @@ MacBook, MacBook Air and MacBook Pro from 2009 to 2015 are ideal. iMac (2009–2
 Yes. Started from the USB stick, everything runs in memory. Nothing on your Mac changes. Only installing erases the drive.
 
 ### Can I install boskoop on an external disk and keep macOS?
-Yes, from the ISO after 22.3.3. Start the Mac from the stick and double-click **"Install to External Disk"**. boskoop then goes onto the external disk completely, including the boot part, and the built-in disk stays untouched. To start it, hold ⌥ at power-on and choose "EFI Boot". Without ⌥, macOS starts as usual. The disk also starts on other Intel Macs. Step by step: [guide](GUIDE.md#installing-to-an-external-disk-macos-stays).
+Yes, from boskoop 22.3.4. Start the Mac from the stick and double-click **"Install to External Disk"**. boskoop then goes onto the external disk completely, including the boot part, and the built-in disk stays untouched. To start it, hold ⌥ at power-on and choose "EFI Boot". Without ⌥, macOS starts as usual. The disk also starts on other Intel Macs. Step by step: [guide](GUIDE.md#installing-to-an-external-disk-macos-stays).
 
 ### How do I keep my data?
 Simple, in three steps:

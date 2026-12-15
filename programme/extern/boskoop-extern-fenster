@@ -299,6 +299,9 @@ def fenster():
         def vorbereiten(self):
             self.weiter.set_sensitive(False)
             name = self.auswahl
+            self.auf_auswahl = False
+            self.hinweis.set_text(T("Einen Moment, die anderen Platten werden ausgeblendet …",
+                                    "One moment, the other disks are being hidden …"))
 
             def los():
                 ok, text = als_root("vorbereiten", name)

@@ -40,7 +40,7 @@ Achtung: „Festplatte löschen“ entfernt macOS und alle Daten auf dem Mac. Vo
 
 ## Auf eine externe Platte installieren (macOS bleibt)
 
-boskoop läuft auch von einer externen Platte (USB, Thunderbolt oder FireWire, mindestens 20 GB). Die eingebaute Festplatte mit macOS bleibt dabei unberührt. Das ist ab dem ISO nach 22.3.3 dabei.
+boskoop läuft auch von einer externen Platte (USB, Thunderbolt oder FireWire, mindestens 20 GB). Die eingebaute Festplatte mit macOS bleibt dabei unberührt. Das ist ab boskoop 22.3.4 dabei.
 
 1. Mac vom Stick starten (Schritte 1 bis 3 oben) und die externe Platte anstecken. Andere externe Platten, etwa die Time-Machine-Sicherung, abstecken.
 2. Auf dem Schreibtisch auf **„Auf externe Platte installieren“** doppelklicken, die Platte wählen und bestätigen, dass sie gelöscht wird.
