@@ -108,6 +108,29 @@ akku_sensoren (Akku *a)
   g_ptr_array_unref (orte);
 }
 
+/* Am Netzteil, kein Ladestrom, und der Akku ist deutlich unter dem, was er haben soll (Ladelimit, sonst 100 %):
+ * Er laedt nicht, obwohl er muesste. UPower nennt das trotzdem "voll geladen", weil der Kernel bei Strom 0
+ * "Full" meldet (MintBook 15.12.2026: 42 %, Stecker sass nicht richtig, LED dunkel).
+ * Knapp unter dem Ziel ist Strom 0 normal: Der Mac laedt erst nach, wenn ein paar Prozent fehlen. */
+#define AKKU_NACHLADEN_AB 7
+static gboolean
+akku_laedt_nicht (double prozent, guint32 zustand, gboolean am_netz, int limit)
+{
+  if (!am_netz || (zustand != 4 && zustand != 5)) return FALSE;
+  return prozent < (limit ? limit : 100) - AKKU_NACHLADEN_AB;
+}
+
+/* Symbol nach Ladestand, ohne "geladen" und ohne Blitz (Stufen wie bei UPower) */
+static const char *
+akku_symbol_stand (double prozent)
+{
+  if (prozent < 10) return "battery-empty-symbolic";
+  if (prozent < 30) return "battery-caution-symbolic";
+  if (prozent < 60) return "battery-low-symbolic";
+  if (prozent < 90) return "battery-good-symbolic";
+  return "battery-full-symbolic";
+}
+
 static char *
 dauer_text (gint64 s)
 {
@@ -140,6 +163,17 @@ akku_lesen (Akku *a)
       a->upower_symbol = g_variant_dup_string (v, NULL);
       g_variant_unref (v);
     }
+#ifdef PROBE
+  /* Probe: Zustand vorgeben, z. B. BOSKOOP_AKKU_PROBE="42 4 1" = 42 %, UPower-Zustand 4, am Netzteil */
+  const char *vor = g_getenv ("BOSKOOP_AKKU_PROBE");
+  int z = 0, netz = 0;
+  if (vor && sscanf (vor, "%lf %d %d", &a->prozent, &z, &netz) == 3)
+    {
+      a->vorhanden = TRUE;
+      a->zustand = (guint32) z;
+      a->am_netz = netz != 0;
+    }
+#endif
 }
 
 /* ---------- Menue fuellen ---------- */
@@ -205,7 +239,10 @@ akku_menue_aktualisieren (Akku *a)
     {
       int lim = akku_limit ();
       char *z1 = NULL, *d;
-      switch (a->zustand)
+      gboolean stockt = akku_laedt_nicht (a->prozent, a->zustand, a->am_netz, lim);
+      if (stockt)
+        z1 = g_strdup (_("Lädt nicht\nSitzt der Stecker richtig?"));
+      else switch (a->zustand)
         {
         case 1: /* laedt */
           d = a->bis_voll > 0 ? dauer_text (a->bis_voll) : NULL;
@@ -221,7 +258,7 @@ akku_menue_aktualisieren (Akku *a)
         case 5: z1 = g_strdup (lim ? _("Lädt gerade nicht, um den Akku zu schonen") : _("Lädt gerade nicht")); break;
         default: z1 = g_strdup (a->am_netz ? _("Am Netzteil") : ""); break;
         }
-      char *z = lim && a->zustand != 5 ? g_strdup_printf (_("%s\nLädt nur bis %d %% (Akku schonen)"), z1, lim) : g_strdup (z1);
+      char *z = lim && a->zustand != 5 && !stockt ? g_strdup_printf (_("%s\nLädt nur bis %d %% (Akku schonen)"), z1, lim) : g_strdup (z1);
       gtk_label_set_text (GTK_LABEL (a->info), z);
       g_free (z); g_free (z1);
     }
@@ -391,6 +428,8 @@ static const char *
 akku_teil_symbol (Teil *t)
 {
   Akku *a = (Akku *) t;
+  if (a->vorhanden && akku_laedt_nicht (a->prozent, a->zustand, a->am_netz, akku_limit ()))
+    return akku_symbol_stand (a->prozent);
   if (a->vorhanden && a->upower_symbol && *a->upower_symbol) return a->upower_symbol;
   static const char *m[3] = { "power-profile-power-saver-symbolic", "power-profile-balanced-symbolic",
                               "power-profile-performance-symbolic" };
