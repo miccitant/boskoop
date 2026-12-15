@@ -59,6 +59,25 @@ TABELLE = [
     (["xfce-settings-manager.desktop"], dict(
         name=("All Xfce Settings", "Alle Xfce-Einstellungen"),
         such="Einstellungen;Settings;Xfce;")),
+    # Namen vom Mac als Suchwörter, auch für den Obstkorb (die Lupe kennt sie ohnehin, siehe boskoop-spotlight)
+    (["xfce4-screenshooter.desktop"], dict(
+        such="Screenshot;Bildschirmfoto;Bildschirmaufnahme;")),
+    (["org.gnome.Calculator.desktop", "galculator.desktop"], dict(
+        such="Rechner;Calculator;Taschenrechner;")),
+    (["org.x.editor.desktop", "xed.desktop"], dict(
+        such="TextEdit;Texteditor;")),
+    (["firefox.desktop"], dict(
+        such="Safari;")),
+    (["org.gnome.Rhythmbox3.desktop", "rhythmbox.desktop"], dict(
+        such="Musik;Music;iTunes;Podcasts;")),
+    (["io.github.celluloid_player.Celluloid.desktop"], dict(
+        such="QuickTime;QuickTime Player;")),
+    (["org.gnome.font-viewer.desktop"], dict(
+        such="Schriftsammlung;Font Book;Schriften;")),
+    (["org.gnome.FileRoller.desktop", "engrampa.desktop"], dict(
+        such="Archivierungsprogramm;Archive Utility;")),
+    (["org.gnome.Logs.desktop"], dict(
+        such="Konsole;Console;Protokolle;")),
     (["mintinstall.desktop"], dict(
         such="Anwendungsverwaltung;Software;Pakete;installieren;install;")),
     (["mintupdate.desktop"], dict(
