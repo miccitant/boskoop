@@ -11,7 +11,7 @@ xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyw
     -o sprachen/boskoop.pot \
     programme/willkommen/willkommen programme/daten-uebernehmen/daten-uebernehmen programme/akku-limit/akku-limit-gui \
     programme/leise/leise-power programme/leise/leise-leiste programme/apfelmenue/boskoop-apfel programme/apfelmenue/boskoop-apfelmenue \
-    programme/mac-gewohnheiten/spotlight/boskoop-spotlight programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht \
+    programme/mac-gewohnheiten/spotlight/boskoop-spotlight programme/obstkorb/boskoop-obstkorb programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht \
     programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen \
     programme/systemeinstellungen/boskoop-einstellungen \
     programme/mac-lieblinge/diktat/boskoop-diktat programme/mac-lieblinge/tags/boskoop-tags \

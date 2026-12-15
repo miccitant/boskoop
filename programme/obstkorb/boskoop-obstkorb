@@ -1,0 +1,1383 @@
+#!/usr/bin/env python3
+"""boskoop-obstkorb: alle Programme auf einen Blick, wie Launchpad am Mac.
+
+Vollbild ueber dem verschwommenen, abgedunkelten Schreibtischbild, grosse Symbole in Seiten zu 7 x 5,
+Punkte fuer die Seiten unten, Suchfeld oben. Tippen sucht sofort (auch mit Mac-Namen: "Safari" findet den
+Browser), Pfeiltasten waehlen, Eingabe startet, esc schliesst. Zwei Finger seitwaerts blaettern,
+die Seite folgt den Fingern. Symbole lassen sich ziehen und neu ordnen; die Reihenfolge merkt sich
+~/.config/boskoop/obstkorb.json. Systemwerkzeuge liegen im Ordner "Andere", Einstellungs-Fenster von Xfce
+stehen nicht im Raster (sie sind ueber die Suche und die Systemeinstellungen da).
+
+Auf Macs mit genug Arbeitsspeicher steht der Obstkorb ab dem Anmelden im Hintergrund bereit (--dienst,
+rund 40 MB) und geht dann sofort auf; das kleine Skript boskoop-obstkorb schickt ihm nur das Signal USR1.
+  boskoop-obstkorb-fenster            oeffnen (laeuft, bis er wieder zu ist)
+  boskoop-obstkorb-fenster --dienst   im Hintergrund bereitstehen, USR1 oeffnet oder schliesst
+  boskoop-obstkorb-fenster --bild DATEI [--seite N] [--suche TEXT] [--ordner]   Bildschirmfoto (Test)
+"""
+import ast
+import gettext
+import json
+import math
+import os
+import signal
+import sys
+import time
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gtk, Gdk, GLib, Gio, Pango, PangoCairo
+try:
+    gi.require_version("GdkX11", "3.0")
+    from gi.repository import GdkX11
+except (ValueError, ImportError):
+    GdkX11 = None
+
+DIENST = "--dienst" in sys.argv
+PIDDATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-obstkorb.pid")
+HOME = os.path.expanduser("~")
+KONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "boskoop")
+REIHENFOLGE = os.path.join(KONF, "obstkorb.json")
+LUPE = "/usr/local/bin/boskoop-spotlight-fenster"
+# zur Fehlersuche: BOSKOOP_OBSTKORB_PROTOKOLL=datei schreibt jedes Roll-Ereignis mit
+PROTOKOLL = open(os.environ["BOSKOOP_OBSTKORB_PROTOKOLL"], "a") if os.environ.get("BOSKOOP_OBSTKORB_PROTOKOLL") else None
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+# ------------------------------------------------------------------------------------------- Einstellungen
+SPALTEN, ZEILEN = 7, 5
+AUF_MS, ZU_MS, BLAETTERN_MS, ORDNER_MS = 240, 170, 320, 200
+# Programme, die am Mac oben stehen (nicht im Ordner "Andere"), obwohl sie zu System/Einstellungen gehoeren
+OBEN = {"boskoop-einstellungen", "timeshift-gtk", "mintinstall", "boskoop-appstore", "boskoop-hilfen",
+        "org.gnome.Software", "boskoop-akku", "boskoop-akku-limit"}
+# reine Einstellungs-Fenster von Xfce: nicht im Raster (am Mac sind das Bereiche der Systemeinstellungen),
+# die Suche findet sie trotzdem
+NUR_SUCHE = ("X-XFCE-SettingsDialog", "X-XFCE-HardwareSettings", "X-XFCE-PersonalSettings",
+             "X-XFCE-SystemSettings", "X-GNOME-PersonalSettings")
+NIE = {"boskoop-programme", "xfce4-appfinder", "org.xfce.appfinder", "xfce4-run"}
+
+
+def reduziert():
+    """Bewegung reduzieren (Bedienungshilfen): gar keine Animation"""
+    s = Gtk.Settings.get_default()
+    return (s is not None and not s.props.gtk_enable_animations) or \
+        os.path.exists(os.path.join(KONF, "kein-genie"))
+
+
+def hilfe(schluessel):
+    try:
+        with open(os.path.join(KONF, "bedienungshilfen.conf"), encoding="utf-8") as f:
+            for z in f:
+                if z.split("=", 1)[0].strip() == schluessel:
+                    return z.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def weich(t):
+    """ease-out (kubisch): schnell los, sanft ankommen"""
+    t = min(1.0, max(0.0, t))
+    return 1 - (1 - t) ** 3
+
+
+def mac_begriffe():
+    """Suchwoerter aus der Lupe (Mac-Namen wie Safari, Vorschau ...) je .desktop-Datei. Nur gelesen, nicht
+    ausgefuehrt: die Tabelle MAC_BEGRIFFE wird aus dem Quelltext der Lupe herausgesucht."""
+    pfad = LUPE if os.path.exists(LUPE) else os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "mac-gewohnheiten", "spotlight", "boskoop-spotlight")
+    woerter = {}
+    try:
+        baum = ast.parse(open(pfad, encoding="utf-8").read())
+    except (OSError, SyntaxError, ValueError):
+        return woerter
+    for knoten in baum.body:
+        if not (isinstance(knoten, ast.Assign) and any(getattr(z, "id", "") == "MAC_BEGRIFFE" for z in knoten.targets)
+                and isinstance(knoten.value, ast.List)):
+            continue
+        for zeile in knoten.value.elts:
+            if not isinstance(zeile, ast.Tuple) or len(zeile.elts) < 3:
+                continue
+            texte = [e.value for e in zeile.elts[:2] if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+            ziele = zeile.elts[2]
+            if not isinstance(ziele, ast.List):
+                continue
+            for z in ziele.elts:
+                if isinstance(z, ast.Constant) and isinstance(z.value, str) and z.value.endswith(".desktop"):
+                    woerter.setdefault(z.value[:-8], []).extend(";".join(texte).split(";"))
+    return woerter
+
+
+# ------------------------------------------------------------------------------------------- Programme
+class Programm:
+    ordner = False
+
+    def __init__(self, info, extra):
+        self.info = info
+        self.id = (info.get_id() or "")[:-8] if (info.get_id() or "").endswith(".desktop") else (info.get_id() or "")
+        self.name = info.get_display_name() or info.get_name() or self.id
+        self.symbol = info.get_icon() or Gio.ThemedIcon.new("application-x-executable")
+        teile = [self.name, info.get_name() or "", info.get_generic_name() or "", self.id,
+                 (info.get_executable() or "").rsplit("/", 1)[-1]]
+        teile += info.get_keywords() or []
+        teile += extra
+        self.such = [t.lower() for t in teile if t]
+        kat = info.get_categories() or ""
+        self.nur_suche = any(k in kat.split(";") for k in NUR_SUCHE)
+        self.andere = (not self.nur_suche and self.id not in OBEN and
+                       any(k in kat.split(";") for k in ("System", "Settings")))
+
+    def treffer(self, text):
+        """0 = kein Treffer, sonst je hoeher desto besser"""
+        if self.name.lower().startswith(text):
+            return 100
+        best = 0
+        for i, t in enumerate(self.such):
+            if t.startswith(text) or any(w.startswith(text) for w in t.split()):
+                best = max(best, 80 if i == 0 else 60)
+            elif text in t:
+                best = max(best, 40 if i == 0 else 20)
+        return best
+
+
+class Ordner:
+    ordner = True
+
+    def __init__(self, oid, name, inhalt):
+        self.id, self.name, self.inhalt = oid, name, inhalt
+
+
+def programme_laden():
+    extra = mac_begriffe()
+    alle = []
+    gesehen = set()
+    for info in Gio.AppInfo.get_all():
+        if not isinstance(info, Gio.DesktopAppInfo) or not info.should_show():
+            continue
+        p = Programm(info, extra.get((info.get_id() or "")[:-8], []))
+        if p.id in NIE or p.id in gesehen:
+            continue
+        gesehen.add(p.id)
+        alle.append(p)
+    alle.sort(key=lambda p: GLib.utf8_collate_key(p.name.lower(), -1))
+    return alle
+
+
+def reihenfolge_lesen():
+    try:
+        with open(REIHENFOLGE, encoding="utf-8") as f:
+            r = json.load(f).get("reihenfolge", [])
+            return [x for x in r if isinstance(x, str)]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def reihenfolge_speichern(ids):
+    try:
+        os.makedirs(KONF, exist_ok=True)
+        tmp = REIHENFOLGE + ".neu"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"reihenfolge": ids}, f, ensure_ascii=False, indent=0)
+        os.replace(tmp, REIHENFOLGE)
+    except OSError:
+        pass
+
+
+def kacheln_bauen(alle):
+    """Raster wie am Mac: eigene Reihenfolge (falls schon geordnet), neue Programme hinten dran,
+    Systemwerkzeuge im Ordner "Andere" (am Ende der ersten Seite)."""
+    oben = [p for p in alle if not p.andere and not p.nur_suche]
+    andere = [p for p in alle if p.andere]
+    k = list(oben)
+    if andere:
+        ordner = Ordner("ordner:andere", _("Andere"), andere)
+        k.insert(min(len(k), SPALTEN * ZEILEN - 1), ordner)
+    gemerkt = reihenfolge_lesen()
+    if gemerkt:
+        pos = {i: n for n, i in enumerate(gemerkt)}
+        alt = [x for x in k if x.id in pos]
+        neu = [x for x in k if x.id not in pos]
+        alt.sort(key=lambda x: pos[x.id])
+        k = alt + neu
+    return k
+
+
+# ------------------------------------------------------------------------------------------- Zeichnen
+def abgerundet(cr, x, y, w, h, r):
+    r = min(r, w / 2, h / 2)
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+def weichzeichnen(pb, W, H):
+    """Schreibtischbild stark weichzeichnen wie am Mac: erst sehr klein rechnen (Mittelwert), dann in
+    Zweierschritten weich wieder vergroessern. Schnell, ohne Zusatzpakete und ohne Rauschen.
+    Ergebnis: Bild in einem Viertel der Bildschirmgroesse, abgedunkelt."""
+    bw, bh = max(8, W // 40), max(5, H // 40)
+    klein = cairo.ImageSurface(cairo.FORMAT_RGB24, bw, bh)
+    cr = cairo.Context(klein)
+    s = max(bw / pb.get_width(), bh / pb.get_height())
+    cr.translate(bw / 2, bh / 2)
+    cr.scale(s, s)
+    Gdk.cairo_set_source_pixbuf(cr, pb, -pb.get_width() / 2, -pb.get_height() / 2)
+    cr.get_source().set_filter(cairo.FILTER_GOOD)
+    cr.paint()
+    bild = klein
+    ziel_b = max(bw, W // 4)
+    while bild.get_width() < ziel_b:
+        nb, nh = bild.get_width() * 2, bild.get_height() * 2
+        gross = cairo.ImageSurface(cairo.FORMAT_RGB24, nb, nh)
+        cr = cairo.Context(gross)
+        cr.scale(2, 2)
+        cr.set_source_surface(bild, 0, 0)
+        cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+        cr.get_source().set_extend(cairo.EXTEND_PAD)
+        cr.paint()
+        bild = gross
+    cr = cairo.Context(bild)
+    cr.set_source_rgba(0.05, 0.05, 0.08, 0.28)
+    cr.paint()
+    return bild
+
+
+def schreibtischbild():
+    """Pfad und Aenderungszeit des Schreibtischbilds (Xfce), oder None"""
+    test = os.environ.get("BOSKOOP_OBSTKORB_BILD")
+    if test and os.path.isfile(test):
+        return test, os.path.getmtime(test)
+    try:
+        import subprocess
+        aus = subprocess.run(["xfconf-query", "-c", "xfce4-desktop", "-l", "-v"], capture_output=True,
+                             text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    kandidaten = []
+    for z in aus.splitlines():
+        teile = z.split(None, 1)
+        if len(teile) == 2 and teile[0].endswith("/last-image") and os.path.isfile(teile[1].strip()):
+            kandidaten.append((0 if "workspace0" in teile[0] else 1, teile[0], teile[1].strip()))
+    if not kandidaten:
+        return None
+    pfad = sorted(kandidaten)[0][2]
+    try:
+        return pfad, os.path.getmtime(pfad)
+    except OSError:
+        return None
+
+
+class Fenster(Gtk.Window):
+    def __init__(self, beenden):
+        Gtk.Window.__init__(self, title=_("Obstkorb"))
+        self.beenden = beenden
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        self.set_app_paintable(True)
+        self.set_icon_name("boskoop-programme")
+        bild = self.get_screen()
+        vis = bild.get_rgba_visual()
+        self.durchsichtig = bool(vis and bild.is_composited())
+        if self.durchsichtig:
+            self.set_visual(vis)
+
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+            .obstkorb-suche { background-color: rgba(255,255,255,0.15); background-image: none; color: #fff;
+                border: 1px solid rgba(255,255,255,0.20); border-radius: 8px; box-shadow: none;
+                padding: 3px 8px; min-height: 22px; caret-color: #fff; }
+            .obstkorb-suche:focus { border-color: rgba(255,255,255,0.32); }
+            .obstkorb-suche image { color: rgba(255,255,255,0.70); }
+            .obstkorb-suche selection { background-color: rgba(255,255,255,0.35); }
+            .obstkorb-suche.leer { caret-color: transparent; }
+            .obstkorb-platzhalter, .obstkorb-platzhalter image { color: rgba(255,255,255,0.62); }
+        """)
+        Gtk.StyleContext.add_provider_for_screen(bild, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+        self.ueber = Gtk.Overlay()
+        self.add(self.ueber)
+        self.flaeche = Gtk.DrawingArea()
+        self.flaeche.set_can_focus(False)
+        self.flaeche.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                                Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK |
+                                Gdk.EventMask.SMOOTH_SCROLL_MASK)
+        self.flaeche.connect("draw", self.zeichnen)
+        self.flaeche.connect("button-press-event", self.gedrueckt)
+        self.flaeche.connect("button-release-event", self.losgelassen)
+        self.flaeche.connect("motion-notify-event", self.bewegt)
+        self.flaeche.connect("scroll-event", self.gerollt)
+        self.ueber.add(self.flaeche)
+        self.suche = Gtk.Entry()
+        self.suche.get_style_context().add_class("obstkorb-suche")
+        self.suche.get_style_context().add_class("leer")
+        self.suche.set_width_chars(22)
+        self.suche.set_halign(Gtk.Align.CENTER)
+        self.suche.set_valign(Gtk.Align.START)
+        self.suche.connect("changed", self.suche_geaendert)
+        self.suche.connect("activate", lambda *_a: self.starten_auswahl())
+        # reingeklickt: Schreibmarke zeigen und die Lupe nach links, wie am Mac
+        self.suche_aktiv = False
+        self.suche.connect("button-press-event", self.suche_geklickt)
+        self.suche.connect("icon-release", lambda e, pos, _ev: pos == Gtk.EntryIconPosition.SECONDARY
+                           and e.set_text(""))
+        self.ueber.add_overlay(self.suche)
+        # "Suchen" mit Lupe in der Mitte, solange nichts getippt ist (wie am Mac, auch mit Schreibmarke)
+        self.platzhalter = Gtk.Box()
+        innen = Gtk.Box(spacing=5)
+        innen.get_style_context().add_class("obstkorb-platzhalter")
+        innen.pack_start(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.MENU), False, False, 0)
+        innen.pack_start(Gtk.Label(label=_("Suchen")), False, False, 0)
+        innen.set_halign(Gtk.Align.CENTER)
+        innen.set_valign(Gtk.Align.CENTER)
+        self.platzhalter.set_center_widget(innen)
+        self.platzhalter.set_halign(Gtk.Align.CENTER)
+        self.platzhalter.set_valign(Gtk.Align.START)
+        self.suche.connect("size-allocate", lambda _e, a: self.platzhalter.set_size_request(a.width, a.height))
+        self.ueber.add_overlay(self.platzhalter)
+        self.ueber.set_overlay_pass_through(self.platzhalter, True)
+        self.connect("key-press-event", self.taste)
+        self.connect("focus-out-event", self.fokus_weg)
+        self.connect("focus-in-event", lambda *_a: setattr(self, "hatte_fokus", True))
+        self.connect("delete-event", lambda *_a: self.schliessen() or True)
+        self.connect("size-allocate", lambda *_a: self.masse())
+
+        self.alle = []
+        self.kacheln = []
+        self.neu_laden = True
+        self.symbole = {}      # (id, groesse, faktor) -> cairo-Flaeche
+        self.texte = {}        # (id, breite, faktor) -> cairo-Flaeche
+        self.hg_klein = None   # verschwommenes Schreibtischbild, klein
+        self.hg_quelle = None
+        self.hg = None         # dasselbe in Bildschirmgroesse (nur solange offen)
+        self.offen = False
+        self.hatte_fokus = False
+        self.anim = None       # ("auf"|"zu", start_us)
+        self.t = 0.0           # 0 = zu, 1 = ganz offen
+        self.seite = 0
+        self.seite_pos = 0.0   # gezeigte Seite (Kommazahl beim Blaettern)
+        self.blaettern = None  # (von, nach, start_us)
+        self.finger = None     # (seite_pos beim Anfang, summe_px, letzte_zeit)
+        self.sperre_bis = 0.0
+        self.auswahl = None
+        self.treffer = None    # Liste bei Suche, sonst None
+        self.druck = None      # (kachel_index, x, y)
+        self.zieh = None       # {"i": index, "x":, "y":, "ziel": index}
+        self.zieh_rand = None
+        self.ordner = None     # offener Ordner
+        self.ordner_t = 0.0
+        self.ordner_anim = None
+        self.ordner_scroll = 0.0
+        self.ordner_druck = None
+        self.pos = {}          # angezeigte Positionen beim Umordnen (id -> (x, y))
+        self.tick_id = None
+        self.W = self.H = 1
+        self.g = {}
+        self._seitenbild = None
+
+    # ---------------------------------------------------------------- Daten
+    def daten(self):
+        if self.neu_laden or not self.kacheln:
+            self.alle = programme_laden()
+            self.kacheln = kacheln_bauen(self.alle)
+            self.neu_laden = False
+
+    def liste(self):
+        return self.treffer if self.treffer is not None else self.kacheln
+
+    def seiten(self):
+        return max(1, math.ceil(len(self.liste()) / (SPALTEN * ZEILEN)))
+
+    # ---------------------------------------------------------------- Masse
+    def masse(self):
+        a = self.flaeche.get_allocation()
+        if a.width > 1 and a.height > 1 and ((a.width, a.height) != (self.W, self.H) or not self.g):
+            self._masse_aus(a.width, a.height)
+
+    def zelle(self, n):
+        """Mitte oben (x, y) der Kachel n auf ihrer Seite, Seitenversatz nicht eingerechnet"""
+        g = self.g
+        auf = n % (SPALTEN * ZEILEN)
+        s, r = divmod(auf, SPALTEN)
+        x = g["rand"] + (r + 0.5) * g["zw"]
+        y = g["oben"] + s * g["zh"] + (g["zh"] - g["icon"] - 8 - g["zeile"]) / 2
+        return x, y
+
+    def kachel_bei(self, x, y):
+        g = self.g
+        if not g:
+            return None
+        if y < g["oben"] or y > self.H - g["unten"] or x < g["rand"] or x > self.W - g["rand"]:
+            return None
+        r = int((x - g["rand"]) // g["zw"])
+        s = int((y - g["oben"]) // g["zh"])
+        n = self.seite * SPALTEN * ZEILEN + s * SPALTEN + r
+        if n >= len(self.liste()):
+            return None
+        cx, cy = self.zelle(n)
+        if abs(x - cx) > g["zw"] * 0.42 or y < cy - 6 or y > cy + g["icon"] + 8 + g["zeile"] + 4:
+            return None
+        return n
+
+    # ---------------------------------------------------------------- Bilder
+    def faktor(self):
+        return self.get_scale_factor() or 1
+
+    def symbol(self, k, groesse):
+        f = self.faktor()
+        sch = (k.id, groesse, f)
+        s = self.symbole.get(sch)
+        if s is not None:
+            return s
+        if k.ordner:
+            s = self.ordner_symbol(k, groesse, f)
+        else:
+            s = self.programm_symbol(k.symbol, groesse, f)
+        self.symbole[sch] = s
+        return s
+
+    def programm_symbol(self, gicon, groesse, f):
+        thema = Gtk.IconTheme.get_default()
+        info = None
+        try:
+            info = thema.lookup_by_gicon_for_scale(gicon, groesse, f, Gtk.IconLookupFlags.FORCE_SIZE)
+        except (TypeError, GLib.Error):
+            info = None
+        if info is None:
+            info = thema.lookup_icon_for_scale("application-x-executable", groesse, f,
+                                               Gtk.IconLookupFlags.FORCE_SIZE)
+        try:
+            pb = info.load_icon() if info else None
+        except GLib.Error:
+            pb = None
+        flaeche = cairo.ImageSurface(cairo.FORMAT_ARGB32, groesse * f, groesse * f)
+        if pb is not None:
+            if pb.get_width() != groesse * f or pb.get_height() != groesse * f:
+                pb = pb.scale_simple(groesse * f, groesse * f, 2)
+            cr = cairo.Context(flaeche)
+            Gdk.cairo_set_source_pixbuf(cr, pb, 0, 0)
+            cr.paint()
+        flaeche.set_device_scale(f, f)
+        return flaeche
+
+    def ordner_symbol(self, o, groesse, f):
+        flaeche = cairo.ImageSurface(cairo.FORMAT_ARGB32, groesse * f, groesse * f)
+        flaeche.set_device_scale(f, f)
+        cr = cairo.Context(flaeche)
+        rand = groesse * 0.06
+        abgerundet(cr, rand, rand, groesse - 2 * rand, groesse - 2 * rand, groesse * 0.22)
+        cr.set_source_rgba(1, 1, 1, 0.24)
+        cr.fill_preserve()
+        cr.set_source_rgba(1, 1, 1, 0.16)
+        cr.set_line_width(1)
+        cr.stroke()
+        klein = int(groesse * 0.22)
+        abstand = (groesse - 2 * rand - 3 * klein) / 4
+        for n, p in enumerate(o.inhalt[:9]):
+            s, r = divmod(n, 3)
+            x = rand + abstand + r * (klein + abstand)
+            y = rand + abstand + s * (klein + abstand)
+            cr.set_source_surface(self.programm_symbol(p.symbol, klein, f), x, y)
+            cr.paint()
+        return flaeche
+
+    def text(self, k, breite, schrift):
+        f = self.faktor()
+        sch = (k.id, int(breite), f, schrift)
+        s = self.texte.get(sch)
+        if s is not None:
+            return s
+        h = int(schrift * 1.7) + 2
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(breite * f), int(h * f))
+        s.set_device_scale(f, f)
+        cr = cairo.Context(s)
+        lay = PangoCairo.create_layout(cr)
+        fd = Pango.FontDescription.from_string(Gtk.Settings.get_default().props.gtk_font_name or "Sans 10")
+        fd.set_size(int(schrift * Pango.SCALE * 0.75))  # pt aus px
+        lay.set_font_description(fd)
+        lay.set_text(k.name, -1)
+        lay.set_width(int((breite - 4) * Pango.SCALE))
+        lay.set_ellipsize(Pango.EllipsizeMode.END)
+        lay.set_alignment(Pango.Alignment.CENTER)
+        lay.set_single_paragraph_mode(True)
+        cr.move_to(2, 1.2)
+        cr.set_source_rgba(0, 0, 0, 0.42)
+        PangoCairo.show_layout(cr, lay)
+        cr.move_to(2, 0)
+        cr.set_source_rgba(1, 1, 1, 0.96)
+        PangoCairo.show_layout(cr, lay)
+        self.texte[sch] = s
+        return s
+
+    def hintergrund_klein(self):
+        """verschwommenes, abgedunkeltes Schreibtischbild in klein (wird nur bei neuem Bild neu gerechnet)"""
+        if hilfe("transparenz") == "1":
+            self.hg_klein, self.hg_quelle = None, "einfarbig"
+            return
+        quelle = schreibtischbild()
+        if quelle is not None:
+            quelle = quelle + (self.W, self.H)
+        if quelle is not None and quelle == self.hg_quelle and self.hg_klein is not None:
+            return
+        self.hg_quelle = quelle
+        self.hg_klein = None
+        if quelle is None:
+            return
+        try:
+            from gi.repository import GdkPixbuf
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(quelle[0], max(320, self.W // 3), max(200, self.H // 3), True)
+        except (GLib.Error, ImportError):
+            return
+        klein = weichzeichnen(pb, self.W, self.H)
+        self.hg_klein = klein
+
+    def hintergrund(self):
+        """Bildschirmgrosses Bild (einmal pro Oeffnen gerechnet, danach nur noch kopiert)"""
+        f = self.faktor()
+        if self.hg is not None and self.hg.get_width() == self.W * f:
+            return self.hg
+        hg = cairo.ImageSurface(cairo.FORMAT_RGB24, self.W * f, self.H * f)
+        cr = cairo.Context(hg)
+        if self.hg_klein is None:
+            verlauf = cairo.LinearGradient(0, 0, 0, self.H * f)
+            verlauf.add_color_stop_rgb(0, 0.20, 0.20, 0.23)
+            verlauf.add_color_stop_rgb(1, 0.11, 0.11, 0.13)
+            cr.set_source(verlauf)
+        else:
+            cr.scale(self.W * f / self.hg_klein.get_width(), self.H * f / self.hg_klein.get_height())
+            cr.set_source_surface(self.hg_klein, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+            cr.get_source().set_extend(cairo.EXTEND_PAD)
+        cr.paint()
+        hg.set_device_scale(f, f)
+        self.hg = hg
+        return hg
+
+    # ---------------------------------------------------------------- Zeichnen
+    def zeichnen(self, _w, cr):
+        self.masse()
+        t = weich(self.t)
+        if self.anim and self.anim[0] == "zu":
+            t = self.t  # beim Schliessen linear ausblenden (wirkt schneller)
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        if self.durchsichtig:
+            cr.set_source_rgba(0, 0, 0, 0)
+            cr.paint()
+            cr.set_operator(cairo.OPERATOR_OVER)
+            cr.set_source_surface(self.hintergrund(), 0, 0)
+            cr.paint_with_alpha(t)
+        else:
+            cr.set_source_surface(self.hintergrund(), 0, 0)
+            cr.paint()
+            cr.set_operator(cairo.OPERATOR_OVER)
+        # Raster: beim Aufgehen von etwas groesser auf normal, beim Zugehen etwas groesser werdend
+        skala = 1.0 + 0.07 * (1 - t) if (self.anim is None or self.anim[0] == "auf") else 1.0 + 0.05 * (1 - t)
+        a = t * (1 - 0.8 * weich(self.ordner_t))
+        cr.save()
+        if skala != 1.0:
+            cr.translate(self.W / 2, self.H / 2)
+            cr.scale(skala, skala)
+            cr.translate(-self.W / 2, -self.H / 2)
+        if self.anim is not None and not self.pos and self.zieh is None and self.finger is None \
+                and self.blaettern is None:
+            # Auf- und Zugehen: die Seite ist ein fertiges Bild, das nur noch vergroessert und
+            # eingeblendet wird (ein Kopiervorgang pro Bild statt 35 Symbole und Namen)
+            bild = self.seitenbild()
+            cr.set_source_surface(bild, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_BILINEAR if skala == 1.0 else cairo.FILTER_FAST)
+            cr.paint_with_alpha(a)
+        else:
+            self.raster(cr, a)
+        cr.restore()
+        self.punkte(cr, t * (1 - weich(self.ordner_t)))
+        if self.ordner is not None and self.ordner_t > 0:
+            self.ordner_zeichnen(cr, weich(self.ordner_t) * t)
+        if self.zieh is not None:
+            k = self.kacheln[self.zieh["i"]]
+            g = self.g
+            cr.set_source_surface(self.symbol(k, g["icon"]), self.zieh["x"] - g["icon"] / 2,
+                                  self.zieh["y"] - g["icon"] / 2)
+            cr.paint_with_alpha(0.92)
+        return True
+
+    def seitenbild(self):
+        f = self.faktor()
+        sch = (self.seite, self.W, self.H, f, id(self.liste()), len(self.liste()), self.auswahl)
+        if getattr(self, "_seitenbild", None) is not None and self._seitenbild[0] == sch:
+            return self._seitenbild[1]
+        bild = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.W * f, self.H * f)
+        bild.set_device_scale(f, f)
+        self.raster(cairo.Context(bild), 1.0)
+        self._seitenbild = (sch, bild)
+        return bild
+
+    def raster(self, cr, a):
+        if a <= 0.003:
+            return
+        g = self.g
+        liste = self.liste()
+        pro = SPALTEN * ZEILEN
+        if not liste and self.treffer is not None:
+            lay = PangoCairo.create_layout(cr)
+            fd = Pango.FontDescription.from_string(Gtk.Settings.get_default().props.gtk_font_name or "Sans 10")
+            fd.set_size(int(g["schrift"] * 1.5 * Pango.SCALE * 0.75))
+            lay.set_font_description(fd)
+            lay.set_text(_("Keine Treffer"), -1)
+            tw, th = lay.get_pixel_size()
+            cr.move_to((self.W - tw) / 2, self.H * 0.42)
+            cr.set_source_rgba(1, 1, 1, 0.55 * a)
+            PangoCairo.show_layout(cr, lay)
+            return
+        reihen = self.reihen_mit_ziehen(liste)
+        erste = max(0, int(math.floor(self.seite_pos)))
+        for s in (erste, erste + 1):
+            versatz = (s - self.seite_pos) * self.W
+            if abs(versatz) >= self.W:
+                continue
+            for n in range(s * pro, min(len(reihen), (s + 1) * pro)):
+                k = reihen[n]
+                if k is None:
+                    continue
+                x, y = self.zelle(n)
+                x += versatz
+                if self.pos and k.id in self.pos:
+                    x, y = self.pos[k.id]
+                    x += versatz
+                self.kachel(cr, k, x, y, a, n)
+
+    def reihen_mit_ziehen(self, liste):
+        """Beim Ziehen: das gezogene Symbol fehlt an seinem Platz, eine Luecke steht am Ziel"""
+        if self.zieh is None:
+            return liste
+        r = [k for i, k in enumerate(liste) if i != self.zieh["i"]]
+        r.insert(min(self.zieh["ziel"], len(r)), None)
+        return r
+
+    def kachel(self, cr, k, x, y, a, n):
+        g = self.g
+        i = g["icon"]
+        if self.auswahl == n:
+            abgerundet(cr, x - g["zw"] * 0.42, y - 6, g["zw"] * 0.84, i + 14 + g["zeile"], 12)
+            cr.set_source_rgba(1, 1, 1, 0.16 * a)
+            cr.fill()
+        flaeche = self.symbol(k, i)
+        cr.set_source_surface(flaeche, x - i / 2, y)
+        cr.paint_with_alpha(a)
+        if self.druck is not None and self.druck[0] == n and self.zieh is None:
+            cr.set_source_rgba(0, 0, 0, 0.32 * a)
+            cr.mask_surface(flaeche, x - i / 2, y)
+        txt = self.text(k, g["zw"] - 6, g["schrift"])
+        cr.set_source_surface(txt, x - (g["zw"] - 6) / 2, y + i + 7)
+        cr.paint_with_alpha(a)
+
+    def punkte(self, cr, a):
+        n = self.seiten()
+        if n <= 1 or a <= 0.003:
+            return
+        g = self.g
+        abstand = 18
+        x0 = self.W / 2 - (n - 1) * abstand / 2
+        y = self.H - g["unten"] / 2
+        for s in range(n):
+            naehe = max(0.0, 1 - abs(s - self.seite_pos))
+            cr.arc(x0 + s * abstand, y, 3.6, 0, 2 * math.pi)
+            cr.set_source_rgba(1, 1, 1, (0.32 + 0.63 * naehe) * a)
+            cr.fill()
+
+    def punkt_bei(self, x, y):
+        n = self.seiten()
+        if n <= 1:
+            return None
+        abstand = 18
+        x0 = self.W / 2 - (n - 1) * abstand / 2
+        if abs(y - (self.H - self.g["unten"] / 2)) > 12:
+            return None
+        s = round((x - x0) / abstand)
+        if 0 <= s < n and abs(x - (x0 + s * abstand)) <= 9:
+            return s
+        return None
+
+    # ---------------------------------------------------------------- Ordner
+    def ordner_masse(self):
+        g = self.g
+        o = self.ordner
+        sp = min(SPALTEN - 1, max(3, len(o.inhalt))) if len(o.inhalt) > 3 else max(1, len(o.inhalt))
+        sp = min(sp, 6)
+        reihen = math.ceil(len(o.inhalt) / sp)
+        sichtbar = min(reihen, 3)
+        zw, zh = g["zw"] * 0.92, g["zh"] * 0.92
+        b = sp * zw + 2 * 26
+        kopf = g["schrift"] * 2.6 + 40
+        h = kopf + sichtbar * zh + 22
+        x = (self.W - b) / 2
+        y = (self.H - h) / 2 + g["oben"] * 0.15
+        return dict(x=x, y=y, b=b, h=h, sp=sp, reihen=reihen, sichtbar=sichtbar, zw=zw, zh=zh, kopf=kopf)
+
+    def ordner_zeichnen(self, cr, a):
+        m = self.ordner_masse()
+        g = self.g
+        sk = 0.94 + 0.06 * a
+        cr.save()
+        cr.translate(self.W / 2, self.H / 2)
+        cr.scale(sk, sk)
+        cr.translate(-self.W / 2, -self.H / 2)
+        abgerundet(cr, m["x"], m["y"], m["b"], m["h"], 26)
+        # Glas: das verschwommene Bild noch einmal darueber, aufgehellt (verdeckt das Raster dahinter)
+        cr.save()
+        cr.clip_preserve()
+        cr.identity_matrix()
+        cr.set_source_surface(self.hintergrund(), 0, 0)
+        cr.paint_with_alpha(0.9 * a)
+        cr.restore()
+        cr.set_source_rgba(0.85, 0.85, 0.92, 0.14 * a)
+        cr.fill_preserve()
+        cr.set_source_rgba(1, 1, 1, 0.14 * a)
+        cr.set_line_width(1)
+        cr.stroke()
+        # Name des Ordners
+        lay = PangoCairo.create_layout(cr)
+        fd = Pango.FontDescription.from_string(Gtk.Settings.get_default().props.gtk_font_name or "Sans 10")
+        fd.set_size(int(g["schrift"] * 1.9 * Pango.SCALE * 0.75))
+        fd.set_weight(Pango.Weight.MEDIUM)
+        lay.set_font_description(fd)
+        lay.set_text(self.ordner.name, -1)
+        tw, th = lay.get_pixel_size()
+        cr.move_to((self.W - tw) / 2, m["y"] + 22)
+        cr.set_source_rgba(1, 1, 1, 0.95 * a)
+        PangoCairo.show_layout(cr, lay)
+        # Inhalt (bei vielen Programmen senkrecht rollbar)
+        cr.rectangle(m["x"], m["y"] + m["kopf"] - 6, m["b"], m["h"] - m["kopf"] + 6 - 14)
+        cr.clip()
+        i = g["icon"]
+        for n, p in enumerate(self.ordner.inhalt):
+            x, y = self.ordner_zelle(m, n)
+            if y + m["zh"] < m["y"] or y > m["y"] + m["h"]:
+                continue
+            fl = self.symbol(p, i)
+            cr.set_source_surface(fl, x - i / 2, y)
+            cr.paint_with_alpha(a)
+            if self.ordner_druck == n:
+                cr.set_source_rgba(0, 0, 0, 0.32 * a)
+                cr.mask_surface(fl, x - i / 2, y)
+            txt = self.text(p, m["zw"] - 6, g["schrift"])
+            cr.set_source_surface(txt, x - (m["zw"] - 6) / 2, y + i + 7)
+            cr.paint_with_alpha(a)
+        cr.restore()
+
+    def ordner_zelle(self, m, n):
+        s, r = divmod(n, m["sp"])
+        x = m["x"] + 26 + (r + 0.5) * m["zw"]
+        y = m["y"] + m["kopf"] + s * m["zh"] + (m["zh"] - self.g["icon"] - 8 - self.g["zeile"]) / 2 \
+            - self.ordner_scroll
+        return x, y
+
+    def ordner_kachel_bei(self, x, y):
+        m = self.ordner_masse()
+        if not (m["x"] <= x <= m["x"] + m["b"] and m["y"] <= y <= m["y"] + m["h"]):
+            return "aussen"
+        for n in range(len(self.ordner.inhalt)):
+            cx, cy = self.ordner_zelle(m, n)
+            if abs(x - cx) <= m["zw"] * 0.42 and cy - 6 <= y <= cy + self.g["icon"] + 8 + self.g["zeile"]:
+                return n
+        return None
+
+    def ordner_auf(self, o):
+        self.ordner = o
+        self.ordner_scroll = 0.0
+        self.ordner_anim = ("auf", GLib.get_monotonic_time())
+        if reduziert():
+            self.ordner_t, self.ordner_anim = 1.0, None
+        self.tick()
+
+    def ordner_zu(self):
+        if self.ordner is None:
+            return
+        self.ordner_anim = ("zu", GLib.get_monotonic_time())
+        if reduziert():
+            self.ordner_t, self.ordner_anim, self.ordner = 0.0, None, None
+            self.flaeche.queue_draw()
+        self.tick()
+
+    # ---------------------------------------------------------------- Bewegung
+    def tick(self):
+        if self.tick_id is None:
+            self.tick_id = self.flaeche.add_tick_callback(self.schritt)
+        self.flaeche.queue_draw()
+
+    def schritt(self, _w, uhr):
+        jetzt = uhr.get_frame_time()
+        weiter = False
+        if self.anim:
+            art, start = self.anim
+            dauer = (AUF_MS if art == "auf" else ZU_MS) * 1000
+            p = min(1.0, (jetzt - start) / dauer)
+            self.t = p if art == "auf" else 1 - p
+            self.suche.set_opacity(max(0.0, min(1.0, self.t)))
+            self.platzhalter.set_opacity(max(0.0, min(1.0, self.t)))
+            if p >= 1:
+                self.anim = None
+                if art == "zu":
+                    self.weg()
+            else:
+                weiter = True
+        if self.blaettern:
+            von, nach, start = self.blaettern
+            p = min(1.0, (jetzt - start) / (BLAETTERN_MS * 1000))
+            self.seite_pos = von + (nach - von) * weich(p)
+            if p >= 1:
+                self.blaettern = None
+                self.seite_pos = float(nach)
+            else:
+                weiter = True
+        if self.ordner_anim:
+            art, start = self.ordner_anim
+            p = min(1.0, (jetzt - start) / (ORDNER_MS * 1000))
+            self.ordner_t = p if art == "auf" else 1 - p
+            if p >= 1:
+                self.ordner_anim = None
+                if art == "zu":
+                    self.ordner = None
+            else:
+                weiter = True
+        if self.pos:
+            weiter = self.positionen_nachziehen() or weiter
+        if self.finger is not None and time.monotonic() - self.finger[2] > 0.2:
+            self.finger_ende()
+            weiter = True
+        if self.zieh_rand is not None:
+            richtung, seit = self.zieh_rand
+            if time.monotonic() - seit > 0.6:
+                self.zu_seite(self.seite + richtung)
+                self.zieh_rand = (richtung, time.monotonic())
+            weiter = True
+        self.flaeche.queue_draw()
+        if weiter or self.finger is not None:
+            return True
+        self.tick_id = None
+        return False
+
+    def positionen_nachziehen(self):
+        """Beim Umordnen gleiten die anderen Symbole weich an ihren neuen Platz"""
+        liste = self.reihen_mit_ziehen(self.kacheln)
+        bewegt = False
+        ziele = {}
+        for n, k in enumerate(liste):
+            if k is not None:
+                ziele[k.id] = self.zelle(n)
+        for kid, (zx, zy) in ziele.items():
+            x, y = self.pos.get(kid, (zx, zy))
+            if reduziert():
+                nx, ny = zx, zy
+            else:
+                nx, ny = x + (zx - x) * 0.28, y + (zy - y) * 0.28
+            if abs(nx - zx) < 0.5 and abs(ny - zy) < 0.5:
+                nx, ny = zx, zy
+            else:
+                bewegt = True
+            self.pos[kid] = (nx, ny)
+        if not bewegt and self.zieh is None:
+            self.pos = {}
+        return bewegt or self.zieh is not None
+
+    def zu_seite(self, s, sofort=False):
+        s = max(0, min(self.seiten() - 1, s))
+        self.seite = s
+        if sofort or reduziert():
+            self.seite_pos = float(s)
+            self.blaettern = None
+            self.flaeche.queue_draw()
+            return
+        self.blaettern = (self.seite_pos, s, GLib.get_monotonic_time())
+        self.tick()
+
+    # ---------------------------------------------------------------- Oeffnen / Schliessen
+    def oeffnen(self):
+        if self.offen and self.anim is None:
+            return
+        self.daten()
+        mon, nummer = self.monitor()
+        geo = mon.get_geometry()
+        self._masse_aus(geo.width, geo.height)
+        self.hintergrund_klein()
+        self.suche_aktiv = False
+        self.suche.set_text("")
+        self.treffer = None
+        self.auswahl = None
+        self.ordner = None
+        self.ordner_t = 0.0
+        self.zieh = None
+        self.druck = None
+        self.pos = {}
+        self.zu_seite(0, sofort=True)
+        self.offen = True
+        self.hatte_fokus = False
+        sofort = reduziert() or not self.durchsichtig
+        self.t = 1.0 if sofort else 0.0
+        self.suche.set_opacity(self.t)
+        self.platzhalter.set_opacity(self.t)
+        self.anim = None if sofort else ("auf", GLib.get_monotonic_time())
+        self.fullscreen_on_monitor(self.get_screen(), nummer)
+        self.show_all()
+        self.suche_geaendert()
+        self.present_with_time(self.zeit())
+        self.suche.grab_focus()
+        self.tick()
+        GLib.idle_add(self.vorladen, priority=GLib.PRIORITY_LOW)
+
+    def zeit(self):
+        try:
+            if GdkX11 and self.get_window():
+                return GdkX11.x11_get_server_time(self.get_window())
+        except Exception:
+            pass
+        return Gtk.get_current_event_time() or 0
+
+    def schliessen(self, sofort=False):
+        if not self.offen:
+            return
+        if self.anim and self.anim[0] == "zu":
+            return
+        if sofort or reduziert() or not self.durchsichtig:
+            self.weg()
+            return
+        self.anim = ("zu", GLib.get_monotonic_time() - int((1 - self.t) * ZU_MS * 1000))
+        self.tick()
+
+    def weg(self):
+        self.anim = None
+        self.offen = False
+        self.hide()
+        self.hg = None  # Bildschirmbilder freigeben, das kleine bleibt
+        self._seitenbild = None
+        if self.zieh is not None:
+            self.zieh = None
+        if not DIENST:
+            self.beenden()
+
+    def fokus_weg(self, *_a):
+        # wie am Mac: wer woanders hinklickt oder mit ⌘Tab wechselt, schliesst den Obstkorb
+        if self.offen and self.hatte_fokus and self.anim is None and self.zieh is None:
+            GLib.timeout_add(60, lambda: (self.offen and not self.is_active() and self.schliessen()) and False)
+        return False
+
+    def vorladen(self):
+        """Symbole der naechsten Seiten schon laden, waehrend der Obstkorb offen ist (Leerlauf)"""
+        if not self.g:
+            return False
+        liste = self.kacheln
+        for k in liste:
+            if (k.id, self.g["icon"], self.faktor()) not in self.symbole:
+                self.symbol(k, self.g["icon"])
+                self.text(k, self.g["zw"] - 6, self.g["schrift"])
+                return True
+        return False
+
+    def monitor(self):
+        """Bildschirm, auf dem der Zeiger ist (dort geht der Obstkorb auf)"""
+        anz = Gdk.Display.get_default()
+        sitz = anz.get_default_seat()
+        mon = None
+        if sitz and sitz.get_pointer():
+            _s, px, py = sitz.get_pointer().get_position()
+            mon = anz.get_monitor_at_point(px, py)
+        mon = mon or anz.get_primary_monitor() or anz.get_monitor(0)
+        nummer = 0
+        for n in range(anz.get_n_monitors()):
+            if anz.get_monitor(n) == mon:
+                nummer = n
+        return mon, nummer
+
+    def bereitstellen(self):
+        """im Hintergrund: Liste und Symbole schon vorbereiten, damit das erste Oeffnen sofort geht"""
+        self.daten()
+        geo = self.monitor()[0].get_geometry()
+        self._masse_aus(geo.width, geo.height)
+        self.hintergrund_klein()
+        GLib.idle_add(self.vorladen, priority=GLib.PRIORITY_LOW)
+
+    def _masse_aus(self, W, H):
+        if (W, H) != (self.W, self.H):
+            self.hg = None
+            self._seitenbild = None
+        self.W, self.H = W, H
+        oben = max(78, H * 0.12)
+        unten = max(64, H * 0.10)
+        rand = W * 0.11
+        zw = (W - 2 * rand) / SPALTEN
+        zh = (H - oben - unten) / ZEILEN
+        schrift = max(10.0, min(13.0, H / 66))
+        zeile_px = schrift * 1.45
+        icon = int(min(zw * 0.62, (zh - zeile_px - 10) * 0.92, 128))
+        self.g = dict(oben=oben, unten=unten, rand=rand, zw=zw, zh=zh, icon=max(32, icon),
+                      schrift=schrift, zeile=zeile_px)
+        self.suche.set_margin_top(int(max(22, oben * 0.38)))
+        self.suche.set_size_request(int(min(280, W * 0.24)), -1)
+        self.platzhalter.set_margin_top(int(max(22, oben * 0.38)))
+
+    # ---------------------------------------------------------------- Starten
+    def starten(self, k):
+        if k.ordner:
+            self.ordner_auf(k)
+            return
+        try:
+            ctx = Gdk.Display.get_default().get_app_launch_context()
+            ctx.set_timestamp(self.zeit())
+            k.info.launch([], ctx)
+        except GLib.Error as e:
+            print("boskoop-obstkorb:", e, file=sys.stderr)
+        self.schliessen()
+
+    def starten_auswahl(self):
+        liste = self.liste()
+        if self.auswahl is not None and self.auswahl < len(liste):
+            self.starten(liste[self.auswahl])
+        elif self.treffer:
+            self.starten(self.treffer[0])
+
+    # ---------------------------------------------------------------- Suche
+    def suche_geaendert(self, *_a):
+        text = self.suche.get_text().strip().lower()
+        sc = self.suche.get_style_context()
+        if text or self.suche_aktiv:
+            sc.remove_class("leer")
+            self.platzhalter.hide()
+            self.suche.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "system-search-symbolic")
+            self.suche.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY,
+                                               "edit-clear-symbolic" if text else None)
+        else:
+            sc.add_class("leer")
+            self.platzhalter.show()
+            self.suche.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, None)
+            self.suche.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, None)
+        if not text:
+            self.treffer = None
+            self.auswahl = None
+        else:
+            werte = []
+            for p in self.alle:
+                w = p.treffer(text)
+                if w:
+                    # Programme im Raster vor reinen Einstellungsfenstern
+                    werte.append((-w - (0 if p.nur_suche else 5), GLib.utf8_collate_key(p.name.lower(), -1), p))
+            werte.sort(key=lambda x: (x[0], x[1]))
+            self.treffer = [p for _w, _k, p in werte]
+            self.auswahl = 0 if self.treffer else None
+        if self.ordner is not None:
+            self.ordner, self.ordner_t, self.ordner_anim = None, 0.0, None
+        self.zu_seite(0, sofort=True)
+        self.flaeche.queue_draw()
+
+    def suche_geklickt(self, *_a):
+        if not self.suche_aktiv:
+            self.suche_aktiv = True
+            self.suche_geaendert()
+        return False
+
+    # ---------------------------------------------------------------- Maus und Trackpad
+    def gedrueckt(self, _w, ev):
+        if ev.type != Gdk.EventType.BUTTON_PRESS or ev.button != 1:
+            return False
+        if self.ordner is not None:
+            n = self.ordner_kachel_bei(ev.x, ev.y)
+            self.ordner_druck = n if isinstance(n, int) else None
+            self.flaeche.queue_draw()
+            return True
+        self.druck = (self.kachel_bei(ev.x, ev.y), ev.x, ev.y)
+        self.flaeche.queue_draw()
+        return True
+
+    def bewegt(self, _w, ev):
+        if self.druck is None or self.druck[0] is None or self.treffer is not None:
+            return False
+        if not (ev.state & Gdk.ModifierType.BUTTON1_MASK):
+            return False
+        n, x0, y0 = self.druck
+        if self.zieh is None:
+            if abs(ev.x - x0) + abs(ev.y - y0) < 9:
+                return False
+            self.zieh = {"i": n, "x": ev.x, "y": ev.y, "ziel": n}
+            self.pos = {}
+            for m, k in enumerate(self.kacheln):
+                self.pos[k.id] = self.zelle(m)
+        self.zieh["x"], self.zieh["y"] = ev.x, ev.y
+        ziel = self.ziel_bei(ev.x, ev.y)
+        if ziel is not None:
+            self.zieh["ziel"] = ziel
+        # am Rand verweilen: zur Nachbarseite
+        rand = self.g["rand"] * 0.6
+        if ev.x < rand and self.seite > 0:
+            self.zieh_rand = self.zieh_rand if (self.zieh_rand and self.zieh_rand[0] == -1) else (-1, time.monotonic())
+        elif ev.x > self.W - rand:
+            self.zieh_rand = self.zieh_rand if (self.zieh_rand and self.zieh_rand[0] == 1) else (1, time.monotonic())
+        else:
+            self.zieh_rand = None
+        self.tick()
+        return True
+
+    def ziel_bei(self, x, y):
+        g = self.g
+        if y < g["oben"] or y > self.H - g["unten"]:
+            return None
+        r = min(SPALTEN - 1, max(0, int((x - g["rand"]) // g["zw"])))
+        s = min(ZEILEN - 1, max(0, int((y - g["oben"]) // g["zh"])))
+        n = self.seite * SPALTEN * ZEILEN + s * SPALTEN + r
+        return min(n, len(self.kacheln) - 1)
+
+    def losgelassen(self, _w, ev):
+        if ev.button != 1:
+            return False
+        if self.ordner is not None:
+            n = self.ordner_kachel_bei(ev.x, ev.y)
+            vorher, self.ordner_druck = self.ordner_druck, None
+            if n == "aussen":
+                self.ordner_zu()
+            elif isinstance(n, int) and n == vorher:
+                self.starten(self.ordner.inhalt[n])
+            self.flaeche.queue_draw()
+            return True
+        druck, self.druck = self.druck, None
+        if self.zieh is not None:
+            z = self.zieh
+            self.zieh = None
+            self.zieh_rand = None
+            k = self.kacheln.pop(z["i"])
+            self.kacheln.insert(min(z["ziel"], len(self.kacheln)), k)
+            # das losgelassene Symbol gleitet von der Hand an seinen Platz
+            self.pos[k.id] = (z["x"], z["y"] - self.g["icon"] / 2)
+            reihenfolge_speichern([x.id for x in self.kacheln])
+            self.tick()
+            return True
+        if druck is None:
+            return True
+        n = self.kachel_bei(ev.x, ev.y)
+        if n is not None and n == druck[0]:
+            self.starten(self.liste()[n])
+            return True
+        if druck[0] is None and n is None:
+            p = self.punkt_bei(ev.x, ev.y)
+            if p is not None:
+                self.zu_seite(p)
+            elif abs(ev.x - druck[1]) + abs(ev.y - druck[2]) < 9:
+                self.schliessen()  # Klick daneben: zu, wie am Mac
+        self.flaeche.queue_draw()
+        return True
+
+    def gerollt(self, _w, ev):
+        if self.ordner is not None:
+            m = self.ordner_masse()
+            if m["reihen"] > m["sichtbar"]:
+                ok, dx, dy = ev.get_scroll_deltas()
+                if not ok:
+                    dy = {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(ev.direction, 0)
+                hoechst = (m["reihen"] - m["sichtbar"]) * m["zh"]
+                self.ordner_scroll = max(0.0, min(hoechst, self.ordner_scroll + dy * 24))
+                self.flaeche.queue_draw()
+            return True
+        quelle = ev.get_source_device()
+        trackpad = quelle is not None and quelle.get_source() == Gdk.InputSource.TOUCHPAD
+        ok, dx, dy = ev.get_scroll_deltas()
+        if PROTOKOLL:
+            print("%.3f ok=%s dx=%.3f dy=%.3f stop=%s quelle=%s" % (
+                time.monotonic(), ok, dx, dy, ev.is_stop, quelle.get_name() if quelle else "-"),
+                file=PROTOKOLL, flush=True)
+        if quelle is not None and "schwung" in (quelle.get_name() or "").lower():
+            # Nachschwung von boskoops Schwung (virtuelles Geraet): blaettert nicht weiter, die Seite rastet
+            # nach dem Loslassen selbst ein wie am Mac
+            return True
+        if ok and not trackpad:
+            # Trackpad, das Xorg nicht als solches meldet (oder Schwung, der Nachschwung schickt): feine,
+            # krumme Schritte sind Finger, ganze Schritte (1,0) ein Mausrad
+            trackpad = ev.is_stop or any(abs(v) > 0 and abs(v - round(v)) > 0.001 for v in (dx, dy))
+        if not ok:
+            richtung = {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.LEFT: -1,
+                        Gdk.ScrollDirection.DOWN: 1, Gdk.ScrollDirection.RIGHT: 1}.get(ev.direction, 0)
+            dx, dy, trackpad = richtung, 0, False
+        jetzt = time.monotonic()
+        if not trackpad:
+            # Mausrad: eine Seite pro Raste
+            if jetzt < self.sperre_bis:
+                return True
+            d = dx if abs(dx) > abs(dy) else dy
+            if abs(d) >= 0.5:
+                self.zu_seite(self.seite + (1 if d > 0 else -1))
+                self.sperre_bis = jetzt + 0.22
+            return True
+        if jetzt < self.sperre_bis:
+            return True  # Nachschwung nach dem Loslassen (Schwung) nicht als neues Wischen nehmen
+        d = dx if abs(dx) >= abs(dy) else dy
+        if ev.is_stop:
+            if self.finger is not None:
+                self.finger_ende()
+            return True
+        if self.finger is None:
+            self.finger = (self.seite_pos, 0.0, jetzt, 0.0)
+            self.blaettern = None
+        start, summe, _z, _v = self.finger
+        # so viele Punkte pro Schritt, wie GTK selbst beim Rollen nimmt (Seitenbreite hoch 2/3): die Seite
+        # liegt dann unter den Fingern wie Text in einem Fenster
+        px = d * self.W ** (2.0 / 3.0)
+        dt = max(0.004, jetzt - _z)
+        tempo = 0.6 * _v + 0.4 * (px / dt) if summe else px / dt
+        summe += px
+        self.finger = (start, summe, jetzt, tempo)
+        pos = start + summe / self.W
+        hoechst = self.seiten() - 1
+        if pos < 0:
+            pos = pos * 0.3
+        elif pos > hoechst:
+            pos = hoechst + (pos - hoechst) * 0.3
+        self.seite_pos = pos
+        self.tick()
+        return True
+
+    def finger_ende(self):
+        start, summe, _z, tempo = self.finger
+        self.finger = None
+        ziel = round(start)
+        if summe / self.W > 0.18 or (summe > 0 and tempo > 600):
+            ziel += 1
+        elif summe / self.W < -0.18 or (summe < 0 and tempo < -600):
+            ziel -= 1
+        self.sperre_bis = time.monotonic() + 0.35
+        self.zu_seite(ziel)
+
+    # ---------------------------------------------------------------- Tastatur
+    def taste(self, _w, ev):
+        k = ev.keyval
+        strg = ev.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD1_MASK)
+        if k == Gdk.KEY_Escape:
+            if self.ordner is not None:
+                self.ordner_zu()
+            elif self.suche.get_text():
+                self.suche.set_text("")
+            else:
+                self.schliessen()
+            return True
+        if self.ordner is not None and k not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            return False
+        liste = self.liste()
+        pro = SPALTEN * ZEILEN
+        if k in (Gdk.KEY_Left, Gdk.KEY_Right) and strg:
+            self.zu_seite(self.seite + (1 if k == Gdk.KEY_Right else -1))
+            return True
+        if k in (Gdk.KEY_Page_Down, Gdk.KEY_Page_Up):
+            self.zu_seite(self.seite + (1 if k == Gdk.KEY_Page_Down else -1))
+            return True
+        schritte = {Gdk.KEY_Left: -1, Gdk.KEY_Right: 1, Gdk.KEY_Up: -SPALTEN, Gdk.KEY_Down: SPALTEN,
+                    Gdk.KEY_Tab: 1, Gdk.KEY_ISO_Left_Tab: -1}
+        if k in schritte and liste:
+            if self.auswahl is None:
+                self.auswahl = self.seite * pro
+            else:
+                self.auswahl = max(0, min(len(liste) - 1, self.auswahl + schritte[k]))
+            if self.auswahl // pro != self.seite:
+                self.zu_seite(self.auswahl // pro)
+            self.flaeche.queue_draw()
+            return True
+        if k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.starten_auswahl()
+            return True
+        return False
+
+
+class Obstkorb:
+    def __init__(self):
+        self.fenster = Fenster(self.beenden)
+        self.schleife = GLib.MainLoop()
+        if DIENST:
+            with open(PIDDATEI, "w") as f:
+                f.write(str(os.getpid()))
+            GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.signal)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: self.beenden() or False)
+            monitor = Gio.AppInfoMonitor.get()
+            monitor.connect("changed", self.programme_geaendert)
+            self.monitor = monitor
+            Gtk.IconTheme.get_default().connect("changed", self.thema_geaendert)
+            self.fenster.realize()
+            GLib.idle_add(lambda: self.fenster.bereitstellen() and False, priority=GLib.PRIORITY_LOW)
+        else:
+            GLib.idle_add(lambda: self.fenster.oeffnen() and False)
+
+    def programme_geaendert(self, *_a):
+        self.fenster.neu_laden = True
+
+    def thema_geaendert(self, *_a):
+        self.fenster.symbole.clear()
+
+    def signal(self):
+        if self.fenster.offen and not (self.fenster.anim and self.fenster.anim[0] == "zu"):
+            self.fenster.schliessen()
+        else:
+            self.fenster.oeffnen()
+        return True
+
+    def beenden(self):
+        Gtk.main_quit()
+
+    def lauf(self):
+        Gtk.main()
+
+
+def bildschirmfoto(pfad):
+    """Test ohne Bildschirm-Werkzeug: das Fenster (ganz offen) als PNG speichern"""
+    seite = int(sys.argv[sys.argv.index("--seite") + 1]) if "--seite" in sys.argv else 0
+    such = sys.argv[sys.argv.index("--suche") + 1] if "--suche" in sys.argv else ""
+    ok = Obstkorb()
+    f = ok.fenster
+
+    def fertig():
+        f.anim = None
+        f.t = 1.0
+        f.suche.set_opacity(1)
+        if such:
+            f.suche.set_text(such)
+        if seite:
+            f.zu_seite(seite, sofort=True)
+        if "--ordner" in sys.argv:
+            for k in f.kacheln:
+                if k.ordner:
+                    f.ordner, f.ordner_t = k, 1.0
+        f.queue_draw()
+        GLib.timeout_add(400, speichern)
+        return False
+
+    def speichern():
+        win = f.get_window()
+        b, h = win.get_width(), win.get_height()
+        pb = Gdk.pixbuf_get_from_window(win, 0, 0, b, h)
+        pb.savev(pfad, "png", [], [])
+        Gtk.main_quit()
+        return False
+
+    GLib.timeout_add(700, fertig)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    GLib.set_prgname("boskoop-obstkorb")
+    if "--bild" in sys.argv:
+        bildschirmfoto(sys.argv[sys.argv.index("--bild") + 1])
+        sys.exit(0)
+    Obstkorb().lauf()
+    if DIENST:
+        try:
+            if open(PIDDATEI).read().strip() == str(os.getpid()):
+                os.unlink(PIDDATEI)
+        except OSError:
+            pass

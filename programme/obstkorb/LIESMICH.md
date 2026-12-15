@@ -1,0 +1,32 @@
+# Obstkorb (wie Launchpad am Mac)
+
+Alle Programme auf einen Blick: Dock-Symbol „Programme“, vier Finger zusammenziehen oder Vogelperspektive → Programme.
+Früher war das Xfces Fenster `xfce4-appfinder` (eine Liste mit Kategorien). Jetzt ist es ein eigenes, kleines
+Programm, das aussieht und sich anfühlt wie Launchpad:
+
+- **Vollbild** über dem weichgezeichneten, abgedunkelten Schreibtischbild (mit „Transparenz reduzieren“ einfarbig).
+- **Große Symbole** in Seiten zu 7 × 5, Punkte für die Seiten unten. Zwei Finger seitwärts blättern, die Seite folgt
+  den Fingern; Mausrad, ⌘← ⌘→, Bild↑ Bild↓ und ein Klick auf einen Punkt gehen auch.
+- **Suchfeld oben**, gleich bereit: einfach tippen. Findet auch Mac-Namen aus der Lupe („Safari“, „Vorschau“ …) und die
+  Einstellungsfenster von Xfce, die nicht im Raster stehen. Pfeiltasten wählen, ⏎ startet, esc leert bzw. schließt.
+- **Ordner „Andere“** mit den Systemwerkzeugen (wie am Mac). Klick öffnet ihn, Klick daneben oder esc schließt ihn.
+- **Umordnen:** Symbol ziehen, die anderen rücken weich zur Seite; am Rand kurz warten blättert weiter. Die Reihenfolge
+  steht in `~/.config/boskoop/obstkorb.json` (löschen = wieder alphabetisch). Neue Programme kommen ans Ende.
+- **Schließen** wie am Mac: Klick ins Leere, esc, ein Programm starten, ⌘Tab oder nochmal das Dock-Symbol.
+- **Bewegung:** geht in 240 ms weich auf (Symbole kommen leicht vergrößert herein) und in 170 ms zu. Mit
+  „Bewegung reduzieren“ (Bedienungshilfen) gibt es gar keine Animation.
+- **Schnell:** ab dem Anmelden steht er im Hintergrund bereit (Autostart `boskoop-obstkorb --dienst`, rund 60 MB, nur
+  auf Macs mit mindestens 3 GB) und geht sofort auf. Beim Auf- und Zugehen wird die Seite als ein fertiges Bild
+  vergrößert und eingeblendet, nicht jedes Symbol einzeln.
+
+Abschalten für ein Konto: `touch ~/.config/boskoop/obstkorb-nicht-bereithalten` (dann startet er bei jedem Öffnen neu,
+knapp eine Sekunde). Das alte Xfce-Fenster statt des Obstkorbs: `touch ~/.config/boskoop/obstkorb-klassisch`.
+Alt+F3 öffnet weiterhin das Xfce-Fenster, Alt+F2 den Befehl-ausführen-Dialog.
+
+Test ohne Bildschirmwerkzeug: `boskoop-obstkorb-fenster --bild /tmp/obstkorb.png [--seite 1] [--suche text] [--ordner]`
+(mit `BOSKOOP_OBSTKORB_BILD=bild.jpg` ein anderes Schreibtischbild).
+
+| Datei | wohin |
+|---|---|
+| `boskoop-obstkorb` | `/usr/local/bin/boskoop-obstkorb-fenster` (Python, GTK 3, cairo) |
+| `boskoop-obstkorb.sh` | `/usr/local/bin/boskoop-obstkorb` (zeigen per Signal, sonst starten, sonst Xfce-Fenster) |
