@@ -1185,6 +1185,10 @@ class Fenster(Gtk.Window):
             print("%.3f ok=%s dx=%.3f dy=%.3f stop=%s quelle=%s" % (
                 time.monotonic(), ok, dx, dy, ev.is_stop, quelle.get_name() if quelle else "-"),
                 file=PROTOKOLL, flush=True)
+        if quelle is not None and "schwung" in (quelle.get_name() or "").lower():
+            # Nachschwung von boskoops Schwung (virtuelles Geraet): blaettert nicht weiter, die Seite rastet
+            # nach dem Loslassen selbst ein wie am Mac
+            return True
         if ok and not trackpad:
             # Trackpad, das Xorg nicht als solches meldet (oder Schwung, der Nachschwung schickt): feine,
             # krumme Schritte sind Finger, ganze Schritte (1,0) ein Mausrad
