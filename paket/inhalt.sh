@@ -266,12 +266,9 @@ for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch in
 for f in deb-bauen.sh $(cd $C/programme/plank-stapel && ls *.patch); do
     put $C/programme/plank-stapel/$f $W/plank-stapel/$f 644; done
 put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
-put $C/programme/fenster-genie/deb-bauen.sh   $W/fenster-genie/deb-bauen.sh 644
-put $C/programme/fenster-genie/genie.patch    $W/fenster-genie/genie.patch 644
-put $C/programme/fenster-genie/zoom.patch     $W/fenster-genie/zoom.patch 644
-put $C/programme/fenster-genie/bedienungshilfen.patch $W/fenster-genie/bedienungshilfen.patch 644
-put $C/programme/fenster-genie/cmd-tab.patch $W/fenster-genie/cmd-tab.patch 644
-put $C/programme/fenster-genie/schreibtisch.patch $W/fenster-genie/schreibtisch.patch 644
+# alle Aenderungen am Fenstermanager (vorher fehlten kacheln.patch und einblenden.patch, dann scheiterte der Neubau)
+for f in deb-bauen.sh $(cd $C/programme/fenster-genie && ls *.patch); do
+    put $C/programme/fenster-genie/$f $W/fenster-genie/$f 644; done
 put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
 put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
@@ -282,12 +279,16 @@ put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/bo
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 
+# ---------- Sperrbild sofort beim Aufklappen: sperren und warten, bis die Sperre zu sehen ist ----------
+put $C/programme/sperrbild-sofort/boskoop-sperren usr/local/bin/boskoop-sperren 755
+
 # ---------- Toene wie am Mac (selbst gerechnet): Klangthema boskoop, Startton ----------
 TO=$C/programme/toene
 python3 -I "$TO/machen.py" "$R/usr/share/sounds/boskoop/stereo" >/dev/null
 put $TO/index.theme               usr/share/sounds/boskoop/index.theme 644
 put $TO/boskoop-ton               usr/local/bin/boskoop-ton 755
 put $TO/boskoop-startton.desktop  etc/xdg/autostart/boskoop-startton.desktop 644
+put $TO/boskoop-stromton.desktop  etc/xdg/autostart/boskoop-stromton.desktop 644
 
 # ---------- Bildschirmschoner "Alte Sorten" (alte Linux-Oberflaechen, siehe programme/alte-sorten/LIESMICH.md) ----------
 AS=$C/programme/alte-sorten

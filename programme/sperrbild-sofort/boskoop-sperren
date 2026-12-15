@@ -1,0 +1,21 @@
+#!/bin/sh
+# boskoop-sperren: Bildschirm sperren und erst zurueckkehren, wenn die Sperre wirklich auf dem Bildschirm ist.
+# Xfce schickt den Mac sonst schon schlafen, bevor das Sperrbild gemalt ist. Nach dem Aufklappen sieht man dann
+# kurz den offenen Schreibtisch, bevor die Sperre kommt. Mit diesem Befehl als Sperr-Befehl (xfce4-session
+# /general/LockCommand) ist das letzte Bild vor dem Schlafen schon das Sperrbild: Aufklappen zeigt sofort die Sperre.
+# Wartet hoechstens 1,5 s; laeuft der Bildschirmschoner nicht, wird nichts gesperrt und der Befehl meldet einen Fehler,
+# damit Xfce wie gewohnt nachfragt.
+# Wichtig: hier nie xflock4 aufrufen (xflock4 ruft diesen Befehl auf).
+dbus() { gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver --method "org.xfce.ScreenSaver.$1" 2>/dev/null; }
+if ! dbus Lock >/dev/null; then
+    command -v xfce4-screensaver-command >/dev/null || exit 1
+    xfce4-screensaver-command --lock >/dev/null 2>&1 || exit 1
+fi
+i=0
+while [ $i -lt 25 ]; do
+    case "$(dbus GetActive)" in *true*) break ;; esac
+    sleep 0.04; i=$((i + 1))
+done
+# dem Compositor ein paar Bilder Zeit geben, das Sperrbild wirklich zu zeigen
+sleep 0.25
+exit 0
