@@ -273,8 +273,10 @@ for f in deb-bauen.sh $(cd $C/programme/fenster-genie && ls *.patch); do
     put $C/programme/fenster-genie/$f $W/fenster-genie/$f 644; done
 put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
+put $C/programme/appmenu-fest/schreibtisch-menue.patch $W/appmenu-fest/schreibtisch-menue.patch 644
 put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
 put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
+put $C/programme/schreibtisch-klick/menue.patch  $W/schreibtisch-klick/menue.patch 644
 put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
 put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
 put $C/programme/tippen-ueberall/deb-bauen.sh $W/tippen-ueberall/deb-bauen.sh 644

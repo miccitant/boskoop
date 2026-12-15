@@ -1,0 +1,51 @@
+--- lib/appmenu-bamf.vala
++++ lib/appmenu-bamf.vala
+@@ -121,13 +121,47 @@
+             else if(type == ModelType.DBUSMENU)
+                 create_dbusmenu_for_bamf_window(widget,active_window);
+             else if(type == ModelType.DESKTOP)
+-                helper = new DesktopHelper(widget);
++            {
++                /* boskoop: bringt der Schreibtisch ein eigenes Menue mit (Spuernase wie der Finder
++                 * am Mac), dieses zeigen statt der Ordnerliste - auch wenn gar kein Fenster vorne ist. */
++                unowned Bamf.Window? schreibtisch = boskoop_schreibtisch();
++                if (schreibtisch != null && schreibtisch.get_utf8_prop("_GTK_MENUBAR_OBJECT_PATH") != null
++                    && schreibtisch.get_utf8_prop("_GTK_UNIQUE_BUS_NAME") != null)
++                    helper = boskoop_schreibtisch_menue(widget, schreibtisch);
++                else
++                    helper = new DesktopHelper(widget);
++            }
+             else if(type == ModelType.STUB)
+             {
+                 helper = get_stub_helper_with_bamf(widget,active_application);
+                 widget.set_menubar(null);
+             }
+         }
++        private unowned Bamf.Window? boskoop_schreibtisch()
++        {
++            if (active_window != null && active_window.get_window_type() == Bamf.WindowType.DESKTOP)
++                return active_window;
++            unowned Bamf.Window? gefunden = null;
++            desktop_menus.foreach((xid, fenster) => {
++                if (gefunden == null)
++                    gefunden = fenster;
++            });
++            return gefunden;
++        }
++        private Helper boskoop_schreibtisch_menue(MenuWidget w, Bamf.Window fenster)
++        {
++            DesktopAppInfo? info = new DesktopAppInfo("thunar.desktop");
++            string? title = info != null ? info.get_name() : null;
++            if (title == null)
++                title = fenster.get_name();
++            return new MenuModelHelper(w,
++                fenster.get_utf8_prop("_GTK_UNIQUE_BUS_NAME"),
++                fenster.get_utf8_prop("_GTK_APP_MENU_OBJECT_PATH"),
++                fenster.get_utf8_prop("_GTK_MENUBAR_OBJECT_PATH"),
++                fenster.get_utf8_prop("_GTK_APPLICATION_OBJECT_PATH"),
++                fenster.get_utf8_prop("_GTK_WINDOW_OBJECT_PATH"),
++                null, title, info);
++        }
+         private void register_menu_window(uint window_id, string sender, ObjectPath menu_object_path)
+         {
+             if (window_id != matcher.get_active_window().get_xid())

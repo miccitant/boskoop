@@ -1,0 +1,1210 @@
+--- src/xfdesktop-file-icon-manager.c
++++ src/xfdesktop-file-icon-manager.c
+@@ -58,6 +58,8 @@
+ 
+ #include <gio/gio.h>
+ #include <gdk/gdkkeysyms.h>
++#include <gdk/gdkx.h>
++#include <gio/gdesktopappinfo.h>
+ 
+ #ifdef HAVE_THUNARX
+ #include <thunarx/thunarx.h>
+@@ -647,6 +649,240 @@
+     g_list_free(selected);
+ }
+ 
++static gchar *boskoop_wie_spuernase(const gchar *msgid);
++static void boskoop_fenster_angaben(GtkWidget *desktop, gpointer user_data);
++
++/* boskoop: Umbenennen direkt im Namen unter dem Symbol, wie im Finder am Mac (statt eigenem Fenster).
++ * Ein randloses Feld legt sich genau über die Beschriftung; Zeilenschalter übernimmt, Esc bricht ab,
++ * ein Klick daneben übernimmt ebenfalls.  Ausgewählt ist der Name ohne Endung. */
++typedef struct {
++    XfdesktopFileIconManager *fmanager;
++    GFile *datei;
++    gchar *alt;
++    GtkWidget *fenster;
++    GtkWidget *text;
++    gint breite;
++    gboolean fertig;
++} BoskoopUmbenennen;
++
++static void
++boskoop_umbenennen_ergebnis(GObject *quelle, GAsyncResult *res, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = user_data;
++    GError *fehler = NULL;
++    GFile *neu = g_file_set_display_name_finish(G_FILE(quelle), res, &fehler);
++    if(neu)
++        g_object_unref(neu);
++    else if(fehler) {
++        if(!g_error_matches(fehler, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
++            gchar *titel = boskoop_wie_spuernase("_Rename...");
++            xfce_message_dialog(NULL, titel, "dialog-error", fehler->message, NULL,
++                                XFCE_BUTTON_TYPE_MIXED, "window-close", _("_Close"), GTK_RESPONSE_ACCEPT, NULL);
++            g_free(titel);
++        }
++        g_error_free(fehler);
++    }
++    g_object_unref(fmanager);
++}
++
++static void
++boskoop_umbenennen_ende(BoskoopUmbenennen *u, gboolean uebernehmen)
++{
++    GtkTextBuffer *puffer;
++    GtkTextIter a, b;
++    gchar *neu;
++
++    if(u->fertig)
++        return;
++    u->fertig = TRUE;
++    puffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(u->text));
++    gtk_text_buffer_get_bounds(puffer, &a, &b);
++    neu = g_strstrip(gtk_text_buffer_get_text(puffer, &a, &b, FALSE));
++    if(uebernehmen && *neu && !strchr(neu, '/') && g_strcmp0(neu, u->alt) != 0)
++        g_file_set_display_name_async(u->datei, neu, G_PRIORITY_DEFAULT, NULL,
++                                      boskoop_umbenennen_ergebnis, g_object_ref(u->fmanager));
++    g_free(neu);
++    gtk_widget_destroy(u->fenster);
++}
++
++static void
++boskoop_umbenennen_weg(GtkWidget *w, gpointer user_data)
++{
++    BoskoopUmbenennen *u = user_data;
++    g_object_unref(u->datei);
++    g_object_unref(u->fmanager);
++    g_free(u->alt);
++    g_free(u);
++}
++
++static gboolean
++boskoop_umbenennen_taste(GtkWidget *w, GdkEventKey *evt, gpointer user_data)
++{
++    BoskoopUmbenennen *u = user_data;
++    if(evt->keyval == GDK_KEY_Escape) {
++        boskoop_umbenennen_ende(u, FALSE);
++        return TRUE;
++    }
++    if(evt->keyval == GDK_KEY_Return || evt->keyval == GDK_KEY_KP_Enter || evt->keyval == GDK_KEY_ISO_Enter) {
++        boskoop_umbenennen_ende(u, TRUE);
++        return TRUE;
++    }
++    if(evt->keyval == GDK_KEY_Tab)
++        return TRUE;
++    return FALSE;
++}
++
++static gboolean
++boskoop_umbenennen_fokus_weg(GtkWidget *w, GdkEventFocus *evt, gpointer user_data)
++{
++    boskoop_umbenennen_ende(user_data, TRUE);
++    return FALSE;
++}
++
++/* Feld wächst mit dem Text nach unten (mehrzeilig wie am Mac) */
++static void
++boskoop_umbenennen_geaendert(GtkTextBuffer *puffer, gpointer user_data)
++{
++    BoskoopUmbenennen *u = user_data;
++    if(!u->fertig)
++        gtk_window_resize(GTK_WINDOW(u->fenster), u->breite, 1);
++}
++
++static gboolean
++boskoop_umbenennen_inline(XfdesktopFileIconManager *fmanager, XfdesktopFileIcon *icon)
++{
++    static GtkCssProvider *css = NULL;
++    GdkRectangle bild, text, gesamt;
++    GtkWidget *view = GTK_WIDGET(fmanager->priv->icon_view);
++    GdkWindow *gwin = gtk_widget_get_window(view);
++    GFileInfo *info = xfdesktop_file_icon_peek_file_info(icon);
++    GtkTextBuffer *puffer;
++    GtkTextIter a, b;
++    BoskoopUmbenennen *u;
++    const gchar *punkt;
++    gint ox = 0, oy = 0, x, y;
++    gboolean ordner;
++
++    if(!gwin || !XFDESKTOP_IS_REGULAR_FILE_ICON(icon) || !xfdesktop_file_icon_peek_file(icon)
++       || !xfdesktop_icon_get_extents(XFDESKTOP_ICON(icon), &bild, &text, &gesamt) || text.width <= 0)
++        return FALSE;
++    {
++        /* abschaltbar: ~/.config/boskoop/kein-direktes-umbenennen (dann wieder das Fenster) */
++        gchar *aus = g_build_filename(g_get_user_config_dir(), "boskoop", "kein-direktes-umbenennen", NULL);
++        gboolean nein = g_file_test(aus, G_FILE_TEST_EXISTS);
++        g_free(aus);
++        if(nein)
++            return FALSE;
++    }
++    gdk_window_get_origin(gwin, &ox, &oy);
++
++    if(!css) {
++        css = gtk_css_provider_new();
++        gtk_css_provider_load_from_data(css,
++            "window.boskoop-umbenennen { background: transparent; }\n"
++            "textview.boskoop-umbenennen, textview.boskoop-umbenennen text {"
++            "  background-color: @theme_base_color; color: @theme_text_color; }\n"
++            "textview.boskoop-umbenennen { border-radius: 4px; padding: 1px 3px;"
++            "  box-shadow: 0 0 0 2px @theme_selected_bg_color; }\n"
++            "textview.boskoop-umbenennen text selection { background-color: @theme_selected_bg_color;"
++            "  color: @theme_selected_fg_color; }\n", -1, NULL);
++    }
++
++    u = g_new0(BoskoopUmbenennen, 1);
++    u->fmanager = g_object_ref(fmanager);
++    u->datei = g_object_ref(xfdesktop_file_icon_peek_file(icon));
++    u->alt = g_strdup(info ? g_file_info_get_display_name(info) : xfdesktop_icon_peek_label(XFDESKTOP_ICON(icon)));
++    if(!u->alt) {
++        g_object_unref(u->datei);
++        g_object_unref(u->fmanager);
++        g_free(u);
++        return FALSE;
++    }
++    ordner = info && g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY;
++    u->breite = MAX(text.width + 16, 140);
++
++    u->fenster = gtk_window_new(GTK_WINDOW_TOPLEVEL);
++    gtk_window_set_screen(GTK_WINDOW(u->fenster), fmanager->priv->gscreen);
++    gtk_window_set_decorated(GTK_WINDOW(u->fenster), FALSE);
++    gtk_window_set_skip_taskbar_hint(GTK_WINDOW(u->fenster), TRUE);
++    gtk_window_set_skip_pager_hint(GTK_WINDOW(u->fenster), TRUE);
++    gtk_window_set_type_hint(GTK_WINDOW(u->fenster), GDK_WINDOW_TYPE_HINT_UTILITY);
++    gtk_window_set_keep_above(GTK_WINDOW(u->fenster), TRUE);
++    gtk_window_set_resizable(GTK_WINDOW(u->fenster), FALSE);
++    {
++        /* oben bleibt das Spürnase-Menü stehen (gleiche Menüleiste wie der Schreibtisch) */
++        GDesktopAppInfo *sp = g_desktop_app_info_new("thunar.desktop");
++        GDBusConnection *bus;
++        gtk_window_set_title(GTK_WINDOW(u->fenster), sp ? g_app_info_get_name(G_APP_INFO(sp)) : u->alt);
++        if(sp)
++            g_object_unref(sp);
++        bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++        if(bus) {
++            g_signal_connect_data(u->fenster, "realize", G_CALLBACK(boskoop_fenster_angaben), bus,
++                                  (GClosureNotify)(void (*)(void))g_object_unref, 0);
++        }
++    }
++    gtk_style_context_add_class(gtk_widget_get_style_context(u->fenster), "boskoop-umbenennen");
++    gtk_style_context_add_provider(gtk_widget_get_style_context(u->fenster), GTK_STYLE_PROVIDER(css),
++                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
++    {
++        GdkVisual *rgba = gdk_screen_get_rgba_visual(fmanager->priv->gscreen);
++        if(rgba && gdk_screen_is_composited(fmanager->priv->gscreen))
++            gtk_widget_set_visual(u->fenster, rgba);
++    }
++
++    u->text = gtk_text_view_new();
++    gtk_style_context_add_class(gtk_widget_get_style_context(u->text), "boskoop-umbenennen");
++    gtk_style_context_add_provider(gtk_widget_get_style_context(u->text), GTK_STYLE_PROVIDER(css),
++                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
++    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(u->text), GTK_WRAP_WORD_CHAR);
++    gtk_text_view_set_justification(GTK_TEXT_VIEW(u->text), GTK_JUSTIFY_CENTER);
++    gtk_text_view_set_accepts_tab(GTK_TEXT_VIEW(u->text), FALSE);
++    gtk_widget_set_size_request(u->text, u->breite - 4, -1);
++    gtk_widget_set_margin_start(u->text, 2);
++    gtk_widget_set_margin_end(u->text, 2);
++    gtk_widget_set_margin_top(u->text, 2);
++    gtk_widget_set_margin_bottom(u->text, 2);
++    {
++        /* gleiche Schrift wie die Beschriftung am Schreibtisch */
++        PangoContext *pc = gtk_widget_get_pango_context(view);
++        const PangoFontDescription *fd = pc ? pango_context_get_font_description(pc) : NULL;
++        if(fd) {
++            GtkCssProvider *schrift = gtk_css_provider_new();
++            gchar *regel = g_strdup_printf("textview { font-size: %dpt; }",
++                                           MAX(pango_font_description_get_size(fd) / PANGO_SCALE, 8));
++            gtk_css_provider_load_from_data(schrift, regel, -1, NULL);
++            gtk_style_context_add_provider(gtk_widget_get_style_context(u->text), GTK_STYLE_PROVIDER(schrift),
++                                           GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
++            g_object_unref(schrift);
++            g_free(regel);
++        }
++    }
++    gtk_container_add(GTK_CONTAINER(u->fenster), u->text);
++
++    puffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(u->text));
++    gtk_text_buffer_set_text(puffer, u->alt, -1);
++    /* Name ohne Endung auswählen, Ordner ganz (wie am Mac) */
++    gtk_text_buffer_get_bounds(puffer, &a, &b);
++    punkt = ordner ? NULL : strrchr(u->alt, '.');
++    if(punkt && punkt != u->alt)
++        gtk_text_buffer_get_iter_at_offset(puffer, &b, g_utf8_pointer_to_offset(u->alt, punkt));
++    gtk_text_buffer_select_range(puffer, &b, &a);
++
++    g_signal_connect(u->text, "key-press-event", G_CALLBACK(boskoop_umbenennen_taste), u);
++    g_signal_connect(u->fenster, "focus-out-event", G_CALLBACK(boskoop_umbenennen_fokus_weg), u);
++    g_signal_connect(puffer, "changed", G_CALLBACK(boskoop_umbenennen_geaendert), u);
++    g_signal_connect(u->fenster, "destroy", G_CALLBACK(boskoop_umbenennen_weg), u);
++
++    x = ox + text.x + text.width / 2 - u->breite / 2;
++    y = oy + text.y - 3;
++    gtk_window_move(GTK_WINDOW(u->fenster), MAX(x, 0), MAX(y, 0));
++    gtk_widget_show_all(u->fenster);
++    gtk_window_present_with_time(GTK_WINDOW(u->fenster), gtk_get_current_event_time());
++    gtk_widget_grab_focus(u->text);
++    return TRUE;
++}
++
+ static void
+ xfdesktop_file_icon_menu_rename(GtkWidget *widget,
+                                 gpointer user_data)
+@@ -668,6 +904,14 @@
+ 
+     toplevel = gtk_widget_get_toplevel(GTK_WIDGET(fmanager->priv->icon_view));
+ 
++    /* boskoop: ein Symbol direkt im Namen umbenennen wie am Mac */
++    if(g_list_length(files) == 1 && g_list_length(selected) == 1
++       && boskoop_umbenennen_inline(fmanager, XFDESKTOP_FILE_ICON(selected->data))) {
++        g_list_free(files);
++        g_list_free(selected);
++        return;
++    }
++
+     if(g_list_length(files) == 1) {
+         /* rename dialog for a single icon */
+         xfdesktop_file_utils_rename_file(g_list_first(files)->data,
+@@ -2700,6 +2944,56 @@
+     xfdesktop_file_icon_manager_load_desktop_folder(fmanager);
+ }
+ 
++/* boskoop: Mac-Tasten am Schreibtisch (⌘ = Strg), passend zum Spürnase-Menü oben */
++static gboolean
++boskoop_menue_taste(XfdesktopFileIconManager *fmanager, GdkEventKey *evt)
++{
++    static const struct { guint mods; guint taste; const gchar *aktion; const gchar *ziel; } tasten[] = {
++        { GDK_CONTROL_MASK, GDK_KEY_n, "neues-fenster", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_o, "oeffnen", NULL },
++        { GDK_CONTROL_MASK | GDK_SHIFT_MASK, GDK_KEY_o, "oeffnen-fenster", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_i, "informationen", NULL },
++        { GDK_MOD1_MASK, GDK_KEY_Return, "informationen", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_BackSpace, "papierkorb", NULL },
++        { GDK_CONTROL_MASK | GDK_SHIFT_MASK, GDK_KEY_BackSpace, "papierkorb-leeren", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_comma, "einstellungen", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_s, "nach-muster", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_h, "verborgene", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_plus, "groesser", NULL },
++        { GDK_CONTROL_MASK | GDK_SHIFT_MASK, GDK_KEY_plus, "groesser", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_KP_Add, "groesser", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_equal, "groesser", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_minus, "kleiner", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_KP_Subtract, "kleiner", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_0, "normalgroesse", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_KP_0, "normalgroesse", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_d, "lesezeichen-hinzu", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_l, "ort-oeffnen", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_f, "suchen", NULL },
++        { GDK_MOD1_MASK, GDK_KEY_Up, "gehe-zu", "home" },
++        { GDK_MOD1_MASK, GDK_KEY_Home, "gehe-zu", "home" },
++    };
++    GActionGroup *gruppe = g_object_get_data(G_OBJECT(fmanager), "boskoop-menue-befehle");
++    guint mods = evt->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_MOD1_MASK | GDK_MOD4_MASK);
++    guint taste = gdk_keyval_to_lower(evt->keyval);
++    gsize i;
++
++    if(!gruppe)
++        return FALSE;
++    if(taste == GDK_KEY_KP_Enter)
++        taste = GDK_KEY_Return;
++    for(i = 0; i < G_N_ELEMENTS(tasten); i++) {
++        if(tasten[i].mods != mods || tasten[i].taste != taste)
++            continue;
++        if(!g_action_group_get_action_enabled(gruppe, tasten[i].aktion))
++            return TRUE;
++        g_action_group_activate_action(gruppe, tasten[i].aktion,
++                                       tasten[i].ziel ? g_variant_new_string(tasten[i].ziel) : NULL);
++        return TRUE;
++    }
++    return FALSE;
++}
++
+ static gboolean
+ xfdesktop_file_icon_manager_key_press(GtkWidget *widget,
+                                       GdkEventKey *evt,
+@@ -2709,6 +3003,9 @@
+     GList *selected;
+     gboolean force_delete = FALSE;
+ 
++    if(boskoop_menue_taste(fmanager, evt))
++        return TRUE;
++
+     switch(evt->keyval) {
+         case GDK_KEY_Delete:
+         case GDK_KEY_KP_Delete:
+@@ -3285,6 +3582,866 @@
+ 
+ /* virtual functions */
+ 
++/* boskoop: Spürnase-Menü oben auch am Schreibtisch (wie der Finder am Mac).
++ * Der Schreibtisch legt eine Menüleiste (GMenuModel) auf den D-Bus und schreibt die
++ * _GTK_*-Angaben an sein Fenster; das Menü-Modul oben (boskoop appmenu-fest) zeigt sie,
++ * sobald der Schreibtisch vorne ist oder gar kein Fenster offen ist.  Aufbau und Texte wie
++ * im Spürnase-Fenster (Thunars Menüs und Übersetzungen); die Befehle wirken auf die
++ * ausgewählten Symbole am Schreibtisch. */
++#define BOSKOOP_MENUE_PFAD "/org/boskoop/Schreibtisch"
++
++static const gchar *
++boskoop_t(const gchar *de, const gchar *en)
++{
++    static gint deutsch = -1;
++    if(deutsch < 0) {
++        const gchar * const *namen = g_get_language_names();
++        deutsch = (namen && namen[0] && g_str_has_prefix(namen[0], "de")) ? 1 : 0;
++    }
++    return deutsch ? de : en;
++}
++
++/* Text wie im Spürnase-Fenster: Thunars eigene Übersetzung, ohne Unterstrich */
++static gchar *
++boskoop_wie_spuernase(const gchar *msgid)
++{
++    static gboolean gebunden = FALSE;
++    GString *t = g_string_new(NULL);
++    const gchar *s;
++    if(!gebunden) {
++        bind_textdomain_codeset("thunar", "UTF-8");
++        gebunden = TRUE;
++    }
++    for(s = dgettext("thunar", msgid); *s; s++)
++        if(*s != '_')
++            g_string_append_c(t, *s);
++    return g_string_free(t, FALSE);
++}
++
++static GList *
++boskoop_auswahl(XfdesktopFileIconManager *fmanager)
++{
++    return xfdesktop_icon_view_get_selected_items(fmanager->priv->icon_view);
++}
++
++static GtkWindow *
++boskoop_fenster(XfdesktopFileIconManager *fmanager)
++{
++    return GTK_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(fmanager->priv->icon_view)));
++}
++
++static gboolean
++boskoop_ist_ordner(XfdesktopFileIcon *icon)
++{
++    GFileInfo *info = xfdesktop_file_icon_peek_file_info(icon);
++    return info && g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY;
++}
++
++static void
++boskoop_ordner_zeigen(XfdesktopFileIconManager *fmanager, GFile *ordner)
++{
++    xfdesktop_file_utils_open_folder(ordner, fmanager->priv->gscreen, boskoop_fenster(fmanager));
++}
++
++static GFile *
++boskoop_ort(XfdesktopFileIconManager *fmanager, const gchar *ort)
++{
++    const gchar *pfad = NULL;
++    if(g_strcmp0(ort, "home") == 0)
++        return g_file_new_for_path(g_get_home_dir());
++    if(g_strcmp0(ort, "desktop") == 0)
++        return g_object_ref(fmanager->priv->folder);
++    if(g_strcmp0(ort, "documents") == 0)
++        pfad = g_get_user_special_dir(G_USER_DIRECTORY_DOCUMENTS);
++    else if(g_strcmp0(ort, "downloads") == 0)
++        pfad = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
++    else if(g_strcmp0(ort, "templates") == 0)
++        pfad = g_get_user_special_dir(G_USER_DIRECTORY_TEMPLATES);
++    else
++        return g_file_new_for_commandline_arg(ort);   /* trash:///, network:///, /, Lesezeichen */
++    return g_file_new_for_path(pfad ? pfad : g_get_home_dir());
++}
++
++static void
++boskoop_ort_zeigen(XfdesktopFileIconManager *fmanager, const gchar *ort)
++{
++    GFile *f = boskoop_ort(fmanager, ort);
++    boskoop_ordner_zeigen(fmanager, f);
++    g_object_unref(f);
++}
++
++/* Kopie / Verknüpfung über die Spürnase (zeigt Fortschritt und fragt bei Problemen) */
++static void
++boskoop_spuernase_kopieren(XfdesktopFileIconManager *fmanager, gboolean verknuepfung)
++{
++    GList *auswahl = boskoop_auswahl(fmanager), *l;
++    GPtrArray *quellen = g_ptr_array_new_with_free_func(g_free);
++    GPtrArray *ziele = g_ptr_array_new_with_free_func(g_free);
++    gchar *ordner = g_file_get_path(fmanager->priv->folder);
++    gchar *anzeige = g_strdup(gdk_display_get_name(gdk_screen_get_display(fmanager->priv->gscreen)));
++    GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++
++    for(l = auswahl; l; l = l->next) {
++        GFile *f = xfdesktop_file_icon_peek_file(XFDESKTOP_FILE_ICON(l->data));
++        gchar *pfad = f ? g_file_get_path(f) : NULL;
++        if(!pfad || !XFDESKTOP_IS_REGULAR_FILE_ICON(l->data)) {
++            g_free(pfad);
++            continue;
++        }
++        g_ptr_array_add(quellen, pfad);
++        if(!verknuepfung) {
++            gchar *name = g_path_get_basename(pfad);
++            gchar *neu = xfdesktop_file_utils_next_new_file_name(name, ordner);
++            g_ptr_array_add(ziele, g_build_filename(ordner, neu, NULL));
++            g_free(name);
++            g_free(neu);
++        }
++    }
++    g_ptr_array_add(quellen, NULL);
++    g_ptr_array_add(ziele, NULL);
++    if(bus && ordner && quellen->len > 1) {
++        GVariant *v = verknuepfung
++            ? g_variant_new("(s^ass&s&s)", ordner, (gchar **)quellen->pdata, ordner, anzeige, "")
++            : g_variant_new("(s^as^as&s&s)", ordner, (gchar **)quellen->pdata, (gchar **)ziele->pdata, anzeige, "");
++        g_dbus_connection_call(bus, "org.xfce.FileManager", "/org/xfce/FileManager", "org.xfce.FileManager",
++                               verknuepfung ? "LinkInto" : "CopyTo", v, NULL,
++                               G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL, NULL);
++    }
++    if(bus)
++        g_object_unref(bus);
++    g_ptr_array_free(quellen, TRUE);
++    g_ptr_array_free(ziele, TRUE);
++    g_free(ordner);
++    g_free(anzeige);
++    g_list_free(auswahl);
++}
++
++/* Verknüpfung daneben anlegen, benannt wie in der Spürnase („Verknüpfung mit X“) */
++static void
++boskoop_verknuepfung(XfdesktopFileIconManager *fmanager)
++{
++    GList *auswahl = boskoop_auswahl(fmanager), *l;
++    gchar *ordner = g_file_get_path(fmanager->priv->folder);
++    for(l = auswahl; l && ordner; l = l->next) {
++        GFile *f;
++        gchar *name, *wunsch, *neu, *ziel;
++        const gchar *punkt;
++        GFile *link;
++        GError *fehler = NULL;
++        if(!XFDESKTOP_IS_REGULAR_FILE_ICON(l->data))
++            continue;
++        f = xfdesktop_file_icon_peek_file(XFDESKTOP_FILE_ICON(l->data));
++        name = g_file_get_basename(f);
++        punkt = strrchr(name, '.');
++        if(!punkt || punkt == name)
++            punkt = name + strlen(name);
++        wunsch = g_strdup_printf(dgettext("thunar", "link to %.*s%s"), (int)(punkt - name), name, punkt);
++        neu = xfdesktop_file_utils_next_new_file_name(wunsch, ordner);
++        ziel = g_file_get_path(f);
++        link = g_file_new_build_filename(ordner, neu, NULL);
++        if(ziel && !g_file_make_symbolic_link(link, ziel, NULL, &fehler)) {
++            xfce_message_dialog(boskoop_fenster(fmanager), NULL, "dialog-error", fehler->message, NULL,
++                                XFCE_BUTTON_TYPE_MIXED, "window-close", _("_Close"), GTK_RESPONSE_ACCEPT, NULL);
++            g_clear_error(&fehler);
++        }
++        g_object_unref(link);
++        g_free(ziel); g_free(neu); g_free(wunsch); g_free(name);
++    }
++    g_free(ordner);
++    g_list_free(auswahl);
++}
++
++/* kleine Eingabe (Muster, Ort) */
++static gchar *
++boskoop_frage(XfdesktopFileIconManager *fmanager, const gchar *titel, const gchar *text, const gchar *vorgabe)
++{
++    GtkWidget *dlg = gtk_dialog_new_with_buttons(titel, NULL, GTK_DIALOG_MODAL,
++                                                 boskoop_t("Abbrechen", "Cancel"), GTK_RESPONSE_CANCEL,
++                                                 "OK", GTK_RESPONSE_OK, NULL);
++    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
++    GtkWidget *lbl = gtk_label_new(text), *eingabe = gtk_entry_new();
++    gchar *antwort = NULL;
++
++    gtk_window_set_screen(GTK_WINDOW(dlg), fmanager->priv->gscreen);
++    gtk_window_set_position(GTK_WINDOW(dlg), GTK_WIN_POS_CENTER);
++    gtk_container_set_border_width(GTK_CONTAINER(box), 12);
++    gtk_box_set_spacing(GTK_BOX(box), 8);
++    gtk_label_set_xalign(GTK_LABEL(lbl), 0);
++    gtk_entry_set_text(GTK_ENTRY(eingabe), vorgabe ? vorgabe : "");
++    gtk_entry_set_activates_default(GTK_ENTRY(eingabe), TRUE);
++    gtk_entry_set_width_chars(GTK_ENTRY(eingabe), 36);
++    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
++    gtk_box_pack_start(GTK_BOX(box), lbl, FALSE, FALSE, 0);
++    gtk_box_pack_start(GTK_BOX(box), eingabe, FALSE, FALSE, 0);
++    gtk_widget_show_all(dlg);
++    gtk_window_present(GTK_WINDOW(dlg));
++    if(gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_OK)
++        antwort = g_strdup(gtk_entry_get_text(GTK_ENTRY(eingabe)));
++    gtk_widget_destroy(dlg);
++    return antwort;
++}
++
++static void
++boskoop_nach_muster(XfdesktopFileIconManager *fmanager)
++{
++    gchar *titel = boskoop_wie_spuernase("Select _by Pattern...");
++    gchar *muster = boskoop_frage(fmanager, titel, boskoop_t("Muster (z. B. *.pdf):", "Pattern (e.g. *.pdf):"), "*");
++    if(muster && *muster) {
++        GPatternSpec *spec = g_pattern_spec_new(muster);
++        GHashTableIter it;
++        gpointer key, icon;
++        xfdesktop_icon_view_unselect_all(fmanager->priv->icon_view);
++        g_hash_table_iter_init(&it, fmanager->priv->icons);
++        while(g_hash_table_iter_next(&it, &key, &icon)) {
++            const gchar *name = xfdesktop_icon_peek_label(XFDESKTOP_ICON(icon));
++            if(name && g_pattern_spec_match_string(spec, name))
++                xfdesktop_icon_view_select_item(fmanager->priv->icon_view, XFDESKTOP_ICON(icon));
++        }
++        g_pattern_spec_free(spec);
++    }
++    g_free(muster);
++    g_free(titel);
++}
++
++static void
++boskoop_auswahl_umkehren(XfdesktopFileIconManager *fmanager)
++{
++    GList *auswahl = boskoop_auswahl(fmanager), *alle = NULL, *l;
++    GHashTableIter it;
++    gpointer key, icon;
++    for(l = auswahl; l; l = l->next)
++        g_object_ref(l->data);
++    g_hash_table_iter_init(&it, fmanager->priv->icons);
++    while(g_hash_table_iter_next(&it, &key, &icon))
++        alle = g_list_prepend(alle, icon);
++    for(guint i = 0; i < XFDESKTOP_SPECIAL_FILE_ICON_TRASH + 1; i++) {
++        gpointer s = g_hash_table_lookup(fmanager->priv->special_icons, GINT_TO_POINTER(i));
++        if(s)
++            alle = g_list_prepend(alle, s);
++    }
++    xfdesktop_icon_view_unselect_all(fmanager->priv->icon_view);
++    for(l = alle; l; l = l->next)
++        if(!g_list_find(auswahl, l->data))
++            xfdesktop_icon_view_select_item(fmanager->priv->icon_view, XFDESKTOP_ICON(l->data));
++    g_list_free(alle);
++    g_list_free_full(auswahl, g_object_unref);
++}
++
++static void
++boskoop_lesezeichen_hinzu(XfdesktopFileIconManager *fmanager)
++{
++    gchar *datei = g_build_filename(g_get_user_config_dir(), "gtk-3.0", "bookmarks", NULL);
++    gchar *inhalt = NULL;
++    GString *neu;
++    GList *auswahl = boskoop_auswahl(fmanager), *l, *ordner = NULL;
++
++    for(l = auswahl; l; l = l->next)
++        if(boskoop_ist_ordner(XFDESKTOP_FILE_ICON(l->data)))
++            ordner = g_list_append(ordner, xfdesktop_file_icon_peek_file(XFDESKTOP_FILE_ICON(l->data)));
++    if(!ordner)
++        ordner = g_list_append(ordner, fmanager->priv->folder);
++    g_file_get_contents(datei, &inhalt, NULL, NULL);
++    neu = g_string_new(inhalt ? inhalt : "");
++    if(neu->len && neu->str[neu->len - 1] != '\n')
++        g_string_append_c(neu, '\n');
++    for(l = ordner; l; l = l->next) {
++        gchar *uri = g_file_get_uri(G_FILE(l->data));
++        gchar *zeile = g_strconcat(uri, "\n", NULL);
++        gchar *zeile2 = g_strconcat(uri, " ", NULL);
++        gchar *mitte = g_strconcat("\n", zeile, NULL), *mitte2 = g_strconcat("\n", zeile2, NULL);
++        if(!g_str_has_prefix(neu->str, zeile) && !g_str_has_prefix(neu->str, zeile2)
++           && !strstr(neu->str, mitte) && !strstr(neu->str, mitte2))
++            g_string_append(neu, zeile);
++        g_free(uri); g_free(zeile); g_free(zeile2); g_free(mitte); g_free(mitte2);
++    }
++    {
++        gchar *dir = g_path_get_dirname(datei);
++        g_mkdir_with_parents(dir, 0700);
++        g_free(dir);
++    }
++    g_file_set_contents(datei, neu->str, -1, NULL);
++    g_string_free(neu, TRUE);
++    g_free(inhalt);
++    g_free(datei);
++    g_list_free(ordner);
++    g_list_free(auswahl);
++}
++
++static void
++boskoop_symbolgroesse(XfdesktopFileIconManager *fmanager, gint schritt)
++{
++    guint groesse = 48;
++    if(schritt != 0) {
++        g_object_get(G_OBJECT(fmanager->priv->desktop), "icon-size", &groesse, NULL);
++        groesse = CLAMP((gint)groesse + schritt, 16, 128);
++    }
++    g_object_set(G_OBJECT(fmanager->priv->desktop), "icon-size", groesse, NULL);
++}
++
++static void
++boskoop_menue_befehl(GSimpleAction *action, GVariant *parameter, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = XFDESKTOP_FILE_ICON_MANAGER(user_data);
++    const gchar *name = g_action_get_name(G_ACTION(action));
++    GtkWidget *view;
++    GList *auswahl, *l;
++
++    if(!fmanager->priv->inited)
++        return;
++    view = GTK_WIDGET(fmanager->priv->icon_view);
++    auswahl = boskoop_auswahl(fmanager);
++
++    if(g_str_equal(name, "neues-fenster"))
++        boskoop_ort_zeigen(fmanager, "home");
++    else if(g_str_equal(name, "gehe-zu"))
++        boskoop_ort_zeigen(fmanager, g_variant_get_string(parameter, NULL));
++    else if(g_str_equal(name, "oeffnen")) {
++        if(auswahl)
++            xfdesktop_file_icon_menu_open_all(view, fmanager);
++    } else if(g_str_equal(name, "oeffnen-fenster")) {
++        for(l = auswahl; l; l = l->next)
++            if(boskoop_ist_ordner(XFDESKTOP_FILE_ICON(l->data)))
++                boskoop_ordner_zeigen(fmanager, xfdesktop_file_icon_peek_file(XFDESKTOP_FILE_ICON(l->data)));
++    } else if(g_str_equal(name, "oeffnen-mit")) {
++        if(g_list_length(auswahl) == 1)
++            xfdesktop_file_icon_menu_other_app(view, fmanager);
++    } else if(g_str_equal(name, "neuer-ordner"))
++        xfdesktop_file_icon_menu_create_folder(NULL, fmanager);
++    else if(g_str_equal(name, "neues-dokument")) {
++        const gchar *vorlage = g_variant_get_string(parameter, NULL);
++        if(*vorlage) {
++            GFile *f = g_file_new_for_path(vorlage);
++            xfdesktop_file_utils_create_file_from_template(fmanager->priv->folder, f,
++                                                           fmanager->priv->gscreen, boskoop_fenster(fmanager));
++            g_object_unref(f);
++        } else
++            xfdesktop_file_utils_create_file(fmanager->priv->folder, "text/plain",
++                                             fmanager->priv->gscreen, boskoop_fenster(fmanager));
++    } else if(g_str_equal(name, "informationen")) {
++        if(auswahl)
++            xfdesktop_file_icon_menu_properties(view, fmanager);
++        else {
++            GList *f = g_list_prepend(NULL, fmanager->priv->folder);
++            xfdesktop_file_utils_show_properties_dialog(f, fmanager->priv->gscreen, boskoop_fenster(fmanager));
++            g_list_free(f);
++        }
++    } else if(g_str_equal(name, "umbenennen")) {
++        if(auswahl)
++            xfdesktop_file_icon_menu_rename(view, fmanager);
++    } else if(g_str_equal(name, "papierkorb"))
++        xfdesktop_file_icon_manager_delete_selected(fmanager, FALSE);
++    else if(g_str_equal(name, "loeschen"))
++        xfdesktop_file_icon_manager_delete_selected(fmanager, TRUE);
++    else if(g_str_equal(name, "papierkorb-leeren"))
++        xfdesktop_file_utils_empty_trash(fmanager->priv->gscreen, boskoop_fenster(fmanager));
++    else if(g_str_equal(name, "ausschneiden"))
++        xfdesktop_file_icon_menu_cut(view, fmanager);
++    else if(g_str_equal(name, "kopieren"))
++        xfdesktop_file_icon_menu_copy(view, fmanager);
++    else if(g_str_equal(name, "einsetzen")) {
++        if(clipboard_manager && xfdesktop_clipboard_manager_get_can_paste(clipboard_manager))
++            xfdesktop_clipboard_manager_paste_files(clipboard_manager, fmanager->priv->folder, view, NULL);
++    } else if(g_str_equal(name, "einsetzen-ordner")) {
++        if(g_list_length(auswahl) == 1 && boskoop_ist_ordner(XFDESKTOP_FILE_ICON(auswahl->data))
++           && clipboard_manager && xfdesktop_clipboard_manager_get_can_paste(clipboard_manager))
++            xfdesktop_file_icon_menu_paste_into_folder(view, fmanager);
++    } else if(g_str_equal(name, "alles-auswaehlen"))
++        xfdesktop_icon_view_select_all(fmanager->priv->icon_view);
++    else if(g_str_equal(name, "nichts-auswaehlen"))
++        xfdesktop_icon_view_unselect_all(fmanager->priv->icon_view);
++    else if(g_str_equal(name, "nach-muster"))
++        boskoop_nach_muster(fmanager);
++    else if(g_str_equal(name, "auswahl-umkehren"))
++        boskoop_auswahl_umkehren(fmanager);
++    else if(g_str_equal(name, "duplizieren"))
++        boskoop_spuernase_kopieren(fmanager, FALSE);
++    else if(g_str_equal(name, "verknuepfung"))
++        boskoop_verknuepfung(fmanager);
++    else if(g_str_equal(name, "anordnen"))
++        xfdesktop_file_icon_menu_arrange_icons(view, fmanager);
++    else if(g_str_equal(name, "neu-laden"))
++        xfdesktop_file_icon_manager_refresh_icons(fmanager);
++    else if(g_str_equal(name, "verborgene")) {
++        gboolean an = !fmanager->priv->show_hidden_files;
++        g_object_set(G_OBJECT(fmanager), "show-hidden-files", an, NULL);
++        g_simple_action_set_state(action, g_variant_new_boolean(an));
++    } else if(g_str_equal(name, "groesser"))
++        boskoop_symbolgroesse(fmanager, 8);
++    else if(g_str_equal(name, "kleiner"))
++        boskoop_symbolgroesse(fmanager, -8);
++    else if(g_str_equal(name, "normalgroesse"))
++        boskoop_symbolgroesse(fmanager, 0);
++    else if(g_str_equal(name, "naechster-hintergrund"))
++        xfdesktop_file_icon_menu_next_background(view, fmanager);
++    else if(g_str_equal(name, "schreibtisch-einstellungen"))
++        xfdesktop_file_icon_manager_desktop_properties(view, fmanager);
++    else if(g_str_equal(name, "einstellungen"))
++        g_spawn_command_line_async("thunar-settings", NULL);
++    else if(g_str_equal(name, "lesezeichen-hinzu"))
++        boskoop_lesezeichen_hinzu(fmanager);
++    else if(g_str_equal(name, "ort-oeffnen")) {
++        gchar *titel = boskoop_wie_spuernase("_Open Location...");
++        gchar *ort = boskoop_frage(fmanager, titel, boskoop_t("Ort (Ordner oder Adresse):", "Location (folder or address):"), "");
++        if(ort && *ort) {
++            gchar *pfad = g_str_has_prefix(ort, "~") ? g_build_filename(g_get_home_dir(), ort + 1, NULL) : g_strdup(ort);
++            boskoop_ort_zeigen(fmanager, pfad);
++            g_free(pfad);
++        }
++        g_free(ort);
++        g_free(titel);
++    } else if(g_str_equal(name, "suchen")) {
++        if(!g_spawn_command_line_async("boskoop-spotlight", NULL))
++            boskoop_ort_zeigen(fmanager, "desktop");
++    } else if(g_str_equal(name, "hilfe")) {
++        gchar *befehl = g_strdup_printf("boskoop-apfel link %s", g_variant_get_string(parameter, NULL));
++        g_spawn_command_line_async(befehl, NULL);
++        g_free(befehl);
++    }
++    g_list_free(auswahl);
++}
++
++static void
++boskoop_an(GActionMap *gruppe, const gchar *name, gboolean an)
++{
++    GAction *a = g_action_map_lookup_action(gruppe, name);
++    if(a)
++        g_simple_action_set_enabled(G_SIMPLE_ACTION(a), an);
++}
++
++/* Befehle, die eine Auswahl brauchen, sind ohne Auswahl grau (wie am Mac). */
++static void
++boskoop_menue_auffrischen(XfdesktopFileIconManager *fmanager)
++{
++    GActionMap *gruppe = g_object_get_data(G_OBJECT(fmanager), "boskoop-menue-befehle");
++    GList *auswahl, *l;
++    gboolean umbenennbar = FALSE, loeschbar = FALSE, ordner = FALSE, normal = FALSE, einsetzbar;
++    guint n;
++
++    if(!gruppe || !fmanager->priv->icon_view)
++        return;
++    auswahl = boskoop_auswahl(fmanager);
++    n = g_list_length(auswahl);
++    for(l = auswahl; l; l = l->next) {
++        XfdesktopFileIcon *icon = XFDESKTOP_FILE_ICON(l->data);
++        if(xfdesktop_file_icon_can_rename_file(icon))
++            umbenennbar = TRUE;
++        if(xfdesktop_file_icon_can_delete_file(icon))
++            loeschbar = TRUE;
++        if(boskoop_ist_ordner(icon))
++            ordner = TRUE;
++        if(XFDESKTOP_IS_REGULAR_FILE_ICON(icon))
++            normal = TRUE;
++    }
++    einsetzbar = clipboard_manager && xfdesktop_clipboard_manager_get_can_paste(clipboard_manager);
++    boskoop_an(gruppe, "oeffnen", n > 0);
++    boskoop_an(gruppe, "oeffnen-fenster", ordner);
++    boskoop_an(gruppe, "oeffnen-mit", n == 1 && !ordner);
++    boskoop_an(gruppe, "umbenennen", umbenennbar);
++    boskoop_an(gruppe, "papierkorb", loeschbar);
++    boskoop_an(gruppe, "loeschen", loeschbar);
++    boskoop_an(gruppe, "ausschneiden", loeschbar);
++    boskoop_an(gruppe, "kopieren", n > 0);
++    boskoop_an(gruppe, "duplizieren", normal);
++    boskoop_an(gruppe, "verknuepfung", normal);
++    boskoop_an(gruppe, "einsetzen", einsetzbar);
++    boskoop_an(gruppe, "einsetzen-ordner", einsetzbar && n == 1 && ordner);
++    boskoop_an(gruppe, "nichts-auswaehlen", n > 0);
++    g_list_free(auswahl);
++}
++
++static void
++boskoop_menue_auswahl_geaendert(XfdesktopIconView *icon_view, gpointer user_data)
++{
++    boskoop_menue_auffrischen(XFDESKTOP_FILE_ICON_MANAGER(user_data));
++}
++
++static void
++boskoop_menue_ablage_geaendert(XfdesktopClipboardManager *cmanager, gpointer user_data)
++{
++    boskoop_menue_auffrischen(XFDESKTOP_FILE_ICON_MANAGER(user_data));
++}
++
++static void
++boskoop_menue_verborgene_geaendert(GObject *obj, GParamSpec *pspec, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = XFDESKTOP_FILE_ICON_MANAGER(obj);
++    GActionMap *gruppe = g_object_get_data(obj, "boskoop-menue-befehle");
++    GAction *a = gruppe ? g_action_map_lookup_action(gruppe, "verborgene") : NULL;
++    if(a)
++        g_simple_action_set_state(G_SIMPLE_ACTION(a), g_variant_new_boolean(fmanager->priv->show_hidden_files));
++}
++
++/* Eintrag: Text aus Thunar (msgid mit Unterstrich) oder eigener Text (eigen=TRUE) */
++static void
++boskoop_eintrag_ziel(GMenu *menue, const gchar *text, gboolean eigen, const gchar *aktion,
++                     GVariant *ziel, const gchar *taste)
++{
++    gchar *t = eigen ? g_strdup(text) : boskoop_wie_spuernase(text);
++    GMenuItem *e = g_menu_item_new(t, NULL);
++    g_menu_item_set_action_and_target_value(e, aktion, ziel);
++    if(taste)
++        g_menu_item_set_attribute(e, "accel", "s", taste);
++    g_menu_append_item(menue, e);
++    g_object_unref(e);
++    g_free(t);
++}
++
++static void
++boskoop_eintrag(GMenu *menue, const gchar *msgid, const gchar *aktion, const gchar *taste)
++{
++    boskoop_eintrag_ziel(menue, msgid, FALSE, aktion, NULL, taste);
++}
++
++static void
++boskoop_eigen(GMenu *menue, const gchar *text, const gchar *aktion, const gchar *taste)
++{
++    boskoop_eintrag_ziel(menue, text, TRUE, aktion, NULL, taste);
++}
++
++static void
++boskoop_ort_eintrag(GMenu *menue, const gchar *text, gboolean eigen, const gchar *ort, const gchar *taste)
++{
++    boskoop_eintrag_ziel(menue, text, eigen, "win.gehe-zu", g_variant_new_string(ort), taste);
++}
++
++static GMenu *
++boskoop_teil(GMenu *menue)
++{
++    GMenu *teil = g_menu_new();
++    g_menu_append_section(menue, NULL, G_MENU_MODEL(teil));
++    g_object_unref(teil);
++    return teil;
++}
++
++static void
++boskoop_untermenue(GMenu *leiste, const gchar *msgid, GMenu *m)
++{
++    gchar *titel = boskoop_wie_spuernase(msgid);
++    g_menu_append_submenu(leiste, titel, G_MENU_MODEL(m));
++    g_free(titel);
++    g_object_unref(m);
++}
++
++static gint
++boskoop_namen_vergleichen(gconstpointer a, gconstpointer b)
++{
++    return g_utf8_collate(*(const gchar **)a, *(const gchar **)b);
++}
++
++/* Vorlagen-Untermenü „Dokument erstellen“ (wie Thunar: „Leere Datei“ + Dateien im Ordner Vorlagen) */
++static void
++boskoop_vorlagen_fuellen(GMenu *m)
++{
++    const gchar *ordner = g_get_user_special_dir(G_USER_DIRECTORY_TEMPLATES);
++    GPtrArray *namen = g_ptr_array_new_with_free_func(g_free);
++    GDir *dir;
++    const gchar *n;
++    GMenu *t;
++
++    g_menu_remove_all(m);
++    if(ordner && g_strcmp0(ordner, g_get_home_dir()) != 0 && (dir = g_dir_open(ordner, 0, NULL))) {
++        while((n = g_dir_read_name(dir)))
++            if(n[0] != '.' && !g_str_has_suffix(n, "~"))
++                g_ptr_array_add(namen, g_strdup(n));
++        g_dir_close(dir);
++    }
++    g_ptr_array_sort(namen, boskoop_namen_vergleichen);
++    t = boskoop_teil(m);
++    for(guint i = 0; i < namen->len && i < 40; i++) {
++        gchar *pfad = g_build_filename(ordner, namen->pdata[i], NULL);
++        gchar *ohne = g_strdup(namen->pdata[i]);
++        gchar *punkt = strrchr(ohne, '.');
++        if(punkt && punkt != ohne)
++            *punkt = '\0';
++        if(!g_file_test(pfad, G_FILE_TEST_IS_DIR))
++            boskoop_eintrag_ziel(t, ohne, TRUE, "win.neues-dokument", g_variant_new_string(pfad), NULL);
++        g_free(ohne);
++        g_free(pfad);
++    }
++    t = boskoop_teil(m);
++    boskoop_eintrag_ziel(t, "_Empty File", FALSE, "win.neues-dokument", g_variant_new_string(""), NULL);
++    g_ptr_array_free(namen, TRUE);
++}
++
++/* Lesezeichen-Menü: wie in der Spürnase-Seitenleiste (~/.config/gtk-3.0/bookmarks) */
++static void
++boskoop_lesezeichen_fuellen(GMenu *m)
++{
++    gchar *datei = g_build_filename(g_get_user_config_dir(), "gtk-3.0", "bookmarks", NULL);
++    gchar *inhalt = NULL, **zeilen;
++    GMenu *t;
++
++    g_menu_remove_all(m);
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "_Add Bookmark", "win.lesezeichen-hinzu", "<Primary>d");
++    t = boskoop_teil(m);
++    if(g_file_get_contents(datei, &inhalt, NULL, NULL)) {
++        zeilen = g_strsplit(inhalt, "\n", -1);
++        for(gint i = 0; zeilen[i]; i++) {
++            gchar *uri = g_strstrip(zeilen[i]), *name = NULL, *leer;
++            if(!*uri)
++                continue;
++            if((leer = strchr(uri, ' '))) {
++                *leer = '\0';
++                name = g_strdup(leer + 1);
++            }
++            if(!name || !*name) {
++                GFile *f = g_file_new_for_uri(uri);
++                g_free(name);
++                name = g_file_get_parse_name(f);
++                if(g_file_is_native(f)) {
++                    g_free(name);
++                    name = g_file_get_basename(f);
++                }
++                g_object_unref(f);
++            }
++            boskoop_ort_eintrag(t, name, TRUE, uri, NULL);
++            g_free(name);
++        }
++        g_strfreev(zeilen);
++    }
++    g_free(inhalt);
++    g_free(datei);
++}
++
++static void
++boskoop_ordner_beobachtet(GFileMonitor *mon, GFile *f, GFile *o, GFileMonitorEvent ev, gpointer user_data)
++{
++    GMenu *m = G_MENU(user_data);
++    if(g_object_get_data(G_OBJECT(mon), "boskoop-lesezeichen"))
++        boskoop_lesezeichen_fuellen(m);
++    else
++        boskoop_vorlagen_fuellen(m);
++}
++
++static void
++boskoop_beobachten(GFile *f, gboolean ordner, GMenu *m, gboolean lesezeichen)
++{
++    GFileMonitor *mon = ordner ? g_file_monitor_directory(f, G_FILE_MONITOR_NONE, NULL, NULL)
++                               : g_file_monitor_file(f, G_FILE_MONITOR_NONE, NULL, NULL);
++    if(!mon)
++        return;
++    if(lesezeichen)
++        g_object_set_data(G_OBJECT(mon), "boskoop-lesezeichen", GINT_TO_POINTER(1));
++    g_signal_connect(mon, "changed", G_CALLBACK(boskoop_ordner_beobachtet), m);
++    g_object_set_data_full(G_OBJECT(m), "boskoop-beobachter", mon, g_object_unref);
++}
++
++static void
++boskoop_fenster_angaben(GtkWidget *desktop, gpointer user_data)
++{
++    GDBusConnection *bus = user_data;
++    GdkWindow *w = gtk_widget_get_window(desktop);
++    if(!w || !GDK_IS_X11_WINDOW(w))
++        return;
++    gdk_x11_window_set_utf8_property(w, "_GTK_UNIQUE_BUS_NAME", g_dbus_connection_get_unique_name(bus));
++    gdk_x11_window_set_utf8_property(w, "_GTK_APP_MENU_OBJECT_PATH", BOSKOOP_MENUE_PFAD "/appmenu");
++    gdk_x11_window_set_utf8_property(w, "_GTK_MENUBAR_OBJECT_PATH", BOSKOOP_MENUE_PFAD "/menubar");
++    gdk_x11_window_set_utf8_property(w, "_GTK_APPLICATION_OBJECT_PATH", BOSKOOP_MENUE_PFAD);
++    gdk_x11_window_set_utf8_property(w, "_GTK_WINDOW_OBJECT_PATH", BOSKOOP_MENUE_PFAD);
++}
++
++static void
++boskoop_menue_einrichten(XfdesktopFileIconManager *fmanager)
++{
++    static const gchar *namen[] = { "neues-fenster", "oeffnen", "oeffnen-fenster", "oeffnen-mit",
++                                    "neuer-ordner", "informationen", "fenster-schliessen",
++                                    "widerrufen", "wiederholen", "ausschneiden", "kopieren", "einsetzen",
++                                    "einsetzen-ordner", "papierkorb", "loeschen", "alles-auswaehlen",
++                                    "nach-muster", "auswahl-umkehren", "nichts-auswaehlen", "duplizieren",
++                                    "verknuepfung", "umbenennen", "einstellungen", "neu-laden",
++                                    "groesser", "kleiner", "normalgroesse", "anordnen",
++                                    "naechster-hintergrund", "schreibtisch-einstellungen",
++                                    "papierkorb-leeren", "lesezeichen-hinzu", "ort-oeffnen", "suchen", NULL };
++    static const gchar *mit_text[] = { "gehe-zu", "hilfe", "neues-dokument", NULL };
++    GSimpleActionGroup *gruppe;
++    GDBusConnection *bus;
++    GMenu *app, *leiste, *m, *t, *vorlagen, *lesezeichen;
++    GSimpleAction *a;
++    gchar *pfad;
++    gint i;
++
++    if(g_object_get_data(G_OBJECT(fmanager), "boskoop-menue-befehle"))
++        return;
++    bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++    if(!bus)
++        return;
++
++    gruppe = g_simple_action_group_new();
++    for(i = 0; namen[i]; i++) {
++        a = g_simple_action_new(namen[i], NULL);
++        g_signal_connect(a, "activate", G_CALLBACK(boskoop_menue_befehl), fmanager);
++        g_action_map_add_action(G_ACTION_MAP(gruppe), G_ACTION(a));
++        g_object_unref(a);
++    }
++    for(i = 0; mit_text[i]; i++) {
++        a = g_simple_action_new(mit_text[i], G_VARIANT_TYPE_STRING);
++        g_signal_connect(a, "activate", G_CALLBACK(boskoop_menue_befehl), fmanager);
++        g_action_map_add_action(G_ACTION_MAP(gruppe), G_ACTION(a));
++        g_object_unref(a);
++    }
++    a = g_simple_action_new_stateful("verborgene", NULL, g_variant_new_boolean(fmanager->priv->show_hidden_files));
++    g_signal_connect(a, "activate", G_CALLBACK(boskoop_menue_befehl), fmanager);
++    g_action_map_add_action(G_ACTION_MAP(gruppe), G_ACTION(a));
++    g_object_unref(a);
++    /* am Schreibtisch gibt es kein Fenster zu schließen und keinen Verlauf: grau wie am Mac */
++    boskoop_an(G_ACTION_MAP(gruppe), "fenster-schliessen", FALSE);
++    boskoop_an(G_ACTION_MAP(gruppe), "widerrufen", FALSE);
++    boskoop_an(G_ACTION_MAP(gruppe), "wiederholen", FALSE);
++
++    /* Programm-Menü (fetter Name „Spürnase“ oben links) */
++    app = g_menu_new();
++    t = boskoop_teil(app);
++    boskoop_eintrag(t, "Pr_eferences...", "app.einstellungen", "<Primary>comma");
++    boskoop_eigen(t, boskoop_t("Schreibtisch-Einstellungen …", "Desktop Settings …"), "app.schreibtisch-einstellungen", NULL);
++    t = boskoop_teil(app);
++    boskoop_eintrag(t, "_Empty Trash", "app.papierkorb-leeren", "<Primary><Shift>BackSpace");
++
++    leiste = g_menu_new();
++
++    /* Datei */
++    m = g_menu_new();
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "New _Window", "win.neues-fenster", "<Primary>n");
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "Open", "win.oeffnen", "<Primary>o");
++    boskoop_eintrag(t, "Open in new _Window", "win.oeffnen-fenster", "<Primary><Shift>o");
++    boskoop_eintrag(t, "Open With Other _Application...", "win.oeffnen-mit", NULL);
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "Create _Folder...", "win.neuer-ordner", "<Primary><Shift>n");
++    vorlagen = g_menu_new();
++    boskoop_vorlagen_fuellen(vorlagen);
++    {
++        gchar *titel = boskoop_wie_spuernase("Create _Document");
++        g_menu_append_submenu(t, titel, G_MENU_MODEL(vorlagen));
++        g_free(titel);
++    }
++    {
++        const gchar *vd = g_get_user_special_dir(G_USER_DIRECTORY_TEMPLATES);
++        if(vd && g_strcmp0(vd, g_get_home_dir()) != 0) {
++            GFile *f = g_file_new_for_path(vd);
++            boskoop_beobachten(f, TRUE, vorlagen, FALSE);
++            g_object_unref(f);
++        }
++    }
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "_Properties...", "win.informationen", "<Primary>i");
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "_Close Window", "win.fenster-schliessen", "<Primary>w");
++    boskoop_untermenue(leiste, "_File", m);
++
++    /* Bearbeiten */
++    m = g_menu_new();
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "_Undo", "win.widerrufen", "<Primary>z");
++    boskoop_eintrag(t, "_Redo", "win.wiederholen", "<Primary><Shift>z");
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "Cu_t", "win.ausschneiden", "<Primary>x");
++    boskoop_eintrag(t, "_Copy", "win.kopieren", "<Primary>c");
++    boskoop_eintrag(t, "_Paste", "win.einsetzen", "<Primary>v");
++    boskoop_eintrag(t, "_Paste Into Folder", "win.einsetzen-ordner", NULL);
++    boskoop_eintrag(t, "Mo_ve to Trash", "win.papierkorb", "<Primary>BackSpace");
++    boskoop_eintrag(t, "_Delete", "win.loeschen", "<Shift>Delete");
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "Select _all Files", "win.alles-auswaehlen", "<Primary>a");
++    boskoop_eintrag(t, "Select _by Pattern...", "win.nach-muster", "<Primary>s");
++    boskoop_eintrag(t, "_Invert Selection", "win.auswahl-umkehren", NULL);
++    boskoop_eintrag(t, "U_nselect all Files", "win.nichts-auswaehlen", NULL);
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "Du_plicate", "win.duplizieren", NULL);
++    boskoop_eintrag(t, "Ma_ke Link", "win.verknuepfung", NULL);
++    boskoop_eintrag(t, "_Rename...", "win.umbenennen", "F2");
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "Pr_eferences...", "win.einstellungen", NULL);
++    boskoop_untermenue(leiste, "_Edit", m);
++
++    /* Ansicht */
++    m = g_menu_new();
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "_Reload", "win.neu-laden", "<Primary>r");
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "Show _Hidden Files", "win.verborgene", "<Primary>h");
++    t = boskoop_teil(m);
++    boskoop_eigen(t, boskoop_t("Symbole aufräumen", "Clean Up Icons"), "win.anordnen", NULL);
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "Zoom I_n", "win.groesser", "<Primary>plus");
++    boskoop_eintrag(t, "Zoom _Out", "win.kleiner", "<Primary>minus");
++    boskoop_eintrag(t, "Normal Si_ze", "win.normalgroesse", "<Primary>0");
++    t = boskoop_teil(m);
++    boskoop_eigen(t, boskoop_t("Nächster Hintergrund", "Next Wallpaper"), "win.naechster-hintergrund", NULL);
++    boskoop_eigen(t, boskoop_t("Schreibtisch-Einstellungen …", "Desktop Settings …"), "win.schreibtisch-einstellungen", NULL);
++    boskoop_untermenue(leiste, "_View", m);
++
++    /* Gehe zu */
++    m = g_menu_new();
++    t = boskoop_teil(m);
++    boskoop_ort_eintrag(t, "Open _Parent", FALSE, "home", "<Alt>Up");
++    t = boskoop_teil(m);
++    boskoop_ort_eintrag(t, "Computer", FALSE, "computer:///", NULL);
++    boskoop_ort_eintrag(t, "_Home", FALSE, "home", "<Alt>Home");
++    boskoop_ort_eintrag(t, "Desktop", FALSE, "desktop", NULL);
++    boskoop_ort_eintrag(t, boskoop_t("Dokumente", "Documents"), TRUE, "documents", NULL);
++    boskoop_ort_eintrag(t, "Downloads", TRUE, "downloads", NULL);
++    boskoop_ort_eintrag(t, "Recent", FALSE, "recent:///", NULL);
++    boskoop_ort_eintrag(t, "T_rash", FALSE, "trash:///", NULL);
++    boskoop_ort_eintrag(t, "T_emplates", FALSE, "templates", NULL);
++    t = boskoop_teil(m);
++    boskoop_ort_eintrag(t, "File System", FALSE, "/", NULL);
++    t = boskoop_teil(m);
++    boskoop_ort_eintrag(t, "B_rowse Network", FALSE, "network:///", NULL);
++    t = boskoop_teil(m);
++    boskoop_eintrag(t, "_Open Location...", "win.ort-oeffnen", "<Primary>l");
++    boskoop_eintrag(t, "_Search for Files...", "win.suchen", "<Primary>f");
++    boskoop_untermenue(leiste, "_Go", m);
++
++    /* Lesezeichen */
++    lesezeichen = g_menu_new();
++    boskoop_lesezeichen_fuellen(lesezeichen);
++    {
++        gchar *datei = g_build_filename(g_get_user_config_dir(), "gtk-3.0", "bookmarks", NULL);
++        GFile *f = g_file_new_for_path(datei);
++        boskoop_beobachten(f, FALSE, lesezeichen, TRUE);
++        g_object_unref(f);
++        g_free(datei);
++    }
++    g_object_ref(lesezeichen);
++    boskoop_untermenue(leiste, "_Bookmarks", lesezeichen);
++
++    /* Hilfe (nur mit boskoop-apfel) */
++    pfad = g_find_program_in_path("boskoop-apfel");
++    if(pfad) {
++        m = g_menu_new();
++        boskoop_eintrag_ziel(m, boskoop_t("Häufige Fragen", "Frequently Asked Questions"), TRUE,
++                             "win.hilfe", g_variant_new_string("fragen"), NULL);
++        boskoop_eintrag_ziel(m, boskoop_t("Anleitung mit Bildern", "Picture Guide"), TRUE,
++                             "win.hilfe", g_variant_new_string("anleitung"), NULL);
++        boskoop_untermenue(leiste, "_Help", m);
++        g_free(pfad);
++    }
++
++    g_dbus_connection_export_action_group(bus, BOSKOOP_MENUE_PFAD, G_ACTION_GROUP(gruppe), NULL);
++    g_dbus_connection_export_menu_model(bus, BOSKOOP_MENUE_PFAD "/appmenu", G_MENU_MODEL(app), NULL);
++    g_dbus_connection_export_menu_model(bus, BOSKOOP_MENUE_PFAD "/menubar", G_MENU_MODEL(leiste), NULL);
++    /* Modelle bleiben am Leben, solange der Schreibtisch läuft */
++    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-app", app, g_object_unref);
++    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-leiste", leiste, g_object_unref);
++    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-vorlagen", vorlagen, g_object_unref);
++    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-lesezeichen", lesezeichen, g_object_unref);
++    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-befehle", gruppe, g_object_unref);
++
++    g_signal_connect(fmanager->priv->icon_view, "icon-selection-changed",
++                     G_CALLBACK(boskoop_menue_auswahl_geaendert), fmanager);
++    if(clipboard_manager)
++        g_signal_connect(clipboard_manager, "changed", G_CALLBACK(boskoop_menue_ablage_geaendert), fmanager);
++    g_signal_connect(fmanager, "notify::show-hidden-files", G_CALLBACK(boskoop_menue_verborgene_geaendert), NULL);
++    boskoop_menue_auffrischen(fmanager);
++
++    if(gtk_widget_get_realized(fmanager->priv->desktop))
++        boskoop_fenster_angaben(fmanager->priv->desktop, bus);
++    g_signal_connect(fmanager->priv->desktop, "realize", G_CALLBACK(boskoop_fenster_angaben), bus);
++    /* bus bleibt referenziert (gemeinsame Verbindung, lebt so lange wie das Programm) */
++}
++
+ static gboolean
+ xfdesktop_file_icon_manager_real_init(XfdesktopIconViewManager *manager,
+                                       XfdesktopIconView *icon_view)
+@@ -3387,6 +4544,8 @@
+ 
+     fmanager->priv->inited = TRUE;
+ 
++    boskoop_menue_einrichten(fmanager);
++
+     return TRUE;
+ }
+ 

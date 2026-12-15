@@ -14,7 +14,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.7.6+dfsg1-4build4}
-NEU=$V+fest1
+NEU=$V+fest2
 ls "$ZIEL"/xfce4-appmenu-plugin_${NEU}_*.deb >/dev/null 2>&1 && { echo "Menue-Modul schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -23,6 +23,8 @@ D=$(sh "$Q" vala-panel-appmenu "$V" universe "noble noble-updates noble-security
 dpkg-source -x "$D" quelle >/dev/null
 cd quelle
 patch -p0 --no-backup-if-mismatch --forward < "$P/absturz-fix.patch" || { echo "Korrektur passt nicht auf vala-panel-appmenu $V"; exit 1; }
+# Am Schreibtisch das Menue des Schreibtischs zeigen (Spuernase wie der Finder am Mac) statt der Ordnerliste
+patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-menue.patch" || { echo "Schreibtisch-Menue passt nicht auf vala-panel-appmenu $V"; exit 1; }
 # nur Xfce bauen: andere Fassungen aus rules und control nehmen
 sed -i -e 's/-Dvalapanel=enabled/-Dvalapanel=disabled/' -e 's/-Dmate=enabled/-Dmate=disabled/' \
        -e 's/-Dbudgie=enabled/-Dbudgie=disabled/' -e 's/dh_missing --fail-missing/dh_missing/' \
@@ -46,6 +48,7 @@ sed -i '/gschema/d' debian/vala-panel-appmenu-common.install   # Schema gibt es 
 grep -q '^Package: xfce4-appmenu-plugin' debian/control || { echo "debian/control unerwartet"; exit 1; }
 { printf 'vala-panel-appmenu (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Keep the menu model alive during GetLayout calls: fixes use-after-free crash (boskoop).\n'
+  printf '  * Show the menu bar the desktop window exports instead of the folder list (boskoop).\n'
   printf '  * Build only the Xfce plugin.\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
