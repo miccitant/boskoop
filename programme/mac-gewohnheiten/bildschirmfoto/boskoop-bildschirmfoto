@@ -6,15 +6,29 @@
 #   boskoop-bildschirmfoto fenster   aktives Fenster
 #   boskoop-bildschirmfoto menue     ⇧⌘5  Leiste mit allen Moeglichkeiten, auch Video (boskoop-aufnahme)
 # Die Tasten belegt Toshy (Cmd+Shift+3/4/5 -> Print, Shift+Print, Ctrl+Print), Xfce ruft dann dies hier auf.
+# Danach wie am Mac sofort ein Vorschaubild unten rechts (boskoop-miniatur): 10 s ziehen, klicken (markieren)
+# oder wegwischen; erst wenn es verschwindet, liegt das PNG auf dem Schreibtisch.  Abschaltbar in der ⇧⌘5-Leiste.
 case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in
     de*) NAME="Bildschirmfoto $(date '+%Y-%m-%d um %H.%M.%S')";;
     *)   NAME="Screenshot $(date '+%Y-%m-%d at %H.%M.%S')";;
 esac
 ZIEL=$(xdg-user-dir DESKTOP 2>/dev/null); [ -d "$ZIEL" ] || ZIEL=$HOME
 DATEI=$ZIEL/$NAME.png
-# Verschlussgeraeusch wie am Mac, wenn das Bild wirklich gespeichert wurde (boskoop-ton, abschaltbar)
-# danach wie am Mac ein kleines Vorschaubild unten rechts (klicken = markieren), abschaltbar in der ⇧⌘5-Leiste
-klick() {
+ZW=${XDG_RUNTIME_DIR:-/tmp}/boskoop-foto-$$.tiff      # schnelle Zwischendatei (ungepackt)
+
+# fertiges Bild an die Miniatur geben; ohne sie wie frueher: direkt speichern, Ton, altes Vorschaubild
+uebergeben() {   # $1 = Bilddatei
+    [ -s "$1" ] || { rm -f "$1"; return 0; }
+    command -v boskoop-miniatur >/dev/null && boskoop-miniatur --bild "$1" "$DATEI" && return 0
+    case "$1" in
+        *.tiff) python3 -c 'import sys, gi; gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).savev(sys.argv[2], "png", [], [])' "$1" "$DATEI"; rm -f "$1";;
+        *) mv -f "$1" "$DATEI";;
+    esac
+    alt
+}
+alt() {
     [ -s "$DATEI" ] || return 0
     command -v boskoop-ton >/dev/null && boskoop-ton screen-capture
     if command -v boskoop-markieren >/dev/null && ! grep -qs '^miniatur=aus' "$HOME/.config/boskoop/aufnahme.conf"; then
@@ -22,12 +36,14 @@ klick() {
     fi
 }
 case "$1" in
-    ganz|"")  xfce4-screenshooter -f -s "$DATEI"; klick;;
+    ganz|"")  if command -v boskoop-miniatur >/dev/null && boskoop-miniatur --ganz "$DATEI"; then :
+              else xfce4-screenshooter -f -s "$DATEI"; alt; fi;;
     bereich)  # wie am Mac: Leertaste wechselt zum Fenster (ohne Fenstereffekte: Werkzeug von Xfce)
-              rc=2; command -v boskoop-auswahl >/dev/null && { boskoop-auswahl "$DATEI"; rc=$?; }
-              [ $rc -eq 2 ] && xfce4-screenshooter -r -s "$DATEI"
-              klick;;
-    fenster)  xfce4-screenshooter -w -s "$DATEI"; klick;;
+              rc=2; command -v boskoop-auswahl >/dev/null && { boskoop-auswahl "$ZW"; rc=$?; }
+              if [ $rc -eq 0 ]; then uebergeben "$ZW"
+              elif [ $rc -eq 2 ]; then rm -f "$ZW"; xfce4-screenshooter -r -s "$ZW.png"; uebergeben "$ZW.png"
+              else rm -f "$ZW"; fi;;
+    fenster)  xfce4-screenshooter -w -s "$ZW.png"; uebergeben "$ZW.png";;
     menue)    command -v boskoop-aufnahme >/dev/null && exec boskoop-aufnahme; exec xfce4-screenshooter;;
     *) echo "Aufruf: boskoop-bildschirmfoto ganz|bereich|fenster|menue"; exit 1;;
 esac
