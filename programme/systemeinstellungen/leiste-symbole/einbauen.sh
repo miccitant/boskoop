@@ -1,6 +1,6 @@
 #!/bin/sh
 # Symbole oben in der Menueleiste passend zum Design (Hell: dunkle Symbole, Dunkel: helle Symbole):
-# Toshy (⌘ statt Regenbogen) und der Pixel-Apfel in der Akzentfarbe. Legt sie in die WhiteSur-Symbolthemen,
+# Toshy (⌘ statt Regenbogen), das Kontrollzentrum und der Pixel-Apfel in der Akzentfarbe. Legt sie in die WhiteSur-Symbolthemen,
 # die mit Hell/Dunkel mitwechseln (WhiteSur = hell, WhiteSur-dark = dunkel).
 # KeePassXC liest sein Symbol nur beim Start: dafuer ein graues Symbol, das auf beiden passt. Als PNG, weil Qt
 # PNG vor SVG nimmt und sonst das in KeePassXC eingebaute SVG gewinnt.
