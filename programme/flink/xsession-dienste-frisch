@@ -1,0 +1,8 @@
+# boskoop: nach Ab- und wieder Anmelden. Beim Abmelden verlieren Sitzungsdienste wie bamfdaemon (ordnet im Dock die
+# Fenster den Programmen zu) ihren Bildschirm. systemd startet sie dann schnell hintereinander neu, bis es aufgibt
+# ("Start request repeated too quickly"). Danach wartete das Dock beim Anmelden 25 s auf bamf (gemessen: Dock erst
+# nach 32 s statt nach 6 s). Hier den Fehlerzaehler zuruecksetzen, damit sie in der neuen Sitzung gleich starten.
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user reset-failed bamfdaemon.service xfce4-notifyd.service xdg-desktop-portal.service \
+        xdg-desktop-portal-gtk.service xdg-desktop-portal-xapp.service >/dev/null 2>&1 || true
+fi

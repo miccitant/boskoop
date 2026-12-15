@@ -37,9 +37,9 @@ ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist
   wenn sich diese Liste geändert hat (~6 MB größer).
 - `lightdm-ohne-flackern.conf`: X startet mit `-background none` und lässt das Startbild stehen, bis das
   Anmeldefenster gezeichnet ist, statt kurz schwarz zu werden.
-- postinst erzeugt das Startmenue neu, wenn dessen Kernel-Zeilen `splash` aber kein `vt_handoff` haben (aeltere
-  Einrichtung). Ohne `vt.handoff=7` laeuft das Startbild auf Konsole 1, lightdm aber auf 7: lightdm beendet das
-  Startbild dann, statt es zu uebernehmen, und der Bildschirm wird dazwischen schwarz.
+- Ein Versuch, zusätzlich das Startmenü mit `vt.handoff=7` neu zu erzeugen, wurde wieder entfernt: Mints
+  `update-grub` schreibt es auf dem MintBook nicht hinein, und ohne flackert es nach den zwei Punkten oben auch nicht mehr
+  (von Michael nach dem Neustart bestätigt). So läuft `update-grub` nicht bei jedem Update umsonst.
 
 ## Aktualisierungen schneller
 
@@ -51,3 +51,18 @@ ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist
   (gemessen 10,9 s Rechenzeit in 11 s); mit `CPUQuota=20%` bleibt davon fast nichts.
 - Die Aktualisierungsverwaltung heißt in ⌘Tab und Dock jetzt „Softwareupdate“ mit ihrem Symbol (vorher
   „MintUpdate.py“ mit unscharfem Fenstersymbol): `boskoop-mac-namen` setzt `StartupWMClass=MintUpdate.py`.
+
+## Nach dem Anmelden nicht schwarz (`boskoop-hintergrund-frueh`)
+
+Gemessen nach dem Neustart: zwischen Anmeldefenster und Schreibtisch war der Bildschirm 4,5 s komplett schwarz.
+Der Fenstermanager startet seinen Compositor nach ~2,5 s und malt den Hintergrund aus `_XROOTPMAP_ID`, den
+xfdesktop aber erst nach ~7 s setzt. `boskoop-hintergrund-frueh` (aus `/etc/X11/Xsession.d`, im Hintergrund)
+legt das Bild aus `xfce4-desktop.xml` nach ~0,9 s als Hintergrund an (gefüllt, mittig beschnitten) und räumt sich
+weg, sobald xfdesktop seinen eigenen setzt (spätestens nach 60 s). Getestet mit Xvfb: Bild richtig, beendet sich
+bei Übernahme.
+
+## Dock nach Ab- und Anmelden sofort da (`xsession-dienste-frisch`)
+
+Beim Abmelden sterben bamfdaemon, xfce4-notifyd und die Portale mit dem Bildschirm, systemd startet sie bis zum
+Startlimit neu und gibt auf. Beim nächsten Anmelden wartete Plank dann 25 s auf bamf (Dock nach 32,7 s statt 6 s,
+gemessen). `/etc/X11/Xsession.d/55boskoop-dienste-frisch` setzt den Fehlerzähler beim Anmelden zurück.
