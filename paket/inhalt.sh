@@ -131,6 +131,9 @@ put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 7
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
 # Auch Starts ueber den Namen "keepassxc" (Sitzung wiederherstellen) skaliert
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc 755
+# Tresor mit der Anmeldung entsperren (Passwort im Anmelde-Schluesselbund, auf Wunsch)
+put $C/programme/mac-skalierung/keepassxc-schluessel usr/local/bin/keepassxc-schluessel 755
+put $C/programme/mac-skalierung/keepassxc-schluessel.desktop usr/share/applications/keepassxc-schluessel.desktop 644
 
 # ---------- Aeltere Macs (2009-2011): Festplatten-Optimierung ----------
 mkdir -p "$R/etc/udev/rules.d" "$R/etc/systemd/system/preload.service.d" "$R/usr/local/sbin"

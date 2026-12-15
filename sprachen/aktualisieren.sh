@@ -17,7 +17,8 @@ xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyw
     programme/mac-lieblinge/diktat/boskoop-diktat programme/mac-lieblinge/tags/boskoop-tags \
     programme/fremde-programme/boskoop-fremdes-programm programme/fremde-programme/boskoop-appimage programme/papierkorb/boskoop-papierkorb-leeren programme/iphone-fotos/boskoop-iphone-fotos programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren programme/appstore/boskoop-appstore programme/besser/boskoop-rettung \
     programme/bedienungshilfen/boskoop-hilfen programme/bedienungshilfen/boskoop-untertitel \
-    programme/pfluecker/boskoop-pfluecker programme/pfluecker/pfluecker_laden.py
+    programme/pfluecker/boskoop-pfluecker programme/pfluecker/pfluecker_laden.py \
+    programme/mac-skalierung/keepassxc-schluessel
 # C-Programme (Kontrollzentrum, Mitteilungszentrale, Emoji) dazu
 xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing --sort-by-file \
     --package-name=boskoop -o sprachen/boskoop.pot \

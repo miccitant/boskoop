@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 17:12+0000\n"
+"POT-Creation-Date: 2026-12-15 04:16+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -37,12 +37,12 @@ msgid "Entlädt (Akkubetrieb)"
 msgstr ""
 
 #: programme/akku-limit/akku-limit-gui:28 programme/leisten-menues/akku.h:212
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:499
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:501
 msgid "Lädt"
 msgstr ""
 
 #: programme/akku-limit/akku-limit-gui:29
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:499
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:501
 msgid "Voll"
 msgstr ""
 
@@ -162,7 +162,7 @@ msgstr ""
 
 #: programme/apfelmenue/boskoop-apfel:262 programme/leisten-menues/wlan.h:287
 #: programme/leisten-menues/wlan.h:390
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:677
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:721
 #: programme/systemeinstellungen/boskoop-einstellungen:650
 #: programme/systemeinstellungen/boskoop-einstellungen:651
 #: programme/systemeinstellungen/boskoop-einstellungen:812
@@ -204,7 +204,7 @@ msgstr ""
 
 #: programme/apfelmenue/boskoop-apfel:292 programme/leisten-menues/akku.h:197
 #: programme/leisten-menues/akku.h:298 programme/leisten-menues/akku.h:405
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:501
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:503
 #: programme/systemeinstellungen/boskoop-einstellungen:4012
 #: programme/willkommen/willkommen:977
 msgid "Akku"
@@ -259,7 +259,7 @@ msgstr ""
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1071
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2184
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2224
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:176
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
 #: programme/passwort/boskoop-passwort.c:453
 #: programme/pfluecker/boskoop-pfluecker:632
@@ -299,6 +299,7 @@ msgid "Der Computer wird in %d Sekunden automatisch ausgeschaltet."
 msgstr ""
 
 #: programme/apfelmenue/boskoop-apfel:427
+#: programme/mac-skalierung/keepassxc-schluessel:154
 #: programme/systemeinstellungen/boskoop-einstellungen:4501
 msgid "Ausschalten"
 msgstr ""
@@ -664,7 +665,7 @@ msgstr ""
 
 #: programme/bedienungshilfen/boskoop-hilfen:145
 #: programme/bedienungshilfen/boskoop-hilfen:327
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:755
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:799
 #: programme/systemeinstellungen/boskoop-einstellungen:1434
 #: programme/systemeinstellungen/boskoop-einstellungen:4594
 #: programme/willkommen/willkommen:799
@@ -819,7 +820,7 @@ msgstr ""
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1066
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:95
 #: programme/mac-lieblinge/diktat/boskoop-diktat:141
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:624
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:626
 #: programme/pfluecker/pfluecker_laden.py:471
 #: programme/systemeinstellungen/boskoop-einstellungen:1633
 #: programme/systemeinstellungen/boskoop-einstellungen:3873
@@ -2162,7 +2163,7 @@ msgid "Lädt gerade nicht, um den Akku zu schonen"
 msgstr ""
 
 #: programme/leisten-menues/akku.h:222
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:500
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:502
 msgid "Am Netzteil"
 msgstr ""
 
@@ -2222,7 +2223,7 @@ msgid "Verbunden · %d %%"
 msgstr ""
 
 #: programme/leisten-menues/bt.h:201
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:142
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:144
 #: programme/systemeinstellungen/boskoop-einstellungen:783
 #: programme/systemeinstellungen/boskoop-einstellungen:817
 msgid "Nicht verbunden"
@@ -2245,14 +2246,14 @@ msgid "Bluetooth-Einstellungen …"
 msgstr ""
 
 #: programme/leisten-menues/bt.h:288
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:142
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:157
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:285
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:299
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:318
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:332
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:342
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:596
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:144
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:159
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:287
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:301
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:320
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:334
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:344
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:598
 #: programme/systemeinstellungen/boskoop-einstellungen:1127
 #: programme/systemeinstellungen/boskoop-einstellungen:1287
 #: programme/systemeinstellungen/boskoop-einstellungen:1351
@@ -2263,10 +2264,10 @@ msgid "Aus"
 msgstr ""
 
 #: programme/leisten-menues/bt.h:288
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:285
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:299
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:318
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:332
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:287
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:301
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:320
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:334
 #: programme/systemeinstellungen/boskoop-einstellungen:1127
 #: programme/systemeinstellungen/boskoop-einstellungen:1287
 #: programme/systemeinstellungen/boskoop-einstellungen:4568
@@ -2280,7 +2281,7 @@ msgstr ""
 
 #: programme/leisten-menues/ton.h:76
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:734
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:778
 msgid "Bildschirm"
 msgstr ""
 
@@ -2322,15 +2323,15 @@ msgstr ""
 msgid "Der Tondienst startet gerade …"
 msgstr ""
 
-#: programme/leisten-menues/ton.h:443 programme/leisten-menues/ton.h:504
+#: programme/leisten-menues/ton.h:471 programme/leisten-menues/ton.h:532
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:744
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:788
 #: programme/systemeinstellungen/boskoop-einstellungen:2711
 #: programme/systemeinstellungen/boskoop-einstellungen:4613
 msgid "Ton"
 msgstr ""
 
-#: programme/leisten-menues/ton.h:466
+#: programme/leisten-menues/ton.h:494
 msgid "Ton-Einstellungen …"
 msgstr ""
 
@@ -2937,7 +2938,7 @@ msgid "Keine Emoji gefunden"
 msgstr ""
 
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:741
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:785
 msgid "Tastaturbeleuchtung"
 msgstr ""
 
@@ -2969,132 +2970,132 @@ msgstr ""
 msgid "Lila"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:157
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:159
 msgid "Sucht …"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:173
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:175
 #: programme/systemeinstellungen/boskoop-einstellungen:668
 msgid "WLAN-Passwort"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:174
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:176
 #: programme/systemeinstellungen/boskoop-einstellungen:563
 #: programme/systemeinstellungen/boskoop-einstellungen:705
 #: programme/systemeinstellungen/boskoop-einstellungen:781
 msgid "Verbinden"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:176
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:178
 #, c-format
 msgid "Passwort für „%s“:"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:211
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:213
 msgid "Verbindet …"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:247
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:249
 msgid "Keine Netze gefunden"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:248
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:250
 msgid "Netzwerkeinstellungen …"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:272
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:274
 msgid "Sucht Netze …"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:285
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:287
 msgid "Nicht verfügbar"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:342
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:344
 msgid "Ein bis morgen"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:501
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:503
 msgid "Netzteil reicht nicht"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:563
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:710
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:565
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:754
 #: programme/systemeinstellungen/boskoop-einstellungen:2383
 msgid "Kerzenlicht"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:571
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:573
 msgid ""
 "Kerzenlicht macht die Bildschirmfarben nachts wärmer. Das ist angenehmer für "
 "die Augen."
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:591
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:593
 msgid "Zeitplan:"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:594
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:596
 msgid "Sonnenuntergang bis Sonnenaufgang"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:595
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:597
 msgid "Eigener Zeitplan"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:601
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:603
 msgid "Von / bis:"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:612
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:614
 msgid "Farbtemperatur:"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:618
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:620
 msgid "Weniger warm"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:619
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:621
 msgid "Wärmer"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:680
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:724
 msgid "Netze anzeigen"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:686
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:730
 #: programme/systemeinstellungen/boskoop-einstellungen:767
 #: programme/systemeinstellungen/boskoop-einstellungen:4584
 msgid "Bluetooth"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:689
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:733
 msgid "Geräte anzeigen"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:699
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:743
 #: programme/willkommen/willkommen:949
 msgid "Brieftaube"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:700
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:744
 msgid "Statt AirDrop"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:709
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:753
 #: programme/systemeinstellungen/boskoop-einstellungen:2671
 msgid "Nicht stören"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:713
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:757
 msgid "Kerzenlicht-Einstellungen"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:782
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:826
 msgid "Ausgabe …"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:792
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:836
 msgid "Weitere Einstellungen …"
 msgstr ""
 
@@ -3205,6 +3206,54 @@ msgstr ""
 
 #: programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c:707
 msgid "Neue Erinnerung, dann ⏎"
+msgstr ""
+
+#: programme/mac-skalierung/keepassxc-schluessel:50
+msgid "KeePassXC mit Anmeldung entsperren"
+msgstr ""
+
+#: programme/mac-skalierung/keepassxc-schluessel:114
+#, python-format
+msgid ""
+"Tresor-Passwort für „%s“ einmal eingeben.\n"
+"\n"
+"Es wird im Anmelde-Schlüsselbund abgelegt. Danach öffnet sich der Tresor "
+"nach der Anmeldung von selbst."
+msgstr ""
+
+#: programme/mac-skalierung/keepassxc-schluessel:120
+#, python-format
+msgid "Das Passwort passt nicht zu „%s“."
+msgstr ""
+
+#: programme/mac-skalierung/keepassxc-schluessel:131
+msgid "Der Schlüsselbund ist nicht erreichbar. Nichts wurde geändert."
+msgstr ""
+
+#: programme/mac-skalierung/keepassxc-schluessel:134
+#, python-format
+msgid ""
+"Fertig. „%s“ öffnet sich ab jetzt nach der Anmeldung von selbst.\n"
+"\n"
+"Sperrt KeePassXC zwischendurch, reicht dein Benutzer-Passwort."
+msgstr ""
+
+#: programme/mac-skalierung/keepassxc-schluessel:146
+msgid ""
+"Ausgeschaltet. KeePassXC fragt nach dem Neustart wieder nach dem Tresor-"
+"Passwort."
+msgstr ""
+
+#: programme/mac-skalierung/keepassxc-schluessel:154
+msgid "Behalten"
+msgstr ""
+
+#: programme/mac-skalierung/keepassxc-schluessel:155
+#, python-format
+msgid ""
+"„%s“ öffnet sich nach der Anmeldung von selbst.\n"
+"\n"
+"Ausschalten?"
 msgstr ""
 
 #: programme/papierkorb/boskoop-papierkorb-leeren:48
