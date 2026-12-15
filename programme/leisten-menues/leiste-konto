@@ -50,8 +50,26 @@ zeigen() { # versteckte Namen wieder herausnehmen
     [ $# -gt 0 ] && $X -p "/plugins/plugin-$sp/$ei" -n -a "$@"
 }
 
+verstecken_rest() { # Tray-Symbole, die die Menues oben rechts ersetzen
+    # Energieverwaltung: eigenes Tray-Symbol aus (falls sie keins als Plugin hatte)
+    T=$(xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon 2>/dev/null)
+    printf 'xfpm-tray %s\n' "${T:-@leer@}" >> "$V"
+    xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon -n -t bool -s false 2>/dev/null
+    for sp in $(id_mit_typ systray); do
+        verstecken "$sp" hidden-items "nm-applet|blueman|leise-power"
+        verstecken "$sp" hidden-legacy-items "netzwerk-manager-applet|nm-applet|network-manager-applet|blueman-applet|blueman-tray|leise / power"
+    done
+    # Leise/Power-Symbol (eigenes Programm) nicht mehr starten: steckt im Akku-Menue
+    mkdir -p "$HOME/.config/autostart"
+    if [ ! -e "$HOME/.config/autostart/leise-leiste.desktop" ]; then
+        printf '[Desktop Entry]\nType=Application\nName=Leise / Power\nHidden=true\n' > "$HOME/.config/autostart/leise-leiste.desktop"
+        echo "autostart leise-leiste" >> "$V"
+    fi
+    pkill -u "$(id -u)" -f /usr/local/bin/leise-leiste 2>/dev/null
+}
+
 if [ "${1:-an}" = an ]; then
-    if ! grep -qs '^menues ' "$V"; then
+    if ! grep -qsE '^menues( |-vorlage)' "$V"; then
         ALT=$(id_mit_typ pulseaudio | head -n1)
         PANEL=${ALT:+$(panel_von "$ALT" | head -n1)}
         if [ -n "$PANEL" ]; then
@@ -70,26 +88,17 @@ if [ "${1:-an}" = an ]; then
             ids_setzen "$PANEL" $IDS
             printf 'menues %s %s\n' "$PANEL" "$VORHER" >> "$V"
             printf 'neu %s %s %s %s\n' "$W" "$BT" "$AK" "$TON" >> "$V"
-            # Energieverwaltung: eigenes Tray-Symbol aus (falls sie keins als Plugin hatte)
-            T=$(xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon 2>/dev/null)
-            printf 'xfpm-tray %s\n' "${T:-@leer@}" >> "$V"
-            xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon -n -t bool -s false 2>/dev/null
-            for sp in $(id_mit_typ systray); do
-                verstecken "$sp" hidden-items "nm-applet|blueman|leise-power"
-                verstecken "$sp" hidden-legacy-items "netzwerk-manager-applet|nm-applet|network-manager-applet|blueman-applet|blueman-tray|leise / power"
-            done
-            # Leise/Power-Symbol (eigenes Programm) nicht mehr starten: steckt im Akku-Menue
-            mkdir -p "$HOME/.config/autostart"
-            if [ ! -e "$HOME/.config/autostart/leise-leiste.desktop" ]; then
-                printf '[Desktop Entry]\nType=Application\nName=Leise / Power\nHidden=true\n' > "$HOME/.config/autostart/leise-leiste.desktop"
-                echo "autostart leise-leiste" >> "$V"
-            fi
-            pkill -u "$(id -u)" -f /usr/local/bin/leise-leiste 2>/dev/null
+            verstecken_rest
+            geaendert=1
+        elif [ -n "$(id_mit_typ boskoop-leiste)" ]; then
+            # neues Konto aus der Vorlage: die Menues sind schon in der Leiste, nur die alten Symbole ausblenden
+            printf 'menues-vorlage\n' >> "$V"
+            verstecken_rest
             geaendert=1
         fi
     fi
     # WLAN-Symbol, das nm-applet ueber den XApp-Statusbereich zeigt: aus (Passwort-Abfrage bleibt)
-    if grep -qs '^menues ' "$V" && ! grep -qs '^nm-applet ' "$V" && gsettings list-keys org.gnome.nm-applet 2>/dev/null | grep -qx show-applet; then
+    if grep -qsE '^menues( |-vorlage)' "$V" && ! grep -qs '^nm-applet ' "$V" && gsettings list-keys org.gnome.nm-applet 2>/dev/null | grep -qx show-applet; then
         printf 'nm-applet %s\n' "$(gsettings get org.gnome.nm-applet show-applet)" >> "$V"
         gsettings set org.gnome.nm-applet show-applet false
     fi
@@ -97,7 +106,7 @@ if [ "${1:-an}" = an ]; then
     # stehen): Plugins StatusIcon und ShowConnected abschalten, dann startet blueman-applet kein
     # blueman-tray mehr. ShowConnected haengt von StatusIcon ab und laedt es sonst beim naechsten
     # Anmelden doch wieder. blueman-applet laeuft weiter (Kopplungs-PINs, Dateiempfang).
-    if grep -qs '^menues ' "$V" && gsettings list-keys org.blueman.general 2>/dev/null | grep -qx plugin-list &&
+    if grep -qsE '^menues( |-vorlage)' "$V" && gsettings list-keys org.blueman.general 2>/dev/null | grep -qx plugin-list &&
        ! gsettings get org.blueman.general plugin-list | grep -q "'!ShowConnected'"; then
         ALT_BM=$(gsettings get org.blueman.general plugin-list)
         grep -qs '^blueman ' "$V" || printf 'blueman %s\n' "$ALT_BM" >> "$V"
