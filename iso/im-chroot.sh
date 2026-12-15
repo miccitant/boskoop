@@ -39,6 +39,9 @@ apt-get install -y --no-install-recommends \
 # Bildschirmsperre: xfce4-screensaver (boskoop-sperren, Sperrbild sofort, Bildschirmschoner „Alte Sorten“).
 # light-locker bleibt installiert (Mint-Metapaket), startet aber nicht mehr, sonst streiten sich zwei Sperren.
 apt-get install -y --no-install-recommends xfce4-screensaver
+# Live-Sitzung auch auf Deutsch (Startmenue-Eintrag "Deutsch" setzt locale=de_DE.UTF-8)
+apt-get install -y language-pack-de language-pack-gnome-de || echo "HINWEIS: deutsche Sprachpakete fehlen"
+locale-gen de_DE.UTF-8 de_AT.UTF-8 de_CH.UTF-8 >/dev/null 2>&1 || true
 L=/etc/xdg/autostart/light-locker.desktop
 if [ -f "$L" ] && ! grep -q '^Hidden=true' "$L"; then echo 'Hidden=true' >> "$L"; fi
 ZULETZT='Mac-Extras: iPhone-Zugriff; Uebersicht (Leertaste) zeigt PDFs, Filme u'

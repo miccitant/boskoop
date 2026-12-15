@@ -195,6 +195,10 @@ for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
         grep -q "file=/cdrom/$SEED" "$W/neu/$f" || echo "HINWEIS: keine Startzeile mit boot=casper in $f"
     fi
 done
+# Live-Stick auf Deutsch (Standard) oder Englisch starten
+for f in boot/grub/grub.cfg boot/grub/loopback.cfg; do
+    [ -s "$W/neu/$f" ] && python3 -I "$C/iso/startmenue-sprachen.py" "$W/neu/$f"
+done
 # Live-Stick: Startbild (Pixel-Apfel) als kleines Zusatz-Archiv hinten an die Start-RAM-Disk haengen
 # (der Kernel liest aneinandergehaengte cpio-Archive; spaetere Dateien ersetzen fruehere)
 STARTBILD=""
