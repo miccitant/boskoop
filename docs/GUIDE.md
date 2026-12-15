@@ -38,6 +38,17 @@ Not included: Google Chrome and other software that may not be redistributed. Ev
 
 Warning: "Erase disk" removes macOS and all data on the Mac. Back up first!
 
+## Installing to an external disk (macOS stays)
+
+boskoop also runs from an external disk (USB, Thunderbolt or FireWire, 20 GB or more). The built-in disk with macOS stays untouched. This is included from the ISO after 22.3.3.
+
+1. Start the Mac from the stick (steps 1 to 3 above) and connect the external disk. Unplug other external disks, such as a Time Machine backup.
+2. On the desktop, double-click **"Install to External Disk"**, choose the disk and confirm that it will be erased.
+3. The usual installer opens. At "Installation type" choose **"Erase disk and install …"**: only the external disk can be seen, the built-in one is hidden until the end.
+4. **Starting:** connect the disk, turn the Mac on and hold **⌥** right away, then choose **"EFI Boot"** with the boskoop mark. Without ⌥ the Mac starts macOS as usual.
+
+The disk starts on its own, also on another Intel Mac (2006 to 2017, see the [model list](MODELLE.en.md)). On USB 3 or Thunderbolt this is quick. On USB 2 (most Macs before 2012) it works too, but much slower.
+
 ## Which Macs?
 
 | Model | Status | Note |

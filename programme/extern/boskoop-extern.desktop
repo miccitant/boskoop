@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install to External Disk
+Name[de]=Auf externe Platte installieren
+Comment=Install boskoop onto a USB or Thunderbolt disk that starts on its own; the built-in disk stays untouched
+Comment[de]=boskoop auf eine USB- oder Thunderbolt-Platte installieren, die für sich allein startet; die eingebaute Platte bleibt unberührt
+Exec=/usr/local/bin/boskoop-extern-fenster
+Icon=drive-harddisk-usb
+Terminal=false
+Categories=System;
+Keywords=install;external;USB;Thunderbolt;disk;installieren;extern;Platte;Festplatte;

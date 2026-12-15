@@ -1,0 +1,3 @@
+// Auf einer externen Platte installiertes boskoop: Startteil in EFI/BOOT nach GRUB-Updates aktuell halten.
+// Tut nur etwas, wenn /etc/boskoop-extern existiert (legt "Auf externe Platte installieren" an).
+DPkg::Post-Invoke { "[ ! -f /etc/boskoop-extern ] || [ ! -x /usr/local/sbin/boskoop-extern ] || /usr/local/sbin/boskoop-extern auffrischen || true"; };

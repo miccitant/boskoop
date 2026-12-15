@@ -18,6 +18,9 @@ Ideal sind MacBook, MacBook Air und MacBook Pro von 2009 bis 2015. iMac (2009–
 ### Kann ich boskoop ausprobieren, ohne etwas zu verändern?
 Ja. Vom USB-Stick gestartet läuft alles im Arbeitsspeicher. Auf deinem Mac ändert sich dabei nichts. Erst das Installieren löscht die Festplatte.
 
+### Kann ich boskoop auf einer externen Platte installieren und macOS behalten?
+Ja, ab dem ISO nach 22.3.3. Starte den Mac vom Stick und doppelklicke auf **„Auf externe Platte installieren“**. boskoop kommt dann komplett auf die externe Platte, auch der Startteil, und die eingebaute Festplatte bleibt unberührt. Zum Starten hältst du beim Einschalten ⌥ gedrückt und wählst „EFI Boot“. Ohne ⌥ startet wie gewohnt macOS. Die Platte startet auch an anderen Intel-Macs. Schritt für Schritt: [Anleitung](ANLEITUNG.md#auf-eine-externe-platte-installieren-macos-bleibt).
+
 ### Wie behalte ich meine Daten?
 Ganz einfach, in drei Schritten:
 1. **Vorher sichern:** Externe Festplatte an den Mac, in den Systemeinstellungen **Time Machine** einschalten und warten, bis „Letztes Backup“ mit dem heutigen Datum dasteht.
