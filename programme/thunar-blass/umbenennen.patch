@@ -47,7 +47,7 @@
    /* this is required in order to disable foreground & background colors on the text renderers when the feature is disabled */
    g_object_bind_property (G_OBJECT (standard_view->preferences), "misc-highlighting-enabled", G_OBJECT (standard_view->name_renderer), "foreground-set", G_BINDING_SYNC_CREATE);
  
-@@ -4718,3 +4733,177 @@
+@@ -4718,3 +4733,252 @@
  
    g_object_unref (file);
  }
@@ -150,6 +150,56 @@
 +
 +
 +
++/* boskoop: the icon view gives the field only the width of the (wrapped) name, so a long
++ * name was cut off. Widen the field around its centre to fit the whole name, like the Finder. */
++static void
++thunar_standard_view_boskoop_widen (GtkWidget     *entry,
++                                    GtkAllocation *allocation,
++                                    gpointer       user_data)
++{
++  GtkWidget    *parent = gtk_widget_get_parent (entry);
++  PangoLayout  *layout;
++  GtkAllocation wider = *allocation;
++  GtkAllocation pa;
++  gint          text_width = 0;
++  gint          needed;
++
++  if (g_object_get_data (G_OBJECT (entry), "boskoop-widening") || !EXO_IS_ICON_VIEW (parent))
++    return;
++
++  layout = gtk_widget_create_pango_layout (entry, gtk_entry_get_text (GTK_ENTRY (entry)));
++  pango_layout_get_pixel_size (layout, &text_width, NULL);
++  g_object_unref (layout);
++
++  gtk_widget_get_allocation (parent, &pa);
++  needed = MIN (text_width + 24, MAX (pa.width - 8, allocation->width));
++  if (needed <= allocation->width)
++    return;
++
++  wider.x = allocation->x - (needed - allocation->width) / 2;
++  wider.width = needed;
++  if (wider.x < 4)
++    wider.x = 4;
++
++  g_object_set_data (G_OBJECT (entry), "boskoop-widening", GINT_TO_POINTER (1));
++  gtk_widget_size_allocate (entry, &wider);
++  g_object_set_data (G_OBJECT (entry), "boskoop-widening", NULL);
++}
++
++
++
++static void
++thunar_standard_view_boskoop_text_changed (GtkEditable *editable,
++                                           gpointer     user_data)
++{
++  GtkAllocation allocation;
++
++  gtk_widget_get_allocation (GTK_WIDGET (editable), &allocation);
++  thunar_standard_view_boskoop_widen (GTK_WIDGET (editable), &allocation, NULL);
++}
++
++
++
 +static void
 +thunar_standard_view_boskoop_editing_started (GtkCellRenderer    *renderer,
 +                                              GtkCellEditable    *editable,
@@ -178,6 +228,31 @@
 +    gtk_tree_path_free (path);
 +
 +  g_object_set_data (G_OBJECT (editable), "boskoop-is-folder", GINT_TO_POINTER (is_folder));
++
++  /* the theme's entries are see-through: the name drawn underneath shone through the
++   * field (two overlapping names). Give the field a solid background, like the Finder. */
++  {
++    static GtkCssProvider *css = NULL;
++    if (css == NULL)
++      {
++        css = gtk_css_provider_new ();
++        gtk_css_provider_load_from_data (css,
++            "entry { background-color: @theme_base_color; background-image: none;"
++            " color: @theme_text_color; }\n"
++            "entry selection { background-color: @theme_selected_bg_color;"
++            " color: @theme_selected_fg_color; }\n", -1, NULL);
++      }
++    gtk_style_context_add_provider (gtk_widget_get_style_context (GTK_WIDGET (editable)),
++                                    GTK_STYLE_PROVIDER (css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
++  }
++
++  /* only the icon views squeeze the field (checked when it gets its place); the list views have room */
++  if (!GTK_IS_TREE_VIEW (gtk_bin_get_child (GTK_BIN (standard_view))))
++    {
++      gtk_entry_set_alignment (GTK_ENTRY (editable), 0.5);
++      g_signal_connect_after (G_OBJECT (editable), "size-allocate", G_CALLBACK (thunar_standard_view_boskoop_widen), NULL);
++      g_signal_connect_after (G_OBJECT (editable), "changed", G_CALLBACK (thunar_standard_view_boskoop_text_changed), NULL);
++    }
 +  /* the entry selects everything when it gets the focus; select the name afterwards */
 +  g_idle_add (thunar_standard_view_boskoop_select_name, g_object_ref (editable));
 +}

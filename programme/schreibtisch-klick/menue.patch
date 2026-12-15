@@ -1,14 +1,271 @@
 --- src/xfdesktop-file-icon-manager.c
 +++ src/xfdesktop-file-icon-manager.c
-@@ -58,6 +58,7 @@
+@@ -58,6 +58,8 @@
  
  #include <gio/gio.h>
  #include <gdk/gdkkeysyms.h>
 +#include <gdk/gdkx.h>
++#include <gio/gdesktopappinfo.h>
  
  #ifdef HAVE_THUNARX
  #include <thunarx/thunarx.h>
-@@ -2700,6 +2701,56 @@
+@@ -647,6 +649,240 @@
+     g_list_free(selected);
+ }
+ 
++static gchar *boskoop_wie_spuernase(const gchar *msgid);
++static void boskoop_fenster_angaben(GtkWidget *desktop, gpointer user_data);
++
++/* boskoop: Umbenennen direkt im Namen unter dem Symbol, wie im Finder am Mac (statt eigenem Fenster).
++ * Ein randloses Feld legt sich genau über die Beschriftung; Zeilenschalter übernimmt, Esc bricht ab,
++ * ein Klick daneben übernimmt ebenfalls.  Ausgewählt ist der Name ohne Endung. */
++typedef struct {
++    XfdesktopFileIconManager *fmanager;
++    GFile *datei;
++    gchar *alt;
++    GtkWidget *fenster;
++    GtkWidget *text;
++    gint breite;
++    gboolean fertig;
++} BoskoopUmbenennen;
++
++static void
++boskoop_umbenennen_ergebnis(GObject *quelle, GAsyncResult *res, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = user_data;
++    GError *fehler = NULL;
++    GFile *neu = g_file_set_display_name_finish(G_FILE(quelle), res, &fehler);
++    if(neu)
++        g_object_unref(neu);
++    else if(fehler) {
++        if(!g_error_matches(fehler, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
++            gchar *titel = boskoop_wie_spuernase("_Rename...");
++            xfce_message_dialog(NULL, titel, "dialog-error", fehler->message, NULL,
++                                XFCE_BUTTON_TYPE_MIXED, "window-close", _("_Close"), GTK_RESPONSE_ACCEPT, NULL);
++            g_free(titel);
++        }
++        g_error_free(fehler);
++    }
++    g_object_unref(fmanager);
++}
++
++static void
++boskoop_umbenennen_ende(BoskoopUmbenennen *u, gboolean uebernehmen)
++{
++    GtkTextBuffer *puffer;
++    GtkTextIter a, b;
++    gchar *neu;
++
++    if(u->fertig)
++        return;
++    u->fertig = TRUE;
++    puffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(u->text));
++    gtk_text_buffer_get_bounds(puffer, &a, &b);
++    neu = g_strstrip(gtk_text_buffer_get_text(puffer, &a, &b, FALSE));
++    if(uebernehmen && *neu && !strchr(neu, '/') && g_strcmp0(neu, u->alt) != 0)
++        g_file_set_display_name_async(u->datei, neu, G_PRIORITY_DEFAULT, NULL,
++                                      boskoop_umbenennen_ergebnis, g_object_ref(u->fmanager));
++    g_free(neu);
++    gtk_widget_destroy(u->fenster);
++}
++
++static void
++boskoop_umbenennen_weg(GtkWidget *w, gpointer user_data)
++{
++    BoskoopUmbenennen *u = user_data;
++    g_object_unref(u->datei);
++    g_object_unref(u->fmanager);
++    g_free(u->alt);
++    g_free(u);
++}
++
++static gboolean
++boskoop_umbenennen_taste(GtkWidget *w, GdkEventKey *evt, gpointer user_data)
++{
++    BoskoopUmbenennen *u = user_data;
++    if(evt->keyval == GDK_KEY_Escape) {
++        boskoop_umbenennen_ende(u, FALSE);
++        return TRUE;
++    }
++    if(evt->keyval == GDK_KEY_Return || evt->keyval == GDK_KEY_KP_Enter || evt->keyval == GDK_KEY_ISO_Enter) {
++        boskoop_umbenennen_ende(u, TRUE);
++        return TRUE;
++    }
++    if(evt->keyval == GDK_KEY_Tab)
++        return TRUE;
++    return FALSE;
++}
++
++static gboolean
++boskoop_umbenennen_fokus_weg(GtkWidget *w, GdkEventFocus *evt, gpointer user_data)
++{
++    boskoop_umbenennen_ende(user_data, TRUE);
++    return FALSE;
++}
++
++/* Feld wächst mit dem Text nach unten (mehrzeilig wie am Mac) */
++static void
++boskoop_umbenennen_geaendert(GtkTextBuffer *puffer, gpointer user_data)
++{
++    BoskoopUmbenennen *u = user_data;
++    if(!u->fertig)
++        gtk_window_resize(GTK_WINDOW(u->fenster), u->breite, 1);
++}
++
++static gboolean
++boskoop_umbenennen_inline(XfdesktopFileIconManager *fmanager, XfdesktopFileIcon *icon)
++{
++    static GtkCssProvider *css = NULL;
++    GdkRectangle bild, text, gesamt;
++    GtkWidget *view = GTK_WIDGET(fmanager->priv->icon_view);
++    GdkWindow *gwin = gtk_widget_get_window(view);
++    GFileInfo *info = xfdesktop_file_icon_peek_file_info(icon);
++    GtkTextBuffer *puffer;
++    GtkTextIter a, b;
++    BoskoopUmbenennen *u;
++    const gchar *punkt;
++    gint ox = 0, oy = 0, x, y;
++    gboolean ordner;
++
++    if(!gwin || !XFDESKTOP_IS_REGULAR_FILE_ICON(icon) || !xfdesktop_file_icon_peek_file(icon)
++       || !xfdesktop_icon_get_extents(XFDESKTOP_ICON(icon), &bild, &text, &gesamt) || text.width <= 0)
++        return FALSE;
++    {
++        /* abschaltbar: ~/.config/boskoop/kein-direktes-umbenennen (dann wieder das Fenster) */
++        gchar *aus = g_build_filename(g_get_user_config_dir(), "boskoop", "kein-direktes-umbenennen", NULL);
++        gboolean nein = g_file_test(aus, G_FILE_TEST_EXISTS);
++        g_free(aus);
++        if(nein)
++            return FALSE;
++    }
++    gdk_window_get_origin(gwin, &ox, &oy);
++
++    if(!css) {
++        css = gtk_css_provider_new();
++        gtk_css_provider_load_from_data(css,
++            "window.boskoop-umbenennen { background: transparent; }\n"
++            "textview.boskoop-umbenennen, textview.boskoop-umbenennen text {"
++            "  background-color: @theme_base_color; color: @theme_text_color; }\n"
++            "textview.boskoop-umbenennen { border-radius: 4px; padding: 1px 3px;"
++            "  box-shadow: 0 0 0 2px @theme_selected_bg_color; }\n"
++            "textview.boskoop-umbenennen text selection { background-color: @theme_selected_bg_color;"
++            "  color: @theme_selected_fg_color; }\n", -1, NULL);
++    }
++
++    u = g_new0(BoskoopUmbenennen, 1);
++    u->fmanager = g_object_ref(fmanager);
++    u->datei = g_object_ref(xfdesktop_file_icon_peek_file(icon));
++    u->alt = g_strdup(info ? g_file_info_get_display_name(info) : xfdesktop_icon_peek_label(XFDESKTOP_ICON(icon)));
++    if(!u->alt) {
++        g_object_unref(u->datei);
++        g_object_unref(u->fmanager);
++        g_free(u);
++        return FALSE;
++    }
++    ordner = info && g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY;
++    u->breite = MAX(text.width + 16, 140);
++
++    u->fenster = gtk_window_new(GTK_WINDOW_TOPLEVEL);
++    gtk_window_set_screen(GTK_WINDOW(u->fenster), fmanager->priv->gscreen);
++    gtk_window_set_decorated(GTK_WINDOW(u->fenster), FALSE);
++    gtk_window_set_skip_taskbar_hint(GTK_WINDOW(u->fenster), TRUE);
++    gtk_window_set_skip_pager_hint(GTK_WINDOW(u->fenster), TRUE);
++    gtk_window_set_type_hint(GTK_WINDOW(u->fenster), GDK_WINDOW_TYPE_HINT_UTILITY);
++    gtk_window_set_keep_above(GTK_WINDOW(u->fenster), TRUE);
++    gtk_window_set_resizable(GTK_WINDOW(u->fenster), FALSE);
++    {
++        /* oben bleibt das Spürnase-Menü stehen (gleiche Menüleiste wie der Schreibtisch) */
++        GDesktopAppInfo *sp = g_desktop_app_info_new("thunar.desktop");
++        GDBusConnection *bus;
++        gtk_window_set_title(GTK_WINDOW(u->fenster), sp ? g_app_info_get_name(G_APP_INFO(sp)) : u->alt);
++        if(sp)
++            g_object_unref(sp);
++        bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++        if(bus) {
++            g_signal_connect_data(u->fenster, "realize", G_CALLBACK(boskoop_fenster_angaben), bus,
++                                  (GClosureNotify)(void (*)(void))g_object_unref, 0);
++        }
++    }
++    gtk_style_context_add_class(gtk_widget_get_style_context(u->fenster), "boskoop-umbenennen");
++    gtk_style_context_add_provider(gtk_widget_get_style_context(u->fenster), GTK_STYLE_PROVIDER(css),
++                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
++    {
++        GdkVisual *rgba = gdk_screen_get_rgba_visual(fmanager->priv->gscreen);
++        if(rgba && gdk_screen_is_composited(fmanager->priv->gscreen))
++            gtk_widget_set_visual(u->fenster, rgba);
++    }
++
++    u->text = gtk_text_view_new();
++    gtk_style_context_add_class(gtk_widget_get_style_context(u->text), "boskoop-umbenennen");
++    gtk_style_context_add_provider(gtk_widget_get_style_context(u->text), GTK_STYLE_PROVIDER(css),
++                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
++    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(u->text), GTK_WRAP_WORD_CHAR);
++    gtk_text_view_set_justification(GTK_TEXT_VIEW(u->text), GTK_JUSTIFY_CENTER);
++    gtk_text_view_set_accepts_tab(GTK_TEXT_VIEW(u->text), FALSE);
++    gtk_widget_set_size_request(u->text, u->breite - 4, -1);
++    gtk_widget_set_margin_start(u->text, 2);
++    gtk_widget_set_margin_end(u->text, 2);
++    gtk_widget_set_margin_top(u->text, 2);
++    gtk_widget_set_margin_bottom(u->text, 2);
++    {
++        /* gleiche Schrift wie die Beschriftung am Schreibtisch */
++        PangoContext *pc = gtk_widget_get_pango_context(view);
++        const PangoFontDescription *fd = pc ? pango_context_get_font_description(pc) : NULL;
++        if(fd) {
++            GtkCssProvider *schrift = gtk_css_provider_new();
++            gchar *regel = g_strdup_printf("textview { font-size: %dpt; }",
++                                           MAX(pango_font_description_get_size(fd) / PANGO_SCALE, 8));
++            gtk_css_provider_load_from_data(schrift, regel, -1, NULL);
++            gtk_style_context_add_provider(gtk_widget_get_style_context(u->text), GTK_STYLE_PROVIDER(schrift),
++                                           GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
++            g_object_unref(schrift);
++            g_free(regel);
++        }
++    }
++    gtk_container_add(GTK_CONTAINER(u->fenster), u->text);
++
++    puffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(u->text));
++    gtk_text_buffer_set_text(puffer, u->alt, -1);
++    /* Name ohne Endung auswählen, Ordner ganz (wie am Mac) */
++    gtk_text_buffer_get_bounds(puffer, &a, &b);
++    punkt = ordner ? NULL : strrchr(u->alt, '.');
++    if(punkt && punkt != u->alt)
++        gtk_text_buffer_get_iter_at_offset(puffer, &b, g_utf8_pointer_to_offset(u->alt, punkt));
++    gtk_text_buffer_select_range(puffer, &b, &a);
++
++    g_signal_connect(u->text, "key-press-event", G_CALLBACK(boskoop_umbenennen_taste), u);
++    g_signal_connect(u->fenster, "focus-out-event", G_CALLBACK(boskoop_umbenennen_fokus_weg), u);
++    g_signal_connect(puffer, "changed", G_CALLBACK(boskoop_umbenennen_geaendert), u);
++    g_signal_connect(u->fenster, "destroy", G_CALLBACK(boskoop_umbenennen_weg), u);
++
++    x = ox + text.x + text.width / 2 - u->breite / 2;
++    y = oy + text.y - 3;
++    gtk_window_move(GTK_WINDOW(u->fenster), MAX(x, 0), MAX(y, 0));
++    gtk_widget_show_all(u->fenster);
++    gtk_window_present_with_time(GTK_WINDOW(u->fenster), gtk_get_current_event_time());
++    gtk_widget_grab_focus(u->text);
++    return TRUE;
++}
++
+ static void
+ xfdesktop_file_icon_menu_rename(GtkWidget *widget,
+                                 gpointer user_data)
+@@ -668,6 +904,14 @@
+ 
+     toplevel = gtk_widget_get_toplevel(GTK_WIDGET(fmanager->priv->icon_view));
+ 
++    /* boskoop: ein Symbol direkt im Namen umbenennen wie am Mac */
++    if(g_list_length(files) == 1 && g_list_length(selected) == 1
++       && boskoop_umbenennen_inline(fmanager, XFDESKTOP_FILE_ICON(selected->data))) {
++        g_list_free(files);
++        g_list_free(selected);
++        return;
++    }
++
+     if(g_list_length(files) == 1) {
+         /* rename dialog for a single icon */
+         xfdesktop_file_utils_rename_file(g_list_first(files)->data,
+@@ -2700,6 +2944,56 @@
      xfdesktop_file_icon_manager_load_desktop_folder(fmanager);
  }
  
@@ -65,7 +322,7 @@
  static gboolean
  xfdesktop_file_icon_manager_key_press(GtkWidget *widget,
                                        GdkEventKey *evt,
-@@ -2709,6 +2760,9 @@
+@@ -2709,6 +3003,9 @@
      GList *selected;
      gboolean force_delete = FALSE;
  
@@ -75,7 +332,7 @@
      switch(evt->keyval) {
          case GDK_KEY_Delete:
          case GDK_KEY_KP_Delete:
-@@ -3285,6 +3339,866 @@
+@@ -3285,6 +3582,866 @@
  
  /* virtual functions */
  
@@ -942,7 +1199,7 @@
  static gboolean
  xfdesktop_file_icon_manager_real_init(XfdesktopIconViewManager *manager,
                                        XfdesktopIconView *icon_view)
-@@ -3387,6 +4301,8 @@
+@@ -3387,6 +4544,8 @@
  
      fmanager->priv->inited = TRUE;
  
