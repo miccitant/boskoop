@@ -60,3 +60,9 @@ xfdesktop aber erst nach ~7 s setzt. `boskoop-hintergrund-frueh` (aus `/etc/X11/
 legt das Bild aus `xfce4-desktop.xml` nach ~0,9 s als Hintergrund an (gefüllt, mittig beschnitten) und räumt sich
 weg, sobald xfdesktop seinen eigenen setzt (spätestens nach 60 s). Getestet mit Xvfb: Bild richtig, beendet sich
 bei Übernahme.
+
+## Dock nach Ab- und Anmelden sofort da (`xsession-dienste-frisch`)
+
+Beim Abmelden sterben bamfdaemon, xfce4-notifyd und die Portale mit dem Bildschirm, systemd startet sie bis zum
+Startlimit neu und gibt auf. Beim nächsten Anmelden wartete Plank dann 25 s auf bamf (Dock nach 32,7 s statt 6 s,
+gemessen). `/etc/X11/Xsession.d/55boskoop-dienste-frisch` setzt den Fehlerzähler beim Anmelden zurück.

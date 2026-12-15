@@ -42,6 +42,7 @@ put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput
 gcc -O2 -o "$BAU/boskoop-hintergrund-frueh" "$C/programme/flink/boskoop-hintergrund-frueh.c" $(pkg-config --cflags --libs gdk-pixbuf-2.0 x11)
 put "$BAU/boskoop-hintergrund-frueh" usr/local/bin/boskoop-hintergrund-frueh 755
 put $C/programme/flink/xsession-hintergrund-frueh etc/X11/Xsession.d/55boskoop-hintergrund-frueh 644
+put $C/programme/flink/xsession-dienste-frisch etc/X11/Xsession.d/55boskoop-dienste-frisch 644
 # Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644
 put $C/programme/flink/lightdm-ohne-flackern.conf usr/share/lightdm/lightdm.conf.d/60-boskoop-ohne-flackern.conf 644
