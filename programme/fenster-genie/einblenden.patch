@@ -1,0 +1,186 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -3818,6 +3818,8 @@
+     }
+ }
+ 
++static void einblenden_los (CWindow *cw);
++
+ static void
+ repair_win (CWindow *cw, XRectangle *r)
+ {
+@@ -3860,6 +3862,7 @@
+         fix_region (cw, parts);
+         /* parts region will be destroyed by add_damage () */
+         add_damage (cw->screen_info, parts);
++        einblenden_los (cw);
+         cw->damaged = TRUE;
+     }
+ }
+@@ -4001,6 +4004,158 @@
+     }
+ }
+ 
++/* boskoop: neue Fenster weich einblenden (180 ms, wie am Mac), statt dass sie schlagartig da sind.
++ * Nur normale Programmfenster (keine Menues, Tooltips, Vollbild), nicht nach dem Minimieren (das macht der Genie-
++ * Effekt) und nicht bei "Bewegung reduzieren" (~/.config/boskoop/kein-genie). Kostet ein paar Bilder des
++ * Compositors; das Programm selbst wartet nicht darauf. */
++#define EINBLENDEN_MS 180
++typedef struct
++{
++    ScreenInfo *screen_info;
++    Window id;
++    guint32 ziel;
++    gint64 start;
++    gint64 erst;
++} Einblenden;
++static GList *einblenden_liste = NULL;
++static guint einblenden_timer = 0;
++
++static gboolean
++einblenden_tick (gpointer data)
++{
++    GList *l, *weiter;
++    gint64 jetzt = g_get_monotonic_time ();
++    for (l = einblenden_liste; l; l = weiter)
++    {
++        Einblenden *e = l->data;
++        CWindow *cw = find_cwindow_in_screen (e->screen_info, e->id);
++        gdouble p;
++        weiter = l->next;
++        if (e->start == 0)
++        {
++            if (cw && cw->viewable)
++                continue;
++            einblenden_liste = g_list_delete_link (einblenden_liste, l);
++            g_free (e);
++            continue;
++        }
++        p = (jetzt - e->start) / (EINBLENDEN_MS * 1000.0);
++        if (!cw || !cw->viewable || p >= 1.0)
++        {
++            if (cw)
++            {
++                set_win_opacity (cw, e->ziel);
++                damage_win (cw);
++            }
++            einblenden_liste = g_list_delete_link (einblenden_liste, l);
++            g_free (e);
++            continue;
++        }
++        p = p * p * (3.0 - 2.0 * p);      /* sanft an- und auslaufen: der erste, oft noch leere Rahmen bleibt blass */
++        set_win_opacity (cw, (guint32) (e->ziel * (0.15 + 0.85 * p)));
++        damage_win (cw);
++    }
++    for (l = einblenden_liste; l; l = l->next)
++        if (((Einblenden *) l->data)->start != 0)
++            return TRUE;
++    einblenden_timer = 0;
++    return FALSE;
++}
++
++static void
++einblenden_start (CWindow *cw)
++{
++    Einblenden *e;
++    if (!cw->c || is_fullscreen (cw) || WIN_IS_SHAPED (cw) || cw->rand_hidden || genie_find (cw->id)
++        || cw->screen_info->zoomed || genie_aus ())
++        return;
++    if (!(cw->c->type & (WINDOW_NORMAL | WINDOW_DIALOG | WINDOW_MODAL_DIALOG)))
++        return;
++    for (GList *l = einblenden_liste; l; l = l->next)
++        if (((Einblenden *) l->data)->id == cw->id)
++            return;
++    e = g_new0 (Einblenden, 1);
++    e->screen_info = cw->screen_info;
++    e->id = cw->id;
++    e->ziel = cw->opacity;
++    e->start = 0;            /* die Uhr laeuft erst, wenn das Fenster zum ersten Mal etwas zeichnet */
++    einblenden_liste = g_list_prepend (einblenden_liste, e);
++    set_win_opacity (cw, (guint32) (e->ziel * 0.15));
++}
++
++/* Viele Programme (GTK 3 mit durchsichtigem Fenster) zeichnen zuerst ein leeres, ganz durchsichtiges Bild und
++ * erst spaeter den Inhalt. Dann waere die Einblendung vorbei, bevor man etwas sieht. Darum schauen wir bei solchen
++ * Fenstern nach, ob in der Mitte schon etwas ist (ein Pixel, nur waehrend des Wartens, hoechstens 400 ms). */
++#define EINBLENDEN_WARTEN_MS 400
++static gboolean
++einblenden_leer (CWindow *cw)
++{
++    DisplayInfo *display_info = cw->screen_info->display_info;
++    XImage *bild;
++    gboolean leer = FALSE;
++    gint w = cw->attr.width, h = cw->attr.height;
++
++    if (!WIN_IS_ARGB (cw) || w < 8 || h < 8)
++        return FALSE;
++    myDisplayErrorTrapPush (display_info);
++    bild = XGetImage (display_info->dpy, cw->id, w / 2, h / 2, 1, 1, AllPlanes, ZPixmap);
++    if (bild)
++    {
++        leer = (XGetPixel (bild, 0, 0) >> 24) == 0;
++        XDestroyImage (bild);
++    }
++    myDisplayErrorTrapPopIgnored (display_info);
++    return leer;
++}
++
++static void
++einblenden_uhr (Einblenden *e, gint64 jetzt)
++{
++    e->start = jetzt;
++    if (!einblenden_timer)
++        einblenden_timer = g_timeout_add (12, einblenden_tick, NULL);
++}
++
++/* kommt nach dem leeren Bild nichts mehr, trotzdem einblenden */
++static gboolean
++einblenden_notfall (gpointer data)
++{
++    GList *l;
++    gint64 jetzt = g_get_monotonic_time ();
++    for (l = einblenden_liste; l; l = l->next)
++    {
++        Einblenden *e = l->data;
++        if (e->start == 0 && e->erst != 0 && jetzt - e->erst >= (EINBLENDEN_WARTEN_MS - 20) * 1000)
++            einblenden_uhr (e, jetzt);
++    }
++    return FALSE;
++}
++
++/* aus repair_win: das Fenster hat etwas gezeichnet */
++static void
++einblenden_los (CWindow *cw)
++{
++    GList *l;
++    gint64 jetzt;
++    if (!einblenden_liste)
++        return;
++    jetzt = g_get_monotonic_time ();
++    for (l = einblenden_liste; l; l = l->next)
++    {
++        Einblenden *e = l->data;
++        if (e->id != cw->id || e->start != 0)
++            continue;
++        if (e->erst == 0)
++        {
++            e->erst = jetzt;
++            g_timeout_add (EINBLENDEN_WARTEN_MS, einblenden_notfall, NULL);
++        }
++        if (jetzt - e->erst < EINBLENDEN_WARTEN_MS * 1000 && einblenden_leer (cw))
++            continue;
++        einblenden_uhr (e, jetzt);
++    }
++}
++
+ static void
+ map_win (CWindow *cw)
+ {
+@@ -4042,6 +4197,7 @@
+     cw->damaged = FALSE;
+     genie_restore (cw);
+     rand_her (cw);
++    einblenden_start (cw);
+ 
+     /* Check for new windows to un-redirect. */
+     if (WIN_HAS_DAMAGE(cw) && WIN_IS_NATIVE_OPAQUE(cw) &&
