@@ -281,6 +281,8 @@ put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zrams
 
 # ---------- Sperrbild sofort beim Aufklappen: sperren und warten, bis die Sperre zu sehen ist ----------
 put $C/programme/sperrbild-sofort/boskoop-sperren usr/local/bin/boskoop-sperren 755
+put $C/programme/sperrbild-sofort/boskoop-sperrwache usr/local/bin/boskoop-sperrwache 755
+put $C/programme/sperrbild-sofort/boskoop-sperrwache.desktop etc/xdg/autostart/boskoop-sperrwache.desktop 644
 
 # ---------- Toene wie am Mac (selbst gerechnet): Klangthema boskoop, Startton ----------
 TO=$C/programme/toene

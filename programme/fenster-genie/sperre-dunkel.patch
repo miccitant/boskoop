@@ -1,0 +1,111 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -2351,6 +2351,50 @@
+     }
+ }
+ 
++/* boskoop: Solange der Bildschirm gesperrt ist (Wurzel-Eigenschaft _BOSKOOP_GESPERRT, gesetzt von boskoop-sperrwache und
++ * boskoop-sperren), malt der Compositor nur noch die Sperre und ueberlagernde Fenster, darunter schwarz. Der Bildschirmschoner
++ * baut seine Sperrfenster nach dem Aufwachen neu auf (neue Bildschirm-Erkennung); ohne das blitzte dabei zweimal der
++ * offene Schreibtisch auf. So sieht man nur kurz schwarz, wie beim Aufwachen eines Macs. */
++static gint boskoop_gesperrt = -1;
++
++static gboolean
++boskoop_sperre_lesen (ScreenInfo *screen_info)
++{
++    Display *dpy = myScreenGetXDisplay (screen_info);
++    Atom atom = XInternAtom (dpy, "_BOSKOOP_GESPERRT", False), typ;
++    int format;
++    unsigned long n = 0, rest = 0;
++    unsigned char *daten = NULL;
++    gboolean an = FALSE;
++    myDisplayErrorTrapPush (screen_info->display_info);
++    if (XGetWindowProperty (dpy, screen_info->xroot, atom, 0, 1, False, AnyPropertyType,
++                            &typ, &format, &n, &rest, &daten) == Success && daten && n >= 1)
++    {
++        an = TRUE;
++    }
++    if (daten)
++    {
++        XFree (daten);
++    }
++    myDisplayErrorTrapPopIgnored (screen_info->display_info);
++    return an;
++}
++
++static gboolean
++boskoop_sperre_an (ScreenInfo *screen_info)
++{
++    if (boskoop_gesperrt < 0)
++    {
++        boskoop_gesperrt = boskoop_sperre_lesen (screen_info) ? 1 : 0;
++    }
++    return boskoop_gesperrt == 1;
++}
++
++/* verdeckt: verwaltete Fenster (Programme, Schreibtisch, Dock, Leiste), nicht aber die Sperre selbst (ueberlagernd)
++ * und Hilfsfenster wie eine Bildschirmtastatur */
++#define BOSKOOP_VERDECKT(screen_info, cw) \
++    (boskoop_sperre_an (screen_info) && (cw)->c && !((cw)->c->type & WINDOW_UTILITY))
++
+ static void
+ paint_root (ScreenInfo *screen_info, Picture paint_buffer)
+ {
+@@ -2365,7 +2409,7 @@
+ 
+     XRenderComposite (myScreenGetXDisplay (screen_info),
+                       PictOpSrc,
+-                      screen_info->rootTile,
++                      boskoop_sperre_an (screen_info) ? screen_info->blackPicture : screen_info->rootTile,
+                       None, paint_buffer,
+                       0, 0, 0, 0, 0, 0,
+                       screen_info->width,
+@@ -3516,7 +3560,8 @@
+     {
+         cw = (CWindow *) list->data;
+         TRACE ("painting forward 0x%lx", cw->id);
+-        if (!WIN_IS_VISIBLE(cw) || !WIN_IS_DAMAGED(cw) || cw->genie_hidden || cw->rand_hidden)
++        if (!WIN_IS_VISIBLE(cw) || !WIN_IS_DAMAGED(cw) || cw->genie_hidden || cw->rand_hidden
++            || BOSKOOP_VERDECKT (screen_info, cw))
+         {
+             TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
+             cw->skipped = TRUE;
+@@ -3696,12 +3741,12 @@
+         XFixesDestroyRegion (dpy, rand_clip);
+     }
+ 
+-    if (ausblenden_liste)
++    if (ausblenden_liste && !boskoop_sperre_an (screen_info))
+     {
+         ausblenden_paint (screen_info, paint_buffer, region);
+     }
+ 
+-    if (genie_list)
++    if (genie_list && !boskoop_sperre_an (screen_info))
+     {
+         genie_paint (screen_info, paint_buffer, region);
+     }
+@@ -5213,6 +5258,23 @@
+     {
+         return;
+     }
++    {
++        static Atom gesperrt_atom = None;
++        if (gesperrt_atom == None)
++        {
++            gesperrt_atom = XInternAtom (display_info->dpy, "_BOSKOOP_GESPERRT", False);
++        }
++        if (ev->atom == gesperrt_atom)
++        {
++            ScreenInfo *si = myDisplayGetScreenFromRoot (display_info, ev->window);
++            if (si && si->compositor_active)
++            {
++                boskoop_gesperrt = boskoop_sperre_lesen (si) ? 1 : 0;
++                damage_screen (si);
++            }
++            return;
++        }
++    }
+ 
+ #if MONITOR_ROOT_PIXMAP
+     backgroundProps[0] = display_info->atoms[XROOTPMAP];

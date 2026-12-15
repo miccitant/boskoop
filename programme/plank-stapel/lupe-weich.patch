@@ -46,3 +46,57 @@
  				
  				// scale this to match our zoom_in_percent
  				zoom = 1.0 + zoom * (zoom_in_percent - 1.0);
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -65,6 +65,8 @@
+ 		
+ 		int64 last_hide = 0LL;
+ 		int64 last_hovered_changed = 0LL;
++		double zoom_von = 0.0;
++		double zoom_stand = 0.0;
+ 		
+ 		bool screen_is_composited = false;
+ 		bool show_notifications = true;
+@@ -263,17 +265,17 @@
+ 					hide_progress = (controller.hide_manager.Hidden ? 1.0 : 0.0);
+ 				}
+ 				
++				// boskoop: Lupe in beide Richtungen mit Ease-out (schnell reagieren, weich ankommen) und vom aktuellen Stand
++				// aus umkehrbar: wer die Maus kurz rein und wieder raus bewegt, sieht keinen Sprung und kein zaehes Anlaufen.
+ 				var zoom_duration = DOCK_ZOOM_DURATION * 1000;
+ 				var zoom_time = int64.max (0LL, frame_time - last_hovered_changed);
+ 				double zoom_progress;
+-				if (zoom_time < zoom_duration) {
+-					if (controller.hide_manager.Hovered)
+-						zoom_progress = easing_for_mode (AnimationMode.EASE_OUT_CUBIC, zoom_time, zoom_duration);
+-					else
+-						zoom_progress = 1.0 - easing_for_mode (AnimationMode.EASE_IN_CUBIC, zoom_time, zoom_duration);
+-				} else {
+-					zoom_progress = (controller.hide_manager.Hovered ? 1.0 : 0.0);
+-				}
++				var zoom_ziel = (controller.hide_manager.Hovered ? 1.0 : 0.0);
++				if (zoom_time < zoom_duration)
++					zoom_progress = zoom_von + (zoom_ziel - zoom_von) * easing_for_mode (AnimationMode.EASE_OUT_CUBIC, zoom_time, zoom_duration);
++				else
++					zoom_progress = zoom_ziel;
++				zoom_stand = zoom_progress;
+ 				zoom_in_progress = zoom_progress * (1.0 - hide_progress);
+ 			} else {
+ 				hide_progress = 0.0;
+@@ -1114,13 +1116,9 @@
+ 		{
+ 			force_frame_time_update ();
+ 			var now = frame_time;
+-			var diff = now - last_hovered_changed;
+-			var time = DOCK_ZOOM_DURATION * 1000;
+-			
+-			if (diff < time)
+-				last_hovered_changed = now + (diff - time);
+-			else
+-				last_hovered_changed = now;
++			// boskoop: vom aktuellen Stand aus weiter (siehe zoom_von)
++			zoom_von = zoom_stand;
++			last_hovered_changed = now;
+ 			
+ 			animated_draw ();
+ 		}

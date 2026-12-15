@@ -7,9 +7,13 @@
 # damit Xfce wie gewohnt nachfragt.
 # Wichtig: hier nie xflock4 aufrufen (xflock4 ruft diesen Befehl auf).
 dbus() { gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver --method "org.xfce.ScreenSaver.$1" 2>/dev/null; }
+# sofort dunkel: der Fenstermanager zeigt ab jetzt nur noch die Sperre (boskoop-sperrwache nimmt es beim Entsperren weg)
+xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 1 2>/dev/null
 if ! dbus Lock >/dev/null; then
+    xprop -root -remove _BOSKOOP_GESPERRT 2>/dev/null
     command -v xfce4-screensaver-command >/dev/null || exit 1
     xfce4-screensaver-command --lock >/dev/null 2>&1 || exit 1
+    xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 1 2>/dev/null
 fi
 i=0
 while [ $i -lt 25 ]; do

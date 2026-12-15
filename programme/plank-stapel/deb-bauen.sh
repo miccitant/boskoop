@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel22
+NEU=$V+stapel23
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -61,10 +61,10 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-ton.patch" || { ech
   printf '  * Hidden dock is revealed anywhere along its screen edge, like on the Mac (boskoop).\n'
   printf '  * Trash: emptying uses boskoop-papierkorb-leeren (Mac-style alert, sound) when installed (boskoop).\n'
   printf '  * Apps left, divider, folders and trash right, like on the Mac; switchable in System Settings (boskoop).\n'
-  printf '  * Launching: the icon keeps bouncing calmly (one hop per 0.75 s, like on the Mac) until the app shows a window; with reduced motion it stays dimmed instead (boskoop).\n'
+  printf '  * Launching: the icon bounces like a ball (like on the Mac: full hops until the app shows a window, then two small settling hops); with reduced motion it stays dimmed instead (boskoop).\n'
   printf '  * Click and hold on a dock item (e.g. the trash) opens its menu, like on the Mac (boskoop).\n'
   printf '  * Show Desktop: windows pushed aside get no minimized item in the dock (boskoop).\n'
-  printf '  * Softer magnification: slightly wider, neighbours grow and shrink without a jump, like on the Mac (boskoop).\n'
+  printf '  * Softer magnification: slightly wider, neighbours grow and shrink without a jump, zoom eases out both ways and reverses smoothly (boskoop).\n'
   printf '  * Trash: short crumple sound when something is moved to the trash, like on the Mac (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog

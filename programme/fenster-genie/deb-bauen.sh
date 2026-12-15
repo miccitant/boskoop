@@ -7,6 +7,7 @@
 #  - Fenster an den oberen Rand ziehen macht Vollbild, Kacheln auf Wunsch mit Abstand (kacheln.patch)
 #  - neue Fenster blenden weich ein statt schlagartig da zu sein (einblenden.patch)
 #  - neue Fenster wachsen dabei leicht, geschlossene blenden weich aus (weich.patch)
+#  - gesperrt nur die Sperre malen, kein Aufblitzen des Schreibtischs nach dem Aufwachen (sperre-dunkel.patch)
 # Start:  sh deb-bauen.sh ZIELORDNER [UBUNTU-VERSION]
 # Ohne Version wird die bekannte 4.18.0-1build3 gebaut. Die Quelle kommt immer von Ubuntu,
 # geprueft wie bei apt (quelle-holen.sh: signierte Paketliste). Passt die Aenderung nicht mehr,
@@ -15,7 +16,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie12
+NEU=$V+genie13
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -38,6 +39,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/kacheln.patch" || { echo "Kach
 patch -p0 --no-backup-if-mismatch --forward < "$P/einblenden.patch" || { echo "Einblend-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Fenster wie am Mac: beim Oeffnen leicht wachsen (mit Schatten), beim Schliessen weich ausblenden
 patch -p0 --no-backup-if-mismatch --forward < "$P/weich.patch" || { echo "Weich-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# gesperrt (Wurzel-Eigenschaft _BOSKOOP_GESPERRT): nur die Sperre malen, darunter schwarz; kein Schreibtisch-Blitzen beim Aufwachen
+patch -p0 --no-backup-if-mismatch --forward < "$P/sperre-dunkel.patch" || { echo "Sperre-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
@@ -45,8 +48,9 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/weich.patch" || { echo "Weich-
   printf '  * Cmd+Tab switcher like on the Mac: one big icon per app, Finder always listed, Q quits, H hides (boskoop).\n'
   printf '  * Show desktop like on the Mac: windows slide to the screen edges and stay visible there (boskoop).\n'
   printf '  * Drag a window to the top edge for full screen, optional gaps between tiled windows (boskoop).\n'
-  printf '  * New windows fade in softly (220 ms); off with reduced motion (boskoop).\n'
-  printf '  * New windows grow slightly while fading in, closed windows fade out and shrink a little, like on the Mac (boskoop).\n\n'
+  printf '  * New windows fade in softly (260 ms, strong ease-out); off with reduced motion (boskoop).\n'
+  printf '  * New windows grow slightly while fading in, closed windows fade out faster (150 ms) and shrink a little, like on the Mac (boskoop).\n'
+  printf '  * While locked (_BOSKOOP_GESPERRT on the root window) only the lock screen is painted, over black: no desktop flashes after resume (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
