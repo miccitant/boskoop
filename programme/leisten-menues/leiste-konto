@@ -5,7 +5,8 @@
 #        WLAN, Bluetooth, Akku und Ton von boskoop ersetzt,
 #      - das Batterie-Symbol der Energieverwaltung und das Leise/Power-Symbol verschwinden
 #        (stecken jetzt im Akku-Menue),
-#      - WLAN- und Bluetooth-Symbol des Statusbereichs werden versteckt (nm-applet: show-applet aus);
+#      - WLAN- und Bluetooth-Symbol des Statusbereichs verschwinden (nm-applet: show-applet aus,
+#        blueman: Plugin StatusIcon aus, sonst bliebe dort ein Aufklapp-Pfeil);
 #        die Programme laufen
 #        weiter, weil sie Passwoerter und Kopplungs-PINs abfragen.
 # aus: alles wie vorher (gemerkt in ~/.config/boskoop/leiste-vorher-menues).
@@ -92,6 +93,18 @@ if [ "${1:-an}" = an ]; then
         printf 'nm-applet %s\n' "$(gsettings get org.gnome.nm-applet show-applet)" >> "$V"
         gsettings set org.gnome.nm-applet show-applet false
     fi
+    # Bluetooth-Symbol von blueman ganz aus (nur verstecken liess den Aufklapp-Pfeil im Statusbereich
+    # stehen): Plugin StatusIcon abschalten, dann startet blueman-applet kein blueman-tray mehr.
+    # blueman-applet laeuft weiter (Kopplungs-PINs, Dateiempfang).
+    if grep -qs '^menues ' "$V" && ! grep -qs '^blueman ' "$V" && gsettings list-keys org.blueman.general 2>/dev/null | grep -qx plugin-list; then
+        ALT_BM=$(gsettings get org.blueman.general plugin-list)
+        printf 'blueman %s\n' "$ALT_BM" >> "$V"
+        NEU_BM=$(python3 -c 'import ast,sys
+v=sys.argv[1]; v=v[3:] if v.startswith("@as") else v
+l=[x for x in ast.literal_eval(v.strip()) if x.lstrip("!")!="StatusIcon"]+["!StatusIcon"]
+print("[" + ", ".join(repr(x) for x in l) + "]")' "$ALT_BM") && gsettings set org.blueman.general plugin-list "$NEU_BM"
+        pkill -u "$(id -u)" -x blueman-tray 2>/dev/null || pkill -u "$(id -u)" -f /usr/bin/blueman-tray 2>/dev/null
+    fi
 else
     if [ -s "$V" ]; then
         while read -r art a b rest; do
@@ -102,6 +115,7 @@ else
                            else xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/show-tray-icon -s "$a" 2>/dev/null; fi ;;
                 versteckt) zeigen "$a" "$b" "$rest" ;;
                 nm-applet) gsettings set org.gnome.nm-applet show-applet "$a" 2>/dev/null ;;
+                blueman) gsettings set org.blueman.general plugin-list "$a${b:+ $b}${rest:+ $rest}" 2>/dev/null ;;
                 autostart) rm -f "$HOME/.config/autostart/leise-leiste.desktop"
                            [ -x /usr/local/bin/leise-leiste ] && (setsid /usr/local/bin/leise-leiste >/dev/null 2>&1 &) ;;
             esac
