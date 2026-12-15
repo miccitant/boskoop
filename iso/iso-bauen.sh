@@ -8,6 +8,7 @@
 set -e
 C=$(cd "$(dirname "$0")/.." && pwd)
 D=$C/build
+cd "$C"   # pkexec startet in /root; Teile laufen als Benutzer und duerfen dort nicht hinein
 # sudo setzt SUDO_USER, pkexec (boskoop-Passwortfenster) setzt PKEXEC_UID
 if [ -z "${SUDO_USER:-}" ] && [ -n "${PKEXEC_UID:-}" ]; then
     SUDO_USER=$(getent passwd "$PKEXEC_UID" | cut -d: -f1)
