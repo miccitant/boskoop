@@ -1,0 +1,89 @@
+--- src/xfdesktop-icon-view.c
++++ src/xfdesktop-icon-view.c
+@@ -840,6 +840,47 @@ xfdesktop_icon_view_clear_drag_event(XfdesktopIconView *icon_view, GtkWidget *wi
+     }
+ }
+ 
++/* boskoop: Klick auf den leeren Schreibtisch zeigt ihn wie am Mac (Fenster an den Rand),
++ * der naechste Klick holt die Fenster zurueck.  Abschalten: ~/.config/boskoop/kein-schreibtisch-klick */
++static gboolean boskoop_leer_klick = FALSE;
++
++static void
++boskoop_schreibtisch_umschalten(GtkWidget *widget)
++{
++    GdkDisplay *gdpy = gtk_widget_get_display(widget);
++    Display *dpy = gdk_x11_display_get_xdisplay(gdpy);
++    Window root = gdk_x11_window_get_xid(gdk_screen_get_root_window(gtk_widget_get_screen(widget)));
++    Atom atom = XInternAtom(dpy, "_NET_SHOWING_DESKTOP", False), typ;
++    gint format;
++    unsigned long n = 0, rest;
++    unsigned char *daten = NULL;
++    glong zeigt = 0;
++    XEvent ev;
++    gchar *aus = g_build_filename(g_get_user_config_dir(), "boskoop", "kein-schreibtisch-klick", NULL);
++    gboolean abgeschaltet = g_file_test(aus, G_FILE_TEST_EXISTS);
++
++    g_free(aus);
++    if(abgeschaltet)
++        return;
++    gdk_x11_display_error_trap_push(gdpy);
++    if(XGetWindowProperty(dpy, root, atom, 0, 1, False, XA_CARDINAL, &typ, &format, &n, &rest, &daten) == Success
++       && daten && n == 1 && format == 32)
++    {
++        zeigt = *(long *)daten;
++    }
++    if(daten)
++        XFree(daten);
++    memset(&ev, 0, sizeof(ev));
++    ev.xclient.type = ClientMessage;
++    ev.xclient.window = root;
++    ev.xclient.message_type = atom;
++    ev.xclient.format = 32;
++    ev.xclient.data.l[0] = zeigt ? 0 : 1;
++    XSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
++    XFlush(dpy);
++    gdk_x11_display_error_trap_pop_ignored(gdpy);
++}
++
+ static gboolean
+ xfdesktop_icon_view_button_press(GtkWidget *widget,
+                                  GdkEventButton *evt,
+@@ -850,6 +891,7 @@ xfdesktop_icon_view_button_press(GtkWidget *widget,
+ 
+     DBG("entering");
+ 
++    boskoop_leer_klick = FALSE;
+     if(evt->type == GDK_BUTTON_PRESS) {
+         GList *icon_l;
+ 
+@@ -934,6 +976,12 @@ xfdesktop_icon_view_button_press(GtkWidget *widget,
+             icon_view->priv->cursor = NULL;
+             icon_view->priv->first_clicked_item = NULL;
+ 
++            if(evt->button == 1
++               && !(evt->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK)))
++            {
++                boskoop_leer_klick = TRUE;
++            }
++
+             if(icon_view->priv->allow_rubber_banding && evt->button == 1
+                && !(evt->state & GDK_SHIFT_MASK))
+             {
+@@ -1014,6 +1062,17 @@ xfdesktop_icon_view_button_release(GtkWidget *widget,
+ 
+     DBG("entering btn=%d", evt->button);
+ 
++    if(boskoop_leer_klick && evt->button == 1
++       && !icon_view->priv->definitely_dragging
++       && !icon_view->priv->definitely_rubber_banding
++       && !g_list_find_custom(icon_view->priv->icons, evt,
++                              (GCompareFunc)xfdesktop_check_icon_clicked))
++    {
++        boskoop_schreibtisch_umschalten(widget);
++    }
++    if(evt->button == 1)
++        boskoop_leer_klick = FALSE;
++
+     /* single-click */
+     if(xfdesktop_icon_view_get_single_click(icon_view)
+        && evt->button == 1

@@ -46,8 +46,8 @@
 #include <sys/stat.h>
 
 #define MAX_FENSTER 64
-#define OEFFNEN_MS 320.0
-#define SCHLIESSEN_MS 260.0
+#define OEFFNEN_MS 260.0
+#define SCHLIESSEN_MS 210.0
 
 typedef struct { double x, y, w, h; } Rechteck;
 

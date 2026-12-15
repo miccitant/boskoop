@@ -100,13 +100,20 @@ an plank && neu_bauen "Dock (Ordner als Stapel, flüssige Vergrößerung)" plank
     libgee-0.8-dev libglib2.0-dev libgnome-menu-3-dev libgtk-3-dev libwnck-3-dev libxml2-utils \
     libx11-dev valadoc at-spi2-core dbus-x11 xvfb
 
-# 2c. Fenstermanager (xfwm4): Genie-Effekt beim Minimieren, gruener Knopf macht Vollbild
-an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H)" xfwm4 genie8 \
+# 2c. Fenstermanager (xfwm4): Genie-Effekt beim Minimieren, gruener Knopf macht Vollbild,
+#     Schreibtisch zeigen wie am Mac (Fenster an den Rand)
+an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac)" xfwm4 genie9 \
     fenster-genie/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libdrm-dev libepoxy-dev libgtk-3-dev libstartup-notification0-dev libwnck-3-dev \
     libxcomposite-dev libxdamage-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev libxfixes-dev \
     libxft-dev libxpresent-dev libxrender-dev libxres-dev x11proto-present-dev xfce4-dev-tools
-# 2c. Globales Menue oben: Korrektur gegen Abstuerze des Menue-Moduls (use-after-free)
+# 2d. Schreibtisch-Programm (xfdesktop4): Klick auf eine freie Stelle zeigt den Schreibtisch wie am Mac
+an xfdesktop && neu_bauen "Schreibtisch (Klick zeigt den Schreibtisch)" xfdesktop4 klick1 \
+    schreibtisch-klick/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
+    intltool libcairo2-dev libexo-2-dev libgarcon-1-dev libgarcon-gtk3-1-dev libglib2.0-dev libgtk-3-dev \
+    libnotify-dev libwnck-3-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev \
+    xfce4-dev-tools
+# 2e. Globales Menue oben: Korrektur gegen Abstuerze des Menue-Moduls (use-after-free)
 an appmenu && neu_bauen "Menü oben (Absturz-Korrektur)" xfce4-appmenu-plugin fest1 \
     appmenu-fest/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev libxfce4panel-2.0-dev libxfconf-0-dev

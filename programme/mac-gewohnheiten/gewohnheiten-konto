@@ -1,7 +1,8 @@
 #!/bin/sh
 # Mac-Gewohnheiten fuer EIN Konto (laeuft als dieser Benutzer, von einrichten.sh aufgerufen).
 #   gewohnheiten-konto an|aus
-# Tasten: ⌘ Leertaste Spotlight, ⇧⌘3/4/5 Bildschirmfotos, F3 und ⌃↑ Mission Control, F4 Programme.
+# Tasten: ⌘ Leertaste Spotlight, ⇧⌘3/4/5 Bildschirmfotos, F3 und ⌃↑ Mission Control, F4 Programme,
+# ⌘F3 Schreibtisch zeigen.
 # Gesten: drei Finger nach oben Mission Control usw. (~/.config/touchegg/touchegg.conf).
 S=/usr/share/boskoop/mac-gewohnheiten
 K=xfce4-keyboard-shortcuts
@@ -18,6 +19,12 @@ if [ "${1:-an}" = an ]; then
     setz "XF86LaunchA" "boskoop-mission-control fenster"
     setz "<Super>Up" "boskoop-mission-control fenster"
     setz "XF86LaunchB" "boskoop-mission-control programme"
+    # ⌘F3 zeigt den Schreibtisch wie am Mac (⌘ kommt ueber Toshy als Ctrl an); nur wenn die Taste frei ist
+    SD="/xfwm4/custom/<Primary>XF86LaunchA"
+    if ! xfconf-query -c $K -p "$SD" >/dev/null 2>&1; then
+        xfconf-query -c $K -p "$SD" -n -t string -s show_desktop_key
+        mkdir -p "$HOME/.config/boskoop"; touch "$HOME/.config/boskoop/cmd-f3-schreibtisch"
+    fi
     # Super allein (Mac-Ctrl) darf nichts oeffnen: Xfce loest es sonst auch beim
     # Loslassen von ⌘ Leertaste (Toshy schickt Super+Leertaste) aus. Alten Wert merken.
     A=$(xfconf-query -c $K -p "/commands/custom/Super_L" 2>/dev/null)
@@ -61,6 +68,9 @@ if [ "${1:-an}" = an ]; then
     rm -f "$HOME/.config/Thunar/keine-uebersicht"
 else
     for k in "<Super>space" "<Primary>Print" "XF86LaunchA" "<Super>Up" "XF86LaunchB"; do weg "$k"; done
+    if [ -e "$HOME/.config/boskoop/cmd-f3-schreibtisch" ]; then
+        xfconf-query -c $K -p "/xfwm4/custom/<Primary>XF86LaunchA" -r 2>/dev/null; rm -f "$HOME/.config/boskoop/cmd-f3-schreibtisch"
+    fi
     setz "Print" "xfce4-screenshooter"
     setz "<Shift>Print" "xfce4-screenshooter -r"
     setz "<Alt>Print" "xfce4-screenshooter -w"

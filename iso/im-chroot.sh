@@ -89,6 +89,7 @@ dpkg -s xserver-xorg-input-libinput | grep -q '+langsam' || echo "HINWEIS: Track
 dpkg -s plank | grep -q '+stapel' || echo "HINWEIS: Dock ohne Stapel (plank-stapel nicht installiert)"
 dpkg -s xfwm4 | grep -q '+genie' || echo "HINWEIS: Fenstermanager ohne Genie-Effekt (fenster-genie nicht installiert)"
 dpkg -s xfce4-appmenu-plugin | grep -q '+fest' || echo "HINWEIS: Menue oben ohne Absturz-Korrektur (appmenu-fest nicht installiert)"
+dpkg -s xfdesktop4 | grep -q '+klick' || echo "HINWEIS: Schreibtisch ohne Klick wie am Mac (schreibtisch-klick nicht installiert)"
 ZULETZT='MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlege'
 # MacBooks 2006-2008 haben nur 32-Bit-EFI: GRUB fuer i386-efi bereitlegen
 # - grub-efi-ia32-bin im System (fuer den Start-Stick und boskoop-efi32)
