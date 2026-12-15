@@ -70,7 +70,10 @@ TABELLE = [
         such="Safari;")),
     (["org.gnome.Rhythmbox3.desktop", "rhythmbox.desktop"], dict(
         such="Musik;Music;iTunes;Podcasts;")),
+    # Celluloid meldet sein Fenster als "io.github.celluloid_player.Celluloid", der Starter sagt aber
+    # "Celluloid": ohne Berichtigung zeigt das Dock ein zweites Symbol mit dem Originalbild.
     (["io.github.celluloid_player.Celluloid.desktop"], dict(
+        klasse="io.github.celluloid_player.Celluloid",
         such="QuickTime;QuickTime Player;")),
     (["org.gnome.font-viewer.desktop"], dict(
         such="Schriftsammlung;Font Book;Schriften;")),
