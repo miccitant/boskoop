@@ -31,10 +31,10 @@ More screenshots and short videos of all features: [presentation](https://github
 You don't need any Linux knowledge, and you don't have to type commands.
 
 1. **Back up your data**, for example with Time Machine. Installing erases macOS.
-2. **Download boskoop:** [download boskoop-22.3.3.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (about 4 GB, fast in Europe too). Other locations: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent).
+2. **Download boskoop:** [download boskoop-22.3.4.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (about 4 GB, fast in Europe too). Other locations: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent).
 3. **Write it to a USB stick** (8 GB or more) with the free tool [balenaEtcher](https://etcher.balena.io). On macOS 10.15 (Catalina) its icon is crossed out; use [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) there. On macOS 10.14 and older, make the stick on another computer. Step by step with checksum: [How-to](docs/HOW-TO.md).
 4. **Start from the stick:** turn on the Mac, hold the Option key (⌥) right away, choose "EFI Boot", then "Start boskoop". Now you can try everything without changing your Mac.
-5. **Install:** double-click "Install boskoop 22.3.3" on the desktop and follow the questions.
+5. **Install:** double-click "Install boskoop 22.3.4" on the desktop and follow the questions.
 6. **Bring your data back** with the migration assistant in the welcome tour.
 
 **Keep macOS?** boskoop can also be installed on an external disk that starts with ⌥. The built-in disk stays untouched: [how it works](docs/GUIDE.md#installing-to-an-external-disk-macos-stays) (from boskoop 22.3.4).
@@ -43,12 +43,12 @@ You don't need any Linux knowledge, and you don't have to type commands.
 
 **Something doesn't work like on the Mac, or something is missing? [Suggest a feature or ask a question](https://github.com/miccitant/boskoop/issues/new/choose)** (free GitHub account needed)
 
-The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and **archive.org** ([ISO](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso) · [torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent), resumes after an interruption · [page](https://archive.org/details/boskoop-22.3.2)).
+The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and **archive.org** ([ISO](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent), resumes after an interruption · [page](https://archive.org/details/boskoop-22.3.4)).
 
-SHA-256 checksum of the ISO (version 22.3.3, German and English):
+SHA-256 checksum of the ISO (version 22.3.4, German and English):
 
 ```
-d6231268136965d87c157cfe2b36c7da586e89913cb93b4de29eb6af25412305  boskoop-22.3.3.iso
+e253624fc66e85f99922d8e132bd627c0cdf750b2b0bd79ba79b68f558d8bb81  boskoop-22.3.4.iso
 ```
 
 Older versions (such as 22.3, German only) stay in the [file list on SourceForge](https://sourceforge.net/projects/boskoop/files/).

@@ -33,19 +33,19 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 
 ## Schritt 2: boskoop herunterladen
 
-1. Auf diesen Link klicken: **[boskoop-22.3.3.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. Der Download startet sofort.
-2. Die Datei heißt `boskoop-22.3.3.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
-3. **Klappt es nicht?** Dieselbe Datei gibt es auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf [archive.org](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2.iso). Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.2/boskoop-22.3.2_archive.torrent): der macht nach einem Abbruch einfach weiter.
+1. Auf diesen Link klicken: **[boskoop-22.3.4.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. Der Download startet sofort.
+2. Die Datei heißt `boskoop-22.3.4.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
+3. **Klappt es nicht?** Dieselbe Datei gibt es auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso). Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent): der macht nach einem Abbruch einfach weiter.
 
 4. **Prüfen, ob der Download heil ist** (empfohlen, dauert eine Minute): Terminal öffnen (Programme › Dienstprogramme › Terminal), diese Zeile hineinkopieren und Enter drücken:
 
    ```
-   shasum -a 256 ~/Downloads/boskoop-22.3.3.iso
+   shasum -a 256 ~/Downloads/boskoop-22.3.4.iso
    ```
 
    Wichtig ist das Leerzeichen zwischen `256` und `~/Downloads`. Herauskommen muss genau diese Zeichenfolge:
 
-   `d6231268136965d87c157cfe2b36c7da586e89913cb93b4de29eb6af25412305`
+   `e253624fc66e85f99922d8e132bd627c0cdf750b2b0bd79ba79b68f558d8bb81`
 
    Steht dort etwas anderes, die Datei löschen und noch einmal herunterladen.
 
@@ -62,7 +62,7 @@ Dafür gibt es das kostenlose Programm **balenaEtcher**.
    > 🌱 **Neu, bitte testen: Setzling.** Unser eigenes kleines Mac-Programm macht den Stick ganz ohne balenaEtcher: [Setzling.zip](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip) laden, öffnen, „Los“ klicken, Stick auswählen, Passwort eingeben. Es lädt boskoop selbst, prüft es und kontrolliert den Stick nach dem Schreiben. Gedacht für macOS 10.11 und neuer. Bisher getestet auf macOS 13 Ventura. **Bitte sag uns, ob es auf deinem Mac klappt**: im [Forum für Rückmeldungen](https://github.com/miccitant/boskoop/issues/new/choose), gerne mit deiner macOS-Version. Wenn nicht, schick das Protokoll `~/Library/Logs/Setzling.log` mit.
 2. Den USB-Stick einstecken.
 3. In balenaEtcher:
-   - **„Flash from file“** klicken und `boskoop-22.3.3.iso` aus dem Ordner „Downloads“ wählen.
+   - **„Flash from file“** klicken und `boskoop-22.3.4.iso` aus dem Ordner „Downloads“ wählen.
    - **„Select target“** klicken und deinen USB-Stick wählen. Achte darauf, dass es wirklich der Stick ist und nicht eine externe Festplatte.
    - **„Flash!“** klicken und dein Passwort eingeben, wenn der Mac danach fragt.
 4. Warten, bis „Flash Complete“ erscheint (etwa 10 Minuten). Danach meldet der Mac vielleicht, dass er den Stick nicht lesen kann. Das ist normal, einfach auf „Auswerfen“ klicken.
@@ -80,7 +80,7 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 
 ## Schritt 5: boskoop fest installieren
 
-1. Auf dem Schreibtisch doppelt auf **„Install boskoop 22.3.3“** klicken. (Das Symbol ist englisch beschriftet, weil das Live-System englisch startet. Im Installer wählst du gleich als Erstes Deutsch.)
+1. Auf dem Schreibtisch doppelt auf **„Install boskoop 22.3.4“** klicken. (Das Symbol ist englisch beschriftet, weil das Live-System englisch startet. Im Installer wählst du gleich als Erstes Deutsch.)
 2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“. Diese Sprache gilt auch für die boskoop-Programme wie die Willkommenstour.
 3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
 4. Mit dem WLAN verbinden, wenn gefragt.
