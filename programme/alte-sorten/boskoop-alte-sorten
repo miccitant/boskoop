@@ -1,0 +1,340 @@
+#!/usr/bin/python3
+"""boskoop-Bildschirmschoner "Alte Sorten": eine ruhige, leicht schraege Kamerafahrt ueber einen stark
+vergroesserten, selbst gezeichneten Linux-Schreibtisch von ungefaehr 1996. Einfarbig, die Pastellfarbe
+wandert langsam durch den Farbkreis (gleichbleibend hell, nichts blinkt).
+
+Sparsam: je Ausschnitt wird EIN vergroessertes Bild in den X-Server geladen, danach verschiebt und dreht
+es die Grafikkarte (XRender); der Prozessor zeichnet nichts. Ist ein Geraet dafuer zu langsam, wechselt
+der Schoner von selbst zu Standbildern. Mit "Bewegung reduzieren" (Bedienungshilfen) gibt es von Anfang
+an nur Standbilder mit langsamem Ueberblenden.
+
+xfce4-screensaver startet das Programm mit XSCREENSAVER_WINDOW=<Fenster>. Zum Ausprobieren:
+    boskoop-alte-sorten --fenster [--vollbild] [--standbild|--bewegt] [--hell|--dunkel]
+    boskoop-alte-sorten --bild aus.png [--groesse 1280x800] [--fahrt N] [--stelle 0.5] [--farbton 200]
+"""
+import json
+import math
+import os
+import random
+import sys
+import time
+
+import cairo
+
+HIER = os.path.dirname(os.path.realpath(__file__))
+SICHT_VORGABE = 132             # so viele Grafik-Pixel passen in die Bildbreite
+FARBKREIS = 90.0                # Sekunden fuer einmal rundherum
+EIN_AUS = 1.6                   # weiches Ein- und Ausblenden je Fahrt
+PAUSE = 0.5                     # leere Farbe zwischen zwei Fahrten
+STAND_DAUER, STAND_BLENDE = 36.0, 2.5
+BILDER_JE_SEKUNDE = 30
+ZU_LANGSAM_MS = 12.0            # braucht der X-Server je Bild laenger, gibt es Standbilder
+
+
+def daten_ordner():
+    for o in (os.environ.get("BOSKOOP_ALTE_SORTEN"), HIER, "/usr/share/boskoop/alte-sorten"):
+        if o and os.path.exists(os.path.join(o, "alte-sorten.png")):
+            return o
+    sys.exit("alte-sorten.png nicht gefunden")
+
+
+def oklch(hell, bunt, winkel):
+    """OKLCH -> sRGB (0..1). Gleiche Helligkeit bei jedem Farbton, darum kein Flackern beim Farbwechsel."""
+    a, b = bunt * math.cos(winkel), bunt * math.sin(winkel)
+    l = (hell + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m = (hell - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s = (hell - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    rgb = (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+           -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+           -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+    return tuple(min(1.0, max(0.0, 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)) for v in rgb)
+
+
+def weich(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+class Schoner:
+    def __init__(self, dunkel=False, standbild=False, farbton=None, uhrzeit=None):
+        o = daten_ordner()
+        self.d = json.load(open(os.path.join(o, "alte-sorten.json")))
+        png = cairo.ImageSurface.create_from_png(os.path.join(o, "alte-sorten.png"))
+        self.kunst = cairo.ImageSurface(cairo.FORMAT_A8, png.get_width(), png.get_height())
+        c = cairo.Context(self.kunst)
+        c.set_source_surface(png, 0, 0)
+        c.paint()
+        self.dunkel, self.standbild = dunkel, standbild
+        self.farbton0 = random.uniform(0, 360) if farbton is None else farbton
+        self.uhrzeit = uhrzeit
+        self.reihenfolge = []
+        self.fahrt = None           # aktuelle Fahrt (dict)
+        self.maske = None           # vergroesserter Ausschnitt, liegt im X-Server
+        self.groesse = None
+        self.start = time.monotonic()
+        self.fahrt_start = 0.0
+
+    # ---------------------------------------------------------------- Farben
+    def farben(self, t):
+        w = math.radians((self.farbton0 + 360.0 * t / FARBKREIS) % 360)
+        if self.dunkel:
+            return oklch(0.24, 0.035, w), oklch(0.80, 0.09, w)
+        return oklch(0.90, 0.065, w), oklch(0.43, 0.11, w)
+
+    # ---------------------------------------------------------------- Ausschnitt vorbereiten
+    def naechste(self, nummer=None):
+        if nummer is None:
+            if not self.reihenfolge:
+                self.reihenfolge = list(range(len(self.d["fahrten"])))
+                random.shuffle(self.reihenfolge)
+                if self.fahrt is not None and self.d["fahrten"][self.reihenfolge[0]] is self.fahrt:
+                    self.reihenfolge.append(self.reihenfolge.pop(0))
+            nummer = self.reihenfolge.pop(0)
+        self.fahrt = self.d["fahrten"][nummer % len(self.d["fahrten"])]
+        self.maske = None
+
+    def uhr_malen(self, c):
+        """Echte Uhrzeit: Zeiger der runden Uhr und Ziffern in der Leiste, pixelgenau ohne Glaettung."""
+        jetzt = self.uhrzeit or time.localtime()
+        std, minute = jetzt[3], jetzt[4]
+        u = self.d["uhr"]
+        c.set_antialias(cairo.ANTIALIAS_NONE)
+        c.set_source_rgba(0, 0, 0, 1)
+        for winkel, lang, dick in ((math.radians((std % 12 + minute / 60.0) * 30), u["r"] * 0.6, 3),
+                                   (math.radians(minute * 6), u["r"], 1)):
+            c.set_line_width(dick)
+            c.move_to(u["x"] + 0.5, u["y"] + 0.5)
+            c.line_to(u["x"] + 0.5 + lang * math.sin(winkel), u["y"] + 0.5 - lang * math.cos(winkel))
+            c.stroke()
+        c.rectangle(u["x"] - 1, u["y"] - 1, 3, 3)
+        c.fill()
+        g = self.d["digital"]
+        for i, z in enumerate("%2d:%02d" % (std, minute)):
+            for j, zeile in enumerate(self.d["ziffern"].get(z, [])):
+                for k, p in enumerate(zeile):
+                    if p == "#":
+                        c.rectangle(g["x"] + i * 9 + k, g["y"] + j, 1, 1)
+        c.fill()
+
+    def maske_bauen(self, ziel, breite, hoehe):
+        """Die ganze Fahrt EINMAL vergroessert und gedreht in ein Bild im X-Server legen (Bildschirm-Lage).
+        Danach ist jedes Bild nur noch "Farbe durch diese Maske, um ganze Bildpunkte verschoben": das
+        schafft jede Grafikkarte nebenbei, der Prozessor rechnet fast nichts."""
+        f = self.fahrt
+        zoom = max(breite / float(self.d.get("sichtbreite", SICHT_VORGABE)), hoehe / 84.0)
+        w = math.radians(f["winkel"])
+        cw, sw = math.cos(w), math.sin(w)
+        dx, dy = (0.0, 0.0) if self.standbild else (f["nach"][0] - f["von"][0], f["nach"][1] - f["von"][1])
+        start = list(f["von"])
+        if self.standbild:
+            start = [(f["von"][0] + f["nach"][0]) / 2.0, (f["von"][1] + f["nach"][1]) / 2.0]
+        # Weg auf dem Bildschirm; sehr lange Wege kuerzen, damit das Bild unter 8000 Punkten bleibt
+        D = [zoom * (cw * dx + sw * dy), zoom * (-sw * dx + cw * dy)]
+        zu_lang = max(abs(D[0]) / max(1.0, 8000.0 - breite), abs(D[1]) / max(1.0, 8000.0 - hoehe), 1.0)
+        if zu_lang > 1.0:
+            rest = 1.0 - 1.0 / zu_lang
+            start = [start[0] + dx * rest / 2, start[1] + dy * rest / 2]
+            D = [D[0] / zu_lang, D[1] / zu_lang]
+        bb, bh = int(math.ceil(breite + abs(D[0]))) + 1, int(math.ceil(hoehe + abs(D[1]))) + 1
+        q0 = (breite / 2.0 - min(0.0, D[0]), hoehe / 2.0 - min(0.0, D[1]))
+
+        def kunst(qx, qy):      # Bildpunkt im Fahrtbild -> Punkt in der Grafik
+            vx, vy = (qx - q0[0]) / zoom, (qy - q0[1]) / zoom
+            return start[0] + cw * vx - sw * vy, start[1] + sw * vx + cw * vy
+        ecken = [kunst(x, y) for x in (0, bb) for y in (0, bh)]
+        ax = max(0, int(min(e[0] for e in ecken)) - 1)
+        ay = max(0, int(min(e[1] for e in ecken)) - 1)
+        ex = min(self.d["breite"], int(max(e[0] for e in ecken)) + 2)
+        ey = min(self.d["hoehe"], int(max(e[1] for e in ecken)) + 2)
+        klein = cairo.ImageSurface(cairo.FORMAT_A8, ex - ax, ey - ay)
+        c = cairo.Context(klein)
+        c.translate(-ax, -ay)
+        c.set_source_surface(self.kunst, 0, 0)
+        c.paint()
+        self.uhr_malen(c)
+        # erst ganzzahlig vergroessern (Pixelkanten bleiben knackig), dann den Rest weich drehen
+        k = max(1, min(8, int(round(zoom / 3.0))))
+        while k > 1 and ((ex - ax) * k > 4096 or (ey - ay) * k > 4096):
+            k -= 1
+        gross = cairo.ImageSurface(cairo.FORMAT_A8, (ex - ax) * k, (ey - ay) * k)
+        c = cairo.Context(gross)
+        c.scale(k, k)
+        c.set_source_surface(klein, 0, 0)
+        c.get_source().set_filter(cairo.FILTER_NEAREST)
+        c.paint()
+        sx, sy = ziel.get_device_scale()
+        bild = ziel.create_similar(cairo.CONTENT_ALPHA, int(math.ceil(bb / sx)), int(math.ceil(bh / sy)))
+        bild.set_device_scale(1, 1)
+        c = cairo.Context(bild)
+        m = cairo.Matrix()
+        m.translate((start[0] - ax) * k, (start[1] - ay) * k)
+        m.scale(k / zoom, k / zoom)
+        m.rotate(w)
+        m.translate(-q0[0], -q0[1])
+        p = cairo.SurfacePattern(gross)
+        p.set_matrix(m)
+        p.set_filter(cairo.FILTER_BILINEAR)
+        c.set_source(p)
+        c.paint()
+        bild.flush()
+        self.maske, self.weg, self.versatz, self.groesse = bild, D, (-min(0.0, D[0]), -min(0.0, D[1])), (breite, hoehe)
+
+    # ---------------------------------------------------------------- ein Bild
+    def zeitplan(self):
+        """(Dauer, Blende) der laufenden Fahrt."""
+        if self.standbild:
+            return STAND_DAUER, STAND_BLENDE
+        return self.fahrt["dauer"], EIN_AUS
+
+    def malen(self, c, breite, hoehe, jetzt=None, stelle=None):
+        """Zeichnet in Geraete-Bildpunkten. stelle (0..1) legt den Ort fest (fuer --bild)."""
+        jetzt = time.monotonic() if jetzt is None else jetzt
+        t = jetzt - self.start
+        if self.fahrt is None:
+            self.naechste()
+            self.fahrt_start = jetzt
+        dauer, blende = self.zeitplan()
+        tr = jetzt - self.fahrt_start
+        if stelle is None and tr >= dauer + PAUSE:
+            self.naechste()
+            self.fahrt_start = jetzt
+            dauer, blende = self.zeitplan()
+            tr = 0.0
+        if self.maske is None or self.groesse != (breite, hoehe):
+            self.maske_bauen(c.get_target(), breite, hoehe)
+        grund, tinte = self.farben(t)
+        c.set_operator(cairo.OPERATOR_SOURCE)
+        c.set_source_rgb(*grund)
+        c.paint()
+        c.set_operator(cairo.OPERATOR_OVER)
+        if stelle is not None:
+            u, deck = stelle, 1.0
+        else:
+            u = 0.5 if self.standbild else min(1.0, tr / dauer)
+            deck = weich(tr / blende) * weich((dauer - tr) / blende)
+        if deck > 0.003:
+            # nur verschieben, auf ganze Bildpunkte gerundet: der schnellste Weg in jedem Grafiktreiber
+            qx = round(self.versatz[0] + u * self.weg[0])
+            qy = round(self.versatz[1] + u * self.weg[1])
+            c.set_source_rgba(tinte[0], tinte[1], tinte[2], deck)
+            c.mask_surface(self.maske, -qx, -qy)
+        if t < 1.2 and stelle is None:          # am Anfang weich aus dem Schwarz kommen
+            c.set_source_rgba(0, 0, 0, 1 - weich(t / 1.2))
+            c.paint()
+
+    def ruhig(self, jetzt=None):
+        """True, wenn sich gerade nichts sichtbar bewegt (Standbild ausserhalb der Blenden)."""
+        if not self.standbild or self.fahrt is None:
+            return False
+        tr = (time.monotonic() if jetzt is None else jetzt) - self.fahrt_start
+        return STAND_BLENDE < tr < STAND_DAUER - STAND_BLENDE and (time.monotonic() - self.start) > 1.3
+
+
+# -------------------------------------------------------------------- ein Einzelbild als PNG (ohne Bildschirm)
+def einzelbild(arg):
+    def wert(name, vorgabe):
+        return arg[arg.index(name) + 1] if name in arg else vorgabe
+    b, h = (int(v) for v in wert("--groesse", "1280x800").split("x"))
+    s = Schoner(dunkel="--dunkel" in arg, farbton=float(wert("--farbton", "200")),
+                uhrzeit=(2026, 1, 1, 9, 41, 0, 0, 0, 0))
+    s.naechste(int(wert("--fahrt", "0")))
+    s.fahrt_start = s.start
+    flaeche = cairo.ImageSurface(cairo.FORMAT_RGB24, b, h)
+    s.malen(cairo.Context(flaeche), b, h, jetzt=s.start, stelle=float(wert("--stelle", "0.5")))
+    flaeche.write_to_png(wert("--bild", "alte-sorten-bild.png"))
+
+
+# -------------------------------------------------------------------- Fenster
+def fenster(arg):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("GdkX11", "3.0")
+    from gi.repository import Gdk, GdkX11, GLib, Gtk
+
+    einst = Gtk.Settings.get_default()
+    thema = (einst.get_property("gtk-theme-name") or "").lower()
+    dunkel = "--dunkel" in arg or ("--hell" not in arg and
+                                   ("dark" in thema or einst.get_property("gtk-application-prefer-dark-theme")))
+    # "Bewegung reduzieren" schaltet gtk-enable-animations aus: dann keine Fahrt, nur Standbilder
+    reduziert = not einst.get_property("gtk-enable-animations")
+    s = Schoner(dunkel=dunkel, standbild=("--standbild" in arg or (reduziert and "--bewegt" not in arg)))
+    messen = not s.standbild and "--bewegt" not in arg
+    zeiten = []
+
+    fremd = None
+    xid = os.environ.get("XSCREENSAVER_WINDOW")
+    win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+    win.set_app_paintable(True)
+    if xid and "--fenster" not in arg:
+        fremd = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), int(xid, 0))
+    if fremd is not None:
+        win.set_decorated(False)
+        win.realize()
+        _x, _y, b, h = fremd.get_geometry()
+        win.get_window().reparent(fremd, 0, 0)
+        win.resize(max(1, b), max(1, h))
+    else:
+        win.set_title("Alte Sorten")
+        win.set_default_size(960, 600)
+        if "--vollbild" in arg:
+            win.fullscreen()
+        win.connect("destroy", Gtk.main_quit)
+        win.connect("key-press-event", lambda w, e: (
+            Gtk.main_quit() if e.keyval in (Gdk.KEY_Escape, Gdk.KEY_q) else
+            (s.naechste(), setattr(s, "fahrt_start", time.monotonic())) if e.keyval == Gdk.KEY_space else None) and False)
+
+    def malen(w, c):
+        nonlocal messen
+        f = w.get_scale_factor()
+        c.scale(1.0 / f, 1.0 / f)
+        # Am Anfang 45 Bilder lang messen, wie lange Zeichnen + X-Server fuer ein Bild brauchen. Zu langsam
+        # (keine Grafikbeschleunigung): ab dann Standbilder statt Dauerlast und Luefter.
+        mit_messen = messen and not s.standbild and time.monotonic() - s.start > 2.5
+        t0 = time.monotonic()
+        s.malen(c, w.get_allocated_width() * f, w.get_allocated_height() * f)
+        if mit_messen:
+            c.get_target().flush()
+            Gdk.Display.get_default().sync()
+            zeiten.append((time.monotonic() - t0) * 1000.0)
+            auswerten()
+        return True
+
+    def auswerten():
+        nonlocal messen
+        if len(zeiten) >= 45:
+            messen = False
+            zeiten.sort()
+            mitte = zeiten[len(zeiten) // 2]
+            if "--zeigen" in arg:
+                print("X-Server je Bild: %.1f ms (Mitte), %.1f ms (laengstes)" % (mitte, zeiten[-1]), flush=True)
+            if mitte > ZU_LANGSAM_MS:
+                s.standbild = True
+                s.fahrt_start = time.monotonic() - STAND_DAUER + STAND_BLENDE     # sanft ausblenden, dann Standbilder
+
+    win.connect("draw", malen)
+    win.show_all()
+    zaehler = [0]
+
+    def takt():
+        zaehler[0] += 1
+        if fremd is not None and zaehler[0] % 60 == 0:      # Vorschau-Fenster kann seine Groesse aendern
+            _x, _y, b, h = fremd.get_geometry()
+            if (b, h) != win.get_size() and b > 0 and h > 0:
+                win.resize(b, h)
+        win.queue_draw()
+        # Standbild ausserhalb der Blenden: nur einmal je Sekunde fuer den langsamen Farbwechsel
+        GLib.timeout_add(1000 if s.ruhig() else 1000 // BILDER_JE_SEKUNDE, takt)
+        return False
+
+    takt()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    if "--bild" in sys.argv:
+        einzelbild(sys.argv)
+    elif "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__)
+    else:
+        fenster(sys.argv)
