@@ -1,0 +1,396 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-extern-fenster: Fenster "Auf externe Platte installieren" im Live-System (vom boskoop-Stick).
+
+Zeigt die angeschlossenen externen Platten, blendet ueber /usr/local/sbin/boskoop-extern alle anderen Platten aus
+(auch die eingebaute mit macOS), startet den normalen Installer und blendet danach alles wieder ein.
+  boskoop-extern-fenster                Fenster zeigen
+  boskoop-extern-fenster --live-symbol  beim Anmelden im Live-System: Symbol auf den Schreibtisch und ins Menue legen
+                                        (im installierten System tut es nichts)
+"""
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import threading
+
+HELFER = os.environ.get("BOSKOOP_EXTERN", "/usr/local/sbin/boskoop-extern")      # Umgebung nur fuer Tests
+EINTRAG = os.environ.get("BOSKOOP_EXTERN_EINTRAG", "/usr/share/boskoop/extern/boskoop-extern.desktop")
+ERGEBNIS = "/run/boskoop-extern/ergebnis"
+SYMBOL = "drive-harddisk-usb"
+
+
+def _deutsch():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.startswith("de")
+    return False
+
+
+DE = _deutsch()
+
+
+def T(de, en):
+    return de if DE else en
+
+
+def live():
+    if os.environ.get("BOSKOOP_EXTERN_TEST"):
+        return True
+    try:
+        with open("/proc/cmdline") as f:
+            return "boot=casper" in f.read().split()
+    except OSError:
+        return False
+
+
+def platten():
+    """-> Liste von dicts: name, bytes, verbindung (usb2/usb3/thunderbolt/firewire), passt (bool), modell"""
+    try:
+        out = subprocess.run([HELFER, "liste"], stdout=subprocess.PIPE, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    r = []
+    for z in out.splitlines():
+        t = z.split("\t")
+        if len(t) >= 5:
+            r.append({"name": t[0], "bytes": int(t[1]), "verbindung": t[2], "passt": t[3] == "passt",
+                      "modell": t[4] or T("Externe Platte", "External disk")})
+    return r
+
+
+def groesse(b):
+    gb = b / 1e9
+    return ("%.1f TB" % (gb / 1000)).replace(".", "," if DE else ".") if gb >= 1000 else "%d GB" % round(gb)
+
+
+VERBINDUNG = {"usb3": "USB 3", "usb2": "USB 2", "thunderbolt": "Thunderbolt", "firewire": "FireWire"}
+
+
+def als_root(*args):
+    """Im Live-System darf der Live-Benutzer sudo ohne Passwort; sonst fragt pkexec."""
+    text = ""
+    for vorne in (["sudo", "-n"], ["pkexec"]):
+        try:
+            r = subprocess.run(vorne + [HELFER] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, timeout=180)
+        except (OSError, subprocess.SubprocessError) as e:
+            text = str(e)
+            continue
+        text = (r.stderr or r.stdout).strip()
+        if vorne[0] == "sudo" and r.returncode != 0 and "password" in r.stderr.lower():
+            continue
+        return r.returncode == 0, text
+    return False, text
+
+
+def live_symbol():
+    """Beim Anmelden im Live-System: Starter auf den Schreibtisch und ins Programm-Menue."""
+    if not live() or not os.path.exists(EINTRAG):
+        return 0
+    try:
+        schreibtisch = subprocess.run(["xdg-user-dir", "DESKTOP"], stdout=subprocess.PIPE, text=True,
+                                      timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        schreibtisch = ""
+    schreibtisch = schreibtisch or os.path.expanduser("~/Desktop")
+    for ordner in (schreibtisch, os.path.expanduser("~/.local/share/applications")):
+        ziel = os.path.join(ordner, "boskoop-extern.desktop")
+        if os.path.exists(ziel):
+            continue
+        os.makedirs(ordner, exist_ok=True)
+        shutil.copyfile(EINTRAG, ziel)
+        os.chmod(ziel, 0o755)
+        if ordner == schreibtisch:
+            # Xfce startet Starter auf dem Schreibtisch nur, wenn sie als vertrauenswuerdig markiert sind
+            with open(ziel, "rb") as f:
+                summe = hashlib.sha256(f.read()).hexdigest()
+            for attr in (["metadata::xfce-exe-checksum", summe], ["metadata::trusted", "true"]):
+                try:
+                    subprocess.run(["gio", "set", "-t", "string", ziel] + attr, stderr=subprocess.DEVNULL, timeout=10)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+    return 0
+
+
+def fenster():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib
+
+    class Win(Gtk.Window):
+        def __init__(self):
+            super().__init__(title=T("Auf externe Platte installieren", "Install to external disk"))
+            self.set_border_width(22)
+            self.set_default_size(560, -1)
+            self.set_resizable(False)
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.set_icon_name(SYMBOL)
+            self.auswahl = None
+            self.bekannt = None
+            self.daten = []
+            self.auf_auswahl = False
+            self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            self.add(self.box)
+            self.laeuft = False          # solange der Installer laeuft, bleibt das Fenster offen (es raeumt danach auf)
+            self.connect("delete-event", lambda *_: self.laeuft)
+            self.connect("destroy", Gtk.main_quit)
+            if not live():
+                self.seite_text(T("Nur vom boskoop-Stick", "Only from the boskoop stick"),
+                                T("Starte den Mac vom boskoop-Stick (⌥ beim Einschalten gedrückt halten, „EFI Boot“). "
+                                  "Dort liegt „Auf externe Platte installieren“ auf dem Schreibtisch.",
+                                  "Start the Mac from the boskoop stick (hold ⌥ at power-on, \"EFI Boot\"). "
+                                  "\"Install to external disk\" is on its desktop."))
+            elif not os.path.isdir("/sys/firmware/efi") and not os.environ.get("BOSKOOP_EXTERN_TEST"):
+                self.seite_text(T("Bitte im EFI-Modus starten", "Please start in EFI mode"),
+                                T("Der Stick wurde im alten BIOS-Modus gestartet. So startet die Platte später nicht "
+                                  "per ⌥. Mac neu starten, ⌥ gedrückt halten und das Symbol „EFI Boot“ wählen.",
+                                  "The stick was started in the old BIOS mode. Then the disk would not start with ⌥ "
+                                  "later. Restart the Mac, hold ⌥ and choose the \"EFI Boot\" icon."))
+            else:
+                self.seite_auswahl()
+                GLib.timeout_add_seconds(2, self.neu_lesen)
+
+        # ---------- Bausteine ----------
+        def leeren(self):
+            self.auf_auswahl = False
+            for k in self.box.get_children():
+                self.box.remove(k)
+
+        def kopf(self, titel, text, symbol=SYMBOL):
+            k = Gtk.Box(spacing=16)
+            k.pack_start(Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DIALOG), False, False, 0)
+            t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            a = Gtk.Label(xalign=0)
+            a.set_markup("<b><big>%s</big></b>" % GLib.markup_escape_text(titel))
+            t.pack_start(a, False, False, 0)
+            if text:
+                t.pack_start(Gtk.Label(label=text, xalign=0, wrap=True, max_width_chars=58), False, False, 0)
+            k.pack_start(t, True, True, 0)
+            self.box.pack_start(k, False, False, 0)
+
+        def klein(self, text):
+            l = Gtk.Label(xalign=0, wrap=True, max_width_chars=66)
+            l.set_markup(text)
+            l.get_style_context().add_class("dim-label")
+            self.box.pack_start(l, False, False, 0)
+            return l
+
+        def knoepfe(self, *liste):
+            b = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+            r = []
+            for name, tun, wichtig in liste:
+                k = Gtk.Button(label=name)
+                if wichtig:
+                    k.get_style_context().add_class("suggested-action")
+                k.connect("clicked", lambda _k, f=tun: f())
+                b.pack_start(k, False, False, 0)
+                r.append(k)
+            self.box.pack_start(b, False, False, 4)
+            return r
+
+        def seite_text(self, titel, text, symbol=SYMBOL, knoepfe=None):
+            self.leeren()
+            self.kopf(titel, text, symbol)
+            self.knoepfe(*(knoepfe or [(T("Schließen", "Close"), self.destroy, True)]))
+            self.show_all()
+
+        # ---------- Seite 1: Platte waehlen ----------
+        def seite_auswahl(self):
+            self.leeren()
+            self.kopf(T("boskoop auf eine externe Platte installieren", "Install boskoop to an external disk"),
+                      T("Alles kommt auf die externe Platte, auch der Startteil. So startet sie für sich allein, "
+                        "an diesem und an jedem anderen Intel-Mac. Die eingebaute Festplatte mit macOS bleibt "
+                        "unberührt: boskoop blendet sie während der Installation aus.",
+                        "Everything goes onto the external disk, including the boot part. That way it starts on "
+                        "its own, on this and on any other Intel Mac. The built-in disk with macOS stays untouched: "
+                        "boskoop hides it during the installation."))
+            self.liste = Gtk.ListBox()
+            self.liste.set_selection_mode(Gtk.SelectionMode.NONE)
+            rahmen = Gtk.Frame()
+            rahmen.add(self.liste)
+            self.box.pack_start(rahmen, False, False, 0)
+            self.hinweis = self.klein("")
+            self.sicher = Gtk.CheckButton(label=T("Mir ist klar: Alles auf dieser Platte wird gelöscht.",
+                                                  "I understand: everything on this disk will be erased."))
+            self.sicher.connect("toggled", lambda *_: self.knopf_pruefen())
+            self.box.pack_start(self.sicher, False, False, 0)
+            self.weiter, = self.knoepfe((T("Abbrechen", "Cancel"), self.destroy, False),
+                                        (T("Weiter", "Continue"), self.vorbereiten, True))[1:]
+            self.bekannt = None
+            self.auf_auswahl = True
+            self.neu_lesen()
+            self.show_all()
+
+        def neu_lesen(self):
+            if not self.auf_auswahl:
+                return True
+            p = platten()
+            self.daten = p
+            schluessel = [(d["name"], d["bytes"], d["verbindung"]) for d in p]
+            if schluessel == self.bekannt:
+                return True
+            self.bekannt = schluessel
+            for k in self.liste.get_children():
+                self.liste.remove(k)
+            namen = [d["name"] for d in p if d["passt"]]
+            if self.auswahl not in namen:
+                self.auswahl = namen[0] if len(namen) == 1 else None
+            if not p:
+                l = Gtk.Label(label=T("Schließ jetzt die externe Platte an. Sie erscheint hier von selbst.",
+                                      "Connect the external disk now. It will show up here by itself."),
+                              wrap=True, max_width_chars=56, margin=18)
+                self.liste.add(l)
+            gruppe = None
+            for d in p:
+                zeile = Gtk.Box(spacing=12, margin=10)
+                rb = Gtk.RadioButton.new_from_widget(gruppe)
+                gruppe = gruppe or rb
+                rb.set_sensitive(d["passt"])
+                rb.set_active(d["name"] == self.auswahl)
+                rb.connect("toggled", lambda b, n=d["name"]: b.get_active() and self.waehlen(n))
+                zeile.pack_start(rb, False, False, 0)
+                zeile.pack_start(Gtk.Image.new_from_icon_name(SYMBOL, Gtk.IconSize.DND), False, False, 0)
+                t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                a = Gtk.Label(xalign=0)
+                a.set_markup("<b>%s</b>" % GLib.markup_escape_text(d["modell"]))
+                t.pack_start(a, False, False, 0)
+                info = "%s · %s" % (groesse(d["bytes"]), VERBINDUNG.get(d["verbindung"], d["verbindung"]))
+                if not d["passt"]:
+                    info += " · " + T("zu klein, mindestens 20 GB", "too small, at least 20 GB")
+                b = Gtk.Label(label=info, xalign=0)
+                b.get_style_context().add_class("dim-label")
+                t.pack_start(b, False, False, 0)
+                zeile.pack_start(t, True, True, 0)
+                self.liste.add(zeile)
+            if gruppe is not None and self.auswahl is None:
+                # Gtk waehlt in einer Gruppe immer einen Knopf: ohne Wahl einen unsichtbaren Platzhalter nehmen
+                self.platzhalter = Gtk.RadioButton.new_from_widget(gruppe)
+                self.platzhalter.set_active(True)
+            self.liste.show_all()
+            self.knopf_pruefen()
+            return True
+
+        def waehlen(self, name):
+            self.auswahl = name
+            self.knopf_pruefen()
+
+        def knopf_pruefen(self):
+            d = next((d for d in self.daten if d["name"] == self.auswahl), None)
+            if d and d["verbindung"] == "usb2":
+                self.hinweis.set_markup(T("Diese Platte hängt an <b>USB 2</b>. Das klappt, ist aber deutlich langsamer "
+                                          "als USB 3 oder Thunderbolt, beim Installieren und bei jedem Start. Hat "
+                                          "dein Mac einen USB-3- oder Thunderbolt-Anschluss (meist ab 2012), nimm den.",
+                                          "This disk is connected via <b>USB 2</b>. That works, but it is much slower "
+                                          "than USB 3 or Thunderbolt, when installing and at every start. If your "
+                                          "Mac has a USB 3 or Thunderbolt port (usually from 2012), use that one."))
+            elif d:
+                self.hinweis.set_markup(T("Tipp: Andere externe Platten, etwa die Time-Machine-Sicherung, vorher "
+                                          "abstecken. Sie würden sonst auch ausgeblendet und sind erst danach wieder da.",
+                                          "Tip: unplug other external disks, such as a Time Machine backup, first. "
+                                          "They would be hidden too and come back only afterwards."))
+            else:
+                self.hinweis.set_text("")
+            self.weiter.set_sensitive(bool(d) and self.sicher.get_active())
+
+        # ---------- Seite 2: Installer ----------
+        def vorbereiten(self):
+            self.weiter.set_sensitive(False)
+            name = self.auswahl
+            self.auf_auswahl = False
+            self.hinweis.set_text(T("Einen Moment, die anderen Platten werden ausgeblendet …",
+                                    "One moment, the other disks are being hidden …"))
+
+            def los():
+                ok, text = als_root("vorbereiten", name)
+                GLib.idle_add(self.vorbereitet, ok, text)
+            threading.Thread(target=los, daemon=True).start()
+
+        def vorbereitet(self, ok, text):
+            if not ok:
+                self.seite_text(T("Das hat nicht geklappt", "That did not work"), text, "dialog-warning",
+                                [(T("Zurück", "Back"), self.seite_auswahl, True)])
+                return
+            self.leeren()
+            self.kopf(T("Jetzt den Installer durchgehen", "Now go through the installer"),
+                      T("Der Installer öffnet sich gleich. Deine eingebaute Festplatte ist bis zum Schluss ausgeblendet, "
+                        "zu sehen ist nur noch die externe Platte.",
+                        "The installer opens in a moment. Your built-in disk is hidden until the end; only the "
+                        "external disk can be seen."))
+            schritte = Gtk.Label(xalign=0, wrap=True, max_width_chars=64)
+            schritte.set_markup(T(
+                "1. Sprache, Tastatur und WLAN wie gewohnt wählen.\n"
+                "2. Bei <b>Installationsart</b> „<b>Festplatte löschen und … installieren</b>“ nehmen.\n"
+                "3. Name und Passwort eingeben und warten.\n\n"
+                "<b>Später starten:</b> Platte anstecken, Mac einschalten und sofort <b>⌥</b> gedrückt halten, dann "
+                "„<b>EFI Boot</b>“ mit dem boskoop-Zeichen wählen. Ohne ⌥ startet der Mac wie gewohnt macOS.",
+                "1. Choose language, keyboard and Wi-Fi as usual.\n"
+                "2. At <b>Installation type</b> take \"<b>Erase disk and install …</b>\".\n"
+                "3. Enter name and password and wait.\n\n"
+                "<b>Starting later:</b> connect the disk, turn the Mac on and hold <b>⌥</b> right away, then choose "
+                "\"<b>EFI Boot</b>\" with the boskoop mark. Without ⌥ the Mac starts macOS as usual."))
+            self.box.pack_start(schritte, False, False, 0)
+            dreher = Gtk.Spinner()
+            dreher.start()
+            zeile = Gtk.Box(spacing=8)
+            zeile.pack_start(dreher, False, False, 0)
+            zeile.pack_start(Gtk.Label(label=T("Der Installer läuft …", "The installer is running …")),
+                             False, False, 0)
+            self.box.pack_start(zeile, False, False, 0)
+            self.show_all()
+
+            self.laeuft = True
+
+            def installer():
+                try:
+                    subprocess.run(os.environ.get("BOSKOOP_EXTERN_INSTALLER", "ubiquity gtk_ui").split())
+                except OSError:
+                    pass
+                erg = ""
+                try:
+                    with open(ERGEBNIS) as f:
+                        erg = f.read().strip()
+                except OSError:
+                    pass
+                als_root("aufraeumen")
+                GLib.idle_add(self.ende, erg)
+            threading.Thread(target=installer, daemon=True).start()
+
+        # ---------- Seite 3: Ergebnis ----------
+        def ende(self, erg):
+            self.laeuft = False
+            neustart = (T("Neu starten", "Restart"), lambda: subprocess.run(["systemctl", "reboot"]), True)
+            if erg.startswith("ok"):
+                text = T("boskoop ist auf der externen Platte. Zum Starten: Platte anstecken, Mac einschalten und sofort "
+                         "⌥ gedrückt halten, dann „EFI Boot“ wählen. Ohne ⌥ startet der Mac wie gewohnt macOS.",
+                         "boskoop is on the external disk. To start it: connect the disk, turn the Mac on and hold ⌥ "
+                         "right away, then choose \"EFI Boot\". Without ⌥ the Mac starts macOS as usual.")
+                if erg != "ok":
+                    text += T(" (Nur an Macs mit 64-Bit-EFI, also ab 2008.)", " (Only on Macs with 64-bit EFI, from 2008.)")
+                self.seite_text(T("Fertig", "Done"), text, "emblem-ok-symbolic",
+                                [(T("Schließen", "Close"), self.destroy, False), neustart])
+            elif erg:
+                self.seite_text(T("Der Startteil fehlt", "The boot part is missing"),
+                                T("Die Installation lief durch, aber der Startteil konnte nicht auf die externe Platte. "
+                                  "Bitte nochmal versuchen. Das Protokoll liegt in /var/log/boskoop-extern.log.",
+                                  "The installation finished, but the boot part could not be put on the external disk. "
+                                  "Please try again. The log is in /var/log/boskoop-extern.log."), "dialog-warning",
+                                [(T("Nochmal", "Try again"), self.seite_auswahl, True)])
+            else:
+                self.seite_text(T("Installer geschlossen", "Installer closed"),
+                                T("Es wurde nichts installiert. Alle Platten sind wieder zu sehen.",
+                                  "Nothing was installed. All disks are visible again."), SYMBOL,
+                                [(T("Schließen", "Close"), self.destroy, False),
+                                 (T("Nochmal", "Try again"), self.seite_auswahl, True)])
+
+    Win().show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    if "--live-symbol" in sys.argv[1:]:
+        sys.exit(live_symbol())
+    sys.exit(fenster())

@@ -210,6 +210,15 @@ put $KA/boskoop-kamera.desktop usr/share/boskoop/kamera/boskoop-kamera.desktop 6
 put $KA/boskoop-kamera-hinweis.desktop etc/xdg/autostart/boskoop-kamera-hinweis.desktop 644
 put $KA/at.macfixer.boskoop-kamera.policy usr/share/polkit-1/actions/at.macfixer.boskoop-kamera.policy 644
 put $C/programme/sparsam/boskoop-sparsam.service etc/systemd/system/boskoop-sparsam.service 644
+# boskoop-extern: im Live-System "Auf externe Platte installieren" (Startteil nur auf die externe Platte, die
+# eingebaute bleibt unberuehrt). Symbol auf dem Schreibtisch nur im Live-System, im installierten System tut es nichts.
+EX=$C/programme/extern
+put $EX/boskoop-extern usr/local/sbin/boskoop-extern 755
+put $EX/boskoop-extern-fenster usr/local/bin/boskoop-extern-fenster 755
+put $EX/boskoop-extern.desktop usr/share/boskoop/extern/boskoop-extern.desktop 644
+put $EX/boskoop-platte.icns usr/share/boskoop/extern/boskoop-platte.icns 644
+put $EX/boskoop-extern-live.desktop etc/xdg/autostart/boskoop-extern-live.desktop 644
+put $EX/90boskoop-extern etc/apt/apt.conf.d/90boskoop-extern 644
 
 # ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
 AB=$C/programme/abstimmung
