@@ -30,6 +30,7 @@ apt-get $WARTEN install -y --no-install-recommends gcc libc6-dev pkg-config libx
 sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
 [ -d "$D/bundle/skel" ] || { echo "bundle fehlt"; exit 1; }
 mkdir -p "$D/bundle/root/etc/boskoop"; printf "%s\n" "$VERSION" > "$D/bundle/root/etc/boskoop/version"   # fuer "Ueber diesen Mac"
+chown -R "$BENUTZER": "$D/bundle/root/etc"   # sonst scheitert der naechste Bau beim Aufraeumen des Bundles (laeuft als Benutzer); im ISO gehoert es per rsync --chown root
 
 R=$W/root
 aufraeumen() {
