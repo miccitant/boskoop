@@ -21,7 +21,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: paketquelle
+  group: paketquelle-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: false
 
 jobs:
