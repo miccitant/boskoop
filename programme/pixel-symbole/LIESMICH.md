@@ -33,3 +33,24 @@ Dock sprang das Bild beim Vergrößern. Hier gibt es je Motiv genau ein SVG.
 
 `quelle/satz.py` beschreibt jedes Motiv auf einem 16×16-Raster, `quelle/pixel.py` setzt es auf die
 abgerundete Kachel (wie das Finder-Symbol). Der Finder selbst kommt aus `../finder-symbol`.
+
+## Welche Programme ein Pixel-Symbol bekommen
+
+Nur Programme, deren Bild im Dock **verlässlich** aus dem Symbolthema kommt. Das Dock (Plank mit bamf)
+zeigt das Bild aus dem Starter (.desktop), solange es das laufende Fenster diesem Starter zuordnen kann.
+Klappt die Zuordnung nicht, erscheint ein zweites Symbol mit dem Bild, das das Fenster selbst mitbringt.
+
+- **Ja:** boskoops eigene Programme und Drittprogramme, deren Fensterklasse (`xprop WM_CLASS`) zum
+  `StartupWMClass` bzw. Dateinamen ihres Starters passt. Am MintBook am 15.12.2026 live geprüft: LocalSend,
+  Firefox, Rhythmbox, Thunderbird, Anwendungsverwaltung, Terminal, Rechner, Xreader, Xviewer, Xed,
+  Archivmanager, Laufwerke, Warpinator, Sticky, LibreOffice Writer.
+- **Nein, Originalsymbol lassen:** Programme, die ihr Bild selbst mitbringen und es bei Updates oder je nach
+  Zustand wechseln (Electron/Chromium: Claude, Chrome, Brave, Signal; Spiele wie Prism/Minecraft).
+  Ein wechselndes Bild wirkt kaputter als ein fremder Stil.
+- **Passt die Klasse nicht,** wird der Starter berichtigt statt das Bild weggelassen: Deb-Programme über
+  `klasse=` in `../mac-programme/boskoop-mac-namen` (z. B. Celluloid, Softwareupdate), Flatpaks über
+  `../dock-zuordnung/boskoop-fensterklasse.trigger` (z. B. Signal).
+
+Vor einem neuen Eintrag in `namen.txt`: Programm starten, `xprop WM_CLASS` aufs Fenster, mit dem Starter
+vergleichen. Das Dock zoomt (Größe 60, Zoom 200 %, Maßstab 2 = bis 240 px): das Bild muss bei jeder Größe
+von 16 bis 512 aus `boskoop-pixel` kommen.
