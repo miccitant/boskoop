@@ -1,0 +1,6 @@
+[Unit]
+Description=boskoop: Nicht stören nach Zeitplan
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/boskoop-einstellungen --fokus-plan

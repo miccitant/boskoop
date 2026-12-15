@@ -455,13 +455,13 @@ def zeile(titel, widget=None, unter=None, kachel=None, bei_klick=None, pfeil=Fal
         v.pack_start(u, False, False, 0)
         row.unter = u
     h.pack_start(v, True, True, 0)
-    if widget is not None:
-        widget.set_valign(Gtk.Align.CENTER)
-        h.pack_end(widget, False, False, 0)
-    if pfeil:
+    if pfeil:       # ganz rechts, der Wert davor ("Ein  >") wie am Mac
         p = Gtk.Image.new_from_icon_name("go-next-symbolic", Gtk.IconSize.MENU)
         p.get_style_context().add_class("dim")
         h.pack_end(p, False, False, 0)
+    if widget is not None:
+        widget.set_valign(Gtk.Align.CENTER)
+        h.pack_end(widget, False, False, 0)
     row.add(h)
     row.titel = t
     if bei_klick:
@@ -1091,22 +1091,7 @@ def bereich_batterie(fenster):
         s.pack_start(meldung, False, False, 0)
     # Bildschirm aus
     pm = "xfce4-power-manager"
-    opts = [(0, _("Nie")), (1, _("1 Minute")), (2, _("2 Minuten")), (5, _("5 Minuten")), (10, _("10 Minuten")),
-            (15, _("15 Minuten")), (30, _("30 Minuten")), (60, _("1 Stunde"))]
-    bat_aus = xint(pm, "/xfce4-power-manager/dpms-on-battery-off", 5)
-    ac_aus = xint(pm, "/xfce4-power-manager/dpms-on-ac-off", 10)
-    for wert in (bat_aus, ac_aus):
-        if wert not in [o[0] for o in opts]:
-            opts.append((wert, _("{n} Minuten").format(n=wert)))
-    opts.sort()
-    s.pack_start(gruppe(
-        auswahl(_("Bildschirm ausschalten (Batterie)"), opts, bat_aus,
-                lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-battery-sleep", "uint", v),
-                           xset(pm, "/xfce4-power-manager/dpms-on-battery-off", "uint", v))),
-        auswahl(_("Bildschirm ausschalten (Netzteil)"), opts, ac_aus,
-                lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-ac-sleep", "uint", v),
-                           xset(pm, "/xfce4-power-manager/dpms-on-ac-off", "uint", v))),
-        titel=_("Bei Inaktivität")), False, False, 0)
+    s.pack_start(gruppe(*bildschirm_aus_zeilen(), titel=_("Bei Inaktivität")), False, False, 0)
     if bat:
         # Deckel zu = Ruhezustand, wie am Mac (1 = Ruhezustand, 3 = nur sperren; ohne Einstellung sperrt Xfce nur)
         s.pack_start(gruppe(
@@ -2589,7 +2574,7 @@ def dock_ordnung_da():
 
 def programm_kann(name, merkmal):
     """Steckt die boskoop-Aenderung (erkennbar an einem Text im Programm) im installierten Programm?"""
-    p = shutil.which(name) or ("/usr/bin/" + name)
+    p = name if name.startswith("/") else (shutil.which(name) or ("/usr/bin/" + name))
     try:
         with open(p, "rb") as f:
             return merkmal in f.read()
@@ -2946,6 +2931,28 @@ def bereich_bildschirmschoner(fenster):
     return s
 
 
+def bildschirm_aus_zeilen(bat=True):
+    pm = "xfce4-power-manager"
+    opts = [(0, _("Nie")), (1, _("1 Minute")), (2, _("2 Minuten")), (5, _("5 Minuten")), (10, _("10 Minuten")),
+            (15, _("15 Minuten")), (30, _("30 Minuten")), (60, _("1 Stunde"))]
+    bat_aus = xint(pm, "/xfce4-power-manager/dpms-on-battery-off", 5)
+    ac_aus = xint(pm, "/xfce4-power-manager/dpms-on-ac-off", 10)
+    for wert in (bat_aus, ac_aus):
+        if wert not in [o[0] for o in opts]:
+            opts.append((wert, _("{n} Minuten").format(n=wert)))
+    opts.sort()
+    zeilen = []
+    if bat:
+        zeilen.append(auswahl(_("Bildschirm ausschalten (Batterie)"), opts, bat_aus,
+                              lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-battery-sleep", "uint", v),
+                                         xset(pm, "/xfce4-power-manager/dpms-on-battery-off", "uint", v))))
+    zeilen.append(auswahl(_("Bildschirm ausschalten (Netzteil)") if bat else _("Bildschirm bei Inaktivität ausschalten"),
+                          opts, ac_aus,
+                          lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-ac-sleep", "uint", v),
+                                     xset(pm, "/xfce4-power-manager/dpms-on-ac-off", "uint", v))))
+    return zeilen
+
+
 def bereich_sperrbildschirm(fenster):
     s = seite()
     lock_an = xbool(SS, "/lock/enabled", True)
@@ -2966,16 +2973,31 @@ def bereich_sperrbildschirm(fenster):
             xset(SS, "/lock/saver-activation/delay", "int", v)
     pm = "xfce4-power-manager"
     s.pack_start(gruppe(
+        *bildschirm_aus_zeilen(batterie_pfad() is not None),
         auswahl(_("Passwort verlangen nach Start des Bildschirmschoners"), opts, ld, setzen),
         schalter(_("Beim Zuklappen und Ruhezustand sperren"),
                  xbool(pm, "/xfce4-power-manager/lock-screen-suspend-hibernate", True),
                  lambda w: xset(pm, "/xfce4-power-manager/lock-screen-suspend-hibernate", "bool", w)),
     ), False, False, 0)
+    s.pack_start(gruppe(
+        schalter(_("Benutzer wechseln erlauben"), xbool(SS, "/lock/user-switching/enabled", True),
+                 lambda w: xset(SS, "/lock/user-switching/enabled", "bool", w),
+                 unter=_("Auf dem Sperrbildschirm kann sich jemand anderes mit seinem Konto anmelden.")),
+        schalter(_("Taste „Abmelden“ anzeigen"), xbool(SS, "/lock/logout/enabled", False),
+                 lambda w: xset(SS, "/lock/logout/enabled", "bool", w)),
+        titel=_("Auf dem Sperrbildschirm")), False, False, 0)
+    if kann_starten("lightdm-settings", befehle=["lightdm-settings"]):
+        s.pack_start(gruppe(zeile(_("Anmeldefenster"), pfeil=True,
+                                  unter=_("Benutzerliste oder Name und Passwort, Tasten zum Ausschalten. "
+                                          "Fragt nach deinem Passwort."),
+                                  bei_klick=lambda: desktop_starten("lightdm-settings", befehle=["lightdm-settings"]),
+                                  kachel=Kachel("blau", "system-users-symbolic", 24)),
+                            titel=_("Beim Einschalten und Benutzerwechsel")), False, False, 0)
     s.pack_start(gruppe(zeile(_("Bildschirmschoner"), pfeil=True, bei_klick=lambda: fenster.zeige("bildschirmschoner"),
-                              kachel=Kachel("petrol", "preferences-desktop-screensaver-symbolic", 24)),
-                        zeile(_("Bildschirm ausschalten"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
-                              kachel=Kachel("gruen", "battery-full-symbolic", 24))), False, False, 0)
-    s.pack_start(knopfleiste(knopf(_("Jetzt sperren"), lambda: start("xflock4")) if have("xflock4") else None),
+                              kachel=Kachel("petrol", "preferences-desktop-screensaver-symbolic", 24))),
+                 False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Optionen für Bedienungshilfen …"), lambda: fenster.zeige("bedienungshilfen")),
+                             knopf(_("Jetzt sperren"), lambda: start("xflock4")) if have("xflock4") else None),
                  False, False, 0)
     return s
 
@@ -3193,6 +3215,65 @@ def programm_name(kennung):
     return kennung, "application-x-executable"
 
 
+def xwerte(kanal, eig):
+    """Eintraege einer Xfconf-Liste."""
+    return [z.strip() for z in run("xfconf-query", "-c", kanal, "-p", eig).splitlines()
+            if z.strip() and not z.strip().startswith("Value is")]
+
+
+def xwerte_setzen(kanal, eig, werte):
+    if not werte:
+        ok("xfconf-query", "-c", kanal, "-p", eig, "-r")
+        return
+    args = ["xfconf-query", "-c", kanal, "-p", eig, "-n", "-a"]
+    for w in sorted(werte):
+        args += ["-t", "string", "-s", w]
+    ok(*args)
+
+
+NOTIFYD = "/usr/lib/x86_64-linux-gnu/xfce4/notifyd/xfce4-notifyd"
+# (Xfconf-Liste, Titel, Kurzform) -- steht ein Programm in der Liste, ist es AUS
+MITTEILUNG_LISTEN = [("/applications/muted_applications", _("Mitteilungen erlauben"), _("Einblenden")),
+                     ("/applications/excluded-from-log", _("In der Mitteilungszentrale aufbewahren"),
+                      _("Mitteilungszentrale")),
+                     ("/applications/denied-critical-notifications",
+                      _("Dringliche Mitteilungen auch bei „Nicht stören“"), _("Dringlich"))]
+
+
+def mitteilung_zusammenfassung(app, listen):
+    if app in listen[MITTEILUNG_LISTEN[0][0]]:
+        return _("Aus")
+    return ", ".join(kurz for eig, _t, kurz in MITTEILUNG_LISTEN if app not in listen[eig])
+
+
+def mitteilung_dialog(fenster, app, name, listen, row):
+    d = Gtk.Dialog(title=name, transient_for=fenster, modal=True)
+    d.add_button(_("Fertig"), Gtk.ResponseType.OK)
+    d.set_default_size(440, -1)
+    box = d.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(14)
+    zeilen = []
+
+    def setzen(eig, an):
+        menge = listen[eig]
+        (menge.discard if an else menge.add)(app)
+        xwerte_setzen(NOT, eig, menge)
+        for z in zeilen[1:]:
+            z.schalter.set_sensitive(app not in listen[MITTEILUNG_LISTEN[0][0]])
+    for eig, titel, _k in MITTEILUNG_LISTEN:
+        zeilen.append(schalter(titel, app not in listen[eig], lambda an, e=eig: setzen(e, an)))
+    for z in zeilen[1:]:
+        z.schalter.set_sensitive(app not in listen[MITTEILUNG_LISTEN[0][0]])
+    box.pack_start(gruppe(*zeilen, fuss=_("Dringliche Mitteilungen (etwa ein Wecker oder ein Anruf) kommen "
+                                          "sonst auch bei „Nicht stören“ durch.")), False, False, 0)
+    d.show_all()
+    d.run()
+    d.destroy()
+    if getattr(row, "unter", None):
+        row.unter.set_text(mitteilung_zusammenfassung(app, listen))
+
+
 def bereich_mitteilungen(fenster):
     s = seite()
     # neuere xfce4-notifyd speichern den Ort als Text (top-right), aeltere als Zahl
@@ -3207,44 +3288,36 @@ def bereich_mitteilungen(fenster):
             xset(NOT, "/notify-location", "string", v)
         else:
             xset(NOT, "/notify-location", "uint", orte.index(v))
-    s.pack_start(gruppe(
+    zeilen = []
+    if programm_kann(NOTIFYD, b"notification-display-fields"):
+        # am Mac "Vorschauen zeigen"; Xfce kennt keinen Sperrzustand fuer Mitteilungen, daher ohne "Wenn entsperrt"
+        zeilen.append(auswahl(_("Vorschauen zeigen"),
+                              [("full", _("Immer")), ("icon-summary", _("Nur Überschrift")),
+                               ("icon-appname", _("Nie"))],
+                              xget(NOT, "/notification-display-fields", "full") or "full",
+                              lambda v: xset(NOT, "/notification-display-fields", "string", v),
+                              unter=_("„Nie“ zeigt nur, welches Programm etwas meldet.")))
+    zeilen += [
         auswahl(_("Mitteilungen anzeigen"), [("top-right", _("Oben rechts")), ("top-left", _("Oben links")),
                                             ("bottom-right", _("Unten rechts")), ("bottom-left", _("Unten links"))],
                 pos, ort_setzen),
         auswahl(_("Ausblenden nach"), [(5, _("5 Sekunden")), (10, _("10 Sekunden")), (20, _("20 Sekunden"))],
                 xint(NOT, "/expire-timeout", 10), lambda v: xset(NOT, "/expire-timeout", "int", v)),
-        titel=_("Mitteilungszentrale")), False, False, 0)
-    bekannt = []
-    aus = run("xfconf-query", "-c", NOT, "-p", "/applications/known_applications")
-    for z in aus.splitlines()[2:] if aus.startswith("Value is an array") else aus.splitlines():
-        z = z.strip()
-        if z and not z.startswith("Value is"):
-            bekannt.append(z)
-    stumm = set()
-    aus = run("xfconf-query", "-c", NOT, "-p", "/applications/muted_applications")
-    for z in aus.splitlines():
-        z = z.strip()
-        if z and not z.startswith("Value is"):
-            stumm.add(z)
-    bekannt = sorted(set(bekannt), key=str.lower)
-
-    def stumm_setzen(app, an):
-        if an:
-            stumm.discard(app)
-        else:
-            stumm.add(app)
-        args = ["xfconf-query", "-c", NOT, "-p", "/applications/muted_applications", "-n", "-a"]
-        if not stumm:
-            ok("xfconf-query", "-c", NOT, "-p", "/applications/muted_applications", "-r")
-            return
-        for a in sorted(stumm):
-            args += ["-t", "string", "-s", a]
-        ok(*args)
+        schalter(_("Mitteilungen in der Mitteilungszentrale aufbewahren"), xbool(NOT, "/notification-log", True),
+                 lambda w: xset(NOT, "/notification-log", "bool", w)),
+    ]
+    s.pack_start(gruppe(*zeilen, titel=_("Mitteilungszentrale"),
+                        fuss=_("Die Mitteilungszentrale öffnest du mit einem Klick auf die Uhr in der Menüleiste.")),
+                 False, False, 0)
+    bekannt = sorted(set(xwerte(NOT, "/applications/known_applications")), key=str.lower)
+    listen = {eig: set(xwerte(NOT, eig)) for eig, _t, _k in MITTEILUNG_LISTEN}
     if bekannt:
         zeilen = []
         for a in bekannt:
             name, icon = programm_name(a)
-            r = schalter(name, a not in stumm, lambda w, a=a: stumm_setzen(a, w))
+            r = zeile(name, pfeil=True, unter=mitteilung_zusammenfassung(a, listen))
+            r.set_activatable(True)
+            r.bei_klick = lambda a=a, n=name, r=r: mitteilung_dialog(fenster, a, n, listen, r)
             bild = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR)
             bild.set_pixel_size(24)
             r.get_child().pack_start(bild, False, False, 0)
@@ -3259,15 +3332,96 @@ def bereich_mitteilungen(fenster):
     return s
 
 
+FOKUS_PLAN = os.path.join(HOME, ".config/boskoop/fokus-zeitplan")
+FOKUS_TIMER_DIR = os.path.join(HOME, ".config/systemd/user/boskoop-fokus.timer.d")
+
+
+def fokus_plan_lesen():
+    """(von, bis) als 'HH:MM' oder None, wenn kein Zeitplan an ist."""
+    w = dict(z.split("=", 1) for z in lies(FOKUS_PLAN).split() if "=" in z)
+    if re.match(r"^\d\d:\d\d$", w.get("von", "")) and re.match(r"^\d\d:\d\d$", w.get("bis", "")):
+        return w["von"], w["bis"]
+    return None
+
+
+def fokus_plan_setzen(plan):
+    """Zeitplan fuer 'Nicht stoeren': der Timer boskoop-fokus.timer bekommt die Uhrzeiten als Ergaenzung."""
+    if plan is None:
+        for p in (FOKUS_PLAN, os.path.join(FOKUS_TIMER_DIR, "zeiten.conf")):
+            if os.path.exists(p):
+                os.remove(p)
+        ok("systemctl", "--user", "disable", "--now", "boskoop-fokus.timer")
+        ok("systemctl", "--user", "daemon-reload")
+        return
+    von, bis = plan
+    os.makedirs(os.path.dirname(FOKUS_PLAN), exist_ok=True)
+    with open(FOKUS_PLAN, "w") as f:
+        f.write("von=%s\nbis=%s\n" % (von, bis))
+    os.makedirs(FOKUS_TIMER_DIR, exist_ok=True)
+    with open(os.path.join(FOKUS_TIMER_DIR, "zeiten.conf"), "w") as f:
+        f.write("# von boskoop-einstellungen (Fokus > Zeitplan)\n[Timer]\nOnCalendar=*-*-* %s:00\n"
+                "OnCalendar=*-*-* %s:00\n" % (von, bis))
+    ok("systemctl", "--user", "daemon-reload")
+    ok("systemctl", "--user", "enable", "boskoop-fokus.timer")
+    ok("systemctl", "--user", "restart", "boskoop-fokus.timer")
+    fokus_plan_anwenden(beim_start=False)
+
+
+def fokus_im_plan(plan, jetzt=None):
+    lt = jetzt or time.localtime()
+    m = lt.tm_hour * 60 + lt.tm_min
+    von, bis = [int(x[:2]) * 60 + int(x[3:]) for x in plan]
+    return von <= m < bis if von <= bis else (m >= von or m < bis)
+
+
+def fokus_plan_anwenden(beim_start=True):
+    """Vom Timer gerufen (--fokus-plan): im Zeitfenster an. Ausserhalb nur kurz nach dem Ende aus,
+    damit ein von Hand eingeschaltetes 'Nicht stoeren' nicht beim Anmelden verschwindet."""
+    plan = fokus_plan_lesen()
+    if not plan:
+        return
+    if fokus_im_plan(plan):
+        xset(NOT, "/do-not-disturb", "bool", True)
+        return
+    lt = time.localtime()
+    m = lt.tm_hour * 60 + lt.tm_min
+    ende = int(plan[1][:2]) * 60 + int(plan[1][3:])
+    if (m - ende) % 1440 < 5 or not beim_start:
+        xset(NOT, "/do-not-disturb", "bool", False)
+
+
 def bereich_fokus(fenster):
     s = seite()
     s.pack_start(kopf("indigo", "weather-clear-night-symbolic", _("Fokus"),
                       _("Mitteilungen stummschalten, damit du dich auf eine Sache konzentrieren kannst.")),
                  False, False, 0)
-    s.pack_start(gruppe(schalter(_("Nicht stören"), xbool(NOT, "/do-not-disturb", False),
-                                 lambda w: xset(NOT, "/do-not-disturb", "bool", w),
-                                 unter=_("Mitteilungen werden gesammelt, aber nicht eingeblendet."))),
-                 False, False, 0)
+    dnd = schalter(_("Nicht stören"), xbool(NOT, "/do-not-disturb", False),
+                   lambda w: xset(NOT, "/do-not-disturb", "bool", w),
+                   unter=_("Mitteilungen werden gesammelt, aber nicht eingeblendet."))
+    s.pack_start(gruppe(dnd), False, False, 0)
+    if not os.path.exists("/usr/lib/systemd/user/boskoop-fokus.timer") and \
+            not os.path.exists(os.path.join(HOME, ".config/systemd/user/boskoop-fokus.timer")):
+        return s
+    plan = fokus_plan_lesen()
+    uhrzeiten = [("%02d:%02d" % (h, m), "%02d:%02d" % (h, m)) for h in range(24) for m in (0, 30)]
+    von = auswahl(_("Von"), uhrzeiten, plan[0] if plan else "22:00", lambda v: neu())
+    bis = auswahl(_("Bis"), uhrzeiten, plan[1] if plan else "07:00", lambda v: neu())
+
+    def neu(an=None):
+        an = plan_sw.schalter.get_active() if an is None else an
+        von.set_sensitive(an)
+        bis.set_sensitive(an)
+        p = (von.auswahl.get_active_id(), bis.auswahl.get_active_id()) if an else None
+        im_hintergrund(lambda: fokus_plan_setzen(p),
+                       lambda _e: dnd.schalter.set_active(xbool(NOT, "/do-not-disturb", False)))
+    plan_sw = schalter(_("Nach Zeitplan einschalten"), plan is not None, lambda an: neu(an),
+                       unter=_("Jeden Tag, zum Beispiel nachts."))
+    von.set_sensitive(plan is not None)
+    bis.set_sensitive(plan is not None)
+    s.pack_start(gruppe(plan_sw, von, bis, titel=_("Zeitplan"),
+                        fuss=_("Welche Programme auch bei „Nicht stören“ dringliche Mitteilungen zeigen dürfen, "
+                               "stellst du unter Mitteilungen bei jedem Programm ein.")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Mitteilungen …"), lambda: fenster.zeige("mitteilungen"))), False, False, 0)
     return s
 
 
@@ -3284,6 +3438,27 @@ def pa_geraete(art):
                 erg.append((name, z.split(":", 1)[1].strip()))
             name = None
     return erg
+
+
+def pa_typen(art):
+    """Geraetename -> Art (HDMI, USB, Bluetooth, AirPlay, Integriert) wie am Mac in der Spalte 'Typ'."""
+    typ, name = {}, None
+    for z in run("pactl", "list", art).splitlines():
+        z = z.strip()
+        if z.startswith("Name:"):
+            name = z.split(":", 1)[1].strip()
+            typ[name] = ""
+        elif name and z.startswith("device.bus = "):
+            bus = z.split("=", 1)[1].strip().strip('"')
+            typ[name] = {"usb": "USB", "bluetooth": "Bluetooth", "pci": _("Integriert")}.get(bus, typ[name])
+        elif name and z.startswith('device.api = "bluez'):
+            typ[name] = "Bluetooth"
+    for n in typ:
+        if n.startswith("raop_sink."):
+            typ[n] = _("AirPlay")
+        elif "hdmi" in n.lower():
+            typ[n] = "HDMI"
+    return typ
 
 
 def pa_lautstaerke(was, ziel):
@@ -3307,9 +3482,23 @@ def bereich_ton(fenster):
                  ("blubb", _("Blubb")), ("glocke", _("Glocke")), ("ton", _("Ton"))]
         an = lambda k: t.get(k, "an") == "an"
         einst = lambda k, w: ok("boskoop-ton", "--einstellen", k, "an" if w else "aus")
+        r_hinweis = auswahl(_("Hinweiston"), toene, t.get("hinweis", "tropfen"),
+                            lambda n: subprocess.Popen(["boskoop-ton", "--hinweis", n]))
+        cb = r_hinweis.auswahl
+        h = cb.get_parent()
+        h.remove(cb)
+        spiel = Gtk.Button.new_from_icon_name("media-playback-start-symbolic", Gtk.IconSize.BUTTON)
+        spiel.set_relief(Gtk.ReliefStyle.NONE)
+        spiel.set_tooltip_text(_("Vorspielen"))
+        spiel.connect("clicked", lambda _b: start("paplay", "/usr/share/sounds/boskoop/stereo/hinweis-%s.wav"
+                                                  % cb.get_active_id()))
+        paar = Gtk.Box(spacing=2)
+        paar.set_valign(Gtk.Align.CENTER)
+        paar.pack_start(cb, False, False, 0)
+        paar.pack_start(spiel, False, False, 0)
+        h.pack_end(paar, False, False, 0)
         s.pack_start(gruppe(
-            auswahl(_("Hinweiston"), toene, t.get("hinweis", "tropfen"),
-                    lambda n: subprocess.Popen(["boskoop-ton", "--hinweis", n])),
+            r_hinweis,
             schalter(_("Warntöne abspielen"), xbool("xsettings", "/Net/EnableEventSounds", False),
                      lambda w: xset("xsettings", "/Net/EnableEventSounds", "bool", w)),
             schalter(_("Startton beim Anmelden"), an("startton"), lambda w: einst("startton", w)),
@@ -3334,6 +3523,7 @@ def bereich_ton(fenster):
     std_sink = run("pactl", "get-default-sink").strip()
     s.pack_start(gruppe(r_vol, titel=_("Ausgabe")), False, False, 0)
     if ausgaenge:
+        typen = pa_typen("sinks")
         rb_gruppe = None
         zeilen = []
         for name, beschr in ausgaenge:
@@ -3345,7 +3535,8 @@ def bereich_ton(fenster):
                 zeilen.append(zeile(beschr, rb, unter=_("AirPlay"),
                                     kachel=Kachel("blau", "network-wireless-symbolic", 24)))
             else:
-                zeilen.append(zeile(beschr, rb, kachel=Kachel("grau", "audio-speakers-symbolic", 24)))
+                zeilen.append(zeile(beschr, rb, unter=typen.get(name) or None,
+                                    kachel=Kachel("grau", "audio-speakers-symbolic", 24)))
         s.pack_start(gruppe(*zeilen, titel=_("Ausgabegerät")), False, False, 0)
     eingaenge = pa_geraete("sources")
     if eingaenge:
@@ -3354,6 +3545,19 @@ def bereich_ton(fenster):
                                    lambda v: ok("pactl", "set-source-volume", src, "%d%%" % int(v)),
                                    links="🎙", rechts=""),
                             titel=_("Eingabe")), False, False, 0)
+        if len(eingaenge) > 1:
+            typen = pa_typen("sources")
+            std_src = run("pactl", "get-default-source").strip()
+            rb_gruppe = None
+            zeilen = []
+            for name, beschr in eingaenge:
+                rb = Gtk.RadioButton.new_from_widget(rb_gruppe)
+                rb_gruppe = rb_gruppe or rb
+                rb.set_active(name == std_src)
+                rb.connect("toggled", lambda b, n=name: b.get_active() and ok("pactl", "set-default-source", n))
+                zeilen.append(zeile(beschr, rb, unter=typen.get(name) or None,
+                                    kachel=Kachel("grau", "audio-input-microphone-symbolic", 24)))
+            s.pack_start(gruppe(*zeilen, titel=_("Eingabegerät")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "pavucontrol", befehle=["pavucontrol"])),
                  False, False, 0)
     return s
@@ -5016,7 +5220,44 @@ FLATPAK_RECHTE = [  # (Schluessel, Wert, Titel, an-Option, aus-Option)
     ("filesystems", "host", _("Alle Dateien"), "--filesystem=host", "--nofilesystem=host"),
     ("devices", "all", _("Kamera und Geräte"), "--device=all", "--nodevice=all"),
     ("sockets", "pulseaudio", _("Ton und Mikrofon"), "--socket=pulseaudio", "--nosocket=pulseaudio"),
+    ("features", "bluetooth", _("Bluetooth"), "--allow=bluetooth", "--disallow=bluetooth"),
 ]
+RECHT_SYMBOL = {"network": ("blau", "network-wireless-symbolic"), "home": ("blau", "folder-symbolic"),
+                "host": ("orange", "drive-harddisk-symbolic"), "all": ("gruen", "camera-web-symbolic"),
+                "pulseaudio": ("orange", "audio-input-microphone-symbolic"),
+                "bluetooth": ("blau", "bluetooth-symbolic")}
+
+
+def recht_dialog(fenster, recht, liste):
+    k, v, titel, an_o, aus_o = recht
+    d = Gtk.Dialog(title=titel, transient_for=fenster, modal=True)
+    d.add_button(_("Fertig"), Gtk.ResponseType.OK)
+    d.set_default_size(420, -1)
+    box = d.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(14)
+    box.pack_start(label(_("Diese Programme dürfen „{recht}“:").format(recht=titel), "fett"), False, False, 0)
+    zeilen = []
+    for app, name, rechte in liste:
+        if v == "host" and "host" not in rechte.get(k, set()):
+            continue
+        r = schalter(name, v in rechte.get(k, set()),
+                     lambda w, a=app: ok("flatpak", "override", "--user", an_o if w else aus_o, a))
+        bild = Gtk.Image.new_from_icon_name(app, Gtk.IconSize.LARGE_TOOLBAR)
+        bild.set_pixel_size(24)
+        r.get_child().pack_start(bild, False, False, 0)
+        r.get_child().reorder_child(bild, 0)
+        zeilen.append(r)
+    box.pack_start(gruppe(*zeilen, fuss=_("Gilt ab dem nächsten Start des Programms.")), False, False, 0)
+    d.show_all()
+    d.run()
+    d.destroy()
+    fenster.zeige("datenschutz", neu=True)
+
+
+def platte_verschluesselt():
+    quelle = run("findmnt", "-n", "-o", "SOURCE", "/").strip()
+    return bool(quelle) and "crypt" in run("lsblk", "-s", "-n", "-o", "TYPE", quelle).split()
 
 
 def flatpak_rechte(app):
@@ -5050,7 +5291,7 @@ def flatpak_apps():
     apps = []
     for z in run("flatpak", "list", "--app", "--columns=application,name", timeout=10).splitlines():
         t = z.split("\t")
-        if len(t) >= 2 and t[0]:
+        if len(t) >= 2 and t[0] and t[0] not in [a for a, _n in apps]:   # im System und im Konto: einmal
             apps.append((t[0], t[1]))
     return apps
 
@@ -5128,9 +5369,12 @@ def bereich_datenschutz(fenster):
     im_hintergrund(lambda: (wer_benutzt(r"/dev/video\d+"), mikrofon_benutzer()), jetzt_zeigen)
 
     if have("flatpak"):
+        nach_recht = gruppe(zeile(_("Wird geprüft …")), titel=_("Was Programme dürfen"))
+        s.pack_start(nach_recht, False, False, 0)
         apps = gruppe(zeile(_("Wird geprüft …")), titel=_("Programme und ihre Rechte"),
                       fuss=_("Programme aus dem App Store (Flatpak) laufen abgeschottet. Klick auf ein Programm, "
-                             "um ihm Rechte zu nehmen oder zu geben."))
+                             "um ihm Rechte zu nehmen oder zu geben. Andere Programme dürfen alles, was du darfst; "
+                             "das lässt sich unter Linux nicht pro Programm einschränken."))
         s.pack_start(apps, False, False, 0)
 
         def apps_zeigen(liste):
@@ -5149,6 +5393,18 @@ def bereich_datenschutz(fenster):
             if not liste:
                 lb.add(zeile(_("Keine Programme aus dem App Store installiert.")))
             lb.show_all()
+            lb = nach_recht.liste
+            for c in lb.get_children():
+                lb.remove(c)
+            for recht in FLATPAK_RECHTE:
+                k, v, titel = recht[:3]
+                n = sum(1 for _a, _n, rechte in liste or [] if v in rechte.get(k, set()))
+                if v == "host" and not n:
+                    continue
+                farbe, symbol = RECHT_SYMBOL.get(v, ("grau", "dialog-information-symbolic"))
+                lb.add(zeile(titel, wert_label(str(n)), pfeil=True, kachel=Kachel(farbe, symbol, 24),
+                             bei_klick=lambda r=recht: recht_dialog(fenster, r, liste or [])))
+            lb.show_all()
             return False
         im_hintergrund(lambda: [(a, n, flatpak_rechte(a)) for a, n in flatpak_apps()], apps_zeigen)
 
@@ -5159,8 +5415,11 @@ def bereich_datenschutz(fenster):
         im_hintergrund(lambda: ok("pkexec", "ufw", "enable" if w else "disable", timeout=90),
                        lambda e: fw_meldung.set_text("" if e else _("Die Firewall konnte nicht geändert werden.")))
     auto = ok("systemctl", "is-enabled", "mintupdate-automation-upgrade.timer")
+    krypt = platte_verschluesselt()
     s.pack_start(gruppe(schalter(_("Firewall"), fw_an, fw,
                                  unter=_("Blockiert unerwünschte Verbindungen aus dem Netzwerk.")),
+                        zeile(_("Festplattenverschlüsselung"), wert_label(_("Ein") if krypt else _("Aus")),
+                              unter=None if krypt else _("Lässt sich nur beim Neuinstallieren einschalten.")),
                         zeile(_("Automatische Sicherheitsupdates"), wert_label(_("Ein") if auto else _("Aus")),
                               pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/softwareupdate")),
                         titel=_("Sicherheit")), False, False, 0)
@@ -5668,6 +5927,9 @@ def main():
     if args[:1] == ["--modus"] and len(args) == 2 and (args[1] in THEMEN or args[1] == "auto"):
         if args[1] != "auto" or os.path.exists(MODUS_AUTO):     # Zeitgeber (boskoop-modus.timer)
             modus_setzen(args[1])
+        return
+    if args == ["--fokus-plan"]:                                # Zeitgeber (boskoop-fokus.timer)
+        fokus_plan_anwenden()
         return
     if args[:1] == ["--bild"] and len(args) >= 2:
         bild = args[1]
