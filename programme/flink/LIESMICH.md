@@ -19,3 +19,12 @@ Kleine Teile, die boskoop auf alten Macs schneller und sparsamer machen. Gemesse
 
 Tests ohne Mac: `boskoop-toshy-sitzung` lässt sich mit nachgebauten `loginctl`/`busctl`/`gdbus`/`systemctl`
 im PATH durchspielen (aktiv → inaktiv → aktiv → abgemeldet).
+
+## Vorab übersetzter Code (`vorab-uebersetzen.sh`)
+
+Python übersetzt ein gestartetes Programm bei jedem Start neu; nur eingebundene Module bekommen eine
+`__pycache__`-Datei. Bei den Systemeinstellungen (5000 Zeilen) kostet das rund 0,5 s pro Start.
+Beim Paketbau kommen die großen Python-Programme deshalb nach `/usr/lib/boskoop/py/NAME.py` samt fertig
+übersetztem Code (Prüfsumme statt Zeitstempel), und `/usr/local/bin/NAME` ist ein Zweizeiler mit derselben
+ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist die Quelle geändert,
+übersetzt Python einfach wie bisher selbst.
