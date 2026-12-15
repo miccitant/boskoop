@@ -1,0 +1,89 @@
+--- lib/Items/DockItemProvider.vala
++++ lib/Items/DockItemProvider.vala
+@@ -335,6 +335,7 @@
+ 			screen.force_update ();
+ 			screen.window_opened.connect (handle_window_opened);
+ 			screen.window_closed.connect (handle_window_closed);
++			screen.showing_desktop_changed.connect (handle_showing_desktop_changed);
+ 			// windows that are already minimized: only once the dock is fully set up
+ 			Gdk.threads_add_idle (() => {
+ 				foreach (unowned Wnck.Window window in Wnck.Screen.get_default ().get_windows ())
+@@ -349,6 +350,60 @@
+ 			unowned Wnck.Screen screen = Wnck.Screen.get_default ();
+ 			screen.window_opened.disconnect (handle_window_opened);
+ 			screen.window_closed.disconnect (handle_window_closed);
++			screen.showing_desktop_changed.disconnect (handle_showing_desktop_changed);
++			if (desktop_timer > 0)
++				GLib.Source.remove (desktop_timer);
++		}
++		
++		/*
++		 * boskoop: Show Desktop pushes all windows aside by minimizing them. Those are not minimized by
++		 * the user and get no item, like on the Mac. The window manager sets _NET_SHOWING_DESKTOP only
++		 * after minimizing the windows, so a newly minimized window is looked at again a moment later.
++		 */
++		uint desktop_timer = 0;
++		
++		static bool showing_desktop ()
++		{
++			return Wnck.Screen.get_default ().get_showing_desktop ();
++		}
++		
++		void handle_showing_desktop_changed (Wnck.Screen screen)
++		{
++			if (desktop_timer > 0)
++				GLib.Source.remove (desktop_timer);
++			// when it ends the windows come back: wait for them before looking
++			desktop_timer = GLib.Timeout.add (showing_desktop () ? 1 : 400, () => {
++				desktop_timer = 0;
++				foreach (unowned Wnck.Window window in Wnck.Screen.get_default ().get_windows ())
++					check (window, true);
++				return false;
++			});
++		}
++		
++		void check (Wnck.Window window, bool settled = false)
++		{
++			var type = window.get_window_type ();
++			if (type != Wnck.WindowType.NORMAL && type != Wnck.WindowType.DIALOG)
++				return;
++			if (window.is_minimized () && item_for_window (window) == null) {
++				if (showing_desktop ())
++					return;
++				if (!settled) {
++					// maybe Show Desktop is just starting: look again shortly
++					Wnck.Window later = window;
++					GLib.Timeout.add (120, () => {
++						// only if the window still exists
++						foreach (unowned Wnck.Window w in Wnck.Screen.get_default ().get_windows ())
++							if (w == later) {
++								check (w, true);
++								break;
++							}
++						return false;
++					});
++					return;
++				}
++			}
++			update (window);
+ 		}
+ 		
+ 		void watch (Wnck.Window window)
+@@ -357,7 +412,7 @@
+ 			if (type != Wnck.WindowType.NORMAL && type != Wnck.WindowType.DIALOG)
+ 				return;
+ 			window.state_changed.connect (handle_state_changed);
+-			update (window);
++			check (window, true);
+ 		}
+ 		
+ 		void handle_window_opened (Wnck.Window window)
+@@ -376,7 +431,7 @@
+ 		
+ 		void handle_state_changed (Wnck.Window window, Wnck.WindowState changed_mask, Wnck.WindowState new_state)
+ 		{
+-			update (window);
++			check (window);
+ 		}
+ 		
+ 		unowned MinimizedWindowDockItem? item_for_window (Wnck.Window window)
