@@ -89,6 +89,11 @@ find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 grep -rIl "$S/.local/share/icons" "$K" | while read -r f; do
     sed -i "s#$S/.local/share/icons#/usr/share/icons#g" "$f"; done
 grep -rIl "$S/.themes" "$K" | while read -r f; do sed -i "s#$S/.themes#/usr/share/themes#g" "$f"; done
+# Akzentfarbe des Referenz-Kontos (z. B. WhiteSur-Dark-solid-graphit) gibt es nur in dessen ~/.local/share/themes:
+# neue Konten bekommen das Grundthema (Akzent Blau), sonst faellt GTK auf ein helles Standardthema zurueck
+grep -rIlE 'WhiteSur-[A-Za-z-]*-(lila|rosa|rot|orange|gelb|gruen|graphit)\b' "$K" | while read -r f; do
+    sed -i -E 's#(WhiteSur-[A-Za-z-]*)-(lila|rosa|rot|orange|gelb|gruen|graphit)\b#\1#g' "$f"; done
+rm -f "$K/.config/boskoop/akzent"
 # restliche Pfade ins Referenz-Home -> Platzhalter (wird beim ersten Anmelden ersetzt)
 grep -rIl "$S" "$K" | while read -r f; do sed -i "s#$S#@@HOME@@#g" "$f"; done
 find "$K" -type l | while read -r l; do
@@ -157,7 +162,7 @@ echo "Private Schluessel: $(grep -rIlE "PRIVATE KEY|PrivateKey|BEGIN OPENSSH" "$
 # ---------- Persoenliche Reste in den Einstellungen saeubern ----------
 python3 -I "$C/iso/panel-saeubern.py" "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 printf 'WebBrowser=firefox\nTerminalEmulator=xfce4-terminal\n' > "$K/.config/xfce4/helpers.rc"
-sed -i -E -e '/^(Name|GenericName)\[/d' -e 's/^GenericName=.*/GenericName=File Manager\nGenericName[de]=Dateiverwaltung/' -e 's/^Name=(Thunar File Manager|Finder)$/Name=Sniffer\nName[de]=Spürnase/' "$K/.local/share/applications/thunar.desktop"
+sed -i -E -e '/^(Name|GenericName)\[/d' -e 's/^GenericName=.*/GenericName=File Manager\nGenericName[de]=Dateiverwaltung/' -e 's/^Name=(Thunar File Manager|Finder|Sniffer|Spürnase)$/Name=Sniffer\nName[de]=Spürnase/' "$K/.local/share/applications/thunar.desktop"
 # Spuernase (wie der Finder): eigenes Symbol (Pixel-Gesicht mit Sonnenbrille) statt des Apple-Finders aus WhiteSur
 sed -i 's#^Icon=.*#Icon=boskoop-finder#' "$K/.local/share/applications/thunar.desktop"
 # ... und systemweit, damit das Dock die "Spürnase" ohne Pfad ins eigene Home starten kann
