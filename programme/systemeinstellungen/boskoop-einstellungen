@@ -635,6 +635,115 @@ def signal_symbol(s):
     return "network-wireless-signal-weak-symbolic"
 
 
+def wlan_geraet():
+    for z in run("nmcli", "-t", "-f", "DEVICE,TYPE", "device").splitlines():
+        f = nm_felder(z)
+        if len(f) >= 2 and f[1] == "wifi":
+            return f[0]
+    return None
+
+
+def wlan_details(ssid):
+    """Angaben zum verbundenen Netz wie am Mac unter Details."""
+    d = {}
+    dev = wlan_geraet()
+    if dev:
+        for z in run("nmcli", "-t", "-f", "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,GENERAL.HWADDR",
+                     "device", "show", dev).splitlines():
+            k, _s, v = z.partition(":")
+            k, v = k.split("[")[0], v.replace("\\:", ":")
+            if v and k not in d:
+                d[k] = v.split("/")[0] if k in ("IP4.ADDRESS", "IP6.ADDRESS") else v
+    for z in run("nmcli", "-t", "-f", "connection.autoconnect,802-11-wireless-security.key-mgmt",
+                 "connection", "show", "id", ssid).splitlines():
+        k, _s, v = z.partition(":")
+        d[k] = v
+    return d
+
+
+def wlan_auto_setzen(ssid, an):
+    ok("nmcli", "connection", "modify", "id", ssid, "connection.autoconnect", "yes" if an else "no")
+
+
+def wlan_ignorieren_fragen(eltern, ssid):
+    d = Gtk.MessageDialog(transient_for=eltern, modal=True, message_type=Gtk.MessageType.QUESTION,
+                          buttons=Gtk.ButtonsType.NONE,
+                          text=_("„{name}“ ignorieren?").format(name=ssid))
+    d.format_secondary_text(_("Der Mac verbindet sich dann nicht mehr von selbst mit diesem Netzwerk, "
+                              "und das gespeicherte Passwort wird gelöscht."))
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    d.add_button(_("Ignorieren"), Gtk.ResponseType.OK).get_style_context().add_class("destructive-action")
+    ja = d.run() == Gtk.ResponseType.OK
+    d.destroy()
+    if ja:
+        ok("nmcli", "connection", "delete", "id", ssid, timeout=15)
+    return ja
+
+
+def wlan_details_zeigen(eltern, ssid, neu_laden):
+    d = Gtk.Dialog(title=ssid, transient_for=eltern, modal=True)
+    d.set_default_size(460, -1)
+    d.add_button(_("OK"), Gtk.ResponseType.OK)
+    b = d.get_content_area()
+    b.set_spacing(12)
+    b.set_border_width(16)
+    info = wlan_details(ssid)
+    sich = info.get("802-11-wireless-security.key-mgmt", "")
+    sicherheit = {"wpa-psk": _("WPA2/WPA3 Personal"), "sae": _("WPA3 Personal"), "wpa-eap": _("WPA2 Enterprise"),
+                  "none": "WEP", "owe": _("Erweitert offen")}.get(sich, _("Keine") if not sich else sich)
+    b.pack_start(gruppe(schalter(_("Automatisch verbinden"), info.get("connection.autoconnect", "yes") == "yes",
+                                 lambda an: wlan_auto_setzen(ssid, an))), False, False, 0)
+    zeilen = [zeile(_("Sicherheit"), wert_label(sicherheit))]
+    for k, n in (("IP4.ADDRESS", _("IP-Adresse")), ("IP4.GATEWAY", _("Router")), ("IP4.DNS", _("DNS-Server")),
+                 ("IP6.ADDRESS", _("IPv6-Adresse")), ("GENERAL.HWADDR", _("WLAN-Adresse"))):
+        if info.get(k):
+            w = wert_label(info[k])
+            w.set_selectable(True)
+            zeilen.append(zeile(n, w))
+    b.pack_start(gruppe(*zeilen), False, False, 0)
+
+    def ignorieren():
+        if wlan_ignorieren_fragen(d, ssid):
+            d.response(Gtk.ResponseType.OK)
+    b.pack_start(knopfleiste(knopf(_("Dieses Netzwerk ignorieren …"), ignorieren)), False, False, 0)
+    d.show_all()
+    d.run()
+    d.destroy()
+    neu_laden()
+
+
+def wlan_anderes(eltern):
+    """Anderes …: verstecktes oder nicht gelistetes Netz von Hand eingeben."""
+    d = Gtk.Dialog(title=_("Mit anderem Netzwerk verbinden"), transient_for=eltern, modal=True)
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    d.add_button(_("Verbinden"), Gtk.ResponseType.OK).get_style_context().add_class("suggested-action")
+    d.set_default_response(Gtk.ResponseType.OK)
+    b = d.get_content_area()
+    b.set_spacing(10)
+    b.set_border_width(16)
+    b.pack_start(label(_("Gib den Namen des Netzwerks ein, mit dem du dich verbinden möchtest."), wrap=True),
+                 False, False, 0)
+    name = Gtk.Entry(placeholder_text=_("Netzwerkname"))
+    art = Gtk.ComboBoxText()
+    art.append("wpa", _("WPA2/WPA3 Personal"))
+    art.append("offen", _("Keine"))
+    art.set_active_id("wpa")
+    pw = Gtk.Entry(placeholder_text=_("Passwort"), visibility=False, activates_default=True)
+    art.connect("changed", lambda c: pw.set_sensitive(c.get_active_id() == "wpa"))
+    for w in (name, art, pw):
+        b.pack_start(w, False, False, 0)
+    d.show_all()
+    antwort = d.run()
+    werte = (name.get_text().strip(), art.get_active_id(), pw.get_text())
+    d.destroy()
+    if antwort != Gtk.ResponseType.OK or not werte[0]:
+        return None
+    cmd = ["nmcli", "device", "wifi", "connect", werte[0], "hidden", "yes"]
+    if werte[1] == "wpa":
+        cmd += ["password", werte[2]]
+    return werte[0], cmd
+
+
 def bereich_wlan(fenster):
     s = seite()
     an = run("nmcli", "-t", "-f", "WIFI", "radio").strip() == "enabled"
@@ -700,8 +809,30 @@ def bereich_wlan(fenster):
             sym.pack_start(Gtk.Image.new_from_pixbuf(symbol_pixbuf(signal_symbol(info["signal"]), 16,
                                                                    (0.6, 0.6, 0.6, 1))), False, False, 0)
             if info["aktiv"]:
+                if ssid in bekannt:
+                    sym.pack_start(knopf(_("Details …"), lambda: wlan_details_zeigen(fenster, ssid, laden)),
+                                   False, False, 0)
                 return zeile(ssid, sym, unter=_("Verbunden"),
                              kachel=Kachel("blau", "network-wireless-symbolic", 24))
+            if ssid in bekannt:
+                mb = Gtk.MenuButton()
+                mb.set_image(Gtk.Image.new_from_icon_name("view-more-horizontal-symbolic", Gtk.IconSize.MENU))
+                mb.set_relief(Gtk.ReliefStyle.NONE)
+                mb.set_valign(Gtk.Align.CENTER)
+                m = Gtk.Menu()
+                auto = run("nmcli", "-g", "connection.autoconnect", "connection", "show", "id", ssid).strip() != "no"
+                for text, aktion in ((_("Verbinden"), lambda: verbinden(ssid, info, bekannt)),
+                                     ((_("Nicht mehr automatisch verbinden") if auto else _("Automatisch verbinden")),
+                                      lambda: (wlan_auto_setzen(ssid, not auto), laden())),
+                                     (_("Dieses Netzwerk ignorieren …"),
+                                      lambda: wlan_ignorieren_fragen(fenster, ssid) and laden())):
+                    e = Gtk.MenuItem(label=text)
+                    e.connect("activate", lambda _e, a=aktion: a())
+                    m.append(e)
+                m.show_all()
+                mb.set_popup(m)
+                sym.pack_start(mb, False, False, 0)
+                return zeile(ssid, sym, bei_klick=lambda: verbinden(ssid, info, bekannt))
             b = knopf(_("Verbinden"), lambda: verbinden(ssid, info, bekannt))
             sym.pack_start(b, False, False, 0)
             return zeile(ssid, sym)
@@ -718,7 +849,11 @@ def bereich_wlan(fenster):
         netzbox.pack_start(gruppe(*[netzzeile(k, v) for k, v in andere[:15]] or
                                   [zeile(_("Keine weiteren Netzwerke gefunden"))],
                                   titel=_("Andere Netzwerke")), False, False, 0)
-        netzbox.pack_start(knopfleiste(knopf(_("Neu suchen"), lambda: laden(True)),
+        def anderes():
+            erg = wlan_anderes(fenster)
+            if erg:
+                im_hintergrund(lambda: ok(*erg[1], timeout=45), lambda e: laden() if e else fehler(erg[0]))
+        netzbox.pack_start(knopfleiste(knopf(_("Anderes …"), anderes), knopf(_("Neu suchen"), lambda: laden(True)),
                                        programm_knopf(_("Weitere Optionen …"), "nm-connection-editor",
                                                       befehle=["nm-connection-editor"])), False, False, 0)
         netzbox.show_all()
@@ -1020,11 +1155,13 @@ ALLGEMEIN = [
     ("tempo", _("Tempo"), "orange", "power-profile-performance-symbolic"),
     (None,),
     ("anmeldeobjekte", _("Anmeldeobjekte"), "grau", "view-list-symbolic"),
-    ("sprache", _("Sprache & Region"), "blau", "preferences-desktop-locale-symbolic"),
+    ("/passwoerter", _("Passwörter"), "grau", "dialog-password-symbolic"),
     ("datum", _("Datum & Uhrzeit"), "blau", "preferences-system-time-symbolic"),
-    ("freigaben", _("Freigaben"), "grau", "preferences-system-sharing-symbolic"),
-    (None,),
+    ("sprache", _("Sprache & Region"), "blau", "preferences-desktop-locale-symbolic"),
+    ("freigaben", _("Teilen"), "grau", "preferences-system-sharing-symbolic"),
     ("timemachine", _("Einmachglas"), "gruen", "document-open-recent-symbolic"),
+    (None,),
+    ("!daten-uebernehmen", _("Daten von einem anderen Computer übernehmen"), "grau", "document-send-symbolic"),
 ]
 
 
@@ -1041,8 +1178,15 @@ def bereich_allgemein(fenster):
             blk = []
             continue
         ziel = e[0]
-        blk.append(zeile(e[1], kachel=Kachel(e[2], e[3], 24), pfeil=True,
-                         bei_klick=lambda z=ziel: fenster.zeige("allgemein/" + z)))
+        if ziel.startswith("!"):           # eigenes Programm
+            if not have(ziel[1:]):
+                continue
+            klick = (lambda z=ziel[1:]: desktop_starten(z, befehle=[z]))
+        elif ziel.startswith("/"):         # andere Seite oben in der Liste
+            klick = (lambda z=ziel[1:]: fenster.zeige(z))
+        else:
+            klick = (lambda z=ziel: fenster.zeige("allgemein/" + z))
+        blk.append(zeile(e[1], kachel=Kachel(e[2], e[3], 24), pfeil=True, bei_klick=klick))
     return s
 
 
@@ -4793,7 +4937,7 @@ UNTERSEITEN = {
     "allgemein/anmeldeobjekte": (_("Anmeldeobjekte"), bereich_anmeldeobjekte),
     "allgemein/sprache": (_("Sprache & Region"), bereich_sprache),
     "allgemein/datum": (_("Datum & Uhrzeit"), bereich_datum),
-    "allgemein/freigaben": (_("Freigaben"), bereich_freigaben),
+    "allgemein/freigaben": (_("Teilen"), bereich_freigaben),
     "allgemein/timemachine": (_("Einmachglas"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),
     "batterie/bericht": (_("Akku-Bericht"), bereich_akkubericht),
