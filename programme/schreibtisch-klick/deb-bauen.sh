@@ -1,0 +1,43 @@
+#!/bin/sh
+# Baut das Schreibtisch-Programm (xfdesktop4) aus der Ubuntu-Quelle mit einer Aenderung (klick.patch):
+# ein Klick auf eine freie Stelle des Schreibtischs zeigt ihn wie am Mac (die Fenster flitzen an den Rand),
+# der naechste Klick holt die Fenster zurueck. Klicks auf Symbole, Ziehen und Rechtsklick bleiben wie bisher.
+# Abschalten pro Konto: Datei ~/.config/boskoop/kein-schreibtisch-klick anlegen.
+# Start:  sh deb-bauen.sh ZIELORDNER [UBUNTU-VERSION]
+# Ohne Version wird die bekannte 4.18.1-1build3 gebaut. Die Quelle kommt immer von Ubuntu,
+# geprueft wie bei apt (quelle-holen.sh). Passt die Aenderung nicht mehr, bricht es ab und der
+# Schreibtisch bleibt der normale.
+# Bauabhaengigkeiten: siehe boskoop-wache (Punkt "xfdesktop"); iso-bauen.sh installiert sie auch.
+# libthunarx-3-dev nicht installieren (passt nicht zum boskoop-Thunar), das Skript holt nur die Kopfdateien.
+set -e
+ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
+P=$(cd "$(dirname "$0")" && pwd)
+V=${2:-4.18.1-1build3}
+NEU=$V+klick1
+ls "$ZIEL"/xfdesktop4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Schreibtisch-Programm schon gebaut."; exit 0; }
+Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
+U1=http://archive.ubuntu.com/ubuntu; U2=http://de.archive.ubuntu.com/ubuntu
+D=$(sh "$Q" xfdesktop4 "$V" universe "noble noble-updates noble-security" $U1 $U2)
+dpkg-source -x "$D" quelle >/dev/null
+cd quelle
+patch -p0 --no-backup-if-mismatch --forward < "$P/klick.patch" || { echo "Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
+# Thunar-Erweiterungen: libthunarx-3-dev verlangt genau Mints libthunarx-3-0, boskoop hat aber seinen eigenen
+# Thunar (+blass). Statt das Paket zu installieren (apt wuerde den boskoop-Thunar zurueckstufen wollen), nur seine
+# Kopfdateien auspacken und gegen die installierte Bibliothek bauen.
+if ! dpkg -s libthunarx-3-dev >/dev/null 2>&1; then
+    A=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+    mkdir -p "$W/tx"; (cd "$W/tx" && apt-get download libthunarx-3-dev >/dev/null && dpkg-deb -x libthunarx-3-dev_*.deb .) \
+        || { echo "Kopfdateien von libthunarx-3-dev nicht erhaeltlich"; exit 1; }
+    ln -sf "/usr/lib/$A/libthunarx-3.so.0" "$W/tx/usr/lib/$A/libthunarx-3.so"
+    sed -i "s#^prefix=.*#prefix=$W/tx/usr#" "$W/tx/usr/lib/$A/pkgconfig/thunarx-3.pc"
+    export PKG_CONFIG_PATH="$W/tx/usr/lib/$A/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    sed -i '/^[[:space:]]*libthunarx-3-dev/d' debian/control
+fi
+{ printf 'xfdesktop4 (%s) noble; urgency=medium\n\n' "$NEU"
+  printf '  * Click on an empty spot of the desktop shows the desktop like on the Mac, the next click brings the windows back (boskoop).\n\n'
+  printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
+mv debian/changelog.neu debian/changelog
+DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
+mkdir -p "$ZIEL"; cp ../xfdesktop4_${NEU}_*.deb ../xfdesktop4-data_${NEU}_*.deb "$ZIEL/"
+echo "Schreibtisch-Programm gebaut: $(ls "$ZIEL"/*_${NEU}_*.deb | wc -l) Pakete"

@@ -1,0 +1,452 @@
+--- src/client.c
++++ src/client.c
+@@ -2581,14 +2581,24 @@ clientClearAllShowDesktop (ScreenInfo *screen_info)
+ 
+     if (screen_info->show_desktop)
+     {
+-        for (list = screen_info->windows_stack; list; list = g_list_next (list))
++        /* boskoop: wie am Mac kommen dabei alle versteckten Fenster zurueck (sonst blieben sie
++         * minimiert und ihre Streifen am Bildschirmrand haetten kein Fenster mehr) */
++        screen_info->show_desktop = FALSE;
++        for (list = g_list_last (screen_info->windows_stack); list; list = g_list_previous (list))
+         {
+             Client *c = (Client *) list->data;
+-            FLAG_UNSET (c->xfwm_flags, XFWM_FLAG_WAS_SHOWN);
++            if (FLAG_TEST (c->xfwm_flags, XFWM_FLAG_WAS_SHOWN))
++            {
++                FLAG_UNSET (c->xfwm_flags, XFWM_FLAG_WAS_SHOWN);
++                if (FLAG_TEST (c->flags, CLIENT_FLAG_ICONIFIED))
++                {
++                    clientShow (c, TRUE);
++                }
++            }
+         }
+-        screen_info->show_desktop = FALSE;
+         sendRootMessage (screen_info, NET_SHOWING_DESKTOP, screen_info->show_desktop,
+                          myDisplayGetCurrentTime (screen_info->display_info));
++        compositorSchreibtischVorbei (screen_info);
+     }
+ }
+ 
+@@ -2628,6 +2638,7 @@ clientToggleShowDesktop (ScreenInfo *screen_info)
+             FLAG_UNSET (c->xfwm_flags, XFWM_FLAG_WAS_SHOWN);
+         }
+         clientFocusTop (screen_info, WIN_LAYER_FULLSCREEN, myDisplayGetCurrentTime (screen_info->display_info));
++        compositorSchreibtischVorbei (screen_info);
+     }
+ }
+ 
+--- src/compositor.c
++++ src/compositor.c
+@@ -168,6 +168,7 @@ struct _CWindow
+     guint32 opacity;
+     guint32 bypass_compositor;
+     gboolean genie_hidden;      /* boskoop: wird gerade aus dem Dock zurueckgeholt */
++    gboolean rand_hidden;       /* boskoop: gleitet gerade vom Bildschirmrand zurueck */
+ };
+ 
+ static CWindow*
+@@ -2970,6 +2971,308 @@ genie_paint (ScreenInfo *screen_info, Picture dst, XserverRegion region)
+     }
+ }
+ 
++/* ---------- boskoop: Schreibtisch zeigen wie am Mac ----------
++ * Beim Schreibtisch-Zeigen flitzen die Fenster an den naechsten Bildschirmrand und bleiben dort als
++ * schmaler Streifen mit dunklem Rand sichtbar; beim Zurueckholen gleiten sie wieder an ihren Platz.
++ * Gemalt wird der letzte Inhalt des Fensters (saved_picture), es wird nichts kopiert.
++ * Abschalten pro Konto: Datei ~/.config/boskoop/kein-schreibtisch-rand anlegen. */
++#define RAND_WEG_MS 260
++#define RAND_HER_MS 230
++#define RAND_SAUM 12
++
++typedef struct
++{
++    ScreenInfo *screen_info;
++    Window id;
++    gint w, h;
++    gdouble fx, fy, zx, zy;     /* von, nach */
++    gint64 start;
++    gint ms;
++    gboolean zurueck;           /* gleitet an den echten Platz zurueck */
++    gboolean laeuft;
++} RandAnim;
++
++static GList *rand_list = NULL;
++static guint rand_timer = 0;
++static guint rand_aufraeum_timer = 0;
++
++static gboolean
++rand_aus (void)
++{
++    gchar *f = g_build_filename (g_get_user_config_dir (), "boskoop", "kein-schreibtisch-rand", NULL);
++    gboolean aus = g_file_test (f, G_FILE_TEST_EXISTS);
++    g_free (f);
++    return aus;
++}
++
++static RandAnim *
++rand_find (Window id)
++{
++    GList *l;
++    for (l = rand_list; l; l = g_list_next (l))
++    {
++        if (((RandAnim *) l->data)->id == id) return l->data;
++    }
++    return NULL;
++}
++
++static void
++rand_pos (RandAnim *a, gint64 now, gdouble *x, gdouble *y)
++{
++    gdouble t = 1.0, e;
++    if (a->laeuft) t = CLAMP ((now - a->start) / (a->ms * 1000.0), 0.0, 1.0);
++    e = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);    /* schnell los, weich ankommen */
++    *x = a->fx + (a->zx - a->fx) * e;
++    *y = a->fy + (a->zy - a->fy) * e;
++}
++
++/* alles, was die Bewegung beruehrt: Start, Ziel und Saum */
++static void
++rand_box (RandAnim *a, XRectangle *r)
++{
++    gint x1 = (gint) floor (MIN (a->fx, a->zx)) - RAND_SAUM - 2;
++    gint y1 = (gint) floor (MIN (a->fy, a->zy)) - RAND_SAUM - 2;
++    gint x2 = (gint) ceil (MAX (a->fx, a->zx)) + a->w + RAND_SAUM + 2;
++    gint y2 = (gint) ceil (MAX (a->fy, a->zy)) + a->h + RAND_SAUM + 2;
++    r->x = x1; r->y = y1; r->width = MAX (1, x2 - x1); r->height = MAX (1, y2 - y1);
++}
++
++static void
++rand_damage (RandAnim *a)
++{
++    XRectangle r;
++    rand_box (a, &r);
++    add_damage (a->screen_info, XFixesCreateRegion (a->screen_info->display_info->dpy, &r, 1));
++}
++
++static void
++rand_free (RandAnim *a)
++{
++    CWindow *cw = find_cwindow_in_screen (a->screen_info, a->id);
++    if (cw && cw->rand_hidden)
++    {
++        cw->rand_hidden = FALSE;
++        damage_win (cw);
++    }
++    rand_damage (a);
++    rand_list = g_list_remove (rand_list, a);
++    g_free (a);
++}
++
++/* Ziel am Rand: in die Richtung, in der das Fenster schon vom Bildschirm-Mittelpunkt weg liegt,
++ * so weit hinaus, dass nur noch ein Streifen innerhalb der freien Flaeche (ohne Leisten) bleibt */
++static void
++rand_ziel (ScreenInfo *screen_info, RandAnim *a)
++{
++    gdouble W = screen_info->width, H = screen_info->height;
++    gdouble l = screen_info->margins[STRUTS_LEFT], r = screen_info->margins[STRUTS_RIGHT];
++    gdouble o = screen_info->margins[STRUTS_TOP], u = screen_info->margins[STRUTS_BOTTOM];
++    gdouble streifen = MAX (24.0, MIN (W, H) * 0.035);
++    gdouble cx = a->fx + a->w / 2.0 - (l + (W - r - l) / 2.0);
++    gdouble cy = a->fy + a->h / 2.0 - (o + (H - u - o) / 2.0);
++    gdouble nx = cx / MAX (1.0, (W - l - r) / 2.0), ny = cy / MAX (1.0, (H - o - u) / 2.0);
++
++    a->zx = a->fx;
++    a->zy = a->fy;
++    if (fabs (nx) >= fabs (ny))
++    {
++        a->zx = (nx >= 0) ? W - r - streifen : l + streifen - a->w;
++        /* wie am Mac auch etwas in die andere Richtung auseinander */
++        a->zy = a->fy + ny * MIN (a->h, H) * 0.12;
++    }
++    else
++    {
++        a->zy = (ny >= 0) ? H - u - streifen : o + streifen - a->h;
++        a->zx = a->fx + nx * MIN (a->w, W) * 0.12;
++    }
++}
++
++static gboolean
++rand_tick (gpointer data)
++{
++    GList *l, *next;
++    gint64 now = g_get_monotonic_time ();
++    gboolean weiter = FALSE;
++
++    for (l = rand_list; l; l = next)
++    {
++        RandAnim *a = l->data;
++        next = g_list_next (l);
++        if (!a->laeuft) continue;
++        rand_damage (a);
++        if (now - a->start >= a->ms * 1000)
++        {
++            a->laeuft = FALSE;
++            a->fx = a->zx; a->fy = a->zy;
++            if (a->zurueck) rand_free (a);
++        }
++        else
++        {
++            weiter = TRUE;
++        }
++    }
++    if (!weiter) rand_timer = 0;
++    return weiter;
++}
++
++static void
++rand_run (RandAnim *a, gint ms)
++{
++    a->start = g_get_monotonic_time ();
++    a->ms = ms;
++    a->laeuft = TRUE;
++    rand_damage (a);
++    if (!rand_timer) rand_timer = g_timeout_add (8, rand_tick, NULL);
++}
++
++/* aus unmap_win: Schreibtisch zeigen hat das Fenster gerade versteckt */
++static void
++rand_weg (CWindow *cw)
++{
++    ScreenInfo *screen_info = cw->screen_info;
++    RandAnim *a;
++    gint w, h;
++    gdouble x, y;
++
++    if (!cw->c || !screen_info->show_desktop || !FLAG_TEST (cw->c->xfwm_flags, XFWM_FLAG_WAS_SHOWN)
++        || !cw->saved_picture || screen_info->zoomed || rand_aus ())
++    {
++        return;
++    }
++    w = cw->attr.width + 2 * cw->attr.border_width;
++    h = cw->attr.height + 2 * cw->attr.border_width;
++    if (w < 8 || h < 8) return;
++    a = rand_find (cw->id);
++    if (a && a->w == w && a->h == h)
++    {
++        rand_damage (a);
++        rand_pos (a, g_get_monotonic_time (), &x, &y);   /* war gerade auf dem Rueckweg */
++    }
++    else
++    {
++        if (a) rand_free (a);
++        a = g_new0 (RandAnim, 1);
++        a->screen_info = screen_info;
++        a->id = cw->id;
++        a->w = w; a->h = h;
++        rand_list = g_list_prepend (rand_list, a);
++        x = cw->attr.x; y = cw->attr.y;
++    }
++    cw->rand_hidden = FALSE;
++    a->zurueck = FALSE;
++    a->fx = cw->attr.x; a->fy = cw->attr.y;
++    rand_ziel (screen_info, a);       /* Ziel immer vom echten Platz aus */
++    a->fx = x; a->fy = y;
++    rand_run (a, RAND_WEG_MS);
++}
++
++/* aus map_win: das Fenster kommt zurueck, es gleitet vom Rand an seinen Platz */
++static void
++rand_her (CWindow *cw)
++{
++    RandAnim *a = rand_find (cw->id);
++    gdouble x, y;
++    if (!a) return;
++    if (!cw->saved_picture || cw->attr.width + 2 * cw->attr.border_width != a->w
++        || cw->attr.height + 2 * cw->attr.border_width != a->h || rand_aus ())
++    {
++        rand_free (a);
++        return;
++    }
++    rand_damage (a);
++    rand_pos (a, g_get_monotonic_time (), &x, &y);
++    a->fx = x; a->fy = y;
++    a->zx = cw->attr.x; a->zy = cw->attr.y;
++    a->zurueck = TRUE;
++    cw->rand_hidden = TRUE;
++    rand_run (a, RAND_HER_MS);
++}
++
++static void
++rand_forget (Window id)
++{
++    RandAnim *a = rand_find (id);
++    if (a) rand_free (a);
++}
++
++/* Schreibtisch-Zeigen ist vorbei: Streifen, deren Fenster nicht zurueckgekommen sind, weg */
++static gboolean
++rand_aufraeumen (gpointer data)
++{
++    GList *l, *next;
++    rand_aufraeum_timer = 0;
++    for (l = rand_list; l; l = next)
++    {
++        RandAnim *a = l->data;
++        next = g_list_next (l);
++        if (!a->zurueck && !a->screen_info->show_desktop) rand_free (a);
++    }
++    return FALSE;
++}
++
++void
++compositorSchreibtischVorbei (ScreenInfo *screen_info)
++{
++    if (rand_list && !rand_aufraeum_timer)
++    {
++        rand_aufraeum_timer = g_timeout_add (1500, rand_aufraeumen, NULL);
++    }
++}
++
++static void
++rand_saum (Display *dpy, Picture dst, gint x, gint y, gint w, gint h)
++{
++    gint k;
++    /* dunkler Rand: innen kraeftig, nach aussen weich auslaufend */
++    for (k = 0; k < RAND_SAUM; k++)
++    {
++        gint d = k + 1;
++        gdouble f = 1.0 - (gdouble) k / RAND_SAUM;
++        XRenderColor farbe = { 0, 0, 0, (unsigned short) ((k < 2 ? 0.62 : 0.42 * f * f) * 0xffff) };
++        XRectangle r[4] = {
++            { x - d, y - d, w + 2 * d, 1 },
++            { x - d, y + h + d - 1, w + 2 * d, 1 },
++            { x - d, y - d + 1, 1, h + 2 * d - 2 },
++            { x + w + d - 1, y - d + 1, 1, h + 2 * d - 2 },
++        };
++        XRenderFillRectangles (dpy, PictOpOver, dst, &farbe, r, 4);
++    }
++}
++
++/* direkt ueber dem Schreibtisch malen (unter Leiste und Dock), unterste Fenster zuerst */
++static void
++rand_paint (ScreenInfo *screen_info, Picture dst, XserverRegion clip)
++{
++    Display *dpy = screen_info->display_info->dpy;
++    gint64 now = g_get_monotonic_time ();
++    GList *l;
++
++    XFixesSetPictureClipRegion (dpy, dst, 0, 0, clip);
++    for (l = g_list_last (screen_info->cwindows); l; l = g_list_previous (l))
++    {
++        CWindow *cw = l->data;
++        RandAnim *a;
++        gdouble x, y;
++        gint ix, iy;
++        if (!(a = rand_find (cw->id)) || a->screen_info != screen_info || !cw->saved_picture) continue;
++        rand_pos (a, now, &x, &y);
++        ix = (gint) floor (x + 0.5); iy = (gint) floor (y + 0.5);
++        if (cw->c && FLAG_TEST (cw->c->flags, CLIENT_FLAG_HAS_FRAME_EXTENTS))
++        {
++            /* Fenster mit eigenem Schatten (GTK): der Rand gehoert an den sichtbaren Teil */
++            gint *fe = cw->c->frame_extents;
++            rand_saum (dpy, dst, ix + fe[SIDE_LEFT], iy + fe[SIDE_TOP],
++                       a->w - fe[SIDE_LEFT] - fe[SIDE_RIGHT], a->h - fe[SIDE_TOP] - fe[SIDE_BOTTOM]);
++        }
++        else
++        {
++            rand_saum (dpy, dst, ix, iy, a->w, a->h);
++        }
++        XRenderComposite (dpy, cw->argb ? PictOpOver : PictOpSrc, cw->saved_picture, None, dst,
++                          0, 0, 0, 0, ix, iy, a->w, a->h);
++    }
++}
++
+ static void
+ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+ {
+@@ -2982,6 +3285,8 @@ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+     gint screen_width;
+     gint screen_height;
+     CWindow *cw;
++    gboolean rand_gemalt = FALSE;
++    XserverRegion rand_clip = None;
+ 
+     TRACE ("buffer %d", buffer);
+     g_return_if_fail (screen_info);
+@@ -3039,7 +3344,7 @@ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+     {
+         cw = (CWindow *) list->data;
+         TRACE ("painting forward 0x%lx", cw->id);
+-        if (!WIN_IS_VISIBLE(cw) || !WIN_IS_DAMAGED(cw) || cw->genie_hidden)
++        if (!WIN_IS_VISIBLE(cw) || !WIN_IS_DAMAGED(cw) || cw->genie_hidden || cw->rand_hidden)
+         {
+             TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
+             cw->skipped = TRUE;
+@@ -3077,6 +3382,13 @@ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+         {
+             cw->clientSize = client_size (cw);
+         }
++        /* boskoop: die Streifen am Rand kommen direkt ueber den Schreibtisch (unter Leiste und Dock) */
++        if (rand_list && rand_clip == None && cw->c && (cw->c->type & WINDOW_DESKTOP))
++        {
++            rand_clip = XFixesCreateRegion (dpy, NULL, 0);
++            XFixesCopyRegion (dpy, rand_clip, paint_region);
++        }
++
+         if (WIN_IS_OPAQUE(cw))
+         {
+             paint_win (cw, paint_region, paint_buffer, TRUE);
+@@ -3151,6 +3463,12 @@ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+             paint_win (cw, paint_region, paint_buffer, FALSE);
+         }
+ 
++        if (rand_clip && !rand_gemalt && cw->c && (cw->c->type & WINDOW_DESKTOP))
++        {
++            rand_paint (screen_info, paint_buffer, rand_clip);
++            rand_gemalt = TRUE;
++        }
++
+         if (shadowClip)
+         {
+             XFixesDestroyRegion (dpy, shadowClip);
+@@ -3163,6 +3481,15 @@ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+         }
+     }
+ 
++    if (rand_list && !rand_gemalt)
++    {
++        rand_paint (screen_info, paint_buffer, region);   /* kein Schreibtisch-Programm */
++    }
++    if (rand_clip)
++    {
++        XFixesDestroyRegion (dpy, rand_clip);
++    }
++
+     if (genie_list)
+     {
+         genie_paint (screen_info, paint_buffer, region);
+@@ -3714,6 +4041,7 @@ map_win (CWindow *cw)
+     cw->viewable = TRUE;
+     cw->damaged = FALSE;
+     genie_restore (cw);
++    rand_her (cw);
+ 
+     /* Check for new windows to un-redirect. */
+     if (WIN_HAS_DAMAGE(cw) && WIN_IS_NATIVE_OPAQUE(cw) &&
+@@ -3782,6 +4110,7 @@ unmap_win (CWindow *cw)
+ 
+     free_win_data (cw, FALSE);
+     genie_minimize (cw);
++    rand_weg (cw);
+ }
+ 
+ static void
+@@ -4243,6 +4572,7 @@ destroy_win (DisplayInfo *display_info, Window id)
+             unmap_win (cw);
+         }
+         genie_forget (cw->id);
++        rand_forget (cw->id);
+         screen_info = cw->screen_info;
+         g_hash_table_remove(screen_info->cwindow_hash, (gpointer) cw->id);
+         screen_info->cwindows = g_list_remove (screen_info->cwindows, (gconstpointer) cw);
+--- src/compositor.h
++++ src/compositor.h
+@@ -77,6 +77,7 @@ void                     compositorWindowSetOpacity             (DisplayInfo *,
+                                                                  Window,
+                                                                  guint32);
+ void                     compositorRebuildScreen                (ScreenInfo *);
++void                     compositorSchreibtischVorbei           (ScreenInfo *);
+ gboolean                 compositorTestServer                   (DisplayInfo *);
+ 
+ vblankMode               compositorParseVblankMode              (const gchar *);

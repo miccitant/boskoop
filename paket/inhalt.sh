@@ -241,8 +241,11 @@ put $C/programme/fenster-genie/genie.patch    $W/fenster-genie/genie.patch 644
 put $C/programme/fenster-genie/zoom.patch     $W/fenster-genie/zoom.patch 644
 put $C/programme/fenster-genie/bedienungshilfen.patch $W/fenster-genie/bedienungshilfen.patch 644
 put $C/programme/fenster-genie/cmd-tab.patch $W/fenster-genie/cmd-tab.patch 644
+put $C/programme/fenster-genie/schreibtisch.patch $W/fenster-genie/schreibtisch.patch 644
 put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
+put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
+put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 
