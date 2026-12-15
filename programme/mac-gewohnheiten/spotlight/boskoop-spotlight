@@ -330,6 +330,30 @@ def umrechnen(text):
 
 
 # ---------------------------------------------------------------- Programme
+# Welche Ergebnisse die Lupe zeigt (Systemeinstellungen > Lupe): ~/.config/boskoop/lupe.conf, Zeile "aus=dateien,ordner"
+KATEGORIEN = ("programme", "dateien", "ordner", "rechner", "umrechnung", "internet")
+_aus_cache = [None, frozenset()]
+
+
+def lupe_aus():
+    p = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "boskoop", "lupe.conf")
+    try:
+        m = os.stat(p).st_mtime
+    except OSError:
+        return frozenset()
+    if _aus_cache[0] != m:
+        aus = set()
+        try:
+            with open(p, encoding="utf-8") as f:
+                for z in f:
+                    if z.strip().startswith("aus="):
+                        aus |= {w.strip() for w in z.split("=", 1)[1].split(",") if w.strip()}
+        except OSError:
+            pass
+        _aus_cache[:] = [m, frozenset(aus)]
+    return _aus_cache[1]
+
+
 def _norm(s):
     return (s or "").casefold()
 
@@ -629,23 +653,29 @@ class Spotlight(Gtk.Application):
         if not frage:
             self.zeigen()
             return
-        erg = rechnen(frage)
+        aus = lupe_aus()
+        erg = rechnen(frage) if "rechner" not in aus else None
         if erg is not None:
             self.zeilen.append(("rechnung", erg, frage))
-        for anzeige, zahl, erkl in umrechnen(frage):
-            self.zeilen.append(("umrechnung", (anzeige, zahl), erkl))
-        if re.search(r"[€$£¥]|\b[a-z]{3}\b|euro|dollar|pfund|franken|yen", frage, re.I):
-            kurse_holen(lambda: self.geaendert(self.eingabe))
-        if self.programme is not None:
+        if "umrechnung" not in aus:
+            for anzeige, zahl, erkl in umrechnen(frage):
+                self.zeilen.append(("umrechnung", (anzeige, zahl), erkl))
+            if re.search(r"[€$£¥]|\b[a-z]{3}\b|euro|dollar|pfund|franken|yen", frage, re.I):
+                kurse_holen(lambda: self.geaendert(self.eingabe))
+        if self.programme is not None and "programme" not in aus:
             for a in programme_suchen(self.programme, frage):
                 self.zeilen.append(("programm", a, None))
         self.zeigen()
-        if len(frage) >= 2:
+        if len(frage) >= 2 and not ({"dateien", "ordner", "internet"} <= aus):
             self.suche_id = GLib.timeout_add(140, self.dateien_suchen, frage)
 
     def dateien_suchen(self, frage):
         self.suche_id = 0
         woerter = [w.casefold() for w in frage.split() if w]
+        if {"dateien", "ordner"} <= lupe_aus():
+            self.live = []
+            self.dateien_da(None, None, (frage, woerter))
+            return False
         self.live = live_suchen(live_ordner(), woerter)
         befehl = ["plocate", "-i", "-b", "-l", "300", "--"] + woerter
         try:
@@ -671,7 +701,10 @@ class Spotlight(Gtk.Application):
             if p.startswith(HOME + "/") and not versteckt(p):
                 pfade.add(p)
         bewertet = []
+        aus = lupe_aus()
         for p in pfade:
+            if ("ordner" if os.path.isdir(p) else "dateien") in aus:
+                continue
             r = datei_rang(p, woerter)
             if r is not None:
                 bewertet.append((r, p))
@@ -679,7 +712,8 @@ class Spotlight(Gtk.Application):
         self.zeilen = [z for z in self.zeilen if z[0] != "datei" and z[0] != "web"]
         for _r, p in bewertet[:MAX_DATEIEN]:
             self.zeilen.append(("datei", p, None))
-        self.zeilen.append(("web", frage, None))
+        if "internet" not in aus:
+            self.zeilen.append(("web", frage, None))
         self.zeigen()
 
     # ---- Anzeige

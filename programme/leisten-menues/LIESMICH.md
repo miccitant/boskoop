@@ -26,6 +26,10 @@ Akku-Menü); versteckt die Statusbereich-Symbole von nm-applet und blueman (nm-a
 und Kopplungs-PINs). `aus` stellt alles wieder her (gemerkt in `~/.config/boskoop/leiste-vorher-menues`).
 Bestehende Konten bekommen es über `programme/nachruesten/schritte/95-leisten-menues.sh`.
 
+Symbole einzeln ausblenden (Systemeinstellungen > Menüleiste): `~/.config/boskoop/leiste.conf` mit Zeilen
+`wlan=`, `bluetooth=`, `akku=`, `ton=` und den Werten `immer`, `aus` oder (Bluetooth) `aktiv` = nur wenn ein Gerät
+verbunden ist. Das Plugin beobachtet die Datei und zeigt Änderungen sofort.
+
 Dateien: `leiste.c` (Plugin), `menue.h` (gemeinsames Aussehen), `pixel.h` (Pixel-Symbole), `ton.h`, `wlan.h`, `bt.h`, `akku.h`.
 
 Ausprobieren ohne Leiste:

@@ -1964,6 +1964,42 @@ def obere_leiste():
     return None
 
 
+LEISTE_CONF = os.path.join(HOME, ".config/boskoop/leiste.conf")
+LEISTE_TEILE = ("wlan", "bluetooth", "akku", "ton")
+
+
+def leiste_conf_da():
+    """Kennen die boskoop-Leisten-Menues leiste.conf (Symbole einzeln ausblenden)?"""
+    for p in glob.glob("/usr/lib/*/xfce4/panel/plugins/libboskoop-leiste.so"):
+        try:
+            with open(p, "rb") as f:
+                if b"leiste.conf" in f.read():
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def leiste_conf_lesen():
+    w = dict((k, "immer") for k in LEISTE_TEILE)
+    for z in lies(LEISTE_CONF).splitlines():
+        if "=" in z and not z.startswith("#"):
+            k, v = z.split("=", 1)
+            if k.strip() in w:
+                w[k.strip()] = v.strip()
+    return w
+
+
+def leiste_conf_schreiben(w):
+    os.makedirs(os.path.dirname(LEISTE_CONF), exist_ok=True)
+    neu = LEISTE_CONF + ".neu"
+    with open(neu, "w", encoding="utf-8") as f:
+        f.write("# Symbole oben rechts (boskoop-einstellungen): immer, aktiv oder aus\n")
+        for k in LEISTE_TEILE:
+            f.write("%s=%s\n" % (k, w[k]))
+    os.replace(neu, LEISTE_CONF)
+
+
 def bereich_menueleiste(fenster):
     s = seite()
     n = obere_leiste()
@@ -1973,6 +2009,36 @@ def bereich_menueleiste(fenster):
                                     [(0, _("Nie")), (2, _("Immer")), (1, _("Bei Fenstern im Weg"))],
                                     xint("xfce4-panel", eig, 0),
                                     lambda v: xset("xfce4-panel", eig, "uint", v))), False, False, 0)
+        stil_eig = "/panels/panel-%s/background-style" % n
+        rgba_eig = "/panels/panel-%s/background-rgba" % n
+
+        def hintergrund(an):
+            if an:
+                xset("xfce4-panel", stil_eig, "uint", 0)
+            else:
+                ok("xfconf-query", "-c", "xfce4-panel", "-p", rgba_eig, "-n", "-t", "double", "-t", "double",
+                   "-t", "double", "-t", "double", "-s", "0", "-s", "0", "-s", "0", "-s", "0")
+                xset("xfce4-panel", stil_eig, "uint", 1)
+        s.get_children()[-1].liste.add(
+            schalter(_("Menüleistenhintergrund anzeigen"), xint("xfce4-panel", stil_eig, 0) == 0, hintergrund,
+                     unter=_("Aus: das Hintergrundbild scheint durch die Menüleiste.")))
+    # Symbole der boskoop-Menues oben rechts
+    if leiste_conf_da():
+        werte = leiste_conf_lesen()
+
+        def setzen(k, v):
+            werte[k] = v
+            leiste_conf_schreiben(werte)
+        immer_aus = [("immer", _("Anzeigen")), ("aus", _("Nicht anzeigen"))]
+        s.pack_start(gruppe(
+            auswahl(_("WLAN"), immer_aus, werte["wlan"], lambda v: setzen("wlan", v)),
+            auswahl(_("Bluetooth"), [("immer", _("Anzeigen")), ("aktiv", _("Wenn verbunden")),
+                                     ("aus", _("Nicht anzeigen"))], werte["bluetooth"],
+                    lambda v: setzen("bluetooth", v)),
+            auswahl(_("Batterie"), immer_aus, werte["akku"], lambda v: setzen("akku", v)),
+            auswahl(_("Ton"), immer_aus, werte["ton"], lambda v: setzen("ton", v)),
+            titel=_("Optionen für die Menüleiste"),
+            fuss=_("Alles bleibt im Kontrollzentrum erreichbar, auch wenn das Symbol fehlt.")), False, False, 0)
     # Uhr in der Leiste
     uhr = None
     for p in xliste("xfce4-panel"):
@@ -2010,13 +2076,56 @@ def bereich_menueleiste(fenster):
 
 
 # ---------------------------------------------------------------- Spotlight
+LUPE_CONF = os.path.join(HOME, ".config/boskoop/lupe.conf")
+LUPE_KATEGORIEN = [("programme", _("Programme")), ("dateien", _("Dateien")), ("ordner", _("Ordner")),
+                   ("rechner", _("Rechner")), ("umrechnung", _("Umrechnungen und Währungen")),
+                   ("internet", _("Im Internet suchen"))]
+
+
+def lupe_aus_lesen():
+    aus = set()
+    for z in lies(LUPE_CONF).splitlines():
+        if z.strip().startswith("aus="):
+            aus |= {w.strip() for w in z.split("=", 1)[1].split(",") if w.strip()}
+    return aus
+
+
+def lupe_aus_schreiben(aus):
+    os.makedirs(os.path.dirname(LUPE_CONF), exist_ok=True)
+    with open(LUPE_CONF, "w", encoding="utf-8") as f:
+        f.write("# Lupe: diese Ergebnisse nicht zeigen (boskoop-einstellungen)\n")
+        f.write("aus=%s\n" % ",".join(k for k, _n in LUPE_KATEGORIEN if k in aus))
+
+
 def bereich_spotlight(fenster):
     s = seite()
     s.pack_start(kopf("grau", "system-search-symbolic", _("Lupe"),
-                      _("Programme, Dateien und Einstellungen schnell finden, wie Spotlight am Mac. Drücke ⌘ + Leertaste.")),
+                      _("Programme, Dateien und Ordner schnell finden, rechnen und umrechnen. "
+                        "Drücke ⌘ + Leertaste.")),
                  False, False, 0)
-    s.pack_start(gruppe(zeile(_("Tastenkürzel"), wert_label("⌘ + " + _("Leertaste"))),
-                        zeile(_("Durchsucht"), wert_label(_("Programme, Dateien, Einstellungen")))), False, False, 0)
+    aus = lupe_aus_lesen()
+
+    def kat(k, an):
+        if an:
+            aus.discard(k)
+        else:
+            aus.add(k)
+        lupe_aus_schreiben(aus)
+    s.pack_start(gruppe(*[schalter(n, k not in aus, lambda an, k=k: kat(k, an)) for k, n in LUPE_KATEGORIEN],
+                        titel=_("Ergebnisse"),
+                        fuss=_("Gesucht wird nur in deinem eigenen Ordner. Die Lupe merkt sich keine Suchen, "
+                               "es gibt also keinen Verlauf zum Löschen.")), False, False, 0)
+    kurz = "/commands/custom/<Super>space"
+
+    def zuruecksetzen():
+        xset("xfce4-keyboard-shortcuts", kurz, "string", "boskoop-spotlight")
+        fenster.zeige("spotlight", neu=True)
+    if (xget("xfce4-keyboard-shortcuts", kurz, "") or "") == "boskoop-spotlight":
+        kurz_zeile = zeile(_("Tastenkürzel"), wert_label("⌘ + " + _("Leertaste")))
+    else:
+        kurz_zeile = zeile(_("Tastenkürzel"), knopf(_("Zurücksetzen"), zuruecksetzen),
+                           unter=_("⌘ + Leertaste öffnet gerade nicht die Lupe. Zurücksetzen legt es wieder darauf."))
+    s.pack_start(gruppe(kurz_zeile), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Lupe öffnen"), befehle=["boskoop-spotlight"])), False, False, 0)
     return s
 
