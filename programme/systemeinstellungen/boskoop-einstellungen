@@ -4192,6 +4192,25 @@ def schwung_schreiben(werte):
         GLib.timeout_add(400, lambda: (start(pfad), False)[1])
 
 
+REGLER_SCROLLEN = os.path.join(HOME, ".config/boskoop/regler-scrollen")
+
+
+def regler_scrollen_zeile():
+    """Schalter: Scrollen auf Reglern und Auswahllisten (am Mac aus). None ohne boskoop-GTK-Modul."""
+    for p in glob.glob("/usr/lib/*/gtk-3.0/modules/libmac-kuerzel.so"):
+        try:
+            with open(p, "rb") as f:
+                if b"regler-scrollen" not in f.read():
+                    continue
+        except OSError:
+            continue
+        return schalter(_("Auf Reglern und Auswahllisten scrollen"), os.path.exists(REGLER_SCROLLEN),
+                        lambda w: datei_schalten(REGLER_SCROLLEN, w),
+                        unter=_("Scrollen verstellt dann Schieberegler, Auswahllisten und Zahlenfelder. "
+                                "Am Mac ist das aus: Die Seite scrollt einfach weiter."))
+    return None
+
+
 def bereich_trackpad(fenster):
     s = seite()
     tps, _m = zeigegeraete()
@@ -4244,6 +4263,9 @@ def bereich_trackpad(fenster):
     if geste_an(*zoom[0]) is not None:
         zeilen.append(schalter(_("Ein- oder Auszoomen"), geste_an(*zoom[0]), lambda w: geste_setzen(zoom, w),
                                unter=_("Mit zwei Fingern auf- oder zuziehen")))
+    rz = regler_scrollen_zeile()
+    if rz:
+        zeilen.append(rz)
     s.pack_start(gruppe(*zeilen, titel=_("Scrollen und Zoomen")), False, False, 0)
     wischen = []
     if shutil.which("schwung"):
@@ -4298,6 +4320,7 @@ def bereich_maus(fenster):
                links=_("Langsam"), rechts=_("Schnell")),
         schalter(_("Natürliches Scrollen"), rev, lambda w: alle("ReverseScrolling", "bool", w),
                  unter=_("Inhalt folgt der Bewegung des Rads")),
+        *[z for z in [regler_scrollen_zeile()] if z],
         auswahl(_("Sekundärklick"), [("rechts", _("Rechts klicken")), ("links", _("Links klicken"))],
                 "rechts" if rechtshaendig else "links", lambda v: alle("RightHanded", "bool", v == "rechts")),
         doppelklick_zeile(),
@@ -5634,8 +5657,8 @@ BEREICHE = [
     [("tastatur", _("Tastatur"), "grau", "input-keyboard-symbolic", _("tastatur tasten kurzbefehle umlaute"),
       bereich_tastatur),
      ("trackpad", _("Trackpad"), "grau", "input-touchpad-symbolic",
-      _("trackpad scrollen tippen gesten schwung"), bereich_trackpad),
-     ("maus", _("Maus"), "grau", "input-mouse-symbolic", _("maus zeiger"), bereich_maus),
+      _("trackpad scrollen tippen gesten schwung regler"), bereich_trackpad),
+     ("maus", _("Maus"), "grau", "input-mouse-symbolic", _("maus zeiger scrollen regler"), bereich_maus),
      ("drucker", _("Drucker & Scanner"), "grau", "printer-symbolic", _("drucker scanner drucken"), bereich_drucker)],
 ]
 
