@@ -7,6 +7,8 @@
   <property name="expire-timeout" type="empty"/>
   <property name="primary-monitor" type="empty"/>
   <property name="do-fadeout" type="empty"/>
+  <property name="notification-log" type="bool" value="true"/>
+  <property name="log-level" type="string" value="always"/>
   <property name="log-max-size-enabled" type="bool" value="true"/>
   <property name="show-notifications-on" type="string" value="active-monitor"/>
   <property name="applications" type="empty">
