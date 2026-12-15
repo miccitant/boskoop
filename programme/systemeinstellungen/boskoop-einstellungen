@@ -3993,9 +3993,16 @@ def bereich_tastatur(fenster):
     s = seite()
     delay = xint(KB, "/Default/KeyRepeat/Delay", 500)
     rate = xint(KB, "/Default/KeyRepeat/Rate", 20)
+    an = xbool(KB, "/Default/KeyRepeat", True)
+
+    def wiederholung(v):
+        # ganz links = deaktiviert, wie am Mac
+        xset(KB, "/Default/KeyRepeat", "bool", v > 4)
+        if v > 4:
+            xset(KB, "/Default/KeyRepeat/Rate", "int", int(v))
     s.pack_start(gruppe(
-        regler(_("Tastenwiederholrate"), 5, 60, 1, rate, lambda v: xset(KB, "/Default/KeyRepeat/Rate", "int", int(v)),
-               links=_("Aus"), rechts=_("Schnell")),
+        regler(_("Tastenwiederholrate"), 4, 60, 1, rate if an else 4, wiederholung,
+               links=_("Deaktiviert"), rechts=_("Schnell")),
         regler(_("Ansprechverzögerung"), 150, 1200, 50, 1350 - delay,
                lambda v: xset(KB, "/Default/KeyRepeat/Delay", "int", int(1350 - v)), links=_("Lang"),
                rechts=_("Kurz")),
@@ -4003,7 +4010,12 @@ def bereich_tastatur(fenster):
     tasten = run("setxkbmap", "-query")
     layout = (re.search(r"layout:\s*(\S+)", tasten) or [None, "?"])[1]
     variante = (re.search(r"variant:\s*(\S+)", tasten) or [None, ""])[1]
-    s.pack_start(gruppe(zeile(_("Eingabequellen"), wert_label(layout + (" · " + variante if variante else ""))),
+    quelle = Gtk.Box(spacing=10)
+    quelle.pack_start(wert_label(layout + (" · " + variante if variante else "")), False, False, 0)
+    bearbeiten = programm_knopf(_("Bearbeiten …"), "xfce-keyboard-settings", befehle=["xfce4-keyboard-settings"])
+    if bearbeiten:
+        quelle.pack_start(bearbeiten, False, False, 0)
+    s.pack_start(gruppe(zeile(_("Eingabequellen"), quelle),
                         zeile(_("Umlaute"), wert_label(_("⌥ + U, dann Vokal"))),
                         titel=_("Texteingabe")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Tastaturkurzbefehle …"), "xfce-keyboard-settings",
@@ -4047,6 +4059,47 @@ def schwung_conf():
     return werte
 
 
+TOUCHEGG_CONF = os.path.join(HOME, ".config/touchegg/touchegg.conf")
+
+
+def _geste_muster(art, finger, richtung):
+    kopf = r'<gesture type="%s" fingers="%s" direction="%s">' % (art, finger, richtung)
+    return (re.compile(r"(?<!<!--aus )" + re.escape(kopf) + r".*?</gesture>", re.S),
+            re.compile(r"<!--aus (" + re.escape(kopf) + r".*?</gesture>) aus-->", re.S))
+
+
+def geste_an(art, finger, richtung, text=None):
+    """None = Geste gibt es nicht, sonst True/False."""
+    text = lies(TOUCHEGG_CONF) if text is None else text
+    an, aus = _geste_muster(art, finger, richtung)
+    return True if an.search(text) else (False if aus.search(text) else None)
+
+
+def geste_setzen(gesten, ein, neu_starten=True):
+    """gesten = [(art, finger, richtung)]: in touchegg.conf ein- oder auskommentieren."""
+    text = lies(TOUCHEGG_CONF)
+    if not text:
+        return
+    for art, finger, richtung in gesten:
+        an, aus = _geste_muster(art, finger, richtung)
+        if ein:
+            text = aus.sub(lambda m: m.group(1), text)
+        else:
+            text = an.sub(lambda m: m.group(0) if "--" in m.group(0) else "<!--aus " + m.group(0) + " aus-->", text)
+    with open(TOUCHEGG_CONF, "w", encoding="utf-8") as f:
+        f.write(text if text.endswith("\n") else text + "\n")
+    if neu_starten:
+        touchegg_neu()
+
+
+def touchegg_neu():
+    # Touchegg-Client neu starten (der Dienst im Hintergrund bleibt)
+    for pid in run("pgrep", "-u", str(os.getuid()), "-x", "touchegg").split():
+        ok("kill", pid)
+    if shutil.which("touchegg"):
+        GLib.timeout_add(400, lambda: (start("touchegg"), False)[1])
+
+
 def dreifinger_setzen(an):
     """Wie am Mac: Ziehen mit drei Fingern belegt die Drei-Finger-Wischgesten, die wandern auf vier Finger."""
     schwung_schreiben({"dreifinger": 1 if an else 0})
@@ -4062,11 +4115,7 @@ def dreifinger_setzen(an):
         zeilen.append(z)
     with open(t, "w", encoding="utf-8") as f:
         f.write("".join(zeilen))
-    # Touchegg-Client neu starten (der Dienst im Hintergrund bleibt)
-    for pid in run("pgrep", "-u", str(os.getuid()), "-x", "touchegg").split():
-        ok("kill", pid)
-    if shutil.which("touchegg"):
-        GLib.timeout_add(400, lambda: (start("touchegg"), False)[1])
+    touchegg_neu()
 
 
 def schwung_schreiben(werte):
@@ -4108,9 +4157,20 @@ def bereich_trackpad(fenster):
     def alle(eig, typ, wert):
         for t in tps:
             xset(PT, "/%s/%s" % (xf_name(t), eig), typ, wert)
+    m = re.search(r"libinput Click Method Enabled \(\d+\):\s*(\d),\s*(\d)", run("xinput", "list-props", tps[0]))
+    zwei_finger = not m or m.group(2) == "1"
+
+    def klickart(v):
+        werte = ("0", "1") if v == "zwei" else ("1", "0")      # (Klickzonen, Finger zaehlen)
+        for t in tps:
+            ok("xfconf-query", "-c", PT, "-p", "/%s/Properties/libinput_Click_Method_Enabled" % xf_name(t), "-n",
+               "-t", "int", "-t", "int", "-s", werte[0], "-s", werte[1])
     s.pack_start(gruppe(
         regler(_("Zeigerbewegung"), 0.1, 10, 0.1, acc, lambda v: alle("Acceleration", "double", round(v, 1)),
                links=_("Langsam"), rechts=_("Schnell")),
+        auswahl(_("Sekundärklick"), [("zwei", _("Mit zwei Fingern klicken")),
+                                     ("rechts", _("Unten rechts klicken"))],
+                "zwei" if zwei_finger else "rechts", klickart),
         schalter(_("Klicken durch Tippen"), tippen == 1,
                  lambda w: alle("Properties/libinput_Tapping_Enabled", "int", 1 if w else 0),
                  unter=_("Mit einem Finger tippen zum Klicken")),
@@ -4130,21 +4190,32 @@ def bereich_trackpad(fenster):
         zeilen.append(regler(_("Nachscrollen (Schwung)"), 0.990, 0.999, 0.001, sc["reibung"],
                              lambda v: schwung_schreiben({"reibung": round(v, 3)}),
                              links=_("Kurz"), rechts=_("Lang"), marken=[0.998]))
+    zoom = [("PINCH", "2", "IN"), ("PINCH", "2", "OUT")]
+    if geste_an(*zoom[0]) is not None:
+        zeilen.append(schalter(_("Ein- oder Auszoomen"), geste_an(*zoom[0]), lambda w: geste_setzen(zoom, w),
+                               unter=_("Mit zwei Fingern auf- oder zuziehen")))
     s.pack_start(gruppe(*zeilen, titel=_("Scrollen und Zoomen")), False, False, 0)
     wischen = []
     if shutil.which("schwung"):
         wischen = [schalter(_("Zwischen Seiten streichen"), sc.get("wischen", 1) == 1,
                             lambda w: schwung_schreiben({"wischen": 1 if w else 0}),
                             unter=_("Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und in der Spürnase"))]
-    s.pack_start(gruppe(
-        *wischen,
-        zeile(_("Vogelperspektive"), wert_label(_("Mit 4 Fingern nach oben streichen") if sc.get("dreifinger") == 1
-                                               else _("Mit 3 Fingern nach oben streichen"))),
-        zeile(_("Zwischen Schreibtischen wechseln"), wert_label(_("Mit 4 Fingern seitlich streichen")
-                                                                if sc.get("dreifinger") == 1
-                                                                else _("Mit 3 Fingern seitlich streichen"))),
-        zeile(_("Sekundärklick"), wert_label(_("Mit 2 Fingern klicken"))),
-        titel=_("Weitere Gesten")), False, False, 0)
+    n = "4" if sc.get("dreifinger") == 1 else "3"
+    gesten = [
+        (_("Zwischen Schreibtischen wechseln"), [("SWIPE", n, "LEFT"), ("SWIPE", n, "RIGHT")],
+         _("Mit {n} Fingern seitlich streichen").format(n=n)),
+        (_("Vogelperspektive"), [("SWIPE", n, "UP")], _("Mit {n} Fingern nach oben streichen").format(n=n)),
+        (_("Schreibtisch zeigen"), [("SWIPE", n, "DOWN")], _("Mit {n} Fingern nach unten streichen").format(n=n)),
+        (_("Obstkorb"), [("PINCH", "4", "IN")], _("Mit Daumen und drei Fingern zusammenziehen")),
+        (_("Schreibtisch anzeigen"), [("PINCH", "4", "OUT")], _("Mit Daumen und drei Fingern auseinanderziehen")),
+    ]
+    for titel, g, unter in gesten:
+        zustand = geste_an(*g[0])
+        if zustand is None:
+            wischen.append(zeile(titel, unter=unter))       # ohne Touchegg-Datei nur anzeigen
+        else:
+            wischen.append(schalter(titel, zustand, lambda w, g=g: geste_setzen(g, w), unter=unter))
+    s.pack_start(gruppe(*wischen, titel=_("Weitere Gesten")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Gesten anpassen …"), "touche", "com.github.joseexposito.touche",
                                             befehle=["touche"]),
                              programm_knopf(_("Weitere Optionen …"), "xfce-mouse-settings",
@@ -4157,7 +4228,10 @@ def bereich_maus(fenster):
     _t, maeuse = zeigegeraete()
     if not maeuse:
         s.pack_start(gruppe(zeile(_("Keine Maus angeschlossen"), kachel=Kachel("grau", "input-mouse-symbolic", 24),
-                                  unter=_("Schließe eine Maus per USB oder Bluetooth an."))), False, False, 0)
+                                  unter=_("Schließe eine Maus per USB oder Bluetooth an.")),
+                            doppelklick_zeile()), False, False, 0)
+        s.pack_start(knopfleiste(knopf(_("Bluetooth-Maus verbinden …"), lambda: fenster.zeige("bluetooth"))),
+                     False, False, 0)
         return s
     d = xf_name(maeuse[0])
     acc = float(xget(PT, "/%s/Acceleration" % d, "5") or 5)
@@ -4168,14 +4242,28 @@ def bereich_maus(fenster):
             xset(PT, "/%s/%s" % (xf_name(m), eig), typ, wert)
     s.pack_start(gruppe(*[zeile(m, kachel=Kachel("grau", "input-mouse-symbolic", 24)) for m in maeuse],
                         titel=_("Angeschlossen")), False, False, 0)
+    rechtshaendig = xbool(PT, "/%s/RightHanded" % d, True)
     s.pack_start(gruppe(
         regler(_("Zeigerbewegung"), 0.1, 10, 0.1, acc, lambda v: alle("Acceleration", "double", round(v, 1)),
                links=_("Langsam"), rechts=_("Schnell")),
-        schalter(_("Natürliches Scrollen"), rev, lambda w: alle("ReverseScrolling", "bool", w)),
+        schalter(_("Natürliches Scrollen"), rev, lambda w: alle("ReverseScrolling", "bool", w),
+                 unter=_("Inhalt folgt der Bewegung des Rads")),
+        auswahl(_("Sekundärklick"), [("rechts", _("Rechts klicken")), ("links", _("Links klicken"))],
+                "rechts" if rechtshaendig else "links", lambda v: alle("RightHanded", "bool", v == "rechts")),
+        doppelklick_zeile(),
     ), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce-mouse-settings",
-                                            befehle=["xfce4-mouse-settings"])), False, False, 0)
+                                            befehle=["xfce4-mouse-settings"]),
+                             knopf(_("Bluetooth-Maus verbinden …"), lambda: fenster.zeige("bluetooth"))),
+                 False, False, 0)
     return s
+
+
+def doppelklick_zeile():
+    dk = xint("xsettings", "/Net/DoubleClickTime", 400)
+    return regler(_("Doppelklick-Intervall"), 200, 1200, 50, 1400 - dk,
+                  lambda v: xset("xsettings", "/Net/DoubleClickTime", "int", int(1400 - v)),
+                  links=_("Langsam"), rechts=_("Schnell"))
 
 
 # ---------------------------------------------------------------- Drucker
@@ -4193,10 +4281,23 @@ def bereich_drucker(fenster):
                                                      (_("Angehalten") if "disabled" in rest else rest))
         zeilen.append(zeile(name.replace("_", " "), wert_label(_("Standard") if name == std else ""),
                             unter=status, kachel=Kachel("grau", "printer-symbolic", 28)))
+    namen = [m.group(1) for m in (re.match(r"printer (\S+)", z) for z in run("lpstat", "-p").splitlines()) if m]
+    if namen and have("lpoptions"):
+        def standard(v):
+            ok("lpoptions", "-d", v)
+        papier_jetzt = (re.search(r"\bmedia=(\S+)", run("lpoptions", "-p", namen[0])) or [None, "A4"])[1]
+        papiere = [("A4", _("DIN A4")), ("A5", _("DIN A5")), ("Letter", _("US Letter")), ("Legal", _("US Legal"))]
+        if papier_jetzt not in [p[0] for p in papiere]:
+            papiere.append((papier_jetzt, papier_jetzt))
+        s.pack_start(gruppe(
+            auswahl(_("Standarddrucker"), [(n, n.replace("_", " ")) for n in namen], std or namen[0], standard),
+            auswahl(_("Standard-Papierformat"), papiere, papier_jetzt,
+                    lambda v: [ok("lpoptions", "-p", n, "-o", "media=" + v) for n in namen]),
+            fuss=_("Gilt für dein Benutzerkonto.")), False, False, 0)
     if not zeilen:
         zeilen = [zeile(_("Keine Drucker"))]
     s.pack_start(gruppe(*zeilen, titel=_("Drucker")), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Drucker hinzufügen …"), "system-config-printer",
+    s.pack_start(knopfleiste(programm_knopf(_("Drucker oder Scanner hinzufügen …"), "system-config-printer",
                                             befehle=["system-config-printer"]),
                              programm_knopf(_("Scanner …"), "simple-scan", "org.gnome.SimpleScan",
                                             befehle=["simple-scan"])), False, False, 0)
