@@ -2,7 +2,7 @@
 Type=Application
 Name=Fruit Basket (ready in the background)
 Name[de]=Obstkorb (im Hintergrund bereit)
-Exec=xfce4-appfinder --im-hintergrund
+Exec=boskoop-obstkorb --dienst
 OnlyShowIn=XFCE;
 NoDisplay=true
 X-GNOME-Autostart-enabled=true

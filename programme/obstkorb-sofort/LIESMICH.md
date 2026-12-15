@@ -1,5 +1,8 @@
 # Obstkorb sofort
 
+> Seit boskoop 22.3.4 ist der Obstkorb ein eigenes Programm wie Launchpad (`programme/obstkorb`). Das schnelle
+> Xfce-Fenster hier bleibt für Alt+F3 und für alle, die `~/.config/boskoop/obstkorb-klassisch` anlegen.
+
 Der Obstkorb (alle Programme auf einen Blick, Vier-Finger-Zusammenziehen, Mission Control → Programme) ist
 Xfces `xfce4-appfinder`. Auf einem MacBook von 2013 ging er erst nach 0,6 bis 1 Sekunde auf: jedes Mal wurde
 GTK neu geladen und das Fenster neu gebaut. Mit dieser Änderung geht er in gut 0,1 Sekunden auf.

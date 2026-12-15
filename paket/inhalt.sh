@@ -279,6 +279,8 @@ put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.pat
 put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
 put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
 put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
+put $C/programme/obstkorb/boskoop-obstkorb.sh    usr/local/bin/boskoop-obstkorb 755
+put $C/programme/obstkorb/boskoop-obstkorb       usr/local/bin/boskoop-obstkorb-fenster 755
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 
@@ -485,5 +487,6 @@ put $C/paket/boskoop.list       etc/apt/sources.list.d/boskoop.list 644
 find "$R" -name '__pycache__' -prune -exec rm -rf {} +
 # grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
 sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
-    willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore
+    willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore \
+    boskoop-obstkorb-fenster
 echo "Paketinhalt: $(find "$R" -type f | wc -l) Dateien, $(du -sh "$R" | cut -f1)"
