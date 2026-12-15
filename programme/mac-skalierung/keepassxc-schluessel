@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""KeePassXC mit der Anmeldung entsperren, wie der Schlüsselbund am Mac.
+
+Das Tresor-Passwort liegt (auf Wunsch) im Anmelde-Schlüsselbund (gnome-keyring, Secret Service).
+Den schließt die Anmeldung mit dem Benutzer-Passwort auf; danach startet KeePassXC gleich offen.
+Sperrt KeePassXC zwischendurch, reicht die schnelle Entsperrung mit dem Benutzer-Passwort.
+
+  keepassxc-schluessel                 Ein-/Ausschalten (Fenster)
+  keepassxc-schluessel einrichten      Tresor-Passwort einmal eingeben und ablegen
+  keepassxc-schluessel aus             Abgelegtes Passwort löschen
+  keepassxc-schluessel status          Zeigt, ob es eingerichtet ist (Exit 0 = ja)
+  keepassxc-schluessel starten [ARG]   KeePassXC starten, gespeicherten Tresor gleich öffnen
+
+Das Passwort wird nie ausgegeben oder auf die Platte geschrieben: es geht nur über eine Pipe
+an "keepassxc --pw-stdin" bzw. "keepassxc-cli".
+"""
+import gettext
+import glob
+import os
+import re
+import subprocess
+import sys
+
+try:  # ohne libsecret startet KeePassXC trotzdem, nur eben gesperrt
+    import gi
+    gi.require_version("Secret", "1")
+    from gi.repository import Secret
+except Exception:
+    Secret = None
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+KEEPASSXC = "/usr/bin/keepassxc"
+SCHEMA = Secret and Secret.Schema.new(
+    "at.boskoop.keepassxc-anmeldung", Secret.SchemaFlags.NONE,
+    {"application": Secret.SchemaAttributeType.STRING, "datenbank": Secret.SchemaAttributeType.STRING})
+ANWENDUNG = "boskoop-keepassxc"
+TITEL = _("KeePassXC mit Anmeldung entsperren")
+
+
+def eintraege():
+    """Alle abgelegten Tresore (Pfade), ohne die Passwörter zu laden."""
+    if Secret is None:
+        return []
+    try:
+        dienst = Secret.Service.get_sync(Secret.ServiceFlags.NONE, None)
+        gefunden = dienst.search_sync(SCHEMA, {"application": ANWENDUNG}, Secret.SearchFlags.ALL, None)
+    except Exception:
+        return []
+    return [g.get_attributes().get("datenbank", "") for g in gefunden if g.get_attributes().get("datenbank")]
+
+
+def passwort(db):
+    try:
+        return Secret.password_lookup_sync(SCHEMA, {"application": ANWENDUNG, "datenbank": db}, None)
+    except Exception:
+        return None
+
+
+def letzte_datenbank():
+    """Der zuletzt in KeePassXC benutzte Tresor, sonst der einzige *.kdbx in den üblichen Ordnern."""
+    for ini in (os.path.expanduser("~/.local/state/keepassxc/keepassxc.ini"),
+                os.path.expanduser("~/.cache/keepassxc/keepassxc.ini")):
+        try:
+            text = open(ini, encoding="utf-8").read()
+        except OSError:
+            continue
+        m = re.search(r"^LastActiveDatabase=(.+)$", text, re.M)
+        if m:
+            p = m.group(1).strip().strip('"')
+            if os.path.isfile(p):
+                return p
+    h = os.path.expanduser("~")
+    treffer = set()
+    for muster in ("Tresor/*.kdbx", "*.kdbx", "Dokumente/*.kdbx", "Documents/*.kdbx"):
+        treffer.update(glob.glob(os.path.join(h, muster)))
+    return treffer.pop() if len(treffer) == 1 else None
+
+
+def zenity(*args, eingabe=None):
+    r = subprocess.run(["zenity", "--title", TITEL, *args], input=eingabe,
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    return r.returncode, r.stdout.rstrip("\n")
+
+
+def passt(db, pw):
+    """Prüft das Passwort mit keepassxc-cli, ohne etwas zu ändern."""
+    r = subprocess.run(["keepassxc-cli", "db-info", "-q", db], input=pw + "\n",
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+    return r.returncode == 0
+
+
+def einrichten():
+    db = letzte_datenbank()
+    if not db:
+        code, db = zenity("--file-selection", "--file-filter=KeePass | *.kdbx")
+        if code != 0 or not db:
+            return 1
+    name = os.path.basename(db)
+    for versuch in range(3):
+        code, pw = zenity("--password", "--text",
+                          _("Tresor-Passwort für „%s“ einmal eingeben.\n\nEs wird im Anmelde-Schlüsselbund "
+                            "abgelegt. Danach öffnet sich der Tresor nach der Anmeldung von selbst.") % name)
+        if code != 0:
+            return 1
+        if pw and passt(db, pw):
+            break
+        zenity("--error", "--width=360", "--text", _("Das Passwort passt nicht zu „%s“.") % name)
+    else:
+        return 1
+    try:
+        ok = Secret.password_store_sync(SCHEMA, {"application": ANWENDUNG, "datenbank": db},
+                                        Secret.COLLECTION_DEFAULT, "KeePassXC: " + name, pw, None)
+    except Exception:
+        ok = False
+    del pw
+    if not ok:
+        zenity("--error", "--width=360", "--text",
+               _("Der Schlüsselbund ist nicht erreichbar. Nichts wurde geändert."))
+        return 1
+    zenity("--info", "--width=380", "--text",
+           _("Fertig. „%s“ öffnet sich ab jetzt nach der Anmeldung von selbst.\n\n"
+             "Sperrt KeePassXC zwischendurch, reicht dein Benutzer-Passwort.") % name)
+    return 0
+
+
+def aus(still=False):
+    try:
+        Secret.password_clear_sync(SCHEMA, {"application": ANWENDUNG}, None)
+    except Exception:
+        pass
+    if not still:
+        zenity("--info", "--width=360", "--text",
+               _("Ausgeschaltet. KeePassXC fragt nach dem Neustart wieder nach dem Tresor-Passwort."))
+    return 0
+
+
+def umschalten():
+    dbs = eintraege()
+    if not dbs:
+        return einrichten()
+    code, _x = zenity("--question", "--width=380", "--ok-label", _("Ausschalten"), "--cancel-label", _("Behalten"),
+                      "--text", _("„%s“ öffnet sich nach der Anmeldung von selbst.\n\nAusschalten?")
+                      % os.path.basename(dbs[0]))
+    return aus() if code == 0 else 0
+
+
+def laeuft():
+    """KeePassXC läuft schon für diesen Benutzer (dann nimmt es keine neue Datenbank mit Passwort an)."""
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "keepassxc"],
+                          stdout=subprocess.DEVNULL).returncode == 0
+
+
+def starten(argumente):
+    if not laeuft():
+        # Nur der schlichte Start (Anmeldung, Dock, Menü); "keepassxc datei.kdbx" bleibt unangetastet
+        nur_schalter = all(a.startswith("-") for a in argumente) and "--pw-stdin" not in argumente
+        for db in (eintraege() if nur_schalter else []):
+            pw = passwort(db) if os.path.isfile(db) else None
+            if not pw:
+                continue
+            les, schreib = os.pipe()
+            os.write(schreib, (pw + "\n").encode())
+            os.close(schreib)
+            del pw
+            os.dup2(les, 0)
+            os.close(les)
+            os.execv(KEEPASSXC, [KEEPASSXC, *argumente, "--pw-stdin", db])
+    os.execv(KEEPASSXC, [KEEPASSXC, *argumente])
+
+
+def main(a):
+    befehl = a[0] if a else ""
+    if befehl == "starten":
+        try:
+            return starten(a[1:])
+        except Exception:
+            os.execv(KEEPASSXC, [KEEPASSXC, *a[1:]])
+    if Secret is None:
+        print("libsecret (gir1.2-secret-1) fehlt", file=sys.stderr)
+        return 1
+    if befehl == "einrichten":
+        return einrichten()
+    if befehl == "aus":
+        return aus(still="--still" in a)
+    if befehl == "status":
+        dbs = eintraege()
+        for db in dbs:
+            print(db)
+        return 0 if dbs else 1
+    if befehl in ("", "umschalten"):
+        return umschalten()
+    print(__doc__.strip())
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

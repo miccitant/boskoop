@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Unlock KeePassXC at Login
+Name[de]=KeePassXC mit Anmeldung entsperren
+Comment=Open the password vault with your login, like the Mac keychain
+Comment[de]=Passwort-Tresor mit der Anmeldung öffnen, wie den Schlüsselbund am Mac
+Keywords=KeePassXC;keychain;password;vault;login;
+Keywords[de]=KeePassXC;Schlüsselbund;Passwort;Tresor;Anmeldung;
+Exec=/usr/local/bin/keepassxc-schluessel
+Icon=keepassxc
+Terminal=false
+Categories=Settings;

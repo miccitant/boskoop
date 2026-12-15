@@ -7,4 +7,9 @@
 unset SESSION_MANAGER
 f=$(xfconf-query -c xsettings -p /Gdk/WindowScalingFactor 2>/dev/null)
 case "$f" in ''|*[!0-9]*) f=1;; esac
-QT_SCALE_FACTOR=$f exec /usr/bin/keepassxc "$@"
+export QT_SCALE_FACTOR=$f
+# Tresor-Passwort im Anmelde-Schluesselbund abgelegt (keepassxc-schluessel einrichten)?
+# Dann oeffnet sich der Tresor beim Start gleich, wie der Schluesselbund am Mac.
+s=$(command -v keepassxc-schluessel)
+[ -n "$s" ] && exec "$s" starten "$@"
+exec /usr/bin/keepassxc "$@"
