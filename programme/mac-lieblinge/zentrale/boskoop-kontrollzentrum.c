@@ -895,6 +895,7 @@ aktivieren (GtkApplication *app, gpointer u)
   (void) u;
   if (nur_nachtschicht) { nur_nachtschicht = FALSE; ns_einstellungen (app); return; }
   if (kz.fenster) { gtk_widget_destroy (kz.fenster); return; }   /* zweiter Klick aufs Symbol schliesst */
+  if (overlay_gerade_zu ()) { overlay_leiste_zu = 0; return; }   /* ... auch wenn der Klick es schon zugemacht hat */
   aufbauen (app);
 }
 
