@@ -37,9 +37,9 @@ ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist
   wenn sich diese Liste geändert hat (~6 MB größer).
 - `lightdm-ohne-flackern.conf`: X startet mit `-background none` und lässt das Startbild stehen, bis das
   Anmeldefenster gezeichnet ist, statt kurz schwarz zu werden.
-- postinst erzeugt das Startmenue neu, wenn dessen Kernel-Zeilen `splash` aber kein `vt_handoff` haben (aeltere
-  Einrichtung). Ohne `vt.handoff=7` laeuft das Startbild auf Konsole 1, lightdm aber auf 7: lightdm beendet das
-  Startbild dann, statt es zu uebernehmen, und der Bildschirm wird dazwischen schwarz.
+- Ein Versuch, zusätzlich das Startmenü mit `vt.handoff=7` neu zu erzeugen, wurde wieder entfernt: Mints
+  `update-grub` schreibt es auf dem MintBook nicht hinein, und ohne flackert es nach den zwei Punkten oben auch nicht mehr
+  (von Michael nach dem Neustart bestätigt). So läuft `update-grub` nicht bei jedem Update umsonst.
 
 ## Aktualisierungen schneller
 
