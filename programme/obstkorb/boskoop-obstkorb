@@ -332,6 +332,9 @@ class Fenster(Gtk.Window):
         self.suche.set_valign(Gtk.Align.START)
         self.suche.connect("changed", self.suche_geaendert)
         self.suche.connect("activate", lambda *_a: self.starten_auswahl())
+        # reingeklickt: Schreibmarke zeigen und die Lupe nach links, wie am Mac
+        self.suche_aktiv = False
+        self.suche.connect("button-press-event", self.suche_geklickt)
         self.suche.connect("icon-release", lambda e, pos, _ev: pos == Gtk.EntryIconPosition.SECONDARY
                            and e.set_text(""))
         self.ueber.add_overlay(self.suche)
@@ -912,6 +915,7 @@ class Fenster(Gtk.Window):
         geo = mon.get_geometry()
         self._masse_aus(geo.width, geo.height)
         self.hintergrund_klein()
+        self.suche_aktiv = False
         self.suche.set_text("")
         self.treffer = None
         self.auswahl = None
@@ -1050,11 +1054,12 @@ class Fenster(Gtk.Window):
     def suche_geaendert(self, *_a):
         text = self.suche.get_text().strip().lower()
         sc = self.suche.get_style_context()
-        if text:
+        if text or self.suche_aktiv:
             sc.remove_class("leer")
             self.platzhalter.hide()
             self.suche.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "system-search-symbolic")
-            self.suche.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "edit-clear-symbolic")
+            self.suche.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY,
+                                               "edit-clear-symbolic" if text else None)
         else:
             sc.add_class("leer")
             self.platzhalter.show()
@@ -1077,6 +1082,12 @@ class Fenster(Gtk.Window):
             self.ordner, self.ordner_t, self.ordner_anim = None, 0.0, None
         self.zu_seite(0, sofort=True)
         self.flaeche.queue_draw()
+
+    def suche_geklickt(self, *_a):
+        if not self.suche_aktiv:
+            self.suche_aktiv = True
+            self.suche_geaendert()
+        return False
 
     # ---------------------------------------------------------------- Maus und Trackpad
     def gedrueckt(self, _w, ev):
