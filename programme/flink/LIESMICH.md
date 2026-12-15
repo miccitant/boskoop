@@ -28,3 +28,12 @@ Beim Paketbau kommen die großen Python-Programme deshalb nach `/usr/lib/boskoop
 übersetztem Code (Prüfsumme statt Zeitstempel), und `/usr/local/bin/NAME` ist ein Zweizeiler mit derselben
 ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist die Quelle geändert,
 übersetzt Python einfach wie bisher selbst.
+
+## Ohne Flackern beim Einschalten
+
+- `grafik-frueh.conf` → `/usr/share/initramfs-tools/modules.d/boskoop-grafik`: der Intel-Grafiktreiber (i915) kommt
+  schon in die Startdatei. Vorher lud er erst nach ~5 s von der Festplatte; bis dahin blieb der Bildschirm schwarz,
+  dann erschien das Startbild kurz und wechselte gleich zum Anmeldefenster. postinst baut die Startdatei nur neu,
+  wenn sich diese Liste geändert hat (~6 MB größer).
+- `lightdm-ohne-flackern.conf`: X startet mit `-background none` und lässt das Startbild stehen, bis das
+  Anmeldefenster gezeichnet ist, statt kurz schwarz zu werden.

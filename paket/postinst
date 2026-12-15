@@ -26,6 +26,14 @@ if [ -f "$Z" ] && [ -f "$ZN" ] && [ "$(grep -v '^[[:space:]]*\(#\|$\)' "$Z" | tr
     install -m 644 "$ZN" "$Z" || true
 fi
 
+# Grafiktreiber frueh laden (modules.d/boskoop-grafik): Startdatei nur neu bauen, wenn sich die Liste geaendert hat
+G=/usr/share/initramfs-tools/modules.d/boskoop-grafik; GS=/var/lib/boskoop/initramfs-grafik
+if [ -f "$G" ] && command -v update-initramfs >/dev/null 2>&1 && [ "$(md5sum < "$G")" != "$(cat "$GS" 2>/dev/null)" ]; then
+    mkdir -p /var/lib/boskoop
+    echo "boskoop: Startdatei wird neu gebaut (Grafik frueher, weniger Flackern) ..."
+    update-initramfs -u >/dev/null 2>&1 && md5sum < "$G" > "$GS" || true
+fi
+
 # Systemdienste neu einlesen (geaenderte .service/.timer-Dateien)
 if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
 

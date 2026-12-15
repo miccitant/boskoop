@@ -38,6 +38,9 @@ put $C/iso/efi32-installieren.sh    usr/local/sbin/boskoop-efi32 755
 put $C/config/root/etc/X11/xorg.conf.d/30-touchpad.conf etc/X11/xorg.conf.d/30-touchpad.conf 644
 put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644
 put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput.conf 644
+# Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
+put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644
+put $C/programme/flink/lightdm-ohne-flackern.conf usr/share/lightdm/lightdm.conf.d/60-boskoop-ohne-flackern.conf 644
 # Startbildschirm (Plymouth): Pixel-Apfel statt Linux Mint
 for f in "$C"/extras/startbild/boskoop/*; do put "$f" "usr/share/plymouth/themes/boskoop/$(basename "$f")" 644; done
 mkdir -p "$R/etc/polkit-1/rules.d"
