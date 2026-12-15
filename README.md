@@ -62,7 +62,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
 - **Spürnase (Dateien, wie der Finder; Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme)
 - **Mac-Gewohnheiten:** **⌘ Leertaste** Lupe wie Spotlight (Programme, Dateien, Rechnungen), **⇧⌘3/4/5** Bildschirmfotos auf den Schreibtisch, **Vogelperspektive** wie Mission Control mit drei Fingern, F3 oder aktiven Ecken, **Brieftaube** (LocalSend) statt AirDrop, **Kerzenlicht** statt Night Shift, Timeshift als **Einmachglas** (Datensicherung wie Time Machine). Warum eigene Namen: [eigene-namen](programme/eigene-namen/LIESMICH.md) ([Details](programme/mac-gewohnheiten/LIESMICH.md))
-- **Updatefest:** die boskoop-Wache prüft nach jeder Aktualisierung, ob Trackpad-Treiber, blasse Spürnase, Startbild, WLAN-Treiber und zram-Einstellung noch passen, und stellt sie selbst wieder her
+- **Updatefest:** Dock, Fenster, Spürnase und Trackpad behalten ihre Mac-Anpassungen auch nach Mint-Updates. GitHub baut die angepassten Programme fertig und prüft alle 6 Stunden, ob Mint etwas Neues hat; die boskoop-Wache ist nur noch Notfallnetz ([so funktioniert's](docs/UPDATES.md))
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
 - **FaceTime-HD-Kamera der MacBooks 2013 bis 2017:** Linux bringt dafür keinen Treiber mit. boskoop bietet nach dem Anmelden an, sie einzurichten (Community-Treiber facetimehd, Firmware direkt von Apple), siehe [Die eingebaute Kamera](docs/KAMERA.md).
@@ -106,7 +106,7 @@ Nur nötig, wenn du **boskoop 22.3, 22.3.1 oder 22.3.2** installiert hast. Einma
 
 Nach etwa einer Minute ist es fertig, ganz ohne Terminal. Ab jetzt kommen neue boskoop-Versionen ganz normal über die Softwareaktualisierung, zusammen mit den Mint-Updates. Neu installieren musst du nicht, deine Dateien und eigenen Einstellungen bleiben, wie sie sind. Klappt etwas nicht? [Schreib uns](https://github.com/miccitant/boskoop/issues/new/choose).
 
-Wie die Paketquelle funktioniert: [paket/LIESMICH.md](paket/LIESMICH.md)
+Warum deine Mac-Anpassungen Updates überstehen: [Updates einfach erklärt](docs/UPDATES.md). Technik der Paketquelle: [paket/LIESMICH.md](paket/LIESMICH.md)
 
 ## Welche Macs?
 

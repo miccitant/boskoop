@@ -59,6 +59,9 @@ Auch boskoop selbst wird besser: Neue Versionen von Apfelmenü, Systemeinstellun
 
 Neu installieren musst du dafür nicht, und deine eigenen Einstellungen bleiben, wie sie sind.
 
+### Gehen Genie-Effekt, Dock-Stapel oder ruhiges Scrollen bei einem Update verloren?
+Nein. boskoop verändert ein paar Mint-Programme (Dock, Fenster, Spürnase, Trackpad und ein paar mehr). Diese Fassungen baut GitHub fertig für uns und liefert sie mit Vorrang vor Mint aus. Alle 6 Stunden wird nachgeschaut, ob Mint etwas Neues hat, und dann neu gebaut, Mints Sicherheitskorrekturen inklusive. Passt eine Anpassung einmal nicht mehr, bekommen wir einen Alarm, und du behältst so lange einfach die bisherige Fassung. Du musst nichts tun. Mehr dazu: [Updates einfach erklärt](UPDATES.md).
+
 ### Brauche ich einen Virenschutz?
 Nein. Halte boskoop aktuell, dann bist du gut geschützt. Die Firewall ist schon eingeschaltet.
 
