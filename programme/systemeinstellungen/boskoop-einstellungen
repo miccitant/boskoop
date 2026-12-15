@@ -4018,6 +4018,32 @@ def bereich_tastatur(fenster):
     s.pack_start(gruppe(zeile(_("Eingabequellen"), quelle),
                         zeile(_("Umlaute"), wert_label(_("⌥ + U, dann Vokal"))),
                         titel=_("Texteingabe")), False, False, 0)
+    fn = pflege_status().get("funktionstasten") if os.path.exists(PFLEGE) else None
+    if fn:
+        fn_meldung = label("", "dim fuss", wrap=True)
+
+        zurueck = {"jetzt": False}
+
+        def fn_setzen(an):
+            if zurueck["jetzt"]:
+                return
+            fn_meldung.set_text(_("Wird eingestellt …"))
+
+            def fertig(erg):
+                if erg and erg.get("funktionstasten") == ("standard" if an else "sonder"):
+                    fn_meldung.set_text("")
+                else:           # abgebrochen: Schalter zuruecksetzen, ohne erneut zu fragen
+                    fn_meldung.set_text(_("Abgebrochen."))
+                    zurueck["jetzt"] = True
+                    fn_sw.schalter.set_active(not an)
+                    zurueck["jetzt"] = False
+                return False
+            pflege(["funktionstasten", "standard" if an else "sonder"], fertig)
+        fn_sw = schalter(_("F1, F2 usw. als Standard-Funktionstasten verwenden"), fn == "standard", fn_setzen,
+                         unter=_("Für Helligkeit, Lautstärke und die anderen Sonderfunktionen drückst du dann "
+                                 "zusätzlich die fn-Taste."))
+        s.pack_start(gruppe(fn_sw, titel=_("Funktionstasten")), False, False, 0)
+        s.pack_start(fn_meldung, False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Tastaturkurzbefehle …"), "xfce-keyboard-settings",
                                             befehle=["xfce4-keyboard-settings"])), False, False, 0)
     return s
