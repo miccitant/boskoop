@@ -1,16 +1,21 @@
---- lib/DockRenderer.vala	2026-12-15 09:14:23.289128635 +0100
-+++ lib/DockRenderer.vala	2026-12-15 09:21:58.399281508 +0100
-@@ -594,6 +594,17 @@
- 			var max_click_time = item.ClickedAnimation == AnimationType.BOUNCE ? theme.LaunchBounceTime : theme.ClickTime;
- 			max_click_time *= 1000;
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -591,9 +591,20 @@
+ 			var x_offset = 0.0, y_offset = 0.0;
+ 			
+ 			// check for and calculate click-animation
+-			var max_click_time = item.ClickedAnimation == AnimationType.BOUNCE ? theme.LaunchBounceTime : theme.ClickTime;
+-			max_click_time *= 1000;
++			// boskoop: beim Starten huepfen wie am Mac (Ballwurf mit Ausfedern, siehe mac_huepfer), unabhaengig vom Thema
++			int64 max_click_time = item.ClickedAnimation == AnimationType.BOUNCE ? HUEPFER_GANZ : theme.ClickTime * 1000LL;
  			var click_time = int64.max (0LL, frame_time - item.LastClicked);
 +			// boskoop: weiter huepfen, solange das Programm startet. Mit "Bewegung reduzieren" (keine Animationen)
 +			// stattdessen ruhig abgedunkelt, bis das Fenster da ist: sichtbar, ohne Bewegung und ohne Blinken.
 +			var app_item = item as ApplicationDockItem;
 +			if (app_item != null && item.ClickedAnimation == AnimationType.BOUNCE) {
-+				if (app_item.startet (frame_time, max_click_time)) {
-+					if (animationen_an () && screen_is_composited && max_click_time > 0)
-+						click_time %= max_click_time;
++				if (app_item.startet (frame_time, HUEPFER)) {
++					if (animationen_an () && screen_is_composited)
++						click_time %= HUEPFER;
 +					else
 +						draw_value.darken = double.max (draw_value.darken, 0.35);
 +				}
@@ -18,15 +23,17 @@
  			if (click_time < max_click_time) {
  				var click_animation_progress = click_time / (double) max_click_time;
  				
-@@ -602,7 +613,7 @@
+@@ -602,8 +613,8 @@
  				case AnimationType.NONE:
  					break;
  				case AnimationType.BOUNCE:
 -					if (screen_is_composited)
+-						y_offset += position_manager.LaunchBounceHeight * easing_bounce (click_time, max_click_time, 2);
 +					if (screen_is_composited && animationen_an ())
- 						y_offset += position_manager.LaunchBounceHeight * easing_bounce (click_time, max_click_time, 2);
++						y_offset += position_manager.LaunchBounceHeight * HUEPF_HOEHE * mac_huepfer (click_time);
  					break;
  				case AnimationType.DARKEN:
+ 					draw_value.darken = double.max (0, Math.sin (Math.PI * click_animation_progress)) * 0.5;
 @@ -664,7 +675,7 @@
  				draw_value.darken += 0.6;
  			
@@ -36,10 +43,39 @@
  				var urgent_duration = theme.UrgentBounceTime * 1000;
  				var urgent_time = int64.max (0LL, frame_time - item.LastUrgent);
  				if (urgent_time < urgent_duration)
-@@ -1175,8 +1186,21 @@
+@@ -1175,10 +1186,52 @@
  			return false;
  		}
  
++		// boskoop: Huepfen wie ein echter Ball, nach dem Vorbild des Mac-Docks (dort: Sinusbogen, Hoehe halbiert sich bei
++		// jedem Aufprall, Dauer schrumpft mit der Wurzel der Hoehe). Solange das Programm startet, volle Spruenge von
++		// 0,55 s; sobald das Fenster da ist, federt das Symbol mit zwei kleinen Nachspruengen aus statt hart zu stoppen.
++		const int64 HUEPFER = 550000;
++		const int64 HUEPFER_2 = 348000;     // 0,55 s * Wurzel (0,4)
++		const int64 HUEPFER_3 = 213000;     // 0,55 s * Wurzel (0,15)
++		const int64 HUEPFER_GANZ = HUEPFER + HUEPFER_2 + HUEPFER_3;
++		const double HUEPF_HOEHE = 0.9;
++
++		// Bogen eines Sprungs: schnell hoch, kurz oben schweben, schnell runter, harter Richtungswechsel am Boden
++		static double bogen (int64 t, int64 dauer)
++		{
++			return Math.sin (Math.PI * t / (double) dauer);
++		}
++
++		// t: Zeit seit dem (letzten vollen) Absprung. Beim Starten wird t vorher modulo HUEPFER genommen.
++		static double mac_huepfer (int64 t)
++		{
++			if (t < HUEPFER)
++				return bogen (t, HUEPFER);
++			t -= HUEPFER;
++			if (t < HUEPFER_2)
++				return 0.4 * bogen (t, HUEPFER_2);
++			t -= HUEPFER_2;
++			if (t < HUEPFER_3)
++				return 0.15 * bogen (t, HUEPFER_3);
++			return 0.0;
++		}
++
 +		static bool animationen_an ()
 +		{
 +			bool an = true;
@@ -51,15 +87,18 @@
  		{
 +			var app_item = item as ApplicationDockItem;
 +			// nur fuer das Huepfen staendig neu zeichnen; das ruhige Abdunkeln braucht das nicht
-+			if (app_item != null && item.ClickedAnimation == AnimationType.BOUNCE && animationen_an () && theme.LaunchBounceTime > 0) {
-+				if (app_item.startet (render_time, theme.LaunchBounceTime * 1000))
++			if (app_item != null && item.ClickedAnimation == AnimationType.BOUNCE && animationen_an () && theme.LaunchBounceHeight > 0) {
++				if (app_item.startet (render_time, HUEPFER))
 +					return true;
 +			}
  			if (item.ClickedAnimation != AnimationType.NONE
- 				&& render_time - item.LastClicked <= (item.ClickedAnimation == AnimationType.BOUNCE ? theme.LaunchBounceTime : theme.ClickTime) * 1000)
+-				&& render_time - item.LastClicked <= (item.ClickedAnimation == AnimationType.BOUNCE ? theme.LaunchBounceTime : theme.ClickTime) * 1000)
++				&& render_time - item.LastClicked <= (item.ClickedAnimation == AnimationType.BOUNCE ? HUEPFER_GANZ : theme.ClickTime * 1000LL))
  				return true;
---- lib/Items/ApplicationDockItem.vala	2026-12-15 09:14:23.277441729 +0100
-+++ lib/Items/ApplicationDockItem.vala	2026-12-15 09:14:49.112904626 +0100
+ 			if (item.HoveredAnimation != AnimationType.NONE
+ 				&& render_time - item.LastHovered <= ITEM_HOVER_DURATION * 1000)
+--- lib/Items/ApplicationDockItem.vala
++++ lib/Items/ApplicationDockItem.vala
 @@ -309,8 +309,28 @@
  				Indicator = IndicatorState.NONE;
  		}

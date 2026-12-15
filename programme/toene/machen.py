@@ -74,6 +74,18 @@ for k in range(26):
 korb.append([x * 0.35 for x in rauschen(0.7, 0.25, 0.7, 0.2, 0.05)])
 schreiben("trash-empty", mischen(*korb), 0.6)
 
+# In den Papierkorb legen: kurzes Knuellen (ein paar trockene Knackser, dicht hintereinander)
+knuell = []
+for k in range(9):
+    t0 = 0.16 * (k / 9) + rnd.uniform(0, 0.012)
+    knuell.append(verzoegert([x * (1 - k / 14) for x in rauschen(0.035, rnd.uniform(0.003, 0.008), rnd.uniform(0.2, 0.6), 0.5)], t0))
+knuell.append(verzoegert(ton(150, 0.06, 0.015, 0.002), 0.17))
+schreiben("trash-add", mischen(*knuell), 0.5)
+
+# Ladekabel angesteckt: heller, kurzer Doppel-Klang (eigener Ton, steigende Quinte)
+glas = ((1, 1), (2.0, 0.25), (3.0, 0.06))
+schreiben("power-plug", mischen(ton(1046.5, 0.5, 0.12, 0.003, glas), verzoegert(ton(1568.0, 0.6, 0.16, 0.003, glas), 0.075)), 0.4)
+
 # Startton: weicher, voller F-Dur-Klang mit langsamem Ausklingen (eigener Akkord)
 teile = ((1, 1), (2, 0.35), (3, 0.12), (4, 0.05))
 akkord = [ton(f * d, 3.2, 1.1, 0.03, teile) for f in (87.31, 174.61, 220.0, 261.63, 349.23) for d in (0.998, 1.002)]

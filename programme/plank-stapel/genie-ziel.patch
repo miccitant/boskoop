@@ -1,0 +1,45 @@
+--- lib/Widgets/DockWindow.vala
++++ lib/Widgets/DockWindow.vala
+@@ -606,6 +606,7 @@
+ 			var end_atom = display.intern_atom ("_BOSKOOP_DOCK_ENDE", false);
+ 			unowned PositionManager position_manager = controller.position_manager;
+ 			Gdk.Rectangle? last = null;
++			DockItem? last_item = null;
+ 			// the window manager works in device pixels, GDK in logical ones (scale 2 on Retina)
+ 			var scale = gdk_window.get_scale_factor ();
+ 			
+@@ -621,6 +622,7 @@
+ 				if (region.width <= 0 || region.height <= 0)
+ 					continue;
+ 				last = region;
++				last_item = item;
+ 				
+ 				unowned MinimizedWindowDockItem? mitem = (item as MinimizedWindowDockItem);
+ 				if (mitem != null)
+@@ -628,11 +630,23 @@
+ 			}
+ 			
+ 			if (last != null) {
++				// boskoop: wohin das neue Minimiert-Symbol wirklich kommt. Es kommt vor den Papierkorb (der bleibt ganz
++				// hinten), und ein mittig ausgerichtetes Dock wird dabei breiter und rueckt um ein halbes Symbol nach
++				// links. Vorher zielte der Genie-Effekt auf den Platz hinter dem Papierkorb und landete daneben.
+ 				var next = last;
+-				if (position_manager.is_horizontal_dock ())
+-					next.x += last.width;
++				var trash_last = (last_item != null && last_item.is_fixed_trash ());
++				var horizontal = position_manager.is_horizontal_dock ();
++				var size = horizontal ? last.width : last.height;
++				var shift = 0;
++				if (position_manager.Alignment == Gtk.Align.CENTER)
++					shift = size / 2;
++				else if (position_manager.Alignment == Gtk.Align.END)
++					shift = size;
++				var start = (horizontal ? last.x : last.y) + (trash_last ? 0 : size) - shift;
++				if (horizontal)
++					next.x = start;
+ 				else
+-					next.y += last.height;
++					next.y = start;
+ 				set_rectangle (display, (X.Window) ((Gdk.X11.Window) gdk_window).get_xid (), end_atom, next);
+ 			}
+ 			Gdk.error_trap_pop_ignored ();

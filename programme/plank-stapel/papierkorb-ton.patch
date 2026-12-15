@@ -1,0 +1,48 @@
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -70,8 +70,9 @@
+ 				var files = File.new_for_path (Path.build_filename (Environment.get_user_data_dir (), "Trash", "files"));
+ 				if (!files.query_exists ())
+ 					files.make_directory_with_parents ();
+-				files_monitor = files.monitor_directory (0);
++				files_monitor = files.monitor_directory (FileMonitorFlags.WATCH_MOVES);
+ 				files_monitor.changed.connect (trash_changed);
++				files_monitor.changed.connect (in_den_papierkorb);
+ 			} catch (Error e) {
+ 				warning ("Could not watch the local trash folder.");
+ 			}
+@@ -93,6 +94,7 @@
+ 				Source.remove (update_id);
+ 			if (files_monitor != null) {
+ 				files_monitor.changed.disconnect (trash_changed);
++				files_monitor.changed.disconnect (in_den_papierkorb);
+ 				files_monitor.cancel ();
+ 				files_monitor = null;
+ 			}
+@@ -112,6 +114,26 @@
+ 		}
+ 		
+ 		uint update_id = 0U;
++		uint ton_id = 0U;
++		
++		// boskoop: etwas in den Papierkorb gelegt (aus dem Finder-Ersatz, vom Schreibtisch, mit ⌘⌫): kurzer
++		// Knuell-Ton wie am Mac. Viele Dateien auf einmal geben nur einen Ton. Abschaltbar ueber die Toneffekte.
++		[CCode (instance_pos = -1)]
++		void in_den_papierkorb (File f, File? other, FileMonitorEvent event)
++		{
++			if (event != FileMonitorEvent.CREATED && event != FileMonitorEvent.MOVED_IN)
++				return;
++			if (ton_id != 0U)
++				return;
++			ton_id = Timeout.add (120, () => {
++				ton_id = 0U;
++				try {
++					Process.spawn_command_line_async ("boskoop-ton trash-add");
++				} catch (Error e) {
++				}
++				return false;
++			});
++		}
+ 		
+ 		void update ()
+ 		{
