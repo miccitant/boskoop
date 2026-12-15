@@ -10,6 +10,9 @@ on:
     branches: [main]
   schedule:
     - cron: '37 */6 * * *'
+  # bei PRs nur die angepassten Pakete probehalber bauen (passen die Patches?), nichts veroeffentlichen
+  pull_request:
+    paths: ['programme/**', 'paket/**', '.github/workflows/paketquelle.yml']
   workflow_dispatch:
 
 permissions:
@@ -48,7 +51,10 @@ jobs:
           apt-get install -y -q --no-install-recommends ca-certificates curl gpgv
       - uses: actions/checkout@v5
       - name: Bauen oder uebernehmen
-        run: sh paket/angepasst/bauen.sh "${{ matrix.ordner }}" angepasst
+        run: |
+          sh paket/angepasst/bauen.sh "${{ matrix.ordner }}" angepasst
+          # im PR soll ein Patch, der nicht passt, den Check rot machen
+          if [ "${{ github.event_name }}" = pull_request ] && grep -q ' fehler ' angepasst/status; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,7 +64,7 @@ jobs:
   bauen:
     needs: angepasst
     # auch wenn ein angepasstes Paket scheitert: der Rest (und die vorige Fassung davon) wird veroeffentlicht
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04   # gleiche Grundlage wie Linux Mint 22.3
     outputs:
       signiert: ${{ steps.quelle.outputs.signiert }}
@@ -177,7 +183,7 @@ jobs:
     # Passt ein Patch nicht mehr auf die neue Mint/Ubuntu-Version, ein Issue oeffnen (GitHub schickt eine Mail);
     # klappt der Bau wieder, schliesst es sich von selbst
     needs: [angepasst, bauen]
-    if: ${{ !cancelled() && github.repository == 'miccitant/boskoop' }}
+    if: ${{ !cancelled() && github.repository == 'miccitant/boskoop' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
