@@ -290,6 +290,7 @@ bt_teil_tipp (Teil *t)
 
 static void bt_teil_oeffnen (Teil *t, GtkWidget *w) { bt_menue_oeffnen ((Bt *) t, w); }
 static gboolean bt_teil_da (Teil *t) { return ((Bt *) t)->adapter != NULL; }
+static gboolean bt_teil_aktiv (Teil *t) { return ((Bt *) t)->an && ((Bt *) t)->verbunden_irgendwas; }
 
 static Teil *
 bt_neu (void)
@@ -299,6 +300,7 @@ bt_neu (void)
   b->teil.tipp = bt_teil_tipp;
   b->teil.oeffnen = bt_teil_oeffnen;
   b->teil.da = bt_teil_da;
+  b->teil.aktiv = bt_teil_aktiv;
   b->warten = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   b->om = g_dbus_object_manager_client_new_for_bus_sync (G_BUS_TYPE_SYSTEM, G_DBUS_OBJECT_MANAGER_CLIENT_FLAGS_NONE,
                                                          "org.bluez", "/", NULL, NULL, NULL, NULL, NULL);

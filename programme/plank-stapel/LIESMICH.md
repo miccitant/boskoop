@@ -38,6 +38,8 @@ Ordnung wie am Mac (`mac-ordnung.patch`): Der Finder steht immer ganz links, der
 
 Trennstrich wie am Mac (`ordnung-strich.patch`): Links stehen die Programme (auch geöffnete, die nicht im Dock behalten werden), dann kommt ein dünner Strich, rechts davon die Ordner, Dateien, minimierten Fenster und der Papierkorb. Neu angeheftete Programme landen immer links vom Strich, Ordner immer rechts davon, auch wenn sie beim Ziehen woanders abgelegt werden. Ein Programm lässt sich nicht zwischen die Ordner ziehen und umgekehrt. Einstellbar in Systemeinstellungen > Dock (sofort wirksam): `~/.config/boskoop/dock-frei` hebt die feste Ordnung auf, `~/.config/boskoop/dock-ohne-strich` blendet den Strich aus.
 
+Lange drücken wie am Mac (`lange-druecken.patch`): Wer die Maustaste auf einem Dock-Symbol gut eine halbe Sekunde gedrückt hält, bekommt dessen Kontextmenü, ohne Rechtsklick. Am Papierkorb steht dort gleich „Papierkorb entleeren“. Lässt man neben dem Menü los, bleibt es offen; zieht man mit gedrückter Taste auf einen Eintrag und lässt dort los, wird er gewählt. Plank hatte schon einen Zeitgeber für langes Drücken, der den Klick aber nur verschluckt hat.
+
 ## Absturzschutz
 
 - `log-sicher.patch`: Plank schickte jede Meldung durch einen regulären Ausdruck. Eine lange oder
@@ -45,3 +47,12 @@ Trennstrich wie am Mac (`ordnung-strich.patch`): Links stehen die Programme (auc
   (gesehen beim ersten Anmelden im Live-System von 22.3.2). Jetzt nur noch kurze, gültige Meldungen.
 - `boskoop-dock` (nach `/usr/local/bin`): startet Plank und nach einem Absturz neu, höchstens
   5 Mal in 2 Minuten. Der Autostart des ISOs nutzt ihn; `pkill plank` beendet beides.
+
+## Hüpfen, bis das Programm da ist (`startet.patch`)
+
+Wie am Mac hüpft das Symbol nach dem Klick weiter, bis das Programm sein erstes Fenster zeigt (höchstens 20 s).
+Kommt das Fenster, springt der laufende Hüpfer noch zu Ende, damit nichts abrupt stehen bleibt. Mit
+„Bewegung reduzieren“ (Bedienungshilfen, `gtk-enable-animations` aus) hüpft nichts mehr, auch nicht bei
+Meldungen. Das Symbol ist dann ruhig abgedunkelt, bis das Fenster da ist: sichtbar, ohne Bewegung und ohne
+Blinken. In diesem Modus wird auch nicht ständig neu gezeichnet. Gemessen mit Brave am MacBook Pro 2013: das Fenster
+kommt nach 5,5 s, das Hüpfen endet 0,8 s später.

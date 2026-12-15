@@ -37,6 +37,8 @@ You don't need any Linux knowledge, and you don't have to type commands.
 5. **Install:** double-click "Install boskoop 22.3.3" on the desktop and follow the questions.
 6. **Bring your data back** with the migration assistant in the welcome tour.
 
+**Keep macOS?** boskoop can also be installed on an external disk that starts with ⌥. The built-in disk stays untouched: [how it works](docs/GUIDE.md#installing-to-an-external-disk-macos-stays) (from boskoop 22.3.4).
+
 **Every step explained in detail: [step-by-step guide for Mac users](docs/HOW-TO.md)** · Full description of all features: [guide](docs/GUIDE.md)
 
 **Something doesn't work like on the Mac, or something is missing? [Suggest a feature or ask a question](https://github.com/miccitant/boskoop/issues/new/choose)** (free GitHub account needed)

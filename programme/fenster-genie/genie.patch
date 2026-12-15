@@ -26,7 +26,7 @@
 + * Beim Minimieren wird der letzte Fensterinhalt kopiert und in Streifen zum Dock "gesaugt";
 + * die Kopie bleibt liegen, bis das Fenster zurueckkommt (dann rueckwaerts) oder geschlossen wird.
 + * Abschalten pro Konto: Datei ~/.config/boskoop/kein-genie anlegen. */
-+#define GENIE_MS 450
++#define GENIE_MS 340
 +#define GENIE_GEPARKT_MAX 6
 +
 +typedef struct

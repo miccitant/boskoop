@@ -3,6 +3,9 @@
  * Tastaturlicht, Lautstaerke, Akku.  Laeuft nur, solange es offen ist; zweiter Klick schliesst.
  *   boskoop-kontrollzentrum              oeffnen/schliessen
  *   boskoop-kontrollzentrum --nachtschicht   Night Shift-Einstellungen
+ *   boskoop-kontrollzentrum --dienst         im Hintergrund bereitstehen (Autostart boskoop-zentrale-bereit)
+ * Installiert als boskoop-kontrollzentrum-fenster; boskoop-kontrollzentrum ist ein kleines Startskript, das ein
+ * bereitstehendes Kontrollzentrum per D-Bus oeffnet (boskoop-kontrollzentrum.sh).
  * Bauen: cc -O2 -o boskoop-kontrollzentrum boskoop-kontrollzentrum.c $(pkg-config --cflags --libs gtk+-3.0) */
 #include "zentrale.h"
 #include <math.h>
@@ -146,7 +149,7 @@ wlan_lesen (void)
 }
 
 static gboolean
-spaeter_wlan (gpointer u) { (void) u; wlan_lesen (); return G_SOURCE_REMOVE; }
+spaeter_wlan (gpointer u) { (void) u; if (kz.fenster) wlan_lesen (); return G_SOURCE_REMOVE; }
 
 static void
 wlan_klick (GtkButton *b, gpointer u)
@@ -169,6 +172,12 @@ verbinden_fertig (GObject *o, GAsyncResult *r, gpointer u)
 {
   GError *e = NULL;
   gchar *ssid = u;
+  if (!kz.fenster)          /* Fenster inzwischen zu (im Hintergrund-Dienst laeuft der Prozess weiter) */
+    {
+      g_subprocess_wait_check_finish (G_SUBPROCESS (o), r, NULL);
+      g_free (ssid);
+      return;
+    }
   if (!g_subprocess_wait_check_finish (G_SUBPROCESS (o), r, &e))
     {
       /* braucht ein Passwort: kleines Eingabefeld */
@@ -287,7 +296,7 @@ bt_lesen (void)
   gtk_label_set_text (GTK_LABEL (kz.bt_text), !da ? _("Nicht verfügbar") : an ? _("Ein") : _("Aus"));
 }
 
-static gboolean spaeter_bt (gpointer u) { (void) u; bt_lesen (); return G_SOURCE_REMOVE; }
+static gboolean spaeter_bt (gpointer u) { (void) u; if (kz.fenster) bt_lesen (); return G_SOURCE_REMOVE; }
 
 static void
 bt_klick (GtkButton *b, gpointer u)
@@ -345,7 +354,7 @@ ns_lesen (void)
   g_free (s);
 }
 
-static gboolean spaeter_ns (gpointer u) { (void) u; ns_lesen (); return G_SOURCE_REMOVE; }
+static gboolean spaeter_ns (gpointer u) { (void) u; if (kz.fenster) ns_lesen (); return G_SOURCE_REMOVE; }
 
 static void
 ns_klick (GtkButton *b, gpointer u)
@@ -657,6 +666,9 @@ fenster_weg (GtkWidget *w, gpointer u)
   (void) w; (void) u;
   kz.fenster = NULL;
   kz.wlan_liste_box = NULL;
+  kz.wlan_knopf = kz.wlan_text = kz.bt_knopf = kz.bt_text = NULL;
+  kz.dnd_knopf = kz.dnd_text = kz.ns_knopf = kz.ns_text = NULL;
+  kz.licht_r = kz.tastatur_r = kz.ton_r = NULL;
 }
 
 /* Lautstaerke- und Helligkeitstasten bei offenem Kontrollzentrum: die Regler hier bewegen
@@ -865,7 +877,7 @@ static void
 aktivieren (GtkApplication *app, gpointer u)
 {
   (void) u;
-  if (nur_nachtschicht) { ns_einstellungen (app); return; }
+  if (nur_nachtschicht) { nur_nachtschicht = FALSE; ns_einstellungen (app); return; }
   if (kz.fenster) { gtk_widget_destroy (kz.fenster); return; }   /* zweiter Klick aufs Symbol schliesst */
   aufbauen (app);
 }
@@ -877,7 +889,18 @@ befehlszeile (GApplication *app, GApplicationCommandLine *cl, gpointer u)
   int argc;
   gchar **argv = g_application_command_line_get_arguments (cl, &argc);
   nur_nachtschicht = argc > 1 && !strcmp (argv[1], "--nachtschicht");
+  gboolean dienst = argc > 1 && !strcmp (argv[1], "--dienst");
   g_strfreev (argv);
+  if (dienst)
+    {
+      /* im Hintergrund bereitstehen: GTK, Thema und Symbole sind dann schon geladen, ein Klick aufs
+       * Symbol oben rechts baut nur noch das Fenster (wenige Millisekunden statt einer Sekunde) */
+      static gboolean gehalten;
+      if (!gehalten)
+        g_application_hold (app);
+      gehalten = TRUE;
+      return 0;
+    }
   g_application_activate (app);
   return 0;
 }
@@ -886,6 +909,7 @@ int
 main (int argc, char **argv)
 {
   zentrale_sprache ();
+  g_set_prgname ("boskoop-kontrollzentrum");   /* Fensterklasse wie frueher, auch als ...-fenster */
   kz.system = g_bus_get_sync (G_BUS_TYPE_SYSTEM, NULL, NULL);
   kz.sitzung = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
   GtkApplication *app = gtk_application_new ("at.macfixer.boskoop.Kontrollzentrum", G_APPLICATION_HANDLES_COMMAND_LINE);

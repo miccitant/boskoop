@@ -2,7 +2,8 @@
  * Gleitet von rechts herein: Mitteilungen (aus dem Verlauf von xfce4-notifyd), darunter die
  * Widgets Kalender, Wetter (Open-Meteo, ohne Konto) und Erinnerungen.  Zweiter Klick schliesst.
  *   boskoop-mitteilungen            oeffnen/schliessen
- *   boskoop-mitteilungen --uhr      Text fuer die Uhr in der Menueleiste (Genmon), mit Klick-Befehl
+ *   boskoop-mitteilungen --uhr      Text fuer die Uhr in der Menueleiste (alt, jetzt boskoop-uhr ohne GTK)
+ *   boskoop-mitteilungen --dienst   im Hintergrund bereitstehen, damit ein Klick sofort oeffnet
  * Einstellungen: ~/.config/boskoop/mitteilungen.conf  (wetter=an|aus, ort=Name;Breite;Laenge)
  * Bauen: cc -O2 -o boskoop-mitteilungen boskoop-mitteilungen.c $(pkg-config --cflags --libs gtk+-3.0) -lm */
 #include "zentrale.h"
@@ -730,6 +731,28 @@ aktivieren (GtkApplication *app, gpointer u)
   aufbauen (app);
 }
 
+static int
+befehlszeile (GApplication *app, GApplicationCommandLine *cl, gpointer u)
+{
+  (void) u;
+  int argc;
+  gchar **argv = g_application_command_line_get_arguments (cl, &argc);
+  gboolean dienst = argc > 1 && !strcmp (argv[1], "--dienst");
+  g_strfreev (argv);
+  if (dienst)
+    {
+      /* im Hintergrund bereitstehen (Autostart boskoop-zentrale-bereit): ein Klick auf die Uhr baut dann
+       * nur noch das Fenster, GTK und Thema sind schon geladen */
+      static gboolean gehalten;
+      if (!gehalten)
+        g_application_hold (app);
+      gehalten = TRUE;
+      return 0;
+    }
+  g_application_activate (app);
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -745,9 +768,11 @@ main (int argc, char **argv)
       g_date_time_unref (d);
       return 0;
     }
+  g_set_prgname ("boskoop-mitteilungen");      /* Fensterklasse wie frueher, auch als ...-fenster */
   mz.sitzung = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
-  GtkApplication *app = gtk_application_new ("at.macfixer.boskoop.Mitteilungen", G_APPLICATION_DEFAULT_FLAGS);
+  GtkApplication *app = gtk_application_new ("at.macfixer.boskoop.Mitteilungen", G_APPLICATION_HANDLES_COMMAND_LINE);
   g_signal_connect (app, "activate", G_CALLBACK (aktivieren), NULL);
+  g_signal_connect (app, "command-line", G_CALLBACK (befehlszeile), NULL);
   int r = g_application_run (G_APPLICATION (app), argc, argv);
   g_object_unref (app);
   return r;

@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -454,13 +455,13 @@ def zeile(titel, widget=None, unter=None, kachel=None, bei_klick=None, pfeil=Fal
         v.pack_start(u, False, False, 0)
         row.unter = u
     h.pack_start(v, True, True, 0)
-    if widget is not None:
-        widget.set_valign(Gtk.Align.CENTER)
-        h.pack_end(widget, False, False, 0)
-    if pfeil:
+    if pfeil:       # ganz rechts, der Wert davor ("Ein  >") wie am Mac
         p = Gtk.Image.new_from_icon_name("go-next-symbolic", Gtk.IconSize.MENU)
         p.get_style_context().add_class("dim")
         h.pack_end(p, False, False, 0)
+    if widget is not None:
+        widget.set_valign(Gtk.Align.CENTER)
+        h.pack_end(widget, False, False, 0)
     row.add(h)
     row.titel = t
     if bei_klick:
@@ -635,6 +636,115 @@ def signal_symbol(s):
     return "network-wireless-signal-weak-symbolic"
 
 
+def wlan_geraet():
+    for z in run("nmcli", "-t", "-f", "DEVICE,TYPE", "device").splitlines():
+        f = nm_felder(z)
+        if len(f) >= 2 and f[1] == "wifi":
+            return f[0]
+    return None
+
+
+def wlan_details(ssid):
+    """Angaben zum verbundenen Netz wie am Mac unter Details."""
+    d = {}
+    dev = wlan_geraet()
+    if dev:
+        for z in run("nmcli", "-t", "-f", "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,GENERAL.HWADDR",
+                     "device", "show", dev).splitlines():
+            k, _s, v = z.partition(":")
+            k, v = k.split("[")[0], v.replace("\\:", ":")
+            if v and k not in d:
+                d[k] = v.split("/")[0] if k in ("IP4.ADDRESS", "IP6.ADDRESS") else v
+    for z in run("nmcli", "-t", "-f", "connection.autoconnect,802-11-wireless-security.key-mgmt",
+                 "connection", "show", "id", ssid).splitlines():
+        k, _s, v = z.partition(":")
+        d[k] = v
+    return d
+
+
+def wlan_auto_setzen(ssid, an):
+    ok("nmcli", "connection", "modify", "id", ssid, "connection.autoconnect", "yes" if an else "no")
+
+
+def wlan_ignorieren_fragen(eltern, ssid):
+    d = Gtk.MessageDialog(transient_for=eltern, modal=True, message_type=Gtk.MessageType.QUESTION,
+                          buttons=Gtk.ButtonsType.NONE,
+                          text=_("„{name}“ ignorieren?").format(name=ssid))
+    d.format_secondary_text(_("Der Mac verbindet sich dann nicht mehr von selbst mit diesem Netzwerk, "
+                              "und das gespeicherte Passwort wird gelöscht."))
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    d.add_button(_("Ignorieren"), Gtk.ResponseType.OK).get_style_context().add_class("destructive-action")
+    ja = d.run() == Gtk.ResponseType.OK
+    d.destroy()
+    if ja:
+        ok("nmcli", "connection", "delete", "id", ssid, timeout=15)
+    return ja
+
+
+def wlan_details_zeigen(eltern, ssid, neu_laden):
+    d = Gtk.Dialog(title=ssid, transient_for=eltern, modal=True)
+    d.set_default_size(460, -1)
+    d.add_button(_("OK"), Gtk.ResponseType.OK)
+    b = d.get_content_area()
+    b.set_spacing(12)
+    b.set_border_width(16)
+    info = wlan_details(ssid)
+    sich = info.get("802-11-wireless-security.key-mgmt", "")
+    sicherheit = {"wpa-psk": _("WPA2/WPA3 Personal"), "sae": _("WPA3 Personal"), "wpa-eap": _("WPA2 Enterprise"),
+                  "none": "WEP", "owe": _("Erweitert offen")}.get(sich, _("Keine") if not sich else sich)
+    b.pack_start(gruppe(schalter(_("Automatisch verbinden"), info.get("connection.autoconnect", "yes") == "yes",
+                                 lambda an: wlan_auto_setzen(ssid, an))), False, False, 0)
+    zeilen = [zeile(_("Sicherheit"), wert_label(sicherheit))]
+    for k, n in (("IP4.ADDRESS", _("IP-Adresse")), ("IP4.GATEWAY", _("Router")), ("IP4.DNS", _("DNS-Server")),
+                 ("IP6.ADDRESS", _("IPv6-Adresse")), ("GENERAL.HWADDR", _("WLAN-Adresse"))):
+        if info.get(k):
+            w = wert_label(info[k])
+            w.set_selectable(True)
+            zeilen.append(zeile(n, w))
+    b.pack_start(gruppe(*zeilen), False, False, 0)
+
+    def ignorieren():
+        if wlan_ignorieren_fragen(d, ssid):
+            d.response(Gtk.ResponseType.OK)
+    b.pack_start(knopfleiste(knopf(_("Dieses Netzwerk ignorieren …"), ignorieren)), False, False, 0)
+    d.show_all()
+    d.run()
+    d.destroy()
+    neu_laden()
+
+
+def wlan_anderes(eltern):
+    """Anderes …: verstecktes oder nicht gelistetes Netz von Hand eingeben."""
+    d = Gtk.Dialog(title=_("Mit anderem Netzwerk verbinden"), transient_for=eltern, modal=True)
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    d.add_button(_("Verbinden"), Gtk.ResponseType.OK).get_style_context().add_class("suggested-action")
+    d.set_default_response(Gtk.ResponseType.OK)
+    b = d.get_content_area()
+    b.set_spacing(10)
+    b.set_border_width(16)
+    b.pack_start(label(_("Gib den Namen des Netzwerks ein, mit dem du dich verbinden möchtest."), wrap=True),
+                 False, False, 0)
+    name = Gtk.Entry(placeholder_text=_("Netzwerkname"))
+    art = Gtk.ComboBoxText()
+    art.append("wpa", _("WPA2/WPA3 Personal"))
+    art.append("offen", _("Keine"))
+    art.set_active_id("wpa")
+    pw = Gtk.Entry(placeholder_text=_("Passwort"), visibility=False, activates_default=True)
+    art.connect("changed", lambda c: pw.set_sensitive(c.get_active_id() == "wpa"))
+    for w in (name, art, pw):
+        b.pack_start(w, False, False, 0)
+    d.show_all()
+    antwort = d.run()
+    werte = (name.get_text().strip(), art.get_active_id(), pw.get_text())
+    d.destroy()
+    if antwort != Gtk.ResponseType.OK or not werte[0]:
+        return None
+    cmd = ["nmcli", "device", "wifi", "connect", werte[0], "hidden", "yes"]
+    if werte[1] == "wpa":
+        cmd += ["password", werte[2]]
+    return werte[0], cmd
+
+
 def bereich_wlan(fenster):
     s = seite()
     an = run("nmcli", "-t", "-f", "WIFI", "radio").strip() == "enabled"
@@ -700,8 +810,30 @@ def bereich_wlan(fenster):
             sym.pack_start(Gtk.Image.new_from_pixbuf(symbol_pixbuf(signal_symbol(info["signal"]), 16,
                                                                    (0.6, 0.6, 0.6, 1))), False, False, 0)
             if info["aktiv"]:
+                if ssid in bekannt:
+                    sym.pack_start(knopf(_("Details …"), lambda: wlan_details_zeigen(fenster, ssid, laden)),
+                                   False, False, 0)
                 return zeile(ssid, sym, unter=_("Verbunden"),
                              kachel=Kachel("blau", "network-wireless-symbolic", 24))
+            if ssid in bekannt:
+                mb = Gtk.MenuButton()
+                mb.set_image(Gtk.Image.new_from_icon_name("view-more-horizontal-symbolic", Gtk.IconSize.MENU))
+                mb.set_relief(Gtk.ReliefStyle.NONE)
+                mb.set_valign(Gtk.Align.CENTER)
+                m = Gtk.Menu()
+                auto = run("nmcli", "-g", "connection.autoconnect", "connection", "show", "id", ssid).strip() != "no"
+                for text, aktion in ((_("Verbinden"), lambda: verbinden(ssid, info, bekannt)),
+                                     ((_("Nicht mehr automatisch verbinden") if auto else _("Automatisch verbinden")),
+                                      lambda: (wlan_auto_setzen(ssid, not auto), laden())),
+                                     (_("Dieses Netzwerk ignorieren …"),
+                                      lambda: wlan_ignorieren_fragen(fenster, ssid) and laden())):
+                    e = Gtk.MenuItem(label=text)
+                    e.connect("activate", lambda _e, a=aktion: a())
+                    m.append(e)
+                m.show_all()
+                mb.set_popup(m)
+                sym.pack_start(mb, False, False, 0)
+                return zeile(ssid, sym, bei_klick=lambda: verbinden(ssid, info, bekannt))
             b = knopf(_("Verbinden"), lambda: verbinden(ssid, info, bekannt))
             sym.pack_start(b, False, False, 0)
             return zeile(ssid, sym)
@@ -718,17 +850,22 @@ def bereich_wlan(fenster):
         netzbox.pack_start(gruppe(*[netzzeile(k, v) for k, v in andere[:15]] or
                                   [zeile(_("Keine weiteren Netzwerke gefunden"))],
                                   titel=_("Andere Netzwerke")), False, False, 0)
-        netzbox.pack_start(knopfleiste(knopf(_("Neu suchen"), lambda: laden(True)),
+        def anderes():
+            erg = wlan_anderes(fenster)
+            if erg:
+                im_hintergrund(lambda: ok(*erg[1], timeout=45), lambda e: laden() if e else fehler(erg[0]))
+        netzbox.pack_start(knopfleiste(knopf(_("Anderes …"), anderes), knopf(_("Neu suchen"), lambda: laden(True)),
                                        programm_knopf(_("Weitere Optionen …"), "nm-connection-editor",
                                                       befehle=["nm-connection-editor"])), False, False, 0)
         netzbox.show_all()
 
-    def laden(neu=False):
+    def laden(neu=False, erstes=False):
         nonlocal an
-        an = run("nmcli", "-t", "-f", "WIFI", "radio").strip() == "enabled"
+        if not erstes:  # beim Oeffnen wurde der Funk eben erst abgefragt
+            an = run("nmcli", "-t", "-f", "WIFI", "radio").strip() == "enabled"
         im_hintergrund(lambda: wlan_netze(neu), zeigen)
     netzbox.pack_start(hinweis(_("Suche Netzwerke …")), False, False, 0)
-    laden()
+    laden(erstes=True)
     return s
 
 
@@ -954,22 +1091,7 @@ def bereich_batterie(fenster):
         s.pack_start(meldung, False, False, 0)
     # Bildschirm aus
     pm = "xfce4-power-manager"
-    opts = [(0, _("Nie")), (1, _("1 Minute")), (2, _("2 Minuten")), (5, _("5 Minuten")), (10, _("10 Minuten")),
-            (15, _("15 Minuten")), (30, _("30 Minuten")), (60, _("1 Stunde"))]
-    bat_aus = xint(pm, "/xfce4-power-manager/dpms-on-battery-off", 5)
-    ac_aus = xint(pm, "/xfce4-power-manager/dpms-on-ac-off", 10)
-    for wert in (bat_aus, ac_aus):
-        if wert not in [o[0] for o in opts]:
-            opts.append((wert, _("{n} Minuten").format(n=wert)))
-    opts.sort()
-    s.pack_start(gruppe(
-        auswahl(_("Bildschirm ausschalten (Batterie)"), opts, bat_aus,
-                lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-battery-sleep", "uint", v),
-                           xset(pm, "/xfce4-power-manager/dpms-on-battery-off", "uint", v))),
-        auswahl(_("Bildschirm ausschalten (Netzteil)"), opts, ac_aus,
-                lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-ac-sleep", "uint", v),
-                           xset(pm, "/xfce4-power-manager/dpms-on-ac-off", "uint", v))),
-        titel=_("Bei Inaktivität")), False, False, 0)
+    s.pack_start(gruppe(*bildschirm_aus_zeilen(), titel=_("Bei Inaktivität")), False, False, 0)
     if bat:
         # Deckel zu = Ruhezustand, wie am Mac (1 = Ruhezustand, 3 = nur sperren; ohne Einstellung sperrt Xfce nur)
         s.pack_start(gruppe(
@@ -1020,11 +1142,13 @@ ALLGEMEIN = [
     ("tempo", _("Tempo"), "orange", "power-profile-performance-symbolic"),
     (None,),
     ("anmeldeobjekte", _("Anmeldeobjekte"), "grau", "view-list-symbolic"),
-    ("sprache", _("Sprache & Region"), "blau", "preferences-desktop-locale-symbolic"),
+    ("/passwoerter", _("Passwörter"), "grau", "dialog-password-symbolic"),
     ("datum", _("Datum & Uhrzeit"), "blau", "preferences-system-time-symbolic"),
-    ("freigaben", _("Freigaben"), "grau", "preferences-system-sharing-symbolic"),
-    (None,),
+    ("sprache", _("Sprache & Region"), "blau", "preferences-desktop-locale-symbolic"),
+    ("freigaben", _("Teilen"), "grau", "preferences-system-sharing-symbolic"),
     ("timemachine", _("Einmachglas"), "gruen", "document-open-recent-symbolic"),
+    (None,),
+    ("!daten-uebernehmen", _("Daten von einem anderen Computer übernehmen"), "grau", "document-send-symbolic"),
 ]
 
 
@@ -1041,8 +1165,15 @@ def bereich_allgemein(fenster):
             blk = []
             continue
         ziel = e[0]
-        blk.append(zeile(e[1], kachel=Kachel(e[2], e[3], 24), pfeil=True,
-                         bei_klick=lambda z=ziel: fenster.zeige("allgemein/" + z)))
+        if ziel.startswith("!"):           # eigenes Programm
+            if not have(ziel[1:]):
+                continue
+            klick = (lambda z=ziel[1:]: desktop_starten(z, befehle=[z]))
+        elif ziel.startswith("/"):         # andere Seite oben in der Liste
+            klick = (lambda z=ziel[1:]: fenster.zeige(z))
+        else:
+            klick = (lambda z=ziel: fenster.zeige("allgemein/" + z))
+        blk.append(zeile(e[1], kachel=Kachel(e[2], e[3], 24), pfeil=True, bei_klick=klick))
     return s
 
 
@@ -1421,7 +1552,7 @@ HILFEN_BEREICHE = [
     (_("Hören"), [
         ("audio", _("Audio"), "rot", "audio-volume-high-symbolic"),
         ("untertitel", _("Untertitel"), "dunkel", "media-view-subtitles-symbolic")]),
-    (_("Motorik"), [
+    (_("Physisch und motorisch"), [
         ("tastatur", _("Tastatur"), "grau", "input-keyboard-symbolic"),
         ("zeiger", _("Zeigersteuerung"), "blau", "input-mouse-symbolic")]),
     (_("Allgemein"), [
@@ -1811,13 +1942,95 @@ THEMEN = {  # Modus -> (GTK-Thema, Symbole)
 }
 
 
+AKZENT_DATEI = os.path.join(HOME, ".config/boskoop/akzent")
+AKZENT_BASIS = "#0860F2"       # Blau des WhiteSur-Themas
+AKZENTE = [("blau", _("Blau"), "#0860F2"), ("lila", _("Lila"), "#A550A7"), ("rosa", _("Rosa"), "#F74F9E"),
+           ("rot", _("Rot"), "#E8444A"), ("orange", _("Orange"), "#F7821B"), ("gelb", _("Gelb"), "#E0A800"),
+           ("gruen", _("Grün"), "#4FA83D"), ("graphit", _("Graphit"), "#8C8C8C")]
+MODUS_AUTO = os.path.join(HOME, ".config/boskoop/modus-automatisch")
+
+
+def akzent_jetzt():
+    a = lies(AKZENT_DATEI).strip()
+    return a if a in dict((k, 0) for k, _n, _f in AKZENTE) else "blau"
+
+
+def thema_ordner(name):
+    for d in (os.path.join(HOME, ".themes"), os.path.join(HOME, ".local/share/themes"), "/usr/share/themes"):
+        if os.path.isdir(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return None
+
+
+def akzent_thema(basis, akzent):
+    """GTK-Thema in der Akzentfarbe: Kopie der gtk-3.0-CSS mit ersetzter Farbe, alles andere verlinkt.
+    Name traegt die Farbe, damit offene Programme den Wechsel bemerken."""
+    if akzent == "blau":
+        return basis
+    name = "%s-%s" % (basis, akzent)
+    quelle = thema_ordner(basis)
+    if not quelle:
+        return basis
+    ziel = os.path.join(HOME, ".local/share/themes", name)
+    farbe = dict((k, f) for k, _n, f in AKZENTE)[akzent]
+    r, g, b = (int(farbe[i:i + 2], 16) for i in (1, 3, 5))
+    try:
+        if os.path.isdir(ziel):
+            shutil.rmtree(ziel)
+        os.makedirs(os.path.join(ziel, "gtk-3.0"))
+        for e in os.listdir(quelle):
+            if e not in ("gtk-3.0", "index.theme"):
+                os.symlink(os.path.join(quelle, e), os.path.join(ziel, e))
+        for e in os.listdir(os.path.join(quelle, "gtk-3.0")):
+            q = os.path.join(quelle, "gtk-3.0", e)
+            z = os.path.join(ziel, "gtk-3.0", e)
+            if e.endswith(".css"):
+                t = lies(q)
+                t = re.sub(re.escape(AKZENT_BASIS), farbe, t, flags=re.I)
+                t = t.replace("rgba(8, 96, 242,", "rgba(%d, %d, %d," % (r, g, b))
+                with open(z, "w", encoding="utf-8") as f:
+                    f.write(t)
+            else:
+                os.symlink(q, z)
+        with open(os.path.join(ziel, "index.theme"), "w", encoding="utf-8") as f:
+            f.write(re.sub(r"(?m)^Name=.*$", "Name=" + name, lies(os.path.join(quelle, "index.theme"))))
+    except OSError:
+        return basis
+    return name
+
+
+def akzent_aufraeumen(behalten):
+    d = os.path.join(HOME, ".local/share/themes")
+    try:
+        namen = os.listdir(d)
+    except OSError:
+        return
+    for n in namen:
+        for basis, _sym in THEMEN.values():
+            for k, _n, _f in AKZENTE:
+                if n == "%s-%s" % (basis, k) and n not in behalten:
+                    shutil.rmtree(os.path.join(d, n), ignore_errors=True)
+
+
+def akzent_setzen(akzent):
+    os.makedirs(os.path.dirname(AKZENT_DATEI), exist_ok=True)
+    with open(AKZENT_DATEI, "w") as f:
+        f.write(akzent + "\n")
+    modus_setzen(modus_jetzt())
+
+
 def modus_jetzt():
     t = xget("xsettings", "/Net/ThemeName", "") or ""
     return "dunkel" if "dark" in t.lower() else "hell"
 
 
 def modus_setzen(m):
+    if m == "auto":
+        m = "hell" if 7 <= time.localtime().tm_hour < 19 else "dunkel"
     thema, symbole = THEMEN[m]
+    basis = thema
+    thema = akzent_thema(basis, akzent_jetzt())
+    akzent_aufraeumen({"%s-%s" % (t, akzent_jetzt()) for t, _s in THEMEN.values()})
     alt = xget("xsettings", "/Net/ThemeName", "") or ""
     # Groesse (-hdpi/-xhdpi) des bisherigen Themas fuer die Fensterrahmen beibehalten
     xset("xsettings", "/Net/ThemeName", "string", thema)
@@ -1825,7 +2038,7 @@ def modus_setzen(m):
         xset("xsettings", "/Net/IconThemeName", "string", symbole)
     rahmen = xget("xfwm4", "/general/theme", "") or ""
     zusatz = re.search(r"(-x?hdpi)$", rahmen)
-    neu = thema + (zusatz.group(1) if zusatz else "")
+    neu = basis + (zusatz.group(1) if zusatz else "")
     if thema_da(neu):
         xset("xfwm4", "/general/theme", "string", neu)
     gset("org.gnome.desktop.interface", "color-scheme", "'prefer-dark'" if m == "dunkel" else "'default'")
@@ -1903,6 +2116,14 @@ class ModusKarte(Gtk.Button):
 
     def malen(self, w, cr, modus, gewaehlt):
         W, H = 92, 62
+        if modus == "auto":         # halb hell, halb dunkel
+            for m, x in (("hell", 0), ("dunkel", W / 2)):
+                cr.save()
+                cr.rectangle(x, 0, W / 2, H)
+                cr.clip()
+                self.malen(w, cr, m, gewaehlt)
+                cr.restore()
+            return
         bg = (0.93, 0.93, 0.94) if modus == "hell" else (0.16, 0.16, 0.17)
         bar = (0.82, 0.82, 0.84) if modus == "hell" else (0.28, 0.28, 0.30)
         r = 7
@@ -1932,22 +2153,104 @@ class ModusKarte(Gtk.Button):
             cr.fill()
 
 
+def modus_automatisch_setzen(an):
+    datei_schalten(MODUS_AUTO, an)
+    if have("systemctl"):
+        ok("systemctl", "--user", "enable" if an else "disable", "--now", "boskoop-modus.timer")
+
+
+def gtk_ini_lesen(schluessel, vorgabe):
+    m = re.search(r"(?m)^\s*%s\s*=\s*(\S+)" % re.escape(schluessel),
+                  lies(os.path.join(HOME, ".config/gtk-3.0/settings.ini")))
+    return m.group(1) if m else vorgabe
+
+
+def gtk_ini_setzen(schluessel, wert):
+    """Eintrag in ~/.config/gtk-3.0/settings.ini (gilt fuer neu geoeffnete Programme)."""
+    p = os.path.join(HOME, ".config/gtk-3.0/settings.ini")
+    cp = configparser.RawConfigParser()
+    cp.optionxform = str
+    try:
+        cp.read(p, encoding="utf-8")
+    except configparser.Error:
+        return
+    if not cp.has_section("Settings"):
+        cp.add_section("Settings")
+    cp.set("Settings", schluessel, wert)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        cp.write(f, space_around_delimiters=False)
+
+
+class FarbPunkt(Gtk.Button):
+    """Runder Farbknopf fuer die Akzentfarbe."""
+
+    def __init__(self, farbe, titel, gewaehlt, aktion):
+        super().__init__()
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_tooltip_text(titel)
+        self.get_style_context().add_class("farbpunkt")
+        da = Gtk.DrawingArea()
+        da.set_size_request(24, 24)
+        rgb = hex_rgb(farbe)
+
+        def malen(_w, cr):
+            cr.arc(12, 12, 10, 0, 2 * math.pi)
+            cr.set_source_rgb(*rgb)
+            cr.fill()
+            if gewaehlt:
+                cr.arc(12, 12, 4, 0, 2 * math.pi)
+                cr.set_source_rgb(1, 1, 1)
+                cr.fill()
+        da.connect("draw", malen)
+        self.add(da)
+        self.connect("clicked", lambda _b: aktion())
+
+
 def bereich_erscheinungsbild(fenster):
     s = seite()
-    jetzt = modus_jetzt()
+    auto = os.path.exists(MODUS_AUTO)
+    jetzt = "auto" if auto else modus_jetzt()
     karten = Gtk.Box(spacing=18)
 
-    def waehlen(m):
-        modus_setzen(m)
+    def neu_zeigen():
         GLib.timeout_add(600, lambda: (fenster.design_neu(), fenster.zeige("erscheinungsbild", neu=True), False)[2])
-    for m, t in (("hell", _("Hell")), ("dunkel", _("Dunkel"))):
-        karten.pack_start(ModusKarte(m, t, m == jetzt, thema_da(THEMEN[m][0]), waehlen), False, False, 0)
-    r = zeile(_("Erscheinungsbild"), karten)
+
+    def waehlen(m):
+        modus_automatisch_setzen(m == "auto")
+        modus_setzen(m)
+        neu_zeigen()
+    hell_da = thema_da(THEMEN["hell"][0])
+    for m, t in (("hell", _("Hell")), ("dunkel", _("Dunkel")), ("auto", _("Automatisch"))):
+        karten.pack_start(ModusKarte(m, t, m == jetzt, hell_da or m == "dunkel", waehlen), False, False, 0)
+    r = zeile(_("Erscheinungsbild"), karten,
+              unter=_("Automatisch: hell am Tag, dunkel ab 19 Uhr.") if auto else None)
     s.pack_start(gruppe(r), False, False, 0)
-    if not thema_da(THEMEN["hell"][0]):
+    if not hell_da:
         s.pack_start(hinweis(_("Das helle Design ist noch nicht installiert.")), False, False, 0)
-    # Rollbalken wie am Mac: nur beim Scrollen einblenden
-    s.pack_start(knopfleiste(programm_knopf(_("Weitere Designs …"), "xfce-ui-settings",
+    # Akzentfarbe wie am Mac
+    akzent = akzent_jetzt()
+    punkte = Gtk.Box(spacing=2)
+
+    def farbe_waehlen(k):
+        akzent_setzen(k)
+        neu_zeigen()
+    for k, n, f in AKZENTE:
+        punkte.pack_start(FarbPunkt(f, n, k == akzent, lambda k=k: farbe_waehlen(k)), False, False, 0)
+    warp = gtk_ini_lesen("gtk-primary-button-warps-slider", "true") != "false"
+    s.pack_start(gruppe(zeile(_("Akzentfarbe"), punkte,
+                              unter=dict((k, n) for k, n, _f in AKZENTE)[akzent]),
+                        titel=_("Thema")), False, False, 0)
+    s.pack_start(gruppe(auswahl(_("Klicken auf den Rollbalken bewirkt"),
+                                [("seite", _("Blättern um eine Seite")), ("stelle", _("Anzeigen dieser Stelle"))],
+                                "stelle" if warp else "seite",
+                                lambda v: gtk_ini_setzen("gtk-primary-button-warps-slider",
+                                                         "true" if v == "stelle" else "false"),
+                                unter=_("Gilt für neu geöffnete Programme.")),
+                        titel=_("Fenster")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Mehr in den Bedienungshilfen …"),
+                                   lambda: fenster.zeige("bedienungshilfen/anzeige")),
+                             programm_knopf(_("Weitere Designs …"), "xfce-ui-settings",
                                             befehle=["xfce4-appearance-settings"])), False, False, 0)
     return s
 
@@ -1964,6 +2267,42 @@ def obere_leiste():
     return None
 
 
+LEISTE_CONF = os.path.join(HOME, ".config/boskoop/leiste.conf")
+LEISTE_TEILE = ("wlan", "bluetooth", "akku", "ton")
+
+
+def leiste_conf_da():
+    """Kennen die boskoop-Leisten-Menues leiste.conf (Symbole einzeln ausblenden)?"""
+    for p in glob.glob("/usr/lib/*/xfce4/panel/plugins/libboskoop-leiste.so"):
+        try:
+            with open(p, "rb") as f:
+                if b"leiste.conf" in f.read():
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def leiste_conf_lesen():
+    w = dict((k, "immer") for k in LEISTE_TEILE)
+    for z in lies(LEISTE_CONF).splitlines():
+        if "=" in z and not z.startswith("#"):
+            k, v = z.split("=", 1)
+            if k.strip() in w:
+                w[k.strip()] = v.strip()
+    return w
+
+
+def leiste_conf_schreiben(w):
+    os.makedirs(os.path.dirname(LEISTE_CONF), exist_ok=True)
+    neu = LEISTE_CONF + ".neu"
+    with open(neu, "w", encoding="utf-8") as f:
+        f.write("# Symbole oben rechts (boskoop-einstellungen): immer, aktiv oder aus\n")
+        for k in LEISTE_TEILE:
+            f.write("%s=%s\n" % (k, w[k]))
+    os.replace(neu, LEISTE_CONF)
+
+
 def bereich_menueleiste(fenster):
     s = seite()
     n = obere_leiste()
@@ -1973,6 +2312,36 @@ def bereich_menueleiste(fenster):
                                     [(0, _("Nie")), (2, _("Immer")), (1, _("Bei Fenstern im Weg"))],
                                     xint("xfce4-panel", eig, 0),
                                     lambda v: xset("xfce4-panel", eig, "uint", v))), False, False, 0)
+        stil_eig = "/panels/panel-%s/background-style" % n
+        rgba_eig = "/panels/panel-%s/background-rgba" % n
+
+        def hintergrund(an):
+            if an:
+                xset("xfce4-panel", stil_eig, "uint", 0)
+            else:
+                ok("xfconf-query", "-c", "xfce4-panel", "-p", rgba_eig, "-n", "-t", "double", "-t", "double",
+                   "-t", "double", "-t", "double", "-s", "0", "-s", "0", "-s", "0", "-s", "0")
+                xset("xfce4-panel", stil_eig, "uint", 1)
+        s.get_children()[-1].liste.add(
+            schalter(_("Menüleistenhintergrund anzeigen"), xint("xfce4-panel", stil_eig, 0) == 0, hintergrund,
+                     unter=_("Aus: das Hintergrundbild scheint durch die Menüleiste.")))
+    # Symbole der boskoop-Menues oben rechts
+    if leiste_conf_da():
+        werte = leiste_conf_lesen()
+
+        def setzen(k, v):
+            werte[k] = v
+            leiste_conf_schreiben(werte)
+        immer_aus = [("immer", _("Anzeigen")), ("aus", _("Nicht anzeigen"))]
+        s.pack_start(gruppe(
+            auswahl(_("WLAN"), immer_aus, werte["wlan"], lambda v: setzen("wlan", v)),
+            auswahl(_("Bluetooth"), [("immer", _("Anzeigen")), ("aktiv", _("Wenn verbunden")),
+                                     ("aus", _("Nicht anzeigen"))], werte["bluetooth"],
+                    lambda v: setzen("bluetooth", v)),
+            auswahl(_("Batterie"), immer_aus, werte["akku"], lambda v: setzen("akku", v)),
+            auswahl(_("Ton"), immer_aus, werte["ton"], lambda v: setzen("ton", v)),
+            titel=_("Optionen für die Menüleiste"),
+            fuss=_("Alles bleibt im Kontrollzentrum erreichbar, auch wenn das Symbol fehlt.")), False, False, 0)
     # Uhr in der Leiste
     uhr = None
     for p in xliste("xfce4-panel"):
@@ -2010,13 +2379,56 @@ def bereich_menueleiste(fenster):
 
 
 # ---------------------------------------------------------------- Spotlight
+LUPE_CONF = os.path.join(HOME, ".config/boskoop/lupe.conf")
+LUPE_KATEGORIEN = [("programme", _("Programme")), ("dateien", _("Dateien")), ("ordner", _("Ordner")),
+                   ("rechner", _("Rechner")), ("umrechnung", _("Umrechnungen und Währungen")),
+                   ("internet", _("Im Internet suchen"))]
+
+
+def lupe_aus_lesen():
+    aus = set()
+    for z in lies(LUPE_CONF).splitlines():
+        if z.strip().startswith("aus="):
+            aus |= {w.strip() for w in z.split("=", 1)[1].split(",") if w.strip()}
+    return aus
+
+
+def lupe_aus_schreiben(aus):
+    os.makedirs(os.path.dirname(LUPE_CONF), exist_ok=True)
+    with open(LUPE_CONF, "w", encoding="utf-8") as f:
+        f.write("# Lupe: diese Ergebnisse nicht zeigen (boskoop-einstellungen)\n")
+        f.write("aus=%s\n" % ",".join(k for k, _n in LUPE_KATEGORIEN if k in aus))
+
+
 def bereich_spotlight(fenster):
     s = seite()
     s.pack_start(kopf("grau", "system-search-symbolic", _("Lupe"),
-                      _("Programme, Dateien und Einstellungen schnell finden, wie Spotlight am Mac. Drücke ⌘ + Leertaste.")),
+                      _("Programme, Dateien und Ordner schnell finden, rechnen und umrechnen. "
+                        "Drücke ⌘ + Leertaste.")),
                  False, False, 0)
-    s.pack_start(gruppe(zeile(_("Tastenkürzel"), wert_label("⌘ + " + _("Leertaste"))),
-                        zeile(_("Durchsucht"), wert_label(_("Programme, Dateien, Einstellungen")))), False, False, 0)
+    aus = lupe_aus_lesen()
+
+    def kat(k, an):
+        if an:
+            aus.discard(k)
+        else:
+            aus.add(k)
+        lupe_aus_schreiben(aus)
+    s.pack_start(gruppe(*[schalter(n, k not in aus, lambda an, k=k: kat(k, an)) for k, n in LUPE_KATEGORIEN],
+                        titel=_("Ergebnisse"),
+                        fuss=_("Gesucht wird nur in deinem eigenen Ordner. Die Lupe merkt sich keine Suchen, "
+                               "es gibt also keinen Verlauf zum Löschen.")), False, False, 0)
+    kurz = "/commands/custom/<Super>space"
+
+    def zuruecksetzen():
+        xset("xfce4-keyboard-shortcuts", kurz, "string", "boskoop-spotlight")
+        fenster.zeige("spotlight", neu=True)
+    if (xget("xfce4-keyboard-shortcuts", kurz, "") or "") == "boskoop-spotlight":
+        kurz_zeile = zeile(_("Tastenkürzel"), wert_label("⌘ + " + _("Leertaste")))
+    else:
+        kurz_zeile = zeile(_("Tastenkürzel"), knopf(_("Zurücksetzen"), zuruecksetzen),
+                           unter=_("⌘ + Leertaste öffnet gerade nicht die Lupe. Zurücksetzen legt es wieder darauf."))
+    s.pack_start(gruppe(kurz_zeile), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Lupe öffnen"), befehle=["boskoop-spotlight"])), False, False, 0)
     return s
 
@@ -2160,6 +2572,22 @@ def dock_ordnung_da():
     return False
 
 
+def programm_kann(name, merkmal):
+    """Steckt die boskoop-Aenderung (erkennbar an einem Text im Programm) im installierten Programm?"""
+    p = name if name.startswith("/") else (shutil.which(name) or ("/usr/bin/" + name))
+    try:
+        with open(p, "rb") as f:
+            return merkmal in f.read()
+    except OSError:
+        return False
+
+
+OBEN_VOLLBILD_AUS = os.path.join(HOME, ".config/boskoop/kein-oben-vollbild")
+KACHELN_ABSTAND = os.path.join(HOME, ".config/boskoop/kacheln-abstand")
+SCHREIBTISCH_KLICK_AUS = os.path.join(HOME, ".config/boskoop/kein-schreibtisch-klick")
+VOGEL_NACH_PROGRAMM = os.path.join(HOME, ".config/boskoop/vogel-nach-programm")
+
+
 def datei_schalten(pfad, an):
     if an:
         os.makedirs(os.path.dirname(pfad), exist_ok=True)
@@ -2225,13 +2653,26 @@ def bereich_dock(fenster):
                     lambda v: gset(PLANK, "position", "'%s'" % v, PLANK_PFAD)),
         ]
         if genie_da():
-            zeilen.append(auswahl(_("Fenster minimieren mit"), [("genie", _("Genie-Effekt")),
-                                                               ("linear", _("Linear-Effekt"))],
+            zeilen.append(auswahl(_("Effekt beim Ablegen"), [("genie", _("Genie-Effekt")),
+                                                            ("linear", _("Linear-Effekt"))],
                                   "linear" if os.path.exists(GENIE_AUS) else "genie",
                                   lambda v: datei_schalten(GENIE_AUS, v == "linear")))
+        zeilen.append(auswahl(_("Doppelklick auf die Titelleiste"),
+                              [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
+                               ("none", _("Keine Aktion"))],
+                              doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v)))
         if ins_symbol_da():
-            zeilen.append(schalter(_("Fenster hinter Programmsymbol minimieren"), os.path.exists(INS_SYMBOL),
+            zeilen.append(schalter(_("Fenster hinter Programmsymbol im Dock ablegen"), os.path.exists(INS_SYMBOL),
                                    lambda an: datei_schalten(INS_SYMBOL, an)))
+        s.pack_start(gruppe(*zeilen, titel=_("Dock")), False, False, 0)
+        zeilen = [
+            schalter(_("Dock automatisch ein- und ausblenden"), hide != "none",
+                     lambda an: gset(PLANK, "hide-mode", "'auto'" if an else "'none'", PLANK_PFAD)),
+            schalter(_("Öffnen von Programmen animieren"), plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
+                     lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"})),
+            schalter(_("Anzeige für geöffnete Programme einblenden"), plank_thema_lesen("IndicatorSize", 5) > 0,
+                     lambda an: plank_thema_setzen({"IndicatorSize": "5" if an else "0"})),
+        ]
         if dock_ordnung_da():
             # wie am Mac: Programme links, Strich, Ordner und Papierkorb rechts
             zeilen.append(schalter(_("Ordner rechts vom Strich halten, neue Programme links davon"),
@@ -2240,25 +2681,21 @@ def bereich_dock(fenster):
             zeilen.append(schalter(_("Trennstrich zwischen Programmen und Ordnern"),
                                    not os.path.exists(DOCK_OHNE_STRICH),
                                    lambda an: datei_schalten(DOCK_OHNE_STRICH, not an)))
-        zeilen += [
-            auswahl(_("Doppelklick auf die Titelleiste eines Fensters"),
-                    [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
-                     ("none", _("Keine Aktion"))],
-                    doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v)),
-            schalter(_("Dock automatisch ein- und ausblenden"), hide != "none",
-                     lambda an: gset(PLANK, "hide-mode", "'auto'" if an else "'none'", PLANK_PFAD)),
-            schalter(_("Öffnen von Programmen animieren"), plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
-                     lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"})),
-            schalter(_("Anzeige für geöffnete Programme einblenden"), plank_thema_lesen("IndicatorSize", 5) > 0,
-                     lambda an: plank_thema_setzen({"IndicatorSize": "5" if an else "0"})),
-        ]
-        s.pack_start(gruppe(*zeilen, titel=_("Dock")), False, False, 0)
+        s.pack_start(gruppe(*zeilen), False, False, 0)
     else:
         s.pack_start(hinweis(_("Das Dock (Plank) ist nicht installiert.")), False, False, 0)
     # Schreibtisch
     stil = xint("xfce4-desktop", "/desktop-icons/style", 2)
-    zeilen = [schalter(_("Objekte auf dem Schreibtisch anzeigen"), stil != 0,
+    zeilen = [schalter(_("Objekte auf dem Schreibtisch einblenden"), stil != 0,
                        lambda an: xset("xfce4-desktop", "/desktop-icons/style", "int", 2 if an else 0))]
+    if programm_kann("xfdesktop", b"kein-schreibtisch-klick"):
+        zeilen.append(auswahl(_("Zum Anzeigen des Schreibtischs auf Hintergrundbild klicken"),
+                              [("immer", _("Immer")), ("nie", _("Nie"))],
+                              "nie" if os.path.exists(SCHREIBTISCH_KLICK_AUS) else "immer",
+                              lambda v: datei_schalten(SCHREIBTISCH_KLICK_AUS, v == "nie"),
+                              unter=_("Durch Klicken auf das Hintergrundbild flitzen alle Fenster an den Rand, "
+                                      "damit du an deine Schreibtischobjekte kommst. Geht nur, wenn "
+                                      "Objekte eingeblendet sind.")))
     if have("xdg-settings"):
         browser, jetzt = browser_liste()
         if browser:
@@ -2266,10 +2703,33 @@ def bereich_dock(fenster):
                                   lambda v: ok("xdg-settings", "set", "default-web-browser", v)))
     s.pack_start(gruppe(*zeilen, titel=_("Schreibtisch")), False, False, 0)
     # Fenster
-    s.pack_start(gruppe(schalter(_("Fenster durch Ziehen an Bildschirmränder anordnen"),
-                                 xbool("xfwm4", "/general/tile_on_move", True),
-                                 lambda an: xset("xfwm4", "/general/tile_on_move", "bool", an)),
-                        titel=_("Fenster")), False, False, 0)
+    zeilen = [schalter(_("Fenster zum Anordnen an Bildschirmrand ziehen"),
+                       xbool("xfwm4", "/general/tile_on_move", True),
+                       lambda an: xset("xfwm4", "/general/tile_on_move", "bool", an))]
+    if programm_kann("xfwm4", b"kein-oben-vollbild"):
+        zeilen.append(schalter(_("Fenster für Vollbild an den oberen Rand ziehen"),
+                               not os.path.exists(OBEN_VOLLBILD_AUS),
+                               lambda an: datei_schalten(OBEN_VOLLBILD_AUS, not an),
+                               unter=_("Aus: das Fenster füllt dann den Bildschirm, Menüleiste und Dock "
+                                       "bleiben sichtbar.")))
+    if programm_kann("xfwm4", b"kacheln-abstand"):
+        zeilen.append(schalter(_("Als Kacheln angezeigte Fenster haben Abstand"), os.path.exists(KACHELN_ABSTAND),
+                               lambda an: datei_schalten(KACHELN_ABSTAND, an)))
+    s.pack_start(gruppe(*zeilen, titel=_("Fenster")), False, False, 0)
+    # Vogelperspektive (wie Mission Control)
+    zeilen = [zeile(_("Vogelperspektive"), wert_label(_("3 Finger nach oben")),
+                    unter=_("Alle Fenster und Schreibtische im Überblick.")),
+              zeile(_("Schreibtisch wechseln"), wert_label(_("3 Finger seitlich"))),
+              schalter(_("Beim Programmwechsel den Schreibtisch mit seinen Fenstern zeigen"),
+                       (xget("xfwm4", "/general/activate_action", "bring") or "bring") == "switch",
+                       lambda an: xset("xfwm4", "/general/activate_action", "string", "switch" if an else "bring"),
+                       unter=_("Aus: das Fenster kommt zu dir auf den aktuellen Schreibtisch."))]
+    if programm_kann("boskoop-mission", b"vogel-nach-programm"):
+        zeilen.append(schalter(_("Fenster nach Programm gruppieren"), os.path.exists(VOGEL_NACH_PROGRAMM),
+                               lambda an: datei_schalten(VOGEL_NACH_PROGRAMM, an)))
+    s.pack_start(gruppe(*zeilen, titel=_("Vogelperspektive"),
+                        fuss=_("Die Vogelperspektive zeigt alle offenen Fenster und deine Schreibtische "
+                               "auf einen Blick.")), False, False, 0)
     # Aktive Ecken
     werte = ecken_lesen()
 
@@ -2281,12 +2741,8 @@ def bereich_dock(fenster):
     s.pack_start(gruppe(*[auswahl(namen[e], ECKEN_AKTIONEN, werte[e], lambda v, e=e: ecke(e, v)) for e in ECKEN],
                         titel=_("Aktive Ecken"),
                         fuss=_("Was passiert, wenn der Zeiger in eine Bildschirmecke fährt.")), False, False, 0)
-    # Mission Control
-    s.pack_start(gruppe(zeile(_("Vogelperspektive"), wert_label(_("3 Finger nach oben")),
-                              unter=_("Alle Fenster und Schreibtische im Überblick.")),
-                        zeile(_("Schreibtisch wechseln"), wert_label(_("3 Finger seitlich"))),
-                        titel=_("Fenster und Schreibtische")), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Dock-Einstellungen …"), befehle=[["plank", "--preferences"]]),
+    s.pack_start(knopfleiste(knopf(_("Kurzbefehle …"), lambda: fenster.zeige("tastatur")),
+                             programm_knopf(_("Dock-Einstellungen …"), befehle=[["plank", "--preferences"]]),
                              programm_knopf(_("Fenster-Einstellungen …"), "xfce-wm-settings",
                                             befehle=["xfwm4-settings"])), False, False, 0)
     return s
@@ -2304,6 +2760,49 @@ def helligkeit():
         return p, akt, mx
     except ValueError:
         return None
+
+
+DREHUNG_GRAD = {"normal": 0, "left": 90, "inverted": 180, "right": 270}
+
+
+def bildschirm_modi():
+    """[(Ausgang, [Raten bei der aktuellen Aufloesung], aktuelle Rate, Drehung)] aus xrandr."""
+    erg, akt = [], None
+    for z in run("xrandr", "--current").splitlines():
+        m = re.match(r"^(\S+) connected(?: primary)? (\d+x\d+)\+\d+\+\d+ (normal|left|inverted|right)?", z)
+        if m:
+            akt = [m.group(1), [], None, m.group(3) or "normal", m.group(2)]
+            erg.append(akt)
+            continue
+        if not z.startswith(" "):
+            akt = None
+            continue
+        if akt is not None:
+            teile = z.split()
+            if teile and teile[0] in (akt[4], "x".join(reversed(akt[4].split("x")))):
+                for t in teile[1:]:
+                    r = re.match(r"^(\d+\.\d+)", t)
+                    if r:
+                        wert = r.group(1)
+                        if wert not in akt[1]:
+                            akt[1].append(wert)
+                        if "*" in t:
+                            akt[2] = wert
+    return [(a[0], a[1], a[2], a[3]) for a in erg]
+
+
+def bildschirm_setzen(name, rate=None, drehung=None):
+    cmd = ["xrandr", "--output", name]
+    if rate:
+        cmd += ["--rate", rate]
+    if drehung:
+        cmd += ["--rotate", drehung]
+    if ok(*cmd):
+        profil = xget("displays", "/ActiveProfile", "Default") or "Default"
+        if drehung:
+            xset("displays", "/%s/%s/Rotation" % (profil, name), "int", DREHUNG_GRAD[drehung])
+        if rate:
+            xset("displays", "/%s/%s/RefreshRate" % (profil, name), "double", rate)
 
 
 def bereich_displays(fenster):
@@ -2384,6 +2883,17 @@ def bereich_displays(fenster):
                                lambda w: ok("boskoop-nachtschicht", "an" if w else "aus"),
                                unter=_("Wärmere Farben am Abend, schont die Augen.")))
     s.pack_start(gruppe(*zeilen), False, False, 0)
+    # je Bildschirm: Wiederholrate und Rotation wie am Mac (xrandr, gemerkt im Xfce-Profil)
+    for name, raten, rate, drehung in bildschirm_modi():
+        z = []
+        if len(raten) > 1:
+            z.append(auswahl(_("Wiederholrate"), [(r, "%.0f Hz" % float(r)) for r in raten], rate,
+                             lambda v, n=name: bildschirm_setzen(n, rate=v)))
+        z.append(auswahl(_("Rotation"), [("normal", _("Standard")), ("left", "90°"), ("inverted", "180°"),
+                                         ("right", "270°")], drehung,
+                         lambda v, n=name: bildschirm_setzen(n, drehung=v)))
+        titel = _("Integriertes Display") if name.startswith(("eDP", "LVDS")) else name
+        s.pack_start(gruppe(*z, titel=titel if len(mons) > 1 else None), False, False, 0)
     nacht = programm_knopf(_("Kerzenlicht …"), "boskoop-nachtmodus", "redshift-gtk", befehle=["redshift-gtk"])
     s.pack_start(knopfleiste(nacht, programm_knopf(_("Anordnen und weitere Optionen …"), "xfce-display-settings",
                                                    befehle=["xfce4-display-settings"])), False, False, 0)
@@ -2414,11 +2924,57 @@ def bereich_bildschirmschoner(fenster):
             xset(SS, "/saver/idle-activation/delay", "int", v)
     s.pack_start(gruppe(auswahl(_("Bildschirmschoner starten bei Inaktivität nach"), opts, delay, setzen)),
                  False, False, 0)
+    # Motiv: boskoops eigener Schoner zuerst; mode 0 = nur schwarz, 2 = ein bestimmtes Motiv
+    motive = [(m, t) for m, t, d in (
+        ("screensavers-boskoop-alte-sorten", _("Alte Sorten (alte Linux-Oberflächen)"),
+         "/usr/share/applications/screensavers/boskoop-alte-sorten.desktop"),
+        ("screensavers-xfce-popsquares", _("Farbquadrate"), "/usr/share/applications/screensavers/xfce-popsquares.desktop"),
+        ("screensavers-xfce-floaters", _("Schwebende Symbole"), "/usr/share/applications/screensavers/xfce-floaters.desktop"),
+        ("screensavers-xfce-personal-slideshow", _("Eigene Fotos"),
+         "/usr/share/applications/screensavers/xfce-personal-slideshow.desktop")) if os.path.exists(d)]
+    motive.append(("schwarz", _("Nur schwarz")))
+    liste = xwerte(SS, "/saver/themes/list")
+    jetzt = "schwarz" if xint(SS, "/saver/mode", 0) == 0 else (liste[0] if liste else None)
+    if jetzt is not None and jetzt not in [m for m, _t in motive]:
+        motive.insert(-1, (jetzt, _("Anderes (eingestellt im Bildschirmschoner-Programm)")))
+
+    def motiv(m):
+        if m == "schwarz":
+            xset(SS, "/saver/mode", "int", 0)
+        else:
+            xwerte_setzen(SS, "/saver/themes/list", [m])
+            xset(SS, "/saver/mode", "int", 2)
+    s.pack_start(gruppe(auswahl(_("Motiv"), motive, jetzt, motiv,
+                                unter=_("„Alte Sorten“ gleitet langsam über einen Linux-Schreibtisch von früher. "
+                                        "Mit „Bewegung reduzieren“ zeigt es ruhige Standbilder."))),
+                 False, False, 0)
     s.pack_start(knopfleiste(knopf(_("Vorschau"), lambda: start("xfce4-screensaver-command", "-a"))
                              if have("xfce4-screensaver-command") else None,
                              programm_knopf(_("Bildschirmschoner wählen …"), "xfce4-screensaver-preferences",
                                             befehle=["xfce4-screensaver-preferences"])), False, False, 0)
     return s
+
+
+def bildschirm_aus_zeilen(bat=True):
+    pm = "xfce4-power-manager"
+    opts = [(0, _("Nie")), (1, _("1 Minute")), (2, _("2 Minuten")), (5, _("5 Minuten")), (10, _("10 Minuten")),
+            (15, _("15 Minuten")), (30, _("30 Minuten")), (60, _("1 Stunde"))]
+    bat_aus = xint(pm, "/xfce4-power-manager/dpms-on-battery-off", 5)
+    ac_aus = xint(pm, "/xfce4-power-manager/dpms-on-ac-off", 10)
+    for wert in (bat_aus, ac_aus):
+        if wert not in [o[0] for o in opts]:
+            opts.append((wert, _("{n} Minuten").format(n=wert)))
+    opts.sort()
+    zeilen = []
+    if bat:
+        zeilen.append(auswahl(_("Bildschirm ausschalten (Batterie)"), opts, bat_aus,
+                              lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-battery-sleep", "uint", v),
+                                         xset(pm, "/xfce4-power-manager/dpms-on-battery-off", "uint", v))))
+    zeilen.append(auswahl(_("Bildschirm ausschalten (Netzteil)") if bat else _("Bildschirm bei Inaktivität ausschalten"),
+                          opts, ac_aus,
+                          lambda v: (xset(pm, "/xfce4-power-manager/dpms-on-ac-sleep", "uint", v),
+                                     xset(pm, "/xfce4-power-manager/dpms-on-ac-off", "uint", v))))
+    return zeilen
 
 
 def bereich_sperrbildschirm(fenster):
@@ -2441,16 +2997,31 @@ def bereich_sperrbildschirm(fenster):
             xset(SS, "/lock/saver-activation/delay", "int", v)
     pm = "xfce4-power-manager"
     s.pack_start(gruppe(
+        *bildschirm_aus_zeilen(batterie_pfad() is not None),
         auswahl(_("Passwort verlangen nach Start des Bildschirmschoners"), opts, ld, setzen),
         schalter(_("Beim Zuklappen und Ruhezustand sperren"),
                  xbool(pm, "/xfce4-power-manager/lock-screen-suspend-hibernate", True),
                  lambda w: xset(pm, "/xfce4-power-manager/lock-screen-suspend-hibernate", "bool", w)),
     ), False, False, 0)
+    s.pack_start(gruppe(
+        schalter(_("Benutzer wechseln erlauben"), xbool(SS, "/lock/user-switching/enabled", True),
+                 lambda w: xset(SS, "/lock/user-switching/enabled", "bool", w),
+                 unter=_("Auf dem Sperrbildschirm kann sich jemand anderes mit seinem Konto anmelden.")),
+        schalter(_("Taste „Abmelden“ anzeigen"), xbool(SS, "/lock/logout/enabled", False),
+                 lambda w: xset(SS, "/lock/logout/enabled", "bool", w)),
+        titel=_("Auf dem Sperrbildschirm")), False, False, 0)
+    if kann_starten("lightdm-settings", befehle=["lightdm-settings"]):
+        s.pack_start(gruppe(zeile(_("Anmeldefenster"), pfeil=True,
+                                  unter=_("Benutzerliste oder Name und Passwort, Tasten zum Ausschalten. "
+                                          "Fragt nach deinem Passwort."),
+                                  bei_klick=lambda: desktop_starten("lightdm-settings", befehle=["lightdm-settings"]),
+                                  kachel=Kachel("blau", "system-users-symbolic", 24)),
+                            titel=_("Beim Einschalten und Benutzerwechsel")), False, False, 0)
     s.pack_start(gruppe(zeile(_("Bildschirmschoner"), pfeil=True, bei_klick=lambda: fenster.zeige("bildschirmschoner"),
-                              kachel=Kachel("petrol", "preferences-desktop-screensaver-symbolic", 24)),
-                        zeile(_("Bildschirm ausschalten"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
-                              kachel=Kachel("gruen", "battery-full-symbolic", 24))), False, False, 0)
-    s.pack_start(knopfleiste(knopf(_("Jetzt sperren"), lambda: start("xflock4")) if have("xflock4") else None),
+                              kachel=Kachel("petrol", "preferences-desktop-screensaver-symbolic", 24))),
+                 False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Optionen für Bedienungshilfen …"), lambda: fenster.zeige("bedienungshilfen")),
+                             knopf(_("Jetzt sperren"), lambda: start("xflock4")) if have("xflock4") else None),
                  False, False, 0)
     return s
 
@@ -2477,10 +3048,13 @@ def hintergruende():
 
 
 def hintergrund_jetzt():
-    for p in xliste("xfce4-desktop"):
-        if p.endswith("/last-image"):
-            return xget("xfce4-desktop", p, "")
-    return ""
+    eigs = [p for p in xliste("xfce4-desktop") if p.endswith("/last-image")]
+    # zuerst der angeschlossene Bildschirm: alte Eintraege (monitor0 ...) sind oft veraltet
+    for mon in re.findall(r"^(\S+) connected", run("xrandr", "--current"), re.M):
+        for p in sorted(eigs):
+            if "/monitor%s/" % mon in p:
+                return xget("xfce4-desktop", p, "")
+    return xget("xfce4-desktop", eigs[0], "") if eigs else ""
 
 
 def hintergrund_setzen(pfad):
@@ -2493,6 +3067,51 @@ def hintergrund_setzen(pfad):
         xset("xfce4-desktop", p.rsplit("/", 1)[0] + "/image-style", "int", 5)
     if have("boskoop-hintergrund-passend"):   # boskoop-Bilder in der Groesse des Bildschirms
         start("boskoop-hintergrund-passend")
+
+
+HINTERGRUND_FARBEN = [("#1F3A5F", _("Nachtblau")), ("#2E6FD8", _("Blau")), ("#4B8F6B", _("Grün")),
+                      ("#C9A227", _("Gelb")), ("#D9622B", _("Orange")), ("#B03A48", _("Rot")),
+                      ("#7B4FA0", _("Lila")), ("#4A4A4F", _("Grau")), ("#111114", _("Schwarz"))]
+WECHSEL = [("aus", _("Nie")), ("stunde", _("Jede Stunde")), ("tag", _("Jeden Tag")),
+           ("anmelden", _("Beim Anmelden")), ("minuten", _("Alle 5 Minuten"))]
+
+
+def hintergrund_wurzeln():
+    """Xfconf-Pfade .../monitorX/workspaceN aller Bildschirme und Schreibtische."""
+    w = sorted({p.rsplit("/", 1)[0] for p in xliste("xfce4-desktop")
+                if re.search(r"/workspace\d+/last-image$", p)})
+    if not w:
+        w = ["/backdrop/screen0/monitor%s/workspace0" % mon
+             for mon in re.findall(r"^(\S+) connected", run("xrandr", "--current"), re.M)]
+    return w
+
+
+def hintergrund_farbe(farbe):
+    r, g, b = hex_rgb(farbe)
+    for w in hintergrund_wurzeln():
+        xset("xfce4-desktop", w + "/image-style", "int", 0)
+        xset("xfce4-desktop", w + "/color-style", "int", 0)
+        ok("xfconf-query", "-c", "xfce4-desktop", "-p", w + "/rgba1", "-n", "-t", "double", "-t", "double",
+           "-t", "double", "-t", "double", "-s", "%.4f" % r, "-s", "%.4f" % g, "-s", "%.4f" % b, "-s", "1")
+
+
+def wechsel_jetzt():
+    w = (hintergrund_wurzeln() or [""])[0]
+    if not xbool("xfce4-desktop", w + "/backdrop-cycle-enable", False):
+        return "aus"
+    periode = xint("xfce4-desktop", w + "/backdrop-cycle-period", 2)
+    return {3: "anmelden", 4: "stunde", 5: "tag"}.get(periode, "minuten")
+
+
+def wechsel_setzen(v):
+    for w in hintergrund_wurzeln():
+        xset("xfce4-desktop", w + "/backdrop-cycle-enable", "bool", v != "aus")
+        if v != "aus":
+            xset("xfce4-desktop", w + "/backdrop-cycle-random-order", "bool", True)
+            periode = {"anmelden": 3, "stunde": 4, "tag": 5, "minuten": 1}[v]
+            xset("xfce4-desktop", w + "/backdrop-cycle-period", "int", periode)
+            if v == "minuten":
+                xset("xfce4-desktop", w + "/backdrop-cycle-timer", "uint", 5)
 
 
 def bereich_hintergrundbild(fenster):
@@ -2553,8 +3172,29 @@ def bereich_hintergrundbild(fenster):
     raster.set_column_spacing(10)
     raster.set_row_spacing(10)
     raster.set_homogeneous(True)
+    alle = xbool("xfce4-desktop", "/backdrop/single-workspace-mode", True)
+    s.pack_start(gruppe(auswahl(_("Bild zufällig wechseln"), WECHSEL, wechsel_jetzt(), wechsel_setzen,
+                                unter=_("Nimmt die Bilder aus dem Ordner des aktuellen Bildes.")),
+                        schalter(_("Auf allen Schreibtischen zeigen"), alle,
+                                 lambda an: xset("xfce4-desktop", "/backdrop/single-workspace-mode", "bool", an))),
+                 False, False, 0)
     s.pack_start(label(_("Bilder"), "gruppentitel"), False, False, 0)
     s.pack_start(raster, False, False, 0)
+    punkte = Gtk.FlowBox()
+    punkte.set_selection_mode(Gtk.SelectionMode.NONE)
+    punkte.set_max_children_per_line(12)
+
+    def farbe_waehlen(f, n):
+        hintergrund_farbe(f)
+        name_l.set_text(n)
+        pb = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 120 * skala, 75 * skala)
+        r, g, b = hex_rgb(f)
+        pb.fill((int(r * 255) << 24) | (int(g * 255) << 16) | (int(b * 255) << 8) | 0xff)
+        vorschau.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+    for f, n in HINTERGRUND_FARBEN:
+        punkte.add(FarbPunkt(f, n, False, lambda f=f, n=n: farbe_waehlen(f, n)))
+    s.pack_start(label(_("Farben"), "gruppentitel"), False, False, 0)
+    s.pack_start(punkte, False, False, 0)
     bilder = hintergruende()
 
     def eins(i=0):
@@ -2575,6 +3215,8 @@ def bereich_hintergrundbild(fenster):
             eins(i + 1)
         im_hintergrund(lambda: klein(bilder[i], 104, 66), fertig)
     eins()
+    s.pack_end(knopfleiste(knopf(_("Bildschirmschoner …"), lambda: fenster.zeige("bildschirmschoner"))),
+               False, False, 0)
     return s
 
 
@@ -2597,6 +3239,65 @@ def programm_name(kennung):
     return kennung, "application-x-executable"
 
 
+def xwerte(kanal, eig):
+    """Eintraege einer Xfconf-Liste."""
+    return [z.strip() for z in run("xfconf-query", "-c", kanal, "-p", eig).splitlines()
+            if z.strip() and not z.strip().startswith("Value is")]
+
+
+def xwerte_setzen(kanal, eig, werte):
+    if not werte:
+        ok("xfconf-query", "-c", kanal, "-p", eig, "-r")
+        return
+    args = ["xfconf-query", "-c", kanal, "-p", eig, "-n", "-a"]
+    for w in sorted(werte):
+        args += ["-t", "string", "-s", w]
+    ok(*args)
+
+
+NOTIFYD = "/usr/lib/x86_64-linux-gnu/xfce4/notifyd/xfce4-notifyd"
+# (Xfconf-Liste, Titel, Kurzform) -- steht ein Programm in der Liste, ist es AUS
+MITTEILUNG_LISTEN = [("/applications/muted_applications", _("Mitteilungen erlauben"), _("Einblenden")),
+                     ("/applications/excluded-from-log", _("In der Mitteilungszentrale aufbewahren"),
+                      _("Mitteilungszentrale")),
+                     ("/applications/denied-critical-notifications",
+                      _("Dringliche Mitteilungen auch bei „Nicht stören“"), _("Dringlich"))]
+
+
+def mitteilung_zusammenfassung(app, listen):
+    if app in listen[MITTEILUNG_LISTEN[0][0]]:
+        return _("Aus")
+    return ", ".join(kurz for eig, _t, kurz in MITTEILUNG_LISTEN if app not in listen[eig])
+
+
+def mitteilung_dialog(fenster, app, name, listen, row):
+    d = Gtk.Dialog(title=name, transient_for=fenster, modal=True)
+    d.add_button(_("Fertig"), Gtk.ResponseType.OK)
+    d.set_default_size(440, -1)
+    box = d.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(14)
+    zeilen = []
+
+    def setzen(eig, an):
+        menge = listen[eig]
+        (menge.discard if an else menge.add)(app)
+        xwerte_setzen(NOT, eig, menge)
+        for z in zeilen[1:]:
+            z.schalter.set_sensitive(app not in listen[MITTEILUNG_LISTEN[0][0]])
+    for eig, titel, _k in MITTEILUNG_LISTEN:
+        zeilen.append(schalter(titel, app not in listen[eig], lambda an, e=eig: setzen(e, an)))
+    for z in zeilen[1:]:
+        z.schalter.set_sensitive(app not in listen[MITTEILUNG_LISTEN[0][0]])
+    box.pack_start(gruppe(*zeilen, fuss=_("Dringliche Mitteilungen (etwa ein Wecker oder ein Anruf) kommen "
+                                          "sonst auch bei „Nicht stören“ durch.")), False, False, 0)
+    d.show_all()
+    d.run()
+    d.destroy()
+    if getattr(row, "unter", None):
+        row.unter.set_text(mitteilung_zusammenfassung(app, listen))
+
+
 def bereich_mitteilungen(fenster):
     s = seite()
     # neuere xfce4-notifyd speichern den Ort als Text (top-right), aeltere als Zahl
@@ -2611,44 +3312,36 @@ def bereich_mitteilungen(fenster):
             xset(NOT, "/notify-location", "string", v)
         else:
             xset(NOT, "/notify-location", "uint", orte.index(v))
-    s.pack_start(gruppe(
+    zeilen = []
+    if programm_kann(NOTIFYD, b"notification-display-fields"):
+        # am Mac "Vorschauen zeigen"; Xfce kennt keinen Sperrzustand fuer Mitteilungen, daher ohne "Wenn entsperrt"
+        zeilen.append(auswahl(_("Vorschauen zeigen"),
+                              [("full", _("Immer")), ("icon-summary", _("Nur Überschrift")),
+                               ("icon-appname", _("Nie"))],
+                              xget(NOT, "/notification-display-fields", "full") or "full",
+                              lambda v: xset(NOT, "/notification-display-fields", "string", v),
+                              unter=_("„Nie“ zeigt nur, welches Programm etwas meldet.")))
+    zeilen += [
         auswahl(_("Mitteilungen anzeigen"), [("top-right", _("Oben rechts")), ("top-left", _("Oben links")),
                                             ("bottom-right", _("Unten rechts")), ("bottom-left", _("Unten links"))],
                 pos, ort_setzen),
         auswahl(_("Ausblenden nach"), [(5, _("5 Sekunden")), (10, _("10 Sekunden")), (20, _("20 Sekunden"))],
                 xint(NOT, "/expire-timeout", 10), lambda v: xset(NOT, "/expire-timeout", "int", v)),
-        titel=_("Mitteilungszentrale")), False, False, 0)
-    bekannt = []
-    aus = run("xfconf-query", "-c", NOT, "-p", "/applications/known_applications")
-    for z in aus.splitlines()[2:] if aus.startswith("Value is an array") else aus.splitlines():
-        z = z.strip()
-        if z and not z.startswith("Value is"):
-            bekannt.append(z)
-    stumm = set()
-    aus = run("xfconf-query", "-c", NOT, "-p", "/applications/muted_applications")
-    for z in aus.splitlines():
-        z = z.strip()
-        if z and not z.startswith("Value is"):
-            stumm.add(z)
-    bekannt = sorted(set(bekannt), key=str.lower)
-
-    def stumm_setzen(app, an):
-        if an:
-            stumm.discard(app)
-        else:
-            stumm.add(app)
-        args = ["xfconf-query", "-c", NOT, "-p", "/applications/muted_applications", "-n", "-a"]
-        if not stumm:
-            ok("xfconf-query", "-c", NOT, "-p", "/applications/muted_applications", "-r")
-            return
-        for a in sorted(stumm):
-            args += ["-t", "string", "-s", a]
-        ok(*args)
+        schalter(_("Mitteilungen in der Mitteilungszentrale aufbewahren"), xbool(NOT, "/notification-log", True),
+                 lambda w: xset(NOT, "/notification-log", "bool", w)),
+    ]
+    s.pack_start(gruppe(*zeilen, titel=_("Mitteilungszentrale"),
+                        fuss=_("Die Mitteilungszentrale öffnest du mit einem Klick auf die Uhr in der Menüleiste.")),
+                 False, False, 0)
+    bekannt = sorted(set(xwerte(NOT, "/applications/known_applications")), key=str.lower)
+    listen = {eig: set(xwerte(NOT, eig)) for eig, _t, _k in MITTEILUNG_LISTEN}
     if bekannt:
         zeilen = []
         for a in bekannt:
             name, icon = programm_name(a)
-            r = schalter(name, a not in stumm, lambda w, a=a: stumm_setzen(a, w))
+            r = zeile(name, pfeil=True, unter=mitteilung_zusammenfassung(a, listen))
+            r.set_activatable(True)
+            r.bei_klick = lambda a=a, n=name, r=r: mitteilung_dialog(fenster, a, n, listen, r)
             bild = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR)
             bild.set_pixel_size(24)
             r.get_child().pack_start(bild, False, False, 0)
@@ -2663,15 +3356,96 @@ def bereich_mitteilungen(fenster):
     return s
 
 
+FOKUS_PLAN = os.path.join(HOME, ".config/boskoop/fokus-zeitplan")
+FOKUS_TIMER_DIR = os.path.join(HOME, ".config/systemd/user/boskoop-fokus.timer.d")
+
+
+def fokus_plan_lesen():
+    """(von, bis) als 'HH:MM' oder None, wenn kein Zeitplan an ist."""
+    w = dict(z.split("=", 1) for z in lies(FOKUS_PLAN).split() if "=" in z)
+    if re.match(r"^\d\d:\d\d$", w.get("von", "")) and re.match(r"^\d\d:\d\d$", w.get("bis", "")):
+        return w["von"], w["bis"]
+    return None
+
+
+def fokus_plan_setzen(plan):
+    """Zeitplan fuer 'Nicht stoeren': der Timer boskoop-fokus.timer bekommt die Uhrzeiten als Ergaenzung."""
+    if plan is None:
+        for p in (FOKUS_PLAN, os.path.join(FOKUS_TIMER_DIR, "zeiten.conf")):
+            if os.path.exists(p):
+                os.remove(p)
+        ok("systemctl", "--user", "disable", "--now", "boskoop-fokus.timer")
+        ok("systemctl", "--user", "daemon-reload")
+        return
+    von, bis = plan
+    os.makedirs(os.path.dirname(FOKUS_PLAN), exist_ok=True)
+    with open(FOKUS_PLAN, "w") as f:
+        f.write("von=%s\nbis=%s\n" % (von, bis))
+    os.makedirs(FOKUS_TIMER_DIR, exist_ok=True)
+    with open(os.path.join(FOKUS_TIMER_DIR, "zeiten.conf"), "w") as f:
+        f.write("# von boskoop-einstellungen (Fokus > Zeitplan)\n[Timer]\nOnCalendar=*-*-* %s:00\n"
+                "OnCalendar=*-*-* %s:00\n" % (von, bis))
+    ok("systemctl", "--user", "daemon-reload")
+    ok("systemctl", "--user", "enable", "boskoop-fokus.timer")
+    ok("systemctl", "--user", "restart", "boskoop-fokus.timer")
+    fokus_plan_anwenden(beim_start=False)
+
+
+def fokus_im_plan(plan, jetzt=None):
+    lt = jetzt or time.localtime()
+    m = lt.tm_hour * 60 + lt.tm_min
+    von, bis = [int(x[:2]) * 60 + int(x[3:]) for x in plan]
+    return von <= m < bis if von <= bis else (m >= von or m < bis)
+
+
+def fokus_plan_anwenden(beim_start=True):
+    """Vom Timer gerufen (--fokus-plan): im Zeitfenster an. Ausserhalb nur kurz nach dem Ende aus,
+    damit ein von Hand eingeschaltetes 'Nicht stoeren' nicht beim Anmelden verschwindet."""
+    plan = fokus_plan_lesen()
+    if not plan:
+        return
+    if fokus_im_plan(plan):
+        xset(NOT, "/do-not-disturb", "bool", True)
+        return
+    lt = time.localtime()
+    m = lt.tm_hour * 60 + lt.tm_min
+    ende = int(plan[1][:2]) * 60 + int(plan[1][3:])
+    if (m - ende) % 1440 < 5 or not beim_start:
+        xset(NOT, "/do-not-disturb", "bool", False)
+
+
 def bereich_fokus(fenster):
     s = seite()
     s.pack_start(kopf("indigo", "weather-clear-night-symbolic", _("Fokus"),
                       _("Mitteilungen stummschalten, damit du dich auf eine Sache konzentrieren kannst.")),
                  False, False, 0)
-    s.pack_start(gruppe(schalter(_("Nicht stören"), xbool(NOT, "/do-not-disturb", False),
-                                 lambda w: xset(NOT, "/do-not-disturb", "bool", w),
-                                 unter=_("Mitteilungen werden gesammelt, aber nicht eingeblendet."))),
-                 False, False, 0)
+    dnd = schalter(_("Nicht stören"), xbool(NOT, "/do-not-disturb", False),
+                   lambda w: xset(NOT, "/do-not-disturb", "bool", w),
+                   unter=_("Mitteilungen werden gesammelt, aber nicht eingeblendet."))
+    s.pack_start(gruppe(dnd), False, False, 0)
+    if not os.path.exists("/usr/lib/systemd/user/boskoop-fokus.timer") and \
+            not os.path.exists(os.path.join(HOME, ".config/systemd/user/boskoop-fokus.timer")):
+        return s
+    plan = fokus_plan_lesen()
+    uhrzeiten = [("%02d:%02d" % (h, m), "%02d:%02d" % (h, m)) for h in range(24) for m in (0, 30)]
+    von = auswahl(_("Von"), uhrzeiten, plan[0] if plan else "22:00", lambda v: neu())
+    bis = auswahl(_("Bis"), uhrzeiten, plan[1] if plan else "07:00", lambda v: neu())
+
+    def neu(an=None):
+        an = plan_sw.schalter.get_active() if an is None else an
+        von.set_sensitive(an)
+        bis.set_sensitive(an)
+        p = (von.auswahl.get_active_id(), bis.auswahl.get_active_id()) if an else None
+        im_hintergrund(lambda: fokus_plan_setzen(p),
+                       lambda _e: dnd.schalter.set_active(xbool(NOT, "/do-not-disturb", False)))
+    plan_sw = schalter(_("Nach Zeitplan einschalten"), plan is not None, lambda an: neu(an),
+                       unter=_("Jeden Tag, zum Beispiel nachts."))
+    von.set_sensitive(plan is not None)
+    bis.set_sensitive(plan is not None)
+    s.pack_start(gruppe(plan_sw, von, bis, titel=_("Zeitplan"),
+                        fuss=_("Welche Programme auch bei „Nicht stören“ dringliche Mitteilungen zeigen dürfen, "
+                               "stellst du unter Mitteilungen bei jedem Programm ein.")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Mitteilungen …"), lambda: fenster.zeige("mitteilungen"))), False, False, 0)
     return s
 
 
@@ -2688,6 +3462,27 @@ def pa_geraete(art):
                 erg.append((name, z.split(":", 1)[1].strip()))
             name = None
     return erg
+
+
+def pa_typen(art):
+    """Geraetename -> Art (HDMI, USB, Bluetooth, AirPlay, Integriert) wie am Mac in der Spalte 'Typ'."""
+    typ, name = {}, None
+    for z in run("pactl", "list", art).splitlines():
+        z = z.strip()
+        if z.startswith("Name:"):
+            name = z.split(":", 1)[1].strip()
+            typ[name] = ""
+        elif name and z.startswith("device.bus = "):
+            bus = z.split("=", 1)[1].strip().strip('"')
+            typ[name] = {"usb": "USB", "bluetooth": "Bluetooth", "pci": _("Integriert")}.get(bus, typ[name])
+        elif name and z.startswith('device.api = "bluez'):
+            typ[name] = "Bluetooth"
+    for n in typ:
+        if n.startswith("raop_sink."):
+            typ[n] = _("AirPlay")
+        elif "hdmi" in n.lower():
+            typ[n] = "HDMI"
+    return typ
 
 
 def pa_lautstaerke(was, ziel):
@@ -2711,9 +3506,23 @@ def bereich_ton(fenster):
                  ("blubb", _("Blubb")), ("glocke", _("Glocke")), ("ton", _("Ton"))]
         an = lambda k: t.get(k, "an") == "an"
         einst = lambda k, w: ok("boskoop-ton", "--einstellen", k, "an" if w else "aus")
+        r_hinweis = auswahl(_("Hinweiston"), toene, t.get("hinweis", "tropfen"),
+                            lambda n: subprocess.Popen(["boskoop-ton", "--hinweis", n]))
+        cb = r_hinweis.auswahl
+        h = cb.get_parent()
+        h.remove(cb)
+        spiel = Gtk.Button.new_from_icon_name("media-playback-start-symbolic", Gtk.IconSize.BUTTON)
+        spiel.set_relief(Gtk.ReliefStyle.NONE)
+        spiel.set_tooltip_text(_("Vorspielen"))
+        spiel.connect("clicked", lambda _b: start("paplay", "/usr/share/sounds/boskoop/stereo/hinweis-%s.wav"
+                                                  % cb.get_active_id()))
+        paar = Gtk.Box(spacing=2)
+        paar.set_valign(Gtk.Align.CENTER)
+        paar.pack_start(cb, False, False, 0)
+        paar.pack_start(spiel, False, False, 0)
+        h.pack_end(paar, False, False, 0)
         s.pack_start(gruppe(
-            auswahl(_("Hinweiston"), toene, t.get("hinweis", "tropfen"),
-                    lambda n: subprocess.Popen(["boskoop-ton", "--hinweis", n])),
+            r_hinweis,
             schalter(_("Warntöne abspielen"), xbool("xsettings", "/Net/EnableEventSounds", False),
                      lambda w: xset("xsettings", "/Net/EnableEventSounds", "bool", w)),
             schalter(_("Startton beim Anmelden"), an("startton"), lambda w: einst("startton", w)),
@@ -2738,6 +3547,7 @@ def bereich_ton(fenster):
     std_sink = run("pactl", "get-default-sink").strip()
     s.pack_start(gruppe(r_vol, titel=_("Ausgabe")), False, False, 0)
     if ausgaenge:
+        typen = pa_typen("sinks")
         rb_gruppe = None
         zeilen = []
         for name, beschr in ausgaenge:
@@ -2749,7 +3559,8 @@ def bereich_ton(fenster):
                 zeilen.append(zeile(beschr, rb, unter=_("AirPlay"),
                                     kachel=Kachel("blau", "network-wireless-symbolic", 24)))
             else:
-                zeilen.append(zeile(beschr, rb, kachel=Kachel("grau", "audio-speakers-symbolic", 24)))
+                zeilen.append(zeile(beschr, rb, unter=typen.get(name) or None,
+                                    kachel=Kachel("grau", "audio-speakers-symbolic", 24)))
         s.pack_start(gruppe(*zeilen, titel=_("Ausgabegerät")), False, False, 0)
     eingaenge = pa_geraete("sources")
     if eingaenge:
@@ -2758,6 +3569,19 @@ def bereich_ton(fenster):
                                    lambda v: ok("pactl", "set-source-volume", src, "%d%%" % int(v)),
                                    links="🎙", rechts=""),
                             titel=_("Eingabe")), False, False, 0)
+        if len(eingaenge) > 1:
+            typen = pa_typen("sources")
+            std_src = run("pactl", "get-default-source").strip()
+            rb_gruppe = None
+            zeilen = []
+            for name, beschr in eingaenge:
+                rb = Gtk.RadioButton.new_from_widget(rb_gruppe)
+                rb_gruppe = rb_gruppe or rb
+                rb.set_active(name == std_src)
+                rb.connect("toggled", lambda b, n=name: b.get_active() and ok("pactl", "set-default-source", n))
+                zeilen.append(zeile(beschr, rb, unter=typen.get(name) or None,
+                                    kachel=Kachel("grau", "audio-input-microphone-symbolic", 24)))
+            s.pack_start(gruppe(*zeilen, titel=_("Eingabegerät")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "pavucontrol", befehle=["pavucontrol"])),
                  False, False, 0)
     return s
@@ -3193,9 +4017,16 @@ def bereich_tastatur(fenster):
     s = seite()
     delay = xint(KB, "/Default/KeyRepeat/Delay", 500)
     rate = xint(KB, "/Default/KeyRepeat/Rate", 20)
+    an = xbool(KB, "/Default/KeyRepeat", True)
+
+    def wiederholung(v):
+        # ganz links = deaktiviert, wie am Mac
+        xset(KB, "/Default/KeyRepeat", "bool", v > 4)
+        if v > 4:
+            xset(KB, "/Default/KeyRepeat/Rate", "int", int(v))
     s.pack_start(gruppe(
-        regler(_("Tastenwiederholrate"), 5, 60, 1, rate, lambda v: xset(KB, "/Default/KeyRepeat/Rate", "int", int(v)),
-               links=_("Aus"), rechts=_("Schnell")),
+        regler(_("Tastenwiederholrate"), 4, 60, 1, rate if an else 4, wiederholung,
+               links=_("Deaktiviert"), rechts=_("Schnell")),
         regler(_("Ansprechverzögerung"), 150, 1200, 50, 1350 - delay,
                lambda v: xset(KB, "/Default/KeyRepeat/Delay", "int", int(1350 - v)), links=_("Lang"),
                rechts=_("Kurz")),
@@ -3203,9 +4034,40 @@ def bereich_tastatur(fenster):
     tasten = run("setxkbmap", "-query")
     layout = (re.search(r"layout:\s*(\S+)", tasten) or [None, "?"])[1]
     variante = (re.search(r"variant:\s*(\S+)", tasten) or [None, ""])[1]
-    s.pack_start(gruppe(zeile(_("Eingabequellen"), wert_label(layout + (" · " + variante if variante else ""))),
+    quelle = Gtk.Box(spacing=10)
+    quelle.pack_start(wert_label(layout + (" · " + variante if variante else "")), False, False, 0)
+    bearbeiten = programm_knopf(_("Bearbeiten …"), "xfce-keyboard-settings", befehle=["xfce4-keyboard-settings"])
+    if bearbeiten:
+        quelle.pack_start(bearbeiten, False, False, 0)
+    s.pack_start(gruppe(zeile(_("Eingabequellen"), quelle),
                         zeile(_("Umlaute"), wert_label(_("⌥ + U, dann Vokal"))),
                         titel=_("Texteingabe")), False, False, 0)
+    fn = pflege_status().get("funktionstasten") if os.path.exists(PFLEGE) else None
+    if fn:
+        fn_meldung = label("", "dim fuss", wrap=True)
+
+        zurueck = {"jetzt": False}
+
+        def fn_setzen(an):
+            if zurueck["jetzt"]:
+                return
+            fn_meldung.set_text(_("Wird eingestellt …"))
+
+            def fertig(erg):
+                if erg and erg.get("funktionstasten") == ("standard" if an else "sonder"):
+                    fn_meldung.set_text("")
+                else:           # abgebrochen: Schalter zuruecksetzen, ohne erneut zu fragen
+                    fn_meldung.set_text(_("Abgebrochen."))
+                    zurueck["jetzt"] = True
+                    fn_sw.schalter.set_active(not an)
+                    zurueck["jetzt"] = False
+                return False
+            pflege(["funktionstasten", "standard" if an else "sonder"], fertig)
+        fn_sw = schalter(_("F1, F2 usw. als Standard-Funktionstasten verwenden"), fn == "standard", fn_setzen,
+                         unter=_("Für Helligkeit, Lautstärke und die anderen Sonderfunktionen drückst du dann "
+                                 "zusätzlich die fn-Taste."))
+        s.pack_start(gruppe(fn_sw, titel=_("Funktionstasten")), False, False, 0)
+        s.pack_start(fn_meldung, False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Tastaturkurzbefehle …"), "xfce-keyboard-settings",
                                             befehle=["xfce4-keyboard-settings"])), False, False, 0)
     return s
@@ -3247,6 +4109,47 @@ def schwung_conf():
     return werte
 
 
+TOUCHEGG_CONF = os.path.join(HOME, ".config/touchegg/touchegg.conf")
+
+
+def _geste_muster(art, finger, richtung):
+    kopf = r'<gesture type="%s" fingers="%s" direction="%s">' % (art, finger, richtung)
+    return (re.compile(r"(?<!<!--aus )" + re.escape(kopf) + r".*?</gesture>", re.S),
+            re.compile(r"<!--aus (" + re.escape(kopf) + r".*?</gesture>) aus-->", re.S))
+
+
+def geste_an(art, finger, richtung, text=None):
+    """None = Geste gibt es nicht, sonst True/False."""
+    text = lies(TOUCHEGG_CONF) if text is None else text
+    an, aus = _geste_muster(art, finger, richtung)
+    return True if an.search(text) else (False if aus.search(text) else None)
+
+
+def geste_setzen(gesten, ein, neu_starten=True):
+    """gesten = [(art, finger, richtung)]: in touchegg.conf ein- oder auskommentieren."""
+    text = lies(TOUCHEGG_CONF)
+    if not text:
+        return
+    for art, finger, richtung in gesten:
+        an, aus = _geste_muster(art, finger, richtung)
+        if ein:
+            text = aus.sub(lambda m: m.group(1), text)
+        else:
+            text = an.sub(lambda m: m.group(0) if "--" in m.group(0) else "<!--aus " + m.group(0) + " aus-->", text)
+    with open(TOUCHEGG_CONF, "w", encoding="utf-8") as f:
+        f.write(text if text.endswith("\n") else text + "\n")
+    if neu_starten:
+        touchegg_neu()
+
+
+def touchegg_neu():
+    # Touchegg-Client neu starten (der Dienst im Hintergrund bleibt)
+    for pid in run("pgrep", "-u", str(os.getuid()), "-x", "touchegg").split():
+        ok("kill", pid)
+    if shutil.which("touchegg"):
+        GLib.timeout_add(400, lambda: (start("touchegg"), False)[1])
+
+
 def dreifinger_setzen(an):
     """Wie am Mac: Ziehen mit drei Fingern belegt die Drei-Finger-Wischgesten, die wandern auf vier Finger."""
     schwung_schreiben({"dreifinger": 1 if an else 0})
@@ -3262,11 +4165,7 @@ def dreifinger_setzen(an):
         zeilen.append(z)
     with open(t, "w", encoding="utf-8") as f:
         f.write("".join(zeilen))
-    # Touchegg-Client neu starten (der Dienst im Hintergrund bleibt)
-    for pid in run("pgrep", "-u", str(os.getuid()), "-x", "touchegg").split():
-        ok("kill", pid)
-    if shutil.which("touchegg"):
-        GLib.timeout_add(400, lambda: (start("touchegg"), False)[1])
+    touchegg_neu()
 
 
 def schwung_schreiben(werte):
@@ -3308,9 +4207,20 @@ def bereich_trackpad(fenster):
     def alle(eig, typ, wert):
         for t in tps:
             xset(PT, "/%s/%s" % (xf_name(t), eig), typ, wert)
+    m = re.search(r"libinput Click Method Enabled \(\d+\):\s*(\d),\s*(\d)", run("xinput", "list-props", tps[0]))
+    zwei_finger = not m or m.group(2) == "1"
+
+    def klickart(v):
+        werte = ("0", "1") if v == "zwei" else ("1", "0")      # (Klickzonen, Finger zaehlen)
+        for t in tps:
+            ok("xfconf-query", "-c", PT, "-p", "/%s/Properties/libinput_Click_Method_Enabled" % xf_name(t), "-n",
+               "-t", "int", "-t", "int", "-s", werte[0], "-s", werte[1])
     s.pack_start(gruppe(
         regler(_("Zeigerbewegung"), 0.1, 10, 0.1, acc, lambda v: alle("Acceleration", "double", round(v, 1)),
                links=_("Langsam"), rechts=_("Schnell")),
+        auswahl(_("Sekundärklick"), [("zwei", _("Mit zwei Fingern klicken")),
+                                     ("rechts", _("Unten rechts klicken"))],
+                "zwei" if zwei_finger else "rechts", klickart),
         schalter(_("Klicken durch Tippen"), tippen == 1,
                  lambda w: alle("Properties/libinput_Tapping_Enabled", "int", 1 if w else 0),
                  unter=_("Mit einem Finger tippen zum Klicken")),
@@ -3330,21 +4240,32 @@ def bereich_trackpad(fenster):
         zeilen.append(regler(_("Nachscrollen (Schwung)"), 0.990, 0.999, 0.001, sc["reibung"],
                              lambda v: schwung_schreiben({"reibung": round(v, 3)}),
                              links=_("Kurz"), rechts=_("Lang"), marken=[0.998]))
+    zoom = [("PINCH", "2", "IN"), ("PINCH", "2", "OUT")]
+    if geste_an(*zoom[0]) is not None:
+        zeilen.append(schalter(_("Ein- oder Auszoomen"), geste_an(*zoom[0]), lambda w: geste_setzen(zoom, w),
+                               unter=_("Mit zwei Fingern auf- oder zuziehen")))
     s.pack_start(gruppe(*zeilen, titel=_("Scrollen und Zoomen")), False, False, 0)
     wischen = []
     if shutil.which("schwung"):
         wischen = [schalter(_("Zwischen Seiten streichen"), sc.get("wischen", 1) == 1,
                             lambda w: schwung_schreiben({"wischen": 1 if w else 0}),
                             unter=_("Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und in der Spürnase"))]
-    s.pack_start(gruppe(
-        *wischen,
-        zeile(_("Vogelperspektive"), wert_label(_("Mit 4 Fingern nach oben streichen") if sc.get("dreifinger") == 1
-                                               else _("Mit 3 Fingern nach oben streichen"))),
-        zeile(_("Zwischen Schreibtischen wechseln"), wert_label(_("Mit 4 Fingern seitlich streichen")
-                                                                if sc.get("dreifinger") == 1
-                                                                else _("Mit 3 Fingern seitlich streichen"))),
-        zeile(_("Sekundärklick"), wert_label(_("Mit 2 Fingern klicken"))),
-        titel=_("Weitere Gesten")), False, False, 0)
+    n = "4" if sc.get("dreifinger") == 1 else "3"
+    gesten = [
+        (_("Zwischen Schreibtischen wechseln"), [("SWIPE", n, "LEFT"), ("SWIPE", n, "RIGHT")],
+         _("Mit {n} Fingern seitlich streichen").format(n=n)),
+        (_("Vogelperspektive"), [("SWIPE", n, "UP")], _("Mit {n} Fingern nach oben streichen").format(n=n)),
+        (_("Schreibtisch zeigen"), [("SWIPE", n, "DOWN")], _("Mit {n} Fingern nach unten streichen").format(n=n)),
+        (_("Obstkorb"), [("PINCH", "4", "IN")], _("Mit Daumen und drei Fingern zusammenziehen")),
+        (_("Schreibtisch anzeigen"), [("PINCH", "4", "OUT")], _("Mit Daumen und drei Fingern auseinanderziehen")),
+    ]
+    for titel, g, unter in gesten:
+        zustand = geste_an(*g[0])
+        if zustand is None:
+            wischen.append(zeile(titel, unter=unter))       # ohne Touchegg-Datei nur anzeigen
+        else:
+            wischen.append(schalter(titel, zustand, lambda w, g=g: geste_setzen(g, w), unter=unter))
+    s.pack_start(gruppe(*wischen, titel=_("Weitere Gesten")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Gesten anpassen …"), "touche", "com.github.joseexposito.touche",
                                             befehle=["touche"]),
                              programm_knopf(_("Weitere Optionen …"), "xfce-mouse-settings",
@@ -3357,7 +4278,10 @@ def bereich_maus(fenster):
     _t, maeuse = zeigegeraete()
     if not maeuse:
         s.pack_start(gruppe(zeile(_("Keine Maus angeschlossen"), kachel=Kachel("grau", "input-mouse-symbolic", 24),
-                                  unter=_("Schließe eine Maus per USB oder Bluetooth an."))), False, False, 0)
+                                  unter=_("Schließe eine Maus per USB oder Bluetooth an.")),
+                            doppelklick_zeile()), False, False, 0)
+        s.pack_start(knopfleiste(knopf(_("Bluetooth-Maus verbinden …"), lambda: fenster.zeige("bluetooth"))),
+                     False, False, 0)
         return s
     d = xf_name(maeuse[0])
     acc = float(xget(PT, "/%s/Acceleration" % d, "5") or 5)
@@ -3368,14 +4292,28 @@ def bereich_maus(fenster):
             xset(PT, "/%s/%s" % (xf_name(m), eig), typ, wert)
     s.pack_start(gruppe(*[zeile(m, kachel=Kachel("grau", "input-mouse-symbolic", 24)) for m in maeuse],
                         titel=_("Angeschlossen")), False, False, 0)
+    rechtshaendig = xbool(PT, "/%s/RightHanded" % d, True)
     s.pack_start(gruppe(
         regler(_("Zeigerbewegung"), 0.1, 10, 0.1, acc, lambda v: alle("Acceleration", "double", round(v, 1)),
                links=_("Langsam"), rechts=_("Schnell")),
-        schalter(_("Natürliches Scrollen"), rev, lambda w: alle("ReverseScrolling", "bool", w)),
+        schalter(_("Natürliches Scrollen"), rev, lambda w: alle("ReverseScrolling", "bool", w),
+                 unter=_("Inhalt folgt der Bewegung des Rads")),
+        auswahl(_("Sekundärklick"), [("rechts", _("Rechts klicken")), ("links", _("Links klicken"))],
+                "rechts" if rechtshaendig else "links", lambda v: alle("RightHanded", "bool", v == "rechts")),
+        doppelklick_zeile(),
     ), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce-mouse-settings",
-                                            befehle=["xfce4-mouse-settings"])), False, False, 0)
+                                            befehle=["xfce4-mouse-settings"]),
+                             knopf(_("Bluetooth-Maus verbinden …"), lambda: fenster.zeige("bluetooth"))),
+                 False, False, 0)
     return s
+
+
+def doppelklick_zeile():
+    dk = xint("xsettings", "/Net/DoubleClickTime", 400)
+    return regler(_("Doppelklick-Intervall"), 200, 1200, 50, 1400 - dk,
+                  lambda v: xset("xsettings", "/Net/DoubleClickTime", "int", int(1400 - v)),
+                  links=_("Langsam"), rechts=_("Schnell"))
 
 
 # ---------------------------------------------------------------- Drucker
@@ -3393,10 +4331,23 @@ def bereich_drucker(fenster):
                                                      (_("Angehalten") if "disabled" in rest else rest))
         zeilen.append(zeile(name.replace("_", " "), wert_label(_("Standard") if name == std else ""),
                             unter=status, kachel=Kachel("grau", "printer-symbolic", 28)))
+    namen = [m.group(1) for m in (re.match(r"printer (\S+)", z) for z in run("lpstat", "-p").splitlines()) if m]
+    if namen and have("lpoptions"):
+        def standard(v):
+            ok("lpoptions", "-d", v)
+        papier_jetzt = (re.search(r"\bmedia=(\S+)", run("lpoptions", "-p", namen[0])) or [None, "A4"])[1]
+        papiere = [("A4", _("DIN A4")), ("A5", _("DIN A5")), ("Letter", _("US Letter")), ("Legal", _("US Legal"))]
+        if papier_jetzt not in [p[0] for p in papiere]:
+            papiere.append((papier_jetzt, papier_jetzt))
+        s.pack_start(gruppe(
+            auswahl(_("Standarddrucker"), [(n, n.replace("_", " ")) for n in namen], std or namen[0], standard),
+            auswahl(_("Standard-Papierformat"), papiere, papier_jetzt,
+                    lambda v: [ok("lpoptions", "-p", n, "-o", "media=" + v) for n in namen]),
+            fuss=_("Gilt für dein Benutzerkonto.")), False, False, 0)
     if not zeilen:
         zeilen = [zeile(_("Keine Drucker"))]
     s.pack_start(gruppe(*zeilen, titel=_("Drucker")), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Drucker hinzufügen …"), "system-config-printer",
+    s.pack_start(knopfleiste(programm_knopf(_("Drucker oder Scanner hinzufügen …"), "system-config-printer",
                                             befehle=["system-config-printer"]),
                              programm_knopf(_("Scanner …"), "simple-scan", "org.gnome.SimpleScan",
                                             befehle=["simple-scan"])), False, False, 0)
@@ -4420,7 +5371,44 @@ FLATPAK_RECHTE = [  # (Schluessel, Wert, Titel, an-Option, aus-Option)
     ("filesystems", "host", _("Alle Dateien"), "--filesystem=host", "--nofilesystem=host"),
     ("devices", "all", _("Kamera und Geräte"), "--device=all", "--nodevice=all"),
     ("sockets", "pulseaudio", _("Ton und Mikrofon"), "--socket=pulseaudio", "--nosocket=pulseaudio"),
+    ("features", "bluetooth", _("Bluetooth"), "--allow=bluetooth", "--disallow=bluetooth"),
 ]
+RECHT_SYMBOL = {"network": ("blau", "network-wireless-symbolic"), "home": ("blau", "folder-symbolic"),
+                "host": ("orange", "drive-harddisk-symbolic"), "all": ("gruen", "camera-web-symbolic"),
+                "pulseaudio": ("orange", "audio-input-microphone-symbolic"),
+                "bluetooth": ("blau", "bluetooth-symbolic")}
+
+
+def recht_dialog(fenster, recht, liste):
+    k, v, titel, an_o, aus_o = recht
+    d = Gtk.Dialog(title=titel, transient_for=fenster, modal=True)
+    d.add_button(_("Fertig"), Gtk.ResponseType.OK)
+    d.set_default_size(420, -1)
+    box = d.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(14)
+    box.pack_start(label(_("Diese Programme dürfen „{recht}“:").format(recht=titel), "fett"), False, False, 0)
+    zeilen = []
+    for app, name, rechte in liste:
+        if v == "host" and "host" not in rechte.get(k, set()):
+            continue
+        r = schalter(name, v in rechte.get(k, set()),
+                     lambda w, a=app: ok("flatpak", "override", "--user", an_o if w else aus_o, a))
+        bild = Gtk.Image.new_from_icon_name(app, Gtk.IconSize.LARGE_TOOLBAR)
+        bild.set_pixel_size(24)
+        r.get_child().pack_start(bild, False, False, 0)
+        r.get_child().reorder_child(bild, 0)
+        zeilen.append(r)
+    box.pack_start(gruppe(*zeilen, fuss=_("Gilt ab dem nächsten Start des Programms.")), False, False, 0)
+    d.show_all()
+    d.run()
+    d.destroy()
+    fenster.zeige("datenschutz", neu=True)
+
+
+def platte_verschluesselt():
+    quelle = run("findmnt", "-n", "-o", "SOURCE", "/").strip()
+    return bool(quelle) and "crypt" in run("lsblk", "-s", "-n", "-o", "TYPE", quelle).split()
 
 
 def flatpak_rechte(app):
@@ -4454,7 +5442,7 @@ def flatpak_apps():
     apps = []
     for z in run("flatpak", "list", "--app", "--columns=application,name", timeout=10).splitlines():
         t = z.split("\t")
-        if len(t) >= 2 and t[0]:
+        if len(t) >= 2 and t[0] and t[0] not in [a for a, _n in apps]:   # im System und im Konto: einmal
             apps.append((t[0], t[1]))
     return apps
 
@@ -4532,9 +5520,12 @@ def bereich_datenschutz(fenster):
     im_hintergrund(lambda: (wer_benutzt(r"/dev/video\d+"), mikrofon_benutzer()), jetzt_zeigen)
 
     if have("flatpak"):
+        nach_recht = gruppe(zeile(_("Wird geprüft …")), titel=_("Was Programme dürfen"))
+        s.pack_start(nach_recht, False, False, 0)
         apps = gruppe(zeile(_("Wird geprüft …")), titel=_("Programme und ihre Rechte"),
                       fuss=_("Programme aus dem App Store (Flatpak) laufen abgeschottet. Klick auf ein Programm, "
-                             "um ihm Rechte zu nehmen oder zu geben."))
+                             "um ihm Rechte zu nehmen oder zu geben. Andere Programme dürfen alles, was du darfst; "
+                             "das lässt sich unter Linux nicht pro Programm einschränken."))
         s.pack_start(apps, False, False, 0)
 
         def apps_zeigen(liste):
@@ -4553,6 +5544,18 @@ def bereich_datenschutz(fenster):
             if not liste:
                 lb.add(zeile(_("Keine Programme aus dem App Store installiert.")))
             lb.show_all()
+            lb = nach_recht.liste
+            for c in lb.get_children():
+                lb.remove(c)
+            for recht in FLATPAK_RECHTE:
+                k, v, titel = recht[:3]
+                n = sum(1 for _a, _n, rechte in liste or [] if v in rechte.get(k, set()))
+                if v == "host" and not n:
+                    continue
+                farbe, symbol = RECHT_SYMBOL.get(v, ("grau", "dialog-information-symbolic"))
+                lb.add(zeile(titel, wert_label(str(n)), pfeil=True, kachel=Kachel(farbe, symbol, 24),
+                             bei_klick=lambda r=recht: recht_dialog(fenster, r, liste or [])))
+            lb.show_all()
             return False
         im_hintergrund(lambda: [(a, n, flatpak_rechte(a)) for a, n in flatpak_apps()], apps_zeigen)
 
@@ -4563,8 +5566,11 @@ def bereich_datenschutz(fenster):
         im_hintergrund(lambda: ok("pkexec", "ufw", "enable" if w else "disable", timeout=90),
                        lambda e: fw_meldung.set_text("" if e else _("Die Firewall konnte nicht geändert werden.")))
     auto = ok("systemctl", "is-enabled", "mintupdate-automation-upgrade.timer")
+    krypt = platte_verschluesselt()
     s.pack_start(gruppe(schalter(_("Firewall"), fw_an, fw,
                                  unter=_("Blockiert unerwünschte Verbindungen aus dem Netzwerk.")),
+                        zeile(_("Festplattenverschlüsselung"), wert_label(_("Ein") if krypt else _("Aus")),
+                              unter=None if krypt else _("Lässt sich nur beim Neuinstallieren einschalten.")),
                         zeile(_("Automatische Sicherheitsupdates"), wert_label(_("Ein") if auto else _("Aus")),
                               pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/softwareupdate")),
                         titel=_("Sicherheit")), False, False, 0)
@@ -4640,7 +5646,7 @@ UNTERSEITEN = {
     "allgemein/anmeldeobjekte": (_("Anmeldeobjekte"), bereich_anmeldeobjekte),
     "allgemein/sprache": (_("Sprache & Region"), bereich_sprache),
     "allgemein/datum": (_("Datum & Uhrzeit"), bereich_datum),
-    "allgemein/freigaben": (_("Freigaben"), bereich_freigaben),
+    "allgemein/freigaben": (_("Teilen"), bereich_freigaben),
     "allgemein/timemachine": (_("Einmachglas"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),
     "batterie/bericht": (_("Akku-Bericht"), bereich_akkubericht),
@@ -5069,8 +6075,12 @@ class App(Gtk.Application):
 def main():
     args = sys.argv[1:]
     bild = None
-    if args[:1] == ["--modus"] and len(args) == 2 and args[1] in THEMEN:
-        modus_setzen(args[1])
+    if args[:1] == ["--modus"] and len(args) == 2 and (args[1] in THEMEN or args[1] == "auto"):
+        if args[1] != "auto" or os.path.exists(MODUS_AUTO):     # Zeitgeber (boskoop-modus.timer)
+            modus_setzen(args[1])
+        return
+    if args == ["--fokus-plan"]:                                # Zeitgeber (boskoop-fokus.timer)
+        fokus_plan_anwenden()
         return
     if args[:1] == ["--bild"] and len(args) >= 2:
         bild = args[1]

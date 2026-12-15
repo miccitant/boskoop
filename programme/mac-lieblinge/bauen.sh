@@ -10,7 +10,14 @@ G=$(pkg-config --cflags --libs gtk+-3.0)
 cc -O2 -o "$Z/boskoop-nachtschicht" "$D/nachtschicht/boskoop-nachtschicht.c" -lX11 -lXrandr -lm
 cc -O2 -o "$Z/boskoop-fensterwechsel" "$D/fensterwechsel/boskoop-fensterwechsel.c" -lX11
 cc -O2 -o "$Z/boskoop-diktat-taste" "$D/diktat/boskoop-diktat-taste.c"
-cc -O2 -I"$D/zentrale" -o "$Z/boskoop-kontrollzentrum" "$D/zentrale/boskoop-kontrollzentrum.c" $G -lm
-cc -O2 -I"$D/zentrale" -o "$Z/boskoop-mitteilungen" "$D/zentrale/boskoop-mitteilungen.c" $G -lm
+# Kontrollzentrum und Mitteilungen: das GTK-Programm heisst ...-fenster, davor ein kleines Startskript, das ein
+# im Hintergrund bereitstehendes Fenster per D-Bus oeffnet (boskoop-zentrale-bereit)
+cc -O2 -I"$D/zentrale" -o "$Z/boskoop-kontrollzentrum-fenster" "$D/zentrale/boskoop-kontrollzentrum.c" $G -lm
+cc -O2 -I"$D/zentrale" -o "$Z/boskoop-mitteilungen-fenster" "$D/zentrale/boskoop-mitteilungen.c" $G -lm
+install -m755 "$D/zentrale/boskoop-kontrollzentrum.sh" "$Z/boskoop-kontrollzentrum"
+install -m755 "$D/zentrale/boskoop-mitteilungen.sh" "$Z/boskoop-mitteilungen"
+install -m755 "$D/zentrale/boskoop-zentrale-bereit" "$Z/boskoop-zentrale-bereit"
+# Uhr in der Menueleiste: nur C-Bibliothek, die Leiste ruft sie alle 2 s auf
+cc -O2 -o "$Z/boskoop-uhr" "$D/uhr/boskoop-uhr.c"
 cc -O2 -o "$Z/boskoop-emoji" "$D/emoji/boskoop-emoji.c" $G $(pkg-config --cflags --libs x11 xtst atspi-2)
 cc -O2 -o "$Z/boskoop-hud" "$D/hud/boskoop-hud.c" $(pkg-config --cflags --libs x11 xrandr cairo cairo-xlib gio-2.0) -lm

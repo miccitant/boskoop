@@ -1,0 +1,73 @@
+#!/bin/bash
+# boskoop-toshy-sitzung: haelt Toshy (Mac-Tastenkuerzel) nur in der Sitzung am Laufen, die gerade am Bildschirm ist
+# (wichtig beim Benutzerwechsel, sonst greifen zwei Toshys nach derselben Tastatur).
+# Ersetzt Toshys eigenen Sitzungswaechter (tshysvc-sessmon). Der fragte alle 2 Sekunden mit rund zehn kleinen
+# Programmen (loginctl, systemctl, grep ...) nach, ob die Sitzung noch aktiv ist: gut 6 % eines Prozessorkerns,
+# den ganzen Tag. Dieser hier wartet auf die Meldung von logind und rechnet dazwischen nichts.
+# Eingebunden ueber /etc/systemd/user/toshy-session-monitor.service.d/boskoop.conf (gilt fuer alle Konten mit Toshy).
+ORIG="$HOME/.config/toshy/scripts/tshysvc-sessmon"
+L=org.freedesktop.login1
+echo "boskoop-toshy-sitzung: Toshy-Sitzungswaechter ohne Dauerabfrage"
+
+sitzung() {
+    loginctl show-user "$(id -u)" -p Display --value 2>/dev/null
+}
+SID=$(sitzung)
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -n "$SID" ] && break; sleep 1; SID=$(sitzung); done
+P=$(busctl --system call $L /org/freedesktop/login1 $L.Manager GetSession s "$SID" 2>/dev/null | sed -n 's/^o "\(.*\)"$/\1/p')
+if [ -z "$SID" ] || [ -z "$P" ] || ! command -v gdbus >/dev/null; then
+    echo "boskoop-toshy-sitzung: Sitzung nicht gefunden, nehme Toshys eigenen Waechter"
+    [ -x "$ORIG" ] && exec "$ORIG"
+    exit 1
+fi
+echo "boskoop-toshy-sitzung: Sitzung $SID ($P)"
+
+GESTOPPT=""
+pruefen() {
+    # Nach Ab- und wieder Anmelden kann die alte Sitzung noch eine Weile "closing" sein, waehrend die neue
+    # schon am Bildschirm ist: dann der neuen Sitzung folgen (wie Toshys eigener Waechter)
+    neu=$(sitzung)
+    if [ -n "$neu" ] && [ "$neu" != "$SID" ]; then
+        np=$(busctl --system call $L /org/freedesktop/login1 $L.Manager GetSession s "$neu" 2>/dev/null | sed -n 's/^o "\(.*\)"$/\1/p')
+        if [ -n "$np" ]; then
+            echo "Neue Sitzung $neu ($np) statt $SID"
+            SID=$neu; P=$np
+        fi
+    fi
+    a=$(busctl --system get-property $L "$P" $L.Session Active 2>/dev/null) || return 1
+    if [ "$a" = "b true" ]; then
+        if [ -n "$GESTOPPT" ]; then
+            echo "Sitzung wieder aktiv: Toshy startet"
+            systemctl --user restart toshy-config.service
+            GESTOPPT=""
+        fi
+    elif systemctl --user -q is-active toshy-config.service; then
+        echo "Sitzung im Hintergrund (Benutzerwechsel): Toshy pausiert"
+        systemctl --user stop toshy-config.service
+        GESTOPPT=1
+    fi
+    return 0
+}
+
+pruefen
+# Alle Meldungen von logind (selten: Sitzung aktiv/inaktiv, Sperren, Ruhezustand, An- und Abmelden).
+# Zur Sicherheit auch ohne Meldung alle 60 s einmal nachsehen.
+while true; do
+    if IFS= read -r -t 60 z; then
+        case "$z" in
+            *SessionRemoved*"'$SID'"*|*SessionRemoved*"\"$SID\""*)
+                neu=$(sitzung)
+                if [ -n "$neu" ] && [ "$neu" != "$SID" ]; then
+                    pruefen                # schon wieder angemeldet: der neuen Sitzung folgen
+                else
+                    echo "Sitzung $SID beendet: Toshy aus"
+                    systemctl --user stop toshy-config.service
+                    exit 0
+                fi ;;
+            *PropertiesChanged*) pruefen || { systemctl --user stop toshy-config.service; exit 0; } ;;
+        esac
+    else
+        [ $? -gt 128 ] || exit 0          # gdbus beendet (logind neu gestartet): systemd startet uns neu
+        pruefen || { echo "Sitzung $SID weg: Toshy aus"; systemctl --user stop toshy-config.service; exit 0; }
+    fi
+done < <(exec gdbus monitor --system --dest $L)

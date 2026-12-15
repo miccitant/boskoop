@@ -13,6 +13,8 @@ Laeuft als root (pkexec, Regel at.macfixer.boskoop-pflege). Nur feste Aufgaben, 
                                        Arbeitsspeicher sparsamer. Beim ersten Mal auch "entruempeln".
   boskoop-pflege rettung-pruefen       (Live-Stick) Dateisystem des installierten boskoop pruefen/reparieren
   boskoop-pflege rettung-start         (Live-Stick) Startmanager des installierten boskoop neu einrichten
+  boskoop-pflege funktionstasten standard|sonder   F1, F2 ... als Standard-Funktionstasten (Sonderfunktionen mit fn)
+                                       oder wie ab Werk (Helligkeit, Lautstaerke ... ohne fn); Apple-Tastatur
   boskoop-pflege status                zeigt den Stand als JSON (geht auch ohne root)
 Ausgabe immer eine Zeile JSON, damit die Einstellungen sie lesen koennen.
 """
@@ -34,6 +36,10 @@ CHROME_WB = "boskoop-werbeblocker.json"             # bis boskoop 22.3.2, jetzt 
 CHROME_ERW = "boskoop-erweiterungen.json"           # alle Erweiterungen von boskoop in EINER Datei, siehe erw_setzen
 CHROME_DS = "boskoop-datenschutz.json"
 # Diese Dienste halten den Start auf, ohne dass man auf einem MacBook etwas davon hat
+# Apple-Tastatur: fnmode 2 = F-Tasten zuerst, 3 (auto) bzw. 1 = Sonderfunktionen zuerst
+FN_SYS = "/sys/module/hid_apple/parameters/fnmode"
+FN_MODPROBE = "/etc/modprobe.d/boskoop-funktionstasten.conf"
+FN_TMPFILES = "/etc/tmpfiles.d/boskoop-funktionstasten.conf"
 LANGSAM = ["NetworkManager-wait-online.service", "systemd-networkd-wait-online.service"]
 
 
@@ -108,6 +114,33 @@ def erw_setzen(ordner, kennung, eintrag):
         os.remove(os.path.join(ordner, CHROME_WB))
 
 
+def funktionstasten_lesen():
+    try:
+        with open(FN_SYS, encoding="utf-8") as f:
+            return "standard" if f.read().strip() == "2" else "sonder"
+    except OSError:
+        return None
+
+
+def funktionstasten(standard):
+    """Sofort (sysfs) und dauerhaft: modprobe.d, wenn das Modul spaeter geladen wird, und tmpfiles.d,
+    falls es schon in der Initramfs geladen wurde (so muss die Initramfs nicht neu gebaut werden)."""
+    if standard:
+        with open(FN_MODPROBE, "w", encoding="utf-8") as f:
+            f.write("# boskoop: F1, F2 ... als Standard-Funktionstasten (Systemeinstellungen > Tastatur)\n"
+                    "options hid_apple fnmode=2\n")
+        with open(FN_TMPFILES, "w", encoding="utf-8") as f:
+            f.write("# boskoop: F1, F2 ... als Standard-Funktionstasten (Systemeinstellungen > Tastatur)\n"
+                    "w %s - - - - 2\n" % FN_SYS)
+    else:
+        for p in (FN_MODPROBE, FN_TMPFILES):
+            if os.path.exists(p):
+                os.remove(p)
+    if os.path.exists(FN_SYS):
+        with open(FN_SYS, "w", encoding="utf-8") as f:
+            f.write("2" if standard else "3")
+
+
 def status():
     p = ff_lesen()["policies"]
     ext = p.get("ExtensionSettings", {}).get(UBO_FF, {})
@@ -133,7 +166,7 @@ def status():
             "telemetrie_aus": ff_tel and ch_tel and not berichte, "firefox_telemetrie_aus": ff_tel,
             "chrome_telemetrie_aus": ch_tel, "berichte": berichte, "chrome": bool(chrome_da()),
             "langsame_dienste": langsam, "entruempelt": bool(ent.get("gewollt")),
-            "entruempelt_dienste": ent.get("aus", [])}
+            "entruempelt_dienste": ent.get("aus", []), "funktionstasten": funktionstasten_lesen()}
 
 
 def werbeblocker(an):
@@ -509,6 +542,9 @@ def main():
         erg = schnellstart()
     elif a in (["entruempeln"], ["entruempeln", "zurueck"]):
         entruempeln(zurueck=len(a) == 2)
+        erg = status()
+    elif a in (["funktionstasten", "standard"], ["funktionstasten", "sonder"]):
+        funktionstasten(a[1] == "standard")
         erg = status()
     elif a == ["anpassen"]:
         erg = anpassen()

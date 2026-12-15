@@ -38,6 +38,17 @@ put $C/iso/efi32-installieren.sh    usr/local/sbin/boskoop-efi32 755
 put $C/config/root/etc/X11/xorg.conf.d/30-touchpad.conf etc/X11/xorg.conf.d/30-touchpad.conf 644
 put $C/config/root/etc/udev/rules.d/70-toshy-keymapper-input.rules etc/udev/rules.d/70-toshy-keymapper-input.rules 644
 put $C/config/root/etc/modules-load.d/uinput.conf      etc/modules-load.d/uinput.conf 644
+# Nach dem Anmelden gleich das Schreibtischbild statt Schwarz, bis xfdesktop fertig ist
+gcc -O2 -o "$BAU/boskoop-hintergrund-frueh" "$C/programme/flink/boskoop-hintergrund-frueh.c" $(pkg-config --cflags --libs gdk-pixbuf-2.0 x11)
+put "$BAU/boskoop-hintergrund-frueh" usr/local/bin/boskoop-hintergrund-frueh 755
+put $C/programme/flink/xsession-hintergrund-frueh etc/X11/Xsession.d/55boskoop-hintergrund-frueh 644
+put $C/programme/flink/xsession-dienste-frisch etc/X11/Xsession.d/55boskoop-dienste-frisch 644
+# Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
+put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644
+put $C/programme/flink/lightdm-ohne-flackern.conf usr/share/lightdm/lightdm.conf.d/60-boskoop-ohne-flackern.conf 644
+# Aktualisierungen schneller (siehe programme/flink/LIESMICH.md)
+put $C/programme/flink/apt-schlank.conf etc/apt/apt.conf.d/60boskoop-schlank 644
+put $C/programme/flink/pk-debconf-sparsam.conf etc/systemd/user/pk-debconf-helper.service.d/boskoop.conf 644
 # Startbildschirm (Plymouth): Pixel-Apfel statt Linux Mint
 for f in "$C"/extras/startbild/boskoop/*; do put "$f" "usr/share/plymouth/themes/boskoop/$(basename "$f")" 644; done
 mkdir -p "$R/etc/polkit-1/rules.d"
@@ -97,7 +108,9 @@ put $BAU/boskoop-miniatur                     usr/local/bin/boskoop-miniatur 755
 put $M/bildschirmfoto/boskoop-miniatur.desktop etc/xdg/autostart/boskoop-miniatur.desktop 644
 put $BAU/boskoop-mission                      usr/local/bin/boskoop-mission 755
 put $BAU/boskoop-ecken                        usr/local/bin/boskoop-ecken 755
-put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight 755
+put $M/spotlight/boskoop-spotlight.sh         usr/local/bin/boskoop-spotlight 755
+put $M/spotlight/boskoop-spotlight            usr/local/bin/boskoop-spotlight-fenster 755
+put $M/spotlight/autostart-boskoop-spotlight.desktop etc/xdg/autostart/boskoop-spotlight.desktop 644
 put $M/spotlight/boskoop-spotlight.desktop    usr/share/applications/boskoop-spotlight.desktop 644
 put $M/uebersicht/boskoop-uebersicht          usr/local/bin/boskoop-uebersicht 755
 put $M/bildschirmfoto/boskoop-bildschirmfoto  usr/local/bin/boskoop-bildschirmfoto 755
@@ -129,6 +142,7 @@ for f in boskoop-kontrollzentrum boskoop-nachtmodus boskoop-emoji boskoop-diktat
     put $L/starter/$f.desktop usr/share/applications/$f.desktop 644; done
 put $L/starter/autostart-boskoop-nachtschicht.desktop  etc/xdg/autostart/boskoop-nachtschicht.desktop 644
 put $L/starter/autostart-boskoop-diktat-taste.desktop  etc/xdg/autostart/boskoop-diktat-taste.desktop 644
+put $L/zentrale/autostart-boskoop-zentrale-bereit.desktop etc/xdg/autostart/boskoop-zentrale-bereit.desktop 644
 
 # ---------- Verschiedene MacBooks: Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
@@ -200,6 +214,15 @@ put $KA/boskoop-kamera.desktop usr/share/boskoop/kamera/boskoop-kamera.desktop 6
 put $KA/boskoop-kamera-hinweis.desktop etc/xdg/autostart/boskoop-kamera-hinweis.desktop 644
 put $KA/at.macfixer.boskoop-kamera.policy usr/share/polkit-1/actions/at.macfixer.boskoop-kamera.policy 644
 put $C/programme/sparsam/boskoop-sparsam.service etc/systemd/system/boskoop-sparsam.service 644
+# boskoop-extern: im Live-System "Auf externe Platte installieren" (Startteil nur auf die externe Platte, die
+# eingebaute bleibt unberuehrt). Symbol auf dem Schreibtisch nur im Live-System, im installierten System tut es nichts.
+EX=$C/programme/extern
+put $EX/boskoop-extern usr/local/sbin/boskoop-extern 755
+put $EX/boskoop-extern-fenster usr/local/bin/boskoop-extern-fenster 755
+put $EX/boskoop-extern.desktop usr/share/boskoop/extern/boskoop-extern.desktop 644
+put $EX/boskoop-platte.icns usr/share/boskoop/extern/boskoop-platte.icns 644
+put $EX/boskoop-extern-live.desktop etc/xdg/autostart/boskoop-extern-live.desktop 644
+put $EX/90boskoop-extern etc/apt/apt.conf.d/90boskoop-extern 644
 
 # ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
 AB=$C/programme/abstimmung
@@ -245,8 +268,14 @@ put $C/programme/fenster-genie/genie.patch    $W/fenster-genie/genie.patch 644
 put $C/programme/fenster-genie/zoom.patch     $W/fenster-genie/zoom.patch 644
 put $C/programme/fenster-genie/bedienungshilfen.patch $W/fenster-genie/bedienungshilfen.patch 644
 put $C/programme/fenster-genie/cmd-tab.patch $W/fenster-genie/cmd-tab.patch 644
+put $C/programme/fenster-genie/schreibtisch.patch $W/fenster-genie/schreibtisch.patch 644
 put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
+put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
+put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
+put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
+put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
+put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 
@@ -256,6 +285,13 @@ python3 -I "$TO/machen.py" "$R/usr/share/sounds/boskoop/stereo" >/dev/null
 put $TO/index.theme               usr/share/sounds/boskoop/index.theme 644
 put $TO/boskoop-ton               usr/local/bin/boskoop-ton 755
 put $TO/boskoop-startton.desktop  etc/xdg/autostart/boskoop-startton.desktop 644
+
+# ---------- Bildschirmschoner "Alte Sorten" (alte Linux-Oberflaechen, siehe programme/alte-sorten/LIESMICH.md) ----------
+AS=$C/programme/alte-sorten
+put $AS/boskoop-alte-sorten          usr/libexec/xfce4-screensaver/boskoop-alte-sorten 755
+put $AS/alte-sorten.png              usr/share/boskoop/alte-sorten/alte-sorten.png 644
+put $AS/alte-sorten.json             usr/share/boskoop/alte-sorten/alte-sorten.json 644
+put $AS/boskoop-alte-sorten.desktop  usr/share/applications/screensavers/boskoop-alte-sorten.desktop 644
 
 # ---------- Bedienungshilfen wie am Mac (VoiceOver, Zoom, Farbfilter, Vorlesen, Untertitel ...) ----------
 BH=$C/programme/bedienungshilfen
@@ -275,6 +311,13 @@ sh $LM/bauen.sh "$BAU/leiste"
 put $BAU/leiste/libboskoop-leiste.so   usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libboskoop-leiste.so 644
 for f in $LM/boskoop-leiste*.desktop; do put "$f" "usr/share/xfce4/panel/plugins/$(basename "$f")" 644; done
 put $LM/leiste-konto                   usr/local/bin/boskoop-leiste-konto 755
+
+# ---------- flink: Toshy ohne Dauerabfrage und ohne 3 s Wartezeit beim Anmelden ----------
+FL=$C/programme/flink
+put $FL/boskoop-toshy-sitzung usr/local/bin/boskoop-toshy-sitzung 755
+put $FL/toshy-sitzung.conf etc/systemd/user/toshy-session-monitor.service.d/boskoop.conf 644
+for u in kwin cosmic polo wlroots; do
+    put $FL/toshy-wayland-nur-wayland.conf etc/systemd/user/toshy-$u-dbus.service.d/boskoop.conf 644; done
 
 # ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
 put $C/programme/eigene-namen/boskoop-eigene-namen usr/local/sbin/boskoop-eigene-namen 755
@@ -387,6 +430,10 @@ done
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
 put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
 put $C/programme/systemeinstellungen/boskoop-einstellungen.svg usr/share/icons/hicolor/scalable/apps/boskoop-einstellungen.svg 644
+put $C/programme/systemeinstellungen/boskoop-modus.service usr/lib/systemd/user/boskoop-modus.service 644
+put $C/programme/systemeinstellungen/boskoop-modus.timer usr/lib/systemd/user/boskoop-modus.timer 644
+put $C/programme/systemeinstellungen/boskoop-fokus.service usr/lib/systemd/user/boskoop-fokus.service 644
+put $C/programme/systemeinstellungen/boskoop-fokus.timer usr/lib/systemd/user/boskoop-fokus.timer 644
 # Tempo und Datenschutz (Systemarbeiten fuer die Systemeinstellungen, per pkexec)
 put $C/programme/besser/boskoop-pflege usr/local/sbin/boskoop-pflege 755
 put $C/programme/besser/at.macfixer.boskoop-pflege.policy usr/share/polkit-1/actions/at.macfixer.boskoop-pflege.policy 644
@@ -433,4 +480,7 @@ put $C/paket/boskoop-archiv.gpg usr/share/keyrings/boskoop-archiv.gpg 644
 put $C/paket/boskoop.list       etc/apt/sources.list.d/boskoop.list 644
 
 find "$R" -name '__pycache__' -prune -exec rm -rf {} +
+# grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
+sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
+    willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore
 echo "Paketinhalt: $(find "$R" -type f | wc -l) Dateien, $(du -sh "$R" | cut -f1)"

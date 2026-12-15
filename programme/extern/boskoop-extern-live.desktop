@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=boskoop: external disk installer icon (live system only)
+Name[de]=boskoop: Symbol „Auf externe Platte installieren“ (nur im Live-System)
+Exec=sh -c 'grep -qw boot=casper /proc/cmdline && exec /usr/local/bin/boskoop-extern-fenster --live-symbol'
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

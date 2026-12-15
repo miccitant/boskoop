@@ -1,0 +1,252 @@
+#!/bin/sh
+# boskoop-extern: boskoop auf eine externe Platte (USB, Thunderbolt, FireWire) installieren, so dass sie fuer sich
+# allein startet: mit gedrueckter Option-Taste (⌥) an diesem oder einem anderen Mac. Die eingebaute Festplatte
+# (macOS) bleibt unberuehrt. Das Fenster dazu ist boskoop-extern-fenster; dieses Skript macht die Arbeit als root.
+#
+#   boskoop-extern liste               externe Platten, auf die boskoop passt (nur lesen, ohne root)
+#   sudo boskoop-extern vorbereiten sdX   alle anderen Platten bis zum Ende der Installation ausblenden (auch die
+#                                      eingebaute), den Mac-Startspeicher merken und den Installer vorbereiten
+#   (Installer) boskoop-extern fertig /target   laeuft am Ende der Installation (ubiquity/success_command): Startteil
+#                                      fuer 64- und 32-Bit-EFI auf die EFI-Partition der externen Platte, Platten-Symbol
+#                                      fuer die Startauswahl, Mac-Startspeicher wie vorher
+#   sudo boskoop-extern aufraeumen     ausgeblendete Platten wieder einblenden, Installer wie vorher
+#   (apt) boskoop-extern auffrischen   spaeter auf der externen Platte, nach Updates: Startteil in EFI/BOOT aktuell halten
+#
+# Warum ausblenden: Der Installer legt den Startteil (EFI) auf die erste EFI-Partition, die er findet, oft die
+# der eingebauten Platte. Dann startet die externe Platte nicht allein, und an der internen wurde etwas veraendert.
+# Ist waehrend der Installation nur die externe Platte zu sehen, kann das nicht passieren.
+#
+# boskoop-extern: install boskoop onto an external disk that boots on its own (hold ⌥ at power-on, on this or
+# another Mac). The internal disk is hidden from the installer until it is done, so it stays untouched.
+RUN=${BOSKOOP_EXTERN_RUN:-/run/boskoop-extern}
+LOG=${BOSKOOP_EXTERN_LOG:-/var/log/boskoop-extern.log}
+SYMBOL=${BOSKOOP_EXTERN_SYMBOL:-/usr/share/boskoop/extern/boskoop-platte.icns}
+EFI32=${BOSKOOP_EXTERN_EFI32:-/usr/local/sbin/boskoop-efi32}
+MIN_GB=20
+case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esac
+sag() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
+stopp() { sag "$1" "$2" >&2; exit 1; }
+wurzel() { [ "$(id -u)" = 0 ] || stopp "Bitte mit sudo starten." "Please run with sudo."; }
+live() { [ -n "$BOSKOOP_EXTERN_TEST" ] || grep -qw boot=casper /proc/cmdline; }
+lies() { cat "$1" 2>/dev/null; }
+
+platten() {   # alle ganzen Platten (ohne Laufwerke, zram, loop)
+  lsblk -dnro NAME,TYPE | awk '$2 == "disk" && $1 !~ /^(zram|loop|ram)/ {print $1}'
+}
+grund_platte() {   # GERAET -> Name der Platte, auf der es liegt (auch durch LVM/Verschluesselung hindurch)
+  lsblk -nrso NAME,TYPE "$1" 2>/dev/null | awk '$2 == "disk" {print $1; exit}'
+}
+live_platte() {   # die Platte, von der das Live-System laeuft (der Stick): nie anfassen
+  [ -n "$BOSKOOP_EXTERN_LIVE_PLATTE" ] && { echo "$BOSKOOP_EXTERN_LIVE_PLATTE"; return; }
+  for m in /cdrom /run/live/medium /isodevice; do
+    s=$(findmnt -nro SOURCE --mountpoint "$m" 2>/dev/null | head -1)
+    [ -b "$s" ] && { grund_platte "$s"; return; }
+  done
+}
+verbindung() {   # NAME -> usb2 | usb3 | firewire | thunderbolt | intern
+  t=$(lsblk -ndo TRAN "/dev/$1" | tr -d ' '); h=$(lsblk -ndo HOTPLUG "/dev/$1" | tr -d ' ')
+  case "$t" in
+    usb) d=$(readlink -f "/sys/block/$1/device")
+         while [ -n "$d" ] && [ "$d" != / ]; do
+           if [ -f "$d/speed" ] && [ -f "$d/idVendor" ]; then
+             s=$(lies "$d/speed"); [ "${s%%.*}" -ge 5000 ] 2>/dev/null && echo usb3 || echo usb2; return
+           fi
+           d=${d%/*}
+         done
+         echo usb2;;
+    sbp) echo firewire;;
+    *) [ "$h" = 1 ] && echo thunderbolt || echo intern;;
+  esac
+}
+
+liste() {   # NAME <TAB> BYTES <TAB> VERBINDUNG <TAB> passt|klein <TAB> MODELL
+  lp=$(live_platte)
+  for d in $(platten); do
+    [ "$d" = "$lp" ] && continue
+    v=$(verbindung "$d"); [ "$v" = intern ] && continue
+    b=$(lsblk -ndbo SIZE "/dev/$d" | tr -d ' ')
+    [ "${b:-0}" -gt 0 ] 2>/dev/null || continue   # leerer Kartenleser
+    m=$(lsblk -ndo VENDOR,MODEL "/dev/$d" | tr -s ' ' | sed 's/^ //; s/ $//')
+    [ "$b" -ge $((MIN_GB * 1000000000)) ] && p=passt || p=klein
+    printf '%s\t%s\t%s\t%s\t%s\n' "$d" "$b" "$v" "$p" "$m"
+  done
+}
+
+aushaengen() {   # NAME: alles von dieser Platte aushaengen (auch Auslagerung)
+  lsblk -nrpo NAME "/dev/$1" | while read -r p; do
+    swapon --show=NAME --noheadings 2>/dev/null | grep -qx "$p" && swapoff "$p"
+    findmnt -nro TARGET --source "$p" 2>/dev/null | sort -r | while read -r m; do umount "$m"; done
+  done
+  [ -z "$(lsblk -nro MOUNTPOINTS "/dev/$1" | tr -d '\n ')" ]
+}
+ausblenden() {   # NAME: Platte fuer den Rest der Live-Sitzung verschwinden lassen (aufraeumen holt sie zurueck)
+  aushaengen "$1" || return 1
+  if [ -w "/sys/block/$1/device/delete" ]; then              # SATA, USB, FireWire (SCSI)
+    echo "scsi $1" >> "$RUN/ausgeblendet"; echo 1 > "/sys/block/$1/device/delete"
+  elif [ -e "/sys/block/$1/device/device/remove" ]; then     # NVMe: den Controller vom PCI-Bus nehmen
+    pci=$(readlink -f "/sys/block/$1/device/device")
+    echo "pci $1 $pci" >> "$RUN/ausgeblendet"; echo 1 > "$pci/remove"
+  else
+    return 1
+  fi
+  udevadm settle -t 10 2>/dev/null
+  i=0; while [ -e "/sys/block/$1" ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+  [ ! -e "/sys/block/$1" ]
+}
+
+debconf_holen() { echo "GET $1" | debconf-communicate 2>/dev/null | sed -n 's/^0 \{0,1\}//p'; }
+debconf_setzen() { printf 'ubiquity %s string %s\n' "$1" "$2" | debconf-set-selections; }
+
+vorbereiten() {
+  wurzel
+  Z=${1#/dev/}
+  live || stopp "Das geht nur im Live-System vom boskoop-Stick." "This only works in the live system from the boskoop stick."
+  [ -d /sys/firmware/efi ] || stopp "Der Stick wurde nicht im EFI-Modus gestartet. Mac neu starten, ⌥ gedrückt halten und „EFI Boot“ wählen." \
+                                   "The stick was not started in EFI mode. Restart the Mac, hold ⌥ and choose \"EFI Boot\"."
+  liste | awk -F'\t' -v z="$Z" '$1 == z && $4 == "passt" {f=1} END {exit !f}' || \
+    stopp "$Z ist keine passende externe Platte (mindestens $MIN_GB GB, per USB, Thunderbolt oder FireWire)." \
+          "$Z is not a suitable external disk (at least $MIN_GB GB, via USB, Thunderbolt or FireWire)."
+  [ -s "$RUN/ausgeblendet" ] && aufraeumen >/dev/null
+  mkdir -p "$RUN"; rm -f "$RUN/ergebnis" "$RUN/ausgeblendet"
+  echo "/dev/$Z" > "$RUN/ziel"
+  echo "== $(date) vorbereiten $Z" >> "$LOG"
+  efibootmgr -v > "$RUN/startspeicher-vorher" 2>>"$LOG" || rm -f "$RUN/startspeicher-vorher"
+  lp=$(live_platte)
+  for d in $(platten); do
+    [ "$d" = "$Z" ] || [ "$d" = "$lp" ] && continue
+    if ! ausblenden "$d" >> "$LOG" 2>&1; then
+      m=$(lsblk -ndo MODEL "/dev/$d" 2>/dev/null | sed 's/ *$//')
+      aufraeumen >/dev/null
+      stopp "Die Platte $d ($m) lässt sich nicht ausblenden. Bitte abstecken oder Fenster schließen, die etwas von ihr zeigen, und nochmal versuchen." \
+            "Disk $d ($m) cannot be hidden. Please unplug it or close windows that show something from it, then try again."
+    fi
+    echo "ausgeblendet: $d" >> "$LOG"
+  done
+  aushaengen "$Z" >> "$LOG" 2>&1 || { aufraeumen >/dev/null; stopp "Auf der externen Platte ist noch etwas geöffnet. Bitte Fenster schließen und nochmal versuchen." \
+                                         "Something on the external disk is still open. Please close those windows and try again."; }
+  # Am Ende der Installation "fertig" laufen lassen, vor dem, was schon eingetragen ist (boskoop-efi32)
+  alt=$(debconf_holen ubiquity/success_command)
+  printf '%s' "$alt" > "$RUN/installer-vorher"
+  debconf_setzen ubiquity/success_command "$(readlink -f "$0") fertig /target${alt:+; $alt}"
+  echo "Installer: $(debconf_holen ubiquity/success_command)" >> "$LOG"
+  sag "Bereit: nur noch $Z ist zu sehen." "Ready: only $Z is visible now."
+}
+
+aufraeumen() {
+  wurzel
+  if [ -f "$RUN/installer-vorher" ]; then debconf_setzen ubiquity/success_command "$(cat "$RUN/installer-vorher")"; rm -f "$RUN/installer-vorher"; fi
+  if [ -s "$RUN/ausgeblendet" ]; then
+    for h in /sys/class/scsi_host/host*/scan; do echo "- - -" > "$h" 2>/dev/null; done
+    grep -q '^pci ' "$RUN/ausgeblendet" && echo 1 > /sys/bus/pci/rescan
+    udevadm settle -t 20 2>/dev/null
+    echo "== $(date) wieder eingeblendet: $(awk '{print $2}' "$RUN/ausgeblendet" | tr '\n' ' ')" >> "$LOG"
+  fi
+  rm -f "$RUN/ausgeblendet" "$RUN/ziel" "$RUN/startspeicher-vorher"
+  sag "Alle Platten sind wieder zu sehen." "All disks are visible again."
+}
+
+eingehaengt() { awk -v p="$1" '$2 == p {f=1} END {exit !f}' /proc/mounts; }
+startspeicher_zurueck() {   # ESP: Starteintraege, die der Installer neu angelegt hat, wieder weg; Reihenfolge wie vorher
+  [ -f "$RUN/startspeicher-vorher" ] && command -v efibootmgr >/dev/null || return 0
+  pu=$(lsblk -ndo PARTUUID "$1" | tr -d ' ')
+  efibootmgr -v > "$RUN/startspeicher-nachher" 2>/dev/null || return 0
+  sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} .*/\1/p' "$RUN/startspeicher-vorher" > "$RUN/vorher-nummern"
+  grep -i "$pu" "$RUN/startspeicher-nachher" | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\).*/\1/p' | while read -r n; do
+    grep -qx "$n" "$RUN/vorher-nummern" && continue
+    echo "Starteintrag Boot$n (externe Platte) wieder entfernt"; efibootmgr -q -b "$n" -B
+  done
+  o=$(sed -n 's/^BootOrder: //p' "$RUN/startspeicher-vorher")
+  if [ -n "$o" ] && [ "$o" != "$(efibootmgr | sed -n 's/^BootOrder: //p')" ]; then
+    echo "Startreihenfolge wie vorher: $o"; efibootmgr -q -o "$o"
+  fi
+  return 0
+}
+
+# 64-Bit-EFI: Der Mac findet eine Platte ohne Eintrag im Startspeicher nur ueber EFI/BOOT/BOOTX64.EFI. Ubuntu legt dort
+# "shim" mit "fallback" (fbx64.efi) ab: das traegt bei jedem Start einen Eintrag in den Startspeicher des Macs ein.
+# Stattdessen GRUB direkt daneben legen: shim startet dann grubx64.efi aus EFI/BOOT, und das liest wie immer
+# EFI/ubuntu/grub.cfg auf derselben Partition. Nichts wird geschrieben.
+efi_quelle() {   # EFI-ORDNER -> Ordner mit dem Startteil, den der Installer angelegt hat (EFI/ubuntu)
+  for q in "$1"/*/; do
+    q=${q%/}
+    case "$q" in */BOOT|*/boot) continue;; esac
+    [ -f "$q/grubx64.efi" ] && { echo "$q"; return 0; }
+  done
+  return 1
+}
+efi_boot_aktuell() {
+  q=$(efi_quelle "$1") || return 0
+  [ ! -f "$1/BOOT/fbx64.efi" ] && cmp -s "$q/grubx64.efi" "$1/BOOT/grubx64.efi" || return 1
+  [ ! -f "$q/shimx64.efi" ] || cmp -s "$q/shimx64.efi" "$1/BOOT/BOOTX64.EFI"
+}
+efi_boot_richten() {
+  q=$(efi_quelle "$1") || { echo "kein grubx64.efi unter $1"; return 1; }
+  mkdir -p "$1/BOOT"
+  if [ -f "$q/shimx64.efi" ]; then
+    cp "$q/shimx64.efi" "$1/BOOT/BOOTX64.EFI" && cp "$q/grubx64.efi" "$1/BOOT/grubx64.efi" || return 1
+    [ -f "$q/mmx64.efi" ] && cp "$q/mmx64.efi" "$1/BOOT/mmx64.efi"
+  else
+    cp "$q/grubx64.efi" "$1/BOOT/BOOTX64.EFI" && cp "$q/grubx64.efi" "$1/BOOT/grubx64.efi" || return 1
+  fi
+  rm -f "$1/BOOT/fbx64.efi" "$1/BOOT/BOOTX64.CSV"
+  echo "EFI/BOOT aus ${q##*/} eingerichtet"
+}
+
+fertig() {
+  [ -f "$RUN/ziel" ] || exit 0          # normale Installation, nicht ueber "Auf externe Platte installieren"
+  T=${1:-/target}
+  exec 3>&1 >>"$LOG" 2>&1
+  echo "== $(date) fertig $T"
+  Z=$(cat "$RUN/ziel"); Z=${Z#/dev/}
+  esp=$(findmnt -nro SOURCE --mountpoint "$T/boot/efi" | head -1)
+  wurzelteil=$(findmnt -nro SOURCE --mountpoint "$T" | head -1)
+  echo "Ziel $Z, EFI-Partition $esp, System $wurzelteil"
+  fehler() { echo "FEHLER: $1"; echo fehler > "$RUN/ergebnis"; cp "$LOG" "$T/var/log/" 2>/dev/null; exit 0; }
+  [ -b "$esp" ] || fehler "keine EFI-Partition unter $T/boot/efi"
+  [ "$(grund_platte "$esp")" = "$Z" ] || fehler "EFI-Partition $esp liegt nicht auf $Z"
+  [ "$(grund_platte "$wurzelteil")" = "$Z" ] || fehler "System $wurzelteil liegt nicht auf $Z"
+  # 32-Bit-EFI (MacBooks 2006-2008): BOOTIA32.EFI, damit die Platte auch an diesen Macs startet
+  BOSKOOP_EFI32=1 "$EFI32" "$T" 3>&1 || echo "HINWEIS: BOOTIA32.EFI nicht eingerichtet"
+  T=$(cd "$T" && pwd -P)
+  for m in dev dev/pts proc sys run; do eingehaengt "$T/$m" || mount --bind "/$m" "$T/$m"; done
+  # Updates auf der externen Platte sollen nichts in den Startspeicher des Macs schreiben, an dem sie gerade haengt,
+  # und EFI/BOOT in Ruhe lassen (das haelt "auffrischen" aktuell, Marke /etc/boskoop-extern)
+  touch "$T/etc/boskoop-extern"
+  chroot "$T" /bin/sh -s <<'EOT'
+for p in grub-efi-amd64-signed grub-efi-amd64; do
+  printf '%s grub2/no_efi_extra_removable boolean true\n%s grub2/update_nvram boolean false\n' $p $p
+done | debconf-set-selections
+EOT
+  for m in run proc dev/pts dev; do umount "$T/$m" 2>/dev/null; done
+  umount "$T/sys" 2>/dev/null || umount -l "$T/sys"
+  efi_boot_richten "$T/boot/efi/EFI"
+  ls -lR "$T/boot/efi/EFI"
+  # Symbol in der Startauswahl (⌥ beim Einschalten): der Mac zeigt .VolumeIcon.icns der EFI-Partition
+  [ -f "$SYMBOL" ] && cp "$SYMBOL" "$T/boot/efi/.VolumeIcon.icns"
+  startspeicher_zurueck "$esp"
+  ok=ja
+  for f in BOOTX64.EFI BOOTIA32.EFI; do
+    if [ -f "$T/boot/efi/EFI/BOOT/$f" ]; then echo "OK: EFI/BOOT/$f"; else echo "FEHLT: EFI/BOOT/$f"; ok=; fi
+  done
+  [ -f "$T/boot/efi/EFI/BOOT/BOOTX64.EFI" ] || fehler "BOOTX64.EFI fehlt"
+  [ -n "$ok" ] && echo ok > "$RUN/ergebnis" || echo ok-ohne-32bit > "$RUN/ergebnis"
+  cp "$LOG" "$T/var/log/" 2>/dev/null
+  echo "fertig: $(cat "$RUN/ergebnis")" >&3
+  exit 0
+}
+
+auffrischen() {   # im installierten System nach jedem Paket-Update (apt-Haken): EFI/BOOT wieder wie nach "fertig"
+  [ -f /etc/boskoop-extern ] && [ -d /boot/efi/EFI/BOOT ] || exit 0
+  efi_boot_aktuell /boot/efi/EFI && exit 0
+  { echo "== $(date) auffrischen"; efi_boot_richten /boot/efi/EFI; } >> "$LOG" 2>&1
+  exit 0
+}
+
+case "$1" in
+  liste) liste;;
+  auffrischen) auffrischen;;
+  vorbereiten) vorbereiten "$2";;
+  aufraeumen) aufraeumen;;
+  fertig) fertig "$2";;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+esac

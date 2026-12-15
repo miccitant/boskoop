@@ -293,7 +293,7 @@ TOUCHEGG = """<touchégg>
     </gesture>
     <!-- Vier Finger spreizen: Schreibtisch zeigen -->
     <gesture type="PINCH" fingers="4" direction="OUT">
-      <action type="SHOW_DESKTOP"><animate>true</animate></action>
+      <action type="SHOW_DESKTOP"><animate>false</animate></action>
     </gesture>
     <!-- Zwei Finger zoomen -->
     <gesture type="PINCH" fingers="2" direction="IN">

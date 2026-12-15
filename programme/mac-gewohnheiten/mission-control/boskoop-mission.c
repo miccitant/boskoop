@@ -46,8 +46,8 @@
 #include <sys/stat.h>
 
 #define MAX_FENSTER 64
-#define OEFFNEN_MS 320.0
-#define SCHLIESSEN_MS 260.0
+#define OEFFNEN_MS 260.0
+#define SCHLIESSEN_MS 210.0
 
 typedef struct { double x, y, w, h; } Rechteck;
 
@@ -59,6 +59,8 @@ typedef struct {
   Damage schaden;
   int argb;
   char titel[256];
+  char klasse[64];            /* Programm (WM_CLASS), zum Gruppieren */
+  int rang;
 } Fenster;
 
 static Display *d;
@@ -231,6 +233,15 @@ static void fenster_sammeln (void)
       x->bild = XRenderCreatePicture (d, x->pix, pf, CPSubwindowMode, &pa);
       XRenderSetPictureFilter (d, x->bild, "good", NULL, 0);
       titel_holen (c, x->titel, sizeof x->titel);
+      {
+        XClassHint kh = { NULL, NULL };
+        if (XGetClassHint (d, c, &kh))
+          {
+            snprintf (x->klasse, sizeof x->klasse, "%s", kh.res_class ? kh.res_class : "");
+            if (kh.res_name) XFree (kh.res_name);
+            if (kh.res_class) XFree (kh.res_class);
+          }
+      }
       if (damage_ev >= 0)
         x->schaden = XDamageCreate (d, r, XDamageReportNonEmpty);
       n++;
@@ -453,6 +464,22 @@ static int nach_lage (const void *a, const void *b)
   return (p->von.x + p->von.w / 2) < (q->von.x + q->von.w / 2) ? -1 : 1;
 }
 
+/* Fenster nach Programm gruppieren (Einstellung "Fenster nach Programm gruppieren"):
+ * Fenster eines Programms stehen nebeneinander, Programme in der Reihenfolge ihres ersten Fensters. */
+static int nach_rang (const void *a, const void *b)
+{
+  return ((const Fenster *) a)->rang - ((const Fenster *) b)->rang;
+}
+
+static int nach_programm_an (void)
+{
+  char p[512];
+  const char *c = getenv ("XDG_CONFIG_HOME");
+  if (c && *c) snprintf (p, sizeof p, "%s/boskoop/vogel-nach-programm", c);
+  else snprintf (p, sizeof p, "%s/.config/boskoop/vogel-nach-programm", getenv ("HOME") ? getenv ("HOME") : "");
+  return access (p, F_OK) == 0;
+}
+
 static void anordnen (void)
 {
   int spalten, beste = 1, i;
@@ -463,6 +490,17 @@ static void anordnen (void)
   /* Stapelreihenfolge merken, Anordnung nach Lage auf dem Bildschirm */
   for (i = 0; i < n; i++) { sortiert[i] = f[i]; stapel[i] = i; }
   qsort (sortiert, n, sizeof (Fenster), nach_lage);
+  if (nach_programm_an ())
+    {
+      int j, k;
+      for (i = 0; i < n; i++)
+        {
+          for (j = 0; j < i && strcmp (sortiert[j].klasse, sortiert[i].klasse) != 0; j++) ;
+          k = (j < i) ? sortiert[j].rang / 1000 : i;
+          sortiert[i].rang = k * 1000 + i;
+        }
+      qsort (sortiert, n, sizeof (Fenster), nach_rang);
+    }
   for (spalten = 1; spalten <= n; spalten++)
     {
       int zeilen = (n + spalten - 1) / spalten;

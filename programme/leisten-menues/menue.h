@@ -444,6 +444,7 @@ struct Teil {
   void (*oeffnen) (Teil *, GtkWidget *);  /* Menue unter dem Anker oeffnen */
   void (*rad) (Teil *, int);              /* Mausrad auf dem Symbol (darf NULL sein) */
   gboolean (*da) (Teil *);                /* gibt es das Geraet? sonst Symbol verstecken */
+  gboolean (*aktiv) (Teil *);             /* fuer "Wenn aktiv anzeigen" (darf NULL sein) */
 };
 
 static void

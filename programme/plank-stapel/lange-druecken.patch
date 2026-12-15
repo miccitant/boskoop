@@ -1,0 +1,124 @@
+--- lib/Widgets/DockWindow.vala
++++ lib/Widgets/DockWindow.vala
+@@ -24,7 +24,7 @@ namespace Plank
+ 	 */
+ 	public class DockWindow : CompositedWindow
+ 	{
+-		const uint LONG_PRESS_TIME = 750U;
++		const uint LONG_PRESS_TIME = 600U;
+ 		const uint HOVER_DELAY_TIME = 200U;
+ 		
+ 		/**
+@@ -60,6 +60,9 @@ namespace Plank
+ 		uint long_press_timer_id = 0U;
+ 		bool long_press_active = false;
+ 		uint long_press_button = 0U;
++		// boskoop: langes Druecken oeffnet das Kontextmenue (wie am Mac)
++		Gdk.Event? long_press_event = null;
++		bool long_press_menu_release = false;
+ 
+ 		Gdk.Rectangle input_rect;
+ 		int requested_x;
+@@ -143,15 +146,41 @@ namespace Plank
+ 			long_press_button = event.button;
+ 			if (long_press_timer_id > 0U)
+ 				Source.remove (long_press_timer_id);
++			long_press_event = ((Gdk.Event) event).copy ();
+ 			long_press_timer_id = Gdk.threads_add_timeout (LONG_PRESS_TIME, () => {
+ 				long_press_active = true;
+ 				long_press_timer_id = 0U;
++				show_long_press_menu ();
+ 				return false;
+ 			});
+ 			
+ 			return Gdk.EVENT_PROPAGATE;
+ 		}
+ 		
++		/**
++		 * boskoop: Linke Taste lange gedrueckt gehalten, ohne zu ziehen:
++		 * das Kontextmenue des Objekts erscheint wie am Mac (z.B. Papierkorb entleeren).
++		 */
++		void show_long_press_menu ()
++		{
++			var press = long_press_event;
++			long_press_event = null;
++			if (press == null || long_press_button != Gdk.BUTTON_PRIMARY)
++				return;
++			if (controller.hide_manager.Hidden || controller.drag_manager.InternalDragActive || menu_is_visible ())
++				return;
++			if (ClickedItem == null || HoveredItem != ClickedItem)
++				return;
++			// Zeitstempel "jetzt": der alte Druck-Zeitstempel liesse das Menue beim Loslassen sofort zugehen
++			press.button.time = Gtk.get_current_event_time ();
++			if (!show_menu (ClickedItem, press.button, true))
++				return;
++			// das Loslassen geht ans Menue, nicht mehr ans Dock
++			long_press_active = false;
++			long_press_button = 0U;
++			ClickedItem = null;
++		}
++		
+ 		/**
+ 		 * {@inheritDoc}
+ 		 */
+@@ -242,6 +271,7 @@ namespace Plank
+ 		public override void drag_begin (Gdk.DragContext context)
+ 		{
+ 			long_press_active = false;
++			long_press_event = null;
+ 			if (long_press_timer_id > 0U) {
+ 				Source.remove (long_press_timer_id);
+ 				long_press_timer_id = 0U;
+@@ -730,7 +760,7 @@ namespace Plank
+ 		 * @param item the item to show a menu for, or NULL
+ 		 * @param event the event which triggerd this request
+ 		 */
+-		bool show_menu (DockItem? item, Gdk.EventButton event)
++		bool show_menu (DockItem? item, Gdk.EventButton event, bool long_press = false)
+ 		{
+ 			if (menu != null) {
+ 				foreach (var w in menu.get_children ())
+@@ -744,7 +774,7 @@ namespace Plank
+ 			
+ 			menu_items = null;
+ 			Gtk.MenuPositionFunc? position_func = null;
+-			var button = PopupButton.from_event_button (event);
++			var button = long_press ? PopupButton.RIGHT : PopupButton.from_event_button (event);
+ 			
+ 			if ((button & PopupButton.RIGHT) != 0
+ 				&& (item == null || (event.state & Gdk.ModifierType.CONTROL_MASK) != 0)) {
+@@ -787,6 +817,12 @@ namespace Plank
+ 				} while (iterator.next ());
+ 			}
+ 			
++			if (long_press) {
++				// Mac: Loslassen neben dem Menue laesst es offen; ueber einem Eintrag waehlt es ihn
++				long_press_menu_release = true;
++				menu.button_release_event.connect (on_long_press_menu_release);
++			}
++			
+ 			menu.popup (null, null, position_func, event.button, event.time);
+ 			
+ 			return true;
+@@ -851,6 +887,21 @@ namespace Plank
+ 			return debug_items;
+ 		}
+ 		
++		bool on_long_press_menu_release (Gtk.Widget widget, Gdk.EventButton event)
++		{
++			if (!long_press_menu_release)
++				return Gdk.EVENT_PROPAGATE;
++			long_press_menu_release = false;
++			var win = ((Gtk.Menu) widget).get_toplevel ().get_window ();
++			if (win == null)
++				return Gdk.EVENT_STOP;
++			int ox, oy;
++			win.get_origin (out ox, out oy);
++			bool inside = event.x_root >= ox && event.x_root < ox + win.get_width ()
++				&& event.y_root >= oy && event.y_root < oy + win.get_height ();
++			return inside ? Gdk.EVENT_PROPAGATE : Gdk.EVENT_STOP;
++		}
++		
+ 		/**
+ 		 * Called when the popup menu hides.
+ 		 */

@@ -2,8 +2,11 @@
 """boskoop-spotlight: Suchfeld wie Spotlight am Mac (⌘ Leertaste).
 Findet Programme, Dateien im eigenen Ordner, rechnet (12*7, 3,5+2, 2^10, 15%) und rechnet um
 (5 km in Meilen, 70 °F, 2 lb, 100 $ in €; Währungen mit den Tageskursen der EZB).
-Laeuft nur, solange das Fenster offen ist (kein Speicher im Hintergrund).
-  boskoop-spotlight        Fenster oeffnen (nochmal aufrufen schliesst es wieder)
+Auf Macs mit genug Arbeitsspeicher steht die Lupe ab dem Anmelden im Hintergrund bereit (--dienst, rund 40 MB)
+und geht dann sofort auf; der Aufruf boskoop-spotlight (kleines Skript) schickt ihr nur das Signal USR1.
+Sonst laeuft sie nur, solange das Fenster offen ist.
+  boskoop-spotlight-fenster            Fenster oeffnen (nochmal aufrufen schliesst es wieder)
+  boskoop-spotlight-fenster --dienst   im Hintergrund bereitstehen, USR1 zeigt oder schliesst das Fenster
 Tasten: ↑ ↓ waehlen, ⏎ oeffnen, ⌘⏎ im Finder zeigen, ⌘C Ergebnis kopieren, esc schliessen.
 """
 import ast
@@ -12,12 +15,22 @@ import math
 import operator
 import os
 import re
+import signal
 import subprocess
+import sys
 import time
 import urllib.parse
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Gio, Pango
+try:
+    gi.require_version("GdkX11", "3.0")
+    from gi.repository import GdkX11
+except (ValueError, ImportError):
+    GdkX11 = None
+
+DIENST = "--dienst" in sys.argv
+PIDDATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-spotlight.pid")
 
 
 def _sprache():
@@ -317,6 +330,30 @@ def umrechnen(text):
 
 
 # ---------------------------------------------------------------- Programme
+# Welche Ergebnisse die Lupe zeigt (Systemeinstellungen > Lupe): ~/.config/boskoop/lupe.conf, Zeile "aus=dateien,ordner"
+KATEGORIEN = ("programme", "dateien", "ordner", "rechner", "umrechnung", "internet")
+_aus_cache = [None, frozenset()]
+
+
+def lupe_aus():
+    p = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "boskoop", "lupe.conf")
+    try:
+        m = os.stat(p).st_mtime
+    except OSError:
+        return frozenset()
+    if _aus_cache[0] != m:
+        aus = set()
+        try:
+            with open(p, encoding="utf-8") as f:
+                for z in f:
+                    if z.strip().startswith("aus="):
+                        aus |= {w.strip() for w in z.split("=", 1)[1].split(",") if w.strip()}
+        except OSError:
+            pass
+        _aus_cache[:] = [m, frozenset(aus)]
+    return _aus_cache[1]
+
+
 def _norm(s):
     return (s or "").casefold()
 
@@ -329,6 +366,8 @@ def programme_laden():
                 continue
         except Exception:
             continue
+        if a.get_id() == "boskoop-spotlight.desktop":         # die Lupe selbst: ist ja schon offen
+            continue
         name = a.get_display_name() or a.get_name() or ""
         extra = [a.get_generic_name() or "", a.get_executable() or ""]
         if isinstance(a, Gio.DesktopAppInfo):
@@ -338,23 +377,317 @@ def programme_laden():
     return liste
 
 
-def programme_suchen(liste, frage):
+class Treffer:
+    """Ein Programm in der Ergebnisliste. titel, unter und symbol sind nur gesetzt, wenn es über einen
+    Mac-Begriff gefunden wurde (dann steht dort zum Beispiel „wie AirDrop am Mac“)."""
+
+    def __init__(self, app, titel=None, unter=None, symbol=None):
+        self.app, self.titel, self.unter, self.symbol = app, titel, unter, symbol
+
+    def name(self):
+        return self.titel or self.app.get_display_name() or ""
+
+
+def programme_suchen(liste, frage, mac=None):
     f = _norm(frage)
-    treffer = []
+    treffer = {}
     for a, name, n, extra in liste:
-        if n.startswith(f):
+        if n == f:
             p = 0
-        elif any(w.startswith(f) for w in n.split()):
+        elif n.startswith(f):
             p = 1
-        elif f in n:
+        elif any(w.startswith(f) for w in n.split()):
             p = 2
-        elif f in extra:
+        elif f in n:
             p = 3
+        elif f in extra:
+            p = 4
         else:
             continue
-        treffer.append((p, len(name), name, a))
-    treffer.sort(key=lambda t: t[:3])
-    return [t[3] for t in treffer[:MAX_PROGRAMME]]
+        treffer[a.get_id() or name] = (p, 1 if p == 0 else 0, len(name), name, Treffer(a))
+    # Mac-Begriffe. Ist genau der Name vom Mac getippt, steht boskoops Gegenstück ganz oben; sonst gehen bei
+    # gleich gutem Treffer die Programmnamen vor, Einstellungs-Seiten und „hier laden“ kommen zuletzt.
+    for p, ziel, begriff, apple in mac_suchen(mac or [], frage):
+        t = Treffer(ziel.app, ziel.titel, mac_unter(ziel, begriff, apple), ziel.symbol)
+        alt = treffer.get(ziel.schluessel)
+        if alt is None or p <= alt[0]:
+            art = 0 if p == 0 else 2 if ziel.bereich or ziel.laden else 1
+            treffer[ziel.schluessel] = (p, art, len(t.name()), t.name(), t)
+    for _b, ziel in mac or []:
+        for k in ziel.verdeckt:
+            treffer.pop(k, None)
+    return [t[4] for t in sorted(treffer.values(), key=lambda t: t[:4])[:MAX_PROGRAMME]]
+
+
+# ---------------------------------------------------------------- Mac-Begriffe
+# Wer vom Mac kommt, tippt die Namen von dort: „AirDrop“, „Aktivitätsanzeige“, „Keychain“. Die Lupe kennt sie
+# (deutsch und englisch, dazu boskoops eigene Namen) und zeigt, was es hier dafür gibt. Das hängt nicht an den
+# Suchwörtern in den .desktop-Dateien: LocalSend (Flatpak) hat keine, Obstkorb und Kontrollzentrum stehen
+# gar nicht in der Programmliste.
+# Zeile: (Namen am Mac, weitere Suchwörter, Ziele, eigener Titel (englisch, deutsch[, Beschreibung englisch,
+#         Beschreibung deutsch]) oder None, Symbol oder None)
+# Ziele, das erste vorhandene gilt:  x.desktop   Programm (auch eines, das im Menü versteckt ist); die übrigen
+#                                                .desktop-Ziele der Zeile zeigt die Lupe dann nicht mehr extra
+#                                    !befehl     Befehl (braucht einen Titel)
+#                                    @https      Standardprogramm für solche Adressen
+#                                    ~Name       noch nicht da: im App Store laden
+_E_ = "!boskoop-einstellungen "
+MAC_BEGRIFFE = [
+    ("Finder", "Spürnase;Sniffer;Dateien;Files;Dateimanager;File Manager",
+     ["thunar.desktop", "org.xfce.thunar.desktop", "finder.desktop"], ("Sniffer", "Spürnase"), None),
+    ("Mission Control;Exposé;Spaces", "Vogelperspektive;Bird's Eye;Fensterübersicht", ["mission-control.desktop"], None, None),
+    ("Launchpad", "Obstkorb;Fruit Basket;Alle Programme;All Applications",
+     ["boskoop-programme.desktop", "xfce4-appfinder.desktop"], ("Fruit Basket", "Obstkorb"), None),
+    ("Night Shift;True Tone", "Kerzenlicht;Candlelight;Nachtmodus", ["boskoop-nachtmodus.desktop"], None, None),
+    ("Time Machine", "Einmachglas;Preserves;Backup;Datensicherung;Sicherung", ["timeshift-gtk.desktop"],
+     ("Preserves", "Einmachglas"), None),
+    ("AirDrop", "Brieftaube;Carrier Pigeon;Dateien senden;Send Files",
+     ["org.localsend.localsend_app.desktop", "~LocalSend"], ("Carrier Pigeon", "Brieftaube"), None),
+    ("VoiceOver", "Vorleser;Screen Reader;Bildschirmleser", [_E_ + "bedienungshilfen/voiceover"],
+     ("Screen Reader", "Vorleser"), None),
+    ("Systemeinstellungen;System Settings;System Preferences", "Einstellungen;Settings;Preferences;Systemsteuerung",
+     ["boskoop-einstellungen.desktop"], None, None),
+    ("Aktivitätsanzeige;Activity Monitor", "Taskmanager;Task Manager;Prozesse;Processes",
+     ["xfce4-taskmanager.desktop"], None, None),
+    ("App Store;Mac App Store", "Programme laden;Get Apps", ["boskoop-appstore.desktop"], None, None),
+    ("Vorschau;Preview", "", ["xreader.desktop"], None, None),
+    ("Pages", "Word;Textverarbeitung", ["libreoffice-writer.desktop"], None, None),
+    ("Numbers", "Excel;Tabellenkalkulation", ["libreoffice-calc.desktop"], None, None),
+    ("Keynote", "PowerPoint;Präsentation;Presentation", ["libreoffice-impress.desktop"], None, None),
+    ("TextEdit", "Texteditor;Text Editor;Editor",
+     ["org.x.editor.desktop", "xed.desktop", "org.xfce.mousepad.desktop", "org.gnome.gedit.desktop"], None, None),
+    ("Rechner;Calculator", "Taschenrechner",
+     ["org.gnome.Calculator.desktop", "galculator.desktop", "mate-calc.desktop"], None, None),
+    ("Bildschirmfoto;Screenshot", "Bildschirmaufnahme;Screen Recording;Bildschirmvideo",
+     ["!boskoop-bildschirmfoto menue", "xfce4-screenshooter.desktop"],
+     ("Screenshot", "Bildschirmfoto", "Photo or video of the screen (⇧⌘5)", "Foto oder Video vom Bildschirm (⇧⌘5)"),
+     "org.xfce.screenshooter"),
+    ("Terminal", "Kommandozeile;Command Line;Shell", ["xfce4-terminal.desktop"], None, None),
+    ("Schlüsselbund;Schlüsselbundverwaltung;Keychain;Keychain Access;Passwörter;Passwords",
+     "Passwort;Password;Passwortverwaltung;Password Manager", ["org.keepassxc.KeePassXC.desktop", "~KeePassXC"], None, None),
+    ("Kontrollzentrum;Control Center;Control Centre", "", ["boskoop-kontrollzentrum.desktop"], None, None),
+    ("Mitteilungszentrale;Notification Center;Notification Centre", "Benachrichtigungen", ["!boskoop-mitteilungen"],
+     ("Notification Centre", "Mitteilungszentrale", "Notifications and widgets (click the clock)",
+      "Mitteilungen und Widgets (Klick auf die Uhr)"), "preferences-system-notifications"),
+    ("Festplattendienstprogramm;Disk Utility", "Laufwerke;Disks;Festplatte;formatieren",
+     ["org.gnome.DiskUtility.desktop", "gnome-disks.desktop"], None, None),
+    ("Digitale Bilder;Image Capture", "", ["boskoop-iphone-fotos.desktop"], None, None),
+    ("Migrationsassistent;Migration Assistant", "Umzug", ["daten-uebernehmen.desktop"], None, None),
+    ("Safari", "Browser;Webbrowser;Internet", ["@https"], None, None),
+    ("Mail", "E-Mail;Email", ["thunderbird.desktop"], None, None),
+    ("Kalender;Calendar;iCal", "Termine", ["boskoop-kalender.desktop"], None, None),
+    ("Kontakte;Contacts;Adressbuch;Address Book", "", ["boskoop-kontakte.desktop"], None, None),
+    ("Notizen;Notes", "", ["boskoop-icloud-notizen.desktop"], None, None),
+    ("Notizzettel;Stickies", "Notizen;Notes", ["sticky.desktop"], None, None),
+    ("Erinnerungen;Reminders", "Aufgaben;To-do", ["boskoop-icloud-erinnerungen.desktop"], None, None),
+    ("Fotos;Photos;iPhoto", "Bilder;Mediathek", ["org.gnome.Shotwell.desktop", "shotwell.desktop", "pix.desktop"], None, None),
+    ("Musik;Music;iTunes;Podcasts", "", ["org.gnome.Rhythmbox3.desktop", "rhythmbox.desktop"], None, None),
+    ("QuickTime;QuickTime Player;TV;Apple TV", "Video;Film;Movie",
+     ["io.github.celluloid_player.Celluloid.desktop", "org.videolan.VLC.desktop", "vlc.desktop", "~VLC"], None, None),
+    ("Photo Booth", "Webcam;Selfie", ["org.gnome.Cheese.desktop"], None, None),
+    ("Nachrichten;Messages", "", ["org.signal.Signal.desktop", "~Signal"], None, None),
+    ("Bücher;Books;iBooks", "E-Books", ["com.calibre_ebook.calibre.desktop", "~calibre"], None, None),
+    ("Schriftsammlung;Font Book", "Schriften;Fonts", ["org.gnome.font-viewer.desktop"], None, None),
+    ("Archivierungsprogramm;Archive Utility", "Archiv;Zip;entpacken;auspacken",
+     ["org.gnome.FileRoller.desktop", "engrampa.desktop", "xarchiver.desktop"], None, None),
+    ("Konsole;Console", "Protokolle;Logs", ["org.gnome.Logs.desktop"], None, None),
+    ("Über diesen Mac;About This Mac;Systeminformationen;System Information;Systembericht;System Report", "",
+     ["!boskoop-apfel ueber"], ("About This Mac", "Über diesen Mac", "Model, memory, storage and boskoop version",
+                               "Modell, Arbeitsspeicher, Speicher und boskoop-Version"), "boskoop-apfel"),
+    ("Sofort beenden;Force Quit", "Programm beenden;abgestürzt;Quit App", ["!boskoop-apfel beenden"],
+     ("Force Quit …", "Sofort beenden …", "Quit an app that no longer responds (⌥⌘⎋)",
+      "Ein Programm beenden, das nicht mehr reagiert (⌥⌘⎋)"), "process-stop"),
+    ("Softwareupdate;Software Update", "Aktualisierung;Updates", ["mintupdate.desktop"], None, None),
+    ("Diktat;Dictation", "", ["boskoop-diktat.desktop"], None, None),
+    ("Zeichenübersicht;Character Viewer", "Sonderzeichen", ["boskoop-emoji.desktop"], None, None),
+    ("Papierkorb;Trash", "", ["!thunar trash:///"], ("Trash", "Papierkorb", "Open the Trash in the Sniffer",
+                                                     "Papierkorb in der Spürnase öffnen"), "user-trash"),
+    ("iMovie", "Videoschnitt", ["org.shotcut.Shotcut.desktop", "~Shotcut"], None, None),
+    ("Final Cut;Final Cut Pro", "", ["org.kde.kdenlive.desktop", "~Kdenlive"], None, None),
+    ("GarageBand;Logic Pro;Sprachmemos;Voice Memos", "Tonaufnahme", ["org.audacityteam.Audacity.desktop", "~Audacity"], None, None),
+    ("Xcode", "", ["com.visualstudio.code.desktop", "~Visual Studio Code"], None, None),
+    ("Pixelmator", "Photoshop;Bildbearbeitung", ["org.gimp.GIMP.desktop", "gimp.desktop", "~GIMP"], None, None),
+    ("Tipps;Tips", "Tour", ["willkommen.desktop"], None, None),
+    ("Wiederherstellung;macOS-Wiederherstellung;Recovery;macOS Recovery", "", ["boskoop-rettung.desktop"], None, None),
+    ("Handoff;Allgemeine Zwischenablage;Universal Clipboard", "", ["org.kde.kdeconnect.app.desktop", "~KDE Connect"], None, None),
+    ("Energiesparmodus;Stromsparmodus;Low Power Mode", "Lüfter;Fan", ["leise-power.desktop"], None, None),
+    ("Optimiertes Laden;Optimized Battery Charging", "Ladelimit;Charge Limit", ["akku-limit.desktop"], None, None),
+    # Seiten der Systemeinstellungen, wie am Mac
+    ("WLAN;Wi-Fi;WiFi", "", [_E_ + "wlan"], ("Wi-Fi", "WLAN"), None),
+    ("Bluetooth", "", [_E_ + "bluetooth"], ("Bluetooth", "Bluetooth"), None),
+    ("Netzwerk;Network", "", [_E_ + "netzwerk"], ("Network", "Netzwerk"), None),
+    ("Batterie;Battery", "Akku;Energie sparen;Energy Saver", [_E_ + "batterie"], ("Battery", "Batterie"), None),
+    ("Allgemein;General", "", [_E_ + "allgemein"], ("General", "Allgemein"), None),
+    ("Bedienungshilfen;Accessibility", "Barrierefreiheit", [_E_ + "bedienungshilfen"], ("Accessibility", "Bedienungshilfen"), None),
+    ("Erscheinungsbild;Appearance", "Dunkelmodus;Dark Mode;Akzentfarbe;Accent Colour;Accent Color",
+     [_E_ + "erscheinungsbild"], ("Appearance", "Erscheinungsbild"), None),
+    ("Menüleiste;Menu Bar", "", [_E_ + "menueleiste"], ("Menu Bar", "Menüleiste"), None),
+    ("Spotlight", "Lupe;Loupe", [_E_ + "spotlight"], ("Loupe", "Lupe"), None),
+    ("Schreibtisch & Dock;Desktop & Dock;Dock", "", [_E_ + "dock"], ("Desktop & Dock", "Schreibtisch & Dock"), None),
+    ("Displays;Monitore", "Bildschirm;Auflösung;Resolution;Helligkeit;Brightness", [_E_ + "displays"], ("Displays", "Displays"), None),
+    ("Bildschirmschoner;Screen Saver;Screensaver", "", [_E_ + "bildschirmschoner"], ("Screen Saver", "Bildschirmschoner"), None),
+    ("Hintergrundbild;Wallpaper;Schreibtischhintergrund;Desktop Picture", "", [_E_ + "hintergrundbild"],
+     ("Wallpaper", "Hintergrundbild"), None),
+    ("Mitteilungen;Notifications", "", [_E_ + "mitteilungen"], ("Notifications", "Mitteilungen"), None),
+    ("Ton;Sound", "Lautstärke;Volume", [_E_ + "ton"], ("Sound", "Ton"), None),
+    ("Fokus;Focus;Nicht stören;Do Not Disturb", "", [_E_ + "fokus"], ("Focus", "Fokus"), None),
+    ("Bildschirmzeit;Screen Time", "Kindersicherung;Parental Controls", [_E_ + "bildschirmzeit"], ("Screen Time", "Bildschirmzeit"), None),
+    ("Sperrbildschirm;Lock Screen", "", [_E_ + "sperrbildschirm"], ("Lock Screen", "Sperrbildschirm"), None),
+    ("Datenschutz & Sicherheit;Privacy & Security;Sicherheit;Security", "Firewall", [_E_ + "datenschutz"],
+     ("Privacy & Security", "Datenschutz & Sicherheit"), None),
+    ("Benutzer & Gruppen;Users & Groups", "Konto;Account", [_E_ + "benutzer"], ("Users & Groups", "Benutzer & Gruppen"), None),
+    ("Internetaccounts;Internet Accounts", "", [_E_ + "internetaccounts"], ("Internet Accounts", "Internetaccounts"), None),
+    ("Tastatur;Keyboard", "Kurzbefehle;Shortcuts", [_E_ + "tastatur"], ("Keyboard", "Tastatur"), None),
+    ("Trackpad", "Gesten;Gestures", [_E_ + "trackpad"], ("Trackpad", "Trackpad"), None),
+    ("Maus;Mouse", "", [_E_ + "maus"], ("Mouse", "Maus"), None),
+    ("Drucker & Scanner;Printers & Scanners", "", [_E_ + "drucker"], ("Printers & Scanners", "Drucker & Scanner"), None),
+    ("Speicher;Storage", "Speicherplatz", [_E_ + "allgemein/speicher"], ("Storage", "Speicher"), None),
+    ("Anmeldeobjekte;Login Items", "Autostart", [_E_ + "allgemein/anmeldeobjekte"], ("Login Items", "Anmeldeobjekte"), None),
+    ("Sprache & Region;Language & Region", "", [_E_ + "allgemein/sprache"], ("Language & Region", "Sprache & Region"), None),
+    ("Datum & Uhrzeit;Date & Time", "", [_E_ + "allgemein/datum"], ("Date & Time", "Datum & Uhrzeit"), None),
+    ("Teilen;Sharing;Freigaben", "", [_E_ + "allgemein/freigaben"], ("Sharing", "Teilen"), None),
+]
+# Texte unter dem Treffer (englisch, deutsch)
+_WIE = ("like %s on the Mac", "wie %s am Mac")
+_LADEN = ("Get %(neu)s here, instead of %(alt)s", "%(neu)s hier laden, statt %(alt)s")
+_EINSTELLUNGEN = ("System Settings", "Systemeinstellungen")
+_UMLAUTE = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "é": "e"})
+
+
+def _zweisprachig(paar):
+    return paar[1] if SPRACHE == "de" else paar[0]
+
+
+def _kern(s):
+    """Zum Vergleichen: klein, ohne Umlaute (ä = ae = a), Satzzeichen als Leerzeichen."""
+    s = _norm(s).translate(_UMLAUTE).replace("ae", "a").replace("oe", "o").replace("ue", "u")
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+class MacZiel:
+    """Was es auf diesem Mac für einen Mac-Begriff gibt."""
+
+    def __init__(self, app, schluessel, titel=None, symbol=None, original=None, laden=None, bereich=False,
+                 befehl=False, beschreibung=None):
+        self.app, self.schluessel, self.titel, self.symbol = app, schluessel, titel, symbol
+        self.original, self.laden, self.bereich, self.befehl = original, laden, bereich, befehl
+        self.beschreibung = beschreibung
+        self.am_mac = set()         # die Namen am Mac (Kern, ohne Leerzeichen)
+        self.verdeckt = set()       # Programme, die dieser Treffer ersetzt
+
+
+def _desktop(kennung):
+    try:
+        return Gio.DesktopAppInfo.new(kennung)
+    except TypeError:               # gibt es hier nicht
+        return None
+
+
+def _mac_ziel(ziele, titel, symbol):
+    ziel = _mac_ziel_finden(ziele, titel, symbol)
+    if ziel:
+        ziel.verdeckt = {z for z in ziele if z.endswith(".desktop") and z != ziel.schluessel}
+    return ziel
+
+
+def _mac_ziel_finden(ziele, titel, symbol):
+    beschreibung = _zweisprachig(titel[2:]) if titel and len(titel) == 4 else None
+    titel = _zweisprachig(titel) if titel else None
+    bild = Gio.ThemedIcon.new(symbol) if symbol else None
+    for z in ziele:
+        if z.startswith("!"):
+            befehl = z[1:]
+            if not titel or not GLib.find_program_in_path(befehl.split()[0]):
+                continue
+            einst = z.startswith(_E_)
+            try:
+                app = Gio.AppInfo.create_from_commandline(befehl, titel, Gio.AppInfoCreateFlags.NONE)
+            except GLib.Error:
+                continue
+            return MacZiel(app, z, titel, bild or (Gio.ThemedIcon.new("boskoop-einstellungen") if einst else None),
+                           bereich=einst, befehl=True, beschreibung=beschreibung)
+        if z.startswith("@"):
+            app = Gio.AppInfo.get_default_for_type("x-scheme-handler/" + z[1:], False)
+            if app:
+                return MacZiel(app, app.get_id() or z)
+            continue
+        if z.startswith("~"):
+            app = _desktop("boskoop-appstore.desktop")
+            if app:
+                return MacZiel(app, z, laden=z[1:])
+            continue
+        app = _desktop(z)
+        if app:
+            return MacZiel(app, app.get_id() or z, titel, None, app.get_display_name())
+    return None
+
+
+def mac_laden():
+    """Die Mac-Begriffe mit dem, was hier wirklich da ist: [([(Kern, Begriff, ist Name am Mac)], MacZiel)]"""
+    liste = []
+    for am_mac, auch, ziele, titel, symbol in MAC_BEGRIFFE:
+        try:
+            ziel = _mac_ziel(ziele, titel, symbol)
+        except Exception:           # ein kaputter Eintrag darf die Lupe nicht aufhalten
+            ziel = None
+        if ziel is None:
+            continue
+        begriffe = [(_kern(b), b, True) for b in am_mac.split(";") if b]
+        ziel.am_mac = {k.replace(" ", "") for k, _b, _a in begriffe}
+        if not ziel.laden:          # was erst geladen werden muss, findet man nur unter dem Namen vom Mac
+            begriffe += [(_kern(b), b, False) for b in auch.split(";") if b]
+        liste.append((begriffe, ziel))
+    return liste
+
+
+def mac_suchen(mac, frage):
+    """[(Rang, MacZiel, Begriff, ist Name am Mac)]. Rang wie bei den Programmnamen: 0 genau der Name vom Mac,
+    1 sein Anfang, 2 Anfang eines seiner Wörter; die weiteren Suchwörter zählen je eine Stufe weniger."""
+    f = _kern(frage)
+    eng = f.replace(" ", "")
+    if len(eng) < 2:
+        return []
+    treffer = []
+    for begriffe, ziel in mac:
+        bester = None
+        for kern, begriff, apple in begriffe:
+            zusammen = kern.replace(" ", "")
+            if zusammen == eng:
+                p = 0
+            elif zusammen.startswith(eng) or kern.startswith(f):
+                p = 1
+            elif len(eng) >= 3 and any(w.startswith(f) for w in kern.split()[1:]):
+                p = 2
+            else:
+                continue
+            if not apple:
+                p += 1
+            if bester is None or p < bester[0]:
+                bester = (p, ziel, begriff, apple)
+        if bester:
+            treffer.append(bester)
+    return treffer
+
+
+def mac_unter(ziel, begriff, apple):
+    """Die kleine Zeile unter dem Treffer."""
+    if ziel.laden:
+        return _zweisprachig(_LADEN) % {"neu": ziel.laden, "alt": begriff}
+    titel = ziel.titel or ziel.app.get_display_name() or ""
+    teile = []
+    if ziel.bereich:
+        teile.append(_zweisprachig(_EINSTELLUNGEN))
+    elif ziel.titel and ziel.original and _kern(ziel.original) != _kern(ziel.titel):
+        teile.append(ziel.original)                 # „LocalSend“ unter „Brieftaube“
+    kern = _kern(titel).replace(" ", "")
+    # „wie … am Mac“ nur, wenn es hier anders heißt als dort
+    if apple and kern not in ziel.am_mac and _kern(begriff).replace(" ", "") not in kern:
+        teile.append(_zweisprachig(_WIE) % begriff)
+    elif ziel.beschreibung:
+        teile.append(ziel.beschreibung)
+    elif not ziel.befehl and ziel.app.get_description():
+        teile.append(ziel.app.get_description())
+    return " · ".join(teile)
 
 
 # ---------------------------------------------------------------- Dateien
@@ -410,18 +743,78 @@ class Spotlight(Gtk.Application):
         super().__init__(application_id="at.macfixer.boskoop.Spotlight", flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.fenster = None
         self.programme = None
+        self.mac = []
         self.suche_id = 0
         self.prozess = None
         self.zeilen = []
 
     # zweiter Aufruf (⌘ Leertaste nochmal): schliessen
     def do_activate(self):
+        if getattr(self, "beim_start", False):
+            self.beim_start = False     # Hintergrund-Betrieb: beim Anmelden nichts zeigen
+            return
+        if self.fenster and self.fenster.get_visible():
+            self.schliessen()
+            return
         if self.fenster:
-            self.quit()
+            self.wieder_zeigen()
             return
         self.bauen()
 
-    def bauen(self):
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        if DIENST:
+            # im Hintergrund bereitstehen: Fenster fertig bauen, aber nicht zeigen
+            self.hold()
+            self.beim_start = True
+            with open(PIDDATEI, "w") as f:
+                f.write(str(os.getpid()))
+            GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.signal_zeigen)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: self.quit() or False)
+            self.bauen(zeigen=False)
+            # neue oder entfernte Programme: Liste beim naechsten Oeffnen neu laden
+            self.monitor = Gio.AppInfoMonitor.get()
+            self.monitor.connect("changed", lambda *_a: setattr(self, "programme", None))
+
+    def signal_zeigen(self):
+        if self.fenster.get_visible():
+            self.schliessen()
+        else:
+            self.wieder_zeigen()
+        return True
+
+    def zeit(self):
+        try:
+            if GdkX11 and self.fenster.get_window():
+                return GdkX11.x11_get_server_time(self.fenster.get_window())
+        except Exception:
+            pass
+        return Gtk.get_current_event_time() or GLib.get_monotonic_time() // 1000
+
+    def wieder_zeigen(self):
+        self.eingabe.set_text("")
+        self.zeilen = []
+        self.zeigen()
+        self.fenster.show()
+        self.trenner.hide()
+        self.scroll.hide()
+        self.platzieren()
+        self.fenster.present_with_time(self.zeit())
+        self.eingabe.grab_focus()
+        GLib.idle_add(self.vorladen)
+
+    def schliessen(self):
+        """Fenster zu: im Hintergrund-Betrieb nur verstecken, sonst beenden"""
+        if not DIENST:
+            self.quit()
+            return
+        if self.fenster:
+            self.fenster.hide()
+        if self.prozess:
+            self.prozess.force_exit()
+            self.prozess = None
+
+    def bauen(self, zeigen=True):
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, 800)
@@ -471,6 +864,11 @@ class Spotlight(Gtk.Application):
         w.connect("key-press-event", self.taste)
         w.connect("focus-out-event", self.fokus_weg)
         w.connect("size-allocate", lambda *_a: self.platzieren())
+        if not zeigen:
+            rahmen.show_all()
+            w.realize()
+            GLib.idle_add(self.vorladen)
+            return
         w.show_all()
         self.trenner.hide()
         self.scroll.hide()
@@ -498,13 +896,15 @@ class Spotlight(Gtk.Application):
     def vorladen(self):
         if self.programme is None:
             self.programme = programme_laden()
+            self.mac = mac_laden()
             if self.eingabe.get_text():
                 self.geaendert(self.eingabe)
         return False
 
     def fokus_weg(self, *_a):
         # kurz warten: beim Oeffnen eines Programms schliesst das Fenster ohnehin
-        GLib.timeout_add(150, lambda: (self.fenster and not self.fenster.is_active() and self.quit()) and False)
+        GLib.timeout_add(150, lambda: (self.fenster and self.fenster.get_visible() and not self.fenster.is_active()
+                                       and self.schliessen()) and False)
         return False
 
     def taste(self, _w, ev):
@@ -514,7 +914,7 @@ class Spotlight(Gtk.Application):
             if self.eingabe.get_text():
                 self.eingabe.set_text("")
             else:
-                self.quit()
+                self.schliessen()
             return True
         if k in (Gdk.KEY_Down, Gdk.KEY_Up, Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             zeilen = self.liste.get_children()
@@ -551,23 +951,29 @@ class Spotlight(Gtk.Application):
         if not frage:
             self.zeigen()
             return
-        erg = rechnen(frage)
+        aus = lupe_aus()
+        erg = rechnen(frage) if "rechner" not in aus else None
         if erg is not None:
             self.zeilen.append(("rechnung", erg, frage))
-        for anzeige, zahl, erkl in umrechnen(frage):
-            self.zeilen.append(("umrechnung", (anzeige, zahl), erkl))
-        if re.search(r"[€$£¥]|\b[a-z]{3}\b|euro|dollar|pfund|franken|yen", frage, re.I):
-            kurse_holen(lambda: self.geaendert(self.eingabe))
-        if self.programme is not None:
-            for a in programme_suchen(self.programme, frage):
+        if "umrechnung" not in aus:
+            for anzeige, zahl, erkl in umrechnen(frage):
+                self.zeilen.append(("umrechnung", (anzeige, zahl), erkl))
+            if re.search(r"[€$£¥]|\b[a-z]{3}\b|euro|dollar|pfund|franken|yen", frage, re.I):
+                kurse_holen(lambda: self.geaendert(self.eingabe))
+        if self.programme is not None and "programme" not in aus:
+            for a in programme_suchen(self.programme, frage, self.mac):
                 self.zeilen.append(("programm", a, None))
         self.zeigen()
-        if len(frage) >= 2:
+        if len(frage) >= 2 and not ({"dateien", "ordner", "internet"} <= aus):
             self.suche_id = GLib.timeout_add(140, self.dateien_suchen, frage)
 
     def dateien_suchen(self, frage):
         self.suche_id = 0
         woerter = [w.casefold() for w in frage.split() if w]
+        if {"dateien", "ordner"} <= lupe_aus():
+            self.live = []
+            self.dateien_da(None, None, (frage, woerter))
+            return False
         self.live = live_suchen(live_ordner(), woerter)
         befehl = ["plocate", "-i", "-b", "-l", "300", "--"] + woerter
         try:
@@ -593,7 +999,10 @@ class Spotlight(Gtk.Application):
             if p.startswith(HOME + "/") and not versteckt(p):
                 pfade.add(p)
         bewertet = []
+        aus = lupe_aus()
         for p in pfade:
+            if ("ordner" if os.path.isdir(p) else "dateien") in aus:
+                continue
             r = datei_rang(p, woerter)
             if r is not None:
                 bewertet.append((r, p))
@@ -601,7 +1010,8 @@ class Spotlight(Gtk.Application):
         self.zeilen = [z for z in self.zeilen if z[0] != "datei" and z[0] != "web"]
         for _r, p in bewertet[:MAX_DATEIEN]:
             self.zeilen.append(("datei", p, None))
-        self.zeilen.append(("web", frage, None))
+        if "internet" not in aus:
+            self.zeilen.append(("web", frage, None))
         self.zeigen()
 
     # ---- Anzeige
@@ -642,10 +1052,10 @@ class Spotlight(Gtk.Application):
             text = "= " + wert[0]
             unter = extra + " · " + _("⏎ kopiert das Ergebnis")
         elif art == "programm":
-            bild = Gtk.Image.new_from_gicon(wert.get_icon() or Gio.ThemedIcon.new("application-x-executable"),
-                                            Gtk.IconSize.DND)
-            text = wert.get_display_name()
-            unter = wert.get_description() or ""
+            bild = Gtk.Image.new_from_gicon(wert.symbol or wert.app.get_icon()
+                                            or Gio.ThemedIcon.new("application-x-executable"), Gtk.IconSize.DND)
+            text = wert.name()
+            unter = wert.unter if wert.unter is not None else (wert.app.get_description() or "")
         elif art == "datei":
             typ, _u = Gio.content_type_guess(wert, None)
             if os.path.isdir(wert):
@@ -691,7 +1101,7 @@ class Spotlight(Gtk.Application):
             elif z.art == "umrechnung":
                 self.kopieren(z.wert[1])
             elif z.art == "programm":
-                z.wert.launch([], ctx)
+                z.wert.app.launch([], ctx)
             elif z.art == "datei":
                 if im_finder:
                     self.im_finder(z.wert)
@@ -702,7 +1112,7 @@ class Spotlight(Gtk.Application):
                 Gio.AppInfo.launch_default_for_uri(url, ctx)
         except GLib.Error:
             pass
-        self.quit()
+        self.schliessen()
 
     def im_finder(self, pfad):
         uri = Gio.File.new_for_path(pfad).get_uri()
@@ -717,3 +1127,9 @@ class Spotlight(Gtk.Application):
 
 if __name__ == "__main__":
     Spotlight().run(None)
+    if DIENST:
+        try:
+            if open(PIDDATEI).read().strip() == str(os.getpid()):
+                os.unlink(PIDDATEI)
+        except OSError:
+            pass

@@ -1,0 +1,9 @@
+[Unit]
+Description=boskoop: Nicht stören nach Zeitplan (Systemeinstellungen > Fokus; die Uhrzeiten stehen in ~/.config/systemd/user/boskoop-fokus.timer.d/)
+
+[Timer]
+OnStartupSec=20
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
