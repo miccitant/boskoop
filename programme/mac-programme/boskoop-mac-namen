@@ -62,7 +62,8 @@ TABELLE = [
     (["mintinstall.desktop"], dict(
         such="Anwendungsverwaltung;Software;Pakete;installieren;install;")),
     (["mintupdate.desktop"], dict(
-        such="Softwareupdate;Software Update;Aktualisierung;")),
+        name=("Software Update", "Softwareupdate"), klasse="MintUpdate.py",
+        such="Softwareupdate;Software Update;Aktualisierung;Aktualisierungsverwaltung;Update Manager;")),
 ]
 
 
@@ -86,6 +87,8 @@ def aendern(text, a):
             weg.append("GenericName")
         if a.get("versteckt"):
             weg.append("NoDisplay")
+        if "klasse" in a:
+            weg.append("StartupWMClass")
         rest = [z for z in rest if not any(re.match(r"%s(\[[^]]*\])?=" % k, z) for k in weg)]
         neu = []
         if "name" in a:
@@ -94,6 +97,9 @@ def aendern(text, a):
             neu += ["GenericName=" + a["generic"][0], "GenericName[de]=" + a["generic"][1]]
         if a.get("versteckt"):
             neu.append("NoDisplay=true")
+        if "klasse" in a:
+            # Fensterklasse, damit ⌘Tab und Dock das Fenster dem Programm zuordnen (Name und scharfes Symbol)
+            neu.append("StartupWMClass=" + a["klasse"])
         if "such" in a:
             def wert(schl):
                 pos = next((j for j, z in enumerate(rest) if z.startswith(schl + "=")), None)
