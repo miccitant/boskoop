@@ -16,7 +16,7 @@ BENUTZER=${SUDO_USER:?Bitte mit sudo oder pkexec als normaler Benutzer starten}
 W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
-VERSION=${VERSION:-22.3.3}   # 22.3.3: eigene Paketquelle, ganz ohne Terminal + Pfluecker, ⌘Tab, eigene Namen, Dock-Ordnung, Kamera, Sperrbild-Fix
+VERSION=${VERSION:-22.3.4}   # 22.3.4: Einstellungen wie am Mac, auf externe Platte installieren, Bildschirmfoto-Vorschau, schneller Start ohne Flackern, Kontrollzentrum, Alte Sorten
 OUT=$D/boskoop-$VERSION.iso
 NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
