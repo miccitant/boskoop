@@ -502,6 +502,10 @@ class Leiste:
         mi.set_active(self.k.get("miniatur") != "aus")
         mi.connect("toggled", lambda e: self.setzen("miniatur", "an" if e.get_active() else "aus"))
         m.append(mi)
+        zb = Gtk.CheckMenuItem(label=_("Weggezogene Bilder auch auf dem Schreibtisch behalten"))
+        zb.set_active(self.k.get("ziehen") != "verschieben")
+        zb.connect("toggled", lambda e: self.setzen("ziehen", "kopieren" if e.get_active() else "verschieben"))
+        m.append(zb)
         zg = Gtk.CheckMenuItem(label=_("Mauszeiger zeigen"))
         zg.set_active(self.k.get("zeiger") != "aus")
         zg.connect("toggled", lambda e: self.setzen("zeiger", "an" if e.get_active() else "aus"))
@@ -546,6 +550,10 @@ class Leiste:
     def ausfuehren(self, art, ziel):
         if art == "foto":
             datei = os.path.join(zielordner(self.k), dateiname("foto"))
+            # mit boskoop-miniatur: Vorschaubild sofort, PNG erst wenn es verschwindet (wie am Mac)
+            if shutil.which("boskoop-miniatur") and miniatur_foto(ziel, datei):
+                self.win.destroy()
+                return False
             schalter = {"ganz": "-f", "fenster": "-w", "bereich": "-r"}[ziel]
             subprocess.run(["xfce4-screenshooter", schalter, "-s", datei])
             if os.path.exists(datei) and os.path.getsize(datei) > 0:
@@ -565,6 +573,29 @@ class Leiste:
         if r:
             aufnahme_starten(r, self.k)
         self.win.destroy()
+
+
+def miniatur_foto(ziel, datei):
+    """Foto ueber boskoop-miniatur. True = erledigt (auch abgebrochen), False = altes Werkzeug nehmen."""
+    if ziel == "ganz":
+        return subprocess.run(["boskoop-miniatur", "--ganz", datei]).returncode == 0
+    zw = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-foto-%d.tiff" % os.getpid())
+    if ziel == "bereich" and shutil.which("boskoop-auswahl"):
+        rc = subprocess.run(["boskoop-auswahl", zw]).returncode
+        if rc == 1:                     # esc: abgebrochen
+            return True
+        if rc != 0:
+            return False
+    else:
+        zw = zw[:-5] + ".png"
+        subprocess.run(["xfce4-screenshooter", "-w" if ziel == "fenster" else "-r", "-s", zw])
+    if not (os.path.exists(zw) and os.path.getsize(zw) > 0):
+        return True
+    if subprocess.run(["boskoop-miniatur", "--bild", zw, datei]).returncode == 0:
+        return True
+    if os.path.exists(zw):
+        os.remove(zw)
+    return False
 
 
 def main():

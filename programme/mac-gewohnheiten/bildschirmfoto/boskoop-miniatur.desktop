@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Screenshot Thumbnail
+Name[de]=Bildschirmfoto-Vorschau
+Comment=Shows the thumbnail instantly after ⇧⌘3/4/5
+Comment[de]=Zeigt das Vorschaubild nach ⇧⌘3/4/5 sofort unten rechts
+Exec=boskoop-miniatur --dienst
+NoDisplay=true
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true

@@ -8,7 +8,7 @@
  * eingefroren, das Menue geschlossen und im eingefrorenen Bild ausgewaehlt: wie am Mac ist das
  * offene Menue dann mit auf dem Bild.
  *
- *   boskoop-auswahl DATEI.png
+ *   boskoop-auswahl DATEI.png   (oder DATEI.tiff: schneller, ungepackt)
  * Rueckgabe: 0 gespeichert, 1 abgebrochen, 2 geht hier nicht (keine Fenstereffekte) -> anderes Werkzeug nehmen.
  *
  * Laeuft nur waehrend der Auswahl.  Alles selbst gezeichnet, Kamera-Zeiger eigene Pixelgrafik.
@@ -198,7 +198,8 @@ static int speichern (XImage *im, int w, int h, int mit_alpha, const unsigned ch
         o[0] = r > 255 ? 255 : r; o[1] = g > 255 ? 255 : g; o[2] = b > 255 ? 255 : b; o[3] = a;
       }
   pb = gdk_pixbuf_new_from_data (daten, GDK_COLORSPACE_RGB, TRUE, 8, w, h, w * 4, NULL, NULL);
-  ok = gdk_pixbuf_save (pb, datei, "png", NULL, NULL);
+  /* DATEI.tiff: ungepackt und darum sofort fertig (boskoop-miniatur schreibt das PNG im Hintergrund) */
+  ok = gdk_pixbuf_save (pb, datei, g_str_has_suffix (datei, ".tiff") ? "tiff" : "png", NULL, NULL);
   g_object_unref (pb);
   g_free (daten);
   return ok;
