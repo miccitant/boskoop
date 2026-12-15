@@ -45,3 +45,12 @@ Trennstrich wie am Mac (`ordnung-strich.patch`): Links stehen die Programme (auc
   (gesehen beim ersten Anmelden im Live-System von 22.3.2). Jetzt nur noch kurze, gültige Meldungen.
 - `boskoop-dock` (nach `/usr/local/bin`): startet Plank und nach einem Absturz neu, höchstens
   5 Mal in 2 Minuten. Der Autostart des ISOs nutzt ihn; `pkill plank` beendet beides.
+
+## Hüpfen, bis das Programm da ist (`startet.patch`)
+
+Wie am Mac hüpft das Symbol nach dem Klick weiter, bis das Programm sein erstes Fenster zeigt (höchstens 20 s).
+Kommt das Fenster, springt der laufende Hüpfer noch zu Ende, damit nichts abrupt stehen bleibt. Mit
+„Bewegung reduzieren“ (Bedienungshilfen, `gtk-enable-animations` aus) hüpft nichts mehr, auch nicht bei
+Meldungen. Das Symbol ist dann ruhig abgedunkelt, bis das Fenster da ist: sichtbar, ohne Bewegung und ohne
+Blinken. In diesem Modus wird auch nicht ständig neu gezeichnet. Gemessen mit Brave am MacBook Pro 2013: das Fenster
+kommt nach 5,5 s, das Hüpfen endet 0,8 s später.
