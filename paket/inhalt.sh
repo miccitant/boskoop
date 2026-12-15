@@ -273,6 +273,13 @@ put $TO/index.theme               usr/share/sounds/boskoop/index.theme 644
 put $TO/boskoop-ton               usr/local/bin/boskoop-ton 755
 put $TO/boskoop-startton.desktop  etc/xdg/autostart/boskoop-startton.desktop 644
 
+# ---------- Bildschirmschoner "Alte Sorten" (alte Linux-Oberflaechen, siehe programme/alte-sorten/LIESMICH.md) ----------
+AS=$C/programme/alte-sorten
+put $AS/boskoop-alte-sorten          usr/libexec/xfce4-screensaver/boskoop-alte-sorten 755
+put $AS/alte-sorten.png              usr/share/boskoop/alte-sorten/alte-sorten.png 644
+put $AS/alte-sorten.json             usr/share/boskoop/alte-sorten/alte-sorten.json 644
+put $AS/boskoop-alte-sorten.desktop  usr/share/applications/screensavers/boskoop-alte-sorten.desktop 644
+
 # ---------- Bedienungshilfen wie am Mac (VoiceOver, Zoom, Farbfilter, Vorlesen, Untertitel ...) ----------
 BH=$C/programme/bedienungshilfen
 cc -O2 -o "$BAU/boskoop-hilfen-dienst" "$BH/boskoop-hilfen-dienst.c" $(pkg-config --cflags --libs x11 xi xfixes xext cairo) -lm

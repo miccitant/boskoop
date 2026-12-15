@@ -2924,6 +2924,30 @@ def bereich_bildschirmschoner(fenster):
             xset(SS, "/saver/idle-activation/delay", "int", v)
     s.pack_start(gruppe(auswahl(_("Bildschirmschoner starten bei Inaktivität nach"), opts, delay, setzen)),
                  False, False, 0)
+    # Motiv: boskoops eigener Schoner zuerst; mode 0 = nur schwarz, 2 = ein bestimmtes Motiv
+    motive = [(m, t) for m, t, d in (
+        ("screensavers-boskoop-alte-sorten", _("Alte Sorten (alte Linux-Oberflächen)"),
+         "/usr/share/applications/screensavers/boskoop-alte-sorten.desktop"),
+        ("screensavers-xfce-popsquares", _("Farbquadrate"), "/usr/share/applications/screensavers/xfce-popsquares.desktop"),
+        ("screensavers-xfce-floaters", _("Schwebende Symbole"), "/usr/share/applications/screensavers/xfce-floaters.desktop"),
+        ("screensavers-xfce-personal-slideshow", _("Eigene Fotos"),
+         "/usr/share/applications/screensavers/xfce-personal-slideshow.desktop")) if os.path.exists(d)]
+    motive.append(("schwarz", _("Nur schwarz")))
+    liste = xwerte(SS, "/saver/themes/list")
+    jetzt = "schwarz" if xint(SS, "/saver/mode", 0) == 0 else (liste[0] if liste else None)
+    if jetzt is not None and jetzt not in [m for m, _t in motive]:
+        motive.insert(-1, (jetzt, _("Anderes (eingestellt im Bildschirmschoner-Programm)")))
+
+    def motiv(m):
+        if m == "schwarz":
+            xset(SS, "/saver/mode", "int", 0)
+        else:
+            xwerte_setzen(SS, "/saver/themes/list", [m])
+            xset(SS, "/saver/mode", "int", 2)
+    s.pack_start(gruppe(auswahl(_("Motiv"), motive, jetzt, motiv,
+                                unter=_("„Alte Sorten“ gleitet langsam über einen Linux-Schreibtisch von früher. "
+                                        "Mit „Bewegung reduzieren“ zeigt es ruhige Standbilder."))),
+                 False, False, 0)
     s.pack_start(knopfleiste(knopf(_("Vorschau"), lambda: start("xfce4-screensaver-command", "-a"))
                              if have("xfce4-screensaver-command") else None,
                              programm_knopf(_("Bildschirmschoner wählen …"), "xfce4-screensaver-preferences",
