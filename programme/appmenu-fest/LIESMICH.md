@@ -9,6 +9,10 @@ Programm, das gerade auf die Leiste wartete.
 
 `absturz-fix.patch` hält das Modell mit einer Referenz am Leben, solange die Abfrage läuft.
 
+`schreibtisch-menue.patch`: Ist der Schreibtisch vorne oder kein Fenster offen, zeigt das Modul das Menü, das der
+Schreibtisch selbst anbietet (Spürnase wie der Finder am Mac, siehe `schreibtisch-klick`), mit dem Namen aus
+`thunar.desktop`. Bietet der Schreibtisch keines an, bleibt es bei der alten Ordnerliste.
+
 - `deb-bauen.sh ZIEL [VERSION]`: baut nur das Xfce-Modul aus der geprüften Ubuntu-Quelle
-  (Version `…+fest1`). Das ISO baut es beim Erstellen, die boskoop-Wache nach Updates.
+  (Version `…+fest2`). Das ISO baut es beim Erstellen, die boskoop-Wache nach Updates.
 - `einrichten.sh` / `zurueck.sh`: auf einem schon installierten System ein- und ausschalten.
