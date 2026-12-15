@@ -6,7 +6,8 @@ D=$(dirname "$(readlink -f "$0")")
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
 sh "$D/konten.sh" aus
 pkill -x boskoop-ecken 2>/dev/null
-rm -f /usr/local/bin/boskoop-spotlight /usr/local/bin/boskoop-uebersicht /usr/local/bin/boskoop-bildschirmfoto \
+rm -f /usr/local/bin/boskoop-spotlight /usr/local/bin/boskoop-spotlight-fenster /etc/xdg/autostart/boskoop-spotlight.desktop \
+      /usr/local/bin/boskoop-uebersicht /usr/local/bin/boskoop-bildschirmfoto \
       /usr/local/bin/boskoop-mission-control /usr/local/bin/boskoop-ecken /usr/local/bin/boskoop-mission /usr/local/bin/boskoop-auswahl /usr/local/bin/boskoop-ecken-einstellen \
       /etc/xdg/autostart/boskoop-ecken.desktop /etc/xdg/boskoop/ecken.conf \
       /usr/share/applications/boskoop-ecken-einstellen.desktop /usr/share/applications/mission-control.desktop \

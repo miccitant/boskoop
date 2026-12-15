@@ -64,6 +64,8 @@ sudo -u "$BENUTZER" sh "$C/programme/appmenu-fest/deb-bauen.sh" "$D/debs"
 apt-get install -y --no-install-recommends intltool libcairo2-dev libexo-2-dev libgarcon-1-dev libgarcon-gtk3-1-dev \
     libnotify-dev libwnck-3-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev >/dev/null
 sudo -u "$BENUTZER" sh "$C/programme/schreibtisch-klick/deb-bauen.sh" "$D/debs"
+# Obstkorb (alle Programme): geht sofort auf
+sudo -u "$BENUTZER" sh "$C/programme/obstkorb-sofort/deb-bauen.sh" "$D/debs"
 # boskoops eigene Programme als Paket "boskoop": so bekommt das installierte System spaeter
 # Updates ueber die Paketquelle (siehe paket/LIESMICH.md)
 sudo -u "$BENUTZER" sh "$C/paket/deb-bauen.sh" "$D/debs"

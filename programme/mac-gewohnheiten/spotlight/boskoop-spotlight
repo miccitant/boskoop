@@ -2,8 +2,11 @@
 """boskoop-spotlight: Suchfeld wie Spotlight am Mac (⌘ Leertaste).
 Findet Programme, Dateien im eigenen Ordner, rechnet (12*7, 3,5+2, 2^10, 15%) und rechnet um
 (5 km in Meilen, 70 °F, 2 lb, 100 $ in €; Währungen mit den Tageskursen der EZB).
-Laeuft nur, solange das Fenster offen ist (kein Speicher im Hintergrund).
-  boskoop-spotlight        Fenster oeffnen (nochmal aufrufen schliesst es wieder)
+Auf Macs mit genug Arbeitsspeicher steht die Lupe ab dem Anmelden im Hintergrund bereit (--dienst, rund 40 MB)
+und geht dann sofort auf; der Aufruf boskoop-spotlight (kleines Skript) schickt ihr nur das Signal USR1.
+Sonst laeuft sie nur, solange das Fenster offen ist.
+  boskoop-spotlight-fenster            Fenster oeffnen (nochmal aufrufen schliesst es wieder)
+  boskoop-spotlight-fenster --dienst   im Hintergrund bereitstehen, USR1 zeigt oder schliesst das Fenster
 Tasten: ↑ ↓ waehlen, ⏎ oeffnen, ⌘⏎ im Finder zeigen, ⌘C Ergebnis kopieren, esc schliessen.
 """
 import ast
@@ -12,12 +15,22 @@ import math
 import operator
 import os
 import re
+import signal
 import subprocess
+import sys
 import time
 import urllib.parse
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Gio, Pango
+try:
+    gi.require_version("GdkX11", "3.0")
+    from gi.repository import GdkX11
+except (ValueError, ImportError):
+    GdkX11 = None
+
+DIENST = "--dienst" in sys.argv
+PIDDATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-spotlight.pid")
 
 
 def _sprache():
@@ -416,12 +429,71 @@ class Spotlight(Gtk.Application):
 
     # zweiter Aufruf (⌘ Leertaste nochmal): schliessen
     def do_activate(self):
+        if getattr(self, "beim_start", False):
+            self.beim_start = False     # Hintergrund-Betrieb: beim Anmelden nichts zeigen
+            return
+        if self.fenster and self.fenster.get_visible():
+            self.schliessen()
+            return
         if self.fenster:
-            self.quit()
+            self.wieder_zeigen()
             return
         self.bauen()
 
-    def bauen(self):
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        if DIENST:
+            # im Hintergrund bereitstehen: Fenster fertig bauen, aber nicht zeigen
+            self.hold()
+            self.beim_start = True
+            with open(PIDDATEI, "w") as f:
+                f.write(str(os.getpid()))
+            GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.signal_zeigen)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: self.quit() or False)
+            self.bauen(zeigen=False)
+            # neue oder entfernte Programme: Liste beim naechsten Oeffnen neu laden
+            self.monitor = Gio.AppInfoMonitor.get()
+            self.monitor.connect("changed", lambda *_a: setattr(self, "programme", None))
+
+    def signal_zeigen(self):
+        if self.fenster.get_visible():
+            self.schliessen()
+        else:
+            self.wieder_zeigen()
+        return True
+
+    def zeit(self):
+        try:
+            if GdkX11 and self.fenster.get_window():
+                return GdkX11.x11_get_server_time(self.fenster.get_window())
+        except Exception:
+            pass
+        return Gtk.get_current_event_time() or GLib.get_monotonic_time() // 1000
+
+    def wieder_zeigen(self):
+        self.eingabe.set_text("")
+        self.zeilen = []
+        self.zeigen()
+        self.fenster.show()
+        self.trenner.hide()
+        self.scroll.hide()
+        self.platzieren()
+        self.fenster.present_with_time(self.zeit())
+        self.eingabe.grab_focus()
+        GLib.idle_add(self.vorladen)
+
+    def schliessen(self):
+        """Fenster zu: im Hintergrund-Betrieb nur verstecken, sonst beenden"""
+        if not DIENST:
+            self.quit()
+            return
+        if self.fenster:
+            self.fenster.hide()
+        if self.prozess:
+            self.prozess.force_exit()
+            self.prozess = None
+
+    def bauen(self, zeigen=True):
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, 800)
@@ -471,6 +543,11 @@ class Spotlight(Gtk.Application):
         w.connect("key-press-event", self.taste)
         w.connect("focus-out-event", self.fokus_weg)
         w.connect("size-allocate", lambda *_a: self.platzieren())
+        if not zeigen:
+            rahmen.show_all()
+            w.realize()
+            GLib.idle_add(self.vorladen)
+            return
         w.show_all()
         self.trenner.hide()
         self.scroll.hide()
@@ -504,7 +581,8 @@ class Spotlight(Gtk.Application):
 
     def fokus_weg(self, *_a):
         # kurz warten: beim Oeffnen eines Programms schliesst das Fenster ohnehin
-        GLib.timeout_add(150, lambda: (self.fenster and not self.fenster.is_active() and self.quit()) and False)
+        GLib.timeout_add(150, lambda: (self.fenster and self.fenster.get_visible() and not self.fenster.is_active()
+                                       and self.schliessen()) and False)
         return False
 
     def taste(self, _w, ev):
@@ -514,7 +592,7 @@ class Spotlight(Gtk.Application):
             if self.eingabe.get_text():
                 self.eingabe.set_text("")
             else:
-                self.quit()
+                self.schliessen()
             return True
         if k in (Gdk.KEY_Down, Gdk.KEY_Up, Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             zeilen = self.liste.get_children()
@@ -702,7 +780,7 @@ class Spotlight(Gtk.Application):
                 Gio.AppInfo.launch_default_for_uri(url, ctx)
         except GLib.Error:
             pass
-        self.quit()
+        self.schliessen()
 
     def im_finder(self, pfad):
         uri = Gio.File.new_for_path(pfad).get_uri()
@@ -717,3 +795,9 @@ class Spotlight(Gtk.Application):
 
 if __name__ == "__main__":
     Spotlight().run(None)
+    if DIENST:
+        try:
+            if open(PIDDATEI).read().strip() == str(os.getpid()):
+                os.unlink(PIDDATEI)
+        except OSError:
+            pass
