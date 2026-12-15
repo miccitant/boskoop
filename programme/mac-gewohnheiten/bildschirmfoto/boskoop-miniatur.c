@@ -6,6 +6,7 @@
  *   wegwischen       mit zwei Fingern zur Seite wischen
  * Wenn es verschwindet (Zeit um, weggewischt, gezogen oder angeklickt), liegt das Bild als PNG im Ziel
  * (normalerweise auf dem Schreibtisch).  Ein neues Foto legt ein noch sichtbares altes sofort ab.
+ * Mit "ziehen=verschieben" landet ein weggezogenes Bild nur dort (wie am Mac), sonst auch im Ziel.
  * Mit "miniatur=aus" in ~/.config/boskoop/aufnahme.conf (Schalter in der ⇧⌘5-Leiste) wird nur gespeichert.
  *
  *   boskoop-miniatur --ganz ZIEL.png           ganzen Bildschirm fotografieren
@@ -48,7 +49,7 @@ typedef struct {
   GdkPixbuf *bild;
   char *ziel, *zwischen;
   GThread *speicher;
-  gboolean speicher_ok, abgelegt, fertig;
+  gboolean speicher_ok, abgelegt, fertig, nur_gezogen;
   GtkWidget *win, *flaeche;
   cairo_surface_t *klein;
   int bb, bh, fb, fh;
@@ -66,6 +67,7 @@ static int rund;                /* Fenstereffekte an: durchsichtig, runde Ecken,
 static char *cache;
 
 static void fertig (Foto *f, gboolean markieren);
+static gboolean konf_ist (const char *schluessel, const char *wert);
 
 /* ------------------------------------------------------------------ Bildschirm fotografieren */
 static GdkPixbuf *bildschirm (Display *d)
@@ -159,6 +161,7 @@ static void ablegen (Foto *f)
 {
   if (f->abgelegt) return;
   f->abgelegt = TRUE;
+  if (f->nur_gezogen) { warten (f); return; }   /* "ziehen=verschieben": nur dort, wo es abgelegt wurde */
   warten (f);
   if (f->speicher_ok)
     {
@@ -414,7 +417,9 @@ static void zieh_ende (GtkWidget *w, GdkDragContext *c, Foto *f)
       uhr_stellen (f, NACH_MAUS_MS);
       return;
     }
-  fertig (f, FALSE);         /* kopiert: jetzt auch auf den Schreibtisch legen */
+  /* kopiert: jetzt auch auf den Schreibtisch legen, ausser "Beim Wegziehen nicht behalten" (wie am Mac) */
+  f->nur_gezogen = konf_ist ("ziehen", "verschieben");
+  fertig (f, FALSE);
 }
 
 /* ------------------------------------------------------------------ Fenster */
@@ -499,7 +504,10 @@ static void zeigen (Foto *f)
 }
 
 /* ------------------------------------------------------------------ ein Foto */
-static gboolean miniatur_aus (void)
+static gboolean konf_ist (const char *schluessel, const char *wert);
+static gboolean miniatur_aus (void) { return konf_ist ("miniatur", "aus"); }
+
+static gboolean konf_ist (const char *schluessel, const char *wert)
 {
   char *pfad = g_build_filename (g_get_user_config_dir (), "boskoop", "aufnahme.conf", NULL), *inhalt = NULL;
   gboolean aus = FALSE;
@@ -507,7 +515,11 @@ static gboolean miniatur_aus (void)
     {
       char **zeilen = g_strsplit (inhalt, "\n", -1), **z;
       for (z = zeilen; *z; z++)
-        if (g_str_has_prefix (g_strstrip (*z), "miniatur=")) aus = strcmp (*z + 9, "aus") == 0;
+        {
+          char *k = g_strconcat (schluessel, "=", NULL);
+          if (g_str_has_prefix (g_strstrip (*z), k)) aus = strcmp (*z + strlen (k), wert) == 0;
+          g_free (k);
+        }
       g_strfreev (zeilen);
     }
   g_free (inhalt); g_free (pfad);
