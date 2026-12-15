@@ -38,6 +38,8 @@ Ordnung wie am Mac (`mac-ordnung.patch`): Der Finder steht immer ganz links, der
 
 Trennstrich wie am Mac (`ordnung-strich.patch`): Links stehen die Programme (auch geöffnete, die nicht im Dock behalten werden), dann kommt ein dünner Strich, rechts davon die Ordner, Dateien, minimierten Fenster und der Papierkorb. Neu angeheftete Programme landen immer links vom Strich, Ordner immer rechts davon, auch wenn sie beim Ziehen woanders abgelegt werden. Ein Programm lässt sich nicht zwischen die Ordner ziehen und umgekehrt. Einstellbar in Systemeinstellungen > Dock (sofort wirksam): `~/.config/boskoop/dock-frei` hebt die feste Ordnung auf, `~/.config/boskoop/dock-ohne-strich` blendet den Strich aus.
 
+Lange drücken wie am Mac (`lange-druecken.patch`): Wer die Maustaste auf einem Dock-Symbol gut eine halbe Sekunde gedrückt hält, bekommt dessen Kontextmenü, ohne Rechtsklick. Am Papierkorb steht dort gleich „Papierkorb entleeren“. Lässt man neben dem Menü los, bleibt es offen; zieht man mit gedrückter Taste auf einen Eintrag und lässt dort los, wird er gewählt. Plank hatte schon einen Zeitgeber für langes Drücken, der den Klick aber nur verschluckt hat.
+
 ## Absturzschutz
 
 - `log-sicher.patch`: Plank schickte jede Meldung durch einen regulären Ausdruck. Eine lange oder

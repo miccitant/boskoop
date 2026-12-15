@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel19
+NEU=$V+stapel20
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -41,6 +41,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/kante.patch" || { echo "Kanten
 patch -p0 --no-backup-if-mismatch --forward < "$P/ordnung-strich.patch" || { echo "Ordnungs-Strich-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Symbol huepft wie am Mac weiter, bis das Programm ein Fenster zeigt; bei "Bewegung reduzieren" ruhig abgedunkelt
 patch -p0 --no-backup-if-mismatch --forward < "$P/startet.patch" || { echo "Start-Aenderung passt nicht auf Plank $V"; exit 1; }
+# langes Druecken auf ein Dock-Symbol (z.B. Papierkorb) oeffnet sein Kontextmenue (wie am Mac)
+patch -p0 --no-backup-if-mismatch --forward < "$P/lange-druecken.patch" || { echo "Lang-Druecken-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
@@ -53,7 +55,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/startet.patch" || { echo "Star
   printf '  * Hidden dock is revealed anywhere along its screen edge, like on the Mac (boskoop).\n'
   printf '  * Trash: emptying uses boskoop-papierkorb-leeren (Mac-style alert, sound) when installed (boskoop).\n'
   printf '  * Apps left, divider, folders and trash right, like on the Mac; switchable in System Settings (boskoop).\n'
-  printf '  * Launching: the icon keeps bouncing until the app shows a window; with reduced motion it stays dimmed instead (boskoop).\n\n'
+  printf '  * Launching: the icon keeps bouncing until the app shows a window; with reduced motion it stays dimmed instead (boskoop).\n'
+  printf '  * Click and hold on a dock item (e.g. the trash) opens its menu, like on the Mac (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)
