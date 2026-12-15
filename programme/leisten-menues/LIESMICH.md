@@ -35,6 +35,9 @@ Dateien: `leiste.c` (Plugin), `menue.h` (gemeinsames Aussehen), `pixel.h` (Pixel
 Ausprobieren ohne Leiste:
 `cc -DPROBE -o probe leiste.c $(pkg-config --cflags --libs gtk+-3.0 libpulse libpulse-mainloop-glib libnm) -lm && ./probe wlan`
 
+Das Akku-Menü lässt sich in der Probe mit einem vorgegebenen Zustand zeigen (Prozent, UPower-Zustand, am Netzteil):
+`BOSKOOP_AKKU_PROBE="42 4 1" ./probe akku` zeigt „Lädt nicht“, weil 42 % am Netzteil ohne Ladestrom nicht „voll“ sind.
+
 ---
 
 **English:** boskoop's own menus at the top right of the menu bar, Mac-nice but in boskoop style: Wi-Fi, Bluetooth,
