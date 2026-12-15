@@ -59,6 +59,9 @@ boskoop itself keeps improving too: new versions of the Apple menu, System Setti
 
 No reinstall needed, and your own settings stay as they are.
 
+### Will the genie effect, Dock stacks or calm scrolling get lost in an update?
+No. boskoop changes a few Mint programs (Dock, windows, Sniffer, trackpad and a few more). GitHub builds these versions ready-made for us and serves them with priority over Mint. Every 6 hours it checks whether Mint has something new and rebuilds, Mint's security fixes included. If a tweak ever stops fitting, we get an alarm, and you simply keep the previous version until it's fixed. You don't have to do anything. More: [updates explained](UPDATES.en.md).
+
 ### Do I need antivirus software?
 No. Keep boskoop up to date and you're well protected. The firewall is already on.
 

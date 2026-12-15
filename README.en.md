@@ -67,7 +67,7 @@ Only needed if you installed **boskoop 22.3, 22.3.1 or 22.3.2**. Do it once, nev
 
 After about a minute it is done, no Terminal needed. From then on new boskoop versions arrive through Software Update, together with the Mint updates. No reinstall needed, your files and your own settings stay as they are. Something not working? [Tell us](https://github.com/miccitant/boskoop/issues/new/choose).
 
-How the repository works: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
+Why your Mac tweaks survive updates: [updates explained](docs/UPDATES.en.md). Repository internals: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
 
 ## Where boskoop beats macOS on old Macs
 
@@ -89,7 +89,7 @@ How the repository works: [paket/LIESMICH.md](paket/LIESMICH.md) (German)
 - **Trackpad:** natural scrolling, calmer than usual on Linux and with Mac-like momentum scrolling ("Schwung"), tap to click, two-finger right-click, gestures (Touchégg)
 - **Sniffer (files, like the Finder; Thunar):** hidden files are shown dimmed, like on a Mac; **Space** shows Quick Look (images, PDFs, text, videos). Its own icon, a two-tone pixel face with sunglasses, instead of a copy of the Apple Finder
 - **Mac habits:** **⌘ Space** Loupe like Spotlight (apps, files, calculations), **⇧⌘3/4/5** screenshots on the Desktop, **Bird's Eye** like Mission Control with three fingers, F3 or hot corners, **Carrier Pigeon** (LocalSend) instead of AirDrop, **Candlelight** instead of Night Shift, Timeshift as **Preserves** (backups like Time Machine). Why own names: [eigene-namen](programme/eigene-namen/LIESMICH.md) ([details](programme/mac-gewohnheiten/LIESMICH.md))
-- **Update-proof:** the boskoop guard checks after every update that the trackpad driver, dimmed Sniffer, boot logo, Wi-Fi driver and zram setting are still in place and restores them by itself
+- **Update-proof:** the Dock, windows, Sniffer and trackpad keep their Mac tweaks even after Mint updates. GitHub builds the tweaked programs ready-made and checks every 6 hours for new Mint versions; the boskoop guard is only a safety net ([how it works](docs/UPDATES.en.md))
 - **Battery charge limit** (laptops): stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
 - **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games
 - **FaceTime HD camera of 2013-2017 MacBooks:** Linux has no driver for it. After login boskoop offers to set it up (community driver facetimehd, firmware straight from Apple), see [The built-in camera](docs/KAMERA.md#english).
