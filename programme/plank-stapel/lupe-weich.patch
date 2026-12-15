@@ -1,0 +1,102 @@
+--- lib/PositionManager.vala
++++ lib/PositionManager.vala
+@@ -842,8 +842,11 @@
+ 				double cursor_position = cursor.x;
+ 				double center_position = center.x;
+ 				
+-				// offset from the center of the true position, ranged between 0 and the zoom size
+-				double offset = double.min (Math.fabs (cursor_position - center_position), zoom_icon_size);
++				// boskoop: weichere Lupe wie am Mac. Der Bereich ist etwas breiter (4/3 Symbolgroesse statt 1) und die Kurve
++				// laeuft an ihren Raendern flach aus (smoothstep statt Parabel), so "springen" die Nachbarn nicht beim Ein- und
++				// Austreten. Die Gesamtbreite des vergroesserten Docks bleibt gleich wie vorher (Flaeche 4/3 * 1/2 == 2/3).
++				double lupe = expand_for_drop ? zoom_icon_size : zoom_icon_size * 4.0 / 3.0;
++				double offset = double.min (Math.fabs (cursor_position - center_position), lupe);
+ 				
+ 				double offset_percent;
+ 				if (expand_for_drop) {
+@@ -851,7 +854,7 @@
+ 					offset += offset * zoom_icon_size / icon_size;
+ 					offset_percent = double.min (1.0, offset / (2.0 * zoom_icon_size));
+ 				} else {
+-					offset_percent = offset / zoom_icon_size;
++					offset_percent = offset / lupe;
+ 				}
+ 				
+ 				if (offset_percent > 0.99)
+@@ -871,7 +874,11 @@
+ 					offset *= zoom_in_progress / 2.0;
+ 				else
+ 					offset *= zoom_in_percent - 1.0;
+-				offset *= 1.0 - offset_percent / 3.0;
++				if (expand_for_drop)
++					offset *= 1.0 - offset_percent / 3.0;
++				else
++					// Flaeche unter der Kurve bis hierher: x - x^3 + x^4/2 (passend zur Smoothstep-Kurve unten)
++					offset *= 1.0 - Math.pow (offset_percent, 2) + Math.pow (offset_percent, 3) / 2.0;
+ 				
+ 				if (cursor_position > center_position)
+ 					center_position -= offset;
+@@ -883,7 +890,8 @@
+ 				
+ 				// First we get the point on our curve that defines our current zoom
+ 				// offset is always going to fall on a point on the curve >= 0
+-				var zoom = 1.0 - Math.pow (offset_percent, 2);
++				var zoom = expand_for_drop ? 1.0 - Math.pow (offset_percent, 2)
++					: 1.0 - offset_percent * offset_percent * (3.0 - 2.0 * offset_percent);
+ 				
+ 				// scale this to match our zoom_in_percent
+ 				zoom = 1.0 + zoom * (zoom_in_percent - 1.0);
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -65,6 +65,8 @@
+ 		
+ 		int64 last_hide = 0LL;
+ 		int64 last_hovered_changed = 0LL;
++		double zoom_von = 0.0;
++		double zoom_stand = 0.0;
+ 		
+ 		bool screen_is_composited = false;
+ 		bool show_notifications = true;
+@@ -263,17 +265,17 @@
+ 					hide_progress = (controller.hide_manager.Hidden ? 1.0 : 0.0);
+ 				}
+ 				
++				// boskoop: Lupe in beide Richtungen mit Ease-out (schnell reagieren, weich ankommen) und vom aktuellen Stand
++				// aus umkehrbar: wer die Maus kurz rein und wieder raus bewegt, sieht keinen Sprung und kein zaehes Anlaufen.
+ 				var zoom_duration = DOCK_ZOOM_DURATION * 1000;
+ 				var zoom_time = int64.max (0LL, frame_time - last_hovered_changed);
+ 				double zoom_progress;
+-				if (zoom_time < zoom_duration) {
+-					if (controller.hide_manager.Hovered)
+-						zoom_progress = easing_for_mode (AnimationMode.EASE_OUT_CUBIC, zoom_time, zoom_duration);
+-					else
+-						zoom_progress = 1.0 - easing_for_mode (AnimationMode.EASE_IN_CUBIC, zoom_time, zoom_duration);
+-				} else {
+-					zoom_progress = (controller.hide_manager.Hovered ? 1.0 : 0.0);
+-				}
++				var zoom_ziel = (controller.hide_manager.Hovered ? 1.0 : 0.0);
++				if (zoom_time < zoom_duration)
++					zoom_progress = zoom_von + (zoom_ziel - zoom_von) * easing_for_mode (AnimationMode.EASE_OUT_CUBIC, zoom_time, zoom_duration);
++				else
++					zoom_progress = zoom_ziel;
++				zoom_stand = zoom_progress;
+ 				zoom_in_progress = zoom_progress * (1.0 - hide_progress);
+ 			} else {
+ 				hide_progress = 0.0;
+@@ -1114,13 +1116,9 @@
+ 		{
+ 			force_frame_time_update ();
+ 			var now = frame_time;
+-			var diff = now - last_hovered_changed;
+-			var time = DOCK_ZOOM_DURATION * 1000;
+-			
+-			if (diff < time)
+-				last_hovered_changed = now + (diff - time);
+-			else
+-				last_hovered_changed = now;
++			// boskoop: vom aktuellen Stand aus weiter (siehe zoom_von)
++			zoom_von = zoom_stand;
++			last_hovered_changed = now;
+ 			
+ 			animated_draw ();
+ 		}

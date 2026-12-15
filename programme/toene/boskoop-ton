@@ -3,8 +3,9 @@
 #   boskoop-ton NAME              Ton aus dem Klangthema spielen (z. B. screen-capture, trash-empty,
 #                                 audio-volume-change), wenn die passende Einstellung an ist
 #   boskoop-ton --start           Startton beim Anmelden (Autostart)
+#   boskoop-ton --strom           wartet im Hintergrund aufs Ladekabel und spielt dann einen kurzen Klang (Autostart)
 #   boskoop-ton --hinweis NAME    Hinweiston waehlen (tropfen, pling, holz, kling, blubb, glocke, ton) und vorspielen
-#   boskoop-ton --einstellen SCHLUESSEL an|aus   startton, lautstaerke (Ton beim Aendern), effekte (Bildschirmfoto, Papierkorb)
+#   boskoop-ton --einstellen SCHLUESSEL an|aus   startton, lautstaerke (Ton beim Aendern), effekte (Bildschirmfoto, Papierkorb, Ladekabel)
 #   boskoop-ton --zeigen          aktuelle Einstellungen
 # Einstellungen: ~/.config/boskoop/toene.conf (Zeilen schluessel=an|aus, hinweis=NAME). Alles ist standardmaessig an.
 T=/usr/share/sounds/boskoop/stereo
@@ -43,7 +44,16 @@ case "$1" in
         echo "lautstaerke=$(wert lautstaerke an)"; echo "effekte=$(wert effekte an)" ;;
     audio-volume-change)
         [ "$(wert lautstaerke an)" = an ] && spielen "$1" ;;
-    screen-capture|trash-empty)
+    --strom)
+        # wie am MacBook: Klang beim Anstecken des Ladekabels. Wartet auf Meldungen von UPower (kein Abfragen).
+        command -v gdbus >/dev/null || exit 0
+        gdbus monitor --system --dest org.freedesktop.UPower --object-path /org/freedesktop/UPower 2>/dev/null |
+        while read -r zeile; do
+            case "$zeile" in
+                *"'OnBattery': <false>"*) [ "$(wert effekte an)" = an ] && spielen power-plug ;;
+            esac
+        done ;;
+    screen-capture|trash-empty|trash-add|power-plug)
         [ "$(wert effekte an)" = an ] && spielen "$1" ;;
     ""|-h|--hilfe) sed -n '2,10p' "$0" ;;
     *) spielen "$1" ;;

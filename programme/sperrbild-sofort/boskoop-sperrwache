@@ -1,0 +1,25 @@
+#!/bin/sh
+# boskoop-sperrwache: sagt dem Fenstermanager, wann der Bildschirm gesperrt ist (Wurzel-Eigenschaft _BOSKOOP_GESPERRT).
+# Solange sie gesetzt ist, malt der boskoop-Fenstermanager (xfwm4 sperre-dunkel.patch) nur die Sperre und darunter schwarz.
+# So blitzt nach dem Aufklappen nicht mehr der offene Schreibtisch auf, waehrend der Bildschirmschoner seine Fenster
+# neu aufbaut. Laeuft pro Anmeldung im Hintergrund (Autostart), wartet auf Meldungen des Bildschirmschoners (kein Abfragen),
+# prueft nur alle 30 s, ob die Eigenschaft versehentlich stehen geblieben ist.
+command -v xprop >/dev/null && command -v gdbus >/dev/null || exit 0
+an()  { xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 1 2>/dev/null; }
+aus() { xprop -root -remove _BOSKOOP_GESPERRT 2>/dev/null; }
+aktiv() { gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver \
+          --method org.xfce.ScreenSaver.GetActive 2>/dev/null | grep -q true; }
+aktiv && an || aus
+# Sicherheitsnetz: nie dauerhaft schwarz, falls eine Meldung verloren geht oder der Bildschirmschoner abstuerzt
+( while sleep 30; do
+      xprop -root _BOSKOOP_GESPERRT 2>/dev/null | grep -q "= 1" && ! aktiv && aus
+  done ) &
+NETZ=$!
+trap 'aus; kill $NETZ 2>/dev/null' EXIT INT TERM
+gdbus monitor --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver 2>/dev/null |
+while read -r zeile; do
+    case "$zeile" in
+        *ActiveChanged*true*) an ;;
+        *ActiveChanged*false*) aus ;;
+    esac
+done

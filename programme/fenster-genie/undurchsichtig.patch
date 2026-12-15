@@ -1,0 +1,52 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -2554,6 +2554,39 @@
+             weich_komponieren (display_info->dpy, PictOpOver, cw->picture, cw->alphaPict, paint_buffer,
+                                x, y, w, h, cw->kleiner);
+         }
++        else if (!solid_part && WIN_IS_ARGB(cw) && cw->opaque_region && cw->borderClip
++                 && cw->opacity == NET_WM_OPAQUE && !WIN_IS_SHADED(cw))
++        {
++            /* boskoop: Unter dem "undurchsichtig" gemeldeten Teil (_NET_WM_OPAQUE_REGION) wurde nichts gemalt.
++             * Programme wie Electron/Chromium melden das, zeichnen dort beim Aufbau aber noch durchsichtig. Mit
++             * "Over" blieb dann der alte Bildschirminhalt stehen, und Dock und Lupe zogen darauf Schlieren. Den
++             * gemeldeten Teil darum mit "Src" kopieren (durchsichtige Stellen werden kurz dunkel statt Schlieren),
++             * den Rest wie bisher mit "Over". */
++            XserverRegion innen = XFixesCreateRegion (display_info->dpy, NULL, 0);
++            XserverRegion aussen = XFixesCreateRegion (display_info->dpy, NULL, 0);
++            XFixesCopyRegion (display_info->dpy, innen, cw->opaque_region);
++            translate_to_client_region (cw, innen);
++            if (cw->clientSize)
++            {
++                XFixesIntersectRegion (display_info->dpy, innen, innen, cw->clientSize);
++            }
++            XFixesIntersectRegion (display_info->dpy, innen, innen, cw->borderSize);
++            XFixesIntersectRegion (display_info->dpy, innen, innen, cw->borderClip);
++            XFixesSubtractRegion (display_info->dpy, aussen, cw->borderClip, innen);
++            XFixesSetPictureClipRegion (display_info->dpy, paint_buffer, 0, 0, innen);
++            XRenderComposite (display_info->dpy, PictOpSrc,
++                              cw->picture, None,
++                              paint_buffer,
++                              0, 0, 0, 0, x, y, w, h);
++            XFixesSetPictureClipRegion (display_info->dpy, paint_buffer, 0, 0, aussen);
++            XRenderComposite (display_info->dpy, PictOpOver,
++                              cw->picture, cw->alphaPict,
++                              paint_buffer,
++                              0, 0, 0, 0, x, y, w, h);
++            XFixesSetPictureClipRegion (display_info->dpy, paint_buffer, 0, 0, cw->borderClip);
++            XFixesDestroyRegion (display_info->dpy, innen);
++            XFixesDestroyRegion (display_info->dpy, aussen);
++        }
+         else if (!solid_part)
+         {
+             XRenderComposite (display_info->dpy, PictOpOver,
+@@ -3617,7 +3650,8 @@
+             XFixesCopyRegion (dpy, cw->borderClip, paint_region);
+         }
+ 
+-        if ((cw->opacity == NET_WM_OPAQUE) && !WIN_IS_SHADED(cw))
++        /* boskoop: nicht, solange das Fenster beim Oeffnen noch verkleinert gezeichnet wird (der Rand bliebe leer) */
++        if ((cw->opacity == NET_WM_OPAQUE) && !WIN_IS_SHADED(cw) && cw->kleiner <= 0.0)
+         {
+             clip_opaque_region (cw, paint_region);
+         }

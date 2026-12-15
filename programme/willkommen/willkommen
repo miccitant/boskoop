@@ -8,7 +8,7 @@ Aufruf:
   willkommen --extra NAME an|aus
   willkommen --bilder DIR    Bildschirmfotos aller Seiten speichern (zum Pruefen)
 """
-import json, os, shutil, subprocess, sys, threading
+import json, math, os, shutil, subprocess, sys, threading
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -884,10 +884,123 @@ def page_tastatur():
     return b
 
 
-def gesture_card(svg, title, text):
+def animationen_an():
+    return bool(Gtk.Settings.get_default().get_property("gtk-enable-animations"))
+
+
+class GestenBild(Gtk.DrawingArea):
+    """Zeigt eine Trackpad-Geste als kleinen Film: Finger setzen auf, bewegen sich, heben ab, kurze Pause.
+    Laeuft nur, solange die Seite zu sehen ist (am Bildtakt, ohne eigenen Zeitgeber). Ohne Animationen
+    ("Bewegung reduzieren") zeigt gesture_card stattdessen das ruhige Bild mit Pfeilen."""
+    DAUER = 2.6   # Sekunden pro Durchlauf
+
+    def __init__(self, finger, art, versatz=0.0):
+        super().__init__()
+        self.finger, self.art, self.versatz = finger, art, versatz
+        self.set_size_request(150, 108)
+        self.tick = 0
+        self.connect("draw", self.malen)
+        self.connect("map", lambda *_: self.starten())
+        self.connect("unmap", lambda *_: self.anhalten())
+
+    def starten(self):
+        if not self.tick:
+            self.tick = self.add_tick_callback(lambda w, uhr: (w.queue_draw(), True)[1])
+
+    def anhalten(self):
+        if self.tick:
+            self.remove_tick_callback(self.tick)
+            self.tick = 0
+
+    @staticmethod
+    def weich(x):
+        x = min(1.0, max(0.0, x))
+        return x * x * (3 - 2 * x)
+
+    def punkte(self, p):
+        """Fingerpositionen (im 200x144-Raster) zum Fortschritt p (0..1) der Bewegung."""
+        n, a = self.finger, self.art
+        cx, cy = 100.0, 72.0
+        if a in ("auf", "zu"):
+            r = 12 + 30 * (p if a == "auf" else 1 - p)
+            if n == 2:
+                return [(cx - r * 0.75, cy + r * 0.55), (cx + r * 0.75, cy - r * 0.55)]
+            # vier Finger wie eine Hand: Daumen unten, drei Finger im Bogen oben
+            hand = [(-0.95, 0.75), (-0.55, -0.75), (0.15, -0.95), (0.85, -0.6)]
+            return [(cx + r * hx, cy + r * hy) for hx, hy in hand[:n]]
+        dx = dy = 0.0
+        if a == "runter":
+            dy = -24 + 48 * p
+        elif a == "hoch":
+            dy = 24 - 48 * p
+        elif a == "links":
+            dx = 30 - 60 * p
+        xs = [cx + (i - (n - 1) / 2) * 24 for i in range(n)]
+        return [(x + dx, cy + dy) for x in xs]
+
+    def malen(self, w, cr):
+        b, h = w.get_allocated_width(), w.get_allocated_height()
+        f = min(b / 200.0, h / 144.0)
+        cr.translate((b - 200 * f) / 2, (h - 144 * f) / 2)
+        cr.scale(f, f)
+        # Trackpad
+        cr.new_sub_path()
+        x0, y0, x1, y1, r = 10, 6, 190, 138, 16
+        cr.arc(x1 - r, y0 + r, r, -math.pi / 2, 0)
+        cr.arc(x1 - r, y1 - r, r, 0, math.pi / 2)
+        cr.arc(x0 + r, y1 - r, r, math.pi / 2, math.pi)
+        cr.arc(x0 + r, y0 + r, r, math.pi, 1.5 * math.pi)
+        cr.close_path()
+        cr.set_source_rgb(0.173, 0.173, 0.18)
+        cr.fill_preserve()
+        cr.set_source_rgb(0.282, 0.282, 0.29)
+        cr.set_line_width(2)
+        cr.stroke()
+        uhr = self.get_frame_clock()
+        jetzt = (uhr.get_frame_time() / 1e6) if uhr else 0.0
+        t = ((jetzt + self.versatz) % self.DAUER) / self.DAUER
+        blau = (0.04, 0.52, 1.0)
+        if self.art == "tipp":
+            # aufsetzen, kurz tippen (Ring breitet sich aus), abheben
+            alpha = self.weich(t / 0.08) * (1 - self.weich((t - 0.42) / 0.1))
+            druck = 1.0 - 0.18 * math.sin(math.pi * min(1.0, max(0.0, (t - 0.12) / 0.12)))
+            for (x, y) in self.punkte(0):
+                ring = (t - 0.16) / 0.4
+                if 0 < ring < 1:
+                    cr.set_source_rgba(*blau, 0.55 * (1 - ring))
+                    cr.set_line_width(3)
+                    cr.arc(x, y, 9 + 16 * self.weich(ring), 0, 2 * math.pi)
+                    cr.stroke()
+                cr.set_source_rgba(*blau, 0.95 * alpha)
+                cr.arc(x, y, 8 * druck, 0, 2 * math.pi)
+                cr.fill()
+            return False
+        # Bewegung: aufsetzen (0-0.12), gleiten (0.12-0.62), abheben (0.62-0.74), Pause
+        alpha = self.weich(t / 0.12) * (1 - self.weich((t - 0.62) / 0.12))
+        p = self.weich((t - 0.12) / 0.5)
+        # leise Spur hinter den Fingern
+        for k in range(1, 6):
+            q = p - k * 0.05
+            if q <= 0:
+                break
+            for (x, y) in self.punkte(q):
+                cr.set_source_rgba(*blau, 0.13 * alpha * (1 - k / 6))
+                cr.arc(x, y, 8 - k * 0.6, 0, 2 * math.pi)
+                cr.fill()
+        for (x, y) in self.punkte(p):
+            cr.set_source_rgba(*blau, 0.95 * alpha)
+            cr.arc(x, y, 8, 0, 2 * math.pi)
+            cr.fill()
+        return False
+
+
+def gesture_card(svg, title, text, film=None):
     c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     c.get_style_context().add_class("karte")
-    c.pack_start(img(svg, 150, 108), False, False, 0)
+    if film and animationen_an():
+        c.pack_start(GestenBild(*film), False, False, 0)
+    else:
+        c.pack_start(img(svg, 150, 108), False, False, 0)
     c.pack_start(lab(title, "kartentitel", xalign=0.5), False, False, 0)
     c.pack_start(lab(text, "klein", xalign=0.5), False, False, 0)
     return c
@@ -899,18 +1012,19 @@ def page_trackpad():
     b.pack_start(lab(_("Tippen statt Drücken, natürliches Scrollen und die Gesten, die du vom Mac kennst."),
                      "untertitel"), False, False, 6)
     g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+    # bewegte Bilder: Finger, Bewegung, Versatz (damit nicht alle Karten im selben Takt laufen)
     cards = [
-        (svg_trackpad(1, "tap"), _("Klicken"), _("Mit einem Finger tippen")),
-        (svg_trackpad(2, "tap"), _("Rechtsklick"), _("Mit zwei Fingern tippen")),
-        (svg_trackpad(2, "down"), _("Scrollen"), _("Zwei Finger bewegen, natürlich wie am iPhone")),
-        (svg_trackpad(2, "out"), _("Zoomen"), _("Zwei Finger auseinander")),
-        (svg_trackpad(3, "up"), _("Vogelperspektive"), _("Drei Finger nach oben: alle Fenster")),
-        (svg_trackpad(3, "left"), _("Schreibtisch wechseln"), _("Drei Finger zur Seite")),
-        (svg_trackpad(4, "in"), _("Obstkorb"), _("Vier Finger zusammenziehen")),
-        (svg_trackpad(4, "out"), _("Schreibtisch zeigen"), _("Vier Finger spreizen")),
+        (svg_trackpad(1, "tap"), _("Klicken"), _("Mit einem Finger tippen"), (1, "tipp", 0.0)),
+        (svg_trackpad(2, "tap"), _("Rechtsklick"), _("Mit zwei Fingern tippen"), (2, "tipp", 0.3)),
+        (svg_trackpad(2, "down"), _("Scrollen"), _("Zwei Finger bewegen, natürlich wie am iPhone"), (2, "runter", 0.6)),
+        (svg_trackpad(2, "out"), _("Zoomen"), _("Zwei Finger auseinander"), (2, "auf", 0.9)),
+        (svg_trackpad(3, "up"), _("Vogelperspektive"), _("Drei Finger nach oben: alle Fenster"), (3, "hoch", 1.2)),
+        (svg_trackpad(3, "left"), _("Schreibtisch wechseln"), _("Drei Finger zur Seite"), (3, "links", 1.5)),
+        (svg_trackpad(4, "in"), _("Obstkorb"), _("Vier Finger zusammenziehen"), (4, "zu", 1.8)),
+        (svg_trackpad(4, "out"), _("Schreibtisch zeigen"), _("Vier Finger spreizen"), (4, "auf", 2.1)),
     ]
-    for i, (s, t, d) in enumerate(cards):
-        g.attach(gesture_card(s, t, d), i % 4, i // 4, 1, 1)
+    for i, (s, t, d, film) in enumerate(cards):
+        g.attach(gesture_card(s, t, d, film), i % 4, i // 4, 1, 1)
     b.pack_start(g, False, False, 8)
     return b
 

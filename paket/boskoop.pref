@@ -1,0 +1,11 @@
+# boskoop: Pakete aus der boskoop-Paketquelle haben Vorrang vor Mint (700) und Ubuntu (500).
+# Das betrifft die angepassten Programme (Dock, Fenstermanager, Finder, Trackpad-Treiber, Schreibtisch, Menue
+# oben, Obstkorb): Bringt Mint eine neue Version, bleibt die boskoop-Fassung installiert, bis ihre neue
+# Fassung fertig ist (der Paketbau macht sie automatisch, meist innerhalb von Stunden). So laeuft nie die
+# unveraenderte Fassung ohne boskoop-Aenderungen.
+# 990 und nicht 1001: apt stuft damit nie ein Paket zurueck, das schon neuer installiert ist.
+# Abschalten fuer ein Paket: in /etc/boskoop/wache.conf auf "aus" stellen (die Wache traegt es dann
+# in /etc/apt/preferences.d/boskoop-aus.pref ein). Diese Datei kommt mit dem Paket boskoop.
+Package: *
+Pin: release o=boskoop
+Pin-Priority: 990

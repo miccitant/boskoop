@@ -1,0 +1,325 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -169,6 +169,7 @@
+     guint32 bypass_compositor;
+     gboolean genie_hidden;      /* boskoop: wird gerade aus dem Dock zurueckgeholt */
+     gboolean rand_hidden;       /* boskoop: gleitet gerade vom Bildschirmrand zurueck */
++    gdouble kleiner;            /* boskoop: beim Oeffnen kurz etwas kleiner (0 = normal, 0.06 = 94 %) */
+ };
+ 
+ static CWindow*
+@@ -2387,6 +2388,9 @@
+                       screen_info->cursorLocation.height);
+ }
+ 
++static void weich_komponieren (Display *dpy, int op, Picture quelle, Picture maske, Picture ziel,
++                               gint x, gint y, guint w, guint h, gdouble kleiner);
++
+ static void
+ paint_win (CWindow *cw, XserverRegion region, Picture paint_buffer, gboolean solid_part)
+ {
+@@ -2501,6 +2505,11 @@
+                               0, 0, 0, 0, x, y, w, h);
+             XFixesSubtractRegion (display_info->dpy, region, region, cw->borderSize);
+         }
++        else if (!solid_part && cw->kleiner > 0.0)
++        {
++            weich_komponieren (display_info->dpy, PictOpOver, cw->picture, cw->alphaPict, paint_buffer,
++                               x, y, w, h, cw->kleiner);
++        }
+         else if (!solid_part)
+         {
+             XRenderComposite (display_info->dpy, PictOpOver,
+@@ -2916,6 +2925,169 @@
+     }
+ }
+ 
++/* ---------- boskoop: weiche Fenster wie am Mac ----------
++ * Oeffnen: ein neues Fenster waechst beim Einblenden von 95 % auf volle Groesse (260 ms, Ease-out).
++ * Schliessen: das letzte Bild des Fensters blendet aus und wird dabei etwas kleiner (150 ms, Ease-out:
++ * Weggehen ist schneller als Kommen).
++ * Beides nicht bei "Bewegung reduzieren" (~/.config/boskoop/kein-genie), beim Zoomen oder im Vollbild.
++ * Zum Ansehen in Zeitlupe: BOSKOOP_ZEITLUPE=10 (Faktor) in der Umgebung des Fenstermanagers. */
++#define WEICH_START 0.05
++#define AUSBLENDEN_MS 150
++#define AUSBLENDEN_KLEINER 0.04
++
++static gdouble
++weich_zeitlupe (void)
++{
++    static gdouble f = 0.0;
++    if (f == 0.0)
++    {
++        const gchar *z = g_getenv ("BOSKOOP_ZEITLUPE");
++        f = z ? CLAMP (g_ascii_strtod (z, NULL), 1.0, 50.0) : 1.0;
++    }
++    return f;
++}
++
++/* Rechteck x, y, w, h um seine Mitte auf (1 - kleiner) verkleinert zeichnen */
++static void
++weich_komponieren (Display *dpy, int op, Picture quelle, Picture maske, Picture ziel,
++                   gint x, gint y, guint w, guint h, gdouble kleiner)
++{
++    gdouble s = 1.0 - kleiner;
++    gdouble nw = w * s, nh = h * s;
++    gdouble nx = x + (w - nw) / 2.0, ny = y + (h - nh) / 2.0;
++    gint ix = (gint) floor (nx), iy = (gint) floor (ny);
++    XTransform m = {{{ XDoubleToFixed (1.0 / s), 0, XDoubleToFixed ((ix - nx) / s) },
++                     { 0, XDoubleToFixed (1.0 / s), XDoubleToFixed ((iy - ny) / s) },
++                     { 0, 0, XDoubleToFixed (1) }}};
++    XTransform eins = {{{ XDoubleToFixed (1), 0, 0 }, { 0, XDoubleToFixed (1), 0 }, { 0, 0, XDoubleToFixed (1) }}};
++    XRenderSetPictureTransform (dpy, quelle, &m);
++    XRenderSetPictureFilter (dpy, quelle, FilterBilinear, NULL, 0);
++    XRenderComposite (dpy, op, quelle, maske, ziel, 0, 0, 0, 0, ix, iy,
++                      (guint) ceil (nx + nw) - ix, (guint) ceil (ny + nh) - iy);
++    XRenderSetPictureTransform (dpy, quelle, &eins);
++    XRenderSetPictureFilter (dpy, quelle, FilterNearest, NULL, 0);
++}
++
++typedef struct
++{
++    ScreenInfo *screen_info;
++    Pixmap pix;
++    Picture pict;
++    gint x, y, w, h;
++    guint32 deckkraft;
++    gint64 start;
++} Ausblenden;
++
++static GList *ausblenden_liste = NULL;
++static guint ausblenden_timer = 0;
++
++static void
++ausblenden_box (Ausblenden *a, XRectangle *r)
++{
++    r->x = a->x - 1; r->y = a->y - 1; r->width = a->w + 2; r->height = a->h + 2;
++}
++
++static void
++ausblenden_weg (Ausblenden *a)
++{
++    Display *dpy = a->screen_info->display_info->dpy;
++    myDisplayErrorTrapPush (a->screen_info->display_info);
++    if (a->pict) XRenderFreePicture (dpy, a->pict);
++    if (a->pix) XFreePixmap (dpy, a->pix);
++    myDisplayErrorTrapPopIgnored (a->screen_info->display_info);
++    ausblenden_liste = g_list_remove (ausblenden_liste, a);
++    g_free (a);
++}
++
++static gboolean
++ausblenden_tick (gpointer data)
++{
++    GList *l, *weiter;
++    gint64 jetzt = g_get_monotonic_time ();
++    for (l = ausblenden_liste; l; l = weiter)
++    {
++        Ausblenden *a = l->data;
++        XRectangle r;
++        weiter = l->next;
++        ausblenden_box (a, &r);
++        add_damage (a->screen_info, XFixesCreateRegion (a->screen_info->display_info->dpy, &r, 1));
++        if (jetzt - a->start >= AUSBLENDEN_MS * 1000 * weich_zeitlupe ())
++            ausblenden_weg (a);
++    }
++    if (ausblenden_liste)
++        return TRUE;
++    ausblenden_timer = 0;
++    return FALSE;
++}
++
++/* aus compositorSetClient: xfwm4 gibt das Fenster gerade frei (es wurde geschlossen), es ist noch sichtbar */
++static void
++ausblenden_start (CWindow *cw)
++{
++    ScreenInfo *screen_info = cw->screen_info;
++    Display *dpy = screen_info->display_info->dpy;
++    Client *c = cw->c;
++    Ausblenden *a;
++    gint w, h;
++
++    if (!c || !cw->viewable || !cw->picture || screen_info->zoomed || screen_info->show_desktop
++        || genie_aus () || is_fullscreen (cw) || WIN_IS_SHAPED (cw) || cw->genie_hidden || cw->rand_hidden
++        || !(c->type & (WINDOW_NORMAL | WINDOW_DIALOG | WINDOW_MODAL_DIALOG))
++        || FLAG_TEST (c->flags, CLIENT_FLAG_ICONIFIED)
++        || (c->win_workspace != screen_info->current_ws && !FLAG_TEST (c->flags, CLIENT_FLAG_STICKY)))
++    {
++        return;
++    }
++    w = cw->attr.width + 2 * cw->attr.border_width;
++    h = cw->attr.height + 2 * cw->attr.border_width;
++    if (w < 8 || h < 8 || cw->opacity == 0)
++        return;
++    a = g_new0 (Ausblenden, 1);
++    a->screen_info = screen_info;
++    a->x = cw->attr.x; a->y = cw->attr.y; a->w = w; a->h = h;
++    a->deckkraft = cw->opacity;
++    myDisplayErrorTrapPush (screen_info->display_info);
++    a->pix = XCreatePixmap (dpy, screen_info->output, w, h, 32);
++    a->pict = XRenderCreatePicture (dpy, a->pix, XRenderFindStandardFormat (dpy, PictStandardARGB32), 0, NULL);
++    XRenderComposite (dpy, PictOpSrc, cw->picture, None, a->pict, 0, 0, 0, 0, 0, 0, w, h);
++    ausblenden_liste = g_list_prepend (ausblenden_liste, a);
++    if (myDisplayErrorTrapPop (screen_info->display_info) != Success)
++    {
++        ausblenden_weg (a);
++        return;
++    }
++    a->start = g_get_monotonic_time ();
++    if (!ausblenden_timer)
++        ausblenden_timer = g_timeout_add (12, ausblenden_tick, NULL);
++}
++
++static void
++ausblenden_paint (ScreenInfo *screen_info, Picture dst, XserverRegion region)
++{
++    Display *dpy = screen_info->display_info->dpy;
++    gint64 jetzt = g_get_monotonic_time ();
++    GList *l;
++
++    XFixesSetPictureClipRegion (dpy, dst, 0, 0, region);
++    for (l = g_list_last (ausblenden_liste); l; l = l->prev)
++    {
++        Ausblenden *a = l->data;
++        gdouble p, alpha;
++        Picture maske;
++        if (a->screen_info != screen_info)
++            continue;
++        p = CLAMP ((jetzt - a->start) / (AUSBLENDEN_MS * 1000.0 * weich_zeitlupe ()), 0.0, 1.0);
++        /* schnell durchsichtig werden, dabei sanft kleiner */
++        alpha = (1.0 - p) * (1.0 - p) * ((gdouble) a->deckkraft / NET_WM_OPAQUE);
++        if (alpha <= 0.004)
++            continue;
++        maske = solid_picture (screen_info, FALSE, alpha, 0.0, 0.0, 0.0);
++        weich_komponieren (dpy, PictOpOver, a->pict, maske, dst, a->x, a->y, a->w, a->h,
++                           AUSBLENDEN_KLEINER * (1.0 - (1.0 - p) * (1.0 - p)));
++        XRenderFreePicture (dpy, maske);
++    }
++}
++
+ static void
+ genie_paint (ScreenInfo *screen_info, Picture dst, XserverRegion region)
+ {
+@@ -3435,7 +3607,41 @@
+             continue;
+         }
+ 
+-        if (cw->shadow)
++        if (cw->shadow && cw->kleiner > 0.0)
++        {
++            /* boskoop: beim Oeffnen waechst der Schatten mit dem Fenster mit (um die Fenstermitte) */
++            gdouble s = 1.0 - cw->kleiner;
++            gdouble mx = cw->attr.x + (cw->attr.width + 2 * cw->attr.border_width) / 2.0;
++            gdouble my = cw->attr.y + (cw->attr.height + 2 * cw->attr.border_width) / 2.0;
++            gdouble sx = mx + (cw->attr.x + cw->shadow_dx - mx) * s, sy = my + (cw->attr.y + cw->shadow_dy - my) * s;
++            XRectangle innen;
++            XserverRegion fenster;
++            innen.x = (short) ceil (mx - (cw->attr.width + 2 * cw->attr.border_width) * s / 2.0);
++            innen.y = (short) ceil (my - (cw->attr.height + 2 * cw->attr.border_width) * s / 2.0);
++            innen.width = (unsigned short) MAX (0, floor ((cw->attr.width + 2 * cw->attr.border_width) * s) - 1);
++            innen.height = (unsigned short) MAX (0, floor ((cw->attr.height + 2 * cw->attr.border_width) * s) - 1);
++            fenster = XFixesCreateRegion (dpy, &innen, 1);
++            shadowClip = XFixesCreateRegion (dpy, NULL, 0);
++            XFixesSubtractRegion (dpy, shadowClip, cw->borderClip, fenster);
++            XFixesDestroyRegion (dpy, fenster);
++            XFixesSetPictureClipRegion (dpy, paint_buffer, 0, 0, shadowClip);
++            {
++                gint ix = (gint) floor (sx), iy = (gint) floor (sy);
++                XTransform m = {{{ XDoubleToFixed (1.0 / s), 0, XDoubleToFixed ((ix - sx) / s) },
++                                 { 0, XDoubleToFixed (1.0 / s), XDoubleToFixed ((iy - sy) / s) },
++                                 { 0, 0, XDoubleToFixed (1) }}};
++                XTransform eins = {{{ XDoubleToFixed (1), 0, 0 }, { 0, XDoubleToFixed (1), 0 }, { 0, 0, XDoubleToFixed (1) }}};
++                XRenderSetPictureTransform (dpy, cw->shadow, &m);
++                XRenderSetPictureFilter (dpy, cw->shadow, FilterBilinear, NULL, 0);
++                XRenderComposite (dpy, PictOpOver, screen_info->blackPicture, cw->shadow,
++                                  paint_buffer, 0, 0, 0, 0, ix, iy,
++                                  (guint) ceil (sx + cw->shadow_width * s) - ix,
++                                  (guint) ceil (sy + cw->shadow_height * s) - iy);
++                XRenderSetPictureTransform (dpy, cw->shadow, &eins);
++                XRenderSetPictureFilter (dpy, cw->shadow, FilterNearest, NULL, 0);
++            }
++        }
++        else if (cw->shadow)
+         {
+             shadowClip = XFixesCreateRegion (dpy, NULL, 0);
+             XFixesSubtractRegion (dpy, shadowClip, cw->borderClip, cw->borderSize);
+@@ -3490,6 +3696,11 @@
+         XFixesDestroyRegion (dpy, rand_clip);
+     }
+ 
++    if (ausblenden_liste)
++    {
++        ausblenden_paint (screen_info, paint_buffer, region);
++    }
++
+     if (genie_list)
+     {
+         genie_paint (screen_info, paint_buffer, region);
+@@ -4008,7 +4219,7 @@
+  * Nur normale Programmfenster (keine Menues, Tooltips, Vollbild), nicht nach dem Minimieren (das macht der Genie-
+  * Effekt) und nicht bei "Bewegung reduzieren" (~/.config/boskoop/kein-genie). Kostet ein paar Bilder des
+  * Compositors; das Programm selbst wartet nicht darauf. */
+-#define EINBLENDEN_MS 180
++#define EINBLENDEN_MS 260
+ typedef struct
+ {
+     ScreenInfo *screen_info;
+@@ -4035,15 +4246,18 @@
+         {
+             if (cw && cw->viewable)
+                 continue;
++            if (cw)
++                cw->kleiner = 0.0;
+             einblenden_liste = g_list_delete_link (einblenden_liste, l);
+             g_free (e);
+             continue;
+         }
+-        p = (jetzt - e->start) / (EINBLENDEN_MS * 1000.0);
++        p = (jetzt - e->start) / (EINBLENDEN_MS * 1000.0 * weich_zeitlupe ());
+         if (!cw || !cw->viewable || p >= 1.0)
+         {
+             if (cw)
+             {
++                cw->kleiner = 0.0;
+                 set_win_opacity (cw, e->ziel);
+                 damage_win (cw);
+             }
+@@ -4051,8 +4265,13 @@
+             g_free (e);
+             continue;
+         }
+-        p = p * p * (3.0 - 2.0 * p);      /* sanft an- und auslaufen: der erste, oft noch leere Rahmen bleibt blass */
+-        set_win_opacity (cw, (guint32) (e->ziel * (0.15 + 0.85 * p)));
++        /* boskoop: waechst schnell und kommt weich an (ease-out), wie ein Mac-Fenster */
++        /* boskoop: kraeftiges Ease-out wie bei macOS und guten Web-Oberflaechen (vgl. cubic-bezier(0.23, 1, 0.32, 1)):
++         * sofort sichtbare Reaktion, dann weich ankommen. Die Deckkraft ist nach 60 % der Zeit voll, die Groesse
++         * kommt zuletzt an; so wirkt das Fenster schnell da und trotzdem nicht hart. */
++        cw->kleiner = WEICH_START * pow (1.0 - p, 4.0);
++        p = 1.0 - pow (1.0 - MIN (1.0, p / 0.6), 2.0);
++        set_win_opacity (cw, (guint32) (e->ziel * (0.02 + 0.98 * p)));
+         damage_win (cw);
+     }
+     for (l = einblenden_liste; l; l = l->next)
+@@ -4080,7 +4299,9 @@
+     e->ziel = cw->opacity;
+     e->start = 0;            /* die Uhr laeuft erst, wenn das Fenster zum ersten Mal etwas zeichnet */
+     einblenden_liste = g_list_prepend (einblenden_liste, e);
+-    set_win_opacity (cw, (guint32) (e->ziel * 0.15));
++    set_win_opacity (cw, (guint32) (e->ziel * 0.02));
++    if (!(WIN_HAS_FRAME (cw) && cw->screen_info->params->frame_opacity < 100))
++        cw->kleiner = WEICH_START;
+ }
+ 
+ /* Viele Programme (GTK 3 mit durchsichtigem Fenster) zeichnen zuerst ein leeres, ganz durchsichtiges Bild und
+@@ -5602,6 +5823,11 @@
+     {
+         if (cw->c != c)
+         {
++            /* boskoop: das Fenster wird freigegeben (geschlossen), solange es noch zu sehen ist: weich ausblenden */
++            if (c == NULL && cw->c != NULL)
++            {
++                ausblenden_start (cw);
++            }
+             update_extents (cw);
+             cw->c = c;
+         }
