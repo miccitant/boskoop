@@ -23,7 +23,7 @@ Plugins (gleiche Bibliothek): `boskoop-leiste` (Ton), `boskoop-leiste-wlan`, `bo
 `boskoop-leiste-konto an|aus` (pro Konto): ersetzt das Xfce-Lautstärke-Symbol an derselben Stelle durch WLAN,
 Bluetooth, Akku und Ton; nimmt das Batterie-Symbol der Energieverwaltung und das Leise/Power-Symbol weg (steckt im
 Akku-Menü); nimmt die Statusbereich-Symbole von nm-applet und blueman weg (nm-applet mit show-applet aus, blueman mit abgeschaltetem
-Plugin StatusIcon, sonst bliebe ein Aufklapp-Pfeil stehen; die Programme laufen weiter für Passwörter und Kopplungs-PINs). `aus` stellt alles wieder her (gemerkt in `~/.config/boskoop/leiste-vorher-menues`).
+Plugins StatusIcon und ShowConnected, sonst bliebe ein Aufklapp-Pfeil stehen; die Programme laufen weiter für Passwörter und Kopplungs-PINs). `aus` stellt alles wieder her (gemerkt in `~/.config/boskoop/leiste-vorher-menues`).
 Bestehende Konten bekommen es über `programme/nachruesten/schritte/95-leisten-menues.sh`.
 
 Dateien: `leiste.c` (Plugin), `menue.h` (gemeinsames Aussehen), `pixel.h` (Pixel-Symbole), `ton.h`, `wlan.h`, `bt.h`, `akku.h`.
