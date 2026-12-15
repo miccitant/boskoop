@@ -40,3 +40,14 @@ ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist
 - postinst erzeugt das Startmenue neu, wenn dessen Kernel-Zeilen `splash` aber kein `vt_handoff` haben (aeltere
   Einrichtung). Ohne `vt.handoff=7` laeuft das Startbild auf Konsole 1, lightdm aber auf 7: lightdm beendet das
   Startbild dann, statt es zu uebernehmen, und der Bildschirm wird dazwischen schwarz.
+
+## Aktualisierungen schneller
+
+- `apt-schlank.conf` → `/etc/apt/apt.conf.d/60boskoop-schlank`: keine Listen für die Befehlssuche mehr
+  (16 Dateien pro Auffrischen, danach ~5 s Rechenzeit für ihre Datenbank).
+- postinst schaltet die 32-Bit-Architektur ab, solange kein 32-Bit-Paket installiert ist (Mint schaltet sie immer
+  ein, das lädt beim Auffrischen alle Listen doppelt). Voll neu geladen: 24 s → 15 s auf dem MacBook Pro 2013.
+- `pk-debconf-sparsam.conf`: PackageKits debconf-Helfer drehte nach jeder Installation 60 s lang einen Kern voll
+  (gemessen 10,9 s Rechenzeit in 11 s); mit `CPUQuota=20%` bleibt davon fast nichts.
+- Die Aktualisierungsverwaltung heißt in ⌘Tab und Dock jetzt „Softwareupdate“ mit ihrem Symbol (vorher
+  „MintUpdate.py“ mit unscharfem Fenstersymbol): `boskoop-mac-namen` setzt `StartupWMClass=MintUpdate.py`.
