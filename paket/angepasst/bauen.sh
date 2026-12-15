@@ -73,6 +73,9 @@ if live_versionen | grep -qxF "$ZIEL"; then
 else
     echo "Baue $ZIEL ..."
     apt-get install -y -q --no-install-recommends $WERKZEUGE >>"$LOG" 2>&1 || { echo "Werkzeuge liessen sich nicht installieren"; tail -20 "$LOG"; exit 1; }
+    # im frischen Container zusaetzlich alle Bauabhaengigkeiten der Quelle (z. B. libthunarx-3-dev fuer xfdesktop4,
+    # das die Wache am Geraet bewusst nicht installiert); hier kann nichts zurueckgestuft werden
+    apt-get build-dep -y -q "$QUELLE=$V" >>"$LOG" 2>&1 || echo "Hinweis: apt-get build-dep $QUELLE=$V ging nicht, baue mit der Werkzeugliste"
     NEU=$(mktemp -d)
     if sh "$SKRIPT" "$NEU" "$V" >>"$LOG" 2>&1 && ls "$NEU"/*_"${ZIEL#*:}"_*.deb >/dev/null 2>&1; then
         cp "$NEU"/*.deb "$AUS"/; STATUS=neu
