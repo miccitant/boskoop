@@ -2,7 +2,9 @@
 # Symbole oben in der Menueleiste passend zum Design (Hell: dunkle Symbole, Dunkel: helle Symbole):
 # Toshy (⌘ statt Regenbogen), das Kontrollzentrum und der Pixel-Apfel in der Akzentfarbe. Legt sie in die WhiteSur-Symbolthemen,
 # die mit Hell/Dunkel mitwechseln (WhiteSur = hell, WhiteSur-dark = dunkel).
-# KeePassXC liest sein Symbol nur beim Start: dafuer ein graues Symbol, das auf beiden passt. Als PNG, weil Qt
+# KeePassXC: die Menueleiste holt sein Symbol ueber den Namen (keepassxc-monochrome-*) aus dem Symbolthema.
+# Darum liegen alle vier Namen in hell/ und dunkel/ in passender Farbe: es wechselt sofort mit, egal was
+# KeePassXC selbst eingestellt hat, ohne Neustart. Fuer KeePassXC selbst (Qt) zusaetzlich ein graues Symbol. Als PNG, weil Qt
 # PNG vor SVG nimmt und sonst das in KeePassXC eingebaute SVG gewinnt.
 # (Qt sucht es im Thema "application"; ohne eigene index.theme, die kommt von KeePassXC selbst).
 #   sh einbauen.sh            nur eigenes Konto (ohne sudo)
