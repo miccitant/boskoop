@@ -91,6 +91,39 @@ umleiten (GType typ, ScrollFn neu, ScrollFn *alt)
   k->scroll_event = neu;
 }
 
+/* Schalter (GtkSwitch) einfarbig wie am Mac: WhiteSur malt sie mit Farbverlauf und
+ * Wellen-Animation. Eigene Regeln mit Vorrang ueber dem Thema (SETTINGS; THEME+1 reicht nicht): Akzentfarbe und
+ * Hell/Dunkel kommen weiter aus dem Thema, Programme und ~/.config/gtk-3.0/gtk.css
+ * koennen es weiter ueberstimmen. "Bewegung reduzieren" schaltet den Uebergang mit ab
+ * (gtk-enable-animations).
+ * Switches in one flat colour like on a Mac (WhiteSur draws a gradient). */
+static const gchar SCHALTER_CSS[] =
+  "switch, switch:disabled, switch:checked, switch:checked:disabled, switch:checked:backdrop {"
+  "  background-image: none; animation: none; }"
+  "switch { background-color: alpha(@theme_fg_color, 0.22);"
+  "  transition: background-color 200ms ease-out, box-shadow 200ms ease-out; }"
+  "switch:disabled { background-color: alpha(@theme_fg_color, 0.1); }"
+  "switch:checked { background-color: @theme_selected_bg_color; }"
+  "switch:checked:disabled { background-color: alpha(@theme_selected_bg_color, 0.4); }"
+  "switch:checked:backdrop { background-color: alpha(@theme_fg_color, 0.45); }";
+
+static void
+schalter_flach (GdkScreen *bildschirm)
+{
+  GtkCssProvider *p = gtk_css_provider_new ();
+
+  gtk_css_provider_load_from_data (p, SCHALTER_CSS, -1, NULL);
+  gtk_style_context_add_provider_for_screen (bildschirm, GTK_STYLE_PROVIDER (p),
+                                             GTK_STYLE_PROVIDER_PRIORITY_SETTINGS);
+  g_object_unref (p);
+}
+
+static void
+anzeige_offen (GdkDisplayManager *m, GdkDisplay *anzeige, gpointer daten)
+{
+  schalter_flach (gdk_display_get_default_screen (anzeige));
+}
+
 G_MODULE_EXPORT void
 gtk_module_init (gint *argc, gchar ***argv)
 {
@@ -107,6 +140,11 @@ gtk_module_init (gint *argc, gchar ***argv)
   umleiten (GTK_TYPE_COMBO_BOX,   auswahl_scroll, &alt_auswahl);
   umleiten (GTK_TYPE_SPIN_BUTTON, zahl_scroll,    &alt_zahl);
   umleiten (GTK_TYPE_SCROLLED_WINDOW, seite_scroll, &alt_seite);
+
+  if (gdk_screen_get_default ())
+    schalter_flach (gdk_screen_get_default ());
+  else
+    g_signal_connect (gdk_display_manager_get (), "display-opened", G_CALLBACK (anzeige_offen), NULL);
 }
 
 G_MODULE_EXPORT const gchar *

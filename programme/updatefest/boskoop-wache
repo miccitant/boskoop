@@ -51,9 +51,24 @@ neu_bauen() {
     v=$(version "$paket")
     case "$v" in *"+$kennung"*) log "OK: $name ($v)"; return 0;; esac
     if [ -n "$NUR_SCHAUEN" ]; then log "FEHLT: $name (installiert ist $v)"; return 0; fi
-    log "$name wurde durch ein Update ersetzt ($v), baue die boskoop-Version ..."
     # aeltere boskoop-Fassung (z. B. +blass3 statt +blass4): Quelle ist die Mint-Version davor
     v=$(printf '%s' "$v" | sed -E "s/\+${kennung%%[0-9]*}[0-9]*\$//")
+    # Zuerst die fertige Fassung aus der boskoop-Paketquelle (dort automatisch gebaut, siehe
+    # paket/angepasst/LIESMICH.md): nur herunterladen, nichts bauen. Selbst gebaut wird nur, wenn sie fehlt
+    # oder aelter ist als die installierte Mint-Version (dann ist der Paketbau noch nicht so weit).
+    fertig=$(apt-cache madison "$paket" 2>/dev/null | awk -F'|' '{gsub(/ /,"",$2); print $2}' \
+             | grep -E "\+${kennung}[0-9]*\$" | sort -V | tail -1)
+    if [ -n "$fertig" ] && dpkg --compare-versions "$fertig" ge "$v"; then
+        q=$(dpkg-query -W -f='${source:Package}' "$paket" 2>/dev/null); q=${q:-$paket}
+        pk=$(dpkg-query -W -f='${db:Status-Status} ${Package} ${source:Package}\n' 2>/dev/null \
+             | awk -v q="$q" '$1=="installed" && $3==q {print $2}' | while read -r p; do
+                 apt-cache madison "$p" 2>/dev/null | grep -q "| *$fertig *|" && echo "$p=$fertig"; done)
+        if apt_inst --allow-downgrades $pk; then
+            log "$name aus der boskoop-Paketquelle wiederhergestellt ($(version "$paket"))"; return 0
+        fi
+        log "$name: Paketquelle hat $fertig, Installation ging nicht, baue selbst ..."
+    fi
+    log "$name wurde durch ein Update ersetzt ($v), baue die boskoop-Version ..."
     fehlend=""; for w in "$@"; do installiert "$w" || fehlend="$fehlend $w"; done
     apt_inst --no-install-recommends "$@" || { melden "$name: Bauwerkzeuge liessen sich nicht installieren (kein Internet?). Ich versuche es morgen wieder."; return 1; }
     ziel=$S/pakete/$paket
@@ -80,21 +95,31 @@ neu_bauen() {
     fi
 }
 
+# Ein angepasstes Paket bewachen: $1 Schluessel in wache.conf, dann wie neu_bauen. Steht es ausdruecklich auf "aus",
+# merken: es bekommt unten keinen Vorrang aus der boskoop-Paketquelle mehr (sonst kaeme die boskoop-Fassung
+# mit dem naechsten Update zurueck). Diese Zeilen sind auch die Liste fuer den Paketbau (paket/angepasst/liste.sh).
+AUS_PAKETE=
+bewachen() {
+    k=$1; shift
+    if an "$k"; then neu_bauen "$@"
+    elif grep -qs "^$k=aus" /etc/boskoop/wache.conf; then AUS_PAKETE="$AUS_PAKETE $2"; fi
+}
+
 # 1. Trackpad-Treiber mit langsamerem Scrollen
-an trackpad && neu_bauen "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-input-libinput langsam \
+bewachen trackpad "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-input-libinput langsam \
     trackpad-treiber/deb-bauen.sh dpkg-dev debhelper fakeroot quilt curl \
     libinput-dev libudev-dev xserver-xorg-dev x11proto-dev xutils-dev pkg-config
 
 # 2. Thunar (Finder) mit blassen versteckten Dateien, Leertaste-Uebersicht, Umbenennen im Fenster
 #    und Infofenster, das der Auswahl folgt ("blass5"; aeltere "blass1-4" werden dabei nachgeruestet)
-an thunar && neu_bauen "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster)" thunar blass5 \
+bewachen thunar "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster)" thunar blass5 \
     thunar-blass/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
     libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
     libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev xfce4-dev-tools
 
 # 2b. Dock (Plank): Ordner im Dock als Stapel wie am Mac (Faecher, Raster, Liste)
-an plank && neu_bauen "Dock (Ordner als Stapel, flüssige Vergrößerung, ruhiges Hüpfen bis das Fenster da ist)" plank stapel25 \
+bewachen plank "Dock (Ordner als Stapel, flüssige Vergrößerung, ruhiges Hüpfen bis das Fenster da ist)" plank stapel25 \
     plank-stapel/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gnome-common valac libbamf3-dev libcairo2-dev libdbusmenu-gtk3-dev libgdk-pixbuf-2.0-dev \
     libgee-0.8-dev libglib2.0-dev libgnome-menu-3-dev libgtk-3-dev libwnck-3-dev libxml2-utils \
@@ -102,26 +127,51 @@ an plank && neu_bauen "Dock (Ordner als Stapel, flüssige Vergrößerung, ruhige
 
 # 2c. Fenstermanager (xfwm4): Genie-Effekt beim Minimieren, gruener Knopf macht Vollbild,
 #     Schreibtisch zeigen wie am Mac (Fenster an den Rand)
-an xfwm4 && neu_bauen "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac, Vollbild oben, Kacheln mit Abstand, weiches Öffnen und Schließen)" xfwm4 genie14 \
+bewachen xfwm4 "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac, Vollbild oben, Kacheln mit Abstand, weiches Öffnen und Schließen)" xfwm4 genie14 \
     fenster-genie/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libdrm-dev libepoxy-dev libgtk-3-dev libstartup-notification0-dev libwnck-3-dev \
     libxcomposite-dev libxdamage-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev libxfixes-dev \
     libxft-dev libxpresent-dev libxrender-dev libxres-dev x11proto-present-dev xfce4-dev-tools
 # 2d. Schreibtisch-Programm (xfdesktop4): Klick auf eine freie Stelle zeigt den Schreibtisch wie am Mac
-an xfdesktop && neu_bauen "Schreibtisch (Klick zeigt den Schreibtisch, Spürnase-Menü oben)" xfdesktop4 klick2 \
+bewachen xfdesktop "Schreibtisch (Klick zeigt den Schreibtisch, Spürnase-Menü oben)" xfdesktop4 klick2 \
     schreibtisch-klick/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libcairo2-dev libexo-2-dev libgarcon-1-dev libgarcon-gtk3-1-dev libglib2.0-dev libgtk-3-dev \
     libnotify-dev libwnck-3-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev \
     xfce4-dev-tools
 # 2e. Obstkorb (xfce4-appfinder): geht sofort auf (Fenster nur verstecken, Aufruf ohne GTK)
-an appfinder && neu_bauen "Obstkorb (geht sofort auf)" xfce4-appfinder sofort1 \
+bewachen appfinder "Obstkorb (geht sofort auf)" xfce4-appfinder sofort1 \
     obstkorb-sofort/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libgarcon-1-dev libglib2.0-dev libgtk-3-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev \
     xfce4-dev-tools
+# 2g. libinput: ein kurzer Tipp aufs Trackpad klickt ueberall, auch im unteren Daumenstreifen (wie am Mac)
+bewachen tippen "Trackpad (Tippen klickt überall)" libinput10 tippen1 \
+    tippen-ueberall/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
+    meson pkg-config libgtk-3-dev libmtdev-dev libudev-dev libevdev-dev libwacom-dev
 # 2f. Globales Menue oben: Korrektur gegen Abstuerze des Menue-Moduls (use-after-free)
-an appmenu && neu_bauen "Menü oben (Absturz-Korrektur, Spürnase-Menü am Schreibtisch)" xfce4-appmenu-plugin fest2 \
+bewachen appmenu "Menü oben (Absturz-Korrektur, Spürnase-Menü am Schreibtisch)" xfce4-appmenu-plugin fest2 \
     appmenu-fest/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev libxfce4panel-2.0-dev libxfconf-0-dev
+
+# Pakete auf "aus": aus der boskoop-Paketquelle nicht mehr nehmen (Mint/Ubuntu-Fassung bleibt)
+AP=/etc/apt/preferences.d/boskoop-aus.pref
+if [ -z "$NUR_SCHAUEN" ]; then
+    neu=""
+    for p in $AUS_PAKETE; do
+        q=$(dpkg-query -W -f='${source:Package}' "$p" 2>/dev/null)
+        [ -n "$q" ] || q=$(apt-cache show "$p" 2>/dev/null | sed -n 's/^Source: \([^ ]*\).*/\1/p' | head -1)
+        neu="${neu}Package: src:${q:-$p}
+Pin: release o=boskoop
+Pin-Priority: -1
+
+"
+    done
+    if [ -z "$neu" ]; then
+        [ -e "$AP" ] && rm -f "$AP" && log "Alle angepassten Pakete wieder an: $AP entfernt"
+    elif [ "$(cat "$AP" 2>/dev/null)" != "$(printf '# von der boskoop-Wache (/etc/boskoop/wache.conf, Eintraege auf "aus")\n%s' "$neu")" ]; then
+        printf '# von der boskoop-Wache (/etc/boskoop/wache.conf, Eintraege auf "aus")\n%s' "$neu" > "$AP"
+        log "Aus der boskoop-Paketquelle nicht mehr genommen:$AUS_PAKETE"
+    fi
+fi
 
 # 3. Startbild (boskoop-Logo beim Hochfahren): nur wenn das Theme eingebaut ist
 T=/usr/share/plymouth/themes/boskoop/boskoop.plymouth

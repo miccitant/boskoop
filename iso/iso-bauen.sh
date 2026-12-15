@@ -68,6 +68,10 @@ apt-get $WARTEN install -y --no-install-recommends intltool libcairo2-dev libexo
 sudo -u "$BENUTZER" sh "$C/programme/schreibtisch-klick/deb-bauen.sh" "$D/debs"
 # Obstkorb (alle Programme): geht sofort auf
 sudo -u "$BENUTZER" sh "$C/programme/obstkorb-sofort/deb-bauen.sh" "$D/debs"
+# libinput: ein kurzer Tipp klickt ueberall auf dem Trackpad
+apt-get $WARTEN install -y --no-install-recommends meson pkg-config libgtk-3-dev libmtdev-dev libudev-dev libevdev-dev \
+    libwacom-dev >/dev/null
+sudo -u "$BENUTZER" sh "$C/programme/tippen-ueberall/deb-bauen.sh" "$D/debs"
 # boskoops eigene Programme als Paket "boskoop": so bekommt das installierte System spaeter
 # Updates ueber die Paketquelle (siehe paket/LIESMICH.md)
 sudo -u "$BENUTZER" sh "$C/paket/deb-bauen.sh" "$D/debs"

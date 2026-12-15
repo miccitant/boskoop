@@ -1,0 +1,18 @@
+--- src/evdev-mt-touchpad-tap.c	2026-12-15 14:45:13.993821249 +0100
++++ src/evdev-mt-touchpad-tap.c	2026-12-15 14:45:14.015055223 +0100
+@@ -1269,7 +1269,15 @@
+ 			}
+ 			t->tap.state = TAP_TOUCH_STATE_IDLE;
+ 		} else if (tp->tap.state != TAP_STATE_IDLE &&
++			   tp->tap.state != TAP_STATE_TOUCH &&
+ 			   tp_thumb_ignored(tp, t)) {
++			/* boskoop: wie am Mac zaehlt ein kurzer Tipp ueberall,
++			 * auch im unteren Streifen, den libinput fuer den Daumen
++			 * sperrt. Solange erst ein Finger kurz aufliegt
++			 * (TAP_STATE_TOUCH, hoechstens 180 ms), macht der Streifen
++			 * den Tipp nicht ungueltig. Ein aufliegender Daumen geht
++			 * nach 180 ms in HOLD ueber und wird dort wie bisher
++			 * aus dem Tippen genommen. */
+ 			tp_tap_handle_event(tp, t, TAP_EVENT_THUMB, time);
+ 		} else if (tp->tap.state != TAP_STATE_IDLE &&
+ 			   tp_tap_exceeds_motion_threshold(tp, t)) {

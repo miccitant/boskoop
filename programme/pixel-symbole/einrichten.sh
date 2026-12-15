@@ -55,8 +55,8 @@ while z and z[-1] == "":
     z.pop()
 # GTK nimmt bei gleich guten Treffern den zuletzt gelesenen Ordner; es liest Directories= und danach
 # ScaledDirectories= (dort stehen WhiteSurs @2x-Ordner). Darum unsere Ordner jeweils ans Ende.
-einfach = [f"boskoop-pixel/{x}" for x in g] + ["boskoop-pixel/scalable"]
-doppelt = [f"boskoop-pixel/{x}@2x" for x in g] + ["boskoop-pixel/2x"]
+einfach = [f"boskoop-pixel/{x}" for x in g] + ["boskoop-pixel/scalable", "boskoop-pixel/scalable64"]
+doppelt = [f"boskoop-pixel/{x}@2x" for x in g] + ["boskoop-pixel/2x", "boskoop-pixel/2x64"]
 hat_scaled = any(l.startswith("ScaledDirectories=") for l in z)
 for i, l in enumerate(z):
     for key in ("Directories=", "ScaledDirectories="):
@@ -72,10 +72,14 @@ for x in g:
 for x in g:   # HiDPI (Massstab 2): WhiteSur hat dafuer eigene feste Ordner (places@2x/16 ...)
     z += ["", f"[boskoop-pixel/{x}@2x]", "Context=Applications", f"Size={x}", "Scale=2", "Type=Fixed"]
 z += ["", "[boskoop-pixel/scalable]", "Context=Applications", "Size=48", "MinSize=8", "MaxSize=512", "Type=Scalable",
-      "", "[boskoop-pixel/2x]", "Context=Applications", "Size=48", "Scale=2", "MinSize=8", "MaxSize=512", "Type=Scalable"]
+      "", "[boskoop-pixel/2x]", "Context=Applications", "Size=48", "Scale=2", "MinSize=8", "MaxSize=512", "Type=Scalable",
+      # WhiteSur hat places@2x/scalable mit Size=64: bei Dock-Groessen um 57-63 px gewann sonst dessen
+      # Papierkorb. Darum dieselben Bilder auch als skalierbarer Ordner mit Size=64.
+      "", "[boskoop-pixel/scalable64]", "Context=Applications", "Size=64", "MinSize=8", "MaxSize=512", "Type=Scalable",
+      "", "[boskoop-pixel/2x64]", "Context=Applications", "Size=64", "Scale=2", "MinSize=8", "MaxSize=512", "Type=Scalable"]
 open(p, "w", encoding="utf-8").write("\n".join(z) + "\n")
 PY
-    ln -sfn scalable "$z/2x"
+    ln -sfn scalable "$z/2x"; ln -sfn scalable "$z/scalable64"; ln -sfn scalable "$z/2x64"
     [ -n "$2" ] && chown -h -R "$2" "$z" "$t/index.theme"
     touch "$t"
     if [ -f "$t/icon-theme.cache" ]; then

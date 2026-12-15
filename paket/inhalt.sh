@@ -257,6 +257,8 @@ put $U/boskoop-wache          usr/local/sbin/boskoop-wache 755
 put $U/boskoop-wache.service  etc/systemd/system/boskoop-wache.service 644
 put $U/boskoop-wache.timer    etc/systemd/system/boskoop-wache.timer 644
 put $U/99boskoop-wache        etc/apt/apt.conf.d/99boskoop-wache 644
+# angepasste Pakete aus der boskoop-Paketquelle haben Vorrang vor Mint/Ubuntu (siehe paket/angepasst/LIESMICH.md)
+put $C/paket/boskoop.pref     etc/apt/preferences.d/boskoop.pref 644
 put $U/wache.conf             usr/share/boskoop/vorgaben/etc/boskoop/wache.conf 644
 put $U/quelle-holen.sh        $W/quelle-holen.sh 644
 put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 644
@@ -277,7 +279,11 @@ put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.pat
 put $C/programme/schreibtisch-klick/menue.patch  $W/schreibtisch-klick/menue.patch 644
 put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
 put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
+put $C/programme/tippen-ueberall/deb-bauen.sh $W/tippen-ueberall/deb-bauen.sh 644
+put $C/programme/tippen-ueberall/tippen.patch $W/tippen-ueberall/tippen.patch 644
 put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
+put $C/programme/obstkorb/boskoop-obstkorb.sh    usr/local/bin/boskoop-obstkorb 755
+put $C/programme/obstkorb/boskoop-obstkorb       usr/local/bin/boskoop-obstkorb-fenster 755
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 
@@ -490,5 +496,6 @@ put $C/paket/boskoop.list       etc/apt/sources.list.d/boskoop.list 644
 find "$R" -name '__pycache__' -prune -exec rm -rf {} +
 # grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
 sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
-    willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore
+    willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore \
+    boskoop-obstkorb-fenster
 echo "Paketinhalt: $(find "$R" -type f | wc -l) Dateien, $(du -sh "$R" | cut -f1)"

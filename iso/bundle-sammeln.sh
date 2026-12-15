@@ -140,6 +140,9 @@ gtk-theme='WhiteSur-Dark-solid'
 icon-theme='WhiteSur-dark'
 monospace-font-name='JetBrains Mono 10'
 
+[org/x/apps/portal]
+color-scheme='prefer-dark'
+
 [apps/light-locker]
 late-locking=false
 lock-after-screensaver=uint32 5

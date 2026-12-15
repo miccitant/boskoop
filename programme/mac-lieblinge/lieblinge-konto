@@ -162,7 +162,8 @@ if [ "${1:-an}" = an ]; then
     setzen xfwm4 /general/cycle_tabwin_mode int 0
     # Mitteilungen aufheben, damit die Mitteilungszentrale sie zeigen kann
     setzen xfce4-notifyd /notification-log bool true
-    setzen xfce4-notifyd /log-level int 1
+    # xfce4-notifyd 0.9 will hier ein Wort; eine Zahl (int) ignoriert es und hebt dann fast nichts auf
+    merken xfce4-notifyd /log-level; $N -p /log-level -r 2>/dev/null; $N -p /log-level -n -t string -s always
     # Kuerzel (Toshy: ⌘ kommt als Strg, ⌃ als Super, ⌥ als Alt)
     kurz "/commands/custom/<Super><Alt>grave" "boskoop-fensterwechsel"
     kurz "/commands/custom/<Shift><Super><Alt>grave" "boskoop-fensterwechsel --zurueck"
