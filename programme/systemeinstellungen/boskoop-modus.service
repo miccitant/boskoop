@@ -1,0 +1,6 @@
+[Unit]
+Description=boskoop: Erscheinungsbild automatisch hell oder dunkel
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/boskoop-einstellungen --modus auto

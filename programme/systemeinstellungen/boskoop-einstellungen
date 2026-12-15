@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -1565,7 +1566,7 @@ HILFEN_BEREICHE = [
     (_("Hören"), [
         ("audio", _("Audio"), "rot", "audio-volume-high-symbolic"),
         ("untertitel", _("Untertitel"), "dunkel", "media-view-subtitles-symbolic")]),
-    (_("Motorik"), [
+    (_("Physisch und motorisch"), [
         ("tastatur", _("Tastatur"), "grau", "input-keyboard-symbolic"),
         ("zeiger", _("Zeigersteuerung"), "blau", "input-mouse-symbolic")]),
     (_("Allgemein"), [
@@ -1955,13 +1956,95 @@ THEMEN = {  # Modus -> (GTK-Thema, Symbole)
 }
 
 
+AKZENT_DATEI = os.path.join(HOME, ".config/boskoop/akzent")
+AKZENT_BASIS = "#0860F2"       # Blau des WhiteSur-Themas
+AKZENTE = [("blau", _("Blau"), "#0860F2"), ("lila", _("Lila"), "#A550A7"), ("rosa", _("Rosa"), "#F74F9E"),
+           ("rot", _("Rot"), "#E8444A"), ("orange", _("Orange"), "#F7821B"), ("gelb", _("Gelb"), "#E0A800"),
+           ("gruen", _("Grün"), "#4FA83D"), ("graphit", _("Graphit"), "#8C8C8C")]
+MODUS_AUTO = os.path.join(HOME, ".config/boskoop/modus-automatisch")
+
+
+def akzent_jetzt():
+    a = lies(AKZENT_DATEI).strip()
+    return a if a in dict((k, 0) for k, _n, _f in AKZENTE) else "blau"
+
+
+def thema_ordner(name):
+    for d in (os.path.join(HOME, ".themes"), os.path.join(HOME, ".local/share/themes"), "/usr/share/themes"):
+        if os.path.isdir(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return None
+
+
+def akzent_thema(basis, akzent):
+    """GTK-Thema in der Akzentfarbe: Kopie der gtk-3.0-CSS mit ersetzter Farbe, alles andere verlinkt.
+    Name traegt die Farbe, damit offene Programme den Wechsel bemerken."""
+    if akzent == "blau":
+        return basis
+    name = "%s-%s" % (basis, akzent)
+    quelle = thema_ordner(basis)
+    if not quelle:
+        return basis
+    ziel = os.path.join(HOME, ".local/share/themes", name)
+    farbe = dict((k, f) for k, _n, f in AKZENTE)[akzent]
+    r, g, b = (int(farbe[i:i + 2], 16) for i in (1, 3, 5))
+    try:
+        if os.path.isdir(ziel):
+            shutil.rmtree(ziel)
+        os.makedirs(os.path.join(ziel, "gtk-3.0"))
+        for e in os.listdir(quelle):
+            if e not in ("gtk-3.0", "index.theme"):
+                os.symlink(os.path.join(quelle, e), os.path.join(ziel, e))
+        for e in os.listdir(os.path.join(quelle, "gtk-3.0")):
+            q = os.path.join(quelle, "gtk-3.0", e)
+            z = os.path.join(ziel, "gtk-3.0", e)
+            if e.endswith(".css"):
+                t = lies(q)
+                t = re.sub(re.escape(AKZENT_BASIS), farbe, t, flags=re.I)
+                t = t.replace("rgba(8, 96, 242,", "rgba(%d, %d, %d," % (r, g, b))
+                with open(z, "w", encoding="utf-8") as f:
+                    f.write(t)
+            else:
+                os.symlink(q, z)
+        with open(os.path.join(ziel, "index.theme"), "w", encoding="utf-8") as f:
+            f.write(re.sub(r"(?m)^Name=.*$", "Name=" + name, lies(os.path.join(quelle, "index.theme"))))
+    except OSError:
+        return basis
+    return name
+
+
+def akzent_aufraeumen(behalten):
+    d = os.path.join(HOME, ".local/share/themes")
+    try:
+        namen = os.listdir(d)
+    except OSError:
+        return
+    for n in namen:
+        for basis, _sym in THEMEN.values():
+            for k, _n, _f in AKZENTE:
+                if n == "%s-%s" % (basis, k) and n not in behalten:
+                    shutil.rmtree(os.path.join(d, n), ignore_errors=True)
+
+
+def akzent_setzen(akzent):
+    os.makedirs(os.path.dirname(AKZENT_DATEI), exist_ok=True)
+    with open(AKZENT_DATEI, "w") as f:
+        f.write(akzent + "\n")
+    modus_setzen(modus_jetzt())
+
+
 def modus_jetzt():
     t = xget("xsettings", "/Net/ThemeName", "") or ""
     return "dunkel" if "dark" in t.lower() else "hell"
 
 
 def modus_setzen(m):
+    if m == "auto":
+        m = "hell" if 7 <= time.localtime().tm_hour < 19 else "dunkel"
     thema, symbole = THEMEN[m]
+    basis = thema
+    thema = akzent_thema(basis, akzent_jetzt())
+    akzent_aufraeumen({"%s-%s" % (t, akzent_jetzt()) for t, _s in THEMEN.values()})
     alt = xget("xsettings", "/Net/ThemeName", "") or ""
     # Groesse (-hdpi/-xhdpi) des bisherigen Themas fuer die Fensterrahmen beibehalten
     xset("xsettings", "/Net/ThemeName", "string", thema)
@@ -1969,7 +2052,7 @@ def modus_setzen(m):
         xset("xsettings", "/Net/IconThemeName", "string", symbole)
     rahmen = xget("xfwm4", "/general/theme", "") or ""
     zusatz = re.search(r"(-x?hdpi)$", rahmen)
-    neu = thema + (zusatz.group(1) if zusatz else "")
+    neu = basis + (zusatz.group(1) if zusatz else "")
     if thema_da(neu):
         xset("xfwm4", "/general/theme", "string", neu)
     gset("org.gnome.desktop.interface", "color-scheme", "'prefer-dark'" if m == "dunkel" else "'default'")
@@ -2047,6 +2130,14 @@ class ModusKarte(Gtk.Button):
 
     def malen(self, w, cr, modus, gewaehlt):
         W, H = 92, 62
+        if modus == "auto":         # halb hell, halb dunkel
+            for m, x in (("hell", 0), ("dunkel", W / 2)):
+                cr.save()
+                cr.rectangle(x, 0, W / 2, H)
+                cr.clip()
+                self.malen(w, cr, m, gewaehlt)
+                cr.restore()
+            return
         bg = (0.93, 0.93, 0.94) if modus == "hell" else (0.16, 0.16, 0.17)
         bar = (0.82, 0.82, 0.84) if modus == "hell" else (0.28, 0.28, 0.30)
         r = 7
@@ -2076,22 +2167,104 @@ class ModusKarte(Gtk.Button):
             cr.fill()
 
 
+def modus_automatisch_setzen(an):
+    datei_schalten(MODUS_AUTO, an)
+    if have("systemctl"):
+        ok("systemctl", "--user", "enable" if an else "disable", "--now", "boskoop-modus.timer")
+
+
+def gtk_ini_lesen(schluessel, vorgabe):
+    m = re.search(r"(?m)^\s*%s\s*=\s*(\S+)" % re.escape(schluessel),
+                  lies(os.path.join(HOME, ".config/gtk-3.0/settings.ini")))
+    return m.group(1) if m else vorgabe
+
+
+def gtk_ini_setzen(schluessel, wert):
+    """Eintrag in ~/.config/gtk-3.0/settings.ini (gilt fuer neu geoeffnete Programme)."""
+    p = os.path.join(HOME, ".config/gtk-3.0/settings.ini")
+    cp = configparser.RawConfigParser()
+    cp.optionxform = str
+    try:
+        cp.read(p, encoding="utf-8")
+    except configparser.Error:
+        return
+    if not cp.has_section("Settings"):
+        cp.add_section("Settings")
+    cp.set("Settings", schluessel, wert)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        cp.write(f, space_around_delimiters=False)
+
+
+class FarbPunkt(Gtk.Button):
+    """Runder Farbknopf fuer die Akzentfarbe."""
+
+    def __init__(self, farbe, titel, gewaehlt, aktion):
+        super().__init__()
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_tooltip_text(titel)
+        self.get_style_context().add_class("farbpunkt")
+        da = Gtk.DrawingArea()
+        da.set_size_request(24, 24)
+        rgb = hex_rgb(farbe)
+
+        def malen(_w, cr):
+            cr.arc(12, 12, 10, 0, 2 * math.pi)
+            cr.set_source_rgb(*rgb)
+            cr.fill()
+            if gewaehlt:
+                cr.arc(12, 12, 4, 0, 2 * math.pi)
+                cr.set_source_rgb(1, 1, 1)
+                cr.fill()
+        da.connect("draw", malen)
+        self.add(da)
+        self.connect("clicked", lambda _b: aktion())
+
+
 def bereich_erscheinungsbild(fenster):
     s = seite()
-    jetzt = modus_jetzt()
+    auto = os.path.exists(MODUS_AUTO)
+    jetzt = "auto" if auto else modus_jetzt()
     karten = Gtk.Box(spacing=18)
 
-    def waehlen(m):
-        modus_setzen(m)
+    def neu_zeigen():
         GLib.timeout_add(600, lambda: (fenster.design_neu(), fenster.zeige("erscheinungsbild", neu=True), False)[2])
-    for m, t in (("hell", _("Hell")), ("dunkel", _("Dunkel"))):
-        karten.pack_start(ModusKarte(m, t, m == jetzt, thema_da(THEMEN[m][0]), waehlen), False, False, 0)
-    r = zeile(_("Erscheinungsbild"), karten)
+
+    def waehlen(m):
+        modus_automatisch_setzen(m == "auto")
+        modus_setzen(m)
+        neu_zeigen()
+    hell_da = thema_da(THEMEN["hell"][0])
+    for m, t in (("hell", _("Hell")), ("dunkel", _("Dunkel")), ("auto", _("Automatisch"))):
+        karten.pack_start(ModusKarte(m, t, m == jetzt, hell_da or m == "dunkel", waehlen), False, False, 0)
+    r = zeile(_("Erscheinungsbild"), karten,
+              unter=_("Automatisch: hell am Tag, dunkel ab 19 Uhr.") if auto else None)
     s.pack_start(gruppe(r), False, False, 0)
-    if not thema_da(THEMEN["hell"][0]):
+    if not hell_da:
         s.pack_start(hinweis(_("Das helle Design ist noch nicht installiert.")), False, False, 0)
-    # Rollbalken wie am Mac: nur beim Scrollen einblenden
-    s.pack_start(knopfleiste(programm_knopf(_("Weitere Designs …"), "xfce-ui-settings",
+    # Akzentfarbe wie am Mac
+    akzent = akzent_jetzt()
+    punkte = Gtk.Box(spacing=2)
+
+    def farbe_waehlen(k):
+        akzent_setzen(k)
+        neu_zeigen()
+    for k, n, f in AKZENTE:
+        punkte.pack_start(FarbPunkt(f, n, k == akzent, lambda k=k: farbe_waehlen(k)), False, False, 0)
+    warp = gtk_ini_lesen("gtk-primary-button-warps-slider", "true") != "false"
+    s.pack_start(gruppe(zeile(_("Akzentfarbe"), punkte,
+                              unter=dict((k, n) for k, n, _f in AKZENTE)[akzent]),
+                        titel=_("Thema")), False, False, 0)
+    s.pack_start(gruppe(auswahl(_("Klicken auf den Rollbalken bewirkt"),
+                                [("seite", _("Blättern um eine Seite")), ("stelle", _("Anzeigen dieser Stelle"))],
+                                "stelle" if warp else "seite",
+                                lambda v: gtk_ini_setzen("gtk-primary-button-warps-slider",
+                                                         "true" if v == "stelle" else "false"),
+                                unter=_("Gilt für neu geöffnete Programme.")),
+                        titel=_("Fenster")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Mehr in den Bedienungshilfen …"),
+                                   lambda: fenster.zeige("bedienungshilfen/anzeige")),
+                             programm_knopf(_("Weitere Designs …"), "xfce-ui-settings",
                                             befehle=["xfce4-appearance-settings"])), False, False, 0)
     return s
 
@@ -2603,6 +2776,49 @@ def helligkeit():
         return None
 
 
+DREHUNG_GRAD = {"normal": 0, "left": 90, "inverted": 180, "right": 270}
+
+
+def bildschirm_modi():
+    """[(Ausgang, [Raten bei der aktuellen Aufloesung], aktuelle Rate, Drehung)] aus xrandr."""
+    erg, akt = [], None
+    for z in run("xrandr", "--current").splitlines():
+        m = re.match(r"^(\S+) connected(?: primary)? (\d+x\d+)\+\d+\+\d+ (normal|left|inverted|right)?", z)
+        if m:
+            akt = [m.group(1), [], None, m.group(3) or "normal", m.group(2)]
+            erg.append(akt)
+            continue
+        if not z.startswith(" "):
+            akt = None
+            continue
+        if akt is not None:
+            teile = z.split()
+            if teile and teile[0] in (akt[4], "x".join(reversed(akt[4].split("x")))):
+                for t in teile[1:]:
+                    r = re.match(r"^(\d+\.\d+)", t)
+                    if r:
+                        wert = r.group(1)
+                        if wert not in akt[1]:
+                            akt[1].append(wert)
+                        if "*" in t:
+                            akt[2] = wert
+    return [(a[0], a[1], a[2], a[3]) for a in erg]
+
+
+def bildschirm_setzen(name, rate=None, drehung=None):
+    cmd = ["xrandr", "--output", name]
+    if rate:
+        cmd += ["--rate", rate]
+    if drehung:
+        cmd += ["--rotate", drehung]
+    if ok(*cmd):
+        profil = xget("displays", "/ActiveProfile", "Default") or "Default"
+        if drehung:
+            xset("displays", "/%s/%s/Rotation" % (profil, name), "int", DREHUNG_GRAD[drehung])
+        if rate:
+            xset("displays", "/%s/%s/RefreshRate" % (profil, name), "double", rate)
+
+
 def bereich_displays(fenster):
     s = seite()
     # Bildschirme (xrandr)
@@ -2681,6 +2897,17 @@ def bereich_displays(fenster):
                                lambda w: ok("boskoop-nachtschicht", "an" if w else "aus"),
                                unter=_("Wärmere Farben am Abend, schont die Augen.")))
     s.pack_start(gruppe(*zeilen), False, False, 0)
+    # je Bildschirm: Wiederholrate und Rotation wie am Mac (xrandr, gemerkt im Xfce-Profil)
+    for name, raten, rate, drehung in bildschirm_modi():
+        z = []
+        if len(raten) > 1:
+            z.append(auswahl(_("Wiederholrate"), [(r, "%.0f Hz" % float(r)) for r in raten], rate,
+                             lambda v, n=name: bildschirm_setzen(n, rate=v)))
+        z.append(auswahl(_("Rotation"), [("normal", _("Standard")), ("left", "90°"), ("inverted", "180°"),
+                                         ("right", "270°")], drehung,
+                         lambda v, n=name: bildschirm_setzen(n, drehung=v)))
+        titel = _("Integriertes Display") if name.startswith(("eDP", "LVDS")) else name
+        s.pack_start(gruppe(*z, titel=titel if len(mons) > 1 else None), False, False, 0)
     nacht = programm_knopf(_("Kerzenlicht …"), "boskoop-nachtmodus", "redshift-gtk", befehle=["redshift-gtk"])
     s.pack_start(knopfleiste(nacht, programm_knopf(_("Anordnen und weitere Optionen …"), "xfce-display-settings",
                                                    befehle=["xfce4-display-settings"])), False, False, 0)
@@ -2774,10 +3001,13 @@ def hintergruende():
 
 
 def hintergrund_jetzt():
-    for p in xliste("xfce4-desktop"):
-        if p.endswith("/last-image"):
-            return xget("xfce4-desktop", p, "")
-    return ""
+    eigs = [p for p in xliste("xfce4-desktop") if p.endswith("/last-image")]
+    # zuerst der angeschlossene Bildschirm: alte Eintraege (monitor0 ...) sind oft veraltet
+    for mon in re.findall(r"^(\S+) connected", run("xrandr", "--current"), re.M):
+        for p in sorted(eigs):
+            if "/monitor%s/" % mon in p:
+                return xget("xfce4-desktop", p, "")
+    return xget("xfce4-desktop", eigs[0], "") if eigs else ""
 
 
 def hintergrund_setzen(pfad):
@@ -2790,6 +3020,51 @@ def hintergrund_setzen(pfad):
         xset("xfce4-desktop", p.rsplit("/", 1)[0] + "/image-style", "int", 5)
     if have("boskoop-hintergrund-passend"):   # boskoop-Bilder in der Groesse des Bildschirms
         start("boskoop-hintergrund-passend")
+
+
+HINTERGRUND_FARBEN = [("#1F3A5F", _("Nachtblau")), ("#2E6FD8", _("Blau")), ("#4B8F6B", _("Grün")),
+                      ("#C9A227", _("Gelb")), ("#D9622B", _("Orange")), ("#B03A48", _("Rot")),
+                      ("#7B4FA0", _("Lila")), ("#4A4A4F", _("Grau")), ("#111114", _("Schwarz"))]
+WECHSEL = [("aus", _("Nie")), ("stunde", _("Jede Stunde")), ("tag", _("Jeden Tag")),
+           ("anmelden", _("Beim Anmelden")), ("minuten", _("Alle 5 Minuten"))]
+
+
+def hintergrund_wurzeln():
+    """Xfconf-Pfade .../monitorX/workspaceN aller Bildschirme und Schreibtische."""
+    w = sorted({p.rsplit("/", 1)[0] for p in xliste("xfce4-desktop")
+                if re.search(r"/workspace\d+/last-image$", p)})
+    if not w:
+        w = ["/backdrop/screen0/monitor%s/workspace0" % mon
+             for mon in re.findall(r"^(\S+) connected", run("xrandr", "--current"), re.M)]
+    return w
+
+
+def hintergrund_farbe(farbe):
+    r, g, b = hex_rgb(farbe)
+    for w in hintergrund_wurzeln():
+        xset("xfce4-desktop", w + "/image-style", "int", 0)
+        xset("xfce4-desktop", w + "/color-style", "int", 0)
+        ok("xfconf-query", "-c", "xfce4-desktop", "-p", w + "/rgba1", "-n", "-t", "double", "-t", "double",
+           "-t", "double", "-t", "double", "-s", "%.4f" % r, "-s", "%.4f" % g, "-s", "%.4f" % b, "-s", "1")
+
+
+def wechsel_jetzt():
+    w = (hintergrund_wurzeln() or [""])[0]
+    if not xbool("xfce4-desktop", w + "/backdrop-cycle-enable", False):
+        return "aus"
+    periode = xint("xfce4-desktop", w + "/backdrop-cycle-period", 2)
+    return {3: "anmelden", 4: "stunde", 5: "tag"}.get(periode, "minuten")
+
+
+def wechsel_setzen(v):
+    for w in hintergrund_wurzeln():
+        xset("xfce4-desktop", w + "/backdrop-cycle-enable", "bool", v != "aus")
+        if v != "aus":
+            xset("xfce4-desktop", w + "/backdrop-cycle-random-order", "bool", True)
+            periode = {"anmelden": 3, "stunde": 4, "tag": 5, "minuten": 1}[v]
+            xset("xfce4-desktop", w + "/backdrop-cycle-period", "int", periode)
+            if v == "minuten":
+                xset("xfce4-desktop", w + "/backdrop-cycle-timer", "uint", 5)
 
 
 def bereich_hintergrundbild(fenster):
@@ -2850,8 +3125,29 @@ def bereich_hintergrundbild(fenster):
     raster.set_column_spacing(10)
     raster.set_row_spacing(10)
     raster.set_homogeneous(True)
+    alle = xbool("xfce4-desktop", "/backdrop/single-workspace-mode", True)
+    s.pack_start(gruppe(auswahl(_("Bild zufällig wechseln"), WECHSEL, wechsel_jetzt(), wechsel_setzen,
+                                unter=_("Nimmt die Bilder aus dem Ordner des aktuellen Bildes.")),
+                        schalter(_("Auf allen Schreibtischen zeigen"), alle,
+                                 lambda an: xset("xfce4-desktop", "/backdrop/single-workspace-mode", "bool", an))),
+                 False, False, 0)
     s.pack_start(label(_("Bilder"), "gruppentitel"), False, False, 0)
     s.pack_start(raster, False, False, 0)
+    punkte = Gtk.FlowBox()
+    punkte.set_selection_mode(Gtk.SelectionMode.NONE)
+    punkte.set_max_children_per_line(12)
+
+    def farbe_waehlen(f, n):
+        hintergrund_farbe(f)
+        name_l.set_text(n)
+        pb = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 120 * skala, 75 * skala)
+        r, g, b = hex_rgb(f)
+        pb.fill((int(r * 255) << 24) | (int(g * 255) << 16) | (int(b * 255) << 8) | 0xff)
+        vorschau.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+    for f, n in HINTERGRUND_FARBEN:
+        punkte.add(FarbPunkt(f, n, False, lambda f=f, n=n: farbe_waehlen(f, n)))
+    s.pack_start(label(_("Farben"), "gruppentitel"), False, False, 0)
+    s.pack_start(punkte, False, False, 0)
     bilder = hintergruende()
 
     def eins(i=0):
@@ -2872,6 +3168,8 @@ def bereich_hintergrundbild(fenster):
             eins(i + 1)
         im_hintergrund(lambda: klein(bilder[i], 104, 66), fertig)
     eins()
+    s.pack_end(knopfleiste(knopf(_("Bildschirmschoner …"), lambda: fenster.zeige("bildschirmschoner"))),
+               False, False, 0)
     return s
 
 
@@ -5366,8 +5664,9 @@ class App(Gtk.Application):
 def main():
     args = sys.argv[1:]
     bild = None
-    if args[:1] == ["--modus"] and len(args) == 2 and args[1] in THEMEN:
-        modus_setzen(args[1])
+    if args[:1] == ["--modus"] and len(args) == 2 and (args[1] in THEMEN or args[1] == "auto"):
+        if args[1] != "auto" or os.path.exists(MODUS_AUTO):     # Zeitgeber (boskoop-modus.timer)
+            modus_setzen(args[1])
         return
     if args[:1] == ["--bild"] and len(args) >= 2:
         bild = args[1]
