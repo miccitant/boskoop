@@ -2160,6 +2160,22 @@ def dock_ordnung_da():
     return False
 
 
+def programm_kann(name, merkmal):
+    """Steckt die boskoop-Aenderung (erkennbar an einem Text im Programm) im installierten Programm?"""
+    p = shutil.which(name) or ("/usr/bin/" + name)
+    try:
+        with open(p, "rb") as f:
+            return merkmal in f.read()
+    except OSError:
+        return False
+
+
+OBEN_VOLLBILD_AUS = os.path.join(HOME, ".config/boskoop/kein-oben-vollbild")
+KACHELN_ABSTAND = os.path.join(HOME, ".config/boskoop/kacheln-abstand")
+SCHREIBTISCH_KLICK_AUS = os.path.join(HOME, ".config/boskoop/kein-schreibtisch-klick")
+VOGEL_NACH_PROGRAMM = os.path.join(HOME, ".config/boskoop/vogel-nach-programm")
+
+
 def datei_schalten(pfad, an):
     if an:
         os.makedirs(os.path.dirname(pfad), exist_ok=True)
@@ -2225,13 +2241,26 @@ def bereich_dock(fenster):
                     lambda v: gset(PLANK, "position", "'%s'" % v, PLANK_PFAD)),
         ]
         if genie_da():
-            zeilen.append(auswahl(_("Fenster minimieren mit"), [("genie", _("Genie-Effekt")),
-                                                               ("linear", _("Linear-Effekt"))],
+            zeilen.append(auswahl(_("Effekt beim Ablegen"), [("genie", _("Genie-Effekt")),
+                                                            ("linear", _("Linear-Effekt"))],
                                   "linear" if os.path.exists(GENIE_AUS) else "genie",
                                   lambda v: datei_schalten(GENIE_AUS, v == "linear")))
+        zeilen.append(auswahl(_("Doppelklick auf die Titelleiste"),
+                              [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
+                               ("none", _("Keine Aktion"))],
+                              doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v)))
         if ins_symbol_da():
-            zeilen.append(schalter(_("Fenster hinter Programmsymbol minimieren"), os.path.exists(INS_SYMBOL),
+            zeilen.append(schalter(_("Fenster hinter Programmsymbol im Dock ablegen"), os.path.exists(INS_SYMBOL),
                                    lambda an: datei_schalten(INS_SYMBOL, an)))
+        s.pack_start(gruppe(*zeilen, titel=_("Dock")), False, False, 0)
+        zeilen = [
+            schalter(_("Dock automatisch ein- und ausblenden"), hide != "none",
+                     lambda an: gset(PLANK, "hide-mode", "'auto'" if an else "'none'", PLANK_PFAD)),
+            schalter(_("Öffnen von Programmen animieren"), plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
+                     lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"})),
+            schalter(_("Anzeige für geöffnete Programme einblenden"), plank_thema_lesen("IndicatorSize", 5) > 0,
+                     lambda an: plank_thema_setzen({"IndicatorSize": "5" if an else "0"})),
+        ]
         if dock_ordnung_da():
             # wie am Mac: Programme links, Strich, Ordner und Papierkorb rechts
             zeilen.append(schalter(_("Ordner rechts vom Strich halten, neue Programme links davon"),
@@ -2240,25 +2269,21 @@ def bereich_dock(fenster):
             zeilen.append(schalter(_("Trennstrich zwischen Programmen und Ordnern"),
                                    not os.path.exists(DOCK_OHNE_STRICH),
                                    lambda an: datei_schalten(DOCK_OHNE_STRICH, not an)))
-        zeilen += [
-            auswahl(_("Doppelklick auf die Titelleiste eines Fensters"),
-                    [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
-                     ("none", _("Keine Aktion"))],
-                    doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v)),
-            schalter(_("Dock automatisch ein- und ausblenden"), hide != "none",
-                     lambda an: gset(PLANK, "hide-mode", "'auto'" if an else "'none'", PLANK_PFAD)),
-            schalter(_("Öffnen von Programmen animieren"), plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
-                     lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"})),
-            schalter(_("Anzeige für geöffnete Programme einblenden"), plank_thema_lesen("IndicatorSize", 5) > 0,
-                     lambda an: plank_thema_setzen({"IndicatorSize": "5" if an else "0"})),
-        ]
-        s.pack_start(gruppe(*zeilen, titel=_("Dock")), False, False, 0)
+        s.pack_start(gruppe(*zeilen), False, False, 0)
     else:
         s.pack_start(hinweis(_("Das Dock (Plank) ist nicht installiert.")), False, False, 0)
     # Schreibtisch
     stil = xint("xfce4-desktop", "/desktop-icons/style", 2)
-    zeilen = [schalter(_("Objekte auf dem Schreibtisch anzeigen"), stil != 0,
+    zeilen = [schalter(_("Objekte auf dem Schreibtisch einblenden"), stil != 0,
                        lambda an: xset("xfce4-desktop", "/desktop-icons/style", "int", 2 if an else 0))]
+    if programm_kann("xfdesktop", b"kein-schreibtisch-klick"):
+        zeilen.append(auswahl(_("Zum Anzeigen des Schreibtischs auf Hintergrundbild klicken"),
+                              [("immer", _("Immer")), ("nie", _("Nie"))],
+                              "nie" if os.path.exists(SCHREIBTISCH_KLICK_AUS) else "immer",
+                              lambda v: datei_schalten(SCHREIBTISCH_KLICK_AUS, v == "nie"),
+                              unter=_("Durch Klicken auf das Hintergrundbild flitzen alle Fenster an den Rand, "
+                                      "damit du an deine Schreibtischobjekte kommst. Geht nur, wenn "
+                                      "Objekte eingeblendet sind.")))
     if have("xdg-settings"):
         browser, jetzt = browser_liste()
         if browser:
@@ -2266,10 +2291,33 @@ def bereich_dock(fenster):
                                   lambda v: ok("xdg-settings", "set", "default-web-browser", v)))
     s.pack_start(gruppe(*zeilen, titel=_("Schreibtisch")), False, False, 0)
     # Fenster
-    s.pack_start(gruppe(schalter(_("Fenster durch Ziehen an Bildschirmränder anordnen"),
-                                 xbool("xfwm4", "/general/tile_on_move", True),
-                                 lambda an: xset("xfwm4", "/general/tile_on_move", "bool", an)),
-                        titel=_("Fenster")), False, False, 0)
+    zeilen = [schalter(_("Fenster zum Anordnen an Bildschirmrand ziehen"),
+                       xbool("xfwm4", "/general/tile_on_move", True),
+                       lambda an: xset("xfwm4", "/general/tile_on_move", "bool", an))]
+    if programm_kann("xfwm4", b"kein-oben-vollbild"):
+        zeilen.append(schalter(_("Fenster für Vollbild an den oberen Rand ziehen"),
+                               not os.path.exists(OBEN_VOLLBILD_AUS),
+                               lambda an: datei_schalten(OBEN_VOLLBILD_AUS, not an),
+                               unter=_("Aus: das Fenster füllt dann den Bildschirm, Menüleiste und Dock "
+                                       "bleiben sichtbar.")))
+    if programm_kann("xfwm4", b"kacheln-abstand"):
+        zeilen.append(schalter(_("Als Kacheln angezeigte Fenster haben Abstand"), os.path.exists(KACHELN_ABSTAND),
+                               lambda an: datei_schalten(KACHELN_ABSTAND, an)))
+    s.pack_start(gruppe(*zeilen, titel=_("Fenster")), False, False, 0)
+    # Vogelperspektive (wie Mission Control)
+    zeilen = [zeile(_("Vogelperspektive"), wert_label(_("3 Finger nach oben")),
+                    unter=_("Alle Fenster und Schreibtische im Überblick.")),
+              zeile(_("Schreibtisch wechseln"), wert_label(_("3 Finger seitlich"))),
+              schalter(_("Beim Programmwechsel den Schreibtisch mit seinen Fenstern zeigen"),
+                       (xget("xfwm4", "/general/activate_action", "bring") or "bring") == "switch",
+                       lambda an: xset("xfwm4", "/general/activate_action", "string", "switch" if an else "bring"),
+                       unter=_("Aus: das Fenster kommt zu dir auf den aktuellen Schreibtisch."))]
+    if programm_kann("boskoop-mission", b"vogel-nach-programm"):
+        zeilen.append(schalter(_("Fenster nach Programm gruppieren"), os.path.exists(VOGEL_NACH_PROGRAMM),
+                               lambda an: datei_schalten(VOGEL_NACH_PROGRAMM, an)))
+    s.pack_start(gruppe(*zeilen, titel=_("Vogelperspektive"),
+                        fuss=_("Die Vogelperspektive zeigt alle offenen Fenster und deine Schreibtische "
+                               "auf einen Blick.")), False, False, 0)
     # Aktive Ecken
     werte = ecken_lesen()
 
@@ -2281,12 +2329,8 @@ def bereich_dock(fenster):
     s.pack_start(gruppe(*[auswahl(namen[e], ECKEN_AKTIONEN, werte[e], lambda v, e=e: ecke(e, v)) for e in ECKEN],
                         titel=_("Aktive Ecken"),
                         fuss=_("Was passiert, wenn der Zeiger in eine Bildschirmecke fährt.")), False, False, 0)
-    # Mission Control
-    s.pack_start(gruppe(zeile(_("Vogelperspektive"), wert_label(_("3 Finger nach oben")),
-                              unter=_("Alle Fenster und Schreibtische im Überblick.")),
-                        zeile(_("Schreibtisch wechseln"), wert_label(_("3 Finger seitlich"))),
-                        titel=_("Fenster und Schreibtische")), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Dock-Einstellungen …"), befehle=[["plank", "--preferences"]]),
+    s.pack_start(knopfleiste(knopf(_("Kurzbefehle …"), lambda: fenster.zeige("tastatur")),
+                             programm_knopf(_("Dock-Einstellungen …"), befehle=[["plank", "--preferences"]]),
                              programm_knopf(_("Fenster-Einstellungen …"), "xfce-wm-settings",
                                             befehle=["xfwm4-settings"])), False, False, 0)
     return s
