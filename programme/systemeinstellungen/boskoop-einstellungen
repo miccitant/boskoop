@@ -5954,8 +5954,20 @@ class App(Gtk.Application):
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
+        # Laeuft schon ein Fenster, bringt "boskoop-einstellungen SEITE" es nach vorn UND zeigt die Seite
+        # (z. B. aus dem Kontrollzentrum oder den Menues oben rechts); siehe main()
+        zeige = Gio.SimpleAction.new("zeige", GLib.VariantType.new("s"))
+        zeige.connect("activate", self.seite_wuenschen)
+        self.add_action(zeige)
         if not self.bild:
             self.menue_bauen()
+
+    def seite_wuenschen(self, _aktion, wert):
+        bereich = wert.get_string()
+        if self.fenster:
+            self.fenster.zeige(bereich)
+        else:
+            self.start_bereich = bereich
 
     # ---- Menue oben (wie am Mac; erscheint im globalen Menue der Leiste)
     def menue_bauen(self):
@@ -6087,6 +6099,14 @@ def main():
         args = args[2:]
     bereich = args[0] if args else "wlan"
     app = App(bereich, bild)
+    if args and not bild:
+        # schon offen? dann dem laufenden Fenster die Seite schicken (sonst zeigte es nur die alte Seite)
+        try:
+            app.register(None)
+            if app.get_is_remote():
+                app.activate_action("zeige", GLib.Variant("s", bereich))
+        except GLib.Error:
+            pass
     app.run([])
 
 

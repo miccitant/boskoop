@@ -75,12 +75,25 @@ kachel (void)
   return b;
 }
 
-/* Zeile: runder Knopf, daneben Titel und kleiner Untertitel */
+/* Knopf, der ein anderes Fenster oeffnet (Einstellungen, LocalSend …): wie am Mac geht das Kontrollzentrum
+ * dabei zu, sonst laege es ueber dem neuen Fenster und hielte Tastatur und Maus fest. Das Programm kommt
+ * nach vorn, auch wenn es schon laeuft. Schalter und Regler lassen das Kontrollzentrum offen. */
+static void
+kz_oeffnen (GtkWidget *knopf, gpointer befehl)
+{
+  const char *wahl = g_object_get_data (G_OBJECT (knopf), "nach-vorn");
+  if (kz.fenster) gtk_widget_destroy (kz.fenster);
+  zentrale_oeffnen (wahl, befehl);
+}
+
+/* Zeile: runder Knopf, daneben Titel und kleiner Untertitel. Wie am Mac ist auch der Text ein Knopf (*text):
+ * der runde Knopf schaltet, ein Klick auf den Text oeffnet die Einzelheiten (Netze, Geraete, Einstellungen). */
 static GtkWidget *
-schalter_zeile (const char *symbol, const char *titel, GtkWidget **knopf, GtkWidget **unter)
+schalter_zeile (const char *symbol, const char *titel, GtkWidget **knopf, GtkWidget **unter, GtkWidget **text)
 {
   GtkWidget *z = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
   GtkWidget *t = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  GtkWidget *tk = gtk_button_new ();
   GtkWidget *l = gtk_label_new (titel);
   *knopf = rund_knopf (symbol);
   *unter = gtk_label_new ("");
@@ -93,16 +106,19 @@ schalter_zeile (const char *symbol, const char *titel, GtkWidget **knopf, GtkWid
   gtk_box_pack_start (GTK_BOX (t), l, FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (t), *unter, FALSE, FALSE, 0);
   gtk_widget_set_valign (t, GTK_ALIGN_CENTER);
+  gtk_container_add (GTK_CONTAINER (tk), t);
+  gtk_style_context_add_class (gtk_widget_get_style_context (tk), "zeile");
   gtk_box_pack_start (GTK_BOX (z), *knopf, FALSE, FALSE, 0);
-  gtk_box_pack_start (GTK_BOX (z), t, TRUE, TRUE, 0);
+  gtk_box_pack_start (GTK_BOX (z), tk, TRUE, TRUE, 0);
+  *text = tk;
   return z;
 }
 
 static GtkWidget *
-regler_kachel (const char *titel, const char *symbol, int wert, GCallback cb, GtkWidget **regler)
+regler_kachel (const char *titel, const char *symbol, int wert, GCallback cb, GtkWidget **regler, const char *befehl)
 {
   GtkWidget *k = kachel ();
-  GtkWidget *l = gtk_label_new (titel);
+  GtkWidget *l = gtk_label_new (titel), *lk = gtk_button_new ();
   GtkWidget *z = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
   GtkWidget *s = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
   gtk_style_context_add_class (gtk_widget_get_style_context (l), "titel");
@@ -112,21 +128,16 @@ regler_kachel (const char *titel, const char *symbol, int wert, GCallback cb, Gt
   g_signal_connect (s, "value-changed", cb, NULL);
   gtk_box_pack_start (GTK_BOX (z), gtk_image_new_from_icon_name (symbol, GTK_ICON_SIZE_MENU), FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (z), s, TRUE, TRUE, 0);
-  gtk_box_pack_start (GTK_BOX (k), l, FALSE, FALSE, 0);
+  /* Titel: Klick oeffnet die passenden Einstellungen (wie am Mac der Name eines Moduls) */
+  gtk_container_add (GTK_CONTAINER (lk), l);
+  gtk_style_context_add_class (gtk_widget_get_style_context (lk), "zeile");
+  gtk_widget_set_halign (lk, GTK_ALIGN_START);
+  if (befehl) g_signal_connect (lk, "clicked", G_CALLBACK (kz_oeffnen), (gpointer) befehl);
+  else gtk_widget_set_sensitive (lk, FALSE);
+  gtk_box_pack_start (GTK_BOX (k), lk, FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (k), z, FALSE, FALSE, 0);
   if (regler) *regler = s;
   return k;
-}
-
-/* Knopf, der ein anderes Fenster oeffnet (Einstellungen, LocalSend …): wie am Mac geht das Kontrollzentrum
- * dabei zu, sonst laege es ueber dem neuen Fenster und hielte Tastatur und Maus fest. Das Programm kommt
- * nach vorn, auch wenn es schon laeuft. Schalter und Regler lassen das Kontrollzentrum offen. */
-static void
-kz_oeffnen (GtkWidget *knopf, gpointer befehl)
-{
-  const char *wahl = g_object_get_data (G_OBJECT (knopf), "nach-vorn");
-  if (kz.fenster) gtk_widget_destroy (kz.fenster);
-  zentrale_oeffnen (wahl, befehl);
 }
 
 /* ---------- WLAN (NetworkManager) ---------- */
@@ -234,19 +245,35 @@ netz_klick (GtkButton *b, gpointer u)
   if (p) g_subprocess_wait_check_async (p, NULL, verbinden_fertig, g_strdup (ssid));
 }
 
+/* Netzliste zeigen. Sie ist "no-show-all" (bleibt beim Aufbau versteckt), darum zeigt gtk_widget_show_all sie
+ * nicht: Inhalt und Kasten einzeln zeigen. */
+static void
+liste_zeigen (void)
+{
+  gtk_container_foreach (GTK_CONTAINER (kz.wlan_liste_box), (GtkCallback) gtk_widget_show_all, NULL);
+  gtk_widget_show (kz.wlan_liste_box);
+}
+
 static void
 liste_fertig (GObject *o, GAsyncResult *r, gpointer u)
 {
   (void) u;
   gchar *aus = NULL;
-  if (!g_subprocess_communicate_utf8_finish (G_SUBPROCESS (o), r, &aus, NULL, NULL) || !kz.wlan_liste_box)
-    return;
+  if (!g_subprocess_communicate_utf8_finish (G_SUBPROCESS (o), r, &aus, NULL, NULL) || !kz.wlan_liste_box
+      || !gtk_widget_get_visible (kz.wlan_liste_box))   /* inzwischen wieder zugeklappt */
+    {
+      g_free (aus);
+      return;
+    }
   gtk_container_foreach (GTK_CONTAINER (kz.wlan_liste_box), (GtkCallback) gtk_widget_destroy, NULL);
   gchar **z = g_strsplit (aus ? aus : "", "\n", -1);
-  GHashTable *schon = g_hash_table_new (g_str_hash, g_str_equal);
+  /* jedes Netz nur einmal (nmcli nennt jeden Sender, auch Verstaerker), das verbundene zuerst */
+  GHashTable *schon = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   int n = 0;
+  for (int runde = 0; runde < 2; runde++)
   for (int i = 0; z[i] && n < 8; i++)
     {
+      if ((z[i][0] == '*') != (runde == 0)) continue;
       /* IN-USE:SSID:SIGNAL:SECURITY, ":" in Namen ist als "\:" maskiert */
       gchar **f = g_regex_split_simple ("(?<!\\\\):", z[i], 0, 0);
       if (g_strv_length (f) >= 4 && *f[1] && !g_hash_table_contains (schon, f[1]))
@@ -259,7 +286,7 @@ liste_fertig (GObject *o, GAsyncResult *r, gpointer u)
           g_object_set_data_full (G_OBJECT (b), "ssid", ssid, g_free);
           g_signal_connect (b, "clicked", G_CALLBACK (netz_klick), NULL);
           gtk_box_pack_start (GTK_BOX (kz.wlan_liste_box), b, FALSE, FALSE, 0);
-          g_hash_table_add (schon, f[1]);
+          g_hash_table_add (schon, g_strdup (f[1]));
           g_free (t);
           n++;
         }
@@ -271,7 +298,7 @@ liste_fertig (GObject *o, GAsyncResult *r, gpointer u)
   gtk_style_context_add_class (gtk_widget_get_style_context (mehr), "flach");
   g_signal_connect (mehr, "clicked", G_CALLBACK (kz_oeffnen), (gpointer) "nm-connection-editor");
   gtk_box_pack_start (GTK_BOX (kz.wlan_liste_box), mehr, FALSE, FALSE, 0);
-  gtk_widget_show_all (kz.wlan_liste_box);
+  liste_zeigen ();
   g_hash_table_destroy (schon);
   g_strfreev (z);
   g_free (aus);
@@ -292,7 +319,7 @@ wlan_pfeil (GtkButton *b, gpointer u)
   if (gtk_widget_get_visible (kz.wlan_liste_box)) { gtk_widget_hide (kz.wlan_liste_box); return; }
   gtk_container_foreach (GTK_CONTAINER (kz.wlan_liste_box), (GtkCallback) gtk_widget_destroy, NULL);
   gtk_box_pack_start (GTK_BOX (kz.wlan_liste_box), gtk_label_new (_("Sucht Netze …")), FALSE, FALSE, 0);
-  gtk_widget_show_all (kz.wlan_liste_box);
+  liste_zeigen ();
   wlan_liste_fuellen ();
 }
 
@@ -743,20 +770,25 @@ aufbauen (GtkApplication *app)
   GtkWidget *reihe = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
   gtk_box_set_homogeneous (GTK_BOX (reihe), TRUE);
   GtkWidget *netz = kachel ();
-  GtkWidget *wz = schalter_zeile ("network-wireless-symbolic", _("WLAN"), &kz.wlan_knopf, &kz.wlan_text);
+  GtkWidget *wt, *bt, *dt, *nt;
+  GtkWidget *wz = schalter_zeile ("network-wireless-symbolic", _("WLAN"), &kz.wlan_knopf, &kz.wlan_text, &wt);
   GtkWidget *pfeil = gtk_button_new_from_icon_name ("pan-end-symbolic", GTK_ICON_SIZE_MENU);
   gtk_style_context_add_class (gtk_widget_get_style_context (pfeil), "flach");
   gtk_widget_set_tooltip_text (pfeil, _("Netze anzeigen"));
   gtk_box_pack_end (GTK_BOX (wz), pfeil, FALSE, FALSE, 0);
   g_signal_connect (pfeil, "clicked", G_CALLBACK (wlan_pfeil), NULL);
+  g_signal_connect (wt, "clicked", G_CALLBACK (wlan_pfeil), NULL);
+  gtk_widget_set_tooltip_text (wt, _("Netze anzeigen"));
   gtk_box_pack_start (GTK_BOX (netz), wz, FALSE, FALSE, 0);
   g_signal_connect (kz.wlan_knopf, "clicked", G_CALLBACK (wlan_klick), NULL);
 
-  GtkWidget *bz = schalter_zeile ("bluetooth-symbolic", _("Bluetooth"), &kz.bt_knopf, &kz.bt_text);
+  GtkWidget *bz = schalter_zeile ("bluetooth-symbolic", _("Bluetooth"), &kz.bt_knopf, &kz.bt_text, &bt);
   GtkWidget *bpf = gtk_button_new_from_icon_name ("pan-end-symbolic", GTK_ICON_SIZE_MENU);
   gtk_style_context_add_class (gtk_widget_get_style_context (bpf), "flach");
   gtk_widget_set_tooltip_text (bpf, _("Geräte anzeigen"));
   g_signal_connect (bpf, "clicked", G_CALLBACK (kz_oeffnen), (gpointer) "blueman-manager");
+  g_signal_connect (bt, "clicked", G_CALLBACK (kz_oeffnen), (gpointer) "blueman-manager");
+  gtk_widget_set_tooltip_text (bt, _("Geräte anzeigen"));
   gtk_box_pack_end (GTK_BOX (bz), bpf, FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (netz), bz, FALSE, FALSE, 0);
   g_signal_connect (kz.bt_knopf, "clicked", G_CALLBACK (bt_klick), NULL);
@@ -764,12 +796,14 @@ aufbauen (GtkApplication *app)
   gchar *ls = g_find_program_in_path ("flatpak");
   if (ls && g_file_test ("/var/lib/flatpak/app/org.localsend.localsend_app", G_FILE_TEST_IS_DIR))
     {
-      GtkWidget *k, *t;
-      GtkWidget *lz = schalter_zeile ("send-to-symbolic", _("Brieftaube"), &k, &t);
+      GtkWidget *k, *t, *lt;
+      GtkWidget *lz = schalter_zeile ("send-to-symbolic", _("Brieftaube"), &k, &t, &lt);
       gtk_label_set_text (GTK_LABEL (t), _("Statt AirDrop"));
       /* laeuft LocalSend schon, nur sein Fenster nach vorn (es ginge sonst ein zweites Mal auf) */
       g_object_set_data (G_OBJECT (k), "nach-vorn", (gpointer) "-e -k org.localsend.localsend_app");
+      g_object_set_data (G_OBJECT (lt), "nach-vorn", (gpointer) "-e -k org.localsend.localsend_app");
       g_signal_connect (k, "clicked", G_CALLBACK (kz_oeffnen), (gpointer) "flatpak run org.localsend.localsend_app");
+      g_signal_connect (lt, "clicked", G_CALLBACK (kz_oeffnen), (gpointer) "flatpak run org.localsend.localsend_app");
       gtk_box_pack_start (GTK_BOX (netz), lz, FALSE, FALSE, 0);
     }
   g_free (ls);
@@ -777,8 +811,13 @@ aufbauen (GtkApplication *app)
 
   GtkWidget *rechts = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
   GtkWidget *k1 = kachel (), *k2 = kachel ();
-  gtk_box_pack_start (GTK_BOX (k1), schalter_zeile ("weather-clear-night-symbolic", _("Nicht stören"), &kz.dnd_knopf, &kz.dnd_text), TRUE, TRUE, 0);
-  GtkWidget *nz = schalter_zeile ("display-brightness-symbolic", _("Kerzenlicht"), &kz.ns_knopf, &kz.ns_text);
+  gtk_box_pack_start (GTK_BOX (k1), schalter_zeile ("weather-clear-night-symbolic", _("Nicht stören"), &kz.dnd_knopf, &kz.dnd_text, &dt), TRUE, TRUE, 0);
+  GtkWidget *nz = schalter_zeile ("display-brightness-symbolic", _("Kerzenlicht"), &kz.ns_knopf, &kz.ns_text, &nt);
+  /* Text von Nicht stoeren: Fokus-Einstellungen (Zeitplan, Ausnahmen); ohne Einstellungen schaltet er */
+  gchar *es = g_find_program_in_path ("boskoop-einstellungen");
+  if (es) g_signal_connect (dt, "clicked", G_CALLBACK (kz_oeffnen), (gpointer) "boskoop-einstellungen fokus");
+  else g_signal_connect (dt, "clicked", G_CALLBACK (dnd_klick), NULL);
+  g_signal_connect (nt, "clicked", G_CALLBACK (ns_mehr), app);
   GtkWidget *npf = gtk_button_new_from_icon_name ("pan-end-symbolic", GTK_ICON_SIZE_MENU);
   gtk_style_context_add_class (gtk_widget_get_style_context (npf), "flach");
   gtk_widget_set_tooltip_text (npf, _("Kerzenlicht-Einstellungen"));
@@ -803,17 +842,21 @@ aufbauen (GtkApplication *app)
   kz.licht_name = licht_suchen ("backlight", &kz.licht_max, &lw, NULL);
   if (kz.licht_name)
     gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Bildschirm"), "display-brightness-symbolic",
-                                                        (int) lround (100.0 * lw / kz.licht_max), G_CALLBACK (licht_regler), &kz.licht_r),
+                                                        (int) lround (100.0 * lw / kz.licht_max), G_CALLBACK (licht_regler), &kz.licht_r,
+                                                        es ? "boskoop-einstellungen displays" : NULL),
                         FALSE, FALSE, 0);
   int tw = 0;
   g_free (kz.tastatur_name);
   kz.tastatur_name = licht_suchen ("leds", &kz.tastatur_max, &tw, "kbd_backlight");
   if (kz.tastatur_name)
     gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Tastaturbeleuchtung"), "keyboard-brightness-symbolic",
-                                                        (int) lround (100.0 * tw / kz.tastatur_max), G_CALLBACK (tastatur_regler), &kz.tastatur_r),
+                                                        (int) lround (100.0 * tw / kz.tastatur_max), G_CALLBACK (tastatur_regler), &kz.tastatur_r,
+                                                        es ? "boskoop-einstellungen tastatur" : NULL),
                         FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (innen), regler_kachel (_("Ton"), "audio-volume-high-symbolic", ton_lesen (),
-                                                      G_CALLBACK (ton_regler), &kz.ton_r), FALSE, FALSE, 0);
+                                                      G_CALLBACK (ton_regler), &kz.ton_r,
+                                                      es ? "boskoop-einstellungen ton" : "pavucontrol"), FALSE, FALSE, 0);
+  g_free (es);
 
   /* Bedienungshilfen-Kurzbefehle (wie das Modul im Kontrollzentrum am Mac, auch mit ⌥⌘F5) */
   gchar *hilfen = g_find_program_in_path ("boskoop-hilfen");
