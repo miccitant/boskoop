@@ -90,6 +90,12 @@ Festplatte und Netzteil kühlen. Die Energiemodi wirken dort über die Leistung 
   (Fehlerberichte an Dritte), `rsyslog` (zweites Protokoll neben dem Journal) und das Warten aufs Netzwerk beim
   Start. Zurück: Systemeinstellungen → Allgemein → Tempo.
   Die Leisten-Helfer `hp-systray` und `mintreport-tray` starten nicht mehr mit (zurück unter Anmeldeobjekte).
+- **Keine Dauerabfragen:** Die Uhr oben rechts und Toshys Sitzungswächter (Mac-Kürzel beim Benutzerwechsel)
+  fragten alle 2 Sekunden mit eigenen kleinen Programmen nach, zusammen fast 10 % eines Prozessorkerns, den
+  ganzen Tag. Die Uhr ist jetzt ein winziges Programm ohne GTK, der Wächter wartet auf die Meldung des Systems.
+- **Sofort offen:** Kontrollzentrum und Mitteilungen stehen ab 3 GB Arbeitsspeicher im Hintergrund bereit
+  (zusammen rund 25 MB). Am MacBook Pro 13" 2013 öffnen sie in 0,2 statt 1,0 Sekunden.
+  Abschalten: Datei `~/.config/boskoop/zentrale-nicht-bereithalten` anlegen.
 
 ## Videos
 

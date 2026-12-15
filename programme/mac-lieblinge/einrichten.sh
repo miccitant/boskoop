@@ -30,6 +30,7 @@ for f in boskoop-kontrollzentrum boskoop-nachtmodus boskoop-emoji boskoop-diktat
 done
 install -Dm644 "$D/starter/autostart-boskoop-nachtschicht.desktop" /etc/xdg/autostart/boskoop-nachtschicht.desktop
 install -Dm644 "$D/starter/autostart-boskoop-diktat-taste.desktop" /etc/xdg/autostart/boskoop-diktat-taste.desktop
+install -Dm644 "$D/zentrale/autostart-boskoop-zentrale-bereit.desktop" /etc/xdg/autostart/boskoop-zentrale-bereit.desktop
 update-desktop-database -q /usr/share/applications 2>/dev/null || true
 
 echo "2/6 Übersetzungen ..."

@@ -453,7 +453,9 @@ def nachfragen(was):
     antwort = d.run()
     d.destroy()
     if antwort == Gtk.ResponseType.OK:
-        os.execvp("xfce4-session-logout", ["xfce4-session-logout", option])
+        # --fast: die Sitzung nicht speichern. Sonst startet Xfce beim naechsten Anmelden alte Programmfassungen
+        # und Leistenhelfer doppelt (xfce4-session-logout speichert ohne --fast immer, egal was eingestellt ist)
+        os.execvp("xfce4-session-logout", ["xfce4-session-logout", option, "--fast"])
 
 
 # Hilfe & Feedback: Ziele fuer "boskoop-apfel link ZIEL" (Apfelmenue und Willkommen nutzen sie).
