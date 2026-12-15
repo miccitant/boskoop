@@ -37,9 +37,10 @@ Neu installieren muss niemand.
 - Einstellungen, die man selbst ändern darf (`/etc/leise.conf`, `/etc/boskoop/wache.conf`), liegen als Vorgabe
   in `/usr/share/boskoop/vorgaben`. `paket/postinst` legt fehlende Dateien an und ergänzt neue Schlüssel,
   vorhandene Werte bleiben.
-- Gepatchte Mint-Pakete (Trackpad-Treiber, Thunar, Plank, xfwm4, Menü) baut weiterhin die boskoop-Wache auf
-  jedem Rechner. Neue Patches kommen mit dem Paket; eine höhere Kennung in `boskoop-wache` (z. B. `stapel10`)
-  lässt die Wache nach dem Update neu bauen.
+- Angepasste Mint-Pakete (Dock, Fenstermanager, Spürnase, Trackpad-Treiber, Schreibtisch, Obstkorb, Menü) liegen
+  fertig gebaut in derselben Quelle und haben Vorrang vor Mint (`/etc/apt/preferences.d/boskoop.pref`). GitHub
+  baut sie neu, sobald Mint eine neue Version bringt, und öffnet ein Issue, wenn ein Patch nicht mehr passt.
+  Die boskoop-Wache ist nur noch Notfallnetz. Alles dazu: [angepasst/LIESMICH.md](angepasst/LIESMICH.md).
 - Neue Datei für alle? In `paket/inhalt.sh` eintragen. Nie eine Datei aufnehmen, die einem anderen Paket gehört:
   dann bricht die Installation ab (der Bau prüft das gegen Ubuntu).
 
@@ -74,8 +75,11 @@ Ansehen, was die Aktualisierungsverwaltung zeigen wird: `python3 paket/neuigkeit
 
 ## Wie die Quelle entsteht
 
-`.github/workflows/paketquelle.yml` läuft bei jedem Push auf `main`:
+`.github/workflows/paketquelle.yml` läuft bei jedem Push auf `main` (und alle 6 Stunden für neue Mint-Versionen
+der angepassten Pakete):
 
+0. `paket/angepasst/bauen.sh` baut die angepassten Mint-Pakete in einem Mint-22.3-Container (siehe
+   [angepasst/LIESMICH.md](angepasst/LIESMICH.md)).
 1. `paket/deb-bauen.sh` baut `boskoop_<version>_amd64.deb` auf Ubuntu 24.04 (Grundlage von Mint 22.3).
 2. `paket/quelle-bauen.sh` baut daraus die Paketquelle (`apt/dists/boskoop`, `apt/pool/main`) und signiert
    sie mit dem Schlüssel aus dem GitHub-Geheimnis `BOSKOOP_SIGNIERSCHLUESSEL`.

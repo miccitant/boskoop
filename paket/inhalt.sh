@@ -257,6 +257,8 @@ put $U/boskoop-wache          usr/local/sbin/boskoop-wache 755
 put $U/boskoop-wache.service  etc/systemd/system/boskoop-wache.service 644
 put $U/boskoop-wache.timer    etc/systemd/system/boskoop-wache.timer 644
 put $U/99boskoop-wache        etc/apt/apt.conf.d/99boskoop-wache 644
+# angepasste Pakete aus der boskoop-Paketquelle haben Vorrang vor Mint/Ubuntu (siehe paket/angepasst/LIESMICH.md)
+put $C/paket/boskoop.pref     etc/apt/preferences.d/boskoop.pref 644
 put $U/wache.conf             usr/share/boskoop/vorgaben/etc/boskoop/wache.conf 644
 put $U/quelle-holen.sh        $W/quelle-holen.sh 644
 put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 644
@@ -275,6 +277,8 @@ put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen
 put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
 put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
 put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
+put $C/programme/tippen-ueberall/deb-bauen.sh $W/tippen-ueberall/deb-bauen.sh 644
+put $C/programme/tippen-ueberall/tippen.patch $W/tippen-ueberall/tippen.patch 644
 put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644

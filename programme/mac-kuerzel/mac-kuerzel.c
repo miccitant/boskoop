@@ -30,7 +30,7 @@ setzen (gchar **feld, const gchar *wert)
 /* ---- Scrollen auf Reglern ---- */
 
 typedef gboolean (*ScrollFn) (GtkWidget *, GdkEventScroll *);
-static ScrollFn alt_regler, alt_auswahl, alt_zahl;
+static ScrollFn alt_regler, alt_auswahl, alt_zahl, alt_seite;
 
 static gboolean
 scrollen_erlaubt (void)
@@ -60,6 +60,26 @@ static gboolean
 zahl_scroll (GtkWidget *w, GdkEventScroll *e)
 {
   return scrollen_erlaubt () && alt_zahl ? alt_zahl (w, e) : FALSE;
+}
+
+/* GTK zeigt beim Scrollen mit dem Trackpad ein Kreuz ("all-scroll") als Zeiger und setzt ihn
+ * bei jedem Ereignis neu, ueber Reglern im Wechsel mit dem normalen Zeiger: das flackert und hakt.
+ * Der Mac zeigt beim Scrollen keinen anderen Zeiger, darum behalten wir den bisherigen. */
+static gboolean
+seite_scroll (GtkWidget *w, GdkEventScroll *e)
+{
+  GdkWindow *fenster = e->window;
+  GdkCursor *vorher = fenster ? gdk_window_get_cursor (fenster) : NULL;
+  gboolean erg;
+
+  if (vorher)
+    g_object_ref (vorher);
+  erg = alt_seite ? alt_seite (w, e) : FALSE;
+  if (fenster && !gdk_window_is_destroyed (fenster) && gdk_window_get_cursor (fenster) != vorher)
+    gdk_window_set_cursor (fenster, vorher);
+  if (vorher)
+    g_object_unref (vorher);
+  return erg;
 }
 
 static void
@@ -119,6 +139,7 @@ gtk_module_init (gint *argc, gchar ***argv)
   umleiten (GTK_TYPE_SCALE,       regler_scroll,  &alt_regler);
   umleiten (GTK_TYPE_COMBO_BOX,   auswahl_scroll, &alt_auswahl);
   umleiten (GTK_TYPE_SPIN_BUTTON, zahl_scroll,    &alt_zahl);
+  umleiten (GTK_TYPE_SCROLLED_WINDOW, seite_scroll, &alt_seite);
 
   if (gdk_screen_get_default ())
     schalter_flach (gdk_screen_get_default ());
