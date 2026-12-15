@@ -1,0 +1,91 @@
+--- lib/DockRenderer.vala	2026-12-15 09:14:23.289128635 +0100
++++ lib/DockRenderer.vala	2026-12-15 09:21:58.399281508 +0100
+@@ -594,6 +594,17 @@
+ 			var max_click_time = item.ClickedAnimation == AnimationType.BOUNCE ? theme.LaunchBounceTime : theme.ClickTime;
+ 			max_click_time *= 1000;
+ 			var click_time = int64.max (0LL, frame_time - item.LastClicked);
++			// boskoop: weiter huepfen, solange das Programm startet. Mit "Bewegung reduzieren" (keine Animationen)
++			// stattdessen ruhig abgedunkelt, bis das Fenster da ist: sichtbar, ohne Bewegung und ohne Blinken.
++			var app_item = item as ApplicationDockItem;
++			if (app_item != null && item.ClickedAnimation == AnimationType.BOUNCE) {
++				if (app_item.startet (frame_time, max_click_time)) {
++					if (animationen_an () && screen_is_composited && max_click_time > 0)
++						click_time %= max_click_time;
++					else
++						draw_value.darken = double.max (draw_value.darken, 0.35);
++				}
++			}
+ 			if (click_time < max_click_time) {
+ 				var click_animation_progress = click_time / (double) max_click_time;
+ 				
+@@ -602,7 +613,7 @@
+ 				case AnimationType.NONE:
+ 					break;
+ 				case AnimationType.BOUNCE:
+-					if (screen_is_composited)
++					if (screen_is_composited && animationen_an ())
+ 						y_offset += position_manager.LaunchBounceHeight * easing_bounce (click_time, max_click_time, 2);
+ 					break;
+ 				case AnimationType.DARKEN:
+@@ -664,7 +675,7 @@
+ 				draw_value.darken += 0.6;
+ 			
+ 			// bounce icon on urgent state
+-			if (screen_is_composited && show_notifications && (item.State & ItemState.URGENT) != 0) {
++			if (screen_is_composited && show_notifications && animationen_an () && (item.State & ItemState.URGENT) != 0) {
+ 				var urgent_duration = theme.UrgentBounceTime * 1000;
+ 				var urgent_time = int64.max (0LL, frame_time - item.LastUrgent);
+ 				if (urgent_time < urgent_duration)
+@@ -1175,8 +1186,21 @@
+ 			return false;
+ 		}
+ 
++		static bool animationen_an ()
++		{
++			bool an = true;
++			Gtk.Settings.get_default ().get ("gtk-enable-animations", out an);
++			return an;
++		}
++
+ 		inline bool item_animation_needed (DockItem item, int64 render_time)
+ 		{
++			var app_item = item as ApplicationDockItem;
++			// nur fuer das Huepfen staendig neu zeichnen; das ruhige Abdunkeln braucht das nicht
++			if (app_item != null && item.ClickedAnimation == AnimationType.BOUNCE && animationen_an () && theme.LaunchBounceTime > 0) {
++				if (app_item.startet (render_time, theme.LaunchBounceTime * 1000))
++					return true;
++			}
+ 			if (item.ClickedAnimation != AnimationType.NONE
+ 				&& render_time - item.LastClicked <= (item.ClickedAnimation == AnimationType.BOUNCE ? theme.LaunchBounceTime : theme.ClickTime) * 1000)
+ 				return true;
+--- lib/Items/ApplicationDockItem.vala	2026-12-15 09:14:23.277441729 +0100
++++ lib/Items/ApplicationDockItem.vala	2026-12-15 09:14:49.112904626 +0100
+@@ -309,8 +309,28 @@
+ 				Indicator = IndicatorState.NONE;
+ 		}
+ 		
++		// boskoop: Zeitpunkt des Starts aus dem Dock. Bis das erste Fenster da ist (hoechstens 20 s), huepft das
++		// Symbol weiter wie am Mac, damit man sieht, dass das Programm noch laedt.
++		int64 startet_seit = 0;
++		const int64 STARTEN_HOECHSTENS = 20 * 1000000;
++
++		public bool startet (int64 jetzt, int64 periode)
++		{
++			if (startet_seit == 0)
++				return false;
++			if (jetzt - startet_seit > STARTEN_HOECHSTENS || (App != null && App.get_windows ().length () > 0)) {
++				startet_seit = 0;
++				// den laufenden Huepfer zu Ende springen lassen statt abrupt abzubrechen
++				if (periode > 0 && jetzt - LastClicked > periode)
++					LastClicked = jetzt - ((jetzt - LastClicked) % periode);
++				return false;
++			}
++			return true;
++		}
++
+ 		void launch ()
+ 		{
++			startet_seit = GLib.get_monotonic_time ();
+ 			System.get_default ().launch (File.new_for_uri (Prefs.Launcher));
+ 		}
+ 		
