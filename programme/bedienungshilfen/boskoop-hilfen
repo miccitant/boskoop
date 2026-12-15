@@ -32,7 +32,6 @@ import sys
 import tarfile
 import tempfile
 import time
-import urllib.request
 
 gettext.bindtextdomain("boskoop", os.environ.get("BOSKOOP_LOCALEDIR") or "/usr/share/locale")
 gettext.textdomain("boskoop")
@@ -129,14 +128,26 @@ def laeuft_befehl(name):
     return ok("pgrep", "-u", str(os.getuid()), "-f", "(^|/)%s( |$)" % re.escape(name))
 
 
+_KANAL = {}
+
+
 def xset(kanal, eig, typ, wert):
     if typ == "bool":
         wert = "true" if wert else "false"
     ok("xfconf-query", "-c", kanal, "-p", eig, "-n", "-t", typ, "-s", str(wert))
+    _KANAL.pop(kanal, None)
 
 
 def xget(kanal, eig):
-    return run("xfconf-query", "-c", kanal, "-p", eig).strip()
+    """Ein Aufruf liest den ganzen Kanal (statt ein xfconf-query je Eigenschaft, auf alten Macs je 40 ms)."""
+    if kanal not in _KANAL:
+        werte = {}
+        for z in run("xfconf-query", "-c", kanal, "-lv").splitlines():
+            teile = z.split(None, 1)
+            if teile and teile[0].startswith("/"):
+                werte[teile[0]] = teile[1].strip() if len(teile) > 1 else ""
+        _KANAL[kanal] = werte
+    return _KANAL[kanal].get(eig, "")
 
 
 def hud(text):
@@ -219,7 +230,16 @@ def filter_anwenden(w):
 
 def filter_moeglich():
     """Farbfilter gehen nur mit boskoops Fenstermanager und eingeschaltetem GLX-Bildabgleich."""
-    v = run("dpkg-query", "-W", "-f=${Version}", "xfwm4")
+    v = ""
+    try:    # direkt aus der Paketliste lesen: dpkg-query braucht auf alten Macs 0,1 s
+        with open("/var/lib/dpkg/status", encoding="utf-8", errors="replace") as f:
+            for block in f.read().split("\n\n"):
+                if block.startswith("Package: xfwm4\n"):
+                    m = re.search(r"^Version: (.+)$", block, re.M)
+                    v = m.group(1) if m else ""
+                    break
+    except OSError:
+        v = run("dpkg-query", "-W", "-f=${Version}", "xfwm4")
     m = re.search(r"\+genie(\d+)", v)
     if not m or int(m.group(1)) < 6:
         return "fenstermanager"
@@ -567,6 +587,7 @@ def stimme_laden(name, fortschritt=print):
 
     def holen(url, ziel, anteil_von, anteil_bis):
         tmp = ziel + ".laden"
+        import urllib.request   # erst hier: spart beim Start 0,2 s (zeigen/anwenden brauchen es nie)
         with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
             gesamt = int(r.headers.get("Content-Length") or 0)
             n = 0

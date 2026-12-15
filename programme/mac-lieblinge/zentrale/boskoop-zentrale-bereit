@@ -1,0 +1,14 @@
+#!/bin/sh
+# Kontrollzentrum und Mitteilungszentrale im Hintergrund bereithalten (Autostart), damit ein Klick oben rechts
+# sie sofort oeffnet statt nach einer Sekunde. Kostet zusammen rund 25 MB Arbeitsspeicher, deshalb nur mit
+# mindestens 3 GB und nicht, wenn ~/.config/boskoop/zentrale-nicht-bereithalten existiert.
+# Startet erst ein paar Sekunden nach dem Anmelden, damit die Anmeldung selbst nicht laenger dauert.
+[ -e "$HOME/.config/boskoop/zentrale-nicht-bereithalten" ] && exit 0
+kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+[ "${kb:-0}" -ge 3000000 ] || exit 0
+sleep "${1:-8}"
+for p in boskoop-kontrollzentrum boskoop-mitteilungen; do
+    command -v "$p-fenster" >/dev/null && "$p-fenster" --dienst >/dev/null 2>&1 &
+    sleep 1
+done
+exit 0

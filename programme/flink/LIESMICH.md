@@ -1,0 +1,30 @@
+# flink: schneller anmelden, weniger Dauerlast
+
+Kleine Teile, die boskoop auf alten Macs schneller und sparsamer machen. Gemessen am MacBook Pro 13" 2013
+(4 GB). Beschreibung für Nutzer: [docs/ENERGIE.md](../../docs/ENERGIE.md).
+
+- `boskoop-toshy-sitzung` → `/usr/local/bin`, eingebunden über `toshy-sitzung.conf` als
+  `/etc/systemd/user/toshy-session-monitor.service.d/boskoop.conf`: Toshys Sitzungswächter fragte alle 2 s
+  mit rund zehn kleinen Programmen nach (≈ 6 % eines Kerns). Jetzt wartet er auf logind-Meldungen
+  (Sitzung aktiv/inaktiv beim Benutzerwechsel, Abmelden), zur Sicherheit alle 60 s ein Blick. Findet er die
+  Sitzung nicht, läuft Toshys eigener Wächter.
+- `toshy-wayland-nur-wayland.conf` → Drop-in für `toshy-{kwin,cosmic,polo,wlroots}-dbus.service`: unter X11
+  übersprungen statt nach 3 s zu scheitern. Toshy (Mac-Kürzel) ist beim Anmelden 3 s früher bereit.
+- Uhr oben rechts: `programme/mac-lieblinge/uhr/boskoop-uhr.c` (nur C-Bibliothek, < 1 ms) statt
+  `boskoop-mitteilungen --uhr` (GTK laden, ≈ 60 ms alle 2 s, ≈ 3 % eines Kerns).
+- Kontrollzentrum und Mitteilungen stehen ab 3 GB im Hintergrund bereit (`boskoop-zentrale-bereit`,
+  zusammen ≈ 25 MB): 1,0 s → 0,2 s und 0,8 s → 0,1 s. Abschalten: `~/.config/boskoop/zentrale-nicht-bereithalten`.
+- Abmelden, Neustart und Ausschalten im Apfelmenü speichern die Xfce-Sitzung nicht mehr (`--fast`);
+  Nachrüst-Schritt `99-sitzung-aufraeumen` entfernt eine alte gespeicherte Sitzung (außer Speichern ist an).
+
+Tests ohne Mac: `boskoop-toshy-sitzung` lässt sich mit nachgebauten `loginctl`/`busctl`/`gdbus`/`systemctl`
+im PATH durchspielen (aktiv → inaktiv → aktiv → abgemeldet).
+
+## Vorab übersetzter Code (`vorab-uebersetzen.sh`)
+
+Python übersetzt ein gestartetes Programm bei jedem Start neu; nur eingebundene Module bekommen eine
+`__pycache__`-Datei. Bei den Systemeinstellungen (5000 Zeilen) kostet das rund 0,5 s pro Start.
+Beim Paketbau kommen die großen Python-Programme deshalb nach `/usr/lib/boskoop/py/NAME.py` samt fertig
+übersetztem Code (Prüfsumme statt Zeitstempel), und `/usr/local/bin/NAME` ist ein Zweizeiler mit derselben
+ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist die Quelle geändert,
+übersetzt Python einfach wie bisher selbst.

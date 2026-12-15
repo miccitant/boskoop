@@ -127,6 +127,7 @@ for f in boskoop-kontrollzentrum boskoop-nachtmodus boskoop-emoji boskoop-diktat
     put $L/starter/$f.desktop usr/share/applications/$f.desktop 644; done
 put $L/starter/autostart-boskoop-nachtschicht.desktop  etc/xdg/autostart/boskoop-nachtschicht.desktop 644
 put $L/starter/autostart-boskoop-diktat-taste.desktop  etc/xdg/autostart/boskoop-diktat-taste.desktop 644
+put $L/zentrale/autostart-boskoop-zentrale-bereit.desktop etc/xdg/autostart/boskoop-zentrale-bereit.desktop 644
 
 # ---------- Verschiedene MacBooks: Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
@@ -279,6 +280,13 @@ sh $LM/bauen.sh "$BAU/leiste"
 put $BAU/leiste/libboskoop-leiste.so   usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libboskoop-leiste.so 644
 for f in $LM/boskoop-leiste*.desktop; do put "$f" "usr/share/xfce4/panel/plugins/$(basename "$f")" 644; done
 put $LM/leiste-konto                   usr/local/bin/boskoop-leiste-konto 755
+
+# ---------- flink: Toshy ohne Dauerabfrage und ohne 3 s Wartezeit beim Anmelden ----------
+FL=$C/programme/flink
+put $FL/boskoop-toshy-sitzung usr/local/bin/boskoop-toshy-sitzung 755
+put $FL/toshy-sitzung.conf etc/systemd/user/toshy-session-monitor.service.d/boskoop.conf 644
+for u in kwin cosmic polo wlroots; do
+    put $FL/toshy-wayland-nur-wayland.conf etc/systemd/user/toshy-$u-dbus.service.d/boskoop.conf 644; done
 
 # ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
 put $C/programme/eigene-namen/boskoop-eigene-namen usr/local/sbin/boskoop-eigene-namen 755
@@ -437,4 +445,7 @@ put $C/paket/boskoop-archiv.gpg usr/share/keyrings/boskoop-archiv.gpg 644
 put $C/paket/boskoop.list       etc/apt/sources.list.d/boskoop.list 644
 
 find "$R" -name '__pycache__' -prune -exec rm -rf {} +
+# grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
+sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
+    willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore
 echo "Paketinhalt: $(find "$R" -type f | wc -l) Dateien, $(du -sh "$R" | cut -f1)"

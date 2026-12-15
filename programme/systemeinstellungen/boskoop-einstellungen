@@ -858,12 +858,13 @@ def bereich_wlan(fenster):
                                                       befehle=["nm-connection-editor"])), False, False, 0)
         netzbox.show_all()
 
-    def laden(neu=False):
+    def laden(neu=False, erstes=False):
         nonlocal an
-        an = run("nmcli", "-t", "-f", "WIFI", "radio").strip() == "enabled"
+        if not erstes:  # beim Oeffnen wurde der Funk eben erst abgefragt
+            an = run("nmcli", "-t", "-f", "WIFI", "radio").strip() == "enabled"
         im_hintergrund(lambda: wlan_netze(neu), zeigen)
     netzbox.pack_start(hinweis(_("Suche Netzwerke …")), False, False, 0)
-    laden()
+    laden(erstes=True)
     return s
 
 
