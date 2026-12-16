@@ -99,7 +99,7 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 
 ## Deine Daten zurückholen
 
-In der Willkommenstour oder im Menü unter Zubehör › **„Daten vom Mac übernehmen“**. Schließ deine Time Machine-Festplatte oder die Festplatte mit deinen Sicherungen an und folge den Schritten. Der Assistent übernimmt Dokumente, Fotos, Musik, Mail, Kontakte, Kalender und Lesezeichen. Deine Sicherung wird dabei nur gelesen, nicht verändert.
+In der Willkommenstour, und jederzeit wieder: ⌘ + Leertaste drücken und **„Umzug“** tippen (oder im Obstkorb bzw. in den Systemeinstellungen unter Allgemein) › **„Daten vom Mac übernehmen“**. Schließ deine Time Machine-Festplatte oder die Festplatte mit deinen Sicherungen an und folge den Schritten. Der Assistent übernimmt Dokumente, Fotos, Musik, Mail, Kontakte, Kalender und Lesezeichen. Deine Sicherung wird dabei nur gelesen, nicht verändert.
 
 Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann boskoop noch nicht lesen. Kopiere die Daten dann am Mac von Hand auf eine Festplatte oder einen Stick.
 

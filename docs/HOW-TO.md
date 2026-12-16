@@ -99,7 +99,7 @@ The screen stays black? Start again and choose "compatibility mode" in the white
 
 ## Getting your data back
 
-In the Welcome tour, or in the menu under Accessories › **"Import Data from Mac"**. Connect your Time Machine drive or the drive with your backups and follow the steps. The assistant brings over documents, photos, music, mail, contacts, calendars and bookmarks. Your backup is only read, never changed.
+In the Welcome tour, and any time later: press ⌘ + Space and type **"migration"** (or use Fruit Basket or System Settings > General) › **"Import Data from Mac"**. Connect your Time Machine drive or the drive with your backups and follow the steps. The assistant brings over documents, photos, music, mail, contacts, calendars and bookmarks. Your backup is only read, never changed.
 
 One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or later yet. In that case, copy the data to a drive or stick by hand on a Mac.
 

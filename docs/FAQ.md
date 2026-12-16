@@ -29,6 +29,9 @@ Ganz einfach, in drei Schritten:
 
 Deine Sicherung wird dabei nur gelesen. Zwei Grenzen: Time-Machine-Sicherungen gehen bis macOS 10.15 Catalina, und mit FileVault verschlüsselte Festplatten musst du vorher am Mac entschlüsseln.
 
+### Ich habe den Umzug in der Willkommenstour übersprungen. Geht das später noch?
+Ja, jederzeit und so oft du willst. ⌘ + Leertaste drücken und „Umzug“ tippen, im Obstkorb, oder in den Systemeinstellungen unter Allgemein, dann „Daten vom Mac übernehmen“ öffnen. Schon übernommene Dateien werden nicht doppelt kopiert.
+
 ### Und meine Passwörter?
 Exportiere sie am Mac (Safari › Einstellungen › Passwörter › Exportieren) und importiere die Datei in KeePassXC, das schon installiert ist. Danach die exportierte Datei löschen.
 
