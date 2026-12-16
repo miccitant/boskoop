@@ -717,6 +717,11 @@ class Uebersicht(Gtk.Application):
             if senke is None:
                 return None
             spieler.set_property("video-sink", senke)
+            # iPhone-Filme tragen die Drehung nur als Etikett: videoflip dreht danach (sonst steht das Bild kopf)
+            drehen = Gst.ElementFactory.make("videoflip", None)
+            if drehen is not None:
+                Gst.util_set_object_arg(drehen, "video-direction", "auto")
+                spieler.set_property("video-filter", drehen)
             bild = senke.get_property("widget")
             bild.set_hexpand(True)
             bild.set_vexpand(True)
@@ -849,6 +854,10 @@ class Uebersicht(Gtk.Application):
                 zn, nn = s.get_par_num(), s.get_par_denom()
                 if nn and zn and zn != nn:
                     b = b * zn // nn
+                tags = s.get_tags()
+                ok, lage = tags.get_string("image-orientation") if tags is not None else (False, None)
+                if ok and lage in ("rotate-90", "rotate-270", "flip-rotate-90", "flip-rotate-270"):
+                    b, h = h, b
                 return b, h
         except (ValueError, ImportError, GLib.Error):
             pass
@@ -889,6 +898,26 @@ class Uebersicht(Gtk.Application):
         groessen = (14, 20, 28, 40, 60)
         zeilen = [("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 26), ("abcdefghijklmnopqrstuvwxyz äöü ß", 26),
                   ("0123456789 .,:;!? (&) € @", 26)] + [(SCHRIFT_PROBE, g) for g in groessen]
+        # jede Zeile passt in die Breite: der Probesatz wird gekuerzt (die Groessen bleiben gestaffelt),
+        # die Alphabet-Zeilen kleiner gesetzt, nichts wird am Rand abgeschnitten
+        try:
+            mass = ImageFont.truetype(pfad, 100)
+            mass.getlength("A")
+        except (OSError, ValueError, AttributeError):
+            mass = None
+        passend = []
+        for t, g in zeilen:
+            if mass is not None:
+                laenge = lambda s: mass.getlength(s) / 100.0 * g  # noqa: E731
+                if t == SCHRIFT_PROBE:
+                    woerter = t.split()
+                    while len(woerter) > 1 and laenge(" ".join(woerter)) > breite - 40:
+                        woerter.pop()
+                    t = " ".join(woerter)
+                if laenge(t) > breite - 40:
+                    g = max(8, int(g * (breite - 40) / laenge(t)))
+            passend.append((t, g))
+        zeilen = passend
         hoehe = 24 + sum(int(g * 1.45) + 6 for _t, g in zeilen) + 48
         bild = Image.new("RGB", (breite * skala, hoehe * skala), (255, 255, 255))
         zeichner = ImageDraw.Draw(bild)
