@@ -19,6 +19,7 @@ xfce4-screensaver startet das Programm mit XSCREENSAVER_WINDOW=<Fenster>. Zum Au
                         [--bilder 30|60] [--fahrt N] [--zeigen]
     boskoop-alte-sorten --bild aus.png [--groesse 1280x800] [--fahrt N] [--stelle 0.5] [--farbton 200]
 """
+import bisect
 import json
 import math
 import os
@@ -596,10 +597,636 @@ def iconmgr_leiste(innen):
     return leiste_aus(leiste)
 
 
+# -------------------------------------------------------------------- Leben auf dem zweiten Schirm (Klassiker)
+def spieler_leiste():
+    """Musikspieler: Zustand je 1/8 s (Spektrum, Zeit, Lauftext). Laeuft endlos mit 240 Schritten."""
+    r = Zufall(41).r
+    hoehen = [r.uniform(0.2, 1.0) for _ in range(19)]
+    leiste = []
+    for n in range(480):
+        hoehen = [max(0.05, min(1.0, h * 0.72 + r.uniform(0, 0.5) * (1.1 - i / 25.0))) for i, h in enumerate(hoehen)]
+        leiste.append((0.125, (tuple(int(h * 14) for h in hoehen), n // 8, n // 3, None if n % 160 != 155 else 1),
+                       None))
+    return leiste_aus(leiste)
+
+
+LIEDER = "*** boskoop-radio: Lagerfeuer im Obstgarten (1996) *** Der Apfel faellt nicht weit vom Baum *** "
+
+
+def minen_leiste():
+    r = Zufall(17).r
+    leiste = []
+    del MINEN_ZAHLEN[:]
+    for runde in range(3):
+        minen = set()
+        while len(minen) < 10:
+            minen.add((r.randrange(9), r.randrange(9)))
+        zahl = {(j, i): sum((j + a, i + b) in minen for a in (-1, 0, 1) for b in (-1, 0, 1))
+                for j in range(9) for i in range(9)}
+        MINEN_ZAHLEN.append(zahl)
+        offen, fahnen = set(), set()
+        leiste.append((2.5, (frozenset(), frozenset(), runde, 10), None))
+        sicher = [(j, i) for j in range(9) for i in range(9) if (j, i) not in minen]
+        r.shuffle(sicher)
+        sicher.sort(key=lambda p: (zahl[p] != 0, r.random()))     # erst Leeres (oeffnet viel), dann Zahlen
+        kandidaten = [p for p in sicher[:1]] + sicher[1:]
+        for p in kandidaten:
+            if p in offen:
+                continue
+            neu, stapel = set(), [p]
+            while stapel:                                          # Leeres oeffnet die Nachbarn
+                q = stapel.pop()
+                if q in neu or q in minen or not (0 <= q[0] < 9 and 0 <= q[1] < 9):
+                    continue
+                neu.add(q)
+                if zahl[q] == 0:
+                    stapel += [(q[0] + a, q[1] + b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+            offen |= neu
+            leiste.append((r.uniform(0.6, 1.2), (frozenset(offen), frozenset(fahnen), runde, 10 - len(fahnen)),
+                           ("minen", p)))
+            if r.random() < 0.35:                                  # eine Mine markieren
+                m = r.choice(sorted(minen - fahnen))
+                fahnen.add(m)
+                leiste.append((r.uniform(0.6, 1.0), (frozenset(offen), frozenset(fahnen), runde, 10 - len(fahnen)),
+                               ("minen", m)))
+        fahnen = set(minen)
+        leiste.append((5.0, (frozenset(offen), frozenset(fahnen), runde, 0), None))
+    return leiste_aus(leiste), r
+
+
+MINEN_ZAHLEN = []
+
+
+STEINE_FORMEN = {
+    "I": [(0, 0), (0, 1), (0, 2), (0, 3)], "O": [(0, 0), (0, 1), (1, 0), (1, 1)],
+    "T": [(0, 0), (0, 1), (0, 2), (1, 1)], "L": [(0, 0), (0, 1), (0, 2), (1, 0)],
+    "J": [(0, 0), (0, 1), (0, 2), (1, 2)], "S": [(0, 1), (0, 2), (1, 0), (1, 1)], "Z": [(0, 0), (0, 1), (1, 1), (1, 2)],
+}
+
+
+def drehen(form, n):
+    for _ in range(n):
+        form = [(c, -r) for r, c in form]
+    mr, mc = min(r for r, c in form), min(c for r, c in form)
+    return [(r - mr, c - mc) for r, c in form]
+
+
+def steine_leiste():
+    """Fallende Steine mit kleinem Spieler, der die Lage mit den wenigsten Loechern waehlt."""
+    rnd = Zufall(29).r
+    B_, H_ = 10, 18
+    feld = [[0] * B_ for _ in range(H_)]
+    leiste, punkte, reihen = [], 0, 0
+
+    def passt(f, r0, c0):
+        return all(0 <= r0 + r < H_ and 0 <= c0 + c < B_ and not feld[r0 + r][c0 + c] for r, c in f)
+
+    def zustand(f=None, r0=0, c0=0):
+        bild = tuple(tuple(z) for z in feld)
+        stein = tuple((r0 + r, c0 + c) for r, c in f) if f else ()
+        return (bild, stein, punkte, reihen)
+
+    for _ in range(70):
+        name = rnd.choice("IOTLJSZ")
+        beste = None
+        for d in range(4):
+            f = drehen(STEINE_FORMEN[name], d)
+            for c0 in range(B_):
+                if not passt(f, 0, c0):
+                    continue
+                r0 = 0
+                while passt(f, r0 + 1, c0):
+                    r0 += 1
+                probe = [z[:] for z in feld]
+                for r, c in f:
+                    probe[r0 + r][c0 + c] = 1
+                voll = sum(all(z) for z in probe)
+                hoehe = next((i for i, z in enumerate(probe) if any(z)), H_)
+                loecher = sum(1 for c in range(B_) for r in range(H_)
+                              if not probe[r][c] and any(probe[q][c] for q in range(r)))
+                wert = voll * 8 - loecher * 5 + hoehe * 0.6 + r0 * 0.4 + rnd.random() * 0.3
+                if beste is None or wert > beste[0]:
+                    beste = (wert, f, c0, r0)
+        if beste is None:                                           # voll: neu anfangen
+            feld = [[0] * B_ for _ in range(H_)]
+            punkte, reihen = 0, 0
+            leiste.append((1.5, zustand(), None))
+            continue
+        _w, f, c_ziel, r_ziel = beste
+        c = 4 if passt(f, 0, 4) else c_ziel
+        leiste.append((0.35, zustand(f, 0, c), None))
+        while c != c_ziel:                                         # erst seitlich
+            c += 1 if c_ziel > c else -1
+            leiste.append((0.12, zustand(f, 0, c), None))
+        for r0 in range(1, r_ziel + 1):                            # dann fallen
+            leiste.append((0.1 if r0 > 2 else 0.18, zustand(f, r0, c), None))
+        for r, cc in f:
+            feld[r_ziel + r][c + cc] = 1
+        weg = [i for i, z in enumerate(feld) if all(z)]
+        if weg:
+            leiste.append((0.4, zustand(), None))
+            feld = [[0] * B_ for _ in weg] + [z for i, z in enumerate(feld) if i not in weg]
+            reihen += len(weg)
+            punkte += (40, 100, 300, 1200)[len(weg) - 1]
+        else:
+            punkte += 5
+        leiste.append((0.15, zustand(), None))
+    return leiste_aus(leiste)
+
+
+def schlange_leiste():
+    rnd = Zufall(53).r
+    N = 14
+    leiste = []
+    for runde in range(3):
+        schlange = [(7, 3), (7, 2), (7, 1)]
+        futter = (rnd.randrange(N), rnd.randrange(N))
+        richtung = (0, 1)
+        for schritt in range(400):
+            kopf = schlange[0]
+            moeglich = []
+            for d in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+                if d == (-richtung[0], -richtung[1]):
+                    continue
+                n = ((kopf[0] + d[0]), (kopf[1] + d[1]))
+                if not (0 <= n[0] < N and 0 <= n[1] < N) or n in schlange[:-1]:
+                    continue
+                frei = sum(1 for e in ((0, 1), (1, 0), (0, -1), (-1, 0))
+                           if 0 <= n[0] + e[0] < N and 0 <= n[1] + e[1] < N and (n[0] + e[0], n[1] + e[1]) not in schlange)
+                abst = abs(n[0] - futter[0]) + abs(n[1] - futter[1])
+                moeglich.append((abst - frei * 0.7 + rnd.random() * 0.5, d, n))
+            if not moeglich:
+                break
+            _w, richtung, n = min(moeglich)
+            schlange.insert(0, n)
+            if n == futter:
+                frei = [(a, b) for a in range(N) for b in range(N) if (a, b) not in schlange]
+                futter = rnd.choice(frei)
+            else:
+                schlange.pop()
+            leiste.append((0.16, (tuple(schlange), futter), None))
+            if len(schlange) > 45:
+                break
+        leiste.append((2.5, (tuple(schlange), futter), None))
+    return leiste_aus(leiste)
+
+
+def patience_leiste(px, py):
+    """Erst austeilen, dann fliegen alle Karten der Reihe nach auf die Ablagen (Ende einer Patience)."""
+    farben = "shdc"
+    reihenfolge = [(rang, f) for rang in range(1, 14) for f in farben]      # A..K, je Farbe
+    spalten = [[] for _ in range(7)]
+    rot = lambda f: f in "hd"
+    for rang, f in reversed(reihenfolge):                                   # rueckwaerts auslegen
+        ziel = None
+        for s in spalten:
+            if s and len(s) < 8 and s[-1][0] == rang + 1 and rot(s[-1][1]) != rot(f):
+                ziel = s
+                break
+        if ziel is None:
+            ziel = min(spalten, key=len)
+        ziel.append((rang, f))
+    lage_ablage = lambda i: (px + 112 + i * 36, py + 6)
+    lage_spalte = lambda s, n: (px + 6 + s * 38, py + 56 + n * 10)
+    leiste = []
+    # austeilen: Karte fuer Karte vom Stapel in die Spalten (in Schritten gleitend)
+    liegt = [[] for _ in range(7)]
+    stapel = (px + 6, py + 6)
+    reihen = max(len(s) for s in spalten)
+    for n in range(reihen):
+        for s in range(7):
+            if n >= len(spalten[s]):
+                continue
+            karte = spalten[s][n]
+            ziel = lage_spalte(s, n)
+            for k in (1, 2, 3):
+                x = stapel[0] + (ziel[0] - stapel[0]) * k / 3.0
+                y = stapel[1] + (ziel[1] - stapel[1]) * k / 3.0
+                leiste.append((0.05, (tuple(tuple(l) for l in liegt), (), (karte, int(x), int(y))), None))
+            liegt[s].append(karte)
+    ablage = [[] for _ in range(4)]
+
+    def z(fliegt=None):
+        return (tuple(tuple(l) for l in liegt), tuple(a[-1] if a else None for a in ablage), fliegt)
+    leiste.append((3.0, z(), None))
+    for rang, f in reihenfolge:                                             # nach Hause fliegen
+        s = next(i for i, l in enumerate(liegt) if l and l[-1] == (rang, f))
+        start = lage_spalte(s, len(liegt[s]) - 1)
+        liegt[s].pop()
+        ziel = lage_ablage(farben.index(f))
+        leiste.append((0.5, z((((rang, f)), start[0], start[1])), (start[0] + 15, start[1] + 8)))
+        for k in (1, 2, 3, 4):
+            x = start[0] + (ziel[0] - start[0]) * k / 4.0
+            y = start[1] + (ziel[1] - start[1]) * k / 4.0
+            leiste.append((0.06, z(((rang, f), int(x), int(y))), (int(x) + 15, int(y) + 8)))
+        ablage[farben.index(f)].append((rang, f))
+        leiste.append((0.25, z(), None))
+    leiste.append((4.0, z(), None))
+    return leiste_aus(leiste)
+
+
+DATEIEN = ["apfel.c", "boskoop.png", "brief.txt", "lied.mod", "notizen.doc", "rezepte.txt", "urlaub.gif",
+           "kernel.tgz", "spiel.exe", "musik.mid", "foto01.jpg", "foto02.jpg", "liste.csv", "README"]
+
+
+def kopieren_leiste():
+    leiste = []
+    for runde in range(2):
+        gesamt = 48
+        for n in range(gesamt + 1):
+            for k in range(3):
+                leiste.append((0.12, (n, DATEIEN[(n + runde * 5) % len(DATEIEN)], k if n < gesamt else None, gesamt),
+                               None))
+        leiste.append((3.0, (gesamt, "fertig", None, gesamt), None))
+    return leiste_aus(leiste)
+
+
+def malen_leiste(rect):
+    """Ein Bild entsteht Strich fuer Strich: Huegel, Haus, Sonne, Baum mit Apfel. Werkzeug wird vorher gewaehlt."""
+    x, y, w, h = rect
+    lx, ly = x + 50, y + 6                               # Leinwand innen
+    ops = []                                             # (werkzeug, [punkte]) je Schritt
+
+    def linie(a, b, n=None):
+        n = n or max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 3))
+        return [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
+
+    def kreis(m, r, von=0, bis=360):
+        n = max(8, int(r * 1.5))
+        return [(m[0] + r * math.cos(math.radians(von + (bis - von) * k / n)),
+                 m[1] + r * math.sin(math.radians(von + (bis - von) * k / n))) for k in range(n + 1)]
+    stuecke = [
+        ("stift", [(lx + 6 + k * 4, ly + 150 - 18 * math.sin(k / 9.0) - 6 * math.sin(k / 3.0)) for k in range(0, 72)]),
+        ("rechteck", linie((lx + 60, ly + 90), (lx + 120, ly + 90)) + linie((lx + 120, ly + 90), (lx + 120, ly + 140))
+         + linie((lx + 120, ly + 140), (lx + 60, ly + 140)) + linie((lx + 60, ly + 140), (lx + 60, ly + 90))),
+        ("linie", linie((lx + 55, ly + 92), (lx + 90, ly + 62)) + linie((lx + 90, ly + 62), (lx + 125, ly + 92))),
+        ("rechteck", linie((lx + 82, ly + 112), (lx + 98, ly + 112)) + linie((lx + 98, ly + 112), (lx + 98, ly + 140))
+         + linie((lx + 82, ly + 140), (lx + 82, ly + 112))),
+        ("kreis", kreis((lx + 250, ly + 35), 18)),
+    ] + [
+        ("linie", linie((lx + 250 + 24 * math.cos(math.radians(a)), ly + 35 + 24 * math.sin(math.radians(a))),
+                        (lx + 250 + 32 * math.cos(math.radians(a)), ly + 35 + 32 * math.sin(math.radians(a))), 3))
+        for a in range(0, 360, 45)
+    ] + [
+        ("stift", linie((lx + 190, ly + 150), (lx + 192, ly + 100)) + linie((lx + 200, ly + 100), (lx + 202, ly + 150))),
+        ("kreis", kreis((lx + 196, ly + 82), 26)),
+        ("eimer", [(lx + 196 + dx, ly + 82 + dy) for dy in range(-6, 7, 3) for dx in range(-6, 7, 3)]),
+        ("spray", [(lx + 160 + (k * 37) % 70, ly + 20 + (k * 53) % 30) for k in range(40)]),
+    ]
+    for wz, punkte in stuecke:
+        ops.append((wz, punkte))
+    werkzeug_lage = {wz: (x + 4 + (i % 2) * 20 + 9, y + 4 + (i // 2) * 20 + 9) for i, wz in enumerate(
+        ["stift", "pinsel", "spray", "radier", "linie", "rechteck", "kreis", "eimer", "text", "auswahl", "lasso", "lupe",
+         "hand", "vieleck", "bogen", "pipette"])}
+    leiste = [(2.0, (0, 0, "stift"), None)]
+    for i, (wz, punkte) in enumerate(ops):
+        leiste.append((0.9, (i, 0, wz), werkzeug_lage[wz]))                # Werkzeug waehlen
+        schritt = max(1, len(punkte) // 24)
+        for k in range(0, len(punkte), schritt):
+            p = punkte[min(len(punkte) - 1, k + schritt - 1)]
+            leiste.append((0.07, (i, k + schritt, wz), (int(p[0]), int(p[1]))))
+        leiste.append((0.4, (i + 1, 0, wz), None))
+    leiste.append((5.0, (len(ops), 0, "stift"), None))
+    return leiste_aus(leiste), ops
+
+
+def aufraeumen_leiste():
+    rnd = Zufall(61).r
+    B_, H_ = 26, 15
+    n = B_ * H_
+    zellen = [0] * n                    # 0 frei, 1 belegt, 2 zerstueckelt, 3 gerade gelesen, 4 gerade geschrieben
+    for i in range(n):
+        v = rnd.random()
+        zellen[i] = 0 if v < 0.38 else (2 if v < 0.7 else 1)
+    zellen[-25:] = [0] * 25
+    leiste = [(2.0, (tuple(zellen), 0), None)]
+    ziel = 0
+    bewegt = 0
+    while True:
+        while ziel < n and zellen[ziel] == 1:
+            ziel += 1
+        if ziel >= n:
+            break
+        quelle = next((i for i in range(n - 1, ziel, -1) if zellen[i] in (1, 2)), None)
+        if quelle is None:
+            break
+        if zellen[ziel] == 2:
+            zellen[ziel] = 1
+            continue
+        alt = zellen[quelle]
+        zellen[quelle] = 3
+        leiste.append((0.09, (tuple(zellen), bewegt), None))
+        zellen[quelle] = 0
+        zellen[ziel] = 4
+        leiste.append((0.09, (tuple(zellen), bewegt), None))
+        zellen[ziel] = 1
+        bewegt += 1
+    leiste.append((5.0, (tuple(zellen), bewegt), None))
+    return leiste_aus(leiste)
+
+
+def plaudern_leiste():
+    zeilen = [
+        "*** urs (~urs@kinderzimmer) has joined #boskoop", "<tux> morgen urs!", "<urs> hallo! ist der laptop schon schnell?",
+        "<tux> ja, mit boskoop laeuft der alte mac wieder", "<oma> was ist ein obstgarten?",
+        "<tux> ein ort fuer alte apfelsorten :)", "<urs> kann man da minecraft spielen?", "<tux> klar",
+        "*** heidi (~heidi@atelier) has joined #boskoop", "<heidi> ich hab den apfel gemalt!",
+        "<oma> sehr schoen", "<urs> 8)", "<tux> gute nacht alle", "*** tux has quit (Schlafenszeit)"]
+    a = [("leeren",)]
+    for z in zeilen:
+        if z.startswith("<tux>"):
+            a += [("warte", 1.2), ("aus", [z], 0.05)]
+        else:
+            a += [("warte", 2.0), ("aus", [z], 0.05)]
+    a += [("warte", 5.0)]
+    return schirm_folge(9, 68, [], a, 71, schreibmarke=False)
+
+
+def mischpult_leiste():
+    rnd = Zufall(83).r
+    werte = [70, 50, 55, 30, 80]
+    leiste = [(2.0, tuple(werte), None)]
+    for _ in range(14):
+        i = rnd.randrange(5)
+        ziel = rnd.randrange(10, 100)
+        schritte = 8
+        start = werte[i]
+        for k in range(1, schritte + 1):
+            werte[i] = int(start + (ziel - start) * k / schritte)
+            leiste.append((0.08, tuple(werte), ("mischpult", i, werte[i])))
+        leiste.append((rnd.uniform(1.0, 2.5), tuple(werte), None))
+    return leiste_aus(leiste)
+
+
+KARTEN_RANG = {1: "A", 11: "J", 12: "Q", 13: "K"}
+
+
+class Klassiker:
+    """Malt die Fenster des zweiten Schirms. Mischt sich in Leben ein (gleiche Malwerkzeuge)."""
+
+    def __init__(self, leben):
+        self.l = leben
+        d = leben.s.d
+        self.d = d
+        self.malen_ops = None
+
+    def fenster(self, r):
+        d, f = self.d, self.l.f
+        mf = d["minen"]
+        leiste_m, _ = minen_leiste()
+        leiste_m = [(t, st, (mf[0] + k[1][1] * mf[2] + 9, mf[1] + k[1][0] * mf[2] + 9) if k else None)
+                    for t, st, k in leiste_m]
+        mp = d["mischpult"]
+        leiste_p = [(t, st, (mp[0] + 8 + k[1] * 24 + 6, mp[1] + 8 + 116 - k[2] * 116 // 100 + 3) if k else None)
+                    for t, st, k in mischpult_leiste()]
+        leiste_malen, self.malen_ops = malen_leiste(d["malen"])
+        return [
+            Fenster("xmms", f["xmms"], spieler_leiste(), r.uniform(0, 30)),
+            Fenster("minen", f["Minen"], leiste_m, r.uniform(0, 60)),
+            Fenster("steine", f["Steine"], steine_leiste(), r.uniform(0, 60)),
+            Fenster("schlange", f["Schlange"], schlange_leiste(), r.uniform(0, 60)),
+            Fenster("patience", f["Patience"], patience_leiste(*d["patience"]), r.uniform(0, 60)),
+            Fenster("kopieren", f["Kopieren"], kopieren_leiste(), r.uniform(0, 30)),
+            Fenster("malen", f["Malen"], leiste_malen, r.uniform(0, 30)),
+            Fenster("aufraeumen", f["Festplatte aufraeumen"], aufraeumen_leiste(), r.uniform(0, 30)),
+            Fenster("irc", f["irc: #boskoop"], plaudern_leiste(), r.uniform(0, 30)),
+            Fenster("mischpult", f["Mischpult"], leiste_p, r.uniform(0, 30)),
+        ]
+
+    # ------------------------------------------------------------ kleine Zeichenhilfen
+    def karte(self, c, x, y, karte):
+        l = self.l
+        rang, farbe = karte
+        l.leer(c, x, y, 30, 42)
+        l.rahmen(c, x, y, 30, 42)
+        l.voll(c, x + 30, y + 2, 1, 41)
+        l.text(c, x + 3, y + 2, KARTEN_RANG.get(rang, str(rang)))
+        self.symbol(c, x + 20, y + 4, farbe)
+        self.symbol(c, x + 11, y + 22, farbe)
+
+    def symbol(self, c, x, y, farbe):
+        sx, sy = self.d["symbole"][farbe]
+        c.set_operator(cairo.OPERATOR_OVER)
+        c.save()
+        c.rectangle(x, y, 7, 7)
+        c.clip()
+        c.set_source_surface(self.l.atlas, x - sx, y - sy)
+        c.paint()
+        c.restore()
+
+    def linie(self, c, a, b, dicke=1):
+        c.set_operator(cairo.OPERATOR_OVER)
+        c.set_source_rgba(0, 0, 0, 1)
+        c.set_line_width(dicke)
+        c.move_to(int(a[0]) + 0.5, int(a[1]) + 0.5)
+        c.line_to(int(b[0]) + 0.5, int(b[1]) + 0.5)
+        c.stroke()
+
+    def stein(self, c, x, y, z):
+        l = self.l
+        l.voll(c, x, y, z - 1, z - 1)
+        l.leer(c, x + 2, y + 2, z - 5, z - 5)
+        l.voll(c, x + 4, y + 4, z - 9, z - 9)
+
+    # ------------------------------------------------------------ Fenster malen
+    def male(self, c, fe, st, alt):
+        l, d = self.l, self.d
+        x, y, b, h = fe.rect
+        n = fe.name
+        if n == "xmms":
+            balken, sek, lauf, knopf = st
+            l.leer(c, x + 5, y + 5, 94, 42)
+            l.text(c, x + 8, y + 9, ">", "FB")
+            l.text(c, x + 40, y + 8, "%02d:%02d" % (sek // 60 % 60, sek % 60), "FG")
+            for i, v in enumerate(balken):
+                l.voll(c, x + 8 + i * 5, y + 45 - v, 4, v + 1)
+            zeichen = (b - 114) // 6
+            t = (LIEDER * 2)[lauf % len(LIEDER):][:zeichen]
+            l.leer(c, x + 105, y + 5, b - 112, 14)
+            l.text(c, x + 108, y + 6, t)
+            l.leer(c, x + 5, y + 55, b - 12, 7)
+            pos = int((b - 26) * ((sek % 240) / 240.0))
+            l.voll(c, x + 6 + pos, y + 55, 12, 7)
+            l.basis(c, x + 34, y + 68, 28, 19)
+            if knopf:
+                l.umkehren(c, x + 35, y + 69, 26, 16)
+            l.schmutzig((x, y, b, h))
+        elif n == "minen":
+            offen, fahnen, runde, rest = st
+            fx, fy, z = d["minen"]
+            zahl = MINEN_ZAHLEN[runde] if runde < len(MINEN_ZAHLEN) else {}
+            for j in range(9):
+                for i in range(9):
+                    zx, zy = fx + i * z, fy + j * z
+                    if alt and ((j, i) in offen) == ((j, i) in alt[0]) and ((j, i) in fahnen) == ((j, i) in alt[1]) \
+                            and runde == alt[2]:
+                        continue
+                    l.basis(c, zx, zy, z, z)
+                    if (j, i) in offen:
+                        l.leer(c, zx + 1, zy + 1, z - 2, z - 2)
+                        l.rahmen(c, zx, zy, z - 1, z - 1)
+                        if zahl.get((j, i)):
+                            l.text(c, zx + 6, zy + 2, str(zahl[(j, i)]), "FB")
+                    elif (j, i) in fahnen:
+                        l.voll(c, zx + 6, zy + 3, 1, 11)
+                        l.voll(c, zx + 7, zy + 3, 5, 4)
+                        l.voll(c, zx + 4, zy + 13, 6, 1)
+            l.leer(c, x + 7, y + 7, 42, 19)
+            l.text(c, x + 14, y + 9, "%03d" % rest, "FG")
+            l.leer(c, x + b - 51, y + 7, 42, 19)
+            l.text(c, x + b - 44, y + 9, "%03d" % len(offen), "FG")
+            l.schmutzig((x, y, b, h))
+        elif n == "steine":
+            feld, stein, punkte, reihen = st
+            fx, fy, z = d["steine"]
+            l.leer(c, fx, fy, 10 * z + 1, 18 * z + 1)
+            for r_, zeile in enumerate(feld):
+                for k, v in enumerate(zeile):
+                    if v:
+                        self.stein(c, fx + k * z, fy + r_ * z, z)
+            for r_, k in stein:
+                self.stein(c, fx + k * z, fy + r_ * z, z)
+            l.leer(c, x + 60, y + 228, b - 64, 28)
+            l.text(c, x + 64, y + 228, "%6d" % punkte)
+            l.text(c, x + 64, y + 242, "%6d" % reihen)
+            l.schmutzig((x, y, b, h))
+        elif n == "schlange":
+            schlange, futter = st
+            fx, fy, z = d["schlange"]
+            l.leer(c, fx, fy, 14 * z + 1, 14 * z + 1)
+            for k, (r_, s_) in enumerate(schlange):
+                l.voll(c, fx + s_ * z, fy + r_ * z, z - 1, z - 1)
+                if k == 0:
+                    l.leer(c, fx + s_ * z + 2, fy + r_ * z + 2, 2, 2)
+            l.rahmen(c, fx + futter[1] * z + 1, fy + futter[0] * z + 1, z - 3, z - 3)
+            l.voll(c, fx + futter[1] * z + 3, fy + futter[0] * z + 3, 2, 2)
+            l.leer(c, x + 50, y + h - 16, b - 54, 13)
+            l.text(c, x + 54, y + h - 16, "%3d" % len(schlange))
+            l.schmutzig((x, y, b, h))
+        elif n == "patience":
+            spalten, ablagen, fliegt = st
+            px, py = d["patience"]
+            l.basis(c, x, y, b, h)
+            for i, k in enumerate(ablagen):
+                if k:
+                    self.karte(c, px + 112 + i * 36, py + 6, k)
+            for s_, sp in enumerate(spalten):
+                for m, k in enumerate(sp):
+                    self.karte(c, px + 6 + s_ * 38, py + 56 + m * 10, k)
+            if fliegt:
+                k, fx_, fy_ = fliegt
+                self.karte(c, fx_, fy_, k)
+            l.schmutzig((x, y, b, h))
+        elif n == "kopieren":
+            nr, name, k, gesamt = st
+            l.leer(c, x + 32, y + 6, b - 64, 20)
+            if k is not None:
+                px_ = x + 32 + int((b - 72) * k / 2.0)
+                l.leer(c, px_, y + 8 - k * 2 + 4, 9, 11)
+                l.rahmen(c, px_, y + 8 - k * 2 + 4, 9, 11)
+                l.voll(c, px_ + 2, y + 13 - k * 2 + 4, 5, 1)
+                l.voll(c, px_ + 2, y + 15 - k * 2 + 4, 5, 1)
+            l.leer(c, x + 4, y + 30, b - 8, 13)
+            l.text(c, x + 6, y + 30, name[:20])
+            l.leer(c, x + 7, y + 53, b - 14, 10)
+            l.voll(c, x + 7, y + 53, (b - 14) * nr // gesamt, 10)
+            l.leer(c, x + 4, y + 66, b - 8, 13)
+            l.text(c, x + 6, y + 66, "%d von %d" % (nr, gesamt))
+            l.schmutzig((x, y, b, h))
+        elif n == "malen":
+            self.male_malen(c, fe, st, alt)
+        elif n == "aufraeumen":
+            zellen, bewegt = st
+            ax, ay, z, bw, bh = d["aufraeumen"]
+            for i, v in enumerate(zellen):
+                if alt and alt[0][i] == v:
+                    continue
+                zx, zy = ax + (i % bw) * z, ay + (i // bw) * z
+                l.leer(c, zx, zy, z - 1, z - 1)
+                if v == 1:
+                    l.voll(c, zx, zy, z - 1, z - 1)
+                elif v == 2:
+                    l.rahmen(c, zx, zy, z - 1, z - 1)
+                    l.voll(c, zx + 2, zy + 2, z - 5, z - 5)
+                elif v == 3:
+                    l.rahmen(c, zx, zy, z - 1, z - 1)
+                elif v == 4:
+                    l.voll(c, zx, zy, z - 1, z - 1)
+                    l.leer(c, zx + 2, zy + 2, z - 5, z - 5)
+            belegt = sum(1 for v in zellen if v)
+            vorne = 0
+            for v in zellen:
+                if v != 1:
+                    break
+                vorne += 1
+            l.leer(c, x + 7, y + 151, 178, 10)
+            l.voll(c, x + 7, y + 151, 178 * vorne // max(1, belegt), 10)
+            l.schmutzig((x, y, b, h))
+        elif n == "mischpult":
+            mx, my = d["mischpult"]
+            for i, v in enumerate(st):
+                if alt and alt[i] == v:
+                    continue
+                sx_ = mx + 8 + i * 24
+                l.basis(c, sx_, my + 4, 14, 136)
+                yk = my + 8 + 116 - v * 116 // 100
+                l.voll(c, sx_, yk, 13, 9)
+                l.leer(c, sx_ + 1, yk + 1, 11, 7)
+                l.voll(c, sx_ + 2, yk + 4, 9, 1)
+            l.schmutzig((x, y, b, h))
+
+    def male_malen(self, c, fe, st, alt):
+        l, d = self.l, self.d
+        x, y, b, h = fe.rect
+        i, k, wz = st
+        ops = self.malen_ops
+        lx, ly, lb, lh = x + 49, y + 5, b - 54, h - 42
+        if alt is None or (i, k) < (alt[0], alt[1]):
+            l.leer(c, lx, ly, lb, lh)
+            von = (0, 0)
+        else:
+            von = (alt[0], alt[1])
+        c.save()
+        c.rectangle(lx, ly, lb, lh)
+        c.clip()
+        for n in range(von[0], min(i + 1, len(ops))):
+            werkzeug, punkte = ops[n]
+            a = von[1] if n == von[0] else 0
+            e = len(punkte) if n < i else min(len(punkte), k)
+            if werkzeug == "eimer":
+                if e > 0 and a == 0:
+                    mx_, my_ = punkte[len(punkte) // 2]
+                    for yy in range(-22, 23, 2):
+                        breite = int(math.sqrt(max(0, 22 * 22 - yy * yy)))
+                        for xx in range(-breite, breite, 2):
+                            l.voll(c, int(mx_) + xx + (yy // 2) % 2, int(my_) + yy, 1, 1)
+                continue
+            for q in range(max(0, a - 1), e):
+                p = punkte[q]
+                if werkzeug == "spray":
+                    for dx, dy in ((0, 0), (3, 1), (-2, 2), (1, -3)):
+                        l.voll(c, int(p[0]) + dx, int(p[1]) + dy, 1, 1)
+                elif q + 1 < e:
+                    self.linie(c, p, punkte[q + 1], 2 if werkzeug == "pinsel" else 1)
+        c.restore()
+        # Werkzeug hervorheben
+        l.basis(c, x + 4, y + 4, 40, 160)
+        namen = ["stift", "pinsel", "spray", "radier", "linie", "rechteck", "kreis", "eimer", "text", "auswahl",
+                 "lasso", "lupe", "hand", "vieleck", "bogen", "pipette"]
+        if wz in namen:
+            j = namen.index(wz)
+            l.umkehren(c, x + 5 + (j % 2) * 20, y + 5 + (j // 2) * 20, 17, 17)
+        l.schmutzig((x, y, b, h))
+
+
 class Fenster:
     def __init__(self, name, rect, leiste=None, versatz=0.0):
         self.name, self.rect, self.leiste, self.versatz = name, rect, leiste, versatz
         self.periode = sum(d for d, _z, _k in leiste) if leiste else 0.0
+        self.starts, summe = [], 0.0
+        for d, _z, _k in leiste:
+            self.starts.append(summe)
+            summe += d
         self.stand = None
         self.mitte = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0)
         self.ruhe = (rect[0] + rect[2] * 0.8, rect[1] + rect[3] * 0.85)
@@ -607,10 +1234,8 @@ class Fenster:
     def zustand(self, t):
         """(Zustand, naechster Klickpunkt) zur Zeit t."""
         rest = (t + self.versatz) % self.periode
-        for n, (d, st, _k) in enumerate(self.leiste):
-            if rest < d:
-                break
-            rest -= d
+        n = max(0, bisect.bisect_right(self.starts, rest) - 1)
+        st = self.leiste[n][1]
         klick = None
         for m in range(n + 1, min(n + 6, len(self.leiste))):
             if self.leiste[m][2] is not None:
@@ -656,6 +1281,9 @@ class Leben:
             Fenster("xbiff", self.f["xbiff"], leiste_aus([(14.0, False, None), (6.0, True, None)]), r.uniform(0, 20)),
             Fenster("xload", self.f["xload"], leiste_aus([(1.0, n, None) for n in range(len(d["kurve"]))]), 0.0),
         ]
+        self.klassiker = Klassiker(self) if "Minen" in self.f else None
+        if self.klassiker is not None:
+            self.fenster += self.klassiker.fenster(r)
         self.zeiger = [self.f["xedit"][0] + 150, self.f["xedit"][1] + 20]
         self.augen = None
         self.uhr = None
@@ -727,9 +1355,9 @@ class Leben:
         c = self._ctx()
         x, y, b, h = fe.rect
         n = fe.name
-        if n in ("xterm", "console", "xedit"):
+        if n in ("xterm", "console", "xedit", "irc"):
             zeilen, mz, ms, an = st
-            ox, oy, rand = {"xterm": (16, 2, 14), "console": (3, 2, 1), "xedit": (16, 26, 14)}[n]
+            ox, oy, rand = {"xterm": (16, 2, 14), "console": (3, 2, 1), "xedit": (16, 26, 14), "irc": (3, 17, 1)}[n]
             altz = alt[0] if alt else (None,) * len(zeilen)
             for i, z in enumerate(zeilen):
                 marke = (i == mz) or (alt and i == alt[1])
@@ -850,6 +1478,9 @@ class Leben:
             if st:                                        # Post da: Briefkasten umgekehrt wie beim echten xbiff
                 self.umkehren(c, x + 40, y + 1, 60, h - 2)
             self.schmutzig((x, y, b, h))
+        elif self.klassiker is not None and n in ("xmms", "minen", "steine", "schlange", "patience", "kopieren",
+                                                  "malen", "aufraeumen", "mischpult"):
+            self.klassiker.male(c, fe, st, alt)
         elif n == "xload":
             kurve = self.s.d["kurve"]
             self.leer(c, x, y + 16, b, h - 16)
@@ -941,7 +1572,7 @@ class Leben:
                 if math.hypot(ex, ey) > weite:
                     continue
             st, klick = fe.zustand(0.0 if self.s.standbild else t)
-            if fe.name in ("xterm", "console", "xedit"):     # Schreibmarke blinkt ruhig (1 x je Sekunde)
+            if fe.name in ("xterm", "console", "xedit", "irc"):     # Schreibmarke blinkt ruhig (1 x je Sekunde)
                 st = st + (self.s.standbild or (t % 1.0) < 0.6,)
             if st != fe.stand:
                 alt, fe.stand = fe.stand, st

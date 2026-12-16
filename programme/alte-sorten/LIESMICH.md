@@ -6,6 +6,8 @@ In den alten Fenstern **lebt es**, wie beim Vorbild am Mac: der Balken im Kernel
 
 Die Fahrt ist gemächlich (rund 40–60 Sekunden je Ausschnitt) und gleitet ohne Ruckeln.
 
+Ein **zweiter Schirm mit Klassikern, die jeder kennt**, alle selbst gezeichnet (keine Grafik aus Windows oder Mac OS, angelehnt an freie Programme und allgemein bekannte Arten von Fenstern): Musikspieler mit hüpfendem Spektrum und Lauftext, Minensuche (spielt sich selbst), Patience (wird ausgeteilt, dann fliegen alle Karten auf die Ablagen), Malprogramm (Haus, Sonne, Baum entstehen Strich für Strich), Festplatte aufräumen (Blöcke wandern nach vorn), fallende Steine, Schlange, Kopieren mit Fortschrittsbalken, Plauder-Kanal und Mischpult. Ein Mauszeiger fährt zu den Klicks, die Augen von xeyes folgen ihm.
+
 Der Name: Boskoop ist selbst eine alte Apfelsorte.
 
 | Datei | Zweck |
