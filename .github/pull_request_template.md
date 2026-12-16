@@ -6,7 +6,7 @@
 
 ## Auf welchem Mac getestet? / Tested on which Mac?
 
-<!-- z. B. / e.g. MacBook Pro 13" Ende/late 2013 · boskoop 22.3.3 -->
+<!-- z. B. / e.g. MacBook Pro 13" Ende/late 2013 · boskoop 22.3.4 -->
 
 
 ## Checkliste / Checklist
