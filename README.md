@@ -4,7 +4,7 @@
 
 **Deutsch** · [English](README.en.md)
 
-**Einen alten Intel-Mac (MacBook, iMac, Mac mini, ca. 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
+**Einen alten Intel-Mac (MacBook, iMac, Mac mini, vor allem 2009–2015) mit Linux Mint Xfce wieder flott machen – mit Mac-Gefühl.**
 
 > [!IMPORTANT]
 > **Du hast boskoop 22.3, 22.3.1 oder 22.3.2 schon installiert?** Dann schalte bitte einmal die boskoop-Updates ein. Sonst bekommst du Verbesserungen an boskoop nicht. Das dauert eine Minute: [so geht's](#updates-einschalten).

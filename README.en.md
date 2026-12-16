@@ -4,7 +4,7 @@
 
 [Deutsch](README.md) · **English**
 
-**Give an old Intel Mac (MacBook, iMac, Mac mini, about 2009–2015) a second life with Linux, and keep the Mac feel.**
+**Give an old Intel Mac (MacBook, iMac, Mac mini, mainly 2009–2015) a second life with Linux, and keep the Mac feel.**
 
 > [!IMPORTANT]
 > **Already installed boskoop 22.3, 22.3.1 or 22.3.2?** Please switch on boskoop updates once. Otherwise you won't get the improvements to boskoop. It takes a minute: [here's how](#switch-on-updates).
