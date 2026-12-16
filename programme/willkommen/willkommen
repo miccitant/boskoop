@@ -1519,7 +1519,13 @@ def main():
         return
     css()
     w = Tour(live=True)
-    w.connect("destroy", Gtk.main_quit)
+
+    def zu(*_):
+        # mit dem roten Punkt geschlossen: wie am Mac nicht bei jeder Anmeldung wiederkommen
+        # (bleibt als „Willkommen“ im Obstkorb erreichbar)
+        write(os.path.join(CFG, "tour-gesehen"), "1\n")
+        Gtk.main_quit()
+    w.connect("destroy", zu)
     w.show_all()
     Gtk.main()
 

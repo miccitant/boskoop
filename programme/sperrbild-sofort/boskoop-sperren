@@ -3,16 +3,20 @@
 # Xfce schickt den Mac sonst schon schlafen, bevor das Sperrbild gemalt ist. Nach dem Aufklappen sieht man dann
 # kurz den offenen Schreibtisch, bevor die Sperre kommt. Mit diesem Befehl als Sperr-Befehl (xfce4-session
 # /general/LockCommand) ist das letzte Bild vor dem Schlafen schon das Sperrbild: Aufklappen zeigt sofort die Sperre.
-# Wartet hoechstens 1,5 s; laeuft der Bildschirmschoner nicht, wird nichts gesperrt und der Befehl meldet einen Fehler,
-# damit Xfce wie gewohnt nachfragt.
+# Wartet hoechstens 1,5 s. Fehlt xfce4-screensaver, sperrt light-locker bzw. das Anmeldefenster (dm-tool);
+# geht gar nichts, meldet der Befehl einen Fehler, damit Xfce wie gewohnt nachfragt.
 # Wichtig: hier nie xflock4 aufrufen (xflock4 ruft diesen Befehl auf).
 dbus() { gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver --method "org.xfce.ScreenSaver.$1" 2>/dev/null; }
 # sofort dunkel: der Fenstermanager zeigt ab jetzt nur noch die Sperre (boskoop-sperrwache nimmt es beim Entsperren weg)
 xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 1 2>/dev/null
 if ! dbus Lock >/dev/null; then
     xprop -root -remove _BOSKOOP_GESPERRT 2>/dev/null
-    command -v xfce4-screensaver-command >/dev/null || exit 1
-    xfce4-screensaver-command --lock >/dev/null 2>&1 || exit 1
+    if ! command -v xfce4-screensaver-command >/dev/null || ! xfce4-screensaver-command --lock >/dev/null 2>&1; then
+        # ohne xfce4-screensaver (aeltere boskoop-Installationen mit light-locker): trotzdem sperren
+        light-locker-command -l >/dev/null 2>&1 && exit 0
+        dm-tool lock >/dev/null 2>&1 && exit 0
+        exit 1
+    fi
     xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 1 2>/dev/null
 fi
 i=0
