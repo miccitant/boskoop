@@ -37,22 +37,32 @@ jobs:
   angepasst:
     # jedes angepasste Paket in einem echten Linux-Mint-22.3-System bauen (gleiche Bibliotheken wie bei den Nutzern)
     needs: liste
+    # Das Mint-System holen wir selbst (mit Wiederholen): Docker Hub und die Paketspiegel haken manchmal kurz,
+    # dann soll nicht gleich der ganze Lauf rot werden und eine Mail kommen.
     runs-on: ubuntu-24.04
-    container: linuxmintd/mint22.3-amd64
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         ordner: ${{ fromJSON(needs.liste.outputs.ordner) }}
+    env:
+      BILD: linuxmintd/mint22.3-amd64
     steps:
-      - name: Grundwerkzeuge
-        run: |
-          apt-get update -q
-          apt-get install -y -q --no-install-recommends ca-certificates curl gpgv
       - uses: actions/checkout@v5
+      - name: Mint-System holen
+        run: |
+          for i in 1 2 3 4 5 6; do
+            docker pull -q "$BILD" && exit 0
+            echo "Versuch $i ging nicht, warte $((i * 30)) s"; sleep $((i * 30))
+          done
+          echo "::error::Mint-System ($BILD) liess sich nicht von Docker Hub holen"; exit 1
       - name: Bauen oder uebernehmen
         run: |
-          sh paket/angepasst/bauen.sh "${{ matrix.ordner }}" angepasst
+          docker run --rm -v "$PWD:/w" -w /w "$BILD" sh -ec '
+            echo "Acquire::Retries \"5\";" > /etc/apt/apt.conf.d/80wiederholen
+            apt-get update -q
+            apt-get install -y -q --no-install-recommends ca-certificates curl gpgv
+            sh paket/angepasst/bauen.sh "$1" angepasst' sh "${{ matrix.ordner }}"
           # im PR soll ein Patch, der nicht passt, den Check rot machen
           if [ "${{ github.event_name }}" = pull_request ] && grep -q ' fehler ' angepasst/status; then exit 1; fi
       - uses: actions/upload-artifact@v4
