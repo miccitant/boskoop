@@ -1,373 +1,304 @@
-# boskoop-Pixel-Symbole: alle Motive. Erzeugen mit: python3 machen.py
-from pixel import Bild, kachel, frei
+# boskoop-Pixel-Symbole: alle Motive in Heidis Sprache. Erzeugen mit: python3 machen.py
 import datetime
+from heidi import (apfel, kachel, frei, ROST, ORANGE, GOLD, CREME, DUNKEL, VIOLETT, BLAU, HIMMEL, PETROL, MINZE,
+                   TANNE, BEERE, NACHT, SCHIEFER, GRAU, STEIN, SAND, BRAUN)
 
 S = {}  # name -> svg
+C, O, R, G, D = CREME, ORANGE, ROST, GOLD, DUNKEL
+
+# Ein achteckiger Ring aus acht ungleichen Balken (Lupe, Kompass, Uhr): nie ganz rund, nie ganz gleich
+def ring(x, y, f, k=1.0):
+    t = [(14, 0, 44, 11), (6, 5, 16, 15), (0, 13, 11, 42), (5, 39, 15, 49), (12, 44, 46, 55), (42, 38, 53, 48),
+         (47, 10, 58, 40), (42, 3, 52, 13)]
+    return [(x + a * k, y + b * k, x + c * k, y + d * k, f) for a, b, c, d in t]
+
+
+# ---------- Spürnase (Dateien): Gesicht zweifarbig, Brille aus zwei ungleichen Gläsern ----------
+S['finder'] = kachel(GOLD, [
+    (22, 39, 107, 47, D),                                   # Bügel
+    (26, 47, 59, 65, D), (31, 65, 55, 72, D),               # Glas links, groß
+    (69, 47, 100, 62, D), (73, 62, 95, 68, D),              # Glas rechts, kleiner
+    (33, 51, 38, 56, C), (39, 57, 43, 61, C), (76, 51, 81, 56, C),   # Glanz, schwebt
+    (60, 65, 65, 85, R), (53, 81, 65, 86, R),               # Nase
+    (32, 88, 40, 94, D), (38, 93, 55, 100, D), (53, 97, 79, 104, D), (77, 92, 91, 99, D), (89, 86, 97, 93, D),
+], voll=[(64, 0, 128, 128, O)])
+
+# ---------- Lupe (Suche): der Griff schwebt in zwei Blöcken wie der Stiel ----------
+S['suche'] = kachel(VIOLETT, ring(27, 25, C) + [
+    (46, 43, 52, 49, C), (53, 50, 57, 54, C),               # Glanz
+    (82, 76, 92, 86, C), (93, 87, 106, 100, C),             # Griff
+])
+
+# ---------- Einstellungen: vier Zähne fest, vier schweben ----------
+S['einstellungen'] = kachel(GRAU, [
+    (46, 43, 84, 57, C), (43, 50, 57, 81, C), (72, 48, 87, 79, C), (48, 72, 83, 87, C),
+    (58, 30, 71, 43, C), (56, 87, 68, 99, C), (30, 59, 43, 71, C), (87, 56, 99, 69, C),
+    (35, 34, 45, 44, C), (85, 33, 94, 42, C), (34, 84, 44, 93, C), (86, 85, 96, 96, C),
+])
+
+# ---------- Obstkorb (Programme): Heidis Apfel und eine Birne in der Steige ----------
+F = PETROL
+S['programme'] = kachel(F, [
+    (88, 29, 92, 34, C), (84, 36, 95, 48, C), (80, 47, 102, 68, C),            # Birne, Stiel schwebt
+] + apfel(27, 20) + [
+    (20, 66, 109, 76, O), (25, 78, 105, 92, O), (31, 92, 98, 102, O),
+    (41, 78, 43, 102, F), (59, 78, 62, 102, F), (74, 78, 76, 102, F), (90, 78, 92, 102, F),
+])
+
+# ---------- Brieftaube (Teilen in der Nähe) und Brieftaube mit Brief (Mit dem iPhone teilen) ----------
+def taube(dy, f):
+    return [(40, 47 + dy, 85, 73 + dy, C), (80, 43 + dy, 93, 65 + dy, C), (82, 27 + dy, 98, 43 + dy, C),
+            (46, 30 + dy, 70, 49 + dy, C), (36, 21 + dy, 57, 33 + dy, C),
+            (26, 51 + dy, 42, 63 + dy, C), (17, 58 + dy, 30, 67 + dy, C), (20, 69 + dy, 27, 74 + dy, C),
+            (57, 75 + dy, 61, 83 + dy, C), (69, 75 + dy, 73, 82 + dy, C),
+            (89, 32 + dy, 93, 36 + dy, f), (100, 33 + dy, 107, 38 + dy, O)]
+
+
+S['teilen'] = kachel(BLAU, taube(10, BLAU))
+S['brieftaube-iphone'] = kachel(BLAU, taube(0, BLAU) + [(47, 85, 84, 102, O), (62, 90, 69, 97, C)])
+
+# ---------- Fotos vom iPhone: das Bild wandert aus dem Telefon ----------
+F = TANNE
+S['iphone-fotos'] = kachel(F, [
+    (30, 20, 68, 105, C), (35, 28, 63, 92, F), (44, 96, 54, 100, F),
+    (35, 74, 50, 92, O), (48, 81, 63, 92, O), (40, 66, 47, 75, O), (51, 36, 58, 43, C),
+    (74, 43, 82, 51, C), (84, 52, 95, 63, C), (89, 65, 106, 82, C), (92, 74, 100, 79, O), (99, 69, 103, 73, O),
+])
 
 # ---------- Browser (Kompass) ----------
-b = Bild()
-b.kreis(8, 8, 6.6, '#1565c0')
-b.kreis(8, 8, 5.6, '#42a5f5')
-b.kreis(8, 8, 4.3, '#64b5f6')
-for (x, y) in [(7, 2), (8, 2), (7, 13), (8, 13), (2, 7), (2, 8), (13, 7), (13, 8)]:
-    b.set(x, y, '#ffffff')
-# Nadel: rot nach oben rechts, weiss nach unten links
-for i, (x, y) in enumerate([(11, 4), (10, 5), (9, 6), (8, 7)]):
-    b.set(x, y, '#e53935'); b.set(x - 1, y, '#c62828') if i else None
-for i, (x, y) in enumerate([(7, 8), (6, 9), (5, 10), (4, 11)]):
-    b.set(x, y, '#ffffff'); b.set(x + 1, y, '#e0e0e0') if i < 3 else None
-b.set(7, 7, '#c62828'); b.set(8, 8, '#e0e0e0')
-S['browser'] = kachel(b, '#ffffff', '#dfe6ee')
+S['browser'] = kachel(CREME, ring(25, 26, BLAU, 1.35) + [
+    (62, 52, 75, 66, R), (73, 41, 85, 54, R), (84, 33, 92, 43, R),             # Nadel nach Nordost
+    (52, 64, 65, 77, D), (43, 75, 54, 88, D), (37, 86, 45, 94, D),             # Nadel nach Südwest
+])
 
-# ---------- Mail (Briefumschlag) ----------
-b = Bild()
-b.ascii([
-    "############",
-    "W##......##W",
-    "WWW##..##WWW",
-    "WWWWW##WWWWW",
-    "WWWWWWWWWWWW",
-    "WWWWWWWWWWWW",
-    "WWWWWWWWWWWW",
-    "WWWWWWWWWWWW",
-], {'#': '#ffffff', '.': '#e3ecf5', 'W': '#ffffff'}, 2, 4)
-b.ascii(["############", ".##########.", "...######...", ".....##....."], {'#': '#dbe6f2'}, 2, 4)
-for (x, y) in [(2, 4), (3, 5), (4, 5), (5, 6), (6, 6), (7, 7), (8, 7), (9, 6), (10, 6), (11, 5), (12, 5), (13, 4)]:
-    b.set(x, y, '#9fb4cc')
-S['mail'] = kachel(b, '#5ec4ff', '#1b6fd6', dy=0)
+# ---------- Mail (Briefumschlag, das Siegel schwebt) ----------
+F = BLAU
+S['mail'] = kachel(F, [
+    (20, 36, 106, 94, C), (104, 40, 109, 90, C),
+    (26, 42, 39, 48, F), (37, 47, 49, 54, F), (47, 53, 58, 60, F), (69, 54, 80, 60, F), (78, 48, 91, 55, F),
+    (89, 42, 101, 49, F),
+    (58, 60, 70, 72, R),
+])
 
 # ---------- Kalender (Datum) ----------
 ZIF = {
-    '0': ["#####", "#...#", "#...#", "#...#", "#...#", "#...#", "#####"],
-    '1': ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
-    '2': ["#####", "....#", "....#", "#####", "#....", "#....", "#####"],
-    '3': ["#####", "....#", "....#", ".####", "....#", "....#", "#####"],
-    '4': ["#...#", "#...#", "#...#", "#####", "....#", "....#", "....#"],
-    '5': ["#####", "#....", "#....", "#####", "....#", "....#", "#####"],
-    '6': ["#####", "#....", "#....", "#####", "#...#", "#...#", "#####"],
-    '7': ["#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."],
-    '8': ["#####", "#...#", "#...#", "#####", "#...#", "#...#", "#####"],
-    '9': ["#####", "#...#", "#...#", "#####", "....#", "....#", "#####"],
+    '0': [(2, 0, 22, 9), (0, 6, 9, 38), (15, 5, 24, 39), (2, 35, 22, 44)],
+    '1': [(8, 0, 17, 44), (2, 6, 10, 14), (3, 36, 22, 44)],
+    '2': [(1, 0, 22, 9), (14, 5, 24, 24), (3, 18, 20, 27), (0, 22, 10, 40), (1, 35, 24, 44)],
+    '3': [(1, 0, 22, 9), (14, 4, 24, 22), (6, 18, 21, 26), (15, 23, 24, 40), (0, 35, 22, 44)],
+    '4': [(0, 0, 9, 26), (3, 18, 24, 27), (14, 0, 23, 44)],
+    '5': [(1, 0, 24, 9), (0, 4, 10, 24), (2, 17, 21, 26), (14, 22, 24, 40), (0, 35, 22, 44)],
+    '6': [(3, 0, 22, 9), (0, 5, 10, 40), (4, 18, 21, 26), (14, 22, 24, 40), (2, 35, 22, 44)],
+    '7': [(0, 0, 24, 9), (14, 5, 23, 24), (9, 20, 18, 44)],
+    '8': [(2, 0, 22, 9), (1, 5, 10, 21), (14, 4, 23, 21), (4, 17, 20, 26), (0, 23, 9, 40), (15, 23, 24, 40),
+          (2, 35, 22, 44)],
+    '9': [(2, 0, 22, 9), (0, 5, 10, 24), (14, 4, 24, 39), (3, 18, 20, 27), (2, 35, 21, 44)],
 }
 
 
 def kalender_voll(tag):
-    rot = Bild(); rot.rect(0, 0, 16, 5, '#e8453c'); rot.rect(0, 4, 16, 1, '#c9302c')
-    rot.set(4, 2, '#ffffff'); rot.set(11, 2, '#ffffff')
-    z = Bild(); t = str(tag)
-    if len(t) == 1:
-        z.ascii(ZIF[t], {'#': '#333333'}, 5, 7)
-    else:
-        z.ascii(ZIF[t[0]], {'#': '#333333'}, 2, 7); z.ascii(ZIF[t[1]], {'#': '#333333'}, 8, 7)
-    return kachel(z, '#ffffff', '#e9e9e9', dx=.5, schatten=False, voll=rot)
+    t = str(tag)
+    xs = [52] if len(t) == 1 else [37, 67]
+    z = [(x + a, 50 + b, x + c, 50 + d, D) for x, ch in zip(xs, t) for a, b, c, d in ZIF[ch]]
+    return kachel(CREME, [(38, 15, 45, 26, C), (84, 14, 91, 25, C)] + z, voll=[(0, 0, 128, 37, R)])
 
 
 S['kalender'] = kalender_voll(datetime.date.today().day)
 
-# ---------- Kontakte (Buch mit Person) ----------
-voll = Bild(); voll.rect(0, 0, 3, 16, '#8d5a34'); voll.rect(3, 0, 1, 16, '#6e4426')
-for y in (3, 6, 9, 12):
-    voll.rect(14, y, 2, 2, ['#e8453c', '#f4bd45', '#4caf50', '#2196f3'][(y // 3) - 1])
-b = Bild()
-b.kreis(9, 6.5, 2.6, '#9e8a76')
-b.ascii(["..######..", ".########.", "##########", "##########"], {'#': '#9e8a76'}, 4, 10)
-S['kontakte'] = kachel(b, '#f6ead8', '#e3cfb3', schatten=False, voll=voll)
+# ---------- Kontakte (Person, die Reiter schweben) ----------
+S['kontakte'] = kachel(BRAUN, [
+    (47, 26, 73, 52, C), (53, 52, 67, 62, C), (30, 62, 90, 98, C), (36, 58, 58, 64, C),
+    (100, 28, 110, 42, G), (101, 48, 110, 61, O), (100, 67, 109, 80, C),
+])
 
-# ---------- Fotos (Pixel-Windrad) ----------
-import math
-b = Bild()
-F = ['#f4bd45', '#ff9800', '#e8453c', '#d81b60', '#8e44ad', '#3f7be0', '#22a7c4', '#5cb85c']
-for x in range(16):
-    for y in range(16):
-        dx, dy = x + .5 - 8, y + .5 - 8
-        r = math.hypot(dx, dy)
-        if 1.5 < r <= 6.4:
-            w = (math.degrees(math.atan2(dx, -dy)) + r * 9 + 360) % 360
-            b.set(x, y, F[int(w // 45) % 8])
-S['fotos'] = kachel(b, '#ffffff', '#ececec', schatten=False)
+# ---------- Fotos (Blüte aus acht ungleichen Blättern) ----------
+S['fotos'] = kachel(CREME, [
+    (56, 19, 72, 44, G), (76, 30, 96, 48, O), (84, 54, 109, 70, R), (76, 76, 94, 96, BEERE),
+    (54, 84, 70, 109, VIOLETT), (32, 78, 50, 98, BLAU), (19, 56, 44, 72, PETROL), (33, 32, 52, 50, TANNE),
+])
 
-# ---------- App-Laden (Einkaufstasche) ----------
-b = Bild()
-b.ascii([
-    "....####....",
-    "...#....#...",
-    "...#....#...",
-    "############",
-    "############",
-    "#####..#####",
-    "#####..#####",
-    "###......###",
-    "####....####",
-    "#####..#####",
-    "############",
-], {'#': '#ffffff'}, 2, 3)
-S['appladen'] = kachel(b, '#3fb7ff', '#1560e0')
+# ---------- App-Laden (Tasche mit dem Apfel) ----------
+F = HIMMEL
+S['appladen'] = kachel(F, [
+    (26, 46, 102, 108, C), (46, 20, 82, 29, C), (44, 25, 53, 48, C), (75, 23, 84, 48, C),
+] + apfel(46, 55, .75, F))
 
 # ---------- Terminal ----------
-voll = Bild(); voll.rect(0, 0, 16, 3, '#d8d8d8'); voll.rect(0, 3, 16, 1, '#9a9a9a')
-for x, c in ((2, '#ff5f57'), (4, '#febc2e'), (6, '#28c840')):
-    voll.set(x, 1, c)
-b = Bild()
-b.ascii(["#..", ".#.", "..#", ".#.", "#.."], {'#': '#e8e8e8'}, 3, 6)
-b.rect(7, 10, 4, 1, '#e8e8e8')
-S['terminal'] = kachel(b, '#3a3a3a', '#141414', schatten=False, voll=voll)
+S['terminal'] = kachel(DUNKEL, [
+    (26, 36, 39, 47, C), (37, 46, 51, 57, C), (49, 55, 63, 67, C), (37, 65, 51, 76, C), (26, 75, 39, 86, C),
+    (68, 78, 100, 89, O),
+])
 
-# ---------- Programme (Raster bunter Kacheln) ----------
-b = Bild()
-farben = ['#e8453c', '#f4bd45', '#5cb85c', '#3f7be0', '#ff9800', '#8e44ad', '#22a7c4', '#d81b60', '#9ccc65']
-for i, c in enumerate(farben):
-    x = 2 + (i % 3) * 4; y = 2 + (i // 3) * 4
-    b.rect(x, y, 3, 3, c)
-S['programme'] = kachel(b, '#5b5b66', '#2f2f37', dx=.5, dy=.5)
-
-# ---------- Vorschau (Bild + Lupe) ----------
-b = Bild()
-b.rect(2, 3, 10, 8, '#ffffff')
-b.rect(3, 4, 8, 6, '#7cc4ff')
-b.set(9, 5, '#ffd54f'); b.set(10, 5, '#ffd54f'); b.set(9, 6, '#ffd54f'); b.set(10, 6, '#ffd54f')
-b.ascii(["....#...", "...###..", "..#####.", ".#######", "########"], {'#': '#43a047'}, 3, 5)
-b.rect(3, 9, 8, 1, '#2e7d32')
-b.kreis(10.5, 9.5, 3.2, '#5d6b78', innen=2.1)
-b.kreis(10.5, 9.5, 2.1, '#cfe8ff')
-b.set(13, 12, '#5d6b78'); b.set(13, 13, '#3e4a55'); b.set(14, 13, '#3e4a55'); b.set(14, 14, '#3e4a55'); b.set(12, 13, '#5d6b78')
-S['vorschau'] = kachel(b, '#fdfdfd', '#e4e8ee')
+# ---------- Vorschau (Bild und Lupe) ----------
+S['vorschau'] = kachel(CREME, [
+    (20, 22, 92, 82, HIMMEL), (20, 60, 54, 82, TANNE), (46, 68, 92, 82, TANNE), (30, 52, 46, 62, TANNE),
+    (68, 32, 80, 44, G),
+] + ring(60, 58, D, .75) + [(102, 98, 110, 106, D), (109, 105, 114, 110, D)])
 
 # ---------- Rechner ----------
-b = Bild()
-b.rect(2, 2, 12, 3, '#1f1f1f')
-b.rect(9, 3, 4, 1, '#e8e8e8')
-for r in range(3):
-    for c in range(4):
-        col = '#ff9f0a' if c == 3 else ('#a5a5a5' if r == 0 else '#5a5a5a')
-        b.rect(2 + c * 3, 6 + r * 3, 2, 2, col)
-S['rechner'] = kachel(b, '#3d3d3d', '#1c1c1c', dx=.5, schatten=False)
+S['rechner'] = kachel(DUNKEL, [
+    (25, 22, 103, 43, C), (80, 29, 96, 36, D),
+    (25, 52, 42, 64, STEIN), (46, 51, 62, 64, STEIN), (66, 52, 83, 63, STEIN), (87, 51, 103, 64, O),
+    (26, 69, 42, 81, C), (46, 69, 63, 82, C), (67, 68, 83, 81, C), (87, 69, 102, 82, O),
+    (25, 86, 43, 99, C), (47, 87, 62, 99, C), (66, 86, 83, 100, C), (87, 87, 103, 99, O),
+])
 
 # ---------- Notizen ----------
-voll = Bild(); voll.rect(0, 0, 16, 4, '#ffd54f'); voll.rect(0, 4, 16, 1, '#e8b923')
-for y in (7, 9, 11, 13):
-    voll.rect(2, y, 12 if y != 13 else 7, 1, '#d6d6d6')
-S['notizen'] = kachel(Bild(), '#ffffff', '#f1f1f1', voll=voll, schatten=False)
+S['notizen'] = kachel(CREME, [
+    (24, 50, 98, 56, SAND), (24, 64, 105, 70, SAND), (24, 78, 88, 84, SAND), (24, 92, 70, 98, SAND),
+], voll=[(0, 0, 128, 36, G)])
 
-# ---------- Schluesselbund (Passwoerter) ----------
-b = Bild()
-b.kreis(5.5, 6.5, 3.4, '#f4bd45', innen=1.6)
-b.rect(8, 6, 6, 1, '#f4bd45'); b.rect(8, 7, 6, 1, '#d99a2b')
-b.rect(11, 8, 1, 2, '#d99a2b'); b.rect(13, 8, 1, 3, '#d99a2b')
-b.set(5, 10, '#d99a2b'); b.set(6, 10, '#d99a2b'); b.set(4, 9, '#d99a2b'); b.set(7, 9, '#d99a2b')
-S['passwoerter'] = kachel(b, '#6c7a89', '#3a4552', dy=.5)
+# ---------- Passwörter (Schlüssel) ----------
+S['passwoerter'] = kachel(SCHIEFER, ring(16, 40, C, .82) + [
+    (62, 58, 110, 68, C), (86, 68, 94, 80, C), (100, 68, 108, 85, C),
+])
 
-# ---------- Ordner (ohne Kachel, Mac-blau) ----------
-def ordner(zeichen=None):
-    b = Bild()
-    b.rect(1, 3, 6, 2, '#3d8fe0')
-    b.rect(1, 4, 14, 10, '#3d8fe0')
-    b.rect(1, 5, 14, 9, '#5aaaf0')
-    b.rect(1, 5, 14, 1, '#7cc0f8')
-    b.rect(1, 13, 14, 1, '#4596e2')
-    if zeichen:
-        b.ascii(zeichen, {'#': '#3a86d4'}, 5, 7)
-    return frei(b)
+# ---------- Musik ----------
+S['musik'] = kachel(BEERE, [
+    (41, 24, 94, 37, C), (41, 30, 50, 84, C), (85, 26, 94, 76, C),
+    (26, 78, 50, 98, C), (70, 71, 94, 91, C),
+])
+
+# ---------- Videos (Klappe) ----------
+F = NACHT
+S['videos'] = kachel(F, [
+    (22, 34, 107, 47, C), (33, 34, 43, 47, F), (57, 34, 66, 47, F), (81, 34, 89, 47, F),
+    (24, 54, 104, 100, C),
+    (54, 64, 63, 92, R), (63, 68, 71, 88, R), (71, 73, 78, 83, R),
+])
+
+# ---------- Aktivitätsanzeige (Pulslinie) ----------
+S['aktivitaet'] = kachel(DUNKEL, [
+    (17, 62, 40, 69, MINZE), (38, 48, 45, 69, MINZE), (43, 48, 55, 55, MINZE), (52, 48, 59, 93, MINZE),
+    (57, 86, 69, 93, MINZE), (66, 29, 73, 93, MINZE), (71, 29, 83, 36, MINZE), (80, 29, 87, 69, MINZE),
+    (85, 62, 111, 69, MINZE),
+])
+
+# ---------- Einmachglas (Sicherungen): der Apfel ist eingekocht, der Bügel schwebt ----------
+F = MINZE
+S['zeitmaschine'] = kachel(F, [
+    (40, 20, 88, 31, O), (45, 31, 83, 38, C), (31, 38, 97, 106, C), (99, 46, 104, 62, C),
+] + apfel(46, 50, .75, R))
+
+# ---------- Bildschirmfoto ----------
+F = SCHIEFER
+S['bildschirmfoto'] = kachel(F, [
+    (24, 24, 50, 32, C), (24, 24, 32, 48, C), (80, 26, 104, 34, C), (96, 26, 104, 51, C),
+    (24, 80, 32, 104, C), (24, 96, 47, 104, C), (98, 79, 106, 104, C), (82, 96, 106, 104, C),
+    (50, 50, 79, 77, C), (58, 57, 71, 70, F), (56, 44, 67, 50, C),
+])
+
+# ---------- Textbearbeitung (Blatt und Stift) ----------
+S['text'] = kachel(STEIN, [
+    (28, 18, 86, 110, C), (36, 32, 78, 38, SAND), (36, 46, 72, 52, SAND), (36, 60, 78, 66, SAND),
+    (36, 74, 60, 80, SAND),
+    (90, 50, 102, 62, O), (80, 61, 92, 73, O), (70, 72, 82, 84, O), (63, 84, 71, 92, D),
+])
+
+# ---------- Pflücker (Programme von GitHub holen): der Apfel fällt in den Korb ----------
+F = TANNE
+S['pfluecker'] = kachel(F, apfel(24, 18, .75) + [
+    (82, 30, 92, 62, C), (72, 56, 102, 66, C), (77, 66, 97, 73, C), (82, 73, 91, 79, C),
+    (22, 88, 107, 97, O), (28, 99, 101, 108, O),
+])
+
+# ---------- Erinnerungen ----------
+S['erinnerungen'] = kachel(CREME, [
+    (24, 25, 42, 43, R), (30, 31, 36, 37, C), (50, 30, 104, 38, SAND),
+    (25, 54, 42, 72, O), (50, 59, 92, 67, SAND),
+    (24, 84, 41, 101, BLAU), (50, 88, 100, 96, SAND),
+])
+
+# ---------- Aktualisierung (Pfeil im Kreis) ----------
+S['aktualisierung'] = kachel(HIMMEL, [
+    (43, 27, 70, 38, C), (32, 33, 45, 45, C), (24, 43, 35, 84, C), (31, 82, 45, 95, C), (43, 92, 85, 103, C),
+    (83, 82, 96, 95, C), (93, 58, 104, 84, C),
+    (68, 14, 78, 51, C), (78, 20, 87, 45, C), (87, 26, 95, 39, C),
+])
+
+# ---------- Festplatten ----------
+F = SCHIEFER
+S['festplatten'] = kachel(F, [
+    (20, 42, 108, 88, C), (27, 36, 100, 42, C), (30, 70, 70, 77, F), (88, 68, 97, 77, O),
+])
+
+# ---------- Archiv (Kiste mit Reißverschluss) ----------
+S['archiv'] = kachel(BRAUN, [
+    (18, 30, 110, 48, C), (24, 50, 104, 102, C),
+    (60, 30, 66, 38, D), (64, 40, 70, 48, D), (60, 50, 66, 58, D), (64, 60, 70, 68, D), (59, 70, 71, 85, O),
+])
+
+# ---------- Wolke (iCloud) ----------
+S['wolke'] = kachel(HIMMEL, [
+    (28, 62, 106, 92, C), (38, 47, 74, 64, C), (58, 35, 90, 62, C), (20, 70, 32, 88, C), (98, 42, 106, 50, C),
+])
+
+# ---------- Vogelperspektive (alle Fenster) ----------
+S['missioncontrol'] = kachel(SCHIEFER, [
+    (22, 24, 58, 54, G), (22, 24, 58, 31, C), (66, 28, 106, 50, MINZE), (66, 28, 106, 34, C),
+    (24, 62, 54, 102, R), (24, 62, 54, 69, C), (62, 58, 104, 100, HIMMEL), (62, 58, 104, 65, C),
+])
+
+# ---------- Drucker ----------
+S['drucker'] = kachel(GRAU, [
+    (40, 20, 88, 46, C), (20, 46, 108, 84, SAND), (92, 54, 101, 61, O),
+    (36, 76, 92, 106, C), (44, 86, 82, 91, SAND), (44, 96, 72, 101, SAND),
+])
+
+# ---------- Büro: Schreiben, Tabellen, Präsentation ----------
+F = ORANGE
+S['schreiben'] = kachel(F, [
+    (34, 18, 94, 110, C), (90, 18, 94, 24, F),
+    (42, 32, 86, 38, F), (42, 46, 80, 52, F), (42, 60, 86, 66, F), (42, 74, 72, 80, F), (42, 88, 82, 94, F),
+])
+S['tabellen'] = kachel(TANNE, [
+    (24, 74, 38, 100, C), (44, 52, 58, 100, C), (64, 64, 77, 100, C), (83, 30, 98, 100, C),
+    (20, 104, 106, 109, C),
+])
+S['praesentation'] = kachel(BLAU, [
+    (20, 24, 108, 76, C), (30, 52, 44, 68, O), (50, 40, 63, 68, O), (69, 46, 82, 68, O), (88, 32, 100, 68, O),
+    (59, 76, 69, 98, C), (44, 96, 86, 104, C),
+])
+
+
+# ---------- Ordner (ohne Kachel) ----------
+def ordner(zeichen=()):
+    return frei([(16, 24, 58, 40, HIMMEL), (12, 36, 116, 100, HIMMEL), (16, 100, 113, 106, HIMMEL)] + list(zeichen))
 
 
 S['ordner'] = ordner()
-S['ordner-downloads'] = ordner(["..##..", "..##..", "######", ".####.", "..##.."])
-S['ordner-dokumente'] = ordner(["####.", "#..##", "#...#", "#.#.#", "#####"])
+S['ordner-downloads'] = ordner([(58, 48, 70, 76, C), (46, 70, 83, 80, C), (52, 80, 76, 87, C), (59, 87, 69, 93, C)])
+S['ordner-dokumente'] = ordner([(48, 46, 80, 94, C), (54, 56, 74, 61, HIMMEL), (54, 67, 70, 72, HIMMEL),
+                                (54, 78, 74, 83, HIMMEL)])
+S['ordner-bilder'] = ordner([(40, 78, 90, 94, C), (50, 68, 68, 80, C), (76, 50, 86, 60, C)])
+S['ordner-musik'] = ordner([(54, 46, 84, 55, C), (54, 50, 61, 84, C), (77, 48, 84, 78, C), (44, 78, 61, 92, C),
+                            (67, 73, 84, 86, C)])
+S['ordner-videos'] = ordner([(50, 48, 60, 94, C), (60, 54, 70, 88, C), (70, 60, 79, 82, C), (79, 66, 86, 76, C)])
+S['ordner-schreibtisch'] = ordner([(40, 48, 90, 80, C), (46, 54, 84, 74, HIMMEL), (60, 80, 70, 89, C),
+                                   (50, 88, 81, 94, C)])
+S['ordner-start'] = ordner([(57, 46, 71, 55, C), (49, 53, 80, 63, C), (41, 61, 89, 71, C), (47, 71, 83, 94, C),
+                            (60, 79, 70, 94, HIMMEL)])
+S['ordner-oeffentlich'] = ordner([(56, 46, 72, 62, C), (44, 68, 86, 94, C), (50, 64, 66, 70, C)])
+S['ordner-vorlagen'] = ordner([(42, 48, 88, 58, C), (42, 48, 52, 94, C), (60, 66, 72, 72, C), (60, 80, 82, 86, C)])
+S['ordner-netz'] = ordner([(57, 46, 72, 59, C), (61, 59, 67, 72, C), (46, 68, 84, 74, C), (40, 78, 56, 92, C),
+                           (74, 79, 89, 93, C)])
 
-# ---------- Papierkorb (leer / voll) ----------
+# ---------- Computer (aufgeklappter Laptop, ohne Kachel) ----------
+S['computer'] = frei([(24, 24, 104, 82, D), (31, 31, 97, 75, HIMMEL), (10, 84, 118, 96, STEIN),
+                      (18, 96, 110, 101, STEIN), (54, 84, 76, 88, GRAU)])
+
+# ---------- Zuletzt benutzt (Uhr, ohne Kachel) ----------
+S['zuletzt'] = frei(ring(14, 18, BLAU, 1.72) + [(30, 34, 98, 98, C), (60, 40, 68, 68, D), (66, 61, 86, 69, D)])
+
+
+# ---------- Papierkorb (leer und voll, ohne Kachel) ----------
 def korb(voll_):
-    b = Bild()
-    b.rect(3, 3, 10, 1, '#9aa3ae')
-    b.rect(4, 4, 8, 10, '#c3c9d1')
-    for x in (5, 7, 9, 11):
-        b.rect(x, 5, 1, 9, '#8d96a2')
-    for y in (7, 10):
-        b.rect(4, y, 8, 1, '#8d96a2')
-    b.rect(4, 14, 8, 1, '#737d8a')
+    t = [(52, 12, 76, 19, STEIN), (24, 22, 104, 32, STEIN), (31, 36, 97, 44, STEIN), (33, 100, 95, 108, STEIN),
+         (31, 36, 43, 108, STEIN), (48, 36, 60, 106, STEIN), (65, 36, 78, 108, STEIN), (83, 36, 97, 107, STEIN)]
     if voll_:
-        b.ascii(["..##.##..", ".#######.", "#########"], {'#': '#ffffff'}, 3, 0)
-        b.set(5, 1, '#f4bd45'); b.set(9, 1, '#7cc4ff'); b.set(7, 2, '#e8e8e8')
-    return frei(b)
+        t = t[1:] + [(34, 6, 56, 22, C), (58, 2, 84, 20, C), (80, 10, 96, 22, C), (64, 8, 72, 14, O)]
+    return frei(t)
 
 
 S['papierkorb'] = korb(False)
 S['papierkorb-voll'] = korb(True)
-
-
-# ================= Zweite Reihe =================
-def zeichen(b, rows, c, ox, oy):
-    b.ascii(rows, {'#': c}, ox, oy)
-
-
-# ---------- Musik ----------
-b = Bild()
-zeichen(b, ["....######", "....######", "....#....#", "....#....#", "....#....#", "....#....#",
-            "..###..###", ".####.####", ".####.####", "..##...##."], '#ffffff', 2, 3)
-S['musik'] = kachel(b, '#ff5f7e', '#e0244b', dx=.5)
-
-# ---------- Videos (Klappe) ----------
-b = Bild()
-zeichen(b, ["##..##..##..", "############"], '#ffffff', 2, 4)
-b.rect(2, 7, 12, 6, '#ffffff')
-zeichen(b, ["#...", "###.", "####", "###.", "#..."], '#2a2a40', 7, 8)
-S['videos'] = kachel(b, '#4a4a6a', '#1e1e30')
-
-# ---------- Aktivitaetsanzeige ----------
-voll = Bild(); voll.rect(1, 2, 14, 12, '#0b1a10')
-for y in (5, 8, 11):
-    voll.rect(1, y, 14, 1, '#16331f')
-b = Bild()
-for x, y in [(2, 11), (3, 11), (4, 10), (5, 9), (6, 10), (7, 7), (8, 5), (9, 8), (10, 9), (11, 6), (12, 4), (13, 5)]:
-    b.set(x, y, '#3ee66b')
-    for yy in range(y + 1, 13):
-        b.set(x, yy, '#1f7a3a')
-S['aktivitaet'] = kachel(b, '#3c3c3c', '#1a1a1a', schatten=False, voll=voll)
-
-# ---------- Time Machine (Uhr) ----------
-b = Bild()
-b.kreis(8, 8, 5.8, '#ffffff', innen=4.6)
-b.kreis(8, 8, 4.6, '#e3f4ef')
-b.rect(7, 4, 2, 5, '#2b3a40'); b.rect(9, 7, 2, 2, '#2b3a40')
-for (x, y) in [(3, 3), (4, 3), (3, 4)]:
-    b.set(x, y, None)
-zeichen(b, ["#..", "##.", "###"], '#ffffff', 2, 2)
-S['zeitmaschine'] = kachel(b, '#35b39a', '#147a68')
-
-# ---------- Bildschirmfoto ----------
-b = Bild()
-for i in range(2, 14, 2):
-    b.set(i, 2, '#ffffff'); b.set(i, 13, '#ffffff'); b.set(2, i, '#ffffff'); b.set(13, i, '#ffffff')
-b.rect(5, 6, 6, 5, '#ffffff'); b.rect(6, 5, 2, 1, '#ffffff')
-b.kreis(8, 8.5, 1.6, '#4a5560')
-S['bildschirmfoto'] = kachel(b, '#8d99a6', '#56616d')
-
-# ---------- Textbearbeitung (Blatt + Stift) ----------
-b = Bild()
-b.rect(3, 2, 9, 12, '#ffffff')
-for y in (4, 6, 8, 10):
-    b.rect(4, y, 7 if y != 10 else 4, 1, '#c5ccd4')
-for i in range(6):
-    b.set(8 + i, 12 - i, '#f4bd45'); b.set(9 + i, 12 - i, '#e09a1e')
-b.set(7, 13, '#3a3a3a'); b.set(8, 13, '#e8c48a')
-S['text'] = kachel(b, '#cfd8e3', '#93a2b4')
-
-# ---------- Suche (Lupe) ----------
-b = Bild()
-b.kreis(6.5, 6.5, 4.6, '#ffffff', innen=3.2)
-for i in range(4):
-    b.set(9 + i, 10 + i, '#ffffff'); b.set(10 + i, 10 + i, '#ffffff'); b.set(10 + i, 9 + i, '#ffffff')
-S['suche'] = kachel(b, '#a36bff', '#5a2fd6')
-
-# ---------- Erinnerungen ----------
-b = Bild()
-for i, c in enumerate(['#e8453c', '#ff9f0a', '#3f7be0']):
-    y = 3 + i * 4
-    b.rect(2, y, 3, 3, c); b.set(3, y + 1, '#ffffff')
-    b.rect(6, y + 1, 7 if i != 1 else 5, 1, '#c8c8c8')
-S['erinnerungen'] = kachel(b, '#ffffff', '#ececec', schatten=False, dy=.5)
-
-# ---------- Aktualisierung (Pfeil im Kreis) ----------
-import math as _m
-b = Bild()
-b.kreis(8, 8, 5.4, '#ffffff', innen=3.5)
-for x in range(16):
-    for y in range(16):
-        w = _m.degrees(_m.atan2(-(y + .5 - 8), x + .5 - 8))
-        if 8 <= w <= 80:
-            b.set(x, y, None)
-zeichen(b, ["...#...", "..###..", ".#####."], '#ffffff', 9, 4)
-S['aktualisierung'] = kachel(b, '#6aa8ff', '#2a5fd0')
-
-# ---------- Festplatten ----------
-b = Bild()
-b.rect(2, 4, 12, 8, '#d7dde3'); b.rect(2, 4, 12, 1, '#f1f4f7'); b.rect(2, 11, 12, 1, '#a7b0ba')
-b.rect(3, 9, 6, 1, '#8a95a1'); b.set(12, 9, '#3ee66b')
-S['festplatten'] = kachel(b, '#5d6873', '#2f3740')
-
-# ---------- Archiv (Kiste mit Reissverschluss) ----------
-b = Bild()
-b.rect(2, 5, 12, 9, '#c8955c'); b.rect(1, 3, 14, 3, '#dcae73'); b.rect(1, 5, 14, 1, '#a8773f')
-for y in range(3, 14):
-    b.set(7 + (y % 2), y, '#5c5c5c')
-b.rect(7, 9, 2, 2, '#9a9a9a')
-S['archiv'] = kachel(b, '#eef1f4', '#c9d0d8')
-
-# ---------- Teilen in der Naehe (Funkwellen) ----------
-b = Bild()
-b.kreis(8, 11, 6.6, '#ffffff', innen=5.4)
-b.kreis(8, 11, 4.2, '#ffffff', innen=3.0)
-b.kreis(8, 11, 1.8, '#ffffff')
-for x in range(16):
-    for y in range(12, 16):
-        b.set(x, y, None)
-S['teilen'] = kachel(b, '#5ecbff', '#1677e0', dy=-.5)
-
-# ---------- iCloud / Wolke ----------
-b = Bild()
-zeichen(b, ["....####....", "..########..", ".##########.", "############", "############", ".##########."], '#ffffff', 2, 5)
-S['wolke'] = kachel(b, '#8fd0ff', '#3c8ee8')
-
-
-# ---------- Mission Control (Fenster) ----------
-b = Bild()
-for (x, y, w, h, c) in [(2, 3, 5, 4, '#f4bd45'), (9, 3, 5, 4, '#5cb85c'), (2, 9, 5, 4, '#e8453c'), (9, 9, 5, 4, '#3f7be0')]:
-    b.rect(x, y, w, h, c); b.rect(x, y, w, 1, '#ffffff')
-S['missioncontrol'] = kachel(b, '#5b5b66', '#2f2f37')
-
-# ---------- Drucker / Scanner ----------
-b = Bild()
-b.rect(4, 2, 8, 4, '#ffffff')
-b.rect(2, 6, 12, 6, '#d7dde3'); b.rect(2, 6, 12, 1, '#f1f4f7'); b.set(12, 8, '#3ee66b')
-b.rect(4, 10, 8, 4, '#ffffff'); b.rect(5, 11, 5, 1, '#c5ccd4'); b.rect(5, 12, 4, 1, '#c5ccd4')
-S['drucker'] = kachel(b, '#7d8894', '#46505b')
-
-# ---------- Office: Schreiben / Tabellen / Praesentation ----------
-b = Bild()
-b.rect(4, 2, 8, 12, '#ffffff')
-for y in (4, 6, 8, 10, 12):
-    b.rect(5, y, 6 if y != 12 else 3, 1, '#f0b183')
-S['schreiben'] = kachel(b, '#ffa24c', '#e0661a')
-b = Bild()
-for i, (h, c) in enumerate([(4, '#ffffff'), (7, '#ffffff'), (5, '#ffffff'), (10, '#ffffff')]):
-    b.rect(3 + i * 3, 13 - h, 2, h, c)
-b.rect(2, 13, 12, 1, '#d6f5dd')
-S['tabellen'] = kachel(b, '#4cd06b', '#17913a')
-b = Bild()
-b.rect(2, 3, 12, 7, '#ffffff'); b.rect(3, 4, 10, 5, '#ffcf5c'); b.rect(3, 8, 10, 1, '#f39c32')
-b.rect(7, 10, 2, 3, '#ffffff'); b.rect(5, 13, 6, 1, '#ffffff')
-S['praesentation'] = kachel(b, '#4f9cff', '#1b5fd6')
-
-# ---------- weitere Ordner ----------
-S["ordner-bilder"] = ordner(["....#.", "......", "..#...", ".###..", "#####."])
-S['ordner-musik'] = ordner(["..####", "..#..#", "..#..#", "###.##", "##.###"])
-S['ordner-videos'] = ordner(["#.##.#", "######", "#....#", "######", "#.##.#"])
-S['ordner-schreibtisch'] = ordner(["######", "#....#", "######", "..##..", ".####."])
-S['ordner-start'] = ordner(["..##..", ".####.", "######", ".#..#.", ".#..#."])
-S['ordner-oeffentlich'] = ordner(["..##..", "..##..", "......", ".####.", "######"])
-S['ordner-vorlagen'] = ordner(["######", "#.#.#.", "#.....", "#.....", "#....."])
-S['ordner-netz'] = ordner(["..##..", "..##..", "######", "#.##.#", "#....#"])
-
-# ---------- Computer (aufgeklappter Laptop, ohne Kachel) ----------
-b = Bild()
-b.rect(3, 3, 10, 7, '#4a4f57'); b.rect(4, 4, 8, 5, '#7cc4ff'); b.rect(4, 8, 8, 1, '#5aa9ee')
-b.rect(1, 10, 14, 2, '#c9ced5'); b.rect(1, 11, 14, 1, '#9aa2ad'); b.rect(6, 10, 4, 1, '#aeb5be')
-S['computer'] = frei(b, dy=.5)
-
-# ---------- Zuletzt benutzt (Uhr, ohne Kachel) ----------
-b = Bild()
-b.kreis(8, 8, 6.2, '#3f7be0', innen=4.9)
-b.kreis(8, 8, 4.9, '#ffffff')
-b.rect(7, 4, 2, 5, '#2b3a40'); b.rect(9, 7, 2, 2, '#2b3a40')
-S['zuletzt'] = frei(b)
-
-# ---------- Pflücker (Programme von GitHub holen: ein Apfel am Zweig, darunter ein Pfeil in den Korb) ----------
-b = Bild()
-b.rect(0, 2, 16, 1, '#7a4a24')
-b.rect(9, 1, 3, 1, '#7a4a24')
-b.set(6, 3, '#7a4a24'); b.set(6, 4, '#7a4a24')
-b.ascii(["##.", "###", ".#."], {'#': '#7ee081'}, 7, 3)
-b.kreis(6.5, 8.6, 3.6, '#e8453c')
-b.set(5, 6, '#ff8a80'); b.set(4, 7, '#ff8a80')
-b.ascii(["..#..", "..#..", "..#..", "#####", ".###.", "..#.."], {'#': '#ffffff'}, 10, 8)
-b.rect(2, 14, 12, 1, '#c98a3f')
-b.rect(3, 15, 10, 1, '#a86f2c')
-S['pfluecker'] = kachel(b, '#5fd3a0', '#178f6a')

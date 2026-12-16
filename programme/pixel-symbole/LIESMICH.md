@@ -1,11 +1,26 @@
 # Pixel-Symbole
 
-Eigene Symbole im Pixel-Stil für alles, was Mac-Umsteiger täglich sehen: Programme im Dock und unter
-Programme, Ordner (Dokumente, Downloads, Bilder …) und den Papierkorb. Es sind Parodien im Stil des
-Finder-Gesichts, keine Apple-Grafiken und keine Apple-Logos.
+Eigene Symbole für alles, was Mac-Umsteiger täglich sehen: Programme im Dock und unter Programme, Ordner
+(Dokumente, Downloads, Bilder …) und den Papierkorb. Es sind eigene Zeichnungen, keine Apple-Grafiken und
+keine Apple-Logos.
+
+## Die Formensprache: „Heidi pur“
+
+Alle Symbole folgen dem Pixel-Apfel von Heidi Trimmel, der im boskoop-Logo sitzt:
+
+- **Wenige ungleiche Blöcke.** Kein Block gleicht dem anderen, nichts sitzt auf einem gemeinsamen Raster.
+- **Nichts ist symmetrisch.** Ein Glas der Brille ist größer, ein Zahn des Zahnrads breiter.
+- **Kleine Teile schweben** wie der Stiel des Apfels: der Griff der Lupe, vier Zähne des Zahnrads, das Siegel am Brief.
+- **Nur flache Farben.** Kein Verlauf, kein Schatten, kein Glanz. Meist Creme auf einer Farbe, dazu höchstens
+  Orange, Rost oder Gold.
+- **Ruhige runde Kachel**, das Motiv darauf ist frei. Ordner, Papierkorb und Computer stehen ohne Kachel.
+- **Keine Raute.** Die gewebte Raute gehört nur zum Logo der Distribution, nie in ein Symbol.
+
+Wo ein Apfel vorkommt (Obstkorb, App-Laden, Pflücker, Einmachglas), ist es Heidis Apfel selbst.
 
 **Ein Bild für alle Größen.** WhiteSur zeichnet viele Symbole klein (16, 22, 24 px) anders als groß; im
-Dock sprang das Bild beim Vergrößern. Hier gibt es je Motiv genau ein SVG.
+Dock sprang das Bild beim Vergrößern. Hier gibt es je Motiv genau ein SVG, und die groben Blöcke bleiben
+bis 16 px lesbar.
 
 ## Einbauen
 
@@ -31,8 +46,9 @@ Dock sprang das Bild beim Vergrößern. Hier gibt es je Motiv genau ein SVG.
 
     python3 quelle/machen.py   # schreibt symbole/*.svg und symbole/kalender/1–31.svg neu
 
-`quelle/satz.py` beschreibt jedes Motiv auf einem 16×16-Raster, `quelle/pixel.py` setzt es auf die
-abgerundete Kachel (wie das Finder-Symbol). Der Finder selbst kommt aus `../finder-symbol`.
+`quelle/satz.py` beschreibt jedes Motiv als Liste von Blöcken (Einheit: 4 von 512), `quelle/heidi.py` hält
+die Farben, Heidis Apfel und die Kachel. Die Spürnase und die Einstellungen schreibt `machen.py` zu ihren
+Programmen (`../finder-symbol`, `../systemeinstellungen`).
 
 ## Welche Programme ein Pixel-Symbol bekommen
 
