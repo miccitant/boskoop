@@ -1,0 +1,107 @@
+--- lib/appmenu-bamf.vala
++++ lib/appmenu-bamf.vala
+@@ -207,16 +207,104 @@ namespace Appmenu
+         }
+         private bool menu_update_timeout() {
+             unowned Bamf.Window win = matcher.get_active_window();
++            delayed_menu_update_id = 0;
++            if (boskoop_halten(win))
++                return false;
+             type = ModelType.NONE;
+             lookup_menu(win);
+             active_model_changed();
+             delayed_menu_update_id = 0;
+             return false;
+         }
++        /* boskoop: Schreibtisch zeigen (Klick auf den Schreibtisch, Geste, Ecke) laesst wie am Mac das Menue
++         * der App stehen, die vorne war. Die Spuernase kommt erst, wenn man am Schreibtisch ein Objekt
++         * anklickt (xfdesktop aendert dann _BOSKOOP_SCHREIBTISCH_GEWAEHLT am Wurzelfenster). */
++        private uint boskoop_halten_id = 0;
++        private bool boskoop_nachgeschaut = false;
++        private bool boskoop_freigegeben = false;
++        private string boskoop_wert = "";
++        private static string? boskoop_wurzel(string name)
++        {
++            Gdk.Atom typ;
++            int format;
++            uint8[] daten = null;
++            unowned Gdk.Window? wurzel = Gdk.get_default_root_window();
++            if (wurzel == null || !Gdk.property_get(wurzel, Gdk.Atom.intern(name, false), Gdk.Atom.intern("CARDINAL", false),
++                                                     0, 1, 0, out typ, out format, out daten) || daten.length == 0)
++                return null;
++            var t = new StringBuilder();
++            foreach (var b in daten)
++                t.append_printf("%02x", b);
++            return t.str;
++        }
++        private static bool boskoop_zeigt_schreibtisch()
++        {
++            string? w = boskoop_wurzel("_NET_SHOWING_DESKTOP");
++            return w != null && w.replace("0", "") != "";
++        }
++        private void boskoop_neu_ansehen()
++        {
++            unowned Bamf.Window? win = matcher.get_active_window();
++            reset_menu_update_timeout();
++            if (boskoop_halten(win))
++                return;
++            type = ModelType.NONE;
++            lookup_menu(win);
++            active_model_changed();
++        }
++        private bool boskoop_halten(Bamf.Window? win)
++        {
++            bool schreibtisch = win == null || win.get_window_type() == Bamf.WindowType.DESKTOP;
++            bool app = type == ModelType.MENUMODEL || type == ModelType.DBUSMENU || type == ModelType.STUB;
++            bool zeigt = boskoop_zeigt_schreibtisch();
++            if (!zeigt)
++                boskoop_freigegeben = false;      /* Schreibtisch-Zeigen vorbei: naechstes Mal wieder halten */
++            if (!schreibtisch || !app)
++            {
++                boskoop_nachgeschaut = false;
++                return false;
++            }
++            if (!zeigt)
++            {
++                if (boskoop_nachgeschaut)
++                {
++                    boskoop_nachgeschaut = false;
++                    return false;
++                }
++                /* xfwm4 meldet den Schreibtisch-Modus erst nach dem Fokus: kurz darauf nochmal schauen */
++                boskoop_nachgeschaut = true;
++                Timeout.add(150, () => {
++                    boskoop_neu_ansehen();
++                    return false;
++                });
++                return true;
++            }
++            boskoop_nachgeschaut = false;
++            if (boskoop_freigegeben)
++                return false;
++            if (boskoop_halten_id == 0)
++            {
++                string? w = boskoop_wurzel("_BOSKOOP_SCHREIBTISCH_GEWAEHLT");
++                boskoop_wert = w ?? "";
++                boskoop_halten_id = Timeout.add(150, () => {
++                    string? jetzt = boskoop_wurzel("_BOSKOOP_SCHREIBTISCH_GEWAEHLT");
++                    bool vorbei = !boskoop_zeigt_schreibtisch();
++                    if (!vorbei && (jetzt ?? "") == boskoop_wert)
++                        return true;
++                    boskoop_halten_id = 0;
++                    boskoop_freigegeben = !vorbei;   /* Objekt angeklickt: jetzt die Spuernase */
++                    boskoop_neu_ansehen();
++                    return false;
++                });
++            }
++            return true;
++        }
+         private void on_active_window_changed(Bamf.Window? prev, Bamf.Window? next)
+         {
+             reset_menu_update_timeout();
+             unowned Bamf.Window win = next != null ? next : matcher.get_active_window();
++            if (boskoop_halten(win))
++                return;
+             type = ModelType.NONE;
+             lookup_menu(win);
+             active_model_changed();
