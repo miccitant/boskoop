@@ -106,6 +106,11 @@ class App(Gtk.Application):
         a = Gio.SimpleAction.new("ueber", None)
         a.connect("activate", lambda *_: self._ueber())
         self.add_action(a)
+        a = Gio.SimpleAction.new("fenster-zeigen", GLib.VariantType.new("u"))
+        a.connect("activate", lambda _a, v: self._fenster_zeigen(v.get_uint32()))
+        self.add_action(a)
+        self.connect("window-added", lambda *_: self.fensterliste_neu())
+        self.connect("window-removed", lambda *_: self.fensterliste_neu())
         for name, fn in (("ausblenden", lambda: [w.iconify() for w in self.get_windows()]),
                          ("minimieren", lambda: self.get_active_window() and self.get_active_window().iconify()),
                          ("zoomen", self._zoomen)):
@@ -120,6 +125,19 @@ class App(Gtk.Application):
         a = Gio.SimpleAction.new("markieren", GLib.VariantType.new("as"))
         a.connect("activate", lambda _a, v: self._markieren_von_aussen(v.unpack()))
         self.add_action(a)
+
+    def fensterliste_neu(self):
+        if not hasattr(self, "fensterliste"):
+            return
+        self.fensterliste.remove_all()
+        for w in sorted(self.get_windows(), key=lambda w: w.get_id() if hasattr(w, "get_id") else 0):
+            if getattr(w, "_schaukasten", None) is not None and hasattr(w, "get_id"):
+                self.fensterliste.append(w.get_title() or NAME, "app.fenster-zeigen(uint32 %d)" % w.get_id())
+
+    def _fenster_zeigen(self, nummer):
+        w = self.get_window_by_id(nummer)
+        if w:
+            w.present()
 
     def _zoomen(self):
         w = self.get_active_window()
@@ -192,9 +210,11 @@ class App(Gtk.Application):
                       (_("Farbe anpassen …"), "win.farbe"), (_("Hintergrund entfernen"), "win.hintergrund")),
             abschnitt((_("Text erkennen"), "win.ocr")),
             abschnitt((_("Informationen"), "win.info"))))
-        leiste.append_submenu(_("Fenster"), menue(
-            abschnitt((_("Im Dock ablegen"), "app.minimieren"), (_("Zoomen"), "app.zoomen")),
-            abschnitt((_("Neues Fenster"), "win.neues-fenster"))))
+        self.fensterliste = Gio.Menu()      # offene Fenster, wie am Mac
+        fm = menue(abschnitt((_("Im Dock ablegen"), "app.minimieren"), (_("Zoomen"), "app.zoomen")),
+                   abschnitt((_("Neues Fenster"), "win.neues-fenster")))
+        fm.append_section(None, self.fensterliste)
+        leiste.append_submenu(_("Fenster"), fm)
         return leiste
 
     def _markieren_von_aussen(self, pfade):

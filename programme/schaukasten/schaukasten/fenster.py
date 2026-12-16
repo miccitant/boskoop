@@ -279,7 +279,9 @@ class Fenster:
             return
         t = d.titel or _("Unbenannt")
         self.titel.set_text(t + ("  —  " + _("Bearbeitet") if d.geaendert else ""))
-        self.win.set_title(t)
+        if self.win.get_title() != t:
+            self.win.set_title(t)
+            self.app.fensterliste_neu()
         if d.art == "pdf":
             n = len(d.seiten)
             self.untertitel.set_text(_("Seite %d von %d") % (min(self.ansicht.aktuelle + 1, n), n) if n else "")
@@ -759,8 +761,12 @@ class Fenster:
         if pos < 0:
             return GLib.markup_escape_text(t)
         vorn = t[:pos]
-        if len(vorn) > 16:
-            vorn = "…" + vorn[-15:].lstrip()
+        platz = max(8, 26 - len(gesucht))     # so viel Text vor dem Treffer passt in die Zeile
+        if len(vorn) > platz:
+            # vorn kürzen, aber nur an einer Wortgrenze
+            rest = vorn[-platz:]
+            leer = rest.find(" ")
+            vorn = "… " + (rest[leer + 1:] if 0 <= leer < len(rest) - 1 else rest.lstrip())
         return (GLib.markup_escape_text(vorn) + "<b>" + GLib.markup_escape_text(t[pos:pos + len(gesucht)]) +
                 "</b>" + GLib.markup_escape_text(t[pos + len(gesucht):]))
 

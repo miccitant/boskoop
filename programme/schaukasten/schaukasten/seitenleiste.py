@@ -209,6 +209,11 @@ class Seitenleiste(Gtk.Box):
         self._ohne_signal = False
         self._ziel = None
 
+    def do_get_preferred_width(self):
+        # immer gleich breit: Trefferliste und Reiter verschieben sonst den Zoom der Seiten
+        b = BREITE + 44
+        return b, b
+
     # ---------------------------------------------------------------- Aufbau
     def neu(self):
         """alle Zeilen neu (nach Änderungen an Seiten oder Dokumenten)"""
@@ -342,6 +347,10 @@ class Seitenleiste(Gtk.Box):
         if self.stapel.get_visible_child_name() in ("treffer", None):
             self.stapel.set_visible_child_name("miniaturen")
         self.wahl.set_visible(self._inhalt_da)
+        # die markierte Miniatur wieder ins Bild holen (nach dem Überblenden)
+        z = next(iter(self.liste.get_selected_rows()), None)
+        if z is not None:
+            GLib.timeout_add(220, lambda: self._sichtbar_machen(z) and False)
 
     def _treffer_gewaehlt(self, liste, zeile):
         if zeile is not None and not self._ohne_signal:
