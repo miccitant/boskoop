@@ -194,7 +194,8 @@ class WachHalten:
         if shutil.which("systemd-inhibit"):
             try:
                 self.proz = subprocess.Popen(["systemd-inhibit", "--what=sleep:idle", "--who=Fotos",
-                                              "--why=" + grund, "--mode=block", "sleep", "86400"],
+                                              "--why=" + grund, "--mode=block",
+                                              "tail", "--pid=%d" % os.getpid(), "-f", "/dev/null"],
                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except OSError:
                 self.proz = None
@@ -313,8 +314,21 @@ def importieren(dateien, fortschritt, abbruch=None, ziel_basis=None, jpeg=False,
     return ziel_basis
 
 
+def kamera_freigeben():
+    """Shotwell will eine Kamera selbst oeffnen und meldet sonst "Kameramedium kann nicht ausgehaengt werden":
+    die gphoto2-Einhaengung des iPhones vorher loesen (die Dateien sind ja schon kopiert)."""
+    for m in Gio.VolumeMonitor.get().get_mounts():
+        if m.get_root().get_uri().startswith("gphoto2://"):
+            subprocess.run(["gio", "mount", "-u", m.get_root().get_uri()], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=10)
+
+
 def fotos_oeffnen(ordner):
     """Fotos (Shotwell) liest den Bilder-Ordner selbst ein, wenn "Ordner beobachten" an ist."""
+    try:
+        kamera_freigeben()
+    except Exception:
+        pass
     if shutil.which("gsettings"):
         subprocess.run(["gsettings", "set", "org.yorba.shotwell.preferences.files", "auto-import", "true"],
                        stderr=subprocess.DEVNULL)
