@@ -16,6 +16,6 @@ jobs:
   pruefen:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Eintraege kurz genug?
         run: python3 paket/neuigkeiten.py --pruefen
