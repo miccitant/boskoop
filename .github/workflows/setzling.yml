@@ -23,7 +23,7 @@ jobs:
   signieren:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Starter bauen (echtes Programm vor dem Skript)
         run: |
@@ -67,7 +67,7 @@ jobs:
           hdiutil detach /dev/$R || true
           exit $r
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: Probelauf-Bilder
@@ -145,7 +145,7 @@ jobs:
           ditto -c -k --keepParent "$A" Setzling.zip
           security delete-keychain "$KC"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Setzling
           path: Setzling.zip
