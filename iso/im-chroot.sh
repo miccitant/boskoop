@@ -51,7 +51,7 @@ apt-get install -y --no-install-recommends gir1.2-poppler-0.18 gir1.2-gst-plugin
     plocate xfce4-screenshooter || echo "HINWEIS: Pakete fuer Uebersicht/Spotlight unvollstaendig"
 ZULETZT='Umzugsassistent: Mac-Laufwerke (HFS+, APFS) und Time Machine lesen, HE'
 # Umzugsassistent: Mac-Laufwerke (HFS+, APFS) und Time Machine lesen, HEIC-Fotos anzeigen
-apt-get install -y hfsprogs tmfs heif-gdk-pixbuf heif-thumbnailer || echo "HINWEIS: Pakete fuer den Umzugsassistenten unvollstaendig"
+apt-get install -y hfsprogs tmfs heif-gdk-pixbuf heif-thumbnailer libheif-examples || echo "HINWEIS: Pakete fuer den Umzugsassistenten unvollstaendig"
 ZULETZT='Aeltere Macs mit Festplatte: Programme vorladen (startet nur bei HDD)'
 # Aeltere Macs mit Festplatte: Programme vorladen (startet nur bei HDD)
 apt-get install -y preload

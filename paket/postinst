@@ -123,6 +123,8 @@ command -v glib-compile-schemas >/dev/null && glib-compile-schemas /usr/share/gl
 if command -v ufw >/dev/null 2>&1; then
     for netz in 192.168.0.0/16 172.16.0.0/12 10.0.0.0/8; do
         ufw allow from "$netz" to any port 6001:6002 proto udp comment 'boskoop AirPlay Zeitabgleich' >/dev/null 2>&1 || true
+        # Brieftaube und iPhone: QR-Code-Seite (nur solange das Fenster offen ist, nur aus dem Heimnetz)
+        ufw allow from "$netz" to any port 53318 proto tcp comment 'boskoop Brieftaube iPhone' >/dev/null 2>&1 || true
     done
 fi
 # Dock: schon installierte System-Flatpaks (z.B. Signal) sofort berichtigen; danach macht es Flatpak selbst

@@ -62,7 +62,7 @@ if [ "${1:-an}" = an ]; then
     install -D -m 644 $S/touchegg.conf "$T"
     # Finder-Rechtsklick "Mit LocalSend senden" (AirDrop-Ersatz), nur wenn LocalSend da ist
     U=$HOME/.config/Thunar/uca.xml
-    if flatpak info org.localsend.localsend_app >/dev/null 2>&1 && [ -f "$U" ] && ! grep -q 'localsend_app' "$U"; then
+    if flatpak info org.localsend.localsend_app >/dev/null 2>&1 && [ -f "$U" ] && ! grep -q 'boskoop-brieftaube-iphone-1' "$U"; then
         python3 -I $S/localsend-aktion.py "$U"
     fi
     rm -f "$HOME/.config/Thunar/keine-uebersicht"

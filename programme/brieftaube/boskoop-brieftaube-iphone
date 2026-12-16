@@ -1,0 +1,757 @@
+#!/usr/bin/env python3
+"""boskoop-brieftaube-iphone: Brieftaube (wie AirDrop) mit dem iPhone, so einfach wie moeglich.
+Ein kleines Fenster mit drei Wegen:
+  - Vom iPhone empfangen:  QR-Code mit der iPhone-Kamera scannen, in Safari Fotos/Dateien waehlen, fertig.
+                           Keine App noetig. Kommt in Downloads an (iOS liefert Fotos dabei als JPEG).
+  - Zum iPhone schicken:   Dateien waehlen (oder im Finder Rechtsklick), QR-Code scannen, in Safari sichern.
+  - Brieftaube aufs iPhone: QR-Code zur LocalSend-App im App Store, kurze Anleitung, Name dieses Macs.
+Die Wege ohne App laufen ueber einen kleinen Webserver nur im Heimnetz (Port 53318, Firewall-Regel nur fuer
+private Netze), nur solange das Fenster offen ist, mit einem zufaelligen Schluessel in der Adresse.
+  boskoop-brieftaube-iphone                 Fenster
+  boskoop-brieftaube-iphone --senden DATEI…  gleich "Zum iPhone schicken" mit diesen Dateien
+  boskoop-brieftaube-iphone --empfangen      gleich "Vom iPhone empfangen"
+  boskoop-brieftaube-iphone --app            gleich "Brieftaube aufs iPhone"
+  boskoop-brieftaube-iphone --test-server    nur den Server (Konsole), zum Testen
+"""
+import gettext
+import glob
+import html
+import json
+import mimetypes
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+N_ = _T.ngettext
+
+PORT = int(os.environ.get("BOSKOOP_BRIEFTAUBE_PORT", "53318"))
+APP_STORE = "https://apps.apple.com/app/localsend/id1661733229"
+LOCALSEND = "org.localsend.localsend_app"
+BILDER = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif")
+FILME = (".mov", ".mp4", ".m4v")
+
+
+# ----------------------------------------------------------------------------------- Netz
+def ip_adresse():
+    """Adresse dieses Macs im Heimnetz (die Schnittstelle der Standardroute; es wird nichts gesendet)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))
+        ip = s.getsockname()[0]
+    except OSError:
+        ip = None
+    finally:
+        s.close()
+    if ip and not ip.startswith("127."):
+        return ip
+    return None
+
+
+def wlan_name():
+    try:
+        aus = subprocess.run(["nmcli", "-t", "-f", "active,ssid", "dev", "wifi"], capture_output=True, text=True,
+                             timeout=4).stdout
+        for z in aus.splitlines():
+            if z.startswith(("yes:", "ja:")):
+                return z.split(":", 1)[1].replace("\\:", ":")
+    except Exception:
+        pass
+    return None
+
+
+def downloads_ordner():
+    try:
+        p = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+        if p and p != os.path.expanduser("~"):
+            return p
+    except Exception:
+        pass
+    return os.path.expanduser("~/Downloads")
+
+
+def sauberer_name(name):
+    name = os.path.basename(name.replace("\\", "/")).strip()
+    name = "".join(c for c in name if c >= " " and c not in '/\x7f')
+    name = name.lstrip(".")[:180]
+    return name or "Datei"
+
+
+def freier_name(ordner, name):
+    """Wie am Mac: „Foto.jpg“, dann „Foto 2.jpg“, „Foto 3.jpg“ …"""
+    ziel = os.path.join(ordner, name)
+    stamm, endung = os.path.splitext(name)
+    i = 2
+    while os.path.exists(ziel) or os.path.exists(ziel + ".teil"):
+        ziel = os.path.join(ordner, "%s %d%s" % (stamm, i, endung))
+        i += 1
+    return ziel
+
+
+# ----------------------------------------------------------------------------------- Webseite fuers iPhone
+SEITE = """<!DOCTYPE html>
+<html lang="%(lang)s"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>%(titel)s</title>
+<style>
+:root { color-scheme: light dark; --akzent: #d2691e; --karte: #fff; --grund: #f2f2f7; --text: #1c1c1e; --leise: #6e6e73; }
+@media (prefers-color-scheme: dark) { :root { --karte: #1c1c1e; --grund: #000; --text: #f2f2f7; --leise: #98989d; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px -apple-system, system-ui, sans-serif; background: var(--grund); color: var(--text);
+       padding: env(safe-area-inset-top) 16px 40px 16px; }
+h1 { font-size: 28px; margin: 28px 4px 4px; }
+p.unter { color: var(--leise); margin: 0 4px 20px; font-size: 15px; }
+.karte { background: var(--karte); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+.knopf { display: block; width: 100%%; text-align: center; background: var(--akzent); color: #fff; border: 0;
+         border-radius: 12px; padding: 15px; font: 600 17px -apple-system, system-ui, sans-serif;
+         text-decoration: none; cursor: pointer; }
+.knopf.zart { background: rgba(127,127,127,.16); color: var(--akzent); }
+.datei { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(127,127,127,.2); }
+.datei:first-child { border-top: 0; }
+.datei .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.datei .info { color: var(--leise); font-size: 13px; }
+.datei a { color: var(--akzent); font-weight: 600; text-decoration: none; }
+img.bild { width: 100%%; border-radius: 10px; display: block; margin: 6px 0 4px; }
+.hinweis { color: var(--leise); font-size: 13px; margin: 4px 0 0; }
+progress { width: 100%%; height: 6px; accent-color: var(--akzent); }
+.ok { color: #34c759; font-weight: 600; }
+.fehler { color: #ff3b30; }
+input[type=file] { display: none; }
+</style></head><body>
+<h1>%(titel)s</h1><p class="unter">%(unter)s</p>
+%(inhalt)s
+</body></html>"""
+
+HOCHLADEN_JS = """<script>
+const T = %(texte)s;
+const liste = document.getElementById('liste'), wahl = document.getElementById('wahl');
+wahl.addEventListener('change', async () => {
+  const dateien = Array.from(wahl.files);
+  wahl.value = '';
+  if (!dateien.length) return;
+  liste.parentElement.style.display = '';
+  for (const d of dateien) {
+    const zeile = document.createElement('div'); zeile.className = 'datei';
+    zeile.innerHTML = '<div class="name"></div><div class="info"></div>';
+    zeile.querySelector('.name').textContent = d.name;
+    const info = zeile.querySelector('.info'), balken = document.createElement('progress');
+    balken.max = 1; balken.value = 0; info.textContent = T.wartet; zeile.appendChild(balken);
+    liste.appendChild(zeile);
+    d._zeile = zeile; d._info = info; d._balken = balken;
+  }
+  for (const d of dateien) {
+    await new Promise(fertig => {
+      const x = new XMLHttpRequest();
+      x.open('POST', 'hoch?name=' + encodeURIComponent(d.name));
+      x.upload.onprogress = e => { if (e.lengthComputable) { d._balken.value = e.loaded / e.total;
+                                   d._info.textContent = Math.round(100 * e.loaded / e.total) + ' %%'; } };
+      x.onload = () => { d._balken.remove();
+        if (x.status == 200) { d._info.textContent = T.da; d._info.className = 'info ok'; }
+        else { d._info.textContent = T.fehler; d._info.className = 'info fehler'; } fertig(); };
+      x.onerror = () => { d._balken.remove(); d._info.textContent = T.fehler; d._info.className = 'info fehler'; fertig(); };
+      d._info.textContent = '0 %%';
+      x.send(d);
+    });
+  }
+});
+</script>"""
+
+
+def seite_empfangen(mac):
+    inhalt = ('<div class="karte"><label class="knopf" for="wahl">%s</label>'
+              '<input id="wahl" type="file" multiple>'
+              '<p class="hinweis">%s</p></div>'
+              '<div class="karte" style="display:none"><div id="liste"></div></div>') % (
+        html.escape(_("Fotos oder Dateien auswählen")),
+        html.escape(_("Du kannst mehrere auf einmal auswählen. Lass diese Seite offen, bis überall ✓ steht.")))
+    texte = {"wartet": _("wartet …"), "da": "✓ " + _("Angekommen"), "fehler": _("Hat nicht geklappt")}
+    inhalt += HOCHLADEN_JS % {"texte": json.dumps(texte, ensure_ascii=False)}
+    return SEITE % {"lang": SPRACHE, "titel": html.escape(_("An „%s“ schicken") % mac),
+                    "unter": html.escape(_("Brieftaube von boskoop · nur in deinem WLAN")), "inhalt": inhalt}
+
+
+def seite_holen(mac, dateien):
+    teile = []
+    for i, p in enumerate(dateien):
+        name = os.path.basename(p)
+        try:
+            g = os.path.getsize(p)
+        except OSError:
+            continue
+        gr = ("%.1f MB" % (g / 1e6)) if g >= 1e6 else ("%d KB" % max(1, g // 1000))
+        e = os.path.splitext(name)[1].lower()
+        if e in BILDER and e not in (".heic", ".heif"):
+            teile.append('<div class="karte"><img class="bild" src="v/%d" alt="%s"><p class="hinweis">%s</p></div>' % (
+                i, html.escape(name), html.escape(_("Bild lange drücken, dann „Zu Fotos hinzufügen“."))))
+            continue
+        tipp = _("Laden, dann in der Dateien-App teilen und „Video sichern“.") if e in FILME else \
+            _("Landet in der Dateien-App unter Downloads.")
+        teile.append('<div class="karte"><div class="datei"><div class="name">%s<div class="info">%s</div></div>'
+                     '<a href="d/%d" download="%s">%s</a></div><p class="hinweis">%s</p></div>' % (
+                         html.escape(name), gr, i, html.escape(name, quote=True), html.escape(_("Laden")),
+                         html.escape(tipp)))
+    if not teile:
+        teile.append('<div class="karte">%s</div>' % html.escape(_("Gerade ist nichts zum Abholen da.")))
+    return SEITE % {"lang": SPRACHE, "titel": html.escape(_("Von „%s“") % mac),
+                    "unter": html.escape(_("Brieftaube von boskoop · nur in deinem WLAN")), "inhalt": "".join(teile)}
+
+
+# ----------------------------------------------------------------------------------- Server
+class Taubenschlag:
+    """Kleiner Webserver, nur solange das Fenster offen ist. Rueckmeldungen ueber Funktionen (aus Threads!)."""
+
+    def __init__(self, mac_name, ziel_ordner=None):
+        self.mac = mac_name
+        self.schluessel = secrets.token_urlsafe(9)
+        self.ziel = ziel_ordner or downloads_ordner()
+        self.dateien = []
+        self.empfangen_an = False
+        self.holen_an = False
+        self.bei_besuch = lambda art: None
+        self.bei_fortschritt = lambda name, fertig, gesamt: None
+        self.bei_angekommen = lambda pfad: None
+        self.server = None
+
+    def adresse(self, art):
+        ip = ip_adresse()
+        if not ip:
+            return None
+        return "http://%s:%d/%s/%s/" % (ip, self.server.server_address[1], self.schluessel, art)
+
+    def starten(self):
+        schlag = self
+
+        class Anfrage(BaseHTTPRequestHandler):
+            server_version = "boskoop-brieftaube"
+            sys_version = ""
+
+            def log_message(self, *a):
+                pass
+
+            def _teile(self):
+                pfad = urllib.parse.urlsplit(self.path)
+                t = pfad.path.strip("/").split("/")
+                if len(t) < 2 or not secrets.compare_digest(t[0], schlag.schluessel):
+                    return None, None, pfad
+                return t[1], t[2:], pfad
+
+            def _antwort(self, code, text, art="text/html; charset=utf-8"):
+                b = text.encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", art)
+                self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                self.wfile.write(b)
+
+            def do_GET(self):
+                art, rest, _p = self._teile()
+                if art == "bringen" and schlag.empfangen_an and not rest:
+                    schlag.bei_besuch("bringen")
+                    return self._antwort(200, seite_empfangen(schlag.mac))
+                if art == "holen" and schlag.holen_an:
+                    if not rest:
+                        schlag.bei_besuch("holen")
+                        return self._antwort(200, seite_holen(schlag.mac, schlag.dateien))
+                    if len(rest) == 2 and rest[0] in ("d", "v") and rest[1].isdigit() \
+                            and int(rest[1]) < len(schlag.dateien):
+                        return self._datei(schlag.dateien[int(rest[1])], rest[0] == "d")
+                return self._antwort(404, "<h1>404</h1>")
+
+            def _datei(self, p, herunterladen):
+                try:
+                    f = open(p, "rb")
+                    g = os.fstat(f.fileno()).st_size
+                except OSError:
+                    return self._antwort(404, "<h1>404</h1>")
+                with f:
+                    name = os.path.basename(p)
+                    self.send_response(200)
+                    self.send_header("Content-Type", mimetypes.guess_type(name)[0] or "application/octet-stream")
+                    self.send_header("Content-Length", str(g))
+                    q = urllib.parse.quote(name)
+                    self.send_header("Content-Disposition", "%s; filename*=UTF-8''%s" % (
+                        "attachment" if herunterladen else "inline", q))
+                    self.end_headers()
+                    try:
+                        shutil.copyfileobj(f, self.wfile, 256 * 1024)
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+
+            def do_POST(self):
+                art, rest, p = self._teile()
+                if art != "bringen" or rest != ["hoch"] or not schlag.empfangen_an:
+                    return self._antwort(404, "<h1>404</h1>")
+                try:
+                    laenge = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    return self._antwort(411, "")
+                q = urllib.parse.parse_qs(p.query)
+                name = sauberer_name(q.get("name", ["Datei"])[0])
+                os.makedirs(schlag.ziel, exist_ok=True)
+                frei = shutil.disk_usage(schlag.ziel).free
+                if laenge > frei - 200 * 1024 * 1024:
+                    return self._antwort(507, "voll")
+                ziel = freier_name(schlag.ziel, name)
+                tmp = ziel + ".teil"
+                fertig = 0
+                try:
+                    with open(tmp, "wb") as f:
+                        while fertig < laenge:
+                            stueck = self.rfile.read(min(256 * 1024, laenge - fertig))
+                            if not stueck:
+                                raise ConnectionResetError
+                            f.write(stueck)
+                            fertig += len(stueck)
+                            schlag.bei_fortschritt(name, fertig, laenge)
+                    os.replace(tmp, ziel)
+                except Exception:
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                    schlag.bei_fortschritt(name, -1, laenge)
+                    return
+                schlag.bei_angekommen(ziel)
+                self._antwort(200, "ok", "text/plain")
+
+        self.server = ThreadingHTTPServer(("0.0.0.0", PORT), Anfrage)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def stoppen(self):
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+
+
+# ----------------------------------------------------------------------------------- LocalSend
+def localsend_da():
+    return any(os.path.isdir(os.path.join(b, "app", LOCALSEND)) for b in
+               ("/var/lib/flatpak", os.path.expanduser("~/.local/share/flatpak")))
+
+
+def localsend_name():
+    """Unter diesem Namen sieht das iPhone diesen Mac in LocalSend (sonst None)."""
+    for p in glob.glob(os.path.expanduser("~/.var/app/%s/**/shared_preferences.json" % LOCALSEND), recursive=True):
+        try:
+            d = json.load(open(p, encoding="utf-8"))
+            n = d.get("flutter.ls_alias")
+            if n:
+                return n
+        except (OSError, ValueError):
+            pass
+    return None
+
+
+def localsend_oeffnen():
+    befehl = ["flatpak", "run", LOCALSEND]
+    if shutil.which("boskoop-nach-vorn"):
+        befehl = ["boskoop-nach-vorn", "-e", "-k", LOCALSEND] + befehl
+    subprocess.Popen(befehl, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def mac_name():
+    n = socket.gethostname().split(".")[0]
+    return n or "boskoop"
+
+
+# ----------------------------------------------------------------------------------- Fenster
+CSS = b"""
+.brieftaube { background-color: @theme_bg_color; }
+.brieftaube .kopf-titel { font-weight: bold; font-size: 15pt; }
+.brieftaube .unter { color: alpha(@theme_fg_color, 0.62); font-size: 9.5pt; }
+.brieftaube .gruppe { background-color: alpha(@theme_fg_color, 0.045); border-radius: 10px;
+                      border: 1px solid alpha(@theme_fg_color, 0.10); }
+.brieftaube .gruppe row { padding: 10px 12px; border-radius: 10px; }
+.brieftaube .gruppe row:hover { background-color: alpha(@theme_fg_color, 0.06); }
+.brieftaube .zeilen-titel { font-weight: bold; }
+.brieftaube .schritt-nr { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color;
+                          border-radius: 11px; min-width: 22px; min-height: 22px; font-weight: bold; font-size: 9pt; }
+.brieftaube .zurueck { border: none; box-shadow: none; background: none; color: @theme_selected_bg_color;
+                       padding: 2px 4px; }
+.brieftaube .haupt { background-image: none; background-color: @theme_selected_bg_color;
+                     color: @theme_selected_fg_color; border-color: transparent; border-radius: 7px; }
+.brieftaube .qr-rahmen { background-color: #ffffff; border-radius: 14px; padding: 10px; }
+.brieftaube .adresse { font-family: monospace; font-size: 8.5pt; color: alpha(@theme_fg_color, 0.55); }
+.brieftaube .ok { color: #2e9e4f; }
+"""
+
+
+def fenster(start=None, dateien=None):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib
+    GLib.set_prgname("boskoop-brieftaube")          # Fensterklasse (Dock, ⌘Tab)
+    from gi.repository import Gtk, Gdk, Pango
+    sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
+    import qrcodegen
+
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    ruhig = not Gtk.Settings.get_default().props.gtk_enable_animations
+
+    mac = mac_name()
+    schlag = Taubenschlag(mac)
+    schlag.dateien = [os.path.abspath(p) for p in (dateien or []) if os.path.isfile(p)]
+    server_fehler = None
+    try:
+        schlag.starten()
+    except OSError as e:
+        server_fehler = str(e)
+
+    w = Gtk.Window(title=_("Mit dem iPhone teilen"))
+    w.set_icon_name("send-to")
+    w.set_default_size(440, 600)
+    w.set_position(Gtk.WindowPosition.CENTER)
+    w.get_style_context().add_class("brieftaube")
+    w.connect("destroy", lambda *_a: (schlag.stoppen(), Gtk.main_quit()))
+    w.connect("key-press-event", lambda _w, e: (w.destroy(), True)[1] if e.keyval == Gdk.KEY_Escape
+              or (e.keyval in (Gdk.KEY_w, Gdk.KEY_q) and e.state & Gdk.ModifierType.CONTROL_MASK) else False)
+
+    stack = Gtk.Stack()
+    stack.set_transition_type(Gtk.StackTransitionType.NONE if ruhig else Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+    stack.set_transition_duration(180)
+    w.add(stack)
+
+    def label(text, klasse=None, xalign=0.0, wrap=True):
+        lb = Gtk.Label(label=text, xalign=xalign)
+        lb.set_line_wrap(wrap)
+        lb.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        if klasse:
+            lb.get_style_context().add_class(klasse)
+        return lb
+
+    def seite(titel, unter, zurueck=True):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_start(22)
+        box.set_margin_end(22)
+        box.set_margin_top(14)
+        box.set_margin_bottom(18)
+        if zurueck:
+            zb = Gtk.Button(label="‹ " + _("Zurück"))
+            zb.get_style_context().add_class("zurueck")
+            zb.set_halign(Gtk.Align.START)
+            zb.connect("clicked", lambda _b: zeigen("start"))
+            box.pack_start(zb, False, False, 0)
+        kopf = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        bild = Gtk.Image.new_from_icon_name("send-to", Gtk.IconSize.DIALOG)
+        bild.set_pixel_size(48)
+        kopf.pack_start(bild, False, False, 0)
+        tb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        tb.set_valign(Gtk.Align.CENTER)
+        tb.pack_start(label(titel, "kopf-titel"), False, False, 0)
+        if unter:
+            tb.pack_start(label(unter, "unter"), False, False, 0)
+        kopf.pack_start(tb, True, True, 0)
+        box.pack_start(kopf, False, False, 4)
+        rollen = Gtk.ScrolledWindow()
+        rollen.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        innen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        rollen.add(innen)
+        box.pack_start(rollen, True, True, 0)
+        return box, innen
+
+    def qr_bild(text, groesse=196):
+        code = qrcodegen.QrCode.encode_text(text, qrcodegen.QrCode.Ecc.MEDIUM)
+        da = Gtk.DrawingArea()
+        da.set_size_request(groesse, groesse)
+
+        def malen(_w, cr):
+            n = code.get_size()
+            s = groesse / n
+            cr.set_source_rgb(1, 1, 1)
+            cr.paint()
+            cr.set_source_rgb(0.08, 0.08, 0.1)
+            for y in range(n):
+                for x in range(n):
+                    if code.get_module(x, y):
+                        cr.rectangle(x * s, y * s, s + 0.3, s + 0.3)
+            cr.fill()
+        da.connect("draw", malen)
+        rahmen = Gtk.Box()
+        rahmen.get_style_context().add_class("qr-rahmen")
+        rahmen.add(da)
+        rahmen.set_halign(Gtk.Align.CENTER)
+        return rahmen
+
+    def schritte(liste):
+        g = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        for i, t in enumerate(liste, 1):
+            z = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            nr = Gtk.Label(label=str(i))
+            nr.get_style_context().add_class("schritt-nr")
+            nr.set_valign(Gtk.Align.START)
+            z.pack_start(nr, False, False, 0)
+            z.pack_start(label(t), True, True, 0)
+            g.pack_start(z, False, False, 0)
+        return g
+
+    def netz_hinweis():
+        wl = wlan_name()
+        if not ip_adresse():
+            return label(_("Dieser Mac ist mit keinem Netz verbunden. Verbinde ihn mit deinem WLAN."), "unter")
+        if wl:
+            return label(_("Dieser Mac ist im WLAN „%s“. Das iPhone muss im selben WLAN sein.") % wl, "unter")
+        return label(_("Das iPhone muss im selben Netz sein wie dieser Mac."), "unter")
+
+    # ------------------------------------------------------------------ Startseite
+    start_box, start_innen = seite(_("Mit dem iPhone teilen"),
+                                   _("Fotos und Dateien drahtlos tauschen, wie mit AirDrop."), zurueck=False)
+    gruppe = Gtk.ListBox()
+    gruppe.set_selection_mode(Gtk.SelectionMode.NONE)
+    gruppe.get_style_context().add_class("gruppe")
+    eintraege = [
+        ("empfangen", "folder-download", _("Vom iPhone empfangen"),
+         _("QR-Code scannen, Fotos wählen, fertig. Keine App nötig.")),
+        ("senden", "document-send", _("Zum iPhone schicken"),
+         _("Dateien wählen, QR-Code scannen und am iPhone sichern.")),
+        ("app", "phone", _("Brieftaube aufs iPhone holen"),
+         _("Mit der kostenlosen App LocalSend geht es ohne QR-Code, in beide Richtungen.")),
+    ]
+    for key, sym, titel, text in eintraege:
+        row = Gtk.ListBoxRow()
+        row.ziel = key
+        z = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        b = Gtk.Image.new_from_icon_name(sym, Gtk.IconSize.DND)
+        b.set_pixel_size(28)
+        z.pack_start(b, False, False, 0)
+        tb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        tb.pack_start(label(titel, "zeilen-titel"), False, False, 0)
+        tb.pack_start(label(text, "unter"), False, False, 0)
+        z.pack_start(tb, True, True, 0)
+        z.pack_start(Gtk.Image.new_from_icon_name("go-next-symbolic", Gtk.IconSize.MENU), False, False, 0)
+        row.add(z)
+        gruppe.add(row)
+    gruppe.connect("row-activated", lambda _l, r: zeigen(r.ziel))
+    start_innen.pack_start(gruppe, False, False, 0)
+    start_innen.pack_start(netz_hinweis(), False, False, 0)
+    stack.add_named(start_box, "start")
+
+    # ------------------------------------------------------------------ Vom iPhone empfangen
+    emp_box, emp_innen = seite(_("Vom iPhone empfangen"), _("Keine App nötig, nur die Kamera."))
+    emp_qr_platz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    emp_innen.pack_start(emp_qr_platz, False, False, 0)
+    emp_innen.pack_start(schritte([
+        _("Öffne am iPhone die Kamera und richte sie auf den QR-Code."),
+        _("Tippe auf den gelben Link. Safari öffnet sich."),
+        _("Tippe auf „Fotos oder Dateien auswählen“ und wähle aus."),
+        _("Fertig: alles landet hier im Ordner Downloads."),
+    ]), False, False, 0)
+    emp_status = label("", "unter")
+    emp_innen.pack_start(emp_status, False, False, 0)
+    emp_balken = Gtk.ProgressBar()
+    emp_balken.set_no_show_all(True)
+    emp_innen.pack_start(emp_balken, False, False, 0)
+    emp_liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    emp_innen.pack_start(emp_liste, False, False, 0)
+    emp_zeigen = Gtk.Button(label=_("In Downloads zeigen"))
+    emp_zeigen.set_halign(Gtk.Align.CENTER)
+    emp_zeigen.set_no_show_all(True)
+    emp_zeigen.connect("clicked", lambda _b: subprocess.Popen(["xdg-open", schlag.ziel], start_new_session=True))
+    emp_innen.pack_start(emp_zeigen, False, False, 0)
+    emp_innen.pack_start(netz_hinweis(), False, False, 0)
+    stack.add_named(emp_box, "empfangen")
+    angekommen = []
+
+    def besuch(art):
+        def ui():
+            if art == "bringen" and not angekommen:
+                emp_status.set_text(_("Das iPhone ist verbunden. Wähle dort die Fotos aus."))
+            elif art == "holen":
+                send_status.set_text(_("Das iPhone ist verbunden."))
+            return False
+        GLib.idle_add(ui)
+
+    def fortschritt(name, fertig, gesamt):
+        def ui():
+            if fertig < 0:
+                emp_balken.hide()
+                emp_status.set_text(_("„%s“ ist nicht ganz angekommen. Bitte nochmal schicken.") % name)
+            elif fertig < gesamt:
+                emp_balken.show()
+                emp_balken.set_fraction(fertig / max(1, gesamt))
+                emp_status.set_text(_("Empfange „%s“ …") % name)
+            return False
+        GLib.idle_add(ui)
+
+    def angekommen_neu(pfad):
+        def ui():
+            angekommen.append(pfad)
+            emp_balken.hide()
+            emp_status.set_text(N_("%d Objekt angekommen", "%d Objekte angekommen", len(angekommen))
+                                % len(angekommen))
+            zl = label("✓  " + os.path.basename(pfad), "ok")
+            zl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            zl.show()
+            emp_liste.pack_start(zl, False, False, 0)
+            emp_zeigen.show()
+            return False
+        GLib.idle_add(ui)
+
+    schlag.bei_besuch = besuch
+    schlag.bei_fortschritt = fortschritt
+    schlag.bei_angekommen = angekommen_neu
+
+    # ------------------------------------------------------------------ Zum iPhone schicken
+    send_box, send_innen = seite(_("Zum iPhone schicken"), _("Keine App nötig, nur die Kamera."))
+    send_qr_platz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    send_innen.pack_start(send_qr_platz, False, False, 0)
+    send_liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    send_innen.pack_start(send_liste, False, False, 0)
+    knopfreihe = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    knopfreihe.set_halign(Gtk.Align.CENTER)
+    waehlen = Gtk.Button(label=_("Dateien auswählen …"))
+    knopfreihe.pack_start(waehlen, False, False, 0)
+    send_innen.pack_start(knopfreihe, False, False, 0)
+    send_schritte = schritte([
+        _("Öffne am iPhone die Kamera und richte sie auf den QR-Code."),
+        _("Tippe auf den gelben Link. Safari zeigt die Dateien."),
+        _("Fotos: Bild lange drücken, „Zu Fotos hinzufügen“. Andere Dateien: „Laden“."),
+    ])
+    send_innen.pack_start(send_schritte, False, False, 0)
+    send_status = label("", "unter")
+    send_innen.pack_start(send_status, False, False, 0)
+    send_innen.pack_start(netz_hinweis(), False, False, 0)
+    stack.add_named(send_box, "senden")
+
+    def send_auffrischen():
+        for c in send_liste.get_children():
+            c.destroy()
+        for p in schlag.dateien:
+            zl = label("•  " + os.path.basename(p))
+            zl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            send_liste.pack_start(zl, False, False, 0)
+        send_liste.show_all()
+        waehlen.set_label(_("Weitere hinzufügen …") if schlag.dateien else _("Dateien auswählen …"))
+        waehlen.get_style_context().remove_class("haupt") if schlag.dateien else \
+            waehlen.get_style_context().add_class("haupt")
+        send_qr_platz.set_visible(bool(schlag.dateien))
+        send_schritte.set_visible(bool(schlag.dateien))
+
+    def waehlen_klick(_b):
+        d = Gtk.FileChooserNative.new(_("Zum iPhone schicken"), w, Gtk.FileChooserAction.OPEN,
+                                      _("Auswählen"), _("Abbrechen"))
+        d.set_select_multiple(True)
+        if d.run() == Gtk.ResponseType.ACCEPT:
+            for p in d.get_filenames():
+                if os.path.isfile(p) and p not in schlag.dateien:
+                    schlag.dateien.append(p)
+        d.destroy()
+        send_auffrischen()
+    waehlen.connect("clicked", waehlen_klick)
+
+    # ------------------------------------------------------------------ LocalSend aufs iPhone
+    app_box, app_innen = seite(_("Brieftaube aufs iPhone holen"),
+                               _("Einmal einrichten, dann so bequem wie AirDrop."))
+    app_innen.pack_start(qr_bild(APP_STORE, 168), False, False, 0)
+    app_innen.pack_start(label(_("QR-Code mit der iPhone-Kamera scannen: er öffnet LocalSend im App Store "
+                                 "(kostenlos, ohne Werbung)."), "unter", xalign=0.5), False, False, 0)
+    ls_name = localsend_name()
+    app_innen.pack_start(schritte([
+        _("LocalSend am iPhone laden und öffnen. Lokales Netzwerk erlauben, wenn das iPhone fragt."),
+        _("Hier die Brieftaube öffnen. iPhone und Mac müssen im selben WLAN sein."),
+        (_("Senden: in der Brieftaube auf „Senden“, Dateien wählen, dann das iPhone antippen. "
+           "Dieser Mac heißt dort „%s“.") % ls_name) if ls_name else
+        _("Senden: in der Brieftaube auf „Senden“, Dateien wählen, dann das iPhone antippen."),
+        _("Vom iPhone: in LocalSend auf „Senden“, Fotos wählen, dann diesen Mac antippen."),
+    ]), False, False, 0)
+    if localsend_da():
+        ob = Gtk.Button(label=_("Brieftaube öffnen"))
+        ob.get_style_context().add_class("haupt")
+        ob.set_halign(Gtk.Align.CENTER)
+        ob.connect("clicked", lambda _b: localsend_oeffnen())
+        app_innen.pack_start(ob, False, False, 0)
+    else:
+        app_innen.pack_start(label(_("Die Brieftaube (LocalSend) ist auf diesem Mac noch nicht installiert. "
+                                     "Du findest sie im App Store von boskoop."), "unter"), False, False, 0)
+    stack.add_named(app_box, "app")
+
+    # ------------------------------------------------------------------ Umschalten
+    def qr_setzen(platz, art):
+        for c in platz.get_children():
+            c.destroy()
+        if server_fehler:
+            platz.pack_start(label(_("Die Brieftaube kann gerade nicht empfangen (%s). Läuft sie schon in "
+                                     "einem anderen Fenster?") % server_fehler, "unter"), False, False, 0)
+        else:
+            url = schlag.adresse(art)
+            if not url:
+                platz.pack_start(label(_("Kein Netz: verbinde diesen Mac mit deinem WLAN, dann erscheint "
+                                         "hier der QR-Code."), "unter"), False, False, 0)
+                GLib.timeout_add_seconds(3, lambda: (qr_setzen(platz, art), False)[1]
+                                         if stack.get_visible_child_name() in ("empfangen", "senden") else False)
+            else:
+                platz.pack_start(qr_bild(url), False, False, 0)
+                a = label(url, "adresse", xalign=0.5)
+                a.set_selectable(True)
+                platz.pack_start(a, False, False, 0)
+        platz.show_all()
+
+    def zeigen(name):
+        schlag.empfangen_an = name == "empfangen"
+        schlag.holen_an = name == "senden"
+        if name == "empfangen":
+            qr_setzen(emp_qr_platz, "bringen")
+        elif name == "senden":
+            qr_setzen(send_qr_platz, "holen")
+            send_auffrischen()
+        stack.set_transition_type(Gtk.StackTransitionType.NONE if ruhig else (
+            Gtk.StackTransitionType.SLIDE_RIGHT if name == "start" else Gtk.StackTransitionType.SLIDE_LEFT))
+        stack.set_visible_child_name(name)
+
+    w.show_all()
+    zeigen(start or ("senden" if schlag.dateien else "start"))
+    if start == "senden" and not schlag.dateien:
+        GLib.idle_add(lambda: (waehlen_klick(None), False)[1])
+    Gtk.main()
+
+
+def main():
+    a = sys.argv[1:]
+    if a and a[0] == "--test-server":
+        s = Taubenschlag(mac_name(), ziel_ordner=a[1] if len(a) > 1 else None)
+        s.dateien = a[2:]
+        s.empfangen_an = s.holen_an = True
+        s.bei_angekommen = lambda p: print("angekommen:", p, flush=True)
+        s.starten()
+        print(s.adresse("bringen") or "kein Netz", flush=True)
+        print(s.adresse("holen") or "kein Netz", flush=True)
+        try:
+            threading.Event().wait()
+        except KeyboardInterrupt:
+            s.stoppen()
+        return
+    if a and a[0] == "--senden":
+        fenster("senden", a[1:])
+    elif a and a[0] == "--empfangen":
+        fenster("empfangen")
+    elif a and a[0] == "--app":
+        fenster("app")
+    else:
+        fenster()
+
+
+if __name__ == "__main__":
+    main()

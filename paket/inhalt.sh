@@ -404,6 +404,12 @@ IF=$C/programme/iphone-fotos
 put $IF/boskoop-iphone-fotos          usr/local/bin/boskoop-iphone-fotos 755
 put $IF/boskoop-iphone-fotos.desktop  usr/local/share/applications/boskoop-iphone-fotos.desktop 644
 
+# ---------- Brieftaube und iPhone: QR-Code ohne App, LocalSend einrichten ----------
+BT=$C/programme/brieftaube
+put $BT/boskoop-brieftaube-iphone          usr/local/bin/boskoop-brieftaube-iphone 755
+put $BT/boskoop-brieftaube-iphone.desktop  usr/local/share/applications/boskoop-brieftaube-iphone.desktop 644
+put $BT/qrcodegen.py                       usr/share/boskoop/lib/qrcodegen.py 644
+
 # ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------
 PK=$C/programme/papierkorb
 mkdir -p "$R/usr/share/boskoop/papierkorb"; rsync -a --exclude LIESMICH.md "$PK/" "$R/usr/share/boskoop/papierkorb/quelle/"
