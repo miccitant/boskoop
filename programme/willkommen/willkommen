@@ -771,6 +771,20 @@ def page_hallo():
     b.pack_start(lab(_("Dein Mac hat ein zweites Leben bekommen: schnell, sicher und kostenlos.\n"
                        "In ein paar Schritten zeigen wir dir, was gleich ist wie am Mac und was neu ist."),
                      "untertitel", xalign=0.5), False, False, 0)
+    # Gleich am Anfang: der Umzugsassistent ist nicht nur Teil der Tour, sondern jederzeit da
+    k = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+    k.get_style_context().add_class("karte")
+    k.set_halign(Gtk.Align.CENTER)
+    k.set_margin_top(8)
+    k.pack_start(Gtk.Image.new_from_icon_name("daten-uebernehmen", Gtk.IconSize.DIALOG), False, False, 0)
+    t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    t.pack_start(lab(_("Daten vom alten Mac mitnehmen?"), "kartentitel"), False, False, 0)
+    t.pack_start(lab(_("Der Umzugsassistent kommt gleich in der Tour, und du kannst ihn jederzeit wieder starten: "
+                       "⌘ + Leertaste drücken und „Umzug“ tippen, oder in den Systemeinstellungen unter Allgemein."),
+                     "klein"), False, False, 0)
+    t.set_size_request(460, -1)
+    k.pack_start(t, False, False, 0)
+    b.pack_start(k, False, False, 0)
     return b
 
 
@@ -1131,8 +1145,9 @@ def page_umzug():
     k.get_style_context().add_class("blau")
     k.connect("clicked", lambda *_: start_bg("daten-uebernehmen"))
     zeile.pack_start(k, False, False, 0)
-    zeile.pack_start(lab(_("Kein Mac zum Übernehmen? Einfach auf „Weiter“. Du findest den Assistenten "
-                           "jederzeit im Menü unter Zubehör > „Daten vom Mac übernehmen“."), "klein"), True, True, 0)
+    zeile.pack_start(lab(_("Kein Mac zum Übernehmen, oder lieber später? Einfach auf „Weiter“. Den Assistenten "
+                           "startest du jederzeit wieder: ⌘ + Leertaste und „Umzug“ tippen, im Obstkorb oder in den "
+                           "Systemeinstellungen unter Allgemein."), "klein"), True, True, 0)
     b.pack_start(zeile, False, False, 6)
     return b
 
