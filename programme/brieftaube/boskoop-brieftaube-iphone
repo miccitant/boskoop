@@ -51,8 +51,37 @@ FILME = (".mov", ".mp4", ".m4v")
 
 
 # ----------------------------------------------------------------------------------- Netz
+def _iphone_kabel(schnitt):
+    """True fuer das USB-Netz eines angesteckten iPhones (Treiber ipheth): das faellt weg, sobald das Kabel
+    abgezogen wird, und gehoert nicht in den QR-Code."""
+    try:
+        return os.path.basename(os.readlink("/sys/class/net/%s/device/driver" % schnitt)) == "ipheth"
+    except OSError:
+        return False
+
+
 def ip_adresse():
-    """Adresse dieses Macs im Heimnetz (die Schnittstelle der Standardroute; es wird nichts gesendet)."""
+    """Adresse dieses Macs im Heimnetz: WLAN/LAN zuerst, das USB-Netz eines angesteckten iPhones
+    (Persoenlicher Hotspot, 172.20.10.x) nur, wenn es sonst nichts gibt. Es wird nichts gesendet."""
+    try:
+        aus = subprocess.run(["ip", "-4", "-o", "addr", "show", "scope", "global"], capture_output=True, text=True,
+                             timeout=4).stdout
+        gute, kabel = [], []
+        for z in aus.splitlines():
+            t = z.split()
+            if len(t) < 4 or t[2] != "inet":
+                continue
+            schnitt, ip = t[1], t[3].split("/")[0]
+            if schnitt.startswith(("docker", "br-", "virbr", "veth", "tun", "wg", "lo")):
+                continue
+            (kabel if _iphone_kabel(schnitt) or ip.startswith("172.20.10.") else gute).append(
+                (0 if schnitt.startswith("wl") else 1, ip))
+        if gute:
+            return sorted(gute)[0][1]
+        if kabel:
+            return kabel[0][1]
+    except Exception:
+        pass
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("192.0.2.1", 9))
