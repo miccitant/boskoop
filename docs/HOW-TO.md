@@ -72,7 +72,7 @@ There is a free app for this called **balenaEtcher**.
 1. Turn off the Mac and plug in the stick.
 2. Turn it on and **immediately hold down the Option key (⌥, also "alt")** until icons appear.
 3. Click the yellow **"EFI Boot"** icon (or choose it with the arrow keys and press Enter).
-4. A menu with white text appears. Choose **"Start boskoop"** and press Enter. After a minute or two you see the boskoop desktop.
+4. A menu with white text appears. Choose **"Start boskoop … - English"** (the second entry; the first starts in German) and press Enter. After a minute or two you see the boskoop desktop.
 
 Now boskoop runs from the stick only. Nothing on the Mac has changed yet. Take your time to check that Wi-Fi, sound and the trackpad work. If you change your mind: turn it off, pull out the stick, and your Mac starts as before.
 

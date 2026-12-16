@@ -31,8 +31,8 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 1. **Daten sichern**, zum Beispiel mit Time Machine. Beim Installieren wird macOS gelöscht.
 2. **boskoop herunterladen:** [boskoop-22.3.4.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Weitere Orte: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent).
 3. **Auf einen USB-Stick schreiben** (mind. 8 GB) mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io). Auf macOS 10.15 (Catalina) ist dessen Symbol durchgestrichen, dort [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) nehmen. Auf macOS 10.14 und älter den Stick an einem anderen Computer machen. Genaue Schritte mit Prüfsumme: [So geht's](docs/SO-GEHTS.md).
-4. **Vom Stick starten:** Mac einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop“. Jetzt kannst du alles gefahrlos ausprobieren.
-5. **Installieren:** auf dem Schreibtisch „Install boskoop 22.3.4“ doppelklicken und den Fragen folgen.
+4. **Vom Stick starten:** Mac einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop … - Deutsch“ (vorausgewählt). Jetzt kannst du alles gefahrlos ausprobieren.
+5. **Installieren:** auf dem Schreibtisch „boskoop 22.3.4 installieren“ doppelklicken und den Fragen folgen.
 6. **Daten zurückholen** mit dem Umzugsassistenten in der Willkommenstour.
 
 **macOS behalten?** boskoop lässt sich auch auf eine externe Platte installieren, die mit ⌥ startet. Die eingebaute Festplatte bleibt dabei unberührt: [so geht das](docs/ANLEITUNG.md#auf-eine-externe-platte-installieren-macos-bleibt) (ab boskoop 22.3.4).

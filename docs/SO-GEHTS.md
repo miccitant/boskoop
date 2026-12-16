@@ -72,7 +72,7 @@ Dafür gibt es das kostenlose Programm **balenaEtcher**.
 1. Den Mac ausschalten und den Stick einstecken.
 2. Einschalten und **sofort die Option-Taste (⌥, auch „alt“) gedrückt halten**, bis Symbole erscheinen.
 3. Das gelbe Symbol **„EFI Boot“** anklicken (oder mit den Pfeiltasten wählen und Enter drücken).
-4. Es erscheint ein Menü mit weißer Schrift. **„Start boskoop“** wählen und Enter drücken. Nach ein bis zwei Minuten siehst du den boskoop-Schreibtisch.
+4. Es erscheint ein Menü mit weißer Schrift. **„Start boskoop … - Deutsch“** ist schon ausgewählt, einfach Enter drücken (für Englisch den Eintrag darunter wählen). Nach ein bis zwei Minuten siehst du den boskoop-Schreibtisch.
 
 Jetzt läuft boskoop nur vom Stick. Auf dem Mac ist noch nichts verändert. Probier in Ruhe aus, ob WLAN, Ton und Trackpad gehen. Wenn du doch nicht willst: ausschalten, Stick abziehen, und dein Mac startet wie vorher.
 
@@ -80,7 +80,7 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 
 ## Schritt 5: boskoop fest installieren
 
-1. Auf dem Schreibtisch doppelt auf **„Install boskoop 22.3.4“** klicken. (Das Symbol ist englisch beschriftet, weil das Live-System englisch startet. Im Installer wählst du gleich als Erstes Deutsch.)
+1. Auf dem Schreibtisch doppelt auf **„boskoop 22.3.4 installieren“** klicken. Deutsch und die deutsche Tastatur sind im Installer schon ausgewählt.
 2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“. Diese Sprache gilt auch für die boskoop-Programme wie die Willkommenstour.
 3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
 4. Mit dem WLAN verbinden, wenn gefragt.
