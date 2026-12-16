@@ -14,7 +14,7 @@ ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass5
+NEU=$V+blass6
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -36,7 +36,7 @@ for p in versteckt-blass uebersicht umbenennen info-folgt; do
 done
 { printf 'thunar (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Show hidden files dimmed like the macOS Finder (boskoop).\n'
-  printf '  * Space bar shows Quick Look via boskoop-uebersicht (boskoop).\n'
+  printf '  * Space bar shows Quick Look via boskoop-uebersicht; it follows the selection, Space or Esc closes it (boskoop).\n'
   printf '  * Rename files in place like the macOS Finder, with a solid field wide enough for the name (boskoop).\n'
   printf '  * Properties window follows the selection like the Finder inspector (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
