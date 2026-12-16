@@ -3,15 +3,21 @@
 
     python3 paket/neuigkeiten.py VERSION [REPO]      gibt die Description-Felder fuer DEBIAN/control aus
     python3 paket/neuigkeiten.py --text VERSION [de|en]   zeigt, was die Aktualisierungsverwaltung zeigt
+    python3 paket/neuigkeiten.py --pruefen                prueft, ob alle Eintraege kurz genug sind
 
 Die Aktualisierungsverwaltung (mintupdate) zeigt von einem Paket aus fremder Quelle nur zwei Dinge:
-in der Liste die erste Zeile der Beschreibung, darunter im Reiter "Beschreibung" den Rest. Ein
+in der Liste die erste Zeile der Beschreibung, darunter im Reiter "Informationen" den Rest. Ein
 Aenderungsprotokoll holt sie nur fuer Mint, Ubuntu, Debian und PPAs. Also steht das Neue in der Beschreibung.
+Die Zeile in der Liste bleibt immer gleich kurz ("Neues für deinen Mac · zum Lesen anklicken"): ein langer Text
+wird dort rechts abgeschnitten. Was neu ist, steht als Punkte im Reiter darunter.
 
 paket/neu/<thema>.txt (eine Datei je Aenderung, damit sich gleichzeitige PRs nicht in die Quere kommen):
 
     de: Neuer Energiemodus „Ausgewogen“ zwischen Leise und Power
     en: New “Balanced” energy mode between Quiet and Power
+
+Kurz und bündig: ein Satz, hoechstens 80 Zeichen (besser um 60), was man davon hat, nicht wie es gebaut ist.
+--pruefen meldet zu lange Eintraege (laeuft bei jedem Pull Request).
 
 Mehrere Paare je Datei sind erlaubt; "en:" gehoert zum "de:" davor. Zur Version gehoert ein Eintrag ueber
 den Commit, der die Datei angelegt hat (22.3.2+N, N = Anzahl der Commits). "version: N" in der Datei setzt
@@ -28,7 +34,7 @@ import sys
 WIE_VIELE = 8          # so viele Versionen mit Neuigkeiten zeigen
 ZURUECK = 60           # so viele Commits zurueck danach suchen
 HOECHSTENS = 16        # so viele Punkte insgesamt
-ZEILE = 96             # mintupdate schneidet die Listenzeile bei 100 Zeichen ab
+LAENGE = 80            # hoechstens so viele Zeichen je Eintrag ("kurz und bündig")
 LEER = "  \u00a0"      # Leerzeile: geschuetztes Leerzeichen, weil dpkg keine leeren Zeilen im Feld erlaubt
 
 FEST = {
@@ -37,13 +43,15 @@ FEST = {
             "Lupe, Vogelperspektive, Kontrollzentrum, Energiemodus, Akku-Limit und alles Weitere,",
             "was boskoop ausmacht. Deine eigenen Einstellungen bleiben bei jedem Update, wie sie sind."],
            "Alle Änderungen: https://github.com/miccitant/boskoop/commits/main",
-           "boskoop: Linux für alte Macs, eigene Programme und Einstellungen"),
+           "Neues für deinen Mac · zum Lesen anklicken",
+           "boskoop: Linux für alte Macs"),
     "en": ("New", "New in this version ({v}):", "Version {v}:",
            ["boskoop makes old Macs fast again: Apple menu, System Settings, welcome tour, Loupe,",
             "Bird's Eye, Control Centre, energy modes, battery limit and everything else that",
             "makes boskoop. Your own settings stay as they are with every update."],
            "All changes: https://github.com/miccitant/boskoop/commits/main",
-           "boskoop: Linux for old Macs, own programs and settings"),
+           "What's new for your Mac · click to read",
+           "boskoop: Linux for old Macs"),
 }
 
 
@@ -109,26 +117,31 @@ def sammeln(repo, version):
 
 
 def kurz(versionen, sprache):
-    """Die Zeile fuer die Liste: 'Neu: A · B …'"""
-    wort, _, _, _, _, ohne = FEST[sprache]
-    if not versionen:
-        return ohne
-    texte = [e.get(sprache) or e["de"] for e in versionen[0][1]]
-    zeile = f"{wort}: {texte[0].rstrip('.')}"
-    for i, t in enumerate(texte[1:], 1):
-        neu = f"{zeile} · {t.rstrip('.')}"
-        if len(neu) > ZEILE - 2:
-            zeile += " …"
-            break
-        zeile = neu
-    if len(zeile) > ZEILE:
-        zeile = zeile[:ZEILE - 1].rsplit(" ", 1)[0] + " …"
-    return zeile
+    """Die Zeile fuer die Liste: immer kurz, damit mintupdate nichts abschneidet (ein schmales Fenster zeigt
+    nur rund 50 Zeichen). Das Neue selbst steht im Reiter darunter."""
+    return FEST[sprache][5 if versionen else 6]
+
+
+def pruefen(repo):
+    """Alle Eintraege in paket/neu: zu lang oder ohne englische Fassung? Gibt die Zahl der Fehler zurueck."""
+    fehler = 0
+    for pfad in sorted(glob.glob(os.path.join(repo, "paket", "neu", "*.txt"))):
+        name = os.path.relpath(pfad, repo)
+        for _, e in lesen(pfad):
+            if "en" not in e:
+                print(f"{name}: „en:“ fehlt zu: {e['de']}")
+                fehler += 1
+            for sprache, t in e.items():
+                if len(t) > LAENGE:
+                    print(f"{name}: {sprache} hat {len(t)} Zeichen (höchstens {LAENGE}), bitte kürzer: {t}")
+                    fehler += 1
+    print("Alle Einträge kurz und bündig." if not fehler else f"{fehler} Eintrag/Einträge zu lang oder unvollständig.")
+    return fehler
 
 
 def lang(versionen, sprache, aktuell=None):
     """Zeilen des langen Teils (ohne das fuehrende Leerzeichen des control-Formats)."""
-    _, neu, davor, worum, alle, _ = FEST[sprache]
+    _, neu, davor, worum, alle, _, _ = FEST[sprache]
     # Zeilen mit zwei Leerzeichen davor bleiben, wie sie sind (kein Umbruch). Nach so einer Zeile macht "."
     # in python-apt (und damit in der Aktualisierungsverwaltung) keine Leerzeile; LEER macht eine.
     z = []
@@ -146,13 +159,15 @@ def feld(name, versionen, sprache, aktuell=None):
 def main():
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)      # ... | head
     arg = sys.argv[1:]
+    hier = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if arg[:1] == ["--pruefen"]:
+        sys.exit(1 if pruefen(hier) else 0)
     text = arg[:1] == ["--text"]
     if text:
         arg = arg[1:]
     if not arg:
         sys.exit(__doc__)
     version = arg[0]
-    hier = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if text:
         sprache = arg[1] if len(arg) > 1 else "de"
         v = sammeln(hier, version)

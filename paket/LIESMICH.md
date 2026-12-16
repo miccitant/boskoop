@@ -53,7 +53,7 @@ umgeschrieben werden (sonst sinkt die Zahl und Updates kommen erst wieder, wenn 
 ## Was ist neu? (paket/neu)
 
 Die Aktualisierungsverwaltung zeigt von einem Paket aus fremder Quelle nur seine Beschreibung: die erste Zeile
-in der Liste, den Rest im Reiter „Beschreibung“ (ein Änderungsprotokoll holt sie nur für Mint, Ubuntu, Debian
+in der Liste, den Rest im Reiter „Informationen“ (ein Änderungsprotokoll holt sie nur für Mint, Ubuntu, Debian
 und PPAs). Deshalb baut `paket/neuigkeiten.py` die Beschreibung bei jedem Bau neu: oben, was diese Version
 bringt, darunter die Versionen davor.
 
@@ -64,8 +64,12 @@ de: Freundlichere Passwortabfrage: ein klarer Satz statt Fachbegriffen
 en: Friendlier password prompt: one clear sentence instead of jargon
 ```
 
-- ein kurzer Satz je Zeile (unter 70 Zeichen, ohne Punkt am Ende), was man davon hat, nicht wie es gebaut ist
-- mehrere Paare je Datei sind erlaubt; der erste Eintrag steht in der Liste der Aktualisierungsverwaltung
+- kurz und bündig: ein Satz je Zeile, **höchstens 80 Zeichen** (besser um 60), ohne Punkt am Ende, was man
+  davon hat, nicht wie es gebaut ist. `python3 paket/neuigkeiten.py --pruefen` meldet zu lange Einträge und
+  läuft bei jedem Pull Request (`.github/workflows/neuigkeiten.yml`)
+- mehrere Paare je Datei sind erlaubt
+- die Zeile in der Liste der Aktualisierungsverwaltung ist immer dieselbe kurze („Neues für deinen Mac · zum
+  Lesen anklicken“), weil ein langer Text dort rechts abgeschnitten wird; die Punkte stehen im Reiter darunter
 - eine Datei je Änderung, damit sich gleichzeitige PRs nicht in die Quere kommen; die Versionsnummer findet
   das Skript selbst (der Commit, mit dem die Datei auf `main` kam)
 - ohne Datei erscheint die Betreffzeile des Commits

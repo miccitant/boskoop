@@ -1,0 +1,21 @@
+# Was-ist-neu-Texte (paket/neu/*.txt) kurz und bündig halten: hoechstens 80 Zeichen je Eintrag, de und en.
+# Die Aktualisierungsverwaltung zeigt sie im Reiter unter dem boskoop-Update; zu lange Saetze liest keiner.
+name: Neuigkeiten pruefen
+
+on:
+  pull_request:
+    paths: ['paket/neu/**', 'paket/neuigkeiten.py', '.github/workflows/neuigkeiten.yml']
+  push:
+    branches: ['claude/**']
+    paths: ['paket/neu/**', 'paket/neuigkeiten.py', '.github/workflows/neuigkeiten.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Eintraege kurz genug?
+        run: python3 paket/neuigkeiten.py --pruefen
