@@ -285,6 +285,7 @@ put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen
 put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
 put $C/programme/schreibtisch-klick/menue.patch  $W/schreibtisch-klick/menue.patch 644
 put $C/programme/schreibtisch-klick/objekt-klick.patch $W/schreibtisch-klick/objekt-klick.patch 644
+put $C/programme/schreibtisch-klick/uebersicht.patch $W/schreibtisch-klick/uebersicht.patch 644
 put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
 put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
 put $C/programme/tippen-ueberall/deb-bauen.sh $W/tippen-ueberall/deb-bauen.sh 644

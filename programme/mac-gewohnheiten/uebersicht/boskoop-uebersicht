@@ -1,23 +1,48 @@
 #!/usr/bin/env python3
 """boskoop-uebersicht: Uebersicht (Quick Look) wie am Mac.
-Im Finder eine Datei markieren und die Leertaste druecken: das Fenster zeigt Bilder, PDFs, Texte,
-Filme und Musik, sonst ein grosses Symbol mit Groesse und Datum. Leertaste oder esc schliesst,
-← → blaettert durch mehrere markierte Dateien, ⏎ oeffnet im passenden Programm.
-Laeuft nur, solange das Fenster offen ist.
-  boskoop-uebersicht DATEI ...     (Pfade oder file://-Adressen; gleicher Aufruf nochmal schliesst)
+Im Finder (Spuernase) oder am Schreibtisch eine Datei markieren und die Leertaste druecken: das Fenster zeigt
+die Datei. Nochmal Leertaste oder esc schliesst. Mit den Pfeiltasten im Finder waehlt man die naechste Datei,
+die Uebersicht folgt der Auswahl. Sind mehrere Dateien markiert, blaettern ← → durch sie.
+Jede Datei bekommt eine Vorschau: Bilder, PDFs, Office-Dokumente, Texte und Code, Filme, Musik,
+Schriften, Archive, Ordner; alles andere ueber die Vorschau-Helfer des Systems (Thumbnailer) oder als
+grosses Symbol mit Art, Groesse und Datum.
+Das Programm bleibt nach dem Schliessen einige Minuten unsichtbar bereit, damit es beim naechsten Mal
+sofort aufgeht.
+
+  boskoop-uebersicht DATEI ...            zeigen; ist das Fenster offen, schliessen (wie die Leertaste)
+  boskoop-uebersicht --begleiten ...      aus dem Finder/Schreibtisch: das Fenster nimmt keine Tasten,
+                                          der Finder behaelt sie (Pfeiltasten waehlen dort weiter)
+  --folgen DATEI ...                      nur wenn offen: jetzt diese Dateien zeigen
+  --schliessen | --naechste | --vorige    nur wenn offen
+  --fenster=XID                           ueber diesem Fenster bleiben (Finder-Fenster)
+Pfade oder file://-Adressen.
 """
 import gettext
+import hashlib
 import os
+import shlex
+import subprocess
+import sys
+import tarfile
+import threading
 import time
+import zipfile
+
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gdk, GLib, Gio, GdkPixbuf, Pango
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gtk, Gdk, GLib, Gio, GdkPixbuf, Pango  # noqa: E402
 
 try:
     gi.require_version("Poppler", "0.18")
     from gi.repository import Poppler
 except (ValueError, ImportError):
     Poppler = None
+try:
+    gi.require_version("GdkX11", "3.0")
+    from gi.repository import GdkX11
+except (ValueError, ImportError):
+    GdkX11 = None
 
 
 def _sprache():
@@ -33,15 +58,42 @@ _T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
     "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
 _ = _T.gettext
 
-TEXT_MAX = 256 * 1024
-PDF_SEITEN = 30
+APP_ID = os.environ.get("BOSKOOP_UEBERSICHT_ID", "at.macfixer.boskoop.Uebersicht")
+LAUFZEIT = GLib.get_user_runtime_dir()
+OFFEN_MARKE = os.path.join(LAUFZEIT, "boskoop-uebersicht.offen")
+CACHE = os.path.join(GLib.get_user_cache_dir(), "boskoop-uebersicht")
+BEREIT_SEKUNDEN = 300          # so lange bleibt das Programm nach dem Schliessen unsichtbar bereit
+TEXT_MAX = 512 * 1024
+ORDNER_MAX = 200
+ARCHIV_MAX = 2000
+SCHRIFT_PROBE = "Franz jagt im komplett verwahrlosten Taxi quer durch Bayern"
 CSS = b"""
 .uebersicht-inhalt { background-color: #1e1e20; color: #ececec; }
-.uebersicht-text { font-family: "JetBrains Mono", monospace; font-size: 10pt; padding: 14px; }
-.uebersicht-gross { font-size: 15pt; font-weight: bold; }
-.uebersicht-info { color: alpha(currentColor, 0.65); }
-.uebersicht-seite { box-shadow: 0 1px 6px rgba(0,0,0,0.5); margin: 8px; }
+.uebersicht-text { font-family: "JetBrains Mono", monospace; font-size: 10pt; }
+.uebersicht-text text { background-color: #1e1e20; color: #e6e6e6; }
+.uebersicht-gross { font-size: 16pt; font-weight: bold; }
+.uebersicht-info { color: alpha(currentColor, 0.62); }
+.uebersicht-seite { box-shadow: 0 1px 6px rgba(0,0,0,0.55); margin: 8px; background-color: white; }
+.uebersicht-leiste { background-color: alpha(black, 0.35); border-radius: 10px; padding: 2px 8px; }
+.uebersicht-liste, .uebersicht-liste row { background-color: transparent; }
+.uebersicht-zeit { font-feature-settings: "tnum"; color: alpha(currentColor, 0.75); }
 """
+
+OFFICE = {
+    "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.presentation", "application/vnd.oasis.opendocument.graphics",
+    "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/rtf", "text/rtf", "application/vnd.apple.pages", "application/vnd.apple.numbers",
+    "application/vnd.apple.keynote", "application/x-iwork-pages-sffpages", "application/x-iwork-numbers-sffnumbers",
+    "application/x-iwork-keynote-sffkey", "text/csv",
+}
+OFFICE_ENDUNGEN = (".odt", ".ods", ".odp", ".odg", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf",
+                   ".pages", ".numbers", ".key", ".csv")
+SCHRIFT_ENDUNGEN = (".ttf", ".otf", ".ttc", ".woff", ".woff2", ".pfb")
+TAR_ENDUNGEN = (".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")
 
 
 def groesse_text(n):
@@ -59,44 +111,195 @@ def datum_text(t):
     return time.strftime(_("%d.%m.%Y, %H:%M"), time.localtime(t))
 
 
-def ist_text(typ):
+def zeit_text(ns):
+    s = max(0, int(ns // 1000000000))
+    return "%d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60) if s >= 3600 else "%d:%02d" % (s // 60, s % 60)
+
+
+def ist_text_typ(typ):
     return Gio.content_type_is_a(typ, "text/plain") or typ in (
         "application/json", "application/xml", "application/x-shellscript", "application/javascript",
-        "application/x-desktop", "application/x-yaml", "application/toml")
+        "application/x-desktop", "application/x-yaml", "application/toml", "application/x-php",
+        "application/x-perl", "application/x-ruby", "application/sql", "application/x-subrip",
+        "application/x-troff-man", "image/svg+xml-source", "application/x-trash")
+
+
+def sieht_nach_text_aus(roh):
+    if not roh or b"\0" in roh[:8192]:
+        return False
+    try:
+        roh[:8192].decode("utf-8")
+        return True
+    except UnicodeDecodeError as f:
+        return f.start > 8180  # nur am Ende abgeschnitten
+
+
+def bewegung_aus():
+    s = Gtk.Settings.get_default()
+    return s is not None and not s.props.gtk_enable_animations
+
+
+class Thumbnailer:
+    """Die Vorschau-Helfer des Systems (/usr/share/thumbnailers), direkt mit der gewuenschten Groesse."""
+    def __init__(self):
+        self.helfer = {}
+        ordner = [os.path.join(GLib.get_user_data_dir(), "thumbnailers")] + \
+                 [os.path.join(d, "thumbnailers") for d in GLib.get_system_data_dirs()]
+        for o in reversed(ordner):
+            try:
+                namen = sorted(os.listdir(o))
+            except OSError:
+                continue
+            for n in namen:
+                if not n.endswith(".thumbnailer"):
+                    continue
+                kf = GLib.KeyFile()
+                try:
+                    kf.load_from_file(os.path.join(o, n), GLib.KeyFileFlags.NONE)
+                    befehl = kf.get_string("Thumbnailer Entry", "Exec")
+                    typen = kf.get_string_list("Thumbnailer Entry", "MimeType")
+                except GLib.Error:
+                    continue
+                prog = shlex.split(befehl)[0] if befehl.strip() else ""
+                if not prog or not GLib.find_program_in_path(prog):
+                    continue
+                for t in typen:
+                    if t:
+                        self.helfer[t] = befehl
+
+    def fuer(self, typ):
+        if typ in self.helfer:
+            return self.helfer[typ]
+        for t, b in self.helfer.items():
+            if Gio.content_type_is_a(typ, t):
+                return b
+        return None
+
+    @staticmethod
+    def argumente(befehl, pfad, ziel, groesse):
+        uri = Gio.File.new_for_path(pfad).get_uri()
+        out = []
+        for a in shlex.split(befehl):
+            a = a.replace("%%", "\0")
+            a = a.replace("%i", pfad).replace("%u", uri).replace("%o", ziel).replace("%s", str(groesse))
+            out.append(a.replace("\0", "%"))
+        return out
 
 
 class Uebersicht(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="at.macfixer.boskoop.Uebersicht",
-                         flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.fenster = None
         self.dateien = []
         self.nr = 0
+        self.sichtbar = False
+        self.begleiten = False
         self.spieler = None
+        self.spieler_uhr = 0
+        self.bereit_uhr = 0
+        self.gehalten = False
+        self.auftrag = 0           # zaehlt hoch bei jedem Wechsel; alte Hintergrund-Ergebnisse werden verworfen
+        self.prozess = None
+        self.thumbnailer = None
+        self.gast = None
+        self.inhalt_groesse = (480, 320)
 
+    # ---------------------------------------------------------------- Aufrufe
     def do_command_line(self, cl):
-        args = [a for a in cl.get_arguments()[1:] if not a.startswith("--")]
+        args = cl.get_arguments()[1:]
+        schalter = {a.split("=", 1)[0]: (a.split("=", 1)[1] if "=" in a else "") for a in args if a.startswith("--")}
         dateien = []
         for a in args:
+            if a.startswith("--"):
+                continue
             f = Gio.File.new_for_uri(a) if "://" in a else cl.create_file_for_arg(a)
-            if f.get_path() and os.path.exists(f.get_path()):
-                dateien.append(f.get_path())
-        if not dateien:
-            if self.fenster is None:
-                self.quit()
-            return 0
-        # nochmal Leertaste im Finder bei derselben Datei: schliessen (wie am Mac)
-        if self.fenster is not None and self.dateien and self.dateien[self.nr] == dateien[0] and len(dateien) == len(self.dateien):
-            self.quit()
-            return 0
-        self.dateien, self.nr = dateien, 0
-        if self.fenster is None:
-            self.bauen()
-        self.zeigen()
-        self.fenster.present_with_time(GLib.get_monotonic_time() // 1000)
+            p = f.get_path()
+            if p and (os.path.exists(p) or os.path.islink(p)):
+                dateien.append(p)
+        if "--schliessen" in schalter:
+            self.verstecken()
+        elif "--naechste" in schalter or "--vorige" in schalter:
+            if self.sichtbar and len(self.dateien) > 1:
+                self.blaettern(1 if "--naechste" in schalter else -1)
+        elif "--folgen" in schalter:
+            if self.sichtbar and dateien and dateien != self.dateien:
+                self.anzeigen(dateien, schalter)
+        elif self.sichtbar:
+            self.verstecken()                       # Leertaste nochmal: zu, wie am Mac
+        elif dateien:
+            self.anzeigen(dateien, schalter)
+        if not self.sichtbar and not self.gehalten:
+            self._marke(False)
         return 0
 
-    # ---- Fenster
+    def anzeigen(self, dateien, schalter):
+        self.dateien, self.nr = dateien, 0
+        self.begleiten = "--begleiten" in schalter
+        if self.fenster is None:
+            self.bauen()
+        if not self.gehalten:
+            self.hold()
+            self.gehalten = True
+        if self.bereit_uhr:
+            GLib.source_remove(self.bereit_uhr)
+            self.bereit_uhr = 0
+        war_sichtbar = self.sichtbar
+        self.fenster.set_accept_focus(not self.begleiten)
+        self.fenster.set_focus_on_map(not self.begleiten)
+        self.fenster.set_keep_above(not schalter.get("--fenster"))
+        self.zeigen()
+        if not war_sichtbar:
+            self.fenster.show()
+            self.ueber_fenster(schalter.get("--fenster"))
+            if not self.begleiten:
+                self.fenster.present()
+        self.sichtbar = True
+        self._marke(True)
+
+    def verstecken(self):
+        self.anhalten()
+        self.auftrag += 1
+        if self.fenster is not None and self.sichtbar:
+            self.fenster.hide()
+            for k in self.stapel.get_children():
+                self.stapel.remove(k)
+        self.sichtbar = False
+        self._marke(False)
+        if self.gehalten and not self.bereit_uhr:
+            self.bereit_uhr = GLib.timeout_add_seconds(BEREIT_SEKUNDEN, self._ende)
+
+    def _ende(self):
+        self.bereit_uhr = 0
+        if not self.sichtbar:
+            self.gehalten = False
+            self.release()
+        return False
+
+    @staticmethod
+    def _marke(an):
+        try:
+            if an:
+                with open(OFFEN_MARKE, "w") as d:
+                    d.write(str(os.getpid()))
+            elif os.path.exists(OFFEN_MARKE):
+                os.unlink(OFFEN_MARKE)
+        except OSError:
+            pass
+
+    def ueber_fenster(self, xid):
+        """Als Begleiter des Finder-Fensters: bleibt ueber ihm, nicht ueber allen anderen Programmen."""
+        self.gast = None
+        if not xid or GdkX11 is None or self.fenster.get_window() is None:
+            return
+        try:
+            gast = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), int(xid, 0))
+        except (ValueError, TypeError, GLib.Error):
+            gast = None
+        if gast is not None:
+            self.gast = gast
+            self.fenster.get_window().set_transient_for(gast)
+
+    # ---------------------------------------------------------------- Fenster
     def bauen(self):
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
@@ -104,10 +307,10 @@ class Uebersicht(Gtk.Application):
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
         w = Gtk.ApplicationWindow(application=self)
         self.fenster = w
-        w.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        w.set_type_hint(Gdk.WindowTypeHint.UTILITY)
         w.set_skip_taskbar_hint(True)
-        w.set_keep_above(True)
-        w.set_position(Gtk.WindowPosition.CENTER)
+        w.set_skip_pager_hint(True)
+        w.set_title(_("Übersicht"))
         kopf = Gtk.HeaderBar(show_close_button=True)
         self.kopf = kopf
         w.set_titlebar(kopf)
@@ -117,30 +320,42 @@ class Uebersicht(Gtk.Application):
         self.oeffnen_knopf = Gtk.Button()
         self.oeffnen_knopf.connect("clicked", lambda *_a: self.oeffnen())
         kopf.pack_end(self.oeffnen_knopf)
-        self.rahmen = Gtk.Box()
-        self.rahmen.get_style_context().add_class("uebersicht-inhalt")
-        w.add(self.rahmen)
+        self.stapel = Gtk.Stack()
+        self.stapel.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stapel.set_transition_duration(0 if bewegung_aus() else 140)
+        # nur die gezeigte Datei bestimmt die Groesse (sonst bleibt das Fenster nach einem grossen Bild gross)
+        self.stapel.set_homogeneous(False)
+        self.stapel.get_style_context().add_class("uebersicht-inhalt")
+        w.add(self.stapel)
         w.connect("key-press-event", self.taste)
-        w.connect("destroy", lambda *_a: self.quit())
-        w.show_all()
+        w.connect("delete-event", lambda *_a: (self.verstecken(), True)[1])
+        kopf.show_all()
+        self.stapel.show()
+        w.realize()
 
     def taste(self, _w, ev):
         k = ev.keyval
-        if k in (Gdk.KEY_space, Gdk.KEY_Escape):
-            self.quit()
+        mods = ev.state & Gtk.accelerator_get_default_mod_mask()
+        if k in (Gdk.KEY_space, Gdk.KEY_Escape) and not mods:
+            self.verstecken()
+            return True
+        if k in (Gdk.KEY_w, Gdk.KEY_y) and mods & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK):
+            self.verstecken()
             return True
         if k in (Gdk.KEY_Right, Gdk.KEY_Down) and len(self.dateien) > 1:
-            self.nr = (self.nr + 1) % len(self.dateien)
-            self.zeigen()
+            self.blaettern(1)
             return True
         if k in (Gdk.KEY_Left, Gdk.KEY_Up) and len(self.dateien) > 1:
-            self.nr = (self.nr - 1) % len(self.dateien)
-            self.zeigen()
+            self.blaettern(-1)
             return True
-        if k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) or (ev.state & Gdk.ModifierType.CONTROL_MASK and k in (Gdk.KEY_o, Gdk.KEY_Down)):
+        if k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) or (mods & Gdk.ModifierType.CONTROL_MASK and k in (Gdk.KEY_o, Gdk.KEY_Down)):
             self.oeffnen()
             return True
         return False
+
+    def blaettern(self, schritt):
+        self.nr = (self.nr + schritt) % len(self.dateien)
+        self.zeigen()
 
     def oeffnen(self):
         f = Gio.File.new_for_path(self.dateien[self.nr])
@@ -148,181 +363,734 @@ class Uebersicht(Gtk.Application):
             Gio.AppInfo.launch_default_for_uri(f.get_uri(), None)
         except GLib.Error:
             return
-        self.quit()
+        self.verstecken()
+
+    def arbeitsflaeche(self):
+        d = Gdk.Display.get_default()
+        m = None
+        if self.gast is not None:
+            m = d.get_monitor_at_window(self.gast)
+        if m is None:
+            sitz = d.get_default_seat()
+            if sitz and sitz.get_pointer():
+                _s, x, y = sitz.get_pointer().get_position()
+                m = d.get_monitor_at_point(x, y)
+        return (m or d.get_primary_monitor() or d.get_monitor(0)).get_workarea()
 
     def platz(self):
-        d = Gdk.Display.get_default()
-        m = d.get_monitor_at_window(self.fenster.get_window()) if self.fenster.get_window() else None
-        geo = (m or d.get_primary_monitor() or d.get_monitor(0)).get_workarea()
-        return int(geo.width * 0.75), int(geo.height * 0.8)
+        geo = self.arbeitsflaeche()
+        return int(geo.width * 0.72), int(geo.height * 0.78) - 46
 
-    # ---- Inhalt
+    def groesse_setzen(self, b, h):
+        """Fenstergroesse fuer einen Inhalt von b x h: in einem Schritt setzen und mittig stellen (kein Springen)."""
+        maxb, maxh = self.platz()
+        b, h = max(360, min(int(b), maxb)), max(220, min(int(h), maxh))
+        self.inhalt_groesse = (b, h)
+        _m, kh = self.kopf.get_preferred_height()
+        geo = self.arbeitsflaeche()
+        self.stapel.set_size_request(b, h)
+        self.fenster.resize(b, h + kh)
+        self.fenster.move(geo.x + (geo.width - b) // 2, geo.y + max(0, (geo.height - h - kh) // 2))
+
+    # ---------------------------------------------------------------- Inhalt
     def zeigen(self):
-        if self.spieler:
-            self.spieler.set_state(0)  # Gst.State.NULL
-            self.spieler = None
-        for k in self.rahmen.get_children():
-            self.rahmen.remove(k)
+        self.anhalten()
+        self.auftrag += 1
         pfad = self.dateien[self.nr]
-        name = os.path.basename(pfad) or pfad
+        name = os.path.basename(pfad.rstrip("/")) or pfad
         self.kopf.set_title(name)
         self.zaehler.set_text("%d / %d" % (self.nr + 1, len(self.dateien)) if len(self.dateien) > 1 else "")
-        typ, _u = Gio.content_type_guess(pfad, None)
-        if os.path.isdir(pfad):
-            typ = "inode/directory"
-        elif typ == "application/octet-stream":
-            try:
-                typ = Gio.File.new_for_path(pfad).query_info("standard::content-type", 0, None).get_content_type()
-            except GLib.Error:
-                pass
-        app = Gio.AppInfo.get_default_for_type(typ, False) if typ != "inode/directory" else None
+        typ = self.typ_von(pfad)
         if typ == "inode/directory":
             self.oeffnen_knopf.set_label(_("Ordner öffnen"))
-        elif app:
-            self.oeffnen_knopf.set_label(_("Mit %s öffnen") % app.get_display_name())
         else:
-            self.oeffnen_knopf.set_label(_("Öffnen"))
+            app = Gio.AppInfo.get_default_for_type(typ, False)
+            self.oeffnen_knopf.set_label(_("Mit %s öffnen") % app.get_display_name() if app else _("Öffnen"))
+        self.oeffnen_knopf.show()
         maxb, maxh = self.platz()
         inhalt = None
         try:
-            if typ.startswith("image/"):
-                inhalt = self.bild(pfad, maxb, maxh)
-            elif typ == "application/pdf" and Poppler:
-                inhalt = self.pdf(pfad, maxb, maxh)
-            elif ist_text(typ):
-                inhalt = self.text(pfad, maxb, maxh)
-            elif typ.startswith(("video/", "audio/")):
-                inhalt = self.film(pfad, typ, maxb, maxh)
-        except (GLib.Error, OSError, ValueError):
+            inhalt = self.inhalt_fuer(pfad, typ, maxb, maxh)
+        except (GLib.Error, OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, tarfile.TarError):
             inhalt = None
         if inhalt is None:
-            inhalt = self.info(pfad, typ)
-        self.rahmen.pack_start(inhalt, True, True, 0)
-        self.rahmen.show_all()
-        self.fenster.resize(1, 1)
-        GLib.timeout_add(60, self.mitte)
+            inhalt = self.info_mit_vorschau(pfad, typ, maxb, maxh)
+        self.einsetzen(inhalt)
 
-    def mitte(self):
-        d = Gdk.Display.get_default()
-        m = d.get_monitor_at_window(self.fenster.get_window()) if self.fenster.get_window() else None
-        geo = (m or d.get_primary_monitor() or d.get_monitor(0)).get_workarea()
-        b, h = self.fenster.get_size()
-        self.fenster.move(geo.x + max(0, (geo.width - b) // 2), geo.y + max(0, (geo.height - h) // 2))
-        return False
-
-    def bild(self, pfad, maxb, maxh):
-        anim = GdkPixbuf.PixbufAnimation.new_from_file(pfad)
-        if not anim.is_static_image():
-            img = Gtk.Image.new_from_animation(anim)
-            return img
-        pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
-        pb = pb.apply_embedded_orientation() or pb
-        b, h = pb.get_width(), pb.get_height()
-        f = min(1.0, maxb / b, maxh / h)
-        skala = self.fenster.get_scale_factor()
-        if f < 1.0 or skala > 1:
-            pb = pb.scale_simple(max(1, int(b * f * skala)), max(1, int(h * f * skala)), GdkPixbuf.InterpType.BILINEAR)
-        img = Gtk.Image()
-        if skala > 1:
-            img.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+    def einsetzen(self, inhalt, b=None, h=None):
+        alt = self.stapel.get_children()
+        inhalt.show_all()
+        self.stapel.add(inhalt)
+        if b is None:
+            b, h = getattr(inhalt, "boskoop_groesse", (520, 320))
+        self.groesse_setzen(b, h)
+        self.stapel.set_visible_child(inhalt)
+        dauer = self.stapel.get_transition_duration() + 40 if self.sichtbar else 0
+        if dauer:
+            def aufraeumen():
+                for k in alt:
+                    if k.get_parent():
+                        self.stapel.remove(k)
+                if inhalt.get_parent() is self.stapel:
+                    self.groesse_setzen(*self.inhalt_groesse)   # jetzt kann das Fenster auch kleiner werden
+                return False
+            GLib.timeout_add(dauer, aufraeumen)
         else:
-            img.set_from_pixbuf(pb)
-        img.set_size_request(max(200, int(b * f)), max(150, int(h * f)))
-        return img
+            for k in alt:
+                self.stapel.remove(k)
 
+    @staticmethod
+    def typ_von(pfad):
+        if os.path.isdir(pfad):
+            return "inode/directory"
+        typ = None
+        try:
+            info = Gio.File.new_for_path(pfad).query_info("standard::content-type,standard::fast-content-type", 0, None)
+            typ = info.get_content_type()
+        except GLib.Error:
+            pass
+        if not typ or typ == "application/octet-stream":
+            typ2, _u = Gio.content_type_guess(pfad, None)
+            typ = typ2 if typ2 and typ2 != "application/octet-stream" else (typ or "application/octet-stream")
+        return typ
+
+    def inhalt_fuer(self, pfad, typ, maxb, maxh):
+        klein = pfad.lower()
+        if typ == "inode/directory":
+            return self.ordner(pfad, maxb, maxh)
+        if typ.startswith("image/") and typ != "image/x-xcf":
+            k = self.bild(pfad, typ, maxb, maxh)
+            if k is not None:
+                return k
+        if typ == "application/pdf" and Poppler:
+            return self.pdf(pfad, maxb, maxh)
+        if typ.startswith(("video/", "audio/")) or typ in ("application/ogg", "application/vnd.rn-realmedia"):
+            return self.film(pfad, typ, maxb, maxh)
+        if typ in OFFICE or klein.endswith(OFFICE_ENDUNGEN):
+            if typ == "text/csv":
+                return self.text(pfad, maxb, maxh)
+            return self.office(pfad, typ, maxb, maxh)
+        if typ.startswith("font/") or "font" in typ or klein.endswith(SCHRIFT_ENDUNGEN):
+            k = self.schrift(pfad, maxb, maxh)
+            if k is not None:
+                return k
+        if typ in ("application/zip", "application/x-tar", "application/x-compressed-tar", "application/x-bzip-compressed-tar",
+                   "application/x-xz-compressed-tar", "application/java-archive", "application/epub+zip_",
+                   "application/vnd.android.package-archive") or klein.endswith((".zip",) + TAR_ENDUNGEN):
+            return self.archiv(pfad, typ, maxb, maxh)
+        if ist_text_typ(typ):
+            return self.text(pfad, maxb, maxh)
+        if Thumbnailer and self.thumbnailer_fuer(typ):
+            return None  # info_mit_vorschau holt das Bild
+        try:
+            if os.path.getsize(pfad) <= 4 * 1024 * 1024:
+                with open(pfad, "rb") as d:
+                    if sieht_nach_text_aus(d.read(8192)):
+                        return self.text(pfad, maxb, maxh)
+        except OSError:
+            pass
+        return None
+
+    def thumbnailer_fuer(self, typ):
+        if self.thumbnailer is None:
+            self.thumbnailer = Thumbnailer()
+        return self.thumbnailer.fuer(typ)
+
+    # ---- Hilfen fuer Hintergrundarbeit
+    def lader(self, text=None):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        s = Gtk.Spinner(width_request=32, height_request=32)
+        s.start()
+        box.pack_start(s, False, False, 0)
+        l = Gtk.Label(label=text or _("Wird geladen …"))
+        l.get_style_context().add_class("uebersicht-info")
+        box.pack_start(l, False, False, 0)
+        return box
+
+    def im_hintergrund(self, arbeit, fertig):
+        """arbeit() laeuft in einem Faden, fertig(ergebnis) danach im Hauptfaden, wenn die Datei noch gezeigt wird."""
+        nr = self.auftrag
+
+        def lauf():
+            try:
+                erg = arbeit()
+            except Exception:  # noqa: BLE001 - jede Panne zeigt einfach die Info-Ansicht
+                erg = None
+            GLib.idle_add(lambda: (nr == self.auftrag and fertig(erg)) and False)
+        threading.Thread(target=lauf, daemon=True).start()
+
+    def befehl_im_hintergrund(self, argv, fertig, zeit=60):
+        nr = self.auftrag
+        if self.prozess is not None:
+            try:
+                self.prozess.force_exit()
+            except GLib.Error:
+                pass
+        try:
+            proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
+            fertig(False)
+            return
+        self.prozess = proc
+        uhr = GLib.timeout_add_seconds(zeit, lambda: proc.force_exit() or False)
+
+        def ende(p, res):
+            GLib.source_remove(uhr) if GLib.MainContext.default().find_source_by_id(uhr) else None
+            try:
+                ok = p.wait_check_finish(res)
+            except GLib.Error:
+                ok = False
+            if self.prozess is p:
+                self.prozess = None
+            if nr == self.auftrag:
+                fertig(ok)
+        proc.wait_check_async(None, ende)
+
+    def tausch(self, platzhalter, neu, b=None, h=None):
+        """Ersetzt einen Lade-Platzhalter, wenn er noch gezeigt wird."""
+        if platzhalter.get_parent() is not self.stapel:
+            return
+        self.einsetzen(neu, b, h)
+
+    # ---- Bilder
+    def bild(self, pfad, typ, maxb, maxh):
+        info = GdkPixbuf.Pixbuf.get_file_info(pfad)
+        if info is None or info[0] is None:
+            return None
+        fmt, b, h = info
+        if b <= 0 or h <= 0:
+            return None
+        if fmt.get_name() == "gif":
+            anim = GdkPixbuf.PixbufAnimation.new_from_file(pfad)
+            if not anim.is_static_image():
+                img = Gtk.Image.new_from_animation(anim)
+                img.boskoop_groesse = (anim.get_width(), anim.get_height())
+                return img
+        skala = self.fenster.get_scale_factor()
+        platz = self.lader()
+        f = min(1.0, maxb / b, maxh / h)
+        platz.boskoop_groesse = (max(360, b * f), max(220, h * f))
+
+        def laden():
+            # gross genug fuer beide Lagen (Hoch-/Querformat nach EXIF), dann genau einpassen
+            kante = int(max(maxb, maxh) * skala)
+            if b * h <= kante * kante or max(b, h) <= kante:
+                pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
+            else:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(pfad, kante, kante, True)
+            pb = pb.apply_embedded_orientation() or pb
+            pw, ph = pb.get_width(), pb.get_height()
+            ow, oh = (h, b) if (pw > ph) != (b > h) and b != h else (b, h)
+            f2 = min(1.0, maxb / ow, maxh / oh)
+            zb, zh = max(1, int(ow * f2)), max(1, int(oh * f2))
+            if (zb * skala, zh * skala) != (pw, ph):
+                pb = pb.scale_simple(max(1, int(zb * skala)), max(1, int(zh * skala)), GdkPixbuf.InterpType.BILINEAR)
+            return pb, zb, zh
+
+        def fertig(erg):
+            if erg is None:
+                self.tausch(platz, self.info_mit_vorschau(pfad, typ, maxb, maxh))
+                return
+            pb, zb, zh = erg
+            img = Gtk.Image()
+            if skala > 1:
+                img.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+            else:
+                img.set_from_pixbuf(pb)
+            self.tausch(platz, img, zb, zh)
+        self.im_hintergrund(laden, fertig)
+        return platz
+
+    # ---- PDF (auch fuer Office nach der Umwandlung)
     def pdf(self, pfad, maxb, maxh):
         doc = Poppler.Document.new_from_file(Gio.File.new_for_path(pfad).get_uri(), None)
         n = doc.get_n_pages()
         if n == 0:
             return None
         sb, sh = doc.get_page(0).get_size()
-        breite = min(maxb, int(maxh * sb / sh * 1.25), 900)
+        # hoechstens 150 %: kleine Seiten (eine Tabelle als ein Blatt) nicht riesig aufblasen
+        breite = int(min(maxb - 24, max(420, maxh * sb / sh * 1.1), 900, sb * 1.5 + 16))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER)
-        for i in range(min(n, PDF_SEITEN)):
+        skala = self.fenster.get_scale_factor()
+        cache = {}
+        for i in range(n):
             seite = doc.get_page(i)
             pw, ph = seite.get_size()
             f = (breite - 16) / pw
             da = Gtk.DrawingArea()
             da.set_size_request(int(pw * f), int(ph * f))
             da.get_style_context().add_class("uebersicht-seite")
-            da.connect("draw", self.seite_malen, seite, f)
+            da.connect("draw", self.seite_malen, seite, f, skala, cache, i)
             box.pack_start(da, False, False, 0)
-        if n > PDF_SEITEN:
-            box.pack_start(Gtk.Label(label=_("… und %d weitere Seiten") % (n - PDF_SEITEN), margin=10), False, False, 0)
         sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-        sw.set_size_request(breite + 20, maxh)
         sw.add(box)
+        sw.boskoop_groesse = (breite + 20, min(maxh, int(sh * (breite - 16) / sb) + 24) if n == 1 else maxh)
         return sw
 
     @staticmethod
-    def seite_malen(_da, cr, seite, f):
-        cr.set_source_rgb(1, 1, 1)
+    def seite_malen(da, cr, seite, f, skala, cache, i):
+        import cairo
+        fl = cache.get(i)
+        if fl is None:
+            b, h = da.get_allocated_width(), da.get_allocated_height()
+            fl = cairo.ImageSurface(cairo.FORMAT_RGB24, max(1, b * skala), max(1, h * skala))
+            c = cairo.Context(fl)
+            c.set_source_rgb(1, 1, 1)
+            c.paint()
+            c.scale(f * skala, f * skala)
+            seite.render(c)
+            fl.set_device_scale(skala, skala)
+            if len(cache) > 12:
+                cache.pop(next(iter(cache)))
+            cache[i] = fl
+        cr.set_source_surface(fl, 0, 0)
         cr.paint()
-        cr.scale(f, f)
-        seite.render(cr)
         return False
 
+    # ---- Office: im Hintergrund mit LibreOffice zu PDF, dann wie PDF
+    def office(self, pfad, typ, maxb, maxh):
+        soffice = GLib.find_program_in_path("soffice") or GLib.find_program_in_path("libreoffice")
+        if not soffice or not Poppler:
+            return None
+        st = os.stat(pfad)
+        schluessel = hashlib.md5(("%s|%d|%d" % (pfad, st.st_mtime_ns, st.st_size)).encode()).hexdigest()
+        ziel = os.path.join(CACHE, schluessel + ".pdf")
+        if os.path.exists(ziel):
+            return self.pdf(ziel, maxb, maxh)
+        os.makedirs(CACHE, exist_ok=True)
+        arbeit = os.path.join(CACHE, "arbeit-" + schluessel)
+        os.makedirs(arbeit, exist_ok=True)
+        # erst das Vorschaubild (falls schon da), darunter "wird geladen"; LibreOffice braucht ein paar Sekunden
+        platz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        vor = self.miniatur(pfad, 256)
+        if vor:
+            platz.pack_start(Gtk.Image.new_from_pixbuf(vor), False, False, 0)
+        platz.pack_start(self.lader(_("Dokument wird vorbereitet …")), False, False, 0)
+        platz.boskoop_groesse = (560, 420)
+        profil = Gio.File.new_for_path(os.path.join(CACHE, "lo-profil")).get_uri()
+        argv = [soffice, "-env:UserInstallation=" + profil, "--headless", "--norestore", "--nolockcheck",
+                "--convert-to", self.pdf_filter(typ, pfad), "--outdir", arbeit, pfad]
+
+        def fertig(ok):
+            erzeugt = [os.path.join(arbeit, n) for n in os.listdir(arbeit) if n.endswith(".pdf")] if os.path.isdir(arbeit) else []
+            if ok and erzeugt:
+                os.replace(erzeugt[0], ziel)
+            subprocess.call(["rm", "-rf", arbeit])
+            neu = None
+            if os.path.exists(ziel):
+                try:
+                    neu = self.pdf(ziel, maxb, maxh)
+                except GLib.Error:
+                    neu = None
+            self.tausch(platz, neu or self.info_mit_vorschau(pfad, typ, maxb, maxh))
+        self.befehl_im_hintergrund(argv, fertig, zeit=90)
+        return platz
+
+    @staticmethod
+    def pdf_filter(typ, pfad):
+        """Tabellen wie am Mac als ein Blatt pro Tabelle (nicht klein auf A4-Seiten verteilt)."""
+        if "spreadsheet" in typ or "excel" in typ or "numbers" in typ or pfad.lower().endswith((".xls", ".xlsx", ".ods", ".numbers")):
+            return 'pdf:calc_pdf_Export:{"SinglePageSheets":{"type":"boolean","value":"true"}}'
+        return "pdf"
+
+    # ---- Text und Code
     def text(self, pfad, maxb, maxh):
         with open(pfad, "rb") as d:
             roh = d.read(TEXT_MAX)
-        if b"\0" in roh[:4096]:
+        if b"\0" in roh[:8192]:
             return None
         text = roh.decode("utf-8", errors="replace")
-        tv = Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
-                          wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        if len(roh) == TEXT_MAX:
+            text += "\n…"
+        tv = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                          left_margin=16, right_margin=16, top_margin=12, bottom_margin=12)
         tv.get_style_context().add_class("uebersicht-text")
         tv.get_buffer().set_text(text)
         sw = Gtk.ScrolledWindow()
-        sw.set_size_request(min(maxb, 820), min(maxh, 640))
         sw.add(tv)
+        zeilen = text.count("\n") + 1
+        sw.boskoop_groesse = (min(maxb, 820), min(maxh, max(220, zeilen * 18 + 30)))
         return sw
 
+    # ---- Filme und Musik
     def film(self, pfad, typ, maxb, maxh):
         try:
             gi.require_version("Gst", "1.0")
             from gi.repository import Gst
         except (ValueError, ImportError):
             return None
-        Gst.init(None)
+        if not Gst.is_initialized():
+            Gst.init(None)
         spieler = Gst.ElementFactory.make("playbin", None)
-        senke = Gst.ElementFactory.make("gtksink", None)
-        if spieler is None or (senke is None and typ.startswith("video/")):
+        if spieler is None:
             return None
-        spieler.set_property("uri", Gio.File.new_for_path(pfad).get_uri())
+        ist_film = typ.startswith("video/") or typ == "application/vnd.rn-realmedia"
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        if typ.startswith("video/"):
+        overlay = Gtk.Overlay()
+        box.pack_start(overlay, True, True, 0)
+        b, h = 640, 360
+        if ist_film:
+            senke = Gst.ElementFactory.make("gtksink", None)
+            if senke is None:
+                return None
             spieler.set_property("video-sink", senke)
+            # iPhone-Filme tragen die Drehung nur als Etikett: videoflip dreht danach (sonst steht das Bild kopf)
+            drehen = Gst.ElementFactory.make("videoflip", None)
+            if drehen is not None:
+                Gst.util_set_object_arg(drehen, "video-direction", "auto")
+                spieler.set_property("video-filter", drehen)
             bild = senke.get_property("widget")
-            bild.set_size_request(min(maxb, 960), min(maxh, 540))
-            box.pack_start(bild, True, True, 0)
+            bild.set_hexpand(True)
+            bild.set_vexpand(True)
+            overlay.add(bild)
+            fb, fh = self.film_masse(pfad)
+            if fb and fh:
+                f = min(maxb / fb, (maxh - 10) / fh, 1.0 if fb >= 640 else 640 / fb)
+                b, h = int(fb * f), int(fh * f)
         else:
-            box.pack_start(self.info(pfad, typ), True, True, 0)
-        leiste = Gtk.Box(spacing=8, margin=8)
+            spieler.set_property("video-sink", Gst.ElementFactory.make("fakesink", None))
+            self.musik_kopf = self.info(pfad, typ)
+            overlay.add(self.musik_kopf)
+            b, h = 560, 260
+        # Steuerleiste: Abspielen/Pause, Zeit, Regler
+        leiste = Gtk.Box(spacing=8, margin=10, halign=Gtk.Align.FILL, valign=Gtk.Align.END)
+        leiste.get_style_context().add_class("uebersicht-leiste")
         knopf = Gtk.Button.new_from_icon_name("media-playback-pause-symbolic", Gtk.IconSize.BUTTON)
-        def umschalten(_k):
-            _r, zustand, _p = spieler.get_state(0)
-            neu = Gst.State.PAUSED if zustand == Gst.State.PLAYING else Gst.State.PLAYING
+        knopf.set_relief(Gtk.ReliefStyle.NONE)
+        knopf.set_can_focus(False)
+        zeit = Gtk.Label(label="0:00")
+        zeit.get_style_context().add_class("uebersicht-zeit")
+        regler = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.001)
+        regler.set_draw_value(False)
+        regler.set_can_focus(False)
+        regler.set_hexpand(True)
+        rest = Gtk.Label(label="")
+        rest.get_style_context().add_class("uebersicht-zeit")
+        for k in (knopf, zeit, regler, rest):
+            leiste.pack_start(k, k is regler, k is regler, 0)
+        overlay.add_overlay(leiste)
+        zustand = {"ziehen": False, "laenge": 0}
+
+        def umschalten(_k=None):
+            _r, z, _p = spieler.get_state(0)
+            neu = Gst.State.PAUSED if z == Gst.State.PLAYING else Gst.State.PLAYING
             spieler.set_state(neu)
             knopf.get_image().set_from_icon_name("media-playback-start-symbolic" if neu == Gst.State.PAUSED
                                                  else "media-playback-pause-symbolic", Gtk.IconSize.BUTTON)
         knopf.connect("clicked", umschalten)
-        leiste.pack_start(knopf, False, False, 0)
-        box.pack_end(leiste, False, False, 0)
-        spieler.set_state(Gst.State.PLAYING)
+
+        def ticken():
+            ok, pos = spieler.query_position(Gst.Format.TIME)
+            ok2, laenge = spieler.query_duration(Gst.Format.TIME)
+            if ok2 and laenge > 0:
+                zustand["laenge"] = laenge
+                if ok and not zustand["ziehen"]:
+                    regler.set_value(pos / laenge)
+                zeit.set_text(zeit_text(pos if ok else 0))
+                rest.set_text("-" + zeit_text(laenge - (pos if ok else 0)))
+            return True
+
+        def regler_los(_r, _e):
+            zustand["ziehen"] = False
+            if zustand["laenge"]:
+                spieler.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT,
+                                    int(regler.get_value() * zustand["laenge"]))
+            return False
+        regler.connect("button-press-event", lambda *_a: zustand.update(ziehen=True) or False)
+        regler.connect("button-release-event", regler_los)
+
+        bus = spieler.get_bus()
+        bus.add_signal_watch()
+
+        def nachricht(_b, m):
+            if m.type == Gst.MessageType.EOS:
+                spieler.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH, 0)
+                spieler.set_state(Gst.State.PAUSED)
+                knopf.get_image().set_from_icon_name("media-playback-start-symbolic", Gtk.IconSize.BUTTON)
+            elif m.type == Gst.MessageType.ERROR and self.spieler is spieler:
+                self.anhalten()
+                self.tausch(box, self.info_mit_vorschau(pfad, typ, maxb, maxh))
+            elif m.type == Gst.MessageType.TAG and not ist_film:
+                self.musik_cover(m.parse_tag())
+        bus.connect("message", nachricht)
+        spieler.set_property("uri", Gio.File.new_for_path(pfad).get_uri())
         self.spieler = spieler
+        self.spieler_bus = bus
+        nr = self.auftrag
+
+        # erst abspielen, wenn das Bild im Fenster haengt (sonst macht gtksink ein eigenes Fenster auf)
+        def los(*_a):
+            if nr == self.auftrag and self.spieler is spieler:
+                spieler.set_state(Gst.State.PLAYING)
+                if not self.spieler_uhr:
+                    self.spieler_uhr = GLib.timeout_add(250, ticken)
+            return False
+        box.connect("map", lambda *_a: GLib.idle_add(los))
+        box.boskoop_groesse = (b, h)
         return box
 
-    def info(self, pfad, typ):
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24, margin=36, valign=Gtk.Align.CENTER)
-        vorschau = self.miniatur(pfad)
+    def musik_cover(self, tags):
+        try:
+            from gi.repository import Gst
+        except ImportError:
+            return
+        for name in (Gst.TAG_IMAGE, Gst.TAG_PREVIEW_IMAGE):
+            ok, probe = tags.get_sample(name)
+            if not ok:
+                continue
+            puffer = probe.get_buffer()
+            ok, karte = puffer.map(Gst.MapFlags.READ)
+            if not ok:
+                continue
+            try:
+                lader = GdkPixbuf.PixbufLoader()
+                lader.write(bytes(karte.data))
+                lader.close()
+                pb = lader.get_pixbuf()
+            except GLib.Error:
+                pb = None
+            finally:
+                puffer.unmap(karte)
+            if pb is not None and getattr(self, "musik_kopf", None) is not None:
+                f = 200 / max(pb.get_width(), pb.get_height())
+                pb = pb.scale_simple(max(1, int(pb.get_width() * f)), max(1, int(pb.get_height() * f)),
+                                     GdkPixbuf.InterpType.BILINEAR)
+                bild = self.musik_kopf.get_children()[0]
+                if isinstance(bild, Gtk.Image):
+                    bild.set_from_pixbuf(pb)
+                return
+
+    @staticmethod
+    def film_masse(pfad):
+        try:
+            gi.require_version("GstPbutils", "1.0")
+            from gi.repository import GstPbutils
+            info = GstPbutils.Discoverer.new(2 * 1000000000).discover_uri(Gio.File.new_for_path(pfad).get_uri())
+            for s in info.get_video_streams():
+                b, h = s.get_width(), s.get_height()
+                zn, nn = s.get_par_num(), s.get_par_denom()
+                if nn and zn and zn != nn:
+                    b = b * zn // nn
+                tags = s.get_tags()
+                ok, lage = tags.get_string("image-orientation") if tags is not None else (False, None)
+                if ok and lage in ("rotate-90", "rotate-270", "flip-rotate-90", "flip-rotate-270"):
+                    b, h = h, b
+                return b, h
+        except (ValueError, ImportError, GLib.Error):
+            pass
+        return None, None
+
+    def anhalten(self):
+        if self.spieler_uhr:
+            GLib.source_remove(self.spieler_uhr)
+            self.spieler_uhr = 0
+        if self.spieler is not None:
+            from gi.repository import Gst
+            self.spieler.set_state(Gst.State.NULL)
+            try:
+                self.spieler_bus.remove_signal_watch()
+            except (AttributeError, GLib.Error):
+                pass
+            self.spieler = None
+        self.musik_kopf = None
+        if self.prozess is not None:
+            try:
+                self.prozess.force_exit()
+            except GLib.Error:
+                pass
+            self.prozess = None
+
+    # ---- Schriften
+    def schrift(self, pfad, maxb, maxh):
+        try:
+            from PIL import Image, ImageDraw, ImageFont
+        except ImportError:
+            return None
+        breite = min(maxb, 760)
+        skala = self.fenster.get_scale_factor()
+        try:
+            name = " ".join(ImageFont.truetype(pfad, 20).getname()).strip()
+        except (OSError, ValueError):
+            return None
+        groessen = (14, 20, 28, 40, 60)
+        zeilen = [("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 26), ("abcdefghijklmnopqrstuvwxyz äöü ß", 26),
+                  ("0123456789 .,:;!? (&) € @", 26)] + [(SCHRIFT_PROBE, g) for g in groessen]
+        # jede Zeile passt in die Breite: der Probesatz wird gekuerzt (die Groessen bleiben gestaffelt),
+        # die Alphabet-Zeilen kleiner gesetzt, nichts wird am Rand abgeschnitten
+        try:
+            mass = ImageFont.truetype(pfad, 100)
+            mass.getlength("A")
+        except (OSError, ValueError, AttributeError):
+            mass = None
+        passend = []
+        for t, g in zeilen:
+            if mass is not None:
+                laenge = lambda s: mass.getlength(s) / 100.0 * g  # noqa: E731
+                if t == SCHRIFT_PROBE:
+                    woerter = t.split()
+                    while len(woerter) > 1 and laenge(" ".join(woerter)) > breite - 40:
+                        woerter.pop()
+                    t = " ".join(woerter)
+                if laenge(t) > breite - 40:
+                    g = max(8, int(g * (breite - 40) / laenge(t)))
+            passend.append((t, g))
+        zeilen = passend
+        hoehe = 24 + sum(int(g * 1.45) + 6 for _t, g in zeilen) + 48
+        bild = Image.new("RGB", (breite * skala, hoehe * skala), (255, 255, 255))
+        zeichner = ImageDraw.Draw(bild)
+        y = 18 * skala
+        try:
+            klein = ImageFont.truetype("DejaVuSans.ttf", 13 * skala)
+        except OSError:
+            klein = ImageFont.load_default()
+        zeichner.text((20 * skala, y), name, fill=(110, 110, 110), font=klein)
+        y += 30 * skala
+        for t, g in zeilen:
+            f = ImageFont.truetype(pfad, g * skala)
+            zeichner.text((20 * skala, y), t, fill=(20, 20, 20), font=f)
+            y += int(g * 1.45 + 6) * skala
+        daten = GLib.Bytes.new(bild.tobytes())
+        pb = GdkPixbuf.Pixbuf.new_from_bytes(daten, GdkPixbuf.Colorspace.RGB, False, 8, bild.width, bild.height, bild.width * 3)
+        img = Gtk.Image()
+        if skala > 1:
+            img.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+        else:
+            img.set_from_pixbuf(pb)
+        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sw.add(img)
+        sw.boskoop_groesse = (breite, min(maxh, hoehe))
+        return sw
+
+    # ---- Archive und Ordner: Liste des Inhalts
+    def liste(self, kopf, eintraege, maxb, maxh, fusszeile=None):
+        """eintraege: (symbol-GIcon, name, rechts-text)"""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.pack_start(kopf, False, False, 0)
+        lb = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        lb.get_style_context().add_class("uebersicht-liste")
+        for icon, name, rechts in eintraege:
+            z = Gtk.Box(spacing=10, margin_start=18, margin_end=18, margin_top=3, margin_bottom=3)
+            z.pack_start(Gtk.Image.new_from_gicon(icon, Gtk.IconSize.MENU), False, False, 0)
+            z.pack_start(Gtk.Label(label=name, xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE), True, True, 0)
+            r = Gtk.Label(label=rechts, xalign=1)
+            r.get_style_context().add_class("uebersicht-info")
+            z.pack_start(r, False, False, 0)
+            lb.add(z)
+        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sw.add(lb)
+        box.pack_start(sw, True, True, 0)
+        if fusszeile:
+            l = Gtk.Label(label=fusszeile, margin=8)
+            l.get_style_context().add_class("uebersicht-info")
+            box.pack_start(l, False, False, 0)
+        box.boskoop_groesse = (min(maxb, 620), min(maxh, 210 + 28 * len(eintraege)))
+        return box
+
+    def ordner(self, pfad, maxb, maxh):
+        try:
+            namen = sorted((n for n in os.listdir(pfad) if not n.startswith(".")), key=str.casefold)
+        except OSError:
+            return None
+        eintraege = []
+        for n in namen[:ORDNER_MAX]:
+            voll = os.path.join(pfad, n)
+            if os.path.isdir(voll):
+                icon, rechts = Gio.ThemedIcon.new("folder"), ""
+            else:
+                t, _u = Gio.content_type_guess(n, None)
+                icon = Gio.content_type_get_icon(t)
+                try:
+                    rechts = groesse_text(os.path.getsize(voll))
+                except OSError:
+                    rechts = ""
+            eintraege.append((icon, n, rechts))
+        mehr = _("… und %d weitere") % (len(namen) - ORDNER_MAX) if len(namen) > ORDNER_MAX else None
+        return self.liste(self.info(pfad, "inode/directory", 96), eintraege, maxb, maxh, mehr)
+
+    def archiv(self, pfad, typ, maxb, maxh):
+        eintraege, gesamt = [], 0
+        if zipfile.is_zipfile(pfad):
+            with zipfile.ZipFile(pfad) as z:
+                infos = z.infolist()
+                gesamt = len(infos)
+                for i in infos[:ARCHIV_MAX]:
+                    eintraege.append((i.filename, i.is_dir(), i.file_size))
+        else:
+            with tarfile.open(pfad) as t:
+                for i in t:
+                    gesamt += 1
+                    if gesamt <= ARCHIV_MAX:
+                        eintraege.append((i.name, i.isdir(), i.size))
+        zeilen = []
+        for name, ordner, groesse in eintraege:
+            if ordner:
+                zeilen.append((Gio.ThemedIcon.new("folder"), name.rstrip("/"), ""))
+            else:
+                t, _u = Gio.content_type_guess(name, None)
+                zeilen.append((Gio.content_type_get_icon(t), name, groesse_text(groesse)))
+        fuss = _("%d Objekte im Archiv") % gesamt if gesamt != 1 else _("1 Objekt im Archiv")
+        return self.liste(self.info(pfad, typ, 96), zeilen, maxb, maxh, fuss)
+
+    # ---- alles andere: Infokarte, Vorschaubild vom System dazu
+    def info_mit_vorschau(self, pfad, typ, maxb, maxh):
+        karte = self.info(pfad, typ)
+        befehl = self.thumbnailer_fuer(typ) if typ != "inode/directory" else None
+        if not befehl:
+            return karte
+        os.makedirs(CACHE, exist_ok=True)
+        ziel = os.path.join(CACHE, "vorschau-%d.png" % os.getpid())
+        groesse = int(min(maxb, maxh, 1024))
+        if os.path.exists(ziel):
+            os.unlink(ziel)
+        argv = Thumbnailer.argumente(befehl, pfad, ziel, groesse * self.fenster.get_scale_factor())
+        bild = karte.get_children()[0]
+        spinner = Gtk.Spinner(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        spinner.start()
+        karte.boskoop_spinner = spinner
+
+        def fertig(ok):
+            spinner.stop()
+            spinner.hide()
+            if not os.path.exists(ziel):
+                return
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file(ziel)
+            except GLib.Error:
+                return
+            finally:
+                os.unlink(ziel)
+            if karte.get_parent() is not self.stapel:
+                return
+            skala = self.fenster.get_scale_factor()
+            pw, ph = pb.get_width() / skala, pb.get_height() / skala
+            if pw >= 300 or ph >= 300:
+                # grosses Bild: wie ein Bild zeigen
+                f = min(1.0, maxb / pw, maxh / ph)
+                pb = pb.scale_simple(max(1, int(pw * f * skala)), max(1, int(ph * f * skala)), GdkPixbuf.InterpType.BILINEAR)
+                img = Gtk.Image()
+                img.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+                self.tausch(karte, img, pw * f, ph * f)
+            else:
+                f = 200 / max(pw, ph)
+                pb = pb.scale_simple(max(1, int(pw * f * skala)), max(1, int(ph * f * skala)), GdkPixbuf.InterpType.BILINEAR)
+                bild.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+        self.befehl_im_hintergrund(argv, fertig, zeit=30)
+        return karte
+
+    def info(self, pfad, typ, symbol=180):
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24, margin=32, valign=Gtk.Align.CENTER,
+                      halign=Gtk.Align.CENTER)
+        vorschau = self.miniatur(pfad, symbol) if typ != "inode/directory" else None
         if vorschau:
             bild = Gtk.Image.new_from_pixbuf(vorschau)
         else:
-            bild = Gtk.Image.new_from_gicon(Gio.content_type_get_icon(typ), Gtk.IconSize.DIALOG)
-            bild.set_pixel_size(160)
+            gicon = Gio.ThemedIcon.new("folder") if typ == "inode/directory" else Gio.content_type_get_icon(typ)
+            bild = Gtk.Image.new_from_gicon(gicon, Gtk.IconSize.DIALOG)
+            bild.set_pixel_size(symbol)
         box.pack_start(bild, False, False, 0)
         tb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.CENTER)
-        name = Gtk.Label(label=os.path.basename(pfad), xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=40)
+        name = Gtk.Label(label=os.path.basename(pfad.rstrip("/")) or pfad, xalign=0,
+                         ellipsize=Pango.EllipsizeMode.MIDDLE, max_width_chars=36)
         name.get_style_context().add_class("uebersicht-gross")
         tb.pack_start(name, False, False, 0)
         zeilen = [Gio.content_type_get_description(typ)]
@@ -339,25 +1107,39 @@ class Uebersicht(Gtk.Application):
             zeilen.append(_("Geändert: %s") % datum_text(st.st_mtime))
         except OSError:
             pass
+        zeilen += self.extra_zeilen(pfad, typ)
         for z in zeilen:
-            l = Gtk.Label(label=z, xalign=0)
+            l = Gtk.Label(label=z, xalign=0, wrap=True, max_width_chars=48)
             l.get_style_context().add_class("uebersicht-info")
             tb.pack_start(l, False, False, 0)
         box.pack_start(tb, False, False, 0)
+        box.boskoop_groesse = (560, max(260, symbol + 80))
         return box
 
     @staticmethod
-    def miniatur(pfad):
+    def extra_zeilen(pfad, typ):
+        """Kleine Extras auf der Infokarte: Programmpakete sagen, was sie sind."""
+        if typ == "application/vnd.debian.binary-package" and GLib.find_program_in_path("dpkg-deb"):
+            try:
+                aus = subprocess.run(["dpkg-deb", "-f", pfad, "Package", "Version", "Description"],
+                                     capture_output=True, text=True, timeout=3).stdout
+                return [z.split(":", 1)[1].strip() for z in aus.splitlines()[:3] if ":" in z]
+            except (OSError, subprocess.SubprocessError):
+                return []
+        return []
+
+    @staticmethod
+    def miniatur(pfad, groesse=256):
         """Vorschaubild, das der Finder schon erzeugt hat (Office, Filme, Schriften ...)."""
+        t = None
         try:
             info = Gio.File.new_for_path(pfad).query_info("thumbnail::path", 0, None)
             t = info.get_attribute_byte_string("thumbnail::path")
         except GLib.Error:
             t = None
         if not t:
-            import hashlib
             md5 = hashlib.md5(Gio.File.new_for_path(pfad).get_uri().encode()).hexdigest()
-            for g in ("x-large", "large", "normal"):
+            for g in ("xx-large", "x-large", "large", "normal"):
                 k = os.path.join(GLib.get_user_cache_dir(), "thumbnails", g, md5 + ".png")
                 if os.path.exists(k):
                     t = k
@@ -365,11 +1147,15 @@ class Uebersicht(Gtk.Application):
         if not t:
             return None
         try:
-            return GdkPixbuf.Pixbuf.new_from_file_at_size(t, 256, 256)
+            return GdkPixbuf.Pixbuf.new_from_file_at_size(t, groesse, groesse)
         except GLib.Error:
             return None
 
+    def do_shutdown(self):
+        self.anhalten()
+        self._marke(False)
+        Gtk.Application.do_shutdown(self)
+
 
 if __name__ == "__main__":
-    import sys
     sys.exit(Uebersicht().run(sys.argv))
