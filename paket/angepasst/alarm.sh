@@ -20,6 +20,11 @@ for o in $(sh "$C/paket/angepasst/liste.sh" | awk '{print $1}'); do
 ---
 _Automatisch vom Workflow Paketquelle_" && echo "$o: Issue #$nr geschlossen"
         ;;
+    abbruch)
+        # kein Ergebnis = der Lauf selbst hakte (Docker Hub, Netz), nicht der Patch: kein Issue, keine Mail.
+        # Der rote Lauf zeigt es schon; der naechste Lauf baut es wieder.
+        echo "$o: kein Ergebnis (Lauf abgebrochen), kein Issue"
+        ;;
     *)
         [ -n "$nr" ] && { echo "$o: Issue #$nr ist schon offen"; continue; }
         log=$(tail -n 60 "$E/angepasst-$o/bau.log" 2>/dev/null || echo "(kein Protokoll)")

@@ -65,6 +65,11 @@ find "$K/.config/autostart" -maxdepth 1 -type f ! -name "*.desktop" -delete 2>/d
 # Persoenliche Autostarts aus dem Referenz-Konto (Leise/Power startet systemweit aus /etc/xdg/autostart;
 # eine gleichnamige Datei im Benutzerordner wuerde sie verdecken)
 rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-nach-strom.desktop"
+# ... aber neue Konten haben boskoops Menues oben rechts schon in der Leiste: dort steckt Leise/Power im
+# Akku-Menue. Das eigene Leise/Power-Symbol gar nicht erst starten (sonst stand es nach dem Anmelden
+# ein paar Sekunden hinter einem Pfeil, samt haengendem "Energiemodus"-Hinweis, bis boskoop-nachruesten
+# es wegnahm). boskoop-leiste-konto aus holt es zurueck.
+printf '[Desktop Entry]\nType=Application\nName=Leise / Power\nHidden=true\n' > "$K/.config/autostart/leise-leiste.desktop"
 # Ausschaltknopf-Waechter startet systemweit aus /etc/xdg/autostart. Solange er laeuft, steht die
 # Knopf-Aktion des power-managers auf 0; der Wert des Referenz-Kontos darf nicht ins ISO (Mint-Standard: fragen)
 rm -f  "$K/.config/autostart/ausschaltknopf.desktop"
@@ -147,6 +152,15 @@ monospace-font-name='JetBrains Mono 10'
 
 [org/x/apps/portal]
 color-scheme='prefer-dark'
+
+# WLAN- und Bluetooth-Symbol im Statusbereich gleich aus: neue Konten haben boskoops Menues oben rechts.
+# nm-applet und blueman-applet laufen weiter (Passwoerter, Kopplungs-PINs). Ohne diese Voreinstellung
+# standen sie nach dem Anmelden ein paar Sekunden hinter einem Pfeil, bis boskoop-nachruesten sie wegnahm.
+[org/gnome/nm-applet]
+show-applet=false
+
+[org/blueman/general]
+plugin-list=['!StatusIcon', '!ShowConnected']
 
 [apps/light-locker]
 late-locking=false

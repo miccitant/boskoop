@@ -2080,13 +2080,15 @@ def toshy_leiste():
             gefunden.append(int(pid))
     if not gefunden:
         return
-    for pid in gefunden:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except OSError:
-            pass
-    # erst starten, wenn die Leiste das neue Symbolthema geladen hat
-    start("sh", "-c", "sleep 3; exec toshy-tray")
+    # Nicht erst beenden und dann neu starten (dann fehlte das Symbol, bis Toshy wieder geladen ist,
+    # auf alten Macs bis zu 20 Sekunden): das neue Leisten-Programm beendet das alte selbst, sobald
+    # es bereit ist (Toshy-Sperrdatei), und zeigt sein Symbol erst danach. Das alte Symbol bleibt so
+    # bis zum Tausch sichtbar. Laeuft nach einer Minute trotzdem noch ein altes (aeltere Toshy-Fassung
+    # ohne Sperrdatei), wird es dann beendet, damit nie zwei Symbole stehen bleiben.
+    # Kurz warten, bis die Leiste das neue Symbolthema geladen hat.
+    alte = " ".join(str(p) for p in gefunden)
+    start("sh", "-c", "sleep 1; toshy-tray & sleep 60; for p in %s; do "
+          "tr '\\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q '/toshy_tray.py' && kill $p; done" % alte)
 
 
 def keepass_leiste(m):

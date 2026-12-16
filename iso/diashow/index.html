@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>boskoop</title>
+<!-- boskoops eigene Diashow im Installer (statt der von Linux Mint). Der Installer (ubiquity) zeigt diese
+     Seite und haengt die Sprache an, z. B. index.html#?locale=de_DE. Deutsch fuer de*, sonst Englisch.
+     Bilder: Pixel-Symbole aus programme/pixel-symbole, Logo aus iso/ (einbauen.sh kopiert sie nach bilder/). -->
+<link rel="stylesheet" href="diashow.css">
+</head>
+<body>
+<main id="buehne"></main>
+<nav id="leiste">
+  <button id="zurueck" aria-label="‹">‹</button>
+  <div id="punkte"></div>
+  <button id="weiter" aria-label="›">›</button>
+</nav>
+<script>
+"use strict";
+var FOLIEN = [
+  { bilder: ["boskoop-zeichen"], gross: true,
+    de: { titel: "Willkommen bei boskoop",
+          text: ["Dein Mac bekommt gerade ein zweites Leben: schnell, sicher und kostenlos.",
+                 "Während alles kopiert wird, zeigen wir dir, was dich erwartet."] },
+    en: { titel: "Welcome to boskoop",
+          text: ["Your Mac is getting a second life: fast, safe and free.",
+                 "While everything is being copied, here's what to expect."] } },
+  { bilder: ["apfel", "programme", "missioncontrol"],
+    de: { titel: "Wie dein Mac",
+          text: ["Menüleiste oben mit dem Apfel, Dock unten.",
+                 "⌘C, ⌘V, ⌘Q und ⌘Tab wie gewohnt.",
+                 "Wischen, Zoomen und Tippen auf dem Trackpad."] },
+    en: { titel: "Just like your Mac",
+          text: ["Menu bar with the apple at the top, Dock at the bottom.",
+                 "⌘C, ⌘V, ⌘Q and ⌘Tab work as usual.",
+                 "Swipe, zoom and tap on the trackpad."] } },
+  { bilder: ["spuernase", "suche", "programme"],
+    de: { titel: "Spürnase, Lupe, Obstkorb",
+          text: ["Die Spürnase findet deine Dateien, wie der Finder.",
+                 "Die Lupe sucht alles mit ⌘ Leertaste, wie Spotlight.",
+                 "Im Obstkorb liegen alle Programme, wie im Launchpad."] },
+    en: { titel: "Sniffer, Loupe, Fruit Basket",
+          text: ["Sniffer finds your files, like the Finder.",
+                 "Loupe searches everything with ⌘ Space, like Spotlight.",
+                 "Fruit Basket holds all your apps, like Launchpad."] } },
+  { bilder: ["browser", "mail", "kalender", "fotos", "text", "appladen"],
+    de: { titel: "Alles dabei",
+          text: ["Firefox, Mail, Kalender und Fotos sind schon da.",
+                 "Office für Texte, Tabellen und Präsentationen.",
+                 "Viele weitere Programme gratis im App Store."] },
+    en: { titel: "Everything included",
+          text: ["Firefox, Mail, Calendar and Photos are ready to go.",
+                 "Office for documents, spreadsheets and presentations.",
+                 "Lots more free apps in the App Store."] } },
+  { bilder: ["aktualisierung", "passwoerter", "zeitmaschine"],
+    de: { titel: "Sicher und privat",
+          text: ["Sicherheitsupdates bis April 2029, kostenlos.",
+                 "Keine Telemetrie, Werbeblocker im Browser ab Werk.",
+                 "Das Einmachglas sichert deine Daten, wie Time Machine."] },
+    en: { titel: "Safe and private",
+          text: ["Security updates until April 2029, for free.",
+                 "No telemetry, ad blocker in the browser from the start.",
+                 "Preserves backs up your data, like Time Machine."] } },
+  { bilder: ["aktivitaet"],
+    de: { titel: "Leise und sparsam",
+          text: ["Oben rechts wählst du Leise, Ausgewogen oder Power.",
+                 "Das Akku-Limit von 80 % schont alte Akkus.",
+                 "Der Lüfter bleibt so ruhig wie möglich."] },
+    en: { titel: "Quiet and easy on the battery",
+          text: ["Choose Quiet, Balanced or Power at the top right.",
+                 "An 80 % charge limit spares old batteries.",
+                 "The fan stays as calm as it can."] } },
+  { bilder: ["festplatten", "teilen"],
+    de: { titel: "Deine Daten kommen mit",
+          text: ["„Daten vom Mac übernehmen“ holt Fotos, Mails und Kontakte, auch aus Time Machine.",
+                 "Die Brieftaube schickt Dateien ans Handy, wie AirDrop."] },
+    en: { titel: "Bring your data along",
+          text: ["“Import Data from Mac” brings over photos, mail and contacts, even from Time Machine.",
+                 "Carrier Pigeon sends files to your phone, like AirDrop."] } },
+  { bilder: ["boskoop-zeichen"], gross: true,
+    de: { titel: "Gleich geschafft",
+          text: ["Nach dem Neustart führt dich die Willkommenstour durch das Wichtigste.",
+                 "Fragen? Im Apfelmenü unter „Hilfe & Feedback“."] },
+    en: { titel: "Almost there",
+          text: ["After the restart, the welcome tour shows you the essentials.",
+                 "Questions? Open the apple menu and choose “Help & Feedback”."] } }
+];
+
+function sprache() {
+  var m = (location.hash + location.search).match(/locale=([A-Za-z]+)/);
+  return m && m[1].toLowerCase().indexOf("de") === 0 ? "de" : "en";
+}
+var S = sprache();
+document.documentElement.lang = S;
+var buehne = document.getElementById("buehne");
+var punkte = document.getElementById("punkte");
+var jetzt = 0, uhr = null;
+var DAUER = 30000;   // eine Folie bleibt 30 Sekunden
+
+FOLIEN.forEach(function (f, i) {
+  var t = f[S];
+  var el = document.createElement("section");
+  el.className = "folie" + (f.gross ? " gross" : "");
+  var bild = document.createElement("div");
+  bild.className = "bilder n" + f.bilder.length;
+  f.bilder.forEach(function (b, k) {
+    var img = document.createElement("img");
+    img.src = "bilder/" + b + ".svg"; img.alt = "";
+    img.style.setProperty("--k", k);
+    bild.appendChild(img);
+  });
+  var txt = document.createElement("div");
+  txt.className = "text";
+  var h = document.createElement("h1"); h.textContent = t.titel; txt.appendChild(h);
+  t.text.forEach(function (z) { var p = document.createElement("p"); p.textContent = z; txt.appendChild(p); });
+  el.appendChild(txt); el.appendChild(bild);
+  buehne.appendChild(el);
+  var d = document.createElement("button");
+  d.className = "punkt"; d.setAttribute("aria-label", (i + 1) + "");
+  d.addEventListener("click", function () { zeige(i); });
+  punkte.appendChild(d);
+});
+
+function zeige(i) {
+  var alle = buehne.children, p = punkte.children;
+  jetzt = (i + FOLIEN.length) % FOLIEN.length;
+  for (var k = 0; k < alle.length; k++) {
+    alle[k].classList.toggle("an", k === jetzt);
+    p[k].classList.toggle("an", k === jetzt);
+  }
+  clearTimeout(uhr);
+  // an der letzten Folie stehen bleiben (wie Mints Diashow), sonst weiter
+  if (jetzt < FOLIEN.length - 1) uhr = setTimeout(function () { zeige(jetzt + 1); }, DAUER);
+}
+document.getElementById("zurueck").addEventListener("click", function () { zeige(jetzt - 1); });
+document.getElementById("weiter").addEventListener("click", function () { zeige(jetzt + 1); });
+// Links nie im Installer-Fenster oeffnen
+document.addEventListener("click", function (e) { if (e.target.closest("a")) e.preventDefault(); });
+zeige(0);
+</script>
+</body>
+</html>

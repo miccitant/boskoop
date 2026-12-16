@@ -123,6 +123,8 @@ rm -f "$W/BOOTIA32.EFI"; [ -f "$R/tmp/BOOTIA32.EFI" ] && mv "$R/tmp/BOOTIA32.EFI
 rm -f "$R/etc/resolv.conf"; mv "$R/etc/resolv.conf.orig" "$R/etc/resolv.conf" 2>/dev/null || true
 mv "$R/etc/nsswitch.conf.bau" "$R/etc/nsswitch.conf"
 aufraeumen
+# Installer: boskoops eigene Diashow statt der von Linux Mint
+sh "$C/iso/diashow/einbauen.sh" "$R/usr/share/ubiquity-slideshow"
 
 # MacBooks 2006-2008 (32-Bit-EFI): BOOTIA32.EFI in die EFI-Startpartition des ISOs,
 # und nach der Installation GRUB fuer i386-efi einrichten (boskoop-efi32 via ubiquity/success_command)
