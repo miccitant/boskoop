@@ -3,15 +3,23 @@
 vergroesserten, selbst gezeichneten Linux-Schreibtisch von ungefaehr 1996. Einfarbig, die Pastellfarbe
 wandert langsam durch den Farbkreis (gleichbleibend hell, nichts blinkt).
 
-Sparsam: je Ausschnitt wird EIN vergroessertes Bild in den X-Server geladen, danach verschiebt und dreht
-es die Grafikkarte (XRender); der Prozessor zeichnet nichts. Ist ein Geraet dafuer zu langsam, wechselt
-der Schoner von selbst zu Standbildern. Mit "Bewegung reduzieren" (Bedienungshilfen) gibt es von Anfang
-an nur Standbilder mit langsamem Ueberblenden.
+In der Grafik lebt es: das Kernel-Menue und mc gehen ihre Listen durch, im xterm wird getippt, die
+Augen schauen sich um, xload zeichnet weiter, xcalc rechnet, Uhr und Leiste zeigen die echte Zeit.
+
+Fluessig und sparsam: die kleine Grafik (1020x940, 1 MB) liegt als Textur in der Grafikkarte (OpenGL),
+jedes Bild ist ein einziges Rechteck, das die Grafikkarte mit Unter-Pixel-Genauigkeit verschiebt und
+dreht. Darum gleitet die Fahrt ohne Ruckeln, und der Prozessor tut fast nichts. Nur wenn sich ein Teil
+der Grafik aendert (hoechstens etwa einmal je Sekunde), wird sie neu hochgeladen.
+Ohne OpenGL zeichnet der Schoner wie frueher ueber XRender (ganze Bildpunkte, bei zu langsamem Geraet
+Standbilder). Mit "Bewegung reduzieren" (Bedienungshilfen) gibt es nur Standbilder mit langsamem
+Ueberblenden, und in der Grafik bewegt sich ausser der Uhr nichts.
 
 xfce4-screensaver startet das Programm mit XSCREENSAVER_WINDOW=<Fenster>. Zum Ausprobieren:
-    boskoop-alte-sorten --fenster [--vollbild] [--standbild|--bewegt] [--hell|--dunkel]
+    boskoop-alte-sorten --fenster [--vollbild] [--standbild|--bewegt] [--hell|--dunkel] [--ohne-gl]
+                        [--bilder 30|60] [--fahrt N] [--zeigen]
     boskoop-alte-sorten --bild aus.png [--groesse 1280x800] [--fahrt N] [--stelle 0.5] [--farbton 200]
 """
+import bisect
 import json
 import math
 import os
@@ -23,12 +31,13 @@ import cairo
 
 HIER = os.path.dirname(os.path.realpath(__file__))
 SICHT_VORGABE = 132             # so viele Grafik-Pixel passen in die Bildbreite
-FARBKREIS = 90.0                # Sekunden fuer einmal rundherum
-EIN_AUS = 1.6                   # weiches Ein- und Ausblenden je Fahrt
-PAUSE = 0.5                     # leere Farbe zwischen zwei Fahrten
+FARBKREIS = 60.0                # Sekunden fuer einmal rundherum
+EIN_AUS = 1.4                   # Ein- und Ausrieseln je Fahrt
+PAUSE = 2.2                     # leere Farbe zwischen zwei Fahrten (wie im Vorbild)
 STAND_DAUER, STAND_BLENDE = 36.0, 2.5
-BILDER_JE_SEKUNDE = 30
-ZU_LANGSAM_MS = 12.0            # braucht der X-Server je Bild laenger, gibt es Standbilder
+BILDER_JE_SEKUNDE = 30          # ohne OpenGL
+GL_BILDER_JE_SEKUNDE = 30       # mit OpenGL: jedes zweite Bildschirmbild, gemessen am MacBook Pro 2013 ganz gleichmaessig (60 schafft der Fenstermanager mit Compositing nicht gleichmaessig)
+ZU_LANGSAM_MS = 12.0            # braucht der X-Server je Bild laenger, gibt es Standbilder (nur ohne OpenGL)
 
 
 def daten_ordner():
@@ -59,11 +68,10 @@ class Schoner:
     def __init__(self, dunkel=False, standbild=False, farbton=None, uhrzeit=None):
         o = daten_ordner()
         self.d = json.load(open(os.path.join(o, "alte-sorten.json")))
-        png = cairo.ImageSurface.create_from_png(os.path.join(o, "alte-sorten.png"))
-        self.kunst = cairo.ImageSurface(cairo.FORMAT_A8, png.get_width(), png.get_height())
-        c = cairo.Context(self.kunst)
-        c.set_source_surface(png, 0, 0)
-        c.paint()
+        self.basis = self.a8(os.path.join(o, "alte-sorten.png"))
+        self.kunst = self.a8(os.path.join(o, "alte-sorten.png"))       # Grafik, wie sie gerade aussieht
+        self.teile = self.a8(os.path.join(o, "alte-sorten-teile.png"))
+        self.geaendert = True       # Grafik hat sich seit dem letzten Hochladen geaendert
         self.dunkel, self.standbild = dunkel, standbild
         self.farbton0 = random.uniform(0, 360) if farbton is None else farbton
         self.uhrzeit = uhrzeit
@@ -73,13 +81,58 @@ class Schoner:
         self.groesse = None
         self.start = time.monotonic()
         self.fahrt_start = 0.0
+        self.lebendig = Leben(self) if "fenster" in self.d else None
+
+    @staticmethod
+    def a8(pfad):
+        png = cairo.ImageSurface.create_from_png(pfad)
+        f = cairo.ImageSurface(cairo.FORMAT_A8, png.get_width(), png.get_height())
+        c = cairo.Context(f)
+        c.set_source_surface(png, 0, 0)
+        c.paint()
+        return f
+
+    # ---------------------------------------------------------------- lebende Teile der Grafik
+    def leben(self, t, mitte=None):
+        """Bringt die Grafik auf den Stand zur Zeit t; gibt das Ziel des Mauszeigers zurueck."""
+        if self.lebendig is None:
+            return None
+        return self.lebendig.schritt(t, mitte)
+
+    # ---------------------------------------------------------------- Kamera (fuer OpenGL)
+    def zoom(self, breite, hoehe):
+        return max(breite / float(self.d.get("sichtbreite", SICHT_VORGABE)), hoehe / 84.0)
+
+    def kamera(self, jetzt):
+        """Lage zur Zeit jetzt: (Mitte in Grafik-Pixeln, Winkel, Deckkraft der Tinte, Schwarz-Anteil)."""
+        t = jetzt - self.start
+        if self.fahrt is None:
+            self.naechste()
+            self.fahrt_start = jetzt
+        dauer, blende = self.zeitplan()
+        tr = jetzt - self.fahrt_start
+        if tr >= dauer + PAUSE:
+            self.naechste()
+            self.fahrt_start = jetzt
+            dauer, blende = self.zeitplan()
+            tr = 0.0
+        f = self.fahrt
+        u = 0.5 if self.standbild else min(1.0, tr / dauer)
+        mitte = (f["von"][0] + u * (f["nach"][0] - f["von"][0]), f["von"][1] + u * (f["nach"][1] - f["von"][1]))
+        # Ein- und Ausrieseln wie im Vorbild: Bildpunkt fuer Bildpunkt (Punktraster), schraeg von links oben
+        ein = min(1.0, tr / blende)
+        aus = min(1.0, max(0.0, (tr - (dauer - blende)) / blende))
+        return mitte, math.radians(f["winkel"]), ein, aus, 1 - weich(t / 1.2)
 
     # ---------------------------------------------------------------- Farben
     def farben(self, t):
         w = math.radians((self.farbton0 + 360.0 * t / FARBKREIS) % 360)
+        # wie ein altes LCD: pastelliger Grund, blasse, leicht graustichige Schrift mit wenig Kontrast
+        # (Vorbild gemessen: Linien nur 0,1-0,15 dunkler als der Grund, etwas grauer und kuehler)
+        k = w - math.radians(12)
         if self.dunkel:
-            return oklch(0.24, 0.035, w), oklch(0.80, 0.09, w)
-        return oklch(0.90, 0.065, w), oklch(0.43, 0.11, w)
+            return oklch(0.32, 0.05, w), oklch(0.52, 0.06, k)
+        return oklch(0.87, 0.085, w), oklch(0.71, 0.06, k)
 
     # ---------------------------------------------------------------- Ausschnitt vorbereiten
     def naechste(self, nummer=None):
@@ -93,7 +146,7 @@ class Schoner:
         self.fahrt = self.d["fahrten"][nummer % len(self.d["fahrten"])]
         self.maske = None
 
-    def uhr_malen(self, c):
+    def uhr_malen(self, c, sekunden=False):
         """Echte Uhrzeit: Zeiger der runden Uhr und Ziffern in der Leiste, pixelgenau ohne Glaettung."""
         jetzt = self.uhrzeit or time.localtime()
         std, minute = jetzt[3], jetzt[4]
@@ -105,6 +158,12 @@ class Schoner:
             c.set_line_width(dick)
             c.move_to(u["x"] + 0.5, u["y"] + 0.5)
             c.line_to(u["x"] + 0.5 + lang * math.sin(winkel), u["y"] + 0.5 - lang * math.cos(winkel))
+            c.stroke()
+        if sekunden:                                    # Sekundenzeiger, springt einmal je Sekunde
+            w = math.radians(jetzt[5] * 6)
+            c.set_line_width(1)
+            c.move_to(u["x"] + 0.5 - 8 * math.sin(w), u["y"] + 0.5 + 8 * math.cos(w))
+            c.line_to(u["x"] + 0.5 + (u["r"] + 4) * math.sin(w), u["y"] + 0.5 - (u["r"] + 4) * math.cos(w))
             c.stroke()
         c.rectangle(u["x"] - 1, u["y"] - 1, 3, 3)
         c.fill()
@@ -151,7 +210,6 @@ class Schoner:
         c.translate(-ax, -ay)
         c.set_source_surface(self.kunst, 0, 0)
         c.paint()
-        self.uhr_malen(c)
         # erst ganzzahlig vergroessern (Pixelkanten bleiben knackig), dann den Rest weich drehen
         k = max(1, min(8, int(round(zoom / 3.0))))
         while k > 1 and ((ex - ax) * k > 4096 or (ey - ay) * k > 4096):
@@ -201,6 +259,7 @@ class Schoner:
             dauer, blende = self.zeitplan()
             tr = 0.0
         if self.maske is None or self.groesse != (breite, hoehe):
+            self.leben(t)
             self.maske_bauen(c.get_target(), breite, hoehe)
         grund, tinte = self.farben(t)
         c.set_operator(cairo.OPERATOR_SOURCE)
@@ -230,6 +289,1310 @@ class Schoner:
         return STAND_BLENDE < tr < STAND_DAUER - STAND_BLENDE and (time.monotonic() - self.start) > 1.3
 
 
+# -------------------------------------------------------------------- Leben in den alten Fenstern
+# Jedes Fenster hat eine Zeitleiste: [(Dauer, Zustand, Klickpunkt oder None), ...], die sich wiederholt. Der Zustand
+# beschreibt vollstaendig, was zu sehen ist; aendert er sich, malt der Schoner nur dieses Fenster neu. Klickpunkte
+# zieht der Mauszeiger an, damit es aussieht, als bediene jemand den Rechner. Nichts blinkt.
+
+class Zufall:
+    """Immer gleiche Folge, damit jede Zeitleiste gleich bleibt."""
+    def __init__(self, keim):
+        self.r = random.Random(keim)
+
+    def tipp(self):
+        return self.r.uniform(0.09, 0.2) + (0.25 if self.r.random() < 0.08 else 0.0)
+
+
+def leiste_aus(schritte):
+    return [(max(0.05, d), z, k) for d, z, k in schritte]
+
+
+def schirm_folge(zeilen, spalten, start, ablauf, keim, schreibmarke=True):
+    """Terminal: ablauf = Liste von ("tipp", text) / ("aus", [zeilen], pause) / ("warte", s) / ("leeren",) /
+    ("enter",). Ergebnis: Zeitleiste mit Zustaenden (zeilen-tupel, marke-zeile, marke-spalte)."""
+    z = Zufall(keim)
+    bild = list(start)[-zeilen:]
+    while len(bild) < zeilen:
+        bild.append("")
+    zeile = len([b for b in bild if b]) - 1 if any(bild) else 0
+    zeile = max(0, zeile)
+    leiste = []
+
+    def zustand():
+        return (tuple(bild), zeile, len(bild[zeile]) if schreibmarke else -1)
+
+    def neue_zeile():
+        nonlocal zeile
+        if zeile + 1 >= zeilen:
+            del bild[0]
+            bild.append("")
+        else:
+            zeile += 1
+
+    for schritt in ablauf:
+        art = schritt[0]
+        if art == "tipp":
+            for ch in schritt[1]:
+                bild[zeile] = (bild[zeile] + ch)[:spalten]
+                leiste.append((z.tipp(), zustand(), None))
+        elif art == "aus":
+            for text in schritt[1]:
+                neue_zeile()
+                bild[zeile] = text[:spalten]
+                leiste.append((schritt[2] if len(schritt) > 2 else 0.07, zustand(), None))
+        elif art == "neu":
+            neue_zeile()
+            bild[zeile] = schritt[1][:spalten]
+            leiste.append((0.05, zustand(), None))
+        elif art == "warte":
+            if leiste:
+                d, st, k = leiste[-1]
+                leiste[-1] = (d + schritt[1], st, k)
+            else:
+                leiste.append((schritt[1], zustand(), None))
+        elif art == "leeren":
+            bild = [""] * zeilen
+            zeile = 0
+            leiste.append((0.3, zustand(), None))
+    return leiste_aus(leiste)
+
+
+PROMPT = "tux@boskoop:~$ "
+
+
+def xterm_leiste(start):
+    def befehl(b, aus, warte=0.6, takt=0.07):
+        return [("warte", 0.9), ("tipp", b), ("warte", 0.35), ("aus", aus, takt), ("neu", PROMPT), ("warte", warte)]
+    a = [("warte", 3.0)]
+    a += [("neu", PROMPT)] + befehl("clear", [])[:3] + [("leeren",), ("tipp", PROMPT)]
+    a += befehl("uname -a", ["Linux boskoop 1.2.13 #1 Sun Mar 3 21:40 1996 i486"], 1.0)
+    a += befehl("ls -l", ["total 21", "drwx------  2 tux  users   1024 Mar  3 21:12 Mail",
+                          "drwxr-xr-x  2 tux  users   1024 Mar  2 18:30 News",
+                          "-rwxr-xr-x  1 tux  users  13312 Mar  3 21:40 apfel",
+                          "-rw-r--r--  1 tux  users     74 Mar  3 21:38 apfel.c",
+                          "drwxr-xr-x  2 tux  users   1024 Feb 28 09:15 bin",
+                          "drwxr-xr-x  4 tux  users   2048 Mar  1 22:47 src"], 1.6)
+    a += befehl("./apfel", ["Hello, world!"], 1.2)
+    a += befehl("ping -c 4 obstgarten", ["PING obstgarten (192.168.1.7): 56 data bytes"], 0.5)[:4]
+    for i, ms in enumerate((1.8, 1.6, 2.1, 1.7)):
+        a += [("aus", ["64 bytes from 192.168.1.7: icmp_seq=%d ttl=64 time=%.1f ms" % (i, ms)], 1.0)]
+    a += [("aus", ["", "--- obstgarten ping statistics ---", "4 packets transmitted, 4 packets received, 0% loss"],
+           0.15), ("neu", PROMPT), ("warte", 1.2)]
+    a += befehl("df", ["Filesystem  1024-blocks   Used Available Capacity Mounted on",
+                       "/dev/hda1       401526  287312    93478     75%   /",
+                       "/dev/hda3       396579  120044   256055     32%   /home"], 1.5)
+    a += befehl("fortune", ["An apple a day keeps the reboot away."], 1.5)
+    a += befehl("uptime", [" 9:42pm  up 212 days,  3:08,  1 user,  load: 0.08"], 1.3)
+    a += befehl("cal", ["     March 1996", " S  M Tu  W Th  F  S", "                1  2",
+                        " 3  4  5  6  7  8  9", "10 11 12 13 14 15 16", "17 18 19 20 21 22 23",
+                        "24 25 26 27 28 29 30", "31"], 2.5)
+    a += [("warte", 0.8), ("tipp", "startx"), ("warte", 4.0)]
+    return schirm_folge(14, 52, start, a, 11)
+
+
+def konsole_leiste():
+    a = [("leeren",), ("tipp", "LILO boot: "), ("warte", 1.2), ("tipp", "linux"), ("warte", 0.5),
+         ("neu", "Loading linux")]
+    for _ in range(10):
+        a += [("warte", 0.22), ("tipp", ".")]
+    a += [("aus", ["Console: colour VGA+ 80x25", "Calibrating delay loop.."], 0.35), ("warte", 1.1),
+          ("tipp", ".. ok"), ("aus", ["39.83 BogoMIPS", "Memory: 14780k/16384k", "Swansea Univ. NET3.017",
+                                      "hda: ST3850A, 812MB w/64kB", "Floppy drive(s): fd0 1.44M",
+                                      "VFS: Mounted root (ext2)", "INIT: version 2.4 booting",
+                                      "Checking filesystems... ok", "Starting daemons: syslogd",
+                                      " klogd inetd lpd sendmail", "", "boskoop login: "], 0.4),
+          ("warte", 1.0), ("tipp", "tux"), ("neu", "Password:"), ("warte", 1.4), ("neu", "Linux 1.2.13."),
+          ("neu", "You have new mail."), ("neu", "tux@boskoop:~$ "), ("warte", 5.0)]
+    return schirm_folge(8, 27, [], a, 23)
+
+
+C_PROGRAMM = ["#include <stdio.h>", "", "int main(void)", "{", "    int i;", "",
+              "    for (i = 1; i <= 3; i++)", "        printf(\"Apfel %d\\n\", i);",
+              "    printf(\"Hello, world!\\n\");", "    return 0;", "}"]
+
+
+def editor_leiste():
+    a = [("leeren",), ("warte", 1.0)]
+    for i, zeile in enumerate(C_PROGRAMM):
+        if i:
+            a.append(("neu", ""))
+        a.append(("tipp", zeile))
+        a.append(("warte", 0.3))
+    a.append(("warte", 7.0))
+    return schirm_folge(7, 45, [], a, 37)
+
+
+def kernel_leiste():
+    menue = [s for s in MENUE_DATEN]
+    unter = {2: ("General setup", ["[*] Networking support", "[ ] Limit memory to low 16MB",
+                                   "[*] PCI bios support", "[*] System V IPC",
+                                   "[*] Kernel support for ELF binaries", "[ ] Kernel support for JAVA",
+                                   "[*] Compile kernel as ELF", "(486) Processor family"]),
+             4: ("Networking options", ["[*] TCP/IP networking", "[ ] IP: forwarding/gatewaying",
+                                        "[ ] IP: multicasting", "[*] IP: syn cookies",
+                                        "[ ] IP: firewalling", "[*] IP: Drop source routed frames",
+                                        "[ ] The IPX protocol", "[ ] Appletalk DDP"]),
+             6: ("Filesystems", ["[*] Quota support", "<*> Second extended fs support",
+                                 "<M> DOS FAT fs support", "<M> MSDOS fs support", "< > UMSDOS",
+                                 "<*> /proc filesystem support", "<M> NFS filesystem support",
+                                 "<*> ISO 9660 CDROM filesystem"])}
+    r = Zufall(5).r
+    leiste, pos = [], 2
+    knopf = 0
+
+    def zu(st, d):
+        leiste.append((d, st, None))
+    zu(("Main Menu", tuple(menue), pos, 0), 3.0)
+    for ziel in (2, 4, 6):
+        while pos != ziel:
+            pos += 1 if ziel > pos else -1
+            zu(("Main Menu", tuple(menue), pos, 0), r.uniform(0.35, 0.6))
+        zu(("Main Menu", tuple(menue), pos, 0), 0.9)
+        titel, punkte = unter[ziel]
+        punkte = list(punkte)
+        u = 0
+        zu((titel, tuple(punkte), u, 0), 1.4)
+        for _ in range(r.randint(5, 7)):
+            schritt = r.choice((1, 1, 2, -1))
+            u = max(0, min(len(punkte) - 1, u + schritt))
+            zu((titel, tuple(punkte), u, 0), r.uniform(0.4, 0.8))
+            p = punkte[u]
+            if p[:3] in ("[*]", "[ ]") and r.random() < 0.6:
+                punkte[u] = ("[ ]" if p[:3] == "[*]" else "[*]") + p[3:]
+                zu((titel, tuple(punkte), u, 0), r.uniform(0.7, 1.1))
+            elif p[:3] in ("<*>", "<M>", "< >") and r.random() < 0.6:
+                punkte[u] = {"<*>": "<M>", "<M>": "< >", "< >": "<*>"}[p[:3]] + p[3:]
+                zu((titel, tuple(punkte), u, 0), r.uniform(0.7, 1.1))
+        zu((titel, tuple(punkte), u, 1), 0.6)                  # Tab auf < Exit >
+        zu((titel, tuple(punkte), u, 1), 0.5)
+        zu(("Main Menu", tuple(menue), pos, 0), 2.0)
+    while pos != 2:
+        pos -= 1
+        zu(("Main Menu", tuple(menue), pos, 0), 0.5)
+    zu(("Main Menu", tuple(menue), pos, 0), 2.0)
+    return leiste_aus(leiste)
+
+
+MENUE_DATEN = []
+
+
+def mc_leiste(start_auswahl):
+    r = Zufall(8).r
+    leiste = []
+    links, rechts, seite, befehl = start_auswahl, 0, 0, ""
+    leiste.append((3.0, (seite, links, rechts, befehl), None))
+    for runde in range(10):
+        for _ in range(r.randint(3, 6)):
+            if seite == 0:
+                links = max(0, min(8, links + r.choice((1, 1, -1, 2, -1))))
+            else:
+                rechts = max(0, min(8, rechts + r.choice((1, 1, -1, 2, -1))))
+            leiste.append((r.uniform(0.35, 0.9), (seite, links, rechts, befehl), None))
+        if runde in (2, 6):
+            b = "ls -l apfel.c" if runde == 2 else "make apfel"
+            for i in range(1, len(b) + 1):
+                leiste.append((Zufall(runde * 7 + i).tipp(), (seite, links, rechts, b[:i]), None))
+            leiste.append((1.4, (seite, links, rechts, b), None))
+            befehl = ""
+            leiste.append((0.6, (seite, links, rechts, befehl), None))
+        else:
+            seite = 1 - seite                                   # Tab: andere Seite
+            leiste.append((0.9, (seite, links, rechts, befehl), None))
+    return leiste_aus(leiste)
+
+
+XCALC_TASTEN = ["7 8 9 /", "4 5 6 *", "1 2 3 -", "0 . = +"]
+
+
+def xcalc_leiste(innen):
+    x, y = innen[0], innen[1]
+    lage = {}
+    for j, reihe in enumerate(XCALC_TASTEN):
+        for i, t in enumerate(reihe.split()):
+            lage[t] = (x + 5 + i * 26, y + 34 + j * 24)
+    leiste = [(4.0, ("3.14159", None), None)]
+    r = Zufall(3).r
+    for rechnung in ("21*2=", "123+456=", "2/7=", "9*9=", "355/113=", "64-22="):
+        anzeige, zahl, op, alt = "0", "", None, 0.0
+        for t in rechnung:
+            tx, ty = lage[t]
+            klick = (tx + 11, ty + 10)
+            leiste.append((r.uniform(0.5, 0.9), (anzeige, None), klick))       # Maus hin
+            if t.isdigit() or t == ".":
+                zahl += t
+                anzeige = zahl
+            else:
+                wert = float(zahl or "0")
+                if op is None:
+                    alt = wert
+                else:
+                    alt = {"+": alt + wert, "-": alt - wert, "*": alt * wert, "/": alt / wert}[op]
+                if t == "=":
+                    anzeige = ("%.7g" % alt)[:9]
+                    op = None
+                else:
+                    op = t
+                    anzeige = ("%.7g" % alt)[:9]
+                zahl = ""
+            leiste.append((0.22, (anzeige, t), None))                     # Taste gedrueckt
+        leiste.append((r.uniform(2.0, 3.5), (anzeige, None), None))
+    return leiste_aus(leiste)
+
+
+def bitmap_leiste(innen, apfel):
+    x, y = innen[0], innen[1]
+    gx, gy, z = x + 54, y + 4, 11
+    zellen = [(j, i) for j, zeile in enumerate(apfel) for i, c in enumerate(zeile) if c == "#"]
+    voll = frozenset(zellen)
+    leiste = [(5.0, (voll, False, None), None)]
+    knopf = lambda n: (x + 4 + 23, y + 4 + n * 20 + 8)
+    leiste += [(0.8, (voll, False, None), knopf(0)), (0.25, (voll, False, 0), None),
+               (0.8, (frozenset(), False, None), None)]
+    jetzt = set()
+    for j, i in zellen:
+        jetzt.add((j, i))
+        leiste.append((0.3, (frozenset(jetzt), False, None), (gx + i * z + 6, gy + j * z + 6)))
+    leiste += [(2.5, (voll, False, None), None), (0.7, (voll, False, None), knopf(1)),
+               (0.25, (voll, False, 1), None), (3.0, (voll, True, None), None),
+               (0.7, (voll, True, None), knopf(1)), (0.25, (voll, True, 1), None), (3.0, (voll, False, None), None)]
+    return leiste_aus(leiste)
+
+
+def leiste_leiste(innen):
+    lx, ly = innen[0], innen[1]
+    leiste, aktiv = [(6.0, (0, None), None)], 0
+    for n, (ziel, knopf) in enumerate(((1, None), (None, 2), (3, None), (2, None), (None, 0), (0, None))):
+        if ziel is not None:
+            bx, by = lx + 120 + (ziel % 2) * 44, ly + 5 + (ziel // 2) * 16
+            leiste += [(1.0, (aktiv, None), (bx + 21, by + 8))]
+            aktiv = ziel
+            leiste += [(4.5, (aktiv, None), None)]
+        else:
+            bx = lx + (8, 44, 80)[knopf]
+            leiste += [(1.0, (aktiv, None), (bx + 15, ly + 21)), (0.25, (aktiv, knopf), None), (4.0, (aktiv, None), None)]
+    return leiste_aus(leiste)
+
+
+def frage_leiste(innen):
+    x, y = innen[0], innen[1]
+    knoepfe = [(x + 50, 56), (x + 116, 56), (x + 182, 62)]
+    leiste = [(4.0, (0, None, 0), None)]
+    for n, (k, text) in enumerate(((2, 1), (1, 2), (0, 0))):
+        bx, bw = knoepfe[k]
+        leiste += [(1.2, (k, None, text), (bx + bw // 2, y + 46 + 8)), (0.3, (k, k, text), None),
+                   (0.8, (k, None, text), None), (3.5, (k, None, (text + 1) % 3), None)]
+    return leiste_aus(leiste)
+
+
+FRAGEN = [("Save changes to apfel.c", "before closing?"), ("Really quit the window", "manager?"),
+          ("Overwrite existing file", "apfel.c?")]
+
+
+def iconmgr_leiste(innen):
+    x, y = innen[0], innen[1]
+    leiste = []
+    for i in (0, 1, 3, 2, 0, 3):
+        bx, by = x + 2 + (i % 2) * 69, y + 2 + (i // 2) * 12
+        leiste += [(1.0, (i if leiste else 0, False), (bx + 30, by + 6)), (3.5, (i, True), None)]
+    return leiste_aus(leiste)
+
+
+# -------------------------------------------------------------------- Leben auf dem zweiten Schirm (Klassiker)
+def spieler_leiste():
+    """Musikspieler: Zustand je 1/8 s (Spektrum, Zeit, Lauftext). Laeuft endlos mit 240 Schritten."""
+    r = Zufall(41).r
+    hoehen = [r.uniform(0.2, 1.0) for _ in range(19)]
+    leiste = []
+    for n in range(480):
+        hoehen = [max(0.05, min(1.0, h * 0.72 + r.uniform(0, 0.5) * (1.1 - i / 25.0))) for i, h in enumerate(hoehen)]
+        leiste.append((0.125, (tuple(int(h * 14) for h in hoehen), n // 8, n // 3, None if n % 160 != 155 else 1),
+                       None))
+    return leiste_aus(leiste)
+
+
+LIEDER = "*** boskoop-radio: Lagerfeuer im Obstgarten (1996) *** Der Apfel faellt nicht weit vom Baum *** "
+
+
+def minen_leiste():
+    r = Zufall(17).r
+    leiste = []
+    del MINEN_ZAHLEN[:]
+    for runde in range(3):
+        minen = set()
+        while len(minen) < 10:
+            minen.add((r.randrange(9), r.randrange(9)))
+        zahl = {(j, i): sum((j + a, i + b) in minen for a in (-1, 0, 1) for b in (-1, 0, 1))
+                for j in range(9) for i in range(9)}
+        MINEN_ZAHLEN.append(zahl)
+        offen, fahnen = set(), set()
+        leiste.append((2.5, (frozenset(), frozenset(), runde, 10), None))
+        sicher = [(j, i) for j in range(9) for i in range(9) if (j, i) not in minen]
+        r.shuffle(sicher)
+        sicher.sort(key=lambda p: (zahl[p] != 0, r.random()))     # erst Leeres (oeffnet viel), dann Zahlen
+        kandidaten = [p for p in sicher[:1]] + sicher[1:]
+        for p in kandidaten:
+            if p in offen:
+                continue
+            neu, stapel = set(), [p]
+            while stapel:                                          # Leeres oeffnet die Nachbarn
+                q = stapel.pop()
+                if q in neu or q in minen or not (0 <= q[0] < 9 and 0 <= q[1] < 9):
+                    continue
+                neu.add(q)
+                if zahl[q] == 0:
+                    stapel += [(q[0] + a, q[1] + b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+            offen |= neu
+            leiste.append((r.uniform(0.6, 1.2), (frozenset(offen), frozenset(fahnen), runde, 10 - len(fahnen)),
+                           ("minen", p)))
+            if r.random() < 0.35:                                  # eine Mine markieren
+                m = r.choice(sorted(minen - fahnen))
+                fahnen.add(m)
+                leiste.append((r.uniform(0.6, 1.0), (frozenset(offen), frozenset(fahnen), runde, 10 - len(fahnen)),
+                               ("minen", m)))
+        fahnen = set(minen)
+        leiste.append((5.0, (frozenset(offen), frozenset(fahnen), runde, 0), None))
+    return leiste_aus(leiste), r
+
+
+MINEN_ZAHLEN = []
+
+
+STEINE_FORMEN = {
+    "I": [(0, 0), (0, 1), (0, 2), (0, 3)], "O": [(0, 0), (0, 1), (1, 0), (1, 1)],
+    "T": [(0, 0), (0, 1), (0, 2), (1, 1)], "L": [(0, 0), (0, 1), (0, 2), (1, 0)],
+    "J": [(0, 0), (0, 1), (0, 2), (1, 2)], "S": [(0, 1), (0, 2), (1, 0), (1, 1)], "Z": [(0, 0), (0, 1), (1, 1), (1, 2)],
+}
+
+
+def drehen(form, n):
+    for _ in range(n):
+        form = [(c, -r) for r, c in form]
+    mr, mc = min(r for r, c in form), min(c for r, c in form)
+    return [(r - mr, c - mc) for r, c in form]
+
+
+def steine_leiste():
+    """Fallende Steine mit kleinem Spieler, der die Lage mit den wenigsten Loechern waehlt."""
+    rnd = Zufall(29).r
+    B_, H_ = 10, 18
+    feld = [[0] * B_ for _ in range(H_)]
+    leiste, punkte, reihen = [], 0, 0
+
+    def passt(f, r0, c0):
+        return all(0 <= r0 + r < H_ and 0 <= c0 + c < B_ and not feld[r0 + r][c0 + c] for r, c in f)
+
+    def zustand(f=None, r0=0, c0=0):
+        bild = tuple(tuple(z) for z in feld)
+        stein = tuple((r0 + r, c0 + c) for r, c in f) if f else ()
+        return (bild, stein, punkte, reihen)
+
+    for _ in range(70):
+        name = rnd.choice("IOTLJSZ")
+        beste = None
+        for d in range(4):
+            f = drehen(STEINE_FORMEN[name], d)
+            for c0 in range(B_):
+                if not passt(f, 0, c0):
+                    continue
+                r0 = 0
+                while passt(f, r0 + 1, c0):
+                    r0 += 1
+                probe = [z[:] for z in feld]
+                for r, c in f:
+                    probe[r0 + r][c0 + c] = 1
+                voll = sum(all(z) for z in probe)
+                hoehe = next((i for i, z in enumerate(probe) if any(z)), H_)
+                loecher = sum(1 for c in range(B_) for r in range(H_)
+                              if not probe[r][c] and any(probe[q][c] for q in range(r)))
+                wert = voll * 8 - loecher * 5 + hoehe * 0.6 + r0 * 0.4 + rnd.random() * 0.3
+                if beste is None or wert > beste[0]:
+                    beste = (wert, f, c0, r0)
+        if beste is None:                                           # voll: neu anfangen
+            feld = [[0] * B_ for _ in range(H_)]
+            punkte, reihen = 0, 0
+            leiste.append((1.5, zustand(), None))
+            continue
+        _w, f, c_ziel, r_ziel = beste
+        c = 4 if passt(f, 0, 4) else c_ziel
+        leiste.append((0.35, zustand(f, 0, c), None))
+        while c != c_ziel:                                         # erst seitlich
+            c += 1 if c_ziel > c else -1
+            leiste.append((0.12, zustand(f, 0, c), None))
+        for r0 in range(1, r_ziel + 1):                            # dann fallen
+            leiste.append((0.1 if r0 > 2 else 0.18, zustand(f, r0, c), None))
+        for r, cc in f:
+            feld[r_ziel + r][c + cc] = 1
+        weg = [i for i, z in enumerate(feld) if all(z)]
+        if weg:
+            leiste.append((0.4, zustand(), None))
+            feld = [[0] * B_ for _ in weg] + [z for i, z in enumerate(feld) if i not in weg]
+            reihen += len(weg)
+            punkte += (40, 100, 300, 1200)[len(weg) - 1]
+        else:
+            punkte += 5
+        leiste.append((0.15, zustand(), None))
+    return leiste_aus(leiste)
+
+
+def schlange_leiste():
+    rnd = Zufall(53).r
+    N = 14
+    leiste = []
+    for runde in range(3):
+        schlange = [(7, 3), (7, 2), (7, 1)]
+        futter = (rnd.randrange(N), rnd.randrange(N))
+        richtung = (0, 1)
+        for schritt in range(400):
+            kopf = schlange[0]
+            moeglich = []
+            for d in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+                if d == (-richtung[0], -richtung[1]):
+                    continue
+                n = ((kopf[0] + d[0]), (kopf[1] + d[1]))
+                if not (0 <= n[0] < N and 0 <= n[1] < N) or n in schlange[:-1]:
+                    continue
+                frei = sum(1 for e in ((0, 1), (1, 0), (0, -1), (-1, 0))
+                           if 0 <= n[0] + e[0] < N and 0 <= n[1] + e[1] < N and (n[0] + e[0], n[1] + e[1]) not in schlange)
+                abst = abs(n[0] - futter[0]) + abs(n[1] - futter[1])
+                moeglich.append((abst - frei * 0.7 + rnd.random() * 0.5, d, n))
+            if not moeglich:
+                break
+            _w, richtung, n = min(moeglich)
+            schlange.insert(0, n)
+            if n == futter:
+                frei = [(a, b) for a in range(N) for b in range(N) if (a, b) not in schlange]
+                futter = rnd.choice(frei)
+            else:
+                schlange.pop()
+            leiste.append((0.16, (tuple(schlange), futter), None))
+            if len(schlange) > 45:
+                break
+        leiste.append((2.5, (tuple(schlange), futter), None))
+    return leiste_aus(leiste)
+
+
+def patience_leiste(px, py):
+    """Erst austeilen, dann fliegen alle Karten der Reihe nach auf die Ablagen (Ende einer Patience)."""
+    farben = "shdc"
+    reihenfolge = [(rang, f) for rang in range(1, 14) for f in farben]      # A..K, je Farbe
+    spalten = [[] for _ in range(7)]
+    rot = lambda f: f in "hd"
+    for rang, f in reversed(reihenfolge):                                   # rueckwaerts auslegen
+        ziel = None
+        for s in spalten:
+            if s and len(s) < 8 and s[-1][0] == rang + 1 and rot(s[-1][1]) != rot(f):
+                ziel = s
+                break
+        if ziel is None:
+            ziel = min(spalten, key=len)
+        ziel.append((rang, f))
+    lage_ablage = lambda i: (px + 112 + i * 36, py + 6)
+    lage_spalte = lambda s, n: (px + 6 + s * 38, py + 56 + n * 10)
+    leiste = []
+    # austeilen: Karte fuer Karte vom Stapel in die Spalten (in Schritten gleitend)
+    liegt = [[] for _ in range(7)]
+    stapel = (px + 6, py + 6)
+    reihen = max(len(s) for s in spalten)
+    for n in range(reihen):
+        for s in range(7):
+            if n >= len(spalten[s]):
+                continue
+            karte = spalten[s][n]
+            ziel = lage_spalte(s, n)
+            for k in (1, 2, 3):
+                x = stapel[0] + (ziel[0] - stapel[0]) * k / 3.0
+                y = stapel[1] + (ziel[1] - stapel[1]) * k / 3.0
+                leiste.append((0.05, (tuple(tuple(l) for l in liegt), (), (karte, int(x), int(y))), None))
+            liegt[s].append(karte)
+    ablage = [[] for _ in range(4)]
+
+    def z(fliegt=None):
+        return (tuple(tuple(l) for l in liegt), tuple(a[-1] if a else None for a in ablage), fliegt)
+    leiste.append((3.0, z(), None))
+    for rang, f in reihenfolge:                                             # nach Hause fliegen
+        s = next(i for i, l in enumerate(liegt) if l and l[-1] == (rang, f))
+        start = lage_spalte(s, len(liegt[s]) - 1)
+        liegt[s].pop()
+        ziel = lage_ablage(farben.index(f))
+        leiste.append((0.5, z((((rang, f)), start[0], start[1])), (start[0] + 15, start[1] + 8)))
+        for k in (1, 2, 3, 4):
+            x = start[0] + (ziel[0] - start[0]) * k / 4.0
+            y = start[1] + (ziel[1] - start[1]) * k / 4.0
+            leiste.append((0.06, z(((rang, f), int(x), int(y))), (int(x) + 15, int(y) + 8)))
+        ablage[farben.index(f)].append((rang, f))
+        leiste.append((0.25, z(), None))
+    leiste.append((4.0, z(), None))
+    return leiste_aus(leiste)
+
+
+DATEIEN = ["apfel.c", "boskoop.png", "brief.txt", "lied.mod", "notizen.doc", "rezepte.txt", "urlaub.gif",
+           "kernel.tgz", "spiel.exe", "musik.mid", "foto01.jpg", "foto02.jpg", "liste.csv", "README"]
+
+
+def kopieren_leiste():
+    leiste = []
+    for runde in range(2):
+        gesamt = 48
+        for n in range(gesamt + 1):
+            for k in range(3):
+                leiste.append((0.12, (n, DATEIEN[(n + runde * 5) % len(DATEIEN)], k if n < gesamt else None, gesamt),
+                               None))
+        leiste.append((3.0, (gesamt, "fertig", None, gesamt), None))
+    return leiste_aus(leiste)
+
+
+def malen_leiste(rect):
+    """Ein Bild entsteht Strich fuer Strich: Huegel, Haus, Sonne, Baum mit Apfel. Werkzeug wird vorher gewaehlt."""
+    x, y, w, h = rect
+    lx, ly = x + 50, y + 6                               # Leinwand innen
+    ops = []                                             # (werkzeug, [punkte]) je Schritt
+
+    def linie(a, b, n=None):
+        n = n or max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 3))
+        return [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
+
+    def kreis(m, r, von=0, bis=360):
+        n = max(8, int(r * 1.5))
+        return [(m[0] + r * math.cos(math.radians(von + (bis - von) * k / n)),
+                 m[1] + r * math.sin(math.radians(von + (bis - von) * k / n))) for k in range(n + 1)]
+    stuecke = [
+        ("stift", [(lx + 6 + k * 4, ly + 150 - 18 * math.sin(k / 9.0) - 6 * math.sin(k / 3.0)) for k in range(0, 72)]),
+        ("rechteck", linie((lx + 60, ly + 90), (lx + 120, ly + 90)) + linie((lx + 120, ly + 90), (lx + 120, ly + 140))
+         + linie((lx + 120, ly + 140), (lx + 60, ly + 140)) + linie((lx + 60, ly + 140), (lx + 60, ly + 90))),
+        ("linie", linie((lx + 55, ly + 92), (lx + 90, ly + 62)) + linie((lx + 90, ly + 62), (lx + 125, ly + 92))),
+        ("rechteck", linie((lx + 82, ly + 112), (lx + 98, ly + 112)) + linie((lx + 98, ly + 112), (lx + 98, ly + 140))
+         + linie((lx + 82, ly + 140), (lx + 82, ly + 112))),
+        ("kreis", kreis((lx + 250, ly + 35), 18)),
+    ] + [
+        ("linie", linie((lx + 250 + 24 * math.cos(math.radians(a)), ly + 35 + 24 * math.sin(math.radians(a))),
+                        (lx + 250 + 32 * math.cos(math.radians(a)), ly + 35 + 32 * math.sin(math.radians(a))), 3))
+        for a in range(0, 360, 45)
+    ] + [
+        ("stift", linie((lx + 190, ly + 150), (lx + 192, ly + 100)) + linie((lx + 200, ly + 100), (lx + 202, ly + 150))),
+        ("kreis", kreis((lx + 196, ly + 82), 26)),
+        ("eimer", [(lx + 196 + dx, ly + 82 + dy) for dy in range(-6, 7, 3) for dx in range(-6, 7, 3)]),
+        ("spray", [(lx + 160 + (k * 37) % 70, ly + 20 + (k * 53) % 30) for k in range(40)]),
+    ]
+    for wz, punkte in stuecke:
+        ops.append((wz, punkte))
+    werkzeug_lage = {wz: (x + 4 + (i % 2) * 20 + 9, y + 4 + (i // 2) * 20 + 9) for i, wz in enumerate(
+        ["stift", "pinsel", "spray", "radier", "linie", "rechteck", "kreis", "eimer", "text", "auswahl", "lasso", "lupe",
+         "hand", "vieleck", "bogen", "pipette"])}
+    leiste = [(2.0, (0, 0, "stift"), None)]
+    for i, (wz, punkte) in enumerate(ops):
+        leiste.append((0.9, (i, 0, wz), werkzeug_lage[wz]))                # Werkzeug waehlen
+        schritt = max(1, len(punkte) // 24)
+        for k in range(0, len(punkte), schritt):
+            p = punkte[min(len(punkte) - 1, k + schritt - 1)]
+            leiste.append((0.07, (i, k + schritt, wz), (int(p[0]), int(p[1]))))
+        leiste.append((0.4, (i + 1, 0, wz), None))
+    leiste.append((5.0, (len(ops), 0, "stift"), None))
+    return leiste_aus(leiste), ops
+
+
+def aufraeumen_leiste():
+    rnd = Zufall(61).r
+    B_, H_ = 26, 15
+    n = B_ * H_
+    zellen = [0] * n                    # 0 frei, 1 belegt, 2 zerstueckelt, 3 gerade gelesen, 4 gerade geschrieben
+    for i in range(n):
+        v = rnd.random()
+        zellen[i] = 0 if v < 0.38 else (2 if v < 0.7 else 1)
+    zellen[-25:] = [0] * 25
+    leiste = [(2.0, (tuple(zellen), 0), None)]
+    ziel = 0
+    bewegt = 0
+    while True:
+        while ziel < n and zellen[ziel] == 1:
+            ziel += 1
+        if ziel >= n:
+            break
+        quelle = next((i for i in range(n - 1, ziel, -1) if zellen[i] in (1, 2)), None)
+        if quelle is None:
+            break
+        if zellen[ziel] == 2:
+            zellen[ziel] = 1
+            continue
+        alt = zellen[quelle]
+        zellen[quelle] = 3
+        leiste.append((0.09, (tuple(zellen), bewegt), None))
+        zellen[quelle] = 0
+        zellen[ziel] = 4
+        leiste.append((0.09, (tuple(zellen), bewegt), None))
+        zellen[ziel] = 1
+        bewegt += 1
+    leiste.append((5.0, (tuple(zellen), bewegt), None))
+    return leiste_aus(leiste)
+
+
+def plaudern_leiste():
+    zeilen = [
+        "*** urs (~urs@kinderzimmer) has joined #boskoop", "<tux> morgen urs!", "<urs> hallo! ist der laptop schon schnell?",
+        "<tux> ja, mit boskoop laeuft der alte mac wieder", "<oma> was ist ein obstgarten?",
+        "<tux> ein ort fuer alte apfelsorten :)", "<urs> kann man da minecraft spielen?", "<tux> klar",
+        "*** heidi (~heidi@atelier) has joined #boskoop", "<heidi> ich hab den apfel gemalt!",
+        "<oma> sehr schoen", "<urs> 8)", "<tux> gute nacht alle", "*** tux has quit (Schlafenszeit)"]
+    a = [("leeren",)]
+    for z in zeilen:
+        if z.startswith("<tux>"):
+            a += [("warte", 1.2), ("aus", [z], 0.05)]
+        else:
+            a += [("warte", 2.0), ("aus", [z], 0.05)]
+    a += [("warte", 5.0)]
+    return schirm_folge(9, 68, [], a, 71, schreibmarke=False)
+
+
+def mischpult_leiste():
+    rnd = Zufall(83).r
+    werte = [70, 50, 55, 30, 80]
+    leiste = [(2.0, tuple(werte), None)]
+    for _ in range(14):
+        i = rnd.randrange(5)
+        ziel = rnd.randrange(10, 100)
+        schritte = 8
+        start = werte[i]
+        for k in range(1, schritte + 1):
+            werte[i] = int(start + (ziel - start) * k / schritte)
+            leiste.append((0.08, tuple(werte), ("mischpult", i, werte[i])))
+        leiste.append((rnd.uniform(1.0, 2.5), tuple(werte), None))
+    return leiste_aus(leiste)
+
+
+KARTEN_RANG = {1: "A", 11: "J", 12: "Q", 13: "K"}
+
+
+class Klassiker:
+    """Malt die Fenster des zweiten Schirms. Mischt sich in Leben ein (gleiche Malwerkzeuge)."""
+
+    def __init__(self, leben):
+        self.l = leben
+        d = leben.s.d
+        self.d = d
+        self.malen_ops = None
+
+    def fenster(self, r):
+        d, f = self.d, self.l.f
+        mf = d["minen"]
+        leiste_m, _ = minen_leiste()
+        leiste_m = [(t, st, (mf[0] + k[1][1] * mf[2] + 9, mf[1] + k[1][0] * mf[2] + 9) if k else None)
+                    for t, st, k in leiste_m]
+        mp = d["mischpult"]
+        leiste_p = [(t, st, (mp[0] + 8 + k[1] * 24 + 6, mp[1] + 8 + 116 - k[2] * 116 // 100 + 3) if k else None)
+                    for t, st, k in mischpult_leiste()]
+        leiste_malen, self.malen_ops = malen_leiste(d["malen"])
+        return [
+            Fenster("xmms", f["xmms"], spieler_leiste(), r.uniform(0, 30)),
+            Fenster("minen", f["Minen"], leiste_m, r.uniform(0, 60)),
+            Fenster("steine", f["Steine"], steine_leiste(), r.uniform(0, 60)),
+            Fenster("schlange", f["Schlange"], schlange_leiste(), r.uniform(0, 60)),
+            Fenster("patience", f["Patience"], patience_leiste(*d["patience"]), r.uniform(0, 60)),
+            Fenster("kopieren", f["Kopieren"], kopieren_leiste(), r.uniform(0, 30)),
+            Fenster("malen", f["Malen"], leiste_malen, r.uniform(0, 30)),
+            Fenster("aufraeumen", f["Festplatte aufraeumen"], aufraeumen_leiste(), r.uniform(0, 30)),
+            Fenster("irc", f["irc: #boskoop"], plaudern_leiste(), r.uniform(0, 30)),
+            Fenster("mischpult", f["Mischpult"], leiste_p, r.uniform(0, 30)),
+        ]
+
+    # ------------------------------------------------------------ kleine Zeichenhilfen
+    def karte(self, c, x, y, karte):
+        l = self.l
+        rang, farbe = karte
+        l.leer(c, x, y, 30, 42)
+        l.rahmen(c, x, y, 30, 42)
+        l.voll(c, x + 30, y + 2, 1, 41)
+        l.text(c, x + 3, y + 2, KARTEN_RANG.get(rang, str(rang)))
+        self.symbol(c, x + 20, y + 4, farbe)
+        self.symbol(c, x + 11, y + 22, farbe)
+
+    def symbol(self, c, x, y, farbe):
+        sx, sy = self.d["symbole"][farbe]
+        c.set_operator(cairo.OPERATOR_OVER)
+        c.save()
+        c.rectangle(x, y, 7, 7)
+        c.clip()
+        c.set_source_surface(self.l.atlas, x - sx, y - sy)
+        c.paint()
+        c.restore()
+
+    def linie(self, c, a, b, dicke=1):
+        c.set_operator(cairo.OPERATOR_OVER)
+        c.set_source_rgba(0, 0, 0, 1)
+        c.set_line_width(dicke)
+        c.move_to(int(a[0]) + 0.5, int(a[1]) + 0.5)
+        c.line_to(int(b[0]) + 0.5, int(b[1]) + 0.5)
+        c.stroke()
+
+    def stein(self, c, x, y, z):
+        l = self.l
+        l.voll(c, x, y, z - 1, z - 1)
+        l.leer(c, x + 2, y + 2, z - 5, z - 5)
+        l.voll(c, x + 4, y + 4, z - 9, z - 9)
+
+    # ------------------------------------------------------------ Fenster malen
+    def male(self, c, fe, st, alt):
+        l, d = self.l, self.d
+        x, y, b, h = fe.rect
+        n = fe.name
+        if n == "xmms":
+            balken, sek, lauf, knopf = st
+            l.leer(c, x + 5, y + 5, 94, 42)
+            l.text(c, x + 8, y + 9, ">", "FB")
+            l.text(c, x + 40, y + 8, "%02d:%02d" % (sek // 60 % 60, sek % 60), "FG")
+            for i, v in enumerate(balken):
+                l.voll(c, x + 8 + i * 5, y + 45 - v, 4, v + 1)
+            zeichen = (b - 114) // 6
+            t = (LIEDER * 2)[lauf % len(LIEDER):][:zeichen]
+            l.leer(c, x + 105, y + 5, b - 112, 14)
+            l.text(c, x + 108, y + 6, t)
+            l.leer(c, x + 5, y + 55, b - 12, 7)
+            pos = int((b - 26) * ((sek % 240) / 240.0))
+            l.voll(c, x + 6 + pos, y + 55, 12, 7)
+            l.basis(c, x + 34, y + 68, 28, 19)
+            if knopf:
+                l.umkehren(c, x + 35, y + 69, 26, 16)
+            l.schmutzig((x, y, b, h))
+        elif n == "minen":
+            offen, fahnen, runde, rest = st
+            fx, fy, z = d["minen"]
+            zahl = MINEN_ZAHLEN[runde] if runde < len(MINEN_ZAHLEN) else {}
+            for j in range(9):
+                for i in range(9):
+                    zx, zy = fx + i * z, fy + j * z
+                    if alt and ((j, i) in offen) == ((j, i) in alt[0]) and ((j, i) in fahnen) == ((j, i) in alt[1]) \
+                            and runde == alt[2]:
+                        continue
+                    l.basis(c, zx, zy, z, z)
+                    if (j, i) in offen:
+                        l.leer(c, zx + 1, zy + 1, z - 2, z - 2)
+                        l.rahmen(c, zx, zy, z - 1, z - 1)
+                        if zahl.get((j, i)):
+                            l.text(c, zx + 6, zy + 2, str(zahl[(j, i)]), "FB")
+                    elif (j, i) in fahnen:
+                        l.voll(c, zx + 6, zy + 3, 1, 11)
+                        l.voll(c, zx + 7, zy + 3, 5, 4)
+                        l.voll(c, zx + 4, zy + 13, 6, 1)
+            l.leer(c, x + 7, y + 7, 42, 19)
+            l.text(c, x + 14, y + 9, "%03d" % rest, "FG")
+            l.leer(c, x + b - 51, y + 7, 42, 19)
+            l.text(c, x + b - 44, y + 9, "%03d" % len(offen), "FG")
+            l.schmutzig((x, y, b, h))
+        elif n == "steine":
+            feld, stein, punkte, reihen = st
+            fx, fy, z = d["steine"]
+            l.leer(c, fx, fy, 10 * z + 1, 18 * z + 1)
+            for r_, zeile in enumerate(feld):
+                for k, v in enumerate(zeile):
+                    if v:
+                        self.stein(c, fx + k * z, fy + r_ * z, z)
+            for r_, k in stein:
+                self.stein(c, fx + k * z, fy + r_ * z, z)
+            l.leer(c, x + 60, y + 228, b - 64, 28)
+            l.text(c, x + 64, y + 228, "%6d" % punkte)
+            l.text(c, x + 64, y + 242, "%6d" % reihen)
+            l.schmutzig((x, y, b, h))
+        elif n == "schlange":
+            schlange, futter = st
+            fx, fy, z = d["schlange"]
+            l.leer(c, fx, fy, 14 * z + 1, 14 * z + 1)
+            for k, (r_, s_) in enumerate(schlange):
+                l.voll(c, fx + s_ * z, fy + r_ * z, z - 1, z - 1)
+                if k == 0:
+                    l.leer(c, fx + s_ * z + 2, fy + r_ * z + 2, 2, 2)
+            l.rahmen(c, fx + futter[1] * z + 1, fy + futter[0] * z + 1, z - 3, z - 3)
+            l.voll(c, fx + futter[1] * z + 3, fy + futter[0] * z + 3, 2, 2)
+            l.leer(c, x + 50, y + h - 16, b - 54, 13)
+            l.text(c, x + 54, y + h - 16, "%3d" % len(schlange))
+            l.schmutzig((x, y, b, h))
+        elif n == "patience":
+            spalten, ablagen, fliegt = st
+            px, py = d["patience"]
+            l.basis(c, x, y, b, h)
+            for i, k in enumerate(ablagen):
+                if k:
+                    self.karte(c, px + 112 + i * 36, py + 6, k)
+            for s_, sp in enumerate(spalten):
+                for m, k in enumerate(sp):
+                    self.karte(c, px + 6 + s_ * 38, py + 56 + m * 10, k)
+            if fliegt:
+                k, fx_, fy_ = fliegt
+                self.karte(c, fx_, fy_, k)
+            l.schmutzig((x, y, b, h))
+        elif n == "kopieren":
+            nr, name, k, gesamt = st
+            l.leer(c, x + 32, y + 6, b - 64, 20)
+            if k is not None:
+                px_ = x + 32 + int((b - 72) * k / 2.0)
+                l.leer(c, px_, y + 8 - k * 2 + 4, 9, 11)
+                l.rahmen(c, px_, y + 8 - k * 2 + 4, 9, 11)
+                l.voll(c, px_ + 2, y + 13 - k * 2 + 4, 5, 1)
+                l.voll(c, px_ + 2, y + 15 - k * 2 + 4, 5, 1)
+            l.leer(c, x + 4, y + 30, b - 8, 13)
+            l.text(c, x + 6, y + 30, name[:20])
+            l.leer(c, x + 7, y + 53, b - 14, 10)
+            l.voll(c, x + 7, y + 53, (b - 14) * nr // gesamt, 10)
+            l.leer(c, x + 4, y + 66, b - 8, 13)
+            l.text(c, x + 6, y + 66, "%d von %d" % (nr, gesamt))
+            l.schmutzig((x, y, b, h))
+        elif n == "malen":
+            self.male_malen(c, fe, st, alt)
+        elif n == "aufraeumen":
+            zellen, bewegt = st
+            ax, ay, z, bw, bh = d["aufraeumen"]
+            for i, v in enumerate(zellen):
+                if alt and alt[0][i] == v:
+                    continue
+                zx, zy = ax + (i % bw) * z, ay + (i // bw) * z
+                l.leer(c, zx, zy, z - 1, z - 1)
+                if v == 1:
+                    l.voll(c, zx, zy, z - 1, z - 1)
+                elif v == 2:
+                    l.rahmen(c, zx, zy, z - 1, z - 1)
+                    l.voll(c, zx + 2, zy + 2, z - 5, z - 5)
+                elif v == 3:
+                    l.rahmen(c, zx, zy, z - 1, z - 1)
+                elif v == 4:
+                    l.voll(c, zx, zy, z - 1, z - 1)
+                    l.leer(c, zx + 2, zy + 2, z - 5, z - 5)
+            belegt = sum(1 for v in zellen if v)
+            vorne = 0
+            for v in zellen:
+                if v != 1:
+                    break
+                vorne += 1
+            l.leer(c, x + 7, y + 151, 178, 10)
+            l.voll(c, x + 7, y + 151, 178 * vorne // max(1, belegt), 10)
+            l.schmutzig((x, y, b, h))
+        elif n == "mischpult":
+            mx, my = d["mischpult"]
+            for i, v in enumerate(st):
+                if alt and alt[i] == v:
+                    continue
+                sx_ = mx + 8 + i * 24
+                l.basis(c, sx_, my + 4, 14, 136)
+                yk = my + 8 + 116 - v * 116 // 100
+                l.voll(c, sx_, yk, 13, 9)
+                l.leer(c, sx_ + 1, yk + 1, 11, 7)
+                l.voll(c, sx_ + 2, yk + 4, 9, 1)
+            l.schmutzig((x, y, b, h))
+
+    def male_malen(self, c, fe, st, alt):
+        l, d = self.l, self.d
+        x, y, b, h = fe.rect
+        i, k, wz = st
+        ops = self.malen_ops
+        lx, ly, lb, lh = x + 49, y + 5, b - 54, h - 42
+        if alt is None or (i, k) < (alt[0], alt[1]):
+            l.leer(c, lx, ly, lb, lh)
+            von = (0, 0)
+        else:
+            von = (alt[0], alt[1])
+        c.save()
+        c.rectangle(lx, ly, lb, lh)
+        c.clip()
+        for n in range(von[0], min(i + 1, len(ops))):
+            werkzeug, punkte = ops[n]
+            a = von[1] if n == von[0] else 0
+            e = len(punkte) if n < i else min(len(punkte), k)
+            if werkzeug == "eimer":
+                if e > 0 and a == 0:
+                    mx_, my_ = punkte[len(punkte) // 2]
+                    for yy in range(-22, 23, 2):
+                        breite = int(math.sqrt(max(0, 22 * 22 - yy * yy)))
+                        for xx in range(-breite, breite, 2):
+                            l.voll(c, int(mx_) + xx + (yy // 2) % 2, int(my_) + yy, 1, 1)
+                continue
+            for q in range(max(0, a - 1), e):
+                p = punkte[q]
+                if werkzeug == "spray":
+                    for dx, dy in ((0, 0), (3, 1), (-2, 2), (1, -3)):
+                        l.voll(c, int(p[0]) + dx, int(p[1]) + dy, 1, 1)
+                elif q + 1 < e:
+                    self.linie(c, p, punkte[q + 1], 2 if werkzeug == "pinsel" else 1)
+        c.restore()
+        # Werkzeug hervorheben
+        l.basis(c, x + 4, y + 4, 40, 160)
+        namen = ["stift", "pinsel", "spray", "radier", "linie", "rechteck", "kreis", "eimer", "text", "auswahl",
+                 "lasso", "lupe", "hand", "vieleck", "bogen", "pipette"]
+        if wz in namen:
+            j = namen.index(wz)
+            l.umkehren(c, x + 5 + (j % 2) * 20, y + 5 + (j // 2) * 20, 17, 17)
+        l.schmutzig((x, y, b, h))
+
+
+class Fenster:
+    def __init__(self, name, rect, leiste=None, versatz=0.0):
+        self.name, self.rect, self.leiste, self.versatz = name, rect, leiste, versatz
+        self.periode = sum(d for d, _z, _k in leiste) if leiste else 0.0
+        self.starts, summe = [], 0.0
+        for d, _z, _k in leiste:
+            self.starts.append(summe)
+            summe += d
+        self.stand = None
+        self.mitte = (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0)
+        self.ruhe = (rect[0] + rect[2] * 0.8, rect[1] + rect[3] * 0.85)
+
+    def zustand(self, t):
+        """(Zustand, naechster Klickpunkt) zur Zeit t."""
+        rest = (t + self.versatz) % self.periode
+        n = max(0, bisect.bisect_right(self.starts, rest) - 1)
+        st = self.leiste[n][1]
+        klick = None
+        for m in range(n + 1, min(n + 6, len(self.leiste))):
+            if self.leiste[m][2] is not None:
+                klick = self.leiste[m][2]
+                break
+            if sum(self.leiste[q][0] for q in range(n + 1, m + 1)) > 1.6:
+                break
+        if klick is None and self.leiste[n][2] is not None:
+            klick = self.leiste[n][2]
+        return st, klick
+
+
+class Leben:
+    """Haelt die Grafik (A8) lebendig: Fenster-Zeitleisten, Augen, Uhr, Lastkurve, Mauszeiger."""
+
+    def __init__(self, s):
+        self.s, d = s, s.d
+        self.f = d["fenster"]
+        self.atlas = s.teile
+        self.zeichen = {c: i for i, c in enumerate(d["zeichen"])}
+        self.schriften = d["schriften"]
+        global MENUE_DATEN
+        MENUE_DATEN = d["menue"]
+        r = random.Random()
+        xt = self.f["xterm"]
+        start = ["boskoop login: tux", "Password:", "Linux 1.2.13 (tty1)", "", PROMPT + "ls",
+                 "Mail  News  apfel.c  bin  src", PROMPT + "cc -O2 -o apfel apfel.c", PROMPT + "./apfel",
+                 "Hello, world!", PROMPT + "uptime", " 9:41pm  up 212 days, 3:07,  1 user", PROMPT + "fortune",
+                 "An apple a day keeps the reboot away.", PROMPT + "startx"]
+        k = self.f["Linux Kernel v2.0.36 Configuration"]
+        m = self.f["xterm: mc"]
+        self.fenster = [
+            Fenster("xterm", xt, xterm_leiste(start), r.uniform(0, 30)),
+            Fenster("console", self.f["console"], konsole_leiste(), r.uniform(0, 30)),
+            Fenster("xedit", self.f["xedit"], editor_leiste(), r.uniform(0, 30)),
+            Fenster("kernel", k, kernel_leiste(), r.uniform(0, 30)),
+            Fenster("mc", m, mc_leiste(6), r.uniform(0, 30)),
+            Fenster("xcalc", self.f["xcalc"], xcalc_leiste(self.f["xcalc"]), r.uniform(0, 30)),
+            Fenster("bitmap", self.f["bitmap"], bitmap_leiste(self.f["bitmap"], d["apfel"]), r.uniform(0, 30)),
+            Fenster("leiste", self.f["leiste"], leiste_leiste(self.f["leiste"]), r.uniform(0, 30)),
+            Fenster("frage", self.f["Question"], frage_leiste(self.f["Question"]), r.uniform(0, 30)),
+            Fenster("iconmgr", self.f["Icon Mgr"], iconmgr_leiste(self.f["Icon Mgr"]), r.uniform(0, 30)),
+            Fenster("xbiff", self.f["xbiff"], leiste_aus([(14.0, False, None), (6.0, True, None)]), r.uniform(0, 20)),
+            Fenster("xload", self.f["xload"], leiste_aus([(1.0, n, None) for n in range(len(d["kurve"]))]), 0.0),
+        ]
+        self.klassiker = Klassiker(self) if "Minen" in self.f else None
+        if self.klassiker is not None:
+            self.fenster += self.klassiker.fenster(r)
+        self.zeiger = [self.f["xedit"][0] + 150, self.f["xedit"][1] + 20]
+        self.augen = None
+        self.uhr = None
+        self.schmutz = None          # (y0, y1) Zeilen, die neu in die Grafikkarte muessen
+
+    # ------------------------------------------------------------ Malen in die A8-Grafik
+    def _ctx(self):
+        c = cairo.Context(self.s.kunst)
+        c.set_antialias(cairo.ANTIALIAS_NONE)
+        return c
+
+    def schmutzig(self, rect):
+        y0, y1 = int(rect[1]), int(math.ceil(rect[1] + rect[3]))
+        self.schmutz = (y0, y1) if self.schmutz is None else (min(y0, self.schmutz[0]), max(y1, self.schmutz[1]))
+        self.s.geaendert = True
+
+    def leer(self, c, x, y, b, h):
+        c.set_operator(cairo.OPERATOR_SOURCE)
+        c.set_source_rgba(0, 0, 0, 0)
+        c.rectangle(x, y, b, h)
+        c.fill()
+
+    def voll(self, c, x, y, b, h):
+        c.set_operator(cairo.OPERATOR_SOURCE)
+        c.set_source_rgba(0, 0, 0, 1)
+        c.rectangle(x, y, b, h)
+        c.fill()
+
+    def umkehren(self, c, x, y, b, h):
+        c.set_operator(cairo.OPERATOR_XOR)
+        c.set_source_rgba(0, 0, 0, 1)
+        c.rectangle(x, y, b, h)
+        c.fill()
+
+    def rahmen(self, c, x, y, b, h):
+        self.voll(c, x, y, b, 1)
+        self.voll(c, x, y + h - 1, b, 1)
+        self.voll(c, x, y, 1, h)
+        self.voll(c, x + b - 1, y, 1, h)
+
+    def basis(self, c, x, y, b, h):
+        c.set_operator(cairo.OPERATOR_SOURCE)
+        c.save()
+        c.rectangle(x, y, b, h)
+        c.clip()
+        c.set_source_surface(self.s.basis, 0, 0)
+        c.paint()
+        c.restore()
+
+    def text(self, c, x, y, s, schrift="F", invers=False):
+        f = self.schriften[schrift]
+        zb, zh = f["b"], f["h"]
+        if invers:
+            self.voll(c, x - 1, y, len(s) * zb + 2, zh)
+        c.set_operator(cairo.OPERATOR_DEST_OUT if invers else cairo.OPERATOR_OVER)
+        for i, ch in enumerate(s):
+            n = self.zeichen.get(ch)
+            if n is None or ch == " ":
+                continue
+            c.save()
+            c.rectangle(x + i * zb, y, zb, zh)
+            c.clip()
+            c.set_source_surface(self.atlas, x + i * zb - n * zb, y - f["y"])
+            c.paint()
+            c.restore()
+
+    # ------------------------------------------------------------ einzelne Fenster
+    def male(self, fe, st, alt):
+        c = self._ctx()
+        x, y, b, h = fe.rect
+        n = fe.name
+        if n in ("xterm", "console", "xedit", "irc"):
+            zeilen, mz, ms, an = st
+            ox, oy, rand = {"xterm": (16, 2, 14), "console": (3, 2, 1), "xedit": (16, 26, 14), "irc": (3, 17, 1)}[n]
+            altz = alt[0] if alt else (None,) * len(zeilen)
+            for i, z in enumerate(zeilen):
+                marke = (i == mz) or (alt and i == alt[1])
+                if z != altz[i] or marke:
+                    self.leer(c, x + rand, y + oy + i * 13, b - rand - 1, 13)
+                    self.text(c, x + ox, y + oy + i * 13, z)
+            if ms >= 0 and an:
+                if n == "xedit":
+                    self.voll(c, x + ox + ms * 6, y + oy + mz * 13, 1, 13)
+                else:
+                    self.voll(c, x + ox + ms * 6, y + oy + mz * 13, 6, 13)
+            self.schmutzig((x, y + oy, b, len(zeilen) * 13))
+        elif n == "kernel":
+            titel, punkte, pos, knopf = st
+            kx, ky, kb = x + 10, y + 6, b
+            if not alt or alt[0] != titel:
+                self.basis(c, kx + 14, ky, 200, 14)
+                self.leer(c, kx + 16, ky, len(titel) * 6 + 12, 14)
+                self.text(c, kx + 19, ky, titel, "FB")
+            self.leer(c, kx + 13, ky + 53, kb - 57, 120)
+            for i, p in enumerate(punkte):
+                self.text(c, kx + 24, ky + 56 + i * 13, p.ljust(43) if i == pos else p, "F", i == pos and knopf == 0)
+            self.leer(c, kx + 100, ky + 182, 240, 13)
+            self.text(c, kx + 110, ky + 182, "<Select>", "FB", knopf == 0)
+            self.text(c, kx + 190, ky + 182, "< Exit >", "FB" if knopf == 1 else "F", knopf == 1)
+            self.text(c, kx + 270, ky + 182, "< Help >", "F")
+            self.schmutzig((x, y, b, h))
+        elif n == "mc":
+            seite, links, rechts, befehl = st
+            liste = self.s.d["mc"]
+            listen = (liste, [["/..", "UP--DIR"], ["/X11R6", "1024"], ["/bin", "8192"], ["/doc", "2048"],
+                              ["/games", "1024"], ["/include", "4096"], ["/lib", "4096"], ["/local", "1024"],
+                              ["/man", "1024"]])
+            for i in (0, 1):
+                px = x + 2 + i * 165
+                self.leer(c, px + 1, y + 45, 161, 117)
+                self.voll(c, px + 98, y + 45, 1, 117)
+                wahl = (links, rechts)[i] if seite == i else None
+                for j, (nm, g) in enumerate(listen[i]):
+                    yy = y + 45 + j * 13
+                    if j == wahl:
+                        self.voll(c, px + 1, yy, 97, 13)
+                        self.voll(c, px + 99, yy, 63, 13)
+                    if j == wahl:
+                        self._invtext(c, px + 4, yy, nm)
+                        self._invtext(c, px + 160 - len(g) * 6, yy, g)
+                    else:
+                        self.text(c, px + 4, yy, nm)
+                        self.text(c, px + 160 - len(g) * 6, yy, g)
+            self.leer(c, x + 2, y + 172, b - 4, 13)
+            zeile = PROMPT + befehl
+            self.text(c, x + 4, y + 172, zeile)
+            self.voll(c, x + 4 + len(zeile) * 6, y + 172, 6, 13)
+            self.schmutzig((x, y, b, h))
+        elif n == "xcalc":
+            anzeige, taste = st
+            self.leer(c, x + 6, y + 6, b - 12, 20)
+            self.text(c, x + b - 12 - len(anzeige) * 9, y + 8, anzeige, "FG")
+            for t in (alt[1] if alt else None, taste):
+                if t is None:
+                    continue
+                for j, reihe in enumerate(XCALC_TASTEN):
+                    if t in reihe.split():
+                        i = reihe.split().index(t)
+                        tx, ty = x + 5 + i * 26, y + 34 + j * 24
+                        self.basis(c, tx, ty, 25, 22)
+                        if t == taste:
+                            self.umkehren(c, tx + 1, ty + 1, 22, 19)
+            self.schmutzig((x, y, b, h))
+        elif n == "bitmap":
+            zellen, invers, knopf = st
+            gx, gy, z = x + 54, y + 4, 11
+            for j in range(11):
+                for i in range(11):
+                    an = ((j, i) in zellen) != invers
+                    (self.voll if an else self.leer)(c, gx + i * z + 1, gy + j * z + 1, z - 1, z - 1)
+            for k in range(6):
+                self.basis(c, x + 4, y + 4 + k * 20, 47, 18)
+                if k == knopf:
+                    self.umkehren(c, x + 5, y + 5 + k * 20, 45, 15)
+            self.schmutzig((x, y, b, h))
+        elif n == "leiste":
+            aktiv, knopf = st
+            lx, ly = x, y
+            self.leer(c, lx + 120, ly + 5, 86, 31)
+            for i, s in enumerate(["One", "Two", "Three", "Four"]):
+                bx, by = lx + 120 + (i % 2) * 44, ly + 5 + (i // 2) * 16
+                if i == aktiv:
+                    self.voll(c, bx, by, 42, 15)
+                    self._invtext(c, bx + (42 - len(s) * 6) // 2, by + 1, s)
+                else:
+                    self.rahmen(c, bx, by, 42, 15)
+                    self.text(c, bx + (42 - len(s) * 6) // 2, by + 1, s)
+            for k in range(3):
+                bx = lx + (8, 44, 80)[k]
+                self.basis(c, bx, ly + 6, 32, 32)
+                if k == knopf:
+                    self.umkehren(c, bx + 1, ly + 7, 29, 29)
+            self.schmutzig((x, y, b, h))
+        elif n == "frage":
+            fokus, gedrueckt, text = st
+            self.leer(c, x + 48, y + 6, b - 52, 28)
+            self.text(c, x + 50, y + 8, FRAGEN[text][0])
+            self.text(c, x + 50, y + 21, FRAGEN[text][1])
+            for k, (bx, bw) in enumerate([(x + 50, 56), (x + 116, 56), (x + 182, 62)]):
+                self.basis(c, bx - 2, y + 44, bw + 5, 22)
+                if k == gedrueckt:
+                    self.umkehren(c, bx + 1, y + 47, bw - 2, 15)
+            self.schmutzig((x, y, b, h))
+        elif n == "iconmgr":
+            i, an = st
+            self.basis(c, x, y, b, h)
+            if an:
+                self.umkehren(c, x + 2 + (i % 2) * 69, y + 2 + (i // 2) * 12, 68, 12)
+            self.schmutzig((x, y, b, h))
+        elif n == "xbiff":
+            self.basis(c, x, y, b, h)
+            if st:                                        # Post da: Briefkasten umgekehrt wie beim echten xbiff
+                self.umkehren(c, x + 40, y + 1, 60, h - 2)
+            self.schmutzig((x, y, b, h))
+        elif self.klassiker is not None and n in ("xmms", "minen", "steine", "schlange", "patience", "kopieren",
+                                                  "malen", "aufraeumen", "mischpult"):
+            self.klassiker.male(c, fe, st, alt)
+        elif n == "xload":
+            kurve = self.s.d["kurve"]
+            self.leer(c, x, y + 16, b, h - 16)
+            for i in range(68):
+                v = kurve[(i + st) % len(kurve)]
+                self.voll(c, x + 2 + i * 2, y + h - 2 - v, 2, v)
+            for yy in (y + h - 22, y + h - 42):
+                for xx in range(x + 1, x + b - 1, 3):
+                    self.umkehren(c, xx, yy, 1, 1)
+            self.schmutzig((x, y, b, h))
+
+    def _invtext(self, c, x, y, s):
+        """Text ausgestanzt aus einer schon vollen Flaeche."""
+        f = self.schriften["F"]
+        c.set_operator(cairo.OPERATOR_DEST_OUT)
+        for i, ch in enumerate(s):
+            n = self.zeichen.get(ch)
+            if n is None or ch == " ":
+                continue
+            c.save()
+            c.rectangle(x + i * 6, y, 6, 13)
+            c.clip()
+            c.set_source_surface(self.atlas, x + i * 6 - n * 6, y - f["y"])
+            c.paint()
+            c.restore()
+
+    def male_augen(self):
+        x, y, b, h = self.f["xeyes"]
+        lagen = []
+        for i in (0, 1):
+            mx, my = x + 8 + i * 60 + 27, y + 38
+            dx, dy = self.zeiger[0] + 3 - mx, self.zeiger[1] + 3 - my
+            l = math.hypot(dx / 17.0, dy / 20.0)
+            if l > 1:
+                dx, dy = dx / l, dy / l
+            lagen.append((int(round(mx + dx)), int(round(my + dy))))
+        lagen = tuple(lagen)
+        if lagen == self.augen:
+            return
+        self.augen = lagen
+        c = self._ctx()
+        ax, ay = self.s.d["augen_leer"]
+        c.set_operator(cairo.OPERATOR_SOURCE)
+        c.save()
+        c.rectangle(x, y, b, h)
+        c.clip()
+        c.set_source_surface(self.atlas, x - ax, y - ay)
+        c.paint()
+        c.restore()
+        c.set_operator(cairo.OPERATOR_OVER)
+        c.set_source_rgba(0, 0, 0, 1)
+        for px, py in lagen:
+            c.save()
+            c.translate(px, py)
+            c.scale(6.5, 9.0)
+            c.arc(0, 0, 1, 0, 2 * math.pi)
+            c.restore()
+            c.fill()
+        self.schmutzig((x, y, b, h))
+
+    def male_uhr(self):
+        jetzt = self.s.uhrzeit or time.localtime()
+        stand = (jetzt[3], jetzt[4], jetzt[5])
+        if stand == self.uhr:
+            return
+        self.uhr = stand
+        c = self._ctx()
+        u, g = self.s.d["uhr"], self.s.d["digital"]
+        for x, y, b, h in ((u["x"] - u["r"] - 2, u["y"] - u["r"] - 2, 2 * u["r"] + 5, 2 * u["r"] + 5),
+                           (g["x"], g["y"], g["breite"], g["hoehe"])):
+            self.basis(c, x, y, b, h)
+        c.set_operator(cairo.OPERATOR_OVER)
+        self.s.uhr_malen(c, sekunden=not self.s.standbild)
+        self.schmutzig((u["x"] - u["r"] - 2, u["y"] - u["r"] - 2, 2 * u["r"] + 5, 2 * u["r"] + 5))
+        self.schmutzig((g["x"], g["y"], g["breite"], g["hoehe"]))
+
+    # ------------------------------------------------------------ Takt
+    def schritt(self, t, mitte=None, weite=150.0):
+        """Bringt sichtbare Fenster auf den Stand von t. mitte: Kamera (nur Fenster in der Naehe leben).
+        Gibt den Klickpunkt zurueck, den der Mauszeiger anpeilen soll."""
+        ziel, beste = None, None
+        for fe in self.fenster:
+            if self.s.standbild and fe.stand is not None:
+                continue
+            if mitte is not None and fe.stand is not None:
+                x, y, b, h = fe.rect
+                ex = max(x - mitte[0], 0, mitte[0] - (x + b))
+                ey = max(y - mitte[1], 0, mitte[1] - (y + h))
+                if math.hypot(ex, ey) > weite:
+                    continue
+            st, klick = fe.zustand(0.0 if self.s.standbild else t)
+            if fe.name in ("xterm", "console", "xedit", "irc"):     # Schreibmarke blinkt ruhig (1 x je Sekunde)
+                st = st + (self.s.standbild or (t % 1.0) < 0.6,)
+            if st != fe.stand:
+                alt, fe.stand = fe.stand, st
+                self.male(fe, st, alt)
+            if mitte is not None:
+                abst = math.hypot(fe.mitte[0] - mitte[0], fe.mitte[1] - mitte[1])
+                if beste is None or abst < beste:
+                    beste, ziel = abst, (klick or fe.ruhe)
+        self.male_uhr()
+        return ziel
+
+    def zeiger_bewegen(self, ziel, dt):
+        if ziel is None:
+            return
+        k = 1 - math.exp(-dt * 4.5)
+        self.zeiger[0] += (ziel[0] - self.zeiger[0]) * k
+        self.zeiger[1] += (ziel[1] - self.zeiger[1]) * k
+        self.male_augen()
+
+
 # -------------------------------------------------------------------- ein Einzelbild als PNG (ohne Bildschirm)
 def einzelbild(arg):
     def wert(name, vorgabe):
@@ -244,6 +1607,234 @@ def einzelbild(arg):
     flaeche.write_to_png(wert("--bild", "alte-sorten-bild.png"))
 
 
+# -------------------------------------------------------------------- OpenGL (ueber ctypes, kein Zusatzpaket)
+GL_FRAG = """
+uniform sampler2D kunst, teile;
+uniform vec2 groesse, teilgroesse, mitte, halb, dreh, zeiger, umriss, fuellung;
+uniform vec2 richtung;
+uniform float zoom, ein, aus, schwarz;
+uniform vec3 grund, tinte;
+
+float raster2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+float raster(vec2 a) { return raster2(0.25 * a) * 0.0625 + raster2(0.5 * a) * 0.25 + raster2(a); }
+
+float probe(sampler2D t, vec2 tg, vec2 ecke, vec2 q, vec2 b) {
+    // Bildpunkt q (in Grafik-Pixeln) aus einem Ausschnitt [ecke, ecke+b) des Blatts, knackig
+    if (q.x < 0.0 || q.y < 0.0 || q.x >= b.x || q.y >= b.y) return 0.0;
+    return TEXTUR(t, (ecke + floor(q) + 0.5) / tg).r;
+}
+
+void main() {
+    // Bildschirmpunkt -> Punkt in der Grafik (gedreht, vergroessert)
+    vec2 s = vec2(gl_FragCoord.x - halb.x, halb.y - gl_FragCoord.y) / zoom;
+    vec2 a = mitte + vec2(dreh.x * s.x - dreh.y * s.y, dreh.y * s.x + dreh.x * s.y);
+    vec2 p = a - 0.5;
+    // grosse Pixel knackig, nur ihre Kanten einen Bildschirmpunkt breit weich: gleitet ohne Treppen und Ruckeln
+    vec2 i = floor(p);
+    vec2 f = clamp((p - i - 0.5) * zoom + 0.5, 0.0, 1.0);
+    float d = TEXTUR(kunst, (i + f + 0.5) / groesse).r;
+    // Mauszeiger: Fuellung in Grundfarbe, Umriss in Tinte
+    vec2 q = a - zeiger;
+    d = mix(d, 0.0, probe(teile, teilgroesse, fuellung, q, vec2(10.0, 16.0)));
+    d = max(d, probe(teile, teilgroesse, umriss, q, vec2(10.0, 16.0)));
+    // Ein- und Ausrieseln in Fahrtrichtung: die vordere Kante zuerst, Grafik-Pixel fuer Grafik-Pixel im Punktraster
+    vec2 u = vec2(gl_FragCoord.x / (2.0 * halb.x), 1.0 - gl_FragCoord.y / (2.0 * halb.y)) - 0.5;
+    float lage = 0.5 - dot(u, richtung) / (abs(richtung.x) + abs(richtung.y) + 0.0001);
+    float band = 0.45;
+    float sicht = clamp((ein * (1.0 + band) - lage) / band, 0.0, 1.0)
+                * (1.0 - clamp((aus * (1.0 + band) - lage) / band, 0.0, 1.0));
+    float schwelle = raster(floor(a));
+    d *= step(schwelle + 0.001, sicht);
+    FARBE = vec4(mix(mix(grund, tinte, d), vec3(0.0), schwarz), 1.0);
+}
+"""
+
+
+class GL:
+    """Das Noetigste aus libGL. Die Funktionen gehoeren dem Kontext, den GTK gerade aktiv hat."""
+    TEXTURE_2D, UNSIGNED_BYTE, FLOAT, TRIANGLES = 0x0DE1, 0x1401, 0x1406, 0x0004
+    LINEAR, CLAMP_TO_EDGE, UNPACK_ALIGNMENT, UNPACK_ROW_LENGTH = 0x2601, 0x812F, 0x0CF5, 0x0CF2
+    MIN_FILTER, MAG_FILTER, WRAP_S, WRAP_T = 0x2801, 0x2800, 0x2802, 0x2803
+    RED, R8, LUMINANCE = 0x1903, 0x8229, 0x1909
+    ARRAY_BUFFER, STATIC_DRAW = 0x8892, 0x88E4
+    FRAGMENT_SHADER, VERTEX_SHADER, COMPILE_STATUS, LINK_STATUS = 0x8B30, 0x8B31, 0x8B81, 0x8B82
+    RENDERER, VERSION, TEXTURE0 = 0x1F01, 0x1F02, 0x84C0
+
+    def __init__(self):
+        import ctypes
+        self.c = ctypes
+        lib = ctypes.CDLL("libGL.so.1")
+        u, i, f, p = ctypes.c_uint, ctypes.c_int, ctypes.c_float, ctypes.c_void_p
+        for name, rest, args in (
+                ("CreateShader", u, [u]), ("ShaderSource", None, [u, i, p, p]), ("CompileShader", None, [u]),
+                ("GetShaderiv", None, [u, u, p]), ("GetShaderInfoLog", None, [u, i, p, ctypes.c_char_p]),
+                ("CreateProgram", u, []), ("AttachShader", None, [u, u]),
+                ("BindAttribLocation", None, [u, u, ctypes.c_char_p]), ("LinkProgram", None, [u]),
+                ("GetProgramiv", None, [u, u, p]), ("GetProgramInfoLog", None, [u, i, p, ctypes.c_char_p]),
+                ("UseProgram", None, [u]), ("GetUniformLocation", i, [u, ctypes.c_char_p]),
+                ("Uniform1i", None, [i, i]), ("Uniform1f", None, [i, f]), ("Uniform2f", None, [i, f, f]),
+                ("Uniform3f", None, [i, f, f, f]), ("GenBuffers", None, [i, p]), ("BindBuffer", None, [u, u]),
+                ("BufferData", None, [u, ctypes.c_ssize_t, p, u]), ("GenVertexArrays", None, [i, p]),
+                ("BindVertexArray", None, [u]), ("EnableVertexAttribArray", None, [u]),
+                ("VertexAttribPointer", None, [u, i, u, ctypes.c_ubyte, i, p]), ("GenTextures", None, [i, p]),
+                ("BindTexture", None, [u, u]), ("TexParameteri", None, [u, u, i]), ("PixelStorei", None, [u, i]),
+                ("TexImage2D", None, [u, i, i, i, i, i, u, u, p]),
+                ("TexSubImage2D", None, [u, i, i, i, i, i, u, u, p]),
+                ("DrawArrays", None, [u, i, i]), ("ActiveTexture", None, [u]), ("GetString", ctypes.c_char_p, [u])):
+            fn = getattr(lib, "gl" + name)
+            fn.restype, fn.argtypes = rest, args
+            setattr(self, name, fn)
+
+    def zahl(self):
+        return self.c.c_int(0)
+
+
+class GLZeichner:
+    """Zeichnet den Schoner in eine Gtk.GLArea: eine Textur, ein Rechteck je Bild."""
+
+    def __init__(self, schoner):
+        self.s = schoner
+        self.gl = GL()
+        self.prog = None
+        self.textur_da = False
+
+    def einrichten(self, alt):
+        gl, c = self.gl, self.gl.c
+        if alt:     # OpenGL 2.1 (z.B. weisses MacBook 2008)
+            kopf_v, kopf_f = "#version 120\nattribute vec2 lage;\n", "#version 120\n#define TEXTUR texture2D\n#define FARBE gl_FragColor\n"
+        else:
+            kopf_v = "#version 150\nin vec2 lage;\n"
+            kopf_f = "#version 150\n#define TEXTUR texture\nout vec4 farbe;\n#define FARBE farbe\n"
+        prog = gl.CreateProgram()
+        for art, text in ((gl.VERTEX_SHADER, kopf_v + "void main() { gl_Position = vec4(lage, 0.0, 1.0); }\n"),
+                          (gl.FRAGMENT_SHADER, kopf_f + GL_FRAG)):
+            sh = gl.CreateShader(art)
+            quelle = c.c_char_p(text.encode())
+            gl.ShaderSource(sh, 1, c.byref(quelle), None)
+            gl.CompileShader(sh)
+            ok = gl.zahl()
+            gl.GetShaderiv(sh, gl.COMPILE_STATUS, c.byref(ok))
+            if not ok.value:
+                log = c.create_string_buffer(4096)
+                gl.GetShaderInfoLog(sh, 4096, None, log)
+                raise RuntimeError("Shader: " + log.value.decode(errors="replace"))
+            gl.AttachShader(prog, sh)
+        gl.BindAttribLocation(prog, 0, b"lage")
+        gl.LinkProgram(prog)
+        ok = gl.zahl()
+        gl.GetProgramiv(prog, gl.LINK_STATUS, c.byref(ok))
+        if not ok.value:
+            log = c.create_string_buffer(4096)
+            gl.GetProgramInfoLog(prog, 4096, None, log)
+            raise RuntimeError("Programm: " + log.value.decode(errors="replace"))
+        self.prog = prog
+        self.ort = {n: gl.GetUniformLocation(prog, n.encode()) for n in
+                    ("kunst", "teile", "richtung", "groesse", "teilgroesse", "mitte", "halb", "dreh", "zeiger", "umriss",
+                     "fuellung", "zoom", "ein", "aus", "schwarz", "grund", "tinte")}
+        if not alt:
+            vao = gl.zahl()
+            gl.GenVertexArrays(1, c.byref(vao))
+            gl.BindVertexArray(vao.value)
+            self.vao = vao.value
+        else:
+            self.vao = None
+        vbo = gl.zahl()
+        gl.GenBuffers(1, c.byref(vbo))
+        gl.BindBuffer(gl.ARRAY_BUFFER, vbo.value)
+        ecken = (c.c_float * 6)(-1, -1, 3, -1, -1, 3)        # ein Dreieck ueber den ganzen Schirm
+        gl.BufferData(gl.ARRAY_BUFFER, c.sizeof(ecken), ecken, gl.STATIC_DRAW)
+        gl.EnableVertexAttribArray(0)
+        gl.VertexAttribPointer(0, 2, gl.FLOAT, 0, 0, None)
+        self.vbo = vbo.value
+        self.format = (gl.LUMINANCE, gl.LUMINANCE) if alt else (gl.R8, gl.RED)
+        self.tex = self.textur()
+        self.tex_teile = self.textur()
+        self.laden(self.s.teile, neu=True)
+        gl.ActiveTexture(gl.TEXTURE0)
+        return (gl.GetString(gl.RENDERER) or b"?").decode(errors="replace")
+
+    def textur(self):
+        gl = self.gl
+        tex = gl.zahl()
+        gl.GenTextures(1, gl.c.byref(tex))
+        gl.BindTexture(gl.TEXTURE_2D, tex.value)
+        for k, v in ((gl.MIN_FILTER, gl.LINEAR), (gl.MAG_FILTER, gl.LINEAR),
+                     (gl.WRAP_S, gl.CLAMP_TO_EDGE), (gl.WRAP_T, gl.CLAMP_TO_EDGE)):
+            gl.TexParameteri(gl.TEXTURE_2D, k, v)
+        return tex.value
+
+    def laden(self, k, neu=False, zeilen=None):
+        """A8-Bild (ganz oder nur die Zeilen y0..y1) in die gerade gebundene Textur."""
+        gl, c = self.gl, self.gl.c
+        k.flush()
+        daten = k.get_data()
+        b, h = k.get_width(), k.get_height()
+        y0, y1 = (0, h) if neu or zeilen is None else (max(0, zeilen[0]), min(h, zeilen[1]))
+        if y1 <= y0:
+            return
+        puffer = (c.c_ubyte * len(daten)).from_buffer(daten)
+        adresse = c.addressof(puffer) + y0 * k.get_stride()
+        gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
+        gl.PixelStorei(gl.UNPACK_ROW_LENGTH, k.get_stride())
+        if neu:
+            gl.TexImage2D(gl.TEXTURE_2D, 0, self.format[0], b, h, 0, self.format[1], gl.UNSIGNED_BYTE, adresse)
+        else:
+            gl.TexSubImage2D(gl.TEXTURE_2D, 0, 0, y0, b, y1 - y0, self.format[1], gl.UNSIGNED_BYTE, adresse)
+        gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0)
+        del puffer
+
+    def hochladen(self):
+        s = self.s
+        zeilen = s.lebendig.schmutz if s.lebendig is not None else None
+        self.laden(s.kunst, neu=not self.textur_da, zeilen=zeilen)
+        self.textur_da = True
+        if s.lebendig is not None:
+            s.lebendig.schmutz = None
+        s.geaendert = False
+
+    def zeichnen(self, breite, hoehe, jetzt):
+        gl, o, s = self.gl, self.ort, self.s
+        gl.UseProgram(self.prog)
+        if self.vao is not None:
+            gl.BindVertexArray(self.vao)
+        else:
+            gl.BindBuffer(gl.ARRAY_BUFFER, self.vbo)
+            gl.EnableVertexAttribArray(0)
+            gl.VertexAttribPointer(0, 2, gl.FLOAT, 0, 0, None)
+        gl.ActiveTexture(gl.TEXTURE0 + 1)
+        gl.BindTexture(gl.TEXTURE_2D, self.tex_teile)
+        gl.ActiveTexture(gl.TEXTURE0)
+        gl.BindTexture(gl.TEXTURE_2D, self.tex)
+        if s.geaendert:
+            self.hochladen()
+        mitte, winkel, ein, aus, schwarz = s.kamera(jetzt)
+        grund, tinte = s.farben(jetzt - s.start)
+        zg = s.d["zeiger"]
+        zx, zy = s.lebendig.zeiger if s.lebendig is not None else (-99, -99)
+        gl.Uniform1i(o["kunst"], 0)
+        gl.Uniform1i(o["teile"], 1)
+        gl.Uniform2f(o["groesse"], s.kunst.get_width(), s.kunst.get_height())
+        gl.Uniform2f(o["teilgroesse"], s.teile.get_width(), s.teile.get_height())
+        gl.Uniform2f(o["zeiger"], zx, zy)
+        gl.Uniform2f(o["umriss"], *zg["umriss"])
+        gl.Uniform2f(o["fuellung"], *zg["fuellung"])
+        f = s.fahrt
+        dx, dy = f["nach"][0] - f["von"][0], f["nach"][1] - f["von"][1]
+        cw, sw = math.cos(winkel), math.sin(winkel)
+        l = math.hypot(dx, dy) or 1.0
+        gl.Uniform2f(o["richtung"], (cw * dx + sw * dy) / l, (-sw * dx + cw * dy) / l)
+        gl.Uniform1f(o["ein"], ein)
+        gl.Uniform1f(o["aus"], aus)
+        gl.Uniform2f(o["mitte"], mitte[0], mitte[1])
+        gl.Uniform2f(o["halb"], breite / 2.0, hoehe / 2.0)
+        gl.Uniform2f(o["dreh"], math.cos(winkel), math.sin(winkel))
+        gl.Uniform1f(o["zoom"], s.zoom(breite, hoehe))
+        gl.Uniform1f(o["schwarz"], schwarz)
+        gl.Uniform3f(o["grund"], *grund)
+        gl.Uniform3f(o["tinte"], *tinte)
+        gl.DrawArrays(gl.TRIANGLES, 0, 3)
+
+
 # -------------------------------------------------------------------- Fenster
 def fenster(arg):
     import gi
@@ -252,6 +1843,9 @@ def fenster(arg):
     gi.require_version("GdkX11", "3.0")
     from gi.repository import Gdk, GdkX11, GLib, Gtk
 
+    def wert(name, vorgabe):
+        return arg[arg.index(name) + 1] if name in arg and arg.index(name) + 1 < len(arg) else vorgabe
+
     einst = Gtk.Settings.get_default()
     thema = (einst.get_property("gtk-theme-name") or "").lower()
     dunkel = "--dunkel" in arg or ("--hell" not in arg and
@@ -259,8 +1853,10 @@ def fenster(arg):
     # "Bewegung reduzieren" schaltet gtk-enable-animations aus: dann keine Fahrt, nur Standbilder
     reduziert = not einst.get_property("gtk-enable-animations")
     s = Schoner(dunkel=dunkel, standbild=("--standbild" in arg or (reduziert and "--bewegt" not in arg)))
-    messen = not s.standbild and "--bewegt" not in arg
-    zeiten = []
+    zeigen = "--zeigen" in arg
+    if "--fahrt" in arg:                        # zum Ausprobieren mit einer bestimmten Fahrt beginnen
+        s.naechste(int(wert("--fahrt", "0")))
+        s.fahrt_start = s.start
 
     fremd = None
     xid = os.environ.get("XSCREENSAVER_WINDOW")
@@ -284,50 +1880,137 @@ def fenster(arg):
             Gtk.main_quit() if e.keyval in (Gdk.KEY_Escape, Gdk.KEY_q) else
             (s.naechste(), setattr(s, "fahrt_start", time.monotonic())) if e.keyval == Gdk.KEY_space else None) and False)
 
-    def malen(w, c):
-        nonlocal messen
-        f = w.get_scale_factor()
-        c.scale(1.0 / f, 1.0 / f)
-        # Am Anfang 45 Bilder lang messen, wie lange Zeichnen + X-Server fuer ein Bild brauchen. Zu langsam
-        # (keine Grafikbeschleunigung): ab dann Standbilder statt Dauerlast und Luefter.
-        mit_messen = messen and not s.standbild and time.monotonic() - s.start > 2.5
-        t0 = time.monotonic()
-        s.malen(c, w.get_allocated_width() * f, w.get_allocated_height() * f)
-        if mit_messen:
-            c.get_target().flush()
-            Gdk.Display.get_default().sync()
-            zeiten.append((time.monotonic() - t0) * 1000.0)
-            auswerten()
-        return True
-
-    def auswerten():
-        nonlocal messen
-        if len(zeiten) >= 45:
-            messen = False
-            zeiten.sort()
-            mitte = zeiten[len(zeiten) // 2]
-            if "--zeigen" in arg:
-                print("X-Server je Bild: %.1f ms (Mitte), %.1f ms (laengstes)" % (mitte, zeiten[-1]), flush=True)
-            if mitte > ZU_LANGSAM_MS:
-                s.standbild = True
-                s.fahrt_start = time.monotonic() - STAND_DAUER + STAND_BLENDE     # sanft ausblenden, dann Standbilder
-
-    win.connect("draw", malen)
-    win.show_all()
-    zaehler = [0]
-
-    def takt():
-        zaehler[0] += 1
-        if fremd is not None and zaehler[0] % 60 == 0:      # Vorschau-Fenster kann seine Groesse aendern
+    def vorschau_groesse():
+        if fremd is not None:      # Vorschau-Fenster kann seine Groesse aendern
             _x, _y, b, h = fremd.get_geometry()
             if (b, h) != win.get_size() and b > 0 and h > 0:
                 win.resize(b, h)
-        win.queue_draw()
-        # Standbild ausserhalb der Blenden: nur einmal je Sekunde fuer den langsamen Farbwechsel
-        GLib.timeout_add(1000 if s.ruhig() else 1000 // BILDER_JE_SEKUNDE, takt)
-        return False
 
-    takt()
+    # ---------------------------------------------------------------- ohne OpenGL: XRender wie bisher
+    def ohne_gl():
+        messen = [not s.standbild and "--bewegt" not in arg]
+        zeiten = []
+
+        def malen(w, c):
+            f = w.get_scale_factor()
+            c.scale(1.0 / f, 1.0 / f)
+            # Am Anfang 45 Bilder lang messen, wie lange Zeichnen + X-Server fuer ein Bild brauchen. Zu langsam
+            # (keine Grafikbeschleunigung): ab dann Standbilder statt Dauerlast und Luefter.
+            mit_messen = messen[0] and not s.standbild and time.monotonic() - s.start > 2.5
+            t0 = time.monotonic()
+            s.malen(c, w.get_allocated_width() * f, w.get_allocated_height() * f)
+            if mit_messen:
+                c.get_target().flush()
+                Gdk.Display.get_default().sync()
+                zeiten.append((time.monotonic() - t0) * 1000.0)
+                if len(zeiten) >= 45:
+                    messen[0] = False
+                    zeiten.sort()
+                    mitte = zeiten[len(zeiten) // 2]
+                    if zeigen:
+                        print("X-Server je Bild: %.1f ms (Mitte), %.1f ms (laengstes)" % (mitte, zeiten[-1]), flush=True)
+                    if mitte > ZU_LANGSAM_MS:
+                        s.standbild = True
+                        s.fahrt_start = time.monotonic() - STAND_DAUER + STAND_BLENDE
+            return True
+
+        win.connect("draw", malen)
+        win.show_all()
+        zaehler = [0]
+
+        def takt():
+            zaehler[0] += 1
+            if zaehler[0] % 60 == 0:
+                vorschau_groesse()
+            win.queue_draw()
+            # Standbild ausserhalb der Blenden: nur einmal je Sekunde fuer den langsamen Farbwechsel
+            GLib.timeout_add(1000 if s.ruhig() else 1000 // BILDER_JE_SEKUNDE, takt)
+            return False
+
+        takt()
+
+    # ---------------------------------------------------------------- mit OpenGL: im Takt des Bildschirms
+    def mit_gl():
+        try:
+            z = GLZeichner(s)
+        except (OSError, AttributeError) as e:
+            if zeigen:
+                print("kein OpenGL:", e, flush=True)
+            return False
+        bilder = max(1, int(wert("--bilder", GL_BILDER_JE_SEKUNDE)))
+        area = Gtk.GLArea()
+        area.set_has_depth_buffer(False)
+        area.set_has_stencil_buffer(False)
+        area.set_auto_render(False)
+        zustand = {"jetzt": time.monotonic(), "zuletzt": 0, "tick": 0, "cpu": 0.0, "n": 0, "mess": time.monotonic(),
+                   "abstaende": [], "vorher": None}
+
+        def zurueckfallen(grund):
+            if zeigen:
+                print("OpenGL geht nicht, zeichne ohne:", grund, flush=True)
+            GLib.idle_add(lambda: (win.remove(area), ohne_gl()) and False)
+
+        def realize(a):
+            a.make_current()
+            if a.get_error() is not None:
+                zurueckfallen(a.get_error())
+                return
+            try:
+                name = z.einrichten(a.get_context().is_legacy())
+                if zeigen:
+                    print("OpenGL:", name, "(alt)" if a.get_context().is_legacy() else "", flush=True)
+            except Exception as e:      # noqa: BLE001 - jede Panne: lieber ohne OpenGL weiterzeichnen
+                zurueckfallen(e)
+
+        def render(a, ctx):
+            if z.prog is None:
+                return True
+            t0 = time.process_time()
+            f = a.get_scale_factor()
+            z.zeichnen(a.get_allocated_width() * f, a.get_allocated_height() * f, zustand["jetzt"])
+            zustand["cpu"] += time.process_time() - t0
+            zustand["n"] += 1
+            if zeigen:
+                jetzt = time.monotonic()
+                if zustand["vorher"] is not None:
+                    zustand["abstaende"].append(1000 * (jetzt - zustand["vorher"]))
+                zustand["vorher"] = jetzt
+            return True
+
+        def tick(a, uhr):
+            jetzt = uhr.get_frame_time() / 1e6
+            zustand["tick"] += 1
+            if zustand["tick"] % 6 == 0:
+                mitte = s.kamera(jetzt)[0] if s.fahrt is not None else None
+                zustand["ziel"] = s.leben(jetzt - s.start, mitte)
+                if zustand["tick"] % 120 == 0:
+                    vorschau_groesse()
+            abstand = 1.0 if s.ruhig(jetzt) else 1.0 / bilder
+            if jetzt - zustand["zuletzt"] >= abstand - 0.004:
+                if s.lebendig is not None and not s.standbild:
+                    s.lebendig.zeiger_bewegen(zustand.get("ziel"), min(0.1, jetzt - zustand["zuletzt"]))
+                zustand["zuletzt"] = jetzt
+                zustand["jetzt"] = jetzt
+                a.queue_render()
+            if zeigen and jetzt - zustand["mess"] >= 5:
+                ab = sorted(zustand["abstaende"]) or [0]
+                soll = 1000.0 / bilder
+                print("%.0f Bilder/s, Python je Bild %.2f ms, Abstand Mitte %.1f / laengster %.1f ms, %d%% verspaetet"
+                      % (zustand["n"] / (jetzt - zustand["mess"]), 1000 * zustand["cpu"] / max(1, zustand["n"]),
+                         ab[len(ab) // 2], ab[-1], 100 * sum(1 for a in ab if a > soll * 1.5) // len(ab)), flush=True)
+                zustand.update(mess=jetzt, n=0, cpu=0.0, abstaende=[])
+            return True
+
+        s.leben(0)
+        area.connect("realize", realize)
+        area.connect("render", render)
+        area.add_tick_callback(tick)
+        win.add(area)
+        win.show_all()
+        return True
+
+    if "--ohne-gl" in arg or not mit_gl():
+        ohne_gl()
     Gtk.main()
 
 

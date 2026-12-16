@@ -18,7 +18,8 @@ from PIL import Image, ImageDraw, ImageFont, PcfFontFile
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 RAND = 110                      # Rand um den 800x600-Schirm, damit die schraege Kamera nie ins Leere schaut
-B, H = 800 + 2 * RAND, 720 + 2 * RAND
+B, H = 2 * 800 + 3 * RAND, 720 + 2 * RAND     # zwei Schirme nebeneinander
+X2 = 800 + 2 * RAND                              # Ursprung des zweiten Schirms (Klassiker)
 bild = Image.new("L", (B, H), 0)
 z = ImageDraw.Draw(bild)
 z.fontmode = "1"
@@ -105,6 +106,9 @@ def rollbalken(x, y, h, von=0.1, bis=0.45):
 
 
 # ------------------------------------------------------------------ Fensterrahmen
+FENSTER = {}                    # Innenflaeche je Fenstertitel, fuer die lebenden Teile im Schoner
+
+
 def fenster_twm(x, y, w, h, titel):
     """Schlichter Rahmen mit Titelleiste: Knopf links, Titel, Streifen, Groessenknopf rechts."""
     schatten(x, y, w, h)
@@ -120,6 +124,7 @@ def fenster_twm(x, y, w, h, titel):
     rahmen(x + w - 16, y + 3, 10, 10)
     for yy in range(y + 5, y + 15, 2):             # Streifen = Fenster hat den Fokus
         wl(x + 28 + tw, yy, w - 48 - tw)
+    FENSTER[titel] = [x + 1, y + 19, w - 2, h - 20]
     return x + 1, y + 19, w - 2, h - 20
 
 
@@ -143,6 +148,7 @@ def fenster_motif(x, y, w, h, titel):
     sl(x + w - 41, y + 4, 18)                      # verkleinern: kleines Quadrat
     rahmen(x + w - 34, y + 12, 5, 5)
     text(x + (w - len(titel) * 6) // 2, y + 7, titel, FB)
+    FENSTER[titel] = [x + 5, y + 23, w - 10, h - 28]
     return x + 5, y + 23, w - 10, h - 28
 
 
@@ -162,13 +168,16 @@ for yy in range(0, H, 4):
 
 O = RAND                                            # Ursprung des Schirms
 fahrten = []
+LANGSAM = 1.0                   # Tempo wie im Vorbild: rund 15-20 s je Ausschnitt
+SCHRAEG = 1.5                   # Neigung staerker als in der ersten Fassung (Vorbild etwa 15 Grad)
 
 
-def fahrt(x0, y0, x1, y1, winkel, dauer=None):
+def fahrt(x0, y0, x1, y1, winkel, dauer=None, ox=None):
     """Kamerafahrt: Mittelpunkt des Bildausschnitts von (x0,y0) nach (x1,y1), Schirm-Koordinaten."""
     lang = math.hypot(x1 - x0, y1 - y0)
-    fahrten.append({"von": [O + x0, O + y0], "nach": [O + x1, O + y1], "winkel": winkel,
-                    "dauer": dauer or round(max(14.0, lang / 9.0), 1)})
+    ox = O if ox is None else ox
+    fahrten.append({"von": [ox + x0, O + y0], "nach": [ox + x1, O + y1], "winkel": round(winkel * SCHRAEG, 1),
+                    "dauer": round(LANGSAM * (dauer or max(14.0, lang / 9.0)), 1)})
 
 
 # ------------------------------------------------------------------ 1 xterm: Anmelden und erstes Programm
@@ -191,6 +200,7 @@ zeilen(x + 16, y + 2, [
     "tux@boskoop:~$ startx",
 ])
 flaeche(x + 16 + 21 * 6, y + 2 + 13 * 13, 6, 13)    # Schreibmarke (steht still, blinkt nicht)
+XTERM = (x, y)
 fahrt(95, 45, 215, 95, -11)
 fahrt(110, 130, 240, 205, 9)
 
@@ -211,20 +221,34 @@ for i in (0, 1):
     ex = x + 8 + i * 60
     z.ellipse([ex, y + 6, ex + 54, y + h - 8], outline=EIN)
     z.ellipse([ex + 1, y + 7, ex + 53, y + h - 9], outline=EIN)
+AUGEN_LEER = bild.crop((x, y, x + w, y + h))        # Augen ohne Pupillen: die malt der Schoner, sie folgen der Maus
+for i in (0, 1):
+    ex = x + 8 + i * 60
     z.ellipse([ex + 30, y + 40, ex + 43, y + 58], fill=EIN)
+XEYES = (x, y)
 
 # ------------------------------------------------------------------ 4 Auslastung
 x, y, w, h = fenster_twm(O + 652, O + 8, 140, 102, "xload")
 text(x + 4, y + 2, "boskoop", F)
-kurve = [3, 4, 4, 6, 9, 14, 22, 30, 26, 19, 15, 12, 18, 27, 38, 44, 40, 31, 24, 18, 13, 10, 8, 7, 9, 12, 11, 8, 6,
-         5, 5, 7, 12, 20, 33, 47, 52, 45, 36, 28, 22, 17, 13, 10, 8, 6, 5, 4, 4, 3, 3, 4, 6, 9, 8, 6, 5, 4, 4, 5, 8,
-         13, 19, 16, 12, 9, 7, 6]
-for i, v in enumerate(kurve):
-    sl(x + 2 + i * 2, y + h - 2 - v, v)
-    sl(x + 3 + i * 2, y + h - 2 - v, v)
-for yy in (y + h - 22, y + h - 42):
-    for xx in range(x + 1, x + w - 1, 3):
-        bild.putpixel((xx, yy), AUS if bild.getpixel((xx, yy)) else EIN)
+# Verlauf mit 48 Spalten Periode: der Schoner laesst ihn spaltenweise nach links wandern, ohne Sprung
+KURVE = [3, 4, 4, 6, 9, 14, 22, 30, 26, 19, 15, 12, 18, 27, 38, 44, 40, 31, 24, 18, 13, 10, 8, 7, 9, 12, 11, 8, 6,
+         5, 5, 7, 12, 20, 33, 47, 52, 45, 36, 28, 22, 17, 13, 10, 8, 6, 5, 4]
+XLOAD = (x, y, w, h)
+
+
+def xload_kurve(schritt):
+    x, y, w, h = XLOAD
+    leer(x, y + 16, w, h - 16)
+    for i in range(68):
+        v = KURVE[(i + schritt) % len(KURVE)]
+        sl(x + 2 + i * 2, y + h - 2 - v, v)
+        sl(x + 3 + i * 2, y + h - 2 - v, v)
+    for yy in (y + h - 22, y + h - 42):
+        for xx in range(x + 1, x + w - 1, 3):
+            bild.putpixel((xx, yy), AUS if bild.getpixel((xx, yy)) else EIN)
+
+
+xload_kurve(0)
 fahrt(545, 45, 730, 70, -7, 22)
 
 # ------------------------------------------------------------------ 5 Kernel einrichten (blaues Menue im Textmodus)
@@ -239,17 +263,19 @@ zeilen(kx + 12, ky + 20, [
     "submenus --->.  Press <Esc><Esc> to exit.",
 ])
 rahmen(kx + 12, ky + 52, w - 44, 122)
-zeilen(kx + 24, ky + 56, [
-    "Code maturity level options  --->",
-    "Loadable module support  --->",
-    "\x01General setup  --->                        ",
-    "Floppy, IDE, and other block devices  --->",
-    "Networking options  --->",
-    "SCSI support  --->",
-    "Filesystems  --->",
-    "Character devices  --->",
-    "Sound  --->",
-])
+MENUE = ["Code maturity level options  --->", "Loadable module support  --->", "General setup  --->",
+         "Floppy, IDE, and other block devices  --->", "Networking options  --->", "SCSI support  --->",
+         "Filesystems  --->", "Character devices  --->", "Sound  --->"]
+KERNEL = (kx, ky, w)
+
+
+def kernel_menue(k):
+    kx, ky, w = KERNEL
+    leer(kx + 13, ky + 53, w - 57, 120)
+    zeilen(kx + 24, ky + 56, [("\x01" + s.ljust(43)) if i == k else s for i, s in enumerate(MENUE)])
+
+
+kernel_menue(2)
 rollbalken(kx + w - 43, ky + 53, 120, 0.05, 0.5)
 invers(kx + 110, ky + 182, "<Select>", FB)
 text(kx + 190, ky + 182, "< Exit >", F)
@@ -258,6 +284,26 @@ fahrt(445, 245, 640, 275, -9)
 fahrt(470, 300, 600, 385, 8)
 
 # ------------------------------------------------------------------ 6 Zweispalten-Dateimanager im Textmodus
+def mc_liste(px, y, liste, auswahl):
+    for j, (n, g) in enumerate(liste):
+        yy = y + 45 + j * 13
+        if j == auswahl:
+            flaeche(px + 1, yy, 97, 13)
+            flaeche(px + 99, yy, 63, 13)
+            text(px + 4, yy, n, F, AUS)
+            text(px + 160 - len(g) * 6, yy, g, F, AUS)
+        else:
+            text(px + 4, yy, n, F)
+            text(px + 160 - len(g) * 6, yy, g, F)
+
+
+def mc_auswahl(j):
+    px, y, liste = MC
+    leer(px + 1, y + 45, 161, 117)
+    sl(px + 98, y + 45, 117)
+    mc_liste(px, y, liste, j)
+
+
 x, y, w, h = fenster_twm(O + 8, O + 252, 334, 226, "xterm: mc")
 invers(x + 3, y + 2, " Left    File    Command    Options    Right        ", F, 326)
 for i in (0, 1):
@@ -273,16 +319,9 @@ for i in (0, 1):
              if i == 0 else
              [("/..", "UP--DIR"), ("/X11R6", "1024"), ("/bin", "8192"), ("/doc", "2048"), ("/games", "1024"),
               ("/include", "4096"), ("/lib", "4096"), ("/local", "1024"), ("/man", "1024")])
-    for j, (n, g) in enumerate(liste):
-        yy = y + 45 + j * 13
-        if i == 0 and j == 6:
-            flaeche(px + 1, yy, 97, 13)
-            flaeche(px + 99, yy, 63, 13)
-            text(px + 4, yy, n, F, AUS)
-            text(px + 160 - len(g) * 6, yy, g, F, AUS)
-        else:
-            text(px + 4, yy, n, F)
-            text(px + 160 - len(g) * 6, yy, g, F)
+    if i == 0:
+        MC = (px, y, liste)
+    mc_liste(px, y, liste, 6 if i == 0 else None)
 text(x + 4, y + 172, "tux@boskoop:~$ ls -l apfel.c", F)
 for i, s in enumerate(["Help", "Menu", "View", "Edit", "Copy", "Move", "Mkdir"]):
     bx = x + 3 + i * 47
@@ -343,7 +382,16 @@ fahrt(655, 480, 745, 545, 12, 16)
 # ------------------------------------------------------------------ 9 Taschenrechner
 x, y, w, h = fenster_twm(O + 488, O + 438, 114, 152, "xcalc")
 rahmen(x + 5, y + 5, w - 10, 22)
-text(x + w - 12 - 7 * 9, y + 8, "3.14159", FG)
+XCALC = (x, y, w)
+
+
+def xcalc_anzeige(s):
+    x, y, w = XCALC
+    leer(x + 6, y + 6, w - 12, 20)
+    text(x + w - 12 - len(s) * 9, y + 8, s, FG)
+
+
+xcalc_anzeige("3.14159")
 tasten = ["7 8 9 /", "4 5 6 *", "1 2 3 -", "0 . = +"]
 for j, reihe in enumerate(tasten):
     for i, t in enumerate(reihe.split()):
@@ -385,14 +433,23 @@ z.polygon([(sx, sy + 5), (sx + 8, sy + 5), (sx + 10, sy + 8), (sx + 21, sy + 8),
 sx, sy = symbolknopf(lx + 80, ly + 6)               # Brief
 rahmen(sx, sy + 4, 22, 15)
 z.line([sx, sy + 4, sx + 11, sy + 12, sx + 21, sy + 4], fill=EIN)
-for i, s in enumerate(["One", "Two", "Three", "Four"]):   # vier Arbeitsflaechen
-    bx, by = lx + 120 + (i % 2) * 44, ly + 5 + (i // 2) * 16
-    if i == 0:
-        flaeche(bx, by, 42, 15)
-        text(bx + 12, by + 1, s, F, AUS)
-    else:
-        rahmen(bx, by, 42, 15)
-        text(bx + (42 - len(s) * 6) // 2, by + 1, s, F)
+LEISTE = (lx, ly)
+
+
+def arbeitsflaechen(aktiv):
+    lx, ly = LEISTE
+    leer(lx + 120, ly + 5, 86, 31)
+    for i, s in enumerate(["One", "Two", "Three", "Four"]):   # vier Arbeitsflaechen
+        bx, by = lx + 120 + (i % 2) * 44, ly + 5 + (i // 2) * 16
+        if i == aktiv:
+            flaeche(bx, by, 42, 15)
+            text(bx + (42 - len(s) * 6) // 2, by + 1, s, F, AUS)
+        else:
+            rahmen(bx, by, 42, 15)
+            text(bx + (42 - len(s) * 6) // 2, by + 1, s, F)
+
+
+arbeitsflaechen(0)
 sx, sy = symbolknopf(lx + 214, ly + 6)              # Hilfe
 text(sx + 7, sy + 3, "?", FG)
 rahmen(lx + 252, ly + 9, 62, 23)                    # Uhrzeit (Ziffern malt der Schoner live)
@@ -424,12 +481,179 @@ knopf(x + 116, y + 46, "No", 56, F, dick=True)
 knopf(x + 182, y + 46, "Cancel", 62, F, dick=True)
 fahrt(560, 640, 725, 665, -6, 18)
 
-# ------------------------------------------------------------------ Mauszeiger (klassisches X) zwischen den Fenstern
-mx, my = O + 462, O + 640
-for d in range(-6, 7):
-    for e in (-1, 0, 1):
-        bild.putpixel((mx + d + e, my + d), EIN)
-        bild.putpixel((mx - d + e, my + d), EIN)
+# ================================================================== zweiter Schirm: Klassiker, die jeder kennt
+# Alles selbst gezeichnet, angelehnt an freie Programme (GPL) und allgemein bekannte Arten von Fenstern.
+# Keine Grafik aus Windows oder Mac OS. Inhalte malt der Schoner live (siehe boskoop-alte-sorten, Leben).
+P = X2                                              # Ursprung zweiter Schirm (x); y wie Schirm 1 (O)
+
+FARBEN_KARTE = {"s": 0, "h": 1, "d": 1, "c": 0}     # Pik/Kreuz schwarz, Herz/Karo rot (hier: hohl)
+SYMBOLE = {  # 7x7 Kartenzeichen, eigene Zeichnung
+    "s": ["...#...", "..###..", ".#####.", "#######", "#######", "..#.#..", ".#####."],
+    "h": [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
+    "d": ["...#...", "..###..", ".#####.", "#######", ".#####.", "..###..", "...#..."],
+    "c": ["..###..", "..###..", "##.#.##", "#######", "##.#.##", "...#...", ".#####."],
+}
+
+
+def symbol(x, y, f):
+    for j, zeile_ in enumerate(SYMBOLE[f]):
+        for i, c in enumerate(zeile_):
+            if c == "#":
+                bild.putpixel((x + i, y + j), EIN)
+
+
+# ------------------------------------------------------------------ A Musikspieler (wie xmms)
+x, y, w, h = fenster_twm(P + 8, O + 8, 275, 120, "xmms")
+rahmen(x + 4, y + 4, 96, 44)                         # Anzeige
+rahmen(x + 104, y + 4, w - 110, 16)                  # Lauftext
+rahmen(x + 104, y + 24, w - 110, 24)                 # Kenndaten
+text(x + 108, y + 29, "128 kbps  44 kHz  stereo", FK)
+rahmen(x + 4, y + 54, w - 10, 9)                     # Spulbalken
+for i, s_ in enumerate(["|<", ">", "||", "[]", ">|"]):
+    knopf(x + 4 + i * 30, y + 68, s_, 27)
+knopf(x + w - 52, y + 68, "EQ", 22)
+knopf(x + w - 28, y + 68, "PL", 22)
+
+# ------------------------------------------------------------------ B Minensuche (wie xdemineur / gnomine)
+x, y, w, h = fenster_twm(P + 298, O + 8, 186, 236, "Minen")
+rahmen(x + 6, y + 6, 44, 21)
+rahmen(x + w - 52, y + 6, 44, 21)
+knopf(x + (w - 46) // 2, y + 8, "Neu", 46)
+MINEN_FELD = [x + 12, y + 40, 18]                    # links, oben, Zellengroesse (9x9)
+for j in range(9):
+    for i in range(9):
+        zx, zy = x + 12 + i * 18, y + 40 + j * 18
+        rahmen(zx, zy, 17, 17)
+        wl(zx + 1, zy + 16, 16)
+        sl(zx + 16, zy + 1, 16)
+
+# ------------------------------------------------------------------ C Fallende Steine (wie xtris)
+x, y, w, h = fenster_twm(P + 498, O + 8, 150, 300, "Steine")
+rahmen(x + 6, y + 6, 10 * 12 + 4, 18 * 12 + 4)
+text(x + 8, y + 228, "Punkte", F)
+text(x + 8, y + 242, "Reihen", F)
+STEINE_FELD = [x + 8, y + 8, 12]
+
+# ------------------------------------------------------------------ D Schlange
+x, y, w, h = fenster_twm(P + 662, O + 8, 138, 168, "Schlange")
+rahmen(x + 4, y + 4, 14 * 9 + 4, 14 * 9 + 4)
+text(x + 6, y + h - 16, "Laenge", F)
+SCHLANGE_FELD = [x + 6, y + 6, 9]
+
+# ------------------------------------------------------------------ E Patience
+x, y, w, h = fenster_twm(P + 8, O + 142, 276, 248, "Patience")
+for i in range(4):                                   # Ablagen oben rechts
+    rahmen(x + 112 + i * 36, y + 6, 30, 42)
+rahmen(x + 6, y + 6, 30, 42)                         # Stapel (verdeckt)
+for yy in range(y + 8, y + 46, 2):
+    for xx in range(x + 8 + (yy // 2 % 2), x + 34, 2):
+        bild.putpixel((xx, yy), EIN)
+PATIENCE = [x, y]
+
+# ------------------------------------------------------------------ F Kopieren mit Fortschrittsbalken
+x, y, w, h = fenster_twm(P + 662, O + 190, 138, 120, "Kopieren")
+for fx in (x + 6, x + w - 30):                       # zwei Ordner
+    z.polygon([(fx, y + 6), (fx + 8, y + 6), (fx + 10, y + 9), (fx + 23, y + 9), (fx + 23, y + 24), (fx, y + 24)],
+              outline=EIN)
+rahmen(x + 6, y + 52, w - 12, 12)
+knopf(x + (w - 54) // 2, y + h - 21, "Stop", 54)
+
+# ------------------------------------------------------------------ G Malprogramm (wie xpaint)
+x, y, w, h = fenster_twm(P + 8, O + 404, 362, 248, "Malen")
+for i in range(16):                                  # Werkzeugkasten
+    rahmen(x + 4 + (i % 2) * 20, y + 4 + (i // 2) * 20, 19, 19)
+WERKZEUGE = ["stift", "pinsel", "spray", "radier", "linie", "rechteck", "kreis", "eimer", "text", "auswahl",
+             "lasso", "lupe", "hand", "vieleck", "bogen", "pipette"]
+# kleine Werkzeug-Zeichen (eigene, sehr einfache Formen)
+for i, wz in enumerate(WERKZEUGE):
+    bx, by = x + 4 + (i % 2) * 20 + 4, y + 4 + (i // 2) * 20 + 4
+    if wz == "stift":
+        z.line([bx + 2, by + 10, bx + 10, by + 2], fill=EIN)
+    elif wz == "pinsel":
+        z.line([bx + 3, by + 9, bx + 9, by + 3], fill=EIN, width=2)
+    elif wz == "spray":
+        for p_ in ((2, 3), (5, 2), (8, 4), (3, 7), (7, 8), (5, 5), (9, 9), (2, 10)):
+            bild.putpixel((bx + p_[0], by + p_[1]), EIN)
+    elif wz == "radier":
+        rahmen(bx + 1, by + 4, 10, 5)
+    elif wz == "linie":
+        z.line([bx + 1, by + 10, bx + 10, by + 1], fill=EIN)
+    elif wz == "rechteck":
+        rahmen(bx + 1, by + 2, 10, 8)
+    elif wz == "kreis":
+        z.ellipse([bx + 1, by + 1, bx + 10, by + 10], outline=EIN)
+    elif wz == "eimer":
+        z.polygon([(bx + 2, by + 4), (bx + 9, by + 4), (bx + 8, by + 10), (bx + 3, by + 10)], outline=EIN)
+    elif wz == "text":
+        text(bx + 3, by - 1, "A", FB)
+    elif wz == "auswahl":
+        for k in range(0, 10, 2):
+            bild.putpixel((bx + 1 + k, by + 1), EIN)
+            bild.putpixel((bx + 1 + k, by + 10), EIN)
+            bild.putpixel((bx + 1, by + 1 + k), EIN)
+            bild.putpixel((bx + 10, by + 1 + k), EIN)
+    elif wz == "lasso":
+        z.ellipse([bx + 1, by + 2, bx + 10, by + 8], outline=EIN)
+        sl(bx + 3, by + 8, 3)
+    elif wz == "lupe":
+        z.ellipse([bx + 1, by + 1, bx + 7, by + 7], outline=EIN)
+        z.line([bx + 7, by + 7, bx + 10, by + 10], fill=EIN)
+    elif wz == "hand":
+        rahmen(bx + 2, by + 4, 8, 7)
+        for k in range(4):
+            sl(bx + 3 + k * 2, by + 1, 3)
+    elif wz == "vieleck":
+        z.polygon([(bx + 1, by + 9), (bx + 4, by + 1), (bx + 10, by + 4), (bx + 8, by + 10)], outline=EIN)
+    elif wz == "bogen":
+        z.arc([bx + 1, by + 1, bx + 12, by + 14], 180, 270, fill=EIN)
+    elif wz == "pipette":
+        z.line([bx + 2, by + 10, bx + 8, by + 4], fill=EIN)
+        flaeche(bx + 8, by + 1, 3, 3)
+rahmen(x + 48, y + 4, w - 52, h - 40)                # Leinwand
+for i in range(18):                                  # Muster-Leiste
+    px_, py_ = x + 48 + i * 17, y + h - 32
+    rahmen(px_, py_, 16, 14)
+    for yy in range(py_ + 1, py_ + 13):
+        for xx in range(px_ + 1, px_ + 15):
+            m = i % 9
+            an = (m == 0) or (m == 1 and (xx + yy) % 2 == 0) or (m == 2 and xx % 2 == 0 and yy % 2 == 0) or \
+                 (m == 3 and yy % 3 == 0) or (m == 4 and xx % 3 == 0) or (m == 5 and (xx + yy) % 4 == 0) or \
+                 (m == 6 and (xx - yy) % 4 == 0) or (m == 7 and (xx % 4 == 0 or yy % 4 == 0)) or \
+                 (m == 8 and (xx * yy) % 5 == 0)
+            if (i >= 9) != an:
+                bild.putpixel((xx, yy), EIN)
+MALEN = [x, y, w, h]
+
+# ------------------------------------------------------------------ H Festplatte aufraeumen
+x, y, w, h = fenster_motif(P + 382, O + 320, 274, 206, "Festplatte aufraeumen")
+rahmen(x + 6, y + 6, 26 * 9 + 2, 15 * 9 + 2)
+rahmen(x + 6, y + 150, 180, 12)
+knopf(x + 192, y + 148, "Pause", 48)
+text(x + 6, y + 166, "Laufwerk /dev/hda1", F)
+AUFRAEUMEN = [x + 7, y + 7, 9, 26, 15]
+
+# ------------------------------------------------------------------ I Plaudern (wie ircII)
+x, y, w, h = fenster_twm(P + 382, O + 540, 418, 172, "irc: #boskoop")
+invers(x + 3, y + 2, " #boskoop: Willkommen im Obstgarten! Alte Rechner, neue Kraft.", F, w - 6)
+wl(x, y + h - 17, w)
+# ------------------------------------------------------------------ J Mischpult
+x, y, w, h = fenster_twm(P + 670, O + 330, 130, 196, "Mischpult")
+for i, s_ in enumerate(["Ges", "Bas", "Hoe", "Ein", "CD"]):
+    sx_ = x + 8 + i * 24
+    sl(sx_ + 6, y + 8, 128)
+    text(sx_, y + h - 30, s_, FK)
+MISCHPULT = [x, y]
+
+fahrt(70, 40, 230, 95, -9, 15, ox=P)                  # Musikspieler
+fahrt(330, 60, 440, 200, 10, 18, ox=P)                # Minen
+fahrt(530, 80, 600, 260, -11, 18, ox=P)               # Steine
+fahrt(690, 50, 760, 130, 12, 15, ox=P)                # Schlange
+fahrt(60, 200, 230, 330, -10, 18, ox=P)               # Patience
+fahrt(680, 210, 770, 290, 9, 14, ox=P)                # Kopieren
+fahrt(90, 450, 300, 590, 8, 20, ox=P)                 # Malen
+fahrt(420, 360, 620, 470, -8, 18, ox=P)               # Aufraeumen
+fahrt(430, 580, 720, 670, 7, 20, ox=P)                # Plaudern
+fahrt(700, 360, 760, 490, -12, 15, ox=P)              # Mischpult
 
 # ------------------------------------------------------------------ Ziffern fuer die Live-Uhr in der Leiste
 ziffern = {}
@@ -438,11 +662,71 @@ for c in "0123456789:":
     ImageDraw.Draw(g).text((0, 0), c, font=FG, fill=255)
     ziffern[c] = ["".join("#" if g.getpixel((i, j)) else "." for i in range(9)) for j in range(15)]
 
+# ------------------------------------------------------------------ Schriften und Mauszeiger fuer den Schoner
+# Der Schoner schreibt und zeichnet in die Fenster selbst (tippen, scrollen, klicken). Dafuer bekommt er die
+# drei Schriften als Zeichenblatt und den klassischen X-Mauszeiger (Umriss und Fuellung getrennt).
+FENSTER["leiste"] = [lx, ly, lw, lh]
+ZEICHEN = "".join(chr(c) for c in range(32, 127))
+blatt = Image.new("L", (len(ZEICHEN) * 9, 13 + 13 + 15 + 80), 0)
+schriften, yy = {}, 0
+for name, f, (zb, zh) in (("F", F, (6, 13)), ("FB", FB, (6, 13)), ("FG", FG, (9, 15))):
+    d = ImageDraw.Draw(blatt)
+    d.fontmode = "1"
+    for i, c in enumerate(ZEICHEN):
+        g = Image.new("L", (zb, zh), 0)
+        gd = ImageDraw.Draw(g)
+        gd.fontmode = "1"
+        gd.text((0, 0), c, font=f, fill=255)
+        blatt.paste(g, (i * zb, yy))
+    schriften[name] = {"y": yy, "b": zb, "h": zh}
+    yy += zh
+ZEIGER = [  # klassischer Pfeil: # = Umriss (Tinte), o = Fuellung (Grundfarbe)
+    "#.........",
+    "##........",
+    "#o#.......",
+    "#oo#......",
+    "#ooo#.....",
+    "#oooo#....",
+    "#ooooo#...",
+    "#oooooo#..",
+    "#ooooooo#.",
+    "#oooo#####",
+    "#oo#o#....",
+    "#o#.#o#...",
+    "##..#o#...",
+    "#....#o#..",
+    ".....#o#..",
+    "......##..",
+]
+for j, zeile_ in enumerate(ZEIGER):
+    for i, c in enumerate(zeile_):
+        if c == "#":
+            blatt.putpixel((i, yy + j), 255)
+        elif c == "o":
+            blatt.putpixel((12 + i, yy + j), 255)
+zeiger = {"umriss": [0, yy], "fuellung": [12, yy], "b": 10, "h": 16}
+blatt.paste(AUGEN_LEER, (24, yy))
+symbole = {}
+for i, f_ in enumerate("shdc"):
+    for j, zeile_ in enumerate(SYMBOLE[f_]):
+        for k, c_ in enumerate(zeile_):
+            if c_ == "#":
+                blatt.putpixel((160 + i * 8 + k, yy + j), 255)
+    symbole[f_] = [160 + i * 8, yy]
+augen_leer = [24, yy]
+teile = Image.new("LA", blatt.size, 0)
+teile.putalpha(blatt)
+teile.save(os.path.join(HIER, "alte-sorten-teile.png"), optimize=True)
+
 # ------------------------------------------------------------------ speichern: Tinte = Deckkraft
 aus = Image.new("LA", (B, H), 0)
 aus.putalpha(bild)
 aus.save(os.path.join(HIER, "alte-sorten.png"), optimize=True)
 json.dump({"breite": B, "hoehe": H, "sichtbreite": 132,
-           "uhr": {"x": ucx, "y": ucy, "r": ur - 12}, "digital": dig, "ziffern": ziffern, "fahrten": fahrten},
+           "uhr": {"x": ucx, "y": ucy, "r": ur - 12}, "digital": dig, "ziffern": ziffern, "fahrten": fahrten,
+           "fenster": FENSTER, "zeichen": ZEICHEN, "schriften": schriften, "zeiger": zeiger, "kurve": KURVE,
+           "menue": MENUE, "mc": MC[2], "augen_leer": augen_leer, "apfel": APFEL,
+           "minen": MINEN_FELD, "steine": STEINE_FELD, "schlange": SCHLANGE_FELD, "patience": PATIENCE,
+           "malen": MALEN, "aufraeumen": AUFRAEUMEN, "mischpult": MISCHPULT, "symbole": symbole},
           open(os.path.join(HIER, "alte-sorten.json"), "w"), indent=1)
-print("alte-sorten.png %dx%d, %d Fahrten" % (B, H, len(fahrten)))
+print("alte-sorten.png %dx%d, %d Fahrten, %d Fenster" % (B, H, len(fahrten), len(FENSTER)))
