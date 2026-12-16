@@ -659,7 +659,7 @@ class Uebersicht(Gtk.Application):
         platz.boskoop_groesse = (560, 420)
         profil = Gio.File.new_for_path(os.path.join(CACHE, "lo-profil")).get_uri()
         argv = [soffice, "-env:UserInstallation=" + profil, "--headless", "--norestore", "--nolockcheck",
-                "--convert-to", "pdf", "--outdir", arbeit, pfad]
+                "--convert-to", self.pdf_filter(typ, pfad), "--outdir", arbeit, pfad]
 
         def fertig(ok):
             erzeugt = [os.path.join(arbeit, n) for n in os.listdir(arbeit) if n.endswith(".pdf")] if os.path.isdir(arbeit) else []
@@ -675,6 +675,13 @@ class Uebersicht(Gtk.Application):
             self.tausch(platz, neu or self.info_mit_vorschau(pfad, typ, maxb, maxh))
         self.befehl_im_hintergrund(argv, fertig, zeit=90)
         return platz
+
+    @staticmethod
+    def pdf_filter(typ, pfad):
+        """Tabellen wie am Mac als ein Blatt pro Tabelle (nicht klein auf A4-Seiten verteilt)."""
+        if "spreadsheet" in typ or "excel" in typ or "numbers" in typ or pfad.lower().endswith((".xls", ".xlsx", ".ods", ".numbers")):
+            return 'pdf:calc_pdf_Export:{"SinglePageSheets":{"type":"boolean","value":"true"}}'
+        return "pdf"
 
     # ---- Text und Code
     def text(self, pfad, maxb, maxh):
