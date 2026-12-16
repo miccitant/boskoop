@@ -43,6 +43,7 @@ class Fenster:
         w.get_style_context().add_class("schaukasten")
         w.set_icon_name("boskoop-vorschau")
         w.connect("delete-event", self._zu)
+        w.connect("notify::is-active", lambda w, _p: self.app.fenster_aktiv(w))
         w.connect("key-press-event", self._taste)
         groesse = app.einstellung("groesse", [1000, 760])
         w.set_default_size(*groesse)

@@ -106,9 +106,11 @@ class App(Gtk.Application):
         a = Gio.SimpleAction.new("ueber", None)
         a.connect("activate", lambda *_: self._ueber())
         self.add_action(a)
-        a = Gio.SimpleAction.new("fenster-zeigen", GLib.VariantType.new("u"))
-        a.connect("activate", lambda _a, v: self._fenster_zeigen(v.get_uint32()))
+        # mit Zustand: das aktive Fenster hat im Menü Fenster eine Marke, wie am Mac
+        a = Gio.SimpleAction.new_stateful("fenster-zeigen", GLib.VariantType.new("u"), GLib.Variant("u", 0))
+        a.connect("change-state", lambda _a, v: self._fenster_zeigen(v.get_uint32()))
         self.add_action(a)
+        self.fenster_aktion = a
         self.connect("window-added", lambda *_: self.fensterliste_neu())
         self.connect("window-removed", lambda *_: self.fensterliste_neu())
         for name, fn in (("ausblenden", lambda: [w.iconify() for w in self.get_windows()]),
@@ -138,6 +140,10 @@ class App(Gtk.Application):
         w = self.get_window_by_id(nummer)
         if w:
             w.present()
+
+    def fenster_aktiv(self, w):
+        if w.is_active() and hasattr(w, "get_id"):
+            self.fenster_aktion.set_state(GLib.Variant("u", w.get_id()))
 
     def _zoomen(self):
         w = self.get_active_window()

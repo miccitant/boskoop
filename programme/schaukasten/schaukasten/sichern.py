@@ -7,6 +7,7 @@ verdeckte Text wirklich weg ist. Die Formen werden zusätzlich als JSON auf der 
 """
 import base64
 import io
+import mmap
 import json
 import os
 import shutil
@@ -188,7 +189,11 @@ def pdf_schreiben(dok, ziel, ocr=None):
         if pw:
             verschl = pikepdf.Encryption(owner=pw, user=pw, R=6)
         teil = ziel + ".schaukasten-teil"
-        aus.save(teil, encryption=verschl or False)
+        # mit Markierungen ohne Objekt-Streams sichern: so findet markierungen_lesen den Schlüssel schnell
+        mit_markierung = any(SCHLUESSEL in p.obj for p in aus.pages)
+        aus.save(teil, encryption=verschl or False,
+                 object_stream_mode=pikepdf.ObjectStreamMode.disable if mit_markierung
+                 else pikepdf.ObjectStreamMode.preserve)
         for p in offen.values():
             p.close()
         offen.clear()
@@ -214,6 +219,15 @@ def _feld_da(f, da):
 def markierungen_lesen(pdf_pfad, passwort, mk):
     """{seitenindex: ([(formen, drehung_bei, massstab)], inhalt_teil)} aus einer mit dem Schaukasten
     gesicherten Datei"""
+    # billige Vorprüfung: ohne den Schlüssel in der Datei pikepdf gar nicht erst laden (spart beim
+    # Öffnen fast eine Sekunde auf alten Macs). Der Schaukasten sichert markierte PDFs ohne
+    # Objekt-Streams, der Name steht dann lesbar in der Datei (Namen werden auch nicht verschlüsselt).
+    try:
+        with open(pdf_pfad, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            if m.find(SCHLUESSEL.encode()) < 0:
+                return {}
+    except (OSError, ValueError):
+        return {}
     import pikepdf
     erg = {}
     try:

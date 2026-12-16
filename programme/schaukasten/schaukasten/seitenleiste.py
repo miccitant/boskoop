@@ -174,6 +174,8 @@ class Seitenleiste(Gtk.Box):
         rollen.add(self.liste)
         self.rollen = rollen
         self.stapel.add_titled(rollen, "miniaturen", _("Miniaturen"))
+        # Reiter als Symbole (Name als Hinweis): Textknöpfe machen die Seitenleiste breiter
+        self.stapel.child_set_property(rollen, "icon-name", "view-grid-symbolic")
 
         self.inhalt_modell = Gtk.TreeStore(str, int)
         self.inhalt = Gtk.TreeView(model=self.inhalt_modell)
@@ -192,6 +194,7 @@ class Seitenleiste(Gtk.Box):
         r2.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         r2.add(self.inhalt)
         self.stapel.add_titled(r2, "inhalt", _("Inhalt"))
+        self.stapel.child_set_property(r2, "icon-name", "view-list-symbolic")
 
         # Suchergebnisse wie in Vorschau am Mac: Seite und die Zeile mit dem Treffer
         self.trefferliste = Gtk.ListBox()
@@ -202,6 +205,7 @@ class Seitenleiste(Gtk.Box):
         r3.add(self.trefferliste)
         r3.show_all()
         self.stapel.add_titled(r3, "treffer", _("Treffer"))
+        self.stapel.child_set_property(r3, "icon-name", "edit-find-symbolic")
         r3.set_visible(False)
         self._inhalt_da = False
         self._treffer_an = False
