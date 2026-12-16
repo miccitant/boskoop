@@ -431,7 +431,7 @@ def fenster(start=None, dateien=None):
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import GLib
-    GLib.set_prgname("boskoop-brieftaube")          # Fensterklasse (Dock, ⌘Tab)
+    GLib.set_prgname("boskoop-brieftaube-iphone")          # Fensterklasse (Dock, ⌘Tab)
     from gi.repository import Gtk, Gdk, Pango
     sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
     import qrcodegen
@@ -451,7 +451,7 @@ def fenster(start=None, dateien=None):
         server_fehler = str(e)
 
     w = Gtk.Window(title=_("Mit dem iPhone teilen"))
-    w.set_icon_name("send-to")
+    w.set_icon_name("boskoop-brieftaube-iphone" if Gtk.IconTheme.get_default().has_icon("boskoop-brieftaube-iphone") else "phone")
     w.set_default_size(440, 600)
     w.set_position(Gtk.WindowPosition.CENTER)
     w.get_style_context().add_class("brieftaube")
