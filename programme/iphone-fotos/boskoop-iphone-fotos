@@ -222,13 +222,19 @@ class WachHalten:
             self.keks = None
 
 
-def importieren(dateien, fortschritt, abbruch=None, ziel_basis=None, jpeg=False):
-    """Kopiert ueber Gio (gphoto2/afc direkt, ohne FUSE). fortschritt(i, n, bytes_fertig, bytes_gesamt).
-    Abbrechen: Gio.Cancellable; schon Kopiertes bleibt und wird gemerkt."""
+def importieren(dateien, fortschritt, abbruch=None, ziel_basis=None, jpeg=False, fehlgeschlagen=None,
+                stillstand=45):
+    """Kopiert ueber Gio (afc/gphoto2 direkt, ohne FUSE). fortschritt(i, n, bytes_fertig, bytes_gesamt).
+    Abbrechen: Gio.Cancellable; schon Kopiertes bleibt und wird gemerkt. Eine Datei, die auch nach mehreren
+    Versuchen nicht kommt (oder stillsteht), wird uebersprungen und in fehlgeschlagen (Liste) vermerkt;
+    erst wenn keine einzige Datei kam, gibt es ImportFehler."""
     ziel_basis = ziel_basis or os.path.join(bilder_ordner(), "iPhone")
     os.makedirs(os.path.dirname(MERKER), exist_ok=True)
+    fehlgeschlagen = [] if fehlgeschlagen is None else fehlgeschlagen
     gesamt = sum(g for _f, _n, g, _m in dateien) or 1
     fertig = 0
+    geschafft = 0
+    letzter_fehler = ""
     with open(MERKER, "a", encoding="utf-8") as merk:
         for i, (quelle, name, g, m) in enumerate(dateien):
             if abbruch and abbruch.is_cancelled():
@@ -242,37 +248,68 @@ def importieren(dateien, fortschritt, abbruch=None, ziel_basis=None, jpeg=False)
                 ziel = "%s-%d%s" % (stamm, int(m), endung)
             schon = os.path.exists(ziel) or (jpeg and name.lower().endswith((".heic", ".heif"))
                                              and os.path.exists(jpg))
+            ok = True
             if not schon:
                 tmp = ziel + ".teil"
                 basis = fertig
+                zuletzt = [time.monotonic()]
 
                 def prog(aktuell, _gesamt, *_):
+                    zuletzt[0] = time.monotonic()
                     fortschritt(i, len(dateien), basis + aktuell, gesamt)
-                # das iPhone stockt manchmal kurz (gerade bei grossen Videos): ein paar Versuche mit Pause
-                for versuch in range(4):
+                # das iPhone stockt manchmal (gerade bei grossen Videos): ein paar Versuche mit Pause,
+                # und eine Datei, die stillsteht, wird abgebrochen statt ewig zu warten
+                ok = False
+                for versuch in range(3):
+                    datei_abbruch = Gio.Cancellable()
+                    still = [False]
+                    zuletzt[0] = time.monotonic()
+                    laeuft = [True]
+
+                    def wache(da=datei_abbruch, still=still, laeuft=laeuft):
+                        while laeuft[0]:
+                            time.sleep(1)
+                            if abbruch and abbruch.is_cancelled():
+                                da.cancel()
+                            elif time.monotonic() - zuletzt[0] > stillstand:
+                                still[0] = True
+                                da.cancel()
+                                return
+                    threading.Thread(target=wache, daemon=True).start()
                     try:
-                        quelle.copy(Gio.File.new_for_path(tmp), Gio.FileCopyFlags.OVERWRITE, abbruch, prog)
-                        break
+                        quelle.copy(Gio.File.new_for_path(tmp), Gio.FileCopyFlags.OVERWRITE, datei_abbruch, prog)
+                        ok = True
                     except GLib.Error as e:
-                        try:
-                            os.remove(tmp)
-                        except OSError:
-                            pass
-                        if e.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED):
-                            return ziel_basis
-                        if versuch == 3:
-                            raise ImportFehler(i, len(dateien), e.message)
-                        time.sleep(2 + 2 * versuch)
-                        if abbruch and abbruch.is_cancelled():
-                            return ziel_basis
-                os.utime(tmp, (m, m))
-                os.replace(tmp, ziel)
-                if jpeg and ziel.lower().endswith((".heic", ".heif")):
-                    nach_jpeg(ziel)
-            merk.write(schluessel(name, g) + "\n")
-            merk.flush()
+                        letzter_fehler = e.message
+                    finally:
+                        laeuft[0] = False
+                    if ok:
+                        break
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                    if abbruch and abbruch.is_cancelled():
+                        return ziel_basis
+                    if still[0]:
+                        letzter_fehler = "stillstand"
+                    time.sleep(2 + 2 * versuch)
+                if ok:
+                    os.utime(tmp, (m, m))
+                    os.replace(tmp, ziel)
+                    if jpeg and ziel.lower().endswith((".heic", ".heif")):
+                        nach_jpeg(ziel)
+                else:
+                    fehlgeschlagen.append(name)
+                    print("boskoop-iphone-fotos: %s nicht geladen: %s" % (name, letzter_fehler), file=sys.stderr)
+            if ok:
+                merk.write(schluessel(name, g) + "\n")
+                merk.flush()
+                geschafft += 1
             fertig += g
             fortschritt(i + 1, len(dateien), fertig, gesamt)
+    if dateien and not geschafft and fehlgeschlagen:
+        raise ImportFehler(0, len(dateien), letzter_fehler)
     return ziel_basis
 
 
@@ -304,6 +341,7 @@ def iphone_vertrauen():
     if not ids:
         return "kein"
     u = ids[0]
+    iphone_vertrauen.udid = u
     try:
         v = subprocess.run(["idevicepair", "-u", u, "validate"], capture_output=True, text=True, timeout=10)
         if v.returncode == 0:
@@ -319,6 +357,40 @@ def iphone_vertrauen():
     if "denied" in t:
         return "abgelehnt"
     return "frage"
+
+
+iphone_vertrauen.udid = None
+
+
+def iphone_name(udid):
+    try:
+        n = subprocess.run(["ideviceinfo", "-u", udid, "-k", "DeviceName"], capture_output=True, text=True,
+                           timeout=8).stdout.strip()
+        return n or "iPhone"
+    except Exception:
+        return "iPhone"
+
+
+def afc_einhaengen(udid, fertig):
+    """Die Mediathek des iPhones ueber AFC (libimobiledevice) einhaengen: liefert die Originale (HEIC, Live-Photo-
+    Videos, grosse Videos) schnell und zuverlaessig; gphoto2 (PTP) bricht bei manchen Dateien mit -7 ab.
+    fertig(Gio.File|None) im GTK-Hauptprozess."""
+    wurzel = Gio.File.new_for_uri("afc://%s/" % udid)
+
+    def eingehaengt(f, res):
+        try:
+            f.mount_enclosing_volume_finish(res)
+        except GLib.Error as e:
+            if not e.matches(Gio.io_error_quark(), Gio.IOErrorEnum.ALREADY_MOUNTED):
+                fertig(None)
+                return
+        dcim = wurzel.get_child("DCIM")
+        try:
+            ok = dcim.query_file_type(Gio.FileQueryInfoFlags.NONE, None) == Gio.FileType.DIRECTORY
+        except GLib.Error:
+            ok = False
+        fertig(wurzel if ok else None)
+    wurzel.mount_enclosing_volume(Gio.MountMountFlags.NONE, None, None, eingehaengt)
 
 
 def wer_startet():
@@ -448,6 +520,20 @@ def dialog(automatisch=False):
             neu = True          # gerade erst vertraut: gvfs hat das iPhone vorher ohne Fotos eingehaengt
             z["frage_seit"] = 0
         h.titel.set_text(_("Suche iPhone …"))
+        udid = iphone_vertrauen.udid if stand == "ok" else None
+        if udid and not z.get("ohne_afc"):
+            def afc_da(wurzel):
+                if wurzel is None:
+                    z["ohne_afc"] = True            # AFC geht nicht: wie bisher ueber gphoto2
+                    threading.Thread(target=geraet_suchen, args=(gefunden, neu), daemon=True).start()
+                    return
+
+                def name_holen():
+                    n = iphone_name(udid)
+                    GLib.idle_add(gefunden, n, wurzel, None)
+                threading.Thread(target=name_holen, daemon=True).start()
+            afc_einhaengen(udid, afc_da)
+            return
         threading.Thread(target=geraet_suchen, args=(gefunden, neu), daemon=True).start()
 
     def gefunden(name, wurzel, _vol):
@@ -550,9 +636,12 @@ def dialog(automatisch=False):
 
         wach = WachHalten(_("Fotos werden vom iPhone importiert"))
 
+        z["fehlgeschlagen"] = []
+
         def arbeit():
             try:
-                ordner = importieren(z["dateien"], fortschritt, z["abbruch"], jpeg=jpeg.get_active())
+                ordner = importieren(z["dateien"], fortschritt, z["abbruch"], jpeg=jpeg.get_active(),
+                                     fehlgeschlagen=z["fehlgeschlagen"])
                 GLib.idle_add(fertig, ordner, None)
             except ImportFehler as e:
                 GLib.idle_add(fertig, None, e)
@@ -580,13 +669,42 @@ def dialog(automatisch=False):
                 h.status(_("Gestoppt. Was schon kopiert ist, bleibt im Ordner Bilder/iPhone."))
                 z["abbruch"] = None
                 return
+            weg = z["fehlgeschlagen"]
+            if weg:
+                # der Rest ist da; was das iPhone nicht hergibt, kann man gezielt nochmal versuchen
+                h.balken(False)
+                h.status("")
+                h.titel.set_text(_("Fast alles ist da"))
+                n = len(z["dateien"]) - len(weg)
+                h.text.set_text(N_("%d Objekt ist im Ordner Bilder/iPhone. ", "%d Objekte sind im Ordner Bilder/iPhone. ",
+                                   n) % n +
+                                N_("%d ließ sich vom iPhone nicht laden (%s). Lass das iPhone entsperrt und "
+                                   "versuch es nochmal.",
+                                   "%d ließen sich vom iPhone nicht laden (%s). Lass das iPhone entsperrt und "
+                                   "versuch es nochmal.", len(weg)) % (len(weg), ", ".join(weg[:3]) +
+                                                                       (" …" if len(weg) > 3 else "")))
+                haupt.set_label(_("Fotos öffnen"))
+                z["nur_oeffnen"] = True
+                finder.set_label(_("Fehlende nochmal versuchen"))
+                z["finder_weiter"] = True
+                return
             fotos_oeffnen(ordner)
             h.schliessen()
         threading.Thread(target=arbeit, daemon=True).start()
 
     def im_finder(h):
+        if z.get("finder_weiter"):
+            z["finder_weiter"] = False
+            z["nur_oeffnen"] = False
+            finder.set_label(_("In der Spürnase zeigen"))
+            z["weiter"] = True
+            los(h)
+            return
         if z["wurzel"]:
-            subprocess.Popen(["xdg-open", z["wurzel"].get_uri()], start_new_session=True)
+            ziel = z["wurzel"].get_child("DCIM")
+            if ziel.query_file_type(Gio.FileQueryInfoFlags.NONE, None) != Gio.FileType.DIRECTORY:
+                ziel = z["wurzel"]
+            subprocess.Popen(["xdg-open", ziel.get_uri()], start_new_session=True)
         h.schliessen()
 
     def abbrechen_klick(h):
