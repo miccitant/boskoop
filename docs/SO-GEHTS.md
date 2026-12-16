@@ -45,7 +45,7 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 
    Wichtig ist das Leerzeichen zwischen `256` und `~/Downloads`. Herauskommen muss genau diese Zeichenfolge:
 
-   `e253624fc66e85f99922d8e132bd627c0cdf750b2b0bd79ba79b68f558d8bb81`
+   `449bea34ea0cce700b98188e4d8e25b6229973e479d525ebbaec8b039588081b`
 
    Steht dort etwas anderes, die Datei löschen und noch einmal herunterladen.
 

@@ -45,7 +45,7 @@ Later, the built-in migration assistant brings your data back from the backup.
 
    Mind the space between `256` and `~/Downloads`. The result must be exactly this string:
 
-   `e253624fc66e85f99922d8e132bd627c0cdf750b2b0bd79ba79b68f558d8bb81`
+   `449bea34ea0cce700b98188e4d8e25b6229973e479d525ebbaec8b039588081b`
 
    If it shows something else, delete the file and download it again.
 

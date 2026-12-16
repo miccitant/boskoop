@@ -87,7 +87,7 @@ Das fertige ISO (ca. 4 GB): **[boskoop-22.3.4.iso herunterladen](https://pub-eed
 Dieselbe Datei liegt auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf **archive.org** ([ISO direkt](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent), lädt nach einem Abbruch einfach weiter · [Seite](https://archive.org/details/boskoop-22.3.4)).
 
 ```
-e253624fc66e85f99922d8e132bd627c0cdf750b2b0bd79ba79b68f558d8bb81  boskoop-22.3.4.iso
+449bea34ea0cce700b98188e4d8e25b6229973e479d525ebbaec8b039588081b  boskoop-22.3.4.iso
 ```
 
 Ältere Versionen (22.3.3, 22.3.2, 22.3.1, 22.3) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).

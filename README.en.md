@@ -48,7 +48,7 @@ The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/
 SHA-256 checksum of the ISO (version 22.3.4, German and English):
 
 ```
-e253624fc66e85f99922d8e132bd627c0cdf750b2b0bd79ba79b68f558d8bb81  boskoop-22.3.4.iso
+449bea34ea0cce700b98188e4d8e25b6229973e479d525ebbaec8b039588081b  boskoop-22.3.4.iso
 ```
 
 Older versions (such as 22.3, German only) stay in the [file list on SourceForge](https://sourceforge.net/projects/boskoop/files/).
