@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 23:30+0000\n"
+"POT-Creation-Date: 2026-12-16 23:47+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -270,11 +270,11 @@ msgstr ""
 #: programme/passwort/boskoop-passwort.c:453
 #: programme/pfluecker/boskoop-pfluecker:632
 #: programme/pfluecker/boskoop-pfluecker:696
-#: programme/schaukasten/schaukasten/fenster.py:422
-#: programme/schaukasten/schaukasten/fenster.py:1427
-#: programme/schaukasten/schaukasten/fenster.py:1605
-#: programme/schaukasten/schaukasten/fenster.py:1632
-#: programme/schaukasten/schaukasten/fenster.py:1916
+#: programme/schaukasten/schaukasten/fenster.py:425
+#: programme/schaukasten/schaukasten/fenster.py:1434
+#: programme/schaukasten/schaukasten/fenster.py:1612
+#: programme/schaukasten/schaukasten/fenster.py:1639
+#: programme/schaukasten/schaukasten/fenster.py:1923
 #: programme/schaukasten/schaukasten/werkzeuge.py:132
 #: programme/schaukasten/schaukasten/werkzeuge.py:191
 #: programme/schaukasten/schaukasten/werkzeuge.py:406
@@ -636,8 +636,8 @@ msgstr "App Store"
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:852
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:602
 #: programme/obstkorb/boskoop-obstkorb:346
-#: programme/schaukasten/schaukasten/app.py:177
-#: programme/schaukasten/schaukasten/fenster.py:170
+#: programme/schaukasten/schaukasten/app.py:201
+#: programme/schaukasten/schaukasten/fenster.py:171
 #: programme/systemeinstellungen/boskoop-einstellungen:5812
 #: programme/systemeinstellungen/boskoop-einstellungen:6061
 msgid "Suchen"
@@ -662,12 +662,12 @@ msgid "Lädt …"
 msgstr "Loading …"
 
 #: programme/appstore/boskoop-appstore:298
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:184
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:408
 #: programme/pfluecker/boskoop-pfluecker:393
 #: programme/pfluecker/boskoop-pfluecker:539
 #: programme/pfluecker/boskoop-pfluecker:663
-#: programme/schaukasten/schaukasten/fenster.py:422
-#: programme/schaukasten/schaukasten/fenster.py:439
+#: programme/schaukasten/schaukasten/fenster.py:425
+#: programme/schaukasten/schaukasten/fenster.py:442
 #: programme/systemeinstellungen/boskoop-einstellungen:1432
 #: programme/systemeinstellungen/boskoop-einstellungen:1438
 #: programme/systemeinstellungen/boskoop-einstellungen:1443
@@ -683,7 +683,7 @@ msgstr "More"
 #: programme/appstore/boskoop-appstore:305
 #: programme/brieftaube/boskoop-brieftaube-iphone:238
 #: programme/pfluecker/boskoop-pfluecker:542
-#: programme/schaukasten/schaukasten/fenster.py:1632
+#: programme/schaukasten/schaukasten/fenster.py:1639
 msgid "Laden"
 msgstr "Get"
 
@@ -862,8 +862,8 @@ msgstr "Settings …"
 #: programme/mac-lieblinge/diktat/boskoop-diktat:141
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:673
 #: programme/pfluecker/pfluecker_laden.py:471
-#: programme/schaukasten/schaukasten/fenster.py:1713
-#: programme/schaukasten/schaukasten/fenster.py:1767
+#: programme/schaukasten/schaukasten/fenster.py:1720
+#: programme/schaukasten/schaukasten/fenster.py:1774
 #: programme/schaukasten/schaukasten/werkzeuge.py:129
 #: programme/schaukasten/schaukasten/werkzeuge.py:406
 #: programme/systemeinstellungen/boskoop-einstellungen:1774
@@ -1960,7 +1960,7 @@ msgstr ""
 "Macs with Apple silicon: use \"Share Disk\" in recovery mode."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1583
-#: programme/schaukasten/schaukasten/app.py:163
+#: programme/schaukasten/schaukasten/app.py:187
 msgid "Schließen"
 msgstr "Close"
 
@@ -2495,7 +2495,7 @@ msgstr "There are no photos or videos on the iPhone."
 
 #: programme/iphone-fotos/boskoop-iphone-fotos:603
 #: programme/iphone-fotos/boskoop-iphone-fotos:712
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:180
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:405
 msgid "Ordner öffnen"
 msgstr "Open Folder"
 
@@ -3025,8 +3025,8 @@ msgstr "Capture"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:480
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2313
-#: programme/schaukasten/schaukasten/fenster.py:1406
-#: programme/schaukasten/schaukasten/fenster.py:1425
+#: programme/schaukasten/schaukasten/fenster.py:1413
+#: programme/schaukasten/schaukasten/fenster.py:1432
 msgid "Sichern unter"
 msgstr "Save to"
 
@@ -3165,13 +3165,13 @@ msgid "Schrift"
 msgstr "Font"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1153
-#: programme/schaukasten/schaukasten/app.py:171
+#: programme/schaukasten/schaukasten/app.py:195
 #: programme/willkommen/willkommen:883
 msgid "Widerrufen"
 msgstr "Undo"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1158
-#: programme/schaukasten/schaukasten/app.py:171
+#: programme/schaukasten/schaukasten/app.py:195
 msgid "Wiederholen"
 msgstr "Redo"
 
@@ -3227,7 +3227,7 @@ msgid "Schatten"
 msgstr "Shadow"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1615
-#: programme/schaukasten/schaukasten/fenster.py:1726
+#: programme/schaukasten/schaukasten/fenster.py:1733
 #: programme/systemeinstellungen/boskoop-einstellungen:2663
 msgid "Größe"
 msgstr "Size"
@@ -3292,8 +3292,8 @@ msgid "Ausschneiden"
 msgstr "Cut"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1994
-#: programme/schaukasten/schaukasten/app.py:172
-#: programme/schaukasten/schaukasten/fenster.py:893
+#: programme/schaukasten/schaukasten/app.py:196
+#: programme/schaukasten/schaukasten/fenster.py:900
 #: programme/systemeinstellungen/boskoop-einstellungen:4766
 #: programme/systemeinstellungen/boskoop-einstellungen:6056
 #: programme/willkommen/willkommen:882
@@ -3301,14 +3301,14 @@ msgid "Kopieren"
 msgstr "Copy"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1995
-#: programme/schaukasten/schaukasten/app.py:172
+#: programme/schaukasten/schaukasten/app.py:196
 #: programme/systemeinstellungen/boskoop-einstellungen:6057
 #: programme/willkommen/willkommen:882
 msgid "Einsetzen"
 msgstr "Paste"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1997
-#: programme/schaukasten/schaukasten/fenster.py:917
+#: programme/schaukasten/schaukasten/fenster.py:924
 msgid "Duplizieren"
 msgstr "Duplicate"
 
@@ -3329,7 +3329,7 @@ msgid "Ganz nach hinten"
 msgstr "Send to Back"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2004
-#: programme/schaukasten/schaukasten/fenster.py:920
+#: programme/schaukasten/schaukasten/fenster.py:927
 #: programme/schaukasten/schaukasten/werkzeuge.py:398
 msgid "Löschen"
 msgstr "Delete"
@@ -3337,11 +3337,11 @@ msgstr "Delete"
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2244
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2314
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2358
-#: programme/schaukasten/schaukasten/app.py:163
-#: programme/schaukasten/schaukasten/fenster.py:1406
-#: programme/schaukasten/schaukasten/fenster.py:1427
-#: programme/schaukasten/schaukasten/fenster.py:1559
-#: programme/schaukasten/schaukasten/fenster.py:1916
+#: programme/schaukasten/schaukasten/app.py:187
+#: programme/schaukasten/schaukasten/fenster.py:1413
+#: programme/schaukasten/schaukasten/fenster.py:1434
+#: programme/schaukasten/schaukasten/fenster.py:1566
+#: programme/schaukasten/schaukasten/fenster.py:1923
 msgid "Sichern"
 msgstr "Save"
 
@@ -3350,7 +3350,7 @@ msgid "In „Bilder“ sichern"
 msgstr "Save to Pictures"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2246
-#: programme/schaukasten/schaukasten/app.py:164
+#: programme/schaukasten/schaukasten/app.py:188
 msgid "Sichern unter …"
 msgstr "Save As …"
 
@@ -3367,7 +3367,7 @@ msgid "Bild löschen"
 msgstr "Delete Image"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2356
-#: programme/schaukasten/schaukasten/fenster.py:1914
+#: programme/schaukasten/schaukasten/fenster.py:1921
 #, python-format
 msgid "Änderungen an „%s“ sichern?"
 msgstr "Save changes to “%s”?"
@@ -3377,7 +3377,7 @@ msgid "Ohne Sichern gehen die Markierungen verloren."
 msgstr "Your markup will be lost if you don’t save."
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2358
-#: programme/schaukasten/schaukasten/fenster.py:1916
+#: programme/schaukasten/schaukasten/fenster.py:1923
 msgid "Nicht sichern"
 msgstr "Don’t Save"
 
@@ -3451,35 +3451,59 @@ msgstr "⏎ copies the result"
 msgid "„%s“ im Internet suchen"
 msgstr "Search the web for “%s”"
 
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:49
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:101
 #, python-format
 msgid "%d Byte"
 msgstr "%d bytes"
 
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:59
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:111
 msgid "%d.%m.%Y, %H:%M"
 msgstr "%m/%d/%Y, %H:%M"
 
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:182
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:313
+#: programme/willkommen/willkommen:1080
+msgid "Übersicht"
+msgstr "Quick Look"
+
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:408
 #, python-format
 msgid "Mit %s öffnen"
 msgstr "Open with %s"
 
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:251
-#, python-format
-msgid "… und %d weitere Seiten"
-msgstr "… and %d more pages"
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:505
+#: programme/pfluecker/pfluecker_laden.py:246
+#: programme/schaukasten/schaukasten/ansicht.py:436
+msgid "Wird geladen …"
+msgstr "Downloading …"
 
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:334
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:668
+msgid "Dokument wird vorbereitet …"
+msgstr "Preparing document …"
+
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:1007
+#, python-format
+msgid "… und %d weitere"
+msgstr "… and %d more"
+
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:1031
+#, python-format
+msgid "%d Objekte im Archiv"
+msgstr "%d items in the archive"
+
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:1031
+msgid "1 Objekt im Archiv"
+msgstr "1 item in the archive"
+
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:1102
 #, python-format
 msgid "%d Objekte"
 msgstr "%d items"
 
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:334
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:1102
 msgid "1 Objekt"
 msgstr "1 item"
 
-#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:339
+#: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:1107
 #, python-format
 msgid "Geändert: %s"
 msgstr "Modified: %s"
@@ -3967,8 +3991,8 @@ msgid "Dafür braucht es das Passwort von %s."
 msgstr "This needs the password of %s."
 
 #: programme/passwort/boskoop-passwort.c:389
-#: programme/schaukasten/schaukasten/fenster.py:1456
-#: programme/schaukasten/schaukasten/fenster.py:1589
+#: programme/schaukasten/schaukasten/fenster.py:1463
+#: programme/schaukasten/schaukasten/fenster.py:1596
 #: programme/systemeinstellungen/boskoop-einstellungen:732
 msgid "Passwort"
 msgstr "Password"
@@ -3983,7 +4007,7 @@ msgid "Passwort:"
 msgstr "Password:"
 
 #: programme/passwort/boskoop-passwort.c:454
-#: programme/schaukasten/schaukasten/fenster.py:1605
+#: programme/schaukasten/schaukasten/fenster.py:1612
 #: programme/schaukasten/schaukasten/werkzeuge.py:191
 #: programme/systemeinstellungen/boskoop-einstellungen:687
 msgid "OK"
@@ -4347,11 +4371,6 @@ msgstr "Installing …"
 msgid "Wird geladen … {a} von {b} MB"
 msgstr "Downloading … {a} of {b} MB"
 
-#: programme/pfluecker/pfluecker_laden.py:246
-#: programme/schaukasten/schaukasten/ansicht.py:436
-msgid "Wird geladen …"
-msgstr "Downloading …"
-
 #: programme/pfluecker/pfluecker_laden.py:306
 msgid "Wird in Programme gelegt …"
 msgstr "Moving to Applications …"
@@ -4373,559 +4392,560 @@ msgstr "Removed"
 msgid "Dieses Bild lässt sich nicht öffnen."
 msgstr "This picture can't be opened."
 
-#: programme/schaukasten/schaukasten/app.py:144
+#: programme/schaukasten/schaukasten/app.py:168
 #, python-format
 msgid "Über %s"
 msgstr "About %s"
 
-#: programme/schaukasten/schaukasten/app.py:145
+#: programme/schaukasten/schaukasten/app.py:169
 #, python-format
 msgid "%s ausblenden"
 msgstr "Hide %s"
 
-#: programme/schaukasten/schaukasten/app.py:146
+#: programme/schaukasten/schaukasten/app.py:170
 #, python-format
 msgid "%s beenden"
 msgstr "Quit %s"
 
-#: programme/schaukasten/schaukasten/app.py:158
+#: programme/schaukasten/schaukasten/app.py:182
 msgid "Aus Auswahl …"
 msgstr "From Selection …"
 
-#: programme/schaukasten/schaukasten/app.py:158
+#: programme/schaukasten/schaukasten/app.py:182
 msgid "Aus Fenster …"
 msgstr "From Window …"
 
-#: programme/schaukasten/schaukasten/app.py:159
+#: programme/schaukasten/schaukasten/app.py:183
 msgid "Ganzer Bildschirm"
 msgstr "Entire Screen"
 
-#: programme/schaukasten/schaukasten/app.py:160
+#: programme/schaukasten/schaukasten/app.py:184
 msgid "Ablage"
 msgstr "File"
 
-#: programme/schaukasten/schaukasten/app.py:161
+#: programme/schaukasten/schaukasten/app.py:185
 msgid "Neu aus der Zwischenablage"
 msgstr "New from Clipboard"
 
-#: programme/schaukasten/schaukasten/app.py:161
-#: programme/schaukasten/schaukasten/fenster.py:199
+#: programme/schaukasten/schaukasten/app.py:185
+#: programme/schaukasten/schaukasten/fenster.py:200
 msgid "Öffnen …"
 msgstr "Open …"
 
-#: programme/schaukasten/schaukasten/app.py:162
+#: programme/schaukasten/schaukasten/app.py:186
 msgid "Bildschirmfoto aufnehmen"
 msgstr "Take Screenshot"
 
-#: programme/schaukasten/schaukasten/app.py:162
-#: programme/schaukasten/schaukasten/app.py:197
+#: programme/schaukasten/schaukasten/app.py:186
+#: programme/schaukasten/schaukasten/app.py:221
 msgid "Neues Fenster"
 msgstr "New Window"
 
-#: programme/schaukasten/schaukasten/app.py:164
-#: programme/schaukasten/schaukasten/fenster.py:923
+#: programme/schaukasten/schaukasten/app.py:188
+#: programme/schaukasten/schaukasten/fenster.py:930
 msgid "Exportieren …"
 msgstr "Export …"
 
-#: programme/schaukasten/schaukasten/app.py:165
+#: programme/schaukasten/schaukasten/app.py:189
 msgid "Als PDF exportieren …"
 msgstr "Export as PDF …"
 
-#: programme/schaukasten/schaukasten/app.py:166
+#: programme/schaukasten/schaukasten/app.py:190
 msgid "Dateigröße reduzieren …"
 msgstr "Reduce File Size …"
 
-#: programme/schaukasten/schaukasten/app.py:166
+#: programme/schaukasten/schaukasten/app.py:190
 msgid "Passwort …"
 msgstr "Password …"
 
-#: programme/schaukasten/schaukasten/app.py:167
+#: programme/schaukasten/schaukasten/app.py:191
 msgid "Mit Brieftaube senden"
 msgstr "Send with Carrier Pigeon"
 
-#: programme/schaukasten/schaukasten/app.py:167
+#: programme/schaukasten/schaukasten/app.py:191
 msgid "Teilen per Mail"
 msgstr "Share via Mail"
 
-#: programme/schaukasten/schaukasten/app.py:168
-#: programme/schaukasten/schaukasten/fenster.py:182
+#: programme/schaukasten/schaukasten/app.py:192
+#: programme/schaukasten/schaukasten/fenster.py:183
 msgid "Im Ordner zeigen"
 msgstr "Show in Folder"
 
-#: programme/schaukasten/schaukasten/app.py:169
+#: programme/schaukasten/schaukasten/app.py:193
 msgid "Drucken …"
 msgstr "Print …"
 
-#: programme/schaukasten/schaukasten/app.py:170
+#: programme/schaukasten/schaukasten/app.py:194
 #: programme/systemeinstellungen/boskoop-einstellungen:6058
 msgid "Bearbeiten"
 msgstr "Edit"
 
-#: programme/schaukasten/schaukasten/app.py:173
+#: programme/schaukasten/schaukasten/app.py:197
 #: programme/systemeinstellungen/boskoop-einstellungen:6057
 #: programme/willkommen/willkommen:886
 msgid "Alles auswählen"
 msgstr "Select all"
 
-#: programme/schaukasten/schaukasten/app.py:174
-#: programme/schaukasten/schaukasten/fenster.py:918
+#: programme/schaukasten/schaukasten/app.py:198
+#: programme/schaukasten/schaukasten/fenster.py:925
 msgid "Leere Seite einfügen"
 msgstr "Insert Blank Page"
 
-#: programme/schaukasten/schaukasten/app.py:174
+#: programme/schaukasten/schaukasten/app.py:198
 msgid "Seite duplizieren"
 msgstr "Duplicate Page"
 
-#: programme/schaukasten/schaukasten/app.py:175
-#: programme/schaukasten/schaukasten/fenster.py:919
+#: programme/schaukasten/schaukasten/app.py:199
+#: programme/schaukasten/schaukasten/fenster.py:926
 msgid "Seiten aus Datei einfügen …"
 msgstr "Insert Pages from File …"
 
-#: programme/schaukasten/schaukasten/app.py:176
+#: programme/schaukasten/schaukasten/app.py:200
 msgid "Seiten löschen"
 msgstr "Delete Pages"
 
-#: programme/schaukasten/schaukasten/app.py:178
+#: programme/schaukasten/schaukasten/app.py:202
 #: programme/systemeinstellungen/boskoop-einstellungen:6067
 msgid "Darstellung"
 msgstr "View"
 
-#: programme/schaukasten/schaukasten/app.py:179
+#: programme/schaukasten/schaukasten/app.py:203
 msgid "Seitenleiste"
 msgstr "Sidebar"
 
-#: programme/schaukasten/schaukasten/app.py:180
-#: programme/schaukasten/schaukasten/fenster.py:903
+#: programme/schaukasten/schaukasten/app.py:204
+#: programme/schaukasten/schaukasten/fenster.py:910
 msgid "Originalgröße"
 msgstr "Actual Size"
 
-#: programme/schaukasten/schaukasten/app.py:180
-#: programme/schaukasten/schaukasten/fenster.py:902
+#: programme/schaukasten/schaukasten/app.py:204
+#: programme/schaukasten/schaukasten/fenster.py:909
 msgid "Passende Größe"
 msgstr "Zoom to Fit"
 
-#: programme/schaukasten/schaukasten/app.py:181
+#: programme/schaukasten/schaukasten/app.py:205
 msgid "Vergrößern"
 msgstr "Zoom In"
 
-#: programme/schaukasten/schaukasten/app.py:181
+#: programme/schaukasten/schaukasten/app.py:205
 msgid "Verkleinern"
 msgstr "Zoom Out"
 
-#: programme/schaukasten/schaukasten/app.py:182
+#: programme/schaukasten/schaukasten/app.py:206
 msgid "Diashow"
 msgstr "Slideshow"
 
-#: programme/schaukasten/schaukasten/app.py:183
+#: programme/schaukasten/schaukasten/app.py:207
 msgid "Gehe zu"
 msgstr "Go"
 
-#: programme/schaukasten/schaukasten/app.py:184
+#: programme/schaukasten/schaukasten/app.py:208
 msgid "Nächste Seite"
 msgstr "Next Page"
 
-#: programme/schaukasten/schaukasten/app.py:184
+#: programme/schaukasten/schaukasten/app.py:208
 msgid "Vorherige Seite"
 msgstr "Previous Page"
 
-#: programme/schaukasten/schaukasten/app.py:185
+#: programme/schaukasten/schaukasten/app.py:209
 msgid "Erste Seite"
 msgstr "First Page"
 
-#: programme/schaukasten/schaukasten/app.py:185
+#: programme/schaukasten/schaukasten/app.py:209
 msgid "Letzte Seite"
 msgstr "Last Page"
 
-#: programme/schaukasten/schaukasten/app.py:186
+#: programme/schaukasten/schaukasten/app.py:210
 msgid "Gehe zu Seite …"
 msgstr "Go to Page …"
 
-#: programme/schaukasten/schaukasten/app.py:187
+#: programme/schaukasten/schaukasten/app.py:211
 msgid "Werkzeuge"
 msgstr "Tools"
 
-#: programme/schaukasten/schaukasten/app.py:188
-#: programme/schaukasten/schaukasten/fenster.py:894
+#: programme/schaukasten/schaukasten/app.py:212
+#: programme/schaukasten/schaukasten/fenster.py:901
 msgid "Markieren"
 msgstr "Markup"
 
-#: programme/schaukasten/schaukasten/app.py:188
+#: programme/schaukasten/schaukasten/app.py:212
 msgid "Unterschreiben …"
 msgstr "Sign …"
 
-#: programme/schaukasten/schaukasten/app.py:189
-#: programme/schaukasten/schaukasten/fenster.py:898
-#: programme/schaukasten/schaukasten/fenster.py:912
+#: programme/schaukasten/schaukasten/app.py:213
+#: programme/schaukasten/schaukasten/fenster.py:905
+#: programme/schaukasten/schaukasten/fenster.py:919
 msgid "Nach links drehen"
 msgstr "Rotate Left"
 
-#: programme/schaukasten/schaukasten/app.py:189
-#: programme/schaukasten/schaukasten/fenster.py:899
-#: programme/schaukasten/schaukasten/fenster.py:913
+#: programme/schaukasten/schaukasten/app.py:213
+#: programme/schaukasten/schaukasten/fenster.py:906
+#: programme/schaukasten/schaukasten/fenster.py:920
 msgid "Nach rechts drehen"
 msgstr "Rotate Right"
 
-#: programme/schaukasten/schaukasten/app.py:190
+#: programme/schaukasten/schaukasten/app.py:214
 msgid "Horizontal spiegeln"
 msgstr "Flip Horizontal"
 
-#: programme/schaukasten/schaukasten/app.py:190
+#: programme/schaukasten/schaukasten/app.py:214
 msgid "Vertikal spiegeln"
 msgstr "Flip Vertical"
 
-#: programme/schaukasten/schaukasten/app.py:191
-#: programme/schaukasten/schaukasten/fenster.py:896
+#: programme/schaukasten/schaukasten/app.py:215
+#: programme/schaukasten/schaukasten/fenster.py:903
 msgid "Auf Auswahl zuschneiden"
 msgstr "Crop to Selection"
 
-#: programme/schaukasten/schaukasten/app.py:191
+#: programme/schaukasten/schaukasten/app.py:215
 msgid "Größe anpassen …"
 msgstr "Adjust Size …"
 
-#: programme/schaukasten/schaukasten/app.py:192
+#: programme/schaukasten/schaukasten/app.py:216
 msgid "Farbe anpassen …"
 msgstr "Adjust Colour …"
 
-#: programme/schaukasten/schaukasten/app.py:192
+#: programme/schaukasten/schaukasten/app.py:216
 msgid "Hintergrund entfernen"
 msgstr "Remove Background"
 
-#: programme/schaukasten/schaukasten/app.py:193
+#: programme/schaukasten/schaukasten/app.py:217
 msgid "Text erkennen"
 msgstr "Recognise Text"
 
-#: programme/schaukasten/schaukasten/app.py:194
-#: programme/schaukasten/schaukasten/fenster.py:1755
+#: programme/schaukasten/schaukasten/app.py:218
+#: programme/schaukasten/schaukasten/fenster.py:1762
 msgid "Informationen"
 msgstr "Info"
 
-#: programme/schaukasten/schaukasten/app.py:195
-#: programme/systemeinstellungen/boskoop-einstellungen:2265
-#: programme/systemeinstellungen/boskoop-einstellungen:2733
-#: programme/systemeinstellungen/boskoop-einstellungen:6071
-msgid "Fenster"
-msgstr "Window"
-
-#: programme/schaukasten/schaukasten/app.py:196
+#: programme/schaukasten/schaukasten/app.py:220
 #: programme/systemeinstellungen/boskoop-einstellungen:6069
 msgid "Im Dock ablegen"
 msgstr "Minimize"
 
-#: programme/schaukasten/schaukasten/app.py:196
+#: programme/schaukasten/schaukasten/app.py:220
 #: programme/systemeinstellungen/boskoop-einstellungen:2676
 #: programme/systemeinstellungen/boskoop-einstellungen:6069
 #: programme/willkommen/willkommen:1039
 msgid "Zoomen"
 msgstr "Zoom"
 
-#: programme/schaukasten/schaukasten/app.py:271
+#: programme/schaukasten/schaukasten/app.py:223
+#: programme/systemeinstellungen/boskoop-einstellungen:2265
+#: programme/systemeinstellungen/boskoop-einstellungen:2733
+#: programme/systemeinstellungen/boskoop-einstellungen:6071
+msgid "Fenster"
+msgstr "Window"
+
+#: programme/schaukasten/schaukasten/app.py:297
 msgid ""
 "Bilder und PDFs ansehen, markieren, unterschreiben und bearbeiten. Teil von "
 "boskoop."
 msgstr "View, mark up, sign and edit pictures and PDFs. Part of boskoop."
 
-#: programme/schaukasten/schaukasten/fenster.py:127
+#: programme/schaukasten/schaukasten/fenster.py:128
 msgid "Seitenleiste ein/aus"
 msgstr "Show/hide sidebar"
 
-#: programme/schaukasten/schaukasten/fenster.py:145
+#: programme/schaukasten/schaukasten/fenster.py:146
 msgid "Verkleinern (⌘−)"
 msgstr "Zoom out (⌘−)"
 
-#: programme/schaukasten/schaukasten/fenster.py:147
+#: programme/schaukasten/schaukasten/fenster.py:148
 msgid "Vergrößern (⌘+)"
 msgstr "Zoom in (⌘+)"
 
-#: programme/schaukasten/schaukasten/fenster.py:154
+#: programme/schaukasten/schaukasten/fenster.py:155
 msgid "Nach links drehen (⌘L)"
 msgstr "Rotate left (⌘L)"
 
-#: programme/schaukasten/schaukasten/fenster.py:158
+#: programme/schaukasten/schaukasten/fenster.py:159
 msgid "Markieren (⇧⌘A)"
 msgstr "Markup (⇧⌘A)"
 
-#: programme/schaukasten/schaukasten/fenster.py:166
+#: programme/schaukasten/schaukasten/fenster.py:167
 #: programme/systemeinstellungen/boskoop-einstellungen:1148
 #: programme/systemeinstellungen/boskoop-einstellungen:5687
 msgid "Teilen"
 msgstr "Share"
 
-#: programme/schaukasten/schaukasten/fenster.py:180
+#: programme/schaukasten/schaukasten/fenster.py:181
 msgid "Mail"
 msgstr "Mail"
 
-#: programme/schaukasten/schaukasten/fenster.py:181
+#: programme/schaukasten/schaukasten/fenster.py:182
 msgid "Brieftaube (an Geräte in der Nähe)"
 msgstr "Carrier Pigeon (to nearby devices)"
 
-#: programme/schaukasten/schaukasten/fenster.py:192
+#: programme/schaukasten/schaukasten/fenster.py:193
 msgid "Bilder und PDFs ansehen, markieren und bearbeiten"
 msgstr "View, mark up and edit pictures and PDFs"
 
-#: programme/schaukasten/schaukasten/fenster.py:195
+#: programme/schaukasten/schaukasten/fenster.py:196
 msgid "Ziehe eine Datei hierher oder öffne sie."
 msgstr "Drag a file here or open one."
 
-#: programme/schaukasten/schaukasten/fenster.py:202
+#: programme/schaukasten/schaukasten/fenster.py:203
 msgid "Aus der Zwischenablage"
 msgstr "From the clipboard"
 
-#: programme/schaukasten/schaukasten/fenster.py:280
-#: programme/schaukasten/schaukasten/fenster.py:471
-#: programme/schaukasten/schaukasten/fenster.py:1410
-#: programme/schaukasten/schaukasten/fenster.py:1435
-#: programme/schaukasten/schaukasten/fenster.py:1563
-#: programme/schaukasten/schaukasten/fenster.py:1914
+#: programme/schaukasten/schaukasten/fenster.py:281
+#: programme/schaukasten/schaukasten/fenster.py:474
+#: programme/schaukasten/schaukasten/fenster.py:1417
+#: programme/schaukasten/schaukasten/fenster.py:1442
+#: programme/schaukasten/schaukasten/fenster.py:1570
+#: programme/schaukasten/schaukasten/fenster.py:1921
 msgid "Unbenannt"
 msgstr "Untitled"
 
-#: programme/schaukasten/schaukasten/fenster.py:281
+#: programme/schaukasten/schaukasten/fenster.py:282
 msgid "Bearbeitet"
 msgstr "Edited"
 
-#: programme/schaukasten/schaukasten/fenster.py:285
+#: programme/schaukasten/schaukasten/fenster.py:288
 #, python-format
 msgid "Seite %d von %d"
 msgstr "Page %d of %d"
 
-#: programme/schaukasten/schaukasten/fenster.py:292
+#: programme/schaukasten/schaukasten/fenster.py:295
 #, python-format
 msgid "Bild %d von %d"
 msgstr "Picture %d of %d"
 
-#: programme/schaukasten/schaukasten/fenster.py:373
+#: programme/schaukasten/schaukasten/fenster.py:376
 #, python-format
 msgid "„%s“ lässt sich nicht öffnen."
 msgstr "“%s” can't be opened."
 
-#: programme/schaukasten/schaukasten/fenster.py:415
+#: programme/schaukasten/schaukasten/fenster.py:418
 #, python-format
 msgid "„%s“ ist mit einem Passwort geschützt."
 msgstr "“%s” is protected with a password."
 
-#: programme/schaukasten/schaukasten/fenster.py:416
+#: programme/schaukasten/schaukasten/fenster.py:419
 msgid "Das Passwort war falsch. Versuch es noch einmal."
 msgstr "The password was wrong. Please try again."
 
-#: programme/schaukasten/schaukasten/fenster.py:417
+#: programme/schaukasten/schaukasten/fenster.py:420
 msgid "Gib das Passwort ein, um das Dokument zu öffnen."
 msgstr "Enter the password to open the document."
 
-#: programme/schaukasten/schaukasten/fenster.py:442
+#: programme/schaukasten/schaukasten/fenster.py:445
 msgid "Bilder und PDFs"
 msgstr "Pictures and PDFs"
 
-#: programme/schaukasten/schaukasten/fenster.py:451
+#: programme/schaukasten/schaukasten/fenster.py:454
 #: programme/systemeinstellungen/boskoop-einstellungen:5409
 msgid "Alle Dateien"
 msgstr "All files"
 
-#: programme/schaukasten/schaukasten/fenster.py:465
+#: programme/schaukasten/schaukasten/fenster.py:468
 msgid "In der Zwischenablage ist kein Bild."
 msgstr "There is no picture on the clipboard."
 
-#: programme/schaukasten/schaukasten/fenster.py:490
+#: programme/schaukasten/schaukasten/fenster.py:493
 msgid "Bildschirmfoto geht gerade nicht."
 msgstr "Can't take a screenshot right now."
 
-#: programme/schaukasten/schaukasten/fenster.py:501
+#: programme/schaukasten/schaukasten/fenster.py:504
 msgid "Bildschirmfoto %Y-%m-%d um %H.%M.%S"
 msgstr "Screenshot %Y-%m-%d at %H.%M.%S"
 
-#: programme/schaukasten/schaukasten/fenster.py:571
+#: programme/schaukasten/schaukasten/fenster.py:574
 msgid "Gehe zu Seite:"
 msgstr "Go to page:"
 
-#: programme/schaukasten/schaukasten/fenster.py:717
+#: programme/schaukasten/schaukasten/fenster.py:720
 #, python-format
 msgid "%d Treffer"
 msgid_plural "%d Treffer"
 msgstr[0] "%d match"
 msgstr[1] "%d matches"
 
-#: programme/schaukasten/schaukasten/fenster.py:723
+#: programme/schaukasten/schaukasten/fenster.py:726
 msgid "Nicht gefunden"
 msgstr "Not found"
 
-#: programme/schaukasten/schaukasten/fenster.py:741
+#: programme/schaukasten/schaukasten/fenster.py:744
 #, python-format
 msgid "Treffer %d von %d"
 msgstr "Match %d of %d"
 
-#: programme/schaukasten/schaukasten/fenster.py:958
+#: programme/schaukasten/schaukasten/fenster.py:965
 msgid "Ein PDF braucht mindestens eine Seite."
 msgstr "A PDF needs at least one page."
 
-#: programme/schaukasten/schaukasten/fenster.py:966
+#: programme/schaukasten/schaukasten/fenster.py:973
 #, python-format
 msgid "%d Seite gelöscht"
 msgid_plural "%d Seiten gelöscht"
 msgstr[0] "%d page deleted"
 msgstr[1] "%d pages deleted"
 
-#: programme/schaukasten/schaukasten/fenster.py:966
+#: programme/schaukasten/schaukasten/fenster.py:973
 msgid "⌘Z macht es rückgängig"
 msgstr "⌘Z undoes it"
 
-#: programme/schaukasten/schaukasten/fenster.py:1051
+#: programme/schaukasten/schaukasten/fenster.py:1058
 #, python-format
 msgid "%d Seite eingefügt"
 msgid_plural "%d Seiten eingefügt"
 msgstr[0] "%d page inserted"
 msgstr[1] "%d pages inserted"
 
-#: programme/schaukasten/schaukasten/fenster.py:1054
+#: programme/schaukasten/schaukasten/fenster.py:1061
 msgid "Seiten aus Datei einfügen"
 msgstr "Insert pages from file"
 
-#: programme/schaukasten/schaukasten/fenster.py:1055
+#: programme/schaukasten/schaukasten/fenster.py:1062
 msgid "Einfügen"
 msgstr "Insert"
 
-#: programme/schaukasten/schaukasten/fenster.py:1083
+#: programme/schaukasten/schaukasten/fenster.py:1090
 msgid "Seite"
 msgstr "Page"
 
-#: programme/schaukasten/schaukasten/fenster.py:1150
+#: programme/schaukasten/schaukasten/fenster.py:1157
 msgid "Hintergrund wird entfernt …"
 msgstr "Removing background …"
 
-#: programme/schaukasten/schaukasten/fenster.py:1156
+#: programme/schaukasten/schaukasten/fenster.py:1163
 msgid "Hintergrund entfernt. Gesichert wird mit Transparenz (PNG, HEIC, WebP)."
 msgstr "Background removed. It is saved with transparency (PNG, HEIC, WebP)."
 
-#: programme/schaukasten/schaukasten/fenster.py:1167
+#: programme/schaukasten/schaukasten/fenster.py:1174
 msgid "Das Bild wird noch geladen …"
 msgstr "The picture is still loading …"
 
-#: programme/schaukasten/schaukasten/fenster.py:1222
+#: programme/schaukasten/schaukasten/fenster.py:1229
 msgid ""
 "Beim Sichern wird diese Seite zu einem Bild: so ist verpixelter Text "
 "wirklich weg."
 msgstr ""
-"When saved, this page becomes a picture, so pixelated text is really gone."
+"When saved, this page becomes a picture, so pixelated text is really "
+"gone."
 
-#: programme/schaukasten/schaukasten/fenster.py:1261
+#: programme/schaukasten/schaukasten/fenster.py:1268
 #, python-format
 msgid "%d Seite kopiert"
 msgid_plural "%d Seiten kopiert"
 msgstr[0] "%d page copied"
 msgstr[1] "%d pages copied"
 
-#: programme/schaukasten/schaukasten/fenster.py:1284
+#: programme/schaukasten/schaukasten/fenster.py:1291
 msgid "Bild kopiert"
 msgstr "Picture copied"
 
-#: programme/schaukasten/schaukasten/fenster.py:1334
+#: programme/schaukasten/schaukasten/fenster.py:1341
 msgid "JPEG kennt keine Transparenz: sichere es als PNG oder HEIC."
 msgstr "JPEG can't store transparency: save it as PNG or HEIC."
 
-#: programme/schaukasten/schaukasten/fenster.py:1351
+#: programme/schaukasten/schaukasten/fenster.py:1358
 msgid "Wird gesichert …"
 msgstr "Saving …"
 
-#: programme/schaukasten/schaukasten/fenster.py:1371
+#: programme/schaukasten/schaukasten/fenster.py:1378
 msgid "Sichern hat nicht geklappt."
 msgstr "Saving didn't work."
 
-#: programme/schaukasten/schaukasten/fenster.py:1425
+#: programme/schaukasten/schaukasten/fenster.py:1432
 msgid "Exportieren"
 msgstr "Export"
 
-#: programme/schaukasten/schaukasten/fenster.py:1455
+#: programme/schaukasten/schaukasten/fenster.py:1462
 msgid "Verschlüsseln"
 msgstr "Encrypt"
 
-#: programme/schaukasten/schaukasten/fenster.py:1457
-#: programme/schaukasten/schaukasten/fenster.py:1600
+#: programme/schaukasten/schaukasten/fenster.py:1464
+#: programme/schaukasten/schaukasten/fenster.py:1607
 msgid "Bestätigen"
 msgstr "Confirm"
 
-#: programme/schaukasten/schaukasten/fenster.py:1458
+#: programme/schaukasten/schaukasten/fenster.py:1465
 msgid "Dateigröße reduzieren"
 msgstr "Reduce file size"
 
-#: programme/schaukasten/schaukasten/fenster.py:1467
+#: programme/schaukasten/schaukasten/fenster.py:1474
 msgid "Format:"
 msgstr "Format:"
 
-#: programme/schaukasten/schaukasten/fenster.py:1468
+#: programme/schaukasten/schaukasten/fenster.py:1475
 msgid "Qualität:"
 msgstr "Quality:"
 
-#: programme/schaukasten/schaukasten/fenster.py:1469
+#: programme/schaukasten/schaukasten/fenster.py:1476
 msgid "Auflösung (dpi):"
 msgstr "Resolution (dpi):"
 
-#: programme/schaukasten/schaukasten/fenster.py:1503
-#: programme/schaukasten/schaukasten/fenster.py:1611
+#: programme/schaukasten/schaukasten/fenster.py:1510
+#: programme/schaukasten/schaukasten/fenster.py:1618
 #: programme/systemeinstellungen/boskoop-einstellungen:3958
 msgid "Die Passwörter stimmen nicht überein."
 msgstr "The passwords do not match."
 
-#: programme/schaukasten/schaukasten/fenster.py:1516
-#: programme/schaukasten/schaukasten/fenster.py:1532
-#: programme/schaukasten/schaukasten/fenster.py:1543
-#: programme/schaukasten/schaukasten/fenster.py:1573
+#: programme/schaukasten/schaukasten/fenster.py:1523
+#: programme/schaukasten/schaukasten/fenster.py:1539
+#: programme/schaukasten/schaukasten/fenster.py:1550
+#: programme/schaukasten/schaukasten/fenster.py:1580
 msgid "Wird exportiert …"
 msgstr "Exporting …"
 
-#: programme/schaukasten/schaukasten/fenster.py:1518
-#: programme/schaukasten/schaukasten/fenster.py:1537
+#: programme/schaukasten/schaukasten/fenster.py:1525
+#: programme/schaukasten/schaukasten/fenster.py:1544
 msgid "Exportiert"
 msgstr "Exported"
 
-#: programme/schaukasten/schaukasten/fenster.py:1546
+#: programme/schaukasten/schaukasten/fenster.py:1553
 #, python-format
 msgid "%d Bild exportiert"
 msgid_plural "%d Bilder exportiert"
 msgstr[0] "%d picture exported"
 msgstr[1] "%d pictures exported"
 
-#: programme/schaukasten/schaukasten/fenster.py:1558
+#: programme/schaukasten/schaukasten/fenster.py:1565
 msgid "Als PDF exportieren"
 msgstr "Export as PDF"
 
-#: programme/schaukasten/schaukasten/fenster.py:1576
+#: programme/schaukasten/schaukasten/fenster.py:1583
 #, python-format
 msgid "%d Bild als PDF exportiert"
 msgid_plural "%d Bilder als PDF exportiert"
 msgstr[0] "%d picture exported as PDF"
 msgstr[1] "%d pictures exported as PDF"
 
-#: programme/schaukasten/schaukasten/fenster.py:1596
+#: programme/schaukasten/schaukasten/fenster.py:1603
 msgid ""
 "Wer das Dokument öffnen will, braucht dann dieses Passwort. Es gilt ab dem "
 "nächsten Sichern."
 msgstr ""
-"Anyone who wants to open the document then needs this password. It applies "
-"from the next save."
+"Anyone who wants to open the document then needs this password. It "
+"applies from the next save."
 
-#: programme/schaukasten/schaukasten/fenster.py:1597
+#: programme/schaukasten/schaukasten/fenster.py:1604
 msgid "Dieses Dokument hat ein Passwort. Du kannst es ändern oder entfernen."
 msgstr "This document has a password. You can change or remove it."
 
-#: programme/schaukasten/schaukasten/fenster.py:1599
+#: programme/schaukasten/schaukasten/fenster.py:1606
 msgid "Neues Passwort"
 msgstr "New password"
 
-#: programme/schaukasten/schaukasten/fenster.py:1604
+#: programme/schaukasten/schaukasten/fenster.py:1611
 msgid "Passwort entfernen"
 msgstr "Remove password"
 
-#: programme/schaukasten/schaukasten/fenster.py:1616
+#: programme/schaukasten/schaukasten/fenster.py:1623
 msgid "Das Passwort gilt ab dem nächsten Sichern (⌘S)."
 msgstr "The password applies from the next save (⌘S)."
 
-#: programme/schaukasten/schaukasten/fenster.py:1619
+#: programme/schaukasten/schaukasten/fenster.py:1626
 msgid "Das Passwort fällt beim nächsten Sichern (⌘S) weg."
 msgstr "The password is removed with the next save (⌘S)."
 
-#: programme/schaukasten/schaukasten/fenster.py:1629
+#: programme/schaukasten/schaukasten/fenster.py:1636
 msgid "Texterkennung nachladen?"
 msgstr "Download text recognition?"
 
-#: programme/schaukasten/schaukasten/fenster.py:1630
+#: programme/schaukasten/schaukasten/fenster.py:1637
 msgid ""
 "Damit wird Text in Scans und Fotos auswählbar und durchsuchbar. Dafür lädt "
 "boskoop ein Zusatzpaket (etwa 15 MB, Deutsch und Englisch)."
@@ -4933,157 +4953,158 @@ msgstr ""
 "This makes text in scans and photos selectable and searchable. boskoop "
 "downloads an extra package for it (about 15 MB, German and English)."
 
-#: programme/schaukasten/schaukasten/fenster.py:1638
+#: programme/schaukasten/schaukasten/fenster.py:1645
 msgid "Texterkennung wird geladen …"
 msgstr "Downloading text recognition …"
 
-#: programme/schaukasten/schaukasten/fenster.py:1645
+#: programme/schaukasten/schaukasten/fenster.py:1652
 msgid "Laden hat nicht geklappt."
 msgstr "Downloading didn't work."
 
-#: programme/schaukasten/schaukasten/fenster.py:1654
+#: programme/schaukasten/schaukasten/fenster.py:1661
 msgid "Text wird erkannt …"
 msgstr "Recognising text …"
 
-#: programme/schaukasten/schaukasten/fenster.py:1659
+#: programme/schaukasten/schaukasten/fenster.py:1666
 msgid "Kein Text gefunden."
 msgstr "No text found."
 
-#: programme/schaukasten/schaukasten/fenster.py:1677
+#: programme/schaukasten/schaukasten/fenster.py:1684
 msgid "Dieses PDF hat schon auswählbaren Text."
 msgstr "This PDF already has selectable text."
 
-#: programme/schaukasten/schaukasten/fenster.py:1680
+#: programme/schaukasten/schaukasten/fenster.py:1687
 #, python-format
 msgid "Text wird erkannt (%d Seite) …"
 msgid_plural "Text wird erkannt (%d Seiten) …"
 msgstr[0] "Recognising text (%d page) …"
 msgstr[1] "Recognising text (%d pages) …"
 
-#: programme/schaukasten/schaukasten/fenster.py:1683
+#: programme/schaukasten/schaukasten/fenster.py:1690
 #, python-format
 msgid "Text wird erkannt: Seite %d von %d …"
 msgstr "Recognising text: page %d of %d …"
 
-#: programme/schaukasten/schaukasten/fenster.py:1698
+#: programme/schaukasten/schaukasten/fenster.py:1705
 msgid ""
 "Text erkannt. Du kannst ihn jetzt auswählen und durchsuchen; ⌘S sichert ihn "
 "mit."
 msgstr ""
-"Text recognised. You can now select and search it; ⌘S saves it with the file."
+"Text recognised. You can now select and search it; ⌘S saves it with "
+"the file."
 
-#: programme/schaukasten/schaukasten/fenster.py:1702
+#: programme/schaukasten/schaukasten/fenster.py:1709
 msgid "Erkannter Text"
 msgstr "Recognised text"
 
-#: programme/schaukasten/schaukasten/fenster.py:1709
+#: programme/schaukasten/schaukasten/fenster.py:1716
 msgid "Der Text ist schon in der Zwischenablage."
 msgstr "The text is already on the clipboard."
 
-#: programme/schaukasten/schaukasten/fenster.py:1724
+#: programme/schaukasten/schaukasten/fenster.py:1731
 msgid "Datei"
 msgstr "File"
 
-#: programme/schaukasten/schaukasten/fenster.py:1732
+#: programme/schaukasten/schaukasten/fenster.py:1739
 msgid "Seiten"
 msgstr "Pages"
 
-#: programme/schaukasten/schaukasten/fenster.py:1734
+#: programme/schaukasten/schaukasten/fenster.py:1741
 msgid "Seitenformat"
 msgstr "Page size"
 
-#: programme/schaukasten/schaukasten/fenster.py:1735
+#: programme/schaukasten/schaukasten/fenster.py:1742
 msgid "Autor"
 msgstr "Author"
 
-#: programme/schaukasten/schaukasten/fenster.py:1735
+#: programme/schaukasten/schaukasten/fenster.py:1742
 msgid "Titel"
 msgstr "Title"
 
-#: programme/schaukasten/schaukasten/fenster.py:1736
+#: programme/schaukasten/schaukasten/fenster.py:1743
 msgid "Stichwörter"
 msgstr "Keywords"
 
-#: programme/schaukasten/schaukasten/fenster.py:1736
+#: programme/schaukasten/schaukasten/fenster.py:1743
 #: programme/systemeinstellungen/boskoop-einstellungen:2258
 msgid "Thema"
 msgstr "Subject"
 
-#: programme/schaukasten/schaukasten/fenster.py:1737
+#: programme/schaukasten/schaukasten/fenster.py:1744
 msgid "Erstellt mit"
 msgstr "Created with"
 
-#: programme/schaukasten/schaukasten/fenster.py:1737
+#: programme/schaukasten/schaukasten/fenster.py:1744
 msgid "PDF erzeugt von"
 msgstr "PDF producer"
 
-#: programme/schaukasten/schaukasten/fenster.py:1738
+#: programme/schaukasten/schaukasten/fenster.py:1745
 msgid "Version"
 msgstr "Version"
 
-#: programme/schaukasten/schaukasten/fenster.py:1741
+#: programme/schaukasten/schaukasten/fenster.py:1748
 msgid "Erstellt"
 msgstr "Created"
 
-#: programme/schaukasten/schaukasten/fenster.py:1741
+#: programme/schaukasten/schaukasten/fenster.py:1748
 msgid "Geändert"
 msgstr "Modified"
 
-#: programme/schaukasten/schaukasten/fenster.py:1744
+#: programme/schaukasten/schaukasten/fenster.py:1751
 msgid "Ja"
 msgstr "Yes"
 
-#: programme/schaukasten/schaukasten/fenster.py:1744
+#: programme/schaukasten/schaukasten/fenster.py:1751
 msgid "Nein"
 msgstr "No"
 
-#: programme/schaukasten/schaukasten/fenster.py:1744
+#: programme/schaukasten/schaukasten/fenster.py:1751
 msgid "Verschlüsselt"
 msgstr "Encrypted"
 
-#: programme/schaukasten/schaukasten/fenster.py:1747
+#: programme/schaukasten/schaukasten/fenster.py:1754
 msgid "Formularfelder"
 msgstr "Form fields"
 
-#: programme/schaukasten/schaukasten/fenster.py:1751
+#: programme/schaukasten/schaukasten/fenster.py:1758
 msgid "Abmessungen"
 msgstr "Dimensions"
 
-#: programme/schaukasten/schaukasten/fenster.py:1753
+#: programme/schaukasten/schaukasten/fenster.py:1760
 msgid "Format"
 msgstr "Format"
 
-#: programme/schaukasten/schaukasten/fenster.py:1790
+#: programme/schaukasten/schaukasten/fenster.py:1797
 #: programme/systemeinstellungen/boskoop-einstellungen:5552
 msgid "Kamera"
 msgstr "Camera"
 
-#: programme/schaukasten/schaukasten/fenster.py:1792
+#: programme/schaukasten/schaukasten/fenster.py:1799
 msgid "Aufgenommen"
 msgstr "Taken"
 
-#: programme/schaukasten/schaukasten/fenster.py:1804
+#: programme/schaukasten/schaukasten/fenster.py:1811
 #: programme/schaukasten/schaukasten/werkzeuge.py:40
 msgid "Belichtung"
 msgstr "Exposure"
 
-#: programme/schaukasten/schaukasten/fenster.py:1806
+#: programme/schaukasten/schaukasten/fenster.py:1813
 msgid "Im Bild gespeichert (GPS)"
 msgstr "Stored in the picture (GPS)"
 
-#: programme/schaukasten/schaukasten/fenster.py:1806
+#: programme/schaukasten/schaukasten/fenster.py:1813
 msgid "Ort"
 msgstr "Location"
 
-#: programme/schaukasten/schaukasten/fenster.py:1828
+#: programme/schaukasten/schaukasten/fenster.py:1835
 msgid "Brieftaube (LocalSend) ist nicht installiert."
 msgstr "Carrier Pigeon (LocalSend) is not installed."
 
-#: programme/schaukasten/schaukasten/fenster.py:1886
+#: programme/schaukasten/schaukasten/fenster.py:1893
 msgid "Drucken hat nicht geklappt."
 msgstr "Printing didn't work."
 
-#: programme/schaukasten/schaukasten/fenster.py:1915
+#: programme/schaukasten/schaukasten/fenster.py:1922
 msgid "Ohne Sichern gehen deine Änderungen verloren."
 msgstr "If you don't save, your changes will be lost."
 
@@ -5091,15 +5112,15 @@ msgstr "If you don't save, your changes will be lost."
 msgid "Miniaturen"
 msgstr "Thumbnails"
 
-#: programme/schaukasten/schaukasten/seitenleiste.py:194
+#: programme/schaukasten/schaukasten/seitenleiste.py:196
 msgid "Inhalt"
 msgstr "Contents"
 
-#: programme/schaukasten/schaukasten/seitenleiste.py:204
+#: programme/schaukasten/schaukasten/seitenleiste.py:207
 msgid "Treffer"
 msgstr "Matches"
 
-#: programme/schaukasten/schaukasten/seitenleiste.py:314
+#: programme/schaukasten/schaukasten/seitenleiste.py:323
 #, python-format
 msgid "Seite %d"
 msgstr "Page %d"
@@ -5205,7 +5226,8 @@ msgid ""
 "Unterschreibe mit gedrückter Taste auf dem Trackpad (oder mit der Maus) auf "
 "der Linie."
 msgstr ""
-"Sign on the line with the trackpad button held down (or with the mouse)."
+"Sign on the line with the trackpad button held down (or with the "
+"mouse)."
 
 #: programme/schaukasten/schaukasten/werkzeuge.py:400
 msgid "Aus einem Foto …"
@@ -6617,7 +6639,8 @@ msgid ""
 "Programme, Dateien und Ordner schnell finden, rechnen und umrechnen. Drücke "
 "⌘ + Leertaste."
 msgstr ""
-"Quickly find apps, files and folders, calculate and convert. Press ⌘ + Space."
+"Quickly find apps, files and folders, calculate and convert. Press ⌘ + "
+"Space."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2433
 msgid "Ergebnisse"
@@ -6628,8 +6651,8 @@ msgid ""
 "Gesucht wird nur in deinem eigenen Ordner. Die Lupe merkt sich keine Suchen, "
 "es gibt also keinen Verlauf zum Löschen."
 msgstr ""
-"Only your own folder is searched. Loupe doesn't remember searches, so there "
-"is no history to delete."
+"Only your own folder is searched. Loupe doesn't remember searches, so "
+"there is no history to delete."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2442
 #: programme/willkommen/willkommen:880 programme/willkommen/willkommen:1080
@@ -6741,8 +6764,8 @@ msgid ""
 "damit du an deine Schreibtischobjekte kommst. Geht nur, wenn Objekte "
 "eingeblendet sind."
 msgstr ""
-"Clicking the wallpaper moves all windows out of the way so you can reach "
-"your desktop items. Only works when items are shown."
+"Clicking the wallpaper moves all windows out of the way so you can "
+"reach your desktop items. Only works when items are shown."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2717
 msgid "Standard-Webbrowser"
@@ -6786,8 +6809,8 @@ msgstr "Switch desktop"
 #: programme/systemeinstellungen/boskoop-einstellungen:2738
 msgid "Beim Programmwechsel den Schreibtisch mit seinen Fenstern zeigen"
 msgstr ""
-"When switching to an application, switch to a desktop with open windows for "
-"the application"
+"When switching to an application, switch to a desktop with open "
+"windows for the application"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2741
 msgid "Aus: das Fenster kommt zu dir auf den aktuellen Schreibtisch."
@@ -7043,7 +7066,8 @@ msgid ""
 "Benutzerliste oder Name und Passwort, Tasten zum Ausschalten. Fragt nach "
 "deinem Passwort."
 msgstr ""
-"List of users or name and password, power buttons. Asks for your password."
+"List of users or name and password, power buttons. Asks for your "
+"password."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:3034
 msgid "Beim Einschalten und Benutzerwechsel"
@@ -7145,8 +7169,8 @@ msgid ""
 "Dringliche Mitteilungen (etwa ein Wecker oder ein Anruf) kommen sonst auch "
 "bei „Nicht stören“ durch."
 msgstr ""
-"Time-sensitive notifications (such as an alarm or a call) otherwise also "
-"come through during “Do Not Disturb”."
+"Time-sensitive notifications (such as an alarm or a call) otherwise "
+"also come through during “Do Not Disturb”."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:3333
 msgid "Vorschauen zeigen"
@@ -7238,8 +7262,8 @@ msgid ""
 "Welche Programme auch bei „Nicht stören“ dringliche Mitteilungen zeigen "
 "dürfen, stellst du unter Mitteilungen bei jedem Programm ein."
 msgstr ""
-"Which apps may show time-sensitive notifications during “Do Not Disturb” is "
-"set per app under Notifications."
+"Which apps may show time-sensitive notifications during “Do Not "
+"Disturb” is set per app under Notifications."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:3463
 msgid "Mitteilungen …"
@@ -7682,8 +7706,8 @@ msgid ""
 "Für Helligkeit, Lautstärke und die anderen Sonderfunktionen drückst du dann "
 "zusätzlich die fn-Taste."
 msgstr ""
-"For brightness, volume and the other special features, you then also press "
-"the fn key."
+"For brightness, volume and the other special features, you then also "
+"press the fn key."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:4084
 msgid "Funktionstasten"
@@ -8632,9 +8656,9 @@ msgid ""
 "alles, was du darfst; das lässt sich unter Linux nicht pro Programm "
 "einschränken."
 msgstr ""
-"Apps from the App Store (Flatpak) run sandboxed. Click an app to take away "
-"or give it permissions. Other apps may do everything you may do; on Linux "
-"that can't be limited per app."
+"Apps from the App Store (Flatpak) run sandboxed. Click an app to take "
+"away or give it permissions. Other apps may do everything you may do; "
+"on Linux that can't be limited per app."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:5575
 msgid "Keine besonderen Rechte"
@@ -9231,10 +9255,6 @@ msgid ""
 "schließt sie."
 msgstr "Select a file and press Space: big preview, press again to close it."
 
-#: programme/willkommen/willkommen:1080
-msgid "Übersicht"
-msgstr "Quick Look"
-
 #: programme/willkommen/willkommen:1081
 msgid ""
 "Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem "
@@ -9529,6 +9549,10 @@ msgstr "Start"
 #, python-format
 #~ msgid "Import unterbrochen: %s. Nochmal versuchen holt nur, was fehlt."
 #~ msgstr "Import interrupted: %s. Trying again only copies what is missing."
+
+#, python-format
+#~ msgid "… und %d weitere Seiten"
+#~ msgstr "… and %d more pages"
 
 #~ msgid "Freigaben"
 #~ msgstr "Sharing"

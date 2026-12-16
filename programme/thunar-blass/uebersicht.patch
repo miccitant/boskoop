@@ -1,25 +1,45 @@
 --- thunar/thunar-standard-view.c.orig
 +++ thunar/thunar-standard-view.c
-@@ -2783,6 +2783,45 @@
- }
+@@ -2557,6 +2557,13 @@
+ 
+ 
+ 
++/* boskoop: esc ist in Thunar "Auswahl aufheben" (Tastenkuerzel, kommt vor dem Tastendruck in der Ansicht an).
++ * Ist die Uebersicht offen, schliesst esc nur sie und die Auswahl bleibt, wie am Mac. */
++static gboolean boskoop_uebersicht_offen (void);
++static gboolean boskoop_uebersicht_rufen (ThunarStandardView *standard_view,
++                                          const gchar        *befehl,
++                                          gboolean            mit_dateien);
++
+ static gboolean
+ thunar_standard_view_unselect_all_files (ThunarView *view)
+ {
+@@ -2564,6 +2571,9 @@
+ 
+   _thunar_return_val_if_fail (THUNAR_IS_STANDARD_VIEW (standard_view), FALSE);
+ 
++  if (boskoop_uebersicht_offen () && boskoop_uebersicht_rufen (standard_view, "--schliessen", FALSE))
++    return TRUE;
++
+   /* grab the focus to the view */
+   gtk_widget_grab_focus (GTK_WIDGET (standard_view));
+ 
+@@ -2784,6 +2794,149 @@
+ 
  
  
 +/* boskoop: Uebersicht wie am Mac.  Leertaste in der Dateiansicht (nicht im Adressfeld) zeigt die
-+ * markierten Dateien mit boskoop-uebersicht; nochmal Leertaste schliesst sie.  Ohne das Programm
-+ * (oder mit ~/.config/Thunar/keine-uebersicht) bleibt die Leertaste wie bisher. */
-+static gboolean
-+boskoop_uebersicht (ThunarStandardView *standard_view,
-+                    GdkEventKey        *event)
++ * markierten Dateien mit boskoop-uebersicht, nochmal Leertaste oder esc schliesst sie.  Solange sie offen
++ * ist, behaelt der Finder die Tasten: die Pfeiltasten waehlen hier weiter und die Uebersicht folgt der
++ * Auswahl; bei mehreren markierten Dateien blaettern links/rechts in der Uebersicht.
++ * Ohne das Programm (oder mit ~/.config/Thunar/keine-uebersicht) bleibt die Leertaste wie bisher. */
++static const gchar *
++boskoop_uebersicht_programm (void)
 +{
 +  static gchar *programm = NULL;
 +  static gint   aus = -1;
-+  GPtrArray    *argv;
-+  GList        *lp;
 +  gchar        *datei;
-+  gboolean      ok;
 +
-+  if (event->keyval != GDK_KEY_space || (event->state & gtk_accelerator_get_default_mod_mask ()) != 0)
-+    return FALSE;
 +  if (aus < 0)
 +    {
 +      datei = g_build_filename (g_get_user_config_dir (), "Thunar", "keine-uebersicht", NULL);
@@ -27,15 +47,49 @@
 +      g_free (datei);
 +      programm = g_find_program_in_path ("boskoop-uebersicht");
 +    }
-+  if (aus || programm == NULL)
-+    return FALSE;
-+  lp = thunar_component_get_selected_files (THUNAR_COMPONENT (standard_view));
-+  if (lp == NULL)
++  return aus ? NULL : programm;
++}
++
++
++
++static gboolean
++boskoop_uebersicht_offen (void)
++{
++  gchar   *marke = g_build_filename (g_get_user_runtime_dir (), "boskoop-uebersicht.offen", NULL);
++  gboolean offen = g_file_test (marke, G_FILE_TEST_EXISTS);
++
++  g_free (marke);
++  return offen;
++}
++
++
++
++static gboolean
++boskoop_uebersicht_rufen (ThunarStandardView *standard_view,
++                          const gchar        *befehl,
++                          gboolean            mit_dateien)
++{
++  const gchar *programm = boskoop_uebersicht_programm ();
++  GtkWidget   *toplevel;
++  GPtrArray   *argv;
++  GList       *lp;
++  gboolean     ok;
++
++  if (programm == NULL)
 +    return FALSE;
 +  argv = g_ptr_array_new_with_free_func (g_free);
 +  g_ptr_array_add (argv, g_strdup (programm));
-+  for (; lp != NULL && argv->len <= 500; lp = lp->next)
-+    g_ptr_array_add (argv, thunar_file_dup_uri (THUNAR_FILE (lp->data)));
++  g_ptr_array_add (argv, g_strdup ("--begleiten"));
++  if (befehl != NULL)
++    g_ptr_array_add (argv, g_strdup (befehl));
++  toplevel = gtk_widget_get_toplevel (GTK_WIDGET (standard_view));
++#ifdef GDK_WINDOWING_X11
++  if (GTK_IS_WINDOW (toplevel) && gtk_widget_get_window (toplevel) != NULL && GDK_IS_X11_WINDOW (gtk_widget_get_window (toplevel)))
++    g_ptr_array_add (argv, g_strdup_printf ("--fenster=0x%lx", (gulong) gdk_x11_window_get_xid (gtk_widget_get_window (toplevel))));
++#endif
++  if (mit_dateien)
++    for (lp = thunar_component_get_selected_files (THUNAR_COMPONENT (standard_view)); lp != NULL && argv->len <= 500; lp = lp->next)
++      g_ptr_array_add (argv, thunar_file_dup_uri (THUNAR_FILE (lp->data)));
 +  g_ptr_array_add (argv, NULL);
 +  ok = g_spawn_async (NULL, (gchar **) argv->pdata, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
 +  g_ptr_array_unref (argv);
@@ -43,10 +97,84 @@
 +}
 +
 +
- 
++
++static gboolean
++boskoop_uebersicht_folgen_jetzt (gpointer data)
++{
++  ThunarStandardView *standard_view = THUNAR_STANDARD_VIEW (data);
++  GtkWidget          *toplevel = gtk_widget_get_toplevel (GTK_WIDGET (standard_view));
++
++  g_object_set_data (G_OBJECT (standard_view), "boskoop-uebersicht-uhr", NULL);
++  /* nur das Fenster, in dem man gerade waehlt */
++  if (boskoop_uebersicht_offen ()
++      && GTK_IS_WINDOW (toplevel) && gtk_window_is_active (GTK_WINDOW (toplevel))
++      && thunar_component_get_selected_files (THUNAR_COMPONENT (standard_view)) != NULL)
++    boskoop_uebersicht_rufen (standard_view, "--folgen", TRUE);
++  return G_SOURCE_REMOVE;
++}
++
++
++
++static void
++boskoop_uebersicht_auswahl (ThunarStandardView *standard_view)
++{
++  guint uhr;
++
++  if (!boskoop_uebersicht_offen ())
++    return;
++  /* kurz warten: beim Aufziehen eines Rahmens aendert sich die Auswahl sehr oft */
++  uhr = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (standard_view), "boskoop-uebersicht-uhr"));
++  if (uhr != 0)
++    g_source_remove (uhr);
++  uhr = g_timeout_add_full (G_PRIORITY_DEFAULT, 90, boskoop_uebersicht_folgen_jetzt,
++                            g_object_ref (standard_view), g_object_unref);
++  g_object_set_data (G_OBJECT (standard_view), "boskoop-uebersicht-uhr", GUINT_TO_POINTER (uhr));
++}
++
++
++
++static gboolean
++boskoop_uebersicht (ThunarStandardView *standard_view,
++                    GdkEventKey        *event)
++{
++  GList *auswahl;
++
++  if ((event->state & gtk_accelerator_get_default_mod_mask ()) != 0 || boskoop_uebersicht_programm () == NULL)
++    return FALSE;
++  if (g_object_get_data (G_OBJECT (standard_view), "boskoop-uebersicht-folgt") == NULL)
++    {
++      g_object_set_data (G_OBJECT (standard_view), "boskoop-uebersicht-folgt", GINT_TO_POINTER (1));
++      g_signal_connect (G_OBJECT (standard_view), "notify::selected-files", G_CALLBACK (boskoop_uebersicht_auswahl), NULL);
++    }
++  auswahl = thunar_component_get_selected_files (THUNAR_COMPONENT (standard_view));
++  switch (event->keyval)
++    {
++    case GDK_KEY_space:
++    case GDK_KEY_KP_Space:
++      if (auswahl == NULL && !boskoop_uebersicht_offen ())
++        return FALSE;
++      return boskoop_uebersicht_rufen (standard_view, NULL, TRUE);
++    case GDK_KEY_Escape:
++      if (!boskoop_uebersicht_offen ())
++        return FALSE;
++      return boskoop_uebersicht_rufen (standard_view, "--schliessen", FALSE);
++    case GDK_KEY_Left:
++    case GDK_KEY_Right:
++      /* mehrere markiert: in der Uebersicht blaettern, die Auswahl bleibt (wie am Mac) */
++      if (auswahl == NULL || auswahl->next == NULL || !boskoop_uebersicht_offen ())
++        return FALSE;
++      return boskoop_uebersicht_rufen (standard_view, event->keyval == GDK_KEY_Right ? "--naechste" : "--vorige", FALSE);
++    default:
++      return FALSE;
++    }
++}
++
++
++
  static gboolean
  thunar_standard_view_key_press_event (GtkWidget          *view,
-@@ -2803,6 +2842,9 @@
+                                       GdkEventKey        *event,
+@@ -2803,6 +2956,9 @@
        return TRUE;
      }
  

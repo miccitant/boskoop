@@ -1,0 +1,133 @@
+--- src/xfdesktop-icon-view.c
++++ src/xfdesktop-icon-view.c
+@@ -1232,6 +1232,119 @@
+     return FALSE;
+ }
+ 
++/* boskoop: Uebersicht wie am Mac auch am Schreibtisch.  Leertaste auf markierten Symbolen zeigt sie mit
++ * boskoop-uebersicht (statt sie zu oeffnen), nochmal Leertaste oder esc schliesst.  Solange sie offen ist,
++ * waehlen die Pfeiltasten am Schreibtisch weiter und die Uebersicht folgt; bei mehreren markierten Dateien
++ * blaettern links/rechts in der Uebersicht.  Ohne das Programm bleibt alles wie bisher. */
++static gboolean
++boskoop_uebersicht_offen(void)
++{
++    gchar *marke = g_build_filename(g_get_user_runtime_dir(), "boskoop-uebersicht.offen", NULL);
++    gboolean offen = g_file_test(marke, G_FILE_TEST_EXISTS);
++
++    g_free(marke);
++    return offen;
++}
++
++static gboolean
++boskoop_uebersicht_rufen(XfdesktopIconView *icon_view, const gchar *befehl, gboolean mit_dateien)
++{
++    static gchar *programm = NULL;
++    static gboolean gesucht = FALSE;
++    GPtrArray *argv;
++    GList *l;
++    guint dateien = 0;
++    gboolean ok;
++
++    if(!gesucht) {
++        gesucht = TRUE;
++        programm = g_find_program_in_path("boskoop-uebersicht");
++    }
++    if(programm == NULL)
++        return FALSE;
++    argv = g_ptr_array_new_with_free_func(g_free);
++    g_ptr_array_add(argv, g_strdup(programm));
++    g_ptr_array_add(argv, g_strdup("--begleiten"));
++    if(befehl != NULL)
++        g_ptr_array_add(argv, g_strdup(befehl));
++    if(mit_dateien) {
++        GList *auswahl = g_list_reverse(xfdesktop_icon_view_get_selected_items(icon_view));
++        for(l = auswahl; l != NULL && argv->len <= 500; l = l->next) {
++            GFile *datei = XFDESKTOP_IS_FILE_ICON(l->data)
++                           ? xfdesktop_file_icon_peek_file(XFDESKTOP_FILE_ICON(l->data)) : NULL;
++            if(datei != NULL) {
++                g_ptr_array_add(argv, g_file_get_uri(datei));
++                dateien++;
++            }
++        }
++        g_list_free(auswahl);
++        if(dateien == 0) {
++            g_ptr_array_unref(argv);
++            return FALSE;
++        }
++    }
++    g_ptr_array_add(argv, NULL);
++    ok = g_spawn_async(NULL, (gchar **)argv->pdata, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
++    g_ptr_array_unref(argv);
++    return ok;
++}
++
++static gboolean
++boskoop_uebersicht_folgen_jetzt(gpointer data)
++{
++    XfdesktopIconView *icon_view = XFDESKTOP_ICON_VIEW(data);
++
++    g_object_set_data(G_OBJECT(icon_view), "boskoop-uebersicht-uhr", NULL);
++    if(boskoop_uebersicht_offen() && icon_view->priv->selected_icons != NULL)
++        boskoop_uebersicht_rufen(icon_view, "--folgen", TRUE);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++boskoop_uebersicht_auswahl(XfdesktopIconView *icon_view, gpointer user_data)
++{
++    guint uhr;
++
++    if(!boskoop_uebersicht_offen())
++        return;
++    uhr = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(icon_view), "boskoop-uebersicht-uhr"));
++    if(uhr != 0)
++        g_source_remove(uhr);
++    uhr = g_timeout_add_full(G_PRIORITY_DEFAULT, 90, boskoop_uebersicht_folgen_jetzt,
++                             g_object_ref(icon_view), g_object_unref);
++    g_object_set_data(G_OBJECT(icon_view), "boskoop-uebersicht-uhr", GUINT_TO_POINTER(uhr));
++}
++
++static gboolean
++boskoop_uebersicht(XfdesktopIconView *icon_view, GdkEventKey *evt)
++{
++    GList *auswahl = icon_view->priv->selected_icons;
++
++    if((evt->state & gtk_accelerator_get_default_mod_mask()) != 0)
++        return FALSE;
++    if(g_object_get_data(G_OBJECT(icon_view), "boskoop-uebersicht-folgt") == NULL) {
++        g_object_set_data(G_OBJECT(icon_view), "boskoop-uebersicht-folgt", GINT_TO_POINTER(1));
++        g_signal_connect(G_OBJECT(icon_view), "icon-selection-changed",
++                         G_CALLBACK(boskoop_uebersicht_auswahl), NULL);
++    }
++    switch(evt->keyval) {
++        case GDK_KEY_space:
++        case GDK_KEY_KP_Space:
++            if(boskoop_uebersicht_offen())
++                return boskoop_uebersicht_rufen(icon_view, NULL, FALSE);
++            return auswahl != NULL && boskoop_uebersicht_rufen(icon_view, NULL, TRUE);
++        case GDK_KEY_Escape:
++            return boskoop_uebersicht_offen() && boskoop_uebersicht_rufen(icon_view, "--schliessen", FALSE);
++        case GDK_KEY_Left:
++        case GDK_KEY_Right:
++            if(auswahl == NULL || auswahl->next == NULL || !boskoop_uebersicht_offen())
++                return FALSE;
++            return boskoop_uebersicht_rufen(icon_view, evt->keyval == GDK_KEY_Right ? "--naechste" : "--vorige", FALSE);
++        default:
++            return FALSE;
++    }
++}
++
+ static gboolean
+ xfdesktop_icon_view_key_press(GtkWidget *widget,
+                               GdkEventKey *evt,
+@@ -1243,6 +1356,10 @@
+ 
+     DBG("entering");
+ 
++    /* boskoop: Leertaste zeigt die Uebersicht */
++    if(boskoop_uebersicht(icon_view, evt))
++        return TRUE;
++
+     /* since we're NO_WINDOW, events don't get delivered to us normally,
+      * so we have to activate the bindings manually */
+     ret = gtk_bindings_activate_event(G_OBJECT(icon_view), evt);

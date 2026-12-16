@@ -1,5 +1,5 @@
 #!/bin/sh
-# Baut das Schreibtisch-Programm (xfdesktop4) aus der Ubuntu-Quelle mit zwei Aenderungen. menue.patch: das
+# Baut das Schreibtisch-Programm (xfdesktop4) aus der Ubuntu-Quelle mit einigen Aenderungen (uebersicht.patch: Leertaste zeigt die Uebersicht). menue.patch: das
 # Spuernase-Menue oben auch am Schreibtisch (Ablage, Bearbeiten, ...) und Mac-Tasten (⌘N, ⌘I, ⌘O ...). klick.patch:
 # ein Klick auf eine freie Stelle des Schreibtischs zeigt ihn wie am Mac (die Fenster flitzen an den Rand),
 # der naechste Klick holt die Fenster zurueck. Klicks auf Symbole, Ziehen und Rechtsklick bleiben wie bisher.
@@ -14,7 +14,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.1-1build3}
-NEU=$V+klick3
+NEU=$V+klick4
 ls "$ZIEL"/xfdesktop4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Schreibtisch-Programm schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -27,6 +27,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/klick.patch" || { echo "Aender
 patch -p0 --no-backup-if-mismatch --forward < "$P/menue.patch" || { echo "Menue-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
 # Klick auf ein Objekt meldet dem Menue-Modul: jetzt die Spuernase oben (beim Schreibtisch-Zeigen bleibt sonst die App)
 patch -p0 --no-backup-if-mismatch --forward < "$P/objekt-klick.patch" || { echo "Objekt-Klick-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
+# Leertaste auf einem Symbol zeigt die Uebersicht (boskoop-uebersicht) wie im Finder, statt die Datei zu oeffnen
+patch -p0 --no-backup-if-mismatch --forward < "$P/uebersicht.patch" || { echo "Uebersicht-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
 # Thunar-Erweiterungen: libthunarx-3-dev verlangt genau Mints libthunarx-3-0, boskoop hat aber seinen eigenen
 # Thunar (+blass). Statt das Paket zu installieren (apt wuerde den boskoop-Thunar zurueckstufen wollen), nur seine
 # Kopfdateien auspacken und gegen die installierte Bibliothek bauen.
@@ -42,7 +44,8 @@ fi
 { printf 'xfdesktop4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Click on an empty spot of the desktop shows the desktop like on the Mac, the next click brings the windows back (boskoop).\n'
   printf '  * Desktop exports a file manager menu bar for the global menu, Mac shortcuts on the desktop (boskoop).\n'
-  printf '  * Clicking an object on the desktop sets _BOSKOOP_SCHREIBTISCH_GEWAEHLT on the root window (boskoop).\n\n'
+  printf '  * Clicking an object on the desktop sets _BOSKOOP_SCHREIBTISCH_GEWAEHLT on the root window (boskoop).\n'
+  printf '  * Space bar on desktop icons shows Quick Look via boskoop-uebersicht, like in the file manager (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
