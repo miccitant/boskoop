@@ -323,6 +323,8 @@ class Uebersicht(Gtk.Application):
         self.stapel = Gtk.Stack()
         self.stapel.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.stapel.set_transition_duration(0 if bewegung_aus() else 140)
+        # nur die gezeigte Datei bestimmt die Groesse (sonst bleibt das Fenster nach einem grossen Bild gross)
+        self.stapel.set_homogeneous(False)
         self.stapel.get_style_context().add_class("uebersicht-inhalt")
         w.add(self.stapel)
         w.connect("key-press-event", self.taste)
@@ -425,7 +427,14 @@ class Uebersicht(Gtk.Application):
         self.stapel.set_visible_child(inhalt)
         dauer = self.stapel.get_transition_duration() + 40 if self.sichtbar else 0
         if dauer:
-            GLib.timeout_add(dauer, lambda: [self.stapel.remove(k) for k in alt if k.get_parent()] and False)
+            def aufraeumen():
+                for k in alt:
+                    if k.get_parent():
+                        self.stapel.remove(k)
+                if inhalt.get_parent() is self.stapel:
+                    self.groesse_setzen(*self.inhalt_groesse)   # jetzt kann das Fenster auch kleiner werden
+                return False
+            GLib.timeout_add(dauer, aufraeumen)
         else:
             for k in alt:
                 self.stapel.remove(k)
@@ -599,7 +608,8 @@ class Uebersicht(Gtk.Application):
         if n == 0:
             return None
         sb, sh = doc.get_page(0).get_size()
-        breite = int(min(maxb - 24, max(420, maxh * sb / sh * 1.1), 900))
+        # hoechstens 150 %: kleine Seiten (eine Tabelle als ein Blatt) nicht riesig aufblasen
+        breite = int(min(maxb - 24, max(420, maxh * sb / sh * 1.1), 900, sb * 1.5 + 16))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER)
         skala = self.fenster.get_scale_factor()
         cache = {}
