@@ -13,6 +13,6 @@ if not m or "boot=casper" not in m.group(0):
     print("HINWEIS: kein Live-Eintrag fuer Deutsch/English in", p)
     sys.exit(0)
 block, titel = m.group(0), m.group(1)
-de = block.replace('"%s"' % titel, '"%s – Deutsch"' % titel, 1).replace("boot=casper", "boot=casper locale=de_DE.UTF-8", 1)
-en = block.replace('"%s"' % titel, '"%s – English"' % titel, 1)
+de = block.replace('"%s"' % titel, '"%s - Deutsch"' % titel, 1).replace("boot=casper", "boot=casper locale=de_DE.UTF-8", 1)
+en = block.replace('"%s"' % titel, '"%s - English"' % titel, 1)
 open(p, "w", encoding="utf-8").write(t[:m.start()] + de + en + t[m.end():])
