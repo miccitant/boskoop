@@ -35,7 +35,7 @@ EIN_AUS = 3.0                   # weiches Ein- und Ausblenden je Fahrt
 PAUSE = 0.8                     # leere Farbe zwischen zwei Fahrten
 STAND_DAUER, STAND_BLENDE = 36.0, 2.5
 BILDER_JE_SEKUNDE = 30          # ohne OpenGL
-GL_BILDER_JE_SEKUNDE = 60       # mit OpenGL (Grafikkarte): so fluessig wie der Bildschirm
+GL_BILDER_JE_SEKUNDE = 30       # mit OpenGL: jedes zweite Bildschirmbild, gemessen am MacBook Pro 2013 ganz gleichmaessig (60 schafft der Fenstermanager mit Compositing nicht gleichmaessig)
 ZU_LANGSAM_MS = 12.0            # braucht der X-Server je Bild laenger, gibt es Standbilder (nur ohne OpenGL)
 
 
