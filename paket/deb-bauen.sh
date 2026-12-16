@@ -28,9 +28,9 @@ Priority: optional
 Homepage: https://github.com/miccitant/boskoop
 EOT
 # Beschreibung = was ist neu (paket/neu/*.txt): die Aktualisierungsverwaltung zeigt die erste Zeile in der
-# Liste und den Rest unter "Beschreibung". Siehe paket/neuigkeiten.py.
+# Liste und den Rest im Reiter "Informationen". Siehe paket/neuigkeiten.py.
 python3 "$C/paket/neuigkeiten.py" "$V" "$C" > "$T/beschreibung" 2>/dev/null || cat > "$T/beschreibung" <<EOT
-Description: boskoop: Linux für alte Macs, eigene Programme und Einstellungen
+Description: boskoop: Linux für alte Macs
  Apfelmenü, Systemeinstellungen, Willkommenstour, Lupe, Vogelperspektive,
  Kontrollzentrum, Energiemodus, Akku-Limit und alles Weitere, was boskoop ausmacht.
  Deine eigenen Einstellungen bleiben bei jedem Update, wie sie sind.
