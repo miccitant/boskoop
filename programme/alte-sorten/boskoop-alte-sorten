@@ -3,13 +3,20 @@
 vergroesserten, selbst gezeichneten Linux-Schreibtisch von ungefaehr 1996. Einfarbig, die Pastellfarbe
 wandert langsam durch den Farbkreis (gleichbleibend hell, nichts blinkt).
 
-Sparsam: je Ausschnitt wird EIN vergroessertes Bild in den X-Server geladen, danach verschiebt und dreht
-es die Grafikkarte (XRender); der Prozessor zeichnet nichts. Ist ein Geraet dafuer zu langsam, wechselt
-der Schoner von selbst zu Standbildern. Mit "Bewegung reduzieren" (Bedienungshilfen) gibt es von Anfang
-an nur Standbilder mit langsamem Ueberblenden.
+In der Grafik lebt es: das Kernel-Menue und mc gehen ihre Listen durch, im xterm wird getippt, die
+Augen schauen sich um, xload zeichnet weiter, xcalc rechnet, Uhr und Leiste zeigen die echte Zeit.
+
+Fluessig und sparsam: die kleine Grafik (1020x940, 1 MB) liegt als Textur in der Grafikkarte (OpenGL),
+jedes Bild ist ein einziges Rechteck, das die Grafikkarte mit Unter-Pixel-Genauigkeit verschiebt und
+dreht. Darum gleitet die Fahrt ohne Ruckeln, und der Prozessor tut fast nichts. Nur wenn sich ein Teil
+der Grafik aendert (hoechstens etwa einmal je Sekunde), wird sie neu hochgeladen.
+Ohne OpenGL zeichnet der Schoner wie frueher ueber XRender (ganze Bildpunkte, bei zu langsamem Geraet
+Standbilder). Mit "Bewegung reduzieren" (Bedienungshilfen) gibt es nur Standbilder mit langsamem
+Ueberblenden, und in der Grafik bewegt sich ausser der Uhr nichts.
 
 xfce4-screensaver startet das Programm mit XSCREENSAVER_WINDOW=<Fenster>. Zum Ausprobieren:
-    boskoop-alte-sorten --fenster [--vollbild] [--standbild|--bewegt] [--hell|--dunkel]
+    boskoop-alte-sorten --fenster [--vollbild] [--standbild|--bewegt] [--hell|--dunkel] [--ohne-gl]
+                        [--bilder 30|60] [--fahrt N] [--zeigen]
     boskoop-alte-sorten --bild aus.png [--groesse 1280x800] [--fahrt N] [--stelle 0.5] [--farbton 200]
 """
 import json
@@ -24,11 +31,12 @@ import cairo
 HIER = os.path.dirname(os.path.realpath(__file__))
 SICHT_VORGABE = 132             # so viele Grafik-Pixel passen in die Bildbreite
 FARBKREIS = 90.0                # Sekunden fuer einmal rundherum
-EIN_AUS = 1.6                   # weiches Ein- und Ausblenden je Fahrt
-PAUSE = 0.5                     # leere Farbe zwischen zwei Fahrten
+EIN_AUS = 3.0                   # weiches Ein- und Ausblenden je Fahrt
+PAUSE = 0.8                     # leere Farbe zwischen zwei Fahrten
 STAND_DAUER, STAND_BLENDE = 36.0, 2.5
-BILDER_JE_SEKUNDE = 30
-ZU_LANGSAM_MS = 12.0            # braucht der X-Server je Bild laenger, gibt es Standbilder
+BILDER_JE_SEKUNDE = 30          # ohne OpenGL
+GL_BILDER_JE_SEKUNDE = 60       # mit OpenGL (Grafikkarte): so fluessig wie der Bildschirm
+ZU_LANGSAM_MS = 12.0            # braucht der X-Server je Bild laenger, gibt es Standbilder (nur ohne OpenGL)
 
 
 def daten_ordner():
@@ -59,11 +67,14 @@ class Schoner:
     def __init__(self, dunkel=False, standbild=False, farbton=None, uhrzeit=None):
         o = daten_ordner()
         self.d = json.load(open(os.path.join(o, "alte-sorten.json")))
-        png = cairo.ImageSurface.create_from_png(os.path.join(o, "alte-sorten.png"))
-        self.kunst = cairo.ImageSurface(cairo.FORMAT_A8, png.get_width(), png.get_height())
-        c = cairo.Context(self.kunst)
-        c.set_source_surface(png, 0, 0)
-        c.paint()
+        self.basis = self.a8(os.path.join(o, "alte-sorten.png"))
+        self.kunst = self.a8(os.path.join(o, "alte-sorten.png"))       # Grafik, wie sie gerade aussieht
+        teile = os.path.join(o, "alte-sorten-teile.png")
+        self.teile = self.a8(teile) if os.path.exists(teile) and self.d.get("leben") else None
+        self.leben_stand = [None] * len(self.d.get("leben", []))
+        self.leben_versatz = [random.uniform(0, 120) for _ in self.leben_stand]
+        self.uhr_stand = None
+        self.geaendert = True       # Grafik hat sich seit dem letzten Hochladen geaendert
         self.dunkel, self.standbild = dunkel, standbild
         self.farbton0 = random.uniform(0, 360) if farbton is None else farbton
         self.uhrzeit = uhrzeit
@@ -73,6 +84,88 @@ class Schoner:
         self.groesse = None
         self.start = time.monotonic()
         self.fahrt_start = 0.0
+
+    @staticmethod
+    def a8(pfad):
+        png = cairo.ImageSurface.create_from_png(pfad)
+        f = cairo.ImageSurface(cairo.FORMAT_A8, png.get_width(), png.get_height())
+        c = cairo.Context(f)
+        c.set_source_surface(png, 0, 0)
+        c.paint()
+        return f
+
+    # ---------------------------------------------------------------- lebende Teile der Grafik
+    def leben(self, t):
+        """Bringt die Grafik auf den Stand zur Zeit t (Sekunden seit Start): bewegte Teile und echte Uhrzeit.
+        Gibt True zurueck, wenn sich etwas geaendert hat. Mit "Bewegung reduzieren" laeuft nur die Uhr."""
+        c = None
+        if self.teile is not None:
+            for n, teil in enumerate(self.d["leben"]):
+                ablauf = teil["ablauf"]
+                if self.standbild:
+                    z = ablauf[0][0]
+                else:
+                    rest = (t + self.leben_versatz[n]) % sum(a[1] for a in ablauf)
+                    for z, dauer in ablauf:
+                        if rest < dauer:
+                            break
+                        rest -= dauer
+                if z == self.leben_stand[n]:
+                    continue
+                self.leben_stand[n] = z
+                x, y, b, h = teil["rect"]
+                sx, sy = teil["stuecke"][z]
+                c = c or cairo.Context(self.kunst)
+                c.save()
+                c.set_operator(cairo.OPERATOR_SOURCE)
+                c.rectangle(x, y, b, h)
+                c.clip()
+                c.set_source_surface(self.teile, x - sx, y - sy)
+                c.paint()
+                c.restore()
+        jetzt = self.uhrzeit or time.localtime()
+        if (jetzt[3], jetzt[4]) != self.uhr_stand:
+            self.uhr_stand = (jetzt[3], jetzt[4])
+            c = c or cairo.Context(self.kunst)
+            u, g = self.d["uhr"], self.d["digital"]
+            for x, y, b, h in ((u["x"] - u["r"] - 2, u["y"] - u["r"] - 2, 2 * u["r"] + 5, 2 * u["r"] + 5),
+                               (g["x"], g["y"], g["breite"], g["hoehe"])):
+                c.save()
+                c.set_operator(cairo.OPERATOR_SOURCE)
+                c.rectangle(x, y, b, h)
+                c.clip()
+                c.set_source_surface(self.basis, 0, 0)
+                c.paint()
+                c.restore()
+            self.uhr_malen(c)
+        if c is not None:
+            self.kunst.flush()
+            self.geaendert = True
+            return True
+        return False
+
+    # ---------------------------------------------------------------- Kamera (fuer OpenGL)
+    def zoom(self, breite, hoehe):
+        return max(breite / float(self.d.get("sichtbreite", SICHT_VORGABE)), hoehe / 84.0)
+
+    def kamera(self, jetzt):
+        """Lage zur Zeit jetzt: (Mitte in Grafik-Pixeln, Winkel, Deckkraft der Tinte, Schwarz-Anteil)."""
+        t = jetzt - self.start
+        if self.fahrt is None:
+            self.naechste()
+            self.fahrt_start = jetzt
+        dauer, blende = self.zeitplan()
+        tr = jetzt - self.fahrt_start
+        if tr >= dauer + PAUSE:
+            self.naechste()
+            self.fahrt_start = jetzt
+            dauer, blende = self.zeitplan()
+            tr = 0.0
+        f = self.fahrt
+        u = 0.5 if self.standbild else min(1.0, tr / dauer)
+        mitte = (f["von"][0] + u * (f["nach"][0] - f["von"][0]), f["von"][1] + u * (f["nach"][1] - f["von"][1]))
+        deck = weich(tr / blende) * weich((dauer - tr) / blende)
+        return mitte, math.radians(f["winkel"]), deck, 1 - weich(t / 1.2)
 
     # ---------------------------------------------------------------- Farben
     def farben(self, t):
@@ -151,7 +244,6 @@ class Schoner:
         c.translate(-ax, -ay)
         c.set_source_surface(self.kunst, 0, 0)
         c.paint()
-        self.uhr_malen(c)
         # erst ganzzahlig vergroessern (Pixelkanten bleiben knackig), dann den Rest weich drehen
         k = max(1, min(8, int(round(zoom / 3.0))))
         while k > 1 and ((ex - ax) * k > 4096 or (ey - ay) * k > 4096):
@@ -201,6 +293,7 @@ class Schoner:
             dauer, blende = self.zeitplan()
             tr = 0.0
         if self.maske is None or self.groesse != (breite, hoehe):
+            self.leben(t)
             self.maske_bauen(c.get_target(), breite, hoehe)
         grund, tinte = self.farben(t)
         c.set_operator(cairo.OPERATOR_SOURCE)
@@ -244,6 +337,174 @@ def einzelbild(arg):
     flaeche.write_to_png(wert("--bild", "alte-sorten-bild.png"))
 
 
+# -------------------------------------------------------------------- OpenGL (ueber ctypes, kein Zusatzpaket)
+GL_FRAG = """
+uniform sampler2D kunst;
+uniform vec2 groesse, mitte, halb, dreh;
+uniform float zoom, deck, schwarz;
+uniform vec3 grund, tinte;
+void main() {
+    // Bildschirmpunkt -> Punkt in der Grafik (gedreht, vergroessert)
+    vec2 s = vec2(gl_FragCoord.x - halb.x, halb.y - gl_FragCoord.y) / zoom;
+    vec2 p = mitte + vec2(dreh.x * s.x - dreh.y * s.y, dreh.y * s.x + dreh.x * s.y) - 0.5;
+    // grosse Pixel knackig, nur ihre Kanten einen Bildschirmpunkt breit weich: gleitet ohne Treppen und Ruckeln
+    vec2 i = floor(p);
+    vec2 f = clamp((p - i - 0.5) * zoom + 0.5, 0.0, 1.0);
+    float d = TEXTUR(kunst, (i + f + 0.5) / groesse).r;
+    FARBE = vec4(mix(mix(grund, tinte, d * deck), vec3(0.0), schwarz), 1.0);
+}
+"""
+
+
+class GL:
+    """Das Noetigste aus libGL. Die Funktionen gehoeren dem Kontext, den GTK gerade aktiv hat."""
+    TEXTURE_2D, UNSIGNED_BYTE, FLOAT, TRIANGLES = 0x0DE1, 0x1401, 0x1406, 0x0004
+    LINEAR, CLAMP_TO_EDGE, UNPACK_ALIGNMENT, UNPACK_ROW_LENGTH = 0x2601, 0x812F, 0x0CF5, 0x0CF2
+    MIN_FILTER, MAG_FILTER, WRAP_S, WRAP_T = 0x2801, 0x2800, 0x2802, 0x2803
+    RED, R8, LUMINANCE = 0x1903, 0x8229, 0x1909
+    ARRAY_BUFFER, STATIC_DRAW = 0x8892, 0x88E4
+    FRAGMENT_SHADER, VERTEX_SHADER, COMPILE_STATUS, LINK_STATUS = 0x8B30, 0x8B31, 0x8B81, 0x8B82
+    RENDERER, VERSION = 0x1F01, 0x1F02
+
+    def __init__(self):
+        import ctypes
+        self.c = ctypes
+        lib = ctypes.CDLL("libGL.so.1")
+        u, i, f, p = ctypes.c_uint, ctypes.c_int, ctypes.c_float, ctypes.c_void_p
+        for name, rest, args in (
+                ("CreateShader", u, [u]), ("ShaderSource", None, [u, i, p, p]), ("CompileShader", None, [u]),
+                ("GetShaderiv", None, [u, u, p]), ("GetShaderInfoLog", None, [u, i, p, ctypes.c_char_p]),
+                ("CreateProgram", u, []), ("AttachShader", None, [u, u]),
+                ("BindAttribLocation", None, [u, u, ctypes.c_char_p]), ("LinkProgram", None, [u]),
+                ("GetProgramiv", None, [u, u, p]), ("GetProgramInfoLog", None, [u, i, p, ctypes.c_char_p]),
+                ("UseProgram", None, [u]), ("GetUniformLocation", i, [u, ctypes.c_char_p]),
+                ("Uniform1i", None, [i, i]), ("Uniform1f", None, [i, f]), ("Uniform2f", None, [i, f, f]),
+                ("Uniform3f", None, [i, f, f, f]), ("GenBuffers", None, [i, p]), ("BindBuffer", None, [u, u]),
+                ("BufferData", None, [u, ctypes.c_ssize_t, p, u]), ("GenVertexArrays", None, [i, p]),
+                ("BindVertexArray", None, [u]), ("EnableVertexAttribArray", None, [u]),
+                ("VertexAttribPointer", None, [u, i, u, ctypes.c_ubyte, i, p]), ("GenTextures", None, [i, p]),
+                ("BindTexture", None, [u, u]), ("TexParameteri", None, [u, u, i]), ("PixelStorei", None, [u, i]),
+                ("TexImage2D", None, [u, i, i, i, i, i, u, u, p]),
+                ("TexSubImage2D", None, [u, i, i, i, i, i, u, u, p]),
+                ("DrawArrays", None, [u, i, i]), ("GetString", ctypes.c_char_p, [u])):
+            fn = getattr(lib, "gl" + name)
+            fn.restype, fn.argtypes = rest, args
+            setattr(self, name, fn)
+
+    def zahl(self):
+        return self.c.c_int(0)
+
+
+class GLZeichner:
+    """Zeichnet den Schoner in eine Gtk.GLArea: eine Textur, ein Rechteck je Bild."""
+
+    def __init__(self, schoner):
+        self.s = schoner
+        self.gl = GL()
+        self.prog = None
+        self.textur_da = False
+
+    def einrichten(self, alt):
+        gl, c = self.gl, self.gl.c
+        if alt:     # OpenGL 2.1 (z.B. weisses MacBook 2008)
+            kopf_v, kopf_f = "#version 120\nattribute vec2 lage;\n", "#version 120\n#define TEXTUR texture2D\n#define FARBE gl_FragColor\n"
+        else:
+            kopf_v = "#version 150\nin vec2 lage;\n"
+            kopf_f = "#version 150\n#define TEXTUR texture\nout vec4 farbe;\n#define FARBE farbe\n"
+        prog = gl.CreateProgram()
+        for art, text in ((gl.VERTEX_SHADER, kopf_v + "void main() { gl_Position = vec4(lage, 0.0, 1.0); }\n"),
+                          (gl.FRAGMENT_SHADER, kopf_f + GL_FRAG)):
+            sh = gl.CreateShader(art)
+            quelle = c.c_char_p(text.encode())
+            gl.ShaderSource(sh, 1, c.byref(quelle), None)
+            gl.CompileShader(sh)
+            ok = gl.zahl()
+            gl.GetShaderiv(sh, gl.COMPILE_STATUS, c.byref(ok))
+            if not ok.value:
+                log = c.create_string_buffer(4096)
+                gl.GetShaderInfoLog(sh, 4096, None, log)
+                raise RuntimeError("Shader: " + log.value.decode(errors="replace"))
+            gl.AttachShader(prog, sh)
+        gl.BindAttribLocation(prog, 0, b"lage")
+        gl.LinkProgram(prog)
+        ok = gl.zahl()
+        gl.GetProgramiv(prog, gl.LINK_STATUS, c.byref(ok))
+        if not ok.value:
+            log = c.create_string_buffer(4096)
+            gl.GetProgramInfoLog(prog, 4096, None, log)
+            raise RuntimeError("Programm: " + log.value.decode(errors="replace"))
+        self.prog = prog
+        self.ort = {n: gl.GetUniformLocation(prog, n.encode()) for n in
+                    ("kunst", "groesse", "mitte", "halb", "dreh", "zoom", "deck", "schwarz", "grund", "tinte")}
+        if not alt:
+            vao = gl.zahl()
+            gl.GenVertexArrays(1, c.byref(vao))
+            gl.BindVertexArray(vao.value)
+            self.vao = vao.value
+        else:
+            self.vao = None
+        vbo = gl.zahl()
+        gl.GenBuffers(1, c.byref(vbo))
+        gl.BindBuffer(gl.ARRAY_BUFFER, vbo.value)
+        ecken = (c.c_float * 6)(-1, -1, 3, -1, -1, 3)        # ein Dreieck ueber den ganzen Schirm
+        gl.BufferData(gl.ARRAY_BUFFER, c.sizeof(ecken), ecken, gl.STATIC_DRAW)
+        gl.EnableVertexAttribArray(0)
+        gl.VertexAttribPointer(0, 2, gl.FLOAT, 0, 0, None)
+        self.vbo = vbo.value
+        tex = gl.zahl()
+        gl.GenTextures(1, c.byref(tex))
+        self.tex = tex.value
+        gl.BindTexture(gl.TEXTURE_2D, self.tex)
+        for k, v in ((gl.MIN_FILTER, gl.LINEAR), (gl.MAG_FILTER, gl.LINEAR),
+                     (gl.WRAP_S, gl.CLAMP_TO_EDGE), (gl.WRAP_T, gl.CLAMP_TO_EDGE)):
+            gl.TexParameteri(gl.TEXTURE_2D, k, v)
+        self.format = (gl.LUMINANCE, gl.LUMINANCE) if alt else (gl.R8, gl.RED)
+        return (gl.GetString(gl.RENDERER) or b"?").decode(errors="replace")
+
+    def hochladen(self):
+        gl, k = self.gl, self.s.kunst
+        k.flush()
+        daten = k.get_data()
+        puffer = self.gl.c.c_char.from_buffer(daten)
+        gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
+        gl.PixelStorei(gl.UNPACK_ROW_LENGTH, k.get_stride())
+        b, h = k.get_width(), k.get_height()
+        if not self.textur_da:
+            gl.TexImage2D(gl.TEXTURE_2D, 0, self.format[0], b, h, 0, self.format[1], gl.UNSIGNED_BYTE, self.gl.c.addressof(puffer))
+            self.textur_da = True
+        else:
+            gl.TexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, b, h, self.format[1], gl.UNSIGNED_BYTE, self.gl.c.addressof(puffer))
+        gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0)
+        del puffer
+        self.s.geaendert = False
+
+    def zeichnen(self, breite, hoehe, jetzt):
+        gl, o, s = self.gl, self.ort, self.s
+        gl.UseProgram(self.prog)
+        if self.vao is not None:
+            gl.BindVertexArray(self.vao)
+        else:
+            gl.BindBuffer(gl.ARRAY_BUFFER, self.vbo)
+            gl.EnableVertexAttribArray(0)
+            gl.VertexAttribPointer(0, 2, gl.FLOAT, 0, 0, None)
+        gl.BindTexture(gl.TEXTURE_2D, self.tex)
+        if s.geaendert:
+            self.hochladen()
+        mitte, winkel, deck, schwarz = s.kamera(jetzt)
+        grund, tinte = s.farben(jetzt - s.start)
+        gl.Uniform1i(o["kunst"], 0)
+        gl.Uniform2f(o["groesse"], s.kunst.get_width(), s.kunst.get_height())
+        gl.Uniform2f(o["mitte"], mitte[0], mitte[1])
+        gl.Uniform2f(o["halb"], breite / 2.0, hoehe / 2.0)
+        gl.Uniform2f(o["dreh"], math.cos(winkel), math.sin(winkel))
+        gl.Uniform1f(o["zoom"], s.zoom(breite, hoehe))
+        gl.Uniform1f(o["deck"], deck)
+        gl.Uniform1f(o["schwarz"], schwarz)
+        gl.Uniform3f(o["grund"], *grund)
+        gl.Uniform3f(o["tinte"], *tinte)
+        gl.DrawArrays(gl.TRIANGLES, 0, 3)
+
+
 # -------------------------------------------------------------------- Fenster
 def fenster(arg):
     import gi
@@ -252,6 +513,9 @@ def fenster(arg):
     gi.require_version("GdkX11", "3.0")
     from gi.repository import Gdk, GdkX11, GLib, Gtk
 
+    def wert(name, vorgabe):
+        return arg[arg.index(name) + 1] if name in arg and arg.index(name) + 1 < len(arg) else vorgabe
+
     einst = Gtk.Settings.get_default()
     thema = (einst.get_property("gtk-theme-name") or "").lower()
     dunkel = "--dunkel" in arg or ("--hell" not in arg and
@@ -259,8 +523,10 @@ def fenster(arg):
     # "Bewegung reduzieren" schaltet gtk-enable-animations aus: dann keine Fahrt, nur Standbilder
     reduziert = not einst.get_property("gtk-enable-animations")
     s = Schoner(dunkel=dunkel, standbild=("--standbild" in arg or (reduziert and "--bewegt" not in arg)))
-    messen = not s.standbild and "--bewegt" not in arg
-    zeiten = []
+    zeigen = "--zeigen" in arg
+    if "--fahrt" in arg:                        # zum Ausprobieren mit einer bestimmten Fahrt beginnen
+        s.naechste(int(wert("--fahrt", "0")))
+        s.fahrt_start = s.start
 
     fremd = None
     xid = os.environ.get("XSCREENSAVER_WINDOW")
@@ -284,50 +550,125 @@ def fenster(arg):
             Gtk.main_quit() if e.keyval in (Gdk.KEY_Escape, Gdk.KEY_q) else
             (s.naechste(), setattr(s, "fahrt_start", time.monotonic())) if e.keyval == Gdk.KEY_space else None) and False)
 
-    def malen(w, c):
-        nonlocal messen
-        f = w.get_scale_factor()
-        c.scale(1.0 / f, 1.0 / f)
-        # Am Anfang 45 Bilder lang messen, wie lange Zeichnen + X-Server fuer ein Bild brauchen. Zu langsam
-        # (keine Grafikbeschleunigung): ab dann Standbilder statt Dauerlast und Luefter.
-        mit_messen = messen and not s.standbild and time.monotonic() - s.start > 2.5
-        t0 = time.monotonic()
-        s.malen(c, w.get_allocated_width() * f, w.get_allocated_height() * f)
-        if mit_messen:
-            c.get_target().flush()
-            Gdk.Display.get_default().sync()
-            zeiten.append((time.monotonic() - t0) * 1000.0)
-            auswerten()
-        return True
-
-    def auswerten():
-        nonlocal messen
-        if len(zeiten) >= 45:
-            messen = False
-            zeiten.sort()
-            mitte = zeiten[len(zeiten) // 2]
-            if "--zeigen" in arg:
-                print("X-Server je Bild: %.1f ms (Mitte), %.1f ms (laengstes)" % (mitte, zeiten[-1]), flush=True)
-            if mitte > ZU_LANGSAM_MS:
-                s.standbild = True
-                s.fahrt_start = time.monotonic() - STAND_DAUER + STAND_BLENDE     # sanft ausblenden, dann Standbilder
-
-    win.connect("draw", malen)
-    win.show_all()
-    zaehler = [0]
-
-    def takt():
-        zaehler[0] += 1
-        if fremd is not None and zaehler[0] % 60 == 0:      # Vorschau-Fenster kann seine Groesse aendern
+    def vorschau_groesse():
+        if fremd is not None:      # Vorschau-Fenster kann seine Groesse aendern
             _x, _y, b, h = fremd.get_geometry()
             if (b, h) != win.get_size() and b > 0 and h > 0:
                 win.resize(b, h)
-        win.queue_draw()
-        # Standbild ausserhalb der Blenden: nur einmal je Sekunde fuer den langsamen Farbwechsel
-        GLib.timeout_add(1000 if s.ruhig() else 1000 // BILDER_JE_SEKUNDE, takt)
-        return False
 
-    takt()
+    # ---------------------------------------------------------------- ohne OpenGL: XRender wie bisher
+    def ohne_gl():
+        messen = [not s.standbild and "--bewegt" not in arg]
+        zeiten = []
+
+        def malen(w, c):
+            f = w.get_scale_factor()
+            c.scale(1.0 / f, 1.0 / f)
+            # Am Anfang 45 Bilder lang messen, wie lange Zeichnen + X-Server fuer ein Bild brauchen. Zu langsam
+            # (keine Grafikbeschleunigung): ab dann Standbilder statt Dauerlast und Luefter.
+            mit_messen = messen[0] and not s.standbild and time.monotonic() - s.start > 2.5
+            t0 = time.monotonic()
+            s.malen(c, w.get_allocated_width() * f, w.get_allocated_height() * f)
+            if mit_messen:
+                c.get_target().flush()
+                Gdk.Display.get_default().sync()
+                zeiten.append((time.monotonic() - t0) * 1000.0)
+                if len(zeiten) >= 45:
+                    messen[0] = False
+                    zeiten.sort()
+                    mitte = zeiten[len(zeiten) // 2]
+                    if zeigen:
+                        print("X-Server je Bild: %.1f ms (Mitte), %.1f ms (laengstes)" % (mitte, zeiten[-1]), flush=True)
+                    if mitte > ZU_LANGSAM_MS:
+                        s.standbild = True
+                        s.fahrt_start = time.monotonic() - STAND_DAUER + STAND_BLENDE
+            return True
+
+        win.connect("draw", malen)
+        win.show_all()
+        zaehler = [0]
+
+        def takt():
+            zaehler[0] += 1
+            if zaehler[0] % 60 == 0:
+                vorschau_groesse()
+            win.queue_draw()
+            # Standbild ausserhalb der Blenden: nur einmal je Sekunde fuer den langsamen Farbwechsel
+            GLib.timeout_add(1000 if s.ruhig() else 1000 // BILDER_JE_SEKUNDE, takt)
+            return False
+
+        takt()
+
+    # ---------------------------------------------------------------- mit OpenGL: im Takt des Bildschirms
+    def mit_gl():
+        try:
+            z = GLZeichner(s)
+        except (OSError, AttributeError) as e:
+            if zeigen:
+                print("kein OpenGL:", e, flush=True)
+            return False
+        bilder = max(1, int(wert("--bilder", GL_BILDER_JE_SEKUNDE)))
+        area = Gtk.GLArea()
+        area.set_has_depth_buffer(False)
+        area.set_has_stencil_buffer(False)
+        area.set_auto_render(False)
+        zustand = {"jetzt": time.monotonic(), "zuletzt": 0, "tick": 0, "cpu": 0.0, "n": 0, "mess": time.monotonic()}
+
+        def zurueckfallen(grund):
+            if zeigen:
+                print("OpenGL geht nicht, zeichne ohne:", grund, flush=True)
+            GLib.idle_add(lambda: (win.remove(area), ohne_gl()) and False)
+
+        def realize(a):
+            a.make_current()
+            if a.get_error() is not None:
+                zurueckfallen(a.get_error())
+                return
+            try:
+                name = z.einrichten(a.get_context().is_legacy())
+                if zeigen:
+                    print("OpenGL:", name, "(alt)" if a.get_context().is_legacy() else "", flush=True)
+            except Exception as e:      # noqa: BLE001 - jede Panne: lieber ohne OpenGL weiterzeichnen
+                zurueckfallen(e)
+
+        def render(a, ctx):
+            if z.prog is None:
+                return True
+            t0 = time.process_time()
+            f = a.get_scale_factor()
+            z.zeichnen(a.get_allocated_width() * f, a.get_allocated_height() * f, zustand["jetzt"])
+            zustand["cpu"] += time.process_time() - t0
+            zustand["n"] += 1
+            return True
+
+        def tick(a, uhr):
+            jetzt = uhr.get_frame_time() / 1e6
+            zustand["tick"] += 1
+            if zustand["tick"] % 15 == 0:
+                s.leben(jetzt - s.start)
+                if zustand["tick"] % 120 == 0:
+                    vorschau_groesse()
+            abstand = 1.0 if s.ruhig(jetzt) else 1.0 / bilder
+            if jetzt - zustand["zuletzt"] >= abstand - 0.004:
+                zustand["zuletzt"] = jetzt
+                zustand["jetzt"] = jetzt
+                a.queue_render()
+            if zeigen and jetzt - zustand["mess"] >= 5:
+                print("%.0f Bilder/s, Python je Bild %.2f ms" % (zustand["n"] / (jetzt - zustand["mess"]),
+                                                               1000 * zustand["cpu"] / max(1, zustand["n"])), flush=True)
+                zustand.update(mess=jetzt, n=0, cpu=0.0)
+            return True
+
+        s.leben(0)
+        area.connect("realize", realize)
+        area.connect("render", render)
+        area.add_tick_callback(tick)
+        win.add(area)
+        win.show_all()
+        return True
+
+    if "--ohne-gl" in arg or not mit_gl():
+        ohne_gl()
     Gtk.main()
 
 

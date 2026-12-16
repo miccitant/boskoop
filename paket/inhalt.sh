@@ -313,6 +313,7 @@ AS=$C/programme/alte-sorten
 put $AS/boskoop-alte-sorten          usr/libexec/xfce4-screensaver/boskoop-alte-sorten 755
 put $AS/alte-sorten.png              usr/share/boskoop/alte-sorten/alte-sorten.png 644
 put $AS/alte-sorten.json             usr/share/boskoop/alte-sorten/alte-sorten.json 644
+put $AS/alte-sorten-teile.png        usr/share/boskoop/alte-sorten/alte-sorten-teile.png 644
 put $AS/boskoop-alte-sorten.desktop  usr/share/applications/screensavers/boskoop-alte-sorten.desktop 644
 
 # ---------- Bedienungshilfen wie am Mac (VoiceOver, Zoom, Farbfilter, Vorlesen, Untertitel ...) ----------
