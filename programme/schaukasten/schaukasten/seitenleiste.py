@@ -326,6 +326,9 @@ class Seitenleiste(Gtk.Box):
             zeile_text = Gtk.Label(xalign=0)
             zeile_text.set_markup(text)
             zeile_text.set_ellipsize(Pango.EllipsizeMode.END)
+            zeile_text.set_line_wrap(True)
+            zeile_text.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            zeile_text.set_lines(2)         # höchstens zwei Zeilen, dann …
             zeile_text.set_max_width_chars(1)
             box.pack_start(kopf, False, False, 0)
             box.pack_start(zeile_text, False, False, 0)

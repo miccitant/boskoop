@@ -762,7 +762,7 @@ class Fenster:
         if pos < 0:
             return GLib.markup_escape_text(t)
         vorn = t[:pos]
-        platz = max(8, 26 - len(gesucht))     # so viel Text vor dem Treffer passt in die Zeile
+        platz = max(8, 18 - len(gesucht))     # ein, zwei Wörter vor dem Treffer, damit er sichtbar bleibt
         if len(vorn) > platz:
             # vorn kürzen, aber nur an einer Wortgrenze
             rest = vorn[-platz:]
