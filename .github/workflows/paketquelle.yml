@@ -51,8 +51,12 @@ jobs:
       - uses: actions/checkout@v5
       - name: Mint-System holen
         run: |
+          # Die Docker-Hub-Anmeldung, die GitHub auf seinen Servern hinterlegt, ging zeitweise nicht ("incorrect
+          # username or password", danach "too many failed login attempts"). Das Bild ist oeffentlich: dann ohne.
+          leer=$(mktemp -d)
           for i in 1 2 3 4 5 6; do
             docker pull -q "$BILD" 2> fehler.txt && exit 0
+            DOCKER_CONFIG=$leer docker pull -q "$BILD" 2>> fehler.txt && exit 0
             # als Anmerkung, damit man den Grund auch ohne Protokoll sieht
             echo "::warning::Versuch $i: $(tail -c 300 fehler.txt | tr '\n' ' ')"; sleep $((i * 30))
           done
