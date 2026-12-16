@@ -76,7 +76,7 @@ Tip: Before installing, briefly try from the stick whether Wi-Fi, sound and the 
 
 ## Bringing over data from the old Mac
 
-In the menu under Accessories > "Import Data from Mac" (and in the Welcome tour). Sources:
+In the Welcome tour, and any time later: press ⌘ + Space and type "migration", in Fruit Basket, or in System Settings > General ("Import Data from Mac"). Sources:
 
 - **Time Machine backup** on an HFS+ drive (macOS up to 10.15 Catalina). Every saved backup can be chosen; the latest is preselected.
 - **A Mac's drive**, HFS+ or APFS: taken out and in a USB enclosure, or the old Mac itself over Thunderbolt/FireWire in Target Disk Mode (hold T while turning it on).

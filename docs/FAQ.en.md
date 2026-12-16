@@ -29,6 +29,9 @@ Simple, in three steps:
 
 Your backup is only read. Two limits: Time Machine backups work up to macOS 10.15 Catalina, and drives encrypted with FileVault must be decrypted on the Mac first.
 
+### I skipped the import in the Welcome tour. Can I do it later?
+Yes, any time and as often as you like: press ⌘ + Space and type "migration", in Fruit Basket, or in System Settings > General, then open "Import Data from Mac". Files already brought over are not copied twice.
+
 ### And my passwords?
 Export them on the Mac (Safari › Settings › Passwords › Export) and import the file into KeePassXC, which is already installed. Then delete the exported file.
 

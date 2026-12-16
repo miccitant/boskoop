@@ -76,7 +76,7 @@ Tipp: Vor dem Installieren kurz vom Stick ausprobieren, ob WLAN, Ton und Trackpa
 
 ## Daten vom alten Mac übernehmen
 
-Im Menü unter Zubehör > „Daten vom Mac übernehmen“ (und in der Willkommenstour). Quellen:
+In der Willkommenstour, und jederzeit wieder: ⌘ + Leertaste drücken und „Umzug“ tippen, im Obstkorb, oder in den Systemeinstellungen unter Allgemein („Daten vom Mac übernehmen“). Quellen:
 
 - **Time Machine-Backup** auf einer HFS+-Festplatte (macOS bis 10.15 Catalina). Jeder gespeicherte Stand ist wählbar, der neueste ist vorausgewählt.
 - **Festplatte eines Macs**, HFS+ oder APFS: ausgebaut im USB-Gehäuse, oder der alte Mac selbst per Thunderbolt/FireWire im Festplattenmodus (beim Einschalten T halten).
