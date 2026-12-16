@@ -227,6 +227,12 @@ put $EX/boskoop-platte.icns usr/share/boskoop/extern/boskoop-platte.icns 644
 put $EX/boskoop-extern-live.desktop etc/xdg/autostart/boskoop-extern-live.desktop 644
 put $EX/90boskoop-extern etc/apt/apt.conf.d/90boskoop-extern 644
 
+# ---------- Live-Stick: Uhrzeit in der richtigen Zeitzone (statt UTC) ----------
+LZ=$C/programme/live-zeitzone
+put $LZ/boskoop-live-zeitzone          usr/local/sbin/boskoop-live-zeitzone 755
+put $LZ/boskoop-live-zeitzone.service  etc/systemd/system/boskoop-live-zeitzone.service 644
+put $LZ/90-boskoop-live-zeitzone       etc/NetworkManager/dispatcher.d/90-boskoop-live-zeitzone 755
+
 # ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
 AB=$C/programme/abstimmung
 put $AB/boskoop-speicher          usr/local/sbin/boskoop-speicher 755

@@ -1,0 +1,42 @@
+#!/bin/sh
+# boskoop-live-zeitzone: richtige Uhrzeit beim Ausprobieren vom Stick (Live-Sitzung).
+# Ohne das zeigt die Uhr oben rechts UTC, in Oesterreich und Deutschland also eine Stunde zu wenig.
+#   boskoop-live-zeitzone start   beim Hochfahren: Zeitzone passend zur Sprache aus dem Startmenue
+#                                 (Deutsch: Europe/Berlin, gleiche Uhrzeit wie Wien und Zuerich)
+#   boskoop-live-zeitzone netz    sobald Internet da ist (NetworkManager): Zeitzone wie der Installer
+#                                 ueber geoip.ubuntu.com bestimmen, einmal pro Start
+# Tut nur in der Live-Sitzung etwas (boot=casper); im installierten System waehlt man die Zeitzone im Installer.
+K=${BOSKOOP_CMDLINE:-/proc/cmdline}; E=${BOSKOOP_ETC:-/etc}   # zum Testen umlenkbar
+grep -qw 'boot=casper' "$K" 2>/dev/null || exit 0
+Z=/usr/share/zoneinfo
+setzen() {   # $1 Zeitzone, z. B. Europe/Vienna
+    [ -n "$1" ] && [ -f "$Z/$1" ] || return 1
+    [ "$(cat "$E/timezone" 2>/dev/null)" = "$1" ] && return 0
+    # laeuft timedated, sagt es den Programmen Bescheid; sonst (frueh beim Start) direkt schreiben
+    [ -n "${BOSKOOP_ETC:-}" ] || timedatectl set-timezone "$1" 2>/dev/null || ln -sf "$Z/$1" "$E/localtime"
+    [ -z "${BOSKOOP_ETC:-}" ] || ln -sf "$Z/$1" "$E/localtime"
+    echo "$1" > "$E/timezone"
+}
+case "$1" in
+start)
+    L=$(tr ' ' '\n' < "$K" | sed -n 's/^locale=//p' | tail -1)
+    [ -n "$L" ] || L=$(sed -n 's/^LANG=//p' "$E/default/locale" 2>/dev/null | tr -d '"' | tail -1)
+    case "$L" in
+        de_AT*) TZ_NEU=Europe/Vienna ;;
+        de_CH*) TZ_NEU=Europe/Zurich ;;
+        de_*)   TZ_NEU=Europe/Berlin ;;
+        en_GB*) TZ_NEU=Europe/London ;;
+        *)      TZ_NEU="" ;;
+    esac
+    [ -n "$TZ_NEU" ] && setzen "$TZ_NEU"
+    ;;
+netz)
+    M=${BOSKOOP_MARKE:-/run/boskoop-live-zeitzone}
+    [ -e "$M" ] && exit 0
+    X=$(curl -fsS --max-time 8 https://geoip.ubuntu.com/lookup 2>/dev/null) || exit 0
+    TZ_NEU=$(printf '%s' "$X" | sed -n 's#.*<TimeZone>\([A-Za-z0-9_+/-]*\)</TimeZone>.*#\1#p')
+    case "$TZ_NEU" in *..*|/*|"") exit 0 ;; esac
+    setzen "$TZ_NEU" && echo "$TZ_NEU" > "$M"
+    ;;
+esac
+exit 0

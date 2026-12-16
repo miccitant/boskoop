@@ -1,0 +1,6 @@
+#!/bin/sh
+# NetworkManager: Internet da -> in der Live-Sitzung die Zeitzone wie der Installer bestimmen
+case "$2" in up|connectivity-change) ;; *) exit 0 ;; esac
+grep -qw 'boot=casper' /proc/cmdline 2>/dev/null || exit 0
+[ -x /usr/local/sbin/boskoop-live-zeitzone ] && /usr/local/sbin/boskoop-live-zeitzone netz >/dev/null 2>&1 &
+exit 0
