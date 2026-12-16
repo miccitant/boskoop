@@ -8,7 +8,7 @@ Fotos und Dateien drahtlos mit dem iPhone tauschen, so einfach wie AirDrop. Ein 
 | **Zum iPhone schicken** | Dateien wählen (oder in der Spürnase Rechtsklick „An iPhone schicken (QR-Code)“), QR-Code scannen. Bilder lange drücken → „Zu Fotos hinzufügen“, andere Dateien „Laden“. | nichts |
 | **Brieftaube aufs iPhone holen** | QR-Code zu LocalSend im App Store, vier Schritte, Name dieses Macs in LocalSend, Knopf „Brieftaube öffnen“. | LocalSend (gratis) |
 
-Technik: `boskoop-brieftaube-iphone` startet nur solange das Fenster offen ist einen kleinen Webserver (Python, Port **53318**) mit einem zufälligen Schlüssel in der Adresse. Die Firewall lässt den Port nur aus privaten Netzen durch (`paket/postinst`). Nichts geht ins Internet. Symbol `boskoop-brieftaube-iphone.svg` aus der Pixel-Symbol-Reihe. QR-Codes mit der Bibliothek von Project Nayuki (`qrcodegen.py`, MIT, siehe THIRD-PARTY.md).
+Technik: `boskoop-brieftaube-iphone` startet nur solange das Fenster offen ist einen kleinen Webserver (Python, Port **53318**) mit einem zufälligen Schlüssel in der Adresse. Die Firewall lässt den Port nur aus privaten Netzen durch (`paket/postinst`). Nichts geht ins Internet. Symbol `boskoop-brieftaube-iphone` aus der Pixel-Symbol-Reihe (programme/pixel-symbole). QR-Codes mit der Bibliothek von Project Nayuki (`qrcodegen.py`, MIT, siehe THIRD-PARTY.md).
 
 - Start: Lupe („airdrop“, „iphone“, „qr“), Systemeinstellungen → Freigaben, Spürnase-Rechtsklick.
 - `boskoop-brieftaube-iphone --senden DATEI…`, `--empfangen`, `--app` öffnen gleich die passende Seite.

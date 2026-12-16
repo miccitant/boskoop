@@ -410,14 +410,12 @@ IF=$C/programme/iphone-fotos
 put $IF/boskoop-iphone-fotos          usr/local/bin/boskoop-iphone-fotos 755
 put $IF/boskoop-iphone-fotos.desktop  usr/local/share/applications/boskoop-iphone-fotos.desktop 644
 put $IF/mitteilung-stumm.sh          usr/share/boskoop/iphone-fotos/mitteilung-stumm.sh 755
-put $IF/boskoop-iphone-fotos.svg      usr/share/icons/hicolor/scalable/apps/boskoop-iphone-fotos.svg 644
 
 # ---------- Brieftaube und iPhone: QR-Code ohne App, LocalSend einrichten ----------
 BT=$C/programme/brieftaube
 put $BT/boskoop-brieftaube-iphone          usr/local/bin/boskoop-brieftaube-iphone 755
 put $BT/boskoop-brieftaube-iphone.desktop  usr/local/share/applications/boskoop-brieftaube-iphone.desktop 644
 put $BT/qrcodegen.py                       usr/share/boskoop/lib/qrcodegen.py 644
-put $BT/boskoop-brieftaube-iphone.svg      usr/share/icons/hicolor/scalable/apps/boskoop-brieftaube-iphone.svg 644
 
 # ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------
 PK=$C/programme/papierkorb
