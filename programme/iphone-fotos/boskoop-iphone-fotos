@@ -12,6 +12,7 @@ wandelt HEIC auf Wunsch in JPEG und oeffnet danach Fotos (Shotwell liest den Bil
 import gettext
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -109,6 +110,7 @@ def neue_dateien(wurzel, zaehler=None, abbruch=None):
             break
     alt = schon_da()
     erg, alle = [], [0]
+    nummern = []
 
     def gehen(ordner):
         try:
@@ -128,13 +130,20 @@ def neue_dateien(wurzel, zaehler=None, abbruch=None):
                 continue
             g = info.get_size()
             alle[0] += 1
+            m = re.match(r"IMG_(\d+)\.", name, re.I)
+            if m:
+                nummern.append(int(m.group(1)))
             if zaehler and alle[0] % 25 == 0:
                 zaehler(alle[0])
             mt = info.get_attribute_uint64("time::modified") or time.time()
             if schluessel(name, g) not in alt:
                 erg.append((kind, name, g, mt))
     gehen(start)
+    neue_dateien.nur_teil = bool(nummern) and max(nummern) - len(set(nummern)) > 300
     return erg, dcim, alle[0]
+
+
+neue_dateien.nur_teil = False
 
 
 def nach_jpeg(pfad):
@@ -440,6 +449,11 @@ def dialog(automatisch=False):
             haupt.set_label(N_("%d neues Objekt importieren", "Alle %d neuen Objekte importieren", len(d)) % len(d))
             if any(n.lower().endswith((".heic", ".heif")) for _f, n, _g, _m in d):
                 jpeg.show()
+        if neue_dateien.nur_teil:
+            # iCloud-Fotos mit "iPhone-Speicher optimieren": per Kabel kommen nur die Originale, die am iPhone liegen
+            h.status(_("Fehlen Fotos? Mit iCloud-Fotos und „iPhone-Speicher optimieren“ liegen die meisten "
+                       "Originale nur in iCloud. Am iPhone: Einstellungen › Fotos › „Laden und Originale "
+                       "behalten“, oder iCloud-Fotos in boskoop öffnen."))
         haupt.set_sensitive(True)
         finder.set_sensitive(True)
 
