@@ -1,0 +1,13 @@
+[Unit]
+Description=Live-Stick: Uhrzeit in der Zeitzone der gewaehlten Sprache
+ConditionKernelCommandLine=boot=casper
+DefaultDependencies=no
+After=local-fs.target
+Before=display-manager.service lightdm.service sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boskoop-live-zeitzone start
+
+[Install]
+WantedBy=sysinit.target

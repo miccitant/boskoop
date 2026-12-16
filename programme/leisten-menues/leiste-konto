@@ -64,6 +64,9 @@ verstecken_rest() { # Tray-Symbole, die die Menues oben rechts ersetzen
     if [ ! -e "$HOME/.config/autostart/leise-leiste.desktop" ]; then
         printf '[Desktop Entry]\nType=Application\nName=Leise / Power\nHidden=true\n' > "$HOME/.config/autostart/leise-leiste.desktop"
         echo "autostart leise-leiste" >> "$V"
+    elif grep -qx 'Name=Leise / Power' "$HOME/.config/autostart/leise-leiste.desktop" && ! grep -qs '^autostart leise-leiste' "$V"; then
+        # neues Konto: die Vorlage bringt die Datei schon mit; merken, damit "aus" das Symbol zurueckholt
+        echo "autostart leise-leiste" >> "$V"
     fi
     pkill -u "$(id -u)" -f /usr/local/bin/leise-leiste 2>/dev/null
 }
@@ -128,11 +131,21 @@ else
                 versteckt) zeigen "$a" "$b" "$rest" ;;
                 nm-applet) gsettings set org.gnome.nm-applet show-applet "$a" 2>/dev/null ;;
                 blueman) gsettings set org.blueman.general plugin-list "$a${b:+ $b}${rest:+ $rest}" 2>/dev/null ;;
+                menues-vorlage) vorlage=1 ;;
                 autostart) rm -f "$HOME/.config/autostart/leise-leiste.desktop"
                            [ -x /usr/local/bin/leise-leiste ] && (setsid /usr/local/bin/leise-leiste >/dev/null 2>&1 &) ;;
             esac
         done < "$V"
         rm -f "$V"
+        # Konten aus der ISO-Vorlage: dort sind WLAN- und Bluetooth-Symbol schon ab Werk aus
+        # (Voreinstellung in /etc/dconf). Wer die Menues ausschaltet, will die Symbole wieder sehen.
+        if [ -n "${vorlage:-}" ]; then
+            gsettings set org.gnome.nm-applet show-applet true 2>/dev/null
+            BM=$(gsettings get org.blueman.general plugin-list 2>/dev/null) && NEU_BM=$(python3 -c 'import ast,sys
+v=sys.argv[1]; v=v[3:] if v.startswith("@as") else v
+l=[x for x in ast.literal_eval(v.strip()) if x not in ("!StatusIcon", "!ShowConnected")]
+print("[" + ", ".join(repr(x) for x in l) + "]")' "$BM") && gsettings set org.blueman.general plugin-list "$NEU_BM" 2>/dev/null
+        fi
         geaendert=1
     fi
 fi
