@@ -100,6 +100,18 @@ for L in /usr/share/boskoop/mimeapps/*.list; do
     done
 done
 
+# Schaukasten (eigene Vorschau-App) loest Mints Standard-Betrachter ab: Eintraege, die noch auf
+# Xreader, Xviewer, Pix, Eye of GNOME, Atril oder Evince zeigen, gehen an Schaukasten
+SKL=/usr/share/boskoop/mimeapps/schaukasten.list
+if [ -f "$SKL" ] && [ -f $M ]; then
+    grep '=' "$SKL" | while IFS= read -r z; do
+        k=${z%%=*}
+        if grep -Eq "^$k=(xreader|xviewer|pix|org\.gnome\.eog|eog|atril|org\.gnome\.Evince|evince|org\.x\.reader|org\.x\.viewer)\.desktop" $M; then
+            sed -i "s|^$k=.*|$z|" $M
+        fi
+    done
+fi
+
 # Hintergrundbilder: Xfce-Auswahl zeigt die boskoop-Bilder (auch neu dazugekommene)
 if [ -d /usr/share/xfce4/backdrops ]; then
     for f in /usr/share/backgrounds/boskoop/*.jpg; do

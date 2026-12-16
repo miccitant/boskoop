@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Schaukasten (EN: Showcase): boskoops eigene Vorschau für Bilder und PDFs.
+  boskoop-vorschau [DATEI ...]     öffnen (mehrere Bilder kommen in ein Fenster)
+Der Code liegt in /usr/lib/boskoop/schaukasten (im Repo: programme/schaukasten/schaukasten)."""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isdir(os.path.join(ort, "schaukasten")):
+        sys.path.insert(0, ort)
+        break
+
+from schaukasten.app import main  # noqa: E402
+
+sys.exit(main())

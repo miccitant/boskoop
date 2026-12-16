@@ -117,6 +117,12 @@ put $M/bildschirmfoto/boskoop-bildschirmfoto  usr/local/bin/boskoop-bildschirmfo
 put $M/bildschirmfoto/boskoop-aufnahme       usr/local/bin/boskoop-aufnahme 755
 put $M/bildschirmfoto/boskoop-markieren      usr/local/bin/boskoop-markieren 755
 put $M/bildschirmfoto/boskoop-markieren.desktop usr/local/share/applications/boskoop-markieren.desktop 644
+# Schaukasten: eigene Vorschau für Bilder und PDFs (benutzt den Markieren-Editor von oben)
+SK=$C/programme/schaukasten
+put $SK/boskoop-vorschau usr/local/bin/boskoop-vorschau 755
+put $SK/boskoop-vorschau.desktop usr/local/share/applications/boskoop-vorschau.desktop 644
+put $SK/mimeapps.list usr/share/boskoop/mimeapps/schaukasten.list 644
+for f in "$SK"/schaukasten/*.py; do put "$f" "usr/lib/boskoop/schaukasten/$(basename "$f")" 644; done
 put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
@@ -510,6 +516,10 @@ put $C/paket/boskoop-archiv.gpg usr/share/keyrings/boskoop-archiv.gpg 644
 put $C/paket/boskoop.list       etc/apt/sources.list.d/boskoop.list 644
 
 find "$R" -name '__pycache__' -prune -exec rm -rf {} +
+# Schaukasten ist ein Paket aus mehreren Modulen: fertig übersetzt ausliefern (schneller Start)
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/schaukasten",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/schaukasten"
 # grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
 sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
     willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore \

@@ -20,18 +20,16 @@ MARKE = "X-Boskoop-Mac-Namen=1"
 
 # Kandidaten-Dateinamen -> Aenderungen. name/generic: (Englisch, Deutsch). such: Suchwoerter.
 TABELLE = [
+    # "Vorschau" ist seit dem Schaukasten (boskoop-vorschau) eine eigene App: Xreader und Xviewer bleiben
+    # unter ihrem eigenen Namen, PDF Arranger macht der Schaukasten mit (Seitenleiste)
     (["xreader.desktop"], dict(
-        name=("Preview", "Vorschau"), generic=("PDF Viewer (Xreader)", "PDF-Betrachter (Xreader)"),
-        such="Preview;Vorschau;Xreader;PDF;Formular;Form;Markieren;Highlight;")),
+        generic=("PDF Viewer (Xreader)", "PDF-Betrachter (Xreader)"), such="Xreader;PDF;")),
     (["xviewer.desktop"], dict(
-        such="Preview;Vorschau;Bild;Image;Foto;Photo;")),
-    (["com.github.jeromerobert.pdfarranger.desktop", "pdfarranger.desktop"], dict(
-        name=("PDF Arranger", "PDF-Seiten"), generic=("Arrange and merge PDF files",
-                                                 "PDF-Seiten ordnen und zusammenfügen (PDF Arranger)"),
-        such="Preview;Vorschau;PDF Arranger;zusammenfügen;merge;Seiten;drehen;rotate;")),
+        such="Bild;Image;Foto;Photo;")),
+    (["com.github.jeromerobert.pdfarranger.desktop", "pdfarranger.desktop"], dict(versteckt=True)),
     (["com.github.xournalpp.xournalpp.desktop", "xournalpp.desktop"], dict(
-        generic=("Sign and mark up PDFs", "PDFs unterschreiben und markieren"),
-        such="Preview;Vorschau;Unterschrift;unterschreiben;Signature;sign;PDF;Markup;")),
+        generic=("Handwritten notes and PDF drawing", "Handschriftliche Notizen, auf PDFs zeichnen"),
+        such="Notizen;Notes;Handschrift;Stift;Pen;PDF;")),
     (["org.gnome.Shotwell.desktop", "shotwell.desktop"], dict(
         name=("Photos", "Fotos"), generic=("Photo library (Shotwell)", "Fotomediathek (Shotwell)"),
         such="Shotwell;Fotos;Photos;iPhoto;Mediathek;Library;Import;iPhone;Album;")),
