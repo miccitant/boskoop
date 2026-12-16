@@ -5,7 +5,7 @@ boskoops eigene App zum Ansehen und Bearbeiten von PDFs und Bildern, wie Vorscha
 ## Was sie kann
 
 - **Ansehen:** PDFs und Bilder (auch HEIC, WebP, AVIF), mehrere Bilder in einem Fenster, Miniaturen und Inhaltsverzeichnis in der Seitenleiste, Zoom (⌘+/⌘−, Zwei-Finger-Zoom, ⌘ + Scrollen), Diashow, Drucken.
-- **PDF:** Suche (⌘F) mit Trefferliste, Text auswählen und kopieren, Links, Formulare ausfüllen, Seiten drehen, löschen, duplizieren, per Ziehen ordnen, Seiten aus anderen PDFs oder Bildern einfügen (auch per Ziehen zwischen Fenstern), leere Seite, Passwort setzen oder entfernen, Dateigröße reduzieren, Seiten als Bilder exportieren.
+- **PDF:** Suche (⌘F) mit Trefferliste in der Seitenleiste (Zeile mit fettem Treffer, wie am Mac), Text auswählen und kopieren, Links, Formulare ausfüllen, Seiten drehen, löschen, duplizieren, per Ziehen ordnen, Seiten aus anderen PDFs oder Bildern einfügen (auch per Ziehen zwischen Fenstern), leere Seite, Passwort setzen oder entfernen, Dateigröße reduzieren, Seiten als Bilder exportieren.
 - **Markieren (⇧⌘A):** der Markieren-Editor von boskoop (Stift, Formen, Text, Pfeile, Lupe, Verpixeln, Unterschrift). In PDFs bleibt das Markierte Vektor und lässt sich nach dem Öffnen wieder bearbeiten.
 - **Unterschriften:** mit dem Trackpad zeichnen oder aus einem Foto; liegen in `~/.config/boskoop/unterschriften.json` (nur für dich lesbar).
 - **Bilder:** Rechteck auswählen, zuschneiden (⌘K), drehen, spiegeln, Größe anpassen, Farbe anpassen (Belichtung, Kontrast, Lichter, Tiefen, Sättigung, Farbtemperatur, Sepia, Schärfe) mit Live-Vorschau, Hintergrund entfernen, exportieren als PNG, JPEG, HEIC, WebP, AVIF, TIFF, PDF.

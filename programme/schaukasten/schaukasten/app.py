@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import time
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -80,7 +81,6 @@ class App(Gtk.Application):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Gtk.Window.set_default_icon_name("boskoop-vorschau")
-        self.set_menubar(self._menue())
         for aktion, tasten in (
                 ("win.oeffnen", ["<Primary>o"]), ("win.neu-zwischenablage", ["<Primary>n"]),
                 ("win.schliessen", ["<Primary>w"]), ("win.sichern", ["<Primary>s"]),
@@ -97,6 +97,7 @@ class App(Gtk.Application):
                 ("win.rechts-drehen", ["<Primary>r"]), ("win.zuschneiden", ["<Primary>k"]),
                 ("win.farbe", ["<Primary><Alt>c"]), ("win.info", ["<Primary>i"]),
                 ("win.duplizieren", ["<Primary>d"]), ("app.beenden", ["<Primary>q"]),
+                ("app.ausblenden", ["<Primary>h"]), ("app.minimieren", ["<Primary>m"]),
                 ("win.neues-fenster", ["<Primary><Alt>n"])):
             self.set_accels_for_action(aktion, tasten)
         a = Gio.SimpleAction.new("beenden", None)
@@ -105,20 +106,48 @@ class App(Gtk.Application):
         a = Gio.SimpleAction.new("ueber", None)
         a.connect("activate", lambda *_: self._ueber())
         self.add_action(a)
+        for name, fn in (("ausblenden", lambda: [w.iconify() for w in self.get_windows()]),
+                         ("minimieren", lambda: self.get_active_window() and self.get_active_window().iconify()),
+                         ("zoomen", self._zoomen)):
+            a = Gio.SimpleAction.new(name, None)
+            a.connect("activate", lambda _a, _p, f=fn: f())
+            self.add_action(a)
+        # Als App-Menü: die Leiste oben zeigt es unter dem fetten Programmnamen (wie am Mac), für jedes
+        # Fenster gleich; ohne globales Menü setzt GTK es als erstes Menü ins Fenster
+        self.set_app_menu(self._app_menue())
+        self.set_menubar(self._menue())
         # "Unterschreiben oder markieren" im Finder-Rechtsklick: Datei öffnen und gleich markieren
         a = Gio.SimpleAction.new("markieren", GLib.VariantType.new("as"))
-        a.connect("activate", lambda _a, v: self.oeffnen(v.unpack(), markieren=True))
+        a.connect("activate", lambda _a, v: self._markieren_von_aussen(v.unpack()))
         self.add_action(a)
 
+    def _zoomen(self):
+        w = self.get_active_window()
+        if w:
+            w.unmaximize() if w.is_maximized() else w.maximize()
+
+    def _abschnitt(self, *eintraege):
+        m = Gio.Menu()
+        for e in eintraege:
+            if isinstance(e, tuple) and isinstance(e[1], Gio.Menu):
+                m.append_submenu(e[0], e[1])
+                continue
+            item = Gio.MenuItem.new(e[0], e[1])
+            tasten = self.get_accels_for_action(e[1])
+            if tasten:      # die Leiste oben liest das Kürzel nur aus dem Menü selbst
+                item.set_attribute_value("accel", GLib.Variant("s", tasten[0]))
+            m.append_item(item)
+        return m
+
+    def _app_menue(self):
+        m = Gio.Menu()
+        m.append_section(None, self._abschnitt((_("Über %s") % NAME, "app.ueber")))
+        m.append_section(None, self._abschnitt((_("%s ausblenden") % NAME, "app.ausblenden")))
+        m.append_section(None, self._abschnitt((_("%s beenden") % NAME, "app.beenden")))
+        return m
+
     def _menue(self):
-        def abschnitt(*eintraege):
-            m = Gio.Menu()
-            for e in eintraege:
-                if isinstance(e, tuple) and isinstance(e[1], Gio.Menu):
-                    m.append_submenu(e[0], e[1])
-                else:
-                    m.append(e[0], e[1])
-            return m
+        abschnitt = self._abschnitt
 
         def menue(*abschnitte):
             m = Gio.Menu()
@@ -126,8 +155,6 @@ class App(Gtk.Application):
                 m.append_section(None, a)
             return m
         leiste = Gio.Menu()
-        leiste.append_submenu(NAME, menue(abschnitt((_("Über %s") % NAME, "app.ueber")),
-                                          abschnitt((_("%s beenden") % NAME, "app.beenden"))))
         foto = abschnitt((_("Aus Auswahl …"), "win.foto-auswahl"), (_("Aus Fenster …"), "win.foto-fenster"),
                          (_("Ganzer Bildschirm"), "win.foto-ganz"))
         leiste.append_submenu(_("Ablage"), menue(
@@ -165,9 +192,19 @@ class App(Gtk.Application):
                       (_("Farbe anpassen …"), "win.farbe"), (_("Hintergrund entfernen"), "win.hintergrund")),
             abschnitt((_("Text erkennen"), "win.ocr")),
             abschnitt((_("Informationen"), "win.info"))))
+        leiste.append_submenu(_("Fenster"), menue(
+            abschnitt((_("Im Dock ablegen"), "app.minimieren"), (_("Zoomen"), "app.zoomen")),
+            abschnitt((_("Neues Fenster"), "win.neues-fenster"))))
         return leiste
 
+    def _markieren_von_aussen(self, pfade):
+        self._markiert_um = time.monotonic()
+        self.oeffnen(pfade, markieren=True)
+
     def do_activate(self):
+        # gleich nach "--markieren" von außen kommt noch ein activate: das neue Fenster bleibt vorn
+        if time.monotonic() - getattr(self, "_markiert_um", -9) < 2:
+            return
         w = self.get_active_window()
         if w:
             w.present()
@@ -246,7 +283,8 @@ def main():
         pfade = [os.path.abspath(p) for p in argv[1:] if not p.startswith("-")]
         app.register(None)
         if app.get_is_remote():
+            # an die laufende App schicken; run() ohne Dateien meldet sich danach sauber vom D-Bus ab
             app.activate_action("markieren", GLib.Variant("as", pfade))
-            return 0
+            return app.run(argv[:1])
         app.markieren_danach = True
     return app.run(argv)

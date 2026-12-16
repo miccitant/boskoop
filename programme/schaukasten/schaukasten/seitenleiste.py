@@ -192,6 +192,20 @@ class Seitenleiste(Gtk.Box):
         r2.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         r2.add(self.inhalt)
         self.stapel.add_titled(r2, "inhalt", _("Inhalt"))
+
+        # Suchergebnisse wie in Vorschau am Mac: Seite und die Zeile mit dem Treffer
+        self.trefferliste = Gtk.ListBox()
+        self.trefferliste.set_activate_on_single_click(True)
+        self.trefferliste.connect("row-selected", self._treffer_gewaehlt)
+        r3 = Gtk.ScrolledWindow()
+        r3.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        r3.add(self.trefferliste)
+        r3.show_all()
+        self.stapel.add_titled(r3, "treffer", _("Treffer"))
+        r3.set_visible(False)
+        self._inhalt_da = False
+        self._treffer_an = False
+        self._treffer_zahl = 0
         self._ohne_signal = False
         self._ziel = None
 
@@ -266,9 +280,81 @@ class Seitenleiste(Gtk.Box):
                 da = True
         r = self.stapel.get_child_by_name("inhalt")
         r.set_visible(da)
-        self.wahl.set_visible(da)
-        if not da:
+        self._inhalt_da = da
+        self.wahl.set_visible(da or self._treffer_an)
+        if not da and self.stapel.get_visible_child_name() == "inhalt":
             self.stapel.set_visible_child_name("miniaturen")
+
+    # ---------------------------------------------------------------- Suchergebnisse
+    GRENZE = 400    # mehr Zeilen bremsen nur; die Pfeile im Suchfeld gehen trotzdem durch alle
+
+    def treffer_beginnen(self):
+        for z in self.trefferliste.get_children():
+            z.destroy()
+        self._treffer_zahl = 0
+        self._treffer_an = True
+        r = self.stapel.get_child_by_name("treffer")
+        r.set_visible(True)
+        self.wahl.set_visible(True)
+        self.stapel.set_visible_child_name("treffer")
+
+    def treffer_dazu(self, eintraege):
+        """eintraege: (Nummer in der Trefferliste, Seitennummer, Zeilentext als Pango-Markup)"""
+        for k, seite, text in eintraege:
+            if self._treffer_zahl >= self.GRENZE:
+                return
+            self._treffer_zahl += 1
+            zeile = Gtk.ListBoxRow()
+            zeile.nummer = k
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            box.set_margin_start(10)
+            box.set_margin_end(10)
+            box.set_margin_top(5)
+            box.set_margin_bottom(5)
+            kopf = Gtk.Label(label=_("Seite %d") % (seite + 1), xalign=0)
+            kopf.get_style_context().add_class("dim-label")
+            kopf.set_attributes(_klein())
+            zeile_text = Gtk.Label(xalign=0)
+            zeile_text.set_markup(text)
+            zeile_text.set_ellipsize(Pango.EllipsizeMode.END)
+            zeile_text.set_max_width_chars(1)
+            box.pack_start(kopf, False, False, 0)
+            box.pack_start(zeile_text, False, False, 0)
+            zeile.add(box)
+            zeile.show_all()
+            self.trefferliste.add(zeile)
+
+    def treffer_markieren(self, k):
+        z = next((z for z in self.trefferliste.get_children() if z.nummer == k), None)
+        self._ohne_signal = True
+        if z is None:
+            self.trefferliste.unselect_all()
+        else:
+            self.trefferliste.select_row(z)
+            self._sichtbar_machen_in(self.trefferliste, z)
+        self._ohne_signal = False
+
+    def treffer_beenden(self):
+        self._treffer_an = False
+        for z in self.trefferliste.get_children():
+            z.destroy()
+        self.stapel.get_child_by_name("treffer").set_visible(False)
+        if self.stapel.get_visible_child_name() in ("treffer", None):
+            self.stapel.set_visible_child_name("miniaturen")
+        self.wahl.set_visible(self._inhalt_da)
+
+    def _treffer_gewaehlt(self, liste, zeile):
+        if zeile is not None and not self._ohne_signal:
+            self.fenster.treffer_waehlen(zeile.nummer)
+
+    def _sichtbar_machen_in(self, liste, z):
+        a = z.get_allocation()
+        adj = liste.get_parent().get_vadjustment() if isinstance(liste.get_parent(), Gtk.Viewport) \
+            else liste.get_adjustment()
+        if adj is None or a.height <= 1:
+            return
+        if a.y < adj.get_value() or a.y + a.height > adj.get_value() + adj.get_page_size():
+            adj.set_value(max(0, a.y - adj.get_page_size() / 3))
 
     def _inhalt_rek(self, it, eltern, q):
         while True:
@@ -377,3 +463,9 @@ class Seitenleiste(Gtk.Box):
             uris = sel.get_uris()
             if uris:
                 self.fenster.dateien_einfuegen(uris, dok, idx)
+
+
+def _klein():
+    at = Pango.AttrList()
+    at.insert(Pango.attr_scale_new(0.85))
+    return at

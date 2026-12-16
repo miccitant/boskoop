@@ -616,6 +616,7 @@ class Fenster:
     def seitenleiste_umschalten(self):
         an = not self.leiste_rahmen.get_reveal_child()
         self.leiste_rahmen.set_reveal_child(an)
+        self._leiste_fuer_suche = False
         self.app.einstellung_setzen("seitenleiste", an)
 
     # ---------------------------------------------------------------- Tasten
@@ -678,9 +679,15 @@ class Fenster:
         if not text or not self.dok or self.dok.art != "pdf":
             self.ansicht.queue_draw()
             self._titel()
+            self._treffer_leiste_zu()
             return
         dok = self.dok
         zustand = {"i": 0, "erster": True}
+        # Treffer stehen in der Seitenleiste; war sie zu, geht sie für die Suche auf
+        self.seitenleiste.treffer_beginnen()
+        if not self.leiste_rahmen.get_reveal_child():
+            self._leiste_fuer_suche = True
+            self.leiste_rahmen.set_reveal_child(True)
 
         def happen():
             if dok is not self.dok:
@@ -694,14 +701,19 @@ class Fenster:
                     rects = s.quelle.seite(s.index).find_text_with_options(text, Poppler.FindFlags.DEFAULT)
                 except Exception:
                     rects = []
+                neu = []
                 for r in rects or []:
-                    self.ansicht.treffer.append((i, (r.x1, h0 - r.y2, r.x2, h0 - r.y1)))
+                    rect = (r.x1, h0 - r.y2, r.x2, h0 - r.y1)
+                    neu.append((len(self.ansicht.treffer), i, self._trefferzeile(s, rect, text)))
+                    self.ansicht.treffer.append((i, rect))
+                self.seitenleiste.treffer_dazu(neu)
             zustand["i"] = ende
             if self.ansicht.treffer and zustand["erster"]:
                 zustand["erster"] = False
                 # ersten Treffer ab der aktuellen Seite zeigen
                 n = next((k for k, t in enumerate(self.ansicht.treffer) if t[0] >= self.ansicht.aktuelle), 0)
                 self.ansicht.treffer_zeigen(n)
+                self.seitenleiste.treffer_markieren(n)
             self.untertitel.set_text(anz(len(self.ansicht.treffer), "%d Treffer", "%d Treffer") +
                                      ("" if ende >= len(dok.seiten) else " …"))
             self.ansicht.queue_draw()
@@ -719,9 +731,44 @@ class Fenster:
 
     def suche_weiter(self, schritt):
         if self.ansicht.treffer:
-            self.ansicht.treffer_zeigen(self.ansicht.treffer_jetzt + schritt)
-            n = len(self.ansicht.treffer)
-            self.untertitel.set_text(_("Treffer %d von %d") % (self.ansicht.treffer_jetzt + 1, n))
+            self.treffer_waehlen(self.ansicht.treffer_jetzt + schritt)
+
+    def treffer_waehlen(self, k):
+        if not self.ansicht.treffer:
+            return
+        self.ansicht.treffer_zeigen(k)
+        n = len(self.ansicht.treffer)
+        self.untertitel.set_text(_("Treffer %d von %d") % (self.ansicht.treffer_jetzt + 1, n))
+        self.seitenleiste.treffer_markieren(self.ansicht.treffer_jetzt)
+
+    def _trefferzeile(self, s, rect, gesucht):
+        """Zeile mit dem Treffer für die Liste in der Seitenleiste (Pango-Markup, Treffer fett,
+        vorne gekürzt, damit der Treffer sichtbar bleibt)"""
+        w0, _h0 = s.grundgroesse()
+        x0, y0, x1, y1 = rect
+        mitte = (y0 + y1) / 2
+        r = Poppler.Rectangle()
+        r.x1, r.x2 = 0, w0
+        r.y1, r.y2 = mitte - 1, mitte + 1
+        try:
+            t = s.quelle.seite(s.index).get_text_for_area(r) or ""
+        except Exception:
+            t = ""
+        t = " ".join(t.split())
+        pos = t.lower().find(gesucht.lower())
+        if pos < 0:
+            return GLib.markup_escape_text(t)
+        vorn = t[:pos]
+        if len(vorn) > 16:
+            vorn = "…" + vorn[-15:].lstrip()
+        return (GLib.markup_escape_text(vorn) + "<b>" + GLib.markup_escape_text(t[pos:pos + len(gesucht)]) +
+                "</b>" + GLib.markup_escape_text(t[pos + len(gesucht):]))
+
+    def _treffer_leiste_zu(self):
+        self.seitenleiste.treffer_beenden()
+        if getattr(self, "_leiste_fuer_suche", False):
+            self._leiste_fuer_suche = False
+            self.leiste_rahmen.set_reveal_child(False)
 
     # ---------------------------------------------------------------- Formulare
     def formular_feld_bei(self, i, px, py):
