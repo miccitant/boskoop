@@ -477,13 +477,18 @@ def geraet_suchen(fertig, neu_einhaengen=False):
 
 
 # ----------------------------------------------------------------------------------- Fenster
+def _symbol():
+    from gi.repository import Gtk
+    return "boskoop-iphone-fotos" if Gtk.IconTheme.get_default().has_icon("boskoop-iphone-fotos") else "camera-photo"
+
+
 def dialog(automatisch=False):
     sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib",
                     os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "fremde-programme")]
     from boskoop_hinweis import Hinweis
     from gi.repository import Gtk
 
-    h = Hinweis(_("Suche iPhone …"), _("Einen Moment, das iPhone meldet sich gleich."), "camera-photo",
+    h = Hinweis(_("Suche iPhone …"), _("Einen Moment, das iPhone meldet sich gleich."), _symbol(),
                 breite=300, programm=_("Fotos"))
     z = {"dateien": [], "wurzel": None, "name": "", "versuche": 0, "leer": 0, "abbruch": None,
          "frage_seit": 0, "nur_oeffnen": False}

@@ -451,7 +451,9 @@ def fenster(start=None, dateien=None):
         server_fehler = str(e)
 
     w = Gtk.Window(title=_("Mit dem iPhone teilen"))
-    w.set_icon_name("boskoop-brieftaube-iphone" if Gtk.IconTheme.get_default().has_icon("boskoop-brieftaube-iphone") else "phone")
+    eigen = "boskoop-brieftaube-iphone" if Gtk.IconTheme.get_default().has_icon("boskoop-brieftaube-iphone") \
+        else "send-to"
+    w.set_icon_name(eigen)
     w.set_default_size(440, 600)
     w.set_position(Gtk.WindowPosition.CENTER)
     w.get_style_context().add_class("brieftaube")
@@ -485,7 +487,7 @@ def fenster(start=None, dateien=None):
             zb.connect("clicked", lambda _b: zeigen("start"))
             box.pack_start(zb, False, False, 0)
         kopf = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        bild = Gtk.Image.new_from_icon_name("send-to", Gtk.IconSize.DIALOG)
+        bild = Gtk.Image.new_from_icon_name(eigen, Gtk.IconSize.DIALOG)
         bild.set_pixel_size(48)
         kopf.pack_start(bild, False, False, 0)
         tb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
