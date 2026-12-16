@@ -612,7 +612,8 @@ def fenster(arg):
         area.set_has_depth_buffer(False)
         area.set_has_stencil_buffer(False)
         area.set_auto_render(False)
-        zustand = {"jetzt": time.monotonic(), "zuletzt": 0, "tick": 0, "cpu": 0.0, "n": 0, "mess": time.monotonic()}
+        zustand = {"jetzt": time.monotonic(), "zuletzt": 0, "tick": 0, "cpu": 0.0, "n": 0, "mess": time.monotonic(),
+                   "abstaende": [], "vorher": None}
 
         def zurueckfallen(grund):
             if zeigen:
@@ -639,6 +640,11 @@ def fenster(arg):
             z.zeichnen(a.get_allocated_width() * f, a.get_allocated_height() * f, zustand["jetzt"])
             zustand["cpu"] += time.process_time() - t0
             zustand["n"] += 1
+            if zeigen:
+                jetzt = time.monotonic()
+                if zustand["vorher"] is not None:
+                    zustand["abstaende"].append(1000 * (jetzt - zustand["vorher"]))
+                zustand["vorher"] = jetzt
             return True
 
         def tick(a, uhr):
@@ -654,9 +660,12 @@ def fenster(arg):
                 zustand["jetzt"] = jetzt
                 a.queue_render()
             if zeigen and jetzt - zustand["mess"] >= 5:
-                print("%.0f Bilder/s, Python je Bild %.2f ms" % (zustand["n"] / (jetzt - zustand["mess"]),
-                                                               1000 * zustand["cpu"] / max(1, zustand["n"])), flush=True)
-                zustand.update(mess=jetzt, n=0, cpu=0.0)
+                ab = sorted(zustand["abstaende"]) or [0]
+                soll = 1000.0 / bilder
+                print("%.0f Bilder/s, Python je Bild %.2f ms, Abstand Mitte %.1f / laengster %.1f ms, %d%% verspaetet"
+                      % (zustand["n"] / (jetzt - zustand["mess"]), 1000 * zustand["cpu"] / max(1, zustand["n"]),
+                         ab[len(ab) // 2], ab[-1], 100 * sum(1 for a in ab if a > soll * 1.5) // len(ab)), flush=True)
+                zustand.update(mess=jetzt, n=0, cpu=0.0, abstaende=[])
             return True
 
         s.leben(0)
