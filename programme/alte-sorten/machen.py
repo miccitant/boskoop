@@ -105,6 +105,9 @@ def rollbalken(x, y, h, von=0.1, bis=0.45):
 
 
 # ------------------------------------------------------------------ Fensterrahmen
+FENSTER = {}                    # Innenflaeche je Fenstertitel, fuer die lebenden Teile im Schoner
+
+
 def fenster_twm(x, y, w, h, titel):
     """Schlichter Rahmen mit Titelleiste: Knopf links, Titel, Streifen, Groessenknopf rechts."""
     schatten(x, y, w, h)
@@ -120,6 +123,7 @@ def fenster_twm(x, y, w, h, titel):
     rahmen(x + w - 16, y + 3, 10, 10)
     for yy in range(y + 5, y + 15, 2):             # Streifen = Fenster hat den Fokus
         wl(x + 28 + tw, yy, w - 48 - tw)
+    FENSTER[titel] = [x + 1, y + 19, w - 2, h - 20]
     return x + 1, y + 19, w - 2, h - 20
 
 
@@ -143,6 +147,7 @@ def fenster_motif(x, y, w, h, titel):
     sl(x + w - 41, y + 4, 18)                      # verkleinern: kleines Quadrat
     rahmen(x + w - 34, y + 12, 5, 5)
     text(x + (w - len(titel) * 6) // 2, y + 7, titel, FB)
+    FENSTER[titel] = [x + 5, y + 23, w - 10, h - 28]
     return x + 5, y + 23, w - 10, h - 28
 
 
@@ -162,14 +167,14 @@ for yy in range(0, H, 4):
 
 O = RAND                                            # Ursprung des Schirms
 fahrten = []
-LANGSAM = 2.6                   # Fahrten so viel langsamer als in der ersten Fassung
+LANGSAM = 1.0                   # Tempo wie im Vorbild: rund 15-20 s je Ausschnitt
+SCHRAEG = 1.5                   # Neigung staerker als in der ersten Fassung (Vorbild etwa 15 Grad)
 
 
 def fahrt(x0, y0, x1, y1, winkel, dauer=None):
     """Kamerafahrt: Mittelpunkt des Bildausschnitts von (x0,y0) nach (x1,y1), Schirm-Koordinaten."""
     lang = math.hypot(x1 - x0, y1 - y0)
-    # gemaechlich wie im Vorbild: rund 3,5 Grafik-Pixel je Sekunde
-    fahrten.append({"von": [O + x0, O + y0], "nach": [O + x1, O + y1], "winkel": winkel,
+    fahrten.append({"von": [O + x0, O + y0], "nach": [O + x1, O + y1], "winkel": round(winkel * SCHRAEG, 1),
                     "dauer": round(LANGSAM * (dauer or max(14.0, lang / 9.0)), 1)})
 
 
@@ -214,6 +219,9 @@ for i in (0, 1):
     ex = x + 8 + i * 60
     z.ellipse([ex, y + 6, ex + 54, y + h - 8], outline=EIN)
     z.ellipse([ex + 1, y + 7, ex + 53, y + h - 9], outline=EIN)
+AUGEN_LEER = bild.crop((x, y, x + w, y + h))        # Augen ohne Pupillen: die malt der Schoner, sie folgen der Maus
+for i in (0, 1):
+    ex = x + 8 + i * 60
     z.ellipse([ex + 30, y + 40, ex + 43, y + 58], fill=EIN)
 XEYES = (x, y)
 
@@ -471,13 +479,6 @@ knopf(x + 116, y + 46, "No", 56, F, dick=True)
 knopf(x + 182, y + 46, "Cancel", 62, F, dick=True)
 fahrt(560, 640, 725, 665, -6, 18)
 
-# ------------------------------------------------------------------ Mauszeiger (klassisches X) zwischen den Fenstern
-mx, my = O + 462, O + 640
-for d in range(-6, 7):
-    for e in (-1, 0, 1):
-        bild.putpixel((mx + d + e, my + d), EIN)
-        bild.putpixel((mx - d + e, my + d), EIN)
-
 # ------------------------------------------------------------------ Ziffern fuer die Live-Uhr in der Leiste
 ziffern = {}
 for c in "0123456789:":
@@ -485,102 +486,51 @@ for c in "0123456789:":
     ImageDraw.Draw(g).text((0, 0), c, font=FG, fill=255)
     ziffern[c] = ["".join("#" if g.getpixel((i, j)) else "." for i in range(9)) for j in range(15)]
 
-# ------------------------------------------------------------------ Leben: kleine Teile, die sich wie echt bedienen
-# Jeder Teil ist ein Ausschnitt mit mehreren Zustaenden (alle hier vorgezeichnet, in alte-sorten-teile.png
-# untereinander) und einem Ablauf [Zustand, Sekunden], den der Schoner in einer Schleife abspielt. Nichts blinkt:
-# es wandert nur ab und zu eine Auswahl weiter, wird getippt oder schauen die Augen woanders hin.
-basis = bild
-leben, stuecke = [], []
-
-
-def teil(rect, zustaende, ablauf):
-    global bild, z
-    nummern = []
-    for zeichnen in zustaende:
-        bild = basis.copy()
-        z = ImageDraw.Draw(bild)
-        z.fontmode = "1"
-        zeichnen()
-        stuecke.append(bild.crop((rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3])))
-        nummern.append(len(stuecke) - 1)
-    leben.append({"rect": list(rect), "stuecke": nummern, "ablauf": [[int(a), float(b)] for a, b in ablauf]})
-    bild, z = basis, ImageDraw.Draw(basis)
-    z.fontmode = "1"
-
-
-# Kernel-Menue: der Balken geht langsam die Liste hinunter und wieder hinauf
-kx, ky, kw = KERNEL
-weg = [2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1, 0, 1]
-teil((kx + 13, ky + 53, kw - 57, 120), [lambda k=k: kernel_menue(k) for k in range(len(MENUE))],
-     [(k, 4.0 if k in (2, 6, 0) else 1.6) for k in weg])
-
-# mc: die Auswahl springt durch die Dateien
-px, py, _l = MC
-weg = [6, 5, 4, 3, 4, 5, 6, 7, 8, 7]
-teil((px + 1, py + 45, 161, 117), [lambda j=j: mc_auswahl(j) for j in range(9)],
-     [(j, 5.0 if j in (6, 3) else 1.3) for j in weg])
-
-# Leiste: ab und zu auf eine andere Arbeitsflaeche wechseln
-lx, ly = LEISTE
-teil((lx + 120, ly + 5, 86, 31), [lambda i=i: arbeitsflaechen(i) for i in range(4)],
-     [(0, 22), (1, 12), (3, 9), (2, 14)])
-
-# xterm: in der letzten Zeile wird getippt (die Schreibmarke steht still daneben)
-xx, xy = XTERM
-zeile_y = xy + 2 + 13 * 13
-befehle = ["startx", "make apfel", "fortune", "uptime", "xeyes &"]
-texte, ablauf = [], []
-
-
-def eingabe(s):
-    leer(xx + 16, zeile_y, 228, 13)
-    text(xx + 16, zeile_y, "tux@boskoop:~$ " + s, F)
-    flaeche(xx + 16 + (15 + len(s)) * 6, zeile_y, 6, 13)
-
-
-for b in befehle:
-    for n in range(len(b) + 1):
-        if b[:n] not in texte:
-            texte.append(b[:n])
-        ablauf.append((texte.index(b[:n]), 2.5 if n == 0 else 7.0 if n == len(b) else 0.17 + 0.09 * (n % 3)))
-teil((xx + 16, zeile_y, 228, 13), [lambda s=s: eingabe(s) for s in texte], ablauf)
-
-# xeyes: die Augen schauen sich um
-ex0, ey0 = XEYES
-blicke = [(30, 40), (20, 29), (8, 29), (33, 29), (20, 12), (9, 40), (30, 16)]
-
-
-def augen(ox, oy):
-    leer(ex0 + 7, ey0 + 5, 117, 67)
-    for i in (0, 1):
-        ex = ex0 + 8 + i * 60
-        z.ellipse([ex, ey0 + 6, ex + 54, ey0 + 70], outline=EIN)
-        z.ellipse([ex + 1, ey0 + 7, ex + 53, ey0 + 69], outline=EIN)
-        z.ellipse([ex + ox, ey0 + oy, ex + ox + 13, ey0 + oy + 18], fill=EIN)
-
-
-teil((ex0 + 7, ey0 + 5, 117, 67), [lambda b=b: augen(*b) for b in blicke],
-     [(0, 9), (1, 1.2), (2, 3), (1, 0.8), (6, 4), (0, 7), (5, 2.5), (3, 3), (4, 2), (1, 1.5)])
-
-# xload: die Kurve wandert spaltenweise nach links
-lx0, ly0, lw0, lh0 = XLOAD
-teil((lx0, ly0 + 16, lw0, lh0 - 16), [lambda k=k: xload_kurve(k) for k in range(len(KURVE))],
-     [(k, 2.5) for k in range(len(KURVE))])
-
-# xcalc: jemand rechnet 21 x 2
-anzeigen = ["3.14159", "0", "2", "21", "42"]
-teil((XCALC[0] + 6, XCALC[1] + 6, XCALC[2] - 12, 20), [lambda s=s: xcalc_anzeige(s) for s in anzeigen],
-     [(0, 14), (1, 2), (2, 0.6), (3, 3), (2, 1.5), (4, 9)])
-
-hoehe = sum(s.height for s in stuecke)
-blatt = Image.new("L", (max(s.width for s in stuecke), hoehe), 0)
-lage, yy = [], 0
-for s in stuecke:
-    blatt.paste(s, (0, yy))
-    lage.append([0, yy])
-    yy += s.height
-for t in leben:
-    t["stuecke"] = [lage[n] for n in t["stuecke"]]
+# ------------------------------------------------------------------ Schriften und Mauszeiger fuer den Schoner
+# Der Schoner schreibt und zeichnet in die Fenster selbst (tippen, scrollen, klicken). Dafuer bekommt er die
+# drei Schriften als Zeichenblatt und den klassischen X-Mauszeiger (Umriss und Fuellung getrennt).
+FENSTER["leiste"] = [lx, ly, lw, lh]
+ZEICHEN = "".join(chr(c) for c in range(32, 127))
+blatt = Image.new("L", (len(ZEICHEN) * 9, 13 + 13 + 15 + 80), 0)
+schriften, yy = {}, 0
+for name, f, (zb, zh) in (("F", F, (6, 13)), ("FB", FB, (6, 13)), ("FG", FG, (9, 15))):
+    d = ImageDraw.Draw(blatt)
+    d.fontmode = "1"
+    for i, c in enumerate(ZEICHEN):
+        g = Image.new("L", (zb, zh), 0)
+        gd = ImageDraw.Draw(g)
+        gd.fontmode = "1"
+        gd.text((0, 0), c, font=f, fill=255)
+        blatt.paste(g, (i * zb, yy))
+    schriften[name] = {"y": yy, "b": zb, "h": zh}
+    yy += zh
+ZEIGER = [  # klassischer Pfeil: # = Umriss (Tinte), o = Fuellung (Grundfarbe)
+    "#.........",
+    "##........",
+    "#o#.......",
+    "#oo#......",
+    "#ooo#.....",
+    "#oooo#....",
+    "#ooooo#...",
+    "#oooooo#..",
+    "#ooooooo#.",
+    "#oooo#####",
+    "#oo#o#....",
+    "#o#.#o#...",
+    "##..#o#...",
+    "#....#o#..",
+    ".....#o#..",
+    "......##..",
+]
+for j, zeile_ in enumerate(ZEIGER):
+    for i, c in enumerate(zeile_):
+        if c == "#":
+            blatt.putpixel((i, yy + j), 255)
+        elif c == "o":
+            blatt.putpixel((12 + i, yy + j), 255)
+zeiger = {"umriss": [0, yy], "fuellung": [12, yy], "b": 10, "h": 16}
+blatt.paste(AUGEN_LEER, (24, yy))
+augen_leer = [24, yy]
 teile = Image.new("LA", blatt.size, 0)
 teile.putalpha(blatt)
 teile.save(os.path.join(HIER, "alte-sorten-teile.png"), optimize=True)
@@ -591,7 +541,7 @@ aus.putalpha(bild)
 aus.save(os.path.join(HIER, "alte-sorten.png"), optimize=True)
 json.dump({"breite": B, "hoehe": H, "sichtbreite": 132,
            "uhr": {"x": ucx, "y": ucy, "r": ur - 12}, "digital": dig, "ziffern": ziffern, "fahrten": fahrten,
-           "leben": leben},
+           "fenster": FENSTER, "zeichen": ZEICHEN, "schriften": schriften, "zeiger": zeiger, "kurve": KURVE,
+           "menue": MENUE, "mc": MC[2], "augen_leer": augen_leer, "apfel": APFEL},
           open(os.path.join(HIER, "alte-sorten.json"), "w"), indent=1)
-print("alte-sorten.png %dx%d, %d Fahrten, %d bewegte Teile (%d Zustaende)" % (B, H, len(fahrten), len(leben),
-                                                                             len(stuecke)))
+print("alte-sorten.png %dx%d, %d Fahrten, %d Fenster" % (B, H, len(fahrten), len(FENSTER)))
