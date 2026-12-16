@@ -443,6 +443,8 @@ MAC_BEGRIFFE = [
      ("Preserves", "Einmachglas"), None),
     ("AirDrop", "Brieftaube;Carrier Pigeon;Dateien senden;Send Files",
      ["org.localsend.localsend_app.desktop", "~LocalSend"], ("Carrier Pigeon", "Brieftaube"), None),
+    ("Digitale Bilder;Image Capture", "iPhone-Fotos;Fotos importieren;Import Photos",
+     ["boskoop-iphone-fotos.desktop"], None, None),
     ("VoiceOver", "Vorleser;Screen Reader;Bildschirmleser", [_E_ + "bedienungshilfen/voiceover"],
      ("Screen Reader", "Vorleser"), None),
     ("Systemeinstellungen;System Settings;System Preferences", "Einstellungen;Settings;Preferences;Systemsteuerung",

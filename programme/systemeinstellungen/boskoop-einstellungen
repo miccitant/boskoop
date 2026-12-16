@@ -1434,6 +1434,16 @@ def bereich_freigaben(fenster):
                               or wert_label(_("Nicht installiert")),
                               unter=_("Dateien mit iPhone, iPad und anderen Computern im selben WLAN tauschen."),
                               kachel=Kachel("blau", "send-to-symbolic", 24)),
+                        zeile(_("Mit dem iPhone teilen"),
+                              programm_knopf(_("Öffnen"), "boskoop-brieftaube-iphone",
+                                             befehle=["boskoop-brieftaube-iphone"]) or wert_label(""),
+                              unter=_("Per QR-Code ohne App am iPhone, oder LocalSend aufs iPhone holen."),
+                              kachel=Kachel("blau", "phone-symbolic", 24)),
+                        zeile(_("Fotos vom iPhone importieren"),
+                              programm_knopf(_("Öffnen"), "boskoop-iphone-fotos",
+                                             befehle=["boskoop-iphone-fotos"]) or wert_label(""),
+                              unter=_("iPhone mit dem Kabel anstecken: neue Fotos kommen in Bilder/iPhone."),
+                              kachel=Kachel("orange", "camera-photo-symbolic", 24)),
                         titel=_("Dateien teilen")), False, False, 0)
     return s
 

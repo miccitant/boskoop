@@ -113,7 +113,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Launchpad | Obstkorb (im Dock) |
 | Night Shift | Kerzenlicht (im Kontrollzentrum) |
 | Time Machine | Einmachglas (Datensicherung) |
-| AirDrop | Brieftaube (LocalSend) |
+| AirDrop | Brieftaube (LocalSend), ohne App am iPhone: „Mit dem iPhone teilen“ (QR-Code) |
 | VoiceOver (⌘F5) | Vorleser (⌘F5) |
 | App Store | App Store (im Menü), dazu der Pflücker für Programme von GitHub |
 | Systemeinstellungen | Einstellungen (im Menü) |

@@ -81,6 +81,7 @@ ERWARTET = [
     ("mitteilungszentrale", "boskoop-mitteilungen"), ("notification center", "boskoop-mitteilungen"),
     ("festplattendienstprogramm", "org.gnome.DiskUtility.desktop"), ("disk utility", "org.gnome.DiskUtility.desktop"),
     ("digitale bilder", "boskoop-iphone-fotos.desktop"), ("image capture", "boskoop-iphone-fotos.desktop"),
+    ("iphone fotos", "boskoop-iphone-fotos.desktop"), ("qr code", "boskoop-brieftaube-iphone.desktop"),
     ("migrationsassistent", "daten-uebernehmen.desktop"), ("migration assistant", "daten-uebernehmen.desktop"), ("umzugsassistent", "daten-uebernehmen.desktop"),
     ("umzug", "daten-uebernehmen.desktop"),
     ("safari", "firefox.desktop"), ("mail", "thunderbird.desktop"),

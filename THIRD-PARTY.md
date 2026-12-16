@@ -16,6 +16,7 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | KeePassXC-Symbole für die Menüleiste, je Hell/Dunkel umgefärbt | GPL-2.0/3.0 | KeePassXC 2.7.9 (monochrome-SVGs, #2b2b2b bzw. #f2f2f2), `programme/systemeinstellungen/leiste-symbole/hell` und `dunkel` |
 | Prism Launcher (Flatpak) | GPL-3.0 | https://prismlauncher.org |
 | LocalSend (Flatpak) | Apache-2.0 | https://localsend.org |
+| QR Code generator library (Python), unverändert | MIT | https://www.nayuki.io/page/qr-code-generator-library, in `programme/brieftaube/qrcodegen.py` |
 | Ulauncher | GPL-3.0 | https://ulauncher.io |
 | apfs-fuse/linux-apfs-rw (apfs-dkms) | GPL-2.0 | https://github.com/linux-apfs/linux-apfs-rw |
 | xf86-input-libinput (Trackpad-Treiber), geändert: höhere Grenze für ScrollPixelDistance | MIT | Ubuntu-Quelle 1.4.0-1ubuntu24.04.1, Änderung in `programme/trackpad-treiber/deb-bauen.sh` |

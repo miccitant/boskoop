@@ -53,7 +53,7 @@ With **Picker** (apple icon, in the Fruit Basket or in the App Store under "Get 
 Not as desktop apps. Microsoft 365 and Google Docs work in the browser. Instead of Photoshop there's GIMP or Krita, instead of iMovie Kdenlive or Shotcut, all free in the App Store.
 
 ### Does it work with my iPhone?
-Yes. Plug in the iPhone, tap "Trust" on it, and your photos are imported. Swap files wirelessly with LocalSend (free in the iPhone App Store). Open iCloud Photos, Drive and Notes in the browser.
+Yes. Plug in the iPhone, tap "Trust" on it, and your photos are imported. Swap files and photos wirelessly with “Share with iPhone”: scan a QR code with the iPhone camera, no app needed. It's even easier with LocalSend (free in the iPhone App Store). Open iCloud Photos, Drive and Notes in the browser.
 
 ### Does boskoop get updates?
 Yes. boskoop is based on Linux Mint 22.3, which gets security updates until 2029. They arrive for free through Software Update (shield icon top right). The Mac tweaks survive them.

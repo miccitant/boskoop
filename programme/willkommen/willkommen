@@ -228,6 +228,11 @@ def iphone(on):
     xfconf("thunar-volman", "/autophoto/enabled", "true" if on else "false", "bool")
     xfconf("thunar-volman", "/autophoto/command",
            "boskoop-iphone-fotos" if shutil.which("boskoop-iphone-fotos") else "pix --import-photos")
+    # nur das Fotos-Fenster, nicht bei jeder USB-Neuanmeldung "Kamera erkannt"
+    stumm = "/usr/share/boskoop/iphone-fotos/mitteilung-stumm.sh"
+    if os.path.exists(stumm) and shutil.which("boskoop-iphone-fotos"):
+        subprocess.run(["sh", stumm] + ([] if on else ["--weg"]), stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
 
 
 # ⇧⌘3/4/5 belegt Toshy mit Print, Shift+Print, Ctrl+Print (Mac-Tastaturen haben keine Drucktaste)

@@ -53,7 +53,7 @@ Mit dem **Pflücker** (Apfel-Symbol, im Obstkorb oder im App Store unter „Von 
 Nicht als Mac-Programm. Microsoft 365 und Google Docs gehen im Browser. Statt Photoshop gibt es GIMP oder Krita, statt iMovie Kdenlive oder Shotcut, alles kostenlos im App Store.
 
 ### Geht das mit meinem iPhone?
-Ja. iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen. Dateien tauschst du drahtlos mit LocalSend (gratis im App Store des iPhones). iCloud Fotos, Drive und Notizen öffnest du im Browser.
+Ja. iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen. Dateien und Fotos tauschst du drahtlos über „Mit dem iPhone teilen“: QR-Code mit der iPhone-Kamera scannen, ganz ohne App. Noch bequemer geht es mit LocalSend (gratis im App Store des iPhones). iCloud Fotos, Drive und Notizen öffnest du im Browser.
 
 ### Bekommt boskoop Updates?
 Ja. boskoop beruht auf Linux Mint 22.3, das bis 2029 Sicherheitsupdates bekommt. Sie kommen kostenlos über die Softwareaktualisierung (Schild-Symbol oben rechts). Die Mac-Anpassungen bleiben dabei erhalten.
