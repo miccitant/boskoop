@@ -482,7 +482,11 @@ static void zeigen (Foto *f)
   gtk_drag_source_set (f->flaeche, GDK_BUTTON1_MASK, NULL, 0, GDK_ACTION_COPY);
   ziele = gtk_target_list_new (NULL, 0);
   gtk_target_list_add_uri_targets (ziele, ZIEL_URI);
-  gtk_target_list_add_image_targets (ziele, ZIEL_BILD, TRUE);
+  /* Nur PNG anbieten, wie der Mac (Datei + PNG). Mit allen schreibbaren
+     Bildformaten (gtk_target_list_add_image_targets: bmp, ico, jpeg, tiff,
+     webp, audio/x-riff ... 15 Stueck) holt Chromium/Electron beim Drueberziehen
+     JEDES Format ab, und die Claude-App (Electron 45) stuerzt dabei ab. */
+  gtk_target_list_add (ziele, gdk_atom_intern_static_string ("image/png"), 0, ZIEL_BILD);
   gtk_drag_source_set_target_list (f->flaeche, ziele);
   gtk_target_list_unref (ziele);
   g_signal_connect (f->flaeche, "drag-begin", G_CALLBACK (zieh_anfang), f);
