@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Showcase
+Name[de]=Schaukasten
+GenericName=View and edit images and PDFs
+GenericName[de]=Bilder und PDFs ansehen und bearbeiten
+Comment=Look at, mark up, sign and edit images and PDFs (like Preview on the Mac)
+Comment[de]=Bilder und PDFs ansehen, markieren, unterschreiben und bearbeiten (wie Vorschau am Mac)
+Keywords=Preview;Vorschau;PDF;Bild;Image;Foto;Photo;Markieren;Markup;Unterschrift;Unterschreiben;Signature;Sign;Formular;Form;zusammenfügen;merge;Seiten;Pages;drehen;rotate;zuschneiden;crop;HEIC;Screenshot;Bildschirmfoto;Schaukasten;Showcase;
+Exec=/usr/local/bin/boskoop-vorschau %F
+Icon=boskoop-vorschau
+Terminal=false
+StartupNotify=true
+StartupWMClass=boskoop-vorschau
+Categories=Graphics;Viewer;Office;
+MimeType=application/pdf;application/x-pdf;image/png;image/jpeg;image/gif;image/bmp;image/x-bmp;image/tiff;image/webp;image/heic;image/heif;image/avif;image/x-portable-pixmap;image/x-portable-graymap;image/x-portable-bitmap;image/x-tga;image/x-icon;image/vnd.microsoft.icon;image/jxl;

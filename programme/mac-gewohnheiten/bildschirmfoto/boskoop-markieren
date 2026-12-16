@@ -54,6 +54,7 @@ FORMEN = [("linie", _("Linie")), ("pfeil", _("Pfeil")), ("rechteck", _("Rechteck
 EINSTELLUNGEN = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                              "boskoop", "markieren.json")
 BILD = None          # Grundbild (cairo-Fläche) für Lupe und Verpixeln
+STEMPEL = {}         # Bildstempel (z. B. eingescannte Unterschrift): PNG-Bytes -> cairo-Fläche
 
 CSS = b"""
 .boskoop-markieren .werkzeuge { padding: 5px 10px; border-bottom: 1px solid alpha(@theme_fg_color, 0.10); }
@@ -265,6 +266,10 @@ class Form:
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
         art = self.art
+        if art in ("unterschrift", "stempel"):
+            if len(p) > 1:
+                self._unterschrift(cr, farbe, nur_form)
+            return
         if art in ("stift", "marker"):
             if art == "marker":
                 if nur_form:
@@ -400,6 +405,38 @@ class Form:
                 cr.set_source_rgba(r, g, b, a)
             PangoCairo.show_layout(cr, lay)
 
+    def _unterschrift(self, cr, farbe, nur_form):
+        """Unterschrift: Striche (0..1 im Kasten) oder ein Bildstempel, der sich mit dem Kasten streckt"""
+        x0, y0, x1, y1 = self.kasten()
+        b, h = max(x1 - x0, 1), max(y1 - y0, 1)
+        if self.art == "stempel":
+            fl = stempel_flaeche(getattr(self, "png", b""))
+            if fl is None or nur_form:
+                return
+            cr.save()
+            cr.translate(x0, y0)
+            cr.scale(b / fl.get_width(), h / fl.get_height())
+            cr.set_source_surface(fl, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_GOOD)
+            cr.paint()
+            cr.restore()
+            return
+        cr.set_source_rgba(*farbe)
+        cr.set_line_width(max(self.staerke * b / max(getattr(self, "breite0", b), 1), 0.3 * self.faktor))
+        for strich in getattr(self, "striche", []):
+            q = [(x0 + u * b, y0 + v * h) for u, v in strich]
+            if not q:
+                continue
+            cr.move_to(*q[0])
+            if len(q) == 1:
+                cr.line_to(q[0][0] + 0.1, q[0][1])
+            for i in range(1, len(q) - 1):
+                mx, my = (q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2
+                cr.curve_to(q[i][0], q[i][1], q[i][0], q[i][1], mx, my)
+            if len(q) > 1:
+                cr.line_to(*q[-1])
+            cr.stroke()
+
     def _blasentext(self, cr):
         x0, y0, x1, y1 = self.kasten()
         lay = PangoCairo.create_layout(cr)
@@ -519,6 +556,11 @@ class Form:
             self.zoom = max(1.25, min(5.0, 1 + min(w, math.pi) / math.pi * 4))
             return
         gegen = [(x1, y1), (x0, y1), (x0, y0), (x1, y0)][n]
+        if self.art in ("unterschrift", "stempel"):    # Seitenverhältnis bleibt
+            vb, vh = max(x1 - x0, 1), max(y1 - y0, 1)
+            s = max(abs(x - gegen[0]) / vb, abs(y - gegen[1]) / vh, 0.05)
+            x = gegen[0] + math.copysign(s * vb, x - gegen[0])
+            y = gegen[1] + math.copysign(s * vh, y - gegen[1])
         if gerade or self.art == "lupe":       # Quadrat/Kreis
             s = max(abs(x - gegen[0]), abs(y - gegen[1]))
             x = gegen[0] + math.copysign(s, x - gegen[0])
@@ -562,6 +604,38 @@ class Form:
             rx, ry = max((x1 - x0) / 2, 1) + t, max((y1 - y0) / 2, 1) + t
             return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1
         return x0 - t <= x <= x1 + t and y0 - t <= y <= y1 + t
+
+
+def stempel_flaeche(png):
+    if not png:
+        return None
+    k = hash(png)
+    if k not in STEMPEL:
+        import io
+        try:
+            STEMPEL[k] = cairo.ImageSurface.create_from_png(io.BytesIO(png))
+        except Exception:
+            STEMPEL[k] = None
+    return STEMPEL[k]
+
+
+def unterschrift_form(daten, vorgabe, faktor, mitte, breite):
+    """Neue Unterschrift-Form, mittig bei mitte, breite in Bildpixeln.
+    daten: {"striche": [[(u, v), ...], ...], "verhaeltnis": b/h} oder {"png": bytes, "verhaeltnis": b/h}"""
+    v = dict(vorgabe)
+    v["schatten"] = False
+    art = "stempel" if daten.get("png") else "unterschrift"
+    fo = Form(art, v, faktor)
+    if art == "unterschrift":
+        fo.striche = [[tuple(q) for q in s] for s in daten["striche"]]
+        fo.farbe = tuple(daten.get("farbe", (0.08, 0.10, 0.25, 1.0)))
+        fo.staerke = daten.get("staerke", 0.008) * breite
+        fo.breite0 = breite
+    else:
+        fo.png = daten["png"]
+    h = breite / max(daten.get("verhaeltnis", 3.0), 0.1)
+    fo.punkte = [(mitte[0] - breite / 2, mitte[1] - h / 2), (mitte[0] + breite / 2, mitte[1] + h / 2)]
+    return fo
 
 
 def _abstand(x, y, a, b):
@@ -941,20 +1015,30 @@ VORGABE = {"farbe": FARBEN[0] + (1.0,), "staerke": 3, "linie": "voll", "fuellung
            "unterstrichen": False, "ausrichtung": "links", "hintergrund": "ohne", "form": "pfeil", "zuletzt": []}
 
 
+_CSS_DA = False
+
+
 class Markieren:
     """Fenster zum Markieren. Jede Form bleibt einzeln anklickbar und änderbar."""
 
-    def __init__(self, pfad):
+    def __init__(self, pfad, einbett=None):
+        """einbett (für den Schaukasten): dict mit bild (cairo-Fläche), faktor, formen, fenster (Eltern),
+        fertig(markieren), abbrechen(markieren), extras [Widgets], ohne_zuschnitt, werkzeug.
+        Dann gibt es kein eigenes Fenster: self.widget kommt in das Fenster des Schaukastens."""
         global BILD
         self.pfad = pfad
-        pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
-        pb = pb.apply_embedded_orientation() or pb
-        # einmal in eine cairo-Flaeche umwandeln (spart Speicher und Zeit beim Neuzeichnen)
-        self.bild = BILD = cairo.ImageSurface(cairo.FORMAT_ARGB32, pb.get_width(), pb.get_height())
-        c = cairo.Context(self.bild)
-        Gdk.cairo_set_source_pixbuf(c, pb, 0, 0)
-        c.paint()
-        del c, pb
+        self.einbett = einbett
+        if einbett:
+            self.bild = BILD = einbett["bild"]
+        else:
+            pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
+            pb = pb.apply_embedded_orientation() or pb
+            # einmal in eine cairo-Flaeche umwandeln (spart Speicher und Zeit beim Neuzeichnen)
+            self.bild = BILD = cairo.ImageSurface(cairo.FORMAT_ARGB32, pb.get_width(), pb.get_height())
+            c = cairo.Context(self.bild)
+            Gdk.cairo_set_source_pixbuf(c, pb, 0, 0)
+            c.paint()
+            del c, pb
         self.vorgabe = dict(VORGABE)
         try:
             with open(EINSTELLUNGEN) as d:
@@ -964,7 +1048,7 @@ class Markieren:
                     self.vorgabe[k] = tuple(v) if k == "farbe" else v
         except (OSError, ValueError):
             pass
-        self.formen = []
+        self.formen = copy.deepcopy(einbett.get("formen") or []) if einbett else []
         self.aktuell = None             # Form, die gerade gezeichnet wird
         self.gewaehlt = None            # ausgewählte Form (Ankerpunkte sichtbar)
         self.griff = None
@@ -979,18 +1063,26 @@ class Markieren:
         self.verlauf = [self.zustand()]  # für Widerrufen/Wiederholen
         self.stelle = 0
 
-        prov = Gtk.CssProvider()
-        prov.load_from_data(CSS)
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        w = self.win = Gtk.Window(title=os.path.basename(pfad))
-        w.get_style_context().add_class("boskoop-markieren")
-        w.set_icon_name("applets-screenshooter")
-        w.connect("delete-event", self.fenster_zu)
-        w.connect("destroy", self.beenden)
-        w.connect("key-press-event", self.taste)
-
+        global _CSS_DA
+        if not _CSS_DA:
+            _CSS_DA = True
+            prov = Gtk.CssProvider()
+            prov.load_from_data(CSS)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
+                                                     Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        w.add(aussen)
+        if einbett:
+            self.win = einbett["fenster"]
+            aussen.get_style_context().add_class("boskoop-markieren")
+            self.widget = aussen
+        else:
+            w = self.win = Gtk.Window(title=os.path.basename(pfad))
+            w.get_style_context().add_class("boskoop-markieren")
+            w.set_icon_name("applets-screenshooter")
+            w.connect("delete-event", self.fenster_zu)
+            w.connect("destroy", self.beenden)
+            w.connect("key-press-event", self.taste)
+            w.add(aussen)
         leiste = Gtk.Box(spacing=2)
         leiste.get_style_context().add_class("werkzeuge")
         aussen.pack_start(leiste, False, False, 0)
@@ -1000,6 +1092,8 @@ class Markieren:
         for art, hinweis in (("auswahl", _("Auswählen")), ("stift", _("Skizzieren")),
                              ("marker", _("Hervorheben")), ("form", _("Formen")),
                              ("text", _("Text")), ("zuschneiden", _("Zuschneiden"))):
+            if art == "zuschneiden" and einbett and einbett.get("ohne_zuschnitt"):
+                continue
             k = Gtk.Button()
             if art == "form":
                 self.form_symbol = symbol(self.vorgabe["form"])
@@ -1050,6 +1144,8 @@ class Markieren:
         self.schrift_knopf.set_popover(self.schrift_popover())
         self.schrift_knopf.connect("toggled", lambda k: k.get_active() and self.schrift_auffrischen())
         leiste.pack_start(self.schrift_knopf, False, False, 0)
+        for extra in (einbett or {}).get("extras", []):
+            leiste.pack_start(extra, False, False, 0)
         leiste.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
 
         self.zur_knopf = Gtk.Button()
@@ -1063,9 +1159,13 @@ class Markieren:
         self.vor_knopf.connect("clicked", lambda *_: self.wiederholen())
         leiste.pack_start(self.vor_knopf, False, False, 0)
 
-        fertig = Gtk.MenuButton(label=_("Fertig"))
+        if einbett:
+            fertig = Gtk.Button(label=_("Fertig"))
+            fertig.connect("clicked", lambda *_: self.eingebettet_fertig())
+        else:
+            fertig = Gtk.MenuButton(label=_("Fertig"))
+            fertig.set_popover(self.fertig_popover(fertig))
         fertig.get_style_context().add_class("fertig")
-        fertig.set_popover(self.fertig_popover(fertig))
         self.fertig_knopf = fertig
         leiste.pack_end(fertig, False, False, 0)
         ab = Gtk.Button(label=_("Abbrechen"))
@@ -1091,6 +1191,12 @@ class Markieren:
         self.overlay.add(self.flaeche)
         aussen.pack_start(self.overlay, True, True, 0)
 
+        if einbett:
+            self.faktor = einbett.get("faktor", 1)
+            self.werkzeug_setzen(einbett.get("werkzeug", "stift"))
+            self.knoepfe_aktualisieren()
+            aussen.show_all()
+            return
         mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         g = mon.get_workarea()
         f = self.faktor = mon.get_scale_factor()
@@ -1101,7 +1207,8 @@ class Markieren:
         self.knoepfe_aktualisieren()
         w.show_all()
 
-    def beenden(self, *_a):
+    # ---------------------------------------------------------------- eingebettet (Schaukasten)
+    def einstellungen_merken(self):
         try:
             os.makedirs(os.path.dirname(EINSTELLUNGEN), exist_ok=True)
             with open(EINSTELLUNGEN + ".neu", "w") as d:
@@ -1109,6 +1216,26 @@ class Markieren:
             os.replace(EINSTELLUNGEN + ".neu", EINSTELLUNGEN)
         except OSError:
             pass
+
+    def eingebettet_fertig(self):
+        self.text_uebernehmen()
+        self.einstellungen_merken()
+        self.einbett["fertig"](self)
+
+    def form_einfuegen(self, fo):
+        """von außen (z. B. Unterschrift): Form dazu, gleich ausgewählt zum Verschieben"""
+        self.text_uebernehmen()
+        self.formen.append(fo)
+        self.werkzeug_setzen("auswahl")
+        self.auswaehlen(fo)
+        self.merken()
+
+    def mitte_sichtbar(self):
+        a = self.flaeche.get_allocation()
+        return self.ins_bild(a.width / 2, a.height / 2)
+
+    def beenden(self, *_a):
+        self.einstellungen_merken()
         Gtk.main_quit()
 
     # ---------------------------------------------------------------- Verlauf
@@ -2050,6 +2177,9 @@ class Markieren:
             self.wiederholen()
             return True
         if strg and e.keyval in (Gdk.KEY_s, Gdk.KEY_S):
+            if self.einbett:
+                self.eingebettet_fertig()
+                return False            # ⌘S geht danach an den Schaukasten (sichern)
             self.sichern_unter() if shift else self.sichern_hier()
             return True
         if strg and e.keyval in (Gdk.KEY_c, Gdk.KEY_C):
@@ -2215,6 +2345,10 @@ class Markieren:
     def fenster_zu(self, *_a):
         """Schließen/Abbrechen: bei Änderungen nachfragen (wie am Mac)."""
         self.text_uebernehmen()
+        if self.einbett:
+            self.einstellungen_merken()
+            self.einbett["abbrechen"](self)
+            return True
         if not self.geaendert():
             self.win.destroy()
             return True
