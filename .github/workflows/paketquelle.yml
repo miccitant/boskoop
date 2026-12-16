@@ -52,8 +52,9 @@ jobs:
       - name: Mint-System holen
         run: |
           for i in 1 2 3 4 5 6; do
-            docker pull -q "$BILD" && exit 0
-            echo "Versuch $i ging nicht, warte $((i * 30)) s"; sleep $((i * 30))
+            docker pull -q "$BILD" 2> fehler.txt && exit 0
+            # als Anmerkung, damit man den Grund auch ohne Protokoll sieht
+            echo "::warning::Versuch $i: $(tail -c 300 fehler.txt | tr '\n' ' ')"; sleep $((i * 30))
           done
           echo "::error::Mint-System ($BILD) liess sich nicht von Docker Hub holen"; exit 1
       - name: Bauen oder uebernehmen
