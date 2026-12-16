@@ -1,0 +1,396 @@
+--- src/client.c
++++ src/client.c
+@@ -2614,6 +2614,7 @@ clientToggleShowDesktop (ScreenInfo *screen_info)
+                     FOCUS_IGNORE_MODAL);
+     if (screen_info->show_desktop)
+     {
++        compositorSchreibtischZeigen (screen_info);
+         for (list = screen_info->windows_stack; list; list = g_list_next (list))
+         {
+             Client *c = (Client *) list->data;
+--- src/compositor.c
++++ src/compositor.c
+@@ -3227,7 +3227,7 @@ genie_paint (ScreenInfo *screen_info, Picture dst, XserverRegion region)
+  * Abschalten pro Konto: Datei ~/.config/boskoop/kein-schreibtisch-rand anlegen. */
+ #define RAND_WEG_MS 260
+ #define RAND_HER_MS 230
+-#define RAND_SAUM 12
++#define RAND_SAUM 2
+ 
+ typedef struct
+ {
+@@ -3242,6 +3242,7 @@ typedef struct
+ } RandAnim;
+ 
+ static GList *rand_list = NULL;
++static GList *rand_screens = NULL;     /* Bildschirme mit Rahmen (fuer den Zeitgeber) */
+ static guint rand_timer = 0;
+ static guint rand_aufraeum_timer = 0;
+ 
+@@ -3275,6 +3276,15 @@ rand_pos (RandAnim *a, gint64 now, gdouble *x, gdouble *y)
+     *y = a->fy + (a->zy - a->fy) * e;
+ }
+ 
++/* wie weit die Bewegung ist (0..1, weich) */
++static gdouble
++rand_e (RandAnim *a, gint64 now)
++{
++    gdouble t = 1.0;
++    if (a->laeuft) t = CLAMP ((now - a->start) / (a->ms * 1000.0), 0.0, 1.0);
++    return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
++}
++
+ /* alles, was die Bewegung beruehrt: Start, Ziel und Saum */
+ static void
+ rand_box (RandAnim *a, XRectangle *r)
+@@ -3308,6 +3318,191 @@ rand_free (RandAnim *a)
+     g_free (a);
+ }
+ 
++/* boskoop: wie am Mac (Sonoma) legt sich beim Schreibtisch-Zeigen ein dunkler Rahmen mit runden
++ * Ecken um den Schreibtisch; darin bleiben die Fenster als schmale, abgedunkelte Streifen sichtbar */
++static gint64 rahmen_start = 0;
++static gdouble rahmen_von = 0.0, rahmen_nach = 0.0;
++static gint rahmen_ms = 1;
++static Pixmap rahmen_pixmap = None;
++static Picture rahmen_maske = None;
++static gint rahmen_mw = 0, rahmen_mh = 0, rahmen_mx = 0, rahmen_my = 0, rahmen_mf = 0;
++
++static gint
++rahmen_breite (ScreenInfo *screen_info)
++{
++    return MAX (10, (gint) (MIN (screen_info->width, screen_info->height) * 0.011 + 0.5));
++}
++
++static gdouble
++rahmen_wert (gint64 now)
++{
++    gdouble t = CLAMP ((now - rahmen_start) / (rahmen_ms * 1000.0), 0.0, 1.0);
++    gdouble e = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
++    return rahmen_von + (rahmen_nach - rahmen_von) * e;
++}
++
++static gboolean
++rahmen_laeuft (gint64 now)
++{
++    return now - rahmen_start < rahmen_ms * 1000;
++}
++
++/* freie Flaeche ohne Leisten: dort liegt der Rahmen */
++static void
++rahmen_flaeche (ScreenInfo *screen_info, gint *x, gint *y, gint *w, gint *h)
++{
++    *x = screen_info->margins[STRUTS_LEFT];
++    *y = screen_info->margins[STRUTS_TOP];
++    *w = MAX (1, screen_info->width - screen_info->margins[STRUTS_LEFT] - screen_info->margins[STRUTS_RIGHT]);
++    *h = MAX (1, screen_info->height - screen_info->margins[STRUTS_TOP] - screen_info->margins[STRUTS_BOTTOM]);
++}
++
++static void
++rahmen_damage (ScreenInfo *screen_info)
++{
++    gint x, y, w, h, b;
++    rahmen_flaeche (screen_info, &x, &y, &w, &h);
++    b = rahmen_breite (screen_info) * 4 + 2;      /* Rahmen samt runder Ecken */
++    {
++        XRectangle r[4] = {
++            { x, y, w, b }, { x, y + h - b, w, b }, { x, y, b, h }, { x + w - b, y, b, h },
++        };
++        add_damage (screen_info, XFixesCreateRegion (screen_info->display_info->dpy, r, 4));
++    }
++}
++
++static void rand_tick_starten (void);
++
++/* sichtbar = TRUE: Rahmen einblenden, FALSE: ausblenden */
++static void
++rahmen_ziel (ScreenInfo *screen_info, gboolean sichtbar, gint ms)
++{
++    gint64 now = g_get_monotonic_time ();
++    gdouble jetzt = rahmen_wert (now);
++    gdouble ziel = sichtbar ? 1.0 : 0.0;
++    if (!g_list_find (rand_screens, screen_info)) rand_screens = g_list_prepend (rand_screens, screen_info);
++    if (rahmen_nach == ziel) return;
++    rahmen_von = jetzt;
++    rahmen_nach = ziel;
++    rahmen_start = now;
++    rahmen_ms = MAX (1, ms);
++    rahmen_damage (screen_info);
++    rand_tick_starten ();
++}
++
++/* Maske (A8): 255 im Rahmen, an den runden Innenecken weich auslaufend */
++static gboolean
++rahmen_maske_bauen (ScreenInfo *screen_info)
++{
++    Display *dpy = screen_info->display_info->dpy;
++    gint x, y, w, h, f, r, i, j, ecke;
++    XRenderPictFormat *a8;
++    GC gc;
++    XGCValues gv;
++    XImage *bild;
++    gchar *daten;
++
++    rahmen_flaeche (screen_info, &x, &y, &w, &h);
++    f = rahmen_breite (screen_info);
++    if (rahmen_maske && rahmen_mw == w && rahmen_mh == h && rahmen_mx == x && rahmen_my == y && rahmen_mf == f)
++        return TRUE;
++    if (rahmen_maske) XRenderFreePicture (dpy, rahmen_maske);
++    if (rahmen_pixmap) XFreePixmap (dpy, rahmen_pixmap);
++    rahmen_maske = None; rahmen_pixmap = None;
++    a8 = XRenderFindStandardFormat (dpy, PictStandardA8);
++    if (!a8 || w <= 4 * f || h <= 4 * f) return FALSE;
++    rahmen_pixmap = XCreatePixmap (dpy, screen_info->output, w, h, 8);
++    gv.foreground = 0;
++    gc = XCreateGC (dpy, rahmen_pixmap, GCForeground, &gv);
++    XFillRectangle (dpy, rahmen_pixmap, gc, 0, 0, w, h);
++    XSetForeground (dpy, gc, 255);
++    XFillRectangle (dpy, rahmen_pixmap, gc, 0, 0, w, f);
++    XFillRectangle (dpy, rahmen_pixmap, gc, 0, h - f, w, f);
++    XFillRectangle (dpy, rahmen_pixmap, gc, 0, 0, f, h);
++    XFillRectangle (dpy, rahmen_pixmap, gc, w - f, 0, f, h);
++    /* runde Innenecken: Bedeckung ausserhalb des Viertelkreises, 4x4 abgetastet */
++    r = (gint) (f * 2.2 + 0.5);
++    ecke = r;
++    daten = g_malloc0 (ecke * ecke);
++    for (j = 0; j < ecke; j++)
++    {
++        for (i = 0; i < ecke; i++)
++        {
++            gint n = 0, si, sj;
++            for (sj = 0; sj < 4; sj++)
++            {
++                for (si = 0; si < 4; si++)
++                {
++                    gdouble dx = r - (i + (si + 0.5) / 4.0);
++                    gdouble dy = r - (j + (sj + 0.5) / 4.0);
++                    if (dx * dx + dy * dy > (gdouble) r * r) n++;
++                }
++            }
++            daten[j * ecke + i] = (gchar) (n * 255 / 16);
++        }
++    }
++    bild = XCreateImage (dpy, DefaultVisual (dpy, screen_info->screen), 8, ZPixmap, 0, daten, ecke, ecke, 8, ecke);
++    if (bild)
++    {
++        /* oben links, dann gespiegelt fuer die anderen drei Ecken */
++        gchar *gespiegelt = g_malloc0 (ecke * ecke);
++        XImage *b2;
++        XPutImage (dpy, rahmen_pixmap, gc, bild, 0, 0, f, f, ecke, ecke);
++        for (j = 0; j < ecke; j++) for (i = 0; i < ecke; i++) gespiegelt[j * ecke + i] = daten[j * ecke + (ecke - 1 - i)];
++        b2 = XCreateImage (dpy, DefaultVisual (dpy, screen_info->screen), 8, ZPixmap, 0, gespiegelt, ecke, ecke, 8, ecke);
++        if (b2)
++        {
++            XPutImage (dpy, rahmen_pixmap, gc, b2, 0, 0, w - f - ecke, f, ecke, ecke);
++            for (j = 0; j < ecke; j++) for (i = 0; i < ecke; i++) gespiegelt[j * ecke + i] = daten[(ecke - 1 - j) * ecke + i];
++            XPutImage (dpy, rahmen_pixmap, gc, b2, 0, 0, f, h - f - ecke, ecke, ecke);
++            for (j = 0; j < ecke; j++) for (i = 0; i < ecke; i++) gespiegelt[j * ecke + i] = daten[(ecke - 1 - j) * ecke + (ecke - 1 - i)];
++            XPutImage (dpy, rahmen_pixmap, gc, b2, 0, 0, w - f - ecke, h - f - ecke, ecke, ecke);
++            XDestroyImage (b2);     /* gibt auch "gespiegelt" frei */
++        }
++        else g_free (gespiegelt);
++        XDestroyImage (bild);       /* gibt auch "daten" frei */
++    }
++    else g_free (daten);
++    XFreeGC (dpy, gc);
++    rahmen_maske = XRenderCreatePicture (dpy, rahmen_pixmap, a8, 0, NULL);
++    rahmen_mw = w; rahmen_mh = h; rahmen_mx = x; rahmen_my = y; rahmen_mf = f;
++    return rahmen_maske != None;
++}
++
++static gboolean
++rahmen_sichtbar (void)
++{
++    return rahmen_nach > 0.0 || rahmen_laeuft (g_get_monotonic_time ());
++}
++
++static void
++rahmen_paint (ScreenInfo *screen_info, Picture dst)
++{
++    Display *dpy = screen_info->display_info->dpy;
++    gdouble wert = rahmen_wert (g_get_monotonic_time ());
++    XRenderColor farbe;
++    Picture fuellung;
++    gdouble a;
++
++    if (wert <= 0.001 || !rahmen_maske_bauen (screen_info)) return;
++    a = 0.86 * wert;
++    /* vormultipliert: dunkles Grau wie am Mac */
++    farbe.red = farbe.green = (unsigned short) (0x1e1e * a);
++    farbe.blue = (unsigned short) (0x2020 * a);
++    farbe.alpha = (unsigned short) (0xffff * a);
++    fuellung = XRenderCreateSolidFill (dpy, &farbe);
++    XRenderComposite (dpy, PictOpOver, fuellung, rahmen_maske, dst, 0, 0, 0, 0,
++                      rahmen_mx, rahmen_my, rahmen_mw, rahmen_mh);
++    XRenderFreePicture (dpy, fuellung);
++}
++
++void
++compositorSchreibtischZeigen (ScreenInfo *screen_info)
++{
++    if (!screen_info->compositor_active || rand_aus ()) return;
++    rahmen_ziel (screen_info, TRUE, RAND_WEG_MS);
++}
++
+ /* Ziel am Rand: in die Richtung, in der das Fenster schon vom Bildschirm-Mittelpunkt weg liegt,
+  * so weit hinaus, dass nur noch ein Streifen innerhalb der freien Flaeche (ohne Leisten) bleibt */
+ static void
+@@ -3316,7 +3511,7 @@ rand_ziel (ScreenInfo *screen_info, RandAnim *a)
+     gdouble W = screen_info->width, H = screen_info->height;
+     gdouble l = screen_info->margins[STRUTS_LEFT], r = screen_info->margins[STRUTS_RIGHT];
+     gdouble o = screen_info->margins[STRUTS_TOP], u = screen_info->margins[STRUTS_BOTTOM];
+-    gdouble streifen = MAX (24.0, MIN (W, H) * 0.035);
++    gdouble streifen = rahmen_breite (screen_info) * 0.8;   /* liegt im dunklen Rahmen */
+     gdouble cx = a->fx + a->w / 2.0 - (l + (W - r - l) / 2.0);
+     gdouble cy = a->fy + a->h / 2.0 - (o + (H - u - o) / 2.0);
+     gdouble nx = cx / MAX (1.0, (W - l - r) / 2.0), ny = cy / MAX (1.0, (H - o - u) / 2.0);
+@@ -3343,6 +3538,12 @@ rand_tick (gpointer data)
+     gint64 now = g_get_monotonic_time ();
+     gboolean weiter = FALSE;
+ 
++    if (rahmen_laeuft (now) || rahmen_laeuft (now - 16000))
++    {
++        GList *s;
++        for (s = rand_screens; s; s = g_list_next (s)) rahmen_damage (s->data);
++        if (rahmen_laeuft (now)) weiter = TRUE;
++    }
+     for (l = rand_list; l; l = next)
+     {
+         RandAnim *a = l->data;
+@@ -3364,6 +3565,12 @@ rand_tick (gpointer data)
+     return weiter;
+ }
+ 
++static void
++rand_tick_starten (void)
++{
++    if (!rand_timer) rand_timer = g_timeout_add (8, rand_tick, NULL);
++}
++
+ static void
+ rand_run (RandAnim *a, gint ms)
+ {
+@@ -3371,7 +3578,7 @@ rand_run (RandAnim *a, gint ms)
+     a->ms = ms;
+     a->laeuft = TRUE;
+     rand_damage (a);
+-    if (!rand_timer) rand_timer = g_timeout_add (8, rand_tick, NULL);
++    rand_tick_starten ();
+ }
+ 
+ /* aus unmap_win: Schreibtisch zeigen hat das Fenster gerade versteckt */
+@@ -3413,6 +3620,7 @@ rand_weg (CWindow *cw)
+     rand_ziel (screen_info, a);       /* Ziel immer vom echten Platz aus */
+     a->fx = x; a->fy = y;
+     rand_run (a, RAND_WEG_MS);
++    rahmen_ziel (screen_info, TRUE, RAND_WEG_MS);
+ }
+ 
+ /* aus map_win: das Fenster kommt zurueck, es gleitet vom Rand an seinen Platz */
+@@ -3435,6 +3643,7 @@ rand_her (CWindow *cw)
+     a->zurueck = TRUE;
+     cw->rand_hidden = TRUE;
+     rand_run (a, RAND_HER_MS);
++    if (!cw->screen_info->show_desktop) rahmen_ziel (cw->screen_info, FALSE, RAND_HER_MS);
+ }
+ 
+ static void
+@@ -3462,32 +3671,13 @@ rand_aufraeumen (gpointer data)
+ void
+ compositorSchreibtischVorbei (ScreenInfo *screen_info)
+ {
++    rahmen_ziel (screen_info, FALSE, RAND_HER_MS);
+     if (rand_list && !rand_aufraeum_timer)
+     {
+         rand_aufraeum_timer = g_timeout_add (1500, rand_aufraeumen, NULL);
+     }
+ }
+ 
+-static void
+-rand_saum (Display *dpy, Picture dst, gint x, gint y, gint w, gint h)
+-{
+-    gint k;
+-    /* dunkler Rand: innen kraeftig, nach aussen weich auslaufend */
+-    for (k = 0; k < RAND_SAUM; k++)
+-    {
+-        gint d = k + 1;
+-        gdouble f = 1.0 - (gdouble) k / RAND_SAUM;
+-        XRenderColor farbe = { 0, 0, 0, (unsigned short) ((k < 2 ? 0.62 : 0.42 * f * f) * 0xffff) };
+-        XRectangle r[4] = {
+-            { x - d, y - d, w + 2 * d, 1 },
+-            { x - d, y + h + d - 1, w + 2 * d, 1 },
+-            { x - d, y - d + 1, 1, h + 2 * d - 2 },
+-            { x + w + d - 1, y - d + 1, 1, h + 2 * d - 2 },
+-        };
+-        XRenderFillRectangles (dpy, PictOpOver, dst, &farbe, r, 4);
+-    }
+-}
+-
+ /* direkt ueber dem Schreibtisch malen (unter Leiste und Dock), unterste Fenster zuerst */
+ static void
+ rand_paint (ScreenInfo *screen_info, Picture dst, XserverRegion clip)
+@@ -3497,6 +3687,8 @@ rand_paint (ScreenInfo *screen_info, Picture dst, XserverRegion clip)
+     GList *l;
+ 
+     XFixesSetPictureClipRegion (dpy, dst, 0, 0, clip);
++    /* erst der dunkle Rahmen, darin die Fenster als gedaempfte Streifen */
++    rahmen_paint (screen_info, dst);
+     for (l = g_list_last (screen_info->cwindows); l; l = g_list_previous (l))
+     {
+         CWindow *cw = l->data;
+@@ -3506,19 +3698,16 @@ rand_paint (ScreenInfo *screen_info, Picture dst, XserverRegion clip)
+         if (!(a = rand_find (cw->id)) || a->screen_info != screen_info || !cw->saved_picture) continue;
+         rand_pos (a, now, &x, &y);
+         ix = (gint) floor (x + 0.5); iy = (gint) floor (y + 0.5);
+-        if (cw->c && FLAG_TEST (cw->c->flags, CLIENT_FLAG_HAS_FRAME_EXTENTS))
+-        {
+-            /* Fenster mit eigenem Schatten (GTK): der Rand gehoert an den sichtbaren Teil */
+-            gint *fe = cw->c->frame_extents;
+-            rand_saum (dpy, dst, ix + fe[SIDE_LEFT], iy + fe[SIDE_TOP],
+-                       a->w - fe[SIDE_LEFT] - fe[SIDE_RIGHT], a->h - fe[SIDE_TOP] - fe[SIDE_BOTTOM]);
+-        }
+-        else
+         {
+-            rand_saum (dpy, dst, ix, iy, a->w, a->h);
++            /* am Rand gedaempft, unterwegs voll */
++            gdouble e = rand_e (a, now);
++            gdouble deck = a->zurueck ? 0.55 + 0.45 * e : 1.0 - 0.45 * e;
++            XRenderColor mc = { 0, 0, 0, (unsigned short) (deck * 0xffff) };
++            Picture maske = deck < 0.999 ? XRenderCreateSolidFill (dpy, &mc) : None;
++            XRenderComposite (dpy, (cw->argb || maske) ? PictOpOver : PictOpSrc, cw->saved_picture, maske, dst,
++                              0, 0, 0, 0, ix, iy, a->w, a->h);
++            if (maske) XRenderFreePicture (dpy, maske);
+         }
+-        XRenderComposite (dpy, cw->argb ? PictOpOver : PictOpSrc, cw->saved_picture, None, dst,
+-                          0, 0, 0, 0, ix, iy, a->w, a->h);
+     }
+ }
+ 
+@@ -3633,7 +3822,7 @@ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+             cw->clientSize = client_size (cw);
+         }
+         /* boskoop: die Streifen am Rand kommen direkt ueber den Schreibtisch (unter Leiste und Dock) */
+-        if (rand_list && rand_clip == None && cw->c && (cw->c->type & WINDOW_DESKTOP))
++        if ((rand_list || rahmen_sichtbar ()) && rand_clip == None && cw->c && (cw->c->type & WINDOW_DESKTOP))
+         {
+             rand_clip = XFixesCreateRegion (dpy, NULL, 0);
+             XFixesCopyRegion (dpy, rand_clip, paint_region);
+@@ -3766,7 +3955,7 @@ paint_all (ScreenInfo *screen_info, XserverRegion region, gushort buffer)
+         }
+     }
+ 
+-    if (rand_list && !rand_gemalt)
++    if ((rand_list || rahmen_sichtbar ()) && !rand_gemalt)
+     {
+         rand_paint (screen_info, paint_buffer, region);   /* kein Schreibtisch-Programm */
+     }
+--- src/compositor.h
++++ src/compositor.h
+@@ -78,6 +78,7 @@ void                     compositorWindowSetOpacity             (DisplayInfo *,
+                                                                  guint32);
+ void                     compositorRebuildScreen                (ScreenInfo *);
+ void                     compositorSchreibtischVorbei           (ScreenInfo *);
++void                     compositorSchreibtischZeigen           (ScreenInfo *);
+ gboolean                 compositorTestServer                   (DisplayInfo *);
+ 
+ vblankMode               compositorParseVblankMode              (const gchar *);

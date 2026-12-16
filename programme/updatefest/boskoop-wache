@@ -127,13 +127,13 @@ bewachen plank "Dock (Ordner als Stapel, flüssige Vergrößerung, ruhiges Hüpf
 
 # 2c. Fenstermanager (xfwm4): Genie-Effekt beim Minimieren, gruener Knopf macht Vollbild,
 #     Schreibtisch zeigen wie am Mac (Fenster an den Rand)
-bewachen xfwm4 "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac, Vollbild oben, Kacheln mit Abstand, weiches Öffnen und Schließen)" xfwm4 genie14 \
+bewachen xfwm4 "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac, Vollbild oben, Kacheln mit Abstand, weiches Öffnen und Schließen)" xfwm4 genie15 \
     fenster-genie/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libdrm-dev libepoxy-dev libgtk-3-dev libstartup-notification0-dev libwnck-3-dev \
     libxcomposite-dev libxdamage-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev libxfixes-dev \
     libxft-dev libxpresent-dev libxrender-dev libxres-dev x11proto-present-dev xfce4-dev-tools
 # 2d. Schreibtisch-Programm (xfdesktop4): Klick auf eine freie Stelle zeigt den Schreibtisch wie am Mac
-bewachen xfdesktop "Schreibtisch (Klick zeigt den Schreibtisch, Spürnase-Menü oben)" xfdesktop4 klick2 \
+bewachen xfdesktop "Schreibtisch (Klick zeigt den Schreibtisch, Spürnase-Menü oben)" xfdesktop4 klick3 \
     schreibtisch-klick/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libcairo2-dev libexo-2-dev libgarcon-1-dev libgarcon-gtk3-1-dev libglib2.0-dev libgtk-3-dev \
     libnotify-dev libwnck-3-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev \
@@ -148,7 +148,7 @@ bewachen tippen "Trackpad (Tippen klickt überall)" libinput10 tippen1 \
     tippen-ueberall/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     meson pkg-config libgtk-3-dev libmtdev-dev libudev-dev libevdev-dev libwacom-dev
 # 2f. Globales Menue oben: Korrektur gegen Abstuerze des Menue-Moduls (use-after-free)
-bewachen appmenu "Menü oben (Absturz-Korrektur, Spürnase-Menü am Schreibtisch)" xfce4-appmenu-plugin fest2 \
+bewachen appmenu "Menü oben (Absturz-Korrektur, Spürnase-Menü am Schreibtisch, App-Menü bleibt beim Schreibtisch-Zeigen)" xfce4-appmenu-plugin fest3 \
     appmenu-fest/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     meson valac libbamf3-dev bamfdaemon libglib2.0-dev libgtk-3-dev libxfce4panel-2.0-dev libxfconf-0-dev
 

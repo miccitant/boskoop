@@ -17,7 +17,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie14
+NEU=$V+genie15
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -44,6 +44,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/weich.patch" || { echo "Weich-
 patch -p0 --no-backup-if-mismatch --forward < "$P/sperre-dunkel.patch" || { echo "Sperre-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # als undurchsichtig gemeldete Fensterteile (Electron/Chromium) mit Src malen: keine Schlieren von Dock und Lupe
 patch -p0 --no-backup-if-mismatch --forward < "$P/undurchsichtig.patch" || { echo "Undurchsichtig-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# Schreibtisch zeigen wie am Mac (Sonoma): dunkler Rahmen mit runden Ecken, Fenster als gedaempfte Streifen darin
+patch -p0 --no-backup-if-mismatch --forward < "$P/rahmen.patch" || { echo "Rahmen-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
@@ -54,7 +56,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/undurchsichtig.patch" || { ech
   printf '  * New windows fade in softly (260 ms, strong ease-out); off with reduced motion (boskoop).\n'
   printf '  * New windows grow slightly while fading in, closed windows fade out faster (150 ms) and shrink a little, like on the Mac (boskoop).\n'
   printf '  * While locked (_BOSKOOP_GESPERRT on the root window) only the lock screen is painted, over black: no desktop flashes after resume (boskoop).\n'
-  printf '  * Parts an ARGB window declares opaque (_NET_WM_OPAQUE_REGION, e.g. Electron) are copied, not blended: no dock/magnifier trails while the app is still drawing (boskoop).\n\n'
+  printf '  * Parts an ARGB window declares opaque (_NET_WM_OPAQUE_REGION, e.g. Electron) are copied, not blended: no dock/magnifier trails while the app is still drawing (boskoop).\n'
+  printf '  * Show desktop: a dark frame with rounded corners around the desktop, windows stay visible in it as dimmed slivers, like on the Mac (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

@@ -16,8 +16,8 @@ install -m 644 "$C/99boskoop-wache" /etc/apt/apt.conf.d/99boskoop-wache
 install -d "$B/trackpad-treiber" "$B/thunar-blass" "$B/plank-stapel" "$B/fenster-genie" "$B/appmenu-fest" "$B/schreibtisch-klick" \
     "$B/obstkorb-sofort" "$B/tippen-ueberall"
 install -m 644 "$P/fenster-genie/deb-bauen.sh" "$P"/fenster-genie/*.patch "$B/fenster-genie/"
-install -m 644 "$P/appmenu-fest/deb-bauen.sh" "$P/appmenu-fest/absturz-fix.patch" "$B/appmenu-fest/"
-install -m 644 "$P/schreibtisch-klick/deb-bauen.sh" "$P/schreibtisch-klick/klick.patch" "$B/schreibtisch-klick/"
+install -m 644 "$P/appmenu-fest/deb-bauen.sh" "$P"/appmenu-fest/*.patch "$B/appmenu-fest/"
+install -m 644 "$P/schreibtisch-klick/deb-bauen.sh" "$P"/schreibtisch-klick/*.patch "$B/schreibtisch-klick/"
 install -m 644 "$P/obstkorb-sofort/deb-bauen.sh" "$P/obstkorb-sofort/sofort.patch" "$B/obstkorb-sofort/"
 install -m 644 "$P/tippen-ueberall/deb-bauen.sh" "$P/tippen-ueberall/tippen.patch" "$B/tippen-ueberall/"
 # alle Aenderungen am Dock (deb-bauen.sh wendet sie an), damit keine fehlt

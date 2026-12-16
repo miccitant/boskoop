@@ -1,0 +1,36 @@
+--- src/xfdesktop-icon-view.c
++++ src/xfdesktop-icon-view.c
+@@ -881,6 +881,25 @@ boskoop_schreibtisch_umschalten(GtkWidget *widget)
+     gdk_x11_display_error_trap_pop_ignored(gdpy);
+ }
+ 
++/* boskoop: ein Objekt am Schreibtisch angeklickt. Beim Schreibtisch-Zeigen bleibt wie am Mac das Menue
++ * der App oben stehen, die vorne war; erst ein Klick auf ein Objekt holt die Spuernase ins Menue.
++ * Das Menue-Modul merkt das an dieser Wurzel-Eigenschaft (ein Zaehler). */
++static void
++boskoop_objekt_gewaehlt(GtkWidget *widget)
++{
++    static long zaehler = 0;
++    GdkDisplay *gdpy = gtk_widget_get_display(widget);
++    Display *dpy = gdk_x11_display_get_xdisplay(gdpy);
++    Window root = gdk_x11_window_get_xid(gdk_screen_get_root_window(gtk_widget_get_screen(widget)));
++
++    zaehler++;
++    gdk_x11_display_error_trap_push(gdpy);
++    XChangeProperty(dpy, root, XInternAtom(dpy, "_BOSKOOP_SCHREIBTISCH_GEWAEHLT", False), XA_CARDINAL, 32,
++                    PropModeReplace, (unsigned char *)&zaehler, 1);
++    XFlush(dpy);
++    gdk_x11_display_error_trap_pop_ignored(gdpy);
++}
++
+ static gboolean
+ xfdesktop_icon_view_button_press(GtkWidget *widget,
+                                  GdkEventButton *evt,
+@@ -915,6 +934,7 @@ xfdesktop_icon_view_button_press(GtkWidget *widget,
+         icon_l = g_list_find_custom(icon_view->priv->icons, evt,
+                                     (GCompareFunc)xfdesktop_check_icon_clicked);
+         if(icon_l && (icon = icon_l->data)) {
++            boskoop_objekt_gewaehlt(widget);
+             if(xfdesktop_icon_view_is_icon_selected(icon_view, icon)) {
+                 /* clicked an already-selected icon */
+ 
