@@ -83,9 +83,84 @@ def isight_pruefen():
         open(os.path.join(t, "fremd"), "wb").write(rnd.randbytes(80000))
         r = subprocess.run([sys.executable, prog, "auslesen", os.path.join(t, "fremd"), os.path.join(t, "x")])
         ok(r.returncode == 3, "fremde Datei wird abgelehnt")
+        # Apples Update-Pakete nachgebaut: Archive.pax.gz (cpio odc), flaches .pkg (xar) mit gzip- und mit
+        # pbzx-Payload, und ein Abbild, das 7-Zip liest
+        _apple_pakete(t, prog, rnd)
         r = subprocess.run([sys.executable, prog, "status"], capture_output=True, text=True,
                            env=dict(os.environ, ISIGHT_WURZEL=t))
         ok(r.stdout.strip() == "keine", "status ohne iSight: keine")
+
+
+def _apple_pakete(t, prog, rnd):
+    import gzip
+    import lzma
+    import struct
+    import zlib
+    d = bytearray(rnd.randbytes(0x5000)) + bytes([0xC2, 0x34, 0x06, 0x7E, 5, 0, 0, 0])
+    for adr in range(0, 0x2600, 200):
+        d += bytes([0, 200, adr >> 8, adr & 255]) + rnd.randbytes(200)
+    treiber = bytes(d + bytes([0x80, 1, 0, 0]))
+    pfad = ("./System/Library/Extensions/IOUSBFamily.kext/Contents/PlugIns/AppleUSBVideoSupport.kext/"
+            "Contents/MacOS/AppleUSBVideoSupport")
+    viel = [("./usr/lib/x%d" % i, rnd.randbytes(rnd.randint(10, 40000))) for i in range(30)]
+
+    def odc(e):
+        out = b""
+        for name, daten in e + [("TRAILER!!!", b"")]:
+            nb = name.encode() + b"\0"
+            out += b"070707" + b"000000" * 7 + b"0" * 11 + b"%06o" % len(nb) + b"%011o" % len(daten) + nb + daten
+        return out
+
+    def newc(e):
+        out = b""
+        for name, daten in e + [("TRAILER!!!", b"")]:
+            nb = name.encode() + b"\0"
+            out += b"070701" + b"".join(b"%08X" % v for v in (1, 0o100644, 0, 0, 1, 0, len(daten), 0, 0, 0, 0,
+                                                                 len(nb), 0)) + nb
+            out += b"\0" * ((4 - len(out) % 4) % 4) + daten
+            out += b"\0" * ((4 - len(out) % 4) % 4)
+        return out
+
+    def pbzx(roh):
+        out = b"pbzx" + struct.pack(">Q", 1 << 16)
+        for i in range(0, len(roh), 1 << 16):
+            c = lzma.compress(roh[i:i + (1 << 16)], format=lzma.FORMAT_XZ)
+            out += struct.pack(">QQ", 1 << 16, len(c)) + c
+        return out
+
+    def xar(dateien):
+        heap, xml = b"", "<xar><toc>"
+        for i, (teile, daten, stil) in enumerate(dateien):
+            roh = zlib.compress(daten) if stil == "application/x-gzip" else daten
+            xml += "".join("<file><name>%s</name><type>directory</type>" % x for x in teile[:-1])
+            xml += ('<file><data><length>%d</length><encoding style="%s"/><offset>%d</offset><size>%d</size>'
+                    "</data><name>%s</name></file>" % (len(roh), stil, len(heap), len(daten), teile[-1]))
+            xml += "</file>" * (len(teile) - 1)
+            heap += roh
+        toc = zlib.compress((xml + "</toc></xar>").encode())
+        return b"xar!" + struct.pack(">HHQQI", 28, 1, len(toc), 0, 1) + toc + heap
+
+    proben = {
+        "Archive.pax.gz": gzip.compress(odc(viel + [(pfad, treiber)])),
+        "alt.pkg": xar([(["Andere.pkg", "Payload"], gzip.compress(odc(viel[:5])), "application/octet-stream"),
+                        (["Combo.pkg", "Payload"], gzip.compress(odc(viel + [(pfad, treiber)])),
+                         "application/octet-stream")]),
+        "neu.pkg": xar([(["Combo.pkg", "Payload"], pbzx(newc(viel + [(pfad, treiber)])), "application/x-gzip")]),
+    }
+    for name, daten in proben.items():
+        open(os.path.join(t, name), "wb").write(daten)
+    if shutil.which("7z"):
+        os.makedirs(os.path.join(t, "abbild", "Combo Update"))
+        shutil.copy(os.path.join(t, "alt.pkg"), os.path.join(t, "abbild", "Combo Update", "MacOSXUpdCombo.pkg"))
+        subprocess.run(["7z", "a", "-tzip", os.path.join(t, "abbild.dmg"), "."], cwd=os.path.join(t, "abbild"),
+                       capture_output=True)
+        proben["abbild.dmg"] = None
+    for name in proben:
+        aus = os.path.join(t, "aus")
+        if os.path.exists(aus):
+            os.remove(aus)
+        r = subprocess.run([sys.executable, prog, "auspacken", os.path.join(t, name), aus], capture_output=True)
+        ok(r.returncode == 0 and open(aus, "rb").read() == treiber, "Apple-Paket nachgebaut (%s): Treiber gefunden" % name)
 
 
 def programm_pruefen():

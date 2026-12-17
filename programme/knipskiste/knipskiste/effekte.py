@@ -4,7 +4,9 @@ Alle Effekte laufen auf dem Prozessor und sind billig (Farbtabellen, fest vorber
 ein MacBook von 2008 das Live-Bild flüssig zeigt. Nichts blinkt oder flackert: Effekte mit Lichtblitzen
 (shagadelictv, radioactv, optv, vertigotv) sind absichtlich nicht dabei.
 """
-from gi.repository import Gst
+import gi
+gi.require_version("Gst", "1.0")
+from gi.repository import Gst  # noqa: E402
 
 from .text import _
 

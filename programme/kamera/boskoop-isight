@@ -11,6 +11,9 @@ einer Datei, die man auswählt (z. B. von einer Sicherung oder einem anderen alt
   boskoop-isight status                  ein Wort: keine | fehlt | laden | bereit
   sudo boskoop-isight einrichten [DATEI] Firmware suchen (alle Mac-OS-X-Partitionen, nur lesend) oder aus DATEI
                                          nehmen, nach /lib/firmware/isight.fw legen und die Kamera starten
+  sudo boskoop-isight laden              Mac OS X schon gelöscht? Holt Apples altes Mac-OS-X-Update (rund 760 MB, von
+                                         updates.cdn-apple.com) und löst nur diese eine Datei heraus; Fortschritt als
+                                         Zeilen "laden GELADEN GESAMT", "suchen", danach wird die Datei gelöscht
   sudo boskoop-isight auto               (beim Start) wie einrichten, aber nur wenn die Kamera sie braucht, leise
   sudo boskoop-isight nachinstallieren /target
                                          (Installer) die Firmware aus der Live-Sitzung ins neue System mitnehmen
@@ -22,12 +25,17 @@ die ganze Datei durchsucht, so geht es auch mit den Treibern aus Mac OS X 10.6 u
 boskoop-isight: switch on the built-in iSight of 2006-2008 Macs (firmware read from the Mac's own Mac OS X).
 """
 import glob
+import lzma
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
+import xml.etree.ElementTree as ET
+import zlib
 
 W = os.environ.get("ISIGHT_WURZEL", "")
 FW = W + "/lib/firmware/isight.fw"
@@ -241,6 +249,321 @@ def einrichten(datei=None, leise=False):
     return 0
 
 
+# ------------------------------------------------------------------------------------------- Von Apple laden
+# Apples eigene Combo-Updates für Mac OS X (noch heute auf Apples Server). Darin steckt IOUSBFamily.kext mit
+# AppleUSBVideoSupport. Kleinstes zuerst.
+APPLE = [
+    ("10.5.8", "https://updates.cdn-apple.com/2019/cert/041-85213-20191017-1c7ca848-489c-4562-9a6a-2cfe4e04ccb0/"
+               "MacOSXUpdCombo10.5.8.dmg"),
+    ("10.6.8", "https://updates.cdn-apple.com/2019/cert/041-98151-20191017-dd149ff4-aa3a-4b37-8737-f3741b94d9f9/"
+               "MacOSXUpdCombo10.6.8.dmg"),
+]
+if os.environ.get("ISIGHT_QUELLE"):            # für Tests: "VERSION URL"
+    APPLE = [tuple(os.environ["ISIGHT_QUELLE"].split(" ", 1))]
+ZIELDATEI = "AppleUSBVideoSupport.kext/Contents/MacOS/AppleUSBVideoSupport"
+ABLAGE = os.environ.get("ISIGHT_ABLAGE", "/var/tmp/boskoop-isight")
+
+
+def melden(*teile):
+    print(" ".join(str(t) for t in teile), flush=True)
+
+
+def herunterladen(url, ziel):
+    """Mit Fortsetzen nach Abbruch. Meldet "laden GELADEN GESAMT" höchstens zweimal pro Sekunde."""
+    da = os.path.getsize(ziel) if os.path.exists(ziel) else 0
+    req = urllib.request.Request(url, headers={"User-Agent": "boskoop-isight"})
+    if da:
+        req.add_header("Range", "bytes=%d-" % da)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        if da and r.status != 206:
+            da = 0
+        gesamt = da + int(r.headers.get("Content-Length") or 0)
+        frei = shutil.disk_usage(os.path.dirname(ziel)).free
+        if gesamt - da > frei - 200 * 1024 * 1024:
+            raise OSError("Zu wenig Platz: %d MB frei, %d MB nötig" % (frei >> 20, (gesamt - da) >> 20))
+        letzt = 0
+        with open(ziel, "ab" if da else "wb") as d:
+            while True:
+                stueck = r.read(1 << 20)
+                if not stueck:
+                    break
+                d.write(stueck)
+                da += len(stueck)
+                if time.time() - letzt > 0.5:
+                    melden("laden", da, gesamt)
+                    letzt = time.time()
+    melden("laden", da, gesamt)
+    if gesamt and da != gesamt:
+        raise OSError("Download unvollständig")
+
+
+class Strom:
+    """Liest aus einem Datenstrom (Datei, Pipe, entpackt) und kann vorwärts springen."""
+
+    def __init__(self, lesen):
+        self.lesen = lesen
+        self.pos = 0
+
+    def read(self, n):
+        teile = []
+        while n > 0:
+            t = self.lesen(min(n, 1 << 20))
+            if not t:
+                break
+            teile.append(t)
+            n -= len(t)
+        b = b"".join(teile)
+        self.pos += len(b)
+        return b
+
+    def genau(self, n):
+        b = self.read(n)
+        if len(b) != n:
+            raise EOFError
+        return b
+
+    def springen(self, n):
+        while n > 0:
+            t = self.read(min(n, 1 << 20))
+            if not t:
+                raise EOFError
+            n -= len(t)
+
+
+def entpackt(strom):
+    """Payload-Inhalt: gzip, pbzx (xz-Stücke) oder schon roh -> Strom mit cpio."""
+    kopf = strom.read(4)
+    if kopf[:2] == b"\x1f\x8b":
+        d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        rest = [d.decompress(kopf)]
+
+        def lesen(n):
+            while sum(len(x) for x in rest) < n:
+                roh = strom.read(1 << 18)
+                if not roh:
+                    rest.append(d.flush())
+                    break
+                rest.append(d.decompress(roh))
+            b = b"".join(rest)
+            rest[:] = [b[n:]]
+            return b[:n]
+        return Strom(lesen)
+    if kopf == b"pbzx":
+        strom.genau(8)
+        puffer = [b""]
+
+        def lesen(n):
+            while len(puffer[0]) < n:
+                try:
+                    _flags, laenge = struct.unpack(">QQ", strom.genau(16))
+                except EOFError:
+                    break
+                daten = strom.genau(laenge)
+                puffer[0] += lzma.decompress(daten) if daten[:6] == b"\xfd7zXZ\x00" else daten
+            b = puffer[0][:n]
+            puffer[0] = puffer[0][n:]
+            return b
+        return Strom(lesen)
+    erst = [kopf]
+
+    def lesen(n):
+        if erst:
+            b = erst.pop()
+            return b + strom.read(n - len(b))
+        return strom.read(n)
+    return Strom(lesen)
+
+
+def cpio_suchen(strom):
+    """cpio (odc oder newc) bis zur gesuchten Datei durchgehen -> Inhalt oder None."""
+    while True:
+        magie = strom.read(6)
+        if len(magie) < 6:
+            return None
+        if magie == b"070707":
+            k = strom.genau(70)
+            namelen, groesse = int(k[53:59], 8), int(k[59:70], 8)
+            name = strom.genau(namelen).rstrip(b"\0").decode("utf-8", "replace")
+            pad_name = pad_daten = 0
+        elif magie in (b"070701", b"070702"):
+            k = strom.genau(104)
+            groesse, namelen = int(k[48:56], 16), int(k[88:96], 16)
+            name = strom.genau(namelen).rstrip(b"\0").decode("utf-8", "replace")
+            pad_name = (4 - (110 + namelen) % 4) % 4
+            pad_daten = (4 - groesse % 4) % 4
+        else:
+            return None
+        strom.springen(pad_name)
+        if name == "TRAILER!!!":
+            return None
+        if name.endswith(ZIELDATEI) and groesse > 0:
+            return strom.genau(groesse)
+        strom.springen(groesse + pad_daten)
+
+
+def xar_suchen(strom):
+    """Flaches .pkg (xar): alle Payloads der Reihe nach durchsuchen."""
+    kopf = strom.genau(28)
+    if kopf[:4] != b"xar!":
+        return None
+    kopflaenge, _v, toc_z, _toc = struct.unpack(">HHQQ", kopf[4:24])
+    strom.springen(kopflaenge - 28)
+    toc = zlib.decompress(strom.genau(toc_z)).decode("utf-8", "replace")
+    heap_start = strom.pos
+    eintraege = []
+    for f in ET.fromstring(toc).iter("file"):
+        if (f.findtext("name") or "") not in ("Payload", "Archive.pax.gz"):
+            continue
+        d = f.find("data")
+        if d is None or d.findtext("offset") is None:
+            continue
+        enc = d.find("encoding")
+        eintraege.append((int(d.findtext("offset")), int(d.findtext("length")),
+                          enc.get("style", "") if enc is not None else ""))
+    for o, laenge, stil in sorted(eintraege):
+        ziel = heap_start + o
+        if ziel < strom.pos:
+            continue
+        strom.springen(ziel - strom.pos)
+        ende = strom.pos + laenge
+        if "gzip" in stil:      # xar "x-gzip" ist zlib
+            d = zlib.decompressobj()
+            rest = [b""]
+            noch = [laenge]
+
+            def lesen(n, d=d, rest=rest, noch=noch):
+                while len(rest[0]) < n and noch[0] > 0:
+                    roh = strom.read(min(noch[0], 1 << 18))
+                    if not roh:
+                        break
+                    noch[0] -= len(roh)
+                    rest[0] += d.decompress(roh)
+                b = rest[0][:n]
+                rest[0] = rest[0][n:]
+                return b
+            teil = Strom(lesen)
+        else:
+            noch = [laenge]
+
+            def lesen(n, noch=noch):
+                b = strom.read(min(n, noch[0]))
+                noch[0] -= len(b)
+                return b
+            teil = Strom(lesen)
+        try:
+            fund = cpio_suchen(entpackt(teil))
+        except (EOFError, ValueError, zlib.error, lzma.LZMAError):
+            fund = None
+        if fund:
+            return fund
+        if strom.pos < ende:
+            strom.springen(ende - strom.pos)
+    return None
+
+
+def sieben_zip():
+    for n in ("7z", "7zz", "7za"):
+        if shutil.which(n):
+            return n
+    melden("installieren 7zip")
+    for paket in ("7zip", "p7zip-full"):
+        subprocess.run(["apt-get", "install", "-y", "-q", paket], capture_output=True, timeout=600,
+                       env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"))
+        for n in ("7z", "7zz", "7za"):
+            if shutil.which(n):
+                return n
+    raise OSError("7-Zip fehlt und lässt sich nicht installieren")
+
+
+def aus_dmg(dmg, tiefe=0):
+    """Im Abbild das Paket suchen und als Strom durchgehen (7-Zip liest DMG und HFS+)."""
+    z = sieben_zip()
+    liste = subprocess.run([z, "l", "-slt", dmg], capture_output=True, text=True, timeout=600).stdout
+    pfade, art = [], {}
+    akt = None
+    for zeile in liste.splitlines():
+        if zeile.startswith("Path = "):
+            akt = zeile[7:]
+            pfade.append(akt)
+        elif zeile.startswith("Folder = ") and akt:
+            art[akt] = zeile[9:].strip() == "+"
+    kandidaten = [p for p in pfade if not art.get(p) and (p.endswith((".pkg", "Archive.pax.gz")) or
+                                                         os.path.basename(p) == "Payload")]
+    for p in kandidaten:
+        melden("suchen", p)
+        prozess = subprocess.Popen([z, "e", "-so", dmg, p], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            strom = Strom(prozess.stdout.read)
+            if p.endswith(".pkg"):
+                fund = xar_suchen(strom)
+            else:
+                fund = cpio_suchen(entpackt(strom))
+        except (EOFError, ValueError, zlib.error, lzma.LZMAError, struct.error, ET.ParseError):
+            fund = None
+        finally:
+            prozess.kill()
+            prozess.wait()
+        if fund:
+            return fund
+    if not kandidaten and tiefe == 0:
+        # Ältere 7-Zip zeigen erst das Abbild der Partition (z. B. "2.hfs"): das auspacken und hineinsehen
+        bilder = [p for p in pfade if p.lower().endswith((".hfs", ".hfsx", ".img")) and not art.get(p)]
+        for b in bilder:
+            ziel = os.path.join(os.path.dirname(dmg), "teil")
+            os.makedirs(ziel, exist_ok=True)
+            subprocess.run([z, "e", "-y", "-o" + ziel, dmg, b], capture_output=True, timeout=3600)
+            innen = os.path.join(ziel, os.path.basename(b))
+            try:
+                fund = aus_dmg(innen, 1) if os.path.exists(innen) else None
+            finally:
+                shutil.rmtree(ziel, ignore_errors=True)
+            if fund:
+                return fund
+    return None
+
+
+def auspacken(pfad):
+    """Für Tests und Profis: Firmware-Treiber aus .dmg, .pkg (xar) oder Archive.pax.gz holen."""
+    if pfad.endswith(".dmg"):
+        return aus_dmg(pfad)
+    with open(pfad, "rb") as d:
+        strom = Strom(d.read)
+        if pfad.endswith(".pkg"):
+            return xar_suchen(strom)
+        return cpio_suchen(entpackt(strom))
+
+
+def laden():
+    os.makedirs(ABLAGE, exist_ok=True)
+    for version, url in APPLE:
+        dmg = os.path.join(ABLAGE, os.path.basename(url))
+        try:
+            melden("quelle", version)
+            herunterladen(url, dmg)
+            melden("suchen")
+            treiber = aus_dmg(dmg)
+        except (OSError, urllib.error.URLError) as e:
+            log("laden %s: %s" % (version, e))
+            melden("fehler", e)
+            treiber = None
+        finally:
+            if os.path.exists(dmg) and not os.environ.get("ISIGHT_BEHALTEN"):
+                os.remove(dmg)
+        fw = auslesen(treiber) if treiber else None
+        log("Apple-Update %s: %s" % (version, "Firmware gefunden" if fw else "keine Firmware"))
+        if fw:
+            ablegen(fw)
+            log("Firmware (%d Bytes) aus Apple-Update %s nach %s" % (len(fw), version, FW))
+            ok = starten()
+            sag("Die iSight-Kamera ist eingeschaltet." if ok else "Firmware ist abgelegt. Die Kamera startet nach "
+                "einem Neustart.", "The iSight camera is switched on." if ok else
+                "Firmware saved. The camera starts after a restart.")
+            return 0
+    sag("Die Firmware ließ sich nicht von Apple holen. Steht der Mac im Internet?",
+        "Couldn't get the firmware from Apple. Is the Mac online?")
+    return 4
+
+
 def nachinstallieren(ziel):
     quelle = "/lib/firmware/isight.fw"
     if not os.path.isfile(quelle) or not os.path.isdir(os.path.join(ziel, "lib/firmware")):
@@ -257,6 +580,13 @@ def main(a):
     if befehl == "status":
         print(zustand())
         return 0
+    if befehl == "auspacken" and len(a) == 3:       # für Tests: .dmg/.pkg/.pax.gz -> Treiberdatei
+        t = auspacken(a[1])
+        if not t:
+            return 3
+        with open(a[2], "wb") as d:
+            d.write(t)
+        return 0
     if befehl == "auslesen" and len(a) == 3:        # für Tests: DATEI ZIEL, ohne root, ohne Kamera
         fw = aus_datei(a[1])
         if not fw:
@@ -269,6 +599,8 @@ def main(a):
         return 1
     if befehl == "einrichten":
         return einrichten(a[1] if len(a) > 1 else None)
+    if befehl == "laden":
+        return laden()
     if befehl == "auto":
         z = zustand()
         if z == "fehlt":

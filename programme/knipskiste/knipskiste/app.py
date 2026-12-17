@@ -422,46 +422,61 @@ class Fenster(Gtk.ApplicationWindow):
         self.leer_text.set_justify(Gtk.Justification.CENTER)
         box.pack_start(self.leer_titel, False, False, 0)
         box.pack_start(self.leer_text, False, False, 0)
+        knoepfe = Gtk.Box(spacing=8)
+        knoepfe.set_halign(Gtk.Align.CENTER)
         self.leer_knopf = Gtk.Button()
-        self.leer_knopf.set_halign(Gtk.Align.CENTER)
         self.leer_knopf.get_style_context().add_class("suggested-action")
-        self.leer_knopf.connect("clicked", self._leer_knopf)
+        self.leer_knopf.connect("clicked", self._leer_knopf, 0)
+        self.leer_knopf2 = Gtk.Button()
+        self.leer_knopf2.connect("clicked", self._leer_knopf, 1)
+        knoepfe.pack_start(self.leer_knopf, False, False, 0)
+        knoepfe.pack_start(self.leer_knopf2, False, False, 0)
         self.leer_rad = Gtk.Spinner()
-        box.pack_start(self.leer_knopf, False, False, 8)
+        self.leer_balken = Gtk.ProgressBar()
+        self.leer_balken.set_size_request(300, -1)
+        self.leer_balken.set_halign(Gtk.Align.CENTER)
+        self.leer_balken.set_no_show_all(True)
+        box.pack_start(knoepfe, False, False, 8)
+        box.pack_start(self.leer_balken, False, False, 0)
         box.pack_start(self.leer_rad, False, False, 0)
         return box
 
-    def _leer_zeigen(self, titel=None, text=None, neu=False):
+    def _leer_zeigen(self, titel=None, text=None, neu=False, aktionen=None):
+        """Seite ohne Bild. aktionen: [(Art, Knopftext)], höchstens zwei, der erste ist hervorgehoben."""
         self._hinweis(None)
         if self._lade_uhr:
             GLib.source_remove(self._lade_uhr)
             self._lade_uhr = None
         self.standbild.hide()
-        self.leer_aktion = None
         if titel is None:
             titel, text = _("Keine Kamera gefunden"), _("Schließ eine Kamera an, dann geht es hier von selbst weiter.")
             zustand = self._befehl_zustand(ISIGHT)
             if zustand in ("fehlt", "laden"):
                 titel = _("Die iSight-Kamera braucht noch ihre Firmware")
-                text = _("Sie steckt im Mac OS X, das noch auf diesem Mac liegt, und wird von dort kopiert. "
-                         "Dafür ist einmal dein Passwort nötig.")
-                self.leer_aktion = ("isight", _("iSight einschalten"))
+                text = _("Sie gehört Apple und steckt in Mac OS X. boskoop holt sie aus dem Mac OS X auf diesem Mac "
+                         "oder, falls das schon gelöscht ist, aus Apples altem Update. Dafür ist einmal dein "
+                         "Passwort nötig.")
+                aktionen = [("isight", _("iSight einschalten"))]
             elif self._befehl_zustand(FACETIME) == "fehlt":
                 titel = _("Die FaceTime-Kamera ist noch nicht eingerichtet")
                 text = _("boskoop richtet den Treiber ein und holt die Firmware von Apple (etwa 18 MB).")
-                self.leer_aktion = ("facetime", _("Kamera einrichten …"))
-        elif neu:
-            self.leer_aktion = ("neu", _("Nochmal versuchen"))
+                aktionen = [("facetime", _("Kamera einrichten …"))]
+        elif neu and not aktionen:
+            aktionen = [("neu", _("Nochmal versuchen"))]
+        self.leer_aktionen = aktionen or []
         self.leer_titel.set_text(titel)
         self.leer_text.set_text(text or "")
         self.leer_text.set_visible(bool(text))
-        if self.leer_aktion:
-            self.leer_knopf.set_label(self.leer_aktion[1])
-            self.leer_knopf.show()
-        else:
-            self.leer_knopf.hide()
-        self.leer_knopf.set_sensitive(True)
+        for i, k in enumerate((self.leer_knopf, self.leer_knopf2)):
+            if i < len(self.leer_aktionen):
+                k.set_label(self.leer_aktionen[i][1])
+                k.show()
+            else:
+                k.hide()
+            k.set_sensitive(True)
         self.leer_rad.stop()
+        self.leer_rad.hide()
+        self.leer_balken.hide()
         self.stapel.set_visible_child_name("leer")
         self._knoepfe_aktualisieren()
 
@@ -474,8 +489,8 @@ class Fenster(Gtk.ApplicationWindow):
         except (OSError, subprocess.SubprocessError):
             return ""
 
-    def _leer_knopf(self, *a):
-        art = self.leer_aktion and self.leer_aktion[0]
+    def _leer_knopf(self, _k, i):
+        art = self.leer_aktionen[i][0] if i < len(self.leer_aktionen) else None
         if art == "neu":
             self._kamera_waehlen()
         elif art == "facetime":
@@ -484,47 +499,94 @@ class Fenster(Gtk.ApplicationWindow):
             except OSError:
                 pass
         elif art == "isight":
-            self._isight_einrichten()
+            self._isight_befehl(["einrichten"])
+        elif art == "apple":
+            self._isight_befehl(["laden"])
+        elif art == "datei":
+            self._datei_waehlen()
 
-    def _isight_einrichten(self, datei=None):
-        self.leer_knopf.set_sensitive(False)
+    def _apple_anbieten(self, text=None):
+        self._leer_zeigen(_("Kein Mac OS X mehr auf diesem Mac"), text or _(
+            "Dann holt boskoop die Firmware aus Apples altem Mac-OS-X-Update. Das sind rund 760 MB Download, "
+            "danach wird alles wieder gelöscht. Je nach Internet dauert das 5 bis 20 Minuten. Hast du die Datei "
+            "„AppleUSBVideoSupport“ von einer Sicherung, geht es auch damit."),
+            aktionen=[("apple", _("Von Apple laden")), ("datei", _("Datei auswählen …"))])
+
+    def _isight_befehl(self, argumente):
+        """pkexec boskoop-isight ... ausführen, Fortschritt aus den Ausgabezeilen zeigen."""
+        for k in (self.leer_knopf, self.leer_knopf2):
+            k.hide()
         self.leer_rad.show()
         self.leer_rad.start()
-        self.leer_text.set_text(_("Firmware wird gesucht und kopiert …"))
-        befehl = ["pkexec", ISIGHT, "einrichten"] + ([datei] if datei else [])
+        self.leer_text.set_text(_("Firmware wird gesucht …") if argumente[0] == "einrichten"
+                                else _("Verbindung zu Apple …"))
         try:
-            p = Gio.Subprocess.new(befehl, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
+            p = Gio.Subprocess.new(["pkexec", ISIGHT] + argumente,
+                                   Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
         except GLib.Error:
             self._leer_zeigen()
             return
-        p.communicate_utf8_async(None, None, self._isight_fertig, datei)
+        self._isight_ausgabe = []
+        strom = Gio.DataInputStream.new(p.get_stdout_pipe())
+        strom.read_line_async(GLib.PRIORITY_DEFAULT, None, self._isight_zeile, (p, strom, argumente[0]))
 
-    def _isight_fertig(self, p, res, datei):
+    def _isight_zeile(self, strom, res, daten):
+        p, _s, art = daten
         try:
-            _ok, aus, _f = p.communicate_utf8_finish(res)
+            zeile, _n = strom.read_line_finish_utf8(res)
         except GLib.Error:
-            aus = ""
+            zeile = None
+        if zeile is None:
+            p.wait_async(None, self._isight_fertig, art)
+            return
+        teile = zeile.split()
+        if teile[:1] == ["laden"] and len(teile) == 3:
+            geladen, gesamt = int(teile[1]), max(1, int(teile[2]))
+            self.leer_rad.hide()
+            self.leer_balken.show()
+            self.leer_balken.set_fraction(geladen / gesamt)
+            self.leer_text.set_text(_("Apples Update wird geladen: %d von %d MB") % (geladen >> 20, gesamt >> 20))
+        elif teile[:1] == ["suchen"]:
+            self.leer_balken.hide()
+            self.leer_rad.show()
+            self.leer_text.set_text(_("Firmware wird herausgesucht …"))
+        elif teile[:1] == ["installieren"]:
+            self.leer_text.set_text(_("7-Zip wird nachgeladen …"))
+        elif zeile.strip() and teile[0] not in ("quelle", "fehler"):
+            self._isight_ausgabe.append(zeile.strip())
+        strom.read_line_async(GLib.PRIORITY_DEFAULT, None, self._isight_zeile, daten)
+
+    def _isight_fertig(self, p, res, art):
+        try:
+            p.wait_finish(res)
+        except GLib.Error:
+            pass
         rc = p.get_exit_status()
+        aus = " ".join(self._isight_ausgabe)
         self.leer_rad.stop()
+        self.leer_balken.hide()
         if rc == 0:
+            self.leer_rad.hide()
+            self.leer_text.set_text(aus or _("Die iSight-Kamera ist eingeschaltet."))
             GLib.timeout_add(1500, self._kamera_waehlen)
-            self.leer_text.set_text((aus or "").strip() or _("Die iSight-Kamera ist eingeschaltet."))
             return
         if rc in (126, 127):        # Passwort abgebrochen
             self._leer_zeigen()
             return
-        if rc in (2, 3):
-            self._leer_zeigen()
-            self.leer_text.set_text((aus or "").strip())
-            self._datei_waehlen()
+        if rc == 2:                 # kein Mac OS X auf dem Mac
+            self._apple_anbieten()
             return
-        self._leer_zeigen(_("Das hat nicht geklappt"), (aus or "").strip(), neu=False)
+        if rc == 3:                 # ausgewählte Datei passt nicht
+            self._apple_anbieten(aus)
+            return
+        self._leer_zeigen(_("Das hat nicht geklappt"), aus or None,
+                          aktionen=[("apple", _("Nochmal versuchen")), ("datei", _("Datei auswählen …"))])
 
     def _datei_waehlen(self):
         d = Gtk.FileChooserNative.new(_("Datei „AppleUSBVideoSupport“ auswählen"), self,
                                       Gtk.FileChooserAction.OPEN, _("Auswählen"), _("Abbrechen"))
         if d.run() == Gtk.ResponseType.ACCEPT:
-            self._isight_einrichten(d.get_filename())
+            self._isight_befehl(["einrichten", d.get_filename()])
         d.destroy()
 
     # ================================================================== Effekte
