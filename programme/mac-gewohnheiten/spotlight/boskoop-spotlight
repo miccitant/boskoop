@@ -745,6 +745,89 @@ def datei_rang(pfad, woerter):
 
 
 # ---------------------------------------------------------------- Fenster
+
+# ---------------------------------------------------------------- Zwischenablage-Verlauf (⌘4, wie macOS 26)
+# boskoop-tipphilfen merkt sich kopierte Texte (8 Stunden, nur im Arbeitsspeicher, nichts aus Passwortverwaltungen)
+VERLAUF = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-zwischenablage", "verlauf")
+VERLAUF_WOERTER = ("zwischenablage", "clipboard", "verlauf", "kopiert", "history", "einfügen", "einfugen")
+
+
+def verlauf_an():
+    p = os.path.join(HOME, ".config/boskoop/tipphilfen.conf")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return not any(z.strip() == "verlauf=aus" for z in f)
+    except OSError:
+        return True
+
+
+def verlauf_lesen():
+    """[(Sekunden, Text)], neuester zuerst"""
+    try:
+        with open(VERLAUF, "rb") as f:
+            roh = f.read()
+    except OSError:
+        return []
+    jetzt = time.time()
+    liste = []
+    for e in roh.split(b"\0"):
+        z, _t, text = e.partition(b"\t")
+        try:
+            sek = int(z)
+        except ValueError:
+            continue
+        if jetzt - sek < 8 * 3600 and text:
+            liste.append((sek, text.decode("utf-8", "replace")))
+    return liste
+
+
+def vor_wann(sek):
+    m = int((time.time() - sek) // 60)
+    if m < 1:
+        return _("gerade eben")
+    if m < 60:
+        return _("vor %d Min.") % m
+    return _("vor %d Std.") % (m // 60)
+
+
+def einsetzen():
+    """⌘V ins vordere Fenster (im Terminal ⇧⌃V), ueber XTest wie boskoop-emoji"""
+    import ctypes
+    try:
+        x = ctypes.cdll.LoadLibrary("libX11.so.6")
+        t = ctypes.cdll.LoadLibrary("libXtst.so.6")
+    except OSError:
+        return
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x.XKeysymToKeycode.restype = ctypes.c_ubyte
+    x.XFlush.argtypes = x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+    d = x.XOpenDisplay(None)
+    if not d:
+        return
+    klasse = ""
+    try:
+        aktiv = subprocess.run(["xprop", "-root", "_NET_ACTIVE_WINDOW"], capture_output=True, text=True,
+                               timeout=2).stdout.split()[-1]
+        klasse = subprocess.run(["xprop", "-id", aktiv, "WM_CLASS"], capture_output=True, text=True,
+                                timeout=2).stdout.lower()
+    except (OSError, IndexError, subprocess.SubprocessError):
+        pass
+    tasten = [0xffe3]                                     # Control_L
+    if re.search(r"terminal|xterm|kitty|alacritty|konsole|tilix|terminator", klasse):
+        tasten.append(0xffe1)                             # Shift_L
+    tasten.append(0x76)                                   # v
+    codes = [x.XKeysymToKeycode(d, k) for k in tasten]
+    for c in codes:
+        t.XTestFakeKeyEvent(d, c, 1, 0)
+    for c in reversed(codes):
+        t.XTestFakeKeyEvent(d, c, 0, 0)
+    x.XFlush(d)
+    x.XCloseDisplay(d)
+
+
 class Spotlight(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="at.macfixer.boskoop.Spotlight", flags=Gio.ApplicationFlags.FLAGS_NONE)
@@ -754,6 +837,7 @@ class Spotlight(Gtk.Application):
         self.suche_id = 0
         self.prozess = None
         self.zeilen = []
+        self.ablage = False         # ⌘4: Zwischenablage-Verlauf statt Suche
 
     # zweiter Aufruf (⌘ Leertaste nochmal): schliessen
     def do_activate(self):
@@ -799,6 +883,7 @@ class Spotlight(Gtk.Application):
         return Gtk.get_current_event_time() or GLib.get_monotonic_time() // 1000
 
     def wieder_zeigen(self):
+        self.ablage_modus(False, neu=False)
         self.eingabe.set_text("")
         self.zeilen = []
         self.zeigen()
@@ -917,7 +1002,16 @@ class Spotlight(Gtk.Application):
     def taste(self, _w, ev):
         k = ev.keyval
         strg = ev.state & Gdk.ModifierType.CONTROL_MASK
+        if strg and k in (Gdk.KEY_4, Gdk.KEY_dollar):
+            self.ablage_modus(not self.ablage)
+            return True
+        if strg and k in (Gdk.KEY_1, Gdk.KEY_exclam) and self.ablage:
+            self.ablage_modus(False)
+            return True
         if k == Gdk.KEY_Escape:
+            if self.ablage and not self.eingabe.get_text():
+                self.ablage_modus(False)
+                return True
             if self.eingabe.get_text():
                 self.eingabe.set_text("")
             else:
@@ -955,10 +1049,16 @@ class Spotlight(Gtk.Application):
             self.prozess.force_exit()
             self.prozess = None
         self.zeilen = []
+        if self.ablage:
+            self.ablage_fuellen(frage)
+            return
         if not frage:
             self.zeigen()
             return
         aus = lupe_aus()
+        f = frage.casefold()
+        if len(f) >= 4 and any(w.startswith(f) for w in VERLAUF_WOERTER):
+            self.zeilen.append(("ablage-modus", None, None))
         erg = rechnen(frage) if "rechner" not in aus else None
         if erg is not None:
             self.zeilen.append(("rechnung", erg, frage))
@@ -1021,10 +1121,36 @@ class Spotlight(Gtk.Application):
             self.zeilen.append(("web", frage, None))
         self.zeigen()
 
+    def ablage_modus(self, an, neu=True):
+        self.ablage = an
+        self.eingabe.set_placeholder_text(_("Zwischenablage durchsuchen") if an else _("Suchen"))
+        if neu:
+            if self.eingabe.get_text():
+                self.eingabe.set_text("")      # ruft geaendert
+            else:
+                self.geaendert(self.eingabe)
+
+    def ablage_fuellen(self, frage):
+        f = frage.casefold()
+        if not verlauf_an():
+            self.zeilen.append(("ablage-leer", _("Der Zwischenablage-Verlauf ist ausgeschaltet."),
+                                _("Einschalten in Systemeinstellungen › Lupe")))
+        else:
+            for sek, text in verlauf_lesen():
+                if not f or f in text.casefold():
+                    self.zeilen.append(("ablage", text, sek))
+                if len(self.zeilen) >= 40:
+                    break
+            if not self.zeilen:
+                self.zeilen.append(("ablage-leer", _("Nichts gefunden.") if f else _("Noch nichts kopiert."),
+                                    _("Kopierte Texte der letzten 8 Stunden erscheinen hier.")))
+        self.zeigen()
+
     # ---- Anzeige
     def kopfzeile(self, zeile, davor):
         titel = {"rechnung": _("Rechner"), "umrechnung": _("Umrechnung"), "programm": _("Programme"), "datei": _("Dateien"),
-                 "web": _("Im Internet")}.get(zeile.art)
+                 "web": _("Im Internet"), "ablage": _("Zwischenablage"),
+                 "ablage-modus": _("Zwischenablage"), "ablage-leer": _("Zwischenablage")}.get(zeile.art)
         if davor is None or davor.art != zeile.art:
             l = Gtk.Label(label=titel.upper(), xalign=0)
             l.get_style_context().add_class("ueberschrift")
@@ -1070,6 +1196,21 @@ class Spotlight(Gtk.Application):
             bild = Gtk.Image.new_from_gicon(Gio.content_type_get_icon(typ), Gtk.IconSize.DND)
             text = os.path.basename(wert)
             unter = "~" + os.path.dirname(wert)[len(HOME):] if wert.startswith(HOME) else os.path.dirname(wert)
+        elif art == "ablage":
+            bild = Gtk.Image.new_from_icon_name("edit-paste", Gtk.IconSize.DND)
+            zeilen = wert.strip().splitlines() or [""]
+            text = re.sub(r"\s+", " ", zeilen[0])[:160]
+            unter = vor_wann(extra)
+            if len(zeilen) > 1:
+                unter += " · " + _("%d Zeilen") % len(zeilen)
+            unter += " · " + _("⏎ einsetzen")
+        elif art == "ablage-modus":
+            bild = Gtk.Image.new_from_icon_name("edit-paste", Gtk.IconSize.DND)
+            text = _("Zwischenablage-Verlauf")
+            unter = _("Zuletzt kopierte Texte (⌘4)")
+        elif art == "ablage-leer":
+            bild = Gtk.Image.new_from_icon_name("edit-paste", Gtk.IconSize.DND)
+            text, unter = wert, extra
         else:
             bild = Gtk.Image.new_from_icon_name("web-browser", Gtk.IconSize.DND)
             text = _("„%s“ im Internet suchen") % wert
@@ -1102,6 +1243,23 @@ class Spotlight(Gtk.Application):
         zeit = Gtk.get_current_event_time()
         ctx = Gdk.Display.get_default().get_app_launch_context()
         ctx.set_timestamp(zeit)
+        if z.art == "ablage-modus":
+            self.ablage_modus(True)
+            return
+        if z.art == "ablage-leer":
+            if not verlauf_an():
+                subprocess.Popen(["boskoop-einstellungen", "spotlight"], start_new_session=True)
+                self.schliessen()
+            return
+        if z.art == "ablage":
+            cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            cb.set_text(z.wert, -1)
+            cb.store()
+            self.fenster.hide()
+            # einsetzen, sobald das vorherige Fenster wieder vorne ist
+            GLib.timeout_add(180, lambda: (einsetzen(), GLib.timeout_add(400, lambda: self.schliessen() and False))
+                             and False)
+            return
         try:
             if z.art == "rechnung":
                 self.kopieren(z.wert)

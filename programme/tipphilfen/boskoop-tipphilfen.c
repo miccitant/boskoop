@@ -7,7 +7,11 @@
  *      Eigene Kuerzel in ~/.config/boskoop/textersetzung.tsv (Kuerzel TAB Ersatz), am bequemsten in
  *      Systemeinstellungen > Tastatur > Textersetzungen.
  *
- * Einstellungen: ~/.config/boskoop/tipphilfen.conf  (akzente=an|aus, ersetzen=an|aus)
+ *   3. Zwischenablage-Verlauf fuer die Lupe (⌘ Leertaste, dann ⌘4): kopierte Texte der letzten 8 Stunden
+ *      in $XDG_RUNTIME_DIR/boskoop-zwischenablage (nur im Arbeitsspeicher, weg nach dem Abmelden). Nichts
+ *      aus Passwortverwaltungen (Hinweis x-kde-passwordManagerHint oder KeePassXC als Besitzer).
+ *
+ * Einstellungen: ~/.config/boskoop/tipphilfen.conf  (akzente=an|aus, ersetzen=an|aus, verlauf=an|aus)
  * Liest Tasten nur ueber XInput2 mit (wie die heissen Ecken die Maus), merkt sich dabei hoechstens das
  * gerade getippte Wort und nur im Arbeitsspeicher. Keine Ersetzung in Passwortfeldern, Terminals und
  * Spielen; kein Akzentfenster in Spielen und im Vollbild.
@@ -15,6 +19,7 @@
  *   boskoop-tipphilfen            laeuft im Hintergrund (Autostart)
  *   boskoop-tipphilfen --neu      laufendes Programm liest Einstellungen neu (SIGHUP)
  *   boskoop-tipphilfen --ende     beendet das laufende Programm (gibt die Tastenwiederholung zurueck)
+ *   boskoop-tipphilfen --verlauf-loeschen   Zwischenablage-Verlauf leeren
  */
 #define _GNU_SOURCE
 #include <X11/Xlib.h>
@@ -24,6 +29,7 @@
 #include <X11/keysym.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/XTest.h>
+#include <X11/extensions/Xfixes.h>
 #include <cairo/cairo.h>
 #include <cairo/cairo-xlib.h>
 #include <atspi/atspi.h>
@@ -71,7 +77,7 @@ static Display *dpy;
 static Window root;
 static int xi_op;
 static volatile sig_atomic_t neu_lesen = 1, beenden = 0;
-static gboolean opt_akzente = TRUE, opt_ersetzen = TRUE;
+static gboolean opt_akzente = TRUE, opt_ersetzen = TRUE, opt_verlauf = TRUE;
 static unsigned char wiederholung_aus[32];    /* Tasten, deren Wiederholung wir abgeschaltet haben */
 static unsigned long eigene_bis;              /* Ereignisse bis zu dieser Seriennummer kamen von uns */
 
@@ -102,21 +108,22 @@ static void
 einstellungen_lesen (void)
 {
   gchar *p = konfig_pfad ("tipphilfen.conf"), *t = NULL;
-  opt_akzente = opt_ersetzen = TRUE;
+  opt_akzente = opt_ersetzen = opt_verlauf = TRUE;
   if (g_file_get_contents (p, &t, NULL, NULL))
     {
       gchar **z = g_strsplit (t, "\n", -1);
       for (int i = 0; z[i]; i++)
         {
           gchar *s = g_strstrip (z[i]);
-          if (g_str_has_prefix (s, "akzente=")) opt_akzente = strcmp (s + 8, "aus") != 0;
-          if (g_str_has_prefix (s, "ersetzen=")) opt_ersetzen = strcmp (s + 9, "aus") != 0;
+          if (g_str_has_prefix (s, "akzente=")) opt_akzente = g_ascii_strcasecmp (s + 8, "aus") != 0;
+          if (g_str_has_prefix (s, "ersetzen=")) opt_ersetzen = g_ascii_strcasecmp (s + 9, "aus") != 0;
+          if (g_str_has_prefix (s, "verlauf=")) opt_verlauf = g_ascii_strcasecmp (s + 8, "aus") != 0;
         }
       g_strfreev (z);
     }
   g_free (t);
   g_free (p);
-  if (getenv ("BOSKOOP_TIPP_TEST")) fprintf (stderr, "akzente=%d ersetzen=%d\n", opt_akzente, opt_ersetzen);
+  if (getenv ("BOSKOOP_TIPP_TEST")) fprintf (stderr, "akzente=%d ersetzen=%d verlauf=%d\n", opt_akzente, opt_ersetzen, opt_verlauf);
 }
 
 static void
@@ -782,6 +789,134 @@ taste_gedrueckt (int kc)
   else g_string_truncate (wort, 0);
 }
 
+
+/* ------------------------------------------------------------------ Zwischenablage-Verlauf */
+#define VERLAUF_MAX 60
+#define VERLAUF_SEK (8 * 3600)
+#define VERLAUF_TEXT_MAX (64 * 1024)
+static Window ablage_fenster;
+static Atom A_CLIPBOARD, A_TARGETS, A_UTF8, A_ZIEL, A_PW_HINWEIS;
+static int fixes_ereignis;
+static int ablage_schritt;            /* 0 = nichts, 1 = TARGETS angefragt, 2 = Text angefragt */
+
+static gchar *
+verlauf_pfad (void)
+{
+  const char *r = g_getenv ("XDG_RUNTIME_DIR");
+  gchar *d = g_build_filename (r && *r ? r : g_get_tmp_dir (), "boskoop-zwischenablage", NULL);
+  g_mkdir_with_parents (d, 0700);
+  gchar *p = g_build_filename (d, "verlauf", NULL);
+  g_free (d);
+  return p;
+}
+
+/* Datei: Eintraege "Sekunden<TAB>Text" getrennt durch ein Nullzeichen, neuester zuerst */
+static void
+verlauf_merken (const char *text)
+{
+  if (!text || !*text || strlen (text) > VERLAUF_TEXT_MAX || !g_utf8_validate (text, -1, NULL)) return;
+  gchar *leer = g_strstrip (g_strdup (text));
+  gboolean nur_leer = !*leer;
+  g_free (leer);
+  if (nur_leer) return;
+  gchar *p = verlauf_pfad (), *alt = NULL;
+  gsize n = 0;
+  GString *neu = g_string_new (NULL);
+  long jetzt = (long) time (NULL);
+  g_string_append_printf (neu, "%ld\t%s", jetzt, text);
+  g_string_append_c (neu, 0);
+  int zahl = 1;
+  if (g_file_get_contents (p, &alt, &n, NULL))
+    for (gsize i = 0; i < n && zahl < VERLAUF_MAX;)
+      {
+        const char *e = alt + i;
+        gsize l = strnlen (e, n - i);
+        const char *tab = memchr (e, '\t', l);
+        if (tab && jetzt - atol (e) < VERLAUF_SEK && strcmp (tab + 1, text) != 0)
+          { g_string_append_len (neu, e, l); g_string_append_c (neu, 0); zahl++; }
+        i += l + 1;
+      }
+  gchar *tmp = g_strconcat (p, ".neu", NULL);
+  if (g_file_set_contents (tmp, neu->str, neu->len, NULL))
+    {
+      chmod (tmp, 0600);
+      rename (tmp, p);
+    }
+  g_free (tmp);
+  g_string_free (neu, TRUE);
+  g_free (alt);
+  g_free (p);
+}
+
+static void
+verlauf_loeschen (void)
+{
+  gchar *p = verlauf_pfad ();
+  unlink (p);
+  g_free (p);
+}
+
+static void
+ablage_beobachten (void)
+{
+  int fehler;
+  if (!XFixesQueryExtension (dpy, &fixes_ereignis, &fehler)) { fixes_ereignis = -1; return; }
+  A_CLIPBOARD = XInternAtom (dpy, "CLIPBOARD", False);
+  A_TARGETS = XInternAtom (dpy, "TARGETS", False);
+  A_UTF8 = XInternAtom (dpy, "UTF8_STRING", False);
+  A_ZIEL = XInternAtom (dpy, "_BOSKOOP_ABLAGE", False);
+  A_PW_HINWEIS = XInternAtom (dpy, "x-kde-passwordManagerHint", False);
+  ablage_fenster = XCreateSimpleWindow (dpy, root, -10, -10, 1, 1, 0, 0, 0);
+  XFixesSelectSelectionInput (dpy, ablage_fenster, A_CLIPBOARD, XFixesSetSelectionOwnerNotifyMask);
+}
+
+static const char *const PASSWORT_PROGRAMME[] = { "keepass", "bitwarden", "1password", "seahorse", "enpass",
+                                                  "lastpass", "proton pass", "protonpass", NULL };
+
+static void
+ablage_ereignis (XEvent *e)
+{
+  if (fixes_ereignis >= 0 && e->type == fixes_ereignis + XFixesSelectionNotify)
+    {
+      XFixesSelectionNotifyEvent *f = (XFixesSelectionNotifyEvent *) e;
+      if (!opt_verlauf || f->owner == None || f->owner == ablage_fenster) return;
+      if (klasse_enthaelt (f->owner, PASSWORT_PROGRAMME)) return;
+      ablage_schritt = 1;
+      XConvertSelection (dpy, A_CLIPBOARD, A_TARGETS, A_ZIEL, ablage_fenster, f->selection_timestamp);
+      return;
+    }
+  if (e->type != SelectionNotify || e->xselection.requestor != ablage_fenster) return;
+  int schritt = ablage_schritt;
+  ablage_schritt = 0;
+  if (e->xselection.property == None) return;
+  Atom t; int fmt; unsigned long n, rest; unsigned char *d = NULL;
+  if (XGetWindowProperty (dpy, ablage_fenster, A_ZIEL, 0, VERLAUF_TEXT_MAX / 4 + 1, True, AnyPropertyType,
+                          &t, &fmt, &n, &rest, &d) != Success)
+    return;
+  if (schritt == 1 && t == XA_ATOM && fmt == 32)
+    {
+      gboolean text = FALSE, geheim = FALSE;
+      for (unsigned long i = 0; i < n; i++)
+        {
+          Atom a = ((Atom *) d)[i];
+          if (a == A_UTF8) text = TRUE;
+          if (a == A_PW_HINWEIS) geheim = TRUE;
+        }
+      if (text && !geheim)
+        {
+          ablage_schritt = 2;
+          XConvertSelection (dpy, A_CLIPBOARD, A_UTF8, A_ZIEL, ablage_fenster, e->xselection.time);
+        }
+    }
+  else if (schritt == 2 && fmt == 8 && rest == 0 && t != XInternAtom (dpy, "INCR", False))
+    {
+      gchar *text = g_strndup ((char *) d, n);
+      verlauf_merken (text);
+      g_free (text);
+    }
+  if (d) XFree (d);
+}
+
 /* ------------------------------------------------------------------ Hauptschleife */
 static void
 bei_signal (int s)
@@ -825,6 +960,7 @@ main (int argc, char **argv)
 {
   if (argc > 1 && !strcmp (argv[1], "--neu")) return laufendes_signal (SIGHUP) ? 0 : 1;
   if (argc > 1 && !strcmp (argv[1], "--ende")) return laufendes_signal (SIGTERM) ? 0 : 1;
+  if (argc > 1 && !strcmp (argv[1], "--verlauf-loeschen")) { verlauf_loeschen (); return 0; }
   if (laufendes_signal (0)) return 0;          /* laeuft schon */
 
   dpy = XOpenDisplay (NULL);
@@ -857,6 +993,7 @@ main (int argc, char **argv)
   signal (SIGINT, bei_signal);
   wort = g_string_new (NULL);
   ersetzungen_pruefen ();
+  ablage_beobachten ();
 
   int fd = ConnectionNumber (dpy);
   while (!beenden)
@@ -865,6 +1002,7 @@ main (int argc, char **argv)
         {
           neu_lesen = 0;
           einstellungen_lesen ();
+          if (!opt_verlauf) verlauf_loeschen ();
           wiederholung_setzen ();
           ersetzungen_zeit = -1;
           ersetzungen_pruefen ();
@@ -897,6 +1035,11 @@ main (int argc, char **argv)
         }
       XEvent e;
       XNextEvent (dpy, &e);
+      if (e.type == SelectionNotify || (fixes_ereignis >= 0 && e.type == fixes_ereignis + XFixesSelectionNotify))
+        {
+          ablage_ereignis (&e);
+          continue;
+        }
       if (e.type == MappingNotify)
         {
           XRefreshKeyboardMapping (&e.xmapping);

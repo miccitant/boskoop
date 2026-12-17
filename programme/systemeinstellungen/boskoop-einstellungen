@@ -2447,6 +2447,18 @@ def bereich_spotlight(fenster):
                         titel=_("Ergebnisse"),
                         fuss=_("Gesucht wird nur in deinem eigenen Ordner. Die Lupe merkt sich keine Suchen, "
                                "es gibt also keinen Verlauf zum Löschen.")), False, False, 0)
+    verlauf_hinweis = hinweis("")
+
+    def verlauf_leeren():
+        ok("boskoop-tipphilfen", "--verlauf-loeschen")
+        verlauf_hinweis.set_text(_("Verlauf gelöscht."))
+    s.pack_start(gruppe(schalter(_("Zwischenablage-Verlauf"), tipphilfen_lesen()["verlauf"],
+                                 lambda v: tipphilfen_setzen(verlauf=v),
+                                 unter=_("In der Lupe mit ⌘4: was du in den letzten 8 Stunden kopiert hast.")),
+                        fuss=_("Nur Text, nur im Arbeitsspeicher, nach dem Abmelden weg. Nichts aus "
+                               "Passwortverwaltungen wie KeePassXC.")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Verlauf löschen"), verlauf_leeren)), False, False, 0)
+    s.pack_start(verlauf_hinweis, False, False, 0)
     kurz = "/commands/custom/<Super>space"
 
     def zuruecksetzen():
@@ -4047,7 +4059,7 @@ TIPP_LISTE = os.path.join(HOME, ".config/boskoop/textersetzung.tsv")
 
 
 def tipphilfen_lesen():
-    werte = {"akzente": True, "ersetzen": True}
+    werte = {"akzente": True, "ersetzen": True, "verlauf": True}
     for z in lies(TIPP_CONF).splitlines():
         if "=" in z:
             k, v = (t.strip() for t in z.split("=", 1))
