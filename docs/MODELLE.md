@@ -12,7 +12,7 @@ boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen
 | ⚠️ mit Einschränkungen | startet, aber wichtige Teile fehlen (steht bei „Hinweise“) |
 | ❌ geht nicht | boskoop läuft auf diesem Mac nicht |
 
-**Ehrlich gesagt:** Getestet ist boskoop bisher auf einem einzigen Mac, einem MacBook Pro 13" von Ende 2013 (MacBookPro11,1). Das weiße MacBook von Anfang 2008 lief nur im Emulator. Alles mit 🟢 ist eine begründete Einschätzung, keine Zusage.
+**Ehrlich gesagt:** Getestet ist boskoop bisher auf einem einzigen Mac, einem MacBook Pro 13" von Ende 2013 (MacBookPro11,1). Das weiße MacBook von Anfang 2008 startete im Dezember 2026 vom Stick (Live-System), installiert ist es dort noch nicht. Alles mit 🟢 ist eine begründete Einschätzung, keine Zusage.
 
 **Tester gesucht:** Probier boskoop vom USB-Stick aus, dabei ändert sich nichts am Mac. 📋 [Tester-Checkliste: in 15 Minuten testen](TESTEN.md) · [Ergebnis schicken](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml). Als Dankeschön stehst du unter „Getestet von“.
 
@@ -89,7 +89,7 @@ boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen
 | 13" weiß, 2006 | MacBook1,1 | ❌ geht nicht | Core-Duo-Prozessor (32 Bit): Linux Mint läuft darauf nicht mehr. |  |
 | 13", Ende 2006 | MacBook2,1 | 🧪 experimentell | Intel GMA 950. Startet über das eigene 32-Bit-Startprogramm. Sparmodus (schaltet sich selbst ein). |  |
 | 13", Ende 2007 | MacBook3,1 | 🧪 experimentell | Intel GMA X3100. Startet über das eigene 32-Bit-Startprogramm. Sparmodus (schaltet sich selbst ein). |  |
-| 13", Anfang 2008 | MacBook4,1 | 🧪 experimentell | Intel GMA X3100. Im Emulator getestet, noch nicht am echten Gerät. Startet über das eigene 32-Bit-Startprogramm. Sparmodus (schaltet sich selbst ein). |  |
+| 13", Anfang 2008 | MacBook4,1 | 🧪 experimentell | Intel GMA X3100. Live-System am echten Gerät getestet: startet über das eigene 32-Bit-Startprogramm, der erste Start vom Stick dauert rund 3 Minuten. WLAN (Broadcom BCM4321) geht ab boskoop 22.3.5 von selbst. Sparmodus (schaltet sich selbst ein). |  |
 | 13" Aluminium, Ende 2008 | MacBook5,1 | 🧪 experimentell | NVIDIA 9400M. Technik wie die Modelle von 2009. NVIDIA-Grafik: zeigt der Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen. |  |
 | 13" weiß, Anfang / Mitte 2009 | MacBook5,2 | 🟢 sollte laufen | NVIDIA 9400M. NVIDIA-Grafik: zeigt der Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen. Sparmodus (schaltet sich selbst ein). |  |
 | 13" Unibody weiß, Ende 2009 | MacBook6,1 | 🟢 sollte laufen | NVIDIA 9400M. NVIDIA-Grafik: zeigt der Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen. Sparmodus (schaltet sich selbst ein). |  |

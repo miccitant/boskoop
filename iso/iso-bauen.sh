@@ -198,6 +198,12 @@ for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
         sed -i "/boot=casper/{/file=\/cdrom\//!s#boot=casper#boot=casper file=/cdrom/$SEED#}" "$W/neu/$f"
         grep -q "file=/cdrom/$SEED" "$W/neu/$f" || echo "HINWEIS: keine Startzeile mit boot=casper in $f"
     fi
+    # Alte Broadcom-WLAN-Chips (z. B. BCM4321 im MacBook 2008): die Start-RAM-Disk von Mint laedt sonst
+    # ssb/ssb_hcd und haelt den Chip fest, der richtige Treiber wl findet dann kein Geraet ("Kein WLAN-Geraet").
+    # Im installierten System sperrt broadcom-sta-dkms ssb schon (/etc/modprobe.d), im Live-System nur so.
+    if [ -s "$W/neu/$f" ]; then
+        sed -i '/boot=casper/{/modprobe\.blacklist=/!s#boot=casper#boot=casper modprobe.blacklist=ssb,ssb_hcd#}' "$W/neu/$f"
+    fi
 done
 # Live-Stick auf Deutsch (Standard) oder Englisch starten
 for f in boot/grub/grub.cfg boot/grub/loopback.cfg; do

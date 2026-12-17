@@ -12,7 +12,7 @@ boskoop is meant for every Intel Mac that no longer gets a current macOS. Every 
 | ⚠️ with limits | starts, but important parts are missing (see “Notes”) |
 | ❌ doesn't work | boskoop doesn't run on this Mac |
 
-**To be honest:** so far boskoop has been tested on a single Mac, a 13" MacBook Pro from late 2013 (MacBookPro11,1). The white early-2008 MacBook only ran in an emulator. Everything marked 🟢 is an informed estimate, not a promise.
+**To be honest:** so far boskoop has been tested on a single Mac, a 13" MacBook Pro from late 2013 (MacBookPro11,1). The white early-2008 MacBook booted from the stick (live system) in December 2026; it has not been installed there yet. Everything marked 🟢 is an informed estimate, not a promise.
 
 **Testers wanted:** try boskoop from the USB stick, nothing on the Mac changes. 📋 [Tester checklist: test in 15 minutes](TESTEN.md#english) · [Send your result](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml). As a thank-you, you're credited under “Tested by”.
 
@@ -89,7 +89,7 @@ boskoop is meant for every Intel Mac that no longer gets a current macOS. Every 
 | 13" white, 2006 | MacBook1,1 | ❌ doesn't work | Core Duo processor (32-bit): Linux Mint no longer runs on it. |  |
 | 13", Late 2006 | MacBook2,1 | 🧪 experimental | Intel GMA 950. Starts via boskoop's own 32-bit boot loader. Light mode (switches on by itself). |  |
 | 13", Late 2007 | MacBook3,1 | 🧪 experimental | Intel GMA X3100. Starts via boskoop's own 32-bit boot loader. Light mode (switches on by itself). |  |
-| 13", Early 2008 | MacBook4,1 | 🧪 experimental | Intel GMA X3100. Tested in an emulator, not yet on a real Mac. Starts via boskoop's own 32-bit boot loader. Light mode (switches on by itself). |  |
+| 13", Early 2008 | MacBook4,1 | 🧪 experimental | Intel GMA X3100. Live system tested on a real Mac: starts via boskoop's own 32-bit boot loader, the first start from the stick takes about 3 minutes. Wi-Fi (Broadcom BCM4321) works out of the box from boskoop 22.3.5. Light mode (switches on by itself). |  |
 | 13" aluminum, Late 2008 | MacBook5,1 | 🧪 experimental | NVIDIA 9400M. Same hardware as the 2009 models. NVIDIA graphics: if the screen stays black at start, choose “compatibility mode” in the boot menu. |  |
 | 13" white, Early / Mid 2009 | MacBook5,2 | 🟢 should work | NVIDIA 9400M. NVIDIA graphics: if the screen stays black at start, choose “compatibility mode” in the boot menu. Light mode (switches on by itself). |  |
 | 13" unibody white, Late 2009 | MacBook6,1 | 🟢 should work | NVIDIA 9400M. NVIDIA graphics: if the screen stays black at start, choose “compatibility mode” in the boot menu. Light mode (switches on by itself). |  |
