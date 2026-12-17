@@ -365,6 +365,8 @@ for f in "$MP"/boskoop-*.desktop; do put "$f" "usr/share/applications/$(basename
 put $MP/99boskoop-mac-namen    etc/apt/apt.conf.d/99boskoop-mac-namen 644
 put $MP/programme-konto        usr/share/boskoop/mac-programme/programme-konto 755
 put $MP/pdf-aktionen.py        usr/share/boskoop/mac-programme/pdf-aktionen.py 755
+# Thunderbird-Vorgaben (Mail wie am Mac, Kalender ohne Konto-Assistent); bisher nur vom ISO gesetzt
+put $MP/thunderbird-boskoop.js  usr/lib/thunderbird/defaults/pref/boskoop.js 644
 
 # ---------- Finder-Extras: Archive auspacken, Komprimieren, Objektanzahl ----------
 FE=$C/programme/finder-extras
@@ -403,6 +405,8 @@ put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib
 
 # ---------- Dock: Flatpak-Starter mit falscher Fensterklasse (z.B. Signal zeigte zwei Symbole) ----------
 put $C/programme/dock-zuordnung/boskoop-fensterklasse.trigger  usr/share/flatpak/triggers/boskoop-fensterklasse.trigger 755
+# Flatpak-Programme unter boskoops eigenem Namen (LocalSend -> Brieftaube)
+put $C/programme/eigene-namen/boskoop-namen.trigger  usr/share/flatpak/triggers/boskoop-namen.trigger 755
 
 # ---------- PreSonus Studio 1810: Pro Audio + 96 kHz, sonst haengt es sich auf ----------
 put $C/programme/audio/51-boskoop-presonus-studio-1810.lua   usr/share/wireplumber/main.lua.d/51-boskoop-presonus-studio-1810.lua 644
