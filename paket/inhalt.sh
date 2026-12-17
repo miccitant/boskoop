@@ -150,6 +150,10 @@ put $L/starter/autostart-boskoop-nachtschicht.desktop  etc/xdg/autostart/boskoop
 put $L/starter/autostart-boskoop-diktat-taste.desktop  etc/xdg/autostart/boskoop-diktat-taste.desktop 644
 put $L/zentrale/autostart-boskoop-zentrale-bereit.desktop etc/xdg/autostart/boskoop-zentrale-bereit.desktop 644
 
+# ---------- Tipphilfen: Akzente durch Gedrueckthalten, Textersetzung ----------
+sh $C/programme/tipphilfen/bauen.sh "$R/usr/local/bin"
+put $C/programme/tipphilfen/autostart-boskoop-tipphilfen.desktop etc/xdg/autostart/boskoop-tipphilfen.desktop 644
+
 # ---------- Verschiedene MacBooks: Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
