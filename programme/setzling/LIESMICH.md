@@ -66,8 +66,10 @@ eine Datei und einmal auf ein echtes Gerät (RAM-Disk). Bildschirmfotos stehen b
 
 ---
 
-**English:** A small macOS app that downloads the current boskoop ISO, verifies its SHA-256, lets you pick
+## English
+
+**Seedling** is a small macOS app that downloads the current boskoop ISO, verifies its SHA-256, lets you pick
 only external USB sticks, writes the image (admin password) and reads it back to verify. Works without a
 terminal on macOS 10.9 and newer, including 10.11–10.14 where balenaEtcher no longer runs. Signed with a
-Developer ID and notarized by the workflow, so it opens with a double-click. Not yet tested on a real Mac; logic tested on Linux with
-mocks (`test/test.sh`). Download: https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip
+Developer ID and notarized by the workflow, so it opens with a double-click. Tested on a real Mac with macOS 13 Ventura (stick written and booted); logic also tested on Linux with
+mocks (`test/test.sh`). Feedback from other macOS versions is very welcome. Download: https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip

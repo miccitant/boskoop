@@ -33,6 +33,10 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 
 ## Schritt 2: boskoop herunterladen
 
+> 🌱 **Am Mac geht es einfacher: [Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (145 KB). Unser eigenes kleines Mac-Programm lädt boskoop, prüft es und macht den Stick, alles in einem: laden, öffnen, „Los“ klicken, Stick auswählen, Passwort eingeben. Ab macOS 10.9, ohne Terminal und ohne balenaEtcher. **Damit überspringst du Schritt 2 und 3 und machst bei [Schritt 4](#schritt-4-den-mac-vom-stick-starten) weiter.** Bisher getestet auf macOS 13 Ventura. Sag uns bitte im [Forum für Rückmeldungen](https://github.com/miccitant/boskoop/issues/new/choose), ob es auf deinem Mac klappt; wenn nicht, schick das Protokoll `~/Library/Logs/Setzling.log` mit.
+
+Ohne Setzling geht es so:
+
 1. Auf diesen Link klicken: **[boskoop-22.3.4.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. Der Download startet sofort.
 2. Die Datei heißt `boskoop-22.3.4.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
 3. **Klappt es nicht?** Dieselbe Datei gibt es auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso). Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent): der macht nach einem Abbruch einfach weiter.
@@ -53,13 +57,12 @@ Eine „ISO“ ist eine Art Paket, in dem das ganze System steckt. Öffne sie ni
 
 ## Schritt 3: Den USB-Stick vorbereiten
 
-Dafür gibt es das kostenlose Programm **balenaEtcher**.
+Am Mac am einfachsten mit **[Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (siehe Schritt 2). Sonst gibt es dafür das kostenlose Programm **balenaEtcher**.
 
 1. Auf **[etcher.balena.io](https://etcher.balena.io)** balenaEtcher für deinen Computer herunterladen und öffnen. Am Mac: die Datei öffnen und das Programm in den Ordner „Programme“ ziehen.
    - **Mac mit macOS 10.15 Catalina?** Die neueste Version braucht macOS 11 oder neuer, ihr Symbol ist dann durchgestrichen. Nimm stattdessen **[balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg)**, sie macht genau dasselbe.
-   - **Mac mit macOS 10.14 Mojave oder älter?** Dort läuft kein brauchbares balenaEtcher mehr. Nimm **[Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (siehe unten) oder mach den Stick an einem anderen Computer.
+   - **Mac mit macOS 10.14 Mojave oder älter?** Dort läuft kein brauchbares balenaEtcher mehr. Nimm **[Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (siehe Schritt 2) oder mach den Stick an einem anderen Computer.
 
-   > 🌱 **Neu, bitte testen: Setzling.** Unser eigenes kleines Mac-Programm macht den Stick ganz ohne balenaEtcher: [Setzling.zip](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip) laden, öffnen, „Los“ klicken, Stick auswählen, Passwort eingeben. Es lädt boskoop selbst, prüft es und kontrolliert den Stick nach dem Schreiben. Gedacht für macOS 10.11 und neuer. Bisher getestet auf macOS 13 Ventura. **Bitte sag uns, ob es auf deinem Mac klappt**: im [Forum für Rückmeldungen](https://github.com/miccitant/boskoop/issues/new/choose), gerne mit deiner macOS-Version. Wenn nicht, schick das Protokoll `~/Library/Logs/Setzling.log` mit.
 2. Den USB-Stick einstecken.
 3. In balenaEtcher:
    - **„Flash from file“** klicken und `boskoop-22.3.4.iso` aus dem Ordner „Downloads“ wählen.
