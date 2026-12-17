@@ -6,6 +6,7 @@ Aufruf:
   willkommen                 Tour zeigen
   willkommen --standard      beim ersten Anmelden: Standard-Extras einschalten (ohne Fenster)
   willkommen --extra NAME an|aus
+  willkommen --downloads-stapel   Downloads-Ordner als Stapel ins Dock (einmal pro Konto)
   willkommen --bilder DIR    Bildschirmfotos aller Seiten speichern (zum Pruefen)
 """
 import json, math, os, shutil, subprocess, sys, threading
@@ -13,7 +14,7 @@ import json, math, os, shutil, subprocess, sys, threading
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango
 
 HOME = os.path.expanduser("~")
 CFG = os.path.join(HOME, ".config", "boskoop")
@@ -566,10 +567,15 @@ def spiele(zeigen):
 
 
 def set_profil(p):
-    """Sparmodus: keine Fenstereffekte und Animationen, keine Spiele (Spotlight bleibt: braucht nur Speicher, solange es offen ist)."""
+    """Sparmodus: keine Schatten und Animationen, keine Spiele (Spotlight bleibt: braucht nur Speicher, solange es offen ist).
+    Der Compositor bleibt auch im Sparmodus an: ohne ihn zeigen durchscheinende Fenster (Willkommen, Stapel im Dock,
+    Mitteilungen) schwarze Kaesten und das Dock vergroessert nicht. Er selbst kostet kaum etwas; teuer sind Schatten
+    und Animationen, die schalten wir ab."""
     spar = p == "sparsam"
     spiele(not spar)
-    xfconf("xfwm4", "/general/use_compositing", "false" if spar else "true", "bool")
+    xfconf("xfwm4", "/general/use_compositing", "true", "bool")
+    for k in ("show_frame_shadow", "show_popup_shadow", "show_dock_shadow"):
+        xfconf("xfwm4", "/general/" + k, "false" if spar else ("true" if k == "show_frame_shadow" else "false"), "bool")
     xfconf("xsettings", "/Gtk/EnableAnimations", "false" if spar else "true", "bool")
     xfconf("xfwm4", "/general/box_move", "true" if spar else "false", "bool")
     st = load_state()
@@ -584,8 +590,45 @@ def apply_profile_default():
         set_profil(p)
 
 
+def downloads_stapel():
+    """Wie am Mac: der Downloads-Ordner liegt als Stapel im Dock, rechts vor dem Papierkorb. Nur einmal pro Konto;
+    wer ihn danach aus dem Dock nimmt, bekommt ihn nicht zurueck. Der Ordner liegt in jedem Konto woanders
+    (Name nach Sprache), darum steht er nicht in der Vorlage fuer neue Konten."""
+    st = load_state()
+    if st.get("_downloads_stapel"):
+        return
+    pfad = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+    if not pfad or os.path.realpath(pfad) == os.path.realpath(HOME):
+        pfad = os.path.join(HOME, "Downloads")
+    os.makedirs(pfad, exist_ok=True)
+    uri = Gio.File.new_for_path(pfad).get_uri()
+    schon = False
+    if os.path.isdir(DOCK):
+        for n in os.listdir(DOCK):
+            try:
+                with open(os.path.join(DOCK, n), encoding="utf-8") as f:
+                    schon = schon or ("Launcher=" + uri) in f.read().split("\n")
+            except OSError:
+                pass
+    if not schon:
+        write(os.path.join(DOCK, "downloads.dockitem"), "[PlankDockItemPreferences]\nLauncher=%s\n" % uri)
+        items = dock_items()
+        # leere Liste = Dock-Einstellungen nicht lesbar: dann nichts ueberschreiben (Plank nimmt neue
+        # .dockitem-Dateien beim naechsten Start ohnehin auf)
+        if items and "downloads.dockitem" not in items:
+            if "trash.dockitem" in items:
+                items.insert(items.index("trash.dockitem"), "downloads.dockitem")
+            else:
+                items.append("downloads.dockitem")
+            set_dock_items(items)
+    st = load_state()
+    st["_downloads_stapel"] = True
+    save_state(st)
+
+
 def apply_defaults():
     apply_profile_default()
+    downloads_stapel()
     st = load_state()
     for key, _t, _d, default, _fn, slow in EXTRAS:
         if key not in st and default and not slow:
@@ -1079,7 +1122,7 @@ def page_finder():
     items = [
         (_("Übersicht"), keys(_("Leertaste")), _("Datei markieren und Leertaste drücken: große Vorschau, nochmal drücken schließt sie.")),
         (_("Bildschirmfoto"), keys("⌘", "⇧", "3"), _("Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem Schreibtisch.")),
-        (_("Brieftaube"), lab("LocalSend", "taste", wrap=False, xalign=0.5), _("Öffne LocalSend hier und auf dem iPhone (gratis im App Store), dann einfach senden.")),
+        (_("Brieftaube"), lab(_("WLAN"), "taste", wrap=False, xalign=0.5), _("Öffne die Brieftaube hier und LocalSend auf dem iPhone (gratis im App Store), dann einfach senden.")),
         (_("iPhone-Fotos"), lab("USB", "taste", wrap=False, xalign=0.5), _("iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen.")),
     ]
     for i, (t, w, d) in enumerate(items):
@@ -1522,6 +1565,9 @@ def main():
     GLib.set_prgname("willkommen")
     GLib.set_application_name(_("Willkommen"))
     a = sys.argv[1:]
+    if a[:1] == ["--downloads-stapel"]:
+        downloads_stapel()
+        return
     if a[:1] == ["--standard"]:
         apply_defaults()
         return
