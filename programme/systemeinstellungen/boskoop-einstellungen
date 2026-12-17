@@ -301,6 +301,20 @@ def apfel_bild(widget, groesse):
         return Gtk.Image.new_from_icon_name("computer", Gtk.IconSize.DIALOG)
 
 
+def quadrat_bild(pfad, kante):
+    """Bild unverzerrt als Quadrat: Seitenverhältnis bleibt, die Mitte wird
+    ausgeschnitten (wie macOS), die Drehung aus den Kamera-Daten gilt."""
+    pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
+    pb = pb.apply_embedded_orientation() or pb
+    w, h = pb.get_width(), pb.get_height()
+    k = min(w, h)
+    if w != h:
+        # bei Hochformat etwas oberhalb der Mitte: dort sitzt meist das Gesicht
+        y = (h - k) // 2 if w >= h else int((h - k) * 0.35)
+        pb = pb.new_subpixbuf((w - k) // 2, y, k, k)
+    return pb.scale_simple(kante, kante, GdkPixbuf.InterpType.HYPER)
+
+
 def profilbild(name, groesse, voller_name=""):
     """Benutzerbild (~/.face oder AccountsService) als runder Ausschnitt, sonst Initialen."""
     pfade = []
@@ -328,7 +342,7 @@ def profilbild(name, groesse, voller_name=""):
         if bild:
             if "fl" not in zust:
                 try:
-                    pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(bild, s * skala, s * skala, False)
+                    pb = quadrat_bild(bild, s * skala)
                     zust["fl"] = Gdk.cairo_surface_create_from_pixbuf(pb, skala, w.get_window())
                 except GLib.Error:
                     zust["fl"] = None
@@ -3779,7 +3793,7 @@ def bereich_konto(fenster):
         d.set_filter(f)
         if d.run() == Gtk.ResponseType.ACCEPT:
             try:
-                pbx = GdkPixbuf.Pixbuf.new_from_file_at_scale(d.get_filename(), 256, 256, True)
+                pbx = quadrat_bild(d.get_filename(), 512)
                 pbx.savev(os.path.join(HOME, ".face"), "png", [], [])
             except GLib.Error:
                 return
