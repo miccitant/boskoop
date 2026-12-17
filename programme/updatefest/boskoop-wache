@@ -111,8 +111,8 @@ bewachen trackpad "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-input-lib
     libinput-dev libudev-dev xserver-xorg-dev x11proto-dev xutils-dev pkg-config
 
 # 2. Thunar (Finder) mit blassen versteckten Dateien, Leertaste-Uebersicht, Umbenennen im Fenster
-#    und Infofenster, das der Auswahl folgt ("blass6"; aeltere "blass1-5" werden dabei nachgeruestet)
-bewachen thunar "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster)" thunar blass6 \
+#    Infofenster, das der Auswahl folgt, Spaltenansicht und Finder-Symbolleiste ("blass7"; aeltere "blass1-6" werden nachgeruestet)
+bewachen thunar "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster, Spaltenansicht, Finder-Symbolleiste)" thunar blass7 \
     thunar-blass/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
     libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \

@@ -274,7 +274,7 @@ put $C/paket/boskoop.pref     etc/apt/preferences.d/boskoop.pref 644
 put $U/wache.conf             usr/share/boskoop/vorgaben/etc/boskoop/wache.conf 644
 put $U/quelle-holen.sh        $W/quelle-holen.sh 644
 put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 644
-for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch; do
+for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch finder-ausbau.patch; do
     put $C/programme/thunar-blass/$f $W/thunar-blass/$f 644; done
 # alle Aenderungen am Dock (deb-bauen.sh wendet sie an), damit der Wache keine fehlt
 for f in deb-bauen.sh $(cd $C/programme/plank-stapel && ls *.patch); do
@@ -463,6 +463,10 @@ for n in boskoop-finder org.xfce.thunar Thunar; do
 done
 for n in $THEMEN; do
     put $C/programme/finder-symbol/boskoop-finder.svg "usr/local/share/icons/$n/apps/scalable/file-manager.svg" 644
+done
+# Symbole der Spuernase-Symbolleiste (Spaltenansicht, Tags)
+for n in boskoop-spalten-symbolic boskoop-tags-symbolic; do
+    put $C/programme/thunar-blass/$n.svg usr/share/icons/hicolor/scalable/actions/$n.svg 644
 done
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
 put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
