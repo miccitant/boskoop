@@ -42,7 +42,7 @@ done
   printf '  * Space bar shows Quick Look via boskoop-uebersicht; it follows the selection, Space or Esc closes it (boskoop).\n'
   printf '  * Rename files in place like the macOS Finder, with a solid field wide enough for the name (boskoop).\n'
   printf '  * Properties window follows the selection like the Finder inspector (boskoop).\n'
-  printf '  * Column view (Ctrl+3) with a preview column and a Finder-like toolbar (boskoop).\n\n'
+  printf '  * Column view (Ctrl+3), gallery view (Ctrl+4) and a Finder-like toolbar you can rearrange by Ctrl-dragging (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

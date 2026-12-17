@@ -1,16 +1,45 @@
 
 
+--- po/POTFILES.skip
++++ po/POTFILES.skip
+@@ -5,3 +5,6 @@ thunarx/thunarx-property-page-provider.c
+ thunarx/thunarx-provider-factory.c
+ thunarx/thunarx-provider-module.c
+ thunarx/thunarx-renamer-provider.c
++thunar/thunar-column-view.c
++thunar/thunar-finder-leiste.c
++thunar/thunar-gallery-view.c
+--- thunar/thunar-abstract-icon-view.c
++++ thunar/thunar-abstract-icon-view.c
+@@ -32,6 +32,15 @@
+ #include <thunar/thunar-private.h>
+ #include <thunar/thunar-window.h>
+ 
++/* boskoop: views like the gallery keep the icon view deeper inside (see thunar-standard-view.c) */
++static inline GtkWidget *
++thunar_abstract_icon_view_real_view (GtkBin *bin)
++{
++  GtkWidget *view = g_object_get_data (G_OBJECT (bin), "thunar-view-widget");
++  return view != NULL ? view : (gtk_bin_get_child) (bin);
++}
++#define gtk_bin_get_child(bin) thunar_abstract_icon_view_real_view (bin)
++
+ 
+ 
+ static void         thunar_abstract_icon_view_style_set               (GtkWidget                    *widget,
 --- thunar/thunar-preferences.c
 +++ thunar/thunar-preferences.c
-@@ -104,6 +104,7 @@ enum
+@@ -104,6 +104,9 @@ enum
    PROP_MISC_SINGLE_CLICK,
    PROP_MISC_SINGLE_CLICK_TIMEOUT,
    PROP_MISC_SMALL_TOOLBAR_ICONS,
 +  PROP_MISC_TOOLBAR_STYLE,
++  PROP_MISC_TOOLBAR_FILES,
++  PROP_LAST_GALLERY_VIEW_ZOOM_LEVEL,
    PROP_MISC_TAB_CLOSE_MIDDLE_CLICK,
    PROP_MISC_TEXT_BESIDE_ICONS,
    PROP_MISC_THUMBNAIL_MODE,
-@@ -457,7 +458,7 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
+@@ -457,7 +460,7 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
          g_param_spec_string ("last-toolbar-visible-buttons",
                               "LastToolbarVisibleButtons",
                               NULL,
@@ -19,7 +48,7 @@
                               EXO_PARAM_READWRITE);
  
    /**
-@@ -469,7 +470,7 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
+@@ -469,7 +472,7 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
          g_param_spec_string ("last-toolbar-item-order",
                               "LastToolbarButtonOrder",
                               NULL,
@@ -28,7 +57,7 @@
                               EXO_PARAM_READWRITE);
  
    /**
-@@ -888,6 +889,18 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
+@@ -888,6 +891,43 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
                              FALSE,
                              EXO_PARAM_READWRITE);
  
@@ -44,11 +73,34 @@
 +                        0, 2, 0,
 +                        EXO_PARAM_READWRITE);
 +
++  /**
++   * ThunarPreferences:misc-toolbar-files:
++   *
++   * boskoop: files, folders and programs dragged into the toolbar, one URI per line.
++   **/
++  preferences_props[PROP_MISC_TOOLBAR_FILES] =
++      g_param_spec_string ("misc-toolbar-files",
++                           NULL,
++                           NULL,
++                           "",
++                           EXO_PARAM_READWRITE);
++
++  /**
++   * ThunarPreferences:last-gallery-view-zoom-level:
++   *
++   * boskoop: the zoom level of the strip in the gallery view.
++   **/
++  preferences_props[PROP_LAST_GALLERY_VIEW_ZOOM_LEVEL] =
++      g_param_spec_enum ("last-gallery-view-zoom-level",
++                         NULL,
++                         NULL,
++                         THUNAR_TYPE_ZOOM_LEVEL,
++                         THUNAR_ZOOM_LEVEL_100_PERCENT,
++                         EXO_PARAM_READWRITE);
++
    /**
     * ThunarPreferences:misc-tab-close-middle-click:
     *
-
-
 --- thunar/thunar-standard-view.c
 +++ thunar/thunar-standard-view.c
 @@ -74,6 +74,17 @@ static void thunar_standard_view_boskoop_editing_started (GtkCellRenderer     *r
@@ -80,8 +132,6 @@
    else
      layout = GTK_CELL_LAYOUT (view);
  
-
-
 --- thunar/thunar-toolbar-editor.c
 +++ thunar/thunar-toolbar-editor.c
 @@ -232,6 +232,22 @@ thunar_toolbar_editor_init (ThunarToolbarEditor *toolbar_editor)
@@ -107,27 +157,27 @@
    /* grab focus to the tree view */
    gtk_widget_grab_focus (toolbar_editor->tree_view);
  }
-
-
 --- thunar/thunar-window.c
 +++ thunar/thunar-window.c
-@@ -39,6 +39,7 @@
+@@ -39,6 +39,8 @@
  #include <thunar/thunar-browser.h>
  #include <thunar/thunar-clipboard-manager.h>
  #include <thunar/thunar-compact-view.h>
 +#include <thunar/thunar-column-view.h>
++#include <thunar/thunar-gallery-view.h>
  #include <thunar/thunar-details-view.h>
  #include <thunar/thunar-dialogs.h>
  #include <thunar/thunar-shortcuts-pane.h>
-@@ -219,6 +220,7 @@ static gboolean  thunar_window_action_menubar_changed     (ThunarWindow
+@@ -219,6 +221,8 @@ static gboolean  thunar_window_action_menubar_changed     (ThunarWindow
  static gboolean  thunar_window_action_detailed_view       (ThunarWindow           *window);
  static gboolean  thunar_window_action_icon_view           (ThunarWindow           *window);
  static gboolean  thunar_window_action_compact_view        (ThunarWindow           *window);
 +static gboolean  thunar_window_action_column_view         (ThunarWindow           *window);
++static gboolean  thunar_window_action_gallery_view        (ThunarWindow           *window);
  static gboolean  thunar_window_action_show_toolbar_editor (ThunarWindow           *window);
  static void      thunar_window_replace_view               (ThunarWindow           *window,
                                                             GtkWidget              *view,
-@@ -337,6 +339,19 @@ static void       thunar_window_recent_reload                            (GtkRec
+@@ -337,6 +341,22 @@ static void       thunar_window_recent_reload                            (GtkRec
  static void       thunar_window_catfish_dialog_configure                 (GtkWidget              *entry);
  static gboolean   thunar_window_paned_notebooks_update_orientation       (ThunarWindow           *window);
  static void       thunar_window_location_toolbar_create                  (ThunarWindow           *window);
@@ -137,6 +187,9 @@
 +static void       boskoop_darstellung_sync                               (ThunarWindow           *window);
 +static void       boskoop_leiste_zustand                                 (ThunarWindow           *window);
 +static void       boskoop_leiste_stil_anwenden                           (ThunarWindow           *window);
++static void       boskoop_leiste_element_menue                           (ThunarWindow           *window,
++                                                                          GtkWidget              *menu,
++                                                                          GtkWidget              *widget);
 +static void       boskoop_leiste_menue_ergaenzen                         (ThunarWindow           *window,
 +                                                                          GtkWidget              *menu);
 +static gboolean   boskoop_leiste_kontextmenue                            (GtkToolbar             *toolbar,
@@ -147,18 +200,19 @@
  static void       thunar_window_update_location_toolbar                  (GFileMonitor           *monitor,
                                                                            GFile                  *file,
                                                                            GFile                  *other_file,
-@@ -526,7 +541,9 @@ static XfceGtkActionEntry thunar_window_action_entries[] =
+@@ -526,7 +546,10 @@ static XfceGtkActionEntry thunar_window_action_entries[] =
      { THUNAR_WINDOW_ACTION_ZOOM_RESET_ALT,                 "<Actions>/ThunarWindow/zoom-reset-alt",                  "<Primary>KP_0",        XFCE_GTK_IMAGE_MENU_ITEM, NULL,                          NULL,                                                                                NULL,                      G_CALLBACK (thunar_window_zoom_reset),                },
      { THUNAR_WINDOW_ACTION_VIEW_AS_ICONS,                  "<Actions>/ThunarWindow/view-as-icons",                   "<Primary>1",           XFCE_GTK_RADIO_MENU_ITEM, N_ ("_Icon View"),             N_ ("Display folder content in an icon view"),                                       "view-grid-symbolic",      G_CALLBACK (thunar_window_action_icon_view),          },
      { THUNAR_WINDOW_ACTION_VIEW_AS_DETAILED_LIST,          "<Actions>/ThunarWindow/view-as-detailed-list",           "<Primary>2",           XFCE_GTK_RADIO_MENU_ITEM, N_ ("_List View"),             N_ ("Display folder content in a detailed list view"),                               "view-list-symbolic",      G_CALLBACK (thunar_window_action_detailed_view),      },
 -    { THUNAR_WINDOW_ACTION_VIEW_AS_COMPACT_LIST,           "<Actions>/ThunarWindow/view-as-compact-list",            "<Primary>3",           XFCE_GTK_RADIO_MENU_ITEM, N_ ("_Compact View"),          N_ ("Display folder content in a compact list view"),                                "view-compact-symbolic",   G_CALLBACK (thunar_window_action_compact_view),       },
-+    { THUNAR_WINDOW_ACTION_VIEW_AS_COMPACT_LIST,           "<Actions>/ThunarWindow/view-as-compact-list",            "<Primary>4",           XFCE_GTK_RADIO_MENU_ITEM, N_ ("_Compact View"),          N_ ("Display folder content in a compact list view"),                                "view-compact-symbolic",   G_CALLBACK (thunar_window_action_compact_view),       },
++    { THUNAR_WINDOW_ACTION_VIEW_AS_COMPACT_LIST,           "<Actions>/ThunarWindow/view-as-compact-list",            "<Primary>5",           XFCE_GTK_RADIO_MENU_ITEM, N_ ("_Compact View"),          N_ ("Display folder content in a compact list view"),                                "view-compact-symbolic",   G_CALLBACK (thunar_window_action_compact_view),       },
 +    /* boskoop: column view like the Finder (label set from boskoop.mo in class_init) */
 +    { THUNAR_WINDOW_ACTION_VIEW_AS_COLUMNS,                "<Actions>/ThunarWindow/view-as-columns",                 "<Primary>3",           XFCE_GTK_RADIO_MENU_ITEM, "_Spalten",                    "Ordner in Spalten zeigen, wie im Finder",                                           "boskoop-spalten-symbolic", G_CALLBACK (thunar_window_action_column_view),        },
++    { THUNAR_WINDOW_ACTION_VIEW_AS_GALLERY,                "<Actions>/ThunarWindow/view-as-gallery",                 "<Primary>4",           XFCE_GTK_RADIO_MENU_ITEM, "_Galerie",                    "Ordner als Galerie zeigen, wie im Finder",                                           "boskoop-galerie-symbolic", G_CALLBACK (thunar_window_action_gallery_view),        },
  
      { THUNAR_WINDOW_ACTION_GO_MENU,                        "<Actions>/ThunarWindow/go-menu",                         "",                     XFCE_GTK_MENU_ITEM,       N_ ("_Go"),                    NULL,                                                                                NULL,                      NULL                                                  },
      { THUNAR_WINDOW_ACTION_BOOKMARKS_MENU,                 "<Actions>/ThunarWindow/bookmarks-menu",                  "",                     XFCE_GTK_MENU_ITEM,       N_ ("_Bookmarks"),             NULL,                                                                                NULL,                      NULL                                                  },
-@@ -595,6 +612,13 @@ thunar_window_class_init (ThunarWindowClass *klass)
+@@ -595,6 +618,18 @@ thunar_window_class_init (ThunarWindowClass *klass)
  
    xfce_gtk_translate_action_entries (thunar_window_action_entries, G_N_ELEMENTS (thunar_window_action_entries));
  
@@ -167,20 +221,26 @@
 +    XfceGtkActionEntry *spalten = (XfceGtkActionEntry *) get_action_entry (THUNAR_WINDOW_ACTION_VIEW_AS_COLUMNS);
 +    spalten->menu_item_label_text = g_strdup (g_dgettext ("boskoop", "_Spalten"));
 +    spalten->menu_item_tooltip_text = g_strdup (g_dgettext ("boskoop", "Ordner in Spalten zeigen, wie im Finder"));
++    spalten = (XfceGtkActionEntry *) get_action_entry (THUNAR_WINDOW_ACTION_VIEW_AS_GALLERY);
++    spalten->menu_item_label_text = g_strdup (g_dgettext ("boskoop", "_Galerie"));
++    spalten->menu_item_tooltip_text = g_strdup (g_dgettext ("boskoop", "Ordner als Galerie zeigen, wie im Finder"));
++    spalten = (XfceGtkActionEntry *) get_action_entry (THUNAR_WINDOW_ACTION_CONFIGURE_TOOLBAR);
++    spalten->menu_item_label_text = g_strdup (g_dgettext ("boskoop", "Symbolleiste _anpassen …"));
 +  }
 +
    /**
     * ThunarWindow:current-directory:
     *
-@@ -1070,6 +1094,7 @@ thunar_window_init (ThunarWindow *window)
+@@ -1070,6 +1105,8 @@ thunar_window_init (ThunarWindow *window)
    g_type_ensure (THUNAR_TYPE_ICON_VIEW);
    g_type_ensure (THUNAR_TYPE_DETAILS_VIEW);
    g_type_ensure (THUNAR_TYPE_COMPACT_VIEW);
 +  g_type_ensure (THUNAR_TYPE_COLUMN_VIEW);
++  g_type_ensure (THUNAR_TYPE_GALLERY_VIEW);
  
    /* load the bookmarks file and monitor */
    window->bookmarks = NULL;
-@@ -1435,6 +1460,10 @@ thunar_window_update_view_menu (ThunarWindow *window,
+@@ -1435,6 +1472,14 @@ thunar_window_update_view_menu (ThunarWindow *window,
      gtk_widget_set_sensitive (item, FALSE);
    xfce_gtk_toggle_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_VIEW_AS_DETAILED_LIST),
                                                     G_OBJECT (window), window->view_type == THUNAR_TYPE_DETAILS_VIEW, GTK_MENU_SHELL (menu));
@@ -188,10 +248,14 @@
 +                                                          G_OBJECT (window), window->view_type == THUNAR_TYPE_COLUMN_VIEW, GTK_MENU_SHELL (menu));
 +  if (window->is_searching == TRUE)
 +    gtk_widget_set_sensitive (item, FALSE);
++  item = xfce_gtk_toggle_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_VIEW_AS_GALLERY),
++                                                          G_OBJECT (window), window->view_type == THUNAR_TYPE_GALLERY_VIEW, GTK_MENU_SHELL (menu));
++  if (window->is_searching == TRUE)
++    gtk_widget_set_sensitive (item, FALSE);
    item = xfce_gtk_toggle_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_VIEW_AS_COMPACT_LIST),
                                                            G_OBJECT (window), window->view_type == THUNAR_TYPE_COMPACT_VIEW, GTK_MENU_SHELL (menu));
    if (window->is_searching == TRUE)
-@@ -2183,6 +2212,7 @@ thunar_window_notebook_switch_page (GtkWidget    *notebook,
+@@ -2183,6 +2228,7 @@ thunar_window_notebook_switch_page (GtkWidget    *notebook,
    /* activate new view */
    window->view = page;
    window->view_type = G_TYPE_FROM_INSTANCE (page);
@@ -199,7 +263,7 @@
  
    /* connect accelerators for the view, we need to do this after window->view has been set,
     * see thunar_window_reconnect_accelerators and thunar_standard_view_connect_accelerators */
-@@ -2299,6 +2329,7 @@ thunar_window_notebook_page_added (GtkWidget    *notebook,
+@@ -2299,6 +2345,7 @@ thunar_window_notebook_page_added (GtkWidget    *notebook,
    /* set default type if not set yet */
    if (window->view_type == G_TYPE_NONE)
      window->view_type = G_OBJECT_TYPE (page);
@@ -207,7 +271,7 @@
  }
  
  
-@@ -3981,6 +4012,18 @@ thunar_window_action_compact_view (ThunarWindow *window)
+@@ -3981,6 +4028,27 @@ thunar_window_action_compact_view (ThunarWindow *window)
  
  
  
@@ -220,13 +284,22 @@
 +  /* required in case of shortcut activation, in order to signal that the accel key got handled */
 +  return TRUE;
 +}
++static gboolean
++thunar_window_action_gallery_view (ThunarWindow *window)
++{
++  if (window->is_searching == FALSE)
++    thunar_window_action_view_changed (window, THUNAR_TYPE_GALLERY_VIEW);
++
++  /* required in case of shortcut activation, in order to signal that the accel key got handled */
++  return TRUE;
++}
 +
 +
 +
  static void
  thunar_window_replace_view (ThunarWindow *window,
                              GtkWidget    *view,
-@@ -4041,6 +4084,7 @@ thunar_window_replace_view (ThunarWindow *window,
+@@ -4041,6 +4109,7 @@ thunar_window_replace_view (ThunarWindow *window,
  
    if (is_current_view)
      window->view_type = view_type;
@@ -234,7 +307,7 @@
  
    /* if we have not got a current directory from the old view, use the window's current directory */
    if (current_directory == NULL && window->current_directory != NULL)
-@@ -5236,6 +5280,7 @@ thunar_window_set_current_directory (ThunarWindow *window,
+@@ -5236,6 +5305,7 @@ thunar_window_set_current_directory (ThunarWindow *window,
  
        thunar_window_history_changed (window);
        gtk_widget_set_sensitive (window->location_toolbar_item_parent, !thunar_g_file_is_root (thunar_file_get_file (current_directory)));
@@ -242,15 +315,16 @@
      }
  
    /* tell everybody that we have a new "current-directory",
-@@ -5540,6 +5585,7 @@ thunar_window_toolbar_button_clicked (GtkWidget      *button,
+@@ -5540,6 +5610,8 @@ thunar_window_toolbar_button_clicked (GtkWidget      *button,
      {
        menu = gtk_menu_new ();
        xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_CONFIGURE_TOOLBAR), G_OBJECT (window), GTK_MENU_SHELL (menu));
 +      boskoop_leiste_menue_ergaenzen (window, menu);
++      boskoop_leiste_element_menue (window, menu, button);
        gtk_widget_show_all (menu);
  
        /* run the menu (takes over the floating of menu) */
-@@ -5751,6 +5797,9 @@ thunar_window_selection_changed (ThunarWindow *window)
+@@ -5751,6 +5823,9 @@ thunar_window_selection_changed (ThunarWindow *window)
    gboolean  last_image_preview_visible;
    GList    *selected_files = thunar_view_get_selected_files (THUNAR_VIEW (window->view));
  
@@ -260,7 +334,7 @@
    /* butttons specific to the Trash location */
    if (g_list_length (selected_files) > 0)
      gtk_widget_set_sensitive (window->trash_infobar_restore_button, TRUE);
-@@ -6140,6 +6189,12 @@ thunar_window_location_toolbar_create (ThunarWindow *window)
+@@ -6140,6 +6215,12 @@ thunar_window_location_toolbar_create (ThunarWindow *window)
    thunar_window_create_toolbar_item_from_action (window, THUNAR_WINDOW_ACTION_RELOAD, item_order++);
    window->location_toolbar_item_search = thunar_window_create_toolbar_toggle_item_from_action (window, THUNAR_WINDOW_ACTION_SEARCH, window->is_searching, item_order++);
  
@@ -273,7 +347,7 @@
    /* add custom actions to the toolbar */
    thunar_window_location_toolbar_add_ucas (window);
  
-@@ -6479,3 +6534,11 @@ thunar_window_toolbar_swap_items (ThunarWindow *window,
+@@ -6479,3 +6560,12 @@ thunar_window_toolbar_swap_items (ThunarWindow *window,
  
    g_list_free (toolbar_items);
  }
@@ -285,15 +359,15 @@
 +
 +/* boskoop: the column view is built together with the window (no change to the build files needed) */
 +#include "thunar-column-view.c"
-
-
++#include "thunar-gallery-view.c"
 --- thunar/thunar-window.h
 +++ thunar/thunar-window.h
-@@ -79,6 +79,7 @@ typedef enum
+@@ -79,6 +79,8 @@ typedef enum
    THUNAR_WINDOW_ACTION_VIEW_AS_ICONS,
    THUNAR_WINDOW_ACTION_VIEW_AS_DETAILED_LIST,
    THUNAR_WINDOW_ACTION_VIEW_AS_COMPACT_LIST,
 +  THUNAR_WINDOW_ACTION_VIEW_AS_COLUMNS,
++  THUNAR_WINDOW_ACTION_VIEW_AS_GALLERY,
    THUNAR_WINDOW_ACTION_GO_MENU,
    THUNAR_WINDOW_ACTION_BOOKMARKS_MENU,
    THUNAR_WINDOW_ACTION_OPEN_PARENT,
@@ -1566,7 +1640,7 @@
 +}
 --- thunar/thunar-finder-leiste.c
 +++ thunar/thunar-finder-leiste.c
-@@ -0,0 +1,801 @@
+@@ -0,0 +1,1739 @@
 +/* vi:set et ai sw=2 sts=2 ts=2: */
 +/*-
 + * boskoop: toolbar items like the macOS Finder (included from thunar-window.c).
@@ -1587,6 +1661,9 @@
 +#ifdef GDK_WINDOWING_X11
 +#include <gdk/gdkx.h>
 +#endif
++
++#include <gio/gdesktopappinfo.h>
++#include <thunar/thunar-dnd.h>
 +
 +#define BL_(s) g_dgettext ("boskoop", s)
 +
@@ -1714,6 +1791,7 @@
 +  { THUNAR_WINDOW_ACTION_VIEW_AS_ICONS,         "view-grid-symbolic",   "Symbole" },
 +  { THUNAR_WINDOW_ACTION_VIEW_AS_DETAILED_LIST, "view-list-symbolic",   "Liste"   },
 +  { THUNAR_WINDOW_ACTION_VIEW_AS_COLUMNS,       "boskoop-spalten-symbolic", "Spalten" },
++  { THUNAR_WINDOW_ACTION_VIEW_AS_GALLERY,       "boskoop-galerie-symbolic", "Galerie" },
 +};
 +
 +
@@ -1722,7 +1800,7 @@
 +boskoop_darstellung_sync (ThunarWindow *window)
 +{
 +  GtkWidget *knopf;
-+  GType      typen[3] = { THUNAR_TYPE_ICON_VIEW, THUNAR_TYPE_DETAILS_VIEW, THUNAR_TYPE_COLUMN_VIEW };
++  GType      typen[4] = { THUNAR_TYPE_ICON_VIEW, THUNAR_TYPE_DETAILS_VIEW, THUNAR_TYPE_COLUMN_VIEW, THUNAR_TYPE_GALLERY_VIEW };
 +  guint      i;
 +
 +  if (window->location_toolbar == NULL)
@@ -2329,6 +2407,936 @@
 +}
 +
 +
++/* ---- ⌘-drag in the toolbar, like the Finder ----
++ *
++ * ⌘ (Ctrl under boskoop) and drag an item: the others make room, drop it where it
++ * should go, or drag it out of the window to remove it.  Files, folders and programs
++ * dragged into the toolbar become buttons of their own.  Everything is saved in the
++ * same order/visibility lists the toolbar editor uses; afterwards every window
++ * rebuilds its toolbar, like Thunar does when custom actions change.
++ */
++
++enum { BOSKOOP_ZIEL_ELEMENT = 1, BOSKOOP_ZIEL_URIS };
++
++static void boskoop_luecke_setzen (GtkWidget *toolbar, gint idx, gint breite, gboolean weich);
++static void boskoop_luecke_weg    (GtkWidget *toolbar);
++
++static const GtkTargetEntry boskoop_ziel_element[] = { { "boskoop/leiste-element", GTK_TARGET_SAME_APP, BOSKOOP_ZIEL_ELEMENT } };
++static const GtkTargetEntry boskoop_ziel_alle[] =
++{
++  { "boskoop/leiste-element", GTK_TARGET_SAME_APP, BOSKOOP_ZIEL_ELEMENT },
++  { "text/uri-list", 0, BOSKOOP_ZIEL_URIS },
++};
++
++static guint boskoop_neubau_id = 0;
++
++
++
++static gboolean
++boskoop_leiste_neu_bauen (gpointer data)
++{
++  ThunarApplication *application = thunar_application_get ();
++  GList             *windows = thunar_application_get_windows (application);
++
++  boskoop_neubau_id = 0;
++  for (GList *lp = windows; lp != NULL; lp = lp->next)
++    {
++      ThunarWindow *window = lp->data;
++      if (window->location_toolbar == NULL)
++        continue;
++      gtk_widget_destroy (window->location_toolbar);
++      thunar_window_location_toolbar_create (window);
++      thunar_window_history_changed (window);
++      boskoop_darstellung_sync (window);
++    }
++  g_list_free (windows);
++  g_object_unref (application);
++  return FALSE;
++}
++
++
++
++/* the toolbar as two lists: default-order of each position, and whether it shows */
++static void
++boskoop_leiste_lesen (ThunarWindow *window,
++                      GArray      **ord,
++                      GArray      **vis)
++{
++  GList  *kinder = gtk_container_get_children (GTK_CONTAINER (window->location_toolbar));
++  gchar  *text = NULL;
++  gchar **teile;
++  guint   n = 0;
++
++  *ord = g_array_new (FALSE, TRUE, sizeof (guint));
++  *vis = g_array_new (FALSE, TRUE, sizeof (guint));
++  for (GList *lp = kinder; lp != NULL; lp = lp->next, n++)
++    {
++      guint *op = g_object_get_data (G_OBJECT (lp->data), "default-order");
++      guint  o = op != NULL ? *op : 0;
++      g_array_append_val (*ord, o);
++    }
++  g_list_free (kinder);
++
++  g_object_get (window->preferences, "last-toolbar-visible-buttons", &text, NULL);
++  teile = g_strsplit (text != NULL ? text : "", ",", -1);
++  for (guint i = 0; i < n; i++)
++    {
++      guint v = (i < g_strv_length (teile) && g_strcmp0 (teile[i], "0") != 0 && *teile[i] != '\0') ? 1 : 0;
++      g_array_append_val (*vis, v);
++    }
++  g_strfreev (teile);
++  g_free (text);
++}
++
++
++
++static void
++boskoop_leiste_schreiben (ThunarWindow *window,
++                          GArray       *ord,
++                          GArray       *vis)
++{
++  GString *o = g_string_new (NULL);
++  GString *v = g_string_new (NULL);
++
++  for (guint i = 0; i < ord->len; i++)
++    {
++      g_string_append_printf (o, "%s%u", i > 0 ? "," : "", g_array_index (ord, guint, i));
++      g_string_append_printf (v, "%s%u", i > 0 ? "," : "", g_array_index (vis, guint, i));
++    }
++  g_object_set (window->preferences, "last-toolbar-item-order", o->str, "last-toolbar-visible-buttons", v->str, NULL);
++  g_string_free (o, TRUE);
++  g_string_free (v, TRUE);
++  g_array_free (ord, TRUE);
++  g_array_free (vis, TRUE);
++
++  if (boskoop_neubau_id == 0)
++    boskoop_neubau_id = g_idle_add (boskoop_leiste_neu_bauen, NULL);
++}
++
++
++
++static GPtrArray *
++boskoop_dateien (ThunarWindow *window)
++{
++  GPtrArray *liste = g_ptr_array_new_with_free_func (g_free);
++  gchar     *text = NULL;
++  gchar    **teile;
++
++  g_object_get (window->preferences, "misc-toolbar-files", &text, NULL);
++  teile = g_strsplit (text != NULL ? text : "", "\n", -1);
++  for (guint i = 0; teile[i] != NULL; i++)
++    if (*teile[i] != '\0')
++      g_ptr_array_add (liste, g_strdup (teile[i]));
++  g_strfreev (teile);
++  g_free (text);
++  return liste;
++}
++
++
++
++static void
++boskoop_dateien_speichern (ThunarWindow *window,
++                           GPtrArray    *liste)
++{
++  GString *text = g_string_new (NULL);
++
++  for (guint i = 0; i < liste->len; i++)
++    g_string_append_printf (text, "%s%s", i > 0 ? "\n" : "", (gchar *) g_ptr_array_index (liste, i));
++  g_object_set (window->preferences, "misc-toolbar-files", text->str, NULL);
++  g_string_free (text, TRUE);
++}
++
++
++
++static gint
++boskoop_leiste_position (ThunarWindow *window,
++                         GtkWidget    *item)
++{
++  GList *kinder = gtk_container_get_children (GTK_CONTAINER (window->location_toolbar));
++  gint   pos = g_list_index (kinder, item);
++
++  g_list_free (kinder);
++  return pos;
++}
++
++
++
++/* move the item at position von so it lands before what is now at position nach */
++static void
++boskoop_leiste_verschieben (ThunarWindow *window,
++                            gint          von,
++                            gint          nach)
++{
++  GArray *ord, *vis;
++  guint   o, v;
++
++  boskoop_leiste_lesen (window, &ord, &vis);
++  if (von < 0 || von >= (gint) ord->len)
++    {
++      g_array_free (ord, TRUE);
++      g_array_free (vis, TRUE);
++      return;
++    }
++  if (nach < 0 || nach > (gint) ord->len)
++    nach = ord->len;
++  o = g_array_index (ord, guint, von);
++  v = g_array_index (vis, guint, von);
++  g_array_remove_index (ord, von);
++  g_array_remove_index (vis, von);
++  if (nach > von)
++    nach--;
++  g_array_insert_val (ord, nach, o);
++  g_array_insert_val (vis, nach, v);
++  boskoop_leiste_schreiben (window, ord, vis);
++}
++
++
++
++/* take an item out of the toolbar: Thunar's and ours are hidden (the editor brings them
++ * back), files and programs are forgotten */
++static void
++boskoop_leiste_entfernen (ThunarWindow *window,
++                          gint          pos)
++{
++  GArray      *ord, *vis;
++  guint        id, erste;
++  GPtrArray   *liste;
++
++  boskoop_leiste_lesen (window, &ord, &vis);
++  if (pos < 0 || pos >= (gint) ord->len)
++    {
++      g_array_free (ord, TRUE);
++      g_array_free (vis, TRUE);
++      return;
++    }
++
++  id = g_array_index (ord, guint, pos);
++  erste = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (window->location_toolbar), "boskoop-erste-datei"));
++  liste = boskoop_dateien (window);
++  if (id >= erste && id < erste + liste->len)
++    {
++      g_ptr_array_remove_index (liste, id - erste);
++      boskoop_dateien_speichern (window, liste);
++      g_array_remove_index (ord, pos);
++      g_array_remove_index (vis, pos);
++      for (guint i = 0; i < ord->len; i++)
++        if (g_array_index (ord, guint, i) > id)
++          g_array_index (ord, guint, i)--;
++    }
++  else
++    g_array_index (vis, guint, pos) = 0;
++  g_ptr_array_unref (liste);
++  boskoop_leiste_schreiben (window, ord, vis);
++}
++
++
++
++static void
++boskoop_leiste_dateien_dazu (ThunarWindow *window,
++                             gchar       **uris,
++                             gint          pos)
++{
++  GArray    *ord, *vis;
++  GPtrArray *liste = boskoop_dateien (window);
++  guint      erste = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (window->location_toolbar), "boskoop-erste-datei"));
++  gboolean   neu = FALSE;
++
++  boskoop_leiste_lesen (window, &ord, &vis);
++  if (pos < 0 || pos > (gint) ord->len)
++    pos = ord->len;
++
++  for (guint u = 0; uris != NULL && uris[u] != NULL; u++)
++    {
++      guint id = erste + liste->len, eins = 1;
++      gboolean schon = FALSE;
++
++      for (guint i = 0; i < liste->len; i++)
++        schon |= g_strcmp0 (g_ptr_array_index (liste, i), uris[u]) == 0;
++      if (schon || liste->len >= 24)
++        continue;
++
++      /* custom actions come after the files: they move one up */
++      for (guint i = 0; i < ord->len; i++)
++        if (g_array_index (ord, guint, i) >= id)
++          g_array_index (ord, guint, i)++;
++      g_array_insert_val (ord, pos, id);
++      g_array_insert_val (vis, pos, eins);
++      g_ptr_array_add (liste, g_strdup (uris[u]));
++      pos++;
++      neu = TRUE;
++    }
++
++  if (neu)
++    {
++      boskoop_dateien_speichern (window, liste);
++      boskoop_leiste_schreiben (window, ord, vis);
++    }
++  else
++    {
++      g_array_free (ord, TRUE);
++      g_array_free (vis, TRUE);
++    }
++  g_ptr_array_unref (liste);
++}
++
++
++
++/* the item under a point of the toolbar */
++static GtkWidget *
++boskoop_leiste_element_bei (ThunarWindow *window,
++                            gdouble       x,
++                            gdouble       y)
++{
++  GList     *kinder = gtk_container_get_children (GTK_CONTAINER (window->location_toolbar));
++  GtkWidget *treffer = NULL;
++
++  for (GList *lp = kinder; lp != NULL && treffer == NULL; lp = lp->next)
++    {
++      GtkAllocation a;
++      gint          ix, iy;
++
++      if (!gtk_widget_get_visible (lp->data) || !gtk_widget_get_realized (lp->data))
++        continue;
++      gtk_widget_get_allocation (lp->data, &a);
++      if (!gtk_widget_translate_coordinates (lp->data, window->location_toolbar, 0, 0, &ix, &iy))
++        continue;
++      if (x >= ix && x < ix + a.width && y >= iy && y < iy + a.height)
++        treffer = lp->data;
++    }
++  g_list_free (kinder);
++  return treffer;
++}
++
++
++
++static void
++boskoop_ziehen_beginn (GtkGestureDrag *geste,
++                       gdouble         x,
++                       gdouble         y,
++                       ThunarWindow   *window)
++{
++  GdkEventSequence *sequenz = gtk_gesture_single_get_current_sequence (GTK_GESTURE_SINGLE (geste));
++  const GdkEvent   *event = gtk_gesture_get_last_event (GTK_GESTURE (geste), sequenz);
++  GdkModifierType   mods = 0;
++  GtkWidget        *item;
++
++  g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-zieh-element", NULL);
++  if (event == NULL || !gdk_event_get_state (event, &mods) || (mods & GDK_CONTROL_MASK) == 0
++      || (item = boskoop_leiste_element_bei (window, x, y)) == NULL)
++    {
++      gtk_gesture_set_state (GTK_GESTURE (geste), GTK_EVENT_SEQUENCE_DENIED);
++      return;
++    }
++
++  /* ⌘ held: the item is picked up, the button underneath does not react */
++  g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-zieh-element", item);
++  gtk_gesture_set_state (GTK_GESTURE (geste), GTK_EVENT_SEQUENCE_CLAIMED);
++}
++
++
++
++static void
++boskoop_ziehen_weiter (GtkGestureDrag *geste,
++                       gdouble         dx,
++                       gdouble         dy,
++                       ThunarWindow   *window)
++{
++  GtkWidget        *item = g_object_get_data (G_OBJECT (window->location_toolbar), "boskoop-zieh-element");
++  GdkEventSequence *sequenz = gtk_gesture_single_get_current_sequence (GTK_GESTURE_SINGLE (geste));
++  const GdkEvent   *event = gtk_gesture_get_last_event (GTK_GESTURE (geste), sequenz);
++  GtkTargetList    *ziele;
++  gdouble           sx, sy;
++
++  if (item == NULL || event == NULL)
++    return;
++  gtk_gesture_drag_get_start_point (geste, &sx, &sy);
++  if (!gtk_drag_check_threshold (window->location_toolbar, sx, sy, sx + dx, sy + dy))
++    return;
++
++  g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-zieh-element", NULL);
++  g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-gezogen", item);
++  g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-zieh-x", GINT_TO_POINTER ((gint) sx));
++  g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-zieh-y", GINT_TO_POINTER ((gint) sy));
++  ziele = gtk_target_list_new (boskoop_ziel_element, G_N_ELEMENTS (boskoop_ziel_element));
++  gtk_drag_begin_with_coordinates (window->location_toolbar, ziele, GDK_ACTION_MOVE, 1, (GdkEvent *) event, sx, sy);
++  gtk_target_list_unref (ziele);
++  gtk_event_controller_reset (GTK_EVENT_CONTROLLER (geste));
++}
++
++
++
++static void
++boskoop_ziehen_icon (GtkWidget      *toolbar,
++                     GdkDragContext *context,
++                     ThunarWindow   *window)
++{
++  GtkWidget       *item = g_object_get_data (G_OBJECT (toolbar), "boskoop-gezogen");
++  GtkAllocation    a;
++  cairo_surface_t *bild;
++  cairo_t         *cr;
++  gint             ix = 0, iy = 0, sx, sy, faktor;
++
++  if (item == NULL)
++    return;
++
++  gtk_widget_get_allocation (item, &a);
++  gtk_widget_translate_coordinates (item, toolbar, 0, 0, &ix, &iy);
++  sx = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (toolbar), "boskoop-zieh-x"));
++  sy = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (toolbar), "boskoop-zieh-y"));
++  faktor = gtk_widget_get_scale_factor (item);
++
++  bild = gdk_window_create_similar_image_surface (gtk_widget_get_window (item), CAIRO_FORMAT_ARGB32,
++                                                   a.width * faktor, a.height * faktor, faktor);
++  cr = cairo_create (bild);
++  gtk_widget_draw (item, cr);
++  cairo_destroy (cr);
++  cairo_surface_set_device_offset (bild, -(sx - ix) * faktor, -(sy - iy) * faktor);
++  gtk_drag_set_icon_surface (context, bild);
++  cairo_surface_destroy (bild);
++
++  /* the item lifts out of the toolbar while it is carried; a gap shows where it lands */
++  g_object_set_data (G_OBJECT (toolbar), "boskoop-zieh-breite", GINT_TO_POINTER (a.width));
++  boskoop_luecke_setzen (toolbar, boskoop_leiste_position (window, item), a.width, FALSE);
++  gtk_widget_hide (item);
++}
++
++
++
++static void
++boskoop_ziehen_daten (GtkWidget        *toolbar,
++                      GdkDragContext   *context,
++                      GtkSelectionData *daten,
++                      guint             info,
++                      guint             zeit,
++                      ThunarWindow     *window)
++{
++  GtkWidget *item = g_object_get_data (G_OBJECT (toolbar), "boskoop-gezogen");
++  gchar     *text;
++
++  if (item == NULL || info != BOSKOOP_ZIEL_ELEMENT)
++    return;
++  text = g_strdup_printf ("%d", boskoop_leiste_position (window, item));
++  gtk_selection_data_set (daten, gtk_selection_data_get_target (daten), 8, (const guchar *) text, strlen (text));
++  g_free (text);
++}
++
++
++
++/* dropped where nothing takes it (outside the toolbar): the item is removed, like the Finder */
++static gboolean
++boskoop_ziehen_ins_leere (GtkWidget      *toolbar,
++                          GdkDragContext *context,
++                          GtkDragResult   ergebnis,
++                          ThunarWindow   *window)
++{
++  GtkWidget *item = g_object_get_data (G_OBJECT (toolbar), "boskoop-gezogen");
++
++  if (item == NULL || ergebnis != GTK_DRAG_RESULT_NO_TARGET)
++    return FALSE;
++  boskoop_leiste_entfernen (window, boskoop_leiste_position (window, item));
++  return TRUE;
++}
++
++
++
++static void
++boskoop_ziehen_ende (GtkWidget      *toolbar,
++                     GdkDragContext *context,
++                     ThunarWindow   *window)
++{
++  GtkWidget *item = g_object_get_data (G_OBJECT (toolbar), "boskoop-gezogen");
++
++  boskoop_luecke_weg (toolbar);
++  if (item != NULL)
++    gtk_widget_show (item);
++  g_object_set_data (G_OBJECT (toolbar), "boskoop-gezogen", NULL);
++}
++
++
++
++/* the gap where a dragged item will land: a real empty item that grows open softly */
++static gboolean
++boskoop_luecke_wachsen (GtkWidget     *luecke,
++                        GdkFrameClock *uhr,
++                        gpointer       data)
++{
++  gint64 beginn = GPOINTER_TO_SIZE (g_object_get_data (G_OBJECT (luecke), "boskoop-beginn"));
++  gint   ziel = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (luecke), "boskoop-breite"));
++  gdouble t = (gdk_frame_clock_get_frame_time (uhr) - beginn) / 140000.0;
++
++  if (t >= 1.0)
++    {
++      gtk_widget_set_size_request (luecke, ziel, -1);
++      g_object_set_data (G_OBJECT (luecke), "boskoop-tick", NULL);
++      return G_SOURCE_REMOVE;
++    }
++  t = 1.0 - (1.0 - t) * (1.0 - t);
++  gtk_widget_set_size_request (luecke, MAX (1, (gint) (ziel * t)), -1);
++  return G_SOURCE_CONTINUE;
++}
++
++
++
++static void
++boskoop_luecke_weg (GtkWidget *toolbar)
++{
++  GtkWidget *luecke = g_object_get_data (G_OBJECT (toolbar), "boskoop-luecke");
++
++  if (luecke != NULL)
++    {
++      g_object_set_data (G_OBJECT (toolbar), "boskoop-luecke", NULL);
++      gtk_widget_destroy (luecke);
++    }
++}
++
++
++
++/* where an item dropped at x would go, counted without the gap */
++static gint
++boskoop_ablage_index (GtkWidget *toolbar,
++                      gint       x,
++                      gint       y)
++{
++  GtkWidget *luecke = g_object_get_data (G_OBJECT (toolbar), "boskoop-luecke");
++  gint       idx = gtk_toolbar_get_drop_index (GTK_TOOLBAR (toolbar), x, y);
++
++  if (luecke != NULL)
++    {
++      gint lp = gtk_toolbar_get_item_index (GTK_TOOLBAR (toolbar), GTK_TOOL_ITEM (luecke));
++      if (idx > lp)
++        idx--;
++    }
++  return idx;
++}
++
++
++
++static void
++boskoop_luecke_setzen (GtkWidget *toolbar,
++                       gint       idx,
++                       gint       breite,
++                       gboolean   weich)
++{
++  GtkWidget *luecke = g_object_get_data (G_OBJECT (toolbar), "boskoop-luecke");
++  gboolean   animationen = TRUE;
++
++  if (luecke != NULL && GPOINTER_TO_INT (g_object_get_data (G_OBJECT (luecke), "boskoop-index")) == idx)
++    return;
++  boskoop_luecke_weg (toolbar);
++
++  luecke = GTK_WIDGET (gtk_tool_item_new ());
++  g_object_set_data (G_OBJECT (luecke), "boskoop-index", GINT_TO_POINTER (idx));
++  g_object_set_data (G_OBJECT (luecke), "boskoop-breite", GINT_TO_POINTER (breite));
++  g_object_set_data (G_OBJECT (luecke), "default-order", NULL);
++  gtk_toolbar_insert (GTK_TOOLBAR (toolbar), GTK_TOOL_ITEM (luecke), idx);
++  gtk_widget_show (luecke);
++  g_object_set_data (G_OBJECT (toolbar), "boskoop-luecke", luecke);
++
++  g_object_get (gtk_widget_get_settings (toolbar), "gtk-enable-animations", &animationen, NULL);
++  if (weich && animationen)
++    {
++      gtk_widget_set_size_request (luecke, 1, -1);
++      g_object_set_data (G_OBJECT (luecke), "boskoop-beginn", GSIZE_TO_POINTER (g_get_monotonic_time ()));
++      gtk_widget_add_tick_callback (luecke, boskoop_luecke_wachsen, NULL, NULL);
++    }
++  else
++    gtk_widget_set_size_request (luecke, breite, -1);
++}
++
++
++
++static gboolean
++boskoop_ablegen_ueber (GtkWidget      *toolbar,
++                       GdkDragContext *context,
++                       gint            x,
++                       gint            y,
++                       guint           zeit,
++                       ThunarWindow   *window)
++{
++  GdkAtom       ziel = gtk_drag_dest_find_target (toolbar, context, NULL);
++  GtkWidget    *item = g_object_get_data (G_OBJECT (toolbar), "boskoop-gezogen");
++  GdkDragAction aktion;
++  gint          breite = 56;
++
++  if (ziel == GDK_NONE)
++    {
++      gdk_drag_status (context, 0, zeit);
++      return FALSE;
++    }
++
++  if (ziel == gdk_atom_intern_static_string ("boskoop/leiste-element") && item != NULL)
++    {
++      breite = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (toolbar), "boskoop-zieh-breite"));
++      aktion = GDK_ACTION_MOVE;
++    }
++  else
++    aktion = (gdk_drag_context_get_actions (context) & GDK_ACTION_LINK) ? GDK_ACTION_LINK : GDK_ACTION_COPY;
++
++  /* make room where it will land; the other items move aside */
++  {
++    gint idx = boskoop_ablage_index (toolbar, x, y);
++    boskoop_luecke_setzen (toolbar, idx, breite, TRUE);
++    g_object_set_data (G_OBJECT (toolbar), "boskoop-ablage", GINT_TO_POINTER (idx));
++  }
++  gdk_drag_status (context, aktion, zeit);
++  return TRUE;
++}
++
++
++
++static void
++boskoop_ablegen_weg (GtkWidget      *toolbar,
++                     GdkDragContext *context,
++                     guint           zeit,
++                     ThunarWindow   *window)
++{
++  boskoop_luecke_weg (toolbar);
++}
++
++
++
++static gboolean
++boskoop_ablegen (GtkWidget      *toolbar,
++                 GdkDragContext *context,
++                 gint            x,
++                 gint            y,
++                 guint           zeit,
++                 ThunarWindow   *window)
++{
++  GdkAtom ziel = gtk_drag_dest_find_target (toolbar, context, NULL);
++
++  if (ziel == GDK_NONE)
++    return FALSE;
++  boskoop_luecke_weg (toolbar);
++  gtk_drag_get_data (toolbar, context, ziel, zeit);
++  return TRUE;
++}
++
++
++
++static void
++boskoop_abgelegt (GtkWidget        *toolbar,
++                  GdkDragContext   *context,
++                  gint              x,
++                  gint              y,
++                  GtkSelectionData *daten,
++                  guint             info,
++                  guint             zeit,
++                  ThunarWindow     *window)
++{
++  gint     nach = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (toolbar), "boskoop-ablage"));
++  gboolean ok = FALSE;
++
++  if (info == BOSKOOP_ZIEL_ELEMENT && gtk_selection_data_get_length (daten) > 0)
++    {
++      gchar *text = g_strndup ((const gchar *) gtk_selection_data_get_data (daten), gtk_selection_data_get_length (daten));
++      boskoop_leiste_verschieben (window, atoi (text), nach);
++      g_free (text);
++      ok = TRUE;
++    }
++  else if (info == BOSKOOP_ZIEL_URIS)
++    {
++      gchar **uris = gtk_selection_data_get_uris (daten);
++      if (uris != NULL)
++        {
++          boskoop_leiste_dateien_dazu (window, uris, nach);
++          g_strfreev (uris);
++          ok = TRUE;
++        }
++    }
++  gtk_drag_finish (context, ok, FALSE, zeit);
++}
++
++
++
++static void
++boskoop_ziehen_einrichten (ThunarWindow *window)
++{
++  GtkWidget      *toolbar = window->location_toolbar;
++  GtkGesture     *geste = gtk_gesture_drag_new (toolbar);
++
++  gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (geste), GTK_PHASE_CAPTURE);
++  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (geste), GDK_BUTTON_PRIMARY);
++  g_signal_connect (geste, "drag-begin", G_CALLBACK (boskoop_ziehen_beginn), window);
++  g_signal_connect (geste, "drag-update", G_CALLBACK (boskoop_ziehen_weiter), window);
++  g_object_set_data_full (G_OBJECT (toolbar), "boskoop-geste", geste, g_object_unref);
++
++  g_signal_connect (toolbar, "drag-begin", G_CALLBACK (boskoop_ziehen_icon), window);
++  g_signal_connect (toolbar, "drag-data-get", G_CALLBACK (boskoop_ziehen_daten), window);
++  g_signal_connect (toolbar, "drag-failed", G_CALLBACK (boskoop_ziehen_ins_leere), window);
++  g_signal_connect (toolbar, "drag-end", G_CALLBACK (boskoop_ziehen_ende), window);
++
++  gtk_drag_dest_set (toolbar, 0, boskoop_ziel_alle, G_N_ELEMENTS (boskoop_ziel_alle),
++                     GDK_ACTION_MOVE | GDK_ACTION_COPY | GDK_ACTION_LINK);
++  g_signal_connect (toolbar, "drag-motion", G_CALLBACK (boskoop_ablegen_ueber), window);
++  g_signal_connect (toolbar, "drag-leave", G_CALLBACK (boskoop_ablegen_weg), window);
++  g_signal_connect (toolbar, "drag-drop", G_CALLBACK (boskoop_ablegen), window);
++  g_signal_connect (toolbar, "drag-data-received", G_CALLBACK (boskoop_abgelegt), window);
++}
++
++
++
++/* ---- files, folders and programs in the toolbar ---- */
++
++static void
++boskoop_datei_oeffnen (GtkToolButton *knopf,
++                       ThunarWindow  *window)
++{
++  const gchar *uri = g_object_get_data (G_OBJECT (knopf), "boskoop-datei-uri");
++  GFile       *gfile = g_file_new_for_uri (uri);
++  ThunarFile  *datei;
++  GError      *error = NULL;
++
++  datei = thunar_file_get (gfile, &error);
++  if (datei != NULL)
++    {
++      if (thunar_file_is_directory (datei))
++        thunar_window_set_current_directory (window, datei);
++      else
++        thunar_file_launch (datei, window, NULL, &error);
++      g_object_unref (datei);
++    }
++  if (error != NULL)
++    {
++      gchar *name = g_file_get_parse_name (gfile);
++      thunar_dialogs_show_error (window, error, BL_("„%s“ lässt sich nicht öffnen"), name);
++      g_free (name);
++      g_error_free (error);
++    }
++  g_object_unref (gfile);
++}
++
++
++
++/* files dropped on a folder button go into the folder, on a program button they open with it */
++static gboolean
++boskoop_datei_ueber (GtkWidget      *knopf,
++                     GdkDragContext *context,
++                     gint            x,
++                     gint            y,
++                     guint           zeit,
++                     ThunarWindow   *window)
++{
++  if (gtk_drag_dest_find_target (knopf, context, NULL) == GDK_NONE)
++    return FALSE;
++  gdk_drag_status (context, gdk_drag_context_get_suggested_action (context), zeit);
++  gtk_drag_highlight (knopf);
++  return TRUE;
++}
++
++
++
++static void
++boskoop_datei_weg (GtkWidget      *knopf,
++                   GdkDragContext *context,
++                   guint           zeit,
++                   ThunarWindow   *window)
++{
++  gtk_drag_unhighlight (knopf);
++}
++
++
++
++static void
++boskoop_datei_bekommen (GtkWidget        *knopf,
++                        GdkDragContext   *context,
++                        gint              x,
++                        gint              y,
++                        GtkSelectionData *daten,
++                        guint             info,
++                        guint             zeit,
++                        ThunarWindow     *window)
++{
++  GtkWidget  *item = gtk_widget_get_ancestor (knopf, GTK_TYPE_TOOL_ITEM);
++  const gchar *uri = item != NULL ? g_object_get_data (G_OBJECT (item), "boskoop-datei-uri") : NULL;
++  GAppInfo   *programm = item != NULL ? g_object_get_data (G_OBJECT (item), "boskoop-programm") : NULL;
++  gboolean    ok = FALSE;
++
++  if (uri != NULL && gtk_selection_data_get_length (daten) > 0)
++    {
++      if (programm != NULL)
++        {
++          gchar **uris = gtk_selection_data_get_uris (daten);
++          GList  *liste = NULL;
++          for (guint i = 0; uris != NULL && uris[i] != NULL; i++)
++            liste = g_list_append (liste, uris[i]);
++          ok = g_app_info_launch_uris (programm, liste, NULL, NULL);
++          g_list_free (liste);
++          g_strfreev (uris);
++        }
++      else
++        {
++          GFile      *gfile = g_file_new_for_uri (uri);
++          ThunarFile *ordner = thunar_file_get (gfile, NULL);
++          if (ordner != NULL)
++            {
++              GList *dateien = thunar_g_file_list_new_from_string ((const gchar *) gtk_selection_data_get_data (daten));
++              ok = thunar_dnd_perform (knopf, ordner, dateien, gdk_drag_context_get_selected_action (context), NULL);
++              thunar_g_list_free_full (dateien);
++              g_object_unref (ordner);
++            }
++          g_object_unref (gfile);
++        }
++    }
++  gtk_drag_finish (context, ok, FALSE, zeit);
++}
++
++
++
++static gboolean
++boskoop_ablegen_auf_knopf (GtkWidget      *knopf,
++                           GdkDragContext *context,
++                           gint            x,
++                           gint            y,
++                           guint           zeit,
++                           ThunarWindow   *window)
++{
++  GdkAtom ziel = gtk_drag_dest_find_target (knopf, context, NULL);
++
++  if (ziel == GDK_NONE)
++    return FALSE;
++  gtk_drag_get_data (knopf, context, ziel, zeit);
++  return TRUE;
++}
++
++
++
++static void
++boskoop_datei_knopf (ThunarWindow *window,
++                     const gchar  *uri,
++                     guint        *order)
++{
++  static const GtkTargetEntry uri_ziel[] = { { "text/uri-list", 0, BOSKOOP_ZIEL_URIS } };
++  GFile       *gfile = g_file_new_for_uri (uri);
++  GtkToolItem *item;
++  GtkWidget   *bild;
++  GIcon       *gicon = NULL;
++  GAppInfo    *programm = NULL;
++  gchar       *name = NULL;
++  gchar       *icon_name = NULL;
++  gboolean     ordner = FALSE;
++
++  if (g_file_is_native (gfile))
++    {
++      gchar     *pfad = g_file_get_path (gfile);
++      GFileInfo *info;
++
++      if (pfad != NULL && g_str_has_suffix (pfad, ".desktop"))
++        programm = G_APP_INFO (g_desktop_app_info_new_from_filename (pfad));
++      if (programm != NULL)
++        {
++          name = g_strdup (g_app_info_get_name (programm));
++          if (g_app_info_get_icon (programm) != NULL)
++            gicon = g_object_ref (g_app_info_get_icon (programm));
++        }
++      else if ((info = g_file_query_info (gfile, G_FILE_ATTRIBUTE_STANDARD_DISPLAY_NAME "," G_FILE_ATTRIBUTE_STANDARD_ICON "," G_FILE_ATTRIBUTE_STANDARD_TYPE,
++                                          G_FILE_QUERY_INFO_NONE, NULL, NULL)) != NULL)
++        {
++          name = g_strdup (g_file_info_get_display_name (info));
++          if (g_file_info_get_icon (info) != NULL)
++            gicon = g_object_ref (g_file_info_get_icon (info));
++          ordner = g_file_info_get_file_type (info) == G_FILE_TYPE_DIRECTORY;
++          g_object_unref (info);
++        }
++      g_free (pfad);
++    }
++  else
++    {
++      ordner = TRUE;
++      gicon = g_themed_icon_new ("folder-remote");
++    }
++  if (name == NULL)
++    {
++      gchar *basis = g_file_get_basename (gfile);
++      name = g_uri_unescape_string (basis != NULL ? basis : uri, NULL);
++      if (name == NULL)
++        name = g_strdup (uri);
++      g_free (basis);
++    }
++  if (gicon == NULL)
++    gicon = g_themed_icon_new ("image-missing");
++  if (G_IS_THEMED_ICON (gicon))
++    icon_name = g_strdup (g_themed_icon_get_names (G_THEMED_ICON (gicon))[0]);
++
++  bild = gtk_image_new_from_gicon (gicon, gtk_toolbar_get_icon_size (GTK_TOOLBAR (window->location_toolbar)));
++  gtk_widget_show (bild);
++  item = gtk_tool_button_new (bild, name);
++  g_object_set_data_full (G_OBJECT (item), "boskoop-datei-uri", g_strdup (uri), g_free);
++  if (programm != NULL)
++    g_object_set_data_full (G_OBJECT (item), "boskoop-programm", programm, g_object_unref);
++  g_signal_connect (item, "clicked", G_CALLBACK (boskoop_datei_oeffnen), window);
++  g_signal_connect_after (gtk_bin_get_child (GTK_BIN (item)), "button-press-event", G_CALLBACK (boskoop_leiste_rechtsklick), G_OBJECT (window));
++  boskoop_leiste_eintrag (window, item, name, icon_name != NULL ? icon_name : "text-x-generic", order);
++  {
++    gchar *ort = g_file_get_parse_name (gfile);
++    gtk_tool_item_set_tooltip_text (item, ort);
++    g_free (ort);
++  }
++
++  if (programm != NULL || ordner)
++    {
++      GtkWidget *knopf = gtk_bin_get_child (GTK_BIN (item));
++      gtk_drag_dest_set (knopf, 0, uri_ziel, G_N_ELEMENTS (uri_ziel), GDK_ACTION_COPY | GDK_ACTION_MOVE | GDK_ACTION_LINK);
++      g_signal_connect (knopf, "drag-motion", G_CALLBACK (boskoop_datei_ueber), window);
++      g_signal_connect (knopf, "drag-leave", G_CALLBACK (boskoop_datei_weg), window);
++      g_signal_connect (knopf, "drag-drop", G_CALLBACK (boskoop_ablegen_auf_knopf), window);
++      g_signal_connect (knopf, "drag-data-received", G_CALLBACK (boskoop_datei_bekommen), window);
++    }
++
++  g_free (icon_name);
++  g_free (name);
++  g_object_unref (gicon);
++  g_object_unref (gfile);
++}
++
++
++
++static void
++boskoop_entfernen_geklickt (GtkWidget    *punkt,
++                            ThunarWindow *window)
++{
++  GtkWidget *item = g_object_get_data (G_OBJECT (punkt), "boskoop-element");
++  gint       pos = boskoop_leiste_position (window, item);
++
++  if (pos >= 0)
++    boskoop_leiste_entfernen (window, pos);
++}
++
++
++
++/* right-click on an item: "Aus der Symbolleiste entfernen", like the Finder's "Objekt entfernen" */
++static void
++boskoop_leiste_element_menue (ThunarWindow *window,
++                              GtkWidget    *menu,
++                              GtkWidget    *widget)
++{
++  GtkWidget *item = GTK_IS_TOOL_ITEM (widget) ? widget : gtk_widget_get_ancestor (widget, GTK_TYPE_TOOL_ITEM);
++  GtkWidget *punkt;
++
++  if (item == NULL || gtk_widget_get_parent (item) != window->location_toolbar)
++    return;
++  punkt = gtk_menu_item_new_with_label (BL_("Aus der Symbolleiste entfernen"));
++  g_object_set_data (G_OBJECT (punkt), "boskoop-element", item);
++  g_signal_connect (punkt, "activate", G_CALLBACK (boskoop_entfernen_geklickt), window);
++  gtk_menu_shell_prepend (GTK_MENU_SHELL (menu), gtk_separator_menu_item_new ());
++  gtk_menu_shell_prepend (GTK_MENU_SHELL (menu), punkt);
++}
++
++
++
++static void
++boskoop_leiste_dateien_neu (ThunarWindow *window,
++                            guint        *order)
++{
++  GPtrArray *liste = boskoop_dateien (window);
++
++  g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-erste-datei", GUINT_TO_POINTER (*order));
++  for (guint i = 0; i < liste->len; i++)
++    boskoop_datei_knopf (window, g_ptr_array_index (liste, i), order);
++  g_ptr_array_unref (liste);
++}
++
++
 +
 +static void
 +boskoop_leiste_neu (ThunarWindow *window,
@@ -2365,14 +3373,588 @@
 +  boskoop_abstand_neu (window, TRUE, order);
 +#undef BOSKOOP_MENUEKNOPF
 +
++  /* files, folders and programs dragged into the toolbar (before the custom actions) */
++  boskoop_leiste_dateien_neu (window, order);
++  boskoop_ziehen_einrichten (window);
++
 +  boskoop_leiste_stil_anwenden (window);
 +  boskoop_leiste_zustand (window);
 +}
---- po/POTFILES.skip
-+++ po/POTFILES.skip
-@@ -5,3 +5,5 @@
- thunarx/thunarx-provider-factory.c
- thunarx/thunarx-provider-module.c
- thunarx/thunarx-renamer-provider.c
-+thunar/thunar-column-view.c
-+thunar/thunar-finder-leiste.c
+--- thunar/thunar-gallery-view.h
++++ thunar/thunar-gallery-view.h
+@@ -0,0 +1,29 @@
++/* vi:set et ai sw=2 sts=2 ts=2: */
++/*-
++ * boskoop: gallery view like the macOS Finder (⌘4).
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License as published by the Free
++ * Software Foundation; either version 2 of the License, or (at your option)
++ * any later version.
++ */
++
++#ifndef __THUNAR_GALLERY_VIEW_H__
++#define __THUNAR_GALLERY_VIEW_H__
++
++#include <thunar/thunar-abstract-icon-view.h>
++
++G_BEGIN_DECLS;
++
++typedef struct _ThunarGalleryViewClass ThunarGalleryViewClass;
++typedef struct _ThunarGalleryView      ThunarGalleryView;
++
++#define THUNAR_TYPE_GALLERY_VIEW            (thunar_gallery_view_get_type ())
++#define THUNAR_GALLERY_VIEW(obj)            (G_TYPE_CHECK_INSTANCE_CAST ((obj), THUNAR_TYPE_GALLERY_VIEW, ThunarGalleryView))
++#define THUNAR_IS_GALLERY_VIEW(obj)         (G_TYPE_CHECK_INSTANCE_TYPE ((obj), THUNAR_TYPE_GALLERY_VIEW))
++
++GType thunar_gallery_view_get_type (void) G_GNUC_CONST;
++
++G_END_DECLS;
++
++#endif /* !__THUNAR_GALLERY_VIEW_H__ */
+--- thunar/thunar-gallery-view.c
++++ thunar/thunar-gallery-view.c
+@@ -0,0 +1,543 @@
++/* vi:set et ai sw=2 sts=2 ts=2: */
++/*-
++ * boskoop: gallery view like the macOS Finder (⌘4).
++ *
++ * A big preview of the selected item fills the view, the folder runs along the
++ * bottom as one strip of thumbnails.  It is Thunar's icon view underneath (moved into
++ * the strip), so selecting, dragging, renaming, Quick Look and thumbnails work as
++ * in the icon view.  Included from thunar-window.c.
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License as published by the Free
++ * Software Foundation; either version 2 of the License, or (at your option)
++ * any later version.
++ */
++
++#include <thunar/thunar-gallery-view.h>
++
++#define GALERIE_RAND 18
++
++
++
++struct _ThunarGalleryViewClass
++{
++  ThunarAbstractIconViewClass __parent__;
++};
++
++struct _ThunarGalleryView
++{
++  ThunarAbstractIconView __parent__;
++
++  GtkWidget    *icon_view;     /* the real view, inside the strip */
++  GtkWidget    *streifen;      /* scrolled window of the strip */
++  GtkWidget    *bild;          /* drawing area for the big preview */
++  GtkWidget    *name;
++  GtkWidget    *art;
++
++  GdkPixbuf    *pixbuf;
++  gboolean      ist_symbol;    /* an icon, not a picture: never larger than it is */
++  gint          geladen;       /* device pixels the picture was loaded for */
++  gdouble       deckkraft;     /* soft fade in of a new picture */
++  guint         tick_id;
++
++  ThunarFile   *datei;
++  GCancellable *abbruch;
++  guint         vorschau_id;
++  guint         erstes_id;
++};
++
++
++
++static void     thunar_gallery_view_dispose           (GObject           *object);
++static void     thunar_gallery_view_vorschau_planen   (ThunarGalleryView *view);
++
++
++
++G_DEFINE_TYPE (ThunarGalleryView, thunar_gallery_view, THUNAR_TYPE_ABSTRACT_ICON_VIEW)
++
++
++
++static AtkObject *
++thunar_gallery_view_get_accessible (GtkWidget *widget)
++{
++  AtkObject *object = (*GTK_WIDGET_CLASS (thunar_gallery_view_parent_class)->get_accessible) (widget);
++
++  if (G_LIKELY (object != NULL))
++    {
++      atk_object_set_name (object, g_dgettext ("boskoop", "Galerie"));
++      atk_object_set_role (object, ATK_ROLE_DIRECTORY_PANE);
++    }
++  return object;
++}
++
++
++
++static void
++thunar_gallery_view_class_init (ThunarGalleryViewClass *klass)
++{
++  G_OBJECT_CLASS (klass)->dispose = thunar_gallery_view_dispose;
++  GTK_WIDGET_CLASS (klass)->get_accessible = thunar_gallery_view_get_accessible;
++  THUNAR_STANDARD_VIEW_CLASS (klass)->zoom_level_property_name = "last-gallery-view-zoom-level";
++}
++
++
++
++/* ---- the big preview ---- */
++
++static gboolean
++thunar_gallery_view_einblenden (GtkWidget     *widget,
++                                GdkFrameClock *uhr,
++                                gpointer       data)
++{
++  ThunarGalleryView *view = THUNAR_GALLERY_VIEW (data);
++
++  view->deckkraft = MIN (1.0, view->deckkraft + 0.16);
++  gtk_widget_queue_draw (view->bild);
++  if (view->deckkraft >= 1.0)
++    {
++      view->tick_id = 0;
++      return G_SOURCE_REMOVE;
++    }
++  return G_SOURCE_CONTINUE;
++}
++
++
++
++static void
++thunar_gallery_view_bild_setzen (ThunarGalleryView *view,
++                                 GdkPixbuf         *pixbuf,
++                                 gboolean           ist_symbol,
++                                 gboolean           weich)
++{
++  gboolean animationen = TRUE;
++
++  g_clear_object (&view->pixbuf);
++  view->pixbuf = pixbuf != NULL ? g_object_ref (pixbuf) : NULL;
++  view->ist_symbol = ist_symbol;
++
++  g_object_get (gtk_widget_get_settings (view->bild), "gtk-enable-animations", &animationen, NULL);
++  if (weich && animationen && pixbuf != NULL)
++    {
++      view->deckkraft = 0.0;
++      if (view->tick_id == 0)
++        view->tick_id = gtk_widget_add_tick_callback (view->bild, thunar_gallery_view_einblenden, view, NULL);
++    }
++  else
++    view->deckkraft = 1.0;
++  gtk_widget_queue_draw (view->bild);
++}
++
++
++
++static gboolean
++thunar_gallery_view_zeichnen (GtkWidget         *widget,
++                              cairo_t           *cr,
++                              ThunarGalleryView *view)
++{
++  gint    f = gtk_widget_get_scale_factor (widget);
++  gint    aw = gtk_widget_get_allocated_width (widget);
++  gint    ah = gtk_widget_get_allocated_height (widget);
++  gdouble lw, lh, s;
++
++  if (view->pixbuf == NULL || aw <= 2 * GALERIE_RAND || ah <= 2 * GALERIE_RAND)
++    return FALSE;
++
++  lw = (gdouble) gdk_pixbuf_get_width (view->pixbuf) / f;
++  lh = (gdouble) gdk_pixbuf_get_height (view->pixbuf) / f;
++  s = MIN ((aw - 2 * GALERIE_RAND) / lw, (ah - 2 * GALERIE_RAND) / lh);
++  if (s > 1.0 && view->ist_symbol)
++    s = 1.0;
++
++  cairo_save (cr);
++  cairo_translate (cr, (aw - lw * s) / 2.0, (ah - lh * s) / 2.0);
++  cairo_scale (cr, s / f, s / f);
++  gdk_cairo_set_source_pixbuf (cr, view->pixbuf, 0, 0);
++  cairo_pattern_set_filter (cairo_get_source (cr), CAIRO_FILTER_GOOD);
++  cairo_paint_with_alpha (cr, view->deckkraft);
++  cairo_restore (cr);
++  return FALSE;
++}
++
++
++
++static void
++thunar_gallery_view_bild_fertig (GObject      *quelle,
++                                 GAsyncResult *result,
++                                 gpointer      user_data)
++{
++  ThunarGalleryView *view = user_data;
++  GdkPixbuf         *pixbuf, *gedreht;
++  GError            *error = NULL;
++
++  pixbuf = gdk_pixbuf_new_from_stream_finish (result, &error);
++  if (pixbuf == NULL)
++    {
++      /* cancelled (the view may be gone) or not readable: the icon stays */
++      g_clear_error (&error);
++      return;
++    }
++  gedreht = gdk_pixbuf_apply_embedded_orientation (pixbuf);
++  thunar_gallery_view_bild_setzen (view, gedreht, FALSE, FALSE);
++  g_object_unref (gedreht);
++  g_object_unref (pixbuf);
++}
++
++
++
++static void
++thunar_gallery_view_bild_offen (GObject      *quelle,
++                                GAsyncResult *result,
++                                gpointer      user_data)
++{
++  ThunarGalleryView *view = user_data;
++  GFileInputStream  *stream;
++  GError            *error = NULL;
++  gint               groesse;
++
++  stream = g_file_read_finish (G_FILE (quelle), result, &error);
++  if (stream == NULL)
++    {
++      g_clear_error (&error);
++      return;
++    }
++  groesse = view->geladen;
++  gdk_pixbuf_new_from_stream_at_scale_async (G_INPUT_STREAM (stream), groesse, groesse, TRUE,
++                                             view->abbruch, thunar_gallery_view_bild_fertig, view);
++  g_object_unref (stream);
++}
++
++
++
++static GdkPixbuf *
++thunar_gallery_view_vorschaubild (ThunarFile *datei)
++{
++  static const ThunarThumbnailSize groessen[] = { THUNAR_THUMBNAIL_SIZE_XX_LARGE, THUNAR_THUMBNAIL_SIZE_X_LARGE, THUNAR_THUMBNAIL_SIZE_LARGE };
++
++  for (guint i = 0; i < G_N_ELEMENTS (groessen); i++)
++    {
++      const gchar *pfad = thunar_file_get_thumbnail_path (datei, groessen[i]);
++      if (pfad != NULL && g_file_test (pfad, G_FILE_TEST_IS_REGULAR))
++        {
++          GdkPixbuf *pixbuf = gdk_pixbuf_new_from_file (pfad, NULL);
++          if (pixbuf != NULL)
++            return pixbuf;
++        }
++    }
++  return NULL;
++}
++
++
++
++static void
++thunar_gallery_view_zeigen (ThunarGalleryView *view,
++                            ThunarFile        *datei,
++                            gboolean           neu_laden)
++{
++  ThunarIconFactory *factory;
++  GdkPixbuf         *pixbuf;
++  const gchar       *content_type;
++  gboolean           binary;
++  gchar             *text, *art, *groesse;
++  gint               f = gtk_widget_get_scale_factor (view->bild);
++
++  if (view->datei == datei && !neu_laden)
++    return;
++  if (view->abbruch != NULL)
++    {
++      g_cancellable_cancel (view->abbruch);
++      g_clear_object (&view->abbruch);
++    }
++  if (view->datei != datei)
++    {
++      g_clear_object (&view->datei);
++      view->datei = datei != NULL ? g_object_ref (datei) : NULL;
++      neu_laden = FALSE;
++    }
++
++  if (datei == NULL)
++    {
++      thunar_gallery_view_bild_setzen (view, NULL, TRUE, FALSE);
++      gtk_label_set_text (GTK_LABEL (view->name), "");
++      gtk_label_set_text (GTK_LABEL (view->art), "");
++      return;
++    }
++
++  view->geladen = MAX (gtk_widget_get_allocated_width (view->bild), gtk_widget_get_allocated_height (view->bild)) * f;
++  view->geladen = MAX (view->geladen, 256 * f);
++
++  /* right away: the thumbnail or the icon; a sharp picture follows for images */
++  if (!neu_laden)
++    {
++      pixbuf = thunar_gallery_view_vorschaubild (datei);
++      if (pixbuf != NULL)
++        thunar_gallery_view_bild_setzen (view, pixbuf, FALSE, TRUE);
++      else
++        {
++          factory = thunar_icon_factory_get_for_icon_theme (gtk_icon_theme_get_for_screen (gtk_widget_get_screen (GTK_WIDGET (view))));
++          pixbuf = thunar_icon_factory_load_file_icon (factory, datei, THUNAR_FILE_ICON_STATE_DEFAULT, 256 * f);
++          thunar_gallery_view_bild_setzen (view, pixbuf, TRUE, TRUE);
++          g_object_unref (factory);
++        }
++      if (pixbuf != NULL)
++        g_object_unref (pixbuf);
++    }
++
++  content_type = thunar_file_get_content_type (datei);
++  if (content_type != NULL && g_str_has_prefix (content_type, "image/")
++      && thunar_file_is_local (datei) && thunar_file_get_size (datei) < 64 * 1024 * 1024)
++    {
++      view->abbruch = g_cancellable_new ();
++      g_file_read_async (thunar_file_get_file (datei), G_PRIORITY_LOW, view->abbruch, thunar_gallery_view_bild_offen, view);
++    }
++
++  if (neu_laden)
++    return;
++
++  text = g_markup_printf_escaped ("<b>%s</b>", thunar_file_get_display_name (datei));
++  gtk_label_set_markup (GTK_LABEL (view->name), text);
++  g_free (text);
++
++  g_object_get (THUNAR_STANDARD_VIEW (view)->preferences, "misc-file-size-binary", &binary, NULL);
++  art = thunar_file_get_content_type_desc (datei);
++  if (thunar_file_is_directory (datei))
++    text = art;
++  else
++    {
++      groesse = thunar_file_get_size_string_formatted (datei, binary);
++      text = g_strdup_printf ("%s – %s", art, groesse);
++      g_free (groesse);
++      g_free (art);
++    }
++  gtk_label_set_text (GTK_LABEL (view->art), text);
++  g_free (text);
++}
++
++
++
++static gboolean
++thunar_gallery_view_vorschau (gpointer data)
++{
++  ThunarGalleryView *view = THUNAR_GALLERY_VIEW (data);
++  GList             *auswahl;
++
++  view->vorschau_id = 0;
++  auswahl = thunar_component_get_selected_files (THUNAR_COMPONENT (view));
++  if (auswahl != NULL && auswahl->next == NULL)
++    thunar_gallery_view_zeigen (view, auswahl->data, FALSE);
++  else
++    {
++      thunar_gallery_view_zeigen (view, NULL, FALSE);
++      if (auswahl != NULL)
++        {
++          gchar *text = g_strdup_printf (g_dgettext ("boskoop", "Ausgewählte Objekte: %u"), g_list_length (auswahl));
++          gtk_label_set_text (GTK_LABEL (view->name), text);
++          g_free (text);
++        }
++    }
++  return FALSE;
++}
++
++
++
++static void
++thunar_gallery_view_vorschau_planen (ThunarGalleryView *view)
++{
++  /* quick arrow key presses do not load every picture on the way */
++  if (view->vorschau_id != 0)
++    g_source_remove (view->vorschau_id);
++  view->vorschau_id = g_timeout_add (60, thunar_gallery_view_vorschau, view);
++}
++
++
++
++/* a bigger window: load the picture again so it stays sharp */
++static void
++thunar_gallery_view_groesse (GtkWidget         *widget,
++                             GdkRectangle      *a,
++                             ThunarGalleryView *view)
++{
++  gint noetig = MAX (a->width, a->height) * gtk_widget_get_scale_factor (widget);
++
++  if (view->datei != NULL && !view->ist_symbol && noetig > view->geladen * 5 / 4)
++    thunar_gallery_view_zeigen (view, view->datei, TRUE);
++}
++
++
++
++/* ---- the strip ---- */
++
++/* a new folder starts with its first item selected, so there is something to see */
++static gboolean
++thunar_gallery_view_erstes (gpointer data)
++{
++  ThunarGalleryView *view = THUNAR_GALLERY_VIEW (data);
++  GtkTreeModel      *model = exo_icon_view_get_model (EXO_ICON_VIEW (view->icon_view));
++  GList             *auswahl;
++  GtkTreePath       *pfad;
++  gboolean           laedt = FALSE;
++
++  view->erstes_id = 0;
++  g_object_get (view, "loading", &laedt, NULL);
++  if (laedt || model == NULL || gtk_tree_model_iter_n_children (model, NULL) == 0)
++    return FALSE;
++
++  auswahl = exo_icon_view_get_selected_items (EXO_ICON_VIEW (view->icon_view));
++  if (auswahl == NULL)
++    {
++      pfad = gtk_tree_path_new_first ();
++      exo_icon_view_set_cursor (EXO_ICON_VIEW (view->icon_view), pfad, NULL, FALSE);
++      exo_icon_view_select_path (EXO_ICON_VIEW (view->icon_view), pfad);
++      gtk_tree_path_free (pfad);
++    }
++  g_list_free_full (auswahl, (GDestroyNotify) gtk_tree_path_free);
++  return FALSE;
++}
++
++
++
++static void
++thunar_gallery_view_geladen (ThunarGalleryView *view)
++{
++  if (view->erstes_id != 0)
++    g_source_remove (view->erstes_id);
++  view->erstes_id = g_timeout_add (150, thunar_gallery_view_erstes, view);
++}
++
++
++
++/* thumbnails follow the scroll position of the strip */
++static void
++thunar_gallery_view_gerollt (GtkAdjustment     *adjustment,
++                             ThunarGalleryView *view)
++{
++  g_signal_emit_by_name (gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (view)), "value-changed");
++}
++
++
++
++/* the wheel scrolls the strip sideways, like the trackpad does */
++static gboolean
++thunar_gallery_view_rad (GtkWidget         *widget,
++                         GdkEventScroll    *event,
++                         ThunarGalleryView *view)
++{
++  GtkAdjustment *adj = gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (view->streifen));
++  gdouble        schritt = gtk_adjustment_get_step_increment (adj) * 2;
++
++  if ((event->state & GDK_CONTROL_MASK) != 0)
++    return FALSE;
++  if (event->direction == GDK_SCROLL_UP)
++    gtk_adjustment_set_value (adj, gtk_adjustment_get_value (adj) - schritt);
++  else if (event->direction == GDK_SCROLL_DOWN)
++    gtk_adjustment_set_value (adj, gtk_adjustment_get_value (adj) + schritt);
++  else if (event->direction == GDK_SCROLL_SMOOTH && ABS (event->delta_y) > ABS (event->delta_x))
++    gtk_adjustment_set_value (adj, gtk_adjustment_get_value (adj) + event->delta_y * schritt);
++  else
++    return FALSE;
++  return TRUE;
++}
++
++
++
++static void
++thunar_gallery_view_zoom (ThunarGalleryView *view)
++{
++  /* 16, 24, 32, 48, 64, 96, 128, 160, 192, 256 px: names wrap a bit wider than the icon */
++  static const gint breiten[] = { 56, 64, 72, 96, 112, 144, 176, 208, 240, 304, 336, 368, 400 };
++  guint stufe = thunar_view_get_zoom_level (THUNAR_VIEW (view));
++
++  g_object_set (G_OBJECT (THUNAR_STANDARD_VIEW (view)->name_renderer),
++                "wrap-width", breiten[MIN (stufe, G_N_ELEMENTS (breiten) - 1)], NULL);
++}
++
++
++
++static void
++thunar_gallery_view_init (ThunarGalleryView *view)
++{
++  GtkWidget *kasten, *unten;
++  GtkWidget *iv = (gtk_bin_get_child) (GTK_BIN (view));
++
++  /* the icon view Thunar made for us moves into the strip */
++  view->icon_view = iv;
++  g_object_ref (iv);
++  gtk_container_remove (GTK_CONTAINER (view), iv);
++  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (view), GTK_POLICY_NEVER, GTK_POLICY_NEVER);
++
++  kasten = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
++  gtk_style_context_add_class (gtk_widget_get_style_context (kasten), "view");
++  gtk_container_add (GTK_CONTAINER (view), kasten);
++
++  view->bild = gtk_drawing_area_new ();
++  gtk_widget_set_vexpand (view->bild, TRUE);
++  gtk_widget_set_hexpand (view->bild, TRUE);
++  gtk_widget_set_size_request (view->bild, 64, 64);
++  g_signal_connect (view->bild, "draw", G_CALLBACK (thunar_gallery_view_zeichnen), view);
++  g_signal_connect (view->bild, "size-allocate", G_CALLBACK (thunar_gallery_view_groesse), view);
++  gtk_box_pack_start (GTK_BOX (kasten), view->bild, TRUE, TRUE, 0);
++
++  view->name = gtk_label_new (NULL);
++  gtk_label_set_ellipsize (GTK_LABEL (view->name), PANGO_ELLIPSIZE_MIDDLE);
++  gtk_label_set_selectable (GTK_LABEL (view->name), TRUE);
++  gtk_widget_set_can_focus (view->name, FALSE);
++  gtk_box_pack_start (GTK_BOX (kasten), view->name, FALSE, FALSE, 0);
++  view->art = gtk_label_new (NULL);
++  gtk_style_context_add_class (gtk_widget_get_style_context (view->art), "dim-label");
++  g_object_set (view->art, "margin-bottom", 10, NULL);
++  gtk_box_pack_start (GTK_BOX (kasten), view->art, FALSE, FALSE, 0);
++
++  gtk_box_pack_start (GTK_BOX (kasten), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 0);
++  view->streifen = gtk_scrolled_window_new (NULL, NULL);
++  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (view->streifen), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
++  gtk_container_add (GTK_CONTAINER (view->streifen), iv);
++  g_object_unref (iv);
++  unten = view->streifen;
++  gtk_box_pack_start (GTK_BOX (kasten), unten, FALSE, FALSE, 0);
++  gtk_widget_show_all (kasten);
++
++  /* ThunarStandardView and the icon view code work on the strip's icon view */
++  g_object_set_data (G_OBJECT (view), "thunar-view-widget", iv);
++
++  /* one row: all items side by side */
++  exo_icon_view_set_layout_mode (EXO_ICON_VIEW (iv), EXO_ICON_VIEW_LAYOUT_ROWS);
++  exo_icon_view_set_columns (EXO_ICON_VIEW (iv), 1000000);
++  exo_icon_view_set_margin (EXO_ICON_VIEW (iv), 8);
++  g_object_set (G_OBJECT (THUNAR_STANDARD_VIEW (view)->icon_renderer), "ypad", 1u, NULL);
++  g_object_set (G_OBJECT (THUNAR_STANDARD_VIEW (view)->name_renderer),
++                "wrap-mode", PANGO_WRAP_WORD_CHAR, "yalign", 0.0f, "xalign", 0.5f, "alignment", PANGO_ALIGN_CENTER, NULL);
++  g_signal_connect (view, "notify::zoom-level", G_CALLBACK (thunar_gallery_view_zoom), NULL);
++  thunar_gallery_view_zoom (view);
++
++  g_signal_connect_swapped (iv, "selection-changed", G_CALLBACK (thunar_gallery_view_vorschau_planen), view);
++  g_signal_connect (iv, "scroll-event", G_CALLBACK (thunar_gallery_view_rad), view);
++  g_signal_connect (gtk_scrolled_window_get_hadjustment (GTK_SCROLLED_WINDOW (view->streifen)), "value-changed",
++                    G_CALLBACK (thunar_gallery_view_gerollt), view);
++  g_signal_connect (view, "notify::loading", G_CALLBACK (thunar_gallery_view_geladen), NULL);
++}
++
++
++
++static void
++thunar_gallery_view_dispose (GObject *object)
++{
++  ThunarGalleryView *view = THUNAR_GALLERY_VIEW (object);
++
++  if (view->vorschau_id != 0)
++    g_source_remove (view->vorschau_id);
++  view->vorschau_id = 0;
++  if (view->erstes_id != 0)
++    g_source_remove (view->erstes_id);
++  view->erstes_id = 0;
++  if (view->abbruch != NULL)
++    {
++      g_cancellable_cancel (view->abbruch);
++      g_clear_object (&view->abbruch);
++    }
++  if (view->tick_id != 0 && view->bild != NULL)
++    gtk_widget_remove_tick_callback (view->bild, view->tick_id);
++  view->tick_id = 0;
++  g_clear_object (&view->pixbuf);
++  g_clear_object (&view->datei);
++
++  (*G_OBJECT_CLASS (thunar_gallery_view_parent_class)->dispose) (object);
++}

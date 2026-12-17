@@ -9,3 +9,5 @@ N_("Per Brieftaube senden (LocalSend)") N_("An iPhone schicken (QR-Code)") N_("K
 N_("Rot") N_("Orange") N_("Gelb") N_("Grün") N_("Blau") N_("Lila") N_("Grau")
 N_("Das Laufwerk konnte nicht ausgeworfen werden")
 N_("Nur Symbol") N_("Symbol und Text") N_("Nur Text") N_("Zeigen:")
+N_("_Galerie") N_("Galerie") N_("Ordner als Galerie zeigen, wie im Finder") N_("Ausgewählte Objekte: %u")
+N_("Symbolleiste _anpassen …") N_("Aus der Symbolleiste entfernen") N_("„%s“ lässt sich nicht öffnen")

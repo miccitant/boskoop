@@ -465,7 +465,7 @@ for n in $THEMEN; do
     put $C/programme/finder-symbol/boskoop-finder.svg "usr/local/share/icons/$n/apps/scalable/file-manager.svg" 644
 done
 # Symbole der Spuernase-Symbolleiste (Spaltenansicht, Tags)
-for n in boskoop-spalten-symbolic boskoop-tags-symbolic; do
+for n in boskoop-spalten-symbolic boskoop-galerie-symbolic boskoop-tags-symbolic; do
     put $C/programme/thunar-blass/$n.svg usr/share/icons/hicolor/scalable/actions/$n.svg 644
 done
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
