@@ -20,12 +20,12 @@ Linux-Programme, die als einzelne `.AppImage`-Datei kommen (z. B. Obsidian, Jopl
 - **Nur öffnen:** einmal starten, ohne etwas abzulegen.
 - **Löschen:** die Datei aus `~/Programme` in den Papierkorb ziehen. Der Eintrag verschwindet beim nächsten Startversuch von selbst.
 - Fehlt `libfuse2`, startet die AppImage trotzdem (`APPIMAGE_EXTRACT_AND_RUN=1`).
-- `.deb`-Pakete öffnet weiter Mints Paket-Installer (Captain) mit „Installieren“-Knopf, `.flatpakref` der App Store.
+- `.deb`-Pakete öffnet Mints Paket-Installer (Captain) mit „Installieren“-Knopf, `.flatpakref` der App Store. Die Zuordnung `.deb` → `captain.desktop` trägt boskoop selbst ein: Mint verweist in `/usr/share/applications/mimeapps.list` auf das nicht installierte gdebi, sonst öffnete die Archivverwaltung die Pakete (gefunden 2026-12-17 mit Setzling-Linux.deb).
 
 ## Technik
 
 - Programme: `boskoop-fremdes-programm`, `boskoop-appimage`; Hinweisfenster wie am Mac (ohne Titelleiste, runde Ecken, Symbol oben, Knöpfe untereinander) aus `boskoop_hinweis.py` (nach `/usr/share/boskoop/lib`, auch für spätere Dialoge) (Python/GTK, läuft nur, solange der Dialog offen ist). Liste der Programme oben in der Datei (`PROGRAMME`).
-- Zuordnung: `/etc/xdg/mimeapps.list` für `application/x-apple-diskimage`, `application/x-xar` (.pkg), `.exe`- und `.msi`-Typen sowie `application/vnd.appimage`. Das boskoop-Paket trägt sie bei jeder Aktualisierung ein, aber nur, wenn noch nichts anderes eingestellt ist (z. B. Wine bleibt).
+- Zuordnung: `/etc/xdg/mimeapps.list` für `application/x-apple-diskimage`, `application/x-xar` (.pkg), `.exe`- und `.msi`-Typen sowie `application/vnd.appimage` und `application/vnd.debian.binary-package` (Captain). Das boskoop-Paket trägt sie bei jeder Aktualisierung ein, aber nur, wenn noch nichts anderes eingestellt ist (z. B. Wine bleibt).
 - Test ohne Fenster: `boskoop-fremdes-programm --test Discord.dmg`
 - Einzeln einrichten: `sudo sh einrichten.sh`, rückgängig `sudo sh zurueck.sh`.
 
