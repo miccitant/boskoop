@@ -2368,3 +2368,11 @@
 +  boskoop_leiste_stil_anwenden (window);
 +  boskoop_leiste_zustand (window);
 +}
+--- po/POTFILES.skip
++++ po/POTFILES.skip
+@@ -5,3 +5,5 @@
+ thunarx/thunarx-provider-factory.c
+ thunarx/thunarx-provider-module.c
+ thunarx/thunarx-renamer-provider.c
++thunar/thunar-column-view.c
++thunar/thunar-finder-leiste.c
