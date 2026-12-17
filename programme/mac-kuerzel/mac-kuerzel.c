@@ -87,6 +87,10 @@ umleiten (GType typ, ScrollFn neu, ScrollFn *alt)
 {
   GtkWidgetClass *k = g_type_class_ref (typ);  /* bleibt referenziert */
 
+  /* Schon umgeleitet? Dann nicht noch einmal: sonst merkt sich *alt die eigene Funktion,
+   * die ruft sich beim Scrollen endlos selbst auf und das Programm stuerzt ab. */
+  if (k->scroll_event == neu)
+    return;
   *alt = k->scroll_event;
   k->scroll_event = neu;
 }
@@ -127,7 +131,16 @@ anzeige_offen (GdkDisplayManager *m, GdkDisplay *anzeige, gpointer daten)
 G_MODULE_EXPORT void
 gtk_module_init (gint *argc, gchar ***argv)
 {
-  GtkAccelLabelClass *klasse = g_type_class_ref (GTK_TYPE_ACCEL_LABEL);
+  static gboolean schon;
+  GtkAccelLabelClass *klasse;
+
+  /* GTK ruft das oft zweimal auf (appmenu-gtk-module laedt die Module-Liste schon frueher,
+   * danach kommt die normale Einstellung); das Modul ist resident, also derselbe Speicher.
+   * GTK often calls this twice (appmenu-gtk-module loads gtk-modules early): only once. */
+  if (schon)
+    return;
+  schon = TRUE;
+  klasse = g_type_class_ref (GTK_TYPE_ACCEL_LABEL);
 
   setzen (&klasse->mod_name_shift,   "\xe2\x87\xa7");  /* ⇧ */
   setzen (&klasse->mod_name_control, "\xe2\x8c\x98");  /* ⌘ */
