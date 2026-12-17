@@ -743,6 +743,8 @@ def svg_check():
 # ---------------------------------------------------------------- Aussehen
 CSS = b"""
 .tour { background-color: #1c1c1e; color: #f2f2f7; }
+/* ohne Compositor (oder wenn er waehrend der Tour aus- und angeht) waere der Schattenrand schwarz */
+.flach decoration, .flach decoration:backdrop { box-shadow: none; margin: 0; border-radius: 0; }
 .tour label { color: #f2f2f7; }
 .titel { font-size: 32px; font-weight: 800; }
 .untertitel { font-size: 15px; color: #a1a1a6; }
@@ -1409,6 +1411,15 @@ class Tour(Gtk.Window):
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("user-home")
         self.get_style_context().add_class("tour")
+        # Schattenrand nur mit Compositor: ohne ihn (Sparmodus frueher, Fenstermanager noch nicht bereit beim ersten
+        # Anmelden) zeigte die Tour einen breiten schwarzen Rahmen
+        scr = self.get_screen()
+
+        def rand(*_a):
+            sc = self.get_style_context()
+            (sc.remove_class if scr.is_composited() else sc.add_class)("flach")
+        rand()
+        scr.connect("composited-changed", rand)
         hb = Gtk.HeaderBar(show_close_button=True)
         hb.set_title(_("Willkommen"))
         self.set_titlebar(hb)
