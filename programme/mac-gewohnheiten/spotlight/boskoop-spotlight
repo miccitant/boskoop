@@ -554,6 +554,8 @@ MAC_BEGRIFFE = [
     ("Anmeldeobjekte;Login Items", "Autostart", [_E_ + "allgemein/anmeldeobjekte"], ("Login Items", "Anmeldeobjekte"), None),
     ("Sprache & Region;Language & Region", "", [_E_ + "allgemein/sprache"], ("Language & Region", "Sprache & Region"), None),
     ("Datum & Uhrzeit;Date & Time", "", [_E_ + "allgemein/datum"], ("Date & Time", "Datum & Uhrzeit"), None),
+    ("Startvolume;Startup Disk;Startlaufwerk", "Neustart in macOS;Boot Camp;Restart in macOS", [_E_ + "allgemein/startvolume"],
+     ("Startup Disk", "Startvolume"), None),
     ("Teilen;Sharing;Freigaben", "", [_E_ + "allgemein/freigaben"], ("Sharing", "Teilen"), None),
 ]
 # Texte unter dem Treffer (englisch, deutsch)

@@ -1161,9 +1161,71 @@ ALLGEMEIN = [
     ("sprache", _("Sprache & Region"), "blau", "preferences-desktop-locale-symbolic"),
     ("freigaben", _("Teilen"), "grau", "preferences-system-sharing-symbolic"),
     ("timemachine", _("Einmachglas"), "gruen", "document-open-recent-symbolic"),
+    ("startvolume", _("Startvolume"), "grau", "drive-harddisk-system-symbolic"),
     (None,),
     ("!daten-uebernehmen", _("Daten von einem anderen Computer übernehmen"), "grau", "document-send-symbolic"),
 ]
+
+
+
+# ---------------------------------------------------------------- Startvolume
+def andere_systeme():
+    """[(Name, Art, Groesse)] der anderen Systeme auf diesem Mac: macOS (APFS/HFS+) und Windows (Boot Camp)."""
+    try:
+        d = json.loads(run("lsblk", "-J", "-b", "-o", "NAME,FSTYPE,LABEL,SIZE,PARTLABEL,MOUNTPOINT") or "{}")
+    except ValueError:
+        return []
+    gefunden = []
+
+    def durch(geraete):
+        for g in geraete or []:
+            fs = (g.get("fstype") or "").lower()
+            name = g.get("label") or g.get("partlabel") or ""
+            groesse = int(g.get("size") or 0)
+            if g.get("mountpoint") in ("/", "/boot/efi"):
+                pass
+            elif fs == "apfs" and groesse > 8e9:
+                gefunden.append((name if name and name.lower() != "apfs" else "Macintosh HD", "macOS", groesse))
+            elif fs == "hfsplus" and groesse > 8e9 and not re.search(r"recovery|boot os x", name, re.I):
+                gefunden.append((name or "Macintosh HD", "macOS", groesse))
+            elif fs == "ntfs" and re.search(r"bootcamp|windows", name, re.I):
+                gefunden.append((name, "Windows", groesse))
+            durch(g.get("children"))
+    durch(d.get("blockdevices"))
+    return gefunden
+
+
+def neustart_mit_wahl(fenster, name):
+    d = Gtk.MessageDialog(transient_for=fenster, modal=True, message_type=Gtk.MessageType.QUESTION,
+                          text=_("Mit „{name}“ neu starten?").format(name=name))
+    d.format_secondary_text(_("Halte gleich nach dem Klick auf „Neu starten“ die ⌥-Taste (Option) gedrückt, bis die "
+                              "Startvolumes erscheinen, und wähle „{name}“. Beim nächsten normalen Einschalten startet "
+                              "wieder das gewohnte System.").format(name=name))
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    d.add_button(_("Neu starten"), Gtk.ResponseType.OK).get_style_context().add_class("suggested-action")
+    antwort = d.run()
+    d.destroy()
+    if antwort == Gtk.ResponseType.OK:
+        # wie das Apfelmenue: Programme duerfen noch sichern
+        if not start("xfce4-session-logout", "--reboot"):
+            start("systemctl", "reboot")
+
+
+def bereich_startvolume(fenster):
+    s = seite()
+    andere = andere_systeme()
+    zeilen = [zeile("boskoop", wert_label(_("Gestartet")),
+                    unter=_("Dieses System"), kachel=Kachel("gruen", "computer-symbolic", 24))]
+    for name, art, groesse in andere:
+        zeilen.append(zeile(name, knopf(_("Neu starten …"), lambda n=name: neustart_mit_wahl(fenster, n)),
+                            unter="%s · %s" % (art, GLib.format_size(groesse)),
+                            kachel=Kachel("grau", "drive-harddisk-system-symbolic", 24)))
+    s.pack_start(gruppe(*zeilen, fuss=None if andere else
+                        _("Auf diesem Mac wurde kein anderes System gefunden.")), False, False, 0)
+    s.pack_start(hinweis(_("Wie am Mac: Halte beim Einschalten die ⌥-Taste (Option) gedrückt, dann kannst du "
+                           "jedes Mal wählen, ob macOS, boskoop oder ein USB-Stick startet.")), False, False, 0)
+    return s
+
 
 
 def bereich_allgemein(fenster):
@@ -5828,6 +5890,7 @@ UNTERSEITEN = {
     "allgemein/anmeldeobjekte": (_("Anmeldeobjekte"), bereich_anmeldeobjekte),
     "allgemein/sprache": (_("Sprache & Region"), bereich_sprache),
     "allgemein/datum": (_("Datum & Uhrzeit"), bereich_datum),
+    "allgemein/startvolume": (_("Startvolume"), bereich_startvolume),
     "allgemein/freigaben": (_("Teilen"), bereich_freigaben),
     "allgemein/timemachine": (_("Einmachglas"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),
