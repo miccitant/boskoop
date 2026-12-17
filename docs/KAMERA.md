@@ -1,8 +1,11 @@
 # Die eingebaute Kamera
 
 Die meisten Macs haben eine Kamera, die unter boskoop von selbst funktioniert (iSight und FaceTime am internen
-USB-Anschluss, bis etwa 2012). Die **FaceTime-HD-Kamera der MacBooks von 2013 bis 2017** ist anders gebaut: Sie
-hängt am PCIe-Bus, und Linux bringt dafür keinen Treiber mit. boskoop richtet sie auf Wunsch ein.
+USB-Anschluss, bis etwa 2012). Zwei Ausnahmen richtet boskoop ein: die **erste eingebaute iSight der Macs von 2006
+bis 2008** (siehe [unten](#isight-2006-bis-2008)) und die **FaceTime-HD-Kamera der MacBooks von 2013 bis 2017**. Die
+hängt am PCIe-Bus, und Linux bringt dafür keinen Treiber mit.
+
+Fotos und Videos machst du mit der **Knipskiste** (wie Photo Booth am Mac, in der Lupe auch unter „Photo Booth“).
 
 > **Stand:** bestätigt auf dem MacBook Pro 13" Ende 2013 (MacBookPro11,1, Kernel 7.0, Treiber 0.7.2, Firmware
 > 5.60.0): Die Einrichtung lief beim ersten Versuch durch, und die Kamera liefert Bilder. Von den anderen Modellen
@@ -48,10 +51,33 @@ Für Profis, dasselbe im Terminal (brauchst du nicht):
   werden.
 - Tests ohne Mac: `sh programme/kamera/pruefen.sh`.
 
+## iSight 2006 bis 2008
+
+Die erste eingebaute iSight (MacBook 2006 bis 2008, MacBook Pro 2006/2007, iMac mit Core Duo, Kennung `05ac:8300`)
+startet ohne Firmware. Linux lädt sie selbst, sobald sie da ist; sie gehört aber Apple und darf nicht in boskoop
+stecken. Sie liegt im Mac OS X, das noch auf dem Mac ist (Datei `AppleUSBVideoSupport`).
+
+- **Am besten vor der Installation:** Starte boskoop vom Stick, solange Mac OS X noch auf dem Mac ist. boskoop
+  findet die Firmware dort von selbst (nur lesend, an Mac OS X ändert sich nichts), und der Installer nimmt sie ins
+  neue boskoop mit. Die Kamera geht dann sofort.
+- **Mac OS X schon weg?** Die Knipskiste zeigt **iSight einschalten** und fragt nach der Datei
+  `AppleUSBVideoSupport`. Du findest sie in einer Sicherung (Time Machine) oder auf einem anderen alten Mac unter
+  `/System/Library/Extensions/IOUSBFamily.kext/Contents/PlugIns/AppleUSBVideoSupport.kext/Contents/MacOS/`.
+- Für Profis: `boskoop-isight status`, `sudo boskoop-isight einrichten [DATEI]`. Protokoll: `/var/log/boskoop-isight.log`.
+
+Das Auslesen folgt `ift-extract` aus isight-firmware-tools (GPL 2): gleiche Kennung, gleiches Format, gleiche
+Korrekturen an den USB-Beschreibungen.
+
 ## English
 
 Most Macs have a camera that works out of the box (iSight and FaceTime on internal USB, until about 2012). The
 **FaceTime HD camera of 2013-2017 MacBooks** sits on PCIe and has no driver in Linux. boskoop sets it up on request.
+Photos and videos: **Snap Box** (like Photo Booth; the Loupe also finds it as "Photo Booth").
+
+**iSight 2006-2008** (`05ac:8300`): this first built-in iSight needs Apple's firmware, which boskoop may not ship.
+Start boskoop from the stick while Mac OS X is still on the Mac: boskoop copies the firmware from there (read-only) and
+the installer takes it into the new system. If Mac OS X is gone, Snap Box offers **Switch on iSight** and asks for the
+file `AppleUSBVideoSupport` (from a Time Machine backup or another old Mac). Terminal: `sudo boskoop-isight einrichten [FILE]`.
 
 **Status:** confirmed on the MacBook Pro 13" Late 2013 (MacBookPro11,1, kernel 7.0, driver 0.7.2, firmware 5.60.0):
 the setup went through at the first attempt and the camera delivers pictures. Reports from the other models are still

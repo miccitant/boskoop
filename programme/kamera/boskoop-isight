@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""boskoop-isight: die eingebaute iSight-Kamera der Macs von 2006 bis 2008 einschalten.
+
+Die erste eingebaute iSight (USB 05ac:8300, z. B. MacBook 2006-2008, MacBook Pro 2006-2007, iMac Core Duo)
+startet ohne Firmware. Linux lädt sie selbst (Treiber isight_firmware), sobald /lib/firmware/isight.fw da ist;
+danach meldet sich die Kamera als 05ac:8501 ganz normal (uvcvideo). Die Firmware gehört Apple und darf nicht
+weitergegeben werden: Sie steckt im Mac-OS-X-Treiber AppleUSBVideoSupport. Dieses Programm holt sie aus dem
+Mac OS X, das noch auf dem Mac liegt (vor der Installation von boskoop also aus der Live-Sitzung), oder aus
+einer Datei, die man auswählt (z. B. von einer Sicherung oder einem anderen alten Mac).
+
+  boskoop-isight status                  ein Wort: keine | fehlt | laden | bereit
+  sudo boskoop-isight einrichten [DATEI] Firmware suchen (alle Mac-OS-X-Partitionen, nur lesend) oder aus DATEI
+                                         nehmen, nach /lib/firmware/isight.fw legen und die Kamera starten
+  sudo boskoop-isight auto               (beim Start) wie einrichten, aber nur wenn die Kamera sie braucht, leise
+  sudo boskoop-isight nachinstallieren /target
+                                         (Installer) die Firmware aus der Live-Sitzung ins neue System mitnehmen
+
+Das Auslesen folgt ift-extract aus isight-firmware-tools (Ronald S. Bultje, Étienne Bersac, GPL 2 oder neuer):
+gleiche Kennung im Treiber, gleiches Format, gleiche Korrekturen an den USB-Beschreibungen. Anders als dort wird
+die ganze Datei durchsucht, so geht es auch mit den Treibern aus Mac OS X 10.6 und 10.7 (zwei Architekturen).
+
+boskoop-isight: switch on the built-in iSight of 2006-2008 Macs (firmware read from the Mac's own Mac OS X).
+"""
+import glob
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+W = os.environ.get("ISIGHT_WURZEL", "")
+FW = W + "/lib/firmware/isight.fw"
+LOG = os.environ.get("ISIGHT_LOG", "/var/log/boskoop-isight.log")
+KEXT = ("System/Library/Extensions/IOUSBFamily.kext/Contents/PlugIns/AppleUSBVideoSupport.kext/"
+        "Contents/MacOS/AppleUSBVideoSupport")
+KENNUNG = bytes([0xC2, 0x34, 0x06, 0x7E, 0x05, 0x00, 0x00, 0x00])
+DE = (os.environ.get("LANGUAGE") or os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
+      or os.environ.get("LANG") or "").startswith("de")
+
+# Korrekturen wie ift-extract: Apples Firmware meldet falsche USB-Klassen, uvcvideo erkennt die Kamera sonst nicht
+KORREKTUR = [
+    (0x2352, bytes([0xEF, 0x02, 0x01])),   # Geräte-Beschreibung: Misc / Interface Association
+    (0x2373, bytes([0x08, 0x0B, 0x00])),   # Interface Association
+    (0x2377, bytes([0x0E, 0x03, 0x00])),   # Video Interface Collection
+    (0x2364, bytes([0x0E, 0x02, 0x00])),   # Video Streaming (Qualifier)
+    (0x2380, bytes([0x0E, 0x01, 0x00])),   # Video Control
+    (0x23C6, bytes([0x0E, 0x02, 0x00])),   # Video Streaming
+]
+
+
+def sag(de, en):
+    print(de if DE else en)
+
+
+def log(t):
+    try:
+        with open(LOG, "a") as d:
+            d.write(time.strftime("%Y-%m-%d %H:%M:%S ") + t + "\n")
+    except OSError:
+        pass
+
+
+def lies(p):
+    try:
+        with open(p) as d:
+            return d.read().strip()
+    except OSError:
+        return ""
+
+
+def usb(produkt):
+    for d in glob.glob(W + "/sys/bus/usb/devices/*"):
+        if lies(d + "/idVendor") == "05ac" and lies(d + "/idProduct") == produkt:
+            return d
+    return None
+
+
+def zustand():
+    if usb("8501"):
+        return "bereit"
+    if not usb("8300"):
+        return "keine"
+    return "laden" if os.path.isfile(FW) and os.path.getsize(FW) > 0 else "fehlt"
+
+
+# ------------------------------------------------------------------------------------------- Auslesen
+def auslesen(daten):
+    """Firmware aus dem Inhalt von AppleUSBVideoSupport -> bytes (fertig korrigiert) oder None."""
+    pos = daten.find(KENNUNG)
+    while pos >= 0:
+        fw = _ab(daten, pos + len(KENNUNG))
+        if fw:
+            return fw
+        pos = daten.find(KENNUNG, pos + 1)
+    return None
+
+
+def _ab(daten, i):
+    aus = bytearray()
+    while i + 4 <= len(daten):
+        laenge = daten[i] << 8 | daten[i + 1]
+        kopf = daten[i:i + 4]
+        i += 4
+        if laenge == 0x8001:
+            break
+        if laenge == 0:
+            continue
+        if laenge >= 1024 or i + laenge > len(daten):
+            return None
+        aus += kopf + daten[i:i + laenge]
+        i += laenge
+    else:
+        return None
+    if len(aus) < 0x23C9:          # zu kurz für eine echte iSight-Firmware
+        return None
+    for ort, wert in KORREKTUR:
+        aus[ort:ort + 3] = wert
+    return bytes(aus)
+
+
+def aus_datei(pfad):
+    try:
+        with open(pfad, "rb") as d:
+            daten = d.read(32 * 1024 * 1024)
+    except OSError:
+        return None
+    return auslesen(daten)
+
+
+# ------------------------------------------------------------------------------------------- Suchen
+def kandidaten():
+    """Pfade zu AppleUSBVideoSupport auf allem, was schon eingehängt ist."""
+    orte = ["/"] + glob.glob("/media/*/*") + glob.glob("/media/*") + glob.glob("/mnt/*") + \
+        glob.glob("/run/media/*/*") + ["/mnt"]
+    for o in orte:
+        p = os.path.join(o, KEXT)
+        if os.path.isfile(p):
+            yield p
+
+
+def mac_partitionen():
+    try:
+        aus = subprocess.run(["lsblk", "-rno", "PATH,FSTYPE,MOUNTPOINT"], capture_output=True, text=True,
+                             timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    teile = []
+    for z in aus.splitlines():
+        f = z.split(" ")
+        if len(f) >= 2 and f[1] in ("hfsplus", "hfs") and (len(f) < 3 or not f[2]):
+            teile.append(f[0])
+    return teile
+
+
+def suchen():
+    for p in kandidaten():
+        fw = aus_datei(p)
+        log("gefunden: %s -> %s" % (p, "ok" if fw else "keine Firmware darin"))
+        if fw:
+            return fw, p
+    # Mac-OS-X-Partitionen, die noch nicht eingehängt sind: kurz nur lesend einhängen
+    for teil in mac_partitionen():
+        ziel = tempfile.mkdtemp(prefix="boskoop-isight-")
+        try:
+            r = subprocess.run(["mount", "-o", "ro,nosuid,nodev,noexec", teil, ziel], capture_output=True,
+                               timeout=60)
+            if r.returncode:
+                log("einhängen %s ging nicht: %s" % (teil, r.stderr.decode(errors="replace").strip()))
+                continue
+            try:
+                p = os.path.join(ziel, KEXT)
+                fw = aus_datei(p) if os.path.isfile(p) else None
+                log("%s: %s" % (teil, "Firmware gefunden" if fw else "kein passender Treiber"))
+                if fw:
+                    return fw, teil
+            finally:
+                subprocess.run(["umount", ziel], capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError) as e:
+            log("%s: %s" % (teil, e))
+        finally:
+            try:
+                os.rmdir(ziel)
+            except OSError:
+                pass
+    return None, None
+
+
+# ------------------------------------------------------------------------------------------- Starten
+def ablegen(fw):
+    os.makedirs(os.path.dirname(FW), exist_ok=True)
+    with open(FW + ".neu", "wb") as d:
+        d.write(fw)
+    os.chmod(FW + ".neu", 0o644)
+    os.replace(FW + ".neu", FW)
+
+
+def starten(warten=12):
+    """Treiber neu laden: er lädt die Firmware in die Kamera, die meldet sich danach als 05ac:8501."""
+    if W or usb("8501"):
+        return True
+    subprocess.run(["modprobe", "-r", "isight_firmware"], capture_output=True, timeout=30)
+    subprocess.run(["modprobe", "isight_firmware"], capture_output=True, timeout=30)
+    ende = time.time() + warten
+    while time.time() < ende:
+        if usb("8501"):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def einrichten(datei=None, leise=False):
+    if datei:
+        fw, quelle = aus_datei(datei), datei
+        if not fw:
+            sag("In dieser Datei steckt keine iSight-Firmware. Gesucht ist „AppleUSBVideoSupport“ aus Mac OS X.",
+                "This file contains no iSight firmware. Look for “AppleUSBVideoSupport” from Mac OS X.")
+            log("Datei %s: keine Firmware" % datei)
+            return 3
+    else:
+        fw, quelle = suchen()
+        if not fw:
+            if not leise:
+                sag("Kein Mac OS X mit der iSight-Firmware gefunden. Wähle die Datei „AppleUSBVideoSupport“ aus "
+                    "(von einer Sicherung oder einem anderen alten Mac).",
+                    "No Mac OS X with the iSight firmware found. Choose the file “AppleUSBVideoSupport” "
+                    "(from a backup or another old Mac).")
+            log("keine Quelle gefunden")
+            return 2
+    ablegen(fw)
+    log("Firmware (%d Bytes) aus %s nach %s" % (len(fw), quelle, FW))
+    if starten():
+        if not leise:
+            sag("Die iSight-Kamera ist eingeschaltet.", "The iSight camera is switched on.")
+        log("Kamera meldet sich als 05ac:8501")
+        return 0
+    if not leise:
+        sag("Firmware ist abgelegt. Die Kamera startet nach einem Neustart.",
+            "Firmware saved. The camera starts after a restart.")
+    log("Kamera hat sich (noch) nicht neu gemeldet")
+    return 0
+
+
+def nachinstallieren(ziel):
+    quelle = "/lib/firmware/isight.fw"
+    if not os.path.isfile(quelle) or not os.path.isdir(os.path.join(ziel, "lib/firmware")):
+        return 0
+    z = os.path.join(ziel, "lib/firmware/isight.fw")
+    if not os.path.exists(z):
+        shutil.copy2(quelle, z)
+        log("Firmware ins neue System übernommen: %s" % z)
+    return 0
+
+
+def main(a):
+    befehl = a[0] if a else "status"
+    if befehl == "status":
+        print(zustand())
+        return 0
+    if befehl == "auslesen" and len(a) == 3:        # für Tests: DATEI ZIEL, ohne root, ohne Kamera
+        fw = aus_datei(a[1])
+        if not fw:
+            return 3
+        with open(a[2], "wb") as d:
+            d.write(fw)
+        return 0
+    if os.getuid() != 0 and not W:
+        sag("Bitte mit sudo starten.", "Please run with sudo.")
+        return 1
+    if befehl == "einrichten":
+        return einrichten(a[1] if len(a) > 1 else None)
+    if befehl == "auto":
+        z = zustand()
+        if z == "fehlt":
+            return einrichten(leise=True)
+        if z == "laden":
+            starten()
+        return 0
+    if befehl == "nachinstallieren":
+        return nachinstallieren(a[1] if len(a) > 1 else "/target")
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
