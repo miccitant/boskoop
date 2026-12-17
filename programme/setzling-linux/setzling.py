@@ -26,7 +26,7 @@ gi.require_version('Gdk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-VERSION = '1.0'
+VERSION = '1.0.1'
 URL = os.environ.get('SETZLING_URL',
                      'https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso')
 ANLEITUNG_DE = 'https://github.com/miccitant/boskoop/blob/main/docs/SO-GEHTS.md#schritt-4-den-mac-vom-stick-starten'
