@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.miccitant.Setzling</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Seedling</name>
+  <name xml:lang="de">Setzling</name>
+  <summary>Make a boskoop USB stick for old Macs</summary>
+  <summary xml:lang="de">Den boskoop-Stick für alte Macs machen</summary>
+  <description>
+    <p>Seedling downloads the current boskoop, checks it, writes it to a USB stick and checks the stick again. Only external USB sticks and SD cards are offered, never internal disks.</p>
+    <p xml:lang="de">Setzling lädt das aktuelle boskoop, prüft es, schreibt es auf einen USB-Stick und prüft den Stick danach noch einmal. Angeboten werden nur externe USB-Sticks und SD-Karten, nie interne Platten.</p>
+  </description>
+  <launchable type="desktop-id">io.github.miccitant.Setzling.desktop</launchable>
+  <url type="homepage">https://github.com/miccitant/boskoop</url>
+  <developer id="io.github.miccitant"><name>boskoop</name></developer>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="1.0" date="2026-12-17"/></releases>
+</component>

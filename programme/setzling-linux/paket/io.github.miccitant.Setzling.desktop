@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Seedling
+Name[de]=Setzling
+GenericName=boskoop USB stick maker
+GenericName[de]=boskoop-Stick machen
+Comment=Downloads boskoop and writes it to a USB stick for old Macs
+Comment[de]=Lädt boskoop und schreibt es auf einen USB-Stick für alte Macs
+Exec=setzling
+Icon=io.github.miccitant.Setzling
+Terminal=false
+Categories=System;Utility;
+Keywords=boskoop;USB;ISO;Mac;stick;
+Keywords[de]=boskoop;USB;ISO;Mac;Stick;
+StartupNotify=true
+StartupWMClass=setzling
