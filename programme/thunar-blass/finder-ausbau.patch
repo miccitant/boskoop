@@ -101,6 +101,72 @@
    /**
     * ThunarPreferences:misc-tab-close-middle-click:
     *
+--- thunar/thunar-properties-dialog.c
++++ thunar/thunar-properties-dialog.c
+@@ -731,7 +731,9 @@ thunar_properties_dialog_constructed (GObject *object)
+                           G_OBJECT (chooser), "files",
+                           G_BINDING_SYNC_CREATE);
+   gtk_notebook_append_page (GTK_NOTEBOOK (dialog->notebook), chooser, label);
+-  gtk_widget_show (chooser);
++  /* boskoop: colour tags (Tags in the toolbar and the context menu) take the place of emblems;
++   * a hidden page keeps the dialog code unchanged */
++  gtk_widget_hide (chooser);
+   gtk_widget_show (label);
+ 
+   /*
+--- thunar/thunar-shortcuts-model.c
++++ thunar/thunar-shortcuts-model.c
+@@ -1340,6 +1340,38 @@ thunar_shortcuts_model_local_file (GFile *gfile)
+ 
+ 
+ 
++/* boskoop: ~/.local/share/boskoop/tags/<Farbe> -> icon boskoop-tag-<farbe> */
++static GIcon *
++thunar_shortcuts_model_boskoop_tag (GFile *file_path)
++{
++  static const gchar *farben[][2] = { { "rot", "Rot" }, { "orange", "Orange" }, { "gelb", "Gelb" }, { "gruen", "Grün" },
++                                      { "blau", "Blau" }, { "lila", "Lila" }, { "grau", "Grau" } };
++  gchar *ordner = g_build_filename (g_get_user_data_dir (), "boskoop", "tags", NULL);
++  GFile *tags = g_file_new_for_path (ordner);
++  GFile *eltern = g_file_get_parent (file_path);
++  GIcon *icon = NULL;
++
++  if (eltern != NULL && g_file_equal (eltern, tags))
++    {
++      gchar *name = g_file_get_basename (file_path);
++      for (guint i = 0; i < G_N_ELEMENTS (farben) && icon == NULL; i++)
++        if (g_strcmp0 (name, farben[i][1]) == 0 || g_strcmp0 (name, g_dgettext ("boskoop", farben[i][1])) == 0)
++          {
++            gchar *icon_name = g_strdup_printf ("boskoop-tag-%s", farben[i][0]);
++            icon = g_themed_icon_new (icon_name);
++            g_free (icon_name);
++          }
++      g_free (name);
++    }
++  if (eltern != NULL)
++    g_object_unref (eltern);
++  g_object_unref (tags);
++  g_free (ordner);
++  return icon;
++}
++
++
++
+ static void
+ thunar_shortcuts_model_load_line (GFile       *file_path,
+                                   const gchar *name,
+@@ -1367,7 +1399,11 @@ thunar_shortcuts_model_load_line (GFile       *file_path,
+       if (G_UNLIKELY (file == NULL))
+           shortcut->gicon = g_themed_icon_new ("folder");
+       else
++        {
+           shortcut->file = file;
++          /* boskoop: the colour tags (folders made by boskoop-tags) show their coloured dot */
++          shortcut->gicon = thunar_shortcuts_model_boskoop_tag (file_path);
++        }
+     }
+   else
+     {
 --- thunar/thunar-standard-view.c
 +++ thunar/thunar-standard-view.c
 @@ -74,6 +74,17 @@ static void thunar_standard_view_boskoop_editing_started (GtkCellRenderer     *r
@@ -307,7 +373,17 @@
  
    /* if we have not got a current directory from the old view, use the window's current directory */
    if (current_directory == NULL && window->current_directory != NULL)
-@@ -5236,6 +5305,7 @@ thunar_window_set_current_directory (ThunarWindow *window,
+@@ -4821,7 +4890,8 @@ thunar_window_current_directory_changed (ThunarFile   *current_directory,
+     name = thunar_file_get_display_name (current_directory);
+ 
+   /* set window title */
+-  title = g_strdup_printf ("%s - %s", name, "Thunar");
++  /* boskoop: just the folder name, like the Finder (no "- Thunar") */
++  title = g_strdup (name);
+   gtk_window_set_title (GTK_WINDOW (window), title);
+   g_free (title);
+   g_free (parse_name);
+@@ -5236,6 +5306,7 @@ thunar_window_set_current_directory (ThunarWindow *window,
  
        thunar_window_history_changed (window);
        gtk_widget_set_sensitive (window->location_toolbar_item_parent, !thunar_g_file_is_root (thunar_file_get_file (current_directory)));
@@ -315,7 +391,7 @@
      }
  
    /* tell everybody that we have a new "current-directory",
-@@ -5540,6 +5610,8 @@ thunar_window_toolbar_button_clicked (GtkWidget      *button,
+@@ -5540,6 +5611,8 @@ thunar_window_toolbar_button_clicked (GtkWidget      *button,
      {
        menu = gtk_menu_new ();
        xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_CONFIGURE_TOOLBAR), G_OBJECT (window), GTK_MENU_SHELL (menu));
@@ -324,7 +400,7 @@
        gtk_widget_show_all (menu);
  
        /* run the menu (takes over the floating of menu) */
-@@ -5751,6 +5823,9 @@ thunar_window_selection_changed (ThunarWindow *window)
+@@ -5751,6 +5824,9 @@ thunar_window_selection_changed (ThunarWindow *window)
    gboolean  last_image_preview_visible;
    GList    *selected_files = thunar_view_get_selected_files (THUNAR_VIEW (window->view));
  
@@ -334,7 +410,7 @@
    /* butttons specific to the Trash location */
    if (g_list_length (selected_files) > 0)
      gtk_widget_set_sensitive (window->trash_infobar_restore_button, TRUE);
-@@ -6140,6 +6215,12 @@ thunar_window_location_toolbar_create (ThunarWindow *window)
+@@ -6140,6 +6216,12 @@ thunar_window_location_toolbar_create (ThunarWindow *window)
    thunar_window_create_toolbar_item_from_action (window, THUNAR_WINDOW_ACTION_RELOAD, item_order++);
    window->location_toolbar_item_search = thunar_window_create_toolbar_toggle_item_from_action (window, THUNAR_WINDOW_ACTION_SEARCH, window->is_searching, item_order++);
  
@@ -347,7 +423,7 @@
    /* add custom actions to the toolbar */
    thunar_window_location_toolbar_add_ucas (window);
  
-@@ -6479,3 +6560,12 @@ thunar_window_toolbar_swap_items (ThunarWindow *window,
+@@ -6479,3 +6561,12 @@ thunar_window_toolbar_swap_items (ThunarWindow *window,
  
    g_list_free (toolbar_items);
  }
@@ -1640,7 +1716,7 @@
 +}
 --- thunar/thunar-finder-leiste.c
 +++ thunar/thunar-finder-leiste.c
-@@ -0,0 +1,1739 @@
+@@ -0,0 +1,1763 @@
 +/* vi:set et ai sw=2 sts=2 ts=2: */
 +/*-
 + * boskoop: toolbar items like the macOS Finder (included from thunar-window.c).
@@ -2048,6 +2124,24 @@
 +
 +
 +
++static gboolean
++boskoop_tag_haben_alle (ThunarWindow *window,
++                        const gchar  *emblem)
++{
++  GList    *auswahl = boskoop_leiste_auswahl (window);
++  gboolean  alle = auswahl != NULL;
++
++  for (GList *lp = auswahl; lp != NULL && alle; lp = lp->next)
++    {
++      GList *embleme = thunar_file_get_emblem_names (lp->data);
++      alle = g_list_find_custom (embleme, emblem, (GCompareFunc) g_strcmp0) != NULL;
++      g_list_free (embleme);
++    }
++  return alle;
++}
++
++
++
 +static void
 +boskoop_tags (ThunarWindow *window,
 +              GtkToolItem  *item)
@@ -2067,6 +2161,12 @@
 +      g_object_set_data (G_OBJECT (punkt), "boskoop-farbe", (gpointer) farben[i][0]);
 +      g_signal_connect (punkt, "activate", G_CALLBACK (boskoop_tag_setzen), window);
 +      gtk_widget_set_sensitive (punkt, auswahl && programm != NULL);
++      /* a tick at the tag the selection already has, like the Finder */
++      if (auswahl && boskoop_tag_haben_alle (window, icon))
++        {
++          GtkWidget *haken = gtk_label_new ("✓");
++          gtk_box_pack_end (GTK_BOX (gtk_bin_get_child (GTK_BIN (punkt))), haken, FALSE, FALSE, 0);
++        }
 +      g_free (icon);
 +    }
 +  gtk_menu_shell_append (GTK_MENU_SHELL (menu), gtk_separator_menu_item_new ());
