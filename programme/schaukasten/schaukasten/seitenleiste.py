@@ -62,10 +62,7 @@ class Zeile(Gtk.ListBoxRow):
         box.set_margin_top(6)
         box.set_margin_bottom(4)
         self.bild = Gtk.DrawingArea()
-        s = dok.seiten[n]
-        w, h = s.groesse()
-        m = min(BREITE / max(w, 1), BREITE * 1.4 / max(h, 1))
-        self.bild.set_size_request(int(w * m) + 6, int(h * m) + 6)
+        self.groesse_setzen()
         self.bild.set_halign(Gtk.Align.CENTER)
         self.bild.connect("draw", self._malen)
         box.pack_start(self.bild, False, False, 0)
@@ -86,6 +83,16 @@ class Zeile(Gtk.ListBoxRow):
         self.connect("drag-begin", self._zieh_start)
         self.connect("drag-data-get", self._zieh_daten)
 
+    def groesse_setzen(self):
+        """Feld passend zum Seitenformat; nach Zuschneiden/Drehen neu, sonst wird die Miniatur verzerrt"""
+        if self.n >= len(self.dok.seiten):
+            return
+        w, h = self.dok.seiten[self.n].groesse()
+        m = min(BREITE / max(w, 1), BREITE * 1.4 / max(h, 1))
+        g = (int(w * m) + 6, int(h * m) + 6)
+        if self.bild.get_size_request() != g:
+            self.bild.set_size_request(*g)
+
     def _malen(self, w, cr):
         s = self.dok.seiten[self.n] if self.n < len(self.dok.seiten) else None
         if s is None:
@@ -98,13 +105,18 @@ class Zeile(Gtk.ListBoxRow):
             cr.set_source_rgba(0, 0, 0, al)
             cr.rectangle(3 - d, 3 - d + 1, b + 2 * d, h + 2 * d)
             cr.fill()
+        if fl is not None:
+            # Bildgröße steht erst nach dem Laden sicher fest (vorher nur aus dem Dateikopf geschätzt)
+            self.groesse_setzen()
         if fl is None:
             cr.set_source_rgb(0.96, 0.96, 0.96)
             cr.rectangle(3, 3, b, h)
             cr.fill()
             return
-        cr.translate(3, 3)
-        cr.scale(b / fl.get_width(), h / fl.get_height())
+        # Seitenverhältnis immer wahren, auch wenn das Feld (noch) ein anderes Format hat
+        f = min(b / fl.get_width(), h / fl.get_height())
+        cr.translate(3 + (b - fl.get_width() * f) / 2, 3 + (h - fl.get_height() * f) / 2)
+        cr.scale(f, f)
         cr.set_source_surface(fl, 0, 0)
         cr.get_source().set_filter(cairo.FILTER_GOOD)
         cr.paint()
@@ -242,6 +254,7 @@ class Seitenleiste(Gtk.Box):
     def auffrischen(self):
         for z in self.liste.get_children():
             if isinstance(z, Zeile):
+                z.groesse_setzen()
                 z.bild.queue_draw()
 
     def zeile(self, dok, n):
