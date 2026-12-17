@@ -34,6 +34,8 @@ Later, the built-in migration assistant brings your data back from the backup.
 ## Step 2: Download boskoop
 
 > 🌱 **Easier on a Mac: [Seedling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (145 KB). Our own small Mac app downloads boskoop, checks it and makes the stick, all in one: download it, open it, click "Start", choose the stick, enter your password. macOS 10.9 and newer, no Terminal, no balenaEtcher. **With it you skip steps 2 and 3 and continue with [step 4](#step-4-start-the-mac-from-the-stick).** Tested so far on macOS 13 Ventura. Please [tell us](https://github.com/miccitant/boskoop/issues/new/choose) whether it works on your Mac; if not, attach the log `~/Library/Logs/Setzling.log`.
+>
+> **New, for Linux too** (please test): [Setzling-Linux.deb](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb) for Ubuntu, Linux Mint and Debian, [Setzling-Linux.rpm](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm) for Fedora and openSUSE. Double-click, install, open "Seedling" from the app menu.
 
 Without Seedling it works like this:
 

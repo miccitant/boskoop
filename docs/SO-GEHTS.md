@@ -34,6 +34,8 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 ## Schritt 2: boskoop herunterladen
 
 > 🌱 **Am Mac geht es einfacher: [Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (145 KB). Unser eigenes kleines Mac-Programm lädt boskoop, prüft es und macht den Stick, alles in einem: laden, öffnen, „Los“ klicken, Stick auswählen, Passwort eingeben. Ab macOS 10.9, ohne Terminal und ohne balenaEtcher. **Damit überspringst du Schritt 2 und 3 und machst bei [Schritt 4](#schritt-4-den-mac-vom-stick-starten) weiter.** Bisher getestet auf macOS 13 Ventura. Sag uns bitte im [Forum für Rückmeldungen](https://github.com/miccitant/boskoop/issues/new/choose), ob es auf deinem Mac klappt; wenn nicht, schick das Protokoll `~/Library/Logs/Setzling.log` mit.
+>
+> **Neu, auch für Linux** (bitte testen): [Setzling-Linux.deb](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb) für Ubuntu, Linux Mint und Debian, [Setzling-Linux.rpm](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm) für Fedora und openSUSE. Doppelklicken, installieren, „Setzling“ im Programm-Menü öffnen.
 
 Ohne Setzling geht es so:
 

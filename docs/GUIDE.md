@@ -25,6 +25,7 @@ Not included: Google Chrome and other software that may not be redistributed. Ev
 
 ## Writing it to a USB stick (8 GB or more, will be erased)
 
+- Linux (new, please test): [Setzling-Linux.deb](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb) (Ubuntu, Mint, Debian) or [.rpm](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm) (Fedora, openSUSE)
 - Linux Mint: right-click the ISO file → "Open With USB Image Writer" → choose the stick → Write
 - Mac: easiest with [Seedling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip), downloads and checks boskoop itself and writes the stick (macOS 10.9 and newer, see [README](../programme/setzling/LIESMICH.md#english))
 - Mac or Windows: with balenaEtcher (etcher.balena.io). On macOS 10.15 (Catalina) its icon is crossed out; use [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) there. On macOS 10.14 and older, use Seedling.

@@ -11,7 +11,7 @@
 
 boskoop is a ready-to-use Linux for Intel Macs that no longer get a current macOS. It is based on Linux Mint 22.3 Xfce. It looks like a Mac, the keys work like on a Mac, and a migration assistant brings over your data from the old Mac or from a Time Machine backup.
 
-**[⬇️ Download boskoop](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** · **[🌱 Make the stick on a Mac: Seedling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** · [How-to](docs/HOW-TO.md)
+**[⬇️ Download boskoop](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** · **[🌱 Make the stick: Seedling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** · [How-to](docs/HOW-TO.md)
 
 boskoop speaks **English and German**: its own apps follow the language you choose during installation. With any other language they appear in English, while the rest of the system (Linux Mint) uses your language.
 
@@ -34,6 +34,8 @@ You don't need any Linux knowledge, and you don't have to type commands.
 
 > [!TIP]
 > **Easiest on a Mac: [Seedling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (145 KB). Our small Mac app downloads boskoop, checks it and makes the stick, all in one. macOS 10.9 and newer, no Terminal, no balenaEtcher. That takes care of steps 2 and 3. [More about Seedling](programme/setzling/LIESMICH.md#english)
+>
+> **New, for Linux too** (please test): [Setzling-Linux.deb](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb) for Ubuntu, Linux Mint, Debian · [Setzling-Linux.rpm](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm) for Fedora, openSUSE. [More](programme/setzling-linux/LIESMICH.md)
 
 1. **Back up your data**, for example with Time Machine. Installing erases macOS.
 2. **Download boskoop:** [download boskoop-22.3.4.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (about 4 GB, fast in Europe too). Other locations: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent).
