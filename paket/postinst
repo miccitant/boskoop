@@ -151,4 +151,8 @@ fi
 # Dock: schon installierte System-Flatpaks (z.B. Signal) sofort berichtigen; danach macht es Flatpak selbst
 T=/usr/share/flatpak/triggers/boskoop-fensterklasse.trigger
 [ -x "$T" ] && [ -d /var/lib/flatpak ] && "$T" /var/lib/flatpak >/dev/null 2>&1 || true
+# LocalSend heisst Brieftaube (Menue, Obstkorb, Dock): schon installierte Flatpaks sofort umbenennen
+T=/usr/share/flatpak/triggers/boskoop-namen.trigger
+[ -x "$T" ] && [ -d /var/lib/flatpak ] && "$T" /var/lib/flatpak >/dev/null 2>&1 || true
+for h in /home/*/.local/share/flatpak; do [ -x "$T" ] && [ -d "$h" ] && "$T" "$h" >/dev/null 2>&1 || true; done
 exit 0

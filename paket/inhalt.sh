@@ -18,6 +18,16 @@ put() { install -D -m "$3" "$1" "$R/$2"; }
 THEMEN="WhiteSur WhiteSur-dark WhiteSur-light"
 BAU=$(mktemp -d); trap 'rm -rf "$BAU"' EXIT
 
+# ---------- Kernel-Updates nie wegen eines Zusatz-Treibers abbrechen ----------
+# Baut ein DKMS-Treiber (APFS, WLAN, Kamera) fuer einen neuen Kernel nicht, brach bisher das ganze Update ab und der
+# Kernel blieb halb installiert. Mit dieser Datei wird der Kernel trotzdem fertig eingerichtet; der Treiber fehlt
+# dann nur fuer diesen Kernel (die boskoop-Wache baut den WLAN-Treiber nach und meldet, wenn es nicht geht).
+put $C/paket/dkms-ohne-abbruch etc/dkms/no-autoinstall-errors 644
+
+# ---------- Live-Stick: Bildschirm bleibt an, sperrt nicht (waehrend der Installation) ----------
+put $C/programme/live-wach/boskoop-live-wach         usr/local/bin/boskoop-live-wach 755
+put $C/programme/live-wach/boskoop-live-wach.desktop etc/xdg/autostart/boskoop-live-wach.desktop 644
+
 # ---------- Akku-Limit ----------
 cc -O2 -o "$BAU/smc-akku" "$C/programme/akku-limit/smc-akku.c"
 put $BAU/smc-akku                                  usr/local/bin/smc-akku 755
@@ -365,6 +375,8 @@ for f in "$MP"/boskoop-*.desktop; do put "$f" "usr/share/applications/$(basename
 put $MP/99boskoop-mac-namen    etc/apt/apt.conf.d/99boskoop-mac-namen 644
 put $MP/programme-konto        usr/share/boskoop/mac-programme/programme-konto 755
 put $MP/pdf-aktionen.py        usr/share/boskoop/mac-programme/pdf-aktionen.py 755
+# Thunderbird-Vorgaben (Mail wie am Mac, Kalender ohne Konto-Assistent); bisher nur vom ISO gesetzt
+put $MP/thunderbird-boskoop.js  usr/lib/thunderbird/defaults/pref/boskoop.js 644
 
 # ---------- Finder-Extras: Archive auspacken, Komprimieren, Objektanzahl ----------
 FE=$C/programme/finder-extras
@@ -403,6 +415,8 @@ put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib
 
 # ---------- Dock: Flatpak-Starter mit falscher Fensterklasse (z.B. Signal zeigte zwei Symbole) ----------
 put $C/programme/dock-zuordnung/boskoop-fensterklasse.trigger  usr/share/flatpak/triggers/boskoop-fensterklasse.trigger 755
+# Flatpak-Programme unter boskoops eigenem Namen (LocalSend -> Brieftaube)
+put $C/programme/eigene-namen/boskoop-namen.trigger  usr/share/flatpak/triggers/boskoop-namen.trigger 755
 
 # ---------- PreSonus Studio 1810: Pro Audio + 96 kHz, sonst haengt es sich auf ----------
 put $C/programme/audio/51-boskoop-presonus-studio-1810.lua   usr/share/wireplumber/main.lua.d/51-boskoop-presonus-studio-1810.lua 644
