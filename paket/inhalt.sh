@@ -24,6 +24,10 @@ BAU=$(mktemp -d); trap 'rm -rf "$BAU"' EXIT
 # dann nur fuer diesen Kernel (die boskoop-Wache baut den WLAN-Treiber nach und meldet, wenn es nicht geht).
 put $C/paket/dkms-ohne-abbruch etc/dkms/no-autoinstall-errors 644
 
+# ---------- Live-Stick: Bildschirm bleibt an, sperrt nicht (waehrend der Installation) ----------
+put $C/programme/live-wach/boskoop-live-wach         usr/local/bin/boskoop-live-wach 755
+put $C/programme/live-wach/boskoop-live-wach.desktop etc/xdg/autostart/boskoop-live-wach.desktop 644
+
 # ---------- Akku-Limit ----------
 cc -O2 -o "$BAU/smc-akku" "$C/programme/akku-limit/smc-akku.c"
 put $BAU/smc-akku                                  usr/local/bin/smc-akku 755

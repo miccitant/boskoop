@@ -441,6 +441,20 @@ ort_bestimmen (void)
               mz.breite = g[0]; mz.laenge = g[1];
               const char *stadt = strrchr (zone, '/');
               mz.ort_name = g_strdelimit (g_strdup (stadt ? stadt + 1 : zone), "_", ' ');
+              /* Zeitzonen heissen englisch ("Vienna"): auf Deutsch die ueblichen Namen zeigen */
+              if (g_str_has_prefix (setlocale (LC_MESSAGES, NULL) ? setlocale (LC_MESSAGES, NULL) : "", "de"))
+                {
+                  static const char *deutsch[][2] = {
+                    { "Vienna", "Wien" }, { "Zurich", "Zürich" }, { "Prague", "Prag" }, { "Rome", "Rom" },
+                    { "Brussels", "Brüssel" }, { "Warsaw", "Warschau" }, { "Copenhagen", "Kopenhagen" },
+                    { "Lisbon", "Lissabon" }, { "Athens", "Athen" }, { "Moscow", "Moskau" },
+                    { "Belgrade", "Belgrad" }, { "Bucharest", "Bukarest" }, { "Luxembourg", "Luxemburg" },
+                    { "Kyiv", "Kiew" }, { "Kiev", "Kiew" }, { "Vatican", "Vatikan" }, { "Ljubljana", "Ljubljana" },
+                    { "Istanbul", "Istanbul" }, { "Sofia", "Sofia" }, { "Busingen", "Büsingen" }, { NULL, NULL } };
+                  for (int d = 0; deutsch[d][0]; d++)
+                    if (!strcmp (mz.ort_name, deutsch[d][0]))
+                      { g_free (mz.ort_name); mz.ort_name = g_strdup (deutsch[d][1]); break; }
+                }
             }
           g_strfreev (f);
         }

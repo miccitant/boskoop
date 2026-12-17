@@ -227,6 +227,15 @@ gtk-update-icon-cache -f /usr/share/icons/WhiteSur 2>/dev/null || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 gtk-update-icon-cache -f /usr/share/icons/WhiteSur-dark 2>/dev/null || true
 
+ZULETZT='Live-Stick: Abzieh-Hinweis beim Neustart auch auf Deutsch'
+# Live-Stick: Abzieh-Hinweis beim Neustart auch auf Deutsch (casper hat dafuer keine Uebersetzung)
+if [ -f /usr/sbin/casper-stop ] || [ -f /sbin/casper-stop ]; then
+    CS=$(ls /usr/sbin/casper-stop /sbin/casper-stop 2>/dev/null | head -1)
+    sed -i -e 's|MSG="Please remove the installation medium, then press ENTER: "|MSG="Bitte den USB-Stick abziehen, dann Eingabetaste drücken. / Please remove the USB stick, then press ENTER. "|' \
+           -e 's|MSG_FALLBACK="Please remove the installation medium, then reboot."|MSG_FALLBACK="Bitte den USB-Stick abziehen und neu starten. / Please remove the USB stick, then reboot."|' "$CS"
+    grep -q 'USB-Stick abziehen' "$CS" || echo "HINWEIS: casper-stop-Hinweis nicht uebersetzt"
+fi
+
 ZULETZT='Aufraeumen'
 # Aufraeumen
 apt-get clean
