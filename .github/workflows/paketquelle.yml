@@ -152,6 +152,11 @@ jobs:
           done
           ls -1 alt
 
+      - name: Fertige Pakete aus neuerem Ubuntu (paket/fremd/liste)
+        if: steps.angepasst.outputs.noetig == 'ja'
+        # z. B. apfs-dkms: die noble-Fassung baut ab Linux 7.0 nicht mehr und brach jedes Kernel-Update ab
+        run: sh paket/fremd/holen.sh alt || { echo "::error::Fertige Ubuntu-Pakete (paket/fremd) nicht zu holen"; exit 1; }
+
       - name: Paketquelle signieren
         if: steps.angepasst.outputs.noetig == 'ja'
         id: quelle

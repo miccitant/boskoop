@@ -77,6 +77,8 @@ sudo -u "$BENUTZER" sh "$C/programme/tippen-ueberall/deb-bauen.sh" "$D/debs"
 # boskoops eigene Programme als Paket "boskoop": so bekommt das installierte System spaeter
 # Updates ueber die Paketquelle (siehe paket/LIESMICH.md)
 sudo -u "$BENUTZER" sh "$C/paket/deb-bauen.sh" "$D/debs"
+# Fertige Pakete aus neuerem Ubuntu (z. B. apfs-dkms, das ab Linux 7.0 sonst jedes Kernel-Update abbricht)
+sudo -u "$BENUTZER" sh "$C/paket/fremd/holen.sh" "$D/debs"
 
 SCHRITT="== 2/6 Mint entpacken"; echo "$SCHRITT"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"

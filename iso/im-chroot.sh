@@ -65,7 +65,9 @@ KV=$(ls /lib/modules | sort -V | tail -1)
 apt-get install -y "linux-headers-$KV" broadcom-sta-dkms || echo "HINWEIS: Broadcom-Paket nicht installiert"
 ZULETZT='APFS-Treiber (nur lesen) fuer neuere Mac-Festplatten'
 # APFS-Treiber (nur lesen) fuer neuere Mac-Festplatten
-apt-get install -y apfs-dkms || echo "HINWEIS: apfs-dkms nicht installiert"
+# die neuere Fassung aus paket/fremd (die aus Ubuntu 24.04 baut ab Linux 7.0 nicht mehr), sonst die von Ubuntu
+A=$(ls /tmp/debs/apfs-dkms_*.deb 2>/dev/null | sort -V | tail -1)
+apt-get install -y ${A:-apfs-dkms} || echo "HINWEIS: apfs-dkms nicht installiert"
 dkms autoinstall -k "$KV" || true
 if ls /lib/modules/"$KV"/updates/dkms/apfs.ko* >/dev/null 2>&1; then echo "APFS-Treiber fuer $KV gebaut."
 else echo "HINWEIS: APFS-Treiber NICHT gebaut (Mac-Festplatten mit APFS nicht lesbar)"; dpkg --configure -a || true; fi

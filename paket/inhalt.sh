@@ -18,6 +18,12 @@ put() { install -D -m "$3" "$1" "$R/$2"; }
 THEMEN="WhiteSur WhiteSur-dark WhiteSur-light"
 BAU=$(mktemp -d); trap 'rm -rf "$BAU"' EXIT
 
+# ---------- Kernel-Updates nie wegen eines Zusatz-Treibers abbrechen ----------
+# Baut ein DKMS-Treiber (APFS, WLAN, Kamera) fuer einen neuen Kernel nicht, brach bisher das ganze Update ab und der
+# Kernel blieb halb installiert. Mit dieser Datei wird der Kernel trotzdem fertig eingerichtet; der Treiber fehlt
+# dann nur fuer diesen Kernel (die boskoop-Wache baut den WLAN-Treiber nach und meldet, wenn es nicht geht).
+put $C/paket/dkms-ohne-abbruch etc/dkms/no-autoinstall-errors 644
+
 # ---------- Akku-Limit ----------
 cc -O2 -o "$BAU/smc-akku" "$C/programme/akku-limit/smc-akku.c"
 put $BAU/smc-akku                                  usr/local/bin/smc-akku 755
