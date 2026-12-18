@@ -4,10 +4,13 @@
  * Werte siehe boskoop-mission-control), aendern mit dem Programm "Aktive Ecken".
  * Ausserdem: Menueleiste im Vollbild oben am Rand hervorholen wie am Mac (siehe unten).
  * Wartet nur auf Mausbewegungen (XInput2), braucht im Ruhezustand keine Rechenzeit.
- * Bauen: cc -O2 -o boskoop-ecken boskoop-ecken.c -lX11 -lXi -lXrandr */
+ * Bauen: cc -O2 -o boskoop-ecken boskoop-ecken.c $(pkg-config --cflags --libs cairo) -lX11 -lXi -lXrandr -lm */
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
+#include <cairo/cairo.h>
+#include <cairo/cairo-xlib.h>
+#include <math.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/Xrandr.h>
 #include <poll.h>
@@ -105,7 +108,8 @@ static int ecke_bei (int x, int y, int *weit)
 /* ------------------------------------------------------------------ Menueleiste im Vollbild
  * Wie am Mac: ist das Fenster vorne im Vollbild (z.B. Spotify, ein Film), deckt es die Menueleiste zu.  Stoesst
  * der Zeiger oben an den Bildschirmrand, kommt die Leiste ueber das Vollbild (weich eingeblendet) und bleibt, bis
- * der Zeiger sie wieder verlaesst und kein Menue mehr offen ist.  Dafuer bekommt das Leisten-Fenster kurz den
+ * der Zeiger sie wieder verlaesst und kein Menue mehr offen ist.  Darunter erscheint wie am Mac die Titelleiste des
+ * Vollbild-Fensters mit den drei Knoepfen: rot schliesst, gelb legt ins Dock, gruen beendet das Vollbild.  Dafuer bekommt das Leisten-Fenster kurz den
  * Zustand "immer oben" (_NET_WM_STATE_ABOVE): xfwm4 stellt Leisten damit ueber Vollbild-Fenster.
  * Abschalten pro Konto: ~/.config/boskoop/keine-vollbild-leiste.  Bei "Bewegung reduzieren"
  * (~/.config/boskoop/kein-genie) ohne Einblenden. */
@@ -126,6 +130,11 @@ static long leiste_weg_seit = 0;   /* seit wann ist der Zeiger unter der Leiste 
 static long blende_start = 0;      /* laufendes Ein- (blende_rein=1) oder Ausblenden */
 static int blende_rein = 0;
 static int leiste_unten = 0;       /* Unterkante der hochgeholten Leiste (Bildschirm-Pixel) */
+static Window titel = None;         /* Titelleiste mit den drei Knoepfen (eigenes Fenster, ueber allem) */
+static Visual *titel_vis = NULL;
+static int titel_x, titel_y, titel_w, titel_h, titel_skala = 1, titel_hover = 0, titel_druck = -1;
+static Window vollbild_fenster = None;
+static Atom a_name, a_utf8, a_schliessen;
 static Window offene_menues[16];
 static int anz_menues = 0;
 
@@ -150,6 +159,9 @@ static void leiste_atome (Display *d)
   a_typ = XInternAtom (d, "_NET_WM_WINDOW_TYPE", False);
   a_dock = XInternAtom (d, "_NET_WM_WINDOW_TYPE_DOCK", False);
   a_deckkraft = XInternAtom (d, "_NET_WM_WINDOW_OPACITY", False);
+  a_name = XInternAtom (d, "_NET_WM_NAME", False);
+  a_utf8 = XInternAtom (d, "UTF8_STRING", False);
+  a_schliessen = XInternAtom (d, "_NET_CLOSE_WINDOW", False);
   a_menue[0] = XInternAtom (d, "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU", False);
   a_menue[1] = XInternAtom (d, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False);
   a_menue[2] = XInternAtom (d, "_NET_WM_WINDOW_TYPE_MENU", False);
@@ -185,7 +197,9 @@ static int vollbild_vorne (Display *d, Window root, XRRMonitorInfo *m)
   w = a[0]; XFree (a);
   if (!w || !hat_atom (d, w, a_zustand, a_vollbild)) return 0;
   if (!XGetWindowAttributes (d, w, &at) || !XTranslateCoordinates (d, w, root, 0, 0, &x, &y, &kind)) return 0;
-  return x <= m->x && y <= m->y && x + at.width >= m->x + m->width;
+  if (!(x <= m->x && y <= m->y && x + at.width >= m->x + m->width)) return 0;
+  vollbild_fenster = w;
+  return 1;
 }
 
 /* die Xfce-Leisten oben an diesem Bildschirm finden */
@@ -214,14 +228,18 @@ static void leisten_finden (Display *d, Window root, XRRMonitorInfo *m)
 static void deckkraft (Display *d, double wert)
 {
   int i;
-  for (i = 0; i < anz_leiste; i++)
-    if (wert >= 1.0)
-      XDeleteProperty (d, leiste[i], a_deckkraft);
-    else
-      {
-        unsigned long v = (unsigned long) (wert * 0xffffffffUL);
-        XChangeProperty (d, leiste[i], a_deckkraft, XA_CARDINAL, 32, PropModeReplace, (unsigned char *) &v, 1);
-      }
+  for (i = 0; i <= anz_leiste; i++)
+    {
+      Window w = i < anz_leiste ? leiste[i] : titel;
+      if (w == None) continue;
+      if (wert >= 1.0)
+        XDeleteProperty (d, w, a_deckkraft);
+      else
+        {
+          unsigned long v = (unsigned long) (wert * 0xffffffffUL);
+          XChangeProperty (d, w, a_deckkraft, XA_CARDINAL, 32, PropModeReplace, (unsigned char *) &v, 1);
+        }
+    }
 }
 
 static void ganz_oben (Display *d, Window root, int ja)
@@ -241,6 +259,200 @@ static void ganz_oben (Display *d, Window root, int ja)
     }
 }
 
+/* Einstellungen aus xsettings.xml: Skalierung (2 = Retina) und ob das Thema dunkel ist */
+static int xsetting (const char *name, char *aus, size_t n)
+{
+  char pfad[1024], zeile[512], such[96];
+  const char *cfg = getenv ("XDG_CONFIG_HOME");
+  FILE *f; int ok = 0;
+  if (cfg && *cfg) snprintf (pfad, sizeof pfad, "%s/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml", cfg);
+  else snprintf (pfad, sizeof pfad, "%s/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml", getenv ("HOME") ? getenv ("HOME") : "");
+  snprintf (such, sizeof such, "name=\"%s\"", name);
+  if (!(f = fopen (pfad, "r"))) return 0;
+  while (!ok && fgets (zeile, sizeof zeile, f))
+    {
+      char *p = strstr (zeile, such), *v;
+      if (p && (v = strstr (p, "value=\"")))
+        {
+          v += 7;
+          snprintf (aus, n, "%s", v);
+          aus[strcspn (aus, "\"")] = 0;
+          ok = 1;
+        }
+    }
+  fclose (f);
+  return ok;
+}
+
+static void titel_text (Display *d, Window w, char *aus, size_t n)
+{
+  Atom t; int f; unsigned long anz = 0, rest; unsigned char *daten = NULL;
+  aus[0] = 0;
+  if (XGetWindowProperty (d, w, a_name, 0, 256, False, a_utf8, &t, &f, &anz, &rest, &daten) == Success && daten)
+    { snprintf (aus, n, "%s", (char *) daten); XFree (daten); }
+  else
+    {
+      char *alt = NULL;
+      if (XFetchName (d, w, &alt) && alt) { snprintf (aus, n, "%s", alt); XFree (alt); }
+    }
+}
+
+/* Mac-Knoepfe: Durchmesser 12, Abstand 20, erster Mittelpunkt 13 + 6 vom Rand (alles mal Skalierung) */
+static int knopf_bei (int x, int y)
+{
+  int k, s = titel_skala;
+  for (k = 0; k < 3; k++)
+    {
+      int cx = (19 + 20 * k) * s, cy = titel_h / 2;
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= (9 * s) * (9 * s)) return k;
+    }
+  return -1;
+}
+
+static void titel_malen (Display *d)
+{
+  static const double farbe[3][3] = { { 1.0, 0.373, 0.341 }, { 0.996, 0.737, 0.180 }, { 0.157, 0.784, 0.251 } };
+  char thema[128] = "", text[512];
+  int dunkel, k, s = titel_skala;
+  cairo_surface_t *fl;
+  cairo_t *cr;
+  if (titel == None) return;
+  xsetting ("ThemeName", thema, sizeof thema);
+  dunkel = strstr (thema, "Dark") || strstr (thema, "dark");
+  fl = cairo_xlib_surface_create (d, titel, titel_vis, titel_w, titel_h);
+  cr = cairo_create (fl);
+  cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
+  if (dunkel) cairo_set_source_rgba (cr, 0.17, 0.17, 0.18, 0.97);
+  else cairo_set_source_rgba (cr, 0.93, 0.93, 0.93, 0.97);
+  cairo_paint (cr);
+  cairo_set_operator (cr, CAIRO_OPERATOR_OVER);
+  /* feine Linie unten */
+  cairo_set_source_rgba (cr, 0, 0, 0, dunkel ? 0.6 : 0.15);
+  cairo_rectangle (cr, 0, titel_h - s, titel_w, s);
+  cairo_fill (cr);
+  for (k = 0; k < 3; k++)
+    {
+      double cx = (19 + 20 * k) * s, cy = titel_h / 2.0, r = 6.0 * s;
+      double dk = (titel_druck == k) ? 0.8 : 1.0;
+      cairo_arc (cr, cx, cy, r, 0, 2 * M_PI);
+      cairo_set_source_rgb (cr, farbe[k][0] * dk, farbe[k][1] * dk, farbe[k][2] * dk);
+      cairo_fill_preserve (cr);
+      cairo_set_source_rgba (cr, 0, 0, 0, 0.12);
+      cairo_set_line_width (cr, 0.5 * s);
+      cairo_stroke (cr);
+      if (titel_hover)
+        {
+          /* Zeichen wie am Mac: x, -, zwei Dreiecke (Vollbild beenden) */
+          cairo_set_source_rgba (cr, 0, 0, 0, 0.55);
+          cairo_set_line_width (cr, 1.1 * s);
+          cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
+          if (k == 0)
+            {
+              double a = 2.6 * s;
+              cairo_move_to (cr, cx - a, cy - a); cairo_line_to (cr, cx + a, cy + a);
+              cairo_move_to (cr, cx + a, cy - a); cairo_line_to (cr, cx - a, cy + a);
+              cairo_stroke (cr);
+            }
+          else if (k == 1)
+            {
+              cairo_move_to (cr, cx - 3.2 * s, cy); cairo_line_to (cr, cx + 3.2 * s, cy);
+              cairo_stroke (cr);
+            }
+          else
+            {
+              double a = 3.4 * s, b = 0.4 * s;
+              cairo_move_to (cr, cx - b, cy - b); cairo_line_to (cr, cx - b, cy - a); cairo_line_to (cr, cx - a, cy - b);
+              cairo_close_path (cr);
+              cairo_move_to (cr, cx + b, cy + b); cairo_line_to (cr, cx + b, cy + a); cairo_line_to (cr, cx + a, cy + b);
+              cairo_close_path (cr);
+              cairo_fill (cr);
+            }
+        }
+    }
+  if (vollbild_fenster != None)
+    {
+      cairo_text_extents_t e;
+      titel_text (d, vollbild_fenster, text, sizeof text);
+      cairo_select_font_face (cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+      cairo_set_font_size (cr, 13.0 * s);
+      cairo_text_extents (cr, text, &e);
+      if (dunkel) cairo_set_source_rgba (cr, 1, 1, 1, 0.85);
+      else cairo_set_source_rgba (cr, 0, 0, 0, 0.85);
+      cairo_move_to (cr, (titel_w - e.width) / 2.0 - e.x_bearing, titel_h / 2.0 - e.height / 2.0 - e.y_bearing);
+      cairo_show_text (cr, text);
+    }
+  cairo_destroy (cr);
+  cairo_surface_flush (fl);
+  cairo_surface_destroy (fl);
+  XFlush (d);
+}
+
+static void titel_zeigen (Display *d, Window root, XRRMonitorInfo *m)
+{
+  char wert[32];
+  titel_skala = xsetting ("WindowScalingFactor", wert, sizeof wert) && atoi (wert) > 0 ? atoi (wert) : 1;
+  titel_x = m->x; titel_y = leiste_unten; titel_w = m->width; titel_h = 28 * titel_skala;
+  titel_hover = 0; titel_druck = -1;
+  if (titel == None)
+    {
+      XVisualInfo vi;
+      XSetWindowAttributes at;
+      if (!XMatchVisualInfo (d, DefaultScreen (d), 32, TrueColor, &vi)) return;
+      titel_vis = vi.visual;
+      at.override_redirect = True;
+      at.colormap = XCreateColormap (d, root, vi.visual, AllocNone);
+      at.border_pixel = 0;
+      at.background_pixel = 0;
+      at.event_mask = ExposureMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask;
+      titel = XCreateWindow (d, root, titel_x, titel_y, titel_w, titel_h, 0, 32, InputOutput, vi.visual,
+                             CWOverrideRedirect | CWColormap | CWBorderPixel | CWBackPixel | CWEventMask, &at);
+      {
+        Atom typ = XInternAtom (d, "_NET_WM_WINDOW_TYPE_DOCK", False);
+        XChangeProperty (d, titel, a_typ, XA_ATOM, 32, PropModeReplace, (unsigned char *) &typ, 1);
+        XStoreName (d, titel, "boskoop-titelleiste");
+      }
+    }
+  XMoveResizeWindow (d, titel, titel_x, titel_y, titel_w, titel_h);
+  XMapRaised (d, titel);
+  leiste_unten += titel_h;
+}
+
+static void titel_weg (Display *d)
+{
+  if (titel != None) XUnmapWindow (d, titel);
+}
+
+static void knopf_wirkt (Display *d, Window root, int k)
+{
+  Window w = vollbild_fenster;
+  XEvent e = { 0 };
+  if (w == None) return;
+  e.xclient.type = ClientMessage;
+  e.xclient.window = w;
+  e.xclient.format = 32;
+  if (k == 0)
+    {
+      e.xclient.message_type = a_schliessen;
+      e.xclient.data.l[0] = CurrentTime;
+      e.xclient.data.l[1] = 2;
+    }
+  else if (k == 1)
+    {
+      XIconifyWindow (d, w, DefaultScreen (d));
+      XFlush (d);
+      return;
+    }
+  else
+    {
+      e.xclient.message_type = a_zustand;
+      e.xclient.data.l[0] = 0;               /* _NET_WM_STATE_REMOVE */
+      e.xclient.data.l[1] = a_vollbild;
+      e.xclient.data.l[3] = 2;
+    }
+  XSendEvent (d, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+  XFlush (d);
+}
+
 static void leiste_zeigen (Display *d, Window root, XRRMonitorInfo *m)
 {
   leisten_finden (d, root, m);
@@ -255,11 +467,15 @@ static void leiste_zeigen (Display *d, Window root, XRRMonitorInfo *m)
       blende_start = jetzt_ms (); blende_rein = 1;
     }
   ganz_oben (d, root, 1);
+  titel_zeigen (d, root, m);
+  if (blende_start) deckkraft (d, 0.0);
+  titel_malen (d);
   XFlush (d);
 }
 
 static void leiste_fertig_weg (Display *d, Window root)
 {
+  titel_weg (d);
   ganz_oben (d, root, 0);
   XSync (d, False);
   deckkraft (d, 1.0);
@@ -303,9 +519,34 @@ static int blende_schritt (Display *d, Window root)
 }
 
 /* Menue-Fenster auf- und zugehen sehen, solange die Leiste da ist */
-static void leiste_ereignis (Display *d, XEvent *e)
+static void leiste_ereignis (Display *d, Window root, XEvent *e)
 {
   int i, k;
+  if (titel != None && e->xany.window == titel)
+    {
+      if (e->type == Expose && e->xexpose.count == 0) titel_malen (d);
+      else if (e->type == MotionNotify || e->type == LeaveNotify)
+        {
+          int h = e->type == MotionNotify && e->xmotion.y < titel_h && e->xmotion.x < 70 * titel_skala;
+          if (h != titel_hover) { titel_hover = h; titel_malen (d); }
+        }
+      else if (e->type == ButtonPress && e->xbutton.button == Button1)
+        { titel_druck = knopf_bei (e->xbutton.x, e->xbutton.y); titel_malen (d); }
+      else if (e->type == ButtonRelease && e->xbutton.button == Button1)
+        {
+          k = knopf_bei (e->xbutton.x, e->xbutton.y);
+          if (k >= 0 && k == titel_druck)
+            {
+              titel_druck = -1;
+              knopf_wirkt (d, root, k);
+              leiste_fertig_weg (d, root);   /* Fenster ist nicht mehr im Vollbild oder weg: Leiste geht mit */
+              return;
+            }
+          titel_druck = -1;
+          titel_malen (d);
+        }
+      return;
+    }
   if (!leiste_da) return;
   if (e->type == MapNotify && e->xmap.override_redirect && anz_menues < 16)
     {
@@ -418,9 +659,10 @@ int main (void)
               monitore_holen (d, root);
               continue;
             }
-          if (e.type == MapNotify || e.type == UnmapNotify || e.type == DestroyNotify)
+          if (e.type == MapNotify || e.type == UnmapNotify || e.type == DestroyNotify || e.type == Expose
+              || e.type == MotionNotify || e.type == LeaveNotify || e.type == ButtonPress || e.type == ButtonRelease)
             {
-              leiste_ereignis (d, &e);
+              leiste_ereignis (d, root, &e);
               continue;
             }
           if (e.xcookie.type == GenericEvent && e.xcookie.extension == opcode && XGetEventData (d, &e.xcookie))
