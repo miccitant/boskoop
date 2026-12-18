@@ -6,6 +6,12 @@
 # Wartet hoechstens 1,5 s. Fehlt xfce4-screensaver, sperrt light-locker bzw. das Anmeldefenster (dm-tool);
 # geht gar nichts, meldet der Befehl einen Fehler, damit Xfce wie gewohnt nachfragt.
 # Wichtig: hier nie xflock4 aufrufen (xflock4 ruft diesen Befehl auf).
+# Konten ohne Passwort (Gruppe nopasswdlogin, "ohne Passwort anmelden" in Benutzer & Gruppen): der Bildschirmschoner
+# verlangt beim Entsperren trotzdem ein Passwort, man kaeme nicht mehr hinein. Wie am Mac ohne Passwort: zurueck zum
+# Anmeldefenster, ein Klick auf den eigenen Namen fuehrt in die offene Sitzung zurueck.
+case " $(id -nG 2>/dev/null) " in
+    *" nopasswdlogin "*) dm-tool lock >/dev/null 2>&1; exit 0 ;;
+esac
 dbus() { gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver --method "org.xfce.ScreenSaver.$1" 2>/dev/null; }
 # sofort dunkel: der Fenstermanager zeigt ab jetzt nur noch die Sperre (boskoop-sperrwache nimmt es beim Entsperren weg)
 xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 1 2>/dev/null

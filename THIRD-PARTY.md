@@ -27,6 +27,7 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | Wetterdaten Open-Meteo (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com |
 | facetimehd (Treiber für die FaceTime-HD-Kamera), Quelltext Version 0.7.2 liegt bei, geändert: nur `dkms.conf` (Version, Bauzeile) | GPL-2.0 | https://github.com/patjak/facetimehd, in `programme/kamera/facetimehd` |
 | facetimehd-firmware-install.sh (holt die Kamera-Firmware beim Nutzer von Apple), unverändert, Stand 961774d | GPL-2.0 | https://github.com/patjak/facetimehd-firmware, in `programme/kamera/firmware` |
+| snd-usb-audio (Linux-Treiber für USB-Audio, `sound/usb` aus Linux 7.0.14), geändert: PreSonus Studio 1810 (194f:0106) wie Studio 1810c behandelt (Altset, Raten, Mixer-Start), eigenes `Makefile`/`dkms.conf` | GPL-2.0 | https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git (v7.0.14), in `programme/studio1810/treiber-7.0` |
 | broadcom-sta (WLAN-Treiber) | proprietär, über Ubuntu „restricted“ weitergebbar | Ubuntu-Archiv |
 
 ## Grafik
