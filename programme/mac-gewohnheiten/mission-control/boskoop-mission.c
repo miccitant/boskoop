@@ -29,6 +29,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include <X11/XF86keysym.h>
 #include <X11/extensions/Xcomposite.h>
 #include <X11/extensions/Xrender.h>
 #include <X11/extensions/Xrandr.h>
@@ -110,6 +111,8 @@ static void nachricht (Window w, const char *typ, long a0, long a1, long a2);
 
 static Atom A(const char *n) { return XInternAtom (d, n, False); }
 
+static const char *danach = NULL;   /* nach dem Schliessen starten (F4, ⌘F3) */
+static double geoeffnet;   /* Zeitpunkt (ms), ab dem die Uebersicht die Tastatur hat */
 static double jetzt (void)
 {
   struct timespec t;
@@ -1159,6 +1162,18 @@ static void schreibtische_umsortieren (int von, int nach)
   XSync (d, False);
 }
 
+/* Mit drei Fingern nach unten geschlossen: Marke fuer "boskoop-mission-control runter".  Touchegg startet
+ * dessen Befehl zur selben Geste, und ist die Uebersicht da schon zu, darf diese Geste nicht auch noch den
+ * Schreibtisch zeigen (wie am Mac: erst zu, erst ein zweites Wischen zeigt den Schreibtisch). */
+static void zu_per_geste (void)
+{
+  const char *rt = getenv ("XDG_RUNTIME_DIR");
+  char pfad[512]; FILE *fp;
+  if (!rt) return;
+  snprintf (pfad, sizeof pfad, "%s/boskoop-mission-geste-zu", rt);
+  if ((fp = fopen (pfad, "w"))) fclose (fp);
+}
+
 static void beenden (int gewaehlt)
 {
   animieren (t_jetzt, 0, SCHLIESSEN_MS * fmax (0.4, t_jetzt), gewaehlt);
@@ -1169,6 +1184,12 @@ static void beenden (int gewaehlt)
   XSync (d, False);
   alle_merken ();
   XSync (d, False);
+  if (danach)   /* erst jetzt: die Tastatur ist wieder frei und die Auswahl gleich weg */
+    {
+      XSetSelectionOwner (d, A ("_BOSKOOP_MISSION_CONTROL"), None, CurrentTime);
+      XSync (d, False);
+      if (fork () == 0) { setsid (); execlp ("sh", "sh", "-c", danach, (char *) NULL); _exit (127); }
+    }
   exit (0);
 }
 
@@ -1239,6 +1260,19 @@ int main (int argc, char **argv)
     if (XGetSelectionOwner (d, A (name)) == None)
       { fprintf (stderr, "boskoop-mission: Fenstereffekte sind aus\n"); return 2; }
   }
+  /* Wie am Mac: wird gerade der Schreibtisch gezeigt (Fenster als Streifen am Rand), holt Mission Control
+   * die Fenster zurueck und zeigt sie; sonst waere die Uebersicht leer */
+  if (karte (root, "_NET_SHOWING_DESKTOP", 0) == 1)
+    {
+      XEvent e; int t;
+      memset (&e, 0, sizeof e);
+      e.xclient.type = ClientMessage; e.xclient.window = root;
+      e.xclient.message_type = A ("_NET_SHOWING_DESKTOP"); e.xclient.format = 32; e.xclient.data.l[0] = 0;
+      XSendEvent (d, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+      XSync (d, False);
+      for (t = 0; t < 50 && karte (root, "_NET_SHOWING_DESKTOP", 0) == 1; t++) usleep (10000);
+      usleep (30000);   /* Fenster sind wieder abgebildet, kurz ihren Inhalt malen lassen */
+    }
   W = DisplayWidth (d, scr); H = DisplayHeight (d, scr);
   {
     char *dpi = XGetDefault (d, "Xft", "dpi");
@@ -1303,6 +1337,7 @@ int main (int argc, char **argv)
   XSetSelectionOwner (d, auswahl, win, CurrentTime);
   for (i = 0; i < 50 && XGrabKeyboard (d, win, True, GrabModeAsync, GrabModeAsync, CurrentTime) != GrabSuccess; i++)
     usleep (10000);
+  geoeffnet = jetzt ();
   XSync (d, False);
   if (geste && touchegg)
     {
@@ -1333,7 +1368,7 @@ int main (int argc, char **argv)
           if (g_aktiv && g_finger >= 3 && g_richtung == 2)
             {
               if (folgen (1)) animieren (t_jetzt, 1, OEFFNEN_MS * 0.6, -1);
-              else beenden (-1);
+              else { zu_per_geste (); beenden (-1); }
               g_zaehler = 0;
             }
           if (neu_malen && !XPending (d)) { neu_malen = 0; malen (1, -1); }
@@ -1444,6 +1479,23 @@ int main (int argc, char **argv)
         case KeyPress:
           {
             KeySym k = XLookupKeysym (&e.xkey, 0);
+            /* wie am Mac: die Mission-Control-Taste (F3) nochmal schliesst wieder.  Solange die Uebersicht offen
+             * ist, hat sie die Tastatur, die Taste kommt also hier an und nicht beim Tastenkuerzel.
+             * Gedrueckt halten (Tastenwiederholung) in den ersten 0,4 s schliesst nicht gleich wieder. */
+            if (k == XF86XK_LaunchA || k == XK_F3)
+              {
+                /* ⌘F3 (kommt ueber Toshy als Strg an): zu und den Schreibtisch zeigen, wie am Mac */
+                if (e.xkey.state & ControlMask) danach = "boskoop-mission-control schreibtisch";
+                if (jetzt () - geoeffnet > 400 || danach) beenden (-1);
+                break;
+              }
+            /* F4 (Launchpad-Taste): Mission Control zu, Obstkorb auf */
+            if (k == XF86XK_LaunchB || k == XK_F4)
+              {
+                danach = "boskoop-mission-control programme";
+                beenden (-1);
+                break;
+              }
             if (k == XK_Alt_L || k == XK_Alt_R || k == XK_Meta_L || k == XK_Meta_R)
               { alle_x = 1; malen (1, -1); break; }
             /* ⌃ am Mac = Super hier (Toshy): ⌃← ⌃→ wechselt den Schreibtisch, ⌃↑ ⌃↓ schliesst, ⌃1..9 springt */
