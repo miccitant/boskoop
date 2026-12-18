@@ -373,17 +373,22 @@ def dialog(pfad):
             if erfolg:
                 zustand["fertig"] = True
                 if d["art"] == "repo":
-                    h.status(_("Fertig. Die Programme der Quelle findest du jetzt im App Store."))
+                    h.titel.set_text(_("Quelle „%s“ ist hinzugefügt.") % titel_name)
+                    h.text.set_text(_("Ihre Programme findest du jetzt im App Store."))
+                    h.status("")
                     haupt.hide()
                     h.nur_noch(_("Fertig"))
                 elif d["laufzeit"] or not d["kennung"]:
-                    h.status(_("%s ist installiert.") % titel_name)
+                    h.titel.set_text(_("%s ist installiert.") % titel_name)
+                    h.text.set_text("")
+                    h.status("")
                     haupt.hide()
                     h.nur_noch(_("Fertig"))
                 else:
                     name = schoener_name(d["kennung"], titel_name)
-                    h.status(_("%s ist installiert. Du findest es unter Programme und mit der Lupe (⌘ Leertaste).")
-                             % name)
+                    h.titel.set_text(_("%s ist installiert.") % name)
+                    h.text.set_text(_("Du findest es unter Programme und mit der Lupe (⌘ Leertaste)."))
+                    h.status("")
                     haupt.set_label(_("%s öffnen") % name)
                     h.nur_noch(_("Fertig"))
             elif grund == "netz":
