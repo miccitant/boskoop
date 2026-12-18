@@ -107,29 +107,60 @@ def ist_archiv(pfad):
     return pfad.lower().endswith(ARCHIV_ENDUNGEN)
 
 
-def archiv_mit_programm(pfad, schnell=False):
-    """Steckt ein Linux-Programm im Archiv? Ausfuehrbare Datei (nicht .so) in den obersten zwei Ebenen.
+def archiv_pruefen(pfad, schnell=False, symbol_holen=False):
+    """Steckt ein Linux-Programm im Archiv? -> (ja/nein, Symbol-Datei oder "")
+    Programm = ausfuehrbare Datei (nicht .so) in den obersten zwei Ebenen, oder eine AppImage/.deb/.flatpak.
     schnell=True: nur Archive mit Linux im Namen ansehen (Fotos.zip soll ohne Wartezeit aufgehen)."""
     if schnell and not LINUX_HINWEIS.search(os.path.basename(pfad)):
-        return False
+        return False, ""
+    gefunden, bild, bild_rang = False, None, 99
+    name = schoener_name(pfad).lower().replace(" ", "")
+
+    def rang(n, groesse):
+        b = os.path.basename(n).lower()
+        if not b.endswith((".png", ".svg")) or n.count("/") > 4 or groesse < 200:
+            return 99
+        if b.startswith(name):
+            return 0
+        if re.search(r"icon|logo", n, re.I):
+            return 1 if re.search(r"(256|512|128)", n) or b.endswith(".svg") else 2
+        return 99
+
     try:
         if pfad.lower().endswith(".zip"):
-            with zipfile.ZipFile(pfad) as z:
-                eintraege = [(i.filename, (i.external_attr >> 16) & 0o111, not i.is_dir()) for i in z.infolist()]
+            z = zipfile.ZipFile(pfad)
+            eintraege = [(i.filename, (i.external_attr >> 16) & 0o111, not i.is_dir(), i.file_size, i)
+                         for i in z.infolist()]
         else:
-            with tarfile.open(pfad) as t:
-                eintraege = [(m.name, m.mode & 0o111, m.isfile()) for m in t.getmembers()]
-    except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError):
-        return False
-    for name, x, datei in eintraege:
-        name = name.strip("./")
-        tiefe = name.count("/")
-        basis = os.path.basename(name)
-        if datei and x and tiefe <= 2 and not re.search(r"\.(so(\.\d+)*|sh|py|pl|txt|md)$", basis):
-            return True
-        if datei and tiefe <= 2 and basis.lower().endswith((".appimage", ".deb", ".flatpak")):
-            return True
-    return False
+            z = tarfile.open(pfad)
+            eintraege = [(m.name, m.mode & 0o111, m.isfile(), m.size, m) for m in z.getmembers()]
+        for n, x, datei, groesse, ref in eintraege:
+            n = n.lstrip("./")
+            tiefe = n.count("/")
+            basis = os.path.basename(n)
+            if datei and tiefe <= 2 and (
+                    (x and not re.search(r"\.(so(\.\d+)*|sh|py|pl|txt|md|png|svg|desktop)$", basis))
+                    or basis.lower().endswith((".appimage", ".deb", ".flatpak"))):
+                gefunden = True
+            r = rang(n, groesse) if datei else 99
+            if r < bild_rang:
+                bild, bild_rang = ref, r
+        symbol = ""
+        if gefunden and symbol_holen and bild is not None:
+            os.makedirs(CACHE, exist_ok=True)
+            n = bild.filename if isinstance(bild, zipfile.ZipInfo) else bild.name
+            symbol = os.path.join(CACHE, "symbol-" + os.path.basename(n))
+            q = z.open(bild) if isinstance(bild, zipfile.ZipInfo) else z.extractfile(bild)
+            with q, open(symbol, "wb") as f:
+                shutil.copyfileobj(q, f)
+        z.close()
+        return gefunden, symbol
+    except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError, KeyError):
+        return False, ""
+
+
+def archiv_mit_programm(pfad, schnell=False):
+    return archiv_pruefen(pfad, schnell)[0]
 
 
 def art_von(pfad):
@@ -204,6 +235,8 @@ def lesen(pfad):
             name, name_lokal, symbol = am.innen_lesen(pfad)
             d["name"] = name_lokal or name or d["name"]
             d["symbol"] = symbol or ""
+    elif art == "archiv":
+        d["programm"], d["symbol"] = archiv_pruefen(pfad, symbol_holen=True)
     elif art == "deb" and shutil.which("dpkg-deb"):
         d["paket"], d["name"], d["text"], d["symbol"] = deb_info(pfad)
     return d
@@ -304,6 +337,9 @@ def fenster(pfad, nach_download=False):
 
     d = lesen(pfad)
     name = d["name"]
+    if d["art"] == "archiv" and not d.get("programm"):
+        archiv_normal_oeffnen(pfad)
+        return
     if d["art"] == "rpm":
         h = Hinweis(_("„%s“ ist für ein anderes Linux gebaut.") % os.path.basename(pfad),
                     _("Diese Datei (.rpm) ist für Fedora und openSUSE. Auf der Download-Seite gibt es fast immer "
@@ -362,16 +398,12 @@ def fenster(pfad, nach_download=False):
 
 
 def archiv_normal_oeffnen(pfad):
-    """Kein Programm drin: mit dem Archivprogramm oeffnen, als waere boskoop nie dazwischen gewesen."""
-    import gi
-    gi.require_version("Gio", "2.0")
-    from gi.repository import Gio
-    typ, _sicher = Gio.content_type_guess(pfad, None)
-    for app in Gio.AppInfo.get_all_for_type(typ):
-        if not (app.get_id() or "").startswith("boskoop-"):
-            app.launch([Gio.File.new_for_path(pfad)], None)
+    """Kein Programm drin: auspacken wie sonst auch (boskoop-auspacken, sonst File Roller)."""
+    for befehl in (["boskoop-auspacken", pfad], ["file-roller", "--extract-here", pfad], ["engrampa", pfad],
+                   ["xarchiver", pfad]):
+        if shutil.which(befehl[0]):
+            subprocess.Popen(befehl, start_new_session=True, env=dict(os.environ, BOSKOOP_NUR_AUSPACKEN="1"))
             return
-    subprocess.Popen(["thunar", os.path.dirname(pfad)], start_new_session=True)
 
 
 # ----------------------------------------------------------------------------------- Downloads-Wache
@@ -437,9 +469,8 @@ def oeffnen(pfad, nach_download=False):
         if fm:
             fm.dialog(pfad)
             return
-    if art == "archiv" and not archiv_mit_programm(pfad, schnell=not nach_download):
-        if not nach_download:
-            archiv_normal_oeffnen(pfad)
+    if art == "archiv" and not nach_download and not LINUX_HINWEIS.search(os.path.basename(pfad)):
+        archiv_normal_oeffnen(pfad)
         return
     if art is None:
         subprocess.Popen(["xdg-open", os.path.dirname(pfad)], start_new_session=True)
@@ -449,14 +480,15 @@ def oeffnen(pfad, nach_download=False):
 
 def main():
     a = sys.argv[1:]
+    if len(a) == 2 and a[0] == "--ist-programm":       # fuer boskoop-auspacken: 0 = Programm drin
+        sys.exit(0 if archiv_mit_programm(pfad_aus(a[1]), schnell=True) else 1)
     if a[:1] == ["--neu-geladen"]:
         neu_geladen()
         return
     if len(a) == 2 and a[0] == "--test":
         p = pfad_aus(a[1])
         d = lesen(p)
-        archiv = archiv_mit_programm(p) if d["art"] == "archiv" else ""
-        print(d["art"], d["name"], d["text"], d["symbol"], d["paket"], archiv, sep="\t")
+        print(d["art"], d["name"], d["text"], d["symbol"], d["paket"], d.get("programm", ""), sep="\t")
         return
     if not a:
         print(__doc__.strip())

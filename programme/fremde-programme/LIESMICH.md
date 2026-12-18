@@ -32,7 +32,7 @@ Viele Download-Seiten bieten dasselbe Programm drei- oder viermal an (Flatpak, A
 | `.AppImage` | kommt nach `~/Programme`, Eintrag mit Name und Symbol (wie bisher `boskoop-appimage`) |
 | `.deb` | `pkexec apt-get install` (holt fehlende Abhängigkeiten), Name und Symbol aus dem Paket |
 | `.tar.gz`, `.tar.xz`, `.zip` … mit Programm | ausgepackt nach `~/.local/share/boskoop/pfluecker/apps/`, Programm und Symbol gesucht; steckt nur eine AppImage/.deb/.flatpak drin, wird die installiert |
-| Archiv ohne Programm (Fotos.zip) | geht wie gewohnt im Archivprogramm auf |
+| Archiv ohne Programm (Fotos.zip) | wird wie gewohnt daneben ausgepackt (`boskoop-auspacken` fragt vorher `boskoop-installieren --ist-programm`; geprüft werden nur Archive mit „linux/x64/amd64“ im Namen) |
 | `.rpm` | erklärt, dass auf der Seite meist auch .flatpak/.AppImage/.deb liegt |
 
 - **Gleich nach dem Herunterladen** fragt boskoop von selbst (wie Safari am Mac): die systemd-Pfad-Einheit `boskoop-downloads.path` (Benutzer, gestartet von `/etc/xdg/autostart/boskoop-downloads-wache.desktop`) ruft `boskoop-installieren --neu-geladen` auf, sobald sich in `~/Downloads` etwas tut. Kein Dauerprozess. Jede Datei wird nur einmal angeboten; „Später“ schließt. Ausschalten: Datei `~/.config/boskoop/nach-download-nicht-fragen` anlegen.
