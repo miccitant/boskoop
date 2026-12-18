@@ -394,6 +394,8 @@ put $FP/boskoop-fremdes-programm          usr/local/bin/boskoop-fremdes-programm
 put $FP/boskoop-fremdes-programm.desktop  usr/local/share/applications/boskoop-fremdes-programm.desktop 644
 put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
 put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
+put $FP/boskoop-flatpak                   usr/local/bin/boskoop-flatpak 755
+put $FP/boskoop-flatpak.desktop           usr/local/share/applications/boskoop-flatpak.desktop 644
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 

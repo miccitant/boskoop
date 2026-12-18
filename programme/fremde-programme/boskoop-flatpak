@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""boskoop-flatpak: Doppelklick auf eine Flatpak-Datei installiert sie, wie ein Programm am Mac aus dem Internet.
+  .flatpakref   Verweis auf ein Programm in einer Quelle (meist Flathub)
+  .flatpak      ganzes Programm in einer Datei (z. B. aus GitHub-Releases)
+  .flatpakrepo  neue Quelle fuer Programme
+Mints Anwendungsverwaltung (mintinstall-fp-handler) blieb bei .flatpakref auf der Startseite haengen und
+konnte .flatpak gar nicht oeffnen (gefunden 2026-12-18).
+  boskoop-flatpak DATEI          Fenster zeigen
+  boskoop-flatpak --test DATEI   nur ausgeben, was erkannt wurde (ohne Fenster)
+Laeuft nur, solange das Fenster offen ist.
+"""
+import configparser
+import gettext
+import grp
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.parse
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+REF_MUSTER = re.compile(rb"(app|runtime)/([A-Za-z][A-Za-z0-9_\-]*(?:\.[A-Za-z0-9_\-]+){2,})/"
+                        rb"(x86_64|i386|aarch64|arm|loongarch64)/([A-Za-z0-9_.\-]+)")
+
+
+def pfad_aus(arg):
+    if arg.startswith("file://"):
+        return urllib.parse.unquote(urllib.parse.urlparse(arg).path)
+    return arg
+
+
+def art_von(pfad):
+    n = pfad.lower()
+    if n.endswith(".flatpakref"):
+        return "ref"
+    if n.endswith(".flatpakrepo"):
+        return "repo"
+    if n.endswith(".flatpak"):
+        return "bundle"
+    try:                                                   # ohne Endung: am Inhalt erkennen
+        with open(pfad, "rb") as f:
+            kopf = f.read(4096)
+    except OSError:
+        return "bundle"
+    if b"[Flatpak Ref]" in kopf:
+        return "ref"
+    if b"[Flatpak Repo]" in kopf:
+        return "repo"
+    return "bundle"
+
+
+def ini_lesen(pfad, gruppe):
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    c.optionxform = str
+    try:
+        c.read(pfad, encoding="utf-8")
+    except (configparser.Error, UnicodeDecodeError, OSError):
+        return {}
+    return dict(c[gruppe]) if c.has_section(gruppe) else {}
+
+
+def maschine():
+    m = os.uname().machine
+    return {"amd64": "x86_64", "i686": "i386", "i586": "i386", "arm64": "aarch64"}.get(m, m)
+
+
+def lesen(pfad):
+    """-> dict(art, kennung, titel, text, zweig, laufzeit, arch, quelle_name)"""
+    art = art_von(pfad)
+    d = {"art": art, "kennung": "", "titel": "", "text": "", "zweig": "", "laufzeit": False, "arch": ""}
+    datei = os.path.basename(pfad)
+    if art == "ref":
+        r = ini_lesen(pfad, "Flatpak Ref")
+        d["kennung"] = r.get("Name", "").strip()
+        d["zweig"] = r.get("Branch", "").strip()
+        d["laufzeit"] = r.get("IsRuntime", "").strip().lower() == "true"
+        d["titel"] = r.get("Title", "").strip()
+        d["text"] = (r.get("Comment") or r.get("Description") or "").strip()
+        # Flathub schreibt "Title=Foo from flathub": nur der Programmname zaehlt
+        d["titel"] = re.sub(r"\s+from\s+\S+$", "", d["titel"]) or d["kennung"].rsplit(".", 1)[-1] or datei
+    elif art == "repo":
+        r = ini_lesen(pfad, "Flatpak Repo")
+        d["titel"] = (r.get("Title") or "").strip() or re.sub(r"\.flatpakrepo$", "", datei, flags=re.I)
+        d["text"] = (r.get("Comment") or r.get("Description") or "").strip()
+        name = re.sub(r"\.flatpakrepo$", "", datei, flags=re.I).lower()
+        name = re.sub(r"\s*\(\d+\)$", "", name)            # "flathub (1)" vom zweiten Herunterladen
+        d["quelle_name"] = re.sub(r"[^a-z0-9_\-]+", "-", name).strip("-") or "quelle"
+    else:
+        try:
+            with open(pfad, "rb") as f:
+                kopf = f.read(256 * 1024)
+        except OSError:
+            kopf = b""
+        m = REF_MUSTER.search(kopf)
+        if m:
+            d["laufzeit"] = m.group(1) == b"runtime"
+            d["kennung"] = m.group(2).decode()
+            d["arch"] = m.group(3).decode()
+            d["zweig"] = m.group(4).decode()
+        d["titel"] = d["kennung"].rsplit(".", 1)[-1] if d["kennung"] else re.sub(r"\.flatpak$", "", datei, flags=re.I)
+    return d
+
+
+def ist_admin():
+    try:
+        namen = {grp.getgrgid(g).gr_name for g in os.getgroups()}
+    except KeyError:
+        namen = set()
+    return bool(namen & {"sudo", "admin", "wheel"}) or os.getuid() == 0
+
+
+def installiert(kennung):
+    if not kennung or not shutil.which("flatpak"):
+        return False
+    return subprocess.run(["flatpak", "info", kennung], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
+def schoener_name(kennung, rueckfall):
+    """Name aus dem installierten Programm (.desktop), sonst den aus der Datei."""
+    for o in ("/var/lib/flatpak/exports/share/applications",
+              os.path.expanduser("~/.local/share/flatpak/exports/share/applications")):
+        f = os.path.join(o, kennung + ".desktop")
+        if os.path.isfile(f):
+            t = open(f, encoding="utf-8", errors="replace").read()
+            for schl in ("Name[%s]" % SPRACHE, "Name"):
+                m = re.search(r"^%s=(.+)$" % re.escape(schl), t, re.M)
+                if m:
+                    return m.group(1).strip()
+    return rueckfall
+
+
+def befehl(pfad, d, ort):
+    if d["art"] == "ref":
+        return ["flatpak", "install", ort, "-y", "--noninteractive", "--from", pfad]
+    if d["art"] == "bundle":
+        return ["flatpak", "install", ort, "-y", "--noninteractive", "--bundle", pfad]
+    return ["flatpak", "remote-add", ort, "--if-not-exists", "--from", d["quelle_name"], pfad]
+
+
+def ausfuehren(pfad, d):
+    """Installiert systemweit (Passwortabfrage kommt vom System), ohne Admin-Rechte nur fuers eigene Konto.
+    -> (erfolg, grund) mit grund in netz|abgebrochen|arch|kaputt|anders"""
+    orte = ["--system", "--user"] if ist_admin() else ["--user"]
+    ausgabe = ""
+    for ort in orte:
+        r = subprocess.run(befehl(pfad, d, ort), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        ausgabe = r.stdout or ""
+        klein = ausgabe.lower()
+        if r.returncode == 0 or "already installed" in klein or (d["kennung"] and installiert(d["kennung"])):
+            return True, ""
+        if "not authorized" in klein or "dismissed" in klein or "authentication" in klein:
+            return False, "abgebrochen"
+        if ort == "--system" and ("permission" in klein or "polkit" in klein):
+            continue                                       # kein Systemrecht: fuers eigene Konto versuchen
+        break
+    klein = ausgabe.lower()
+    if any(w in klein for w in ("network", "resolve", "could not connect", "timeout", "unable to connect",
+                                "while fetching", "can't fetch", "curl")):
+        return False, "netz"
+    if "architecture" in klein or ("arch" in klein and "not" in klein):
+        return False, "arch"
+    if "invalid" in klein or "not a" in klein or "corrupt" in klein or "parse" in klein:
+        return False, "kaputt"
+    sys.stderr.write(ausgabe[-1500:])
+    return False, "anders"
+
+
+def starten(befehl_):
+    subprocess.Popen(befehl_, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ----------------------------------------------------------------------------------- Fenster
+def symbol_fuer(kennung):
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+    thema = Gtk.IconTheme.get_default()
+    for k in (kennung, "mintinstall", "system-software-install"):
+        if k and thema.has_icon(k):
+            return k
+    return "package-x-generic"
+
+
+def dialog(pfad):
+    sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
+    from boskoop_hinweis import Hinweis
+    from gi.repository import GLib
+
+    d = lesen(pfad)
+    titel_name = d["titel"]
+    fehlt_flatpak = not shutil.which("flatpak")
+    falsche_arch = d["arch"] and d["arch"] != maschine()
+
+    if d["art"] == "repo":
+        titel = _("Quelle „%s“ hinzufügen?") % titel_name
+        text = _("Danach findest du ihre Programme im App Store unter „Im großen Katalog suchen …“.")
+        knopf = _("Hinzufügen")
+    elif d["laufzeit"]:
+        titel = _("„%s“ installieren?") % titel_name
+        text = _("Das ist ein Baustein, den andere Programme brauchen. Er erscheint nicht unter Programme.")
+        knopf = _("Installieren")
+    else:
+        titel = _("„%s“ installieren?") % titel_name
+        text = _("Danach findest du es unter Programme und mit der Lupe (⌘ Leertaste).")
+        knopf = _("Installieren")
+    if d["text"]:
+        text = d["text"] + "\n\n" + text
+
+    zustand = {"fertig": False}
+    if d["art"] != "repo" and not d["laufzeit"] and installiert(d["kennung"]):
+        titel_name = schoener_name(d["kennung"], titel_name)
+        titel = _("%s ist schon installiert.") % titel_name
+        text = _("Du findest es unter Programme und mit der Lupe (⌘ Leertaste).")
+        knopf = _("%s öffnen") % titel_name
+        zustand["fertig"] = True
+
+    h = Hinweis(titel, text, symbol_fuer(d["kennung"]), programm="boskoop")
+
+    if fehlt_flatpak:
+        h.status(_("Flatpak fehlt auf diesem Mac. Bitte zuerst die boskoop-Aktualisierungen einspielen."))
+    elif falsche_arch:
+        h.status(_("Diese Datei ist für einen anderen Prozessor gebaut (%s) und läuft auf diesem Mac nicht.")
+                 % d["arch"])
+    elif d["art"] == "ref" and not d["kennung"]:
+        h.status(_("Die Datei ist unvollständig oder beschädigt. Bitte noch einmal herunterladen."))
+
+    def ok(h):
+        if zustand["fertig"]:
+            if d["art"] == "repo" or d["laufzeit"]:
+                h.schliessen()
+                return
+            starten(["flatpak", "run", d["kennung"]])
+            GLib.timeout_add(400, h.schliessen)
+            return
+        h.status(_("%s wird installiert … das kann ein paar Minuten dauern.") % titel_name
+                 if d["art"] != "repo" else _("Quelle wird hinzugefügt …"))
+        h.balken(True)
+        h.gesperrt(True)
+
+        def arbeit():
+            vorher = programme_jetzt()
+            erfolg, grund = ausfuehren(pfad, d)
+            if erfolg and not d["kennung"] and d["art"] == "bundle":
+                neu = sorted(programme_jetzt() - vorher)
+                if neu:
+                    d["kennung"] = neu[0]
+            GLib.idle_add(fertig, erfolg, grund)
+
+        def fertig(erfolg, grund):
+            h.balken(False)
+            h.gesperrt(False)
+            if erfolg:
+                zustand["fertig"] = True
+                if d["art"] == "repo":
+                    h.status(_("Fertig. Die Programme der Quelle findest du jetzt im App Store."))
+                    haupt.hide()
+                    h.nur_noch(_("Fertig"))
+                elif d["laufzeit"] or not d["kennung"]:
+                    h.status(_("%s ist installiert.") % titel_name)
+                    haupt.hide()
+                    h.nur_noch(_("Fertig"))
+                else:
+                    name = schoener_name(d["kennung"], titel_name)
+                    h.status(_("%s ist installiert. Du findest es unter Programme und mit der Lupe (⌘ Leertaste).")
+                             % name)
+                    haupt.set_label(_("%s öffnen") % name)
+                    h.nur_noch(_("Fertig"))
+            elif grund == "netz":
+                h.status(_("Keine Verbindung. Ist das Internet an?"))
+            elif grund == "abgebrochen":
+                h.status(_("Ohne Passwort kann boskoop nichts installieren. Nochmal versuchen?"))
+            elif grund == "arch":
+                h.status(_("Diese Datei ist für einen anderen Prozessor gebaut und läuft auf diesem Mac nicht."))
+            elif grund == "kaputt":
+                h.status(_("Die Datei ist unvollständig oder beschädigt. Bitte noch einmal herunterladen."))
+            else:
+                h.status(_("Das Installieren hat nicht geklappt."))
+
+        threading.Thread(target=arbeit, daemon=True).start()
+
+    haupt = h.knopf(knopf, ok, haupt=True)
+    if fehlt_flatpak or falsche_arch or (d["art"] == "ref" and not d["kennung"]):
+        haupt.set_sensitive(False)
+    h.knopf(_("Abbrechen") if not zustand["fertig"] else _("Schließen"), lambda h: h.schliessen(), abbrechen=True)
+    h.zeigen()
+
+
+def programme_jetzt():
+    if not shutil.which("flatpak"):
+        return set()
+    r = subprocess.run(["flatpak", "list", "--app", "--columns=application"], stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, text=True)
+    return {z.strip() for z in r.stdout.splitlines() if z.strip()}
+
+
+def main():
+    a = sys.argv[1:]
+    if len(a) == 2 and a[0] == "--test":
+        p = pfad_aus(a[1])
+        d = lesen(p)
+        print(d["art"], d["kennung"], d["titel"], d["zweig"], d["arch"], "laufzeit" if d["laufzeit"] else "programm",
+              " ".join(befehl(p, d, "--system")), sep="\t")
+        return
+    if not a:
+        print(__doc__.strip())
+        return
+    dialog(pfad_aus(a[0]))       # bei mehreren Dateien reicht ein Fenster
+
+
+if __name__ == "__main__":
+    main()
