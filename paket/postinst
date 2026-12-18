@@ -79,6 +79,11 @@ fi
 # Kamera: auf Macs mit FaceTime-HD-Kamera (2013 bis 2017) steht "Kamera einrichten" gleich nach dem Update im
 # Programm-Menue und in Spotlight, fuer alle Konten; auf allen anderen Macs gibt es den Eintrag nicht
 [ -x /usr/local/sbin/boskoop-kamera ] && /usr/local/sbin/boskoop-kamera eintrag >/dev/null 2>&1 || true
+# Studio 1810: ist es gerade angesteckt, gleich den passenden Treiber bauen (im Hintergrund, rund 2 Minuten)
+if [ -d /run/systemd/system ]; then
+    udevadm control --reload >/dev/null 2>&1 || true
+    systemctl --no-block start boskoop-studio1810.service >/dev/null 2>&1 || true
+fi
 
 # Eigene Namen statt Apple-Namen (Finder -> Spürnase, Time Machine -> Einmachglas) in alten Eintraegen
 [ -x /usr/local/sbin/boskoop-eigene-namen ] && /usr/local/sbin/boskoop-eigene-namen /usr/local/share/applications >/dev/null 2>&1 || true

@@ -422,6 +422,12 @@ put $C/programme/eigene-namen/boskoop-namen.trigger  usr/share/flatpak/triggers/
 put $C/programme/audio/51-boskoop-presonus-studio-1810.lua   usr/share/wireplumber/main.lua.d/51-boskoop-presonus-studio-1810.lua 644
 put $C/programme/audio/51-boskoop-presonus-studio-1810.conf  usr/share/wireplumber/wireplumber.conf.d/51-boskoop-presonus-studio-1810.conf 644
 put $C/programme/audio/51-boskoop-groesserer-puffer.conf     usr/share/pipewire/pipewire.conf.d/51-boskoop-groesserer-puffer.conf 644
+# Studio 1810: eigener snd-usb-audio (Linux 7.0.14 + 1810 wie 1810c) per DKMS, beim Anstecken eingerichtet
+ST=$C/programme/studio1810
+put $ST/boskoop-studio1810 usr/local/sbin/boskoop-studio1810 755
+put $ST/70-boskoop-studio1810.rules etc/udev/rules.d/70-boskoop-studio1810.rules 644
+put $ST/boskoop-studio1810.service etc/systemd/system/boskoop-studio1810.service 644
+for f in "$ST"/treiber-7.0/*; do put "$f" "usr/share/boskoop/studio1810/treiber-7.0/$(basename "$f")" 644; done
 
 # ---------- AirPlay-Lautsprecher als Tonausgabe (PipeWire RAOP) ----------
 put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/pipewire.conf.d/boskoop-airplay.conf 644
