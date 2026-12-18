@@ -240,8 +240,13 @@ def suchen(a):
     if os.getuid() == 0:
         try:
             os.makedirs(os.path.dirname(STAND), exist_ok=True)
-            with open(STAND, "w", encoding="utf-8") as f:
-                json.dump({"zeit": erg["zeit"], "anzahl": len(updates) + len(erg["flatpak"]) + len(erg["firmware"])}, f)
+            # ganzes Ergebnis merken: die Seite zeigt es sofort, waehrend sie neu sucht (die Suche dauert auf
+            # alten Macs bis zu einer Minute)
+            with open(STAND + ".neu", "w", encoding="utf-8") as f:
+                json.dump(dict(erg, anzahl=len(updates) + len(erg["flatpak"]) + len(erg["firmware"]),
+                               sprache=a["sprache"]), f, ensure_ascii=False)
+            os.chmod(STAND + ".neu", 0o644)
+            os.replace(STAND + ".neu", STAND)
         except OSError:
             pass
     melde(json.dumps(erg, ensure_ascii=False))
@@ -338,8 +343,11 @@ def installieren(a):
     log("---- Softwareupdate fertig, Fehler: %s" % (",".join(fehler) or "keine"))
     try:
         os.makedirs(os.path.dirname(STAND), exist_ok=True)
-        with open(STAND, "w", encoding="utf-8") as f:
-            json.dump({"zeit": int(time.time()), "anzahl": 0}, f)
+        with open(STAND + ".neu", "w", encoding="utf-8") as f:
+            json.dump({"zeit": int(time.time()), "anzahl": 0, "apt": [], "boskoop": None, "flatpak": [],
+                       "firmware": [], "installiert": True}, f)
+        os.chmod(STAND + ".neu", 0o644)
+        os.replace(STAND + ".neu", STAND)
     except OSError:
         pass
     if fehler:

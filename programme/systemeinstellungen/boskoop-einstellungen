@@ -1614,6 +1614,7 @@ def bereich_info(fenster):
 SU_HELFER = "/usr/local/sbin/boskoop-aktualisieren"
 SU_AKTION = "at.macfixer.boskoop-softwareupdate"
 SU_AUTO = "/var/lib/linuxmint/mintupdate-automatic-upgrades-enabled"
+SU_STAND = "/var/lib/boskoop/softwareupdate-stand.json"     # letzte Suche (schreibt boskoop-aktualisieren)
 SU_LAEUFT = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "boskoop",
                          "softwareupdate-laeuft")
 
@@ -1668,6 +1669,7 @@ class Softwareupdate:
         self.ende = {}
         self.fehler = None
         self.nachher_installieren = False
+        self.im_hintergrund = False     # zeigt das letzte Ergebnis, sucht dabei schon neu
         self.beobachter = []
 
     def melden(self):
@@ -1684,11 +1686,33 @@ class Softwareupdate:
                 + len(e.get("firmware", [])))
 
     # -------- suchen
-    def suchen(self, danach_installieren=False):
-        if self.zustand in ("suche", "laeuft"):
+    def letzte_suche(self):
+        """Ergebnis der letzten Suche (auch vom Melder), damit die Seite nicht leer wartet."""
+        if os.environ.get("BOSKOOP_SU_PROBE"):
+            return False
+        try:
+            with open(SU_STAND, encoding="utf-8") as f:
+                erg = json.load(f)
+        except (OSError, ValueError):
+            return False
+        if not isinstance(erg.get("apt"), list) or time.time() - erg.get("zeit", 0) > 2 * 86400:
+            return False
+        erg.setdefault("flatpak_benutzer", [])
+        self.erg = erg
+        self.zeit = erg.get("zeit", 0)
+        self.zustand = "liste" if self.anzahl() else "aktuell"
+        return True
+
+    def suchen(self, danach_installieren=False, leise=False):
+        if self.zustand == "laeuft" or self.im_hintergrund or self.zustand == "suche":
             self.nachher_installieren = self.nachher_installieren or danach_installieren
+            self.melden()
             return
-        self.zustand = "suche"
+        if not danach_installieren and ((self.zustand == "leer" and self.letzte_suche()) or
+                                        (leise and self.zustand in ("liste", "aktuell"))):
+            self.im_hintergrund = True
+        else:
+            self.zustand = "suche"
         self.nachher_installieren = danach_installieren
         self.melden()
         threading.Thread(target=self._suchen, daemon=True).start()
@@ -1727,6 +1751,11 @@ class Softwareupdate:
         GLib.idle_add(self._gesucht, erg)
 
     def _gesucht(self, erg):
+        hintergrund, self.im_hintergrund = self.im_hintergrund, False
+        if self.zustand == "laeuft":
+            return False
+        if erg is None and hintergrund:
+            return self.melden()        # das letzte Ergebnis bleibt stehen
         self.zeit = time.time()
         if erg is None:
             self.erg = None
@@ -1744,7 +1773,11 @@ class Softwareupdate:
 
     # -------- installieren
     def installieren(self):
-        if self.zustand in ("laeuft", "suche"):
+        if self.zustand == "suche" or self.im_hintergrund:
+            self.nachher_installieren = True        # gleich nach der laufenden Suche
+            self.melden()
+            return
+        if self.zustand == "laeuft":
             return
         e = self.erg or {}
         self.schritte = []
@@ -1869,10 +1902,14 @@ def su_erklaerung(erg):
     rest = [g for g in erg.get("apt", []) if g["art"] != "boskoop"]
     neu = erg.get("boskoop")
     if neu:
-        punkte = [z.lstrip("•-* ").strip() for z in neu.get("neu", [])]
-        punkte = [p for p in punkte if p and not p.lower().startswith(("neues für", "what's new"))]
+        # Paketbeschreibung: Kopfzeilen ("Neu in dieser Version (…):", "Version …:"), Punkte ("• …"),
+        # danach ein Absatz ueber boskoop und der Link zu allen Aenderungen
+        alle = [z.strip() for z in neu.get("neu", []) if z.strip()]
+        alle = [z for z in alle if not z.lower().startswith(("neues für", "what's new"))]
+        punkte = [z.lstrip("•-* ").strip() for z in alle if z.startswith(("•", "- ", "* "))]
         grund, _p, bau = neu["version"].partition("+")
-        zeilen.append(("boskoop", _("Neues von boskoop %s") % ("%s (%s)" % (grund, bau) if bau else grund), punkte))
+        zeilen.append(("boskoop", _("Neues von boskoop %s") % ("%s (%s)" % (grund, bau) if bau else grund),
+                       (punkte, alle)))
     if rest:
         sicher = sum(1 for g in rest if g["art"] in ("sicherheit", "kernel"))
         kern = any(g["art"] == "kernel" for g in rest)
@@ -1967,6 +2004,13 @@ def bereich_softwareupdate(fenster):
             return ""
         return _("Zuletzt gesucht: %s") % time.strftime("%H:%M", time.localtime(su.zeit))
 
+    def suchzeile():
+        if su.nachher_installieren:
+            return _("Startet gleich nach der Suche …")
+        if su.im_hintergrund:
+            return _("Sucht nach neuen Updates …")
+        return zuletzt() or None
+
     def bauen():
         for c in status.get_children():
             status.remove(c)
@@ -1978,27 +2022,28 @@ def bereich_softwareupdate(fenster):
         elif z == "aktuell":
             status.pack_start(kasten(
                 kopfzeile(("gruen", "object-select-symbolic"), _("Dein Mac ist auf dem neuesten Stand"),
-                          " · ".join(x for x in ((_("boskoop %s") % boskoop_version()) if boskoop_version() else "", zuletzt()) if x)),
+                          " · ".join(x for x in ((_("boskoop %s") % boskoop_version()) if boskoop_version() else "",
+                                                 suchzeile()) if x)),
                 knopfleiste(knopf(_("Erneut suchen"), lambda: su.suchen()))), False, False, 0)
         elif z == "liste":
             erg = su.erg or {}
             teile = su_erklaerung(erg)
             box = kasten(kopfzeile(("blau", "software-update-available-symbolic"), _("Updates verfügbar"),
-                                   zuletzt() or None))
+                                   suchzeile()))
             for art, titel, punkte in teile:
                 h = Gtk.Box(spacing=10)
                 h.pack_start(Kachel(*SU_KACHEL[art], 24), False, False, 0)
                 v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
                 v.pack_start(label(titel, wrap=True), False, False, 0)
-                if art == "boskoop" and punkte:
-                    for p in punkte[:4]:
+                if art == "boskoop":
+                    kurz, alle = punkte
+                    for p in kurz[:4]:
                         v.pack_start(label("• " + p, "dim klein", wrap=True), False, False, 0)
-                    punkte = punkte[4:]
+                    punkte = alle if len(kurz) > 4 or len(alle) > len(kurz) else []
                 if punkte:
                     ex = Gtk.Expander(label=_("Mehr anzeigen") if art == "boskoop" else _("Details"))
                     ex.get_style_context().add_class("klein")
-                    t = label("\n".join(("• " if art == "boskoop" else "") + p for p in punkte[:200]),
-                              "dim klein", wrap=True)
+                    t = label("\n".join(punkte[:200]), "dim klein", wrap=True)
                     t.set_selectable(True)
                     ex.add(t)
                     v.pack_start(ex, False, False, 0)
@@ -2115,7 +2160,7 @@ def bereich_softwareupdate(fenster):
         else:
             su.suchen(danach_installieren=True)
     elif su.zustand == "leer" or (su.zustand in ("aktuell", "liste", "fehler") and time.time() - su.zeit > 1800):
-        su.suchen()
+        su.suchen(leise=True)
     return s
 
 
