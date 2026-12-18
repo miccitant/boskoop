@@ -15,9 +15,16 @@ Programm, das aussieht und sich anfühlt wie Launchpad:
 - **Schließen** wie am Mac: Klick ins Leere, esc, ein Programm starten, ⌘Tab oder nochmal das Dock-Symbol.
 - **Bewegung:** geht in 240 ms weich auf (Symbole kommen leicht vergrößert herein) und in 170 ms zu. Mit
   „Bewegung reduzieren“ (Bedienungshilfen) gibt es gar keine Animation.
-- **Schnell:** ab dem Anmelden steht er im Hintergrund bereit (Autostart `boskoop-obstkorb --dienst`, rund 60 MB, nur
-  auf Macs mit mindestens 3 GB) und geht sofort auf. Beim Auf- und Zugehen wird die Seite als ein fertiges Bild
-  vergrößert und eingeblendet, nicht jedes Symbol einzeln.
+- **Schnell:** ab dem Anmelden steht er im Hintergrund bereit (Autostart `boskoop-obstkorb --dienst`, rund 60 MB, auf
+  Macs ab 1,5 GB) und geht sofort auf. Beim Auf- und Zugehen wird die Seite als ein fertiges Bild vergrößert und
+  eingeblendet, nicht jedes Symbol einzeln.
+- **Wartet nie:** fertig gerechnete Symbole, das verschwommene Schreibtischbild und die Suchwörter liegen in
+  `~/.cache/boskoop/obstkorb/` (ein SVG-Symbol zu rechnen kostet auf alten Macs bis zu 50 ms, es von dort zu lesen fast
+  nichts). Fehlt noch ein Symbol, steht ein zarter Platzhalter da und das Symbol blendet in 150 ms ein, sobald es fertig
+  ist. Ob das Schreibtischbild noch dasselbe ist, wird nebenher nachgesehen; ein neues wird in einem eigenen Faden
+  gerechnet.
+- **Flüssig blättern:** Symbole und Namen stehen immer auf ganzen Bildpunkten (an krummen Stellen müsste cairo jedes
+  Bild umrechnen, rund fünfmal langsamer), und beim Blättern wird nur der Symbolbereich neu gemalt.
 
 Abschalten für ein Konto: `touch ~/.config/boskoop/obstkorb-nicht-bereithalten` (dann startet er bei jedem Öffnen neu,
 knapp eine Sekunde). Das alte Xfce-Fenster statt des Obstkorbs: `touch ~/.config/boskoop/obstkorb-klassisch`.

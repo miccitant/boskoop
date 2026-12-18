@@ -3,7 +3,7 @@
 # Vogelperspektive -> Programme. Steht er im Hintergrund bereit (ab dem Anmelden, --dienst), bekommt er nur
 # das Signal USR1 und geht sofort auf; sonst startet er neu (auf alten Macs knapp eine Sekunde).
 #   boskoop-obstkorb            zeigen (nochmal: schliessen)
-#   boskoop-obstkorb --dienst   im Hintergrund bereitstellen (Autostart). Nur mit mindestens 3 GB
+#   boskoop-obstkorb --dienst   im Hintergrund bereitstellen (Autostart). Nur mit mindestens 1,5 GB
 #                               Arbeitsspeicher und wenn nicht abgeschaltet
 #                               (~/.config/boskoop/obstkorb-nicht-bereithalten)
 # Lieber das alte Xfce-Fenster (Liste mit Kategorien): touch ~/.config/boskoop/obstkorb-klassisch
@@ -18,7 +18,7 @@ PD=${XDG_RUNTIME_DIR:-/tmp}/boskoop-obstkorb.pid
 if [ "$1" = --dienst ]; then
     [ -e "$K/obstkorb-nicht-bereithalten" ] && exit 0
     kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
-    [ "${kb:-0}" -ge 3000000 ] || exit 0
+    [ "${kb:-0}" -ge 1500000 ] || exit 0
     exec "$F" --dienst
 fi
 P=$(cat "$PD" 2>/dev/null)
