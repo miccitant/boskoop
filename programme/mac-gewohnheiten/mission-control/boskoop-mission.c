@@ -29,6 +29,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include <X11/XF86keysym.h>
 #include <X11/extensions/Xcomposite.h>
 #include <X11/extensions/Xrender.h>
 #include <X11/extensions/Xrandr.h>
@@ -110,6 +111,7 @@ static void nachricht (Window w, const char *typ, long a0, long a1, long a2);
 
 static Atom A(const char *n) { return XInternAtom (d, n, False); }
 
+static double geoeffnet;   /* Zeitpunkt (ms), ab dem die Uebersicht die Tastatur hat */
 static double jetzt (void)
 {
   struct timespec t;
@@ -1316,6 +1318,7 @@ int main (int argc, char **argv)
   XSetSelectionOwner (d, auswahl, win, CurrentTime);
   for (i = 0; i < 50 && XGrabKeyboard (d, win, True, GrabModeAsync, GrabModeAsync, CurrentTime) != GrabSuccess; i++)
     usleep (10000);
+  geoeffnet = jetzt ();
   XSync (d, False);
   if (geste && touchegg)
     {
@@ -1457,6 +1460,14 @@ int main (int argc, char **argv)
         case KeyPress:
           {
             KeySym k = XLookupKeysym (&e.xkey, 0);
+            /* wie am Mac: die Mission-Control-Taste (F3) nochmal schliesst wieder.  Solange die Uebersicht offen
+             * ist, hat sie die Tastatur, die Taste kommt also hier an und nicht beim Tastenkuerzel.
+             * Gedrueckt halten (Tastenwiederholung) in den ersten 0,4 s schliesst nicht gleich wieder. */
+            if (k == XF86XK_LaunchA || k == XK_F3)
+              {
+                if (jetzt () - geoeffnet > 400) beenden (-1);
+                break;
+              }
             if (k == XK_Alt_L || k == XK_Alt_R || k == XK_Meta_L || k == XK_Meta_R)
               { alle_x = 1; malen (1, -1); break; }
             /* ⌃ am Mac = Super hier (Toshy): ⌃← ⌃→ wechselt den Schreibtisch, ⌃↑ ⌃↓ schliesst, ⌃1..9 springt */
