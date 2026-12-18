@@ -1514,7 +1514,7 @@ class Obstkorb:
             with open(PIDDATEI, "w") as f:
                 f.write(str(os.getpid()))
             GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.signal)
-            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: self.beenden() or False)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.signal_ende)
             monitor = Gio.AppInfoMonitor.get()
             monitor.connect("changed", self.programme_geaendert)
             self.monitor = monitor
@@ -1552,6 +1552,13 @@ class Obstkorb:
 
     def beenden(self):
         Gtk.main_quit()
+
+    def signal_ende(self):
+        # beenden; falls die Hauptschleife das nicht schafft (am MintBook ist ein alter Dienst auf SIGTERM
+        # stehen geblieben), nach einer Sekunde hart
+        GLib.timeout_add(1000, lambda: os._exit(0))
+        self.beenden()
+        return False
 
     def lauf(self):
         Gtk.main()
