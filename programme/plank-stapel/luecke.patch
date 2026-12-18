@@ -1,0 +1,164 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -1177,6 +1177,9 @@
+ 			if (transient_items.size > 0)
+ 				return true;
+ 			
++			if (controller.position_manager.luecke_laeuft ())
++				return true;
++			
+ 			foreach (var item in current_items)
+ 				if (item_animation_needed (item, frame_time))
+ 					return true;
+--- lib/DragManager.vala
++++ lib/DragManager.vala
+@@ -295,8 +295,19 @@
+ 			
+ 			if (DragNeedsCheck && item != null && item.can_accept_drop (drag_data))
+ 				item.accept_drop (drag_data);
+-			else if (!controller.prefs.LockItems && provider != null && provider.can_accept_drop (drag_data))
++			else if (!controller.prefs.LockItems && provider != null && provider.can_accept_drop (drag_data)) {
+ 				provider.accept_drop (drag_data);
++				// boskoop: das neue Symbol steht sofort in der Luecke, ohne Herunterfallen und ohne dass die
++				// Nachbarn erst zusammen- und wieder auseinanderruecken
++				if (!DragNeedsCheck) {
++					unowned DockItemProvider? p = (provider as DockItemProvider);
++					foreach (var uri in drag_data) {
++						unowned DockItem? neu = (p != null ? p.item_for_uri (uri) : null);
++						if (neu != null)
++							neu.AddTime = GLib.get_monotonic_time () - 10000000;
++					}
++				}
++			}
+ 			
+ 			ExternalDragActive = false;
+ 			return true;
+@@ -459,6 +470,9 @@
+ 					position_manager.get_hover_position (hovered_item, out hx, out hy);
+ 					hover.set_text (hovered_item.get_drop_text ());
+ 					hover.show_at (hx, hy, position_manager.Position);
++				} else if (!DragNeedsCheck) {
++					// boskoop: die Luecke zeigt, wo es hinkommt (wie am Mac), kein Hinweis-Schild
++					hover.hide ();
+ 				} else if (hide_manager.Hovered && !controller.prefs.LockItems) {
+ 					int hx = x, hy = y;
+ 					position_manager.get_hover_position_at (ref hx, ref hy);
+--- lib/PositionManager.vala
++++ lib/PositionManager.vala
+@@ -814,6 +814,10 @@
+ 			// We need a number that is 1 when ZoomIn is 0, and ZoomPercent when ZoomIn is 1.
+ 			// Then we treat this as if it were the ZoomPercent for the rest of the calculation.
+ 			bool expand_for_drop = (controller.drag_manager.ExternalDragActive && !prefs.LockItems);
++			// boskoop: ein Programm (.desktop) wird ins Dock gezogen: echte Luecke statt Spreizen (siehe luecke_setzen)
++			bool luecke = expand_for_drop && !controller.drag_manager.DragNeedsCheck;
++			if (luecke)
++				expand_for_drop = false;
+ 			bool zoom_enabled = prefs.ZoomEnabled;
+ 			double zoom_in_progress = (zoom_enabled || expand_for_drop ? renderer.zoom_in_progress : 0.0);
+ 			double zoom_in_percent = (zoom_enabled ? 1.0 + (ZoomPercent - 1.0) * zoom_in_progress : 1.0);
+@@ -944,6 +948,11 @@
+ 					center.x += icon_size + ItemPadding;
+ 			}
+ 			
++			if (luecke)
++				luecke_setzen (items, renderer.zoom_in_progress);
++			else
++				luecke_pos = -1.0;
++			
+ 			if (post_func != null)
+ 				post_func (draw_values);
+ 			
+@@ -1147,8 +1156,93 @@
+ 		 *
+ 		 * @param container a container or NULL 
+ 		 */
++		// boskoop: Luecke wie am Mac. Wird ein Programm ins Dock gezogen, gehen die beiden Symbole links und rechts
++		// vom Zeiger auseinander und machen genau einem Symbol Platz; dort wird es abgelegt. Die Luecke wandert weich
++		// mit (luecke_pos laeuft dem Ziel nach), die Symbole dazwischen gleiten hinueber. Bei "Bewegung reduzieren"
++		// springt sie. Das mittige Dock wird dabei breiter, die Hintergrundflaeche waechst mit.
++		double luecke_pos = -1.0;
++		double luecke_ziel = -1.0;
++		int64 luecke_zeit = 0;
++		const double LUECKE_TAU = 60000.0;  // Mikrosekunden: nach rund 0,2 s ist die Luecke am neuen Platz
++		
++		static bool luecke_animiert ()
++		{
++			bool an = true;
++			Gtk.Settings.get_default ().get ("gtk-enable-animations", out an);
++			return an;
++		}
++		
++		inline double haupt (PointD p)
++		{
++			return is_horizontal_dock () ? p.x : p.y;
++		}
++		
++		double zeiger_haupt ()
++		{
++			var c = controller.renderer.local_cursor;
++			return is_horizontal_dock () ? c.x : c.y;
++		}
++		
++		public bool luecke_laeuft ()
++		{
++			return luecke_pos >= 0.0 && Math.fabs (luecke_pos - luecke_ziel) > 0.002;
++		}
++		
++		void luecke_setzen (Gee.ArrayList<unowned DockItem> items, double auf)
++		{
++			var z = zeiger_haupt ();
++			var k = 0;
++			foreach (unowned DockItem item in items) {
++				var v = draw_values[item];
++				if (v != null && haupt (v.static_center) < z)
++					k++;
++			}
++			luecke_ziel = k - 0.5;
++			var jetzt = GLib.get_monotonic_time ();
++			if (luecke_pos < 0.0 || !luecke_animiert ()) {
++				luecke_pos = luecke_ziel;
++			} else {
++				var dt = (double) (jetzt - luecke_zeit);
++				luecke_pos += (luecke_ziel - luecke_pos) * (1.0 - Math.exp (-dt / LUECKE_TAU));
++				if (Math.fabs (luecke_pos - luecke_ziel) <= 0.002)
++					luecke_pos = luecke_ziel;
++			}
++			luecke_zeit = jetzt;
++			
++			var platz = (IconSize + ItemPadding) * auf;
++			var i = 0;
++			foreach (unowned DockItem item in items) {
++				var v = draw_values[item];
++				var d = (i++) - luecke_pos;
++				if (v == null)
++					continue;
++				var s = platz * double.max (-0.5, double.min (0.5, d));
++				if (is_horizontal_dock ())
++					v.center = { v.center.x + s, v.center.y };
++				else
++					v.center = { v.center.x, v.center.y + s };
++			}
++		}
++		
+ 		public unowned DockItem? get_current_target_item (DockContainer? container = null)
+ 		{
++			// boskoop: beim Ablegen in die Luecke kommt das neue Symbol vor das erste Symbol rechts vom Zeiger
++			if (luecke_pos >= 0.0) {
++				var z = zeiger_haupt ();
++				unowned DockItem? ziel = null;
++				var beste = double.MAX;
++				var it = draw_values.map_iterator ();
++				while (it.next ()) {
++					DockItem? item = (it.get_key () as DockItem);
++					var m = haupt (it.get_value ().static_center);
++					if (item != null && m > z && m < beste && (container == null || item.Container == container)) {
++						beste = m;
++						ziel = item;
++					}
++				}
++				return ziel;
++			}
++
+ 			unowned DockRenderer renderer = controller.renderer;
+ 			var cursor = renderer.local_cursor;
+ 			var offset = (int) ((renderer.zoom_in_progress * ZoomIconSize + ItemPadding) / 2.0);
