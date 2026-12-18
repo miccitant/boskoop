@@ -55,7 +55,9 @@ class Hinweis:
         w.set_position(Gtk.WindowPosition.CENTER)
         w.set_keep_above(True)
         w.set_skip_taskbar_hint(False)
-        w.set_icon_name(symbol)
+        datei = symbol.startswith("/")
+        if not datei:
+            w.set_icon_name(symbol)
         screen = w.get_screen()
         vis = screen.get_rgba_visual()
         rund = bool(vis and screen.is_composited())
@@ -75,8 +77,17 @@ class Hinweis:
         k.set_size_request(breite, -1)
         w.add(k)
 
-        bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DIALOG)
-        bild.set_pixel_size(64)
+        bild = None
+        if datei:                      # Symbol als Bilddatei (z. B. aus dem Flathub-Katalog)
+            try:
+                from gi.repository import GdkPixbuf
+                bild = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_size(symbol, 64, 64))
+                w.set_icon(bild.get_pixbuf())
+            except Exception:
+                bild = None
+        if bild is None:
+            bild = Gtk.Image.new_from_icon_name("system-software-install" if datei else symbol, Gtk.IconSize.DIALOG)
+            bild.set_pixel_size(64)
         bild.set_margin_bottom(12)
         k.pack_start(bild, False, False, 0)
 
