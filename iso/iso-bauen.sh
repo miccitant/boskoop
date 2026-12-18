@@ -77,6 +77,8 @@ sudo -u "$BENUTZER" sh "$C/programme/tippen-ueberall/deb-bauen.sh" "$D/debs"
 # boskoops eigene Programme als Paket "boskoop": so bekommt das installierte System spaeter
 # Updates ueber die Paketquelle (siehe paket/LIESMICH.md)
 sudo -u "$BENUTZER" sh "$C/paket/deb-bauen.sh" "$D/debs"
+# Fertige Pakete aus neuerem Ubuntu (z. B. apfs-dkms, das ab Linux 7.0 sonst jedes Kernel-Update abbricht)
+sudo -u "$BENUTZER" sh "$C/paket/fremd/holen.sh" "$D/debs"
 
 SCHRITT="== 2/6 Mint entpacken"; echo "$SCHRITT"
 aufraeumen; rm -rf "$W"; mkdir -p "$W/iso"
@@ -161,7 +163,7 @@ efi32_einbauen() {
     SEED=$(grep -o 'file=/cdrom/[^ ]*\.seed' "$W/grub.cfg" | head -1 | sed 's#^file=/cdrom/##')
     if [ -n "$SEED" ] && xorriso -osirrox on -indev "$ISO" -extract "/$SEED" "$W/seed" >/dev/null 2>&1; then
         mkdir -p "$W/neu/$(dirname "$SEED")"; cp "$W/seed" "$W/neu/$SEED"
-        CMD="/usr/local/sbin/boskoop-efi32 /target || true"
+        CMD="/usr/local/sbin/boskoop-isight nachinstallieren /target || true; /usr/local/sbin/boskoop-efi32 /target || true"
         if grep -q 'ubiquity/success_command' "$W/neu/$SEED"; then
             sed -i "s#\(ubiquity/success_command string \)#\1$CMD; #" "$W/neu/$SEED"
         else echo "ubiquity ubiquity/success_command string $CMD" >> "$W/neu/$SEED"; fi
@@ -171,7 +173,7 @@ efi32_einbauen() {
         # Mint 22.3 startet ohne Preseed-Datei: eigene mitgeben und in Schritt 5 in die Startzeilen haengen
         SEED=preseed/boskoop.seed; SEED_NEU=ja
         mkdir -p "$W/neu/preseed"
-        echo "ubiquity ubiquity/success_command string /usr/local/sbin/boskoop-efi32 /target || true" > "$W/neu/$SEED"
+        echo "ubiquity ubiquity/success_command string /usr/local/sbin/boskoop-isight nachinstallieren /target || true; /usr/local/sbin/boskoop-efi32 /target || true" > "$W/neu/$SEED"
         EXTRA="$EXTRA -map $W/neu/$SEED /$SEED"
         echo "Installer-Befehl (eigene Preseed-Datei): $(cat "$W/neu/$SEED")"
     fi
@@ -195,6 +197,12 @@ for f in boot/grub/grub.cfg boot/grub/loopback.cfg isolinux/live.cfg; do
     if [ -n "$SEED_NEU" ] && [ -s "$W/neu/$f" ]; then
         sed -i "/boot=casper/{/file=\/cdrom\//!s#boot=casper#boot=casper file=/cdrom/$SEED#}" "$W/neu/$f"
         grep -q "file=/cdrom/$SEED" "$W/neu/$f" || echo "HINWEIS: keine Startzeile mit boot=casper in $f"
+    fi
+    # Alte Broadcom-WLAN-Chips (z. B. BCM4321 im MacBook 2008): die Start-RAM-Disk von Mint laedt sonst
+    # ssb/ssb_hcd und haelt den Chip fest, der richtige Treiber wl findet dann kein Geraet ("Kein WLAN-Geraet").
+    # Im installierten System sperrt broadcom-sta-dkms ssb schon (/etc/modprobe.d), im Live-System nur so.
+    if [ -s "$W/neu/$f" ]; then
+        sed -i '/boot=casper/{/modprobe\.blacklist=/!s#boot=casper#boot=casper modprobe.blacklist=ssb,ssb_hcd#}' "$W/neu/$f"
     fi
 done
 # Live-Stick auf Deutsch (Standard) oder Englisch starten

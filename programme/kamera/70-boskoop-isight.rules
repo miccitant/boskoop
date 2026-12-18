@@ -1,0 +1,3 @@
+# Erste eingebaute iSight (MacBook 2006-2008, MacBook Pro 2006-2007, iMac Core Duo) startet ohne Firmware:
+# boskoop-isight holt sie einmal aus dem Mac OS X auf diesem Mac (siehe boskoop-isight). Danach lädt Linux sie selbst.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="05ac", ATTR{idProduct}=="8300", TAG+="systemd", ENV{SYSTEMD_WANTS}+="boskoop-isight.service"

@@ -14,13 +14,14 @@ rund 40 MB) und geht dann sofort auf; das kleine Skript boskoop-obstkorb schickt
   boskoop-obstkorb-fenster --dienst   im Hintergrund bereitstehen, USR1 oeffnet oder schliesst
   boskoop-obstkorb-fenster --bild DATEI [--seite N] [--suche TEXT] [--ordner]   Bildschirmfoto (Test)
 """
-import ast
 import gettext
+import hashlib
 import json
 import math
 import os
 import signal
 import sys
+import threading
 import time
 
 import cairo
@@ -39,6 +40,8 @@ PIDDATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-ob
 HOME = os.path.expanduser("~")
 KONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "boskoop")
 REIHENFOLGE = os.path.join(KONF, "obstkorb.json")
+# fertig gerechnete Symbole, verschwommenes Schreibtischbild und Suchwoerter: beim naechsten Start sofort da
+LAGER = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "boskoop", "obstkorb")
 LUPE = "/usr/local/bin/boskoop-spotlight-fenster"
 # zur Fehlersuche: BOSKOOP_OBSTKORB_PROTOKOLL=datei schreibt jedes Roll-Ereignis mit
 PROTOKOLL = open(os.environ["BOSKOOP_OBSTKORB_PROTOKOLL"], "a") if os.environ.get("BOSKOOP_OBSTKORB_PROTOKOLL") else None
@@ -101,6 +104,19 @@ def mac_begriffe():
         os.path.dirname(os.path.abspath(__file__)), "..", "mac-gewohnheiten", "spotlight", "boskoop-spotlight")
     woerter = {}
     try:
+        stempel = "%s|%d" % (pfad, os.stat(pfad).st_mtime_ns)
+    except OSError:
+        return woerter
+    lager = os.path.join(LAGER, "suchwoerter.json")
+    try:
+        with open(lager, encoding="utf-8") as f:
+            d = json.load(f)
+        if d.get("stempel") == stempel and isinstance(d.get("woerter"), dict):
+            return d["woerter"]
+    except (OSError, ValueError, AttributeError):
+        pass
+    import ast  # nur wenn sich die Lupe geaendert hat (der Quelltext ist gross, Zerlegen kostet auf alten Macs Zeit)
+    try:
         baum = ast.parse(open(pfad, encoding="utf-8").read())
     except (OSError, SyntaxError, ValueError):
         return woerter
@@ -118,7 +134,70 @@ def mac_begriffe():
             for z in ziele.elts:
                 if isinstance(z, ast.Constant) and isinstance(z.value, str) and z.value.endswith(".desktop"):
                     woerter.setdefault(z.value[:-8], []).extend(";".join(texte).split(";"))
+    lager_schreiben(lager, json.dumps({"stempel": stempel, "woerter": woerter}, ensure_ascii=False).encode())
     return woerter
+
+
+def lager_schreiben(datei, daten):
+    try:
+        os.makedirs(os.path.dirname(datei), exist_ok=True)
+        tmp = "%s.%d.neu" % (datei, os.getpid())
+        with open(tmp, "wb") as f:
+            f.write(daten)
+        os.replace(tmp, datei)
+    except OSError:
+        pass
+
+
+def symbol_rechnen(gicon, groesse, f):
+    """Symbol als cairo-Flaeche. Fertig gerechnete Symbole liegen im Lager (~/.cache/boskoop/obstkorb): ein
+    SVG-Symbol zu zeichnen dauert auf alten Macs bis zu 50 ms, es aus dem Lager zu lesen fast nichts."""
+    thema = Gtk.IconTheme.get_default()
+    info = None
+    try:
+        info = thema.lookup_by_gicon_for_scale(gicon, groesse, f, Gtk.IconLookupFlags.FORCE_SIZE)
+    except (TypeError, GLib.Error):
+        info = None
+    if info is None:
+        info = thema.lookup_icon_for_scale("application-x-executable", groesse, f, Gtk.IconLookupFlags.FORCE_SIZE)
+    px = groesse * f
+    datei = None
+    quelle = info.get_filename() if info else None
+    if quelle:
+        try:
+            stempel = "%s|%d|%d" % (quelle, os.stat(quelle).st_mtime_ns, px)
+            datei = os.path.join(LAGER, "symbole", hashlib.sha1(stempel.encode()).hexdigest() + ".argb")
+            with open(datei, "rb") as d:
+                roh = d.read()
+            if len(roh) == px * px * 4:
+                flaeche = cairo.ImageSurface.create_for_data(bytearray(roh), cairo.FORMAT_ARGB32, px, px, px * 4)
+                flaeche.set_device_scale(f, f)
+                return flaeche
+        except OSError:
+            pass
+    try:
+        pb = info.load_icon() if info else None
+    except GLib.Error:
+        pb = None
+    flaeche = cairo.ImageSurface(cairo.FORMAT_ARGB32, px, px)
+    if pb is not None:
+        if pb.get_width() != px or pb.get_height() != px:
+            pb = pb.scale_simple(px, px, 2)
+        cr = cairo.Context(flaeche)
+        Gdk.cairo_set_source_pixbuf(cr, pb, 0, 0)
+        cr.paint()
+    flaeche.flush()
+    if datei and flaeche.get_stride() == px * 4:
+        ordner = os.path.dirname(datei)
+        try:
+            if os.path.isdir(ordner) and len(os.listdir(ordner)) > 800:
+                for alt in os.listdir(ordner):  # alte Symbole (anderes Thema, andere Groesse) wegraeumen
+                    os.unlink(os.path.join(ordner, alt))
+        except OSError:
+            pass
+        lager_schreiben(datei, bytes(flaeche.get_data()))
+    flaeche.set_device_scale(f, f)
+    return flaeche
 
 
 # ------------------------------------------------------------------------------------------- Programme
@@ -257,17 +336,11 @@ def weichzeichnen(pb, W, H):
     return bild
 
 
-def schreibtischbild():
-    """Pfad und Aenderungszeit des Schreibtischbilds (Xfce), oder None"""
+def schreibtischbild(aus):
+    """Pfad und Aenderungszeit des Schreibtischbilds aus der Ausgabe von xfconf-query -l -v, oder None"""
     test = os.environ.get("BOSKOOP_OBSTKORB_BILD")
     if test and os.path.isfile(test):
         return test, os.path.getmtime(test)
-    try:
-        import subprocess
-        aus = subprocess.run(["xfconf-query", "-c", "xfce4-desktop", "-l", "-v"], capture_output=True,
-                             text=True, timeout=2).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
     kandidaten = []
     for z in aus.splitlines():
         teile = z.split(None, 1)
@@ -362,6 +435,10 @@ class Fenster(Gtk.Window):
         self.kacheln = []
         self.neu_laden = True
         self.symbole = {}      # (id, groesse, faktor) -> cairo-Flaeche
+        self.fehlt = {}        # noch zu ladende Symbole (Reihenfolge = Wichtigkeit)
+        self.erschienen = {}   # id -> Zeit, als das Symbol fertig wurde (zum sanften Einblenden)
+        self.lade_id = None
+        self.hg_pruefen = 0     # Zeitpunkt, seit dem nach dem Schreibtischbild gesehen wird
         self.texte = {}        # (id, breite, faktor) -> cairo-Flaeche
         self.hg_klein = None   # verschwommenes Schreibtischbild, klein
         self.hg_quelle = None
@@ -390,6 +467,8 @@ class Fenster(Gtk.Window):
         self.W = self.H = 1
         self.g = {}
         self._seitenbild = None
+        self.ruhig = False
+        self.einblenden_laeuft = False
 
     # ---------------------------------------------------------------- Daten
     def daten(self):
@@ -439,42 +518,57 @@ class Fenster(Gtk.Window):
     def faktor(self):
         return self.get_scale_factor() or 1
 
-    def symbol(self, k, groesse):
+    def symbol(self, k, groesse, warten=False):
+        """fertiges Symbol, oder None: dann wird es im Leerlauf geladen und erscheint sanft (das Fenster
+        wartet nie auf Symbole). warten=True rechnet es sofort."""
         f = self.faktor()
         sch = (k.id, groesse, f)
         s = self.symbole.get(sch)
         if s is not None:
             return s
+        if not warten:
+            if sch not in self.fehlt:
+                self.fehlt[sch] = k
+                self.nachladen_planen()
+            return None
         if k.ordner:
             s = self.ordner_symbol(k, groesse, f)
         else:
-            s = self.programm_symbol(k.symbol, groesse, f)
+            s = symbol_rechnen(k.symbol, groesse, f)
         self.symbole[sch] = s
+        self.fehlt.pop(sch, None)
         return s
 
-    def programm_symbol(self, gicon, groesse, f):
-        thema = Gtk.IconTheme.get_default()
-        info = None
-        try:
-            info = thema.lookup_by_gicon_for_scale(gicon, groesse, f, Gtk.IconLookupFlags.FORCE_SIZE)
-        except (TypeError, GLib.Error):
-            info = None
-        if info is None:
-            info = thema.lookup_icon_for_scale("application-x-executable", groesse, f,
-                                               Gtk.IconLookupFlags.FORCE_SIZE)
-        try:
-            pb = info.load_icon() if info else None
-        except GLib.Error:
-            pb = None
-        flaeche = cairo.ImageSurface(cairo.FORMAT_ARGB32, groesse * f, groesse * f)
-        if pb is not None:
-            if pb.get_width() != groesse * f or pb.get_height() != groesse * f:
-                pb = pb.scale_simple(groesse * f, groesse * f, 2)
-            cr = cairo.Context(flaeche)
-            Gdk.cairo_set_source_pixbuf(cr, pb, 0, 0)
-            cr.paint()
-        flaeche.set_device_scale(f, f)
-        return flaeche
+    def nachladen_planen(self):
+        if self.lade_id is None:
+            self.lade_id = GLib.idle_add(self.nachladen, priority=GLib.PRIORITY_DEFAULT_IDLE)
+
+    def nachladen(self):
+        """fehlende Symbole in kleinen Portionen (je rund 12 ms), damit Bewegungen fluessig bleiben"""
+        ende = time.monotonic() + 0.012
+        neu = False
+        while self.fehlt and time.monotonic() < ende:
+            sch, k = next(iter(self.fehlt.items()))
+            self.fehlt.pop(sch)
+            if sch in self.symbole or sch[2] != self.faktor():
+                continue
+            self.symbol(k, sch[1], warten=True)
+            self.erschienen[sch[0]] = GLib.get_monotonic_time()
+            neu = True
+        if neu and self.offen:
+            self._seitenbild = None
+            self.tick()
+        if self.fehlt:
+            return True
+        self.lade_id = None
+        return False
+
+    def symbole_jetzt(self, kacheln, bis):
+        """Symbole aus dem Lager sofort holen, solange es schnell geht (bis = Zeitpunkt, time.monotonic)"""
+        for k in kacheln:
+            if time.monotonic() > bis:
+                return
+            self.symbol(k, self.g["icon"], warten=True)
 
     def ordner_symbol(self, o, groesse, f):
         flaeche = cairo.ImageSurface(cairo.FORMAT_ARGB32, groesse * f, groesse * f)
@@ -493,7 +587,7 @@ class Fenster(Gtk.Window):
             s, r = divmod(n, 3)
             x = rand + abstand + r * (klein + abstand)
             y = rand + abstand + s * (klein + abstand)
-            cr.set_source_surface(self.programm_symbol(p.symbol, klein, f), x, y)
+            cr.set_source_surface(symbol_rechnen(p.symbol, klein, f), x, y)
             cr.paint()
         return flaeche
 
@@ -526,26 +620,91 @@ class Fenster(Gtk.Window):
         return s
 
     def hintergrund_klein(self):
-        """verschwommenes, abgedunkeltes Schreibtischbild in klein (wird nur bei neuem Bild neu gerechnet)"""
+        """verschwommenes, abgedunkeltes Schreibtischbild in klein. Wartet nie: genommen wird das schon
+        gerechnete (im Speicher oder im Lager), ob das Schreibtischbild noch dasselbe ist, wird nebenher
+        nachgesehen; ein neues wird im Hintergrund gerechnet und dann eingesetzt."""
         if hilfe("transparenz") == "1":
             self.hg_klein, self.hg_quelle = None, "einfarbig"
             return
-        quelle = schreibtischbild()
-        if quelle is not None:
-            quelle = quelle + (self.W, self.H)
-        if quelle is not None and quelle == self.hg_quelle and self.hg_klein is not None:
-            return
-        self.hg_quelle = quelle
-        self.hg_klein = None
-        if quelle is None:
+        if self.hg_quelle == "einfarbig":
+            self.hg_klein, self.hg_quelle = None, None
+        if self.hg_klein is None or self.hg_quelle is None or self.hg_quelle[2:] != (self.W, self.H):
+            self.hg_aus_lager()
+        self.hg_pruefen_starten()
+
+    def hg_aus_lager(self):
+        try:
+            with open(os.path.join(LAGER, "hintergrund.json"), encoding="utf-8") as f:
+                q = tuple(json.load(f)["quelle"])
+            if len(q) != 4 or tuple(q[2:]) != (self.W, self.H) or os.path.getmtime(q[0]) != q[1]:
+                return
+            self.hg_klein = cairo.ImageSurface.create_from_png(os.path.join(LAGER, "hintergrund.png"))
+            self.hg_quelle = q
+            self.hg = None
+        except (OSError, ValueError, KeyError, TypeError, cairo.Error, MemoryError):
+            pass
+
+    def hg_pruefen_starten(self):
+        if self.hg_pruefen and time.monotonic() - self.hg_pruefen < 5:
+            return  # laeuft schon (haengt es laenger, wird neu gefragt)
+        if os.environ.get("BOSKOOP_OBSTKORB_BILD"):
+            self.hg_geprueft_text("")
             return
         try:
-            from gi.repository import GdkPixbuf
-            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(quelle[0], max(320, self.W // 3), max(200, self.H // 3), True)
-        except (GLib.Error, ImportError):
+            proc = Gio.Subprocess.new(["xfconf-query", "-c", "xfce4-desktop", "-l", "-v"],
+                                      Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
+            self.hg_geprueft_text("")
             return
-        klein = weichzeichnen(pb, self.W, self.H)
-        self.hg_klein = klein
+        self.hg_pruefen = time.monotonic()
+        proc.communicate_utf8_async(None, None, self.hg_geprueft, None)
+
+    def hg_geprueft(self, proc, res, _daten):
+        self.hg_pruefen = 0
+        try:
+            _ok, aus, _fehler = proc.communicate_utf8_finish(res)
+        except GLib.Error:
+            aus = ""
+        self.hg_geprueft_text(aus or "")
+
+    def hg_geprueft_text(self, aus):
+        quelle = schreibtischbild(aus)
+        if quelle is None or self.hg_quelle == "einfarbig":
+            return
+        q = quelle + (self.W, self.H)
+        if q == self.hg_quelle and self.hg_klein is not None:
+            return
+        W, H = self.W, self.H
+
+        def rechnen():  # eigener Faden: das grosse Bild zu lesen dauert auf alten Macs einen Moment
+            try:
+                from gi.repository import GdkPixbuf
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(q[0], max(320, W // 3), max(200, H // 3), True)
+                bild = weichzeichnen(pb, W, H)
+            except (GLib.Error, ImportError, cairo.Error, MemoryError):
+                bild = None
+            GLib.idle_add(self.hg_einsetzen, q, bild)
+        self.hg_pruefen = time.monotonic()
+        threading.Thread(target=rechnen, daemon=True).start()
+
+    def hg_einsetzen(self, q, bild):
+        self.hg_pruefen = 0
+        if bild is None or q[2:] != (self.W, self.H) or self.hg_quelle == "einfarbig":
+            return False
+        self.hg_klein, self.hg_quelle = bild, q
+        self.hg = None
+        self._seitenbild = None
+        try:
+            os.makedirs(LAGER, exist_ok=True)
+            tmp = os.path.join(LAGER, "hintergrund.%d.png" % os.getpid())
+            bild.write_to_png(tmp)
+            os.replace(tmp, os.path.join(LAGER, "hintergrund.png"))
+            lager_schreiben(os.path.join(LAGER, "hintergrund.json"), json.dumps({"quelle": list(q)}).encode())
+        except (OSError, cairo.Error):
+            pass
+        if self.offen:
+            self.flaeche.queue_draw()
+        return False
 
     def hintergrund(self):
         """Bildschirmgrosses Bild (einmal pro Oeffnen gerechnet, danach nur noch kopiert)"""
@@ -575,14 +734,16 @@ class Fenster(Gtk.Window):
         t = weich(self.t)
         if self.anim and self.anim[0] == "zu":
             t = self.t  # beim Schliessen linear ausblenden (wirkt schneller)
+        self.einblenden_laeuft = False
         cr.set_operator(cairo.OPERATOR_SOURCE)
-        if self.durchsichtig:
+        if self.durchsichtig and t < 1:
             cr.set_source_rgba(0, 0, 0, 0)
             cr.paint()
             cr.set_operator(cairo.OPERATOR_OVER)
             cr.set_source_surface(self.hintergrund(), 0, 0)
             cr.paint_with_alpha(t)
         else:
+            # ganz offen: das undurchsichtige Bild einfach hinkopieren (ein Durchgang statt zwei)
             cr.set_source_surface(self.hintergrund(), 0, 0)
             cr.paint()
             cr.set_operator(cairo.OPERATOR_OVER)
@@ -595,7 +756,7 @@ class Fenster(Gtk.Window):
             cr.scale(skala, skala)
             cr.translate(-self.W / 2, -self.H / 2)
         if self.anim is not None and not self.pos and self.zieh is None and self.finger is None \
-                and self.blaettern is None:
+                and self.blaettern is None and self.seite_fertig():
             # Auf- und Zugehen: die Seite ist ein fertiges Bild, das nur noch vergroessert und
             # eingeblendet wird (ein Kopiervorgang pro Bild statt 35 Symbole und Namen)
             bild = self.seitenbild()
@@ -611,10 +772,14 @@ class Fenster(Gtk.Window):
         if self.zieh is not None:
             k = self.kacheln[self.zieh["i"]]
             g = self.g
-            cr.set_source_surface(self.symbol(k, g["icon"]), self.zieh["x"] - g["icon"] / 2,
-                                  self.zieh["y"] - g["icon"] / 2)
-            cr.paint_with_alpha(0.92)
+            self.symbol_malen(cr, k, self.zieh["x"] - g["icon"] / 2, self.zieh["y"] - g["icon"] / 2, 0.92)
         return True
+
+    def seite_fertig(self):
+        pro = SPALTEN * ZEILEN
+        f = self.faktor()
+        return all((k.id, self.g["icon"], f) in self.symbole and k.id not in self.erschienen
+                   for k in self.liste()[self.seite * pro:(self.seite + 1) * pro])
 
     def seitenbild(self):
         f = self.faktor()
@@ -659,6 +824,8 @@ class Fenster(Gtk.Window):
                 if self.pos and k.id in self.pos:
                     x, y = self.pos[k.id]
                     x += versatz
+                if x < -self.g["zw"] or x > self.W + self.g["zw"]:
+                    continue  # beim Blaettern ausserhalb des Bildschirms: nicht malen
                 self.kachel(cr, k, x, y, a, n)
 
     def reihen_mit_ziehen(self, liste):
@@ -669,6 +836,40 @@ class Fenster(Gtk.Window):
         r.insert(min(self.zieh["ziel"], len(r)), None)
         return r
 
+    def raster_px(self, v):
+        """auf ganze Bildpunkte runden: Bilder an krummen Stellen muss cairo umrechnen (rund fuenfmal langsamer)"""
+        f = self.faktor()
+        return round(v * f) / f
+
+    def einblenden(self, k):
+        """frisch geladene Symbole blenden in 150 ms ein statt aufzuploppen"""
+        e = self.erschienen.get(k.id)
+        if e is None or self.ruhig:
+            return 1.0
+        p = (GLib.get_monotonic_time() - e) / 150000.0
+        if p >= 1:
+            del self.erschienen[k.id]
+            return 1.0
+        self.einblenden_laeuft = True
+        return weich(p)
+
+    def symbol_malen(self, cr, k, x, y, a, gedrueckt=False):
+        """Symbol mit linker oberer Ecke bei x, y; solange es noch laedt, ein zarter Platzhalter"""
+        i = self.g["icon"]
+        x, y = self.raster_px(x), self.raster_px(y)
+        flaeche = self.symbol(k, i)
+        if flaeche is None:
+            abgerundet(cr, x + i * 0.1, y + i * 0.1, i * 0.8, i * 0.8, i * 0.2)
+            cr.set_source_rgba(1, 1, 1, 0.09 * a)
+            cr.fill()
+            return
+        e = self.einblenden(k)
+        cr.set_source_surface(flaeche, x, y)
+        cr.paint_with_alpha(a * e)
+        if gedrueckt:
+            cr.set_source_rgba(0, 0, 0, 0.32 * a)
+            cr.mask_surface(flaeche, x, y)
+
     def kachel(self, cr, k, x, y, a, n):
         g = self.g
         i = g["icon"]
@@ -676,14 +877,9 @@ class Fenster(Gtk.Window):
             abgerundet(cr, x - g["zw"] * 0.42, y - 6, g["zw"] * 0.84, i + 14 + g["zeile"], 12)
             cr.set_source_rgba(1, 1, 1, 0.16 * a)
             cr.fill()
-        flaeche = self.symbol(k, i)
-        cr.set_source_surface(flaeche, x - i / 2, y)
-        cr.paint_with_alpha(a)
-        if self.druck is not None and self.druck[0] == n and self.zieh is None:
-            cr.set_source_rgba(0, 0, 0, 0.32 * a)
-            cr.mask_surface(flaeche, x - i / 2, y)
+        self.symbol_malen(cr, k, x - i / 2, y, a, self.druck is not None and self.druck[0] == n and self.zieh is None)
         txt = self.text(k, g["zw"] - 6, g["schrift"])
-        cr.set_source_surface(txt, x - (g["zw"] - 6) / 2, y + i + 7)
+        cr.set_source_surface(txt, self.raster_px(x - (g["zw"] - 6) / 2), self.raster_px(y + i + 7))
         cr.paint_with_alpha(a)
 
     def punkte(self, cr, a):
@@ -769,14 +965,9 @@ class Fenster(Gtk.Window):
             x, y = self.ordner_zelle(m, n)
             if y + m["zh"] < m["y"] or y > m["y"] + m["h"]:
                 continue
-            fl = self.symbol(p, i)
-            cr.set_source_surface(fl, x - i / 2, y)
-            cr.paint_with_alpha(a)
-            if self.ordner_druck == n:
-                cr.set_source_rgba(0, 0, 0, 0.32 * a)
-                cr.mask_surface(fl, x - i / 2, y)
+            self.symbol_malen(cr, p, x - i / 2, y, a, self.ordner_druck == n)
             txt = self.text(p, m["zw"] - 6, g["schrift"])
-            cr.set_source_surface(txt, x - (m["zw"] - 6) / 2, y + i + 7)
+            cr.set_source_surface(txt, self.raster_px(x - (m["zw"] - 6) / 2), self.raster_px(y + i + 7))
             cr.paint_with_alpha(a)
         cr.restore()
 
@@ -818,7 +1009,23 @@ class Fenster(Gtk.Window):
     def tick(self):
         if self.tick_id is None:
             self.tick_id = self.flaeche.add_tick_callback(self.schritt)
-        self.flaeche.queue_draw()
+        self.neu_malen()
+
+    def neu_malen(self):
+        """Beim Blaettern nur den Bereich der Symbole neu malen (nicht Suchfeld und Rand): weniger Arbeit
+        pro Bild, auch fuer den Fenstermanager"""
+        if self.anim is not None or self.ordner is not None or self.ordner_anim is not None \
+                or self.zieh is not None or self.pos or not self.g:
+            self.flaeche.queue_draw()
+            return
+        g = self.g
+        # nur die Zeilen mit Symbolen und die Punkte darunter (nicht die leeren Raender oben und unten)
+        oben = max(0, int(self.zelle(0)[1]) - 10)
+        unten = int(self.zelle((ZEILEN - 1) * SPALTEN)[1] + g["icon"] + 10 + g["zeile"] + 8)
+        self.flaeche.queue_draw_area(0, oben, self.W, max(1, unten - oben))
+        py = int(self.H - g["unten"] / 2)
+        if py - 8 > unten:
+            self.flaeche.queue_draw_area(0, py - 8, self.W, 16)
 
     def schritt(self, _w, uhr):
         jetzt = uhr.get_frame_time()
@@ -866,8 +1073,8 @@ class Fenster(Gtk.Window):
                 self.zu_seite(self.seite + richtung)
                 self.zieh_rand = (richtung, time.monotonic())
             weiter = True
-        self.flaeche.queue_draw()
-        if weiter or self.finger is not None:
+        self.neu_malen()
+        if weiter or self.finger is not None or self.einblenden_laeuft:
             return True
         self.tick_id = None
         return False
@@ -925,6 +1132,9 @@ class Fenster(Gtk.Window):
         self.druck = None
         self.pos = {}
         self.zu_seite(0, sofort=True)
+        self.ruhig = reduziert()
+        # erste Seite: was im Lager liegt, gleich holen (hoechstens 0,15 s); der Rest kommt im Leerlauf
+        self.symbole_jetzt(self.kacheln[:SPALTEN * ZEILEN], time.monotonic() + 0.15)
         self.offen = True
         self.hatte_fokus = False
         sofort = reduziert() or not self.durchsichtig
@@ -977,15 +1187,15 @@ class Fenster(Gtk.Window):
         return False
 
     def vorladen(self):
-        """Symbole der naechsten Seiten schon laden, waehrend der Obstkorb offen ist (Leerlauf)"""
+        """alle Symbole (auch der weiteren Seiten und im Ordner) in die Warteschlange; geladen werden sie
+        portionsweise im Leerlauf"""
         if not self.g:
             return False
-        liste = self.kacheln
-        for k in liste:
-            if (k.id, self.g["icon"], self.faktor()) not in self.symbole:
-                self.symbol(k, self.g["icon"])
-                self.text(k, self.g["zw"] - 6, self.g["schrift"])
-                return True
+        for k in self.kacheln:
+            self.symbol(k, self.g["icon"])
+            if k.ordner:
+                for p in k.inhalt:
+                    self.symbol(p, self.g["icon"])
         return False
 
     def monitor(self):
@@ -1304,7 +1514,7 @@ class Obstkorb:
             with open(PIDDATEI, "w") as f:
                 f.write(str(os.getpid()))
             GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.signal)
-            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: self.beenden() or False)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.signal_ende)
             monitor = Gio.AppInfoMonitor.get()
             monitor.connect("changed", self.programme_geaendert)
             self.monitor = monitor
@@ -1316,9 +1526,22 @@ class Obstkorb:
 
     def programme_geaendert(self, *_a):
         self.fenster.neu_laden = True
+        # gleich im Hintergrund neu einlesen (gebuendelt: bei Updates kommen viele Meldungen), damit das
+        # naechste Oeffnen nicht darauf wartet
+        if getattr(self, "neu_id", None) is None:
+            self.neu_id = GLib.timeout_add_seconds(2, self.neu_einlesen)
+
+    def neu_einlesen(self):
+        self.neu_id = None
+        if not self.fenster.offen:
+            self.fenster.daten()
+            self.fenster.vorladen()
+        return False
 
     def thema_geaendert(self, *_a):
         self.fenster.symbole.clear()
+        self.fenster._seitenbild = None
+        GLib.idle_add(self.fenster.vorladen, priority=GLib.PRIORITY_LOW)
 
     def signal(self):
         if self.fenster.offen and not (self.fenster.anim and self.fenster.anim[0] == "zu"):
@@ -1329,6 +1552,13 @@ class Obstkorb:
 
     def beenden(self):
         Gtk.main_quit()
+
+    def signal_ende(self):
+        # beenden; falls die Hauptschleife das nicht schafft (am MintBook ist ein alter Dienst auf SIGTERM
+        # stehen geblieben), nach einer Sekunde hart
+        GLib.timeout_add(1000, lambda: os._exit(0))
+        self.beenden()
+        return False
 
     def lauf(self):
         Gtk.main()

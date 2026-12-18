@@ -1,0 +1,8 @@
+# Fertige Pakete aus Ubuntu, die boskoop in seiner Paketquelle neuer anbietet als Ubuntu 24.04 (noble).
+# Je Zeile: PAKET VERSION SHA256 PFAD (unter https://archive.ubuntu.com/ubuntu/)
+# Die Pruefsumme ist fest: holen.sh nimmt nur genau diese Datei, egal von welchem Spiegel.
+#
+# apfs-dkms: noble hat nur 0.3.2 (2023), das baut ab Linux 7.0 nicht mehr ("inode_state_flags"). Dann brach
+# jedes Kernel-Update ab und der neue Kernel blieb halb installiert. 0.3.21 (aus einer neueren Ubuntu-Fassung,
+# reiner Quelltext, braucht nur dkms >= 3.0.11 wie noble) baut auf 6.8, 6.14, 6.17 und 7.0 (geprueft mit 7.0.0-44).
+apfs-dkms 0.3.21-1ubuntu1 f8ccb909e899235d2d368b8eeae60331cc9884cb8f22562c9bbc3fc7e0a482ca pool/universe/l/linux-apfs-rw/apfs-dkms_0.3.21-1ubuntu1_all.deb

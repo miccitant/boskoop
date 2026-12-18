@@ -1,0 +1,80 @@
+#!/bin/sh
+# boskoop-studio1810: Treiber fuer das PreSonus Studio 1810 (2016, USB 194f:0106) einrichten.
+#
+# Linux kennt nur das Schwestergeraet Studio 1810c (194f:010c) richtig: nur das USB-Altset fuer 88,2/96 kHz,
+# passende Raten und der Start des eingebauten DSP-Mixers. Ohne das kracht und rauscht das 1810, haengt sich bei
+# 44,1/48 kHz auf und nimmt nicht auf. Wir bauen snd-usb-audio aus Linux 7.0.14 mit dem 1810 in denselben Faellen
+# (DKMS, auch fuer kuenftige 7.0-Kernel). Laeuft von selbst beim Anstecken (udev -> boskoop-studio1810.service)
+# und nach dem boskoop-Update, wenn das Geraet dran ist.
+#
+#   boskoop-studio1810 status          was da ist (nur lesen)
+#   sudo boskoop-studio1810 einrichten bauen, einhaengen, Tondienst kurz neu starten
+#   sudo boskoop-studio1810 entfernen  wieder der normale Kernel-Treiber
+V=7.0.14.1
+N=boskoop-studio1810
+TEIL=${STUDIO_TEILE:-/usr/share/boskoop/studio1810/treiber-7.0}
+K=${STUDIO_KERNEL:-$(uname -r)}
+LOG=/var/log/boskoop-studio1810.log
+case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esac
+sag() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
+wurzel() { [ "$(id -u)" = 0 ] || { sag "Bitte mit sudo starten." "Please run with sudo."; exit 1; }; }
+
+vorhanden() {
+  for d in /sys/bus/usb/devices/*; do
+    [ "$(cat "$d/idVendor" 2>/dev/null)" = 194f ] && [ "$(cat "$d/idProduct" 2>/dev/null)" = 0106 ] && return 0
+  done
+  return 1
+}
+passt() { case "$K" in 7.0.*) return 0;; esac; return 1; }
+gebaut() { dkms status "$N/$V" -k "$K" 2>/dev/null | grep -q installed; }
+aktiv() { case "$(modinfo -n snd-usb-audio 2>/dev/null)" in */updates/*) grep -q "^snd_usb_audio " /proc/modules && [ "$(cat /sys/module/snd_usb_audio/srcversion 2>/dev/null)" = "$(modinfo -F srcversion snd-usb-audio 2>/dev/null)" ];; *) return 1;; esac; }
+
+# Tondienst aller angemeldeten Konten anhalten, Treiber tauschen, Tondienst wieder starten (ein paar Sekunden still)
+neu_laden() {
+  konten=$(loginctl list-users --no-legend 2>/dev/null | awk '$1>=1000{print $1":"$2}')
+  for k in $konten; do u=${k#*:}; i=${k%%:*}
+    runuser -u "$u" -- env XDG_RUNTIME_DIR=/run/user/$i systemctl --user stop pipewire.socket pipewire-pulse.socket wireplumber pipewire pipewire-pulse >/dev/null 2>&1
+  done
+  sleep 1
+  modprobe -r snd-usb-audio 2>/dev/null; modprobe snd-usb-audio; r=$?
+  sleep 2
+  for k in $konten; do u=${k#*:}; i=${k%%:*}
+    runuser -u "$u" -- env XDG_RUNTIME_DIR=/run/user/$i systemctl --user start pipewire.socket pipewire-pulse.socket pipewire pipewire-pulse wireplumber >/dev/null 2>&1
+  done
+  return $r
+}
+
+case "$1" in
+  status|"")
+    vorhanden && sag "Studio 1810 angeschlossen." "Studio 1810 connected." || sag "Kein Studio 1810 angeschlossen." "No Studio 1810 connected."
+    passt || sag "Kernel $K: dieser Treiber gibt es nur fuer Linux 7.0." "Kernel $K: this driver exists only for Linux 7.0."
+    sag "Treiber gebaut: $(gebaut && echo ja || echo nein)   in Gebrauch: $(aktiv && echo ja || echo nein)" \
+        "driver built: $(gebaut && echo yes || echo no)   in use: $(aktiv && echo yes || echo no)";;
+  einrichten)
+    wurzel
+    [ "$2" = --wenn-da ] && ! vorhanden && exit 0
+    passt || { sag "Kernel $K wird nicht unterstuetzt (nur 7.0)." "Kernel $K is not supported (7.0 only)."; exit 2; }
+    command -v dkms >/dev/null 2>&1 && [ -e "/lib/modules/$K/build/Makefile" ] || {
+      DEBIAN_FRONTEND=noninteractive apt-get install -y dkms "linux-headers-$K" >>"$LOG" 2>&1 || {
+        sag "dkms oder Kernel-Header fehlen (kein Internet?). Details: $LOG" "dkms or kernel headers missing (no internet?). Details: $LOG"; exit 1; }; }
+    rm -f "/lib/modules/$K/updates/boskoop/snd-usb-audio.ko"   # Handkopie aus dem ersten Test (MintBook)
+    if ! gebaut; then
+      sag "Treiber bauen (rund zwei Minuten) ..." "Building the driver (about two minutes) ..."
+      for a in $(dkms status "$N" 2>/dev/null | sed -n "s|^$N/\([^,: ]*\).*|\1|p" | sort -u); do
+        [ "$a" = "$V" ] || dkms remove "$N/$a" --all >/dev/null 2>&1
+      done
+      mkdir -p "/usr/src/$N-$V" && cp -r "$TEIL/." "/usr/src/$N-$V/" || exit 1
+      dkms status "$N/$V" 2>/dev/null | grep -q . || dkms add "$N/$V" >>"$LOG" 2>&1
+      dkms install "$N/$V" -k "$K" >>"$LOG" 2>&1 || { sag "Bauen ging nicht. Details: $LOG" "Build failed. Details: $LOG"; exit 1; }
+    fi
+    if [ "$K" = "$(uname -r)" ] && ! aktiv; then
+      neu_laden || { sag "Treiber gebaut, wirkt nach dem naechsten Neustart." "Driver built, active after the next restart."; exit 0; }
+    fi
+    sag "Fertig: Das Studio 1810 hat seinen Treiber." "Done: the Studio 1810 has its driver.";;
+  entfernen)
+    wurzel
+    dkms remove "$N/$V" --all >>"$LOG" 2>&1; rm -rf "/usr/src/$N-$V"
+    neu_laden
+    sag "Wieder der normale Treiber." "Back to the standard driver.";;
+  *) echo "boskoop-studio1810 status|einrichten|entfernen"; exit 1;;
+esac

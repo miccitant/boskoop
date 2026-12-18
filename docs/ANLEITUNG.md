@@ -25,8 +25,10 @@ Nicht dabei: Google Chrome und andere Programme, die man nicht weitergeben darf.
 
 ## Auf einen USB-Stick schreiben (mind. 8 GB, wird gelöscht)
 
+- Linux (neu, bitte testen): [Setzling-Linux.deb](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb) (Ubuntu, Mint, Debian) oder [.rpm](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm) (Fedora, openSUSE)
 - Linux Mint: Rechtsklick auf die ISO-Datei → „Mit USB-Abbilderstellung öffnen“ → Stick wählen → Schreiben
-- Mac oder Windows: mit balenaEtcher (etcher.balena.io). Auf macOS 10.15 (Catalina) ist dessen Symbol durchgestrichen, dort [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) nehmen. Auf macOS 10.14 und älter den Stick an einem anderen Computer machen.
+- Mac: am einfachsten mit [Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip), lädt und prüft boskoop selbst und schreibt den Stick (ab macOS 10.9, siehe [LIESMICH](../programme/setzling/LIESMICH.md))
+- Mac oder Windows: mit balenaEtcher (etcher.balena.io). Auf macOS 10.15 (Catalina) ist dessen Symbol durchgestrichen, dort [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) nehmen. Auf macOS 10.14 und älter Setzling nehmen.
 
 ## Installieren
 

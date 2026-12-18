@@ -3,21 +3,28 @@
 
 Das Tresor-Passwort liegt (auf Wunsch) im Anmelde-Schlüsselbund (gnome-keyring, Secret Service).
 Den schließt die Anmeldung mit dem Benutzer-Passwort auf; danach startet KeePassXC gleich offen.
-Sperrt KeePassXC zwischendurch, reicht die schnelle Entsperrung mit dem Benutzer-Passwort.
+Sperrt KeePassXC zwischendurch (nach 2 Minuten, beim Bildschirmsperren), passt ein kleiner Wächter
+auf: holst du das gesperrte Fenster nach vorn, fragt er nach dem Benutzer-Passwort (Polkit, wie
+KeePassXCs eigene Schnellentsperrung) und öffnet den Tresor dann mit dem abgelegten Passwort.
+KeePassXCs eigene Schnellentsperrung geht nach "--pw-stdin" nämlich nicht (KeePassXC sperrt sie
+für jede Entsperrung ohne Tippen), darum sonst immer wieder die lange Passphrase.
 
   keepassxc-schluessel                 Ein-/Ausschalten (Fenster)
   keepassxc-schluessel einrichten      Tresor-Passwort einmal eingeben und ablegen
   keepassxc-schluessel aus             Abgelegtes Passwort löschen
   keepassxc-schluessel status          Zeigt, ob es eingerichtet ist (Exit 0 = ja)
   keepassxc-schluessel starten [ARG]   KeePassXC starten, gespeicherten Tresor gleich öffnen
+  keepassxc-schluessel wache [PID]     Wächter (startet "starten" selbst; endet mit KeePassXC)
 
 Das Passwort wird nie ausgegeben oder auf die Platte geschrieben: es geht nur über eine Pipe
 an "keepassxc --pw-stdin" bzw. "keepassxc-cli".
 """
+import fcntl
 import gettext
 import glob
 import os
 import re
+import select
 import subprocess
 import sys
 
@@ -163,8 +170,121 @@ def laeuft():
                           stdout=subprocess.DEVNULL).returncode == 0
 
 
+POLKIT_AKTION = "org.keepassxc.KeePassXC.unlockDatabase"  # dieselbe wie KeePassXCs Schnellentsperrung
+# Fenstertitel "Tresor.kdbx [Gesperrt] - KeePassXC" bzw. der Entsperr-Dialog (Browser-Anfrage)
+GESPERRT = re.compile(r"\[(Gesperrt|Locked|Verrouillée?|Bloccato|Bloqueado|Vergrendeld)\]"
+                      r"|^(Datenbank entsperren|Unlock Database)")
+
+
+def wache_starten(pid):
+    """Wächter im Hintergrund starten (einer je Sitzung, siehe Sperrdatei in wache())."""
+    if not eintraege() or not os.environ.get("DISPLAY"):
+        return
+    try:
+        subprocess.Popen([os.path.abspath(__file__), "wache", str(pid)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def _xprop(*args):
+    r = subprocess.run(["xprop", *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    return r.stdout
+
+
+def _titel(zeile):
+    m = re.search(r'=\s*"(.*)"\s*$', zeile)
+    return m.group(1) if m else ""
+
+
+def entsperren(titel):
+    """Benutzer-Passwort per Polkit erfragen, dann den Tresor über KeePassXCs D-Bus öffnen."""
+    r = subprocess.run(["pkcheck", "--action-id", POLKIT_AKTION, "--process", str(os.getpid()),
+                        "--allow-user-interaction"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if r.returncode != 0:
+        return False
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    dbs = eintraege()
+    passend = [d for d in dbs if os.path.basename(d) in titel] or dbs
+    for db in passend:
+        pw = passwort(db)
+        if not pw:
+            continue
+        try:
+            bus.call_sync("org.keepassxc.KeePassXC.MainWindow", "/keepassxc", "org.keepassxc.KeePassXC.MainWindow",
+                          "openDatabase", GLib.Variant("(ss)", (db, pw)), None, Gio.DBusCallFlags.NONE, 10000, None)
+        except Exception:
+            pass
+        del pw
+    return True
+
+
+def wache(pid):
+    """Schaut, welches Fenster vorn ist. Kommt ein gesperrtes KeePassXC-Fenster nach vorn: entsperren()."""
+    laufzeit = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    sperre = open(os.path.join(laufzeit, "keepassxc-schluessel-wache.lock"), "w")
+    try:
+        fcntl.flock(sperre, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0  # läuft schon
+    aktiv = subprocess.Popen(["xprop", "-spy", "-root", "_NET_ACTIVE_WINDOW"], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, bufsize=1)
+    titel_spion = None
+    bereit = True  # nach Abbruch erst wieder fragen, wenn KeePassXC einmal hinten war
+
+    def pruefen(titel):
+        nonlocal bereit
+        if not GESPERRT.search(titel):
+            bereit = True
+        elif bereit:
+            # erst wieder fragen, wenn KeePassXC offen war oder hinten: sonst fragen alte
+            # "[Gesperrt]"-Titel, die während der Abfrage noch anstehen, gleich noch einmal
+            bereit = False
+            entsperren(titel)
+
+    while True:
+        if not pid or not os.path.exists("/proc/%d" % pid):
+            pid = 0
+            if not subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "keepassxc"],
+                                  stdout=subprocess.DEVNULL).returncode == 0:
+                break
+        quellen = [aktiv.stdout] + ([titel_spion.stdout] if titel_spion else [])
+        bereit_zum_lesen, _x, _y = select.select(quellen, [], [], 60)
+        if aktiv.stdout in bereit_zum_lesen:
+            zeile = aktiv.stdout.readline()
+            if not zeile:
+                break  # X weg (Abmelden)
+            m = re.search(r"(0x[0-9a-f]+)", zeile)
+            fenster = m.group(1) if m else ""
+            info = _xprop("-id", fenster, "WM_CLASS", "_NET_WM_NAME") if fenster and fenster != "0x0" else ""
+            if titel_spion:
+                titel_spion.kill()
+                titel_spion.wait()
+                titel_spion = None
+            if '"keepassxc"' in info.lower():
+                # Titel des vorderen KeePassXC-Fensters weiter beobachten (sperrt es, während es vorn ist)
+                titel_spion = subprocess.Popen(["xprop", "-spy", "-id", fenster, "_NET_WM_NAME"],
+                                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                               text=True, bufsize=1)
+            else:
+                bereit = True
+        elif titel_spion and titel_spion.stdout in bereit_zum_lesen:
+            zeile = titel_spion.stdout.readline()
+            if not zeile:
+                titel_spion.wait()
+                titel_spion = None
+                continue
+            pruefen(_titel(zeile))
+    for p in (aktiv, titel_spion):
+        if p:
+            p.kill()
+    return 0
+
+
 def starten(argumente):
     if not laeuft():
+        wache_starten(os.getpid())  # gleich wird aus diesem Prozess KeePassXC (exec, gleiche PID)
         # Nur der schlichte Start (Anmeldung, Dock, Menü); "keepassxc datei.kdbx" bleibt unangetastet
         nur_schalter = all(a.startswith("-") for a in argumente) and "--pw-stdin" not in argumente
         for db in (eintraege() if nur_schalter else []):
@@ -178,6 +298,8 @@ def starten(argumente):
             os.dup2(les, 0)
             os.close(les)
             os.execv(KEEPASSXC, [KEEPASSXC, *argumente, "--pw-stdin", db])
+    else:
+        wache_starten(0)  # z. B. nach einem Update: Wächter fehlt, KeePassXC läuft schon
     os.execv(KEEPASSXC, [KEEPASSXC, *argumente])
 
 
@@ -191,6 +313,8 @@ def main(a):
     if Secret is None:
         print("libsecret (gir1.2-secret-1) fehlt", file=sys.stderr)
         return 1
+    if befehl == "wache":
+        return wache(int(a[1]) if len(a) > 1 and a[1].isdigit() else 0)
     if befehl == "einrichten":
         return einrichten()
     if befehl == "aus":

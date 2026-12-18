@@ -298,6 +298,24 @@ neu('bildschirmfoto', SCHIEFER, [
     ".#########.",
 ], {'#': CREME, 'o': ORANGE})
 
+# ---------- Knipskiste (Fotos mit Effekten): Fotostreifen aus dem Automaten, drei Grinsegesichter, Blitz ----------
+neu('fotobox', BEERE, [
+    ".......o..",
+    "#######.o.",
+    "##.#.##o..",
+    "#.###.#...",
+    "##...##...",
+    "#######...",
+    "##.#.##...",
+    "#.###.#...",
+    "##...##...",
+    "#######...",
+    "##.#.##...",
+    "#.###.#...",
+    "##...##...",
+    "#######...",
+], {'#': CREME, 'o': GOLD})
+
 # ---------- Text: Blatt und Stift ----------
 neu('text', STEIN, [
     ".#######...",

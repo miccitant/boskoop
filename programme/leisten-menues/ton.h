@@ -332,6 +332,11 @@ static void
 ton_umziehen_aus (pa_context *c, const pa_sink_input_info *i, int ende, void *u)
 {
   if (ende || !i) return;
+  /* Ausgaenge von Loopback- und Filter-Geraeten (z. B. "Lautsprecher nur links", Mono-Ton) gehoeren
+     fest zu ihrem Geraet. Zogen sie mit um, landete der interne Lautsprecher auf dem USB-Interface. */
+  if (pa_proplist_gets (i->proplist, "node.link-group")) return;
+  const char *passiv = pa_proplist_gets (i->proplist, "node.passive");
+  if (passiv && !strcmp (passiv, "true")) return;
   pa_operation_unref (pa_context_move_sink_input_by_name (c, i->index, u, NULL, NULL));
 }
 
@@ -341,6 +346,7 @@ ton_umziehen_ein (pa_context *c, const pa_source_output_info *i, int ende, void 
   if (ende || !i) return;
   const char *id = pa_proplist_gets (i->proplist, PA_PROP_APPLICATION_ID);
   if (id && strstr (id, "pavucontrol")) return;
+  if (pa_proplist_gets (i->proplist, "node.link-group")) return;
   pa_operation_unref (pa_context_move_source_output_by_name (c, i->index, u, NULL, NULL));
 }
 
