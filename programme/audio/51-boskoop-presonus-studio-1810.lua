@@ -38,8 +38,9 @@ table.insert(alsa_monitor.rules, {
     ["audio.rate"] = 96000,
     ["node.force-rate"] = 96000,
     -- 1024 Werte sind bei 96 kHz nur 10,7 ms; auf aelteren Macs setzte Spotify dann ab und zu aus.
-    -- 2048 (21 ms) als Vorgabe; Musikprogramme, die weniger verlangen, bekommen weiterhin weniger.
-    ["node.latency"] = "2048/96000",
+    -- 8192 (85 ms) als Vorgabe, damit Musik auch bei Last (Softwareaktualisierung, Auslagern) nicht
+    -- aussetzt; Musikprogramme, die weniger verlangen, bekommen weiterhin weniger.
+    ["node.latency"] = "8192/96000",
   },
 })
 
