@@ -1018,8 +1018,14 @@ class Fenster(Gtk.Window):
                 or self.zieh is not None or self.pos or not self.g:
             self.flaeche.queue_draw()
             return
-        oben = max(0, int(self.g["oben"]) - 10)
-        self.flaeche.queue_draw_area(0, oben, self.W, self.H - oben)
+        g = self.g
+        # nur die Zeilen mit Symbolen und die Punkte darunter (nicht die leeren Raender oben und unten)
+        oben = max(0, int(self.zelle(0)[1]) - 10)
+        unten = int(self.zelle((ZEILEN - 1) * SPALTEN)[1] + g["icon"] + 10 + g["zeile"] + 8)
+        self.flaeche.queue_draw_area(0, oben, self.W, max(1, unten - oben))
+        py = int(self.H - g["unten"] / 2)
+        if py - 8 > unten:
+            self.flaeche.queue_draw_area(0, py - 8, self.W, 16)
 
     def schritt(self, _w, uhr):
         jetzt = uhr.get_frame_time()
