@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Browser mit boskoop-Titelleiste
+Name[en]=Browsers with the boskoop title bar
+Comment=Chrome und Brave bekommen die Ampel von boskoop, damit der rote Knopf wie am Mac funktioniert
+Comment[en]=Chrome and Brave get the boskoop traffic lights so the red button works like on the Mac
+Exec=/usr/local/bin/boskoop-browser-titelleiste
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Phase=Initialization

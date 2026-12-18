@@ -147,6 +147,7 @@ put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-con
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
 put $M/mission-control/ecken.conf             etc/xdg/boskoop/ecken.conf 644
+put $C/programme/fenster-genie/weiterlaufen.conf etc/xdg/boskoop/weiterlaufen.conf 644
 put $M/mission-control/boskoop-ecken-einstellen.desktop usr/share/applications/boskoop-ecken-einstellen.desktop 644
 put $M/mission-control/mission-control.desktop usr/share/applications/mission-control.desktop 644
 for f in gewohnheiten-konto toshy-bildschirmfoto.py localsend-aktion.py; do
@@ -283,6 +284,8 @@ put $AB/boskoop-anpassen.service  etc/systemd/system/boskoop-anpassen.service 64
 put $AB/61-boskoop-mobilfunk.rules etc/udev/rules.d/61-boskoop-mobilfunk.rules 644
 put $AB/boskoop-speicherhinweis   usr/local/bin/boskoop-speicherhinweis 755
 put $AB/boskoop-speicherhinweis.desktop etc/xdg/autostart/boskoop-speicherhinweis.desktop 644
+put $C/programme/browser-titelleiste/boskoop-browser-titelleiste usr/local/bin/boskoop-browser-titelleiste 755
+put $C/programme/browser-titelleiste/boskoop-browser-titelleiste.desktop etc/xdg/autostart/boskoop-browser-titelleiste.desktop 644
 
 # ---------- Passwortabfrage (polkit-Agent) ----------
 PW=$C/programme/passwort

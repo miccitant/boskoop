@@ -1,0 +1,419 @@
+--- src/client.h
++++ src/client.h
+@@ -429,6 +429,7 @@
+                                                                  guint32,
+                                                                  gboolean);
+ void                     clientClose                            (Client *);
++void                     clientCloseButton                      (Client *);
+ void                     clientKill                             (Client *);
+ void                     clientTerminate                        (Client *);
+ void                     clientEnterContextMenuState            (Client *);
+--- src/client.c
++++ src/client.c
+@@ -66,6 +66,10 @@
+ #include "xsync.h"
+ #include "event_filter.h"
+ 
++/* boskoop: roter Knopf schliesst nur das Fenster (weiter unten) */
++static void nurzu_neues_fenster (Client *c);
++static void nurzu_weg (Client *c);
++
+ /* Event mask definition */
+ 
+ #define POINTER_EVENT_MASK \
+@@ -2055,6 +2059,12 @@
+ #endif /* HAVE_XSYNC */
+ 
+ 
++    /* boskoop: ein neues Fenster ersetzt ein nur geschlossenes desselben Programms */
++    if (!recapture)
++    {
++        nurzu_neues_fenster (c);
++    }
++
+     DBG ("client \"%s\" (0x%lx) is now managed", c->name, c->window);
+     DBG ("client_count=%d", screen_info->client_count);
+ 
+@@ -2405,6 +2415,7 @@
+     {
+         FLAG_UNSET (c->flags, CLIENT_FLAG_ICONIFIED);
+         setWMState (display_info, c->window, NormalState);
++        nurzu_weg (c);
+     }
+     clientSetNetActions (c);
+     clientSetNetState (c);
+@@ -2706,6 +2717,276 @@
+     }
+ }
+ 
++/* ---------- boskoop: roter Knopf schliesst nur das Fenster, das Programm laeuft weiter (wie am Mac) ----------
++ * Bei Programmen aus der Liste (/etc/xdg/boskoop/weiterlaufen.conf, eigene Zeilen in
++ * ~/.config/boskoop/weiterlaufen.conf) wird das letzte Fenster beim Klick auf den roten Knopf nicht
++ * geschlossen, sondern weich ausgeblendet und mit _BOSKOOP_NUR_ZU (Uhrzeit) markiert. Das Programm
++ * laeuft weiter (Musik spielt, Mails kommen), der Punkt im Dock bleibt; ein Klick aufs Dock-Symbol
++ * holt das Fenster zurueck, ⌘Q beendet. Oeffnet das Programm ein neues Fenster, wird das versteckte
++ * wirklich geschlossen. Wird der Speicher knapp, beendet boskoop das am laengsten versteckte Programm.
++ * Abschalten pro Konto: Datei ~/.config/boskoop/fenster-zu-beendet anlegen (Systemeinstellungen). */
++#define NURZU_PRUEFEN_S 20
++
++static guint nurzu_timer = 0;
++
++static gboolean
++nurzu_aus (void)
++{
++    gchar *f = g_build_filename (g_get_user_config_dir (), "boskoop", "fenster-zu-beendet", NULL);
++    gboolean aus = g_file_test (f, G_FILE_TEST_EXISTS);
++    g_free (f);
++    return aus;
++}
++
++/* Zeilen "klasse" oder "klasse:name" (WM_CLASS, Gross/klein egal); "-klasse" nimmt ein Programm heraus */
++static gint
++nurzu_liste_sagt (const gchar *datei, const gchar *klasse, const gchar *name)
++{
++    gchar *inhalt = NULL, **zeilen, **z;
++    gint ergebnis = 0;
++    if (!g_file_get_contents (datei, &inhalt, NULL, NULL))
++        return 0;
++    zeilen = g_strsplit (inhalt, "\n", -1);
++    for (z = zeilen; *z; z++)
++    {
++        gchar *zeile = g_strstrip (*z), *doppel;
++        gboolean weg = FALSE, passt;
++        if (*zeile == '\0' || *zeile == '#')
++            continue;
++        if (*zeile == '-')
++        {
++            weg = TRUE;
++            zeile++;
++        }
++        doppel = strchr (zeile, ':');
++        if (doppel)
++        {
++            *doppel = '\0';
++            passt = g_ascii_strcasecmp (zeile, klasse) == 0 && g_ascii_strcasecmp (doppel + 1, name) == 0;
++        }
++        else
++        {
++            passt = g_ascii_strcasecmp (zeile, klasse) == 0;
++        }
++        if (passt)
++            ergebnis = weg ? -1 : 1;
++    }
++    g_strfreev (zeilen);
++    g_free (inhalt);
++    return ergebnis;
++}
++
++static gboolean
++nurzu_programm (Client *c)
++{
++    const gchar *klasse = c->class.res_class ? c->class.res_class : "";
++    const gchar *name = c->class.res_name ? c->class.res_name : "";
++    gchar *eigene;
++    gint ja;
++    if (!*klasse)
++        return FALSE;
++    eigene = g_build_filename (g_get_user_config_dir (), "boskoop", "weiterlaufen.conf", NULL);
++    ja = nurzu_liste_sagt (eigene, klasse, name);
++    g_free (eigene);
++    if (ja == 0)
++    {
++        const gchar * const *dirs = g_get_system_config_dirs ();
++        for (; dirs && *dirs && ja == 0; dirs++)
++        {
++            gchar *f = g_build_filename (*dirs, "boskoop", "weiterlaufen.conf", NULL);
++            ja = nurzu_liste_sagt (f, klasse, name);
++            g_free (f);
++        }
++    }
++    return ja > 0;
++}
++
++static Atom
++nurzu_atom (DisplayInfo *display_info)
++{
++    return XInternAtom (display_info->dpy, "_BOSKOOP_NUR_ZU", False);
++}
++
++/* Sekunden seit 1970, als das Fenster nur geschlossen wurde; 0 = nicht nur geschlossen */
++static long
++nurzu_seit (Client *c)
++{
++    DisplayInfo *display_info = c->screen_info->display_info;
++    Atom typ;
++    gint format;
++    unsigned long n = 0, rest;
++    unsigned char *daten = NULL;
++    long seit = 0;
++    myDisplayErrorTrapPush (display_info);
++    if (XGetWindowProperty (display_info->dpy, c->window, nurzu_atom (display_info), 0, 1, False, XA_CARDINAL,
++                            &typ, &format, &n, &rest, &daten) == Success && daten && n == 1 && format == 32)
++    {
++        seit = MAX (1, *(long *) daten);
++    }
++    if (daten) XFree (daten);
++    myDisplayErrorTrapPopIgnored (display_info);
++    return seit;
++}
++
++static gboolean
++nurzu_selbes_programm (Client *a, Client *b)
++{
++    return a->class.res_class && b->class.res_class && g_ascii_strcasecmp (a->class.res_class, b->class.res_class) == 0;
++}
++
++static gboolean
++nurzu_hauptfenster (Client *c)
++{
++    return (c->type & WINDOW_NORMAL) && c->transient_for == None && !clientIsTransientOrModal (c)
++        && FLAG_TEST (c->xfwm_flags, XFWM_FLAG_MANAGED);
++}
++
++/* private Fenster (Firefox, Chrome, Brave) werden wie am Mac wirklich geschlossen */
++static gboolean
++nurzu_privat (Client *c)
++{
++    static const gchar *woerter[] = { "Private", "Privat", "Inkognito", "Incognito", "InPrivate", NULL };
++    gint i;
++    if (!c->name)
++        return FALSE;
++    for (i = 0; woerter[i]; i++)
++    {
++        if (strstr (c->name, woerter[i]))
++            return TRUE;
++    }
++    return FALSE;
++}
++
++/* Wie viel Speicherdruck? TRUE, wenn das System merklich auf Speicher wartet oder fast nichts mehr frei ist */
++static gboolean
++nurzu_speicher_knapp (void)
++{
++    gchar *inhalt = NULL, *p;
++    gboolean knapp = FALSE;
++    if (g_file_get_contents ("/proc/pressure/memory", &inhalt, NULL, NULL) && (p = strstr (inhalt, "avg10=")))
++    {
++        /* Anteil der Zeit (%), in der Programme in den letzten 10 s auf Speicher warten mussten */
++        knapp = g_ascii_strtod (p + 6, NULL) >= 10.0;
++    }
++    g_free (inhalt);
++    inhalt = NULL;
++    if (!knapp && g_file_get_contents ("/proc/meminfo", &inhalt, NULL, NULL))
++    {
++        gchar *t = strstr (inhalt, "MemTotal:"), *v = strstr (inhalt, "MemAvailable:");
++        if (t && v)
++        {
++            gdouble gesamt = g_ascii_strtod (t + 9, NULL), frei = g_ascii_strtod (v + 13, NULL);
++            knapp = gesamt > 0 && frei / gesamt < 0.04;
++        }
++    }
++    g_free (inhalt);
++    return knapp;
++}
++
++static gboolean
++nurzu_pruefen (gpointer data)
++{
++    DisplayInfo *display_info = data;
++    GSList *s;
++    Client *aeltestes = NULL;
++    long aeltestes_seit = 0, jetzt = (long) (g_get_real_time () / G_USEC_PER_SEC);
++    gboolean noch_welche = FALSE;
++
++    for (s = display_info->screens; s; s = g_slist_next (s))
++    {
++        ScreenInfo *screen_info = s->data;
++        Client *c;
++        guint i;
++        for (c = screen_info->clients, i = 0; i < screen_info->client_count; c = c->next, i++)
++        {
++            long seit = FLAG_TEST (c->flags, CLIENT_FLAG_ICONIFIED) ? nurzu_seit (c) : 0;
++            if (!seit)
++                continue;
++            noch_welche = TRUE;
++            if (jetzt - seit >= 60 && (!aeltestes || seit < aeltestes_seit))
++            {
++                aeltestes = c;
++                aeltestes_seit = seit;
++            }
++        }
++    }
++    if (aeltestes && nurzu_speicher_knapp ())
++    {
++        /* jetzt wirklich schliessen: das Programm beendet sich wie nach dem letzten Fenster ueblich */
++        clientClose (aeltestes);
++    }
++    if (!noch_welche)
++        nurzu_timer = 0;
++    return noch_welche;
++}
++
++/* Ist c das letzte offene Fenster seines Programms (minimierte zaehlen als offen)? */
++static gboolean
++nurzu_letztes (Client *c)
++{
++    ScreenInfo *screen_info = c->screen_info;
++    Client *c2;
++    guint i;
++    for (c2 = screen_info->clients, i = 0; i < screen_info->client_count; c2 = c2->next, i++)
++    {
++        if (c2 != c && nurzu_hauptfenster (c2) && nurzu_selbes_programm (c, c2) && !nurzu_seit (c2))
++            return FALSE;
++    }
++    return TRUE;
++}
++
++/* aus clientFrame: ein Programm oeffnet ein neues Fenster, das versteckte alte wird jetzt wirklich geschlossen */
++static void
++nurzu_neues_fenster (Client *c)
++{
++    ScreenInfo *screen_info = c->screen_info;
++    Client *c2;
++    guint i;
++    if (!nurzu_hauptfenster (c))
++        return;
++    for (c2 = screen_info->clients, i = 0; i < screen_info->client_count; c2 = c2->next, i++)
++    {
++        if (c2 != c && nurzu_selbes_programm (c, c2) && FLAG_TEST (c2->flags, CLIENT_FLAG_ICONIFIED) && nurzu_seit (c2))
++            clientClose (c2);
++    }
++}
++
++/* roter Knopf: bei Programmen aus der Liste das letzte Fenster nur ausblenden, sonst wie immer schliessen */
++void
++clientCloseButton (Client *c)
++{
++    DisplayInfo *display_info;
++    long jetzt;
++
++    g_return_if_fail (c != NULL);
++    if (nurzu_aus () || !nurzu_hauptfenster (c) || !CLIENT_CAN_HIDE_WINDOW (c) || nurzu_privat (c)
++        || !nurzu_programm (c) || !nurzu_letztes (c))
++    {
++        clientClose (c);
++        return;
++    }
++    display_info = c->screen_info->display_info;
++    jetzt = (long) (g_get_real_time () / G_USEC_PER_SEC);
++    /* erst markieren, dann ausblenden: Dock und Fenstermanager-Effekt sehen die Marke schon */
++    myDisplayErrorTrapPush (display_info);
++    XChangeProperty (display_info->dpy, c->window, nurzu_atom (display_info), XA_CARDINAL, 32,
++                     PropModeReplace, (unsigned char *) &jetzt, 1);
++    myDisplayErrorTrapPopIgnored (display_info);
++    clientWithdraw (c, c->win_workspace, TRUE);
++    if (!nurzu_timer)
++        nurzu_timer = g_timeout_add_seconds (NURZU_PRUEFEN_S, nurzu_pruefen, display_info);
++}
++
++/* Fenster kommt zurueck (Dock, ⌘Tab): die Marke weg */
++static void
++nurzu_weg (Client *c)
++{
++    DisplayInfo *display_info = c->screen_info->display_info;
++    myDisplayErrorTrapPush (display_info);
++    XDeleteProperty (display_info->dpy, c->window, nurzu_atom (display_info));
++    myDisplayErrorTrapPopIgnored (display_info);
++}
++
+ void
+ clientClose (Client *c)
+ {
+@@ -4314,7 +4595,8 @@
+                 }
+                 break;
+             case CLOSE_BUTTON:
+-                clientClose (c);
++                /* boskoop: wie am Mac schliesst der rote Knopf nur das Fenster */
++                clientCloseButton (c);
+                 break;
+             case MAXIMIZE_BUTTON:
+                 if (CLIENT_CAN_MAXIMIZE_WINDOW (c))
+--- src/compositor.c
++++ src/compositor.c
+@@ -2919,6 +2919,9 @@
+     XDestroyImage (bild);
+ }
+ 
++static gboolean nurzu_markiert (ScreenInfo *screen_info, Window w);
++static void nurzu_ausblenden (CWindow *cw);
++
+ /* aus unmap_win: das Fenster wurde gerade minimiert, sein letzter Inhalt liegt in saved_picture */
+ static void
+ genie_minimize (CWindow *cw)
+@@ -2933,6 +2936,14 @@
+     {
+         return;
+     }
++    /* boskoop: nur geschlossen (roter Knopf, Programm laeuft weiter): weich ausblenden wie beim
++     * Schliessen, kein Genie und kein Fensterbild im Dock */
++    if (nurzu_markiert (screen_info, cw->c->window))
++    {
++        if ((a = genie_find (cw->id))) genie_free (a);
++        nurzu_ausblenden (cw);
++        return;
++    }
+     w = cw->attr.width + 2 * cw->attr.border_width;
+     h = cw->attr.height + 2 * cw->attr.border_width;
+     if (w < 8 || h < 8) return;
+@@ -3130,6 +3141,60 @@
+     ausblenden_liste = g_list_prepend (ausblenden_liste, a);
+     if (myDisplayErrorTrapPop (screen_info->display_info) != Success)
+     {
++        ausblenden_weg (a);
++        return;
++    }
++    a->start = g_get_monotonic_time ();
++    if (!ausblenden_timer)
++        ausblenden_timer = g_timeout_add (12, ausblenden_tick, NULL);
++}
++
++static gboolean
++nurzu_markiert (ScreenInfo *screen_info, Window w)
++{
++    DisplayInfo *display_info = screen_info->display_info;
++    Atom atom = XInternAtom (display_info->dpy, "_BOSKOOP_NUR_ZU", True), typ;
++    gint format;
++    unsigned long n = 0, rest;
++    unsigned char *daten = NULL;
++    if (atom == None || w == None)
++        return FALSE;
++    myDisplayErrorTrapPush (display_info);
++    XGetWindowProperty (display_info->dpy, w, atom, 0, 1, False, XA_CARDINAL, &typ, &format, &n, &rest, &daten);
++    if (daten) XFree (daten);
++    myDisplayErrorTrapPopIgnored (display_info);
++    return n > 0;
++}
++
++/* aus genie_minimize: das nur geschlossene Fenster blendet aus wie ein geschlossenes (letztes Bild in saved_picture) */
++static void
++nurzu_ausblenden (CWindow *cw)
++{
++    ScreenInfo *screen_info = cw->screen_info;
++    Display *dpy = screen_info->display_info->dpy;
++    Ausblenden *a;
++    gint w, h;
++
++    if (!cw->saved_picture || screen_info->zoomed || genie_aus () || is_fullscreen (cw) || WIN_IS_SHAPED (cw)
++        || cw->opacity == 0)
++    {
++        return;
++    }
++    w = cw->attr.width + 2 * cw->attr.border_width;
++    h = cw->attr.height + 2 * cw->attr.border_width;
++    if (w < 8 || h < 8)
++        return;
++    a = g_new0 (Ausblenden, 1);
++    a->screen_info = screen_info;
++    a->x = cw->attr.x; a->y = cw->attr.y; a->w = w; a->h = h;
++    a->deckkraft = cw->opacity;
++    myDisplayErrorTrapPush (screen_info->display_info);
++    a->pix = XCreatePixmap (dpy, screen_info->output, w, h, 32);
++    a->pict = XRenderCreatePicture (dpy, a->pix, XRenderFindStandardFormat (dpy, PictStandardARGB32), 0, NULL);
++    XRenderComposite (dpy, PictOpSrc, cw->saved_picture, None, a->pict, 0, 0, 0, 0, 0, 0, w, h);
++    ausblenden_liste = g_list_prepend (ausblenden_liste, a);
++    if (myDisplayErrorTrapPop (screen_info->display_info) != Success)
++    {
+         ausblenden_weg (a);
+         return;
+     }
