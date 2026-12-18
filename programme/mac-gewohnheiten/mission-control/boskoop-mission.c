@@ -111,6 +111,7 @@ static void nachricht (Window w, const char *typ, long a0, long a1, long a2);
 
 static Atom A(const char *n) { return XInternAtom (d, n, False); }
 
+static const char *danach = NULL;   /* nach dem Schliessen starten (F4, ⌘F3) */
 static double geoeffnet;   /* Zeitpunkt (ms), ab dem die Uebersicht die Tastatur hat */
 static double jetzt (void)
 {
@@ -1161,6 +1162,18 @@ static void schreibtische_umsortieren (int von, int nach)
   XSync (d, False);
 }
 
+/* Mit drei Fingern nach unten geschlossen: Marke fuer "boskoop-mission-control runter".  Touchegg startet
+ * dessen Befehl zur selben Geste, und ist die Uebersicht da schon zu, darf diese Geste nicht auch noch den
+ * Schreibtisch zeigen (wie am Mac: erst zu, erst ein zweites Wischen zeigt den Schreibtisch). */
+static void zu_per_geste (void)
+{
+  const char *rt = getenv ("XDG_RUNTIME_DIR");
+  char pfad[512]; FILE *fp;
+  if (!rt) return;
+  snprintf (pfad, sizeof pfad, "%s/boskoop-mission-geste-zu", rt);
+  if ((fp = fopen (pfad, "w"))) fclose (fp);
+}
+
 static void beenden (int gewaehlt)
 {
   animieren (t_jetzt, 0, SCHLIESSEN_MS * fmax (0.4, t_jetzt), gewaehlt);
@@ -1171,6 +1184,12 @@ static void beenden (int gewaehlt)
   XSync (d, False);
   alle_merken ();
   XSync (d, False);
+  if (danach)   /* erst jetzt: die Tastatur ist wieder frei und die Auswahl gleich weg */
+    {
+      XSetSelectionOwner (d, A ("_BOSKOOP_MISSION_CONTROL"), None, CurrentTime);
+      XSync (d, False);
+      if (fork () == 0) { setsid (); execlp ("sh", "sh", "-c", danach, (char *) NULL); _exit (127); }
+    }
   exit (0);
 }
 
@@ -1349,7 +1368,7 @@ int main (int argc, char **argv)
           if (g_aktiv && g_finger >= 3 && g_richtung == 2)
             {
               if (folgen (1)) animieren (t_jetzt, 1, OEFFNEN_MS * 0.6, -1);
-              else beenden (-1);
+              else { zu_per_geste (); beenden (-1); }
               g_zaehler = 0;
             }
           if (neu_malen && !XPending (d)) { neu_malen = 0; malen (1, -1); }
@@ -1465,7 +1484,16 @@ int main (int argc, char **argv)
              * Gedrueckt halten (Tastenwiederholung) in den ersten 0,4 s schliesst nicht gleich wieder. */
             if (k == XF86XK_LaunchA || k == XK_F3)
               {
-                if (jetzt () - geoeffnet > 400) beenden (-1);
+                /* ⌘F3 (kommt ueber Toshy als Strg an): zu und den Schreibtisch zeigen, wie am Mac */
+                if (e.xkey.state & ControlMask) danach = "boskoop-mission-control schreibtisch";
+                if (jetzt () - geoeffnet > 400 || danach) beenden (-1);
+                break;
+              }
+            /* F4 (Launchpad-Taste): Mission Control zu, Obstkorb auf */
+            if (k == XF86XK_LaunchB || k == XK_F4)
+              {
+                danach = "boskoop-mission-control programme";
+                beenden (-1);
                 break;
               }
             if (k == XK_Alt_L || k == XK_Alt_R || k == XK_Meta_L || k == XK_Meta_R)
