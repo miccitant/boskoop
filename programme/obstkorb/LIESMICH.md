@@ -16,7 +16,7 @@ Programm, das aussieht und sich anfühlt wie Launchpad:
 - **Bewegung:** geht in 240 ms weich auf (Symbole kommen leicht vergrößert herein) und in 170 ms zu. Mit
   „Bewegung reduzieren“ (Bedienungshilfen) gibt es gar keine Animation.
 - **Schnell:** ab dem Anmelden steht er im Hintergrund bereit (Autostart `boskoop-obstkorb --dienst`, rund 60 MB, auf
-  Macs ab 1,5 GB) und geht sofort auf. Beim Auf- und Zugehen wird die Seite als ein fertiges Bild vergrößert und
+  Macs ab 1,5 GB; ab 3 GB läuft er mit `systemd-run --user --scope -p MemorySwapMax=0`, damit er nicht ausgelagert wird) und geht sofort auf. Beim Auf- und Zugehen wird die Seite als ein fertiges Bild vergrößert und
   eingeblendet, nicht jedes Symbol einzeln.
 - **Wartet nie:** fertig gerechnete Symbole, das verschwommene Schreibtischbild und die Suchwörter liegen in
   `~/.cache/boskoop/obstkorb/` (ein SVG-Symbol zu rechnen kostet auf alten Macs bis zu 50 ms, es von dort zu lesen fast
