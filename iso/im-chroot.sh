@@ -110,6 +110,20 @@ apt-get install -y --no-install-recommends grub-efi-ia32-bin mtools
 mkdir -p /usr/share/boskoop/efi32
 GV=$(dpkg-query -W -f='${Version}' grub-efi-ia32-bin)   # gleiche Version wie grub-common im System
 ( cd /usr/share/boskoop/efi32 && apt-get download "grub-efi-ia32-bin=$GV" ) || echo "HINWEIS: grub-efi-ia32-bin.deb nicht geladen (Reserve fuer boskoop-efi32)"
+ZULETZT='Bildschirmzeit: Tuxsitter (Kinderschutz) vorinstalliert'
+# Bildschirmzeit: Tuxsitter (github.com/chpusch/tuxsitter, GPL) vorinstalliert, damit Eltern in den
+# Systemeinstellungen > Bildschirmzeit gleich Zeiten und Filter festlegen koennen. Tut nichts, solange kein
+# Kind eingetragen ist (kein Filter, keine Browser-Regeln; die Zeitanzeige bleibt versteckt).
+# Feste Version mit Pruefsumme; neuere Versionen meldet Tuxsitter selbst.
+TUX=0.4.4; TUXSHA=f571ad1b5eb001598269e39129d552527bf9e156c6e8264900bd4c3b61aeb712
+if netz curl -fsSL -o /tmp/tuxsitter.deb "https://github.com/chpusch/tuxsitter/releases/download/v$TUX/tuxsitter_${TUX}_all.deb" \
+   && echo "$TUXSHA  /tmp/tuxsitter.deb" | sha256sum -c - \
+   && netz apt-get install -y /tmp/tuxsitter.deb; then
+    # im chroot startet postinst die Dienste nicht (kein laufendes systemd): hier fest einschalten
+    systemctl enable tuxsitter.service tuxsitter-dns.service || echo "HINWEIS: Tuxsitter-Dienste nicht eingeschaltet"
+else echo "HINWEIS: Tuxsitter nicht installiert (Bildschirmzeit ohne Zeiten und Filter)"; fi
+rm -f /tmp/tuxsitter.deb
+
 ZULETZT='Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeig'
 # Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeigt dessen normales Startmenue
 # (alle GRUB-Module eingebaut, sonst meldet "search" fehlende Dateisystem-Module)

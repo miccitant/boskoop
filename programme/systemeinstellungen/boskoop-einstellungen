@@ -3743,7 +3743,11 @@ def bereich_bildschirmzeit(fenster):
                                             befehle=["users-admin"]),
                              programm_knopf(_("Zeiten und Filter festlegen …"), "tuxsitter", "tuxsitter-gui",
                                             "io.github.chpusch.tuxsitter",
-                                            befehle=["tuxsitter-gui", "tuxsitter"])), False, False, 0)
+                                            befehle=["tuxsitter-gui", "tuxsitter"])
+                             # aeltere Installationen ohne Tuxsitter: ueber den Pfluecker nachholen
+                             or programm_knopf(_("Kinderschutz installieren …"),
+                                               befehle=[["boskoop-pfluecker", "https://github.com/chpusch/tuxsitter"]])),
+                 False, False, 0)
     return s
 
 
