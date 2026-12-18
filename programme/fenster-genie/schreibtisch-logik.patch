@@ -1,0 +1,74 @@
+--- src/client.c
++++ src/client.c
+@@ -2614,6 +2614,25 @@ clientToggleShowDesktop (ScreenInfo *screen_info)
+                     FOCUS_IGNORE_MODAL);
+     if (screen_info->show_desktop)
+     {
++        /* boskoop: wie am Mac passiert ohne sichtbares Fenster auf diesem Schreibtisch nichts
++         * (sonst kam ein leerer grauer Rahmen, z. B. beim Klick auf den leeren Schreibtisch) */
++        gboolean etwas = FALSE;
++        for (list = screen_info->windows_stack; list; list = g_list_next (list))
++        {
++            Client *c = (Client *) list->data;
++            if ((c->type & WINDOW_REGULAR_FOCUSABLE)
++                && !FLAG_TEST (c->flags, CLIENT_FLAG_ICONIFIED | CLIENT_FLAG_SKIP_TASKBAR)
++                && (FLAG_TEST (c->flags, CLIENT_FLAG_STICKY) || c->win_workspace == screen_info->current_ws))
++            {
++                etwas = TRUE;
++                break;
++            }
++        }
++        if (!etwas)
++        {
++            screen_info->show_desktop = FALSE;
++            return;
++        }
+         compositorSchreibtischZeigen (screen_info);
+         for (list = screen_info->windows_stack; list; list = g_list_next (list))
+         {
+--- src/events.c
++++ src/events.c
+@@ -1169,7 +1169,15 @@ handleMapRequest (DisplayInfo *display_info, XMapRequestEvent * ev)
+     }
+     else
+     {
+-        clientFrame (display_info, ev->window, FALSE);
++        c = clientFrame (display_info, ev->window, FALSE);
++        /* boskoop: wie am Mac beendet ein neues Fenster "Schreibtisch zeigen", die anderen Fenster
++         * kommen zurueck (sonst stand das neue Fenster allein im grauen Rahmen) */
++        if (c && c->screen_info->show_desktop && (c->type & WINDOW_NORMAL)
++            && !FLAG_TEST (c->flags, CLIENT_FLAG_ICONIFIED | CLIENT_FLAG_SKIP_TASKBAR)
++            && (FLAG_TEST (c->flags, CLIENT_FLAG_STICKY) || c->win_workspace == c->screen_info->current_ws))
++        {
++            clientClearAllShowDesktop (c->screen_info);
++        }
+     }
+ 
+     status = EVENT_FILTER_REMOVE;
+@@ -1992,7 +2000,8 @@ handleClientMessage (DisplayInfo *display_info, XClientMessageEvent * ev)
+             TRACE ("root has received a NET_SHOWING_DESKTOP event");
+             screen_info->show_desktop = (ev->data.l[0] != 0);
+             clientToggleShowDesktop (screen_info);
+-            setHint (display_info, screen_info->xroot, NET_SHOWING_DESKTOP, ev->data.l[0]);
++            /* boskoop: clientToggleShowDesktop laesst es ohne Fenster aus, dann bleibt es 0 */
++            setHint (display_info, screen_info->xroot, NET_SHOWING_DESKTOP, screen_info->show_desktop);
+         }
+         else if (ev->message_type == display_info->atoms[NET_REQUEST_FRAME_EXTENTS])
+         {
+--- src/workspaces.c
++++ src/workspaces.c
+@@ -265,6 +265,10 @@ workspaceSwitch (ScreenInfo *screen_info, gint new_ws, Client * c2, gboolean upd
+         return;
+     }
+ 
++    /* boskoop: Schreibtisch wechseln beendet "Schreibtisch zeigen" (sonst standen dort Streifen
++     * vom anderen Schreibtisch im Rahmen und die eigenen Fenster fehlten) */
++    clientClearAllShowDesktop (screen_info);
++
+     if (screen_info->params->wrap_cycle)
+     {
+         if (new_ws > (gint) screen_info->workspace_count - 1)
+Binary files src/xfwm4 and src/xfwm4 differ
+Binary files src/xfwm4-client.o and src/xfwm4-client.o differ
+Binary files src/xfwm4-events.o and src/xfwm4-events.o differ
+Binary files src/xfwm4-workspaces.o and src/xfwm4-workspaces.o differ

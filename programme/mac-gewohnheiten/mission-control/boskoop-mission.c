@@ -1239,6 +1239,19 @@ int main (int argc, char **argv)
     if (XGetSelectionOwner (d, A (name)) == None)
       { fprintf (stderr, "boskoop-mission: Fenstereffekte sind aus\n"); return 2; }
   }
+  /* Wie am Mac: wird gerade der Schreibtisch gezeigt (Fenster als Streifen am Rand), holt Mission Control
+   * die Fenster zurueck und zeigt sie; sonst waere die Uebersicht leer */
+  if (karte (root, "_NET_SHOWING_DESKTOP", 0) == 1)
+    {
+      XEvent e; int t;
+      memset (&e, 0, sizeof e);
+      e.xclient.type = ClientMessage; e.xclient.window = root;
+      e.xclient.message_type = A ("_NET_SHOWING_DESKTOP"); e.xclient.format = 32; e.xclient.data.l[0] = 0;
+      XSendEvent (d, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+      XSync (d, False);
+      for (t = 0; t < 50 && karte (root, "_NET_SHOWING_DESKTOP", 0) == 1; t++) usleep (10000);
+      usleep (30000);   /* Fenster sind wieder abgebildet, kurz ihren Inhalt malen lassen */
+    }
   W = DisplayWidth (d, scr); H = DisplayHeight (d, scr);
   {
     char *dpi = XGetDefault (d, "Xft", "dpi");

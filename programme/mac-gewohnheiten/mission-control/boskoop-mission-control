@@ -5,6 +5,8 @@
 #   boskoop-mission-control runter         drei Finger nach unten: Mission Control zu oder Schreibtisch
 #   boskoop-mission-control schreibtisch   Schreibtisch zeigen / wieder Fenster
 #   boskoop-mission-control programme      alle Programme (wie Launchpad)
+#   boskoop-mission-control spreizen       Daumen und drei Finger spreizen: Schreibtisch zeigen (nur an, wie am Mac)
+#   boskoop-mission-control zusammen       Daumen und drei Finger zusammen: Fenster zurueck, sonst alle Programme
 #   boskoop-mission-control bildschirmschoner | sperren | spotlight
 # Mission Control laeuft nur, solange es offen ist (kein Speicher im Hintergrund); nochmal aufrufen schliesst es.
 case "$1" in
@@ -30,6 +32,14 @@ case "$1" in
     schreibtisch)
         if wmctrl -m 2>/dev/null | grep -q 'showing the desktop.*ON'; then exec wmctrl -k off; fi
         exec wmctrl -k on ;;
+    spreizen)
+        # wie am Mac kein Umschalter: nochmal spreizen laesst den Schreibtisch stehen
+        wmctrl -m 2>/dev/null | grep -q 'showing the desktop.*ON' && exit 0
+        exec wmctrl -k on ;;
+    zusammen)
+        # wie am Mac: liegt der Schreibtisch frei, holt Zusammenziehen die Fenster zurueck (nicht den Obstkorb)
+        if wmctrl -m 2>/dev/null | grep -q 'showing the desktop.*ON'; then exec wmctrl -k off; fi
+        exec "$0" programme ;;
     programme)
         [ -x /usr/local/bin/boskoop-apfelmenue-zeigen ] && [ -f /usr/share/applications/boskoop-programme.desktop ] && \
             exec gtk-launch boskoop-programme
@@ -39,5 +49,5 @@ case "$1" in
         exec xset dpms force off ;;
     sperren)    exec xflock4 ;;
     spotlight)  exec boskoop-spotlight ;;
-    *) echo "Aufruf: boskoop-mission-control fenster|schreibtisch|programme|bildschirmschoner|sperren|spotlight"; exit 1 ;;
+    *) echo "Aufruf: boskoop-mission-control fenster|schreibtisch|spreizen|zusammen|programme|bildschirmschoner|sperren|spotlight"; exit 1 ;;
 esac
