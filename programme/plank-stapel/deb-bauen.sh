@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel27
+NEU=$V+stapel28
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -55,6 +55,10 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/genie-ziel.patch" || { echo "G
 patch -p0 --no-backup-if-mismatch --forward < "$P/huepfen-ruhig.patch" || { echo "Huepf-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Programm ins Dock ziehen: die Nachbarn gehen weich auseinander und machen genau einem Symbol Platz (wie am Mac)
 patch -p0 --no-backup-if-mismatch --forward < "$P/luecke.patch" || { echo "Luecken-Aenderung passt nicht auf Plank $V"; exit 1; }
+# deutlicher Punkt unter laufenden Programmen wie am Mac (fest, hell auf dunklem Dock, ein Punkt pro Programm)
+patch -p0 --no-backup-if-mismatch --forward < "$P/punkt.patch" || { echo "Punkt-Aenderung passt nicht auf Plank $V"; exit 1; }
+# nur geschlossene Fenster (roter Knopf, Programm laeuft weiter) bekommen kein Minimiert-Symbol
+patch -p0 --no-backup-if-mismatch --forward < "$P/nur-zu.patch" || { echo "Nur-zu-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
@@ -74,7 +78,9 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/luecke.patch" || { echo "Lueck
   printf '  * Trash: short crumple sound when something is moved to the trash, like on the Mac (boskoop).\n'
   printf '  * Genie target: minimized windows land exactly where their new dock item appears (before the trash, centred dock shift) (boskoop).\n'
   printf '  * Calmer launch bounce (lower, a little slower, no smearing on old displays); stops when the launched process ends (e.g. Fruit Basket overlay) and after 10 s at most (boskoop).\n'
-  printf '  * Dragging an app onto the dock opens a real gap between two icons that glides along with the pointer; the app lands exactly there (boskoop).\n\n'
+  printf '  * Dragging an app onto the dock opens a real gap between two icons that glides along with the pointer; the app lands exactly there (boskoop).\n'
+  printf '  * Running apps get a clear solid dot like on the Mac (light on a dark dock, dark on a light one, one dot per app) (boskoop).\n'
+  printf '  * Windows only closed with the red button (app keeps running) get no minimized item (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)

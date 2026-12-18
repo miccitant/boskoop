@@ -11,6 +11,7 @@
 #    Schreibtischwechsel holen die Fenster zurueck (schreibtisch-logik.patch)
 #  - gesperrt nur die Sperre malen, kein Aufblitzen des Schreibtischs nach dem Aufwachen (sperre-dunkel.patch)
 #  - als undurchsichtig gemeldete Fensterteile kopieren statt mischen, keine Dock-Schlieren auf Electron-Fenstern (undurchsichtig.patch)
+#  - roter Knopf schliesst nur das Fenster, das Programm laeuft weiter wie am Mac (nur-zu.patch)
 # Start:  sh deb-bauen.sh ZIELORDNER [UBUNTU-VERSION]
 # Ohne Version wird die bekannte 4.18.0-1build3 gebaut. Die Quelle kommt immer von Ubuntu,
 # geprueft wie bei apt (quelle-holen.sh: signierte Paketliste). Passt die Aenderung nicht mehr,
@@ -19,7 +20,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie16
+NEU=$V+genie18
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -48,6 +49,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/sperre-dunkel.patch" || { echo
 patch -p0 --no-backup-if-mismatch --forward < "$P/undurchsichtig.patch" || { echo "Undurchsichtig-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Schreibtisch zeigen wie am Mac (Sonoma): dunkler Rahmen mit runden Ecken, Fenster als gedaempfte Streifen darin
 patch -p0 --no-backup-if-mismatch --forward < "$P/rahmen.patch" || { echo "Rahmen-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# roter Knopf wie am Mac: beim letzten Fenster von Browser, Mail, Musik nur das Fenster weg, das Programm laeuft weiter
+patch -p0 --no-backup-if-mismatch --forward < "$P/nur-zu.patch" || { echo "Nur-zu-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Schreibtisch zeigen logisch wie am Mac: ohne sichtbares Fenster passiert nichts (kein leerer grauer Rahmen),
 # ein neues Fenster oder ein Schreibtischwechsel beendet es und holt alle Fenster zurueck
 patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-logik.patch" || { echo "Schreibtisch-Logik passt nicht auf xfwm4 $V"; exit 1; }
@@ -63,6 +66,7 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-logik.patch" || {
   printf '  * While locked (_BOSKOOP_GESPERRT on the root window) only the lock screen is painted, over black: no desktop flashes after resume (boskoop).\n'
   printf '  * Parts an ARGB window declares opaque (_NET_WM_OPAQUE_REGION, e.g. Electron) are copied, not blended: no dock/magnifier trails while the app is still drawing (boskoop).\n'
   printf '  * Show desktop: a dark frame with rounded corners around the desktop, windows stay visible in it as dimmed slivers, like on the Mac (boskoop).\n'
+  printf '  * Red close button like on the Mac: for listed apps (browsers, mail, music) the last window only fades out, the app keeps running and comes back from the dock (boskoop).\n'
   printf '  * Show desktop like on the Mac: nothing happens without a visible window (no empty frame); a new window or a workspace switch ends it and brings all windows back (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog

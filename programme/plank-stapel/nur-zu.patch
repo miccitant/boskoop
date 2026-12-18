@@ -1,0 +1,41 @@
+--- lib/Items/DockItemProvider.vala
++++ lib/Items/DockItemProvider.vala
+@@ -444,13 +444,37 @@
+ 			return null;
+ 		}
+ 		
++		/**
++		 * boskoop: the window manager marks windows that were only closed (the app keeps running,
++		 * like on the Mac) with _BOSKOOP_NUR_ZU before it hides them.
++		 */
++		static bool only_closed (Wnck.Window window)
++		{
++			unowned X.Display display = Gdk.X11.get_default_xdisplay ();
++			var atom = display.intern_atom ("_BOSKOOP_NUR_ZU", true);
++			if (atom == X.None)
++				return false;
++			X.Atom type;
++			int format;
++			ulong n = 0, rest;
++			void* data = null;
++			Gdk.error_trap_push ();
++			display.get_window_property ((X.Window) window.get_xid (), atom, 0, 1, false, X.XA_CARDINAL,
++				out type, out format, out n, out rest, out data);
++			Gdk.error_trap_pop_ignored ();
++			if (data != null)
++				X.free (data);
++			return n > 0;
++		}
++		
+ 		void update (Wnck.Window window)
+ 		{
+ 			unowned MinimizedWindowDockItem? item = item_for_window (window);
+ 			// System Settings > Dock: "Minimize windows into application icon"
+ 			var into_icon = GLib.FileUtils.test (GLib.Path.build_filename (GLib.Environment.get_user_config_dir (),
+ 				"boskoop", "minimieren-ins-symbol"), GLib.FileTest.EXISTS);
+-			var show = window.is_minimized () && !window.is_skip_tasklist () && !into_icon;
++			// boskoop: a window closed with the red button (app keeps running) gets no item either
++			var show = window.is_minimized () && !window.is_skip_tasklist () && !into_icon && !only_closed (window);
+ 			if (show && item == null)
+ 				add (new MinimizedWindowDockItem (window));
+ 			else if (!show && item != null)

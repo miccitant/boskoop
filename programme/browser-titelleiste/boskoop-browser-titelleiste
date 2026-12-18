@@ -1,0 +1,126 @@
+#!/usr/bin/python3 -I
+"""boskoop: Chrome, Chromium und Brave bekommen die boskoop-Titelleiste (Ampel vom Fenstermanager).
+
+Diese Browser zeichnen unter Linux sonst eigene Fensterknoepfe. Dann sieht der Fenstermanager den Klick auf
+den roten Knopf nicht und kann das Programm nicht wie am Mac weiterlaufen lassen (fenster-genie/nur-zu.patch).
+Laeuft bei jeder Anmeldung kurz (Autostart) und stellt in jedem Browser-Profil genau einmal
+"browser.custom_chrome_frame" auf false. Wer im Browser wieder "Titelleiste und Rahmen des Systems verwenden"
+ausschaltet, behaelt das: erledigte Profile stehen in ~/.config/boskoop/browser-titelleiste.
+Laeuft ein Browser gerade, bleibt er bis zur naechsten Anmeldung unberuehrt (er wuerde die Datei beim
+Beenden ueberschreiben). Abschalten: Datei ~/.config/boskoop/browser-titelleiste-aus anlegen.
+Start: boskoop-browser-titelleiste [--jetzt]   (--jetzt: Ausgabe, was getan wurde)
+"""
+import json
+import os
+import shutil
+import sys
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+LISTE = os.path.join(CONF, "boskoop", "browser-titelleiste")
+AUS = os.path.join(CONF, "boskoop", "browser-titelleiste-aus")
+# Konfigurationsordner und Programme, an denen man sieht, dass der Browser installiert ist
+BROWSER = [
+    ("google-chrome", ["google-chrome", "google-chrome-stable"]),
+    ("chromium", ["chromium", "chromium-browser"]),
+    ("BraveSoftware/Brave-Browser", ["brave-browser", "brave-browser-stable"]),
+]
+REDEN = "--jetzt" in sys.argv
+
+
+def sag(*a):
+    if REDEN:
+        print(*a)
+
+
+def erledigt():
+    try:
+        with open(LISTE, encoding="utf-8") as f:
+            return {z.strip() for z in f if z.strip()}
+    except OSError:
+        return set()
+
+
+def merken(pfad):
+    os.makedirs(os.path.dirname(LISTE), exist_ok=True)
+    with open(LISTE, "a", encoding="utf-8") as f:
+        f.write(pfad + "\n")
+
+
+def laeuft(basis):
+    """Chromium legt beim Start den Link SingletonLock -> "rechner-PID" an. Nach einem Absturz bleibt er
+    liegen, darum wie Chromium selbst nachsehen, ob dieser Prozess auf diesem Rechner noch lebt."""
+    try:
+        ziel = os.readlink(os.path.join(basis, "SingletonLock"))
+    except OSError:
+        return False
+    rechner, _, pid = ziel.rpartition("-")
+    if rechner != os.uname().nodename or not pid.isdigit():
+        return True                     # anderer Rechner (geteiltes Heimverzeichnis): lieber nicht anfassen
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def schreiben(datei, daten):
+    neu = datei + ".boskoop-neu"
+    with open(neu, "w", encoding="utf-8") as f:
+        json.dump(daten, f, separators=(",", ":"))
+    os.replace(neu, datei)
+
+
+def profil(datei):
+    """browser.custom_chrome_frame = false in einer Preferences-Datei; True wenn erledigt."""
+    try:
+        with open(datei, encoding="utf-8") as f:
+            daten = json.load(f)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(daten, dict):
+        return False
+    b = daten.setdefault("browser", {})
+    if not isinstance(b, dict):
+        return False
+    if b.get("custom_chrome_frame") is not False:
+        b["custom_chrome_frame"] = False
+        schreiben(datei, daten)
+        sag("Titelleiste eingestellt:", datei)
+    return True
+
+
+def main():
+    if os.path.exists(AUS):
+        return 0
+    fertig = erledigt()
+    for ordner, programme in BROWSER:
+        basis = os.path.join(CONF, ordner)
+        installiert = any(shutil.which(p) for p in programme)
+        if not os.path.isdir(basis):
+            # noch nie gestartet: das erste Profil gleich mit der Titelleiste anlegen
+            if installiert and basis not in fertig:
+                os.makedirs(os.path.join(basis, "Default"), exist_ok=True)
+                schreiben(os.path.join(basis, "Default", "Preferences"), {"browser": {"custom_chrome_frame": False}})
+                merken(basis)
+                merken(os.path.join(basis, "Default"))
+                sag("Neues Profil mit Titelleiste:", basis)
+            continue
+        if laeuft(basis):
+            sag("laeuft gerade, beim naechsten Anmelden:", basis)
+            continue
+        for name in sorted(os.listdir(basis)):
+            p = os.path.join(basis, name)
+            if p in fertig or not os.path.isfile(os.path.join(p, "Preferences")):
+                continue
+            if name != "Default" and not name.startswith("Profile "):
+                continue
+            if profil(os.path.join(p, "Preferences")):
+                merken(p)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

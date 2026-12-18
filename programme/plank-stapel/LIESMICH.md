@@ -64,3 +64,19 @@ beiden Symbole links und rechts vom Zeiger auseinander und machen genau einem Sy
 mit dem Zeiger (rund 0,2 s), die Symbole dazwischen gleiten hinüber, und das Programm landet genau dort, ohne
 Herunterfallen. Ohne Hinweisschild „Zum Dock hinzufügen“. Bei „Bewegung reduzieren“ springt die Lücke. Dateien und
 Ordner, die auf ein Symbol gezogen werden (z. B. in den Papierkorb), verhalten sich wie bisher.
+
+## Punkt unter laufenden Programmen (`punkt.patch`)
+
+Plank zeigte laufende Programme mit einem weichen Leuchten in der Farbe des Symbols, halb unter dem Dockrand
+abgeschnitten. Auf dunklem Dock und bei dunklen Symbolen war es kaum zu sehen. Jetzt gibt es wie am Mac einen
+festen runden Punkt mittig im Abstand unter dem Symbol: hell auf dunklem (oder durchsichtigem) Dock, dunkel auf
+hellem, mit einem dünnen Rand im Gegenton, damit er über jedem Hintergrundbild sichtbar bleibt. Ein Punkt pro
+Programm, egal wie viele Fenster. Programme, die Aufmerksamkeit wollen, bekommen einen orangen Punkt. Der Schalter
+„Anzeige für geöffnete Programme einblenden“ in den Systemeinstellungen gilt weiter.
+
+## Nur geschlossene Fenster (`nur-zu.patch`)
+
+Schließt der rote Knopf nur das Fenster und das Programm läuft weiter (Fenstermanager, `fenster-genie/nur-zu.patch`),
+markiert der Fenstermanager das Fenster mit `_BOSKOOP_NUR_ZU`. Solche Fenster bekommen kein Minimiert-Symbol rechts
+im Dock. Ein Klick auf das Programmsymbol holt das Fenster zurück (Plank stellt minimierte Fenster eines Programms
+wieder her).
