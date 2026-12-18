@@ -133,6 +133,12 @@ put $SK/boskoop-vorschau usr/local/bin/boskoop-vorschau 755
 put $SK/boskoop-vorschau.desktop usr/local/share/applications/boskoop-vorschau.desktop 644
 put $SK/mimeapps.list usr/share/boskoop/mimeapps/schaukasten.list 644
 for f in "$SK"/schaukasten/*.py; do put "$f" "usr/lib/boskoop/schaukasten/$(basename "$f")" 644; done
+# Knipskiste: Fotos, Fotostreifen und Videos mit Effekten (wie Photo Booth), GStreamer, auch für Macs von 2008
+KK=$C/programme/knipskiste
+put $KK/boskoop-fotobox usr/local/bin/boskoop-fotobox 755
+put $KK/boskoop-fotobox.desktop usr/local/share/applications/boskoop-fotobox.desktop 644
+for f in "$KK"/knipskiste/*.py; do put "$f" "usr/lib/boskoop/knipskiste/$(basename "$f")" 644; done
+put $C/programme/pixel-symbole/symbole/fotobox.svg usr/share/icons/hicolor/scalable/apps/boskoop-fotobox.svg 644
 put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
@@ -232,6 +238,12 @@ put $KA/boskoop-kamera.desktop usr/share/boskoop/kamera/boskoop-kamera.desktop 6
 # auf Macs mit dieser Kamera etwas: Menue-Eintrag "Kamera einrichten" und einmal das Angebot, sie einzurichten.
 put $KA/boskoop-kamera-hinweis.desktop etc/xdg/autostart/boskoop-kamera-hinweis.desktop 644
 put $KA/at.macfixer.boskoop-kamera.policy usr/share/polkit-1/actions/at.macfixer.boskoop-kamera.policy 644
+# boskoop-isight: erste iSight (2006-2008) braucht Firmware; sie kommt aus dem Mac OS X auf dem Mac (nicht im Paket).
+# udev startet den Dienst nur, wenn so eine Kamera da ist (05ac:8300); der Installer nimmt sie ins neue System mit.
+put $KA/boskoop-isight usr/local/sbin/boskoop-isight 755
+put $KA/boskoop-isight.service etc/systemd/system/boskoop-isight.service 644
+put $KA/70-boskoop-isight.rules etc/udev/rules.d/70-boskoop-isight.rules 644
+put $KA/at.macfixer.boskoop-isight.policy usr/share/polkit-1/actions/at.macfixer.boskoop-isight.policy 644
 put $C/programme/sparsam/boskoop-sparsam.service etc/systemd/system/boskoop-sparsam.service 644
 # boskoop-extern: im Live-System "Auf externe Platte installieren" (Startteil nur auf die externe Platte, die
 # eingebaute bleibt unberuehrt). Symbol auf dem Schreibtisch nur im Live-System, im installierten System tut es nichts.
@@ -544,6 +556,9 @@ find "$R" -name '__pycache__' -prune -exec rm -rf {} +
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/schaukasten",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/schaukasten"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/knipskiste",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/knipskiste"
 # grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
 sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
     willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore \
