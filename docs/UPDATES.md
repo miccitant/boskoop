@@ -2,7 +2,7 @@
 
 [English](UPDATES.en.md)
 
-Kurz gesagt: **Du musst nichts tun.** Updates kommen wie immer über die Softwareaktualisierung (Schild-Symbol oben rechts). Dock, Fenster, Spürnase und Trackpad bleiben dabei so, wie du sie von boskoop kennst.
+Kurz gesagt: **Du musst nichts tun.** Updates installierst du wie am Mac mit einem Klick: **Apfelmenü > Softwareupdate > Jetzt aktualisieren**. boskoop sagt dir auch von selbst Bescheid, wenn Updates bereitstehen. Dock, Fenster, Spürnase und Trackpad bleiben dabei so, wie du sie von boskoop kennst.
 
 ## Worum geht es?
 
@@ -30,7 +30,7 @@ Linux Mint bringt für genau diese Programme ab und zu selbst Updates. Ohne Vork
 
 ## Was heißt das für dich?
 
-- Du installierst Updates wie gewohnt über die Softwareaktualisierung. Mehr nicht.
+- Du installierst Updates mit einem Klick über Apfelmenü > Softwareupdate, ohne Passwort. Mehr nicht. Wer mag, schaltet dort „Automatisch aktualisieren“ ein.
 - Deine Mac-Anpassungen bleiben, auch nach großen Mint-Updates.
 - Sicherheitsupdates bekommst du weiter, bis 2029.
 - Du hast boskoop 22.3, 22.3.1 oder 22.3.2 installiert? Dann schalte die boskoop-Updates einmal ein, sonst bekommst du das alles nicht: [so geht's](../README.md#updates-einschalten). Ab 22.3.3 ist es eingebaut.

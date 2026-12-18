@@ -126,7 +126,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Safari | Firefox |
 | Mail | Thunderbird |
 | Pages, Numbers, Keynote | LibreOffice Writer, Calc, Impress |
-| Softwareupdate | Aktualisierungsverwaltung (Schild-Symbol oben rechts) |
+| Softwareupdate | Softwareupdate (Apfelmenü, ein Klick auf „Jetzt aktualisieren“) |
 
 Die Tastenkürzel sind wie am Mac: Cmd+C kopieren, Cmd+V einfügen, Cmd+Q beenden, Cmd+Tab Programme wechseln. Umlaute und Sonderzeichen gehen wie gewohnt mit der Option-Taste.
 

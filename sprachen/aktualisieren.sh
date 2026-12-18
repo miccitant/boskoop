@@ -19,7 +19,7 @@ xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyw
     programme/bedienungshilfen/boskoop-hilfen programme/bedienungshilfen/boskoop-untertitel \
     programme/pfluecker/boskoop-pfluecker programme/pfluecker/pfluecker_laden.py \
     programme/mac-skalierung/keepassxc-schluessel programme/schaukasten/schaukasten/*.py \
-    programme/knipskiste/knipskiste/*.py
+    programme/knipskiste/knipskiste/*.py programme/softwareupdate/boskoop-softwareupdate
 # C-Programme (Kontrollzentrum, Mitteilungszentrale, Emoji) dazu
 xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing --sort-by-file \
     --package-name=boskoop -o sprachen/boskoop.pot \

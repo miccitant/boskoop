@@ -1,0 +1,11 @@
+// boskoop: Softwareupdate mit einem Klick, wie am Mac.
+// Wer Administrator ist (Gruppe sudo) und gerade selbst am Mac sitzt, braucht dafuer kein Passwort.
+// Das Programm installiert nur neuere Versionen schon installierter Pakete aus den signierten
+// Paketquellen, keine fremden Pakete. Rueckgaengig: diese Datei loeschen.
+polkit.addRule(function(action, subject) {
+    if (action.id == "at.macfixer.boskoop-softwareupdate" &&
+        subject.local && subject.active &&
+        (subject.isInGroup("sudo") || subject.isInGroup("admin"))) {
+        return polkit.Result.YES;
+    }
+});

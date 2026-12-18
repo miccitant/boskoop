@@ -108,7 +108,8 @@ class ApfelMenue:
         self.eintrag(_("Systemeinstellungen …"), lambda: starten(
             "boskoop-einstellungen" if GLib.find_program_in_path("boskoop-einstellungen") else "xfce4-settings-manager"))
         self.eintrag(_("App Store …"), lambda: starten("boskoop-appstore" if shutil.which("boskoop-appstore") else "mintinstall"))
-        self.eintrag(_("Softwareaktualisierung …"), lambda: starten("mintupdate"))
+        self.eintrag(_("Softwareupdate …"), lambda: starten(
+            "boskoop-softwareupdate" if shutil.which("boskoop-softwareupdate") else "mintupdate"))
         self.trenner()
         prog = self.eintrag(_("Programme"), None)
         prog.set_submenu(self.programme)

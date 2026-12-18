@@ -126,7 +126,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Safari | Firefox |
 | Mail | Thunderbird |
 | Pages, Numbers, Keynote | LibreOffice Writer, Calc, Impress |
-| Software Update | Update Manager (shield icon at the top right) |
+| Software Update | Software Update (Apple menu, one click on “Update Now”) |
 
 The keyboard shortcuts are the same as on a Mac: Cmd+C copy, Cmd+V paste, Cmd+Q quit, Cmd+Tab switch apps. Special characters work as usual with the Option key.
 

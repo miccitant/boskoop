@@ -1,0 +1,35 @@
+# Softwareupdate mit einem Klick
+
+Wie am Mac: **Apfelmenü > Softwareupdate** (oder Systemeinstellungen > Allgemein > Softwareupdate) sucht von
+selbst nach Updates, zeigt in Worten, was kommt (Neues von boskoop, Systemupdates, Programme aus Flathub,
+Firmware), und **Jetzt aktualisieren** installiert alles in einem Rutsch, mit Fortschrittsbalken. Administratoren
+brauchen dafür in ihrer eigenen Sitzung kein Passwort. Ist ein Neustart nötig, zeigt die Seite „Jetzt neu starten“
+(bei Updates der Oberfläche reicht „Abmelden“).
+
+Teile:
+
+- `boskoop-aktualisieren` (`/usr/local/sbin`, per pkexec): `suchen` (apt auffrischen, Updates nach Quellpaket wie
+  in Mints Aktualisierungsverwaltung, Neues von boskoop aus der Paketbeschreibung, Flatpak, Firmware über fwupd)
+  und `installieren` (apt-get mit Fortschritt, eigene Einstellungsdateien bleiben, `flatpak update --system`,
+  Firmware außer Startsystem/UEFI). Nimmt **keine Paketnamen** von außen an, nur was ausgelassen werden soll
+  (Mints Sperrliste und „ignorieren“ gelten weiter). Läuft unter `systemd-inhibit`: kein Ausschalten, Ruhezustand
+  oder Deckel-Schlaf mitten im Update. Protokoll: `/var/log/boskoop-softwareupdate.log`.
+  `automatisch an|aus` schaltet Mints automatische Updates (einmal am Tag, nur am Strom oder mit vollem Akku).
+- `at.macfixer.boskoop-softwareupdate.policy` + `49-boskoop-softwareupdate.rules`: ohne Passwort nur für Mitglieder
+  der Gruppe `sudo` in ihrer aktiven, lokalen Sitzung. Alle anderen (z. B. Kinder-Konten) werden nach einem
+  Administrator-Passwort gefragt.
+- Seite in `programme/systemeinstellungen/boskoop-einstellungen` (`bereich_softwareupdate`, Zustand bleibt beim
+  Seitenwechsel erhalten; Flatpaks im eigenen Konto aktualisiert sie selbst).
+- `boskoop-softwareupdate`: öffnet die Seite (`--jetzt` installiert gleich). Mit `--melder` (Autostart, nur für
+  Administratoren, nicht auf dem Live-Stick) sieht es 15 Minuten nach der Anmeldung und dann alle 6 Stunden nach
+  und meldet neue Updates mit „Jetzt aktualisieren“; nach einem Update, das einen Neustart braucht, erinnert es
+  einmal daran (auch nach automatischen Updates).
+
+Mints Aktualisierungsverwaltung bleibt für Fortgeschrittene da („Erweitert …“ auf der Seite).
+
+Prüfbilder ohne echte Updates: `BOSKOOP_SU_PROBE=datei.json boskoop-einstellungen --bild bild.png allgemein/softwareupdate`
+(Format wie die letzte Zeile von `boskoop-aktualisieren suchen`, optional `"_zustand": {...}`).
+
+English: one-click Software Update like on a Mac (Apple menu > Software Update). Searches by itself, explains what
+comes, installs apt + Flatpak + firmware with one button and a progress bar, no password for admins in their own
+session (polkit rule), offers restart or log out when needed, optional automatic updates, notifications.

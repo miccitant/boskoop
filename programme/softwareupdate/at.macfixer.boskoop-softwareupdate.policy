@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <!-- Systemeinstellungen → Allgemein → Softwareupdate: Updates suchen und mit einem Klick installieren.
+       Administratoren brauchen in ihrer eigenen, aktiven Sitzung kein Passwort
+       (/etc/polkit-1/rules.d/49-boskoop-softwareupdate.rules), alle anderen schon. -->
+  <action id="at.macfixer.boskoop-softwareupdate">
+    <description>Install software updates</description>
+    <description xml:lang="de">Softwareupdates installieren</description>
+    <message>Authentication is required to install software updates</message>
+    <message xml:lang="de">Zum Installieren von Softwareupdates ist eine Anmeldung nötig</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/sbin/boskoop-aktualisieren</annotate>
+  </action>
+</policyconfig>
