@@ -53,6 +53,10 @@ gcc -O2 -o "$BAU/boskoop-hintergrund-frueh" "$C/programme/flink/boskoop-hintergr
 put "$BAU/boskoop-hintergrund-frueh" usr/local/bin/boskoop-hintergrund-frueh 755
 put $C/programme/flink/xsession-hintergrund-frueh etc/X11/Xsession.d/55boskoop-hintergrund-frueh 644
 put $C/programme/flink/xsession-dienste-frisch etc/X11/Xsession.d/55boskoop-dienste-frisch 644
+# Firefox scrollt das Trackpad pixelgenau und weich (siehe programme/firefox-scrollen/LIESMICH.md)
+put $C/programme/firefox-scrollen/xsession-firefox-xinput2 etc/X11/Xsession.d/55boskoop-firefox-xinput2 644
+put $C/programme/firefox-scrollen/boskoop-scrollen.js usr/lib/firefox/defaults/pref/boskoop-scrollen.js 644
+put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
 # Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644
 put $C/programme/flink/lightdm-ohne-flackern.conf usr/share/lightdm/lightdm.conf.d/60-boskoop-ohne-flackern.conf 644
