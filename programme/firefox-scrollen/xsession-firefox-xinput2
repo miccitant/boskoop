@@ -1,0 +1,6 @@
+# boskoop: Firefox soll das Trackpad pixelgenau scrollen wie Chrome.
+# Ohne diese Zeile bekommt Firefox unter X11 Zwei-Finger-Scrollen nur als alte Mausrad-Klicks
+# (Knopf 4/5). Jeder Klick springt dann um ca. drei Textzeilen: das Bild ruckelt und wirkt doppelt.
+# Mit XInput2 kommen die feinen Trackpad-Schritte an (Mozilla-Fehler 1207700, unter X11 noch nicht Standard).
+MOZ_USE_XINPUT2=1
+export MOZ_USE_XINPUT2

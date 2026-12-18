@@ -1,0 +1,9 @@
+[Unit]
+Description=iSight-Kamera einschalten (Firmware aus Mac OS X auf diesem Mac)
+Documentation=file:///usr/share/doc/boskoop/KAMERA.md
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boskoop-isight auto
+TimeoutStartSec=120

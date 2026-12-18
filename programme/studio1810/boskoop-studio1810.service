@@ -1,0 +1,8 @@
+[Unit]
+Description=boskoop: Treiber fuer PreSonus Studio 1810
+ConditionKernelVersion=>=7.0
+ConditionKernelVersion=<7.1
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boskoop-studio1810 einrichten --wenn-da
