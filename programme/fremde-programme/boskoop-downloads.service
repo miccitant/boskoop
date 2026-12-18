@@ -1,0 +1,6 @@
+[Unit]
+Description=boskoop: neu heruntergeladenes Programm anbieten
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/boskoop-installieren --neu-geladen

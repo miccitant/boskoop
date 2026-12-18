@@ -110,7 +110,7 @@ put $U/daten-uebernehmen.svg usr/share/icons/hicolor/scalable/apps/daten-ueberne
 
 # ---------- Mac-Gewohnheiten: Spotlight, Uebersicht, Bildschirmfotos, Mission Control, aktive Ecken ----------
 M=$C/programme/mac-gewohnheiten
-cc -O2 -o "$BAU/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr
+cc -O2 -o "$BAU/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" $(pkg-config --cflags --libs cairo) -lX11 -lXi -lXrandr -lm
 cc -O2 -o "$BAU/boskoop-mission" "$M/mission-control/boskoop-mission.c" \
     $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
 cc -O2 -o "$BAU/boskoop-auswahl" "$M/bildschirmfoto/boskoop-auswahl.c" \
@@ -169,6 +169,14 @@ for f in boskoop-kontrollzentrum boskoop-nachtmodus boskoop-emoji boskoop-diktat
 put $L/starter/autostart-boskoop-nachtschicht.desktop  etc/xdg/autostart/boskoop-nachtschicht.desktop 644
 put $L/starter/autostart-boskoop-diktat-taste.desktop  etc/xdg/autostart/boskoop-diktat-taste.desktop 644
 put $L/zentrale/autostart-boskoop-zentrale-bereit.desktop etc/xdg/autostart/boskoop-zentrale-bereit.desktop 644
+
+# ---------- Tipphilfen: Akzente durch Gedrueckthalten, Textersetzung ----------
+sh $C/programme/tipphilfen/bauen.sh "$R/usr/local/bin"
+put $C/programme/tipphilfen/autostart-boskoop-tipphilfen.desktop etc/xdg/autostart/boskoop-tipphilfen.desktop 644
+
+# ---------- Woerterbuch: Wort nachschlagen mit Ctrl+Cmd+D ----------
+put $C/programme/nachschlagen/boskoop-nachschlagen         usr/local/bin/boskoop-nachschlagen 755
+put $C/programme/nachschlagen/boskoop-nachschlagen.desktop usr/share/applications/boskoop-nachschlagen.desktop 644
 
 # ---------- Verschiedene MacBooks: Skalierung, KeePassXC ----------
 put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 755
@@ -300,7 +308,7 @@ put $C/paket/boskoop.pref     etc/apt/preferences.d/boskoop.pref 644
 put $U/wache.conf             usr/share/boskoop/vorgaben/etc/boskoop/wache.conf 644
 put $U/quelle-holen.sh        $W/quelle-holen.sh 644
 put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 644
-for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch; do
+for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch finder-ausbau.patch; do
     put $C/programme/thunar-blass/$f $W/thunar-blass/$f 644; done
 # alle Aenderungen am Dock (deb-bauen.sh wendet sie an), damit der Wache keine fehlt
 for f in deb-bauen.sh $(cd $C/programme/plank-stapel && ls *.patch); do
@@ -412,6 +420,11 @@ put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
 put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
 put $FP/boskoop-flatpak                   usr/local/bin/boskoop-flatpak 755
 put $FP/boskoop-flatpak.desktop           usr/local/share/applications/boskoop-flatpak.desktop 644
+put $FP/boskoop-installieren              usr/local/bin/boskoop-installieren 755
+put $FP/boskoop-installieren.desktop      usr/local/share/applications/boskoop-installieren.desktop 644
+put $FP/boskoop-downloads.path            usr/lib/systemd/user/boskoop-downloads.path 644
+put $FP/boskoop-downloads.service         usr/lib/systemd/user/boskoop-downloads.service 644
+put $FP/boskoop-downloads-wache.desktop   etc/xdg/autostart/boskoop-downloads-wache.desktop 644
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 
@@ -502,6 +515,10 @@ for n in boskoop-finder org.xfce.thunar Thunar; do
 done
 for n in $THEMEN; do
     put $C/programme/finder-symbol/boskoop-finder.svg "usr/local/share/icons/$n/apps/scalable/file-manager.svg" 644
+done
+# Symbole der Spuernase-Symbolleiste (Spaltenansicht, Tags)
+for n in boskoop-spalten-symbolic boskoop-galerie-symbolic boskoop-tags-symbolic; do
+    put $C/programme/thunar-blass/$n.svg usr/share/icons/hicolor/scalable/actions/$n.svg 644
 done
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
 put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644

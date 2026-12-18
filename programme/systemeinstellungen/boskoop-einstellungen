@@ -1446,9 +1446,71 @@ ALLGEMEIN = [
     ("sprache", _("Sprache & Region"), "blau", "preferences-desktop-locale-symbolic"),
     ("freigaben", _("Teilen"), "grau", "preferences-system-sharing-symbolic"),
     ("timemachine", _("Einmachglas"), "gruen", "document-open-recent-symbolic"),
+    ("startvolume", _("Startvolume"), "grau", "drive-harddisk-system-symbolic"),
     (None,),
     ("!daten-uebernehmen", _("Daten von einem anderen Computer übernehmen"), "grau", "document-send-symbolic"),
 ]
+
+
+
+# ---------------------------------------------------------------- Startvolume
+def andere_systeme():
+    """[(Name, Art, Groesse)] der anderen Systeme auf diesem Mac: macOS (APFS/HFS+) und Windows (Boot Camp)."""
+    try:
+        d = json.loads(run("lsblk", "-J", "-b", "-o", "NAME,FSTYPE,LABEL,SIZE,PARTLABEL,MOUNTPOINT") or "{}")
+    except ValueError:
+        return []
+    gefunden = []
+
+    def durch(geraete):
+        for g in geraete or []:
+            fs = (g.get("fstype") or "").lower()
+            name = g.get("label") or g.get("partlabel") or ""
+            groesse = int(g.get("size") or 0)
+            if g.get("mountpoint") in ("/", "/boot/efi"):
+                pass
+            elif fs == "apfs" and groesse > 8e9:
+                gefunden.append((name if name and name.lower() != "apfs" else "Macintosh HD", "macOS", groesse))
+            elif fs == "hfsplus" and groesse > 8e9 and not re.search(r"recovery|boot os x", name, re.I):
+                gefunden.append((name or "Macintosh HD", "macOS", groesse))
+            elif fs == "ntfs" and re.search(r"bootcamp|windows", name, re.I):
+                gefunden.append((name, "Windows", groesse))
+            durch(g.get("children"))
+    durch(d.get("blockdevices"))
+    return gefunden
+
+
+def neustart_mit_wahl(fenster, name):
+    d = Gtk.MessageDialog(transient_for=fenster, modal=True, message_type=Gtk.MessageType.QUESTION,
+                          text=_("Mit „{name}“ neu starten?").format(name=name))
+    d.format_secondary_text(_("Halte gleich nach dem Klick auf „Neu starten“ die ⌥-Taste (Option) gedrückt, bis die "
+                              "Startvolumes erscheinen, und wähle „{name}“. Beim nächsten normalen Einschalten startet "
+                              "wieder das gewohnte System.").format(name=name))
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    d.add_button(_("Neu starten"), Gtk.ResponseType.OK).get_style_context().add_class("suggested-action")
+    antwort = d.run()
+    d.destroy()
+    if antwort == Gtk.ResponseType.OK:
+        # wie das Apfelmenue: Programme duerfen noch sichern
+        if not start("xfce4-session-logout", "--reboot"):
+            start("systemctl", "reboot")
+
+
+def bereich_startvolume(fenster):
+    s = seite()
+    andere = andere_systeme()
+    zeilen = [zeile("boskoop", wert_label(_("Gestartet")),
+                    unter=_("Dieses System"), kachel=Kachel("gruen", "computer-symbolic", 24))]
+    for name, art, groesse in andere:
+        zeilen.append(zeile(name, knopf(_("Neu starten …"), lambda n=name: neustart_mit_wahl(fenster, n)),
+                            unter="%s · %s" % (art, GLib.format_size(groesse)),
+                            kachel=Kachel("grau", "drive-harddisk-system-symbolic", 24)))
+    s.pack_start(gruppe(*zeilen, fuss=None if andere else
+                        _("Auf diesem Mac wurde kein anderes System gefunden.")), False, False, 0)
+    s.pack_start(hinweis(_("Wie am Mac: Halte beim Einschalten die ⌥-Taste (Option) gedrückt, dann kannst du "
+                           "jedes Mal wählen, ob macOS, boskoop oder ein USB-Stick startet.")), False, False, 0)
+    return s
+
 
 
 def bereich_allgemein(fenster):
@@ -2732,6 +2794,18 @@ def bereich_spotlight(fenster):
                         titel=_("Ergebnisse"),
                         fuss=_("Gesucht wird nur in deinem eigenen Ordner. Die Lupe merkt sich keine Suchen, "
                                "es gibt also keinen Verlauf zum Löschen.")), False, False, 0)
+    verlauf_hinweis = hinweis("")
+
+    def verlauf_leeren():
+        ok("boskoop-tipphilfen", "--verlauf-loeschen")
+        verlauf_hinweis.set_text(_("Verlauf gelöscht."))
+    s.pack_start(gruppe(schalter(_("Zwischenablage-Verlauf"), tipphilfen_lesen()["verlauf"],
+                                 lambda v: tipphilfen_setzen(verlauf=v),
+                                 unter=_("In der Lupe mit ⌘4: was du in den letzten 8 Stunden kopiert hast.")),
+                        fuss=_("Nur Text, nur im Arbeitsspeicher, nach dem Abmelden weg. Nichts aus "
+                               "Passwortverwaltungen wie KeePassXC.")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Verlauf löschen"), verlauf_leeren)), False, False, 0)
+    s.pack_start(verlauf_hinweis, False, False, 0)
     kurz = "/commands/custom/<Super>space"
 
     def zuruecksetzen():
@@ -4329,6 +4403,115 @@ def bereich_internetaccounts(fenster):
 KB = "keyboards"
 
 
+TIPP_CONF = os.path.join(HOME, ".config/boskoop/tipphilfen.conf")
+TIPP_LISTE = os.path.join(HOME, ".config/boskoop/textersetzung.tsv")
+
+
+def tipphilfen_lesen():
+    werte = {"akzente": True, "ersetzen": True, "verlauf": True}
+    for z in lies(TIPP_CONF).splitlines():
+        if "=" in z:
+            k, v = (t.strip() for t in z.split("=", 1))
+            if k in werte:
+                werte[k] = v != "aus"
+    return werte
+
+
+def tipphilfen_neu():
+    """Laufendes boskoop-tipphilfen liest neu ein; laeuft es nicht, starten."""
+    if not ok("boskoop-tipphilfen", "--neu") and have("boskoop-tipphilfen"):
+        start("boskoop-tipphilfen")
+
+
+def tipphilfen_setzen(**neu):
+    werte = tipphilfen_lesen()
+    werte.update(neu)
+    os.makedirs(os.path.dirname(TIPP_CONF), exist_ok=True)
+    with open(TIPP_CONF, "w", encoding="utf-8") as f:
+        for k, v in werte.items():
+            f.write("%s=%s\n" % (k, "an" if v else "aus"))
+    tipphilfen_neu()
+
+
+def textersetzung_vorgabe():
+    if DEUTSCH:
+        return [("mfg", "Mit freundlichen Grüßen"), ("lg", "Liebe Grüße"), ("omw", "Bin unterwegs!")]
+    return [("omw", "On my way!")]
+
+
+def textersetzung_lesen():
+    if not os.path.exists(TIPP_LISTE):
+        return textersetzung_vorgabe()
+    paare = []
+    for z in lies(TIPP_LISTE).splitlines():
+        if z.startswith("#") or "\t" not in z:
+            continue
+        k, v = z.split("\t", 1)
+        if k.strip() and v:
+            paare.append((k.strip(), v.replace("\\n", "\n")))
+    return paare
+
+
+def textersetzung_schreiben(paare):
+    os.makedirs(os.path.dirname(TIPP_LISTE), exist_ok=True)
+    with open(TIPP_LISTE, "w", encoding="utf-8") as f:
+        f.write("# Kürzel<TAB>Ersatz (boskoop Textersetzung, Systemeinstellungen > Tastatur)\n")
+        for k, v in paare:
+            k = k.strip().replace("\t", " ")
+            if k and v:
+                f.write("%s\t%s\n" % (k, v.replace("\t", " ").replace("\n", "\\n")))
+
+
+def textersetzung_dialog(fenster):
+    """Liste wie am Mac: Ersetzen | Durch, mit + und -."""
+    d = Gtk.Dialog(title=_("Textersetzungen"), transient_for=fenster, modal=True)
+    d.add_button(_("Fertig"), Gtk.ResponseType.OK)
+    d.set_default_size(480, 360)
+    box = d.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(14)
+    box.pack_start(label(_("Tippst du ein Kürzel und dann ein Leerzeichen oder Satzzeichen, schreibt boskoop "
+                           "den Text dafür hin."), "dim", wrap=True), False, False, 0)
+    st = Gtk.ListStore(str, str)
+    for k, v in textersetzung_lesen():
+        st.append([k, v])
+    tv = Gtk.TreeView(model=st)
+    for i, titel in enumerate((_("Ersetzen"), _("Durch"))):
+        r = Gtk.CellRendererText(editable=True)
+
+        def bearbeitet(_r, pfad, text, spalte=i):
+            st[pfad][spalte] = text
+        r.connect("edited", bearbeitet)
+        sp = Gtk.TreeViewColumn(titel, r, text=i)
+        sp.set_expand(i == 1)
+        sp.set_resizable(True)
+        if i == 0:
+            sp.set_min_width(110)
+        tv.append_column(sp)
+    sc = Gtk.ScrolledWindow()
+    sc.set_shadow_type(Gtk.ShadowType.IN)
+    sc.add(tv)
+    box.pack_start(sc, True, True, 0)
+
+    def dazu():
+        it = st.append(["", ""])
+        tv.set_cursor(st.get_path(it), tv.get_column(0), True)
+
+    def weg():
+        m, it = tv.get_selection().get_selected()
+        if it:
+            m.remove(it)
+    leiste = Gtk.Box(spacing=4)
+    leiste.pack_start(knopf("+", dazu), False, False, 0)
+    leiste.pack_start(knopf("−", weg), False, False, 0)
+    box.pack_start(leiste, False, False, 0)
+    d.show_all()
+    d.run()
+    textersetzung_schreiben([(z[0], z[1]) for z in st])
+    d.destroy()
+    tipphilfen_neu()
+
+
 def bereich_tastatur(fenster):
     s = seite()
     delay = xint(KB, "/Default/KeyRepeat/Delay", 500)
@@ -4355,9 +4538,18 @@ def bereich_tastatur(fenster):
     bearbeiten = programm_knopf(_("Bearbeiten …"), "xfce-keyboard-settings", befehle=["xfce4-keyboard-settings"])
     if bearbeiten:
         quelle.pack_start(bearbeiten, False, False, 0)
+    tipp = tipphilfen_lesen()
     s.pack_start(gruppe(zeile(_("Eingabequellen"), quelle),
                         zeile(_("Umlaute"), wert_label(_("⌥ + U, dann Vokal"))),
+                        schalter(_("Akzente durch Gedrückthalten"), tipp["akzente"],
+                                 lambda v: tipphilfen_setzen(akzente=v),
+                                 unter=_("Einen Buchstaben wie „e“ gedrückt halten, dann é, è, ê … auswählen "
+                                         "(Zahl oder Klick).")),
+                        schalter(_("Textersetzung"), tipp["ersetzen"], lambda v: tipphilfen_setzen(ersetzen=v),
+                                 unter=_("Kürzel wie „mfg“ werden beim Tippen ersetzt. Nicht in Passwortfeldern "
+                                         "und im Terminal.")),
                         titel=_("Texteingabe")), False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Textersetzungen …"), lambda: textersetzung_dialog(fenster))), False, False, 0)
     fn = pflege_status().get("funktionstasten") if os.path.exists(PFLEGE) else None
     if fn:
         fn_meldung = label("", "dim fuss", wrap=True)
@@ -5985,6 +6177,7 @@ UNTERSEITEN = {
     "allgemein/anmeldeobjekte": (_("Anmeldeobjekte"), bereich_anmeldeobjekte),
     "allgemein/sprache": (_("Sprache & Region"), bereich_sprache),
     "allgemein/datum": (_("Datum & Uhrzeit"), bereich_datum),
+    "allgemein/startvolume": (_("Startvolume"), bereich_startvolume),
     "allgemein/freigaben": (_("Teilen"), bereich_freigaben),
     "allgemein/timemachine": (_("Einmachglas"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),

@@ -396,6 +396,11 @@ class Fenster(Gtk.Window):
         self.flaeche.connect("button-release-event", self.losgelassen)
         self.flaeche.connect("motion-notify-event", self.bewegt)
         self.flaeche.connect("scroll-event", self.gerollt)
+        # ins Dock ziehen: unten aus dem Raster heraus wird ein echtes Ziehen daraus, das Plank annimmt
+        self.flaeche.connect("drag-begin", self.dock_zieh_anfang)
+        self.flaeche.connect("drag-data-get", self.dock_zieh_daten)
+        self.flaeche.connect("drag-end", self.dock_zieh_ende)
+        self.flaeche.connect("drag-failed", lambda *_a: False)   # nicht abgelegt: Symbol fliegt zurueck
         self.ueber.add(self.flaeche)
         self.suche = Gtk.Entry()
         self.suche.get_style_context().add_class("obstkorb-suche")
@@ -457,6 +462,7 @@ class Fenster(Gtk.Window):
         self.druck = None      # (kachel_index, x, y)
         self.zieh = None       # {"i": index, "x":, "y":, "ziel": index}
         self.zieh_rand = None
+        self.dock_k = None     # Programm, das gerade ins Dock gezogen wird
         self.ordner = None     # offener Ordner
         self.ordner_t = 0.0
         self.ordner_anim = None
@@ -1182,7 +1188,7 @@ class Fenster(Gtk.Window):
 
     def fokus_weg(self, *_a):
         # wie am Mac: wer woanders hinklickt oder mit ⌘Tab wechselt, schliesst den Obstkorb
-        if self.offen and self.hatte_fokus and self.anim is None and self.zieh is None:
+        if self.offen and self.hatte_fokus and self.anim is None and self.zieh is None and self.dock_k is None:
             GLib.timeout_add(60, lambda: (self.offen and not self.is_active() and self.schliessen()) and False)
         return False
 
@@ -1326,6 +1332,10 @@ class Fenster(Gtk.Window):
             for m, k in enumerate(self.kacheln):
                 self.pos[k.id] = self.zelle(m)
         self.zieh["x"], self.zieh["y"] = ev.x, ev.y
+        # ganz nach unten gezogen: ins Dock legen wie am Mac
+        if ev.y > self.H - self.g["unten"] * 0.5 and not self.kacheln[self.zieh["i"]].ordner:
+            self.dock_zieh_starten(ev)
+            return True
         ziel = self.ziel_bei(ev.x, ev.y)
         if ziel is not None:
             self.zieh["ziel"] = ziel
@@ -1339,6 +1349,61 @@ class Fenster(Gtk.Window):
             self.zieh_rand = None
         self.tick()
         return True
+
+    # ---------------------------------------------------------------- ins Dock ziehen
+    def dock_zieh_starten(self, ev):
+        """aus dem Umordnen wird ein echtes Ziehen (text/uri-list mit der .desktop-Datei), das Plank als
+        neues Dock-Symbol annimmt.  Das Dock kommt dafuer ueber den Obstkorb, wie am Mac."""
+        z = self.zieh
+        k = self.kacheln[z["i"]]
+        self.zieh = None
+        self.zieh_rand = None
+        self.druck = None
+        self.dock_k = k
+        # im Raster gleitet das Symbol an seinen Platz zurueck, die Hand nimmt eine Kopie mit
+        self.pos[k.id] = (z["x"] - self.g["icon"] / 2, z["y"] - self.g["icon"] / 2)
+        self.tick()
+        self.dock_vorne(True)
+        ziele = Gtk.TargetList.new([Gtk.TargetEntry.new("text/uri-list", 0, 0)])
+        self.flaeche.drag_begin_with_coordinates(ziele, Gdk.DragAction.COPY, 1, ev, int(ev.x), int(ev.y))
+
+    def dock_vorne(self, ja):
+        """Plank kurz ueber den Obstkorb holen ("immer oben"), solange gezogen wird"""
+        try:
+            Gio.Subprocess.new(["wmctrl", "-x", "-r", "plank.Plank", "-b", ("add" if ja else "remove") + ",above"],
+                               Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
+            pass
+
+    def dock_zieh_anfang(self, _w, ctx):
+        k = self.dock_k
+        if k is None:
+            return
+        i = self.g["icon"]
+        quelle = self.symbol(k, i, warten=True)
+        f = self.faktor()
+        # eigene Kopie: am gespeicherten Symbol darf sich der Ursprung nicht verschieben
+        bild = cairo.ImageSurface(cairo.FORMAT_ARGB32, i * f, i * f)
+        cr = cairo.Context(bild)
+        cr.scale(f, f)
+        cr.set_source_surface(quelle, 0, 0)
+        cr.paint_with_alpha(0.92)
+        bild.set_device_scale(f, f)
+        bild.set_device_offset(-i * f / 2, -i * f / 2)
+        Gtk.drag_set_icon_surface(ctx, bild)
+
+    def dock_zieh_daten(self, _w, _ctx, auswahl, _info, _zeit):
+        k = self.dock_k
+        datei = k.info.get_filename() if k is not None else None
+        if datei:
+            auswahl.set_uris([Gio.File.new_for_path(datei).get_uri()])
+
+    def dock_zieh_ende(self, _w, _ctx):
+        self.dock_k = None
+        self.dock_vorne(False)
+        if self.offen:
+            self.present_with_time(self.zeit())
+        self.tick()
 
     def ziel_bei(self, x, y):
         g = self.g

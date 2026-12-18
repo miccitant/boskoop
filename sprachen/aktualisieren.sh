@@ -14,8 +14,8 @@ xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyw
     programme/mac-gewohnheiten/spotlight/boskoop-spotlight programme/obstkorb/boskoop-obstkorb programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht \
     programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen \
     programme/systemeinstellungen/boskoop-einstellungen \
-    programme/mac-lieblinge/diktat/boskoop-diktat programme/mac-lieblinge/tags/boskoop-tags \
-    programme/fremde-programme/boskoop-fremdes-programm programme/fremde-programme/boskoop-appimage programme/fremde-programme/boskoop-flatpak programme/papierkorb/boskoop-papierkorb-leeren programme/iphone-fotos/boskoop-iphone-fotos programme/brieftaube/boskoop-brieftaube-iphone programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren programme/appstore/boskoop-appstore programme/besser/boskoop-rettung \
+    programme/mac-lieblinge/diktat/boskoop-diktat programme/mac-lieblinge/tags/boskoop-tags programme/nachschlagen/boskoop-nachschlagen \
+    programme/fremde-programme/boskoop-fremdes-programm programme/fremde-programme/boskoop-appimage programme/fremde-programme/boskoop-flatpak programme/fremde-programme/boskoop-installieren programme/papierkorb/boskoop-papierkorb-leeren programme/iphone-fotos/boskoop-iphone-fotos programme/brieftaube/boskoop-brieftaube-iphone programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren programme/appstore/boskoop-appstore programme/besser/boskoop-rettung \
     programme/bedienungshilfen/boskoop-hilfen programme/bedienungshilfen/boskoop-untertitel \
     programme/pfluecker/boskoop-pfluecker programme/pfluecker/pfluecker_laden.py \
     programme/mac-skalierung/keepassxc-schluessel programme/schaukasten/schaukasten/*.py \
@@ -25,7 +25,8 @@ xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing
     --package-name=boskoop -o sprachen/boskoop.pot \
     programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c \
     programme/mac-lieblinge/emoji/boskoop-emoji.c programme/mac-lieblinge/hud/boskoop-hud.c \
-    programme/passwort/boskoop-passwort.c programme/leisten-menues/ton.h programme/leisten-menues/akku.h programme/leisten-menues/bt.h programme/leisten-menues/wlan.h programme/leisten-menues/leiste.c
+    programme/passwort/boskoop-passwort.c programme/leisten-menues/ton.h programme/leisten-menues/akku.h programme/leisten-menues/bt.h programme/leisten-menues/wlan.h programme/leisten-menues/leiste.c \
+    programme/thunar-blass/texte.h
 # Shell-Skripte (gettext "...") dazu
 xgettext --language=Shell --from-code=UTF-8 --join-existing --sort-by-file --package-name=boskoop \
     -o sprachen/boskoop.pot programme/abstimmung/boskoop-speicherhinweis

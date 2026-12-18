@@ -9,6 +9,11 @@ install -Dm644 "$D/boskoop-fremdes-programm.desktop" /usr/local/share/applicatio
 install -Dm755 "$D/boskoop-appimage" /usr/local/bin/boskoop-appimage
 install -Dm755 "$D/boskoop-flatpak" /usr/local/bin/boskoop-flatpak
 install -Dm644 "$D/boskoop-flatpak.desktop" /usr/local/share/applications/boskoop-flatpak.desktop
+install -Dm755 "$D/boskoop-installieren" /usr/local/bin/boskoop-installieren
+install -Dm644 "$D/boskoop-installieren.desktop" /usr/local/share/applications/boskoop-installieren.desktop
+install -Dm644 "$D/boskoop-downloads.path" /usr/lib/systemd/user/boskoop-downloads.path
+install -Dm644 "$D/boskoop-downloads.service" /usr/lib/systemd/user/boskoop-downloads.service
+install -Dm644 "$D/boskoop-downloads-wache.desktop" /etc/xdg/autostart/boskoop-downloads-wache.desktop
 install -Dm644 "$D/boskoop-appimage.desktop" /usr/local/share/applications/boskoop-appimage.desktop
 install -Dm644 "$D/mimeapps.list" /usr/share/boskoop/mimeapps/fremde-programme.list
 install -Dm644 "$D/boskoop_hinweis.py" /usr/share/boskoop/lib/boskoop_hinweis.py
@@ -19,4 +24,4 @@ grep -q '^\[Default Applications\]' $M || printf '[Default Applications]\n' >> $
 for z in $(grep '=' "$D/mimeapps.list"); do
     grep -q "^${z%%=*}=" $M || sed -i "/^\[Default Applications\]/a $z" $M
 done
-echo "Fertig. Doppelklick auf .dmg/.pkg/.exe/.msi zeigt die Linux-Version, .AppImage kommt in den Ordner Programme, Flatpak-Dateien werden installiert."
+echo "Fertig. Doppelklick auf .dmg/.pkg/.exe/.msi zeigt die Linux-Version, .AppImage Flatpak, AppImage, .deb und Programm-Archive installiert ein Fenster."

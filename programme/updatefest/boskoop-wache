@@ -111,15 +111,15 @@ bewachen trackpad "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-input-lib
     libinput-dev libudev-dev xserver-xorg-dev x11proto-dev xutils-dev pkg-config
 
 # 2. Thunar (Finder) mit blassen versteckten Dateien, Leertaste-Uebersicht, Umbenennen im Fenster
-#    und Infofenster, das der Auswahl folgt ("blass6"; aeltere "blass1-5" werden dabei nachgeruestet)
-bewachen thunar "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster)" thunar blass6 \
+#    Infofenster, das der Auswahl folgt, Spalten- und Galerieansicht, Finder-Symbolleiste ("blass7"; aeltere "blass1-6" werden nachgeruestet)
+bewachen thunar "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster, Spalten, Galerie, Finder-Symbolleiste)" thunar blass7 \
     thunar-blass/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
     libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
     libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev xfce4-dev-tools
 
 # 2b. Dock (Plank): Ordner im Dock als Stapel wie am Mac (Faecher, Raster, Liste)
-bewachen plank "Dock (Ordner als Stapel, flüssige Vergrößerung, ruhiges Hüpfen bis das Fenster da ist)" plank stapel26 \
+bewachen plank "Dock (Ordner als Stapel, flüssige Vergrößerung, ruhiges Hüpfen bis das Fenster da ist)" plank stapel27 \
     plank-stapel/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gnome-common valac libbamf3-dev libcairo2-dev libdbusmenu-gtk3-dev libgdk-pixbuf-2.0-dev \
     libgee-0.8-dev libglib2.0-dev libgnome-menu-3-dev libgtk-3-dev libwnck-3-dev libxml2-utils \

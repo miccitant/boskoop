@@ -12,6 +12,10 @@ Programm, das aussieht und sich anfühlt wie Launchpad:
 - **Ordner „Andere“** mit den Systemwerkzeugen (wie am Mac). Klick öffnet ihn, Klick daneben oder esc schließt ihn.
 - **Umordnen:** Symbol ziehen, die anderen rücken weich zur Seite; am Rand kurz warten blättert weiter. Die Reihenfolge
   steht in `~/.config/boskoop/obstkorb.json` (löschen = wieder alphabetisch). Neue Programme kommen ans Ende.
+- **Ins Dock legen** wie am Mac: ein Symbol ganz nach unten ziehen, dann kommt das Dock über den Obstkorb und nimmt
+  es an der Stelle auf, wo man loslässt. Daraus wird dabei ein echtes Ziehen mit der `.desktop`-Datei (`text/uri-list`,
+  das Plank annimmt); das Dock steht solange auf „immer oben“ (`wmctrl … -b add,above`). Der Obstkorb bleibt offen,
+  das Symbol bleibt auch im Raster. Ordner lassen sich nicht ins Dock legen.
 - **Schließen** wie am Mac: Klick ins Leere, esc, ein Programm starten, ⌘Tab oder nochmal das Dock-Symbol.
 - **Bewegung:** geht in 240 ms weich auf (Symbole kommen leicht vergrößert herein) und in 170 ms zu. Mit
   „Bewegung reduzieren“ (Bedienungshilfen) gibt es gar keine Animation.
