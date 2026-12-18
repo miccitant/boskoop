@@ -412,6 +412,11 @@ put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
 put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
 put $FP/boskoop-flatpak                   usr/local/bin/boskoop-flatpak 755
 put $FP/boskoop-flatpak.desktop           usr/local/share/applications/boskoop-flatpak.desktop 644
+put $FP/boskoop-installieren              usr/local/bin/boskoop-installieren 755
+put $FP/boskoop-installieren.desktop      usr/local/share/applications/boskoop-installieren.desktop 644
+put $FP/boskoop-downloads.path            usr/lib/systemd/user/boskoop-downloads.path 644
+put $FP/boskoop-downloads.service         usr/lib/systemd/user/boskoop-downloads.service 644
+put $FP/boskoop-downloads-wache.desktop   etc/xdg/autostart/boskoop-downloads-wache.desktop 644
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 

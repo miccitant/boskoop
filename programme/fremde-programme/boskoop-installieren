@@ -1,0 +1,500 @@
+#!/usr/bin/env python3
+"""boskoop-installieren: ein Fenster fuer jedes heruntergeladene Linux-Programm, wie am Mac.
+Egal ob .flatpak, .flatpakref, .AppImage, .deb oder .tar.gz/.zip mit einem Programm darin: Doppelklick
+(oder gleich nach dem Herunterladen) zeigt „„StarDeck“ installieren?“, ein Klick, fertig. Danach liegt das
+Programm unter Programme, im Dock und in der Lupe; entfernen geht im Pfluecker oder per Rechtsklick.
+  boskoop-installieren DATEI           Fenster zeigen (kein Programm in einem Archiv: Archivprogramm oeffnen)
+  boskoop-installieren --neu-geladen   gerade fertig heruntergeladene Programme anbieten (Downloads-Wache)
+  boskoop-installieren --test DATEI    nur ausgeben, was erkannt wurde
+Laeuft nur, solange das Fenster offen ist. Die Downloads-Wache ist eine systemd-Pfad-Einheit (kein Dauerprozess).
+"""
+import fcntl
+import gettext
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import threading
+import time
+import urllib.parse
+import zipfile
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+HIER = os.path.dirname(os.path.realpath(__file__))
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(HOME, ".cache/boskoop/installieren")
+NICHT_FRAGEN = os.path.join(HOME, ".config/boskoop/nach-download-nicht-fragen")
+ARCHIV_ENDUNGEN = (".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tar.zst", ".tar", ".zip")
+LINUX_HINWEIS = re.compile(r"linux|x86[_-]?64|amd64|x64|\bx86\b", re.I)
+WEGLASSEN = {"linux", "x86", "x64", "amd64", "x86_64", "64", "bit", "gnu", "portable", "release", "setup",
+             "installer", "static", "glibc", "appimage", "flatpak", "deb", "ubuntu", "debian", "latest", "stable"}
+
+
+def modul(name, datei, *orte):
+    """Nachbarprogramm (ohne .py) als Modul laden: erst neben dieser Datei, dann /usr/local/bin bzw. lib."""
+    for o in orte:
+        p = os.path.join(o, datei)
+        if os.path.exists(p):
+            lader = importlib.machinery.SourceFileLoader(name, p)
+            m = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, lader))
+            lader.exec_module(m)
+            return m
+    return None
+
+
+def flatpak_modul():
+    return modul("boskoop_flatpak", "boskoop-flatpak", HIER, "/usr/local/bin")
+
+
+def appimage_modul():
+    return modul("boskoop_appimage", "boskoop-appimage", HIER, "/usr/local/bin")
+
+
+def pfluecker_module():
+    for o in (os.path.join(HIER, "..", "pfluecker"), "/usr/share/boskoop/lib"):
+        if os.path.exists(os.path.join(o, "pfluecker_laden.py")):
+            if o not in sys.path:
+                sys.path.insert(0, o)
+            import pfluecker_kern
+            import pfluecker_laden
+            pfluecker_laden.uebersetzen(_)
+            return pfluecker_kern, pfluecker_laden
+    return None, None
+
+
+def pfad_aus(arg):
+    if arg.startswith("file://"):
+        return urllib.parse.unquote(urllib.parse.urlparse(arg).path)
+    return os.path.abspath(arg)
+
+
+def schoener_name(datei):
+    """'StarDeckDJ-0.2.15-linux-x86_64.AppImage' -> 'StarDeckDJ'"""
+    n = os.path.basename(datei)
+    n = re.sub(r"\.(tar\.\w+|tgz|txz|tbz2|zip|appimage|deb|rpm|flatpak|flatpakref)$", "", n, flags=re.I)
+    n = re.sub(r"\s*\(\d+\)$", "", n)
+    teile = [t for t in re.split(r"[-_ ]+", n) if t]
+    gut = []
+    for t in teile:
+        if re.match(r"^v?\d", t) or t.lower() in WEGLASSEN or re.match(r"^(x86|i\d86|arm|aarch)", t, re.I):
+            if gut:
+                break
+            continue
+        gut.append(t)
+    return " ".join(gut) or n
+
+
+# ----------------------------------------------------------------------------------- erkennen
+def ist_archiv(pfad):
+    return pfad.lower().endswith(ARCHIV_ENDUNGEN)
+
+
+def archiv_pruefen(pfad, schnell=False, symbol_holen=False):
+    """Steckt ein Linux-Programm im Archiv? -> (ja/nein, Symbol-Datei oder "")
+    Programm = ausfuehrbare Datei (nicht .so) in den obersten zwei Ebenen, oder eine AppImage/.deb/.flatpak.
+    schnell=True: nur Archive mit Linux im Namen ansehen (Fotos.zip soll ohne Wartezeit aufgehen)."""
+    if schnell and not LINUX_HINWEIS.search(os.path.basename(pfad)):
+        return False, ""
+    gefunden, bild, bild_rang = False, None, 99
+    name = schoener_name(pfad).lower().replace(" ", "")
+
+    def rang(n, groesse):
+        b = os.path.basename(n).lower()
+        if not b.endswith((".png", ".svg")) or n.count("/") > 4 or groesse < 200:
+            return 99
+        if b.startswith(name):
+            return 0
+        if re.search(r"icon|logo", n, re.I):
+            return 1 if re.search(r"(256|512|128)", n) or b.endswith(".svg") else 2
+        return 99
+
+    try:
+        if pfad.lower().endswith(".zip"):
+            z = zipfile.ZipFile(pfad)
+            eintraege = [(i.filename, (i.external_attr >> 16) & 0o111, not i.is_dir(), i.file_size, i)
+                         for i in z.infolist()]
+        else:
+            z = tarfile.open(pfad)
+            eintraege = [(m.name, m.mode & 0o111, m.isfile(), m.size, m) for m in z.getmembers()]
+        for n, x, datei, groesse, ref in eintraege:
+            n = n.lstrip("./")
+            tiefe = n.count("/")
+            basis = os.path.basename(n)
+            if datei and tiefe <= 2 and (
+                    (x and not re.search(r"\.(so(\.\d+)*|sh|py|pl|txt|md|png|svg|desktop)$", basis))
+                    or basis.lower().endswith((".appimage", ".deb", ".flatpak"))):
+                gefunden = True
+            r = rang(n, groesse) if datei else 99
+            if r < bild_rang:
+                bild, bild_rang = ref, r
+        symbol = ""
+        if gefunden and symbol_holen and bild is not None:
+            os.makedirs(CACHE, exist_ok=True)
+            n = bild.filename if isinstance(bild, zipfile.ZipInfo) else bild.name
+            symbol = os.path.join(CACHE, "symbol-" + os.path.basename(n))
+            q = z.open(bild) if isinstance(bild, zipfile.ZipInfo) else z.extractfile(bild)
+            with q, open(symbol, "wb") as f:
+                shutil.copyfileobj(q, f)
+        z.close()
+        return gefunden, symbol
+    except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError, KeyError):
+        return False, ""
+
+
+def archiv_mit_programm(pfad, schnell=False):
+    return archiv_pruefen(pfad, schnell)[0]
+
+
+def art_von(pfad):
+    n = pfad.lower()
+    if n.endswith((".flatpakref", ".flatpakrepo", ".flatpak")):
+        return "flatpak"
+    if n.endswith(".appimage"):
+        return "appimage"
+    if n.endswith(".deb"):
+        return "deb"
+    if n.endswith(".rpm"):
+        return "rpm"
+    if ist_archiv(pfad):
+        return "archiv"
+    try:
+        with open(pfad, "rb") as f:
+            kopf = f.read(4096)
+    except OSError:
+        return None
+    if b"[Flatpak Ref]" in kopf or b"[Flatpak Repo]" in kopf:
+        return "flatpak"
+    if kopf[:4] == b"\x7fELF" and b"AI\x02" in kopf[8:11]:
+        return "appimage"
+    if kopf.startswith(b"!<arch>\ndebian-binary"):
+        return "deb"
+    return None
+
+
+def deb_info(pfad):
+    """(Paket, Name, Beschreibung, Symbol-Datei) aus einer .deb, ohne sie zu installieren."""
+    def feld(f):
+        return subprocess.run(["dpkg-deb", "-f", pfad, f], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              text=True).stdout.strip()
+    paket = feld("Package")
+    kurz = feld("Description").split("\n")[0].strip()
+    name, symbol = "", ""
+    try:
+        p = subprocess.Popen(["dpkg-deb", "--fsys-tarfile", pfad], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        with tarfile.open(fileobj=p.stdout, mode="r|") as t:
+            symbolname = ""
+            for m in t:
+                n = m.name.lstrip(".")
+                if not name and re.match(r"^/usr/share/applications/[^/]+\.desktop$", n) and m.isfile():
+                    text = t.extractfile(m).read().decode("utf-8", "replace")
+                    for schl in ("Name[%s]" % SPRACHE, "Name"):
+                        mm = re.search(r"^%s=(.+)$" % re.escape(schl), text, re.M)
+                        if mm:
+                            name = mm.group(1).strip()
+                            break
+                    mm = re.search(r"^Icon=(.+)$", text, re.M)
+                    symbolname = mm.group(1).strip() if mm else ""
+                elif symbolname and m.isfile() and re.search(
+                        r"/(icons/hicolor/(128x128|256x256|scalable)/apps|pixmaps)/%s\.(png|svg)$"
+                        % re.escape(os.path.basename(symbolname)), n):
+                    os.makedirs(CACHE, exist_ok=True)
+                    symbol = os.path.join(CACHE, "symbol-" + os.path.basename(n))
+                    with open(symbol, "wb") as f:
+                        f.write(t.extractfile(m).read())
+        p.wait()
+    except (tarfile.TarError, OSError):
+        pass
+    return paket, name or paket.replace("-", " ").title(), kurz, symbol
+
+
+def lesen(pfad):
+    """-> dict(art, name, text, symbol, ...) fuer das Fenster"""
+    art = art_von(pfad)
+    d = {"art": art, "datei": pfad, "name": schoener_name(pfad), "text": "", "symbol": "", "paket": ""}
+    if art == "appimage":
+        am = appimage_modul()
+        if am:
+            name, name_lokal, symbol = am.innen_lesen(pfad)
+            d["name"] = name_lokal or name or d["name"]
+            d["symbol"] = symbol or ""
+    elif art == "archiv":
+        d["programm"], d["symbol"] = archiv_pruefen(pfad, symbol_holen=True)
+    elif art == "deb" and shutil.which("dpkg-deb"):
+        d["paket"], d["name"], d["text"], d["symbol"] = deb_info(pfad)
+    return d
+
+
+# ----------------------------------------------------------------------------------- installieren
+def installieren(d, melden, abbruch):
+    """-> Register-Eintrag (desktop, kennung …); wirft pfluecker_kern.Fehler"""
+    kern, laden = pfluecker_module()
+    if not laden:
+        raise RuntimeError("pfluecker fehlt")
+    if d["art"] == "flatpak":                         # z. B. ein .flatpak in einem Zip
+        fm = flatpak_modul()
+        fd = fm.lesen(d["datei"])
+        erfolg, grund, zeile = fm.ausfuehren(d["datei"], fd)
+        if not erfolg:
+            raise kern.Fehler(grund, zeile)
+        return {"art": "flatpak-datei", "kennung": fd["kennung"], "titel": fd["titel"], "desktop": ""}
+    if d["art"] not in ("appimage", "deb", "archiv"):
+        raise kern.Fehler("kein_programm")
+    art = {"appimage": "appimage", "deb": "deb", "archiv": "archiv"}[d["art"]]
+    weg = {"art": art, "datei": d["datei"], "titel": d["name"], "asset": os.path.basename(d["datei"])}
+    kurz = re.sub(r"[^a-z0-9]+", "-", d["name"].lower()).strip("-") or "programm"
+    p = {"voll": "datei:" + kurz, "name": d["name"], "url": "file://" + urllib.parse.quote(d["datei"])}
+    if art == "archiv":
+        innen = archiv_innen(d["datei"])
+        if innen:                                     # z. B. ein .deb oder eine AppImage im Zip
+            d2 = lesen(innen)
+            d2["name"] = d["name"] if d2["name"] == schoener_name(innen) else d2["name"]
+            return installieren(d2, melden, abbruch)
+    return laden.installieren(weg, p, melden, abbruch, dock=True, ohne_fenster_ok=True)
+
+
+def archiv_innen(pfad):
+    """Steckt im Archiv nur eine .AppImage/.deb/.flatpak? Dann die auspacken und die nehmen."""
+    try:
+        if pfad.lower().endswith(".zip"):
+            with zipfile.ZipFile(pfad) as z:
+                namen = [i.filename for i in z.infolist() if not i.is_dir()]
+                treffer = [n for n in namen if n.lower().endswith((".appimage", ".deb", ".flatpak"))]
+                if len(treffer) == 1:
+                    os.makedirs(CACHE, exist_ok=True)
+                    ziel = os.path.join(CACHE, os.path.basename(treffer[0]))
+                    with z.open(treffer[0]) as q, open(ziel, "wb") as f:
+                        shutil.copyfileobj(q, f)
+                    return ziel
+        else:
+            with tarfile.open(pfad) as t:
+                treffer = [m for m in t.getmembers() if m.isfile()
+                           and m.name.lower().endswith((".appimage", ".deb", ".flatpak"))]
+                if len(treffer) == 1:
+                    os.makedirs(CACHE, exist_ok=True)
+                    ziel = os.path.join(CACHE, os.path.basename(treffer[0].name))
+                    with t.extractfile(treffer[0]) as q, open(ziel, "wb") as f:
+                        shutil.copyfileobj(q, f)
+                    return ziel
+    except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError):
+        pass
+    return None
+
+
+def fehler_text(e):
+    art = getattr(e, "art", "")
+    return {
+        "passwort": _("Ohne Passwort kann boskoop nichts installieren. Nochmal versuchen?"),
+        "kaputt": _("Die Datei ist unvollständig oder beschädigt. Bitte noch einmal herunterladen."),
+        "kein_programm": _("In dieser Datei steckt kein Programm, das boskoop starten kann."),
+    }.get(art) or (_("Das Installieren hat nicht geklappt.") + ("\n\n" + str(e)[-200:] if str(e) and str(e) != art else ""))
+
+
+def starten(eintrag):
+    _kern, laden = pfluecker_module()
+    if laden and laden.oeffnen(eintrag):
+        return
+    k = eintrag.get("kennung", "")
+    if k and os.path.isfile(k):
+        subprocess.Popen([k], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ----------------------------------------------------------------------------------- Fenster
+def symbol_fuer(d):
+    if d.get("symbol") and os.path.isfile(d["symbol"]):
+        return d["symbol"]
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+    thema = Gtk.IconTheme.get_default()
+    for k in ("boskoop-pfluecker", "system-software-install", "application-x-executable"):
+        if thema.has_icon(k):
+            return k
+    return "package-x-generic"
+
+
+def fenster(pfad, nach_download=False):
+    sys.path[:0] = [HIER, "/usr/share/boskoop/lib"]
+    from boskoop_hinweis import Hinweis
+    from gi.repository import GLib
+
+    d = lesen(pfad)
+    name = d["name"]
+    if d["art"] == "archiv" and not d.get("programm"):
+        archiv_normal_oeffnen(pfad)
+        return
+    if d["art"] == "rpm":
+        h = Hinweis(_("„%s“ ist für ein anderes Linux gebaut.") % os.path.basename(pfad),
+                    _("Diese Datei (.rpm) ist für Fedora und openSUSE. Auf der Download-Seite gibt es fast immer "
+                      "auch eine passende Datei: .flatpak, .AppImage oder .deb. Jede davon installiert boskoop "
+                      "mit einem Doppelklick."), "dialog-information")
+        h.knopf(_("OK"), lambda h: h.schliessen(), haupt=True, abbrechen=True)
+        h.zeigen()
+        return
+
+    text = (d["text"] + "\n\n" if d["text"] else "") + \
+        _("Danach findest du es unter Programme, im Dock und mit der Lupe (⌘ Leertaste).")
+    if nach_download:
+        text = _("Gerade heruntergeladen.") + "\n" + text
+    h = Hinweis(_("„%s“ installieren?") % name, text, symbol_fuer(d))
+    zustand = {"eintrag": None, "abbruch": False}
+
+    def ok(h):
+        if zustand["eintrag"]:
+            starten(zustand["eintrag"])
+            GLib.timeout_add(400, h.schliessen)
+            return
+        h.status(_("%s wird installiert …") % name)
+        h.balken(True)
+        h.gesperrt(True)
+
+        def melden(t, anteil):
+            GLib.idle_add(lambda: (h.balken(True, anteil) if anteil is not None else None, False)[1])
+
+        def arbeit():
+            try:
+                e = installieren(d, melden, lambda: zustand["abbruch"])
+                GLib.idle_add(fertig, e, None)
+            except Exception as ex:          # noqa: BLE001 - jeder Fehler wird freundlich angezeigt
+                GLib.idle_add(fertig, None, ex)
+
+        def fertig(e, fehler):
+            h.balken(False)
+            h.gesperrt(False)
+            if fehler is not None:
+                h.status(fehler_text(fehler))
+                return
+            zustand["eintrag"] = e
+            n = e.get("titel") or name
+            h.titel.set_text(_("%s ist installiert.") % n)
+            h.text.set_text(_("Du findest es unter Programme, im Dock und mit der Lupe (⌘ Leertaste)."))
+            h.status("")
+            haupt.set_label(_("%s öffnen") % n)
+            h.nur_noch(_("Fertig"))
+
+        threading.Thread(target=arbeit, daemon=True).start()
+
+    haupt = h.knopf(_("Installieren"), ok, haupt=True)
+    h.knopf(_("Später") if nach_download else _("Abbrechen"),
+            lambda h: (zustand.update(abbruch=True), h.schliessen()), abbrechen=True)
+    h.zeigen()
+
+
+def archiv_normal_oeffnen(pfad):
+    """Kein Programm drin: auspacken wie sonst auch (boskoop-auspacken, sonst File Roller)."""
+    for befehl in (["boskoop-auspacken", pfad], ["file-roller", "--extract-here", pfad], ["engrampa", pfad],
+                   ["xarchiver", pfad]):
+        if shutil.which(befehl[0]):
+            subprocess.Popen(befehl, start_new_session=True, env=dict(os.environ, BOSKOOP_NUR_AUSPACKEN="1"))
+            return
+
+
+# ----------------------------------------------------------------------------------- Downloads-Wache
+def downloads_ordner():
+    try:
+        p = subprocess.run(["xdg-user-dir", "DOWNLOAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        p = ""
+    return p if p and p != HOME and os.path.isdir(p) else os.path.join(HOME, "Downloads")
+
+
+def neu_geladen():
+    """Von der systemd-Pfad-Einheit gestartet, wenn sich im Download-Ordner etwas tut."""
+    if os.path.exists(NICHT_FRAGEN):
+        return
+    os.makedirs(CACHE, exist_ok=True)
+    sperre = open(os.path.join(CACHE, "wache.lock"), "w")
+    try:
+        fcntl.flock(sperre, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return                                        # ein Fenster ist schon offen
+    gemerkt_datei = os.path.join(CACHE, "angeboten.json")
+    try:
+        gemerkt = json.load(open(gemerkt_datei))
+    except (OSError, ValueError):
+        gemerkt = {}
+    jetzt = time.time()
+    gemerkt = {k: v for k, v in gemerkt.items() if jetzt - v < 7 * 86400}
+    ordner = downloads_ordner()
+    kandidaten = []
+    for n in os.listdir(ordner):
+        p = os.path.join(ordner, n)
+        if n.startswith(".") or n.endswith((".part", ".crdownload", ".download", ".tmp")) or not os.path.isfile(p):
+            continue
+        st = os.stat(p)
+        if jetzt - st.st_mtime > 180 or p in gemerkt:
+            continue
+        art = art_von(p)
+        if art in ("flatpak", "appimage", "deb", "rpm") or (art == "archiv" and archiv_mit_programm(p, schnell=True)):
+            kandidaten.append((st.st_mtime, p))
+    if not kandidaten:
+        return
+    _zeit, p = max(kandidaten)
+    # fertig geschrieben? Groesse zwei Sekunden lang gleich
+    for _i in range(30):
+        g = os.path.getsize(p)
+        time.sleep(2)
+        if os.path.exists(p) and os.path.getsize(p) == g:
+            break
+    if not os.path.exists(p):
+        return
+    gemerkt[p] = jetzt
+    with open(gemerkt_datei, "w") as f:
+        json.dump(gemerkt, f)
+    oeffnen(p, nach_download=True)
+
+
+def oeffnen(pfad, nach_download=False):
+    art = art_von(pfad)
+    if art == "flatpak":
+        fm = flatpak_modul()
+        if fm:
+            fm.dialog(pfad)
+            return
+    if art == "archiv" and not nach_download and not LINUX_HINWEIS.search(os.path.basename(pfad)):
+        archiv_normal_oeffnen(pfad)
+        return
+    if art is None:
+        subprocess.Popen(["xdg-open", os.path.dirname(pfad)], start_new_session=True)
+        return
+    fenster(pfad, nach_download)
+
+
+def main():
+    a = sys.argv[1:]
+    if len(a) == 2 and a[0] == "--ist-programm":       # fuer boskoop-auspacken: 0 = Programm drin
+        sys.exit(0 if archiv_mit_programm(pfad_aus(a[1]), schnell=True) else 1)
+    if a[:1] == ["--neu-geladen"]:
+        neu_geladen()
+        return
+    if len(a) == 2 and a[0] == "--test":
+        p = pfad_aus(a[1])
+        d = lesen(p)
+        print(d["art"], d["name"], d["text"], d["symbol"], d["paket"], d.get("programm", ""), sep="\t")
+        return
+    if not a:
+        print(__doc__.strip())
+        return
+    oeffnen(pfad_aus(a[0]))
+
+
+if __name__ == "__main__":
+    main()
