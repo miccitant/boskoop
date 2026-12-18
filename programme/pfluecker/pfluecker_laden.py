@@ -238,6 +238,24 @@ def apt(weg, melden, abbruch):
     return {"art": "apt", "kennung": paket, "desktop": e[0] if e else ""}
 
 
+def _holen(weg, melden, abbruch):
+    """Datei des Wegs: schon auf der Platte (weg["datei"], z. B. aus Downloads) oder aus dem Netz in den Cache."""
+    if weg.get("datei"):
+        return weg["datei"]
+    os.makedirs(kern.CACHE, exist_ok=True)
+    return _laden(weg, melden, abbruch, os.path.join(kern.CACHE, weg["asset"]))
+
+
+def _weg_damit(weg, datei):
+    """Nur selbst geladene Dateien wegwerfen, nie die des Menschen."""
+    if weg.get("datei"):
+        return
+    try:
+        os.remove(datei)
+    except OSError:
+        pass
+
+
 def _laden(weg, melden, abbruch, ziel):
     mb = (weg.get("groesse") or 0) / 1e6
 
@@ -258,8 +276,7 @@ def deb_pruefen(datei):
 
 
 def deb(weg, melden, abbruch, ohne_fenster_ok=False):
-    os.makedirs(kern.CACHE, exist_ok=True)
-    datei = _laden(weg, melden, abbruch, os.path.join(kern.CACHE, weg["asset"]))
+    datei = _holen(weg, melden, abbruch)
     paket, eintraege = deb_pruefen(datei)
     if not paket:
         raise kern.Fehler("kaputt")
@@ -276,13 +293,10 @@ def deb(weg, melden, abbruch, ohne_fenster_ok=False):
         raise kern.Fehler("passwort")
     if rc != 0:
         raise kern.Fehler("installieren", "\n".join(letzte[-4:]))
-    try:
-        os.remove(datei)
-    except OSError:
-        pass
+    _weg_damit(weg, datei)
     neu = set(os.listdir("/etc/apt/sources.list.d")) - quellen_vorher if quellen_vorher else set()
     return {"art": "deb", "kennung": paket, "desktop": eintraege[0] if eintraege else "",
-            "version": weg.get("version", ""), "asset": weg["asset"],
+            "version": weg.get("version", ""), "asset": weg.get("asset", ""),
             # bringt das Paket seine eigene Paketquelle mit (Chrome, VS Code ...), kommen Updates von dort
             "eigene_quelle": bool(neu)}
 
@@ -301,13 +315,12 @@ def _appimage_helfer():
 
 def appimage(weg, melden, abbruch):
     h = _appimage_helfer()
-    os.makedirs(kern.CACHE, exist_ok=True)
-    datei = _laden(weg, melden, abbruch, os.path.join(kern.CACHE, weg["asset"]))
+    datei = _holen(weg, melden, abbruch)
     melden(_("Wird in Programme gelegt …"), 0.85)
-    ziel, _name = h.eintragen(datei)
+    ziel, _name = h.eintragen(datei)          # eigene Datei aus Downloads wird verschoben, wie am Mac
     desktop = os.path.join(h.EINTRAEGE, "boskoop-appimage-%s.desktop" % h.kurzname(ziel))
     return {"art": "appimage", "kennung": ziel, "desktop": desktop if os.path.exists(desktop) else "",
-            "version": weg.get("version", ""), "asset": weg["asset"]}
+            "version": weg.get("version", ""), "asset": weg.get("asset", "")}
 
 
 def flatpak_datei(weg, melden, abbruch):
@@ -343,9 +356,8 @@ def _ist_programm(pfad):
 
 def archiv(weg, melden, abbruch, schluessel, titel, ohne_fenster_ok=False):
     """Archiv auspacken nach ~/.local/share/boskoop/pfluecker/apps/<projekt>, Programm darin finden, eintragen."""
-    os.makedirs(kern.CACHE, exist_ok=True)
-    datei = _laden(weg, melden, abbruch, os.path.join(kern.CACHE, weg["asset"]))
-    melden(_("Wird ausgepackt …"), 0.75)
+    datei = _holen(weg, melden, abbruch)
+    melden(_("Wird ausgepackt …"), 0.75 if not weg.get("datei") else None)
     kurz = re.sub(r"[^a-z0-9]+", "-", schluessel.lower()).strip("-")
     ziel = os.path.join(APPS, kurz)
     neu = ziel + ".neu"
@@ -369,10 +381,7 @@ def archiv(weg, melden, abbruch, schluessel, titel, ohne_fenster_ok=False):
         shutil.rmtree(neu, ignore_errors=True)
         raise kern.Fehler("kaputt", str(e)) from e
     finally:
-        try:
-            os.remove(datei)
-        except OSError:
-            pass
+        _weg_damit(weg, datei)
     # nur ein Ordner drin? dann der ist die Wurzel
     wurzel = neu
     inhalt = os.listdir(wurzel)
@@ -441,7 +450,7 @@ def archiv(weg, melden, abbruch, schluessel, titel, ohne_fenster_ok=False):
         f.write("\n".join(zeilen) + "\n")
     _eintraege_neu_lesen()
     return {"art": "archiv", "kennung": ziel, "desktop": desktop, "version": weg.get("version", ""),
-            "asset": weg["asset"]}
+            "asset": weg.get("asset", "")}
 
 
 def installieren(weg, p, melden, abbruch, dock=True, ohne_fenster_ok=False):

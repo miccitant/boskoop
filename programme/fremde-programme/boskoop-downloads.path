@@ -1,0 +1,6 @@
+[Unit]
+Description=boskoop: neu heruntergeladene Programme zum Installieren anbieten
+
+[Path]
+PathChanged=%h/Downloads
+Unit=boskoop-downloads.service

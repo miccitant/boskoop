@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 22:12+0000\n"
+"POT-Creation-Date: 2026-12-18 22:47+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -259,8 +259,9 @@ msgstr ""
 #: programme/daten-uebernehmen/daten-uebernehmen:1611
 #: programme/daten-uebernehmen/daten-uebernehmen:1858
 #: programme/fremde-programme/boskoop-appimage:193
-#: programme/fremde-programme/boskoop-flatpak:412
+#: programme/fremde-programme/boskoop-flatpak:450
 #: programme/fremde-programme/boskoop-fremdes-programm:351
+#: programme/fremde-programme/boskoop-installieren:359
 #: programme/iphone-fotos/boskoop-iphone-fotos:681
 #: programme/iphone-fotos/boskoop-iphone-fotos:744
 #: programme/knipskiste/knipskiste/app.py:587
@@ -862,16 +863,17 @@ msgstr "Settings …"
 
 #: programme/bedienungshilfen/boskoop-hilfen:793
 #: programme/daten-uebernehmen/daten-uebernehmen:1952
-#: programme/fremde-programme/boskoop-flatpak:380
-#: programme/fremde-programme/boskoop-flatpak:386
-#: programme/fremde-programme/boskoop-flatpak:393
+#: programme/fremde-programme/boskoop-flatpak:416
+#: programme/fremde-programme/boskoop-flatpak:422
+#: programme/fremde-programme/boskoop-flatpak:429
 #: programme/fremde-programme/boskoop-fremdes-programm:313
+#: programme/fremde-programme/boskoop-installieren:354
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1163
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1166
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:95
 #: programme/mac-lieblinge/diktat/boskoop-diktat:141
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:723
-#: programme/pfluecker/pfluecker_laden.py:471
+#: programme/pfluecker/pfluecker_laden.py:480
 #: programme/schaukasten/schaukasten/fenster.py:1720
 #: programme/schaukasten/schaukasten/fenster.py:1774
 #: programme/schaukasten/schaukasten/werkzeuge.py:129
@@ -1971,7 +1973,7 @@ msgstr ""
 "Macs with Apple silicon: use \"Share Disk\" in recovery mode."
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1583
-#: programme/fremde-programme/boskoop-flatpak:412
+#: programme/fremde-programme/boskoop-flatpak:450
 #: programme/schaukasten/schaukasten/app.py:187
 msgid "Schließen"
 msgstr "Close"
@@ -2270,71 +2272,74 @@ msgstr "Just open"
 msgid "„%s“ gibt es nicht mehr. Der Eintrag wurde entfernt."
 msgstr "“%s” no longer exists. The entry was removed."
 
-#: programme/fremde-programme/boskoop-flatpak:316
+#: programme/fremde-programme/boskoop-flatpak:352
 #, python-format
 msgid "Quelle „%s“ hinzufügen?"
 msgstr "Add the source “%s”?"
 
-#: programme/fremde-programme/boskoop-flatpak:317
+#: programme/fremde-programme/boskoop-flatpak:353
 msgid ""
 "Danach findest du ihre Programme im App Store unter „Im großen Katalog "
 "suchen …“."
 msgstr ""
 "Its apps then show up in the App Store under “Search the big catalogue …”."
 
-#: programme/fremde-programme/boskoop-flatpak:318
+#: programme/fremde-programme/boskoop-flatpak:354
 msgid "Hinzufügen"
 msgstr "Add"
 
-#: programme/fremde-programme/boskoop-flatpak:320
-#: programme/fremde-programme/boskoop-flatpak:324
+#: programme/fremde-programme/boskoop-flatpak:356
+#: programme/fremde-programme/boskoop-flatpak:360
+#: programme/fremde-programme/boskoop-installieren:320
 #, python-format
 msgid "„%s“ installieren?"
 msgstr "Install “%s”?"
 
-#: programme/fremde-programme/boskoop-flatpak:321
+#: programme/fremde-programme/boskoop-flatpak:357
 msgid ""
 "Das ist ein Baustein, den andere Programme brauchen. Er erscheint nicht "
 "unter Programme."
 msgstr ""
 "This is a building block other apps need. It does not appear in Applications."
 
-#: programme/fremde-programme/boskoop-flatpak:322
-#: programme/fremde-programme/boskoop-flatpak:326
+#: programme/fremde-programme/boskoop-flatpak:358
+#: programme/fremde-programme/boskoop-flatpak:362
+#: programme/fremde-programme/boskoop-installieren:358
 msgid "Installieren"
 msgstr "Install"
 
-#: programme/fremde-programme/boskoop-flatpak:325
+#: programme/fremde-programme/boskoop-flatpak:361
 msgid "Danach findest du es unter Programme und mit der Lupe (⌘ Leertaste)."
 msgstr ""
 "You will then find it in Applications and with the Magnifier (⌘ Space)."
 
-#: programme/fremde-programme/boskoop-flatpak:333
+#: programme/fremde-programme/boskoop-flatpak:369
 #, python-format
 msgid "%s ist schon installiert."
 msgstr "%s is already installed."
 
-#: programme/fremde-programme/boskoop-flatpak:334
-#: programme/fremde-programme/boskoop-flatpak:390
+#: programme/fremde-programme/boskoop-flatpak:370
+#: programme/fremde-programme/boskoop-flatpak:426
 msgid "Du findest es unter Programme und mit der Lupe (⌘ Leertaste)."
 msgstr "You will find it in Applications and with the Magnifier (⌘ Space)."
 
-#: programme/fremde-programme/boskoop-flatpak:335
-#: programme/fremde-programme/boskoop-flatpak:392
+#: programme/fremde-programme/boskoop-flatpak:371
+#: programme/fremde-programme/boskoop-flatpak:428
 #: programme/fremde-programme/boskoop-fremdes-programm:259
 #: programme/fremde-programme/boskoop-fremdes-programm:312
+#: programme/fremde-programme/boskoop-installieren:353
 #, python-format
 msgid "%s öffnen"
 msgstr "Open %s"
 
-#: programme/fremde-programme/boskoop-flatpak:341
+#: programme/fremde-programme/boskoop-flatpak:377
 msgid ""
 "Flatpak fehlt auf diesem Mac. Bitte zuerst die boskoop-Aktualisierungen "
 "einspielen."
 msgstr ""
 "Flatpak is missing on this Mac. Please install the boskoop updates first."
 
-#: programme/fremde-programme/boskoop-flatpak:343
+#: programme/fremde-programme/boskoop-flatpak:379
 #, python-format
 msgid ""
 "Diese Datei ist für einen anderen Prozessor gebaut (%s) und läuft auf diesem "
@@ -2342,45 +2347,48 @@ msgid ""
 msgstr ""
 "This file is built for a different processor (%s) and won't run on this Mac."
 
-#: programme/fremde-programme/boskoop-flatpak:346
-#: programme/fremde-programme/boskoop-flatpak:403
+#: programme/fremde-programme/boskoop-flatpak:382
+#: programme/fremde-programme/boskoop-flatpak:439
+#: programme/fremde-programme/boskoop-installieren:272
 msgid ""
 "Die Datei ist unvollständig oder beschädigt. Bitte noch einmal herunterladen."
 msgstr "The file is incomplete or damaged. Please download it again."
 
-#: programme/fremde-programme/boskoop-flatpak:356
+#: programme/fremde-programme/boskoop-flatpak:392
 #, python-format
 msgid "%s wird installiert … das kann ein paar Minuten dauern."
 msgstr "Installing %s … this can take a few minutes."
 
-#: programme/fremde-programme/boskoop-flatpak:357
+#: programme/fremde-programme/boskoop-flatpak:393
 msgid "Quelle wird hinzugefügt …"
 msgstr "Adding the source …"
 
-#: programme/fremde-programme/boskoop-flatpak:376
+#: programme/fremde-programme/boskoop-flatpak:412
 #, python-format
 msgid "Quelle „%s“ ist hinzugefügt."
 msgstr "The source “%s” has been added."
 
-#: programme/fremde-programme/boskoop-flatpak:377
+#: programme/fremde-programme/boskoop-flatpak:413
 msgid "Ihre Programme findest du jetzt im App Store."
 msgstr "You will now find its apps in the App Store."
 
-#: programme/fremde-programme/boskoop-flatpak:382
-#: programme/fremde-programme/boskoop-flatpak:389
+#: programme/fremde-programme/boskoop-flatpak:418
+#: programme/fremde-programme/boskoop-flatpak:425
+#: programme/fremde-programme/boskoop-installieren:350
 #, python-format
 msgid "%s ist installiert."
 msgstr "%s is installed."
 
-#: programme/fremde-programme/boskoop-flatpak:395
+#: programme/fremde-programme/boskoop-flatpak:431
 msgid "Keine Verbindung. Ist das Internet an?"
 msgstr "No connection. Is the internet on?"
 
-#: programme/fremde-programme/boskoop-flatpak:397
+#: programme/fremde-programme/boskoop-flatpak:433
+#: programme/fremde-programme/boskoop-installieren:271
 msgid "Ohne Passwort kann boskoop nichts installieren. Nochmal versuchen?"
 msgstr "boskoop can't install anything without your password. Try again?"
 
-#: programme/fremde-programme/boskoop-flatpak:399
+#: programme/fremde-programme/boskoop-flatpak:435
 #, python-format
 msgid ""
 "%s braucht einen Baustein, den es in keiner Quelle gibt. Die Datei ist wohl "
@@ -2389,15 +2397,16 @@ msgstr ""
 "%s needs a building block that no source offers. The file was probably built "
 "for a different system."
 
-#: programme/fremde-programme/boskoop-flatpak:401
+#: programme/fremde-programme/boskoop-flatpak:437
 msgid ""
 "Diese Datei ist für einen anderen Prozessor gebaut und läuft auf diesem Mac "
 "nicht."
 msgstr ""
 "This file is built for a different processor and won't run on this Mac."
 
-#: programme/fremde-programme/boskoop-flatpak:405
+#: programme/fremde-programme/boskoop-flatpak:441
 #: programme/fremde-programme/boskoop-fremdes-programm:317
+#: programme/fremde-programme/boskoop-installieren:274
 msgid "Das Installieren hat nicht geklappt."
 msgstr "Installing didn’t work."
 
@@ -2513,6 +2522,59 @@ msgid ""
 "Anleitungen)"
 msgstr ""
 "Put the files inside into a folder next to it (e.g. pictures, fonts, manuals)"
+
+#: programme/fremde-programme/boskoop-installieren:273
+msgid "In dieser Datei steckt kein Programm, das boskoop starten kann."
+msgstr "This file contains no app that boskoop can start."
+
+#: programme/fremde-programme/boskoop-installieren:308
+#, python-format
+msgid "„%s“ ist für ein anderes Linux gebaut."
+msgstr "“%s” is built for a different Linux."
+
+#: programme/fremde-programme/boskoop-installieren:309
+msgid ""
+"Diese Datei (.rpm) ist für Fedora und openSUSE. Auf der Download-Seite gibt "
+"es fast immer auch eine passende Datei: .flatpak, .AppImage oder .deb. Jede "
+"davon installiert boskoop mit einem Doppelklick."
+msgstr ""
+"This file (.rpm) is for Fedora and openSUSE. The download page almost always "
+"has a matching file too: .flatpak, .AppImage or .deb. boskoop installs any "
+"of them with a double-click."
+
+#: programme/fremde-programme/boskoop-installieren:312
+#: programme/passwort/boskoop-passwort.c:454
+#: programme/schaukasten/schaukasten/fenster.py:1612
+#: programme/schaukasten/schaukasten/werkzeuge.py:191
+#: programme/systemeinstellungen/boskoop-einstellungen:986
+msgid "OK"
+msgstr "OK"
+
+#: programme/fremde-programme/boskoop-installieren:317
+msgid ""
+"Danach findest du es unter Programme, im Dock und mit der Lupe (⌘ Leertaste)."
+msgstr ""
+"You will then find it in Applications, in the Dock and with the Magnifier (⌘ "
+"Space)."
+
+#: programme/fremde-programme/boskoop-installieren:319
+msgid "Gerade heruntergeladen."
+msgstr "Just downloaded."
+
+#: programme/fremde-programme/boskoop-installieren:328
+#, python-format
+msgid "%s wird installiert …"
+msgstr "Installing %s …"
+
+#: programme/fremde-programme/boskoop-installieren:351
+msgid "Du findest es unter Programme, im Dock und mit der Lupe (⌘ Leertaste)."
+msgstr ""
+"You will find it in Applications, in the Dock and with the Magnifier (⌘ "
+"Space)."
+
+#: programme/fremde-programme/boskoop-installieren:359
+msgid "Später"
+msgstr "Later"
 
 #: programme/iphone-fotos/boskoop-iphone-fotos:88
 msgid "noch wenige Sekunden"
@@ -4004,7 +4066,7 @@ msgid "Mit %s öffnen"
 msgstr "Open with %s"
 
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:505
-#: programme/pfluecker/pfluecker_laden.py:246
+#: programme/pfluecker/pfluecker_laden.py:264
 #: programme/schaukasten/schaukasten/ansicht.py:436
 msgid "Wird geladen …"
 msgstr "Downloading …"
@@ -4539,13 +4601,6 @@ msgstr "Name:"
 msgid "Passwort:"
 msgstr "Password:"
 
-#: programme/passwort/boskoop-passwort.c:454
-#: programme/schaukasten/schaukasten/fenster.py:1612
-#: programme/schaukasten/schaukasten/werkzeuge.py:191
-#: programme/systemeinstellungen/boskoop-einstellungen:986
-msgid "OK"
-msgstr "OK"
-
 #: programme/passwort/boskoop-passwort.c:590
 msgid "Das Passwort stimmt nicht. Versuch es noch einmal."
 msgstr "That password is not right. Try again."
@@ -4804,7 +4859,7 @@ msgstr "Add to Dock"
 
 #: programme/pfluecker/boskoop-pfluecker:383
 #: programme/pfluecker/boskoop-pfluecker:552
-#: programme/pfluecker/pfluecker_laden.py:438
+#: programme/pfluecker/pfluecker_laden.py:447
 msgid "Entfernen …"
 msgstr "Remove …"
 
@@ -4893,31 +4948,31 @@ msgstr "Downloading from Flathub …"
 
 #: programme/pfluecker/pfluecker_laden.py:230
 #: programme/pfluecker/pfluecker_laden.py:232
-#: programme/pfluecker/pfluecker_laden.py:269
-#: programme/pfluecker/pfluecker_laden.py:274
-#: programme/pfluecker/pfluecker_laden.py:322
+#: programme/pfluecker/pfluecker_laden.py:286
+#: programme/pfluecker/pfluecker_laden.py:291
+#: programme/pfluecker/pfluecker_laden.py:335
 msgid "Wird installiert …"
 msgstr "Installing …"
 
-#: programme/pfluecker/pfluecker_laden.py:245
+#: programme/pfluecker/pfluecker_laden.py:263
 #, python-brace-format
 msgid "Wird geladen … {a} von {b} MB"
 msgstr "Downloading … {a} of {b} MB"
 
-#: programme/pfluecker/pfluecker_laden.py:306
+#: programme/pfluecker/pfluecker_laden.py:319
 msgid "Wird in Programme gelegt …"
 msgstr "Moving to Applications …"
 
-#: programme/pfluecker/pfluecker_laden.py:348
+#: programme/pfluecker/pfluecker_laden.py:360
 msgid "Wird ausgepackt …"
 msgstr "Unpacking …"
 
-#: programme/pfluecker/pfluecker_laden.py:483
-#: programme/pfluecker/pfluecker_laden.py:488
+#: programme/pfluecker/pfluecker_laden.py:492
+#: programme/pfluecker/pfluecker_laden.py:497
 msgid "Wird entfernt …"
 msgstr "Removing …"
 
-#: programme/pfluecker/pfluecker_laden.py:509
+#: programme/pfluecker/pfluecker_laden.py:518
 msgid "Entfernt"
 msgstr "Removed"
 

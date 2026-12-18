@@ -22,6 +22,23 @@ Linux-Programme, die als einzelne `.AppImage`-Datei kommen (z. B. Obsidian, Jopl
 - Fehlt `libfuse2`, startet die AppImage trotzdem (`APPIMAGE_EXTRACT_AND_RUN=1`).
 - `.deb`-Pakete öffnet Mints Paket-Installer (Captain) mit „Installieren“-Knopf.
 
+## Ein Fenster für jedes Linux-Programm (boskoop-installieren)
+
+Viele Download-Seiten bieten dasselbe Programm drei- oder viermal an (Flatpak, AppImage, .deb, .tar.gz). Am Mac gibt es diese Wahl nicht, also soll sie auch hier egal sein: **Jede** dieser Dateien öffnet dasselbe Fenster „„StarDeck“ installieren?“ mit einem Knopf **Installieren**. Danach liegt das Programm unter Programme, im Dock und in der Lupe; der Knopf heißt dann „StarDeck öffnen“.
+
+| Datei | Was passiert |
+|---|---|
+| `.flatpak`, `.flatpakref`, `.flatpakrepo` | `boskoop-flatpak` (siehe unten) |
+| `.AppImage` | kommt nach `~/Programme`, Eintrag mit Name und Symbol (wie bisher `boskoop-appimage`) |
+| `.deb` | `pkexec apt-get install` (holt fehlende Abhängigkeiten), Name und Symbol aus dem Paket |
+| `.tar.gz`, `.tar.xz`, `.zip` … mit Programm | ausgepackt nach `~/.local/share/boskoop/pfluecker/apps/`, Programm und Symbol gesucht; steckt nur eine AppImage/.deb/.flatpak drin, wird die installiert |
+| Archiv ohne Programm (Fotos.zip) | geht wie gewohnt im Archivprogramm auf |
+| `.rpm` | erklärt, dass auf der Seite meist auch .flatpak/.AppImage/.deb liegt |
+
+- **Gleich nach dem Herunterladen** fragt boskoop von selbst (wie Safari am Mac): die systemd-Pfad-Einheit `boskoop-downloads.path` (Benutzer, gestartet von `/etc/xdg/autostart/boskoop-downloads-wache.desktop`) ruft `boskoop-installieren --neu-geladen` auf, sobald sich in `~/Downloads` etwas tut. Kein Dauerprozess. Jede Datei wird nur einmal angeboten; „Später“ schließt. Ausschalten: Datei `~/.config/boskoop/nach-download-nicht-fragen` anlegen.
+- Installiert wird mit dem Pflücker (`pfluecker_laden`, Schlüssel `datei:<name>`): Entfernen geht im Pflücker oder per Rechtsklick auf den Eintrag.
+- Test ohne Fenster: `boskoop-installieren --test Datei`.
+
 ## Flatpak-Dateien: Doppelklick installiert
 
 `.flatpakref`, `.flatpak` und `.flatpakrepo` öffnet `boskoop-flatpak`: ein Hinweisfenster mit Name und Beschreibung, Knopf **Installieren**, Fortschrittsbalken, danach **… öffnen**. Ist das Programm schon da, gibt es gleich „Öffnen“.
@@ -37,4 +54,4 @@ Linux-Programme, die als einzelne `.AppImage`-Datei kommen (z. B. Obsidian, Jopl
 - Test ohne Fenster: `boskoop-fremdes-programm --test Discord.dmg`
 - Einzeln einrichten: `sudo sh einrichten.sh`, rückgängig `sudo sh zurueck.sh`.
 
-**English:** Double-clicking a Mac or Windows program (`.dmg`, `.pkg`, `.exe`, `.msi`) now explains that it won't run on Linux and offers the Linux version in one click: installs it from Flathub right in the dialog, the already installed app, a web app added to Applications, or the maker's download page. Unknown apps open the App Store with the name copied to the clipboard. Double-clicking a `.flatpakref`, `.flatpak` or `.flatpakrepo` file installs it in a small dialog (`boskoop-flatpak`), instead of Mint's Software Manager, which got stuck on its start page. `.dmg`/`.pkg` can still be unpacked with 7-Zip. Double-clicking an `.AppImage` asks once and then moves it to `~/Applications` (shown as `~/Programme` in German), makes it executable and adds it with its own name and icon to Applications and Spotlight.
+**English:** Double-clicking a Mac or Windows program (`.dmg`, `.pkg`, `.exe`, `.msi`) now explains that it won't run on Linux and offers the Linux version in one click: installs it from Flathub right in the dialog, the already installed app, a web app added to Applications, or the maker's download page. Unknown apps open the App Store with the name copied to the clipboard. Any downloaded Linux app file (`.flatpak`, `.flatpakref`, `.AppImage`, `.deb`, or a `.tar.gz`/`.zip` with an app inside) opens the same “Install?” window (`boskoop-installieren`); one click installs it into Applications, the Dock and Spotlight. Right after a download finishes, boskoop offers it by itself (user systemd path unit watching `~/Downloads`). `.dmg`/`.pkg` can still be unpacked with 7-Zip. Double-clicking an `.AppImage` asks once and then moves it to `~/Applications` (shown as `~/Programme` in German), makes it executable and adds it with its own name and icon to Applications and Spotlight.
