@@ -163,7 +163,7 @@ efi32_einbauen() {
     SEED=$(grep -o 'file=/cdrom/[^ ]*\.seed' "$W/grub.cfg" | head -1 | sed 's#^file=/cdrom/##')
     if [ -n "$SEED" ] && xorriso -osirrox on -indev "$ISO" -extract "/$SEED" "$W/seed" >/dev/null 2>&1; then
         mkdir -p "$W/neu/$(dirname "$SEED")"; cp "$W/seed" "$W/neu/$SEED"
-        CMD="/usr/local/sbin/boskoop-efi32 /target || true"
+        CMD="/usr/local/sbin/boskoop-isight nachinstallieren /target || true; /usr/local/sbin/boskoop-efi32 /target || true"
         if grep -q 'ubiquity/success_command' "$W/neu/$SEED"; then
             sed -i "s#\(ubiquity/success_command string \)#\1$CMD; #" "$W/neu/$SEED"
         else echo "ubiquity ubiquity/success_command string $CMD" >> "$W/neu/$SEED"; fi
@@ -173,7 +173,7 @@ efi32_einbauen() {
         # Mint 22.3 startet ohne Preseed-Datei: eigene mitgeben und in Schritt 5 in die Startzeilen haengen
         SEED=preseed/boskoop.seed; SEED_NEU=ja
         mkdir -p "$W/neu/preseed"
-        echo "ubiquity ubiquity/success_command string /usr/local/sbin/boskoop-efi32 /target || true" > "$W/neu/$SEED"
+        echo "ubiquity ubiquity/success_command string /usr/local/sbin/boskoop-isight nachinstallieren /target || true; /usr/local/sbin/boskoop-efi32 /target || true" > "$W/neu/$SEED"
         EXTRA="$EXTRA -map $W/neu/$SEED /$SEED"
         echo "Installer-Befehl (eigene Preseed-Datei): $(cat "$W/neu/$SEED")"
     fi

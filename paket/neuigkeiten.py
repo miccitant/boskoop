@@ -25,6 +25,7 @@ N fest (fuer Nachtraege). Commits ohne Eintrag (Bau-Skripte, interne Aenderungen
 Nutzer nicht merken, gehoert nicht in die Aktualisierungsverwaltung.
 """
 import glob
+import hashlib
 import os
 import re
 import signal
@@ -178,7 +179,12 @@ def main():
     v = sammeln(arg[1] if len(arg) > 1 else hier, version)
     # Description: unuebersetzt (steht in der Liste der Aktualisierungsverwaltung). Description-de muss dabei
     # sein: sonst naehme apt fuer deutsche Systeme die englische Fassung (Sprachen: de, dann en, dann keine).
-    print(feld("Description", v, "de", version))
+    # Description-md5 gehoert zu jeder Version dazu: ohne das Feld legt apt die uebersetzten Beschreibungen
+    # (Description-de/-en) aller Versionen im Pool zusammen und zeigt die der aeltesten, die es gerade
+    # findet (die Aktualisierungsverwaltung zeigte so +205 statt +210). md5 wie apt: Feldinhalt + "\n".
+    beschreibung = feld("Description", v, "de", version)
+    print("Description-md5: " + hashlib.md5((beschreibung.split(": ", 1)[1] + "\n").encode("utf-8")).hexdigest())
+    print(beschreibung)
     print(feld("Description-de", v, "de", version))
     print(feld("Description-en", v, "en", version))
 
