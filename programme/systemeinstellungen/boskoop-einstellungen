@@ -2900,6 +2900,7 @@ OBEN_VOLLBILD_AUS = os.path.join(HOME, ".config/boskoop/kein-oben-vollbild")
 KACHELN_ABSTAND = os.path.join(HOME, ".config/boskoop/kacheln-abstand")
 SCHREIBTISCH_KLICK_AUS = os.path.join(HOME, ".config/boskoop/kein-schreibtisch-klick")
 VOGEL_NACH_PROGRAMM = os.path.join(HOME, ".config/boskoop/vogel-nach-programm")
+FENSTER_ZU_BEENDET = os.path.join(HOME, ".config/boskoop/fenster-zu-beendet")
 
 
 def datei_schalten(pfad, an):
@@ -3029,6 +3030,15 @@ def bereich_dock(fenster):
     if programm_kann("xfwm4", b"kacheln-abstand"):
         zeilen.append(schalter(_("Als Kacheln angezeigte Fenster haben Abstand"), os.path.exists(KACHELN_ABSTAND),
                                lambda an: datei_schalten(KACHELN_ABSTAND, an)))
+    if programm_kann("xfwm4", b"fenster-zu-beendet"):
+        # wie am Mac: der rote Knopf schliesst bei Browser, Mail und Musik nur das Fenster
+        zeilen.append(schalter(_("Programme laufen nach dem Schließen des letzten Fensters weiter"),
+                               not os.path.exists(FENSTER_ZU_BEENDET),
+                               lambda an: datei_schalten(FENSTER_ZU_BEENDET, not an),
+                               unter=_("Wie am Mac: Der rote Knopf schließt bei Browser, Mail und Musik nur das "
+                                       "Fenster. Das Programm bleibt mit einem Punkt im Dock, ein Klick holt es "
+                                       "zurück, ⌘Q beendet es. Wird der Speicher knapp, beendet boskoop solche "
+                                       "Programme von selbst.")))
     s.pack_start(gruppe(*zeilen, titel=_("Fenster")), False, False, 0)
     # Vogelperspektive (wie Mission Control)
     zeilen = [zeile(_("Vogelperspektive"), wert_label(_("3 Finger nach oben")),

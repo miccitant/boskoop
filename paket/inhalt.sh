@@ -147,6 +147,7 @@ put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-con
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
 put $M/mission-control/ecken.conf             etc/xdg/boskoop/ecken.conf 644
+put $C/programme/fenster-genie/weiterlaufen.conf etc/xdg/boskoop/weiterlaufen.conf 644
 put $M/mission-control/boskoop-ecken-einstellen.desktop usr/share/applications/boskoop-ecken-einstellen.desktop 644
 put $M/mission-control/mission-control.desktop usr/share/applications/mission-control.desktop 644
 for f in gewohnheiten-konto toshy-bildschirmfoto.py localsend-aktion.py; do

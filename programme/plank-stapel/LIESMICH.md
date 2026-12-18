@@ -56,3 +56,19 @@ Kommt das Fenster, springt der laufende Hüpfer noch zu Ende, damit nichts abrup
 Meldungen. Das Symbol ist dann ruhig abgedunkelt, bis das Fenster da ist: sichtbar, ohne Bewegung und ohne
 Blinken. In diesem Modus wird auch nicht ständig neu gezeichnet. Gemessen mit Brave am MacBook Pro 2013: das Fenster
 kommt nach 5,5 s, das Hüpfen endet 0,8 s später.
+
+## Punkt unter laufenden Programmen (`punkt.patch`)
+
+Plank zeigte laufende Programme mit einem weichen Leuchten in der Farbe des Symbols, halb unter dem Dockrand
+abgeschnitten. Auf dunklem Dock und bei dunklen Symbolen war es kaum zu sehen. Jetzt gibt es wie am Mac einen
+festen runden Punkt mittig im Abstand unter dem Symbol: hell auf dunklem (oder durchsichtigem) Dock, dunkel auf
+hellem, mit einem dünnen Rand im Gegenton, damit er über jedem Hintergrundbild sichtbar bleibt. Ein Punkt pro
+Programm, egal wie viele Fenster. Programme, die Aufmerksamkeit wollen, bekommen einen orangen Punkt. Der Schalter
+„Anzeige für geöffnete Programme einblenden“ in den Systemeinstellungen gilt weiter.
+
+## Nur geschlossene Fenster (`nur-zu.patch`)
+
+Schließt der rote Knopf nur das Fenster und das Programm läuft weiter (Fenstermanager, `fenster-genie/nur-zu.patch`),
+markiert der Fenstermanager das Fenster mit `_BOSKOOP_NUR_ZU`. Solche Fenster bekommen kein Minimiert-Symbol rechts
+im Dock. Ein Klick auf das Programmsymbol holt das Fenster zurück (Plank stellt minimierte Fenster eines Programms
+wieder her).

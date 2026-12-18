@@ -1,0 +1,121 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -1003,17 +1003,11 @@
+ 		{
+ 			unowned PositionManager position_manager = controller.position_manager;
+ 			
+-			if (indicator_buffer == null) {
+-				var indicator_color = get_styled_color ();
+-				indicator_color.set_min_sat (0.4);
+-				indicator_buffer = theme.create_indicator (position_manager.IndicatorSize, indicator_color, item_buffer);
+-			}
+-			if (urgent_indicator_buffer == null) {
+-				var urgent_indicator_color = get_styled_color ();
+-				urgent_indicator_color.add_hue (theme.UrgentHueShift);
+-				urgent_indicator_color.set_sat (1.0);
+-				urgent_indicator_buffer = theme.create_indicator (position_manager.IndicatorSize, urgent_indicator_color, item_buffer);
+-			}
++			// boskoop: a clear round dot like on the Mac instead of a faint coloured glow
++			if (indicator_buffer == null)
++				indicator_buffer = create_mac_dot (position_manager.IndicatorSize, false);
++			if (urgent_indicator_buffer == null)
++				urgent_indicator_buffer = create_mac_dot (position_manager.IndicatorSize, true);
+ 			
+ 			unowned Surface indicator_surface = (item_state & ItemState.URGENT) != 0 ? urgent_indicator_buffer : indicator_buffer;
+ 			
+@@ -1022,23 +1016,24 @@
+ 			default:
+ 			case Gtk.PositionType.BOTTOM:
+ 				x = item_rect.x + item_rect.width / 2.0 - indicator_surface.Width / 2.0;
+-				y = item_buffer.Height - indicator_surface.Height / 2.0 - 2.0 * theme.get_bottom_offset () - indicator_surface.Height / 24.0;
++				y = item_buffer.Height - indicator_surface.Height / 2.0 - 2.0 * theme.get_bottom_offset () - mac_dot_lift ();
+ 				break;
+ 			case Gtk.PositionType.TOP:
+ 				x = item_rect.x + item_rect.width / 2.0 - indicator_surface.Width / 2.0;
+-				y = - indicator_surface.Height / 2.0 + 2.0 * theme.get_bottom_offset () + indicator_surface.Height / 24.0;
++				y = - indicator_surface.Height / 2.0 + 2.0 * theme.get_bottom_offset () + mac_dot_lift ();
+ 				break;
+ 			case Gtk.PositionType.LEFT:
+-				x = - indicator_surface.Width / 2.0 + 2.0 * theme.get_bottom_offset () + indicator_surface.Width / 24.0;
++				x = - indicator_surface.Width / 2.0 + 2.0 * theme.get_bottom_offset () + mac_dot_lift ();
+ 				y = item_rect.y + item_rect.height / 2.0 - indicator_surface.Height / 2.0;
+ 				break;
+ 			case Gtk.PositionType.RIGHT:
+-				x = item_buffer.Width - indicator_surface.Width / 2.0 - 2.0 * theme.get_bottom_offset () - indicator_surface.Width / 24.0;
++				x = item_buffer.Width - indicator_surface.Width / 2.0 - 2.0 * theme.get_bottom_offset () - mac_dot_lift ();
+ 				y = item_rect.y + item_rect.height / 2.0 - indicator_surface.Height / 2.0;
+ 				break;
+ 			}
+ 			
+-			if (indicator == IndicatorState.SINGLE) {
++			// boskoop: like on the Mac one dot per running app, however many windows it has
++			if (indicator == IndicatorState.SINGLE || indicator == IndicatorState.SINGLE_PLUS) {
+ 				cr.set_source_surface (indicator_surface.Internal, x, y);
+ 				cr.paint ();
+ 			} else {
+@@ -1055,6 +1050,65 @@
+ 			}
+ 		}
+ 		
++		/**
++		 * boskoop: the dot sits in the middle of the gap under the icons, not half cut off at the edge.
++		 */
++		double mac_dot_lift ()
++		{
++			unowned PositionManager position_manager = controller.position_manager;
++			var dot = mac_dot_diameter (position_manager.IndicatorSize);
++			return double.max (position_manager.BottomPadding / 2.0, dot / 2.0 + 1.0);
++		}
++		
++		static double mac_dot_diameter (int size)
++		{
++			// IndicatorSize 5 (the default) at 48 px icons gives a 5 px dot, like the Mac's
++			return double.max (3.0, Math.round (size * 0.21));
++		}
++		
++		/**
++		 * boskoop: a solid round dot like on the Mac. Light on a dark dock, dark on a light one,
++		 * with a thin soft ring in the opposite tone so it stays visible over any wallpaper.
++		 * Urgent apps get an orange dot.
++		 */
++		Surface create_mac_dot (int size, bool urgent)
++		{
++			var surface = new Surface.with_surface (int.max (size, 1), int.max (size, 1), item_buffer);
++			surface.clear ();
++			if (size <= 0)
++				return surface;
++			
++			// how bright is the dock behind the dot? (fill colours weighted by their opacity)
++			var f1 = theme.FillStartColor;
++			var f2 = theme.FillEndColor;
++			var alpha = (f1.alpha + f2.alpha) / 2.0;
++			var luma = (0.2126 * (f1.red + f2.red) + 0.7152 * (f1.green + f2.green) + 0.0722 * (f1.blue + f2.blue)) / 2.0;
++			var dark_dock = alpha < 0.35 || luma < 0.55;
++			
++			unowned Cairo.Context cr = surface.Context;
++			var c = size / 2.0;
++			var r = mac_dot_diameter (size) / 2.0;
++			
++			// soft ring for contrast
++			cr.arc (c, c, r + 1.0, 0, Math.PI * 2);
++			if (dark_dock)
++				cr.set_source_rgba (0.0, 0.0, 0.0, 0.35);
++			else
++				cr.set_source_rgba (1.0, 1.0, 1.0, 0.45);
++			cr.fill ();
++			
++			cr.arc (c, c, r, 0, Math.PI * 2);
++			if (urgent)
++				cr.set_source_rgba (1.0, 0.58, 0.0, 1.0);
++			else if (dark_dock)
++				cr.set_source_rgba (0.93, 0.93, 0.93, 0.95);
++			else
++				cr.set_source_rgba (0.12, 0.12, 0.12, 0.85);
++			cr.fill ();
++			
++			return surface;
++		}
++		
+ 		void draw_urgent_glow (DockItem item, Cairo.Context cr, int64 frame_time)
+ 		{
+ 			if ((item.State & ItemState.URGENT) == 0)
