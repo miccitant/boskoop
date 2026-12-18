@@ -1,0 +1,23 @@
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -198,6 +198,20 @@
+ 		
+ 		static inline bool receive_item (string uri)
+ 		{
++			// boskoop: ein Programm (Eintrag .../applications/*.desktop, z. B. aus dem Obstkorb gezogen) wird
++			// wie am Mac geloescht (mit Rueckfrage), statt nur seine Verknuepfung wegzuwerfen
++			if (uri.has_suffix (".desktop") && uri.contains ("/applications/")
++				&& Environment.find_program_in_path ("boskoop-programm-entfernen") != null) {
++				try {
++					Process.spawn_async (null, { "boskoop-programm-entfernen", uri }, null,
++						SpawnFlags.SEARCH_PATH, null, null);
++					return true;
++				} catch (SpawnError e) {
++					warning ("boskoop-programm-entfernen: %s", e.message);
++				}
++				return false;
++			}
++			
+ 			bool trashed = false;
+ 			
+ 			try {

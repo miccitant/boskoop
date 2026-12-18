@@ -336,6 +336,11 @@ put $C/programme/tippen-ueberall/tippen.patch $W/tippen-ueberall/tippen.patch 64
 put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
 put $C/programme/obstkorb/boskoop-obstkorb.sh    usr/local/bin/boskoop-obstkorb 755
 put $C/programme/obstkorb/boskoop-obstkorb       usr/local/bin/boskoop-obstkorb-fenster 755
+# Programme loeschen wie am Mac (Obstkorb: lange druecken / Rechtsklick, Papierkorb im Dock)
+put $C/programme/obstkorb/boskoop-programm-entfernen usr/local/bin/boskoop-programm-entfernen 755
+put $C/programme/obstkorb/programme_entfernen.py  usr/share/boskoop/lib/programme_entfernen.py 644
+put $C/programme/obstkorb/boskoop-programm-entfernen-helfer usr/local/sbin/boskoop-programm-entfernen-helfer 755
+put $C/programme/obstkorb/at.macfixer.boskoop-programm-entfernen.policy usr/share/polkit-1/actions/at.macfixer.boskoop-programm-entfernen.policy 644
 # zram-Einstellung gehoert dem Paket zram-tools: Kopie, die die Wache nach Updates zurueckholt
 put $C/config/root/etc/default/zramswap etc/boskoop/geschuetzt/etc/default/zramswap 644
 

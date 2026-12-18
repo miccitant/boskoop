@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 23:28+0000\n"
+"POT-Creation-Date: 2026-12-19 00:46+0100\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -270,6 +270,8 @@ msgstr ""
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2314
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2358
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:207
+#: programme/obstkorb/boskoop-obstkorb:2180
+#: programme/obstkorb/boskoop-programm-entfernen:169
 #: programme/papierkorb/boskoop-papierkorb-leeren:57
 #: programme/passwort/boskoop-passwort.c:453
 #: programme/pfluecker/boskoop-pfluecker:632
@@ -643,7 +645,7 @@ msgstr "App Store"
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:947
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1132
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:625
-#: programme/obstkorb/boskoop-obstkorb:424
+#: programme/obstkorb/boskoop-obstkorb:464
 #: programme/schaukasten/schaukasten/app.py:201
 #: programme/schaukasten/schaukasten/fenster.py:171
 #: programme/systemeinstellungen/boskoop-einstellungen:6856
@@ -675,6 +677,7 @@ msgstr "Loading …"
 #: programme/knipskiste/knipskiste/app.py:885
 #: programme/knipskiste/knipskiste/app.py:1070
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:408
+#: programme/obstkorb/boskoop-obstkorb:2054
 #: programme/pfluecker/boskoop-pfluecker:393
 #: programme/pfluecker/boskoop-pfluecker:539
 #: programme/pfluecker/boskoop-pfluecker:663
@@ -1434,6 +1437,8 @@ msgid "Entwürfe"
 msgstr "Drafts"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:405
+#: programme/obstkorb/boskoop-programm-entfernen:118
+#: programme/obstkorb/boskoop-programm-entfernen:125
 #: programme/systemeinstellungen/boskoop-einstellungen:2215
 msgid "Papierkorb"
 msgstr "Trash"
@@ -2548,6 +2553,8 @@ msgstr ""
 "of them with a double-click."
 
 #: programme/fremde-programme/boskoop-installieren:348
+#: programme/obstkorb/boskoop-obstkorb:2178
+#: programme/obstkorb/boskoop-programm-entfernen:119
 #: programme/passwort/boskoop-passwort.c:454
 #: programme/schaukasten/schaukasten/fenster.py:1612
 #: programme/schaukasten/schaukasten/werkzeuge.py:191
@@ -3929,6 +3936,8 @@ msgid "Ganz nach hinten"
 msgstr "Send to Back"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2004
+#: programme/obstkorb/boskoop-obstkorb:2178
+#: programme/obstkorb/boskoop-programm-entfernen:168
 #: programme/schaukasten/schaukasten/fenster.py:927
 #: programme/schaukasten/schaukasten/werkzeuge.py:398
 msgid "Löschen"
@@ -4630,19 +4639,112 @@ msgstr "More on Wiktionary"
 msgid "Weiterlesen in der Wikipedia"
 msgstr "Read more on Wikipedia"
 
-#: programme/obstkorb/boskoop-obstkorb:285
+#: programme/obstkorb/boskoop-obstkorb:309
 msgid "Andere"
 msgstr "Other"
 
-#: programme/obstkorb/boskoop-obstkorb:360
+#: programme/obstkorb/boskoop-obstkorb:384
 #: programme/systemeinstellungen/boskoop-einstellungen:5339
 #: programme/willkommen/willkommen:1087
 msgid "Obstkorb"
 msgstr "Fruit Basket"
 
-#: programme/obstkorb/boskoop-obstkorb:812
+#: programme/obstkorb/boskoop-obstkorb:884
 msgid "Keine Treffer"
 msgstr "No Results"
+
+#: programme/obstkorb/boskoop-obstkorb:1992
+#: programme/obstkorb/boskoop-obstkorb:2271
+#, python-format
+msgid "„%s“ wurde nicht gelöscht"
+msgstr "“%s” was not deleted"
+
+#: programme/obstkorb/boskoop-obstkorb:1993
+#: programme/obstkorb/boskoop-obstkorb:2272
+#: programme/obstkorb/boskoop-programm-entfernen:165
+#: programme/systemeinstellungen/boskoop-einstellungen:4891
+#: programme/willkommen/willkommen:1258
+msgid "Das hat nicht geklappt."
+msgstr "That did not work."
+
+#: programme/obstkorb/boskoop-obstkorb:2058
+msgid "Im Dock behalten"
+msgstr "Keep in Dock"
+
+#: programme/obstkorb/boskoop-obstkorb:2063
+msgid "Löschen …"
+msgstr "Delete …"
+
+#: programme/obstkorb/boskoop-obstkorb:2102
+#: programme/obstkorb/programme_entfernen.py:494
+#, python-format
+msgid ""
+"„%s“ ist dein Standard-Browser. Wähle in den Systemeinstellungen erst einen "
+"anderen."
+msgstr ""
+"“%s” is your default browser. Choose another one in System Settings first."
+
+#: programme/obstkorb/boskoop-obstkorb:2104
+#: programme/obstkorb/programme_entfernen.py:496
+#, python-format
+msgid ""
+"Woher „%s“ kommt, ist nicht klar. Damit nichts kaputtgeht, bleibt es da."
+msgstr ""
+"It is not clear where “%s” comes from. To keep anything from breaking, it "
+"stays."
+
+#: programme/obstkorb/boskoop-obstkorb:2105
+#: programme/obstkorb/programme_entfernen.py:497
+#, python-format
+msgid "„%s“ gehört zu deinem System und wird gebraucht."
+msgstr "“%s” is part of your system and is needed."
+
+#: programme/obstkorb/boskoop-obstkorb:2162
+msgid "Einen Moment …"
+msgstr "One moment …"
+
+#: programme/obstkorb/boskoop-obstkorb:2164
+#: programme/obstkorb/boskoop-obstkorb:2268
+#: programme/obstkorb/boskoop-programm-entfernen:117
+#, python-format
+msgid "„%s“ kann nicht gelöscht werden"
+msgstr "“%s” can’t be deleted"
+
+#: programme/obstkorb/boskoop-obstkorb:2170
+#: programme/obstkorb/boskoop-programm-entfernen:125
+#, python-format
+msgid "„%s“ löschen?"
+msgstr "Delete “%s”?"
+
+#: programme/obstkorb/boskoop-obstkorb:2173
+#: programme/obstkorb/boskoop-programm-entfernen:124
+msgid "Es kommt in den Papierkorb. Deine Dokumente und Einstellungen bleiben."
+msgstr "It goes to the Trash. Your documents and settings stay."
+
+#: programme/obstkorb/boskoop-obstkorb:2175
+#: programme/obstkorb/boskoop-programm-entfernen:122
+msgid ""
+"Es verschwindet aus Programmen, dem Dock und der Lupe. Deine Dokumente und "
+"Einstellungen bleiben."
+msgstr ""
+"It disappears from Applications, the Dock and the Loupe. Your documents and "
+"settings stay."
+
+#: programme/obstkorb/boskoop-programm-entfernen:130
+#: programme/obstkorb/programme_entfernen.py:442
+#: programme/obstkorb/programme_entfernen.py:446
+#: programme/obstkorb/programme_entfernen.py:474
+msgid "Wird gelöscht …"
+msgstr "Deleting …"
+
+#: programme/obstkorb/boskoop-programm-entfernen:161
+#, python-format
+msgid "Ohne Passwort bleibt „%s“ da."
+msgstr "Without the password, “%s” stays."
+
+#: programme/obstkorb/programme_entfernen.py:488
+msgid "Gelöscht"
+msgstr "Deleted"
 
 #: programme/papierkorb/boskoop-papierkorb-leeren:48
 msgid "Möchtest du das Objekt im Papierkorb wirklich endgültig löschen?"
@@ -8589,11 +8691,6 @@ msgstr "Securely delete the export file afterwards (recommended)"
 #: programme/systemeinstellungen/boskoop-einstellungen:4884
 msgid "Bitte mindestens 8 Zeichen."
 msgstr "Please use at least 8 characters."
-
-#: programme/systemeinstellungen/boskoop-einstellungen:4891
-#: programme/willkommen/willkommen:1258
-msgid "Das hat nicht geklappt."
-msgstr "That did not work."
 
 #: programme/systemeinstellungen/boskoop-einstellungen:4896
 #, python-brace-format

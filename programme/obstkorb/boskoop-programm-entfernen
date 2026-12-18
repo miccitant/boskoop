@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""boskoop-programm-entfernen: ein Programm löschen wie am Mac.
+
+  boskoop-programm-entfernen EINTRAG          Mac-Hinweis „„Name“ löschen?“ mit Löschen/Abbrechen (z. B. nach dem
+                                              Ziehen auf den Papierkorb im Dock). EINTRAG = .desktop-Datei oder file://-Adresse
+  boskoop-programm-entfernen --pruefen [EINTRAG...]   (oder Einträge zeilenweise auf stdin) -> JSON: darf weg?
+  boskoop-programm-entfernen --entfernen EINTRAG      ohne Fenster; Ausgabe zeilenweise:
+                                              "fortschritt ANTEIL|- TEXT", am Ende "fertig" oder "fehler ART TEXT"
+  boskoop-programm-entfernen --test EINTRAG   nur zeigen, was passieren würde
+"""
+import gettext
+import json
+import os
+import sys
+import threading
+from urllib.parse import unquote, urlparse
+
+HIER = os.path.dirname(os.path.realpath(__file__))
+sys.path[:0] = [HIER, os.path.join(HIER, "..", "fremde-programme"), "/usr/share/boskoop/lib"]
+import programme_entfernen as pe  # noqa: E402
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+pe.uebersetzen(_)
+
+
+def pfad_aus(arg):
+    if arg.startswith("file://"):
+        return unquote(urlparse(arg).path)
+    return os.path.abspath(arg)
+
+
+def name_und_symbol(pfad):
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio
+    try:
+        info = Gio.DesktopAppInfo.new_from_filename(pfad)
+    except TypeError:
+        info = None
+    if info is None:
+        return os.path.basename(pfad)[:-8], "application-x-executable"
+    sym = info.get_icon()
+    name = "application-x-executable"
+    if isinstance(sym, Gio.ThemedIcon) and sym.get_names():
+        name = sym.get_names()[0]
+    elif isinstance(sym, Gio.FileIcon) and sym.get_file().get_path():
+        name = sym.get_file().get_path()
+    return info.get_display_name() or info.get_name(), name
+
+
+def ohne_fenster(pfad):
+    def melden(text, anteil):
+        print("fortschritt %s %s" % ("-" if anteil is None else "%.3f" % anteil, text or ""), flush=True)
+    try:
+        pe.entfernen(pfad, melden)
+    except pe.Fehler as f:
+        print("fehler %s %s" % (f.art, (f.text or "").replace("\n", " ")), flush=True)
+        return 1
+    except Exception as f:
+        print("fehler fehler %s" % str(f).replace("\n", " "), flush=True)
+        return 1
+    print("fertig", flush=True)
+    return 0
+
+
+LAUFZEIT = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+
+
+def an_den_obstkorb(pfad):
+    """Ist der Obstkorb offen (Programm von dort auf den Papierkorb gezogen), fragt er selbst, in seinem
+    Fenster: sonst laege dieses Hinweisfenster hinter ihm. True, wenn er es übernommen hat."""
+    import signal
+    import time
+    if not os.path.exists(os.path.join(LAUFZEIT, "boskoop-obstkorb-offen")):
+        return False
+    try:
+        pid = int(open(os.path.join(LAUFZEIT, "boskoop-obstkorb.pid")).read().strip())
+        if b"obstkorb" not in open("/proc/%d/cmdline" % pid, "rb").read():
+            return False
+        auftrag = os.path.join(LAUFZEIT, "boskoop-obstkorb-loeschen")
+        with open(auftrag, "w", encoding="utf-8") as f:
+            f.write(pfad)
+        os.kill(pid, signal.SIGUSR2)
+    except (OSError, ValueError):
+        return False
+    for _n in range(12):
+        time.sleep(0.05)
+        if not os.path.exists(auftrag):
+            return True
+    try:
+        os.unlink(auftrag)
+    except OSError:
+        pass
+    return False
+
+
+def dialog(pfad):
+    if an_den_obstkorb(pfad):
+        return 0
+    from boskoop_hinweis import Hinweis
+    from gi.repository import GLib
+    name, symbol = name_und_symbol(pfad)
+    e = pe.pruefen([pfad])[pfad]
+    if not e["ok"]:
+        h = Hinweis(_("„%s“ kann nicht gelöscht werden") % name, pe.grund_text(e["grund"], name), symbol=symbol,
+                    programm=_("Papierkorb"))
+        h.knopf(_("OK"), lambda h: h.schliessen(), haupt=True)
+        h.zeigen()
+        return 1
+    text = _("Es verschwindet aus Programmen, dem Dock und der Lupe. Deine Dokumente und Einstellungen bleiben.")
+    if e["art"] == "appimage":
+        text = _("Es kommt in den Papierkorb. Deine Dokumente und Einstellungen bleiben.")
+    h = Hinweis(_("„%s“ löschen?") % name, text, symbol=symbol, programm=_("Papierkorb"))
+    erg = {"rc": 1}
+
+    def los(h):
+        h.gesperrt(True)
+        h.status(_("Wird gelöscht …"))
+        h.balken(True)
+
+        def melden(text, anteil):
+            GLib.idle_add(lambda: (h.balken(True, anteil), False)[1])
+
+        def arbeit():
+            try:
+                pe.entfernen(pfad, melden)
+                GLib.idle_add(fertig)
+            except pe.Fehler as f:
+                GLib.idle_add(fehler, f)
+            except Exception as f:
+                GLib.idle_add(fehler, pe.Fehler("fehler", str(f)))
+        threading.Thread(target=arbeit, daemon=True).start()
+
+    def fertig():
+        erg["rc"] = 0
+        if e["art"] not in ("appimage", "eintrag"):     # die landen im Papierkorb, dort klingt das Dock schon
+            try:
+                import subprocess
+                subprocess.Popen(["boskoop-ton", "trash-add"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+        h.schliessen()
+        return False
+
+    def fehler(f):
+        h.balken(False)
+        h.gesperrt(False)
+        if f.art == "passwort":
+            h.status(_("Ohne Passwort bleibt „%s“ da.") % name)
+        elif f.art == "geschuetzt":
+            h.status(pe.grund_text(f.text, name))
+        else:
+            h.status(_("Das hat nicht geklappt.") + ("\n" + f.text[-200:] if f.text else ""))
+        return False
+
+    h.knopf(_("Löschen"), los, haupt=True)
+    h.knopf(_("Abbrechen"), lambda h: h.schliessen(), abbrechen=True)
+    h.zeigen()
+    return erg["rc"]
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if a[0] == "--pruefen":
+        # zwei Zeilen JSON: erst was sofort geht (Flatpak, AppImage, Einträge), dann alles samt Paketprüfung
+        pfade = [pfad_aus(x) for x in a[1:]] or [z.strip() for z in sys.stdin if z.strip()]
+        print(json.dumps(pe.pruefen(pfade, nur_schnell=True), ensure_ascii=False), flush=True)
+        print(json.dumps(pe.pruefen(pfade), ensure_ascii=False), flush=True)
+        return 0
+    if a[0] == "--entfernen" and len(a) > 1:
+        return ohne_fenster(pfad_aus(a[1]))
+    if a[0] == "--test" and len(a) > 1:
+        p = pfad_aus(a[1])
+        print(json.dumps(pe.pruefen([p])[p], ensure_ascii=False, indent=1))
+        return 0
+    return dialog(pfad_aus(a[0]))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
