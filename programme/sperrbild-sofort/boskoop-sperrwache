@@ -5,6 +5,23 @@
 # neu aufbaut. Laeuft pro Anmeldung im Hintergrund (Autostart), wartet auf Meldungen des Bildschirmschoners (kein Abfragen),
 # prueft nur alle 30 s, ob die Eigenschaft versehentlich stehen geblieben ist.
 command -v xprop >/dev/null && command -v gdbus >/dev/null || exit 0
+# Konten ohne Passwort: die Sperre des Bildschirmschoners verlangt ein Passwort, das es nicht gibt (man kaeme nach dem
+# Bildschirmschoner nicht mehr hinein). Dort sperrt boskoop-sperren ueber das Anmeldefenster; die Sperre des
+# Bildschirmschoners wird ausgeschaltet. Bekommt das Konto spaeter ein Passwort, kommt die Sperre wieder (Merkdatei).
+MERK=${XDG_CONFIG_HOME:-$HOME/.config}/boskoop/sperre-ohne-passwort
+case " $(id -nG 2>/dev/null) " in
+    *" nopasswdlogin "*)
+        if [ ! -e "$MERK" ]; then
+            mkdir -p "${MERK%/*}"
+            xfconf-query -c xfce4-screensaver -p /lock/enabled 2>/dev/null > "$MERK" || echo true > "$MERK"
+        fi
+        xfconf-query -c xfce4-screensaver -p /lock/enabled -n -t bool -s false 2>/dev/null ;;
+    *)
+        if [ -e "$MERK" ]; then
+            [ "$(cat "$MERK")" = false ] || xfconf-query -c xfce4-screensaver -p /lock/enabled -n -t bool -s true 2>/dev/null
+            rm -f "$MERK"
+        fi ;;
+esac
 an()  { xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 1 2>/dev/null; }
 aus() { xprop -root -remove _BOSKOOP_GESPERRT 2>/dev/null; }
 aktiv() { gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver \
