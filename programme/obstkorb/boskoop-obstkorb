@@ -7,12 +7,17 @@ Browser), Pfeiltasten waehlen, Eingabe startet, esc schliesst. Zwei Finger seitw
 die Seite folgt den Fingern. Symbole lassen sich ziehen und neu ordnen; die Reihenfolge merkt sich
 ~/.config/boskoop/obstkorb.json. Systemwerkzeuge liegen im Ordner "Andere", Einstellungs-Fenster von Xfce
 stehen nicht im Raster (sie sind ueber die Suche und die Systemeinstellungen da).
+Loeschen wie am Mac: ein Symbol lange gedrueckt halten (oder die Wahltaste ⌥), die Symbole wackeln und
+Programme, die weg duerfen, bekommen ein ×. Rechtsklick auf ein Symbol bietet "Loeschen …" auch an.
+Geloescht wird mit boskoop-programm-entfernen (Flatpak, AppImage, Paket, Pfluecker); Systemprogramme sind
+geschuetzt.
 
 Auf Macs mit genug Arbeitsspeicher steht der Obstkorb ab dem Anmelden im Hintergrund bereit (--dienst,
 rund 40 MB) und geht dann sofort auf; das kleine Skript boskoop-obstkorb schickt ihm nur das Signal USR1.
   boskoop-obstkorb-fenster            oeffnen (laeuft, bis er wieder zu ist)
   boskoop-obstkorb-fenster --dienst   im Hintergrund bereitstehen, USR1 oeffnet oder schliesst
-  boskoop-obstkorb-fenster --bild DATEI [--seite N] [--suche TEXT] [--ordner]   Bildschirmfoto (Test)
+  boskoop-obstkorb-fenster --bild DATEI [--seite N] [--suche TEXT] [--ordner] [--wackeln] [--frage NAME]
+                                      Bildschirmfoto (Test)
 """
 import gettext
 import hashlib
@@ -71,6 +76,25 @@ OBEN = {"boskoop-einstellungen", "timeshift-gtk", "mintinstall", "boskoop-appsto
 NUR_SUCHE = ("X-XFCE-SettingsDialog", "X-XFCE-HardwareSettings", "X-XFCE-PersonalSettings",
              "X-XFCE-SystemSettings", "X-GNOME-PersonalSettings")
 NIE = {"boskoop-programme", "xfce4-appfinder", "org.xfce.appfinder", "xfce4-run"}
+# Loeschen wie am Mac: lange druecken -> Symbole wackeln (Grad, Schwingungen pro Sekunde), × in der Ecke
+LANG_MS, WACKEL_GRAD, WACKEL_HZ, WEG_MS, FRAGE_MS = 520, 1.4, 3.6, 260, 140
+WACKEL_STUFEN = 3    # je Richtung: 7 Drehbilder je Symbol, damit es weich pendelt statt zu springen
+DREH_RAND = 4   # Rand um gedrehte Symbole (die Ecken ragen beim Drehen etwas heraus)
+OFFEN_DATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-obstkorb-offen")
+LOESCHEN_DATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-obstkorb-loeschen")
+# Wahltaste (⌥): je nach Tastatur-Einstellung Alt oder AltGr (mit Toshy ist die linke Wahltaste AltGr)
+WAHLTASTEN = (Gdk.KEY_Alt_L, Gdk.KEY_Alt_R, Gdk.KEY_ISO_Level3_Shift)
+
+
+def entferner():
+    """boskoop-programm-entfernen (neben diesem Programm, sonst im Suchpfad)"""
+    neben = os.path.join(os.path.dirname(os.path.realpath(__file__)), "boskoop-programm-entfernen")
+    if os.access(neben, os.X_OK):
+        return neben
+    for d in ("/usr/local/bin", "/usr/bin"):
+        if os.access(os.path.join(d, "boskoop-programm-entfernen"), os.X_OK):
+            return os.path.join(d, "boskoop-programm-entfernen")
+    return None
 
 
 def reduziert():
@@ -206,6 +230,7 @@ class Programm:
 
     def __init__(self, info, extra):
         self.info = info
+        self.datei = info.get_filename() or ""
         self.id = (info.get_id() or "")[:-8] if (info.get_id() or "").endswith(".desktop") else (info.get_id() or "")
         self.name = info.get_display_name() or info.get_name() or self.id
         self.symbol = info.get_icon() or Gio.ThemedIcon.new("application-x-executable")
@@ -381,6 +406,22 @@ class Fenster(Gtk.Window):
             .obstkorb-suche selection { background-color: rgba(255,255,255,0.35); }
             .obstkorb-suche.leer { caret-color: transparent; }
             .obstkorb-platzhalter, .obstkorb-platzhalter image { color: rgba(255,255,255,0.62); }
+            .obstkorb-frage { background-color: rgba(44,44,48,0.97); border-radius: 14px; color: #fff;
+                border: 1px solid rgba(255,255,255,0.13); padding: 22px 18px 16px 18px;
+                box-shadow: 0 12px 40px rgba(0,0,0,0.45); }
+            .obstkorb-frage .titel { font-weight: bold; font-size: 11.5pt; }
+            .obstkorb-frage .text { font-size: 9.5pt; color: rgba(255,255,255,0.80); }
+            .obstkorb-frage button { border-radius: 7px; min-height: 26px; padding: 2px 10px; font-size: 10pt;
+                box-shadow: none; background-image: none; background-color: rgba(255,255,255,0.15);
+                border: 1px solid rgba(255,255,255,0.10); color: #fff; }
+            .obstkorb-frage button:hover { background-color: rgba(255,255,255,0.21); }
+            .obstkorb-frage button:active { background-color: rgba(255,255,255,0.27); }
+            .obstkorb-frage button.haupt { background-color: #0a7cff; border-color: transparent; }
+            .obstkorb-frage button.haupt:hover { background-color: #2b8eff; }
+            .obstkorb-frage button.haupt:active { background-color: #0868d6; }
+            .obstkorb-frage button.haupt:disabled { background-color: rgba(10,124,255,0.40); }
+            .obstkorb-frage button label { color: #fff; }
+            .obstkorb-frage button:disabled label { color: rgba(255,255,255,0.55); }
         """)
         Gtk.StyleContext.add_provider_for_screen(bild, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
 
@@ -430,7 +471,9 @@ class Fenster(Gtk.Window):
         self.suche.connect("size-allocate", lambda _e, a: self.platzhalter.set_size_request(a.width, a.height))
         self.ueber.add_overlay(self.platzhalter)
         self.ueber.set_overlay_pass_through(self.platzhalter, True)
+        self.frage_bauen()
         self.connect("key-press-event", self.taste)
+        self.connect("key-release-event", self.taste_los)
         self.connect("focus-out-event", self.fokus_weg)
         self.connect("focus-in-event", lambda *_a: setattr(self, "hatte_fokus", True))
         self.connect("delete-event", lambda *_a: self.schliessen() or True)
@@ -475,6 +518,25 @@ class Fenster(Gtk.Window):
         self._seitenbild = None
         self.ruhig = False
         self.einblenden_laeuft = False
+        # Loeschen wie am Mac
+        self.wackeln = False         # Symbole wackeln, × an loeschbaren Programmen
+        self.wackel_seit = 0
+        self.wackel_taste = False    # mit der Wahltaste (⌥) angestossen: Loslassen beendet es
+        self.wahl_id = None
+        self.lang_id = None          # Zeitgeber fuers lange Druecken
+        self.lang_war = False        # langes Druecken hat ausgeloest: Loslassen startet nichts
+        self.loeschbar = {}          # Programm-id -> Antwort von boskoop-programm-entfernen --pruefen
+        self.kreuz_seit = {}         # Programm-id -> Zeit, ab der das × sanft erscheint
+        self.pruef_proc = None
+        self.pruef_danach = None     # nach der Pruefung: fuer dieses Programm gleich fragen
+        self.kreuz_druck = None      # × gedrueckt: ("raster"|"ordner", index)
+        self.loeschen = {}           # Programm-id -> {"anteil": 0..1|None, "k": Programm}
+        self.verschwinden = {}       # Programm-id -> Startzeit (geloescht: wird klein und blendet aus)
+        self.menue_offen = False
+        self.letztes_wackelbild = 0
+        self.dreh = {}               # (id, groesse, faktor, stufe) -> gedrehtes Symbol, nur solange es wackelt
+        self._faktor = None          # Bildpunkt-Faktor, waehrend eines Bildes fest (spart viele Abfragen)
+        self.dreh_neu = 0
 
     # ---------------------------------------------------------------- Daten
     def daten(self):
@@ -522,6 +584,8 @@ class Fenster(Gtk.Window):
 
     # ---------------------------------------------------------------- Bilder
     def faktor(self):
+        if self._faktor is not None:
+            return self._faktor
         return self.get_scale_factor() or 1
 
     def symbol(self, k, groesse, warten=False):
@@ -549,9 +613,9 @@ class Fenster(Gtk.Window):
         if self.lade_id is None:
             self.lade_id = GLib.idle_add(self.nachladen, priority=GLib.PRIORITY_DEFAULT_IDLE)
 
-    def nachladen(self):
+    def nachladen(self, dauer=0.012):
         """fehlende Symbole in kleinen Portionen (je rund 12 ms), damit Bewegungen fluessig bleiben"""
-        ende = time.monotonic() + 0.012
+        ende = time.monotonic() + dauer
         neu = False
         while self.fehlt and time.monotonic() < ende:
             sch, k = next(iter(self.fehlt.items()))
@@ -736,7 +800,16 @@ class Fenster(Gtk.Window):
 
     # ---------------------------------------------------------------- Zeichnen
     def zeichnen(self, _w, cr):
+        self._faktor = None
         self.masse()
+        self._faktor = self.get_scale_factor() or 1
+        self.dreh_neu = 0
+        try:
+            return self._zeichnen(cr)
+        finally:
+            self._faktor = None
+
+    def _zeichnen(self, cr):
         t = weich(self.t)
         if self.anim and self.anim[0] == "zu":
             t = self.t  # beim Schliessen linear ausblenden (wirkt schneller)
@@ -762,7 +835,7 @@ class Fenster(Gtk.Window):
             cr.scale(skala, skala)
             cr.translate(-self.W / 2, -self.H / 2)
         if self.anim is not None and not self.pos and self.zieh is None and self.finger is None \
-                and self.blaettern is None and self.seite_fertig():
+                and self.blaettern is None and not self.wackeln and not self.loeschen and self.seite_fertig():
             # Auf- und Zugehen: die Seite ist ein fertiges Bild, das nur noch vergroessert und
             # eingeblendet wird (ein Kopiervorgang pro Bild statt 35 Symbole und Namen)
             bild = self.seitenbild()
@@ -859,8 +932,9 @@ class Fenster(Gtk.Window):
         self.einblenden_laeuft = True
         return weich(p)
 
-    def symbol_malen(self, cr, k, x, y, a, gedrueckt=False):
-        """Symbol mit linker oberer Ecke bei x, y; solange es noch laedt, ein zarter Platzhalter"""
+    def symbol_malen(self, cr, k, x, y, a, gedrueckt=False, n=None):
+        """Symbol mit linker oberer Ecke bei x, y; solange es noch laedt, ein zarter Platzhalter.
+        n = Platz im Raster: beim Loeschen-Wackeln dreht sich das Symbol leicht und traegt das ×."""
         i = self.g["icon"]
         x, y = self.raster_px(x), self.raster_px(y)
         flaeche = self.symbol(k, i)
@@ -870,23 +944,168 @@ class Fenster(Gtk.Window):
             cr.fill()
             return
         e = self.einblenden(k)
-        cr.set_source_surface(flaeche, x, y)
-        cr.paint_with_alpha(a * e)
-        if gedrueckt:
-            cr.set_source_rgba(0, 0, 0, 0.32 * a)
-            cr.mask_surface(flaeche, x, y)
+        laeuft = self.loeschen.get(k.id)
+        stufe = self.wackel_stufe(k, n)
+        gedreht = self.gedreht(k, flaeche, stufe) if stufe else None
+        if gedreht is not None:
+            # fertig gedrehtes Bild an ganzer Stelle: so schnell wie ein ruhiges Symbol (drehen kostet viel)
+            cr.set_source_surface(gedreht, x - DREH_RAND, y - DREH_RAND)
+            cr.paint_with_alpha(a * e)
+        else:
+            stufe = 0
+            cr.set_source_surface(flaeche, x, y)
+            cr.paint_with_alpha(a * e * (0.45 if laeuft else 1.0))
+            if gedrueckt:
+                cr.set_source_rgba(0, 0, 0, 0.32 * a)
+                cr.mask_surface(flaeche, x, y)
+        if laeuft:
+            self.fortschritt_malen(cr, x + i / 2, y + i / 2, i, laeuft["anteil"], a)
+        elif self.wackeln and not k.ordner:
+            ka = self.kreuz_alpha(k)
+            if ka > 0:
+                cx, cy, r = self.kreuz_mitte(x, y)
+                if stufe:
+                    # das × dreht sich mit dem Symbol um dessen Mitte
+                    w = self.stufen_winkel(stufe)
+                    dx, dy = cx - (x + i / 2), cy - (y + i / 2)
+                    cx = x + i / 2 + dx * math.cos(w) - dy * math.sin(w)
+                    cy = y + i / 2 + dx * math.sin(w) + dy * math.cos(w)
+                b = self.kreuz_bild(r)
+                rand = r + 3
+                cr.set_source_surface(b, self.raster_px(cx - rand), self.raster_px(cy - rand))
+                cr.paint_with_alpha(a * ka)
+
+    def wackel_stufe(self, k, n):
+        """-WACKEL_STUFEN .. WACKEL_STUFEN: wie weit das Symbol gerade gedreht ist (die Bilder werden zwischengespeichert)"""
+        if not self.wackeln or self.ruhig or n is None or k.id in self.loeschen:
+            return 0
+        t = (GLib.get_monotonic_time() - self.wackel_seit) / 1e6
+        # jedes Symbol in eigenem Takt (wie am Mac nicht im Gleichschritt), sanft hinein
+        phase = (n * 2.39996) % (2 * math.pi)
+        hz = WACKEL_HZ * (0.92 + 0.16 * ((n * 7) % 5) / 4)
+        return int(round(WACKEL_STUFEN * min(1.0, t * 3) * math.sin(2 * math.pi * hz * t + phase)))
+
+    @staticmethod
+    def stufen_winkel(stufe):
+        return math.radians(WACKEL_GRAD) * stufe / WACKEL_STUFEN
+
+    def gedreht(self, k, flaeche, stufe):
+        i = self.g["icon"]
+        f = self.faktor()
+        sch = (k.id, i, f, stufe)
+        s = self.dreh.get(sch)
+        if s is None:
+            if self.dreh_neu >= 10:
+                return None      # hoechstens 10 neue je Bild (kein Ruck beim Losgehen), der Rest ruht kurz
+            self.dreh_neu += 1
+            w = i + 2 * DREH_RAND
+            s = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(w * f), int(w * f))
+            s.set_device_scale(f, f)
+            cr = cairo.Context(s)
+            cr.translate(w / 2, w / 2)
+            cr.rotate(self.stufen_winkel(stufe))
+            cr.translate(-i / 2, -i / 2)
+            cr.set_source_surface(flaeche, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+            cr.paint()
+            self.dreh[sch] = s
+        return s
+
+    # ---------------------------------------------------------------- Loeschen: Bilder
+    def kreuz_alpha(self, k):
+        e = self.loeschbar.get(k.id)
+        if not e or not e.get("ok"):
+            return 0.0
+        seit = self.kreuz_seit.get(k.id, 0)
+        if self.ruhig or not seit:
+            return 1.0
+        p = (GLib.get_monotonic_time() - seit) / 150000.0
+        return 1.0 if p >= 1 else weich(p)
+
+    def kreuz_mitte(self, x, y):
+        """Mitte und Radius des × zu einem Symbol mit linker oberer Ecke x, y"""
+        i = self.g["icon"]
+        r = max(9.0, i * 0.12)
+        return x + i * 0.1, y + i * 0.1, r
+
+    def kreuz_bild(self, r):
+        """das × als fertiges Bild (einmal gezeichnet, dann nur noch hingesetzt)"""
+        f = self.faktor()
+        sch = (r, f)
+        if getattr(self, "_kreuz", None) is None or self._kreuz[0] != sch:
+            rand = r + 3
+            s = cairo.ImageSurface(cairo.FORMAT_ARGB32, int(math.ceil(2 * rand * f)), int(math.ceil(2 * rand * f)))
+            s.set_device_scale(f, f)
+            self.kreuz_malen(cairo.Context(s), rand - self.g["icon"] * 0.1, rand - self.g["icon"] * 0.1, 1.0)
+            self._kreuz = (sch, s)
+        return self._kreuz[1]
+
+    def kreuz_malen(self, cr, x, y, a):
+        cx, cy, r = self.kreuz_mitte(x, y)
+        cr.arc(cx, cy + 1, r + 0.5, 0, 2 * math.pi)
+        cr.set_source_rgba(0, 0, 0, 0.30 * a)
+        cr.fill()
+        cr.arc(cx, cy, r, 0, 2 * math.pi)
+        cr.set_source_rgba(0.88, 0.88, 0.90, 0.97 * a)
+        cr.fill()
+        d = r * 0.40
+        cr.set_line_width(max(1.6, r * 0.22))
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.move_to(cx - d, cy - d)
+        cr.line_to(cx + d, cy + d)
+        cr.move_to(cx + d, cy - d)
+        cr.line_to(cx - d, cy + d)
+        cr.set_source_rgba(0.22, 0.22, 0.24, a)
+        cr.stroke()
+
+    def fortschritt_malen(self, cr, cx, cy, i, anteil, a):
+        """wie ein ladendes Programm am Mac: dunkle Scheibe, heller Ring fuellt sich (unbestimmt: dreht sich)"""
+        r = i * 0.22
+        cr.arc(cx, cy, r + 3, 0, 2 * math.pi)
+        cr.set_source_rgba(0, 0, 0, 0.45 * a)
+        cr.fill()
+        cr.set_line_width(max(2.0, i * 0.035))
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.arc(cx, cy, r - 2, 0, 2 * math.pi)
+        cr.set_source_rgba(1, 1, 1, 0.22 * a)
+        cr.stroke()
+        if anteil is None:
+            if self.ruhig:
+                start, laenge = -math.pi / 2, math.pi * 0.5
+            else:
+                start = (GLib.get_monotonic_time() / 1e6) * 2 * math.pi * 0.9
+                laenge = math.pi * 0.55
+        else:
+            start, laenge = -math.pi / 2, max(0.05, 2 * math.pi * min(1.0, anteil))
+        cr.arc(cx, cy, r - 2, start, start + laenge)
+        cr.set_source_rgba(1, 1, 1, 0.95 * a)
+        cr.stroke()
 
     def kachel(self, cr, k, x, y, a, n):
         g = self.g
         i = g["icon"]
+        weg = self.verschwinden.get(k.id)
+        if weg is not None:
+            # geloescht: wird kleiner und blendet aus (wie am Mac), danach ruecken die anderen nach
+            p = weich((GLib.get_monotonic_time() - weg) / (WEG_MS * 1000.0))
+            if p >= 1:
+                return
+            cr.save()
+            cr.translate(x, y + i / 2)
+            cr.scale(1 - 0.55 * p, 1 - 0.55 * p)
+            cr.translate(-x, -y - i / 2)
+            a *= 1 - p
         if self.auswahl == n:
             abgerundet(cr, x - g["zw"] * 0.42, y - 6, g["zw"] * 0.84, i + 14 + g["zeile"], 12)
             cr.set_source_rgba(1, 1, 1, 0.16 * a)
             cr.fill()
-        self.symbol_malen(cr, k, x - i / 2, y, a, self.druck is not None and self.druck[0] == n and self.zieh is None)
+        self.symbol_malen(cr, k, x - i / 2, y, a,
+                          self.druck is not None and self.druck[0] == n and self.zieh is None and not self.wackeln, n)
         txt = self.text(k, g["zw"] - 6, g["schrift"])
         cr.set_source_surface(txt, self.raster_px(x - (g["zw"] - 6) / 2), self.raster_px(y + i + 7))
         cr.paint_with_alpha(a)
+        if weg is not None:
+            cr.restore()
 
     def punkte(self, cr, a):
         n = self.seiten()
@@ -971,7 +1190,7 @@ class Fenster(Gtk.Window):
             x, y = self.ordner_zelle(m, n)
             if y + m["zh"] < m["y"] or y > m["y"] + m["h"]:
                 continue
-            self.symbol_malen(cr, p, x - i / 2, y, a, self.ordner_druck == n)
+            self.symbol_malen(cr, p, x - i / 2, y, a, self.ordner_druck == n and not self.wackeln, 1000 + n)
             txt = self.text(p, m["zw"] - 6, g["schrift"])
             cr.set_source_surface(txt, self.raster_px(x - (m["zw"] - 6) / 2), self.raster_px(y + i + 7))
             cr.paint_with_alpha(a)
@@ -1079,6 +1298,28 @@ class Fenster(Gtk.Window):
                 self.zu_seite(self.seite + richtung)
                 self.zieh_rand = (richtung, time.monotonic())
             weiter = True
+        if self.frage_anim:
+            art, start = self.frage_anim
+            p = min(1.0, (jetzt - start) / (FRAGE_MS * 1000))
+            self.frage.set_opacity(weich(p) if art == "auf" else 1 - p)
+            if p >= 1:
+                self.frage_anim = None
+                if art == "zu":
+                    self.frage.hide()
+            else:
+                weiter = True
+        bewegt = self.verschwinden or (self.loeschen and not self.ruhig) or \
+            any(jetzt - s < 160000 for s in self.kreuz_seit.values())
+        wackelt = self.wackeln and not self.ruhig
+        if bewegt or wackelt:
+            weiter = True
+            if self.fehlt:
+                # beim Wackeln wird staendig gemalt, dann kommt der Leerlauf nie dran: Symbole hier nachladen
+                self.nachladen(0.006)
+        if wackelt and not (bewegt or self.anim or self.blaettern or self.pos or self.zieh or self.finger or
+                            self.ordner_anim or self.einblenden_laeuft) and jetzt - self.letztes_wackelbild < 30000:
+            return True   # nur Wackeln: rund 30 Bilder pro Sekunde reichen (schont alte Macs)
+        self.letztes_wackelbild = jetzt
         self.neu_malen()
         if weiter or self.finger is not None or self.einblenden_laeuft:
             return True
@@ -1137,6 +1378,8 @@ class Fenster(Gtk.Window):
         self.zieh = None
         self.druck = None
         self.pos = {}
+        self.wackeln_aus(neu_malen=False)
+        self.frage_zu(sofort=True)
         self.zu_seite(0, sofort=True)
         self.ruhig = reduziert()
         # erste Seite: was im Lager liegt, gleich holen (hoechstens 0,15 s); der Rest kommt im Leerlauf
@@ -1155,6 +1398,10 @@ class Fenster(Gtk.Window):
         self.suche.grab_focus()
         self.tick()
         GLib.idle_add(self.vorladen, priority=GLib.PRIORITY_LOW)
+        try:
+            open(OFFEN_DATEI, "w").close()
+        except OSError:
+            pass
 
     def zeit(self):
         try:
@@ -1178,6 +1425,12 @@ class Fenster(Gtk.Window):
     def weg(self):
         self.anim = None
         self.offen = False
+        self.wackeln_aus(neu_malen=False)
+        self.frage_zu(sofort=True)
+        try:
+            os.unlink(OFFEN_DATEI)
+        except OSError:
+            pass
         self.hide()
         self.hg = None  # Bildschirmbilder freigeben, das kleine bleibt
         self._seitenbild = None
@@ -1189,8 +1442,13 @@ class Fenster(Gtk.Window):
     def fokus_weg(self, *_a):
         # wie am Mac: wer woanders hinklickt oder mit ⌘Tab wechselt, schliesst den Obstkorb
         if self.offen and self.hatte_fokus and self.anim is None and self.zieh is None and self.dock_k is None:
-            GLib.timeout_add(60, lambda: (self.offen and not self.is_active() and self.schliessen()) and False)
+            GLib.timeout_add(60, lambda: (self.offen and not self.is_active() and not self.bleibt_offen()
+                                          and self.schliessen()) and False)
         return False
+
+    def bleibt_offen(self):
+        """Passwortfenster beim Loeschen, Rueckfrage oder Menue: der Obstkorb bleibt offen (wie am Mac)"""
+        return bool(self.loeschen) or self.frage.get_visible() or self.menue_offen
 
     def vorladen(self):
         """alle Symbole (auch der weiteren Seiten und im Ordner) in die Warteschlange; geladen werden sie
@@ -1222,6 +1480,8 @@ class Fenster(Gtk.Window):
     def bereitstellen(self):
         """im Hintergrund: Liste und Symbole schon vorbereiten, damit das erste Oeffnen sofort geht"""
         self.daten()
+        # was geloescht werden darf, schon einmal nachsehen (dann ist das × beim Wackeln sofort da)
+        GLib.timeout_add_seconds(25, lambda: (self.pruefen_starten(), False)[1])
         geo = self.monitor()[0].get_geometry()
         self._masse_aus(geo.width, geo.height)
         self.hintergrund_klein()
@@ -1307,14 +1567,27 @@ class Fenster(Gtk.Window):
 
     # ---------------------------------------------------------------- Maus und Trackpad
     def gedrueckt(self, _w, ev):
-        if ev.type != Gdk.EventType.BUTTON_PRESS or ev.button != 1:
+        if ev.type != Gdk.EventType.BUTTON_PRESS or ev.button not in (1, 3):
             return False
+        if ev.button == 3:
+            return True   # Menue erst beim Loslassen (sonst schliesst das Loslassen es gleich wieder)
+        self.lang_war = False
+        self.kreuz_druck = None
+        if self.wackeln:
+            n = self.kreuz_bei(ev.x, ev.y)
+            if n is not None:
+                self.kreuz_druck = n
+                return True
         if self.ordner is not None:
             n = self.ordner_kachel_bei(ev.x, ev.y)
             self.ordner_druck = n if isinstance(n, int) else None
+            if isinstance(n, int):
+                self.lang_planen()
             self.flaeche.queue_draw()
             return True
         self.druck = (self.kachel_bei(ev.x, ev.y), ev.x, ev.y)
+        if self.druck[0] is not None:
+            self.lang_planen()
         self.flaeche.queue_draw()
         return True
 
@@ -1327,6 +1600,7 @@ class Fenster(Gtk.Window):
         if self.zieh is None:
             if abs(ev.x - x0) + abs(ev.y - y0) < 9:
                 return False
+            self.lang_stopp()
             self.zieh = {"i": n, "x": ev.x, "y": ev.y, "ziel": n}
             self.pos = {}
             for m, k in enumerate(self.kacheln):
@@ -1415,16 +1689,47 @@ class Fenster(Gtk.Window):
         return min(n, len(self.kacheln) - 1)
 
     def losgelassen(self, _w, ev):
+        if ev.button == 3 and self.zieh is None and not self.frage.get_visible():
+            self.lang_stopp()
+            k = None
+            if self.ordner is not None:
+                n = self.ordner_kachel_bei(ev.x, ev.y)
+                k = self.ordner.inhalt[n] if isinstance(n, int) else None
+            else:
+                n = self.kachel_bei(ev.x, ev.y)
+                k = self.liste()[n] if n is not None else None
+            if k is not None and not k.ordner:
+                self.menue(k, ev)
+            return True
         if ev.button != 1:
             return False
+        self.lang_stopp()
+        lang, self.lang_war = self.lang_war, False
+        kreuz, self.kreuz_druck = self.kreuz_druck, None
+        if kreuz is not None:
+            if self.kreuz_bei(ev.x, ev.y) == kreuz:
+                self.frage_zeigen(self.kreuz_programm(kreuz))
+            return True
         if self.ordner is not None:
             n = self.ordner_kachel_bei(ev.x, ev.y)
             vorher, self.ordner_druck = self.ordner_druck, None
-            if n == "aussen":
+            if lang:
+                pass                      # lange gedrueckt: wackelt jetzt, nichts starten
+            elif n == "aussen":
                 self.ordner_zu()
+            elif self.wackeln:
+                self.wackeln_aus()        # wie am Mac: ein Klick beendet das Wackeln
             elif isinstance(n, int) and n == vorher:
                 self.starten(self.ordner.inhalt[n])
             self.flaeche.queue_draw()
+            return True
+        if lang and self.zieh is None:
+            self.druck = None
+            self.flaeche.queue_draw()
+            return True
+        if self.wackeln and self.zieh is None:
+            self.druck = None
+            self.wackeln_aus()            # Klick auf ein Symbol oder daneben: fertig mit Loeschen
             return True
         druck, self.druck = self.druck, None
         if self.zieh is not None:
@@ -1536,6 +1841,25 @@ class Fenster(Gtk.Window):
     def taste(self, _w, ev):
         k = ev.keyval
         strg = ev.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD1_MASK)
+        if self.frage.get_visible():
+            if k == Gdk.KEY_Escape:
+                self.frage_abbrechen.clicked()
+                return True
+            if k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                if time.monotonic() - self.frage_seit > 0.5 and self.frage_haupt.get_sensitive():
+                    self.frage_haupt.clicked()
+                return True
+            return False
+        if self.wahl_id is not None:
+            GLib.source_remove(self.wahl_id)   # ⌥ war Teil einer Tastenkombination (z. B. ⌥u fuer ü)
+            self.wahl_id = None
+        if k in WAHLTASTEN:
+            if not self.wackeln and not self.suche.get_text() and self.ordner is None:
+                self.wahl_id = GLib.timeout_add(180, self.wahl_gehalten)
+            return False
+        if k == Gdk.KEY_Escape and self.wackeln:
+            self.wackeln_aus()
+            return True
         if k == Gdk.KEY_Escape:
             if self.ordner is not None:
                 self.ordner_zu()
@@ -1570,6 +1894,453 @@ class Fenster(Gtk.Window):
             return True
         return False
 
+    def wahl_gehalten(self):
+        self.wahl_id = None
+        if self.offen and not self.wackeln:
+            self.wackeln_an(taste=True)
+        return False
+
+    def taste_los(self, _w, ev):
+        if ev.keyval in WAHLTASTEN:
+            if self.wahl_id is not None:
+                GLib.source_remove(self.wahl_id)
+                self.wahl_id = None
+            if self.wackeln and self.wackel_taste and not self.frage.get_visible():
+                self.wackeln_aus()
+        return False
+
+    # ---------------------------------------------------------------- Loeschen wie am Mac
+    def lang_planen(self):
+        self.lang_stopp()
+        if not self.wackeln:
+            self.lang_id = GLib.timeout_add(LANG_MS, self.lang_gedrueckt)
+
+    def lang_stopp(self):
+        if self.lang_id is not None:
+            GLib.source_remove(self.lang_id)
+            self.lang_id = None
+
+    def lang_gedrueckt(self):
+        self.lang_id = None
+        if self.zieh is None and self.dock_k is None and self.offen:
+            self.lang_war = True
+            self.wackeln_an()
+        return False
+
+    def wackeln_an(self, taste=False):
+        if self.wackeln:
+            return
+        self.wackeln = True
+        self.wackel_taste = taste
+        self.wackel_seit = GLib.get_monotonic_time()
+        self.ruhig = reduziert()
+        self._seitenbild = None
+        self.pruefen_starten()
+        self.tick()
+
+    def wackeln_aus(self, neu_malen=True):
+        self.lang_stopp()
+        if not self.wackeln:
+            return
+        self.wackeln = False
+        self.wackel_taste = False
+        self.kreuz_druck = None
+        self.dreh = {}
+        self._seitenbild = None
+        if neu_malen:
+            self.flaeche.queue_draw()
+
+    def pruefen_starten(self):
+        """boskoop-programm-entfernen --pruefen im Hintergrund (eigener Prozess: apt bleibt nicht im Speicher
+        des Obstkorbs, das Fenster wartet nie darauf)"""
+        if self.pruef_proc is not None:
+            return
+        exe = entferner()
+        if exe is None:
+            return
+        self.daten()
+        pfade = {}
+        for p in self.alle:
+            if p.datei:
+                pfade[p.datei] = p.id
+        self.pruef_pfade = pfade
+        try:
+            self.pruef_proc = Gio.Subprocess.new([exe, "--pruefen"], Gio.SubprocessFlags.STDIN_PIPE |
+                                                 Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error as e:
+            print("boskoop-obstkorb:", e, file=sys.stderr)
+            return
+        # Liste hinein (klein, passt in den Puffer), dann Antworten zeilenweise: erst die schnellen
+        # (Flatpak, AppImage, eigene Eintraege), dann alle samt Paketpruefung
+        rein = self.pruef_proc.get_stdin_pipe()
+        rein.write_all(("\n".join(pfade) + "\n").encode("utf-8"), None)
+        rein.close(None)
+        strom = Gio.DataInputStream.new(self.pruef_proc.get_stdout_pipe())
+        strom.read_line_async(GLib.PRIORITY_DEFAULT, None, self.pruef_zeile, self.pruef_proc)
+
+    def pruef_zeile(self, strom, res, proc):
+        try:
+            zeile, _n = strom.read_line_finish_utf8(res)
+        except GLib.Error:
+            zeile = None
+        if zeile is None:
+            if self.pruef_proc is proc:
+                self.pruef_proc = None
+            if self.pruef_danach is not None:          # Pruefung ging schief: nicht ewig warten
+                k, self.pruef_danach = self.pruef_danach, None
+                if self.offen and self.frage.get_visible() and self.frage_k is k:
+                    self.frage.hide()
+                    self.frage_zeigen(k, _("„%s“ wurde nicht gelöscht") % k.name,
+                                      _("Das hat nicht geklappt."), nur_ok=True)
+            return
+        try:
+            self.pruef_fertig(json.loads(zeile))
+        except ValueError as e:
+            print("boskoop-obstkorb: Pruefen:", e, file=sys.stderr)
+        strom.read_line_async(GLib.PRIORITY_DEFAULT, None, self.pruef_zeile, proc)
+
+    def pruef_fertig(self, antwort):
+        jetzt = GLib.get_monotonic_time()
+        for datei, e in antwort.items():
+            pid = self.pruef_pfade.get(datei)
+            if pid is None:
+                continue
+            if e.get("ok") and not (self.loeschbar.get(pid) or {}).get("ok"):
+                self.kreuz_seit[pid] = jetzt if self.wackeln and self.offen else 0
+            self.loeschbar[pid] = e
+        if self.pruef_danach is not None and self.pruef_danach.id in self.loeschbar:
+            k, self.pruef_danach = self.pruef_danach, None
+            if self.offen and self.frage.get_visible() and self.frage_k is k:
+                self.frage_zeigen(k)
+        if self.offen:
+            self.tick()
+
+    def kreuz_bei(self, x, y):
+        """× unter dem Zeiger: ("raster", n) oder ("ordner", n)"""
+        if not self.g:
+            return None
+        i = self.g["icon"]
+        if self.ordner is not None:
+            m = self.ordner_masse()
+            for n, p in enumerate(self.ordner.inhalt):
+                cx, cy = self.ordner_zelle(m, n)
+                if self.kreuz_trifft(p, cx - i / 2, cy, x, y):
+                    return ("ordner", n)
+            return None
+        liste = self.liste()
+        pro = SPALTEN * ZEILEN
+        for n in range(self.seite * pro, min(len(liste), (self.seite + 1) * pro)):
+            cx, cy = self.zelle(n)
+            if self.kreuz_trifft(liste[n], cx - i / 2, cy, x, y):
+                return ("raster", n)
+        return None
+
+    def kreuz_trifft(self, k, sx, sy, x, y):
+        if k.ordner or self.kreuz_alpha(k) <= 0 or k.id in self.loeschen:
+            return False
+        cx, cy, r = self.kreuz_mitte(self.raster_px(sx), self.raster_px(sy))
+        return (x - cx) ** 2 + (y - cy) ** 2 <= (r + 6) ** 2   # etwas groesser als gezeichnet: leicht zu treffen
+
+    def kreuz_programm(self, wo):
+        art, n = wo
+        if art == "ordner" and self.ordner is not None and n < len(self.ordner.inhalt):
+            return self.ordner.inhalt[n]
+        liste = self.liste()
+        return liste[n] if art == "raster" and n < len(liste) else None
+
+    def menue(self, k, ev):
+        """Rechtsklick auf ein Programm: Oeffnen, Ins Dock legen, Loeschen …"""
+        m = Gtk.Menu()
+        m.set_reserve_toggle_size(False)
+        oeffnen = Gtk.MenuItem(label=_("Öffnen"))
+        oeffnen.connect("activate", lambda _i: self.starten(k))
+        m.append(oeffnen)
+        if k.datei and not self.im_dock(k.datei):
+            dock = Gtk.MenuItem(label=_("Im Dock behalten"))
+            dock.connect("activate", lambda _i: self.ins_dock(k))
+            m.append(dock)
+        m.append(Gtk.SeparatorMenuItem())
+        e = self.loeschbar.get(k.id)
+        loeschen = Gtk.MenuItem(label=_("Löschen …"))
+        if e is not None and not e.get("ok"):
+            loeschen.set_sensitive(False)
+            loeschen.set_tooltip_text(self.grund_text(e.get("grund"), k.name))
+        loeschen.connect("activate", lambda _i: self.frage_zeigen(k))
+        m.append(loeschen)
+        m.show_all()
+        m.attach_to_widget(self.flaeche, None)
+        self.menue_offen = True
+
+        def zu(_m):
+            self.menue_offen = False
+            GLib.idle_add(lambda: (self.offen and self.present_with_time(self.zeit()), False)[1])
+        m.connect("deactivate", zu)
+        m.popup_at_pointer(ev)
+
+    def im_dock(self, datei):
+        ordner = os.path.join(HOME, ".config/plank/dock1/launchers")
+        try:
+            for f in os.listdir(ordner):
+                if f.endswith(".dockitem") and ("file://%s\n" % datei) in open(os.path.join(ordner, f)).read():
+                    return True
+        except OSError:
+            pass
+        return False
+
+    def ins_dock(self, k):
+        ordner = os.path.join(HOME, ".config/plank/dock1/launchers")
+        try:
+            os.makedirs(ordner, exist_ok=True)
+            ziel = os.path.join(ordner, os.path.basename(k.datei)[:-8] + ".dockitem")
+            if not os.path.exists(ziel):
+                with open(ziel, "w", encoding="utf-8") as f:
+                    f.write("[PlankDockItemPreferences]\nLauncher=file://%s\n" % k.datei)
+        except OSError as e:
+            print("boskoop-obstkorb:", e, file=sys.stderr)
+
+    def grund_text(self, grund, name):
+        if grund == "browser":
+            return _("„%s“ ist dein Standard-Browser. Wähle in den Systemeinstellungen erst einen anderen.") % name
+        if grund == "unbekannt":
+            return _("Woher „%s“ kommt, ist nicht klar. Damit nichts kaputtgeht, bleibt es da.") % name
+        return _("„%s“ gehört zu deinem System und wird gebraucht.") % name
+
+    # ---------------------------------------------------------------- Rueckfrage (wie die Mac-Meldung)
+    def frage_bauen(self):
+        self.frage_anim = None
+        self.frage_seit = 0.0
+        self.frage_k = None
+        self.frage = Gtk.EventBox()          # nimmt alle Klicks, solange die Frage steht
+        self.frage.set_no_show_all(True)
+        self.frage.set_app_paintable(True)
+        self.frage.connect("draw", lambda _w, cr: False)
+        self.frage.connect("button-press-event", lambda *_a: True)
+        self.frage.connect("button-release-event", lambda *_a: True)
+        karte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        karte.get_style_context().add_class("obstkorb-frage")
+        karte.set_halign(Gtk.Align.CENTER)
+        karte.set_valign(Gtk.Align.CENTER)
+        karte.set_size_request(272, -1)
+        self.frage_bild = Gtk.Image()
+        self.frage_bild.set_pixel_size(64)
+        self.frage_bild.set_margin_bottom(12)
+        karte.pack_start(self.frage_bild, False, False, 0)
+        self.frage_titel = Gtk.Label(justify=Gtk.Justification.CENTER)
+        self.frage_titel.set_line_wrap(True)
+        self.frage_titel.set_max_width_chars(28)
+        self.frage_titel.get_style_context().add_class("titel")
+        karte.pack_start(self.frage_titel, False, False, 0)
+        self.frage_text = Gtk.Label(justify=Gtk.Justification.CENTER)
+        self.frage_text.set_line_wrap(True)
+        self.frage_text.set_max_width_chars(34)
+        self.frage_text.set_margin_top(8)
+        self.frage_text.get_style_context().add_class("text")
+        karte.pack_start(self.frage_text, False, False, 0)
+        leiste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        leiste.set_margin_top(18)
+        self.frage_haupt = Gtk.Button()
+        self.frage_haupt.get_style_context().add_class("haupt")
+        self.frage_haupt.connect("clicked", self.frage_ja)
+        self.frage_abbrechen = Gtk.Button()
+        self.frage_abbrechen.connect("clicked", lambda _b: self.frage_zu())
+        leiste.pack_start(self.frage_haupt, False, False, 0)
+        leiste.pack_start(self.frage_abbrechen, False, False, 0)
+        karte.pack_start(leiste, False, False, 0)
+        karte.show_all()
+        self.frage.add(karte)
+        self.ueber.add_overlay(self.frage)
+
+    def frage_zeigen(self, k, titel=None, text=None, nur_ok=False):
+        if k is None:
+            return
+        e = self.loeschbar.get(k.id)
+        warten = e is None and not nur_ok
+        if warten:
+            # noch nicht geprueft (gleich nach dem Anmelden): Frage gleich zeigen, Knopf erst nach der Pruefung
+            self.pruef_danach = k
+            self.pruefen_starten()
+            e = {"ok": True}
+            text = _("Einen Moment …")
+        if not nur_ok and not e.get("ok"):
+            titel = _("„%s“ kann nicht gelöscht werden") % k.name
+            text = self.grund_text(e.get("grund"), k.name)
+            nur_ok = True
+        self.frage_k = None if nur_ok else k
+        self.frage_bild.set_from_gicon(k.symbol, Gtk.IconSize.DIALOG)
+        self.frage_bild.set_pixel_size(64)
+        self.frage_titel.set_text(titel or _("„%s“ löschen?") % k.name)
+        if text is None:
+            if e.get("art") == "appimage":
+                text = _("Es kommt in den Papierkorb. Deine Dokumente und Einstellungen bleiben.")
+            else:
+                text = _("Es verschwindet aus Programmen, dem Dock und der Lupe. "
+                         "Deine Dokumente und Einstellungen bleiben.")
+        self.frage_text.set_text(text)
+        self.frage_haupt.set_label(_("OK") if nur_ok else _("Löschen"))
+        self.frage_haupt.set_sensitive(not warten)
+        self.frage_abbrechen.set_label(_("Abbrechen"))
+        self.frage_abbrechen.set_visible(not nur_ok)
+        if self.frage.get_visible() and self.frage_anim is None:
+            self.frage_haupt.grab_focus()
+            return                       # steht schon (nach der Pruefung nur neu beschriftet)
+        self.frage.show()
+        self.frage_seit = time.monotonic()
+        if self.ruhig or reduziert():
+            self.frage.set_opacity(1.0)
+            self.frage_anim = None
+        else:
+            self.frage.set_opacity(0.0)
+            self.frage_anim = ("auf", GLib.get_monotonic_time())
+            self.tick()
+        self.frage_haupt.grab_focus()
+
+    def frage_zu(self, sofort=False):
+        if not hasattr(self, "frage") or not self.frage.get_visible():
+            return
+        self.frage_k = None
+        if sofort or self.ruhig or reduziert():
+            self.frage.hide()
+            self.frage_anim = None
+        else:
+            self.frage_anim = ("zu", GLib.get_monotonic_time())
+            self.tick()
+        self.suche.grab_focus_without_selecting()
+
+    def frage_ja(self, _b):
+        k = self.frage_k
+        self.frage_zu()
+        if k is not None:
+            self.loeschen_starten(k)
+
+    def loeschen_starten(self, k):
+        exe = entferner()
+        if exe is None or k.id in self.loeschen:
+            return
+        try:
+            proc = Gio.Subprocess.new([exe, "--entfernen", k.datei],
+                                      Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
+        except GLib.Error as e:
+            print("boskoop-obstkorb:", e, file=sys.stderr)
+            return
+        self.loeschen[k.id] = {"anteil": None, "k": k, "ende": None}
+        strom = Gio.DataInputStream.new(proc.get_stdout_pipe())
+        strom.read_line_async(GLib.PRIORITY_DEFAULT, None, self.loesch_zeile, (k, proc))
+        self.tick()
+
+    def loesch_zeile(self, strom, res, daten):
+        k, proc = daten
+        try:
+            zeile, _n = strom.read_line_finish_utf8(res)
+        except GLib.Error:
+            zeile = None
+        info = self.loeschen.get(k.id)
+        if info is None:
+            return
+        if zeile is not None:
+            teile = zeile.split(" ", 2)
+            if teile[0] == "fortschritt" and len(teile) > 1:
+                try:
+                    info["anteil"] = None if teile[1] == "-" else float(teile[1])
+                except ValueError:
+                    pass
+            elif teile[0] in ("fertig", "fehler"):
+                info["ende"] = teile
+            if self.offen:
+                self.tick()
+            strom.read_line_async(GLib.PRIORITY_DEFAULT, None, self.loesch_zeile, daten)
+            return
+        # fertig gelesen
+        ende = info.get("ende") or ["fehler", "fehler", ""]
+        del self.loeschen[k.id]
+        if self.offen and not self.is_active():
+            self.present_with_time(self.zeit())    # nach dem Passwortfenster wieder vorn
+        if ende[0] == "fertig":
+            # Knuell-Ton wie am Mac (AppImages und Eintraege landen im Papierkorb, dort klingt das Dock schon)
+            if (self.loeschbar.get(k.id) or {}).get("art") not in ("appimage", "eintrag"):
+                self.ton()
+            self.kachel_weg(k)
+            return
+        art = ende[1] if len(ende) > 1 else "fehler"
+        text = ende[2] if len(ende) > 2 else ""
+        if art == "passwort":
+            pass        # Passwort abgebrochen: wie am Mac bleibt einfach alles, wie es war
+        elif self.offen:
+            if art == "geschuetzt":
+                self.frage_zeigen(k, _("„%s“ kann nicht gelöscht werden") % k.name,
+                                  self.grund_text(text, k.name), nur_ok=True)
+            else:
+                self.frage_zeigen(k, _("„%s“ wurde nicht gelöscht") % k.name,
+                                  _("Das hat nicht geklappt.") + ("\n" + text[-160:] if text else ""), nur_ok=True)
+        self.flaeche.queue_draw()
+
+    def ton(self):
+        try:
+            Gio.Subprocess.new(["boskoop-ton", "trash-add"],
+                               Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
+            pass
+
+    def kachel_weg(self, k):
+        if self.ruhig or not self.offen:
+            self.kachel_raus(k)
+            return
+        self.verschwinden[k.id] = GLib.get_monotonic_time()
+        GLib.timeout_add(WEG_MS + 20, lambda: (self.kachel_raus(k), False)[1])
+        self.tick()
+
+    def kachel_raus(self, k):
+        """aus allen Listen nehmen; die anderen Symbole ruecken weich nach (auf derselben Seite)"""
+        self.verschwinden.pop(k.id, None)
+        self.loeschbar.pop(k.id, None)
+        pro = SPALTEN * ZEILEN
+        vorher = {x.id: n for n, x in enumerate(self.kacheln)}
+        alt_pos = {x.id: self.zelle(n) for n, x in enumerate(self.kacheln)}
+        self.kacheln = [x for x in self.kacheln if x.id != k.id]
+        self.alle = [x for x in self.alle if x.id != k.id]
+        if self.treffer is not None:
+            self.treffer = [x for x in self.treffer if x.id != k.id]
+        for o in [x for x in self.kacheln if x.ordner]:
+            if any(p.id == k.id for p in o.inhalt):
+                o.inhalt = [p for p in o.inhalt if p.id != k.id]
+                for sch in [s for s in self.symbole if s[0] == o.id]:
+                    del self.symbole[sch]
+                if not o.inhalt:
+                    self.kacheln.remove(o)
+                    if self.ordner is o:
+                        self.ordner, self.ordner_t, self.ordner_anim = None, 0.0, None
+        if not self.ruhig and self.offen and self.treffer is None:
+            for n, x in enumerate(self.kacheln):
+                m = vorher.get(x.id)
+                if m is not None and m != n and m // pro == n // pro:
+                    self.pos[x.id] = alt_pos[x.id]
+        reihenfolge_speichern([x.id for x in self.kacheln])
+        self._seitenbild = None
+        if self.seite >= self.seiten():
+            self.zu_seite(self.seiten() - 1)
+        self.tick()
+
+    def loeschen_von_aussen(self):
+        """Programm wurde im Dock auf den Papierkorb gezogen, waehrend der Obstkorb offen war: hier fragen"""
+        try:
+            with open(LOESCHEN_DATEI, encoding="utf-8") as f:
+                datei = f.read().strip()
+        except OSError:
+            return
+        if not self.offen or not datei:
+            return            # Datei bleibt liegen: boskoop-programm-entfernen fragt dann selbst
+        self.daten()
+        for p in self.alle:
+            if p.datei == datei or os.path.basename(p.datei) == os.path.basename(datei):
+                try:
+                    os.unlink(LOESCHEN_DATEI)
+                except OSError:
+                    pass
+                self.wackeln_an()
+                self.present_with_time(self.zeit())
+                self.frage_zeigen(p)
+                return
+        self.schliessen(sofort=True)   # nicht im Obstkorb: das eigene Hinweisfenster soll nicht dahinter liegen
+
 
 class Obstkorb:
     def __init__(self):
@@ -1580,6 +2351,8 @@ class Obstkorb:
                 f.write(str(os.getpid()))
             GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.signal)
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.signal_ende)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2,
+                                 lambda: (self.fenster.loeschen_von_aussen(), True)[1])
             monitor = Gio.AppInfoMonitor.get()
             monitor.connect("changed", self.programme_geaendert)
             self.monitor = monitor
@@ -1601,6 +2374,8 @@ class Obstkorb:
         if not self.fenster.offen:
             self.fenster.daten()
             self.fenster.vorladen()
+            # neue Programme: gleich nachsehen, ob sie geloescht werden duerfen (fuers ×)
+            self.fenster.pruefen_starten()
         return False
 
     def thema_geaendert(self, *_a):
@@ -1648,8 +2423,17 @@ def bildschirmfoto(pfad):
             for k in f.kacheln:
                 if k.ordner:
                     f.ordner, f.ordner_t = k, 1.0
+        warten = 400
+        if "--wackeln" in sys.argv:          # Loeschen: Symbole wackeln mit × (wartet auf die Pruefung)
+            f.wackeln_an()
+            warten = 6000
+        if "--frage" in sys.argv:            # Rueckfrage fuer das Programm mit diesem Namen
+            name = sys.argv[sys.argv.index("--frage") + 1]
+            k = next((x for x in f.alle if x.name == name), None)
+            GLib.timeout_add(warten - 300, lambda: (f.frage_zeigen(k), f.frage.set_opacity(1.0),
+                                                    setattr(f, "frage_anim", None), False)[-1])
         f.queue_draw()
-        GLib.timeout_add(400, speichern)
+        GLib.timeout_add(warten, speichern)
         return False
 
     def speichern():

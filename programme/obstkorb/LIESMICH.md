@@ -16,6 +16,23 @@ Programm, das aussieht und sich anfühlt wie Launchpad:
   es an der Stelle auf, wo man loslässt. Daraus wird dabei ein echtes Ziehen mit der `.desktop`-Datei (`text/uri-list`,
   das Plank annimmt); das Dock steht solange auf „immer oben“ (`wmctrl … -b add,above`). Der Obstkorb bleibt offen,
   das Symbol bleibt auch im Raster. Ordner lassen sich nicht ins Dock legen.
+- **Löschen** wie am Mac: ein Symbol gut eine halbe Sekunde gedrückt halten (oder die Wahltaste ⌥ halten), dann
+  wackeln die Symbole und jedes Programm, das weg darf, hat oben links ein **×**. Klick aufs × fragt wie am Mac
+  „„Spotify“ löschen?“ (Löschen / Abbrechen), das Symbol zeigt einen Fortschrittsring und verschwindet dann, die
+  anderen rücken nach. Klick auf ein Symbol, daneben oder esc beendet das Wackeln. Dasselbe geht per Rechtsklick
+  („Löschen …“) und indem man ein Programm aus dem Obstkorb ins Dock auf den **Papierkorb** zieht. Eigene Daten
+  bleiben immer erhalten. Mit „Bewegung reduzieren“ wackelt nichts, das × steht still da.
+- **Was gelöscht wird** (`boskoop-programm-entfernen`, Modul `programme_entfernen.py`): Flatpak (systemweit oder fürs
+  eigene Konto, nicht mehr gebrauchte Laufzeiten gleich mit), AppImage aus `~/Programme` (kommt in den Papierkorb,
+  lässt sich zurücklegen), was der Pflücker oder das Installierfenster installiert hat, Debian-Pakete (über
+  `boskoop-programm-entfernen-helfer` mit Polkit `at.macfixer.boskoop-programm-entfernen`, also boskoops
+  Passwortfenster) und eigene Einträge wie Web-Apps (kommen in den Papierkorb).
+- **Geschützt** (kein ×, im Rechtsklick ausgegraut mit Begründung): was Linux Mint oder boskoop braucht. Ein Paket ist
+  geschützt, wenn beim Löschen ein Grundpaket mit wegfiele (`mint-meta-*`, `boskoop`, Xfce, Dock, Terminal,
+  Aktualisierungen, Timeshift …) oder ein Paket mit Essential/Priorität required/important; dazu Systemwerkzeuge aus
+  der Erstinstallation (Kategorie System/Einstellungen), der Standard-Browser und Einträge ohne bekannte Herkunft.
+  Der Helfer prüft als root noch einmal mit `apt-get -s` und löscht sonst nichts. Ergebnis zwischengespeichert in
+  `~/.cache/boskoop/programme-entfernen.json`, bis sich an den Paketen etwas ändert.
 - **Schließen** wie am Mac: Klick ins Leere, esc, ein Programm starten, ⌘Tab oder nochmal das Dock-Symbol.
 - **Bewegung:** geht in 240 ms weich auf (Symbole kommen leicht vergrößert herein) und in 170 ms zu. Mit
   „Bewegung reduzieren“ (Bedienungshilfen) gibt es gar keine Animation.
@@ -34,10 +51,14 @@ Abschalten für ein Konto: `touch ~/.config/boskoop/obstkorb-nicht-bereithalten`
 knapp eine Sekunde). Das alte Xfce-Fenster statt des Obstkorbs: `touch ~/.config/boskoop/obstkorb-klassisch`.
 Alt+F3 öffnet weiterhin das Xfce-Fenster, Alt+F2 den Befehl-ausführen-Dialog.
 
-Test ohne Bildschirmwerkzeug: `boskoop-obstkorb-fenster --bild /tmp/obstkorb.png [--seite 1] [--suche text] [--ordner]`
+Test ohne Bildschirmwerkzeug: `boskoop-obstkorb-fenster --bild /tmp/obstkorb.png [--seite 1] [--suche text] [--ordner] [--wackeln] [--frage Name]`
 (mit `BOSKOOP_OBSTKORB_BILD=bild.jpg` ein anderes Schreibtischbild).
 
 | Datei | wohin |
 |---|---|
 | `boskoop-obstkorb` | `/usr/local/bin/boskoop-obstkorb-fenster` (Python, GTK 3, cairo) |
 | `boskoop-obstkorb.sh` | `/usr/local/bin/boskoop-obstkorb` (zeigen per Signal, sonst starten, sonst Xfce-Fenster) |
+| `boskoop-programm-entfernen` | `/usr/local/bin/` (Rückfrage-Fenster, `--pruefen`, `--entfernen`, `--test`) |
+| `programme_entfernen.py` | `/usr/share/boskoop/lib/` (Herkunft, Schutz, Löschen) |
+| `boskoop-programm-entfernen-helfer` | `/usr/local/sbin/` (root, nur `apt-get remove` nach eigener Prüfung) |
+| `at.macfixer.boskoop-programm-entfernen.policy` | `/usr/share/polkit-1/actions/` |

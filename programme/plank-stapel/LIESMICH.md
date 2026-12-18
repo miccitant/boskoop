@@ -40,6 +40,12 @@ Trennstrich wie am Mac (`ordnung-strich.patch`): Links stehen die Programme (auc
 
 Lange drücken wie am Mac (`lange-druecken.patch`): Wer die Maustaste auf einem Dock-Symbol gut eine halbe Sekunde gedrückt hält, bekommt dessen Kontextmenü, ohne Rechtsklick. Am Papierkorb steht dort gleich „Papierkorb entleeren“. Lässt man neben dem Menü los, bleibt es offen; zieht man mit gedrückter Taste auf einen Eintrag und lässt dort los, wird er gewählt. Plank hatte schon einen Zeitgeber für langes Drücken, der den Klick aber nur verschluckt hat.
 
+Programm in den Papierkorb (`programm-loeschen.patch`): Wird ein Programm (ein Eintrag aus einem
+`…/applications/`-Ordner, z. B. aus dem Obstkorb gezogen) auf den Papierkorb gelegt, löscht das Dock wie am Mac das
+Programm: `boskoop-programm-entfernen` fragt erst („„Spotify“ löschen?“), ist der Obstkorb offen, fragt er dort.
+Vorher warf Plank nur die Verknüpfung weg (oder gar nichts, wenn sie dem System gehört). Andere `.desktop`-Dateien, etwa
+Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
+
 ## Absturzschutz
 
 - `log-sicher.patch`: Plank schickte jede Meldung durch einen regulären Ausdruck. Eine lange oder

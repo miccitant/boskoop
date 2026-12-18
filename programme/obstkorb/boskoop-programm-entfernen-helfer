@@ -1,0 +1,53 @@
+#!/usr/bin/python3 -I
+"""boskoop-programm-entfernen-helfer PAKET...  (läuft als root über pkexec, Polkit at.macfixer.boskoop-programm-entfernen)
+
+Löscht Programm-Pakete, die der Obstkorb oder der Papierkorb im Dock löschen soll. Prüft selbst noch einmal mit
+apt (Probelauf), dass dabei nichts wegfällt, was das System braucht: dann Ende mit Code 3, ohne etwas zu tun.
+Ausgabe: apt-Fortschritt (pmstatus:...) zeilenweise, Code 0 = gelöscht.
+"""
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/share/boskoop/lib")
+NAME_OK = re.compile(r"^[a-z0-9][a-z0-9+.-]+$")
+
+
+def main():
+    pakete = sys.argv[1:]
+    if not pakete or len(pakete) > 12 or not all(NAME_OK.match(p) for p in pakete):
+        print("ungültige Paketnamen", file=sys.stderr)
+        return 2
+    os.environ.update(LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive",
+                      PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+    probe = subprocess.run(["apt-get", "-s", "-o", "Debug::NoLocking=1", "remove"] + pakete,
+                           capture_output=True, text=True)
+    if probe.returncode != 0:
+        print(probe.stdout[-400:] + probe.stderr[-400:], file=sys.stderr)
+        return 1
+    weg = re.findall(r"^Remv (\S+)", probe.stdout, re.M)
+    if len(weg) > 12:
+        print("zu viel fiele mit weg:", " ".join(weg), file=sys.stderr)
+        return 3
+    try:
+        import apt_pkg
+        from programme_entfernen import GRUNDPAKETE
+        apt_pkg.init()
+        c = apt_pkg.Cache(None)
+        for n in weg:
+            p = c[n.split(":")[0]]
+            v = p.current_ver
+            if GRUNDPAKETE.match(p.name) or p.essential or (v is not None and v.priority <= 2):
+                print("geschützt:", p.name, file=sys.stderr)
+                return 3
+    except Exception as e:   # ohne Prüfung wird nichts gelöscht
+        print("Prüfung ging nicht:", e, file=sys.stderr)
+        return 1
+    sys.stdout.flush()
+    return subprocess.run(["apt-get", "remove", "-y", "-o", "APT::Status-Fd=1", "-o", "DPkg::Lock::Timeout=120"]
+                          + pakete).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -36,7 +36,7 @@ Viele Download-Seiten bieten dasselbe Programm drei- oder viermal an (Flatpak, A
 | `.rpm` | erklärt, dass auf der Seite meist auch .flatpak/.AppImage/.deb liegt |
 
 - **Gleich nach dem Herunterladen** fragt boskoop von selbst (wie Safari am Mac): die systemd-Pfad-Einheit `boskoop-downloads.path` (Benutzer, gestartet von `/etc/xdg/autostart/boskoop-downloads-wache.desktop`) ruft `boskoop-installieren --neu-geladen` auf, sobald sich in `~/Downloads` etwas tut. Kein Dauerprozess. Jede Datei wird nur einmal angeboten; „Später“ schließt. Ausschalten: Datei `~/.config/boskoop/nach-download-nicht-fragen` anlegen.
-- Installiert wird mit dem Pflücker (`pfluecker_laden`, Schlüssel `datei:<name>`): Entfernen geht im Pflücker oder per Rechtsklick auf den Eintrag.
+- Installiert wird mit dem Pflücker (`pfluecker_laden`, Schlüssel `datei:<name>`): Entfernen geht wie am Mac im Obstkorb (lange drücken, ×) oder im Pflücker.
 - Test ohne Fenster: `boskoop-installieren --test Datei`.
 
 ## Flatpak-Dateien: Doppelklick installiert
