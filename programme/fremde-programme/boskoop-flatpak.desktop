@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install Flatpak
+Name[de]=Flatpak installieren
+Comment=Installs Flatpak apps and sources with a double-click
+Comment[de]=Installiert Flatpak-Programme und -Quellen per Doppelklick
+Icon=mintinstall
+Exec=boskoop-flatpak %f
+NoDisplay=true
+Terminal=false
+MimeType=application/vnd.flatpak.ref;application/vnd.flatpak;application/vnd.flatpak.repo;

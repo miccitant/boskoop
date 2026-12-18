@@ -1,0 +1,618 @@
+#!/usr/bin/env python3
+"""boskoop-isight: die eingebaute iSight-Kamera der Macs von 2006 bis 2008 einschalten.
+
+Die erste eingebaute iSight (USB 05ac:8300, z. B. MacBook 2006-2008, MacBook Pro 2006-2007, iMac Core Duo)
+startet ohne Firmware. Linux lädt sie selbst (Treiber isight_firmware), sobald /lib/firmware/isight.fw da ist;
+danach meldet sich die Kamera als 05ac:8501 ganz normal (uvcvideo). Die Firmware gehört Apple und darf nicht
+weitergegeben werden: Sie steckt im Mac-OS-X-Treiber AppleUSBVideoSupport. Dieses Programm holt sie aus dem
+Mac OS X, das noch auf dem Mac liegt (vor der Installation von boskoop also aus der Live-Sitzung), oder aus
+einer Datei, die man auswählt (z. B. von einer Sicherung oder einem anderen alten Mac).
+
+  boskoop-isight status                  ein Wort: keine | fehlt | laden | bereit
+  sudo boskoop-isight einrichten [DATEI] Firmware suchen (alle Mac-OS-X-Partitionen, nur lesend) oder aus DATEI
+                                         nehmen, nach /lib/firmware/isight.fw legen und die Kamera starten
+  sudo boskoop-isight laden              Mac OS X schon gelöscht? Holt Apples altes Mac-OS-X-Update (rund 760 MB, von
+                                         updates.cdn-apple.com) und löst nur diese eine Datei heraus; Fortschritt als
+                                         Zeilen "laden GELADEN GESAMT", "suchen", danach wird die Datei gelöscht
+  sudo boskoop-isight auto               (beim Start) wie einrichten, aber nur wenn die Kamera sie braucht, leise
+  sudo boskoop-isight nachinstallieren /target
+                                         (Installer) die Firmware aus der Live-Sitzung ins neue System mitnehmen
+
+Das Auslesen folgt ift-extract aus isight-firmware-tools (Ronald S. Bultje, Étienne Bersac, GPL 2 oder neuer):
+gleiche Kennung im Treiber, gleiches Format, gleiche Korrekturen an den USB-Beschreibungen. Anders als dort wird
+die ganze Datei durchsucht, so geht es auch mit den Treibern aus Mac OS X 10.6 und 10.7 (zwei Architekturen).
+
+boskoop-isight: switch on the built-in iSight of 2006-2008 Macs (firmware read from the Mac's own Mac OS X).
+"""
+import glob
+import lzma
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+import zlib
+
+W = os.environ.get("ISIGHT_WURZEL", "")
+FW = W + "/lib/firmware/isight.fw"
+LOG = os.environ.get("ISIGHT_LOG", "/var/log/boskoop-isight.log")
+KEXT = ("System/Library/Extensions/IOUSBFamily.kext/Contents/PlugIns/AppleUSBVideoSupport.kext/"
+        "Contents/MacOS/AppleUSBVideoSupport")
+KENNUNG = bytes([0xC2, 0x34, 0x06, 0x7E, 0x05, 0x00, 0x00, 0x00])
+DE = (os.environ.get("LANGUAGE") or os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
+      or os.environ.get("LANG") or "").startswith("de")
+
+# Korrekturen wie ift-extract: Apples Firmware meldet falsche USB-Klassen, uvcvideo erkennt die Kamera sonst nicht
+KORREKTUR = [
+    (0x2352, bytes([0xEF, 0x02, 0x01])),   # Geräte-Beschreibung: Misc / Interface Association
+    (0x2373, bytes([0x08, 0x0B, 0x00])),   # Interface Association
+    (0x2377, bytes([0x0E, 0x03, 0x00])),   # Video Interface Collection
+    (0x2364, bytes([0x0E, 0x02, 0x00])),   # Video Streaming (Qualifier)
+    (0x2380, bytes([0x0E, 0x01, 0x00])),   # Video Control
+    (0x23C6, bytes([0x0E, 0x02, 0x00])),   # Video Streaming
+]
+
+
+def sag(de, en):
+    print(de if DE else en)
+
+
+def log(t):
+    try:
+        with open(LOG, "a") as d:
+            d.write(time.strftime("%Y-%m-%d %H:%M:%S ") + t + "\n")
+    except OSError:
+        pass
+
+
+def lies(p):
+    try:
+        with open(p) as d:
+            return d.read().strip()
+    except OSError:
+        return ""
+
+
+def usb(produkt):
+    for d in glob.glob(W + "/sys/bus/usb/devices/*"):
+        if lies(d + "/idVendor") == "05ac" and lies(d + "/idProduct") == produkt:
+            return d
+    return None
+
+
+def zustand():
+    if usb("8501"):
+        return "bereit"
+    if not usb("8300"):
+        return "keine"
+    return "laden" if os.path.isfile(FW) and os.path.getsize(FW) > 0 else "fehlt"
+
+
+# ------------------------------------------------------------------------------------------- Auslesen
+def auslesen(daten):
+    """Firmware aus dem Inhalt von AppleUSBVideoSupport -> bytes (fertig korrigiert) oder None."""
+    pos = daten.find(KENNUNG)
+    while pos >= 0:
+        fw = _ab(daten, pos + len(KENNUNG))
+        if fw:
+            return fw
+        pos = daten.find(KENNUNG, pos + 1)
+    return None
+
+
+def _ab(daten, i):
+    aus = bytearray()
+    while i + 4 <= len(daten):
+        laenge = daten[i] << 8 | daten[i + 1]
+        kopf = daten[i:i + 4]
+        i += 4
+        if laenge == 0x8001:
+            break
+        if laenge == 0:
+            continue
+        if laenge >= 1024 or i + laenge > len(daten):
+            return None
+        aus += kopf + daten[i:i + laenge]
+        i += laenge
+    else:
+        return None
+    if len(aus) < 0x23C9:          # zu kurz für eine echte iSight-Firmware
+        return None
+    for ort, wert in KORREKTUR:
+        aus[ort:ort + 3] = wert
+    return bytes(aus)
+
+
+def aus_datei(pfad):
+    try:
+        with open(pfad, "rb") as d:
+            daten = d.read(32 * 1024 * 1024)
+    except OSError:
+        return None
+    return auslesen(daten)
+
+
+# ------------------------------------------------------------------------------------------- Suchen
+def kandidaten():
+    """Pfade zu AppleUSBVideoSupport auf allem, was schon eingehängt ist."""
+    orte = ["/"] + glob.glob("/media/*/*") + glob.glob("/media/*") + glob.glob("/mnt/*") + \
+        glob.glob("/run/media/*/*") + ["/mnt"]
+    for o in orte:
+        p = os.path.join(o, KEXT)
+        if os.path.isfile(p):
+            yield p
+
+
+def mac_partitionen():
+    try:
+        aus = subprocess.run(["lsblk", "-rno", "PATH,FSTYPE,MOUNTPOINT"], capture_output=True, text=True,
+                             timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    teile = []
+    for z in aus.splitlines():
+        f = z.split(" ")
+        if len(f) >= 2 and f[1] in ("hfsplus", "hfs") and (len(f) < 3 or not f[2]):
+            teile.append(f[0])
+    return teile
+
+
+def suchen():
+    for p in kandidaten():
+        fw = aus_datei(p)
+        log("gefunden: %s -> %s" % (p, "ok" if fw else "keine Firmware darin"))
+        if fw:
+            return fw, p
+    # Mac-OS-X-Partitionen, die noch nicht eingehängt sind: kurz nur lesend einhängen
+    for teil in mac_partitionen():
+        ziel = tempfile.mkdtemp(prefix="boskoop-isight-")
+        try:
+            r = subprocess.run(["mount", "-o", "ro,nosuid,nodev,noexec", teil, ziel], capture_output=True,
+                               timeout=60)
+            if r.returncode:
+                log("einhängen %s ging nicht: %s" % (teil, r.stderr.decode(errors="replace").strip()))
+                continue
+            try:
+                p = os.path.join(ziel, KEXT)
+                fw = aus_datei(p) if os.path.isfile(p) else None
+                log("%s: %s" % (teil, "Firmware gefunden" if fw else "kein passender Treiber"))
+                if fw:
+                    return fw, teil
+            finally:
+                subprocess.run(["umount", ziel], capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError) as e:
+            log("%s: %s" % (teil, e))
+        finally:
+            try:
+                os.rmdir(ziel)
+            except OSError:
+                pass
+    return None, None
+
+
+# ------------------------------------------------------------------------------------------- Starten
+def ablegen(fw):
+    os.makedirs(os.path.dirname(FW), exist_ok=True)
+    with open(FW + ".neu", "wb") as d:
+        d.write(fw)
+    os.chmod(FW + ".neu", 0o644)
+    os.replace(FW + ".neu", FW)
+
+
+def starten(warten=12):
+    """Treiber neu laden: er lädt die Firmware in die Kamera, die meldet sich danach als 05ac:8501."""
+    if W or usb("8501"):
+        return True
+    subprocess.run(["modprobe", "-r", "isight_firmware"], capture_output=True, timeout=30)
+    subprocess.run(["modprobe", "isight_firmware"], capture_output=True, timeout=30)
+    ende = time.time() + warten
+    while time.time() < ende:
+        if usb("8501"):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def einrichten(datei=None, leise=False):
+    if datei:
+        fw, quelle = aus_datei(datei), datei
+        if not fw:
+            sag("In dieser Datei steckt keine iSight-Firmware. Gesucht ist „AppleUSBVideoSupport“ aus Mac OS X.",
+                "This file contains no iSight firmware. Look for “AppleUSBVideoSupport” from Mac OS X.")
+            log("Datei %s: keine Firmware" % datei)
+            return 3
+    else:
+        fw, quelle = suchen()
+        if not fw:
+            if not leise:
+                sag("Kein Mac OS X mit der iSight-Firmware gefunden. Wähle die Datei „AppleUSBVideoSupport“ aus "
+                    "(von einer Sicherung oder einem anderen alten Mac).",
+                    "No Mac OS X with the iSight firmware found. Choose the file “AppleUSBVideoSupport” "
+                    "(from a backup or another old Mac).")
+            log("keine Quelle gefunden")
+            return 2
+    ablegen(fw)
+    log("Firmware (%d Bytes) aus %s nach %s" % (len(fw), quelle, FW))
+    if starten():
+        if not leise:
+            sag("Die iSight-Kamera ist eingeschaltet.", "The iSight camera is switched on.")
+        log("Kamera meldet sich als 05ac:8501")
+        return 0
+    if not leise:
+        sag("Firmware ist abgelegt. Die Kamera startet nach einem Neustart.",
+            "Firmware saved. The camera starts after a restart.")
+    log("Kamera hat sich (noch) nicht neu gemeldet")
+    return 0
+
+
+# ------------------------------------------------------------------------------------------- Von Apple laden
+# Apples eigene Combo-Updates für Mac OS X (noch heute auf Apples Server). Darin steckt IOUSBFamily.kext mit
+# AppleUSBVideoSupport. Kleinstes zuerst.
+APPLE = [
+    ("10.5.8", "https://updates.cdn-apple.com/2019/cert/041-85213-20191017-1c7ca848-489c-4562-9a6a-2cfe4e04ccb0/"
+               "MacOSXUpdCombo10.5.8.dmg"),
+    ("10.6.8", "https://updates.cdn-apple.com/2019/cert/041-98151-20191017-dd149ff4-aa3a-4b37-8737-f3741b94d9f9/"
+               "MacOSXUpdCombo10.6.8.dmg"),
+]
+if os.environ.get("ISIGHT_QUELLE"):            # für Tests: "VERSION URL"
+    APPLE = [tuple(os.environ["ISIGHT_QUELLE"].split(" ", 1))]
+ZIELDATEI = "AppleUSBVideoSupport.kext/Contents/MacOS/AppleUSBVideoSupport"
+ABLAGE = os.environ.get("ISIGHT_ABLAGE", "/var/tmp/boskoop-isight")
+
+
+def melden(*teile):
+    print(" ".join(str(t) for t in teile), flush=True)
+
+
+def herunterladen(url, ziel):
+    """Mit Fortsetzen nach Abbruch. Meldet "laden GELADEN GESAMT" höchstens zweimal pro Sekunde."""
+    da = os.path.getsize(ziel) if os.path.exists(ziel) else 0
+    req = urllib.request.Request(url, headers={"User-Agent": "boskoop-isight"})
+    if da:
+        req.add_header("Range", "bytes=%d-" % da)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        if da and r.status != 206:
+            da = 0
+        gesamt = da + int(r.headers.get("Content-Length") or 0)
+        frei = shutil.disk_usage(os.path.dirname(ziel)).free
+        if gesamt - da > frei - 200 * 1024 * 1024:
+            raise OSError("Zu wenig Platz: %d MB frei, %d MB nötig" % (frei >> 20, (gesamt - da) >> 20))
+        letzt = 0
+        with open(ziel, "ab" if da else "wb") as d:
+            while True:
+                stueck = r.read(1 << 20)
+                if not stueck:
+                    break
+                d.write(stueck)
+                da += len(stueck)
+                if time.time() - letzt > 0.5:
+                    melden("laden", da, gesamt)
+                    letzt = time.time()
+    melden("laden", da, gesamt)
+    if gesamt and da != gesamt:
+        raise OSError("Download unvollständig")
+
+
+class Strom:
+    """Liest aus einem Datenstrom (Datei, Pipe, entpackt) und kann vorwärts springen."""
+
+    def __init__(self, lesen):
+        self.lesen = lesen
+        self.pos = 0
+
+    def read(self, n):
+        teile = []
+        while n > 0:
+            t = self.lesen(min(n, 1 << 20))
+            if not t:
+                break
+            teile.append(t)
+            n -= len(t)
+        b = b"".join(teile)
+        self.pos += len(b)
+        return b
+
+    def genau(self, n):
+        b = self.read(n)
+        if len(b) != n:
+            raise EOFError
+        return b
+
+    def springen(self, n):
+        while n > 0:
+            t = self.read(min(n, 1 << 20))
+            if not t:
+                raise EOFError
+            n -= len(t)
+
+
+def entpackt(strom):
+    """Payload-Inhalt: gzip, pbzx (xz-Stücke) oder schon roh -> Strom mit cpio."""
+    kopf = strom.read(4)
+    if kopf[:2] == b"\x1f\x8b":
+        d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        rest = [d.decompress(kopf)]
+
+        def lesen(n):
+            while sum(len(x) for x in rest) < n:
+                roh = strom.read(1 << 18)
+                if not roh:
+                    rest.append(d.flush())
+                    break
+                rest.append(d.decompress(roh))
+            b = b"".join(rest)
+            rest[:] = [b[n:]]
+            return b[:n]
+        return Strom(lesen)
+    if kopf == b"pbzx":
+        strom.genau(8)
+        puffer = [b""]
+
+        def lesen(n):
+            while len(puffer[0]) < n:
+                try:
+                    _flags, laenge = struct.unpack(">QQ", strom.genau(16))
+                except EOFError:
+                    break
+                daten = strom.genau(laenge)
+                puffer[0] += lzma.decompress(daten) if daten[:6] == b"\xfd7zXZ\x00" else daten
+            b = puffer[0][:n]
+            puffer[0] = puffer[0][n:]
+            return b
+        return Strom(lesen)
+    erst = [kopf]
+
+    def lesen(n):
+        if erst:
+            b = erst.pop()
+            return b + strom.read(n - len(b))
+        return strom.read(n)
+    return Strom(lesen)
+
+
+def cpio_suchen(strom):
+    """cpio (odc oder newc) bis zur gesuchten Datei durchgehen -> Inhalt oder None."""
+    while True:
+        magie = strom.read(6)
+        if len(magie) < 6:
+            return None
+        if magie == b"070707":
+            k = strom.genau(70)
+            namelen, groesse = int(k[53:59], 8), int(k[59:70], 8)
+            name = strom.genau(namelen).rstrip(b"\0").decode("utf-8", "replace")
+            pad_name = pad_daten = 0
+        elif magie in (b"070701", b"070702"):
+            k = strom.genau(104)
+            groesse, namelen = int(k[48:56], 16), int(k[88:96], 16)
+            name = strom.genau(namelen).rstrip(b"\0").decode("utf-8", "replace")
+            pad_name = (4 - (110 + namelen) % 4) % 4
+            pad_daten = (4 - groesse % 4) % 4
+        else:
+            return None
+        strom.springen(pad_name)
+        if name == "TRAILER!!!":
+            return None
+        if name.endswith(ZIELDATEI) and groesse > 0:
+            return strom.genau(groesse)
+        strom.springen(groesse + pad_daten)
+
+
+def xar_suchen(strom):
+    """Flaches .pkg (xar): alle Payloads der Reihe nach durchsuchen."""
+    kopf = strom.genau(28)
+    if kopf[:4] != b"xar!":
+        return None
+    kopflaenge, _v, toc_z, _toc = struct.unpack(">HHQQ", kopf[4:24])
+    strom.springen(kopflaenge - 28)
+    toc = zlib.decompress(strom.genau(toc_z)).decode("utf-8", "replace")
+    heap_start = strom.pos
+    eintraege = []
+    for f in ET.fromstring(toc).iter("file"):
+        if (f.findtext("name") or "") not in ("Payload", "Archive.pax.gz"):
+            continue
+        d = f.find("data")
+        if d is None or d.findtext("offset") is None:
+            continue
+        enc = d.find("encoding")
+        eintraege.append((int(d.findtext("offset")), int(d.findtext("length")),
+                          enc.get("style", "") if enc is not None else ""))
+    for o, laenge, stil in sorted(eintraege):
+        ziel = heap_start + o
+        if ziel < strom.pos:
+            continue
+        strom.springen(ziel - strom.pos)
+        ende = strom.pos + laenge
+        if "gzip" in stil:      # xar "x-gzip" ist zlib
+            d = zlib.decompressobj()
+            rest = [b""]
+            noch = [laenge]
+
+            def lesen(n, d=d, rest=rest, noch=noch):
+                while len(rest[0]) < n and noch[0] > 0:
+                    roh = strom.read(min(noch[0], 1 << 18))
+                    if not roh:
+                        break
+                    noch[0] -= len(roh)
+                    rest[0] += d.decompress(roh)
+                b = rest[0][:n]
+                rest[0] = rest[0][n:]
+                return b
+            teil = Strom(lesen)
+        else:
+            noch = [laenge]
+
+            def lesen(n, noch=noch):
+                b = strom.read(min(n, noch[0]))
+                noch[0] -= len(b)
+                return b
+            teil = Strom(lesen)
+        try:
+            fund = cpio_suchen(entpackt(teil))
+        except (EOFError, ValueError, zlib.error, lzma.LZMAError):
+            fund = None
+        if fund:
+            return fund
+        if strom.pos < ende:
+            strom.springen(ende - strom.pos)
+    return None
+
+
+def sieben_zip():
+    for n in ("7z", "7zz", "7za"):
+        if shutil.which(n):
+            return n
+    melden("installieren 7zip")
+    for paket in ("7zip", "p7zip-full"):
+        subprocess.run(["apt-get", "install", "-y", "-q", paket], capture_output=True, timeout=600,
+                       env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"))
+        for n in ("7z", "7zz", "7za"):
+            if shutil.which(n):
+                return n
+    raise OSError("7-Zip fehlt und lässt sich nicht installieren")
+
+
+def aus_dmg(dmg, tiefe=0):
+    """Im Abbild das Paket suchen und als Strom durchgehen (7-Zip liest DMG und HFS+)."""
+    z = sieben_zip()
+    liste = subprocess.run([z, "l", "-slt", dmg], capture_output=True, text=True, timeout=600).stdout
+    pfade, art = [], {}
+    akt = None
+    for zeile in liste.splitlines():
+        if zeile.startswith("Path = "):
+            akt = zeile[7:]
+            pfade.append(akt)
+        elif zeile.startswith("Folder = ") and akt:
+            art[akt] = zeile[9:].strip() == "+"
+    kandidaten = [p for p in pfade if not art.get(p) and (p.endswith((".pkg", "Archive.pax.gz")) or
+                                                         os.path.basename(p) == "Payload")]
+    for p in kandidaten:
+        melden("suchen", p)
+        prozess = subprocess.Popen([z, "e", "-so", dmg, p], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            strom = Strom(prozess.stdout.read)
+            if p.endswith(".pkg"):
+                fund = xar_suchen(strom)
+            else:
+                fund = cpio_suchen(entpackt(strom))
+        except (EOFError, ValueError, zlib.error, lzma.LZMAError, struct.error, ET.ParseError):
+            fund = None
+        finally:
+            prozess.kill()
+            prozess.wait()
+        if fund:
+            return fund
+    if not kandidaten and tiefe == 0:
+        # Ältere 7-Zip zeigen erst das Abbild der Partition (z. B. "2.hfs"): das auspacken und hineinsehen
+        bilder = [p for p in pfade if p.lower().endswith((".hfs", ".hfsx", ".img")) and not art.get(p)]
+        for b in bilder:
+            ziel = os.path.join(os.path.dirname(dmg), "teil")
+            os.makedirs(ziel, exist_ok=True)
+            subprocess.run([z, "e", "-y", "-o" + ziel, dmg, b], capture_output=True, timeout=3600)
+            innen = os.path.join(ziel, os.path.basename(b))
+            try:
+                fund = aus_dmg(innen, 1) if os.path.exists(innen) else None
+            finally:
+                shutil.rmtree(ziel, ignore_errors=True)
+            if fund:
+                return fund
+    return None
+
+
+def auspacken(pfad):
+    """Für Tests und Profis: Firmware-Treiber aus .dmg, .pkg (xar) oder Archive.pax.gz holen."""
+    if pfad.endswith(".dmg"):
+        return aus_dmg(pfad)
+    with open(pfad, "rb") as d:
+        strom = Strom(d.read)
+        if pfad.endswith(".pkg"):
+            return xar_suchen(strom)
+        return cpio_suchen(entpackt(strom))
+
+
+def laden():
+    os.makedirs(ABLAGE, exist_ok=True)
+    for version, url in APPLE:
+        dmg = os.path.join(ABLAGE, os.path.basename(url))
+        try:
+            melden("quelle", version)
+            herunterladen(url, dmg)
+            melden("suchen")
+            treiber = aus_dmg(dmg)
+        except (OSError, urllib.error.URLError) as e:
+            log("laden %s: %s" % (version, e))
+            melden("fehler", e)
+            treiber = None
+        finally:
+            if os.path.exists(dmg) and not os.environ.get("ISIGHT_BEHALTEN"):
+                os.remove(dmg)
+        fw = auslesen(treiber) if treiber else None
+        log("Apple-Update %s: %s" % (version, "Firmware gefunden" if fw else "keine Firmware"))
+        if fw:
+            ablegen(fw)
+            log("Firmware (%d Bytes) aus Apple-Update %s nach %s" % (len(fw), version, FW))
+            ok = starten()
+            sag("Die iSight-Kamera ist eingeschaltet." if ok else "Firmware ist abgelegt. Die Kamera startet nach "
+                "einem Neustart.", "The iSight camera is switched on." if ok else
+                "Firmware saved. The camera starts after a restart.")
+            return 0
+    sag("Die Firmware ließ sich nicht von Apple holen. Steht der Mac im Internet?",
+        "Couldn't get the firmware from Apple. Is the Mac online?")
+    return 4
+
+
+def nachinstallieren(ziel):
+    quelle = "/lib/firmware/isight.fw"
+    if not os.path.isfile(quelle) or not os.path.isdir(os.path.join(ziel, "lib/firmware")):
+        return 0
+    z = os.path.join(ziel, "lib/firmware/isight.fw")
+    if not os.path.exists(z):
+        shutil.copy2(quelle, z)
+        log("Firmware ins neue System übernommen: %s" % z)
+    return 0
+
+
+def main(a):
+    befehl = a[0] if a else "status"
+    if befehl == "status":
+        print(zustand())
+        return 0
+    if befehl == "auspacken" and len(a) == 3:       # für Tests: .dmg/.pkg/.pax.gz -> Treiberdatei
+        t = auspacken(a[1])
+        if not t:
+            return 3
+        with open(a[2], "wb") as d:
+            d.write(t)
+        return 0
+    if befehl == "auslesen" and len(a) == 3:        # für Tests: DATEI ZIEL, ohne root, ohne Kamera
+        fw = aus_datei(a[1])
+        if not fw:
+            return 3
+        with open(a[2], "wb") as d:
+            d.write(fw)
+        return 0
+    if os.getuid() != 0 and not W:
+        sag("Bitte mit sudo starten.", "Please run with sudo.")
+        return 1
+    if befehl == "einrichten":
+        return einrichten(a[1] if len(a) > 1 else None)
+    if befehl == "laden":
+        return laden()
+    if befehl == "auto":
+        z = zustand()
+        if z == "fehlt":
+            return einrichten(leise=True)
+        if z == "laden":
+            starten()
+        return 0
+    if befehl == "nachinstallieren":
+        return nachinstallieren(a[1] if len(a) > 1 else "/target")
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

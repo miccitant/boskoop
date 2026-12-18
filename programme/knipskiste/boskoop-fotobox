@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Knipskiste (EN: Snap Box): Fotos und Videos mit der eingebauten Kamera, mit Effekten (wie Photo Booth am Mac).
+  boskoop-fotobox
+Der Code liegt in /usr/lib/boskoop/knipskiste (im Repo: programme/knipskiste/knipskiste).
+Zum Ausprobieren ohne Kamera: KNIPSKISTE_TESTBILD=1 boskoop-fotobox"""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isdir(os.path.join(ort, "knipskiste")):
+        sys.path.insert(0, ort)
+        break
+
+from knipskiste.app import main  # noqa: E402
+
+sys.exit(main())

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 20:44+0000\n"
+"POT-Creation-Date: 2026-12-18 22:12+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -162,7 +162,7 @@ msgstr ""
 
 #: programme/apfelmenue/boskoop-apfel:262 programme/leisten-menues/wlan.h:287
 #: programme/leisten-menues/wlan.h:390
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:774
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:826
 #: programme/systemeinstellungen/boskoop-einstellungen:1059
 #: programme/systemeinstellungen/boskoop-einstellungen:1060
 #: programme/systemeinstellungen/boskoop-einstellungen:1248
@@ -256,9 +256,11 @@ msgstr ""
 #: programme/daten-uebernehmen/daten-uebernehmen:1611
 #: programme/daten-uebernehmen/daten-uebernehmen:1858
 #: programme/fremde-programme/boskoop-appimage:193
+#: programme/fremde-programme/boskoop-flatpak:412
 #: programme/fremde-programme/boskoop-fremdes-programm:351
 #: programme/iphone-fotos/boskoop-iphone-fotos:681
 #: programme/iphone-fotos/boskoop-iphone-fotos:744
+#: programme/knipskiste/knipskiste/app.py:587
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:420
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1171
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2314
@@ -348,7 +350,7 @@ msgstr ""
 #: programme/apfelmenue/boskoop-apfelmenue:113
 #: programme/fremde-programme/boskoop-appimage:35
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1022
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1023
 #: programme/systemeinstellungen/boskoop-einstellungen:2697
 #: programme/systemeinstellungen/boskoop-einstellungen:2755
 msgid "Programme"
@@ -620,7 +622,7 @@ msgid "App Store"
 msgstr ""
 
 #: programme/appstore/boskoop-appstore:214
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:852
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:853
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:625
 #: programme/obstkorb/boskoop-obstkorb:419
 #: programme/schaukasten/schaukasten/app.py:201
@@ -649,6 +651,9 @@ msgid "Lädt …"
 msgstr ""
 
 #: programme/appstore/boskoop-appstore:298
+#: programme/knipskiste/knipskiste/app.py:205
+#: programme/knipskiste/knipskiste/app.py:885
+#: programme/knipskiste/knipskiste/app.py:1070
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:408
 #: programme/pfluecker/boskoop-pfluecker:393
 #: programme/pfluecker/boskoop-pfluecker:539
@@ -690,7 +695,7 @@ msgstr ""
 
 #: programme/bedienungshilfen/boskoop-hilfen:156
 #: programme/bedienungshilfen/boskoop-hilfen:347
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:869
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:921
 #: programme/systemeinstellungen/boskoop-einstellungen:1874
 #: programme/systemeinstellungen/boskoop-einstellungen:5939
 #: programme/willkommen/willkommen:863
@@ -842,12 +847,15 @@ msgstr ""
 
 #: programme/bedienungshilfen/boskoop-hilfen:793
 #: programme/daten-uebernehmen/daten-uebernehmen:1952
+#: programme/fremde-programme/boskoop-flatpak:380
+#: programme/fremde-programme/boskoop-flatpak:386
+#: programme/fremde-programme/boskoop-flatpak:393
 #: programme/fremde-programme/boskoop-fremdes-programm:313
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1163
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1166
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:95
 #: programme/mac-lieblinge/diktat/boskoop-diktat:141
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:673
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:723
 #: programme/pfluecker/pfluecker_laden.py:471
 #: programme/schaukasten/schaukasten/fenster.py:1720
 #: programme/schaukasten/schaukasten/fenster.py:1774
@@ -1235,6 +1243,7 @@ msgid "Weitere hinzufügen …"
 msgstr ""
 
 #: programme/brieftaube/boskoop-brieftaube-iphone:686
+#: programme/knipskiste/knipskiste/app.py:587
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1092
 msgid "Auswählen"
 msgstr ""
@@ -1858,6 +1867,7 @@ msgid ""
 msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1583
+#: programme/fremde-programme/boskoop-flatpak:412
 #: programme/schaukasten/schaukasten/app.py:187
 msgid "Schließen"
 msgstr ""
@@ -1883,6 +1893,7 @@ msgid "Die Übernahme wurde unerwartet beendet."
 msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1657
+#: programme/knipskiste/knipskiste/app.py:582
 #: programme/pfluecker/boskoop-pfluecker:95
 msgid "Das hat nicht geklappt"
 msgstr ""
@@ -2132,6 +2143,129 @@ msgstr ""
 msgid "„%s“ gibt es nicht mehr. Der Eintrag wurde entfernt."
 msgstr ""
 
+#: programme/fremde-programme/boskoop-flatpak:316
+#, python-format
+msgid "Quelle „%s“ hinzufügen?"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:317
+msgid ""
+"Danach findest du ihre Programme im App Store unter „Im großen Katalog "
+"suchen …“."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:318
+msgid "Hinzufügen"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:320
+#: programme/fremde-programme/boskoop-flatpak:324
+#, python-format
+msgid "„%s“ installieren?"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:321
+msgid ""
+"Das ist ein Baustein, den andere Programme brauchen. Er erscheint nicht "
+"unter Programme."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:322
+#: programme/fremde-programme/boskoop-flatpak:326
+msgid "Installieren"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:325
+msgid "Danach findest du es unter Programme und mit der Lupe (⌘ Leertaste)."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:333
+#, python-format
+msgid "%s ist schon installiert."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:334
+#: programme/fremde-programme/boskoop-flatpak:390
+msgid "Du findest es unter Programme und mit der Lupe (⌘ Leertaste)."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:335
+#: programme/fremde-programme/boskoop-flatpak:392
+#: programme/fremde-programme/boskoop-fremdes-programm:259
+#: programme/fremde-programme/boskoop-fremdes-programm:312
+#, python-format
+msgid "%s öffnen"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:341
+msgid ""
+"Flatpak fehlt auf diesem Mac. Bitte zuerst die boskoop-Aktualisierungen "
+"einspielen."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:343
+#, python-format
+msgid ""
+"Diese Datei ist für einen anderen Prozessor gebaut (%s) und läuft auf diesem "
+"Mac nicht."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:346
+#: programme/fremde-programme/boskoop-flatpak:403
+msgid ""
+"Die Datei ist unvollständig oder beschädigt. Bitte noch einmal herunterladen."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:356
+#, python-format
+msgid "%s wird installiert … das kann ein paar Minuten dauern."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:357
+msgid "Quelle wird hinzugefügt …"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:376
+#, python-format
+msgid "Quelle „%s“ ist hinzugefügt."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:377
+msgid "Ihre Programme findest du jetzt im App Store."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:382
+#: programme/fremde-programme/boskoop-flatpak:389
+#, python-format
+msgid "%s ist installiert."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:395
+msgid "Keine Verbindung. Ist das Internet an?"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:397
+msgid "Ohne Passwort kann boskoop nichts installieren. Nochmal versuchen?"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:399
+#, python-format
+msgid ""
+"%s braucht einen Baustein, den es in keiner Quelle gibt. Die Datei ist wohl "
+"für ein anderes System gebaut."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:401
+msgid ""
+"Diese Datei ist für einen anderen Prozessor gebaut und läuft auf diesem Mac "
+"nicht."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-flatpak:405
+#: programme/fremde-programme/boskoop-fremdes-programm:317
+msgid "Das Installieren hat nicht geklappt."
+msgstr ""
+
 #: programme/fremde-programme/boskoop-fremdes-programm:196
 msgid "Web-App"
 msgstr ""
@@ -2157,12 +2291,6 @@ msgstr ""
 #: programme/fremde-programme/boskoop-fremdes-programm:258
 #, python-format
 msgid "Aber %s ist schon da."
-msgstr ""
-
-#: programme/fremde-programme/boskoop-fremdes-programm:259
-#: programme/fremde-programme/boskoop-fremdes-programm:312
-#, python-format
-msgid "%s öffnen"
 msgstr ""
 
 #: programme/fremde-programme/boskoop-fremdes-programm:261
@@ -2225,10 +2353,6 @@ msgstr ""
 
 #: programme/fremde-programme/boskoop-fremdes-programm:315
 msgid "Keine Verbindung zum App Store. Ist das Internet an?"
-msgstr ""
-
-#: programme/fremde-programme/boskoop-fremdes-programm:317
-msgid "Das Installieren hat nicht geklappt."
 msgstr ""
 
 #: programme/fremde-programme/boskoop-fremdes-programm:333
@@ -2455,6 +2579,403 @@ msgstr ""
 msgid "Importieren"
 msgstr ""
 
+#: programme/knipskiste/knipskiste/ablage.py:49
+#: programme/knipskiste/knipskiste/text.py:19
+msgid "Knipskiste"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/ablage.py:58
+msgid "Knipskiste %Y-%m-%d um %H.%M.%S"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:204
+msgid "Zurück zur Kamera (Esc)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:206
+#: programme/knipskiste/knipskiste/app.py:885
+#: programme/knipskiste/knipskiste/app.py:1071
+msgid "In Spürnase zeigen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:207
+msgid "In den Papierkorb (⌘⌫)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:237
+#: programme/knipskiste/knipskiste/app.py:1082
+msgid "Ein Foto"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:238
+msgid "Vier Fotos als Fotostreifen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:239
+#: programme/knipskiste/knipskiste/app.py:1084
+msgid "Video"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:265
+msgid "Effekte"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:266
+msgid "Alle Effekte nebeneinander sehen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:338
+msgid "Die Kamera lässt sich nicht starten."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:360
+msgid "Kamera wird eingeschaltet …"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:400
+msgid "Die Kamera wird gerade benutzt."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:401
+msgid ""
+"Ein anderes Programm hat sie schon geöffnet. Schließe es und versuche es "
+"nochmal."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:404
+msgid "Die Kamera liefert kein Bild."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:452
+msgid "Keine Kamera gefunden"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:452
+msgid "Schließ eine Kamera an, dann geht es hier von selbst weiter."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:455
+msgid "Die iSight-Kamera braucht noch ihre Firmware"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:456
+msgid ""
+"Sie gehört Apple und steckt in Mac OS X. boskoop holt sie aus dem Mac OS X "
+"auf diesem Mac oder, falls das schon gelöscht ist, aus Apples altem Update. "
+"Dafür ist einmal dein Passwort nötig."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:459
+msgid "iSight einschalten"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:461
+msgid "Die FaceTime-Kamera ist noch nicht eingerichtet"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:462
+msgid ""
+"boskoop richtet den Treiber ein und holt die Firmware von Apple (etwa 18 MB)."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:463
+msgid "Kamera einrichten …"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:465
+#: programme/knipskiste/knipskiste/app.py:583
+msgid "Nochmal versuchen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:509
+msgid "Kein Mac OS X mehr auf diesem Mac"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:510
+msgid ""
+"Dann holt boskoop die Firmware aus Apples altem Mac-OS-X-Update. Das sind "
+"rund 760 MB Download, danach wird alles wieder gelöscht. Je nach Internet "
+"dauert das 5 bis 20 Minuten. Hast du die Datei „AppleUSBVideoSupport“ von "
+"einer Sicherung, geht es auch damit."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:513
+#: programme/knipskiste/knipskiste/app.py:583
+msgid "Datei auswählen …"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:513
+msgid "Von Apple laden"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:521
+msgid "Firmware wird gesucht …"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:522
+msgid "Verbindung zu Apple …"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:548
+#, python-format
+msgid "Apples Update wird geladen: %d von %d MB"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:552
+msgid "Firmware wird herausgesucht …"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:554
+msgid "7-Zip wird nachgeladen …"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:570
+msgid "Die iSight-Kamera ist eingeschaltet."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:586
+msgid "Datei „AppleUSBVideoSupport“ auswählen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:628
+msgid "Dafür fehlt gstreamer1.0-plugins-bad"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:674
+msgid "Foto aufnehmen (⌘T)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:674
+msgid "Vier Fotos aufnehmen (⌘T)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:675
+msgid "Video aufnehmen (⌘T)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:750
+msgid " (Fotostreifen)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:767
+msgid "Aufnahme beenden (⌘T)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:784
+msgid "Video wird gesichert …"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:815
+#, python-format
+msgid ""
+"Deine Fotos und Videos erscheinen hier. Sie liegen im Ordner „Bilder › %s“."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:886
+#: programme/knipskiste/knipskiste/app.py:1075
+msgid "In den Papierkorb legen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1064
+msgid "Über die Knipskiste"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1065
+msgid "Knipskiste beenden"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1068
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:443
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:536
+msgid "Aufnehmen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1072
+msgid "Ordner mit allen Aufnahmen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1077
+#: programme/schaukasten/schaukasten/app.py:184
+msgid "Ablage"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1079
+msgid "Effekte zeigen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1080
+msgid "Effekt ausschalten"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1083
+msgid "Fotostreifen (4 Fotos)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1086
+#: programme/schaukasten/schaukasten/app.py:202
+#: programme/systemeinstellungen/boskoop-einstellungen:6368
+msgid "Darstellung"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1091
+msgid "Bildschirmblitz"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1092
+msgid "Countdown (3 Sekunden)"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1094
+#: programme/schaukasten/schaukasten/fenster.py:1797
+#: programme/systemeinstellungen/boskoop-einstellungen:5853
+msgid "Kamera"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1096
+#: programme/schaukasten/schaukasten/app.py:220
+#: programme/systemeinstellungen/boskoop-einstellungen:6370
+msgid "Im Dock ablegen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1097
+#: programme/systemeinstellungen/boskoop-einstellungen:6371
+#: programme/willkommen/willkommen:929
+msgid "Fenster schließen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1098
+#: programme/schaukasten/schaukasten/app.py:223
+#: programme/systemeinstellungen/boskoop-einstellungen:2564
+#: programme/systemeinstellungen/boskoop-einstellungen:3032
+#: programme/systemeinstellungen/boskoop-einstellungen:6372
+msgid "Fenster"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/app.py:1110
+msgid ""
+"Fotos und Videos mit lustigen Effekten, wie Photo Booth am Mac. Teil von "
+"boskoop."
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:15
+#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:764
+#: programme/systemeinstellungen/boskoop-einstellungen:3510
+msgid "Farben"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:16
+#: programme/schaukasten/schaukasten/werkzeuge.py:47
+msgid "Sepia"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:17
+msgid "Schwarzweiß"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:18
+msgid "Wärmebild"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:19
+msgid "Röntgen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:20
+#: programme/knipskiste/knipskiste/effekte.py:31
+#: programme/knipskiste/knipskiste/effekte.py:42
+#: programme/systemeinstellungen/boskoop-einstellungen:1300
+#: programme/systemeinstellungen/boskoop-einstellungen:1983
+msgid "Normal"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:21
+msgid "Kreide"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:22
+msgid "Knallbunt"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:23
+msgid "Alter Film"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:24
+msgid "Gelb-Blau"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:26
+msgid "Verzerren"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:27
+msgid "Wölbung"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:28
+msgid "Delle"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:29
+msgid "Strudel"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:30
+msgid "Quetschen"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:32
+msgid "Spiegel"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:33
+msgid "Tunnel"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:34
+msgid "Fischauge"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:35
+msgid "Kaleidoskop"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:37
+msgid "Spielerei"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:38
+msgid "Kugel"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:39
+msgid "Wasser"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:40
+msgid "Marmor"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:41
+msgid "Kacheln"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:43
+msgid "Würfel"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:44
+msgid "Wabern"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:45
+msgid "Schlieren"
+msgstr ""
+
+#: programme/knipskiste/knipskiste/effekte.py:46
+msgid "Pfütze"
+msgstr ""
+
 #: programme/leise/leise-leiste:94 programme/leise/leise-power:57
 #: programme/leisten-menues/akku.h:361 programme/leisten-menues/akku.h:445
 #: programme/systemeinstellungen/boskoop-einstellungen:1348
@@ -2671,7 +3192,7 @@ msgstr ""
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:367
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:381
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:391
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:645
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:695
 #: programme/systemeinstellungen/boskoop-einstellungen:1557
 #: programme/systemeinstellungen/boskoop-einstellungen:1717
 #: programme/systemeinstellungen/boskoop-einstellungen:1791
@@ -2701,7 +3222,7 @@ msgstr ""
 
 #: programme/leisten-menues/ton.h:76
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:844
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:896
 msgid "Bildschirm"
 msgstr ""
 
@@ -2745,7 +3266,7 @@ msgstr ""
 
 #: programme/leisten-menues/ton.h:477 programme/leisten-menues/ton.h:538
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:856
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:908
 #: programme/systemeinstellungen/boskoop-einstellungen:2656
 #: programme/systemeinstellungen/boskoop-einstellungen:3820
 #: programme/systemeinstellungen/boskoop-einstellungen:5958
@@ -2853,11 +3374,6 @@ msgstr ""
 msgid "Optionen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:443
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:536
-msgid "Aufnehmen"
-msgstr ""
-
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-aufnahme:480
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2313
 #: programme/schaukasten/schaukasten/fenster.py:1413
@@ -2924,7 +3440,7 @@ msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:53
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:826
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:827
 #: programme/systemeinstellungen/boskoop-einstellungen:2719
 #: programme/systemeinstellungen/boskoop-einstellungen:2755
 #: programme/systemeinstellungen/boskoop-einstellungen:5947
@@ -2939,11 +3455,6 @@ msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:53
 msgid "Verpixeln"
-msgstr ""
-
-#: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:764
-#: programme/systemeinstellungen/boskoop-einstellungen:3510
-msgid "Farben"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:774
@@ -3259,30 +3770,30 @@ msgstr ""
 msgid "Wochen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1022
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1023
 #: programme/systemeinstellungen/boskoop-einstellungen:2697
 msgid "Dateien"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1022
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1023
 #: programme/systemeinstellungen/boskoop-einstellungen:2698
 msgid "Rechner"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1022
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1023
 msgid "Umrechnung"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1023
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1024
 msgid "Im Internet"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1052
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1056
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1053
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1057
 msgid "⏎ kopiert das Ergebnis"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1071
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1072
 #, python-format
 msgid "„%s“ im Internet suchen"
 msgstr ""
@@ -3407,7 +3918,7 @@ msgid "Keine Emoji gefunden"
 msgstr ""
 
 #: programme/mac-lieblinge/hud/boskoop-hud.c:314
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:852
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:904
 msgid "Tastaturbeleuchtung"
 msgstr ""
 
@@ -3503,52 +4014,52 @@ msgstr ""
 msgid "Netzteil reicht nicht"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:612
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:815
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:662
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:867
 #: programme/systemeinstellungen/boskoop-einstellungen:3196
 msgid "Kerzenlicht"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:620
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:670
 msgid ""
 "Kerzenlicht macht die Bildschirmfarben nachts wärmer. Das ist angenehmer für "
 "die Augen."
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:640
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:690
 msgid "Zeitplan:"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:643
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:693
 msgid "Sonnenuntergang bis Sonnenaufgang"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:644
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:694
 msgid "Eigener Zeitplan"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:650
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:700
 msgid "Von / bis:"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:661
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:711
 msgid "Farbtemperatur:"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:667
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:717
 msgid "Weniger warm"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:668
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:718
 msgid "Wärmer"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:777
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:781
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:829
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:833
 msgid "Netze anzeigen"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:785
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:837
 #: programme/systemeinstellungen/boskoop-einstellungen:1203
 #: programme/systemeinstellungen/boskoop-einstellungen:2652
 #: programme/systemeinstellungen/boskoop-einstellungen:5713
@@ -3556,34 +4067,34 @@ msgstr ""
 msgid "Bluetooth"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:788
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:791
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:840
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:843
 msgid "Geräte anzeigen"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:800
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:852
 #: programme/willkommen/willkommen:1127
 msgid "Brieftaube"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:801
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:853
 msgid "Statt AirDrop"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:814
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:866
 #: programme/systemeinstellungen/boskoop-einstellungen:3736
 msgid "Nicht stören"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:823
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:875
 msgid "Kerzenlicht-Einstellungen"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:897
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:949
 msgid "Ausgabe …"
 msgstr ""
 
-#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:907
+#: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:959
 msgid "Weitere Einstellungen …"
 msgstr ""
 
@@ -4222,10 +4733,6 @@ msgstr ""
 msgid "Ganzer Bildschirm"
 msgstr ""
 
-#: programme/schaukasten/schaukasten/app.py:184
-msgid "Ablage"
-msgstr ""
-
 #: programme/schaukasten/schaukasten/app.py:185
 msgid "Neu aus der Zwischenablage"
 msgstr ""
@@ -4305,11 +4812,6 @@ msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:200
 msgid "Seiten löschen"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/app.py:202
-#: programme/systemeinstellungen/boskoop-einstellungen:6368
-msgid "Darstellung"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:203
@@ -4422,22 +4924,10 @@ msgid "Informationen"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:220
-#: programme/systemeinstellungen/boskoop-einstellungen:6370
-msgid "Im Dock ablegen"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/app.py:220
 #: programme/systemeinstellungen/boskoop-einstellungen:2975
 #: programme/systemeinstellungen/boskoop-einstellungen:6370
 #: programme/willkommen/willkommen:1084
 msgid "Zoomen"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/app.py:223
-#: programme/systemeinstellungen/boskoop-einstellungen:2564
-#: programme/systemeinstellungen/boskoop-einstellungen:3032
-#: programme/systemeinstellungen/boskoop-einstellungen:6372
-msgid "Fenster"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:297
@@ -4869,11 +5359,6 @@ msgstr ""
 msgid "Format"
 msgstr ""
 
-#: programme/schaukasten/schaukasten/fenster.py:1797
-#: programme/systemeinstellungen/boskoop-einstellungen:5853
-msgid "Kamera"
-msgstr ""
-
 #: programme/schaukasten/schaukasten/fenster.py:1799
 msgid "Aufgenommen"
 msgstr ""
@@ -4947,10 +5432,6 @@ msgstr ""
 #: programme/schaukasten/schaukasten/werkzeuge.py:46
 #: programme/systemeinstellungen/boskoop-einstellungen:1955
 msgid "Farbton"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/werkzeuge.py:47
-msgid "Sepia"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/werkzeuge.py:48
@@ -5281,11 +5762,6 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1295
 msgid "Netzteil angeschlossen"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:1300
-#: programme/systemeinstellungen/boskoop-einstellungen:1983
-msgid "Normal"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1300
@@ -8551,11 +9027,6 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:6361
 msgid "Vorwärts"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:6371
-#: programme/willkommen/willkommen:929
-msgid "Fenster schließen"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:6373

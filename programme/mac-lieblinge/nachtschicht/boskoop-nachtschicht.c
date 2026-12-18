@@ -12,11 +12,18 @@
  *   boskoop-nachtschicht            Hintergrundprogramm (Autostart)
  *   boskoop-nachtschicht an|aus|umschalten   bis zum naechsten planmaessigen Wechsel (wie am Mac)
  *   boskoop-nachtschicht status     gibt "an" oder "aus" aus (fuer das Kontrollzentrum)
- *   boskoop-nachtschicht vorschau K kurz K Kelvin zeigen (Regler in den Einstellungen)
+ *   boskoop-nachtschicht vorschau K [S]  S Sekunden (2) lang K Kelvin zeigen
+ *
+ * Vorschau beim Ziehen am Regler: der Regler schreibt die Kelvin in die Eigenschaft
+ * _BOSKOOP_NACHTSCHICHT_VORSCHAU (CARDINAL/32) am Wurzelfenster.  Nur dieses Hintergrundprogramm
+ * schreibt die Farbtabelle und gleitet mit 60 Bildern pro Sekunde weich dorthin; 2 Sekunden nach der
+ * letzten Aenderung (oder wenn die Eigenschaft verschwindet) gleitet es zurueck.  So kaempfen nie
+ * mehrere Programme um die Farben (frueher: ein Prozess je Reglerschritt -> starkes Flackern).
  *
  * Bauen: cc -O2 -o boskoop-nachtschicht boskoop-nachtschicht.c -lX11 -lXrandr -lm */
 #include <X11/Xlib.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/Xatom.h>
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -29,6 +36,8 @@
 
 #define TAG 6500.0
 #define UEBERGANG (30 * 60)        /* so lange dauert der Wechsel bei Sonnenuntergang/-aufgang, Sekunden */
+#define VORSCHAU_HALTEN 2.0        /* Sekunden nach der letzten Reglerbewegung */
+#define VORSCHAU_NAME "_BOSKOOP_NACHTSCHICHT_VORSCHAU"
 
 typedef struct {
   char plan[16];
@@ -243,13 +252,22 @@ static void farbe (double k, double rgb[3])
   for (int i = 0; i < 3; i++) rgb[i] = rgb[i] < 0 ? 0 : rgb[i] > 1 ? 1 : rgb[i];
 }
 
+/* Bildschirmliste merken: beim Gleiten 60x pro Sekunde nicht jedes Mal neu fragen */
+static XRRScreenResources *res_cache;
+
+static void bildschirme_neu (void)
+{
+  if (res_cache) XRRFreeScreenResources (res_cache);
+  res_cache = NULL;
+}
+
 static void setzen (Display *d, double kelvin)
 {
-  Window root = DefaultRootWindow (d);
-  XRRScreenResources *res = XRRGetScreenResourcesCurrent (d, root);
+  XRRScreenResources *res;
   double rgb[3];
   int i, j;
-  if (!res) return;
+  if (!res_cache) res_cache = XRRGetScreenResourcesCurrent (d, DefaultRootWindow (d));
+  if (!(res = res_cache)) return;
   farbe (kelvin, rgb);
   for (i = 0; i < res->ncrtc; i++)
     {
@@ -264,8 +282,31 @@ static void setzen (Display *d, double kelvin)
       XRRSetCrtcGamma (d, res->crtcs[i], g);
       XRRFreeGamma (g);
     }
-  XRRFreeScreenResources (res);
   XFlush (d);
+}
+
+static double jetzt (void)
+{
+  struct timespec ts;
+  clock_gettime (CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+/* Vorschau-Kelvin am Wurzelfenster lesen, 0 = keine */
+static double vorschau_lesen (Display *d, Atom a)
+{
+  Atom typ;
+  int fmt;
+  unsigned long n, rest;
+  unsigned char *daten = NULL;
+  double k = 0;
+  if (XGetWindowProperty (d, DefaultRootWindow (d), a, 0, 1, False, XA_CARDINAL, &typ, &fmt, &n, &rest,
+                          &daten) == Success && daten && typ == XA_CARDINAL && fmt == 32 && n == 1)
+    k = *(long *) daten;
+  if (daten) XFree (daten);
+  if (k && k < 1900) k = 1900;
+  if (k > 6500) k = 6500;
+  return k;
 }
 
 static volatile sig_atomic_t ende;
@@ -321,14 +362,29 @@ int main (int argc, char **argv)
   Display *d = XOpenDisplay (NULL);
   if (!d) { fprintf (stderr, "boskoop-nachtschicht: kein Bildschirm\n"); return 1; }
 
-  if (argc > 2)       /* vorschau KELVIN: kurz zeigen, dann zurueck zum aktuellen Stand */
+  if (argc > 2)       /* vorschau KELVIN [SEKUNDEN]: kurz zeigen, dann zurueck zum aktuellen Stand */
     {
-      setzen (d, atof (argv[2]));
-      sleep (argc > 3 ? atoi (argv[3]) : 2);
-      /* ohne laufenden Dienst neutral zuruecksetzen, sonst bliebe die Vorschau stehen */
       Atom sv = XInternAtom (d, "_BOSKOOP_NACHTSCHICHT", False);
-      double a = XGetSelectionOwner (d, sv) != None ? anteil (&e, time (NULL)) : 0;
-      setzen (d, TAG + (e.waerme - TAG) * a);
+      Atom va = XInternAtom (d, VORSCHAU_NAME, False);
+      long k = atol (argv[2]);
+      int sek = argc > 3 ? atoi (argv[3]) : 2;
+      if (XGetSelectionOwner (d, sv) != None)
+        {
+          /* der Dienst gleitet selbst hin und nach VORSCHAU_HALTEN zurueck; laenger halten = auffrischen */
+          for (int i = 0; i <= sek - (int) VORSCHAU_HALTEN; i++)
+            {
+              XChangeProperty (d, DefaultRootWindow (d), va, XA_CARDINAL, 32, PropModeReplace, (unsigned char *) &k, 1);
+              XFlush (d);
+              if (i < sek - (int) VORSCHAU_HALTEN) sleep (1);
+            }
+        }
+      else
+        {
+          /* ohne Dienst: direkt zeigen und neutral zuruecksetzen */
+          setzen (d, k);
+          sleep (sek);
+          setzen (d, TAG);
+        }
       XCloseDisplay (d);
       return 0;
     }
@@ -342,10 +398,15 @@ int main (int argc, char **argv)
   int rr_ev, rr_err;
   XRRQueryExtension (d, &rr_ev, &rr_err);
   XRRSelectInput (d, DefaultRootWindow (d), RRScreenChangeNotifyMask | RRCrtcChangeNotifyMask);
+  Atom va = XInternAtom (d, VORSCHAU_NAME, False);
+  XSelectInput (d, DefaultRootWindow (d), PropertyChangeMask);
+  XDeleteProperty (d, DefaultRootWindow (d), va);      /* Reste einer alten Sitzung */
   signal (SIGTERM, stopp);
   signal (SIGINT, stopp);
 
-  double ist = -1;
+  double ist = TAG, gesetzt = -1;
+  double vorschau = vorschau_lesen (d, va), vorschau_bis = vorschau ? jetzt () + VORSCHAU_HALTEN : 0;
+  double letztes = jetzt ();
   time_t mt = datei_zeit ();
   struct pollfd pf = { ConnectionNumber (d), POLLIN, 0 };
   int neu_setzen = 1;
@@ -356,26 +417,57 @@ int main (int argc, char **argv)
           XEvent ev;
           XNextEvent (d, &ev);
           if (ev.type == rr_ev + RRScreenChangeNotify || ev.type == rr_ev + RRNotify)
-            neu_setzen = 1;        /* anderer Bildschirm angesteckt: Farbtabelle neu schreiben */
+            {
+              neu_setzen = 1;      /* anderer Bildschirm angesteckt: Farbtabelle neu schreiben */
+              bildschirme_neu ();
+            }
+          else if (ev.type == PropertyNotify && ev.xproperty.atom == va)
+            {
+              vorschau = ev.xproperty.state == PropertyNewValue ? vorschau_lesen (d, va) : 0;
+              vorschau_bis = vorschau ? jetzt () + VORSCHAU_HALTEN : 0;
+            }
+        }
+      double nun = jetzt ();
+      if (vorschau && nun >= vorschau_bis)
+        {
+          vorschau = 0;
+          XDeleteProperty (d, DefaultRootWindow (d), va);
+          XFlush (d);
         }
       time_t m = datei_zeit ();
       if (m != mt) { mt = m; lesen (&e); }
       t = time (NULL);
       if (e.manuell[0] && t >= e.manuell_bis) { e.manuell[0] = 0; schreiben (&e); mt = datei_zeit (); }
-      double soll = TAG + (e.waerme - TAG) * anteil (&e, t);
-      if (ist < 0) ist = TAG;
-      if (fabs (soll - ist) > 1 || neu_setzen)
+      double soll = vorschau ? vorschau : TAG + (e.waerme - TAG) * anteil (&e, t);
+      /* Weich gleiten, 60 Bilder pro Sekunde, zeitbasiert (gleich schnell, egal wie oft wir dran sind):
+       * beim Ziehen am Regler folgt die Farbe flink (Zeitkonstante 90 ms), sonst ruhig (0,45 s, wie am Mac). */
+      double dt = nun - letztes;
+      letztes = nun;
+      if (dt > 0.1 || dt <= 0) dt = 1.0 / 60;
+      if (fabs (soll - ist) > 0.5)
         {
-          /* sanft hin (ca. 2 Sekunden), wie beim Mac */
-          double schritt = fabs (soll - ist) > 60 ? (soll - ist) / 40.0 : soll - ist;
-          if (fabs (schritt) < 25 && fabs (soll - ist) > 25) schritt = soll > ist ? 25 : -25;
-          ist += schritt;
-          if ((schritt > 0 && ist > soll) || (schritt < 0 && ist < soll)) ist = soll;
-          setzen (d, ist);
-          neu_setzen = 0;
-          if (fabs (soll - ist) > 1) { poll (&pf, 1, 50); continue; }
+          double tau = vorschau ? 0.09 : 0.45;
+          double neu = ist + (soll - ist) * (1 - exp (-dt / tau));
+          if (fabs (soll - neu) < 3) neu = soll;     /* letzter Rest: nicht ewig nachkriechen */
+          ist = neu;
         }
-      poll (&pf, 1, 1000);
+      else ist = soll;
+      /* nur schreiben, wenn sich sichtbar etwas aendert (unter 1 K sieht niemand) */
+      if (neu_setzen || fabs (ist - gesetzt) >= 1 || (ist == soll && ist != gesetzt))
+        {
+          setzen (d, ist);
+          gesetzt = ist;
+          neu_setzen = 0;
+        }
+      if (ist != soll) { poll (&pf, 1, 16); continue; }
+      /* ruhig: aufwachen bei X-Ereignis, Ende der Vorschau oder spaetestens nach 1 s (Plan, Datei) */
+      int warte = 1000;
+      if (vorschau)
+        {
+          int b = (int) ((vorschau_bis - nun) * 1000) + 1;
+          if (b < warte) warte = b < 1 ? 1 : b;
+        }
+      poll (&pf, 1, warte);
     }
   setzen (d, TAG);
   XCloseDisplay (d);
