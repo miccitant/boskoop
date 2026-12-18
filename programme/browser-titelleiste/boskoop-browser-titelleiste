@@ -48,8 +48,22 @@ def merken(pfad):
 
 
 def laeuft(basis):
-    # Chromium legt beim Start den Link SingletonLock an und entfernt ihn beim Beenden
-    return os.path.islink(os.path.join(basis, "SingletonLock"))
+    """Chromium legt beim Start den Link SingletonLock -> "rechner-PID" an. Nach einem Absturz bleibt er
+    liegen, darum wie Chromium selbst nachsehen, ob dieser Prozess auf diesem Rechner noch lebt."""
+    try:
+        ziel = os.readlink(os.path.join(basis, "SingletonLock"))
+    except OSError:
+        return False
+    rechner, _, pid = ziel.rpartition("-")
+    if rechner != os.uname().nodename or not pid.isdigit():
+        return True                     # anderer Rechner (geteiltes Heimverzeichnis): lieber nicht anfassen
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def schreiben(datei, daten):
