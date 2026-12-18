@@ -1,0 +1,2 @@
+# boskoop: beim Anstecken eines PreSonus Studio 1810 (194f:0106) den passenden Treiber einrichten (einmal je Kernel).
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="194f", ATTR{idProduct}=="0106", TAG+="systemd", ENV{SYSTEMD_WANTS}+="boskoop-studio1810.service"

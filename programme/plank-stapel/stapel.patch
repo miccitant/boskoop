@@ -280,7 +280,7 @@
  		Gee.ArrayList<Gtk.MenuItem> get_file_menu_items ()
  		{
  			var items = new Gee.ArrayList<Gtk.MenuItem> ();
-@@ -397,4 +533,847 @@
+@@ -397,4 +533,851 @@
  			return "Unknown";
  		}
  	}
@@ -1053,6 +1053,10 @@
 +			l.wrap = true;
 +			l.wrap_mode = Pango.WrapMode.WORD_CHAR;
 +			l.ellipsize = Pango.EllipsizeMode.END;
++			// lange Namen ohne Bindestrich umbrechen (sonst "abendhuegel.j-pg")
++			var attrs = new Pango.AttrList ();
++			attrs.insert (Pango.attr_insert_hyphens_new (false));
++			l.attributes = attrs;
 +			l.justify = Gtk.Justification.CENTER;
 +			box.pack_start (l, false, false, 0);
 +			b.add (box);

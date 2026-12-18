@@ -18,6 +18,16 @@ put() { install -D -m "$3" "$1" "$R/$2"; }
 THEMEN="WhiteSur WhiteSur-dark WhiteSur-light"
 BAU=$(mktemp -d); trap 'rm -rf "$BAU"' EXIT
 
+# ---------- Kernel-Updates nie wegen eines Zusatz-Treibers abbrechen ----------
+# Baut ein DKMS-Treiber (APFS, WLAN, Kamera) fuer einen neuen Kernel nicht, brach bisher das ganze Update ab und der
+# Kernel blieb halb installiert. Mit dieser Datei wird der Kernel trotzdem fertig eingerichtet; der Treiber fehlt
+# dann nur fuer diesen Kernel (die boskoop-Wache baut den WLAN-Treiber nach und meldet, wenn es nicht geht).
+put $C/paket/dkms-ohne-abbruch etc/dkms/no-autoinstall-errors 644
+
+# ---------- Live-Stick: Bildschirm bleibt an, sperrt nicht (waehrend der Installation) ----------
+put $C/programme/live-wach/boskoop-live-wach         usr/local/bin/boskoop-live-wach 755
+put $C/programme/live-wach/boskoop-live-wach.desktop etc/xdg/autostart/boskoop-live-wach.desktop 644
+
 # ---------- Akku-Limit ----------
 cc -O2 -o "$BAU/smc-akku" "$C/programme/akku-limit/smc-akku.c"
 put $BAU/smc-akku                                  usr/local/bin/smc-akku 755
@@ -43,6 +53,10 @@ gcc -O2 -o "$BAU/boskoop-hintergrund-frueh" "$C/programme/flink/boskoop-hintergr
 put "$BAU/boskoop-hintergrund-frueh" usr/local/bin/boskoop-hintergrund-frueh 755
 put $C/programme/flink/xsession-hintergrund-frueh etc/X11/Xsession.d/55boskoop-hintergrund-frueh 644
 put $C/programme/flink/xsession-dienste-frisch etc/X11/Xsession.d/55boskoop-dienste-frisch 644
+# Firefox scrollt das Trackpad pixelgenau und weich (siehe programme/firefox-scrollen/LIESMICH.md)
+put $C/programme/firefox-scrollen/xsession-firefox-xinput2 etc/X11/Xsession.d/55boskoop-firefox-xinput2 644
+put $C/programme/firefox-scrollen/boskoop-scrollen.js usr/lib/firefox/defaults/pref/boskoop-scrollen.js 644
+put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
 # Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644
 put $C/programme/flink/lightdm-ohne-flackern.conf usr/share/lightdm/lightdm.conf.d/60-boskoop-ohne-flackern.conf 644
@@ -123,6 +137,12 @@ put $SK/boskoop-vorschau usr/local/bin/boskoop-vorschau 755
 put $SK/boskoop-vorschau.desktop usr/local/share/applications/boskoop-vorschau.desktop 644
 put $SK/mimeapps.list usr/share/boskoop/mimeapps/schaukasten.list 644
 for f in "$SK"/schaukasten/*.py; do put "$f" "usr/lib/boskoop/schaukasten/$(basename "$f")" 644; done
+# Knipskiste: Fotos, Fotostreifen und Videos mit Effekten (wie Photo Booth), GStreamer, auch für Macs von 2008
+KK=$C/programme/knipskiste
+put $KK/boskoop-fotobox usr/local/bin/boskoop-fotobox 755
+put $KK/boskoop-fotobox.desktop usr/local/share/applications/boskoop-fotobox.desktop 644
+for f in "$KK"/knipskiste/*.py; do put "$f" "usr/lib/boskoop/knipskiste/$(basename "$f")" 644; done
+put $C/programme/pixel-symbole/symbole/fotobox.svg usr/share/icons/hicolor/scalable/apps/boskoop-fotobox.svg 644
 put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
@@ -222,6 +242,12 @@ put $KA/boskoop-kamera.desktop usr/share/boskoop/kamera/boskoop-kamera.desktop 6
 # auf Macs mit dieser Kamera etwas: Menue-Eintrag "Kamera einrichten" und einmal das Angebot, sie einzurichten.
 put $KA/boskoop-kamera-hinweis.desktop etc/xdg/autostart/boskoop-kamera-hinweis.desktop 644
 put $KA/at.macfixer.boskoop-kamera.policy usr/share/polkit-1/actions/at.macfixer.boskoop-kamera.policy 644
+# boskoop-isight: erste iSight (2006-2008) braucht Firmware; sie kommt aus dem Mac OS X auf dem Mac (nicht im Paket).
+# udev startet den Dienst nur, wenn so eine Kamera da ist (05ac:8300); der Installer nimmt sie ins neue System mit.
+put $KA/boskoop-isight usr/local/sbin/boskoop-isight 755
+put $KA/boskoop-isight.service etc/systemd/system/boskoop-isight.service 644
+put $KA/70-boskoop-isight.rules etc/udev/rules.d/70-boskoop-isight.rules 644
+put $KA/at.macfixer.boskoop-isight.policy usr/share/polkit-1/actions/at.macfixer.boskoop-isight.policy 644
 put $C/programme/sparsam/boskoop-sparsam.service etc/systemd/system/boskoop-sparsam.service 644
 # boskoop-extern: im Live-System "Auf externe Platte installieren" (Startteil nur auf die externe Platte, die
 # eingebaute bleibt unberuehrt). Symbol auf dem Schreibtisch nur im Live-System, im installierten System tut es nichts.
@@ -365,6 +391,8 @@ for f in "$MP"/boskoop-*.desktop; do put "$f" "usr/share/applications/$(basename
 put $MP/99boskoop-mac-namen    etc/apt/apt.conf.d/99boskoop-mac-namen 644
 put $MP/programme-konto        usr/share/boskoop/mac-programme/programme-konto 755
 put $MP/pdf-aktionen.py        usr/share/boskoop/mac-programme/pdf-aktionen.py 755
+# Thunderbird-Vorgaben (Mail wie am Mac, Kalender ohne Konto-Assistent); bisher nur vom ISO gesetzt
+put $MP/thunderbird-boskoop.js  usr/lib/thunderbird/defaults/pref/boskoop.js 644
 
 # ---------- Finder-Extras: Archive auspacken, Komprimieren, Objektanzahl ----------
 FE=$C/programme/finder-extras
@@ -382,6 +410,8 @@ put $FP/boskoop-fremdes-programm          usr/local/bin/boskoop-fremdes-programm
 put $FP/boskoop-fremdes-programm.desktop  usr/local/share/applications/boskoop-fremdes-programm.desktop 644
 put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
 put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
+put $FP/boskoop-flatpak                   usr/local/bin/boskoop-flatpak 755
+put $FP/boskoop-flatpak.desktop           usr/local/share/applications/boskoop-flatpak.desktop 644
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 
@@ -403,10 +433,19 @@ put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib
 
 # ---------- Dock: Flatpak-Starter mit falscher Fensterklasse (z.B. Signal zeigte zwei Symbole) ----------
 put $C/programme/dock-zuordnung/boskoop-fensterklasse.trigger  usr/share/flatpak/triggers/boskoop-fensterklasse.trigger 755
+# Flatpak-Programme unter boskoops eigenem Namen (LocalSend -> Brieftaube)
+put $C/programme/eigene-namen/boskoop-namen.trigger  usr/share/flatpak/triggers/boskoop-namen.trigger 755
 
 # ---------- PreSonus Studio 1810: Pro Audio + 96 kHz, sonst haengt es sich auf ----------
 put $C/programme/audio/51-boskoop-presonus-studio-1810.lua   usr/share/wireplumber/main.lua.d/51-boskoop-presonus-studio-1810.lua 644
 put $C/programme/audio/51-boskoop-presonus-studio-1810.conf  usr/share/wireplumber/wireplumber.conf.d/51-boskoop-presonus-studio-1810.conf 644
+put $C/programme/audio/51-boskoop-groesserer-puffer.conf     usr/share/pipewire/pipewire.conf.d/51-boskoop-groesserer-puffer.conf 644
+# Studio 1810: eigener snd-usb-audio (Linux 7.0.14 + 1810 wie 1810c) per DKMS, beim Anstecken eingerichtet
+ST=$C/programme/studio1810
+put $ST/boskoop-studio1810 usr/local/sbin/boskoop-studio1810 755
+put $ST/70-boskoop-studio1810.rules etc/udev/rules.d/70-boskoop-studio1810.rules 644
+put $ST/boskoop-studio1810.service etc/systemd/system/boskoop-studio1810.service 644
+for f in "$ST"/treiber-7.0/*; do put "$f" "usr/share/boskoop/studio1810/treiber-7.0/$(basename "$f")" 644; done
 
 # ---------- AirPlay-Lautsprecher als Tonausgabe (PipeWire RAOP) ----------
 put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/pipewire.conf.d/boskoop-airplay.conf 644
@@ -525,6 +564,9 @@ find "$R" -name '__pycache__' -prune -exec rm -rf {} +
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/schaukasten",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/schaukasten"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/knipskiste",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/knipskiste"
 # grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
 sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
     willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore \

@@ -20,13 +20,21 @@ Linux-Programme, die als einzelne `.AppImage`-Datei kommen (z. B. Obsidian, Jopl
 - **Nur öffnen:** einmal starten, ohne etwas abzulegen.
 - **Löschen:** die Datei aus `~/Programme` in den Papierkorb ziehen. Der Eintrag verschwindet beim nächsten Startversuch von selbst.
 - Fehlt `libfuse2`, startet die AppImage trotzdem (`APPIMAGE_EXTRACT_AND_RUN=1`).
-- `.deb`-Pakete öffnet weiter Mints Paket-Installer (Captain) mit „Installieren“-Knopf, `.flatpakref` der App Store.
+- `.deb`-Pakete öffnet Mints Paket-Installer (Captain) mit „Installieren“-Knopf.
+
+## Flatpak-Dateien: Doppelklick installiert
+
+`.flatpakref`, `.flatpak` und `.flatpakrepo` öffnet `boskoop-flatpak`: ein Hinweisfenster mit Name und Beschreibung, Knopf **Installieren**, Fortschrittsbalken, danach **… öffnen**. Ist das Programm schon da, gibt es gleich „Öffnen“.
+
+- Mints Anwendungsverwaltung (`mintinstall-fp-handler`) blieb bei `.flatpakref` auf der Startseite stehen und installierte nichts; für `.flatpak` war gar kein Programm eingetragen, Thunar fragte „Öffnen mit …“ (gefunden 2026-12-18 am MacBook Pro 2012).
+- Installiert systemweit (`flatpak install --system --from` bzw. `--bundle`; ein Bundle fragt nach dem Passwort). Konten ohne Admin-Rechte installieren nur für sich (`--user`).
+- Test ohne Fenster: `boskoop-flatpak --test Datei.flatpakref` Die Zuordnung `.deb` → `captain.desktop` trägt boskoop selbst ein: Mint verweist in `/usr/share/applications/mimeapps.list` auf das nicht installierte gdebi, sonst öffnete die Archivverwaltung die Pakete (gefunden 2026-12-17 mit Setzling-Linux.deb).
 
 ## Technik
 
 - Programme: `boskoop-fremdes-programm`, `boskoop-appimage`; Hinweisfenster wie am Mac (ohne Titelleiste, runde Ecken, Symbol oben, Knöpfe untereinander) aus `boskoop_hinweis.py` (nach `/usr/share/boskoop/lib`, auch für spätere Dialoge) (Python/GTK, läuft nur, solange der Dialog offen ist). Liste der Programme oben in der Datei (`PROGRAMME`).
-- Zuordnung: `/etc/xdg/mimeapps.list` für `application/x-apple-diskimage`, `application/x-xar` (.pkg), `.exe`- und `.msi`-Typen sowie `application/vnd.appimage`. Das boskoop-Paket trägt sie bei jeder Aktualisierung ein, aber nur, wenn noch nichts anderes eingestellt ist (z. B. Wine bleibt).
+- Zuordnung: `/etc/xdg/mimeapps.list` für `application/x-apple-diskimage`, `application/x-xar` (.pkg), `.exe`- und `.msi`-Typen sowie `application/vnd.appimage` und `application/vnd.debian.binary-package` (Captain). Das boskoop-Paket trägt sie bei jeder Aktualisierung ein, aber nur, wenn noch nichts anderes eingestellt ist (z. B. Wine bleibt).
 - Test ohne Fenster: `boskoop-fremdes-programm --test Discord.dmg`
 - Einzeln einrichten: `sudo sh einrichten.sh`, rückgängig `sudo sh zurueck.sh`.
 
-**English:** Double-clicking a Mac or Windows program (`.dmg`, `.pkg`, `.exe`, `.msi`) now explains that it won't run on Linux and offers the Linux version in one click: installs it from Flathub right in the dialog, the already installed app, a web app added to Applications, or the maker's download page. Unknown apps open the App Store with the name copied to the clipboard. `.dmg`/`.pkg` can still be unpacked with 7-Zip. Double-clicking an `.AppImage` asks once and then moves it to `~/Applications` (shown as `~/Programme` in German), makes it executable and adds it with its own name and icon to Applications and Spotlight.
+**English:** Double-clicking a Mac or Windows program (`.dmg`, `.pkg`, `.exe`, `.msi`) now explains that it won't run on Linux and offers the Linux version in one click: installs it from Flathub right in the dialog, the already installed app, a web app added to Applications, or the maker's download page. Unknown apps open the App Store with the name copied to the clipboard. Double-clicking a `.flatpakref`, `.flatpak` or `.flatpakrepo` file installs it in a small dialog (`boskoop-flatpak`), instead of Mint's Software Manager, which got stuck on its start page. `.dmg`/`.pkg` can still be unpacked with 7-Zip. Double-clicking an `.AppImage` asks once and then moves it to `~/Applications` (shown as `~/Programme` in German), makes it executable and adds it with its own name and icon to Applications and Spotlight.

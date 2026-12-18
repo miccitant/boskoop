@@ -129,6 +129,27 @@ passt (Emoji *e, gchar **woerter)
   return TRUE;
 }
 
+/* steht w am Wortanfang in t (bis zum Ende oder bis "ende")? */
+static gboolean
+wortanfang (const char *t, const char *ende, const char *w)
+{
+  for (const char *p = strstr (t, w); p && (!ende || p < ende); p = strstr (p + 1, w))
+    if (p == t || p[-1] == ' ' || p[-1] == '|' || p[-1] == '-') return TRUE;
+  return FALSE;
+}
+
+/* Rang fuer die Reihenfolge: 0 = im Namen am Wortanfang ("roter Apfel"), 1 = Stichwort beginnt so
+   ("Apfelsine"), 2 = irgendwo darin. Sonst kam bei "apfel" zuerst die Mandarine. */
+static int
+rang (Emoji *e, const char *w)
+{
+  if (!w || !*w) return 2;
+  const char *dn = strchr (e->de, '|'), *en = strchr (e->en, '|');
+  if (wortanfang (e->de, dn, w) || wortanfang (e->en, en, w)) return 0;
+  if (wortanfang (e->de, NULL, w) || wortanfang (e->en, NULL, w)) return 1;
+  return 2;
+}
+
 static Emoji *
 finde (const char *zeichen)
 {
@@ -153,8 +174,10 @@ fuellen (void)
     {
       Block *b = g_new0 (Block, 1);
       b->gruppe = -2; b->y = y; b->eintraege = g_ptr_array_new ();
-      for (guint i = 0; i < alle->len; i++)
-        if (passt (alle->pdata[i], woerter)) g_ptr_array_add (b->eintraege, alle->pdata[i]);
+      for (int r = 0; r < 3; r++)
+        for (guint i = 0; i < alle->len; i++)
+          if (passt (alle->pdata[i], woerter) && rang (alle->pdata[i], woerter[0]) == r)
+            g_ptr_array_add (b->eintraege, alle->pdata[i]);
       g_ptr_array_add (bloecke, b);
       y += KOPF + ((b->eintraege->len + SPALTEN - 1) / SPALTEN) * ZELLE;
     }

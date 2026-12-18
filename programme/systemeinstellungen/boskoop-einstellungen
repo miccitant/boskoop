@@ -369,6 +369,291 @@ def profilbild(name, groesse, voller_name=""):
     return da
 
 
+# ---------------------------------------------------------------- Profilbild-Ausschnitt (wie macOS)
+PROFILBILD_ORDNER = os.path.join(HOME, ".local", "share", "boskoop", "profilbild")
+
+
+def _profilbild_quelle_laden(pfad):
+    """Bild drehen wie die Kamera es sagt und auf hoechstens 2048 px (kurze Seite) bringen."""
+    pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
+    pb = pb.apply_embedded_orientation() or pb
+    w, h = pb.get_width(), pb.get_height()
+    k = min(w, h)
+    if k > 2048:
+        f = 2048 / k
+        pb = pb.scale_simple(max(1, round(w * f)), max(1, round(h * f)), GdkPixbuf.InterpType.HYPER)
+    return pb
+
+
+def profilbild_ausschnitt(fenster, pfad=None):
+    """Fenster zum Waehlen des Ausschnitts: Bild im Kreis verschieben, mit dem Regler (oder
+    Scrollen/Zwei Fingern) vergroessern. Speichert ~/.face (512x512) und merkt sich Original +
+    Ausschnitt, damit man spaeter weiter anpassen kann. Gibt True zurueck, wenn gesichert."""
+    import json
+    import cairo
+    orig = os.path.join(PROFILBILD_ORDNER, "original")
+    merk = os.path.join(PROFILBILD_ORDNER, "ausschnitt.json")
+    z = {"zoom": 1.0, "cx": 0.5, "cy": 0.5, "pb": None, "fl": None, "ziehen": None, "pfad": pfad}
+    if pfad is None:
+        # weiter bearbeiten: gemerktes Original, sonst das jetzige Bild
+        if os.path.isfile(orig):
+            z["pfad"] = orig
+            try:
+                with open(merk, encoding="utf-8") as f:
+                    m = json.load(f)
+                z["zoom"] = min(5.0, max(1.0, float(m.get("zoom", 1))))
+                z["cx"], z["cy"] = float(m.get("cx", 0.5)), float(m.get("cy", 0.5))
+            except (OSError, ValueError, TypeError):
+                pass
+        elif os.path.isfile(os.path.join(HOME, ".face")):
+            z["pfad"] = os.path.join(HOME, ".face")
+
+    KANTE = 280          # Kreis-Durchmesser
+    RAND = 36            # sichtbarer Rand um den Kreis (abgedunkelt, wie am Mac)
+    GROESSE = KANTE + 2 * RAND
+
+    d = Gtk.Dialog(title=_("Profilbild"), transient_for=fenster, modal=True)
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    sichern = d.add_button(_("Sichern"), Gtk.ResponseType.OK)
+    sichern.get_style_context().add_class("suggested-action")
+    sichern.set_sensitive(False)
+    d.set_default_response(Gtk.ResponseType.OK)
+    d.set_resizable(False)
+    box = d.get_content_area()
+    box.set_spacing(12)
+    box.set_border_width(16)
+    box.pack_start(label(_("Ziehe das Bild an die richtige Stelle und vergrößere es mit dem Regler."),
+                         "dim", xalign=0.5, wrap=True), False, False, 0)
+
+    stapel = Gtk.Stack()
+    stapel.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+    stapel.set_transition_duration(150)
+    da = Gtk.DrawingArea()
+    da.set_size_request(GROESSE, GROESSE)
+    da.set_halign(Gtk.Align.CENTER)
+    da.set_valign(Gtk.Align.CENTER)
+    da.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                  Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK |
+                  Gdk.EventMask.SMOOTH_SCROLL_MASK)
+    warten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    warten.set_valign(Gtk.Align.CENTER)
+    sp = Gtk.Spinner()
+    sp.set_size_request(28, 28)
+    sp.start()
+    warten.pack_start(sp, False, False, 0)
+    warte_text = label(_("Bild wird geladen …"), "dim", xalign=0.5)
+    warten.pack_start(warte_text, False, False, 0)
+    warten.set_size_request(GROESSE, GROESSE)
+    stapel.add_named(warten, "warten")
+    stapel.add_named(da, "bild")
+    box.pack_start(stapel, False, False, 0)
+
+    zeile_z = Gtk.Box(spacing=8)
+    klein = Gtk.Image.new_from_icon_name("zoom-out-symbolic", Gtk.IconSize.MENU)
+    gross = Gtk.Image.new_from_icon_name("zoom-in-symbolic", Gtk.IconSize.MENU)
+    regler = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1.0, 5.0, 0.01)
+    regler.set_draw_value(False)
+    regler.set_hexpand(True)
+    regler.set_value(z["zoom"])
+    regler.set_sensitive(False)
+    zeile_z.pack_start(klein, False, False, 0)
+    zeile_z.pack_start(regler, True, True, 0)
+    zeile_z.pack_start(gross, False, False, 0)
+    box.pack_start(zeile_z, False, False, 0)
+
+    anderes = Gtk.Button(label=_("Anderes Bild wählen …"))
+    anderes.set_halign(Gtk.Align.CENTER)
+    box.pack_start(anderes, False, False, 0)
+
+    def masse():
+        """Pixel des Arbeitsbilds pro Bildschirm-Pixel bei aktuellem Zoom."""
+        pb = z["pb"]
+        k = min(pb.get_width(), pb.get_height())
+        return KANTE * z["zoom"] / k        # Bildschirm-px je Bild-px
+
+    def begrenzen():
+        """Kreis muss immer ganz mit Bild gefuellt sein."""
+        pb = z["pb"]
+        w, h = pb.get_width(), pb.get_height()
+        halb = min(w, h) / z["zoom"] / 2
+        z["cx"] = min(max(z["cx"], halb / w), 1 - halb / w)
+        z["cy"] = min(max(z["cy"], halb / h), 1 - halb / h)
+
+    def malen(_w, cr):
+        if not z["pb"]:
+            return
+        pb = z["pb"]
+        if z["fl"] is None:
+            z["fl"] = Gdk.cairo_surface_create_from_pixbuf(pb, 1, da.get_window())
+        r = 10       # Vorschau mit runden Ecken
+        cr.new_sub_path()
+        cr.arc(GROESSE - r, r, r, -math.pi / 2, 0)
+        cr.arc(GROESSE - r, GROESSE - r, r, 0, math.pi / 2)
+        cr.arc(r, GROESSE - r, r, math.pi / 2, math.pi)
+        cr.arc(r, r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+        cr.clip()
+        s = masse()
+        mx = my = GROESSE / 2
+        ox = mx - z["cx"] * pb.get_width() * s
+        oy = my - z["cy"] * pb.get_height() * s
+        cr.save()
+        cr.translate(ox, oy)
+        cr.scale(s, s)
+        cr.set_source_surface(z["fl"], 0, 0)
+        cr.get_source().set_filter(cairo.FILTER_FAST if z["ziehen"] else cairo.FILTER_GOOD)
+        cr.paint()
+        cr.restore()
+        # aussen abdunkeln, Kreis frei lassen
+        cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+        cr.rectangle(0, 0, GROESSE, GROESSE)
+        cr.new_sub_path()
+        cr.arc(mx, my, KANTE / 2, 0, 2 * math.pi)
+        cr.set_source_rgba(0, 0, 0, 0.55)
+        cr.fill()
+        cr.new_sub_path()
+        cr.arc(mx, my, KANTE / 2, 0, 2 * math.pi)
+        cr.set_source_rgba(1, 1, 1, 0.9)
+        cr.set_line_width(1.5)
+        cr.stroke()
+
+    da.connect("draw", malen)
+
+    def zoom_setzen(wert):
+        if not z["pb"]:
+            return
+        z["zoom"] = min(5.0, max(1.0, wert))
+        begrenzen()
+        da.queue_draw()
+    regler.connect("value-changed", lambda r: zoom_setzen(r.get_value()))
+
+    def druecken(_w, ev):
+        if z["pb"] and ev.button == 1:
+            z["ziehen"] = (ev.x, ev.y, z["cx"], z["cy"])
+            fenster_c = da.get_window()
+            if fenster_c:
+                fenster_c.set_cursor(Gdk.Cursor.new_from_name(da.get_display(), "grabbing"))
+        return True
+
+    def loslassen(_w, ev):
+        if z["ziehen"]:
+            z["ziehen"] = None
+            fenster_c = da.get_window()
+            if fenster_c:
+                fenster_c.set_cursor(Gdk.Cursor.new_from_name(da.get_display(), "grab"))
+            da.queue_draw()
+        return True
+
+    def bewegen(_w, ev):
+        if z["ziehen"]:
+            x0, y0, cx0, cy0 = z["ziehen"]
+            s = masse()
+            z["cx"] = cx0 - (ev.x - x0) / s / z["pb"].get_width()
+            z["cy"] = cy0 - (ev.y - y0) / s / z["pb"].get_height()
+            begrenzen()
+            da.queue_draw()
+        return True
+
+    def scrollen(_w, ev):
+        if not z["pb"]:
+            return False
+        ok_, _dx, dy = ev.get_scroll_deltas()
+        if not ok_:
+            dy = {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(ev.direction, 0)
+        regler.set_value(z["zoom"] * (1 - dy * 0.08))
+        return True
+
+    da.connect("button-press-event", druecken)
+    da.connect("button-release-event", loslassen)
+    da.connect("motion-notify-event", bewegen)
+    da.connect("scroll-event", scrollen)
+    da.connect("realize", lambda w: w.get_window().set_cursor(
+        Gdk.Cursor.new_from_name(w.get_display(), "grab")))
+    zwei = Gtk.GestureZoom.new(da)
+    zwei.connect("begin", lambda g, _s: z.__setitem__("zoom0", z["zoom"]))
+    zwei.connect("scale-changed", lambda g, f: regler.set_value(z.get("zoom0", z["zoom"]) * f))
+    z["geste"] = zwei      # Geste lebt so lange wie das Fenster
+
+    def laden(pfad_neu, behalten=False):
+        stapel.set_visible_child_name("warten")
+        warte_text.set_text(_("Bild wird geladen …"))
+        sp.start()
+        sichern.set_sensitive(False)
+        regler.set_sensitive(False)
+
+        def fertig(pb):
+            sp.stop()
+            if pb is None:
+                warte_text.set_text(_("Dieses Bild lässt sich nicht öffnen."))
+                return False
+            z["pb"], z["fl"], z["pfad"] = pb, None, pfad_neu
+            if not behalten:
+                w, h = pb.get_width(), pb.get_height()
+                z["zoom"], z["cx"] = 1.0, 0.5
+                # Hochformat: etwas oberhalb der Mitte, dort sitzt meist das Gesicht
+                z["cy"] = 0.5 if w >= h else (0.35 * (h - w) + w / 2) / h
+            begrenzen()
+            regler.set_value(z["zoom"])
+            regler.set_sensitive(True)
+            sichern.set_sensitive(True)
+            stapel.set_visible_child_name("bild")
+            da.queue_draw()
+            return False
+        im_hintergrund(lambda: _profilbild_quelle_laden(pfad_neu), fertig)
+
+    def anderes_bild():
+        fc = Gtk.FileChooserNative.new(_("Bild wählen"), d, Gtk.FileChooserAction.OPEN, None, None)
+        f = Gtk.FileFilter()
+        f.add_pixbuf_formats()
+        fc.set_filter(f)
+        bilder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        if bilder and os.path.isdir(bilder):
+            fc.set_current_folder(bilder)
+        if fc.run() == Gtk.ResponseType.ACCEPT and fc.get_filename():
+            laden(fc.get_filename())
+        fc.destroy()
+    anderes.connect("clicked", lambda _b: anderes_bild())
+
+    d.show_all()
+    if z["pfad"]:
+        laden(z["pfad"], behalten=True)
+    else:
+        GLib.idle_add(lambda: (anderes_bild(), False)[1])
+    gesichert = False
+    while True:
+        antwort = d.run()
+        if antwort != Gtk.ResponseType.OK or not z["pb"]:
+            break
+        pb = z["pb"]
+        w, h = pb.get_width(), pb.get_height()
+        k = min(w, h) / z["zoom"]
+        x = int(round(z["cx"] * w - k / 2))
+        y = int(round(z["cy"] * h - k / 2))
+        ki = max(1, int(round(k)))
+        x, y = min(max(0, x), w - ki), min(max(0, y), h - ki)
+        try:
+            aus = pb.new_subpixbuf(x, y, ki, ki).scale_simple(512, 512, GdkPixbuf.InterpType.HYPER)
+            os.makedirs(PROFILBILD_ORDNER, exist_ok=True)
+            if os.path.realpath(z["pfad"]) != os.path.realpath(orig):
+                # Original (schon gedreht, hoechstens 2048 px) merken, damit "Bearbeiten" spaeter geht
+                pb.savev(orig + ".neu", "png", [], [])
+                os.replace(orig + ".neu", orig)
+            with open(merk, "w", encoding="utf-8") as f:
+                json.dump({"zoom": round(z["zoom"], 4), "cx": round(z["cx"], 5), "cy": round(z["cy"], 5)}, f)
+            face = os.path.join(HOME, ".face")
+            aus.savev(face + ".neu", "png", [], [])
+            os.replace(face + ".neu", face)
+            gesichert = True
+            break
+        except (GLib.Error, OSError):
+            warte_text.set_text(_("Das Bild konnte nicht gesichert werden."))
+            stapel.set_visible_child_name("warten")
+            sp.stop()
+            sichern.set_sensitive(False)
+    d.destroy()
+    return gesichert
+
+
 def voller_name(name):
     try:
         g = pwd.getpwnam(name).pw_gecos.split(",")[0].strip()
@@ -3743,7 +4028,11 @@ def bereich_bildschirmzeit(fenster):
                                             befehle=["users-admin"]),
                              programm_knopf(_("Zeiten und Filter festlegen …"), "tuxsitter", "tuxsitter-gui",
                                             "io.github.chpusch.tuxsitter",
-                                            befehle=["tuxsitter-gui", "tuxsitter"])), False, False, 0)
+                                            befehle=["tuxsitter-gui", "tuxsitter"])
+                             # aeltere Installationen ohne Tuxsitter: ueber den Pfluecker nachholen
+                             or programm_knopf(_("Kinderschutz installieren …"),
+                                               befehle=[["boskoop-pfluecker", "https://github.com/chpusch/tuxsitter"]])),
+                 False, False, 0)
     return s
 
 
@@ -3780,27 +4069,25 @@ def bereich_konto(fenster):
     vn = voller_name(BENUTZER)
     oben = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     pb = profilbild(BENUTZER, 84, vn)
-    pb.set_halign(Gtk.Align.CENTER)
-    oben.pack_start(pb, False, False, 6)
+    # wie am Mac: ein Klick aufs Bild oeffnet den Ausschnitt-Waehler
+    pb_knopf = Gtk.EventBox()
+    pb_knopf.set_halign(Gtk.Align.CENTER)
+    pb_knopf.add(pb)
+    pb_knopf.set_tooltip_text(_("Bild bearbeiten"))
+    pb_knopf.connect("realize", lambda w: w.get_window().set_cursor(
+        Gdk.Cursor.new_from_name(w.get_display(), "pointer")))
+    pb_knopf.connect("button-release-event", lambda _w, ev: ev.button == 1 and bild_waehlen())
+    oben.pack_start(pb_knopf, False, False, 6)
     oben.pack_start(label(vn, "riesig", xalign=0.5), False, False, 0)
     oben.pack_start(label(BENUTZER + "@" + platform.node(), "dim", xalign=0.5), False, False, 0)
     s.pack_start(oben, False, False, 0)
 
     def bild_waehlen():
-        d = Gtk.FileChooserNative.new(_("Bild wählen"), fenster, Gtk.FileChooserAction.OPEN, None, None)
-        f = Gtk.FileFilter()
-        f.add_pixbuf_formats()
-        d.set_filter(f)
-        if d.run() == Gtk.ResponseType.ACCEPT:
-            try:
-                pbx = quadrat_bild(d.get_filename(), 512)
-                pbx.savev(os.path.join(HOME, ".face"), "png", [], [])
-            except GLib.Error:
-                return
+        if profilbild_ausschnitt(fenster):
             fenster.benutzerkarte_neu()
             fenster.zeige("konto", neu=True)
     s.pack_start(gruppe(
-        zeile(_("Bild"), knopf(_("Ändern …"), bild_waehlen)),
+        zeile(_("Bild"), knopf(_("Bearbeiten …"), bild_waehlen)),
         zeile(_("Kontotyp"), wert_label(_("Administrator") if ist_admin(BENUTZER) else _("Standard"))),
         zeile(_("Passwörter"), pfeil=True, bei_klick=lambda: fenster.zeige("passwoerter"),
               kachel=Kachel("grau", "dialog-password-symbolic", 24)),

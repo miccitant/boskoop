@@ -65,7 +65,9 @@ KV=$(ls /lib/modules | sort -V | tail -1)
 apt-get install -y "linux-headers-$KV" broadcom-sta-dkms || echo "HINWEIS: Broadcom-Paket nicht installiert"
 ZULETZT='APFS-Treiber (nur lesen) fuer neuere Mac-Festplatten'
 # APFS-Treiber (nur lesen) fuer neuere Mac-Festplatten
-apt-get install -y apfs-dkms || echo "HINWEIS: apfs-dkms nicht installiert"
+# die neuere Fassung aus paket/fremd (die aus Ubuntu 24.04 baut ab Linux 7.0 nicht mehr), sonst die von Ubuntu
+A=$(ls /tmp/debs/apfs-dkms_*.deb 2>/dev/null | sort -V | tail -1)
+apt-get install -y ${A:-apfs-dkms} || echo "HINWEIS: apfs-dkms nicht installiert"
 dkms autoinstall -k "$KV" || true
 if ls /lib/modules/"$KV"/updates/dkms/apfs.ko* >/dev/null 2>&1; then echo "APFS-Treiber fuer $KV gebaut."
 else echo "HINWEIS: APFS-Treiber NICHT gebaut (Mac-Festplatten mit APFS nicht lesbar)"; dpkg --configure -a || true; fi
@@ -108,6 +110,20 @@ apt-get install -y --no-install-recommends grub-efi-ia32-bin mtools
 mkdir -p /usr/share/boskoop/efi32
 GV=$(dpkg-query -W -f='${Version}' grub-efi-ia32-bin)   # gleiche Version wie grub-common im System
 ( cd /usr/share/boskoop/efi32 && apt-get download "grub-efi-ia32-bin=$GV" ) || echo "HINWEIS: grub-efi-ia32-bin.deb nicht geladen (Reserve fuer boskoop-efi32)"
+ZULETZT='Bildschirmzeit: Tuxsitter (Kinderschutz) vorinstalliert'
+# Bildschirmzeit: Tuxsitter (github.com/chpusch/tuxsitter, GPL) vorinstalliert, damit Eltern in den
+# Systemeinstellungen > Bildschirmzeit gleich Zeiten und Filter festlegen koennen. Tut nichts, solange kein
+# Kind eingetragen ist (kein Filter, keine Browser-Regeln; die Zeitanzeige bleibt versteckt).
+# Feste Version mit Pruefsumme; neuere Versionen meldet Tuxsitter selbst.
+TUX=0.4.4; TUXSHA=f571ad1b5eb001598269e39129d552527bf9e156c6e8264900bd4c3b61aeb712
+if netz curl -fsSL -o /tmp/tuxsitter.deb "https://github.com/chpusch/tuxsitter/releases/download/v$TUX/tuxsitter_${TUX}_all.deb" \
+   && echo "$TUXSHA  /tmp/tuxsitter.deb" | sha256sum -c - \
+   && netz apt-get install -y /tmp/tuxsitter.deb; then
+    # im chroot startet postinst die Dienste nicht (kein laufendes systemd): hier fest einschalten
+    systemctl enable tuxsitter.service tuxsitter-dns.service || echo "HINWEIS: Tuxsitter-Dienste nicht eingeschaltet"
+else echo "HINWEIS: Tuxsitter nicht installiert (Bildschirmzeit ohne Zeiten und Filter)"; fi
+rm -f /tmp/tuxsitter.deb
+
 ZULETZT='Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeig'
 # Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeigt dessen normales Startmenue
 # (alle GRUB-Module eingebaut, sonst meldet "search" fehlende Dateisystem-Module)
@@ -224,6 +240,15 @@ glib-compile-schemas /usr/share/glib-2.0/schemas
 gtk-update-icon-cache -f /usr/share/icons/WhiteSur 2>/dev/null || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 gtk-update-icon-cache -f /usr/share/icons/WhiteSur-dark 2>/dev/null || true
+
+ZULETZT='Live-Stick: Abzieh-Hinweis beim Neustart auch auf Deutsch'
+# Live-Stick: Abzieh-Hinweis beim Neustart auch auf Deutsch (casper hat dafuer keine Uebersetzung)
+if [ -f /usr/sbin/casper-stop ] || [ -f /sbin/casper-stop ]; then
+    CS=$(ls /usr/sbin/casper-stop /sbin/casper-stop 2>/dev/null | head -1)
+    sed -i -e 's|MSG="Please remove the installation medium, then press ENTER: "|MSG="Bitte den USB-Stick abziehen, dann Eingabetaste drücken. / Please remove the USB stick, then press ENTER. "|' \
+           -e 's|MSG_FALLBACK="Please remove the installation medium, then reboot."|MSG_FALLBACK="Bitte den USB-Stick abziehen und neu starten. / Please remove the USB stick, then reboot."|' "$CS"
+    grep -q 'USB-Stick abziehen' "$CS" || echo "HINWEIS: casper-stop-Hinweis nicht uebersetzt"
+fi
 
 ZULETZT='Aufraeumen'
 # Aufraeumen

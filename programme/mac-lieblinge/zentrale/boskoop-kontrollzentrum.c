@@ -579,13 +579,58 @@ ns_speichern (GtkWidget *fenster)
   g_free (ordner); g_strfreev (zeilen); g_free (alt); g_string_free (neu, TRUE);
 }
 
+/* Vorschau beim Ziehen: nur die Kelvin an den Hintergrunddienst geben (Eigenschaft am Wurzelfenster),
+ * der gleitet weich dorthin.  Kein eigenes Programm je Reglerschritt mehr: die kaempften frueher
+ * gegeneinander und sprangen nach 2 s zurueck -> Flackern. */
+static gboolean ns_gedrueckt;
+static guint ns_halten;
+
+static void
+ns_vorschau_senden (int k)
+{
+  long v = k;
+  GdkDisplay *d = gdk_display_get_default ();
+  gdk_property_change (gdk_get_default_root_window (), gdk_atom_intern_static_string ("_BOSKOOP_NACHTSCHICHT_VORSCHAU"),
+                       gdk_atom_intern_static_string ("CARDINAL"), 32, GDK_PROP_MODE_REPLACE, (const guchar *) &v, 1);
+  gdk_display_flush (d);
+}
+
+static gboolean
+ns_halten_tick (gpointer r)
+{
+  /* Finger noch auf dem Regler: Vorschau stehen lassen (der Dienst laesst sie sonst nach 2 s los) */
+  if (!ns_gedrueckt) { ns_halten = 0; return G_SOURCE_REMOVE; }
+  ns_vorschau_senden ((int) gtk_range_get_value (GTK_RANGE (r)));
+  return G_SOURCE_CONTINUE;
+}
+
+static gboolean
+ns_druck (GtkWidget *r, GdkEventButton *e, gpointer u)
+{
+  (void) u;
+  ns_gedrueckt = e->type == GDK_BUTTON_PRESS;
+  if (ns_gedrueckt)
+    {
+      ns_vorschau_senden ((int) gtk_range_get_value (GTK_RANGE (r)));
+      if (!ns_halten) ns_halten = g_timeout_add (1000, ns_halten_tick, r);
+    }
+  return FALSE;
+}
+
 static void
 ns_vorschau (GtkRange *r, gpointer u)
 {
   (void) u;
-  gchar *b = g_strdup_printf ("boskoop-nachtschicht vorschau %d 2", (int) gtk_range_get_value (r));
-  zentrale_starten (b);
-  g_free (b);
+  ns_vorschau_senden ((int) gtk_range_get_value (r));
+}
+
+static void
+ns_vorschau_ende (void)
+{
+  ns_gedrueckt = FALSE;
+  if (ns_halten) { g_source_remove (ns_halten); ns_halten = 0; }
+  gdk_property_delete (gdk_get_default_root_window (), gdk_atom_intern_static_string ("_BOSKOOP_NACHTSCHICHT_VORSCHAU"));
+  gdk_display_flush (gdk_display_get_default ());
 }
 
 static void
@@ -593,6 +638,7 @@ ns_fertig (GtkWidget *b, GtkWidget *fenster)
 {
   (void) b;
   ns_speichern (fenster);
+  ns_vorschau_ende ();       /* Dienst gleitet vom Vorschauwert weich zum gespeicherten Stand */
   gtk_widget_destroy (fenster);
 }
 
@@ -601,6 +647,7 @@ ns_zu (GtkWidget *fenster, GdkEvent *e, gpointer u)
 {
   (void) e; (void) u;
   ns_speichern (fenster);
+  ns_vorschau_ende ();
   return FALSE;
 }
 
@@ -608,6 +655,9 @@ ns_zu (GtkWidget *fenster, GdkEvent *e, gpointer u)
 static void
 ns_einstellungen (GtkApplication *app)
 {
+  /* Der Hintergrunddienst zeigt die Vorschau; laeuft er nicht (von Hand beendet), jetzt starten.
+   * Laeuft er schon, beendet sich der zweite sofort. */
+  zentrale_starten ("boskoop-nachtschicht");
   GtkWidget *w = gtk_application_window_new (app);
   gtk_window_set_title (GTK_WINDOW (w), _("Kerzenlicht"));
   gtk_window_set_position (GTK_WINDOW (w), GTK_WIN_POS_CENTER);
@@ -682,6 +732,8 @@ ns_einstellungen (GtkApplication *app)
   g_object_set_data_full (G_OBJECT (w), "pfad", pfad, g_free);
 
   g_signal_connect (s, "value-changed", G_CALLBACK (ns_vorschau), NULL);
+  g_signal_connect (s, "button-press-event", G_CALLBACK (ns_druck), NULL);
+  g_signal_connect (s, "button-release-event", G_CALLBACK (ns_druck), NULL);
   g_signal_connect (ok, "clicked", G_CALLBACK (ns_fertig), w);
   g_signal_connect (w, "delete-event", G_CALLBACK (ns_zu), NULL);
   gtk_widget_show_all (w);

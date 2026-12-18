@@ -1,0 +1,50 @@
+# Setzling für Linux (programme/setzling-linux): testen, als .deb und .rpm bauen und veroeffentlichen.
+# Feste Links: https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb
+#              https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm
+name: Setzling Linux
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['programme/setzling-linux/**', 'programme/setzling/Setzling.app/Contents/Resources/**',
+            '.github/workflows/setzling-linux.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bauen:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Werkzeug
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q python3-gi gir1.2-gtk-3.0 xvfb rpm
+
+      - name: Probelauf (Regeln, Laden, Schreiben, ganze Oberflaeche DE/EN)
+        run: /usr/bin/python3 programme/setzling-linux/test/test.py
+
+      - name: Pakete bauen und probehalber installieren
+        run: |
+          sh programme/setzling-linux/pakete-bauen.sh dist
+          sudo apt-get install -y -q ./dist/Setzling-Linux.deb
+          setzling --version
+          rpm -qpR dist/Setzling-Linux.rpm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Setzling-Linux
+          path: dist/
+
+      - name: Veroeffentlichen (nur main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view setzling >/dev/null 2>&1 || \
+            gh release create setzling --title "Setzling – boskoop-Stick machen" --latest=false \
+              --notes "Setzling lädt boskoop, prüft es und schreibt es auf einen USB-Stick. Mac: programme/setzling, Linux: programme/setzling-linux"
+          gh release upload setzling dist/Setzling-Linux.deb dist/Setzling-Linux.rpm --clobber
