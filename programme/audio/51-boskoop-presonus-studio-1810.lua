@@ -37,6 +37,9 @@ table.insert(alsa_monitor.rules, {
   apply_properties = {
     ["audio.rate"] = 96000,
     ["node.force-rate"] = 96000,
+    -- 1024 Werte sind bei 96 kHz nur 10,7 ms; auf aelteren Macs setzte Spotify dann ab und zu aus.
+    -- 2048 (21 ms) als Vorgabe; Musikprogramme, die weniger verlangen, bekommen weiterhin weniger.
+    ["node.latency"] = "2048/96000",
   },
 })
 
@@ -50,6 +53,8 @@ table.insert(alsa_monitor.rules, {
   },
   apply_properties = {
     ["node.description"] = "Studio 1810",
+    -- Ausgang gibt den Takt vor (sonst der Eingang mit 2500; dessen Aussetzer liessen Musik stocken).
+    ["priority.driver"] = 3000,
     ["audio.channels"] = 8,
     ["audio.position"] = "[ FL FR AUX2 AUX3 AUX4 AUX5 AUX6 AUX7 ]",
   },
