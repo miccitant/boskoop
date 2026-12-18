@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=boskoop Downloads
+Comment=Offers to install apps right after downloading them
+Comment[de]=Bietet heruntergeladene Programme gleich zum Installieren an
+Exec=sh -c 'systemctl --user import-environment DISPLAY XAUTHORITY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP LANG LANGUAGE LC_ALL LC_MESSAGES; systemctl --user start boskoop-downloads.path'
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

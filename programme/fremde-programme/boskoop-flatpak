@@ -254,34 +254,70 @@ def befehl(pfad, d, ort):
     return ["flatpak", "remote-add", ort, "--if-not-exists", "--from", d["quelle_name"], pfad]
 
 
+FEHLER_DATEI = os.path.expanduser("~/.cache/boskoop/flatpak-letzter-fehler.txt")
+
+
+def flathub_fuers_konto():
+    """Fuers eigene Konto braucht flatpak eine eigene Quelle, um fehlende Laufzeiten zu laden."""
+    if subprocess.run(["flatpak", "remotes", "--user", "--columns=name"], stdout=subprocess.PIPE,
+                      stderr=subprocess.DEVNULL, text=True).stdout.split().count("flathub"):
+        return
+    subprocess.run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+                    "https://dl.flathub.org/repo/flathub.flatpakrepo"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def fehlerzeile(ausgabe):
+    """Letzte Zeile mit "error" (fuer den Hinweis, damit ein Foto davon weiterhilft)."""
+    zeilen = [z.strip() for z in re.split(r"[\r\n]+", ausgabe) if z.strip()]
+    for z in reversed(zeilen):
+        if "error" in z.lower() or "fehler" in z.lower():
+            return re.sub(r"^(error|fehler):\s*", "", z, flags=re.I)[:200]
+    return zeilen[-1][:200] if zeilen else ""
+
+
 def ausfuehren(pfad, d):
-    """Installiert systemweit (Passwortabfrage kommt vom System), ohne Admin-Rechte nur fuers eigene Konto.
-    -> (erfolg, grund) mit grund in netz|abgebrochen|baustein|arch|kaputt|anders"""
+    """Installiert systemweit (Passwortabfrage kommt vom System); klappt das nicht (keine Admin-Rechte,
+    Passwortfenster kam nicht), fuers eigene Konto. -> (erfolg, grund, fehlerzeile)
+    grund: netz|abgebrochen|baustein|arch|kaputt|anders"""
     orte = ["--system", "--user"] if ist_admin() else ["--user"]
+    protokoll = []
     ausgabe = ""
     for ort in orte:
+        if ort == "--user" and d["art"] != "repo":
+            flathub_fuers_konto()
         r = subprocess.run(befehl(pfad, d, ort), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         ausgabe = r.stdout or ""
+        protokoll.append("$ %s\n%s" % (" ".join(befehl(pfad, d, ort)), ausgabe))
         klein = ausgabe.lower()
         if r.returncode == 0 or "already installed" in klein or (d["kennung"] and installiert(d["kennung"])):
-            return True, ""
-        if "not authorized" in klein or "dismissed" in klein or "authentication" in klein:
-            return False, "abgebrochen"
-        if ort == "--system" and ("permission" in klein or "polkit" in klein):
+            return True, "", ""
+        if "dismissed" in klein or "cancelled" in klein or "canceled" in klein:
+            return False, "abgebrochen", ""
+        if ort == "--system" and any(w in klein for w in ("not allowed", "not authorized", "permission",
+                                                           "polkit", "authentication", "authoriz")):
             continue                                       # kein Systemrecht: fuers eigene Konto versuchen
         break
+    try:
+        os.makedirs(os.path.dirname(FEHLER_DATEI), exist_ok=True)
+        with open(FEHLER_DATEI, "w", encoding="utf-8") as f:
+            f.write("\n".join(protokoll))
+    except OSError:
+        pass
     klein = ausgabe.lower()
-    if any(w in klein for w in ("network", "resolve", "could not connect", "timeout", "unable to connect",
-                                "while fetching", "can't fetch", "curl")):
-        return False, "netz"
-    if "requires the runtime" in klein or "runtime" in klein and "not found" in klein:
-        return False, "baustein"
+    zeile = fehlerzeile(ausgabe)
+    if any(w in klein for w in ("could not resolve", "could not connect", "timeout", "timed out",
+                                "unable to connect", "network is unreachable", "while fetching", "can't fetch")):
+        return False, "netz", zeile
+    if "requires the runtime" in klein or ("runtime" in klein and "not found" in klein):
+        return False, "baustein", zeile
     if "architecture" in klein:
-        return False, "arch"
-    if "invalid" in klein or "not a" in klein or "corrupt" in klein or "parse" in klein:
-        return False, "kaputt"
+        return False, "arch", zeile
+    if any(w in klein for w in ("not a valid", "invalid bundle", "corrupt", "truncated", "unexpected end",
+                                "bad bundle", "not a flatpak")):
+        return False, "kaputt", zeile
     sys.stderr.write(ausgabe[-1500:])
-    return False, "anders"
+    return False, "anders", zeile
 
 
 def starten(befehl_):
@@ -360,14 +396,14 @@ def dialog(pfad):
 
         def arbeit():
             vorher = programme_jetzt()
-            erfolg, grund = ausfuehren(pfad, d)
+            erfolg, grund, zeile = ausfuehren(pfad, d)
             if erfolg and not d["kennung"] and d["art"] == "bundle":
                 neu = sorted(programme_jetzt() - vorher)
                 if neu:
                     d["kennung"] = neu[0]
-            GLib.idle_add(fertig, erfolg, grund)
+            GLib.idle_add(fertig, erfolg, grund, zeile)
 
-        def fertig(erfolg, grund):
+        def fertig(erfolg, grund, zeile):
             h.balken(False)
             h.gesperrt(False)
             if erfolg:
@@ -402,7 +438,9 @@ def dialog(pfad):
             elif grund == "kaputt":
                 h.status(_("Die Datei ist unvollständig oder beschädigt. Bitte noch einmal herunterladen."))
             else:
-                h.status(_("Das Installieren hat nicht geklappt."))
+                h.status(_("Das Installieren hat nicht geklappt.") + ("\n\n" + zeile if zeile else ""))
+            if not erfolg and zeile and grund in ("baustein", "arch", "kaputt"):
+                h.status(h.status_label.get_text() + "\n\n" + zeile)
 
         threading.Thread(target=arbeit, daemon=True).start()
 

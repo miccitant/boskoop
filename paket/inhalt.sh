@@ -110,7 +110,7 @@ put $U/daten-uebernehmen.svg usr/share/icons/hicolor/scalable/apps/daten-ueberne
 
 # ---------- Mac-Gewohnheiten: Spotlight, Uebersicht, Bildschirmfotos, Mission Control, aktive Ecken ----------
 M=$C/programme/mac-gewohnheiten
-cc -O2 -o "$BAU/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" -lX11 -lXi -lXrandr
+cc -O2 -o "$BAU/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" $(pkg-config --cflags --libs cairo) -lX11 -lXi -lXrandr -lm
 cc -O2 -o "$BAU/boskoop-mission" "$M/mission-control/boskoop-mission.c" \
     $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
 cc -O2 -o "$BAU/boskoop-auswahl" "$M/bildschirmfoto/boskoop-auswahl.c" \
@@ -415,6 +415,11 @@ put $FP/boskoop-appimage                  usr/local/bin/boskoop-appimage 755
 put $FP/boskoop-appimage.desktop          usr/local/share/applications/boskoop-appimage.desktop 644
 put $FP/boskoop-flatpak                   usr/local/bin/boskoop-flatpak 755
 put $FP/boskoop-flatpak.desktop           usr/local/share/applications/boskoop-flatpak.desktop 644
+put $FP/boskoop-installieren              usr/local/bin/boskoop-installieren 755
+put $FP/boskoop-installieren.desktop      usr/local/share/applications/boskoop-installieren.desktop 644
+put $FP/boskoop-downloads.path            usr/lib/systemd/user/boskoop-downloads.path 644
+put $FP/boskoop-downloads.service         usr/lib/systemd/user/boskoop-downloads.service 644
+put $FP/boskoop-downloads-wache.desktop   etc/xdg/autostart/boskoop-downloads-wache.desktop 644
 put $FP/mimeapps.list                     usr/share/boskoop/mimeapps/fremde-programme.list 644
 put $FP/boskoop_hinweis.py               usr/share/boskoop/lib/boskoop_hinweis.py 644
 

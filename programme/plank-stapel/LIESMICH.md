@@ -57,6 +57,14 @@ Meldungen. Das Symbol ist dann ruhig abgedunkelt, bis das Fenster da ist: sichtb
 Blinken. In diesem Modus wird auch nicht ständig neu gezeichnet. Gemessen mit Brave am MacBook Pro 2013: das Fenster
 kommt nach 5,5 s, das Hüpfen endet 0,8 s später.
 
+## Lücke beim Hineinziehen (`luecke.patch`)
+
+Zieht man ein Programm ins Dock (aus dem Obstkorb, der Spürnase oder einem anderen Programm), gehen wie am Mac die
+beiden Symbole links und rechts vom Zeiger auseinander und machen genau einem Symbol Platz. Die Lücke wandert weich
+mit dem Zeiger (rund 0,2 s), die Symbole dazwischen gleiten hinüber, und das Programm landet genau dort, ohne
+Herunterfallen. Ohne Hinweisschild „Zum Dock hinzufügen“. Bei „Bewegung reduzieren“ springt die Lücke. Dateien und
+Ordner, die auf ein Symbol gezogen werden (z. B. in den Papierkorb), verhalten sich wie bisher.
+
 ## Punkt unter laufenden Programmen (`punkt.patch`)
 
 Plank zeigte laufende Programme mit einem weichen Leuchten in der Farbe des Symbols, halb unter dem Dockrand
