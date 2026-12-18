@@ -77,7 +77,8 @@ NUR_SUCHE = ("X-XFCE-SettingsDialog", "X-XFCE-HardwareSettings", "X-XFCE-Persona
              "X-XFCE-SystemSettings", "X-GNOME-PersonalSettings")
 NIE = {"boskoop-programme", "xfce4-appfinder", "org.xfce.appfinder", "xfce4-run"}
 # Loeschen wie am Mac: lange druecken -> Symbole wackeln (Grad, Schwingungen pro Sekunde), × in der Ecke
-LANG_MS, WACKEL_GRAD, WACKEL_HZ, WEG_MS, FRAGE_MS = 520, 1.8, 6.5, 260, 140
+LANG_MS, WACKEL_GRAD, WACKEL_HZ, WEG_MS, FRAGE_MS = 520, 1.4, 3.6, 260, 140
+WACKEL_STUFEN = 3    # je Richtung: 7 Drehbilder je Symbol, damit es weich pendelt statt zu springen
 DREH_RAND = 4   # Rand um gedrehte Symbole (die Ecken ragen beim Drehen etwas heraus)
 OFFEN_DATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-obstkorb-offen")
 LOESCHEN_DATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-obstkorb-loeschen")
@@ -975,18 +976,18 @@ class Fenster(Gtk.Window):
                 cr.paint_with_alpha(a * ka)
 
     def wackel_stufe(self, k, n):
-        """-2 .. 2: wie weit das Symbol gerade gedreht ist (fuenf Stufen, die Bilder werden zwischengespeichert)"""
+        """-WACKEL_STUFEN .. WACKEL_STUFEN: wie weit das Symbol gerade gedreht ist (die Bilder werden zwischengespeichert)"""
         if not self.wackeln or self.ruhig or n is None or k.id in self.loeschen:
             return 0
         t = (GLib.get_monotonic_time() - self.wackel_seit) / 1e6
         # jedes Symbol in eigenem Takt (wie am Mac nicht im Gleichschritt), sanft hinein
         phase = (n * 2.39996) % (2 * math.pi)
         hz = WACKEL_HZ * (0.92 + 0.16 * ((n * 7) % 5) / 4)
-        return int(round(2 * min(1.0, t * 6) * math.sin(2 * math.pi * hz * t + phase)))
+        return int(round(WACKEL_STUFEN * min(1.0, t * 3) * math.sin(2 * math.pi * hz * t + phase)))
 
     @staticmethod
     def stufen_winkel(stufe):
-        return math.radians(WACKEL_GRAD) * stufe / 2
+        return math.radians(WACKEL_GRAD) * stufe / WACKEL_STUFEN
 
     def gedreht(self, k, flaeche, stufe):
         i = self.g["icon"]

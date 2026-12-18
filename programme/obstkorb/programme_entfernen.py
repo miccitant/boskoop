@@ -470,6 +470,8 @@ def entfernen(pfad, melden=lambda text, anteil: None):
                 raise Fehler("passwort")
             raise Fehler("fehler", str(getattr(f, "text", "") or f))
     elif art == "deb":
+        if not os.access(HELFER, os.X_OK):
+            raise Fehler("fehler", _("Zum Löschen dieses Programms fehlt noch ein Teil von boskoop. Er kommt mit dem nächsten Update."))
         befehl = ["pkexec", HELFER] + e.get("pakete", [e["kennung"]])
         rc, letzte = _laufen(befehl, melden, _apt_status, _("Wird gelöscht …"))
         if rc in (126, 127):
