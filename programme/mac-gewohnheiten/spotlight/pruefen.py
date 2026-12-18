@@ -105,7 +105,7 @@ ERWARTET = [
     ("systeminformationen", "boskoop-apfel ueber"), ("system information", "boskoop-apfel ueber"),
     ("sofort beenden", "boskoop-apfel beenden"), ("force quit", "boskoop-apfel beenden"),
     ("bildschirmzeit", E + "bildschirmzeit"), ("screen time", E + "bildschirmzeit"),
-    ("softwareupdate", "mintupdate.desktop"), ("software update", "mintupdate.desktop"),
+    ("softwareupdate", "boskoop-softwareupdate.desktop"), ("software update", "boskoop-softwareupdate.desktop"),
     ("diktat", "boskoop-diktat.desktop"), ("dictation", "boskoop-diktat.desktop"),
     ("zeichenübersicht", "boskoop-emoji.desktop"), ("character viewer", "boskoop-emoji.desktop"),
     ("papierkorb", "thunar trash:///"), ("trash", "thunar trash:///"),

@@ -82,8 +82,10 @@ TABELLE = [
     (["mintinstall.desktop"], dict(
         such="Anwendungsverwaltung;Software;Pakete;installieren;install;")),
     (["mintupdate.desktop"], dict(
-        name=("Software Update", "Softwareupdate"), klasse="MintUpdate.py",
-        such="Softwareupdate;Software Update;Aktualisierung;Aktualisierungsverwaltung;Update Manager;")),
+        # "Softwareupdate" ist seit boskoop-softwareupdate die Seite in den Systemeinstellungen (ein Klick);
+        # Mints Aktualisierungsverwaltung bleibt fuer Fortgeschrittene unter ihrem eigenen Namen
+        name=("Update Manager", "Aktualisierungsverwaltung"), klasse="MintUpdate.py",
+        such="Aktualisierungsverwaltung;Update Manager;erweitert;advanced;")),
 ]
 
 

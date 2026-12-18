@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Software Update notifications
+Name[de]=Softwareupdate-Mitteilungen
+Comment=Tells you when updates are ready
+Comment[de]=Sagt Bescheid, wenn Updates bereitstehen
+Exec=boskoop-softwareupdate --melder
+Icon=boskoop-softwareupdate
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -1610,20 +1610,560 @@ def bereich_info(fenster):
     return s
 
 
+# ---------------------------------------------------------------- Softwareupdate (ein Klick, wie am Mac)
+SU_HELFER = "/usr/local/sbin/boskoop-aktualisieren"
+SU_AKTION = "at.macfixer.boskoop-softwareupdate"
+SU_AUTO = "/var/lib/linuxmint/mintupdate-automatic-upgrades-enabled"
+SU_STAND = "/var/lib/boskoop/softwareupdate-stand.json"     # letzte Suche (schreibt boskoop-aktualisieren)
+SU_LAEUFT = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "boskoop",
+                         "softwareupdate-laeuft")
+
+
+def anz(n, eins, viele):
+    """Einzahl/Mehrzahl, {n} wird zur Zahl."""
+    return _T.ngettext(eins, viele, n).format(n=n)
+
+
+def su_ohne_passwort():
+    """Darf dieses Konto ohne Rueckfrage suchen/installieren? (polkit-Regel fuer Administratoren)"""
+    return ok("pkcheck", "--action-id", SU_AKTION, "--process", str(os.getpid()), timeout=20)
+
+
+def su_gesperrt():
+    """Was in Mints Aktualisierungsverwaltung auf "ignorieren" steht, auch hier auslassen."""
+    w = run("gsettings", "get", "com.linuxmint.updates", "blacklisted-packages").strip()
+    return re.findall(r"'([^']+)'", w)
+
+
+def su_helfer_args():
+    a = ["--sprache", os.environ.get("LANG") or "C.UTF-8"]
+    g = [x for x in su_gesperrt() if re.fullmatch(r"[A-Za-z0-9.+*?:=~_-]{1,120}", x)]
+    if g:
+        a += ["--auslassen", ",".join(g)]
+    return a
+
+
+def su_flatpak_benutzer():
+    if not have("flatpak"):
+        return []
+    aus = []
+    for z in run("flatpak", "remote-ls", "--updates", "--user", "--columns=application,name,version",
+                 timeout=120).splitlines():
+        t = z.split("\t")
+        if t and "." in t[0]:
+            aus.append({"id": t[0], "name": t[1] if len(t) > 1 and t[1] else t[0], "version": t[2] if len(t) > 2 else ""})
+    return aus
+
+
+class Softwareupdate:
+    """Haelt Suche und Installation, auch wenn man in den Einstellungen die Seite wechselt."""
+
+    def __init__(self):
+        self.zustand = "leer"     # leer, suche, liste, aktuell, laeuft, fertig, fehler
+        self.erg = None
+        self.zeit = 0
+        self.schritt = ""
+        self.schritte = []
+        self.prozent = -1.0
+        self.detail = ""
+        self.ende = {}
+        self.fehler = None
+        self.nachher_installieren = False
+        self.im_hintergrund = False     # zeigt das letzte Ergebnis, sucht dabei schon neu
+        self.beobachter = []
+
+    def melden(self):
+        for f in list(self.beobachter):
+            try:
+                f()
+            except Exception:  # noqa: BLE001 - Seite schon weg
+                self.beobachter.remove(f)
+        return False
+
+    def anzahl(self):
+        e = self.erg or {}
+        return (len(e.get("apt", [])) + len(e.get("flatpak", [])) + len(e.get("flatpak_benutzer", []))
+                + len(e.get("firmware", [])))
+
+    # -------- suchen
+    def letzte_suche(self):
+        """Ergebnis der letzten Suche (auch vom Melder), damit die Seite nicht leer wartet."""
+        if os.environ.get("BOSKOOP_SU_PROBE"):
+            return False
+        try:
+            with open(SU_STAND, encoding="utf-8") as f:
+                erg = json.load(f)
+        except (OSError, ValueError):
+            return False
+        if not isinstance(erg.get("apt"), list) or time.time() - erg.get("zeit", 0) > 2 * 86400:
+            return False
+        erg.setdefault("flatpak_benutzer", [])
+        self.erg = erg
+        self.zeit = erg.get("zeit", 0)
+        self.zustand = "liste" if self.anzahl() else "aktuell"
+        return True
+
+    def suchen(self, danach_installieren=False, leise=False):
+        if self.zustand == "laeuft" or self.im_hintergrund or self.zustand == "suche":
+            self.nachher_installieren = self.nachher_installieren or danach_installieren
+            self.melden()
+            return
+        if not danach_installieren and ((self.zustand == "leer" and self.letzte_suche()) or
+                                        (leise and self.zustand in ("liste", "aktuell"))):
+            self.im_hintergrund = True
+        else:
+            self.zustand = "suche"
+        self.nachher_installieren = danach_installieren
+        self.melden()
+        threading.Thread(target=self._suchen, daemon=True).start()
+
+    def _suchen(self):
+        probe = os.environ.get("BOSKOOP_SU_PROBE")      # nur fuer Pruefbilder (--bild): Ergebnis aus Datei
+        if probe:
+            with open(probe, encoding="utf-8") as f:
+                erg = json.load(f)
+            zust = erg.pop("_zustand", None)
+            if zust:
+                def setzen():
+                    self.zeit = time.time()
+                    self.erg = erg
+                    for k, v in zust.items():
+                        setattr(self, k, v)
+                    return self.melden()
+                GLib.idle_add(setzen)
+            else:
+                GLib.idle_add(self._gesucht, erg)
+            return
+        mit_root = os.path.exists(SU_HELFER) and su_ohne_passwort()
+        if mit_root:
+            cmd = ["pkexec", SU_HELFER, "suchen"]
+        else:
+            cmd = [sys.executable, SU_HELFER, "suchen", "--ohne-auffrischen"]
+        erg = None
+        try:
+            r = subprocess.run(cmd + su_helfer_args(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                               timeout=900)
+            erg = json.loads(r.stdout.strip().splitlines()[-1])
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            erg = None
+        if erg is not None:
+            erg["flatpak_benutzer"] = su_flatpak_benutzer()
+        GLib.idle_add(self._gesucht, erg)
+
+    def _gesucht(self, erg):
+        hintergrund, self.im_hintergrund = self.im_hintergrund, False
+        if self.zustand == "laeuft":
+            return False
+        if erg is None and hintergrund:
+            return self.melden()        # das letzte Ergebnis bleibt stehen
+        self.zeit = time.time()
+        if erg is None:
+            self.erg = None
+            self.zustand = "fehler"
+            self.fehler = {"suche": True, "log": []}
+            return self.melden()
+        self.erg = erg
+        self.zustand = "liste" if self.anzahl() else "aktuell"
+        if self.zustand == "liste" and self.nachher_installieren:
+            self.nachher_installieren = False
+            self.installieren()
+            return False
+        self.nachher_installieren = False
+        return self.melden()
+
+    # -------- installieren
+    def installieren(self):
+        if self.zustand == "suche" or self.im_hintergrund:
+            self.nachher_installieren = True        # gleich nach der laufenden Suche
+            self.melden()
+            return
+        if self.zustand == "laeuft":
+            return
+        e = self.erg or {}
+        self.schritte = []
+        if e.get("apt") or e.get("flatpak") or e.get("firmware"):
+            self.schritte.append("system")
+        if e.get("flatpak_benutzer"):
+            self.schritte.append("benutzer")
+        if not self.schritte:
+            return
+        self.zustand = "laeuft"
+        self.prozent = -1.0
+        self.schritt = self.schritte[0]
+        self.detail = ""
+        self.ende = {}
+        self.fehler = None
+        self.melden()
+        try:
+            os.makedirs(os.path.dirname(SU_LAEUFT), exist_ok=True)
+            open(SU_LAEUFT, "w").close()
+        except OSError:
+            pass
+        threading.Thread(target=self._installieren, daemon=True).start()
+
+    def _setzen(self, **kw):
+        def f():
+            for k, v in kw.items():
+                setattr(self, k, v)
+            self.melden()
+            return False
+        GLib.idle_add(f)
+
+    def _installieren(self):
+        ende = {"neustart": False, "abmelden": False}
+        fehler = None
+        abgebrochen = False
+        if "system" in self.schritte:
+            args = ["pkexec", SU_HELFER, "installieren"] + su_helfer_args()
+            try:
+                p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                for z in p.stdout:
+                    z = z.rstrip("\n")
+                    teil, _l, rest = z.partition(" ")
+                    if teil == "SCHRITT":
+                        self._setzen(schritt=rest, prozent=-1.0, detail="")
+                    elif teil == "PROZENT":
+                        pz, _l, text = rest.partition(" ")
+                        try:
+                            self._setzen(prozent=float(pz), detail=text)
+                        except ValueError:
+                            pass
+                    elif teil == "FERTIG":
+                        try:
+                            ende.update(json.loads(rest))
+                        except ValueError:
+                            pass
+                    elif teil == "FEHLER":
+                        try:
+                            fehler = json.loads(rest)
+                        except ValueError:
+                            fehler = {"teile": ["?"], "log": [rest]}
+                rc = p.wait()
+                if rc in (126, 127) and not ende.get("anzahl") and fehler is None:
+                    abgebrochen = True            # Passwortfenster abgebrochen
+                elif rc and fehler is None and "anzahl" not in ende:
+                    fehler = {"teile": ["?"], "log": []}
+            except OSError as e:
+                fehler = {"teile": ["?"], "log": [str(e)]}
+        if "benutzer" in self.schritte and not abgebrochen:
+            self._setzen(schritt="benutzer", prozent=-1.0, detail="")
+            try:
+                r = subprocess.run(["flatpak", "update", "--user", "--assume-yes", "--noninteractive"],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=3600)
+                if r.returncode:
+                    fehler = fehler or {"teile": [], "log": []}
+                    fehler["teile"].append("flatpak")
+                    fehler["log"] += r.stdout.splitlines()[-6:]
+            except (OSError, subprocess.SubprocessError) as e:
+                fehler = fehler or {"teile": [], "log": []}
+                fehler["log"].append(str(e))
+        try:
+            os.remove(SU_LAEUFT)
+        except OSError:
+            pass
+        GLib.idle_add(self._fertig, ende, fehler, abgebrochen)
+
+    def _fertig(self, ende, fehler, abgebrochen):
+        self.ende = ende
+        self.fehler = fehler
+        if abgebrochen:
+            self.zustand = "liste"
+            self.ende = {"abgebrochen": True}
+        elif fehler:
+            self.zustand = "fehler"
+        else:
+            self.zustand = "fertig"
+            self.erg = None
+            self.zeit = time.time()
+        self.melden()
+        if not abgebrochen and not fehler:
+            n = ende.get("anzahl", 0)
+            titel = _("Dein Mac ist auf dem neuesten Stand")
+            if ende.get("neustart"):
+                text = _("Starte den Mac neu, damit alle Updates wirksam werden.")
+            elif ende.get("abmelden"):
+                text = _("Melde dich einmal ab und wieder an, damit alle Updates wirksam werden.")
+            else:
+                text = _("Alle Updates sind installiert.") if n else _("Alles ist aktuell.")
+            start("notify-send", "--app-name=" + _("Softwareupdate"), "--icon=boskoop-softwareupdate", titel, text)
+        return False
+
+
+SOFTWAREUPDATE = Softwareupdate()
+
+
+def su_groesse(b):
+    return GLib.format_size(b) if b else ""
+
+
+def su_erklaerung(erg):
+    """Die Zeilen in "Updates verfuegbar": was kommt, in Worten statt Paketnamen."""
+    zeilen = []
+    rest = [g for g in erg.get("apt", []) if g["art"] != "boskoop"]
+    neu = erg.get("boskoop")
+    if neu:
+        # Paketbeschreibung: Kopfzeilen ("Neu in dieser Version (…):", "Version …:"), Punkte ("• …"),
+        # danach ein Absatz ueber boskoop und der Link zu allen Aenderungen
+        alle = [z.strip() for z in neu.get("neu", []) if z.strip()]
+        alle = [z for z in alle if not z.lower().startswith(("neues für", "what's new"))]
+        punkte = [z.lstrip("•-* ").strip() for z in alle if z.startswith(("•", "- ", "* "))]
+        grund, _p, bau = neu["version"].partition("+")
+        zeilen.append(("boskoop", _("Neues von boskoop %s") % ("%s (%s)" % (grund, bau) if bau else grund),
+                       (punkte, alle)))
+    if rest:
+        sicher = sum(1 for g in rest if g["art"] in ("sicherheit", "kernel"))
+        kern = any(g["art"] == "kernel" for g in rest)
+        teile = [anz(len(rest), "{n} Update für Linux Mint und Programme", "{n} Updates für Linux Mint und Programme")]
+        if sicher:
+            teile.append(anz(sicher, "{n} davon für die Sicherheit", "{n} davon für die Sicherheit"))
+        if kern:
+            teile.append(_("mit neuem Systemkern"))
+        g = sum(x.get("groesse", 0) for x in rest)
+        if g:
+            teile.append(su_groesse(g))
+        zeilen.append(("system", " · ".join(teile),
+                       ["%s %s" % (x["name"], x["version"]) for x in rest]))
+    prog = (erg.get("flatpak") or []) + (erg.get("flatpak_benutzer") or [])
+    if prog:
+        zeilen.append(("flatpak", anz(len(prog), "{n} Programm aus Flathub", "{n} Programme aus Flathub"),
+                       [p["name"] for p in prog]))
+    if erg.get("firmware"):
+        zeilen.append(("firmware", anz(len(erg["firmware"]), "{n} Firmware-Update", "{n} Firmware-Updates"),
+                       ["%s %s" % (f["name"], f["version"]) for f in erg["firmware"]]))
+    return zeilen
+
+
+SU_KACHEL = {"boskoop": ("rot", "software-update-available-symbolic"),
+             "system": ("blau", "computer-symbolic"),
+             "flatpak": ("lila", "application-x-executable-symbolic"),
+             "firmware": ("grau", "drive-harddisk-system-symbolic")}
+
+
+def su_schritt_text(su):
+    s = su.schritt
+    d = su.detail
+    if s == "apt" or s == "system":
+        if d == "reparieren":
+            return _("Ein unterbrochenes Update wird zu Ende gebracht …")
+        if d.startswith("laden"):
+            return _("Updates werden geladen …")
+        if d.startswith("installieren"):
+            return _("Updates werden installiert …")
+        return _("Updates werden vorbereitet …")
+    if s in ("flatpak", "benutzer"):
+        return _("Programme aus Flathub werden aktualisiert …")
+    if s == "firmware":
+        return _("Firmware wird aktualisiert …")
+    return _("Updates werden vorbereitet …")
+
+
 def bereich_softwareupdate(fenster):
+    su = SOFTWAREUPDATE
     s = seite()
     s.pack_start(kopf("grau", "emblem-system-symbolic", _("Softwareupdate"),
-                      _("Hält das System, die Programme und die boskoop-Anpassungen aktuell.")), False, False, 0)
-    auto = ok("systemctl", "is-enabled", "mintupdate-automation-upgrade.timer")
-    s.pack_start(gruppe(zeile(_("Automatische Updates"),
-                              wert_label(_("Ein") if auto else _("Aus")),
-                              unter=_("Sicherheitsupdates werden im Hintergrund installiert."))), False, False, 0)
+                      _("Hält das System, die Programme und die boskoop-Anpassungen aktuell, mit einem Klick.")),
+                 False, False, 0)
+    status = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    s.pack_start(status, False, False, 0)
+    merk = {}
+
+    def knopf_gross(text, aktion):
+        b = knopf(text, aktion, "suggested-action")
+        b.set_halign(Gtk.Align.END)
+        return b
+
+    def kasten(*inhalt):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.get_style_context().add_class("gruppe")
+        box.get_style_context().add_class("kopfkasten")
+        for w in inhalt:
+            if w is not None:
+                box.pack_start(w, False, False, 0)
+        return box
+
+    def kopfzeile(symbol, titel, unter=None):
+        h = Gtk.Box(spacing=12)
+        if symbol == "spinner":
+            sp = Gtk.Spinner()
+            sp.start()
+            sp.set_size_request(22, 22)
+            h.pack_start(sp, False, False, 0)
+        elif symbol:
+            k = Kachel(*symbol, 30)
+            h.pack_start(k, False, False, 0)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        v.set_valign(Gtk.Align.CENTER)
+        v.pack_start(label(titel, "fett"), False, False, 0)
+        if unter:
+            v.pack_start(label(unter, "dim klein", wrap=True), False, False, 0)
+        h.pack_start(v, True, True, 0)
+        return h
+
+    def zuletzt():
+        if not su.zeit:
+            return ""
+        return _("Zuletzt gesucht: %s") % time.strftime("%H:%M", time.localtime(su.zeit))
+
+    def suchzeile():
+        if su.nachher_installieren:
+            return _("Startet gleich nach der Suche …")
+        if su.im_hintergrund:
+            return _("Sucht nach neuen Updates …")
+        return zuletzt() or None
+
+    def bauen():
+        for c in status.get_children():
+            status.remove(c)
+            c.destroy()
+        z = su.zustand
+        if z in ("leer", "suche"):
+            status.pack_start(kasten(kopfzeile("spinner", _("Suche nach Updates …"),
+                                               _("Das dauert meist nur einen Moment."))), False, False, 0)
+        elif z == "aktuell":
+            status.pack_start(kasten(
+                kopfzeile(("gruen", "object-select-symbolic"), _("Dein Mac ist auf dem neuesten Stand"),
+                          " · ".join(x for x in ((_("boskoop %s") % boskoop_version()) if boskoop_version() else "",
+                                                 suchzeile()) if x)),
+                knopfleiste(knopf(_("Erneut suchen"), lambda: su.suchen()))), False, False, 0)
+        elif z == "liste":
+            erg = su.erg or {}
+            teile = su_erklaerung(erg)
+            box = kasten(kopfzeile(("blau", "software-update-available-symbolic"), _("Updates verfügbar"),
+                                   suchzeile()))
+            for art, titel, punkte in teile:
+                h = Gtk.Box(spacing=10)
+                h.pack_start(Kachel(*SU_KACHEL[art], 24), False, False, 0)
+                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                v.pack_start(label(titel, wrap=True), False, False, 0)
+                if art == "boskoop":
+                    kurz, alle = punkte
+                    for p in kurz[:4]:
+                        v.pack_start(label("• " + p, "dim klein", wrap=True), False, False, 0)
+                    punkte = alle if len(kurz) > 4 or len(alle) > len(kurz) else []
+                if punkte:
+                    ex = Gtk.Expander(label=_("Mehr anzeigen") if art == "boskoop" else _("Details"))
+                    ex.get_style_context().add_class("klein")
+                    t = label("\n".join(punkte[:200]), "dim klein", wrap=True)
+                    t.set_selectable(True)
+                    ex.add(t)
+                    v.pack_start(ex, False, False, 0)
+                h.pack_start(v, True, True, 0)
+                box.pack_start(h, False, False, 0)
+            hinweise = []
+            if any(g["art"] == "kernel" for g in erg.get("apt", [])):
+                hinweise.append(_("Danach ist ein Neustart nötig."))
+            if su.ende.get("abgebrochen"):
+                hinweise.append(_("Abgebrochen. Es wurde nichts verändert."))
+            if hinweise:
+                box.pack_start(label(" ".join(hinweise), "dim klein", wrap=True), False, False, 0)
+            box.pack_start(knopfleiste(knopf_gross(_("Jetzt aktualisieren"), su.installieren)), False, False, 0)
+            status.pack_start(box, False, False, 0)
+        elif z == "laeuft":
+            balken = Gtk.ProgressBar()
+            if su.prozent >= 0:
+                balken.set_fraction(min(1.0, su.prozent / 100.0))
+            else:
+                balken.pulse()
+
+                def pulsen():
+                    if balken.get_parent() is None or su.zustand != "laeuft" or su.prozent >= 0:
+                        return False
+                    balken.pulse()
+                    return True
+                GLib.timeout_add(400, pulsen)
+            nr = (su.schritte.index("benutzer") + 1) if su.schritt == "benutzer" and "benutzer" in su.schritte else 1
+            unter = (_("Schritt %(a)d von %(b)d") % {"a": nr, "b": len(su.schritte)}) if len(su.schritte) > 1 else None
+            kz = kopfzeile("spinner", su_schritt_text(su), unter)
+            merk.update(balken=balken, titel=kz.get_children()[1].get_children()[0], schritt=su.schritt)
+            status.pack_start(kasten(
+                kz, balken,
+                label(_("Du kannst ganz normal weiterarbeiten. Bitte schalte den Mac währenddessen nicht aus."),
+                      "dim klein", wrap=True)), False, False, 0)
+        elif z == "fertig":
+            e = su.ende
+            knoepfe = []
+            if e.get("neustart"):
+                unter = _("Starte den Mac neu, damit alle Updates wirksam werden.")
+                knoepfe.append(knopf_gross(_("Jetzt neu starten"),
+                                           lambda: start("xfce4-session-logout", "--reboot") or start("systemctl", "reboot")))
+            elif e.get("abmelden"):
+                unter = _("Melde dich einmal ab und wieder an, damit alle Updates wirksam werden.")
+                knoepfe.append(knopf_gross(_("Abmelden"), lambda: start("xfce4-session-logout", "--logout")))
+            else:
+                unter = _("Alle Updates sind installiert.")
+            knoepfe.insert(0, knopf(_("Erneut suchen"), lambda: su.suchen()))
+            status.pack_start(kasten(kopfzeile(("gruen", "object-select-symbolic"),
+                                               _("Dein Mac ist auf dem neuesten Stand"), unter),
+                                     knopfleiste(*knoepfe)), False, False, 0)
+        elif z == "fehler":
+            f = su.fehler or {}
+            if f.get("suche"):
+                titel = _("Die Suche nach Updates hat nicht geklappt")
+                unter = _("Ist der Mac mit dem Internet verbunden? Versuch es gleich noch einmal.")
+            else:
+                titel = _("Nicht alle Updates ließen sich installieren")
+                unter = _("Meist hilft es, es gleich noch einmal zu versuchen. Dein Mac funktioniert weiter wie bisher.")
+            box = kasten(kopfzeile(("orange", "dialog-warning-symbolic"), titel, unter))
+            if f.get("log"):
+                ex = Gtk.Expander(label=_("Details"))
+                t = label("\n".join(f["log"][-12:]), "dim klein", wrap=True)
+                t.set_selectable(True)
+                ex.add(t)
+                box.pack_start(ex, False, False, 0)
+            box.pack_start(knopfleiste(knopf_gross(_("Nochmal versuchen"), lambda: su.suchen(True))), False, False, 0)
+            status.pack_start(box, False, False, 0)
+        status.show_all()
+
+    def geaendert():
+        if status.get_parent() is None:
+            raise RuntimeError("Seite weg")
+        # waehrend der Installation nur Balken und Text nachziehen (apt meldet viele Male pro Sekunde)
+        if su.zustand == "laeuft" and merk.get("gebaut") == "laeuft" and merk.get("schritt") == su.schritt:
+            if su.prozent >= 0:
+                merk["balken"].set_fraction(min(1.0, su.prozent / 100.0))
+            merk["titel"].set_text(su_schritt_text(su))
+            return
+        bauen()
+        merk["gebaut"] = su.zustand
+
+    su.beobachter.append(geaendert)
+    s.connect("destroy", lambda *_a: geaendert in su.beobachter and su.beobachter.remove(geaendert))
+    bauen()
+    merk["gebaut"] = su.zustand
+
+    # Automatisch aktualisieren (Mints Zeitplan: einmal am Tag, nur am Strom oder mit vollem Akku)
+    meldung = label("", "dim fuss", wrap=True)
+
+    def auto(w):
+        def arbeit():
+            okay = ok("pkexec", SU_HELFER, "automatisch", "an" if w else "aus", timeout=120)
+            ok("gsettings", "set", "com.linuxmint.updates", "auto-update-flatpaks", "true" if w else "false")
+            return okay
+        im_hintergrund(arbeit, lambda e: meldung.set_text(
+            "" if e else _("Das ließ sich gerade nicht umstellen.")))
+    s.pack_start(gruppe(schalter(_("Automatisch aktualisieren"), os.path.exists(SU_AUTO), auto,
+                                 unter=_("Einmal am Tag im Hintergrund, wenn der Mac am Strom hängt. Wenn ein "
+                                         "Neustart nötig ist, sagt dir boskoop Bescheid.")),
+                        fuss=None), False, False, 0)
+    s.pack_start(meldung, False, False, 0)
     v = versprechen_gruppe()
     if v:
         s.pack_start(v, False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Nach Updates suchen …"), "mintupdate", befehle=["mintupdate"])),
+    s.pack_start(knopfleiste(programm_knopf(_("Erweitert …"), "mintupdate", befehle=["mintupdate"])),
                  False, False, 0)
+
+    jetzt = getattr(fenster, "su_jetzt", False)
+    fenster.su_jetzt = False
+    if jetzt:
+        if su.zustand == "liste":
+            su.installieren()
+        else:
+            su.suchen(danach_installieren=True)
+    elif su.zustand == "leer" or (su.zustand in ("aktuell", "liste", "fehler") and time.time() - su.zeit > 1800):
+        su.suchen(leise=True)
     return s
+
+
 
 
 def groesse_text(b):
@@ -6444,6 +6984,9 @@ class Fenster(Gtk.ApplicationWindow):
         return None
 
     def zeige(self, bid, neu=False, verlauf=True):
+        if bid.endswith("!jetzt"):          # boskoop-softwareupdate --jetzt: gleich installieren
+            bid = bid[:-len("!jetzt")]
+            self.su_jetzt = True
         fn = self.fn_von(bid)
         if not fn:
             return

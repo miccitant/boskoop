@@ -530,6 +530,15 @@ put $C/programme/systemeinstellungen/boskoop-modus.service usr/lib/systemd/user/
 put $C/programme/systemeinstellungen/boskoop-modus.timer usr/lib/systemd/user/boskoop-modus.timer 644
 put $C/programme/systemeinstellungen/boskoop-fokus.service usr/lib/systemd/user/boskoop-fokus.service 644
 put $C/programme/systemeinstellungen/boskoop-fokus.timer usr/lib/systemd/user/boskoop-fokus.timer 644
+# Softwareupdate mit einem Klick (Systemeinstellungen -> Allgemein -> Softwareupdate, Mitteilung bei neuen Updates);
+# Administratoren brauchen in ihrer eigenen Sitzung kein Passwort dafuer (polkit-Regel)
+SU=$C/programme/softwareupdate
+put $SU/boskoop-aktualisieren usr/local/sbin/boskoop-aktualisieren 755
+put $SU/boskoop-softwareupdate usr/local/bin/boskoop-softwareupdate 755
+put $SU/boskoop-softwareupdate.desktop usr/share/applications/boskoop-softwareupdate.desktop 644
+put $SU/autostart-boskoop-softwareupdate.desktop etc/xdg/autostart/boskoop-softwareupdate.desktop 644
+put $SU/at.macfixer.boskoop-softwareupdate.policy usr/share/polkit-1/actions/at.macfixer.boskoop-softwareupdate.policy 644
+put $SU/49-boskoop-softwareupdate.rules etc/polkit-1/rules.d/49-boskoop-softwareupdate.rules 644
 # Tempo und Datenschutz (Systemarbeiten fuer die Systemeinstellungen, per pkexec)
 put $C/programme/besser/boskoop-pflege usr/local/sbin/boskoop-pflege 755
 put $C/programme/besser/at.macfixer.boskoop-pflege.policy usr/share/polkit-1/actions/at.macfixer.boskoop-pflege.policy 644

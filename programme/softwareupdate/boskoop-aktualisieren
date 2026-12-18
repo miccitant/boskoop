@@ -1,0 +1,411 @@
+#!/usr/bin/python3
+"""boskoop-aktualisieren: sucht und installiert Updates in einem Rutsch (apt, Flatpak, Firmware).
+
+Wird von Systemeinstellungen -> Allgemein -> Softwareupdate und vom Update-Melder ueber pkexec
+gestartet. Fuer Administratoren in ihrer laufenden Sitzung ohne Passwort (polkit-Regel
+49-boskoop-softwareupdate.rules), sonst fragt polkit wie gewohnt.
+
+Sicherheit: Das Programm nimmt keine Paketnamen von aussen an. Es installiert nur neuere Versionen
+schon installierter Pakete aus den eingerichteten, signierten Paketquellen (wie Mints
+Aktualisierungsverwaltung). Von aussen kommt nur, was AUSGELASSEN werden soll.
+
+  boskoop-aktualisieren suchen [--sprache de_AT.UTF-8] [--auslassen a,b] [--ohne-auffrischen]
+      letzte Zeile: JSON mit allen Updates
+  boskoop-aktualisieren installieren [--sprache ...] [--auslassen a,b] [--ohne-firmware]
+      Zeilen: SCHRITT name | PROZENT zahl text | FERTIG {json} | FEHLER text
+  boskoop-aktualisieren automatisch an|aus|status
+"""
+
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+LOG = "/var/log/boskoop-softwareupdate.log"
+STAND = "/var/lib/boskoop/softwareupdate-stand.json"
+AUTO_MARKE = "/var/lib/linuxmint/mintupdate-automatic-upgrades-enabled"
+AUTO_OPTIONEN = "/etc/mintupdate-automatic-upgrades.conf"
+
+# Nach diesen Paketen ist ein Neustart noetig (Kern, Grundbibliotheken) ...
+NEUSTART = re.compile(r"^(linux-image-|linux-modules-|linux-generic|linux-signed|libc6$|systemd$|dbus$|"
+                      r"dbus-daemon$|libsystemd0$|intel-microcode$|amd64-microcode$|nvidia-|broadcom-sta)")
+# ... und nach diesen reicht es, sich ab- und wieder anzumelden (laufende Oberflaeche)
+ABMELDEN = re.compile(r"^(xfwm4|xfce4-panel|xfce4-session|xfdesktop4|xfce4-settings|xfce4-notifyd|thunar$|"
+                      r"plank|libgtk-3-0|libglib2\.0-0|boskoop$|xfce4-appmenu|appmenu-|vala-panel-appmenu|"
+                      r"libxfce4ui|libxfce4util|xfconf|mintmenu|keepassxc|python3-xapp|xapp)")
+# Firmware, die boskoop nie von selbst einspielt (Startsystem des Macs)
+FIRMWARE_NIE = {"uefi_dbx", "uefi_capsule", "uefi_pk", "uefi_kek", "uefi_db", "flashrom", "intel_me", "msr"}
+
+
+def melde(*teile):
+    print(*teile, flush=True)
+
+
+def log(text):
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text.rstrip() + "\n")
+    except OSError:
+        pass
+
+
+def argumente(args):
+    a = {"sprache": "", "auslassen": [], "auffrischen": True, "firmware": True}
+    i = 0
+    while i < len(args):
+        k = args[i]
+        if k in ("--sprache", "--auslassen") and i + 1 < len(args):
+            w = args[i + 1]
+            if k == "--sprache":
+                if re.fullmatch(r"[A-Za-z_]{2,12}(\.[A-Za-z0-9-]{1,12})?(@\w{1,12})?", w):
+                    a["sprache"] = w
+            else:
+                a["auslassen"] = [x for x in w.split(",") if re.fullmatch(r"[A-Za-z0-9.+*?:=~_-]{1,120}", x)]
+            i += 2
+            continue
+        if k == "--ohne-auffrischen":
+            a["auffrischen"] = False
+        elif k == "--ohne-firmware":
+            a["firmware"] = False
+        else:
+            raise SystemExit("unbekannt: " + k)
+        i += 1
+    return a
+
+
+def sprache_setzen(sprache):
+    """Damit apt die deutsche oder englische Beschreibung liefert (pkexec loescht die Umgebung)."""
+    if sprache:
+        os.environ["LANG"] = sprache
+        os.environ["LANGUAGE"] = sprache.split(".")[0]
+    import locale
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error:
+        pass
+
+
+def sperrliste(extra):
+    liste = list(extra)
+    try:
+        with open("/etc/mintupdate.blacklist", encoding="utf-8") as f:
+            liste += [z.strip() for z in f if z.strip() and not z.startswith("#")]
+    except OSError:
+        pass
+    return liste
+
+
+def gesperrt(liste, ver):
+    for e in liste:
+        name, _, version = e.partition("=")
+        if fnmatch.fnmatch(ver.source_name, name) or fnmatch.fnmatch(ver.package.name, name):
+            if not version or version in (ver.version, ver.source_version):
+                return True
+    return False
+
+
+def art_von(ver):
+    if ver.source_name == "boskoop":
+        return "boskoop"
+    n = ver.package.name
+    if ver.source_name.startswith(("linux", "linux-meta", "linux-signed", "linux-hwe")) and \
+            n.startswith(("linux-", )):
+        return "kernel"
+    for o in ver.origins:
+        if (o.archive or "").endswith("-security"):
+            return "sicherheit"
+    return "paket"
+
+
+def apt_cache(auffrischen):
+    import apt
+    import apt_pkg
+    apt_pkg.init_config()
+    # sonst greift ein haengender Lauf der Aktualisierungsverwaltung nur ins Leere
+    apt_pkg.config.set("DPkg::Lock::Timeout", "120")
+    cache = apt.Cache()
+    if auffrischen and os.getuid() == 0:
+        try:
+            cache.update()
+        except Exception as e:  # noqa: BLE001 - mit dem alten Stand weitermachen
+            log("apt update: %s" % e)
+        cache.open(None)
+    return cache
+
+
+def apt_updates(cache, liste):
+    """Wie Mints Aktualisierungsverwaltung: alles, was ein dist-upgrade neuer machen wuerde,
+    nach Quellpaket gruppiert (Kernel zusammen)."""
+    cache.upgrade(True)
+    gruppen = {}
+    for pkg in cache.get_changes():
+        if pkg.candidate is None or not pkg.is_installed:
+            continue
+        if not (pkg.marked_upgrade or pkg.marked_downgrade):
+            continue
+        if pkg.candidate.version == pkg.installed.version:
+            continue
+        ver = pkg.candidate
+        if gesperrt(liste, ver):
+            continue
+        art = art_von(ver)
+        schluessel = "linux" if art == "kernel" else ver.source_name
+        g = gruppen.setdefault(schluessel, {"name": schluessel, "version": ver.source_version,
+                                            "alt": pkg.installed.version, "art": art, "pakete": [],
+                                            "groesse": 0})
+        g["pakete"].append(pkg.name)
+        g["groesse"] += ver.size or 0
+        if art == "kernel":
+            g["art"] = "kernel"
+            if pkg.name.startswith("linux-image-") and not pkg.name.startswith("linux-image-generic"):
+                g["version"] = ver.version
+        elif art == "sicherheit" and g["art"] == "paket":
+            g["art"] = "sicherheit"
+    cache.clear()
+    return sorted(gruppen.values(), key=lambda g: ({"boskoop": 0, "sicherheit": 1, "kernel": 2}.get(g["art"], 3),
+                                                   g["name"]))
+
+
+def boskoop_neuigkeiten(cache):
+    try:
+        p = cache["boskoop"]
+    except KeyError:
+        return None
+    if not p.is_installed or p.candidate is None or p.candidate.version == p.installed.version:
+        return None
+    text = p.candidate.description or ""
+    zeilen = []
+    for z in text.splitlines():
+        z = z.strip()
+        if not z or z == ".":
+            continue
+        zeilen.append(z)
+    return {"version": p.candidate.version, "alt": p.installed.version, "neu": zeilen[:30]}
+
+
+def flatpak_updates(art):
+    if not shutil.which("flatpak"):
+        return []
+    try:
+        r = subprocess.run(["flatpak", "remote-ls", "--updates", "--" + art, "--columns=application,name,version"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=120,
+                           env=dict(os.environ, LC_ALL="C.UTF-8"))
+    except (OSError, subprocess.SubprocessError):
+        return []
+    aus = []
+    for z in r.stdout.splitlines():
+        t = z.split("\t")
+        if t and t[0] and "." in t[0]:
+            aus.append({"id": t[0], "name": t[1] if len(t) > 1 and t[1] else t[0],
+                        "version": t[2] if len(t) > 2 else ""})
+    return aus
+
+
+def firmware_updates(auffrischen):
+    if not shutil.which("fwupdmgr"):
+        return []
+    env = dict(os.environ, LC_ALL="C.UTF-8")
+    if auffrischen and os.getuid() == 0:
+        subprocess.run(["fwupdmgr", "refresh", "--force"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=60, env=env, check=False)
+    try:
+        r = subprocess.run(["fwupdmgr", "get-updates", "--json", "--no-unreported-check", "--no-metadata-check"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=60, env=env)
+        daten = json.loads(r.stdout or "{}")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    aus = []
+    for d in daten.get("Devices", []):
+        if d.get("Plugin") in FIRMWARE_NIE or not d.get("Releases"):
+            continue
+        rel = d["Releases"][0]
+        aus.append({"id": d.get("DeviceId", ""), "name": d.get("Name", "?"), "version": rel.get("Version", ""),
+                    "alt": d.get("Version", "")})
+    return aus
+
+
+def suchen(a):
+    sprache_setzen(a["sprache"])
+    cache = apt_cache(a["auffrischen"])
+    neu = boskoop_neuigkeiten(cache)
+    updates = apt_updates(cache, sperrliste(a["auslassen"]))
+    erg = {"zeit": int(time.time()), "apt": updates, "boskoop": neu,
+           "flatpak": flatpak_updates("system"),
+           "firmware": firmware_updates(a["auffrischen"]) if a["firmware"] else [],
+           "neustart_offen": os.path.exists("/run/reboot-required")}
+    if os.getuid() == 0:
+        try:
+            os.makedirs(os.path.dirname(STAND), exist_ok=True)
+            # ganzes Ergebnis merken: die Seite zeigt es sofort, waehrend sie neu sucht (die Suche dauert auf
+            # alten Macs bis zu einer Minute)
+            with open(STAND + ".neu", "w", encoding="utf-8") as f:
+                json.dump(dict(erg, anzahl=len(updates) + len(erg["flatpak"]) + len(erg["firmware"]),
+                               sprache=a["sprache"]), f, ensure_ascii=False)
+            os.chmod(STAND + ".neu", 0o644)
+            os.replace(STAND + ".neu", STAND)
+        except OSError:
+            pass
+    melde(json.dumps(erg, ensure_ascii=False))
+
+
+def apt_installieren(pakete):
+    """apt-get mit Fortschritt (APT::Status-Fd). Gibt (ok, letzte Zeilen) zurueck."""
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C.UTF-8", LANG="C.UTF-8",
+               APT_LISTCHANGES_FRONTEND="none", NEEDRESTART_MODE="l")
+    # Ein abgebrochener Lauf von frueher? Erst fertigmachen (sonst verweigert apt alles).
+    audit = subprocess.run(["dpkg", "--audit"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    if audit.strip():
+        melde("PROZENT -1 reparieren")
+        subprocess.run(["dpkg", "--configure", "-a", "--force-confdef", "--force-confold"], env=env,
+                       stdout=open(LOG, "a"), stderr=subprocess.STDOUT, check=False)
+    lesen, schreiben = os.pipe()
+    cmd = ["apt-get", "install", "--assume-yes", "--quiet",
+           "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+           "-o", "DPkg::Lock::Timeout=600", "-o", "APT::Status-Fd=%d" % schreiben,
+           "-o", "Dpkg::Use-Pty=0"] + pakete
+    log("apt-get install " + " ".join(pakete))
+    ausgabe = open(LOG, "a")
+    p = subprocess.Popen(cmd, env=env, stdout=ausgabe, stderr=subprocess.STDOUT, pass_fds=(schreiben,))
+    os.close(schreiben)
+    letzt = -1.0
+    with os.fdopen(lesen, encoding="utf-8", errors="replace") as f:
+        for z in f:
+            t = z.rstrip("\n").split(":", 3)
+            if len(t) < 4:
+                continue
+            try:
+                pz = float(t[2])
+            except ValueError:
+                continue
+            if t[0] == "dlstatus":
+                ges = pz * 0.35
+                text = "laden"
+            elif t[0] == "pmstatus":
+                ges = 35 + pz * 0.65
+                text = "installieren " + t[1]
+            else:
+                continue
+            if ges - letzt >= 0.5 or t[0] == "pmstatus":
+                letzt = ges
+                melde("PROZENT %.1f %s" % (ges, text))
+    rc = p.wait()
+    ausgabe.close()
+    return rc == 0
+
+
+def log_ende(n=12):
+    try:
+        with open(LOG, encoding="utf-8", errors="replace") as f:
+            return [z.rstrip() for z in f.readlines()[-n:]]
+    except OSError:
+        return []
+
+
+def installieren(a):
+    sprache_setzen(a["sprache"])
+    log("---- Softwareupdate startet")
+    cache = apt_cache(False)
+    updates = apt_updates(cache, sperrliste(a["auslassen"]))
+    pakete = [p for g in updates for p in g["pakete"]]
+    del cache
+    neustart = abmelden = False
+    fehler = []
+    if pakete:
+        melde("SCHRITT apt")
+        if not apt_installieren(pakete):
+            fehler.append("apt")
+        neustart = any(NEUSTART.match(p) for p in pakete)
+        abmelden = any(ABMELDEN.match(p) for p in pakete)
+    if flatpak_updates("system"):
+        melde("SCHRITT flatpak")
+        melde("PROZENT -1 flatpak")
+        r = subprocess.run(["flatpak", "update", "--system", "--assume-yes", "--noninteractive"],
+                           stdout=open(LOG, "a"), stderr=subprocess.STDOUT, check=False)
+        if r.returncode:
+            fehler.append("flatpak")
+    if a["firmware"]:
+        fw = firmware_updates(False)
+        if fw:
+            melde("SCHRITT firmware")
+            melde("PROZENT -1 firmware")
+            for d in fw:
+                r = subprocess.run(["fwupdmgr", "update", d["id"], "--assume-yes", "--no-reboot-check"],
+                                   stdout=open(LOG, "a"), stderr=subprocess.STDOUT, check=False)
+                if r.returncode:
+                    fehler.append("firmware")
+                else:
+                    neustart = True
+    neustart = neustart or os.path.exists("/run/reboot-required")
+    log("---- Softwareupdate fertig, Fehler: %s" % (",".join(fehler) or "keine"))
+    try:
+        os.makedirs(os.path.dirname(STAND), exist_ok=True)
+        with open(STAND + ".neu", "w", encoding="utf-8") as f:
+            json.dump({"zeit": int(time.time()), "anzahl": 0, "apt": [], "boskoop": None, "flatpak": [],
+                       "firmware": [], "installiert": True}, f)
+        os.chmod(STAND + ".neu", 0o644)
+        os.replace(STAND + ".neu", STAND)
+    except OSError:
+        pass
+    if fehler:
+        melde("FEHLER " + json.dumps({"teile": fehler, "log": log_ende()}, ensure_ascii=False))
+    melde("FERTIG " + json.dumps({"neustart": neustart, "abmelden": abmelden and not neustart,
+                                  "anzahl": len(updates)}))
+    return 1 if fehler else 0
+
+
+def automatisch(was):
+    an = os.path.exists(AUTO_MARKE)
+    if was == "status":
+        melde("an" if an else "aus")
+        return 0
+    if os.getuid() != 0:
+        raise SystemExit("nur als root")
+    if was == "an":
+        # eigene Einstellungsdateien behalten (Mint ersetzt sie sonst bei automatischen Updates)
+        try:
+            alt = open(AUTO_OPTIONEN, encoding="utf-8").read()
+        except OSError:
+            alt = ""
+        if "--keep-configuration" not in alt:
+            with open(AUTO_OPTIONEN, "a", encoding="utf-8") as f:
+                f.write(("" if not alt or alt.endswith("\n") else "\n") + "--keep-configuration\n")
+    if shutil.which("mintupdate-automation"):
+        r = subprocess.run(["mintupdate-automation", "upgrade", "enable" if was == "an" else "disable"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return r.returncode
+    return 1
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        print(__doc__)
+        return 2
+    befehl, rest = args[0], args[1:]
+    if befehl == "suchen":
+        suchen(argumente(rest))
+        return 0
+    if befehl == "installieren":
+        if os.getuid() != 0:
+            raise SystemExit("nur als root (pkexec)")
+        a = argumente(rest)
+        # Ausschalten, Ruhezustand und Deckel warten, bis alles fertig ist
+        if not os.environ.get("BOSKOOP_GEHEMMT") and shutil.which("systemd-inhibit"):
+            os.environ["BOSKOOP_GEHEMMT"] = "1"
+            os.execvp("systemd-inhibit", ["systemd-inhibit", "--what=shutdown:sleep:handle-lid-switch",
+                                          "--who=Softwareupdate", "--why=Updates werden installiert",
+                                          "--mode=block", sys.executable, os.path.abspath(__file__),
+                                          "installieren"] + rest)
+        return installieren(a)
+    if befehl == "automatisch" and rest and rest[0] in ("an", "aus", "status"):
+        return automatisch(rest[0])
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

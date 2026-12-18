@@ -387,7 +387,7 @@ def fenster():
         if r is None:
             return
         if r.ken == "updates":
-            for b in ("mintupdate", "update-manager"):
+            for b in ("boskoop-softwareupdate", "mintupdate", "update-manager"):
                 if shutil.which(b):
                     subprocess.Popen([b], start_new_session=True)
                     break
