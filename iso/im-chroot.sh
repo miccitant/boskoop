@@ -71,6 +71,14 @@ apt-get install -y ${A:-apfs-dkms} || echo "HINWEIS: apfs-dkms nicht installiert
 dkms autoinstall -k "$KV" || true
 if ls /lib/modules/"$KV"/updates/dkms/apfs.ko* >/dev/null 2>&1; then echo "APFS-Treiber fuer $KV gebaut."
 else echo "HINWEIS: APFS-Treiber NICHT gebaut (Mac-Festplatten mit APFS nicht lesbar)"; dpkg --configure -a || true; fi
+ZULETZT='Flatpak 1.18 (neue Flathub-Programme verlangen mindestens 1.16)'
+# Flatpak 1.18 aus paket/fremd (offizielle Flatpak-PPA): noble hat 1.14, neue Flathub-Programme verlangen 1.16
+F=$(ls /tmp/debs/flatpak_1.18*.deb 2>/dev/null | tail -1)
+if [ -n "$F" ]; then
+    apt-get install -y /tmp/debs/bubblewrap_0.1[0-9]*.deb /tmp/debs/libflatpak0_1.18*.deb "$F" \
+        /tmp/debs/gir1.2-flatpak-1.0_1.18*.deb || echo "HINWEIS: Flatpak 1.18 nicht installiert"
+fi
+flatpak --version || true
 ZULETZT='Neuere MacBooks (2015, BCM43602) nutzen den Kernel-Treiber brcmfmac: F'
 # Neuere MacBooks (2015, BCM43602) nutzen den Kernel-Treiber brcmfmac: Firmware sicherstellen
 apt-get install -y linux-firmware-broadcom-wireless 2>/dev/null || true
