@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 22:52+0000\n"
+"POT-Creation-Date: 2026-12-18 22:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -258,6 +258,7 @@ msgstr ""
 #: programme/fremde-programme/boskoop-appimage:193
 #: programme/fremde-programme/boskoop-flatpak:450
 #: programme/fremde-programme/boskoop-fremdes-programm:351
+#: programme/fremde-programme/boskoop-installieren:395
 #: programme/iphone-fotos/boskoop-iphone-fotos:681
 #: programme/iphone-fotos/boskoop-iphone-fotos:744
 #: programme/knipskiste/knipskiste/app.py:587
@@ -626,7 +627,7 @@ msgstr ""
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:946
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1131
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:625
-#: programme/obstkorb/boskoop-obstkorb:419
+#: programme/obstkorb/boskoop-obstkorb:424
 #: programme/schaukasten/schaukasten/app.py:201
 #: programme/schaukasten/schaukasten/fenster.py:171
 #: programme/systemeinstellungen/boskoop-einstellungen:6306
@@ -853,12 +854,13 @@ msgstr ""
 #: programme/fremde-programme/boskoop-flatpak:422
 #: programme/fremde-programme/boskoop-flatpak:429
 #: programme/fremde-programme/boskoop-fremdes-programm:313
+#: programme/fremde-programme/boskoop-installieren:390
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1163
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1166
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:95
 #: programme/mac-lieblinge/diktat/boskoop-diktat:141
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:723
-#: programme/pfluecker/pfluecker_laden.py:471
+#: programme/pfluecker/pfluecker_laden.py:480
 #: programme/schaukasten/schaukasten/fenster.py:1720
 #: programme/schaukasten/schaukasten/fenster.py:1774
 #: programme/schaukasten/schaukasten/werkzeuge.py:129
@@ -2163,6 +2165,7 @@ msgstr ""
 
 #: programme/fremde-programme/boskoop-flatpak:356
 #: programme/fremde-programme/boskoop-flatpak:360
+#: programme/fremde-programme/boskoop-installieren:356
 #, python-format
 msgid "„%s“ installieren?"
 msgstr ""
@@ -2175,6 +2178,7 @@ msgstr ""
 
 #: programme/fremde-programme/boskoop-flatpak:358
 #: programme/fremde-programme/boskoop-flatpak:362
+#: programme/fremde-programme/boskoop-installieren:394
 msgid "Installieren"
 msgstr ""
 
@@ -2196,6 +2200,7 @@ msgstr ""
 #: programme/fremde-programme/boskoop-flatpak:428
 #: programme/fremde-programme/boskoop-fremdes-programm:259
 #: programme/fremde-programme/boskoop-fremdes-programm:312
+#: programme/fremde-programme/boskoop-installieren:389
 #, python-format
 msgid "%s öffnen"
 msgstr ""
@@ -2215,6 +2220,7 @@ msgstr ""
 
 #: programme/fremde-programme/boskoop-flatpak:382
 #: programme/fremde-programme/boskoop-flatpak:439
+#: programme/fremde-programme/boskoop-installieren:305
 msgid ""
 "Die Datei ist unvollständig oder beschädigt. Bitte noch einmal herunterladen."
 msgstr ""
@@ -2239,6 +2245,7 @@ msgstr ""
 
 #: programme/fremde-programme/boskoop-flatpak:418
 #: programme/fremde-programme/boskoop-flatpak:425
+#: programme/fremde-programme/boskoop-installieren:386
 #, python-format
 msgid "%s ist installiert."
 msgstr ""
@@ -2248,6 +2255,7 @@ msgid "Keine Verbindung. Ist das Internet an?"
 msgstr ""
 
 #: programme/fremde-programme/boskoop-flatpak:433
+#: programme/fremde-programme/boskoop-installieren:304
 msgid "Ohne Passwort kann boskoop nichts installieren. Nochmal versuchen?"
 msgstr ""
 
@@ -2266,6 +2274,7 @@ msgstr ""
 
 #: programme/fremde-programme/boskoop-flatpak:441
 #: programme/fremde-programme/boskoop-fremdes-programm:317
+#: programme/fremde-programme/boskoop-installieren:307
 msgid "Das Installieren hat nicht geklappt."
 msgstr ""
 
@@ -2374,6 +2383,52 @@ msgstr ""
 msgid ""
 "Die Dateien darin in einen Ordner daneben legen (z. B. Bilder, Schriften, "
 "Anleitungen)"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:306
+msgid "In dieser Datei steckt kein Programm, das boskoop starten kann."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:344
+#, python-format
+msgid "„%s“ ist für ein anderes Linux gebaut."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:345
+msgid ""
+"Diese Datei (.rpm) ist für Fedora und openSUSE. Auf der Download-Seite gibt "
+"es fast immer auch eine passende Datei: .flatpak, .AppImage oder .deb. Jede "
+"davon installiert boskoop mit einem Doppelklick."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:348
+#: programme/passwort/boskoop-passwort.c:454
+#: programme/schaukasten/schaukasten/fenster.py:1612
+#: programme/schaukasten/schaukasten/werkzeuge.py:191
+#: programme/systemeinstellungen/boskoop-einstellungen:986
+msgid "OK"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:353
+msgid ""
+"Danach findest du es unter Programme, im Dock und mit der Lupe (⌘ Leertaste)."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:355
+msgid "Gerade heruntergeladen."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:364
+#, python-format
+msgid "%s wird installiert …"
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:387
+msgid "Du findest es unter Programme, im Dock und mit der Lupe (⌘ Leertaste)."
+msgstr ""
+
+#: programme/fremde-programme/boskoop-installieren:395
+msgid "Später"
 msgstr ""
 
 #: programme/iphone-fotos/boskoop-iphone-fotos:88
@@ -3883,7 +3938,7 @@ msgid "Mit %s öffnen"
 msgstr ""
 
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:505
-#: programme/pfluecker/pfluecker_laden.py:246
+#: programme/pfluecker/pfluecker_laden.py:264
 #: programme/schaukasten/schaukasten/ansicht.py:436
 msgid "Wird geladen …"
 msgstr ""
@@ -4368,7 +4423,7 @@ msgstr ""
 msgid "Obstkorb"
 msgstr ""
 
-#: programme/obstkorb/boskoop-obstkorb:806
+#: programme/obstkorb/boskoop-obstkorb:812
 msgid "Keine Treffer"
 msgstr ""
 
@@ -4441,13 +4496,6 @@ msgstr ""
 #: programme/passwort/boskoop-passwort.c:437
 #: programme/passwort/boskoop-passwort.c:534
 msgid "Passwort:"
-msgstr ""
-
-#: programme/passwort/boskoop-passwort.c:454
-#: programme/schaukasten/schaukasten/fenster.py:1612
-#: programme/schaukasten/schaukasten/werkzeuge.py:191
-#: programme/systemeinstellungen/boskoop-einstellungen:986
-msgid "OK"
 msgstr ""
 
 #: programme/passwort/boskoop-passwort.c:590
@@ -4687,7 +4735,7 @@ msgstr ""
 
 #: programme/pfluecker/boskoop-pfluecker:383
 #: programme/pfluecker/boskoop-pfluecker:552
-#: programme/pfluecker/pfluecker_laden.py:438
+#: programme/pfluecker/pfluecker_laden.py:447
 msgid "Entfernen …"
 msgstr ""
 
@@ -4776,31 +4824,31 @@ msgstr ""
 
 #: programme/pfluecker/pfluecker_laden.py:230
 #: programme/pfluecker/pfluecker_laden.py:232
-#: programme/pfluecker/pfluecker_laden.py:269
-#: programme/pfluecker/pfluecker_laden.py:274
-#: programme/pfluecker/pfluecker_laden.py:322
+#: programme/pfluecker/pfluecker_laden.py:286
+#: programme/pfluecker/pfluecker_laden.py:291
+#: programme/pfluecker/pfluecker_laden.py:335
 msgid "Wird installiert …"
 msgstr ""
 
-#: programme/pfluecker/pfluecker_laden.py:245
+#: programme/pfluecker/pfluecker_laden.py:263
 #, python-brace-format
 msgid "Wird geladen … {a} von {b} MB"
 msgstr ""
 
-#: programme/pfluecker/pfluecker_laden.py:306
+#: programme/pfluecker/pfluecker_laden.py:319
 msgid "Wird in Programme gelegt …"
 msgstr ""
 
-#: programme/pfluecker/pfluecker_laden.py:348
+#: programme/pfluecker/pfluecker_laden.py:360
 msgid "Wird ausgepackt …"
 msgstr ""
 
-#: programme/pfluecker/pfluecker_laden.py:483
-#: programme/pfluecker/pfluecker_laden.py:488
+#: programme/pfluecker/pfluecker_laden.py:492
+#: programme/pfluecker/pfluecker_laden.py:497
 msgid "Wird entfernt …"
 msgstr ""
 
-#: programme/pfluecker/pfluecker_laden.py:509
+#: programme/pfluecker/pfluecker_laden.py:518
 msgid "Entfernt"
 msgstr ""
 

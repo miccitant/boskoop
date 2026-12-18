@@ -111,6 +111,12 @@ for L in /usr/share/boskoop/mimeapps/*.list; do
     done
 done
 
+# Ein Installierfenster fuer alle Programm-Dateien: fruehere boskoop- und Mint-Zuordnungen umstellen
+# (AppImage-/Flatpak-Fenster, Captain/gdebi fuer .deb, Mints Anwendungsverwaltung fuer Flatpak)
+if [ -f $M ]; then
+    sed -i -E 's#^(application/(vnd\.appimage|x-iso9660-appimage|vnd\.debian\.binary-package|vnd\.flatpak(\.ref|\.repo)?))=(boskoop-appimage\.desktop|boskoop-flatpak\.desktop|captain\.desktop;?(gdebi\.desktop;?)?|gdebi\.desktop;?|mintinstall[^;]*\.desktop;?)$#\1=boskoop-installieren.desktop#' $M
+fi
+
 # Schaukasten (eigene Vorschau-App) loest Mints Standard-Betrachter ab: Eintraege, die noch auf
 # Xreader, Xviewer, Pix, Eye of GNOME, Atril oder Evince zeigen, gehen an Schaukasten
 SKL=/usr/share/boskoop/mimeapps/schaukasten.list

@@ -3,6 +3,12 @@
 # ohne Rueckfrage. Mehrere Dinge im Archiv landen in einem eigenen Ordner.
 for f in "$@"; do
     case "$f" in file://*) f=$(printf '%s' "${f#file://}" | python3 -c 'import sys,urllib.parse;print(urllib.parse.unquote(sys.stdin.read()))');; esac
+    # Steckt ein Linux-Programm drin (z. B. StarDeckDJ-linux-x64.tar.gz)? Dann installieren statt auspacken.
+    if [ -z "$BOSKOOP_NUR_AUSPACKEN" ] && command -v boskoop-installieren >/dev/null \
+            && boskoop-installieren --ist-programm "$f"; then
+        boskoop-installieren "$f" &
+        continue
+    fi
     if command -v file-roller >/dev/null; then
         file-roller --extract-here "$f"
     else
