@@ -115,6 +115,9 @@ ERWARTET = [
     ("battery", E + "batterie"), ("bedienungshilfen", E + "bedienungshilfen"), ("accessibility", E + "bedienungshilfen"),
     ("dock", E + "dock"), ("hintergrundbild", E + "hintergrundbild"), ("wallpaper", E + "hintergrundbild"),
     ("bildschirmschoner", E + "bildschirmschoner"), ("screen saver", E + "bildschirmschoner"),
+    ("startvolume", E + "allgemein/startvolume"), ("startup disk", E + "allgemein/startvolume"),
+    ("lexikon", "boskoop-nachschlagen.desktop"), ("dictionary", "boskoop-nachschlagen.desktop"),
+    ("textersetzung", E + "tastatur"), ("text replacement", E + "tastatur"), ("akzente", E + "tastatur"),
     ("nicht stören", E + "fokus"), ("do not disturb", E + "fokus"), ("trackpad", E + "trackpad"),
     ("drucker & scanner", E + "drucker"), ("users & groups", E + "benutzer"), ("anmeldeobjekte", E + "allgemein/anmeldeobjekte"),
     # boskoops eigene Namen
