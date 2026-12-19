@@ -4,7 +4,7 @@
 # die Leertaste zeigt die Uebersicht wie am Mac (uebersicht.patch, ruft boskoop-uebersicht auf),
 # Umbenennen geschieht direkt im Fenster statt in einem eigenen Dialog (umbenennen.patch)
 # das Infofenster folgt der Auswahl wie der Finder-Informationen-Inspektor (info-folgt.patch)
-# und der Finder-Ausbau (finder-ausbau.patch): Spaltenansicht (Cmd+3) mit Vorschau-Spalte, Symbolleiste
+# und der Finder-Ausbau (finder-ausbau.patch): Spaltenansicht (Cmd+3) mit Vorschau-Spalte und ziehbaren Spaltenbreiten, Symbolleiste
 # wie im Finder (Darstellung, Sortieren, Teilen, Tags, Aktion, Neuer Ordner, Papierkorb, Informationen,
 # Uebersicht, Pfad, Auswerfen, Mit Server verbinden, Brieftaube, Abstaende) und "Symbol und Text".
 # Start:  sh deb-bauen.sh ZIELORDNER [MINT-VERSION]
@@ -17,7 +17,7 @@ ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass7
+NEU=$V+blass8
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -42,7 +42,8 @@ done
   printf '  * Space bar shows Quick Look via boskoop-uebersicht; it follows the selection, Space or Esc closes it (boskoop).\n'
   printf '  * Rename files in place like the macOS Finder, with a solid field wide enough for the name (boskoop).\n'
   printf '  * Properties window follows the selection like the Finder inspector (boskoop).\n'
-  printf '  * Column view (Ctrl+3), gallery view (Ctrl+4) and a Finder-like toolbar you can rearrange by Ctrl-dragging (boskoop).\n\n'
+  printf '  * Column view (Ctrl+3), gallery view (Ctrl+4) and a Finder-like toolbar you can rearrange by Ctrl-dragging (boskoop).\n'
+  printf '  * Drag the line between columns in the column view to make them wider; double click fits the names (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
