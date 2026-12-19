@@ -27,3 +27,9 @@ Vorher stand dort immer das boskoop-Bild, wer ein anderes gewählt hatte, sah es
 (`SetBackgroundFile`, für das eigene Konto ohne Passwort) und gleicht bei jeder Änderung neu ab (`xfconf-query -m`).
 slick-greeter zeigt es mit `draw-user-backgrounds=true` (`programme/anmeldung`). Das Anmeldefenster läuft als eigener
 Benutzer und kann den Home-Ordner nicht lesen: eigene Bilder von dort bleiben beim Standardbild.
+
+Nach dem Abmelden startet slick-greeter neu und zeichnet zuerst sein Standardbild (`background=` in
+`/etc/lightdm/slick-greeter.conf`), erst einen Augenblick später das Bild des Benutzers: Am MacBook Pro 2012 blitzte
+das boskoop-Bild auf. `boskoop-anmeldebild-merken` läuft deshalb als `session-cleanup-script` von lightdm (root,
+nach jeder Sitzung, `lightdm-anmeldebild.conf`) und setzt das Bild (oder die Farbe) des Benutzers, der sich gerade
+abmeldet, als Standardbild des Anmeldefensters. Nur Bilder unter `/usr/share`, sonst wieder `boskoop.jpg`.

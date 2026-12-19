@@ -1,0 +1,24 @@
+#!/bin/sh
+# boskoop: Nach dem Abmelden startet das Anmeldefenster neu und zeigt fuer einen Augenblick sein Standardbild,
+# bevor es zum Bild des Benutzers wechselt (boskoop-anmeldebild). Dieses Skript laeuft als root nach jeder Sitzung
+# (lightdm session-cleanup-script) und macht das Bild des Benutzers, der sich gerade abmeldet, zum Standardbild
+# des Anmeldefensters. So blitzt nichts mehr auf, auch beim naechsten Einschalten nicht.
+D=/usr/share/backgrounds/boskoop
+CONF=/etc/lightdm/slick-greeter.conf
+U=${USER:-}
+[ -n "$U" ] && [ "$U" != lightdm ] || exit 0
+bild=$(sed -n 's/^BackgroundFile=//p' "/var/lib/AccountsService/users/$U" 2>/dev/null | head -1)
+case "$bild" in
+    '#'[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
+    /usr/share/*|/usr/local/share/*) case "$bild" in *..*) bild="" ;; esac; [ -r "$bild" ] || bild="" ;;
+    *) bild="" ;;
+esac
+[ -n "$bild" ] || bild=$D/boskoop.jpg
+[ -f "$CONF" ] || printf '[Greeter]\n' > "$CONF"
+grep -q '^\[Greeter\]' "$CONF" || printf '[Greeter]\n' >> "$CONF"
+[ "$(sed -n 's/^background=//p' "$CONF" | head -1)" = "$bild" ] && exit 0
+# sed-Ersatz: | und & im Pfad entschaerfen
+neu=$(printf '%s' "$bild" | sed 's/[|&\\]/\\&/g')
+if grep -q '^background=' "$CONF"; then sed -i "s|^background=.*|background=$neu|" "$CONF"
+else sed -i "/^\[Greeter\]/a background=$neu" "$CONF"; fi
+exit 0

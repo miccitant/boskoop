@@ -534,6 +534,8 @@ put $HG/boskoop-hintergrund-passend usr/local/bin/boskoop-hintergrund-passend 75
 # Anmeldefenster zeigt das Schreibtischbild des Benutzers (wie am Mac)
 put $HG/boskoop-anmeldebild usr/local/bin/boskoop-anmeldebild 755
 put $HG/autostart-boskoop-anmeldebild.desktop etc/xdg/autostart/boskoop-anmeldebild.desktop 644
+put $HG/boskoop-anmeldebild-merken usr/local/sbin/boskoop-anmeldebild-merken 755
+put $HG/lightdm-anmeldebild.conf usr/share/lightdm/lightdm.conf.d/61-boskoop-anmeldebild.conf 644
 BG=$R/usr/share/backgrounds/boskoop
 mkdir -p "$BG/groessen"
 cp "$HG"/bilder/2880x1800/*.jpg "$BG/"
