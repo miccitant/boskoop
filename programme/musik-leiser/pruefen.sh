@@ -53,7 +53,7 @@ soll spotify 80 "danach wieder die alte Lautstaerke"
 soll youtube 100 "auch die spaeter dazugekommene"
 
 # Weiche des Tonsystems (Loopback wie "Lautsprecher (nur links, Mono)") bleibt unberuehrt
-L=$(pactl load-module module-loopback source=lautsprecher.monitor sink=lautsprecher)
+L=$(pactl load-module module-loopback source=lautsprecher.monitor sink=lautsprecher sink_input_properties=node.virtual=true)
 sleep 0.5
 R=$(aufnehmen); sleep 1.5
 W=$(pactl -f json list sink-inputs | python3 -c 'import json,sys; print(min(round(100*sum(v["value"] for v in x["volume"].values())/len(x["volume"])/65536) for x in json.load(sys.stdin) if not x["properties"].get("application.process.id")))')

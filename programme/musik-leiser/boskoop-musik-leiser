@@ -85,8 +85,7 @@ def programm(eintrag):
 def weiche(eintrag):
     """Virtuelle Weichen des Tonsystems (Loopback, Filter, Mono-Lautsprecher) statt eines Programms."""
     p = eintrag.get("properties", {})
-    return (wahr(p.get("node.virtual")) or bool(p.get("node.link-group"))
-            or not p.get("application.process.id"))
+    return wahr(p.get("node.virtual")) or bool(p.get("node.link-group"))
 
 
 def aufnahmen():
