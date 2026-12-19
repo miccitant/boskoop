@@ -1,0 +1,14 @@
+[Unit]
+Description=boskoop: Startbildschirm der Apple-Firmware schwarz statt hellgrau
+Documentation=https://github.com/miccitant/boskoop/blob/main/programme/flink/LIESMICH.md
+ConditionPathIsDirectory=/sys/firmware/efi/efivars
+ConditionPathExists=!/etc/boskoop/startfarbe-lassen
+# nicht im Live-Stick: wer nur ausprobiert, bekommt nichts in die Firmware geschrieben
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boskoop-startfarbe
+
+[Install]
+WantedBy=multi-user.target

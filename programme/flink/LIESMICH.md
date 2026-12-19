@@ -73,3 +73,14 @@ es lieber nichts als ein falsches.
 Beim Abmelden sterben bamfdaemon, xfce4-notifyd und die Portale mit dem Bildschirm, systemd startet sie bis zum
 Startlimit neu und gibt auf. Beim nächsten Anmelden wartete Plank dann 25 s auf bamf (Dock nach 32,7 s statt 6 s,
 gemessen). `/etc/X11/Xsession.d/55boskoop-dienste-frisch` setzt den Fehlerzähler beim Anmelden zurück.
+
+## Startbildschirm der Firmware schwarz (`boskoop-startfarbe`)
+
+Ältere Macs (z. B. MacBook Pro 2012) zeigen beim Einschalten den hellgrauen Apple-Hintergrund mit Apfel, und der
+bleibt stehen, bis das boskoop-Startbild kommt. In Mint, Xfce und GRUB gibt es dafür keine Einstellung; Apple hat
+aber eine Firmware-Variable `DefaultBackgroundColor` (GUID `4d1ede05-38c7-4a6a-9cc6-4bcca8b38c14`), die neuere
+macOS-Versionen auf Schwarz setzen. Fehlt sie, setzt `boskoop-startfarbe` (Dienst beim Start und einmal beim
+Paket-Update) sie auf Schwarz: dann schwarzer Bildschirm mit weißem Apfel, danach direkt das boskoop-Startbild.
+Nur auf echten Macs mit 64-Bit-EFI (2006-2008er Macs nicht), nie im Live-Stick, nie wenn die Variable schon da ist.
+Am MacBook Pro 2012 von Michael bestätigt. Zurück: PRAM-Reset (⌥⌘PR beim Einschalten) und
+`/etc/boskoop/startfarbe-lassen` anlegen.
