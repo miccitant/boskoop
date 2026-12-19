@@ -2,7 +2,7 @@
  * startet die eingestellte Aktion (Mission Control, Schreibtisch, Programme, Bildschirmschoner ...).
  * Einstellung: ~/.config/boskoop/ecken.conf, sonst /etc/xdg/boskoop/ecken.conf  (Zeilen oben-links=, oben-rechts=, unten-links=, unten-rechts=;
  * Werte siehe boskoop-mission-control), aendern mit dem Programm "Aktive Ecken".
- * Ausserdem: Menueleiste im Vollbild oben am Rand hervorholen wie am Mac (siehe unten).
+ * Ausserdem: Menueleiste im Vollbild oben am Rand hervorholen wie am Mac, ebenso das Dock unten (siehe unten).
  * Wartet nur auf Mausbewegungen (XInput2), braucht im Ruhezustand keine Rechenzeit.
  * Bauen: cc -O2 -o boskoop-ecken boskoop-ecken.c $(pkg-config --cflags --libs cairo) -lX11 -lXi -lXrandr -lm */
 #include <X11/Xlib.h>
@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -604,12 +605,165 @@ static int leiste_pruefen (Display *d, Window root, int x, int y, unsigned int k
   return (int) (LEISTE_WEG_MS - (t - leiste_weg_seit));
 }
 
+/* ------------------------------------------------------------------ Dock im Vollbild
+ * Wie am Mac: im Vollbild ist das Dock (Plank) verdeckt.  Stoesst der Zeiger unten an den Bildschirmrand, kommt
+ * es ueber das Vollbild (weich eingeblendet, Zustand "immer oben") und bleibt, solange der Zeiger darauf ist oder
+ * eine Maustaste gedrueckt ist.  Geht der Zeiger weg, blendet es nach 0,3 s wieder aus.
+ * Abschalten pro Konto: ~/.config/boskoop/kein-vollbild-dock.  Bei "Bewegung reduzieren" ohne Einblenden. */
+#define DOCK_MAX 4
+static Window dock[DOCK_MAX];
+static int anz_dock = 0, dock_da = 0, dock_oben = 0, dock_blende_rein = 0;
+static long dock_rand_seit = 0, dock_weg_seit = 0, dock_blende_start = 0;
+
+static void docks_finden (Display *d, Window root, XRRMonitorInfo *m)
+{
+  unsigned long *a, n, i;
+  anz_dock = 0; dock_oben = m->y + m->height;
+  n = eigenschaft (d, root, a_liste, XA_WINDOW, &a);
+  for (i = 0; i < n && anz_dock < DOCK_MAX; i++)
+    {
+      XClassHint k = { 0 }; XWindowAttributes at; Window kind; int x, y, passt;
+      if (!XGetClassHint (d, a[i], &k)) continue;
+      passt = k.res_class && strcasecmp (k.res_class, "Plank") == 0;
+      if (k.res_name) XFree (k.res_name);
+      if (k.res_class) XFree (k.res_class);
+      if (!passt || !XGetWindowAttributes (d, a[i], &at) || at.map_state != IsViewable
+          || !XTranslateCoordinates (d, a[i], root, 0, 0, &x, &y, &kind))
+        continue;
+      /* nur ein Dock unten an diesem Bildschirm */
+      if (y + at.height < m->y + m->height - 2 || x + at.width <= m->x || x >= m->x + m->width) continue;
+      dock[anz_dock++] = a[i];
+      if (y < dock_oben) dock_oben = y;
+    }
+  if (a) XFree (a);
+}
+
+static void dock_deckkraft (Display *d, double wert)
+{
+  int i;
+  for (i = 0; i < anz_dock; i++)
+    if (wert >= 1.0) XDeleteProperty (d, dock[i], a_deckkraft);
+    else
+      {
+        unsigned long v = (unsigned long) (wert * 0xffffffffUL);
+        XChangeProperty (d, dock[i], a_deckkraft, XA_CARDINAL, 32, PropModeReplace, (unsigned char *) &v, 1);
+      }
+}
+
+static void dock_ganz_oben (Display *d, Window root, int ja)
+{
+  int i;
+  for (i = 0; i < anz_dock; i++)
+    {
+      XEvent e = { 0 };
+      e.xclient.type = ClientMessage;
+      e.xclient.window = dock[i];
+      e.xclient.message_type = a_zustand;
+      e.xclient.format = 32;
+      e.xclient.data.l[0] = ja ? 1 : 0;
+      e.xclient.data.l[1] = a_oben;
+      e.xclient.data.l[3] = 2;
+      XSendEvent (d, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+      if (ja) XRaiseWindow (d, dock[i]);
+    }
+}
+
+static void dock_fertig_weg (Display *d, Window root)
+{
+  dock_ganz_oben (d, root, 0);
+  XSync (d, False);
+  dock_deckkraft (d, 1.0);
+  dock_da = 0; dock_blende_start = 0; anz_dock = 0; dock_weg_seit = 0;
+  XFlush (d);
+}
+
+static int dock_blende_schritt (Display *d, Window root)
+{
+  long t;
+  double w;
+  if (!dock_blende_start) return -1;
+  t = jetzt_ms () - dock_blende_start;
+  if (t >= LEISTE_BLENDE_MS)
+    {
+      dock_blende_start = 0;
+      if (dock_blende_rein) { dock_deckkraft (d, 1.0); XFlush (d); }
+      else dock_fertig_weg (d, root);
+      return -1;
+    }
+  w = (double) t / LEISTE_BLENDE_MS;
+  w = 1.0 - (1.0 - w) * (1.0 - w);
+  dock_deckkraft (d, dock_blende_rein ? w : 1.0 - w);
+  XFlush (d);
+  return 16;
+}
+
+/* Ist ein Menue offen (z.B. Rechtsklick auf ein Dock-Symbol)?  Dann haelt es den Zeiger fest. */
+static int zeiger_gefangen (Display *d, Window root)
+{
+  int r = XGrabPointer (d, root, False, 0, GrabModeAsync, GrabModeAsync, None, None, CurrentTime);
+  if (r == GrabSuccess) { XUngrabPointer (d, CurrentTime); XFlush (d); return 0; }
+  return r == AlreadyGrabbed;
+}
+
+static int dock_pruefen (Display *d, Window root, int x, int y, unsigned int knoepfe)
+{
+  long t = jetzt_ms ();
+  int i, unten;
+  XRRMonitorInfo *m = NULL;
+  for (i = 0; i < anz_mon; i++)
+    if (x >= mon[i].x && x < mon[i].x + mon[i].width && y >= mon[i].y && y < mon[i].y + mon[i].height)
+      m = &mon[i];
+  if (!m) return -1;
+  unten = m->y + m->height - 1;
+
+  if (!dock_da)
+    {
+      if (y < unten - 1 || (knoepfe & (Button1Mask | Button2Mask | Button3Mask)))
+        { dock_rand_seit = 0; return -1; }
+      if (!dock_rand_seit) dock_rand_seit = t;
+      if (t - dock_rand_seit < LEISTE_WARTEN_MS)
+        return (int) (LEISTE_WARTEN_MS - (t - dock_rand_seit));
+      dock_rand_seit = 0;
+      if (datei_da ("kein-vollbild-dock") || !vollbild_vorne (d, root, m)) return -1;
+      docks_finden (d, root, m);
+      if (!anz_dock) return -1;
+      dock_da = 1; dock_weg_seit = 0;
+      if (datei_da ("kein-genie")) dock_blende_start = 0;
+      else { dock_deckkraft (d, 0.0); dock_blende_start = jetzt_ms (); dock_blende_rein = 1; }
+      dock_ganz_oben (d, root, 1);
+      XFlush (d);
+      return dock_blende_start ? 16 : 100;
+    }
+
+  /* Dock ist da: bleibt, solange der Zeiger darauf ist oder eine Taste gedrueckt */
+  if (dock_blende_start && !dock_blende_rein)
+    {
+      if (y >= dock_oben) { dock_blende_rein = 1; dock_blende_start = t - (LEISTE_BLENDE_MS - (t - dock_blende_start)); }
+      return 16;
+    }
+  if (y >= dock_oben - LEISTE_RAND || (knoepfe & (Button1Mask | Button2Mask | Button3Mask)) || zeiger_gefangen (d, root))
+    { dock_weg_seit = 0; return 100; }
+  if (!dock_weg_seit) dock_weg_seit = t;
+  if (t - dock_weg_seit >= LEISTE_WEG_MS)
+    {
+      if (datei_da ("kein-genie") || !vollbild_vorne (d, root, m)) dock_fertig_weg (d, root);
+      else
+        {
+          long schon = dock_blende_start && dock_blende_rein ? t - dock_blende_start : LEISTE_BLENDE_MS;
+          if (schon > LEISTE_BLENDE_MS) schon = LEISTE_BLENDE_MS;
+          dock_blende_start = t - (LEISTE_BLENDE_MS - schon); dock_blende_rein = 0;
+        }
+      return dock_blende_start ? 16 : -1;
+    }
+  return (int) (LEISTE_WEG_MS - (t - dock_weg_seit));
+}
+
 int main (void)
 {
   Display *d = XOpenDisplay (NULL);
   int opcode, ev, err, ecke = -1, bereit = 1, rr_ev = -1, rr_err, zieht_zuletzt = 0;
   long seit = 0;
-  int leiste_warte = -1;
+  int leiste_warte = -1, dock_warte = -1;
   Window root;
   XIEventMask maske;
   unsigned char bits[XIMaskLen (XI_LASTEVENT)] = { 0 };
@@ -643,10 +797,12 @@ int main (void)
         warte = (int) ((zieht_zuletzt ? WARTEN_ZIEHEN_MS : WARTEN_MS) - (jetzt_ms () - seit));
       if (warte < 0 && ecke >= 0 && bereit) warte = 0;
       {
-        int b = blende_schritt (d, root);
+        int b = blende_schritt (d, root), b2 = dock_blende_schritt (d, root);
         if (b >= 0 && (warte < 0 || b < warte)) warte = b;
+        if (b2 >= 0 && (warte < 0 || b2 < warte)) warte = b2;
       }
       if (leiste_warte >= 0 && (warte < 0 || leiste_warte < warte)) warte = leiste_warte;
+      if (dock_warte >= 0 && (warte < 0 || dock_warte < warte)) warte = dock_warte;
       if (!XPending (d) && poll (&pf, 1, warte) < 0)
         continue;
       while (XPending (d))
@@ -673,6 +829,7 @@ int main (void)
         if (!XQueryPointer (d, root, &r, &c, &x, &y, &wx, &wy, &knoepfe))
           continue;
         leiste_warte = leiste_pruefen (d, root, x, y, knoepfe);
+        dock_warte = dock_pruefen (d, root, x, y, knoepfe);
         int neu = ecke_bei (x, y, &weit);
         if (weit >= WEG) bereit = 1;
         if (neu != ecke) { ecke = neu; seit = jetzt_ms (); }
