@@ -10,16 +10,21 @@
  * (UTF8, Programmname).  Die Vogelperspektive (boskoop-mission) liest beide.  Startet der Dienst neu (Update),
  * uebernimmt er die schon markierten Fenster.
  *
+ * Mehrere Bildschirme (z.B. Fernseher am MacBook): Schreibtische gelten unter X11 fuer alle Bildschirme zugleich.
+ * Damit der andere Bildschirm wie am Mac bleibt, wie er ist, kommen seine Fenster mit auf den Vollbild-Schreibtisch
+ * und beim Ende des Vollbilds wieder mit zurueck.
+ *
  * Ausgenommen: Fenster, die "immer oben" oder auf allen Schreibtischen stehen (Sperr- und Zeitlimit-Fenster
  * wie tuxsitter), Dialoge, Bildschirmschoner, boskoop-eigene Werkzeuge.
  * Abschalten pro Konto: ~/.config/boskoop/kein-vollbild-schreibtisch (Systemeinstellungen > Schreibtisch & Dock).
  * Wartet nur auf Ereignisse des Fenstermanagers, braucht im Ruhezustand keine Rechenzeit (unter 1 MB).
  *
- * Bauen: cc -O2 -o boskoop-vollbild-raum boskoop-vollbild-raum.c -lX11 */
+ * Bauen: cc -O2 -o boskoop-vollbild-raum boskoop-vollbild-raum.c -lX11 -lXrandr */
 #define _GNU_SOURCE
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xrandr.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <stdio.h>
@@ -38,7 +43,7 @@ static Atom a_liste, a_zustand, a_vollbild, a_versteckt, a_oben, a_klebt, a_typ,
             a_akt, a_aktiv, a_raum, a_raum_name, a_utf8;
 
 /* bekannte Fenster mit eigenem Vollbild-Schreibtisch */
-typedef struct { Window w; long desk; } Raum;
+typedef struct { Window w; long desk; int hat_bs; XRectangle bs; } Raum;   /* bs: Bildschirm des Vollbilds */
 static Raum raum[MAX_RAUM];
 static int n_raum;
 
@@ -147,6 +152,55 @@ static void schieben (long ab, int um, Window ausser)
   if (l) XFree (l);
   for (k = 0; k < n_raum; k++)
     if (raum[k].w != ausser && raum[k].desk >= ab) raum[k].desk += um;
+}
+
+/* ---- mehrere Bildschirme ---- */
+static int mitte (Window w, int *mx, int *my)
+{
+  XWindowAttributes at; Window kind; int x, y;
+  if (!XGetWindowAttributes (d, w, &at) || !XTranslateCoordinates (d, w, root, 0, 0, &x, &y, &kind)) return 0;
+  *mx = x + at.width / 2; *my = y + at.height / 2;
+  return 1;
+}
+
+/* Bildschirm, auf dem w steht; 0 = nur ein Bildschirm oder unbekannt */
+static int bildschirm_von (Window w, XRectangle *r)
+{
+  int n = 0, i, mx, my, ok = 0;
+  XRRMonitorInfo *m = XRRGetMonitors (d, root, True, &n);
+  if (!m) return 0;
+  if (n > 1 && mitte (w, &mx, &my))
+    for (i = 0; i < n; i++)
+      if (mx >= m[i].x && mx < m[i].x + m[i].width && my >= m[i].y && my < m[i].y + m[i].height)
+        {
+          r->x = m[i].x; r->y = m[i].y; r->width = m[i].width; r->height = m[i].height;
+          ok = 1;
+        }
+  XRRFreeMonitors (m);
+  return ok;
+}
+
+/* Fenster der anderen Bildschirme von Schreibtisch "von" nach "nach" mitnehmen; gibt die Zahl zurueck */
+static int mitnehmen (long von, long nach, Window ausser, XRectangle *r)
+{
+  unsigned long *l, n, i; int z = 0, mx, my;
+  n = liste_holen (root, a_liste, XA_WINDOW, &l);
+  for (i = 0; i < n; i++)
+    {
+      if (l[i] == ausser || zahl (l[i], a_desk, -1) != von || !mitte (l[i], &mx, &my)) continue;
+      if (mx >= r->x && mx < r->x + r->width && my >= r->y && my < r->y + r->height) continue;
+      nachricht (l[i], a_desk, nach, 2, 0);
+      z++;
+    }
+  if (l) XFree (l);
+  return z;
+}
+
+/* warten, bis auf "desk" (ausser w) nichts mehr liegt (hoechstens 0,5 s) */
+static void warten_bis_leer (long desk, Window w)
+{
+  int i;
+  for (i = 0; i < 50 && fenster_auf (desk, w) > 0; i++) { XSync (d, False); usleep (10000); }
 }
 
 /* ---- Programmname fuer die Vogelperspektive: Name= aus der .desktop-Datei, sonst WM_CLASS huebsch ---- */
@@ -275,11 +329,13 @@ static void rein (Window w)
   XSync (d, False);
   warten_auf_anzahl (n + 1);
   if (anzahl () != n + 1) return;
+  raum[n_raum].hat_bs = bildschirm_von (w, &raum[n_raum].bs);
   schieben (ziel, +1, w);
   programm_name (w, name, sizeof name);
   XChangeProperty (d, w, a_raum, XA_CARDINAL, 32, PropModeReplace, (unsigned char *) &eins, 1);
   XChangeProperty (d, w, a_raum_name, a_utf8, 8, PropModeReplace, (unsigned char *) name, (int) strlen (name));
   nachricht (w, a_desk, ziel, 2, 0);
+  if (raum[n_raum].hat_bs) mitnehmen (wo, ziel, w, &raum[n_raum].bs);   /* anderer Bildschirm bleibt, wie er ist */
   nachricht (root, a_akt, ziel, CurrentTime, 0);
   nachricht (w, a_aktiv, 2, CurrentTime, 0);
   raum[n_raum].w = w; raum[n_raum].desk = ziel; n_raum++;
@@ -330,6 +386,8 @@ static void raus (int k, int fenster_da)
   Window w = raum[k].w;
   long desk = fenster_da ? zahl (w, a_desk, raum[k].desk) : raum[k].desk;
   long ziel = nachbar (desk, w), akt = zahl (root, a_akt, 0);
+  XRectangle bs = raum[k].bs;
+  int hat_bs = raum[k].hat_bs || (fenster_da && bildschirm_von (w, &bs));
   raum[k] = raum[--n_raum];
   if (fenster_da)
     {
@@ -338,6 +396,9 @@ static void raus (int k, int fenster_da)
     }
   if (ziel >= 0)
     {
+      /* Fenster der anderen Bildschirme gehen mit zurueck, dann ist der Vollbild-Schreibtisch leer */
+      if (hat_bs && mitnehmen (desk, ziel, w, &bs) > 0)
+        warten_bis_leer (desk, fenster_da ? w : None);
       desk_entfernen (desk, ziel, fenster_da ? w : None);
       if (fenster_da && akt == desk && !hat_atom (w, a_zustand, a_versteckt))
         nachricht (w, a_aktiv, 2, CurrentTime, 0);
