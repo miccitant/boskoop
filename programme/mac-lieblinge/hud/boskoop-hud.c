@@ -8,6 +8,9 @@
  * ueber MPRIS auf dem Sitzungs-Bus, wie die Wiedergabetasten am Mac. Ohne Kaestchen (der Mac zeigt
  * dafuer auch keins). Wer zuletzt gesteuert wurde, merkt sich $XDG_RUNTIME_DIR/boskoop-medien-zuletzt:
  * so bleibt ⏯ beim selben Player, auch wenn er gerade pausiert.
+ * ⏮/⏭ kurz druecken = Lied wechseln, gedrueckt halten = im Lied spulen (wie am Mac). Die Tasten-
+ * wiederholung startet boskoop-hud dabei immer wieder: solange eines spult (Sperrdatei), und kurz
+ * danach, tun die weiteren nichts, sonst ginge es nach dem Loslassen doch noch Lieder weiter.
  *
  * "fein" = Viertelschritte (am Mac ⇧⌥ + Taste). Laeuft nur kurz: das erste Aufrufen zeigt das Fenster,
  * weitere Tastendruecke gehen ueber einen Unix-Socket an dieses Fenster; 1,5 s nach dem letzten
@@ -22,6 +25,10 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/XF86keysym.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 #include <cairo.h>
 #include <cairo-xlib.h>
 #include <gio/gio.h>
@@ -221,12 +228,41 @@ status_lesen (GDBusConnection *c, const char *name)
   return s;
 }
 
+/* ist die Taste gerade unten? (auch waehrend der Tastenwiederholung) */
+static int
+taste_unten (Display *d, KeyCode k)
+{
+  char m[32];
+  XQueryKeymap (d, m);
+  return (m[k / 8] >> (k % 8)) & 1;
+}
+
+#define HALTEN_MS 350      /* laenger gedrueckt = spulen */
+#define SPUL_TAKT_MS 200
+#define NACH_SPULEN_MS 700 /* so lange nach dem Spulen werden Wiederholungen verschluckt */
+
 static int
 medien (const char *was)
 {
   const char *methode = !strcmp (was, "spielen") ? "PlayPause" : !strcmp (was, "vor") ? "Next"
                       : !strcmp (was, "zurueck") ? "Previous" : !strcmp (was, "stopp") ? "Stop" : NULL;
   if (!methode) return -1;
+  int richtung = !strcmp (methode, "Next") ? 1 : !strcmp (methode, "Previous") ? -1 : 0;
+  const char *rtd = getenv ("XDG_RUNTIME_DIR");
+  char *gespult = g_strdup_printf ("%s/boskoop-medien-gespult", rtd && *rtd ? rtd : g_get_tmp_dir ());
+  if (richtung)
+    {
+      char *sp = g_strdup_printf ("%s/boskoop-medien.sperre", rtd && *rtd ? rtd : g_get_tmp_dir ());
+      int f = open (sp, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+      g_free (sp);
+      /* ein anderes boskoop-hud kuemmert sich schon um diese Taste (spult gerade) */
+      if (f >= 0 && flock (f, LOCK_EX | LOCK_NB) < 0) { g_free (gespult); return 0; }
+      /* gerade fertig gespult: das ist nur noch eine Wiederholung vom Halten */
+      struct stat st;
+      if (!stat (gespult, &st) && jetzt_ms () - (st.st_mtim.tv_sec * 1000L + st.st_mtim.tv_nsec / 1000000) < NACH_SPULEN_MS)
+        { g_free (gespult); return 0; }
+      /* die Sperre bleibt bis zum Ende des Prozesses (f wird nicht geschlossen) */
+    }
   GDBusConnection *c = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
   if (!c) return 1;
   GVariant *r = g_dbus_connection_call_sync (c, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
@@ -263,12 +299,46 @@ medien (const char *was)
 
   const char *ziel = spielt ? spielt : zuletzt_da ? zuletzt : pausiert ? pausiert : spotify ? spotify : erster;
   int ok = 1;
-  if (ziel)
+  int gespult_hat = 0;
+  if (ziel && richtung)
+    {
+      /* kurz oder lang? Waehrend HALTEN_MS nachsehen, ob die Taste noch unten ist. */
+      Display *d = XOpenDisplay (NULL);
+      KeyCode k = d ? XKeysymToKeycode (d, richtung > 0 ? XF86XK_AudioNext : XF86XK_AudioPrev) : 0;
+      long anfang = jetzt_ms ();
+      int lang = k != 0;
+      while (lang && jetzt_ms () - anfang < HALTEN_MS)
+        {
+          if (!taste_unten (d, k)) lang = 0;
+          else usleep (15000);
+        }
+      /* lang: spulen, solange gehalten; je laenger, desto schneller (2 s, dann 5 s, dann 10 s je Takt) */
+      while (lang && taste_unten (d, k))
+        {
+          long t = jetzt_ms () - anfang;
+          gint64 us = (gint64) (t < 2000 ? 2 : t < 5000 ? 5 : 10) * 1000000 * richtung;
+          GVariant *a = g_dbus_connection_call_sync (c, ziel, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player",
+              "Seek", g_variant_new ("(x)", us), NULL, G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
+          if (!a) break;   /* Player kann nicht spulen: dann wie ein kurzer Druck */
+          g_variant_unref (a);
+          gespult_hat = 1;
+          usleep (SPUL_TAKT_MS * 1000);
+        }
+      if (d) XCloseDisplay (d);
+      if (gespult_hat)
+        {
+          ok = 0;
+          g_file_set_contents (merk, ziel, -1, NULL);
+          g_file_set_contents (gespult, "", 0, NULL);
+        }
+    }
+  if (ziel && !gespult_hat)
     {
       GVariant *a = g_dbus_connection_call_sync (c, ziel, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player",
           methode, NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
       if (a) { g_variant_unref (a); ok = 0; g_file_set_contents (merk, ziel, -1, NULL); }
     }
+  g_free (gespult);
   g_free (spielt); g_free (pausiert); g_free (spotify); g_free (erster); g_free (zuletzt); g_free (merk);
   g_object_unref (c);
   return ok;
