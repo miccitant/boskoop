@@ -461,6 +461,10 @@ put $C/programme/dock-zuordnung/boskoop-fensterklasse.trigger  usr/share/flatpak
 # Flatpak-Programme unter boskoops eigenem Namen (LocalSend -> Brieftaube)
 put $C/programme/eigene-namen/boskoop-namen.trigger  usr/share/flatpak/triggers/boskoop-namen.trigger 755
 
+# ---------- Musik leiser, solange ein Programm das Mikrofon benutzt (Sprachnachricht, Anruf) ----------
+put $C/programme/musik-leiser/boskoop-musik-leiser  usr/local/bin/boskoop-musik-leiser 755
+put $C/programme/musik-leiser/autostart-boskoop-musik-leiser.desktop etc/xdg/autostart/boskoop-musik-leiser.desktop 644
+
 # ---------- PreSonus Studio 1810: Pro Audio + 96 kHz, sonst haengt es sich auf ----------
 put $C/programme/audio/51-boskoop-presonus-studio-1810.lua   usr/share/wireplumber/main.lua.d/51-boskoop-presonus-studio-1810.lua 644
 put $C/programme/audio/51-boskoop-presonus-studio-1810.conf  usr/share/wireplumber/wireplumber.conf.d/51-boskoop-presonus-studio-1810.conf 644

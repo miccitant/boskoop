@@ -1,0 +1,330 @@
+#!/usr/bin/python3 -I
+# boskoop-musik-leiser: Musik wird leiser, solange ein Programm das Mikrofon benutzt
+# (Sprachnachricht in Signal, Anruf in Zoom, Jitsi, WhatsApp im Browser ...), und danach weich wieder lauter.
+# Das Tonsystem von Linux Mint 22 (PipeWire 1.0 mit WirePlumber 0.4) kann das nicht von selbst.
+#
+# Arbeitet nur mit pactl (pipewire-pulse): "pactl subscribe" meldet, wenn eine Aufnahme beginnt oder endet;
+# dann wird die Lautstaerke der anderen Wiedergaben (sink-inputs) auf einen Teil gesenkt und spaeter
+# zurueckgesetzt. Die Gesamtlautstaerke und die Wiedergaben des aufnehmenden Programms selbst
+# (z. B. die Stimme im Anruf) bleiben, wie sie sind.
+#
+#   boskoop-musik-leiser            laeuft im Hintergrund (Autostart)
+#   boskoop-musik-leiser --status   zeigt, was gerade aufnimmt und was leiser ist
+#
+# Einstellungen: ~/.config/boskoop/musik-leiser.conf   an=1|0   staerke=25  (Prozent der Lautstaerke, die bleibt)
+# Wird beim Laufen neu gelesen; Systemeinstellungen > Ton schreibt sie.
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("MUSIK_LEISER_CONF", os.path.join(HOME, ".config/boskoop/musik-leiser.conf"))
+ZUSTAND = os.environ.get("MUSIK_LEISER_ZUSTAND", os.path.join(HOME, ".cache/boskoop/musik-leiser.json"))
+PACTL = os.environ.get("MUSIK_LEISER_PACTL", "pactl")
+
+VORGABE_STAERKE = 25
+WARTE_LEISER = 0.25      # Sekunden: Mikro muss so lange offen sein (kurzes Antippen beim Geraete-Suchen zaehlt nicht)
+WARTE_LAUTER = 1.2       # Sekunden nach dem Ende der Aufnahme, bevor die Musik zurueckkommt (kein Pumpen)
+DAUER_LEISER = 0.3       # Sekunden fuer das Ausblenden
+DAUER_LAUTER = 0.8       # Sekunden fuer das Einblenden
+
+# Aufnahmen, die keine sind: Pegelanzeigen und Mitschnitte der Ausgabe
+NUR_PEGEL = {"resample.peaks", "stream.monitor", "stream.capture.sink"}
+NICHT_ZAEHLEN = {"org.PulseAudio.pavucontrol", "pavucontrol", "boskoop-musik-leiser"}
+# Wiedergaben, die nicht leiser werden (kurze Systemtoene)
+NICHT_LEISER_ROLLEN = {"event", "notification", "alarm", "accessibility"}
+
+ENV = dict(os.environ, LC_ALL="C.UTF-8", LANG="C.UTF-8")
+
+
+def einstellungen():
+    an, staerke = True, VORGABE_STAERKE
+    try:
+        with open(CONF) as f:
+            for z in f:
+                k, _s, w = z.strip().partition("=")
+                if k == "an":
+                    an = w.strip() not in ("0", "aus", "nein", "false")
+                elif k == "staerke":
+                    staerke = max(0, min(100, int(w)))
+    except (OSError, ValueError):
+        pass
+    return an, staerke
+
+
+def conf_zeit():
+    try:
+        return os.stat(CONF).st_mtime
+    except OSError:
+        return 0
+
+
+def pactl_json(*args):
+    try:
+        r = subprocess.run([PACTL, "-f", "json", *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           env=ENV, timeout=5)
+        return json.loads(r.stdout.decode("utf-8", "replace") or "[]")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+
+
+def wahr(w):
+    return str(w).lower() in ("true", "1", "yes")
+
+
+def programm(eintrag):
+    """Woran man das Programm einer Wiedergabe/Aufnahme erkennt (Prozessname, sonst Programmname)."""
+    p = eintrag.get("properties", {})
+    return (p.get("application.process.binary") or p.get("application.name") or "").lower()
+
+
+def weiche(eintrag):
+    """Virtuelle Weichen des Tonsystems (Loopback, Filter, Mono-Lautsprecher) statt eines Programms."""
+    p = eintrag.get("properties", {})
+    return wahr(p.get("node.virtual")) or bool(p.get("node.link-group"))
+
+
+def aufnahmen():
+    """Liste der Programme, die gerade wirklich vom Mikrofon aufnehmen."""
+    quellen = {q.get("index"): q.get("name", "") for q in pactl_json("list", "sources")}
+    erg = []
+    for so in pactl_json("list", "source-outputs"):
+        p = so.get("properties", {})
+        if so.get("corked") or weiche(so):
+            continue
+        if quellen.get(so.get("source"), "").endswith(".monitor"):
+            continue
+        if any(wahr(p.get(k)) for k in NUR_PEGEL):
+            continue
+        if (p.get("application.id") or "") in NICHT_ZAEHLEN or programm(so) in NICHT_ZAEHLEN:
+            continue
+        erg.append(so)
+    return erg
+
+
+def lautstaerke(eintrag):
+    """Rohwerte je Kanal (65536 = 100 %)."""
+    v = eintrag.get("volume") or {}
+    return [int(k.get("value", 0)) for k in v.values()]
+
+
+def setzen(index, werte):
+    subprocess.run([PACTL, "set-sink-input-volume", str(index), *[str(max(0, int(w))) for w in werte]],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=ENV, timeout=5)
+
+
+def gleiten(ziele, dauer):
+    """ziele: {index: (von, nach)} -> weich ueberblenden (gleichmaessig, ohne Spruenge)."""
+    if not ziele:
+        return
+    schritte = max(1, int(dauer / 0.05))
+    for s in range(1, schritte + 1):
+        t = s / schritte
+        t = t * t * (3 - 2 * t)          # sanft anfangen und aufhoeren
+        for i, (von, nach) in ziele.items():
+            setzen(i, [a + (b - a) * t for a, b in zip(von, nach)])
+        if s < schritte:
+            time.sleep(dauer / schritte)
+
+
+def nah(a, b):
+    """Gleiche Lautstaerke (bis 1 %)? Sonst hat jemand sie in der Zwischenzeit selbst verstellt."""
+    return len(a) == len(b) and all(abs(x - y) <= 655 for x, y in zip(a, b))
+
+
+class Leiser:
+    def __init__(self):
+        self.vorher = {}        # index -> urspruengliche Werte
+        self.gesetzt = {}       # index -> von uns gesetzte Werte
+        self.namen = {}         # index -> Programmname (fuer die Rettung nach einem Absturz)
+        self.seit_auf = None    # seit wann ein Mikro offen ist
+        self.seit_zu = None     # seit wann keins mehr offen ist
+
+    # ---- Zustand sichern, damit nach Absturz/Abmelden nichts leise bleibt
+    def sichern(self):
+        try:
+            if not self.vorher:
+                if os.path.exists(ZUSTAND):
+                    os.remove(ZUSTAND)
+                return
+            os.makedirs(os.path.dirname(ZUSTAND), exist_ok=True)
+            with open(ZUSTAND + ".neu", "w") as f:
+                json.dump([{"name": self.namen.get(i, ""), "vorher": self.vorher[i], "gesetzt": self.gesetzt[i]}
+                           for i in self.vorher], f)
+            os.replace(ZUSTAND + ".neu", ZUSTAND)
+        except OSError:
+            pass
+
+    def retten(self):
+        """Beim Start: blieb vom letzten Lauf etwas leise, wieder auf die alte Lautstaerke."""
+        try:
+            with open(ZUSTAND) as f:
+                alt = json.load(f)
+        except (OSError, ValueError):
+            return
+        for si in pactl_json("list", "sink-inputs"):
+            for e in alt:
+                if e.get("name") and programm(si) == e["name"] and nah(lautstaerke(si), e.get("gesetzt", [])):
+                    setzen(si["index"], e["vorher"])
+        try:
+            os.remove(ZUSTAND)
+        except OSError:
+            pass
+
+    # ---- Musik leiser / lauter
+    def leiser(self, aufnehmende, staerke):
+        ziele = {}
+        for si in pactl_json("list", "sink-inputs"):
+            i = si.get("index")
+            p = si.get("properties", {})
+            if i in self.vorher or weiche(si):    # sonst doppelt leiser (Programm UND Weiche)
+                continue
+            if programm(si) in aufnehmende:          # die Gegenseite im Anruf bleibt laut
+                continue
+            if (p.get("media.role") or "").lower() in NICHT_LEISER_ROLLEN:
+                continue
+            if p.get("event.id"):                     # Systemtoene (canberra) haben event.id
+                continue
+            werte = lautstaerke(si)
+            if not werte:
+                continue
+            neu = [w * staerke / 100 for w in werte]
+            self.vorher[i] = werte
+            self.gesetzt[i] = [int(w) for w in neu]
+            self.namen[i] = programm(si)
+            ziele[i] = (werte, neu)
+        if ziele:
+            self.sichern()
+            gleiten(ziele, DAUER_LEISER)
+
+    def lauter(self, dauer=DAUER_LAUTER):
+        if not self.vorher:
+            return
+        jetzt = {si.get("index"): lautstaerke(si) for si in pactl_json("list", "sink-inputs")}
+        ziele = {}
+        for i, alt in self.vorher.items():
+            if i in jetzt and nah(jetzt[i], self.gesetzt[i]):
+                ziele[i] = (jetzt[i], alt)
+            # selbst verstellt oder schon beendet: so lassen
+        self.vorher, self.gesetzt, self.namen = {}, {}, {}
+        gleiten(ziele, dauer)
+        self.sichern()
+
+    def pruefen(self):
+        """Wird nach jeder Meldung und jede Sekunde aufgerufen."""
+        an, staerke = einstellungen()
+        auf = aufnahmen() if an else []
+        jetzt = time.monotonic()
+        if auf:
+            self.seit_zu = None
+            if self.seit_auf is None:
+                self.seit_auf = jetzt
+            if jetzt - self.seit_auf >= WARTE_LEISER:
+                # auch Wiedergaben, die waehrend der Aufnahme dazukommen
+                self.leiser({programm(so) for so in auf}, staerke)
+                return None
+            return WARTE_LEISER - (jetzt - self.seit_auf)
+        self.seit_auf = None
+        if self.vorher:
+            if not an:
+                self.lauter(0.3)
+                return None
+            if self.seit_zu is None:
+                self.seit_zu = jetzt
+            if jetzt - self.seit_zu >= WARTE_LAUTER:
+                self.seit_zu = None
+                self.lauter()
+                return None
+            return WARTE_LAUTER - (jetzt - self.seit_zu)
+        return None
+
+
+def status():
+    an, staerke = einstellungen()
+    print("Musik leiser beim Sprechen:", "an" if an else "aus", "– bleibt %d %%" % staerke)
+    auf = aufnahmen()
+    print("Nimmt gerade auf:", ", ".join(sorted({programm(so) or "?" for so in auf})) or "nichts")
+    for si in pactl_json("list", "sink-inputs"):
+        w = lautstaerke(si)
+        print("Wiedergabe #%s %s: %d %%" % (si.get("index"), programm(si) or "?",
+                                            round(100 * sum(w) / len(w) / 65536) if w else 0))
+    try:
+        with open(ZUSTAND) as f:
+            print("Leiser gestellt:", ", ".join(e.get("name", "?") for e in json.load(f)))
+    except (OSError, ValueError):
+        pass
+
+
+def schon_da():
+    """Nur einmal je Konto laufen."""
+    import fcntl
+    d = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    global _sperre
+    _sperre = open(os.path.join(d, "boskoop-musik-leiser-%d.lock" % os.getuid()), "w")
+    try:
+        fcntl.flock(_sperre, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except OSError:
+        return True
+
+
+def main():
+    if "--status" in sys.argv:
+        status()
+        return
+    if schon_da():
+        return
+    l = Leiser()
+
+    def ende(*_a):
+        l.lauter(0.2)
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, ende)
+    signal.signal(signal.SIGINT, ende)
+    signal.signal(signal.SIGHUP, ende)
+
+    while True:
+        l.retten()
+        try:
+            sub = subprocess.Popen([PACTL, "subscribe"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   env=ENV, bufsize=0)
+        except OSError:
+            time.sleep(5)
+            continue
+        puffer = b""
+        faellig = time.monotonic()                          # gleich beim Start einmal pruefen
+        zeit = conf_zeit()
+        while True:
+            warte = 1.0 if faellig is None else max(0.02, faellig - time.monotonic())
+            r, _w, _x = select.select([sub.stdout], [], [], warte)
+            if r:
+                stueck = os.read(sub.stdout.fileno(), 4096)
+                if not stueck:
+                    break                                   # Tonsystem neu gestartet
+                puffer += stueck
+                zeilen = puffer.split(b"\n")
+                puffer = zeilen.pop()
+                # Nur Aufnahmen und neue/verschwundene Wiedergaben zaehlen; unsere eigenen
+                # Lautstaerke-Aenderungen ("change on sink-input") loesen nichts aus.
+                if not any(b"source-output" in z or (b"sink-input" in z and b"'change'" not in z)
+                           for z in zeilen):
+                    continue
+            elif faellig is None:
+                if conf_zeit() == zeit:
+                    continue                                # nichts zu tun, Einstellung unveraendert
+            elif time.monotonic() < faellig:
+                continue
+            zeit = conf_zeit()
+            warten = l.pruefen()
+            faellig = None if warten is None else time.monotonic() + warten
+        sub.wait()
+        l.vorher, l.gesetzt, l.namen = {}, {}, {}           # Nummern gelten nach einem Neustart nicht mehr
+        time.sleep(2)
+
+
+if __name__ == "__main__":
+    main()
