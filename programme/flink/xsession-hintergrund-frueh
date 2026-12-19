@@ -1,5 +1,5 @@
 # boskoop: Schreibtischbild gleich nach dem Anmelden zeigen, statt ein paar Sekunden schwarz, bis xfdesktop fertig
-# ist (siehe programme/flink/LIESMICH.md). Laeuft im Hintergrund und beendet sich, sobald xfdesktop uebernimmt.
-if [ -x /usr/local/bin/boskoop-hintergrund-frueh ] && [ -f "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" ]; then
+# ist (siehe programme/flink/LIESMICH.md). Laeuft im Hintergrund die ganze Sitzung (haelt das Bild auch als Hintergrund des Wurzelfensters).
+if [ -x /usr/local/bin/boskoop-hintergrund-frueh ]; then
     /usr/local/bin/boskoop-hintergrund-frueh >/dev/null 2>&1 &
 fi
