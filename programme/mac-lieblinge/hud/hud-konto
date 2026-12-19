@@ -1,5 +1,8 @@
 #!/bin/sh
 # Lautstaerke-, Helligkeits- und Tastaturlicht-Tasten zeigen das Mac-Quadrat (boskoop-hud).
+# Die Wiedergabetasten (F7-F9: zurueck, spielen/pause, vor) steuern ueber boskoop-hud den Player, der
+# gerade spielt (Spotify, Brave, ...). Ohne sie tat sich nichts: die Leisten-Lautstaerke, die das sonst
+# erledigt, ist in boskoop nicht in der Leiste (eigenes Ton-Menue).
 # Laeuft als das Konto (Sitzungs-Bus, sonst dbus-run-session). Wird von lieblinge-konto und beim
 # Nachruesten (boskoop-nachruesten) aufgerufen.   hud-konto an|aus
 # Die Leisten-Lautstaerke und die Energieverwaltung lassen dafuer die Tasten los; ihr alter Wert wird
@@ -24,6 +27,8 @@ setzen() { merken "$1" "$2"; xfconf-query -c "$1" -p "$2" -n -t "$3" -s "$4"; }
 TASTEN="XF86AudioRaiseVolume:lauter XF86AudioLowerVolume:leiser XF86AudioMute:stumm
 XF86MonBrightnessUp:heller XF86MonBrightnessDown:dunkler
 XF86KbdBrightnessUp:tastatur-heller XF86KbdBrightnessDown:tastatur-dunkler"
+# Wiedergabetasten: ohne ⇧⌥-Feinstufe
+MEDIEN="XF86AudioPlay:spielen XF86AudioPause:spielen XF86AudioNext:vor XF86AudioPrev:zurueck XF86AudioStop:stopp"
 
 # laeuft die Energieverwaltung in dieser Sitzung? (Prozessname ist auf 15 Zeichen gekuerzt, darum -f)
 xfpm_laeuft() { pgrep -u "$(id -u)" -f '^xfce4-power-manager' >/dev/null 2>&1; }
@@ -39,6 +44,10 @@ neu_greifen() {
             v=$($K -p "/commands/custom/$p" 2>/dev/null) || continue
             case "$v" in boskoop-hud*) $K -p "/commands/custom/$p" -r; $K -p "/commands/custom/$p" -n -t string -s "$v" ;; esac
         done; done
+        for t in $MEDIEN; do p="/commands/custom/${t%%:*}"
+            v=$($K -p "$p" 2>/dev/null) || continue
+            case "$v" in boskoop-hud*) $K -p "$p" -r; $K -p "$p" -n -t string -s "$v" ;; esac
+        done
         sleep 0.5
     fi
     [ -n "$lief" ] && setsid -f xfce4-power-manager >/dev/null 2>&1 </dev/null
@@ -61,9 +70,11 @@ if [ "${1:-an}" = an ]; then
         # ⇧⌥ + Taste: Viertelschritte wie am Mac
         kurz "/commands/custom/<Shift><Alt>${t%%:*}" "boskoop-hud ${t#*:} fein"
     done
+    for t in $MEDIEN; do kurz "/commands/custom/${t%%:*}" "boskoop-hud ${t#*:}"; done
     neu_greifen an
 else
     for t in $TASTEN; do kurz_weg "/commands/custom/${t%%:*}"; kurz_weg "/commands/custom/<Shift><Alt>${t%%:*}"; done
+    for t in $MEDIEN; do kurz_weg "/commands/custom/${t%%:*}"; done
     if [ -f "$F" ]; then
         while IFS= read -r z; do
             k=${z%% *}; rest=${z#* }; p=${rest%%=*}; v=${rest#*=}
@@ -74,4 +85,4 @@ else
     fi
     neu_greifen aus
 fi
-echo "$(id -un): Mac-Quadrat fuer Lautstaerke/Helligkeit ${1:-an}"
+echo "$(id -un): Mac-Quadrat fuer Lautstaerke/Helligkeit und Wiedergabetasten ${1:-an}"

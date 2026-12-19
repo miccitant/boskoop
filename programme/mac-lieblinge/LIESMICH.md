@@ -16,6 +16,7 @@ Was Mac-Umsteiger am meisten vermissen, als kleine eigene Programme (wenig RAM, 
 | Farbige Tags im Dateimanager | Rechtsklick → Tags | `boskoop-tags` |
 | Diktat, offline (Vosk) | Fn zweimal | `boskoop-diktat` |
 | Lautstärke, Helligkeit, Tastaturlicht: Kästchen mit Regler oben rechts unter der Menüleiste wie in modernen macOS-Versionen, 16 Stufen (⇧⌥ + Taste: Viertelschritte), Plopp beim Ändern | Tasten F1/F2, F5/F6, F10–F12 | `boskoop-hud` (C, läuft nur 1,5 s), Tasten über `hud/hud-konto` |
+| Wiedergabetasten: zurück, Wiedergabe/Pause, vor steuern den Player, der gerade spielt (Spotify, Brave, …), sonst den zuletzt gesteuerten | F7, F8, F9 | `boskoop-hud spielen\|vor\|zurueck\|stopp` (MPRIS), Tasten über `hud/hud-konto` |
 
 Einrichten (alle Konten): `sudo sh programme/mac-lieblinge/einrichten.sh`
 Rückgängig: `sudo sh programme/mac-lieblinge/zurueck.sh`

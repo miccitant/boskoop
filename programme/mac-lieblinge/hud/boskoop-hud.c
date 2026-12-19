@@ -2,6 +2,12 @@
  * Kaestchen oben rechts unter der Menueleiste zeigen, wie in modernen macOS-Versionen (Name + Regler).
  *
  *   boskoop-hud lauter|leiser|stumm|heller|dunkler|tastatur-heller|tastatur-dunkler [fein]
+ *   boskoop-hud spielen|vor|zurueck|stopp
+ *
+ * spielen/vor/zurueck/stopp (Tasten F7-F9): steuern den Player, der gerade spielt (Spotify, Brave, ...),
+ * ueber MPRIS auf dem Sitzungs-Bus, wie die Wiedergabetasten am Mac. Ohne Kaestchen (der Mac zeigt
+ * dafuer auch keins). Wer zuletzt gesteuert wurde, merkt sich $XDG_RUNTIME_DIR/boskoop-medien-zuletzt:
+ * so bleibt ⏯ beim selben Player, auch wenn er gerade pausiert.
  *
  * "fein" = Viertelschritte (am Mac ⇧⌥ + Taste). Laeuft nur kurz: das erste Aufrufen zeigt das Fenster,
  * weitere Tastendruecke gehen ueber einen Unix-Socket an dieses Fenster; 1,5 s nach dem letzten
@@ -195,6 +201,77 @@ licht_aendern (const char *klasse, const char *bevorzugt, int richtung, int fein
   h.wert = w;
   h.stumm = 0;
   return 1;
+}
+
+/* ------------------------------------------------------------------ Wiedergabetasten (MPRIS) */
+#define MPRIS "org.mpris.MediaPlayer2."
+
+static char *
+status_lesen (GDBusConnection *c, const char *name)
+{
+  GVariant *r = g_dbus_connection_call_sync (c, name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
+      "Get", g_variant_new ("(ss)", "org.mpris.MediaPlayer2.Player", "PlaybackStatus"), G_VARIANT_TYPE ("(v)"),
+      G_DBUS_CALL_FLAGS_NONE, 400, NULL, NULL);
+  if (!r) return NULL;
+  GVariant *v = NULL;
+  g_variant_get (r, "(v)", &v);
+  char *s = g_variant_is_of_type (v, G_VARIANT_TYPE_STRING) ? g_variant_dup_string (v, NULL) : NULL;
+  g_variant_unref (v);
+  g_variant_unref (r);
+  return s;
+}
+
+static int
+medien (const char *was)
+{
+  const char *methode = !strcmp (was, "spielen") ? "PlayPause" : !strcmp (was, "vor") ? "Next"
+                      : !strcmp (was, "zurueck") ? "Previous" : !strcmp (was, "stopp") ? "Stop" : NULL;
+  if (!methode) return -1;
+  GDBusConnection *c = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
+  if (!c) return 1;
+  GVariant *r = g_dbus_connection_call_sync (c, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+      "ListNames", NULL, G_VARIANT_TYPE ("(as)"), G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
+  if (!r) return 1;
+
+  const char *rt = getenv ("XDG_RUNTIME_DIR");
+  char *merk = g_strdup_printf ("%s/boskoop-medien-zuletzt", rt && *rt ? rt : g_get_tmp_dir ());
+  char *zuletzt = NULL;
+  if (g_file_get_contents (merk, &zuletzt, NULL, NULL)) g_strstrip (zuletzt);
+
+  /* Wahl wie am Mac: wer spielt (bei mehreren der zuletzt gesteuerte), sonst der zuletzt gesteuerte,
+   * sonst einer, der pausiert ist, sonst Spotify, sonst irgendeiner. */
+  char *spielt = NULL, *pausiert = NULL, *spotify = NULL, *erster = NULL;
+  int zuletzt_da = 0;
+  GVariantIter *it;
+  const char *n;
+  g_variant_get (r, "(as)", &it);
+  while (g_variant_iter_next (it, "&s", &n))
+    {
+      if (!g_str_has_prefix (n, MPRIS)) continue;
+      char *st = status_lesen (c, n);
+      if (!st) continue;
+      int gleich = zuletzt && !strcmp (n, zuletzt);
+      if (gleich) zuletzt_da = 1;
+      if (!strcmp (st, "Playing") && (!spielt || gleich)) { g_free (spielt); spielt = g_strdup (n); }
+      else if (!strcmp (st, "Paused") && !pausiert) pausiert = g_strdup (n);
+      if (!spotify && strstr (n + strlen (MPRIS), "spotify")) spotify = g_strdup (n);
+      if (!erster) erster = g_strdup (n);
+      g_free (st);
+    }
+  g_variant_iter_free (it);
+  g_variant_unref (r);
+
+  const char *ziel = spielt ? spielt : zuletzt_da ? zuletzt : pausiert ? pausiert : spotify ? spotify : erster;
+  int ok = 1;
+  if (ziel)
+    {
+      GVariant *a = g_dbus_connection_call_sync (c, ziel, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player",
+          methode, NULL, NULL, G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
+      if (a) { g_variant_unref (a); ok = 0; g_file_set_contents (merk, ziel, -1, NULL); }
+    }
+  g_free (spielt); g_free (pausiert); g_free (spotify); g_free (erster); g_free (zuletzt); g_free (merk);
+  g_object_unref (c);
+  return ok;
 }
 
 /* ------------------------------------------------------------------ Befehl ausfuehren */
@@ -483,9 +560,12 @@ main (int argc, char **argv)
 {
   if (argc < 2)
     {
-      fprintf (stderr, "boskoop-hud lauter|leiser|stumm|heller|dunkler|tastatur-heller|tastatur-dunkler [fein]\n");
+      fprintf (stderr, "boskoop-hud lauter|leiser|stumm|heller|dunkler|tastatur-heller|tastatur-dunkler [fein]\n"
+                       "boskoop-hud spielen|vor|zurueck|stopp\n");
       return 2;
     }
+  int m = medien (argv[1]);
+  if (m >= 0) return m;
   int fein = argc > 2 && !strcmp (argv[2], "fein");
   setlocale (LC_ALL, "");
   bindtextdomain ("boskoop", getenv ("BOSKOOP_LOCALEDIR") ? getenv ("BOSKOOP_LOCALEDIR") : "/usr/share/locale");
