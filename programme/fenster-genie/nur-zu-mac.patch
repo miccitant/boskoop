@@ -1,0 +1,142 @@
+--- src/client.h
++++ src/client.h
+@@ -430,6 +430,7 @@
+                                                                  gboolean);
+ void                     clientClose                            (Client *);
+ void                     clientCloseButton                      (Client *);
++gboolean                 clientNurZuNeuesFenster                (Client *);
+ void                     clientKill                             (Client *);
+ void                     clientTerminate                        (Client *);
+ void                     clientEnterContextMenuState            (Client *);
+--- src/client.c
++++ src/client.c
+@@ -65,6 +65,7 @@
+ #include "workspaces.h"
+ #include "xsync.h"
+ #include "event_filter.h"
++#include <gio/gdesktopappinfo.h>
+ 
+ /* boskoop: roter Knopf schliesst nur das Fenster (weiter unten) */
+ static void nurzu_neues_fenster (Client *c);
+@@ -2991,11 +2992,73 @@
+     XChangeProperty (display_info->dpy, c->window, nurzu_atom (display_info), XA_CARDINAL, 32,
+                      PropModeReplace, (unsigned char *) &jetzt, 1);
+     myDisplayErrorTrapPopIgnored (display_info);
++    /* wie am Mac: kein anderes Programm kommt nach vorne, der Fokus geht auf niemanden (Schreibtisch-Menue oben) */
++    boskoop_fokus_nirgends = TRUE;
+     clientWithdraw (c, c->win_workspace, TRUE);
++    boskoop_fokus_nirgends = FALSE;
+     if (!nurzu_timer)
+         nurzu_timer = g_timeout_add_seconds (NURZU_PRUEFEN_S, nurzu_pruefen, display_info);
+ }
+ 
++/* Passende .desktop-Datei zum Programm eines Fensters (StartupWMClass, sonst Name/Klasse als Dateiname) */
++static GAppInfo *
++nurzu_programm_info (Client *c)
++{
++    const gchar *klasse = c->class.res_class ? c->class.res_class : "";
++    const gchar *name = c->class.res_name ? c->class.res_name : "";
++    GList *alle = g_app_info_get_all (), *l;
++    GAppInfo *info = NULL;
++    for (l = alle; l && !info; l = l->next)
++    {
++        const gchar *wm = g_desktop_app_info_get_startup_wm_class (G_DESKTOP_APP_INFO (l->data));
++        if (wm && g_app_info_should_show (G_APP_INFO (l->data))
++            && (g_ascii_strcasecmp (wm, klasse) == 0 || g_ascii_strcasecmp (wm, name) == 0))
++        {
++            info = g_object_ref (G_APP_INFO (l->data));
++        }
++    }
++    g_list_free_full (alle, g_object_unref);
++    if (!info)
++    {
++        const gchar *versuche[] = { name, klasse, NULL };
++        gint i;
++        for (i = 0; versuche[i] && !info; i++)
++        {
++            gchar *klein = g_ascii_strdown (versuche[i], -1);
++            gchar *id = g_strconcat (klein, ".desktop", NULL);
++            if (*klein)
++                info = (GAppInfo *) g_desktop_app_info_new (id);
++            g_free (id);
++            g_free (klein);
++        }
++    }
++    return info;
++}
++
++/* ⌘Tab (und alles andere, das ein nur geschlossenes Fenster hervorholen will): wie am Mac bekommt das Programm
++ * ein neues Fenster, statt dass das geschlossene mit allen Tabs zurueckkommt. Das neue Fenster ersetzt dann das
++ * versteckte (nurzu_neues_fenster). TRUE, wenn das Programm gestartet wurde. */
++gboolean
++clientNurZuNeuesFenster (Client *c)
++{
++    GAppInfo *info;
++    GError *fehler = NULL;
++    gboolean ok;
++    if (!c || !FLAG_TEST (c->flags, CLIENT_FLAG_ICONIFIED) || !nurzu_seit (c))
++        return FALSE;
++    info = nurzu_programm_info (c);
++    if (!info)
++        return FALSE;
++    ok = g_app_info_launch (info, NULL, NULL, &fehler);
++    if (fehler)
++    {
++        g_warning ("boskoop: %s liess sich nicht starten: %s", g_app_info_get_id (info), fehler->message);
++        g_error_free (fehler);
++    }
++    g_object_unref (info);
++    return ok;
++}
++
+ /* Fenster kommt zurueck (Dock, ⌘Tab): die Marke weg */
+ static void
+ nurzu_weg (Client *c)
+--- src/focus.h
++++ src/focus.h
+@@ -54,6 +54,7 @@
+ Client                  *clientGetPrevious                      (Client *,
+                                                                  guint,
+                                                                  guint);
++extern gboolean          boskoop_fokus_nirgends;
+ void                     clientPassFocus                        (ScreenInfo *,
+                                                                  Client *,
+                                                                  GList *);
+--- src/focus.c
++++ src/focus.c
+@@ -339,6 +339,10 @@
+     return NULL;
+ }
+ 
++/* boskoop: roter Knopf hat nur das Fenster geschlossen, das Programm laeuft weiter: wie am Mac kommt dabei kein
++ * anderes Programm nach vorne (client.c, clientCloseButton) */
++gboolean boskoop_fokus_nirgends = FALSE;
++
+ void
+ clientPassFocus (ScreenInfo *screen_info, Client *c, GList *exclude_list)
+ {
+@@ -363,6 +367,12 @@
+     }
+ 
+     display_info = screen_info->display_info;
++    if (boskoop_fokus_nirgends)
++    {
++        clientSetFocus (screen_info, NULL, myDisplayGetCurrentTime (display_info),
++                        FOCUS_IGNORE_MODAL | FOCUS_FORCE | FOCUS_TRANSITION);
++        return;
++    }
+     top_most = clientGetTopMostFocusable (screen_info, look_in_layer, exclude_list);
+ 
+     if (!(screen_info->params->click_to_focus) &&
+--- src/cycle.c
++++ src/cycle.c
+@@ -686,7 +686,8 @@
+ 
+     myScreenUngrabKeyboard (screen_info, myDisplayGetCurrentTime (display_info));
+ 
+-    if (c)
++    /* boskoop: Programm ohne offenes Fenster (roter Knopf) bekommt wie am Mac ein neues Fenster */
++    if (c && !clientNurZuNeuesFenster (c))
+     {
+         clientCycleActivate (c);
+     }
