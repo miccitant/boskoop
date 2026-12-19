@@ -6047,7 +6047,7 @@ def bereich_sparen(fenster):
                   "wieder dein gewählter Modus."),
                 [LEISE_MESSEN], 13)),
             unter=_("Hilft boskoop, die Modi für dein Mac-Modell abzustimmen. Etwa 13 Minuten."),
-            kachel=Kachel("orange", "utilities-system-monitor-symbolic", 24)),
+            kachel=Kachel("rot", "power-profile-performance-symbolic", 24)),
             zeile(_("Diesen Mac melden"), knopf(_("Melden …"), lambda: start("boskoop-apfel", "link", "modell")),
                   unter=_("Öffnet das Formular für die Modell-Liste, Modell und Energie-Bericht sind schon "
                           "eingetragen. Keine persönlichen Daten."),
@@ -6473,6 +6473,416 @@ def bereich_tempo(fenster):
                     "selbst), für Server mit vielen Prozessoren, Fehlerberichte an Dritte und ein zweites "
                     "Systemprotokoll. Spart Arbeitsspeicher und schont die SSD."))), False, False, 0)
         s.pack_start(dienste_meldung, False, False, 0)
+    s.pack_start(gruppe(zeile(_("Leistung"), pfeil=True, bei_klick=lambda: fenster.zeige("leistung"),
+                              unter=_("Alle Schalter, die Arbeitsspeicher und Prozessor sparen, auf einer Seite."),
+                              kachel=Kachel("rot", "power-profile-performance-symbolic", 24))), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Leistung (alles, was Arbeitsspeicher und Prozessor kostet)
+# Eine Seite fuer alle Schalter, die auf alten Macs Arbeitsspeicher oder Prozessor sparen. Jeder Schalter benutzt
+# den Weg, den es dafuer schon gibt (Merker-Datei, Autostart-Eintrag, Bedienungshilfen, xfconf, boskoop-pflege);
+# die Seite speichert nichts Eigenes ausser dem Stand vor "Alles sparen"/"Standard" (fuer "Wie vorher").
+BOSKOOP_KONF = os.path.join(HOME, ".config/boskoop")
+LEISTUNG_VORHER = os.path.join(BOSKOOP_KONF, "leistung-vorher.json")
+SKRIPT_SPRACHEN = ("python", "perl", "bash", "sh", "node", "gjs")
+
+
+def autostart_an(datei):
+    """Startet der Autostart-Eintrag beim Anmelden? (eigene Kopie in ~/.config/autostart gewinnt)"""
+    for p in (os.path.join(HOME, ".config/autostart", datei), os.path.join("/etc/xdg/autostart", datei)):
+        if os.path.exists(p):
+            t = lies(p).lower()
+            return not re.search(r"^hidden\s*=\s*true", t, re.M) and \
+                not re.search(r"^x-gnome-autostart-enabled\s*=\s*false", t, re.M)
+    return False
+
+
+def autostart_da(datei):
+    return any(os.path.exists(os.path.join(o, datei)) for o in (os.path.join(HOME, ".config/autostart"),
+                                                                 "/etc/xdg/autostart"))
+
+
+def eigene_prozesse():
+    """[(pid, name, args)] der eigenen Prozesse; name = Programm oder bei Skripten der Skriptname."""
+    erg = []
+    uid = os.getuid()
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit() or int(pid) == os.getpid():
+            continue
+        try:
+            if os.stat("/proc/" + pid).st_uid != uid:
+                continue
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                args = [x.decode("utf-8", "replace") for x in f.read().split(b"\0") if x]
+        except OSError:
+            continue
+        if not args:
+            continue
+        name = os.path.basename(args[0])
+        rest = args[1:]
+        if re.match(r"(%s)[\d.]*$" % "|".join(SKRIPT_SPRACHEN), name):
+            i = next((n for n, x in enumerate(rest) if not x.startswith("-")), None)
+            if i is not None:
+                name, rest = os.path.basename(rest[i]), rest[i + 1:]
+        erg.append((int(pid), name, rest))
+    return erg
+
+
+def prozess_ram(pid):
+    """Anteiliger Arbeitsspeicher (PSS: gemeinsam benutzte Bibliotheken nur anteilig), sonst RSS."""
+    try:
+        with open("/proc/%d/smaps_rollup" % pid) as f:
+            for z in f:
+                if z.startswith("Pss:"):
+                    return int(z.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        with open("/proc/%d/statm" % pid) as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def passt(eintrag, name, args):
+    for muster in eintrag.get("prozesse", ()):
+        n, arg = muster if isinstance(muster, tuple) else (muster, None)
+        if name == n and (arg is None or arg in args):
+            return True
+    return False
+
+
+def prozesse_beenden(eintrag):
+    for pid, name, args in eigene_prozesse():
+        if passt(eintrag, name, args):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+
+
+def prozesse_starten(eintrag):
+    if eintrag.get("starten") and not any(passt(eintrag, n, a) for _p, n, a in eigene_prozesse()):
+        start(*eintrag["starten"])
+
+
+def merker_eintrag(merker):
+    pfad = os.path.join(BOSKOOP_KONF, merker)
+
+    def setzen(an):
+        datei_schalten(pfad, not an)
+    return lambda: not os.path.exists(pfad), setzen
+
+
+def autostart_eintrag(datei):
+    return lambda: autostart_an(datei), lambda an: autostart_setzen(datei, an)
+
+
+def leistung_eintraege(fenster):
+    """Alle Schalter der Seite. an = die Sache laeuft (kostet etwas), aus = gespart. standard = boskoop-Vorgabe."""
+    hilfen = hilfen_werte() if have("boskoop-hilfen") else {}
+    e = []
+
+    def neu(gruppe_, schluessel, titel, unter, lesen, setzen, standard=True, prozesse=(), starten=None,
+            erst_neu=False, kosten=None):
+        e.append(dict(gruppe=gruppe_, schluessel=schluessel, titel=titel, unter=unter, lesen=lesen, setzen=setzen,
+                      standard=standard, prozesse=prozesse, starten=starten, erst_neu=erst_neu, kosten=kosten))
+
+    # Schneller oeffnen: Fenster, die im Hintergrund bereitstehen
+    if have("boskoop-obstkorb"):
+        neu("bereit", "obstkorb", _("Obstkorb sofort öffnen"),
+            _("Hält den Obstkorb im Hintergrund bereit. Aus: er braucht beim Öffnen etwa eine Sekunde länger."),
+            *merker_eintrag("obstkorb-nicht-bereithalten"),
+            prozesse=[("boskoop-obstkorb-fenster", "--dienst"), ("boskoop-obstkorb", "--dienst")],
+            starten=["boskoop-obstkorb", "--dienst"])
+    if have("boskoop-spotlight"):
+        neu("bereit", "lupe", _("Lupe sofort öffnen"),
+            _("Hält das Suchfeld (⌘ Leertaste) bereit. Aus: es erscheint beim ersten Mal etwas später."),
+            *merker_eintrag("lupe-nicht-bereithalten"),
+            prozesse=[("boskoop-spotlight-fenster", "--dienst"), ("boskoop-spotlight", "--dienst")],
+            starten=["boskoop-spotlight", "--dienst"])
+    if have("boskoop-zentrale-bereit"):
+        neu("bereit", "zentrale", _("Kontrollzentrum und Mitteilungen sofort öffnen"),
+            _("Hält beide oben rechts bereit. Aus: sie öffnen nach einem kurzen Moment."),
+            *merker_eintrag("zentrale-nicht-bereithalten"),
+            prozesse=[("boskoop-kontrollzentrum-fenster", "--dienst"), ("boskoop-mitteilungen-fenster", "--dienst")],
+            starten=["boskoop-zentrale-bereit", "0"])
+    if autostart_da("boskoop-finder-dienst.desktop"):
+        neu("bereit", "spuernase", _("Spürnase sofort öffnen"),
+            _("Der Dateimanager bleibt nach dem Schließen im Hintergrund. Aus: neue Fenster öffnen etwas langsamer. "
+              "Gilt ab der nächsten Anmeldung."),
+            *autostart_eintrag("boskoop-finder-dienst.desktop"), prozesse=[("thunar", "--daemon")], erst_neu=True)
+
+    # Helfer im Hintergrund
+    def helfer(schluessel, datei, titel, unter, prozesse, starten):
+        if autostart_da(datei):
+            neu("helfer", schluessel, titel, unter, *autostart_eintrag(datei), prozesse=prozesse, starten=starten)
+    helfer("schwung", "schwung.desktop", _("Schwung beim Scrollen"),
+           _("Die Seite gleitet nach dem Wischen am Trackpad weiter wie am Mac. Aus: sie hält sofort an."),
+           ["schwung"], ["schwung"])
+    helfer("gesten", "touchegg.desktop", _("Mac-Gesten mit drei und vier Fingern"),
+           _("Vogelperspektive, Schreibtisch wechseln und mehr. Aus: nur noch Klicken und Scrollen."),
+           [("touchegg", None)], ["touchegg"])
+    helfer("tipphilfen", "boskoop-tipphilfen.desktop", _("Tipphilfen"),
+           _("Akzente durch Gedrückthalten, Textersetzung und der Zwischenablage-Verlauf."),
+           ["boskoop-tipphilfen"], ["boskoop-tipphilfen"])
+    helfer("ecken", "boskoop-ecken.desktop", _("Aktive Ecken"),
+           _("Mit dem Zeiger in eine Bildschirmecke etwas auslösen."), ["boskoop-ecken"], ["boskoop-ecken"])
+    helfer("miniatur", "boskoop-miniatur.desktop", _("Vorschau nach dem Bildschirmfoto"),
+           _("Das kleine Bild unten rechts nach ⌘ ⇧ 3 und ⌘ ⇧ 4. Aus: das Foto landet gleich auf dem Schreibtisch."),
+           [("boskoop-miniatur", "--dienst")], ["boskoop-miniatur", "--dienst"])
+    helfer("vollbild", "boskoop-vollbild-raum.desktop", _("Eigener Schreibtisch für Vollbild-Programme"),
+           _("Ein Programm im Vollbild bekommt einen eigenen Schreibtisch in der Vogelperspektive."),
+           ["boskoop-vollbild-raum"], ["boskoop-vollbild-raum"])
+    helfer("musik", "boskoop-musik-leiser.desktop", _("Musik leiser beim Sprechen"),
+           _("Senkt die Musik, solange ein Programm das Mikrofon benutzt."),
+           ["boskoop-musik-leiser"], ["boskoop-musik-leiser"])
+    helfer("nachtschicht", "boskoop-nachtschicht.desktop", _("Kerzenlicht nach Zeitplan"),
+           _("Wärmere Farben am Abend, von selbst ein und aus."), ["boskoop-nachtschicht"], ["boskoop-nachtschicht"])
+    helfer("diktat", "boskoop-diktat-taste.desktop", _("Diktieren mit zweimal fn"),
+           _("Hört auf die fn-Taste, um das Diktieren zu starten."), ["boskoop-diktat-taste"],
+           ["boskoop-diktat-taste"])
+    helfer("ausschalten", "ausschaltknopf.desktop", _("Sofort ausschalten mit ⌃⌥⌘ und Ausschaltknopf"),
+           _("Wie am Mac. Aus: der Ausschaltknopf öffnet weiter das Abmelde-Fenster."),
+           ["ausschaltknopf"], ["ausschaltknopf"])
+    helfer("energiesymbol", "leise-leiste.desktop", _("Energiemodus in der Menüleiste"),
+           _("Das Tacho-Symbol oben rechts. Den Modus gibt es auch in Systemeinstellungen › Batterie."),
+           ["leise-leiste"], ["leise-leiste"])
+    helfer("updates", "boskoop-softwareupdate.desktop", _("Nach Updates sehen"),
+           _("Schaut alle paar Stunden nach Updates und meldet sie. Aus: nachsehen in Allgemein › Softwareupdate."),
+           [("boskoop-softwareupdate", "--melder")], ["boskoop-softwareupdate", "--melder"])
+    helfer("pfluecker", "boskoop-pfluecker-updates.desktop", _("Updates für Programme von GitHub"),
+           _("Der Pflücker schaut nach neuen Versionen der Programme, die du damit geholt hast."),
+           [("boskoop-pfluecker", "--updates")], None)
+
+    # Effekte (Prozessor und Grafik)
+    if hilfen:
+        neu("effekte", "animationen", _("Animationen"),
+            _("Fenster, Menüs und Dock bewegen sich weich. Aus: alles erscheint sofort (wie „Bewegung reduzieren“)."),
+            lambda: hilfen_werte().get("bewegung") != "1", lambda an: hilfe_setzen("bewegung", not an))
+        neu("effekte", "transparenz", _("Durchscheinende Fenster und Menüs"),
+            _("Aus: alles ganz deckend (wie „Transparenz reduzieren“)."),
+            lambda: hilfen_werte().get("transparenz") != "1", lambda an: hilfe_setzen("transparenz", not an))
+    if have("xfwm4"):
+        neu("effekte", "schatten", _("Fensterschatten"),
+            _("Der weiche Schatten unter jedem Fenster. Ohne ist das Verschieben auf alten Grafikchips flüssiger."),
+            lambda: xbool("xfwm4", "/general/show_frame_shadow", True),
+            lambda an: xset("xfwm4", "/general/show_frame_shadow", "bool", an))
+    if have("plank"):
+        neu("effekte", "huepfen", _("Hüpfendes Symbol beim Öffnen"),
+            _("Das Programmsymbol im Dock hüpft, bis das Programm offen ist."),
+            lambda: plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
+            lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"}))
+
+    # System (fragt nach dem Passwort)
+    if os.path.exists(PFLEGE):
+        def dienste(an):
+            pflege(["entruempeln", "zurueck"] if an else ["entruempeln"], lambda _e: None)
+        neu("system", "dienste", _("Selten gebrauchte Systemdienste"),
+            _("Für Mobilfunk-Sticks, Server mit vielen Prozessoren, Fehlerberichte an Dritte und ein zweites "
+              "Systemprotokoll. boskoop lässt sie aus; ein Mobilfunk-Stick startet seinen Dienst beim Anstecken."),
+            lambda: not pflege_status().get("entruempelt"), dienste, standard=False)
+    return e
+
+
+def lage_text():
+    mi, _druck = speicher_lage()
+    return mi.get("MemTotal", 0), mi.get("MemAvailable", 0)
+
+
+def cpu_auslastung():
+    """Prozessor-Auslastung in Prozent, eine Sekunde gemessen."""
+    import time
+
+    def lesen():
+        z = lies("/proc/stat").splitlines()[0].split()[1:]
+        w = [int(x) for x in z]
+        return sum(w), w[3] + (w[4] if len(w) > 4 else 0)
+    try:
+        g1, l1 = lesen()
+        time.sleep(1)
+        g2, l2 = lesen()
+        return max(0, min(100, 100 * (1 - (l2 - l1) / max(1, g2 - g1))))
+    except (ValueError, IndexError):
+        return None
+
+
+def bereich_leistung(fenster):
+    s = seite()
+    s.pack_start(kopf("rot", "power-profile-performance-symbolic", _("Leistung"),
+                      _("Alles, was Arbeitsspeicher und Prozessor kostet, an einem Ort. Schalte einzeln ab, was du "
+                        "nicht brauchst, oder probiere mit „Alles sparen“ aus, wie viel schneller dein Mac wird. "
+                        "„Wie vorher“ stellt alles zurück.")), False, False, 0)
+    lebt = {"ja": True}
+    s.connect("destroy", lambda _w: lebt.update(ja=False))
+    eintraege = leistung_eintraege(fenster)
+
+    # Ueberblick oben: Arbeitsspeicher, was die Helfer belegen, Prozessor
+    ges, frei0 = lage_text()
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    box.get_style_context().add_class("gruppe")
+    box.get_style_context().add_class("kopfkasten")
+    h = Gtk.Box()
+    h.pack_start(label(_("Arbeitsspeicher"), "fett"), False, False, 0)
+    frei_l = label("", "dim")
+    h.pack_end(frei_l, False, False, 0)
+    box.pack_start(h, False, False, 0)
+    balken = Gtk.LevelBar()
+    balken.set_min_value(0)
+    balken.set_max_value(1)
+    balken.set_size_request(-1, 12)
+    box.pack_start(balken, False, False, 0)
+    info_l = label(_("Wird gemessen …"), "dim klein", wrap=True)
+    box.pack_start(info_l, False, False, 0)
+    s.pack_start(box, False, False, 0)
+
+    # Alles auf einmal
+    meldung = label("", "dim fuss", wrap=True)
+    knopf_vorher = knopf(_("Wie vorher"), lambda: alle_setzen("vorher"))
+    knopf_vorher.set_sensitive(os.path.exists(LEISTUNG_VORHER))
+    s.pack_start(knopfleiste(knopf_vorher, knopf(_("Standard"), lambda: alle_setzen("standard")),
+                             knopf(_("Alles sparen"), lambda: alle_setzen("sparen"), "suggested-action")),
+                 False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+
+    zeilen = {}
+    gruppen = [("bereit", _("Schneller öffnen"),
+                _("Diese Fenster warten im Hintergrund, damit sie ohne Verzögerung aufgehen. Das kostet Arbeitsspeicher, "
+                  "aber kaum Prozessor.")),
+               ("helfer", _("Helfer im Hintergrund"),
+                _("Kleine Programme, die ab der Anmeldung mitlaufen. Ausgeschaltet enden sie sofort und starten auch "
+                  "beim nächsten Anmelden nicht mehr.")),
+               ("effekte", _("Effekte"),
+                _("Kosten Prozessor und Grafik, vor allem auf Macs vor 2012. Arbeitsspeicher sparen sie kaum.")),
+               ("system", _("System"),
+                _("Gilt für alle Benutzer dieses Macs und fragt nach deinem Passwort."))]
+
+    def umlegen(eintrag, an):
+        try:
+            eintrag["setzen"](an)
+        except Exception:  # noqa: BLE001 - ein Schalter darf die Seite nicht abstuerzen lassen
+            meldung.set_text(_("„{name}“ ließ sich nicht umstellen.").format(name=eintrag["titel"]))
+            return
+        if eintrag["prozesse"] and not eintrag["erst_neu"]:
+            if an:
+                prozesse_starten(eintrag)
+            else:
+                prozesse_beenden(eintrag)
+        GLib.timeout_add(1500, lambda: (messen(), False)[1])
+
+    for gid, gtitel, gfuss in gruppen:
+        teil = [x for x in eintraege if x["gruppe"] == gid]
+        if not teil:
+            continue
+        rows = []
+        for x in teil:
+            try:
+                an = bool(x["lesen"]())
+            except Exception:  # noqa: BLE001
+                an = x["standard"]
+            r = schalter(x["titel"], an, lambda w, xx=x: umlegen(xx, w), unter=x["unter"])
+            zeilen[x["schluessel"]] = r
+            rows.append(r)
+        s.pack_start(gruppe(*rows, titel=gtitel, fuss=gfuss), False, False, 0)
+
+    # Wege zu den anderen Seiten
+    wege = []
+    if have("leise") or os.path.exists("/usr/local/bin/leise"):
+        wege.append(zeile(_("Energiemodus"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
+                          unter=_("Leise, Ausgewogen oder Power: wie viel der Prozessor leisten darf."),
+                          kachel=Kachel("gruen", "battery-full-symbolic", 24)))
+    if os.path.exists(SPARSAM) or klima_geht():
+        wege.append(zeile(_("Strom sparen & Lüfter"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie/sparen"),
+                          kachel=Kachel("orange", "weather-clear-symbolic", 24)))
+    wege.append(zeile(_("Tempo"), pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/tempo"),
+                      unter=_("Was gerade bremst, und „Mach mich schnell“."),
+                      kachel=Kachel("orange", "power-profile-performance-symbolic", 24)))
+    wege.append(zeile(_("Anmeldeobjekte"), pfeil=True, bei_klick=lambda: fenster.zeige("allgemein/anmeldeobjekte"),
+                      unter=_("Weitere Programme, die beim Anmelden mitstarten."),
+                      kachel=Kachel("grau", "view-list-symbolic", 24)))
+    s.pack_start(gruppe(*wege, titel=_("Mehr dazu")), False, False, 0)
+
+    def stand():
+        return {k: bool(r.schalter.get_active()) for k, r in zeilen.items()}
+
+    def alle_setzen(art):
+        if art == "vorher":
+            try:
+                with open(LEISTUNG_VORHER, encoding="utf-8") as f:
+                    ziel = json.load(f)
+            except (OSError, ValueError):
+                return
+            try:
+                os.remove(LEISTUNG_VORHER)
+            except OSError:
+                pass
+            knopf_vorher.set_sensitive(False)
+        else:
+            if not os.path.exists(LEISTUNG_VORHER):     # nur den Stand vor dem ersten Ausprobieren merken
+                os.makedirs(BOSKOOP_KONF, exist_ok=True)
+                with open(LEISTUNG_VORHER, "w", encoding="utf-8") as f:
+                    json.dump(stand(), f)
+            knopf_vorher.set_sensitive(True)
+            ziel = {x["schluessel"]: (False if art == "sparen" else x["standard"]) for x in eintraege}
+        n = 0
+        for k, r in zeilen.items():
+            if k in ziel and bool(ziel[k]) != r.schalter.get_active():
+                r.schalter.set_active(bool(ziel[k]))    # loest umlegen() aus
+                n += 1
+        if art == "sparen":
+            meldung.set_text(_("Alles Abschaltbare ist aus. Probiere deinen Mac so aus; „Wie vorher“ stellt "
+                               "alles zurück.") if n else _("Es war schon alles aus."))
+        elif art == "standard":
+            meldung.set_text(_("Alles steht wieder so, wie boskoop es vorgibt."))
+        else:
+            meldung.set_text(_("Alles steht wieder wie vor dem Ausprobieren."))
+
+    def messen():
+        if not lebt["ja"]:
+            return False
+
+        def arbeit():
+            procs = eigene_prozesse()
+            ram = {}
+            for x in eintraege:
+                pids = [p for p, n, a in procs if passt(x, n, a)]
+                if x["prozesse"]:
+                    ram[x["schluessel"]] = (len(pids), sum(prozess_ram(p) for p in pids))
+            return ram, lage_text(), cpu_auslastung()
+
+        def zeigen(erg):
+            if not lebt["ja"] or not erg:
+                return False
+            ram, (gesamt, frei), cpu = erg
+            summe = 0
+            for x in eintraege:
+                r = zeilen.get(x["schluessel"])
+                if r is None or not hasattr(r, "unter"):
+                    continue
+                text = x["unter"]
+                if x["schluessel"] in ram:
+                    anz, b = ram[x["schluessel"]]
+                    summe += b
+                    if anz:
+                        text += "\n" + _("Belegt gerade {menge}.").format(menge=groesse_text(b))
+                r.unter.set_text(text)
+            frei_l.set_text(_("{frei} von {ges} frei").format(frei=groesse_text(frei), ges=groesse_text(gesamt)))
+            balken.set_value(1 - frei / gesamt if gesamt else 0)
+            teile = [_("Die Helfer auf dieser Seite belegen zusammen {menge}.").format(menge=groesse_text(summe))]
+            if cpu is not None:
+                teile.append(_("Prozessor zu {pz} % ausgelastet.").format(pz=int(round(cpu))))
+            diff = frei - frei0
+            if diff > 10e6:
+                teile.append(_("Seit dem Öffnen dieser Seite etwa {menge} mehr frei.").format(
+                    menge=groesse_text(diff)))
+            info_l.set_text(" ".join(teile))
+            return False
+        im_hintergrund(arbeit, zeigen)
+        return False
+    frei_l.set_text(_("{frei} von {ges} frei").format(frei=groesse_text(frei0), ges=groesse_text(ges)))
+    balken.set_value(1 - frei0 / ges if ges else 0)
+    messen()
     return s
 
 
@@ -6742,6 +7152,9 @@ BEREICHE = [
       _("allgemein info über update speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart "
         "tempo schnell langsam aufräumen"),
       bereich_allgemein),
+     ("leistung", _("Leistung"), "rot", "power-profile-performance-symbolic",
+      _("leistung performance schnell langsam arbeitsspeicher ram speicher prozessor cpu sparen effekte animationen "
+        "transparenz schatten hintergrund helfer dienste bereithalten"), bereich_leistung),
      ("bedienungshilfen", _("Bedienungshilfen"), "blau", "preferences-desktop-accessibility-symbolic",
       _("bedienungshilfen voiceover bildschirmleser vorlesen sprechen zoom lupe kontrast farben umkehren "
         "farbfilter farbenblind graustufen zeiger schütteln größe text bewegung transparenz mono untertitel "

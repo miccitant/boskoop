@@ -13,7 +13,7 @@ Passwörter = KeePassXC, Internetaccounts = Thunderbird/iCloud.
 | Gruppe | Bereiche |
 |---|---|
 | Netz | WLAN, Bluetooth, Netzwerk, Batterie |
-| System | Allgemein (Info, Softwareupdate, Speicher, Anmeldeobjekte, Sprache & Region, Datum & Uhrzeit, Freigaben, Time Machine), Bedienungshilfen, Erscheinungsbild, Menüleiste, Spotlight, Schreibtisch & Dock, Displays, Bildschirmschoner, Hintergrundbild |
+| System | Allgemein (Info, Softwareupdate, Speicher, Anmeldeobjekte, Sprache & Region, Datum & Uhrzeit, Freigaben, Time Machine, Tempo), Leistung, Bedienungshilfen, Erscheinungsbild, Menüleiste, Spotlight, Schreibtisch & Dock, Displays, Bildschirmschoner, Hintergrundbild |
 | Aufmerksamkeit | Mitteilungen, Ton, Fokus, Bildschirmzeit |
 | Sicherheit | Sperrbildschirm, Datenschutz & Sicherheit, Benutzer & Gruppen |
 | Konten | Internetaccounts, Passwörter |
@@ -29,3 +29,14 @@ Einrichten: `sudo sh programme/systemeinstellungen/einrichten.sh` (Rückgängig:
 Nur im eigenen Konto ausprobieren (ohne sudo): `sh konto-testen.sh`.
 Das Apfel-Menü öffnet danach diese Systemeinstellungen; die Xfce-Einstellungen heißen in Spotlight
 "Alle Xfce-Einstellungen". Neue Konten aus dem ISO haben das Symbol im Dock.
+
+## Leistung
+
+Eine Seite für alles, was Arbeitsspeicher und Prozessor kostet (`bereich_leistung`). Jeder Schalter benutzt den
+Weg, den es schon gibt: Merker in `~/.config/boskoop` (`obstkorb-`, `lupe-`, `zentrale-nicht-bereithalten`),
+Autostart-Einträge (eigene Kopie mit `Hidden=true` in `~/.config/autostart`, wie bei den Anmeldeobjekten),
+Bedienungshilfen (Bewegung, Transparenz), xfconf (Fensterschatten), Plank-Thema (Hüpfen) und
+`boskoop-pflege entruempeln` (System, mit Passwort). Ausgeschaltete Helfer werden sofort beendet (SIGTERM),
+eingeschaltete gleich gestartet. Je Helfer steht der gemessene Arbeitsspeicher (PSS) dabei.
+„Alles sparen“ und „Standard“ merken vorher den Stand in `~/.config/boskoop/leistung-vorher.json`,
+„Wie vorher“ stellt ihn wieder her.
