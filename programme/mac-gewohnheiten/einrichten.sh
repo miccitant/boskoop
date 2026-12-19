@@ -24,7 +24,7 @@ install -Dm755 -t /usr/local/bin "$D/uebersicht/boskoop-uebersicht" \
 # aktive Ecken und Mission Control werden hier gebaut (kleine C-Programme)
 bauen() {
     cc -O2 -o /usr/local/bin/boskoop-ecken "$D/mission-control/boskoop-ecken.c" $(pkg-config --cflags --libs cairo) -lX11 -lXi -lXrandr -lXfixes -lm && \
-    cc -O2 -o /usr/local/bin/boskoop-vollbild-raum "$D/mission-control/boskoop-vollbild-raum.c" -lX11 && \
+    cc -O2 -o /usr/local/bin/boskoop-vollbild-raum "$D/mission-control/boskoop-vollbild-raum.c" -lX11 -lXrandr && \
     cc -O2 -o /usr/local/bin/boskoop-mission "$D/mission-control/boskoop-mission.c" \
         $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm && \
     cc -O2 -o /usr/local/bin/boskoop-auswahl "$D/bildschirmfoto/boskoop-auswahl.c" \
