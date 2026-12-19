@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
-"""boskoop: Chrome, Chromium und Brave bekommen die boskoop-Titelleiste (Ampel vom Fenstermanager).
+"""boskoop: Chrome, Chromium und Brave bekommen die boskoop-Titelleiste (Ampel vom Fenstermanager),
+Thunderbird seine Menueleiste im Fenster.
 
 Diese Browser zeichnen unter Linux sonst eigene Fensterknoepfe. Dann sieht der Fenstermanager den Klick auf
 den roten Knopf nicht und kann das Programm nicht wie am Mac weiterlaufen lassen (fenster-genie/nur-zu.patch).
@@ -92,6 +93,68 @@ def profil(datei):
     return True
 
 
+def tb_laeuft(profil):
+    """Thunderbird legt im Profil den Link lock -> "IP:+PID" an; nach einem Absturz bleibt er liegen."""
+    try:
+        ziel = os.readlink(os.path.join(profil, "lock"))
+    except OSError:
+        return False
+    pid = ziel.rpartition("+")[2]
+    if not pid.isdigit():
+        return True
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def thunderbird(fertig):
+    """Thunderbird zeigt kein globales Menue oben (Mozilla meldet es hier nicht an). Damit es ueberhaupt ein Menue
+    gibt, die Menueleiste im Fenster (Datei, Bearbeiten, Ansicht, ...) einmal pro Profil einschalten.
+    Die Titelleiste stellt /usr/lib/thunderbird/defaults/pref/boskoop.js um (mail.tabs.drawInTitlebar)."""
+    basis = os.path.join(HOME, ".thunderbird")
+    try:
+        with open(os.path.join(basis, "profiles.ini"), encoding="utf-8") as f:
+            zeilen = f.read().splitlines()
+    except OSError:
+        return
+    relativ, pfade = True, []
+    for z in zeilen:
+        if z.startswith("[") :
+            relativ = True
+        elif z.startswith("IsRelative="):
+            relativ = z.split("=", 1)[1].strip() == "1"
+        elif z.startswith("Path="):
+            p = z.split("=", 1)[1].strip()
+            pfade.append(os.path.join(basis, p) if relativ else p)
+    seite = "chrome://messenger/content/messenger.xhtml"
+    for p in sorted(set(pfade)):
+        if p in fertig or not os.path.isdir(p):
+            continue
+        if tb_laeuft(p):
+            sag("laeuft gerade, beim naechsten Anmelden:", p)
+            continue
+        datei = os.path.join(p, "xulstore.json")
+        try:
+            with open(datei, encoding="utf-8") as f:
+                daten = json.load(f)
+        except FileNotFoundError:
+            daten = {}
+        except (OSError, ValueError):
+            continue
+        if not isinstance(daten, dict):
+            continue
+        leiste = daten.setdefault(seite, {}).setdefault("toolbar-menubar", {})
+        if "autohide" not in leiste:            # wer sie selbst ein- oder ausgeblendet hat, behaelt das
+            leiste["autohide"] = "false"
+            schreiben(datei, daten)
+            sag("Menueleiste eingeblendet:", datei)
+        merken(p)
+
+
 def main():
     if os.path.exists(AUS):
         return 0
@@ -119,6 +182,7 @@ def main():
                 continue
             if profil(os.path.join(p, "Preferences")):
                 merken(p)
+    thunderbird(fertig)
     return 0
 
 
