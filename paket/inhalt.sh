@@ -116,7 +116,7 @@ cc -O2 -o "$BAU/boskoop-vollbild-raum" "$M/mission-control/boskoop-vollbild-raum
 cc -O2 -o "$BAU/boskoop-mission" "$M/mission-control/boskoop-mission.c" \
     $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
 cc -O2 -o "$BAU/boskoop-wischen" "$M/mission-control/boskoop-wischen.c" \
-    $(pkg-config --cflags --libs x11 xcomposite xrender xfixes xext gio-2.0) -lm
+    $(pkg-config --cflags --libs x11 xcomposite xrender xfixes xext xrandr gio-2.0) -lm
 cc -O2 -o "$BAU/boskoop-auswahl" "$M/bildschirmfoto/boskoop-auswahl.c" \
     $(pkg-config --cflags --libs x11 xcomposite xrender xext xtst gdk-pixbuf-2.0) -lm
 cc -O2 -o "$BAU/boskoop-miniatur" "$M/bildschirmfoto/boskoop-miniatur.c" \
