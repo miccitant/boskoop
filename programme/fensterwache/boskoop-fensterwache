@@ -1,0 +1,40 @@
+#!/bin/sh
+# boskoop-fensterwache: startet den Fenstermanager (xfwm4) wieder, wenn in der Sitzung keiner laeuft.
+# Grund (2026-12-19): stuerzt xfce4-session ab, waehrend xfwm4 gerade ersetzt wird, kann die gespeicherte
+# Sitzung ohne Fenstermanager zurueckkommen: keine Titelleisten, Dock kann nichts nach vorne holen.
+# Laeuft ein anderer Fenstermanager, tut die Wache nichts. Kosten: ein kurzer Blick alle 5 Sekunden.
+command -v xfwm4 >/dev/null 2>&1 || exit 0
+command -v xprop >/dev/null 2>&1 || exit 0
+[ -n "$DISPLAY" ] || exit 0
+# schon eine Wache in dieser Sitzung?
+SPERRE="${XDG_RUNTIME_DIR:-/tmp}/boskoop-fensterwache-$(echo "$DISPLAY" | tr -c 'a-zA-Z0-9\n' _)"
+exec 9>"$SPERRE"
+flock -n 9 || exit 0
+
+wm_da() {
+    # _NET_SUPPORTING_WM_CHECK bleibt nach einem Absturz stehen: das Fenster dahinter muss es noch geben
+    ID=$(xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | sed -n 's/.*window id # \(0x[0-9a-fA-F]*\).*/\1/p')
+    [ -n "$ID" ] && xprop -id "$ID" _NET_SUPPORTING_WM_CHECK >/dev/null 2>&1
+}
+
+sleep 8   # der Sitzung Zeit lassen, den Fenstermanager selbst zu starten
+FEHLT=0
+NEU=0
+while xprop -root -len 0 _NET_ACTIVE_WINDOW >/dev/null 2>&1; do   # endet mit der X-Sitzung
+    # Abmelden: die Sitzung ist weg, dann nichts mehr starten
+    pgrep -u "$(id -u)" -x xfce4-session >/dev/null 2>&1 || [ -n "$BOSKOOP_FENSTERWACHE_TEST" ] || exit 0
+    if wm_da; then
+        FEHLT=0
+    else
+        FEHLT=$((FEHLT + 1))
+        # zweimal hintereinander keiner da (ein xfwm4 --replace dauert nur einen Augenblick)
+        if [ "$FEHLT" -ge 2 ] && [ "$NEU" -lt 5 ]; then
+            logger -t boskoop-fensterwache "kein Fenstermanager auf $DISPLAY, starte xfwm4" 2>/dev/null
+            setsid xfwm4 >/dev/null 2>&1 &
+            NEU=$((NEU + 1))
+            FEHLT=0
+            sleep 10
+        fi
+    fi
+    sleep 5
+done

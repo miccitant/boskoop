@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fensterwache
+Name[en]=Window manager guard
+Comment=Startet den Fenstermanager wieder, falls er nach einem Sitzungsfehler fehlt
+Comment[en]=Restarts the window manager if it is missing after a session error
+Exec=/usr/local/bin/boskoop-fensterwache
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=XFCE;

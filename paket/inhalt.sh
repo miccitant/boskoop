@@ -286,6 +286,8 @@ put $AB/61-boskoop-mobilfunk.rules etc/udev/rules.d/61-boskoop-mobilfunk.rules 6
 put $AB/boskoop-speicherhinweis   usr/local/bin/boskoop-speicherhinweis 755
 put $AB/boskoop-speicherhinweis.desktop etc/xdg/autostart/boskoop-speicherhinweis.desktop 644
 put $C/programme/browser-titelleiste/boskoop-browser-titelleiste usr/local/bin/boskoop-browser-titelleiste 755
+put $C/programme/fensterwache/boskoop-fensterwache usr/local/bin/boskoop-fensterwache 755
+put $C/programme/fensterwache/boskoop-fensterwache.desktop etc/xdg/autostart/boskoop-fensterwache.desktop 644
 put $C/programme/browser-titelleiste/boskoop-browser-titelleiste.desktop etc/xdg/autostart/boskoop-browser-titelleiste.desktop 644
 
 # ---------- Passwortabfrage (polkit-Agent) ----------
@@ -325,6 +327,7 @@ put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
 put $C/programme/appmenu-fest/schreibtisch-menue.patch $W/appmenu-fest/schreibtisch-menue.patch 644
 put $C/programme/appmenu-fest/menue-halten.patch $W/appmenu-fest/menue-halten.patch 644
+put $C/programme/appmenu-fest/menue-nurzu.patch $W/appmenu-fest/menue-nurzu.patch 644
 put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
 put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
 put $C/programme/schreibtisch-klick/menue.patch  $W/schreibtisch-klick/menue.patch 644

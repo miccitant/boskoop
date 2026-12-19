@@ -1,0 +1,36 @@
+--- lib/appmenu-bamf.vala
++++ lib/appmenu-bamf.vala
+@@ -237,6 +237,12 @@
+                 t.append_printf("%02x", b);
+             return t.str;
+         }
++        private uint boskoop_vorne_id = 0;
++        private static bool boskoop_app_vorne()
++        {
++            string? w = boskoop_wurzel("_BOSKOOP_APP_VORNE");
++            return w != null && w.replace("0", "") != "";
++        }
+         private static bool boskoop_zeigt_schreibtisch()
+         {
+             string? w = boskoop_wurzel("_NET_SHOWING_DESKTOP");
+@@ -256,6 +262,20 @@
+         {
+             bool schreibtisch = win == null || win.get_window_type() == Bamf.WindowType.DESKTOP;
+             bool app = type == ModelType.MENUMODEL || type == ModelType.DBUSMENU || type == ModelType.STUB;
++            /* roter Knopf: das Programm bleibt vorne, obwohl es kein Fenster mehr zeigt (xfwm4 setzt
++             * _BOSKOOP_APP_VORNE, bis ein anderes Fenster den Fokus bekommt): sein Menue bleibt wie am Mac */
++            if (schreibtisch && app && boskoop_app_vorne())
++            {
++                if (boskoop_vorne_id == 0)
++                    boskoop_vorne_id = Timeout.add(150, () => {
++                        if (boskoop_app_vorne())
++                            return true;
++                        boskoop_vorne_id = 0;
++                        boskoop_neu_ansehen();
++                        return false;
++                    });
++                return true;
++            }
+             bool zeigt = boskoop_zeigt_schreibtisch();
+             if (!zeigt)
+                 boskoop_freigegeben = false;      /* Schreibtisch-Zeigen vorbei: naechstes Mal wieder halten */
