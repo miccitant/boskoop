@@ -61,6 +61,13 @@ legt das Bild aus `xfce4-desktop.xml` nach ~0,9 s als Hintergrund an (gefüllt, 
 weg, sobald xfdesktop seinen eigenen setzt (spätestens nach 60 s). Getestet mit Xvfb: Bild richtig, beendet sich
 bei Übernahme.
 
+Welches Bild: das des Hauptbildschirms (Name über XRandR, z. B. `LVDS-1` oder `eDP-1`), Schreibtisch 1. Bis
+22.3.4 nahm das Programm einfach das erste Bild in der Datei; stand dort noch ein Eintrag für einen anderen
+Bildschirmnamen, kam nach dem Anmelden kurz ein altes Bild (gemeldet am MacBook Pro 2012). Ist „Bild zufällig
+wechseln“ an, zeigt es nichts (xfdesktop wählt dann ohnehin ein neues Bild); ist statt eines Bildes eine Farbe
+gewählt, zeigt es diese Farbe. Gibt es keinen Eintrag für den Bildschirm und mehrere verschiedene Bilder, zeigt
+es lieber nichts als ein falsches.
+
 ## Dock nach Ab- und Anmelden sofort da (`xsession-dienste-frisch`)
 
 Beim Abmelden sterben bamfdaemon, xfce4-notifyd und die Portale mit dem Bildschirm, systemd startet sie bis zum
