@@ -18,3 +18,12 @@ Breitere Bildschirme zeigen links und rechts etwas mehr, nichts wird verzerrt.
 - `boskoop-hintergrund-passend` tauscht ein gewähltes boskoop-Bild gegen die Fassung für die Auflösung des Bildschirms. Läuft beim Anmelden (`mac-skalierung`) und nach jeder Wahl in Systemeinstellungen › Hintergrundbild.
 
 Der Pixel-Apfel im Standardbild und im Strahlenkranz ist von Heidi Trimmel (siehe THIRD-PARTY.md).
+
+## Anmeldefenster mit eigenem Bild (`boskoop-anmeldebild`)
+
+Wie am Mac zeigt das Anmeldefenster das Schreibtischbild des gewählten Benutzers (Urs sieht sein Minecraft-Bild).
+Vorher stand dort immer das boskoop-Bild, wer ein anderes gewählt hatte, sah es beim Abmelden kurz aufblitzen.
+`boskoop-anmeldebild --wachen` (Autostart) trägt Bild oder Farbe des Hauptbildschirms beim AccountsService ein
+(`SetBackgroundFile`, für das eigene Konto ohne Passwort) und gleicht bei jeder Änderung neu ab (`xfconf-query -m`).
+slick-greeter zeigt es mit `draw-user-backgrounds=true` (`programme/anmeldung`). Das Anmeldefenster läuft als eigener
+Benutzer und kann den Home-Ordner nicht lesen: eigene Bilder von dort bleiben beim Standardbild.

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Login screen shows your wallpaper
+Name[de]=Anmeldefenster zeigt dein Schreibtischbild
+Exec=/usr/local/bin/boskoop-anmeldebild --wachen
+NoDisplay=true
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
