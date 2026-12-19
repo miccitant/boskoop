@@ -6628,7 +6628,8 @@ def leistung_eintraege(fenster):
            _("Akzente durch Gedrückthalten, Textersetzung und der Zwischenablage-Verlauf."),
            ["boskoop-tipphilfen"], ["boskoop-tipphilfen"])
     helfer("ecken", "boskoop-ecken.desktop", _("Aktive Ecken"),
-           _("Mit dem Zeiger in eine Bildschirmecke etwas auslösen."), ["boskoop-ecken"], ["boskoop-ecken"])
+           _("Mit dem Zeiger in eine Bildschirmecke etwas auslösen. Holt im Vollbild auch Menüleiste und Dock hervor."),
+           ["boskoop-ecken"], ["boskoop-ecken"])
     helfer("miniatur", "boskoop-miniatur.desktop", _("Vorschau nach dem Bildschirmfoto"),
            _("Das kleine Bild unten rechts nach ⌘ ⇧ 3 und ⌘ ⇧ 4. Aus: das Foto landet gleich auf dem Schreibtisch."),
            [("boskoop-miniatur", "--dienst")], ["boskoop-miniatur", "--dienst"])

@@ -4,7 +4,7 @@
  * Werte siehe boskoop-mission-control), aendern mit dem Programm "Aktive Ecken".
  * Ausserdem: Menueleiste im Vollbild oben am Rand hervorholen wie am Mac, ebenso das Dock unten (siehe unten).
  * Wartet nur auf Mausbewegungen (XInput2), braucht im Ruhezustand keine Rechenzeit.
- * Bauen: cc -O2 -o boskoop-ecken boskoop-ecken.c $(pkg-config --cflags --libs cairo) -lX11 -lXi -lXrandr -lm */
+ * Bauen: cc -O2 -o boskoop-ecken boskoop-ecken.c $(pkg-config --cflags --libs cairo) -lX11 -lXi -lXrandr -lXfixes -lm */
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
@@ -13,6 +13,7 @@
 #include <math.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/extensions/Xfixes.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -138,6 +139,8 @@ static Window vollbild_fenster = None;
 static Atom a_name, a_utf8, a_schliessen;
 static Window offene_menues[16];
 static int anz_menues = 0;
+/* Bildschirm ohne eigene Menueleiste (z.B. Fernseher): die Leiste wird fuer die Zeit hinueber geliehen */
+static int geliehen = 0, leih_x[LEISTE_MAX], leih_y[LEISTE_MAX];
 
 static int datei_da (const char *name)
 {
@@ -224,6 +227,42 @@ static void leisten_finden (Display *d, Window root, XRRMonitorInfo *m)
       if (y + at.height > leiste_unten) leiste_unten = y + at.height;
     }
   if (a) XFree (a);
+}
+
+/* Hat dieser Bildschirm keine eigene Leiste (zweiter Bildschirm, Fernseher), die Leiste vom Hauptbildschirm
+ * fuer die Zeit herueberholen, wie am Mac, wo jeder Bildschirm oben seine Menueleiste hat. */
+static void leiste_leihen (Display *d, Window root, XRRMonitorInfo *m)
+{
+  int i, k;
+  XRRMonitorInfo *q = NULL;
+  geliehen = 0;
+  for (i = 0; i < anz_mon && !q; i++)
+    if (mon[i].primary && &mon[i] != m) q = &mon[i];
+  for (i = 0; i < anz_mon && !q; i++)
+    if (&mon[i] != m) q = &mon[i];
+  if (!q) return;
+  leisten_finden (d, root, q);
+  if (!anz_leiste) return;
+  leiste_unten = m->y;
+  for (k = 0; k < anz_leiste; k++)
+    {
+      XWindowAttributes at; Window kind; int x, y;
+      if (!XGetWindowAttributes (d, leiste[k], &at) || !XTranslateCoordinates (d, leiste[k], root, 0, 0, &x, &y, &kind))
+        { x = q->x; y = q->y; at.height = 0; }
+      leih_x[k] = x; leih_y[k] = y;
+      XMoveWindow (d, leiste[k], m->x + (x - q->x), m->y + (y - q->y));
+      if (m->y + (y - q->y) + at.height > leiste_unten) leiste_unten = m->y + (y - q->y) + at.height;
+    }
+  geliehen = 1;
+}
+
+static void leiste_zurueckgeben (Display *d)
+{
+  int k;
+  if (!geliehen) return;
+  for (k = 0; k < anz_leiste; k++)
+    XMoveWindow (d, leiste[k], leih_x[k], leih_y[k]);
+  geliehen = 0;
 }
 
 static void deckkraft (Display *d, double wert)
@@ -457,6 +496,7 @@ static void knopf_wirkt (Display *d, Window root, int k)
 static void leiste_zeigen (Display *d, Window root, XRRMonitorInfo *m)
 {
   leisten_finden (d, root, m);
+  if (!anz_leiste) leiste_leihen (d, root, m);
   if (!anz_leiste) return;
   leiste_da = 1; leiste_weg_seit = 0; anz_menues = 0;
   XSelectInput (d, root, SubstructureNotifyMask);   /* Menues der Leiste mitbekommen */
@@ -477,6 +517,7 @@ static void leiste_zeigen (Display *d, Window root, XRRMonitorInfo *m)
 static void leiste_fertig_weg (Display *d, Window root)
 {
   titel_weg (d);
+  leiste_zurueckgeben (d);
   ganz_oben (d, root, 0);
   XSync (d, False);
   deckkraft (d, 1.0);
@@ -560,6 +601,84 @@ static void leiste_ereignis (Display *d, Window root, XEvent *e)
       Window w = e->type == UnmapNotify ? e->xunmap.window : e->xdestroywindow.window;
       for (i = 0; i < anz_menues; i++)
         if (offene_menues[i] == w) { offene_menues[i] = offene_menues[--anz_menues]; break; }
+    }
+}
+
+/* Bremse oben: liegt ueber dem Bildschirm mit dem Vollbild noch ein anderer (Fernseher unter dem MacBook), wuerde
+ * der Zeiger oben einfach hinueber rutschen und die Leiste nie holen.  Kommt er dem oberen Rand nahe, haelt ihn
+ * deshalb eine unsichtbare Kante (XFixes-Barriere) fest wie an einem echten Rand; kraeftig weiterschieben laesst
+ * ihn durch. */
+#define OBEN_ZONE 120          /* ab so nah am oberen Rand liegt die Bremse */
+#define OBEN_DRUCK 220         /* so weit dagegen schieben, dann durch */
+#define OBEN_DRUCK_MS 700
+static int bremse_ok = 0, anz_oben = 0, oben_mon = -1;
+static PointerBarrier oben[4];
+static double oben_druck = 0;
+static long oben_druck_seit = 0, oben_geprueft = 0;
+
+static void oben_weg (Display *d)
+{
+  int i;
+  for (i = 0; i < anz_oben; i++) XFixesDestroyPointerBarrier (d, oben[i]);
+  anz_oben = 0; oben_mon = -1; oben_druck = 0;
+}
+
+static void oben_pruefen (Display *d, Window root, int x, int y)
+{
+  int i, k, mi = -1, darueber = 0;
+  if (!bremse_ok) return;
+  for (i = 0; i < anz_mon; i++)
+    if (x >= mon[i].x && x < mon[i].x + mon[i].width && y >= mon[i].y && y < mon[i].y + mon[i].height)
+      mi = i;
+  if (mi >= 0)
+    for (k = 0; k < anz_mon; k++)
+      if (k != mi && mon[k].y + mon[k].height == mon[mi].y
+          && mon[k].x < mon[mi].x + mon[mi].width && mon[k].x + mon[k].width > mon[mi].x)
+        darueber = 1;
+  if (mi < 0 || !darueber || y >= mon[mi].y + OBEN_ZONE || datei_da ("keine-vollbild-leiste"))
+    {
+      if (anz_oben) { oben_weg (d); XFlush (d); }
+      return;
+    }
+  if (oben_mon == mi && jetzt_ms () - oben_geprueft < 500) return;
+  oben_geprueft = jetzt_ms ();
+  if (!vollbild_vorne (d, root, &mon[mi]))
+    {
+      if (anz_oben) { oben_weg (d); XFlush (d); }
+      return;
+    }
+  if (oben_mon == mi) return;
+  oben_weg (d);
+  oben_mon = mi;
+  for (k = 0; k < anz_mon && anz_oben < 4; k++)
+    {
+      XRRMonitorInfo *m = &mon[mi], *n = &mon[k];
+      int l, r;
+      if (k == mi || n->y + n->height != m->y) continue;
+      l = m->x > n->x ? m->x : n->x;
+      r = (m->x + m->width < n->x + n->width ? m->x + m->width : n->x + n->width) - 1;
+      if (l >= r) continue;
+      /* nur nach unten durchlaessig: nach oben haelt sie den Zeiger */
+      oben[anz_oben++] = XFixesCreatePointerBarrier (d, root, l, m->y, r, m->y, BarrierPositiveY, 0, NULL);
+    }
+  XFlush (d);
+}
+
+static void oben_druck_ereignis (Display *d, XIBarrierEvent *b)
+{
+  long t = jetzt_ms ();
+  int i, unsere = 0;
+  for (i = 0; i < anz_oben; i++) if (oben[i] == b->barrier) unsere = 1;
+  if (!unsere) return;
+  if (b->evtype == XI_BarrierLeave || t - oben_druck_seit > OBEN_DRUCK_MS) oben_druck = 0;
+  if (oben_druck == 0) oben_druck_seit = t;
+  if (b->evtype != XI_BarrierHit) return;
+  if (b->dy < 0) oben_druck -= b->dy;
+  if (oben_druck >= OBEN_DRUCK)
+    {
+      XIBarrierReleasePointer (d, b->deviceid, b->barrier, b->eventid);
+      XFlush (d);
+      oben_druck = 0;
     }
 }
 
@@ -772,12 +891,25 @@ int main (void)
   if (!d) { fprintf (stderr, "boskoop-ecken: kein Bildschirm\n"); return 1; }
   if (!XQueryExtension (d, "XInputExtension", &opcode, &ev, &err)) return 1;
   {
-    int major = 2, minor = 2;   /* XInput 2 ankuendigen, sonst kommen keine Roh-Ereignisse */
+    int major = 2, minor = 3;   /* XInput 2 ankuendigen, sonst kommen keine Roh-Ereignisse (2.3: Bremsen) */
     if (XIQueryVersion (d, &major, &minor) != Success) return 1;
+    {
+      int fx_ev, fx_err, fmaj = 5, fmin = 0;
+      if ((major > 2 || minor >= 3) && XFixesQueryExtension (d, &fx_ev, &fx_err))
+        {
+          XFixesQueryVersion (d, &fmaj, &fmin);
+          bremse_ok = fmaj >= 5;
+        }
+    }
   }
   signal (SIGCHLD, SIG_IGN);
   root = DefaultRootWindow (d);
   XISetMask (bits, XI_RawMotion);
+  if (bremse_ok)
+    {
+      XISetMask (bits, XI_BarrierHit);
+      XISetMask (bits, XI_BarrierLeave);
+    }
   maske.deviceid = XIAllMasterDevices;
   maske.mask_len = sizeof bits;
   maske.mask = bits;
@@ -813,6 +945,7 @@ int main (void)
             {
               XRRUpdateConfiguration (&e);
               monitore_holen (d, root);
+              oben_weg (d);
               continue;
             }
           if (e.type == MapNotify || e.type == UnmapNotify || e.type == DestroyNotify || e.type == Expose
@@ -822,12 +955,17 @@ int main (void)
               continue;
             }
           if (e.xcookie.type == GenericEvent && e.xcookie.extension == opcode && XGetEventData (d, &e.xcookie))
-            XFreeEventData (d, &e.xcookie);
+            {
+              if (e.xcookie.evtype == XI_BarrierHit || e.xcookie.evtype == XI_BarrierLeave)
+                oben_druck_ereignis (d, (XIBarrierEvent *) e.xcookie.data);
+              XFreeEventData (d, &e.xcookie);
+            }
         }
       {
         Window r, c; int x, y, wx, wy, weit; unsigned int knoepfe;
         if (!XQueryPointer (d, root, &r, &c, &x, &y, &wx, &wy, &knoepfe))
           continue;
+        oben_pruefen (d, root, x, y);
         leiste_warte = leiste_pruefen (d, root, x, y, knoepfe);
         dock_warte = dock_pruefen (d, root, x, y, knoepfe);
         int neu = ecke_bei (x, y, &weit);
