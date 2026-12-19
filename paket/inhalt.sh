@@ -397,6 +397,8 @@ put $FL/boskoop-toshy-sitzung usr/local/bin/boskoop-toshy-sitzung 755
 put $FL/toshy-sitzung.conf etc/systemd/user/toshy-session-monitor.service.d/boskoop.conf 644
 for u in kwin cosmic polo wlroots; do
     put $FL/toshy-wayland-nur-wayland.conf etc/systemd/user/toshy-$u-dbus.service.d/boskoop.conf 644; done
+put $FL/boskoop-startfarbe         usr/local/sbin/boskoop-startfarbe 755
+put $FL/boskoop-startfarbe.service etc/systemd/system/boskoop-startfarbe.service 644
 
 # ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
 put $C/programme/eigene-namen/boskoop-eigene-namen usr/local/sbin/boskoop-eigene-namen 755

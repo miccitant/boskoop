@@ -1,0 +1,21 @@
+#!/bin/sh
+# boskoop-startfarbe: Startbildschirm der Apple-Firmware schwarz statt hellgrau (wie bei neuen Macs).
+# Aeltere Macs zeigen beim Einschalten ihren hellen Hintergrund mit Apfel, bis das boskoop-Startbild kommt.
+# Apple hat dafuer eine Firmware-Einstellung (NVRAM DefaultBackgroundColor, die neuere macOS auf Schwarz setzen);
+# fehlt sie, setzt boskoop sie einmal. Rueckgaengig: beim Einschalten Wahl+Befehl+P+R halten (PRAM-Reset) und
+# /etc/boskoop/startfarbe-lassen anlegen, sonst setzt boskoop sie beim naechsten Start wieder.
+# Mit 2012er MacBook Pro getestet (Michael, 2026-12-19).
+V=/sys/firmware/efi/efivars/DefaultBackgroundColor-4d1ede05-38c7-4a6a-9cc6-4bcca8b38c14
+[ -e /etc/boskoop/startfarbe-lassen ] && exit 0
+grep -qi '^apple' /sys/class/dmi/id/sys_vendor 2>/dev/null || exit 0
+# Macs 2006-2008 (32-Bit-EFI) kennen die Einstellung nicht: dort nichts in die Firmware schreiben
+[ "$(cat /sys/firmware/efi/fw_platform_size 2>/dev/null)" = 64 ] || exit 0
+[ -d /sys/firmware/efi/efivars ] || exit 0
+[ -e "$V" ] && exit 0          # schon gesetzt (von macOS, von Hand oder frueher von boskoop): nichts aendern
+T=$(mktemp) || exit 0
+# 4 Byte Attribute (NV+BS+RT), dann die Farbe 0x00000000 = schwarz; in einem Stueck schreiben (efivarfs)
+printf '\007\000\000\000\000\000\000\000' > "$T"
+if cat "$T" > "$V" 2>/dev/null; then echo "boskoop-startfarbe: Startbildschirm der Firmware jetzt schwarz"
+else echo "boskoop-startfarbe: konnte die Firmware-Einstellung nicht setzen" >&2; fi
+rm -f "$T"
+exit 0

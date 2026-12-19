@@ -66,6 +66,12 @@ systemctl enable boskoop-anpassen.service >/dev/null 2>&1 || true
 systemctl enable boskoop-sparsam.service >/dev/null 2>&1 || true
 # Live-Stick: Uhrzeit passend zur Sprache (tut im installierten System nichts, ConditionKernelCommandLine=boot=casper)
 systemctl enable boskoop-live-zeitzone.service >/dev/null 2>&1 || true
+# Startbildschirm der Apple-Firmware schwarz statt hellgrau (nur echte Macs mit 64-Bit-EFI, nur wenn noch nicht
+# gesetzt); gleich jetzt und bei jedem Start (nach einem PRAM-Reset wieder), nicht im Live-Stick
+systemctl enable boskoop-startfarbe.service >/dev/null 2>&1 || true
+if [ -d /run/systemd/system ] && ! grep -qw 'boot=casper' /proc/cmdline 2>/dev/null && [ "$(stat -f -c %T / 2>/dev/null)" != overlayfs ] && ! ischroot 2>/dev/null; then
+    /usr/local/sbin/boskoop-startfarbe >/dev/null 2>&1 || true
+fi
 if [ -d /run/systemd/system ]; then
     udevadm control --reload >/dev/null 2>&1 || true
     systemctl try-restart earlyoom.service >/dev/null 2>&1 || true
