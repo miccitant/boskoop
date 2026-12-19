@@ -1,0 +1,85 @@
+--- src/client.c
++++ src/client.c
+@@ -2096,6 +2096,7 @@
+     screen_info = c->screen_info;
+     display_info = screen_info->display_info;
+ 
++    boskoop_app_vorne_weg (screen_info, c->window);
+     clientRemoveFromList (c);
+     compositorSetClient (display_info, c->frame, NULL);
+ 
+@@ -2993,6 +2994,7 @@
+                      PropModeReplace, (unsigned char *) &jetzt, 1);
+     myDisplayErrorTrapPopIgnored (display_info);
+     /* wie am Mac: kein anderes Programm kommt nach vorne, der Fokus geht auf niemanden (Schreibtisch-Menue oben) */
++    boskoop_app_vorne (c->screen_info, c->window);
+     boskoop_fokus_nirgends = TRUE;
+     clientWithdraw (c, c->win_workspace, TRUE);
+     boskoop_fokus_nirgends = FALSE;
+--- src/focus.c
++++ src/focus.c
+@@ -343,6 +343,42 @@
+  * anderes Programm nach vorne (client.c, clientCloseButton) */
+ gboolean boskoop_fokus_nirgends = FALSE;
+ 
++/* boskoop: nach dem roten Knopf bleibt das Programm wie am Mac vorne, obwohl es kein Fenster mehr zeigt: das
++ * Menue oben bleibt seines. Die Menueleiste liest dazu _BOSKOOP_APP_VORNE am Wurzelfenster (das versteckte
++ * Fenster); sobald ein anderes Fenster (auch der Schreibtisch) den Fokus bekommt, ist es weg. */
++static Window boskoop_vorne = None;
++
++void
++boskoop_app_vorne (ScreenInfo *screen_info, Window w)
++{
++    DisplayInfo *display_info = screen_info->display_info;
++    Atom atom;
++    if (w == boskoop_vorne)
++        return;
++    atom = XInternAtom (display_info->dpy, "_BOSKOOP_APP_VORNE", False);
++    myDisplayErrorTrapPush (display_info);
++    if (w == None)
++    {
++        XDeleteProperty (display_info->dpy, screen_info->xroot, atom);
++    }
++    else
++    {
++        long wert = (long) w;
++        XChangeProperty (display_info->dpy, screen_info->xroot, atom, XA_CARDINAL, 32, PropModeReplace,
++                         (unsigned char *) &wert, 1);
++    }
++    myDisplayErrorTrapPopIgnored (display_info);
++    boskoop_vorne = w;
++}
++
++/* das versteckte Fenster ist wirklich weg (Programm beendet, neues Fenster ersetzt es) */
++void
++boskoop_app_vorne_weg (ScreenInfo *screen_info, Window w)
++{
++    if (w != None && w == boskoop_vorne)
++        boskoop_app_vorne (screen_info, None);
++}
++
+ void
+ clientPassFocus (ScreenInfo *screen_info, Client *c, GList *exclude_list)
+ {
+@@ -569,6 +605,8 @@
+     c2 = ((client_focus != c) ? client_focus : NULL);
+     if ((c) && FLAG_TEST (c->xfwm_flags, XFWM_FLAG_VISIBLE))
+     {
++        if (clientAcceptFocus (c))
++            boskoop_app_vorne (screen_info, None);
+         TRACE ("setting focus to client \"%s\" (0x%lx) with timestamp %u", c->name, c->window, (unsigned int) timestamp);
+         user_focus = c;
+         if (FLAG_TEST(c->flags, CLIENT_FLAG_DEMANDS_ATTENTION))
+--- src/focus.h
++++ src/focus.h
+@@ -55,6 +55,10 @@
+                                                                  guint,
+                                                                  guint);
+ extern gboolean          boskoop_fokus_nirgends;
++void                     boskoop_app_vorne                      (ScreenInfo *,
++                                                                 Window);
++void                     boskoop_app_vorne_weg                  (ScreenInfo *,
++                                                                 Window);
+ void                     clientPassFocus                        (ScreenInfo *,
+                                                                  Client *,
+                                                                  GList *);

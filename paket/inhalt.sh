@@ -327,6 +327,7 @@ put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
 put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
 put $C/programme/appmenu-fest/schreibtisch-menue.patch $W/appmenu-fest/schreibtisch-menue.patch 644
 put $C/programme/appmenu-fest/menue-halten.patch $W/appmenu-fest/menue-halten.patch 644
+put $C/programme/appmenu-fest/menue-nurzu.patch $W/appmenu-fest/menue-nurzu.patch 644
 put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
 put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
 put $C/programme/schreibtisch-klick/menue.patch  $W/schreibtisch-klick/menue.patch 644
