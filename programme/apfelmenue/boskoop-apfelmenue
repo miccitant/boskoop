@@ -143,7 +143,9 @@ class ApfelMenue:
                 ("lebt", _("„Mein Mac lebt wieder“: Foto zeigen …")),
                 (None, None),
                 ("mitmachen", _("Mitmachen bei boskoop")),
-                ("roadmap", _("Was als Nächstes kommt"))):
+                ("roadmap", _("Was als Nächstes kommt")),
+                (None, None),
+                ("spenden", _("♥ Für boskoop spenden …"))):
             if ziel is None:
                 m.append(Gtk.SeparatorMenuItem())
             else:

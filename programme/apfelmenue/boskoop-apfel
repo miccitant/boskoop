@@ -208,6 +208,12 @@ def ueber():
     knopf = Gtk.Button(label=_("Weitere Infos …"), halign=Gtk.Align.CENTER, margin_top=16)
     knopf.connect("clicked", lambda _b: bericht(w))
     box.pack_start(knopf, False, False, 0)
+    # leise wie ein Link, nicht aufdringlich
+    spende = Gtk.Button(label=_("♥ Für boskoop spenden …"), halign=Gtk.Align.CENTER, relief=Gtk.ReliefStyle.NONE)
+    spende.get_style_context().add_class("dim-label")
+    spende.set_tooltip_text(_("boskoop ist kostenlos. Wenn es dir gefällt, hilft eine kleine Spende."))
+    spende.connect("clicked", lambda _b: subprocess.Popen(["boskoop-apfel", "link", "spenden"], start_new_session=True))
+    box.pack_start(spende, False, False, 0)
     w.show_all()
     Gtk.main()
 
@@ -463,6 +469,7 @@ def nachfragen(was):
 GITHUB = "https://github.com/miccitant/boskoop"
 SEITE = "https://macfixer.org/apps/boskoop/"
 PAGE = "https://macfixer.org/en/apps/boskoop/"
+SPENDEN = "https://ko-fi.com/wauwauweb"
 LINKS = {
     "fragen": (SEITE + "#fragen", PAGE + "#faq"),
     "anleitung": ("https://macfixer.org/anleitungen/boskoop/", "https://macfixer.org/en/guides/boskoop/"),
@@ -476,6 +483,8 @@ LINKS = {
              GITHUB + "/issues/new?template=5-mein-mac-lebt.yml&modell={modell}"),
     "mitmachen": (SEITE + "#mitmachen", PAGE + "#community"),
     "roadmap": (GITHUB + "/blob/main/ROADMAP.md", GITHUB + "/blob/main/ROADMAP.md#english"),
+    # Spenden: direkt zu Michaels Ko-fi-Seite (Karte, PayPal, Apple Pay; kein Konto noetig)
+    "spenden": (SPENDEN, SPENDEN),
 }
 
 

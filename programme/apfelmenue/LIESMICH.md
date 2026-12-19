@@ -7,7 +7,7 @@
 | Über diesen Mac | |
 | Systemeinstellungen … · App Store … · Softwareaktualisierung … | |
 | Programme ▸ (alle Programme nach Kategorien) · Benutzte Objekte | |
-| Hilfe & Feedback ▸ (Häufige Fragen, Anleitung, Frage/Wunsch/Fehler, Modell-Liste, „Mein Mac lebt wieder“, Mitmachen, Roadmap) | |
+| Hilfe & Feedback ▸ (Häufige Fragen, Anleitung, Frage/Wunsch/Fehler, Modell-Liste, „Mein Mac lebt wieder“, Mitmachen, Roadmap, Spenden) | |
 | Sofort beenden … | ⌥⌘⎋ |
 | Ruhezustand · Neustart … · Ausschalten … | |
 | Bildschirm sperren | ⌃⌘Q |
@@ -23,4 +23,4 @@ Hauptanlaufstelle für Programme ist das Dock: das Symbol „Programme“ (wie L
 - Neue Installationen aus der ISO haben es von Anfang an (`iso/panel-saeubern.py`, `iso/bundle-sammeln.sh`).
 - Updatefest: Alle Dateien gehören keinem Paket, die Einstellungen liegen im Konto.
 
-**English:** The pixel apple top left opens a menu like the Apple menu on a Mac, with shortcuts (Force Quit ⌥⌘⎋, Lock Screen ⌃⌘Q, Log Out ⇧⌘Q). “Help & Feedback” opens the FAQ, the guide, the feedback forms (model report and “My Mac lives again” come pre-filled with the Mac's model), how to contribute and the roadmap (`boskoop-apfel link ZIEL`). Apps are started mainly from the dock (“Applications” icon, like Launchpad, with search); the Applications submenu lists them too. Install on an existing system for all accounts: `sudo sh programme/apfelmenue/einrichten.sh` (undo: `zurueck.sh`).
+**English:** The pixel apple top left opens a menu like the Apple menu on a Mac, with shortcuts (Force Quit ⌥⌘⎋, Lock Screen ⌃⌘Q, Log Out ⇧⌘Q). “Help & Feedback” opens the FAQ, the guide, the feedback forms (model report and “My Mac lives again” come pre-filled with the Mac's model), how to contribute, the roadmap and a donation link (`boskoop-apfel link ZIEL`). Apps are started mainly from the dock (“Applications” icon, like Launchpad, with search); the Applications submenu lists them too. Install on an existing system for all accounts: `sudo sh programme/apfelmenue/einrichten.sh` (undo: `zurueck.sh`).
