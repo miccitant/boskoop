@@ -1848,7 +1848,7 @@ class Softwareupdate:
         if "benutzer" in self.schritte and not abgebrochen:
             self._setzen(schritt="benutzer", prozent=-1.0, detail="")
             try:
-                r = subprocess.run(["flatpak", "update", "--user", "--assume-yes", "--noninteractive"],
+                r = subprocess.run(["flatpak", "update", "--user", "-y", "--noninteractive"],
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=3600)
                 if r.returncode:
                     fehler = fehler or {"teile": [], "log": []}
