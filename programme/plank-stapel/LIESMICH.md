@@ -53,6 +53,12 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
   (gesehen beim ersten Anmelden im Live-System von 22.3.2). Jetzt nur noch kurze, gültige Meldungen.
 - `boskoop-dock` (nach `/usr/local/bin`): startet Plank und nach einem Absturz neu, höchstens
   5 Mal in 2 Minuten. Der Autostart des ISOs nutzt ihn; `pkill plank` beendet beides.
+- `boskoop-dock-folgt` (C, Autostart): wie am Mac mit mehreren Bildschirmen gibt es ein Dock, und es kommt
+  zu dir. Zeiger unten an den Rand eines anderen Bildschirms schieben (0,25 s), dann wandert es dorthin.
+  Liegt unter dem Rand ein weiterer Bildschirm (Fernseher unter dem MacBook), rutscht der Zeiger weiter;
+  dort genügt es, ihn 0,6 s ganz unten stehen zu lassen. Abgesteckt: Dock sofort am Hauptbildschirm.
+  Ändert nur Planks Einstellung `monitor` (leer = Hauptbildschirm). Nicht beim Ziehen mit gedrückter Taste.
+  Aus: `~/.config/boskoop/dock-folgt-aus` anlegen. Plank kann nicht gleiten, das Dock springt.
 
 ## Hüpfen, bis das Programm da ist (`startet.patch`)
 
