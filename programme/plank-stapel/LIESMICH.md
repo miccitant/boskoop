@@ -59,6 +59,8 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
   dort genügt es, ihn 0,6 s ganz unten stehen zu lassen. Abgesteckt: Dock sofort am Hauptbildschirm.
   Ändert nur Planks Einstellung `monitor` (leer = Hauptbildschirm). Nicht beim Ziehen mit gedrückter Taste.
   Aus: `~/.config/boskoop/dock-folgt-aus` anlegen. Plank kann nicht gleiten, das Dock springt.
+  Bremse: steht das Dock unten an einem Bildschirm, unter dem noch einer liegt, hält eine unsichtbare Kante
+  (XFixes-Barriere) den Zeiger am Dock fest. Erst kräftiges Weiterschieben (220 px in 0,7 s) lässt ihn durch.
 
 ## Hüpfen, bis das Programm da ist (`startet.patch`)
 

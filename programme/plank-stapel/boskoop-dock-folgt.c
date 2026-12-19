@@ -11,11 +11,16 @@
  * Wartet nur auf Mausbewegungen (XInput2), braucht im Ruhezustand keine Rechenzeit.
  * Ausschalten: Datei ~/.config/boskoop/dock-folgt-aus anlegen (wird bei jedem Ausloesen geprueft).
  *
- * Bauen: cc -O2 -o boskoop-dock-folgt boskoop-dock-folgt.c $(pkg-config --cflags --libs gio-2.0) -lX11 -lXi -lXrandr
+ * Bremse: Steht das Dock unten an einem Bildschirm, unter dem noch einer liegt, wuerde der Zeiger ueber das
+ * Dock hinweg nach unten rutschen.  Dort liegt deshalb eine unsichtbare Kante (XFixes-Barriere): der Zeiger
+ * bleibt am Dock stehen und geht erst weiter, wenn man kraeftig nachschiebt (DRUCK Pixel in DRUCK_MS).
+ *
+ * Bauen: cc -O2 -o boskoop-dock-folgt boskoop-dock-folgt.c $(pkg-config --cflags --libs gio-2.0) -lX11 -lXi -lXrandr -lXfixes
  */
 #include <X11/Xlib.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/extensions/Xfixes.h>
 #include <gio/gio.h>
 #include <poll.h>
 #include <stdio.h>
@@ -27,6 +32,9 @@
 #define RAND 3                 /* so viele Pixel ueber dem unteren Rand zaehlen als "unten" */
 #define WARTEN_MS 250          /* echter Rand: so lange dagegen druecken */
 #define WARTEN_UEBERGANG_MS 600 /* Rand mit Bildschirm darunter: so lange ganz unten stehen bleiben */
+#define DRUCK 220              /* so weit gegen die Bremse schieben, dann darf der Zeiger durch */
+#define DRUCK_MS 700           /* ... innerhalb dieser Zeit */
+#define BREMSEN_MAX 8
 
 static const char *SCHEMA = "net.launchpad.plank.dock.settings";
 static const char *PFAD = "/net/launchpad/plank/docks/dock1/";
@@ -35,6 +43,12 @@ static XRRMonitorInfo *mon = NULL;
 static int anz_mon = 0;
 static char **namen = NULL;
 static GSettings *plank = NULL;
+
+/* Bremse unter dem Dock */
+static PointerBarrier bremsen[BREMSEN_MAX];
+static int anz_bremsen = 0, bremse_mon = -2, bremse_ok = 0;
+static double druck = 0;
+static long druck_seit = 0;
 
 static long jetzt_ms (void)
 {
@@ -115,6 +129,58 @@ static void aufraeumen (void)
   g_free (m);
 }
 
+static void bremsen_weg (Display *d)
+{
+  int i;
+  for (i = 0; i < anz_bremsen; i++)
+    XFixesDestroyPointerBarrier (d, bremsen[i]);
+  anz_bremsen = 0;
+}
+
+/* Unter dem Bildschirm des Docks: ueberall dort eine Bremse, wo darunter ein anderer Bildschirm anschliesst */
+static void bremsen_setzen (Display *d, Window root, int dm)
+{
+  int k;
+  bremsen_weg (d);
+  bremse_mon = dm;
+  druck = 0;
+  if (!bremse_ok || dm < 0 || anz_mon < 2 || ausgeschaltet ())
+    return;
+  for (k = 0; k < anz_mon && anz_bremsen < BREMSEN_MAX; k++)
+    {
+      XRRMonitorInfo *m = &mon[dm], *n = &mon[k];
+      int u = m->y + m->height, l, r;
+      if (k == dm || n->y != u)
+        continue;
+      l = m->x > n->x ? m->x : n->x;
+      r = (m->x + m->width < n->x + n->width ? m->x + m->width : n->x + n->width) - 1;
+      if (l >= r)
+        continue;
+      /* nur nach oben durchlaessig: nach unten haelt sie den Zeiger */
+      bremsen[anz_bremsen++] = XFixesCreatePointerBarrier (d, root, l, u, r, u, BarrierNegativeY, 0, NULL);
+    }
+}
+
+/* Zeiger drueckt gegen die Bremse: kraeftig genug, dann durchlassen */
+static void bremse_druck (Display *d, XIBarrierEvent *b)
+{
+  long t = jetzt_ms ();
+  if (b->evtype == XI_BarrierLeave || t - druck_seit > DRUCK_MS)
+    druck = 0;
+  if (druck == 0)
+    druck_seit = t;
+  if (b->evtype != XI_BarrierHit)
+    return;
+  if (b->dy > 0)
+    druck += b->dy;
+  if (druck >= DRUCK)
+    {
+      XIBarrierReleasePointer (d, b->deviceid, b->barrier, b->eventid);
+      XFlush (d);
+      druck = 0;
+    }
+}
+
 /* Steht der Zeiger unten an einem Bildschirm?  Rueckgabe: Bildschirm oder -1; *uebergang = darunter liegt noch einer */
 static int unten_bei (int x, int y, int *uebergang)
 {
@@ -156,7 +222,7 @@ int main (void)
   if (!d) { fprintf (stderr, "boskoop-dock-folgt: kein Bildschirm\n"); return 1; }
   if (!XQueryExtension (d, "XInputExtension", &opcode, &ev, &err)) return 1;
   {
-    int major = 2, minor = 2;
+    int major = 2, minor = 3;
     if (XIQueryVersion (d, &major, &minor) != Success) return 1;
   }
   root = DefaultRootWindow (d);
@@ -164,6 +230,22 @@ int main (void)
   maske.deviceid = XIAllMasterDevices;
   maske.mask_len = sizeof bits;
   maske.mask = bits;
+  {
+    int fx_ev, fx_err, xi_major = 2, xi_minor = 3;
+    /* Bremse braucht XFixes 5 und XInput 2.3 */
+    if (XFixesQueryExtension (d, &fx_ev, &fx_err) && XIQueryVersion (d, &xi_major, &xi_minor) == Success
+        && (xi_major > 2 || xi_minor >= 3))
+      {
+        int fmaj = 5, fmin = 0;
+        XFixesQueryVersion (d, &fmaj, &fmin);
+        if (fmaj >= 5)
+          {
+            bremse_ok = 1;
+            XISetMask (bits, XI_BarrierHit);
+            XISetMask (bits, XI_BarrierLeave);
+          }
+      }
+  }
   XISelectEvents (d, root, &maske, 1);
   if (XRRQueryExtension (d, &rr_ev, &rr_err))
     XRRSelectInput (d, root, RRScreenChangeNotifyMask);
@@ -192,12 +274,22 @@ int main (void)
               XRRUpdateConfiguration (&e);
               monitore_holen (d, root);
               aufraeumen ();
+              bremse_mon = -2;          /* Bremsen neu setzen */
               kandidat = -1;
               continue;
             }
           if (e.xcookie.type == GenericEvent && e.xcookie.extension == opcode && XGetEventData (d, &e.xcookie))
-            XFreeEventData (d, &e.xcookie);
+            {
+              if (e.xcookie.evtype == XI_BarrierHit || e.xcookie.evtype == XI_BarrierLeave)
+                bremse_druck (d, (XIBarrierEvent *) e.xcookie.data);
+              XFreeEventData (d, &e.xcookie);
+            }
         }
+      {
+        int dm = anz_mon >= 2 ? dock_monitor () : -1;
+        if (dm != bremse_mon)
+          bremsen_setzen (d, root, dm);
+      }
       if (anz_mon < 2)
         {
           kandidat = -1;
@@ -231,7 +323,10 @@ int main (void)
         if (jetzt_ms () - seit >= (uebergang ? WARTEN_UEBERGANG_MS : WARTEN_MS))
           {
             if (!ausgeschaltet ())
-              dock_setzen (kandidat);
+              {
+                dock_setzen (kandidat);
+                bremsen_setzen (d, root, kandidat);
+              }
             kandidat = -1;
           }
       }

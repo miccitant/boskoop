@@ -324,7 +324,7 @@ for f in deb-bauen.sh $(cd $C/programme/plank-stapel && ls *.patch); do
     put $C/programme/plank-stapel/$f $W/plank-stapel/$f 644; done
 put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
 # Dock kommt wie am Mac zum Bildschirm, an dessen unteren Rand man den Zeiger schiebt
-cc -O2 -o "$BAU/boskoop-dock-folgt" "$C/programme/plank-stapel/boskoop-dock-folgt.c" $(pkg-config --cflags --libs gio-2.0) -lX11 -lXi -lXrandr
+cc -O2 -o "$BAU/boskoop-dock-folgt" "$C/programme/plank-stapel/boskoop-dock-folgt.c" $(pkg-config --cflags --libs gio-2.0) -lX11 -lXi -lXrandr -lXfixes
 put $BAU/boskoop-dock-folgt                   usr/local/bin/boskoop-dock-folgt 755
 put $C/programme/plank-stapel/boskoop-dock-folgt.desktop etc/xdg/autostart/boskoop-dock-folgt.desktop 644
 # alle Aenderungen am Fenstermanager (vorher fehlten kacheln.patch und einblenden.patch, dann scheiterte der Neubau)
