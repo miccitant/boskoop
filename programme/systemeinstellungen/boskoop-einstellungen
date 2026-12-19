@@ -4520,9 +4520,59 @@ def bereich_ton(fenster):
                 zeilen.append(zeile(beschr, rb, unter=typen.get(name) or None,
                                     kachel=Kachel("grau", "audio-input-microphone-symbolic", 24)))
             s.pack_start(gruppe(*zeilen, titel=_("Eingabegerät")), False, False, 0)
+    if have("boskoop-musik-leiser"):
+        s.pack_start(musik_leiser_gruppe(), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "pavucontrol", befehle=["pavucontrol"])),
                  False, False, 0)
     return s
+
+
+MUSIK_LEISER_CONF = os.path.join(HOME, ".config/boskoop/musik-leiser.conf")
+
+
+def musik_leiser_lesen():
+    an, staerke = True, 25
+    try:
+        with open(MUSIK_LEISER_CONF) as f:
+            for z in f:
+                k, _s, w = z.strip().partition("=")
+                if k == "an":
+                    an = w.strip() not in ("0", "aus", "nein", "false")
+                elif k == "staerke" and w.strip().isdigit():
+                    staerke = int(w)
+    except OSError:
+        pass
+    return an, staerke
+
+
+def musik_leiser_schreiben(an, staerke):
+    os.makedirs(os.path.dirname(MUSIK_LEISER_CONF), exist_ok=True)
+    with open(MUSIK_LEISER_CONF, "w") as f:
+        f.write("an=%d\nstaerke=%d\n" % (1 if an else 0, staerke))
+    if an:
+        start("boskoop-musik-leiser")      # laeuft es schon, beendet sich der zweite sofort wieder
+
+
+def musik_leiser_gruppe():
+    """Musik wird leiser, solange ein Programm das Mikrofon benutzt (boskoop-musik-leiser)."""
+    an, staerke = musik_leiser_lesen()
+    stufen = [("50", _("Etwas leiser")), ("25", _("Deutlich leiser")), ("10", _("Kaum hörbar")), ("0", _("Stumm"))]
+    if str(staerke) not in dict(stufen):
+        stufen.append((str(staerke), "%d %%" % staerke))
+    r_staerke = auswahl(_("Musik wird"), stufen, str(staerke),
+                        lambda v: musik_leiser_schreiben(musik_leiser_lesen()[0], int(v)))
+    r_staerke.set_sensitive(an)
+
+    def schalten(w):
+        musik_leiser_schreiben(w, musik_leiser_lesen()[1])
+        r_staerke.set_sensitive(w)
+    return gruppe(
+        schalter(_("Musik leiser, während du sprichst"), an, schalten,
+                 unter=_("Bei Sprachnachrichten und Anrufen, z. B. in Signal oder Zoom.")),
+        r_staerke,
+        titel=_("Beim Sprechen"),
+        fuss=_("Sobald ein Programm das Mikrofon benutzt, wird die Musik anderer Programme leiser und danach "
+               "wieder lauter. Die Stimme im Anruf bleibt laut."))
 
 
 # ---------------------------------------------------------------- Bildschirmzeit
@@ -6697,7 +6747,7 @@ BEREICHE = [
       _("hintergrundbild hintergrund wallpaper bild"), bereich_hintergrundbild)],
     [("mitteilungen", _("Mitteilungen"), "rot", "preferences-system-notifications-symbolic",
       _("mitteilungen benachrichtigungen"), bereich_mitteilungen),
-     ("ton", _("Ton"), "pink", "audio-volume-high-symbolic", _("ton lautstärke lautsprecher mikrofon audio"),
+     ("ton", _("Ton"), "pink", "audio-volume-high-symbolic", _("ton lautstärke lautsprecher mikrofon audio musik leiser sprechen anruf"),
       bereich_ton),
      ("fokus", _("Fokus"), "indigo", "weather-clear-night-symbolic", _("fokus nicht stören"), bereich_fokus),
      ("bildschirmzeit", _("Bildschirmzeit"), "indigo", "preferences-system-parental-controls-symbolic",
