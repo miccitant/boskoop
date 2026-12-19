@@ -348,7 +348,7 @@ def installieren(a):
     if flatpak_updates("system"):
         melde("SCHRITT flatpak")
         melde("PROZENT -1 flatpak")
-        r = subprocess.run(["flatpak", "update", "--system", "--assume-yes", "--noninteractive"],
+        r = subprocess.run(["flatpak", "update", "--system", "-y", "--noninteractive"],
                            stdout=open(LOG, "a"), stderr=subprocess.STDOUT, check=False)
         if r.returncode:
             fehler.append("flatpak")
