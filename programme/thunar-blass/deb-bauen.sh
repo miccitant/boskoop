@@ -43,7 +43,7 @@ done
   printf '  * Rename files in place like the macOS Finder, with a solid field wide enough for the name (boskoop).\n'
   printf '  * Properties window follows the selection like the Finder inspector (boskoop).\n'
   printf '  * Column view (Ctrl+3), gallery view (Ctrl+4) and a Finder-like toolbar you can rearrange by Ctrl-dragging (boskoop).\n'
-  printf '  * Drag the line between columns in the column view to make them wider; double click fits the names (boskoop).\n\n'
+  printf '  * Drag the line after a column in the column view to resize it, each folder keeps its width; double click fits the names (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

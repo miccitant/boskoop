@@ -102,7 +102,7 @@
 +  /**
 +   * ThunarPreferences:last-column-view-width:
 +   *
-+   * boskoop: width of the folder columns in the column view (drag the line between columns).
++   * boskoop: width of folder columns in the column view whose line was never dragged (each folder keeps its own width in ~/.config/Thunar/spaltenbreiten).
 +   **/
 +  preferences_props[PROP_LAST_COLUMN_VIEW_WIDTH] =
 +      g_param_spec_int ("last-column-view-width",
@@ -507,7 +507,7 @@
 +#endif /* !__THUNAR_COLUMN_VIEW_H__ */
 --- thunar/thunar-column-view.c
 +++ thunar/thunar-column-view.c
-@@ -0,0 +1,1443 @@
+@@ -0,0 +1,1530 @@
 +/* vi:set et ai sw=2 sts=2 ts=2: */
 +/*-
 + * Spaltenansicht (column view) for Thunar, like the macOS Finder (boskoop).
@@ -594,10 +594,10 @@
 +  guint         vorschau_id;
 +  guint         rollen_id;
 +  gboolean      erstes_waehlen; /* select the first item once loaded */
-+  gint          breite;         /* width of the folder columns */
++  gint          breite;         /* width of folder columns nobody has dragged yet */
 +  gint          vorschau_breite;/* width of the preview column */
 +  gboolean      ziehen;         /* a column line is being dragged */
-+  gboolean      ziehen_vorschau;
++  GtkWidget    *ziehen_rahmen;  /* the column whose line is dragged */
 +  gdouble       ziehen_x;
 +  gint          ziehen_breite;
 +  gboolean      button_pressed;
@@ -730,73 +730,158 @@
 +
 +/* ---- the line between the columns: drag it to make columns wider, like the Finder ---- */
 +
-+static void
-+thunar_column_view_breiten_anwenden (ThunarColumnView *view)
++/* every folder keeps its own column width, like the Finder; kept in ~/.config/Thunar/spaltenbreiten
++ * (folder address = width).  Not in the folder metadata: changing that makes the view reload. */
++static GKeyFile *spalte_breiten = NULL;
++
++static gchar *
++spalte_breiten_datei (void)
 +{
-+  GList *kinder, *lp;
-+
-+  kinder = gtk_container_get_children (GTK_CONTAINER (view->strip));
-+  for (lp = kinder; lp != NULL; lp = lp->next)
-+    {
-+      GtkWidget *scroll = g_object_get_data (lp->data, "spalte-scroll");
-+
-+      if (scroll != NULL)
-+        gtk_widget_set_size_request (scroll, lp->data == view->info_frame ? view->vorschau_breite : view->breite, -1);
-+    }
-+  g_list_free (kinder);
++  return g_build_filename (g_get_user_config_dir (), "Thunar", "spaltenbreiten", NULL);
 +}
 +
 +
 +
-+/* width the widest name in the visible folder columns needs (double click on the line) */
-+static gint
-+thunar_column_view_passende_breite (ThunarColumnView *view)
++static GKeyFile *
++spalte_breiten_laden (void)
 +{
-+  GList       *kinder, *lp;
-+  PangoLayout *layout;
-+  gint         breite = 0, w, icon = 16;
-+  GtkTreeIter  iter;
-+  gboolean     ok;
-+  gchar       *name;
++  gchar *pfad;
++
++  if (spalte_breiten == NULL)
++    {
++      spalte_breiten = g_key_file_new ();
++      pfad = spalte_breiten_datei ();
++      g_key_file_load_from_file (spalte_breiten, pfad, G_KEY_FILE_NONE, NULL);
++      g_free (pfad);
++    }
++  return spalte_breiten;
++}
++
++
++
++static gint
++spalte_breite_fuer (ThunarColumnView *view,
++                    ThunarFile       *ordner)
++{
++  gchar *uri;
++  gint   breite;
++
++  if (ordner == NULL)
++    return view->breite;
++  uri = g_file_get_uri (thunar_file_get_file (ordner));
++  breite = g_key_file_get_integer (spalte_breiten_laden (), "Breiten", uri, NULL);
++  g_free (uri);
++  if (breite <= 0)
++    return view->breite;
++  return CLAMP (breite, SPALTE_MIN, BREITE_MAX);
++}
++
++
++
++static void
++rahmen_breite_setzen (GtkWidget *rahmen,
++                      gint       breite)
++{
++  GtkWidget *scroll = g_object_get_data (G_OBJECT (rahmen), "spalte-scroll");
++
++  if (scroll != NULL)
++    gtk_widget_set_size_request (scroll, breite, -1);
++}
++
++
++
++static gint
++rahmen_breite (GtkWidget *rahmen)
++{
++  GtkWidget *scroll = g_object_get_data (G_OBJECT (rahmen), "spalte-scroll");
++  gint       breite = -1;
++
++  if (scroll != NULL)
++    gtk_widget_get_size_request (scroll, &breite, NULL);
++  return breite;
++}
++
++
++
++/* the folder a column shows; the width follows the folder when it moves to another column */
++static void
++rahmen_ordner_setzen (ThunarColumnView *view,
++                      GtkWidget        *rahmen,
++                      ThunarFile       *ordner)
++{
++  g_object_set_data_full (G_OBJECT (rahmen), "spalte-ordner",
++                          ordner != NULL ? g_object_ref (ordner) : NULL,
++                          ordner != NULL ? g_object_unref : NULL);
++  rahmen_breite_setzen (rahmen, spalte_breite_fuer (view, ordner));
++}
++
++
++
++static void
++rahmen_breite_merken (ThunarColumnView *view,
++                      GtkWidget        *rahmen)
++{
++  ThunarFile *ordner;
++  gchar      *uri, *pfad, *ordner_pfad;
++  gint        breite;
++
++  if (rahmen == view->info_frame)
++    {
++      g_object_set (THUNAR_STANDARD_VIEW (view)->preferences,
++                    "last-column-view-preview-width", view->vorschau_breite, NULL);
++      return;
++    }
++
++  ordner = g_object_get_data (G_OBJECT (rahmen), "spalte-ordner");
++  if (ordner == NULL)
++    return;
++  uri = g_file_get_uri (thunar_file_get_file (ordner));
++  breite = rahmen_breite (rahmen);
++  if (breite == view->breite)
++    g_key_file_remove_key (spalte_breiten_laden (), "Breiten", uri, NULL);
++  else
++    g_key_file_set_integer (spalte_breiten_laden (), "Breiten", uri, breite);
++  g_free (uri);
++  pfad = spalte_breiten_datei ();
++  ordner_pfad = g_path_get_dirname (pfad);
++  g_mkdir_with_parents (ordner_pfad, 0700);
++  g_key_file_save_to_file (spalte_breiten, pfad, NULL);
++  g_free (ordner_pfad);
++  g_free (pfad);
++}
++
++
++
++/* width the widest name in this column needs (double click on the line) */
++static gint
++rahmen_passende_breite (ThunarColumnView *view,
++                        GtkWidget        *rahmen)
++{
++  GtkWidget    *tree = g_object_get_data (G_OBJECT (rahmen), "spalte-tree");
++  GtkTreeModel *model;
++  PangoLayout  *layout;
++  gint          breite = 0, w, icon = 16;
++  GtkTreeIter   iter;
++  gboolean      ok;
++  gchar        *name;
++
++  if (tree == NULL || (model = gtk_tree_view_get_model (GTK_TREE_VIEW (tree))) == NULL)
++    return rahmen_breite (rahmen);
 +
 +  g_object_get (THUNAR_STANDARD_VIEW (view)->icon_renderer, "size", &icon, NULL);
-+
-+  kinder = gtk_container_get_children (GTK_CONTAINER (view->strip));
-+  for (lp = kinder; lp != NULL; lp = lp->next)
++  layout = gtk_widget_create_pango_layout (tree, NULL);
++  for (ok = gtk_tree_model_get_iter_first (model, &iter); ok; ok = gtk_tree_model_iter_next (model, &iter))
 +    {
-+      GtkWidget    *tree = g_object_get_data (lp->data, "spalte-tree");
-+      GtkTreeModel *model;
-+
-+      if (tree == NULL || !gtk_widget_get_visible (lp->data))
-+        continue;
-+      model = gtk_tree_view_get_model (GTK_TREE_VIEW (tree));
-+      if (model == NULL)
-+        continue;
-+      layout = gtk_widget_create_pango_layout (tree, NULL);
-+      for (ok = gtk_tree_model_get_iter_first (model, &iter); ok; ok = gtk_tree_model_iter_next (model, &iter))
-+        {
-+          gtk_tree_model_get (model, &iter, THUNAR_COLUMN_NAME, &name, -1);
-+          pango_layout_set_text (layout, name != NULL ? name : "", -1);
-+          pango_layout_get_pixel_size (layout, &w, NULL);
-+          breite = MAX (breite, w);
-+          g_free (name);
-+        }
-+      g_object_unref (layout);
++      gtk_tree_model_get (model, &iter, THUNAR_COLUMN_NAME, &name, -1);
++      pango_layout_set_text (layout, name != NULL ? name : "", -1);
++      pango_layout_get_pixel_size (layout, &w, NULL);
++      breite = MAX (breite, w);
++      g_free (name);
 +    }
-+  g_list_free (kinder);
++  g_object_unref (layout);
 +
 +  /* icon, gaps, the folder arrow and a little air */
 +  return CLAMP (breite + icon + 16 + 20 + 24, SPALTE_MIN, BREITE_MAX);
-+}
-+
-+
-+
-+static void
-+thunar_column_view_breite_merken (ThunarColumnView *view)
-+{
-+  g_object_set (THUNAR_STANDARD_VIEW (view)->preferences,
-+                "last-column-view-width", view->breite,
-+                "last-column-view-preview-width", view->vorschau_breite, NULL);
 +}
 +
 +
@@ -806,20 +891,19 @@
 +                    GdkEventButton   *event,
 +                    ThunarColumnView *view)
 +{
-+  gboolean vorschau = gtk_widget_get_parent (griff) == view->info_frame;
++  GtkWidget *rahmen = gtk_widget_get_parent (griff);
 +
 +  if (event->button != 1)
 +    return TRUE;
 +
 +  if (event->type == GDK_2BUTTON_PRESS)
 +    {
-+      /* double click: as wide as the longest name, like the Finder */
++      /* double click: this column as wide as its longest name, like the Finder */
 +      view->ziehen = FALSE;
-+      if (!vorschau)
++      if (rahmen != view->info_frame)
 +        {
-+          view->breite = thunar_column_view_passende_breite (view);
-+          thunar_column_view_breiten_anwenden (view);
-+          thunar_column_view_breite_merken (view);
++          rahmen_breite_setzen (rahmen, rahmen_passende_breite (view, rahmen));
++          rahmen_breite_merken (view, rahmen);
 +          thunar_column_view_rollen_planen (view);
 +        }
 +      return TRUE;
@@ -829,9 +913,9 @@
 +    return TRUE;
 +
 +  view->ziehen = TRUE;
-+  view->ziehen_vorschau = vorschau;
++  view->ziehen_rahmen = rahmen;
 +  view->ziehen_x = event->x_root;
-+  view->ziehen_breite = vorschau ? view->vorschau_breite : view->breite;
++  view->ziehen_breite = rahmen_breite (rahmen);
 +  return TRUE;
 +}
 +
@@ -844,25 +928,16 @@
 +{
 +  gint neu;
 +
-+  if (!view->ziehen)
++  if (!view->ziehen || view->ziehen_rahmen != gtk_widget_get_parent (griff))
 +    return FALSE;
 +
 +  neu = view->ziehen_breite + (gint) (event->x_root - view->ziehen_x);
-+  if (view->ziehen_vorschau)
-+    {
-+      neu = CLAMP (neu, VORSCHAU_MIN, BREITE_MAX);
-+      if (neu == view->vorschau_breite)
-+        return TRUE;
-+      view->vorschau_breite = neu;
-+    }
-+  else
-+    {
-+      neu = CLAMP (neu, SPALTE_MIN, BREITE_MAX);
-+      if (neu == view->breite)
-+        return TRUE;
-+      view->breite = neu;
-+    }
-+  thunar_column_view_breiten_anwenden (view);
++  neu = CLAMP (neu, view->ziehen_rahmen == view->info_frame ? VORSCHAU_MIN : SPALTE_MIN, BREITE_MAX);
++  if (neu == rahmen_breite (view->ziehen_rahmen))
++    return TRUE;
++  if (view->ziehen_rahmen == view->info_frame)
++    view->vorschau_breite = neu;
++  rahmen_breite_setzen (view->ziehen_rahmen, neu);
 +  return TRUE;
 +}
 +
@@ -873,13 +948,19 @@
 +                      GdkEventButton   *event,
 +                      ThunarColumnView *view)
 +{
++  GtkWidget *rahmen = view->ziehen_rahmen;
++
 +  if (event->button != 1 || !view->ziehen)
 +    return TRUE;
 +
 +  view->ziehen = FALSE;
-+  thunar_column_view_breite_merken (view);
++  view->ziehen_rahmen = NULL;
++  if (rahmen == NULL || rahmen != gtk_widget_get_parent (griff))
++    return TRUE;
++  rahmen_breite_merken (view, rahmen);
++
 +  /* a sharper picture for the new preview width */
-+  if (view->ziehen_vorschau && view->info_datei != NULL)
++  if (rahmen == view->info_frame && view->info_datei != NULL)
 +    {
 +      ThunarFile *datei = g_object_ref (view->info_datei);
 +
@@ -1379,6 +1460,7 @@
 +  g_signal_connect (s->tree, "button-press-event", G_CALLBACK (spalte_button_press), s);
 +
 +  s->frame = spalte_rahmen_new (view, s->tree, FALSE);
++  rahmen_ordner_setzen (view, s->frame, ordner);
 +  g_object_ref_sink (s->frame);
 +
 +  return s;
@@ -1410,6 +1492,11 @@
 +  gint        n = 0;
 +
 +  current = thunar_navigator_get_current_directory (THUNAR_NAVIGATOR (view));
++
++  /* the middle column takes the width of the folder it shows now */
++  if (current != g_object_get_data (G_OBJECT (view->main_frame), "spalte-ordner") && !view->ziehen)
++    rahmen_ordner_setzen (view, view->main_frame, current);
++
 +  if (current == NULL || thunar_column_view_sucht (view))
 +    {
 +      g_list_free_full (view->vorfahren, (GDestroyNotify) spalte_free);
