@@ -6865,6 +6865,9 @@ class Fenster(Gtk.ApplicationWindow):
         self.liste.set_filter_func(self.filter)
         self.liste.set_header_func(self.trennkopf)
         self.liste.connect("row-selected", self.gewaehlt)
+        # Klick auf den schon markierten Eintrag (z. B. "Allgemein", waehrend eine Unterseite offen ist)
+        self.liste.connect("row-activated", lambda _lb, row: row is not None and getattr(row, "bid", None)
+                           and getattr(self, "aktuell", None) != row.bid and self.zeige(row.bid))
         sc.add(self.liste)
         links.pack_start(sc, True, True, 0)
         haupt.pack_start(links, False, False, 0)
@@ -6991,6 +6994,9 @@ class Fenster(Gtk.ApplicationWindow):
         if not fn:
             return
         if verlauf and not neu and (self.pos < 0 or self.verlauf[self.pos] != bid):
+            if self.pos < 0 and "/" in bid and self.fn_von(bid.split("/")[0]):
+                # direkt auf einer Unterseite geoeffnet (Apfelmenue > Softwareupdate): Zurueck fuehrt zur Hauptseite
+                self.verlauf, self.pos = [bid.split("/")[0]], 0
             self.verlauf = self.verlauf[:self.pos + 1] + [bid]
             self.pos = len(self.verlauf) - 1
         self.aktuell = bid
