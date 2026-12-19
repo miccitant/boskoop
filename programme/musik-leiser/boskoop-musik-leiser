@@ -82,13 +82,20 @@ def programm(eintrag):
     return (p.get("application.process.binary") or p.get("application.name") or "").lower()
 
 
+def weiche(eintrag):
+    """Virtuelle Weichen des Tonsystems (Loopback, Filter, Mono-Lautsprecher) statt eines Programms."""
+    p = eintrag.get("properties", {})
+    return (wahr(p.get("node.virtual")) or bool(p.get("node.link-group"))
+            or not p.get("application.process.id"))
+
+
 def aufnahmen():
     """Liste der Programme, die gerade wirklich vom Mikrofon aufnehmen."""
     quellen = {q.get("index"): q.get("name", "") for q in pactl_json("list", "sources")}
     erg = []
     for so in pactl_json("list", "source-outputs"):
         p = so.get("properties", {})
-        if so.get("corked"):
+        if so.get("corked") or weiche(so):
             continue
         if quellen.get(so.get("source"), "").endswith(".monitor"):
             continue
@@ -175,7 +182,7 @@ class Leiser:
         for si in pactl_json("list", "sink-inputs"):
             i = si.get("index")
             p = si.get("properties", {})
-            if i in self.vorher:
+            if i in self.vorher or weiche(si):    # sonst doppelt leiser (Programm UND Weiche)
                 continue
             if programm(si) in aufnehmende:          # die Gegenseite im Anruf bleibt laut
                 continue

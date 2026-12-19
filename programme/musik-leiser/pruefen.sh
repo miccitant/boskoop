@@ -52,6 +52,14 @@ sleep 2
 soll spotify 80 "danach wieder die alte Lautstaerke"
 soll youtube 100 "auch die spaeter dazugekommene"
 
+# Weiche des Tonsystems (Loopback wie "Lautsprecher (nur links, Mono)") bleibt unberuehrt
+L=$(pactl load-module module-loopback source=lautsprecher.monitor sink=lautsprecher)
+sleep 0.5
+R=$(aufnehmen); sleep 1.5
+W=$(pactl -f json list sink-inputs | python3 -c 'import json,sys; print(min(round(100*sum(v["value"] for v in x["volume"].values())/len(x["volume"])/65536) for x in json.load(sys.stdin) if not x["properties"].get("application.process.id")))')
+if [ "$W" = 100 ]; then echo "ok    Loopback-Weiche bleibt bei 100 %"; else echo "FEHLER Loopback-Weiche bei $W %"; FEHLER=1; fi
+kill $R; sleep 2.5; pactl unload-module "$L"
+
 # selbst verstellt waehrend leise -> bleibt so
 R=$(aufnehmen); sleep 1.5
 pactl set-sink-input-volume "$(pactl list short sink-inputs | head -1 | cut -f1)" 50%
