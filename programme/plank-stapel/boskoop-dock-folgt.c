@@ -15,6 +15,11 @@
  * Dock hinweg nach unten rutschen.  Dort liegt deshalb eine unsichtbare Kante (XFixes-Barriere): der Zeiger
  * bleibt am Dock stehen und geht erst weiter, wenn man kraeftig nachschiebt (DRUCK Pixel in DRUCK_MS).
  *
+ * Abstecken: Xfce laesst einen abgesteckten Ausgang manchmal eingeschaltet (Geister-Bildschirm, mit Skalierung
+ * sogar riesig).  Dann bleibt der X-Bildschirm groesser als das MacBook: schwarze Raender, Vogelperspektive und
+ * Wischen sehen falsch aus.  Kurz nach jedem Um-/Abstecken schaltet dieses Programm solche Ausgaenge ab
+ * (xrandr --output NAME --off, das verkleinert auch den Bildschirm wieder).
+ *
  * Bauen: cc -O2 -o boskoop-dock-folgt boskoop-dock-folgt.c $(pkg-config --cflags --libs gio-2.0) -lX11 -lXi -lXrandr -lXfixes
  */
 #include <X11/Xlib.h>
@@ -28,6 +33,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <signal.h>
 
 #define RAND 3                 /* so viele Pixel ueber dem unteren Rand zaehlen als "unten" */
 #define WARTEN_MS 250          /* echter Rand: so lange dagegen druecken */
@@ -55,6 +61,33 @@ static long jetzt_ms (void)
   struct timespec t;
   clock_gettime (CLOCK_MONOTONIC, &t);
   return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
+}
+
+#define GEISTER_MS 1500       /* nach dem Umstecken so lange warten, bis Xfce fertig ist */
+
+/* abgesteckte, aber noch eingeschaltete Ausgaenge abschalten */
+static void geister_weg (Display *d, Window root)
+{
+  XRRScreenResources *res = XRRGetScreenResourcesCurrent (d, root);
+  int i;
+  if (!res) return;
+  for (i = 0; i < res->noutput; i++)
+    {
+      XRROutputInfo *o = XRRGetOutputInfo (d, res, res->outputs[i]);
+      if (!o) continue;
+      if (o->connection == RR_Disconnected && o->crtc != None)
+        {
+          pid_t p = fork ();
+          if (p == 0)
+            {
+              execlp ("xrandr", "xrandr", "--output", o->name, "--off", (char *) NULL);
+              _exit (127);
+            }
+          fprintf (stderr, "boskoop-dock-folgt: %s ist abgesteckt, schalte ab\n", o->name);
+        }
+      XRRFreeOutputInfo (o);
+    }
+  XRRFreeScreenResources (res);
 }
 
 static int ausgeschaltet (void)
@@ -206,7 +239,7 @@ int main (void)
 {
   Display *d;
   int opcode, ev, err, rr_ev = -1, rr_err, kandidat = -1, uebergang = 0;
-  long seit = 0;
+  long seit = 0, geister_ab = 0;
   Window root;
   XIEventMask maske;
   unsigned char bits[XIMaskLen (XI_LASTEVENT)] = { 0 };
@@ -248,7 +281,9 @@ int main (void)
   }
   XISelectEvents (d, root, &maske, 1);
   if (XRRQueryExtension (d, &rr_ev, &rr_err))
-    XRRSelectInput (d, root, RRScreenChangeNotifyMask);
+    XRRSelectInput (d, root, RRScreenChangeNotifyMask | RROutputChangeNotifyMask);
+  signal (SIGCHLD, SIG_IGN);
+  geister_ab = jetzt_ms ();   /* auch gleich beim Start einmal nachsehen */
   monitore_holen (d, root);
   aufraeumen ();
   XFlush (d);
@@ -263,14 +298,26 @@ int main (void)
           warte = (int) ((uebergang ? WARTEN_UEBERGANG_MS : WARTEN_MS) - (jetzt_ms () - seit));
           if (warte < 0) warte = 0;
         }
+      if (geister_ab)
+        {
+          long g = GEISTER_MS - (jetzt_ms () - geister_ab);
+          if (g <= 0) { geister_weg (d, root); geister_ab = 0; }
+          else if (warte < 0 || g < warte) warte = (int) g;
+        }
       if (!XPending (d) && poll (&pf, 1, warte) < 0)
         continue;
       while (XPending (d))
         {
           XEvent e;
           XNextEvent (d, &e);
+          if (rr_ev >= 0 && e.type == rr_ev + RRNotify)
+            {
+              geister_ab = jetzt_ms ();
+              continue;
+            }
           if (rr_ev >= 0 && e.type == rr_ev + RRScreenChangeNotify)
             {
+              geister_ab = jetzt_ms ();
               XRRUpdateConfiguration (&e);
               monitore_holen (d, root);
               aufraeumen ();
