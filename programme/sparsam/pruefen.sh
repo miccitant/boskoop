@@ -124,6 +124,9 @@ pruef "Modell: wieder an" "$(l sys/module/pcie_aspm/parameters/policy) $(LANG=de
 mac "$T/l"; mkdir -p "$R/usr/share/boskoop"; cp "$D/sparsam-modelle.conf" "$R/usr/share/boskoop/"; echo MacBookPro12,1 > "$R/sys/class/dmi/id/product_name"
 S start
 pruef "anderes Modell: start setzt nichts" "$(l sys/module/pcie_aspm/parameters/policy | cut -c1-9) $(LANG=de_DE.UTF-8 S status | grep -c Modell)" "[default] 0"
+mac "$T/n"; mkdir -p "$R/usr/share/boskoop"; cp "$D/sparsam-modelle.conf" "$R/usr/share/boskoop/"; echo MacBookPro9,2 > "$R/sys/class/dmi/id/product_name"
+S start
+pruef "MacBook Pro 2012: start setzt funk" "$(l sys/module/pcie_aspm/parameters/policy) $(l proc/sys/kernel/nmi_watchdog)" "powersave 1"
 pruef "Modell-Tabelle: nur bekannte Schalter" "$(grep -v '^#' "$D/sparsam-modelle.conf" | awk 'NF { for (i = 2; i <= NF; i++) print $i }' | grep -cvxE 'platte|waechter|kartenleser|ungenutzt|funk')" 0
 
 [ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
