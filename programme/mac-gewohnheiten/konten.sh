@@ -13,11 +13,13 @@ for H in /home/*; do
         runuser -u "$KONTO" -- env HOME="$H" DISPLAY="${DSP:-:0}" XAUTHORITY="${XA:-$H/.Xauthority}" \
             DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$KID/bus XDG_RUNTIME_DIR=/run/user/$KID \
             sh $S/gewohnheiten-konto "${1:-an}"
-        # aktive Ecken gleich starten (sonst erst beim naechsten Anmelden)
-        if [ "${1:-an}" = an ] && ! pgrep -u "$KONTO" -x boskoop-ecken >/dev/null; then
-            runuser -u "$KONTO" -- env HOME="$H" DISPLAY="${DSP:-:0}" XAUTHORITY="${XA:-$H/.Xauthority}" \
-                setsid boskoop-ecken >/dev/null 2>&1 &
-        fi
+        # aktive Ecken und Vollbild-Schreibtische gleich starten (sonst erst beim naechsten Anmelden)
+        for P in boskoop-ecken boskoop-vollbild-raum; do
+            if [ "${1:-an}" = an ] && command -v $P >/dev/null && ! pgrep -u "$KONTO" -x $P >/dev/null; then
+                runuser -u "$KONTO" -- env HOME="$H" DISPLAY="${DSP:-:0}" XAUTHORITY="${XA:-$H/.Xauthority}" \
+                    XDG_RUNTIME_DIR=/run/user/$KID setsid $P >/dev/null 2>&1 &
+            fi
+        done
         echo "  $KONTO: fertig"
     else
         runuser -u "$KONTO" -- env HOME="$H" OFFLINE=1 dbus-run-session -- sh $S/gewohnheiten-konto "${1:-an}" >/dev/null 2>&1
