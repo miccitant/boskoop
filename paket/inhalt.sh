@@ -115,6 +115,8 @@ cc -O2 -o "$BAU/boskoop-ecken" "$M/mission-control/boskoop-ecken.c" $(pkg-config
 cc -O2 -o "$BAU/boskoop-vollbild-raum" "$M/mission-control/boskoop-vollbild-raum.c" -lX11 -lXrandr
 cc -O2 -o "$BAU/boskoop-mission" "$M/mission-control/boskoop-mission.c" \
     $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm
+cc -O2 -o "$BAU/boskoop-wischen" "$M/mission-control/boskoop-wischen.c" \
+    $(pkg-config --cflags --libs x11 xcomposite xrender xfixes xext gio-2.0) -lm
 cc -O2 -o "$BAU/boskoop-auswahl" "$M/bildschirmfoto/boskoop-auswahl.c" \
     $(pkg-config --cflags --libs x11 xcomposite xrender xext xtst gdk-pixbuf-2.0) -lm
 cc -O2 -o "$BAU/boskoop-miniatur" "$M/bildschirmfoto/boskoop-miniatur.c" \
@@ -123,6 +125,7 @@ put $BAU/boskoop-auswahl                      usr/local/bin/boskoop-auswahl 755
 put $BAU/boskoop-miniatur                     usr/local/bin/boskoop-miniatur 755
 put $M/bildschirmfoto/boskoop-miniatur.desktop etc/xdg/autostart/boskoop-miniatur.desktop 644
 put $BAU/boskoop-mission                      usr/local/bin/boskoop-mission 755
+put $BAU/boskoop-wischen                      usr/local/bin/boskoop-wischen 755
 put $BAU/boskoop-ecken                        usr/local/bin/boskoop-ecken 755
 put $BAU/boskoop-vollbild-raum                usr/local/bin/boskoop-vollbild-raum 755
 put $M/mission-control/boskoop-vollbild-raum.desktop etc/xdg/autostart/boskoop-vollbild-raum.desktop 644
