@@ -95,6 +95,15 @@ SPARSAM_WURZEL=$R SPARSAM_RUHE=1 SPARSAM_TAKT=1 LANG=de_DE.UTF-8 sh "$D/boskoop-
 grep -qE '^funk +-0\.(4[5-9]|5[0-5]) W .*spart mehr als die Schwankung' "$R/var/log/boskoop-sparsam.txt" && ok "Ueberblick: funk faellt auf" || fehler "Ueberblick: $(grep -E '^(funk|waechter|Schwankung)' "$R/var/log/boskoop-sparsam.txt" | tr '\n' '|')"
 pruef "Ueberblick: die anderen fallen nicht auf" "$(grep -cE '^(platte|waechter|kartenleser|ungenutzt) .*spart mehr' "$R/var/log/boskoop-sparsam.txt")" 0
 kill $WANDER 2>/dev/null; wait $WANDER 2>/dev/null
+# Ein Schalter, der jedes Mal nur 20 mW spart: nicht als echter Unterschied melden
+mac "$T/m"
+( while [ -d "$R" ]; do
+    if grep -q '^powersave' "$R/sys/module/pcie_aspm/parameters/policy" 2>/dev/null; then echo 7480000; else echo 7500000; fi > "$R/sys/class/power_supply/BAT0/power_now.neu" 2>/dev/null
+    mv "$R/sys/class/power_supply/BAT0/power_now.neu" "$R/sys/class/power_supply/BAT0/power_now" 2>/dev/null; sleep 0.1; done ) &
+WINZIG=$!
+SPARSAM_WURZEL=$R SPARSAM_RUHE=1 SPARSAM_TAKT=1 SPARSAM_SEK=2 LANG=de_DE.UTF-8 sh "$D/boskoop-sparsam" messen funk 3 > "$R/aus" 2>&1
+kill $WINZIG 2>/dev/null; wait $WINZIG 2>/dev/null
+grep -q '^Akku: im Mittel nur -0\.02 W. Das ist zu wenig' "$R/var/log/boskoop-sparsam.txt" && ok "messen funk: 20 mW zaehlen nicht" || fehler "messen funk winzig: $(grep -E '^(Akku:|Prozessor:)' "$R/var/log/boskoop-sparsam.txt" | tr '\n' '|')"
 pruef "messen mit Schalter, den es nicht gibt" "$(mac "$T/j"; rm -rf "$R/sys/module/pcie_aspm"; S messen funk >/dev/null 2>&1; echo $?)" 1
 
 # Modell-Tabelle: am MacBook Pro 13" 2013 ist funk von selbst an, anderswo nichts; die eigene Wahl geht vor

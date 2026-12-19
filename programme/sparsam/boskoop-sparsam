@@ -273,6 +273,8 @@ case "$1" in
         function t(d, e) { return de != "" ? d : e }
         function urteil(was, k, neg, pos, mittel) {
           if (k < 3) return ""
+          # unter 50 mW zaehlt nicht, auch wenn die Richtung jedes Mal stimmt (Rundung, Messkette)
+          if ((neg == k || pos == k) && betrag(mittel) < 50) return sprintf(t("%s: im Mittel nur %s. Das ist zu wenig, um zu zählen.", "%s: only %s on average. Too small to matter."), was, w(mittel))
           if (neg == k) return sprintf(t("%s: in allen %d Runden weniger, im Mittel %s. Das ist ein echter Unterschied.", "%s: lower in all %d rounds, %s on average. That is a real difference."), was, k, w(mittel))
           if (pos == k) return sprintf(t("%s: in allen %d Runden mehr, im Mittel %s. Der Schalter spart hier nichts.", "%s: higher in all %d rounds, %s on average. The switch saves nothing here."), was, k, w(mittel))
           return sprintf(t("%s: %d mal weniger, %d mal mehr (Mittel %s). Kein verlässlicher Unterschied.", "%s: %d times lower, %d times higher (mean %s). No reliable difference."), was, neg, pos, w(mittel))
