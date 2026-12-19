@@ -20,7 +20,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie18
+NEU=$V+genie19
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -54,6 +54,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/nur-zu.patch" || { echo "Nur-z
 # Schreibtisch zeigen logisch wie am Mac: ohne sichtbares Fenster passiert nichts (kein leerer grauer Rahmen),
 # ein neues Fenster oder ein Schreibtischwechsel beendet es und holt alle Fenster zurueck
 patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-logik.patch" || { echo "Schreibtisch-Logik passt nicht auf xfwm4 $V"; exit 1; }
+# roter Knopf wie am Mac, Teil 2: kein anderes Programm kommt nach vorne; ⌘Tab gibt dem Programm ein neues Fenster
+patch -p0 --no-backup-if-mismatch --forward < "$P/nur-zu-mac.patch" || { echo "Nur-zu-Mac-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
@@ -67,7 +69,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-logik.patch" || {
   printf '  * Parts an ARGB window declares opaque (_NET_WM_OPAQUE_REGION, e.g. Electron) are copied, not blended: no dock/magnifier trails while the app is still drawing (boskoop).\n'
   printf '  * Show desktop: a dark frame with rounded corners around the desktop, windows stay visible in it as dimmed slivers, like on the Mac (boskoop).\n'
   printf '  * Red close button like on the Mac: for listed apps (browsers, mail, music) the last window only fades out, the app keeps running and comes back from the dock (boskoop).\n'
-  printf '  * Show desktop like on the Mac: nothing happens without a visible window (no empty frame); a new window or a workspace switch ends it and brings all windows back (boskoop).\n\n'
+  printf '  * Show desktop like on the Mac: nothing happens without a visible window (no empty frame); a new window or a workspace switch ends it and brings all windows back (boskoop).\n'
+  printf '  * Red button, part 2: after the last window is only closed no other app comes to the front, and Cmd+Tab gives the app a new window instead of the closed one (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

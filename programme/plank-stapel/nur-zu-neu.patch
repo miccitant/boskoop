@@ -1,0 +1,55 @@
+--- lib/Items/ApplicationDockItem.vala
++++ lib/Items/ApplicationDockItem.vala
+@@ -382,6 +382,14 @@
+ 					return AnimationType.BOUNCE;
+ 				}
+ 			
++			// boskoop: like on the Mac, an app whose windows were all closed with the red button (it keeps
++			// running) gets a new window from the dock instead of the old one coming back
++			if (button == PopupButton.LEFT && !is_window () && App != null && App.get_windows ().length () > 0
++				&& only_closed_windows ()) {
++				launch ();
++				return AnimationType.BOUNCE;
++			}
++			
+ 			if (button == PopupButton.LEFT && App != null && App.get_windows ().length () > 0) {
+ 				WindowControl.smart_focus (App, event_time);
+ 				return AnimationType.DARKEN;
+@@ -391,6 +399,37 @@
+ 		}
+ 		
+ 		/**
++		 * boskoop: are all main windows of this app only closed (_BOSKOOP_NUR_ZU from the window manager)?
++		 */
++		bool only_closed_windows ()
++		{
++			unowned X.Display display = Gdk.X11.get_default_xdisplay ();
++			var atom = display.intern_atom ("_BOSKOOP_NUR_ZU", true);
++			if (atom == X.None)
++				return false;
++			var found = false;
++			foreach (unowned Wnck.Window window in WindowControl.get_ordered_window_stack (App)) {
++				var type = window.get_window_type ();
++				if (type != Wnck.WindowType.NORMAL && type != Wnck.WindowType.DIALOG)
++					continue;
++				X.Atom actual;
++				int format;
++				ulong n = 0, rest;
++				void* data = null;
++				Gdk.error_trap_push ();
++				display.get_window_property ((X.Window) window.get_xid (), atom, 0, 1, false, X.XA_CARDINAL,
++					out actual, out format, out n, out rest, out data);
++				Gdk.error_trap_pop_ignored ();
++				if (data != null)
++					X.free (data);
++				if (n == 0)
++					return false;
++				found = true;
++			}
++			return found;
++		}
++		
++		/**
+ 		 * {@inheritDoc}
+ 		 */
+ 		protected override AnimationType on_scrolled (Gdk.ScrollDirection direction, Gdk.ModifierType mod, uint32 event_time)
