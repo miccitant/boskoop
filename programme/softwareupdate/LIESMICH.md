@@ -9,7 +9,7 @@ brauchen dafür in ihrer eigenen Sitzung kein Passwort. Ist ein Neustart nötig,
 Teile:
 
 - `boskoop-aktualisieren` (`/usr/local/sbin`, per pkexec): `suchen` (apt auffrischen, Updates nach Quellpaket wie
-  in Mints Aktualisierungsverwaltung, Neues von boskoop aus der Paketbeschreibung, Flatpak, Firmware über fwupd)
+  in Mints Aktualisierungsverwaltung, Neues von boskoop aus der Paketbeschreibung (nur Versionen neuer als die installierte), Flatpak, Firmware über fwupd)
   und `installieren` (apt-get mit Fortschritt, eigene Einstellungsdateien bleiben, `flatpak update --system`,
   Firmware außer Startsystem/UEFI). Nimmt **keine Paketnamen** von außen an, nur was ausgelassen werden soll
   (Mints Sperrliste und „ignorieren“ gelten weiter). Läuft unter `systemd-inhibit`: kein Ausschalten, Ruhezustand

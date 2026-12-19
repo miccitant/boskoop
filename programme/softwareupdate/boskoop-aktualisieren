@@ -177,14 +177,39 @@ def boskoop_neuigkeiten(cache):
         return None
     if not p.is_installed or p.candidate is None or p.candidate.version == p.installed.version:
         return None
-    text = p.candidate.description or ""
-    zeilen = []
+    zeilen = nur_neues(p.candidate.description or "", p.installed.version)
+    return {"version": p.candidate.version, "alt": p.installed.version, "neu": zeilen[:30]}
+
+
+# Kopfzeilen der Paketbeschreibung (paket/neuigkeiten.py): "Neu in dieser Version (V):" / "Version V:"
+KOPF = re.compile(r"^(?:(?:Neu in dieser Version|New in this version) \((\S+)\)|Version (\S+)):$")
+
+
+def nur_neues(text, installiert, vergleich=None):
+    """Nur die Abschnitte der Beschreibung, die neuer sind als die installierte Version. Die Beschreibung
+    nennt die letzten paar Versionen (sie ist fuer alle gleich); wer zuletzt +229 installiert hat, soll bei
+    +231 nicht wieder alles seit +220 lesen. Alles ausser den Versions-Abschnitten bleibt."""
+    if vergleich is None:
+        import apt_pkg
+        apt_pkg.init_system()
+        vergleich = apt_pkg.version_compare
+    aus, zeigen = [], True
     for z in text.splitlines():
         z = z.strip()
         if not z or z == ".":
             continue
-        zeilen.append(z)
-    return {"version": p.candidate.version, "alt": p.installed.version, "neu": zeilen[:30]}
+        m = KOPF.match(z)
+        if m:
+            v = m.group(1) or m.group(2)
+            try:
+                zeigen = not installiert or vergleich(v, installiert) > 0
+            except (ValueError, SystemError):
+                zeigen = True
+        elif not z.startswith("•"):
+            zeigen = True          # Absatz nach den Versionen (worum es geht, Link)
+        if zeigen:
+            aus.append(z)
+    return aus
 
 
 def flatpak_updates(art):
