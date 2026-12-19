@@ -1360,12 +1360,13 @@ def page_fertig():
     karte.set_halign(Gtk.Align.CENTER)
     karte.pack_start(lab(_("Fragen, Ideen oder etwas klappt nicht?"), "kartentitel", xalign=0.5), False, False, 0)
     karte.pack_start(lab(_("boskoop wird von Menschen wie dir besser. Sag uns, was dir fehlt, und zeig uns deinen Mac. "
-                           "Alles findest du jederzeit im Apfelmenü unter „Hilfe & Feedback“."),
+                           "Alles findest du jederzeit im Apfelmenü unter „Hilfe & Feedback“. boskoop ist kostenlos. "
+                           "Wenn es dir gefällt, freuen wir uns über eine kleine Spende."),
                          "klein", xalign=0.5), False, False, 0)
     zeile = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
     zeile.set_halign(Gtk.Align.CENTER)
     for text, ziel in ((_("Häufige Fragen"), "fragen"), (_("Feedback geben"), "feedback"),
-                       (_("Mein Mac lebt wieder"), "lebt")):
+                       (_("Mein Mac lebt wieder"), "lebt"), (_("♥ Spenden"), "spenden")):
         k = Gtk.Button(label=text)
         k.get_style_context().add_class("grau")
         k.connect("clicked", lambda _k, z=ziel: start_bg("boskoop-apfel", "link", z))

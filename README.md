@@ -11,7 +11,7 @@
 
 boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für Intel-Macs, die kein aktuelles macOS mehr bekommen. Es sieht aus wie ein Mac, die Tasten funktionieren wie am Mac, und ein Umzugsassistent holt die Daten vom alten Mac oder aus dem Time Machine-Backup.
 
-**[⬇️ boskoop herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** · **[🌱 Stick machen: Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** · [Anleitung](docs/SO-GEHTS.md)
+**[⬇️ boskoop herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** · **[🌱 Stick machen: Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** · [Anleitung](docs/SO-GEHTS.md) · [♥ Spenden](#unterstützen)
 
 ![Schreibtisch mit Dock und Menüleiste](docs/bilder/22.3.2/02-schreibtisch.jpg)
 
@@ -255,6 +255,14 @@ Deutsch oder Englisch, ganz in deinen eigenen Worten. Rückmeldungen, auf welche
 - **🧭 [Roadmap](ROADMAP.md):** was als Nächstes kommt
 
 In boskoop selbst findest du das alles im **Apfelmenü › Hilfe & Feedback**.
+
+## Unterstützen
+
+boskoop ist kostenlos und bleibt es. Es entsteht in sehr viel freier Zeit. Wenn dir boskoop gefällt und du etwas zurückgeben möchtest, freue ich mich über eine Spende, egal wie klein:
+
+**[♥ Für boskoop spenden (Ko-fi)](https://ko-fi.com/wauwauweb)**: mit Karte, PayPal oder Apple Pay, einmalig oder monatlich, ohne Konto. Alle Wege, auch Überweisung: [macfixer.org/apps/boskoop/spenden](https://macfixer.org/apps/boskoop/spenden/)
+
+In boskoop selbst: **Apfelmenü › Hilfe & Feedback › Für boskoop spenden**, oder unter **Über diesen Mac**. Genauso viel hilft es, boskoop weiterzuerzählen oder mitzumachen (siehe oben).
 
 ## Lizenz
 

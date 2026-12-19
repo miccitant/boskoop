@@ -1607,6 +1607,12 @@ def bereich_info(fenster):
                               kachel=Kachel("grau", "drive-harddisk-symbolic", 24))), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Systembericht …"), "mintreport", befehle=["mintreport"])),
                  False, False, 0)
+    if have("boskoop-apfel"):
+        s.pack_start(gruppe(zeile(
+            _("boskoop unterstützen"), knopf(_("Spenden …"), lambda: start("boskoop-apfel", "link", "spenden")),
+            unter=_("boskoop ist kostenlos und entsteht in viel freier Zeit. Wenn es dir gefällt, "
+                    "hilft eine kleine Spende. Karte, PayPal oder Apple Pay, ohne Konto."),
+            kachel=Kachel("pink", "emblem-favorite-symbolic", 24))), False, False, 0)
     return s
 
 

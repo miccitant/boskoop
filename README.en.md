@@ -11,7 +11,7 @@
 
 boskoop is a ready-to-use Linux for Intel Macs that no longer get a current macOS. It is based on Linux Mint 22.3 Xfce. It looks like a Mac, the keys work like on a Mac, and a migration assistant brings over your data from the old Mac or from a Time Machine backup.
 
-**[⬇️ Download boskoop](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** · **[🌱 Make the stick: Seedling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** · [How-to](docs/HOW-TO.md)
+**[⬇️ Download boskoop](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** · **[🌱 Make the stick: Seedling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** · [How-to](docs/HOW-TO.md) · [♥ Donate](#support-boskoop)
 
 boskoop speaks **English and German**: its own apps follow the language you choose during installation. With any other language they appear in English, while the rest of the system (Linux Mint) uses your language.
 
@@ -146,6 +146,14 @@ English or German, in your own words. Reports of which Mac models it does or doe
 Inside boskoop you find all of this in the **apple menu › Help & Feedback**.
 
 Want boskoop in your language? The texts of boskoop's own apps are in `sprachen/` (gettext `.po` files). See [sprachen/README.md](sprachen/README.md) for how to add a language.
+
+## Support boskoop
+
+boskoop is free and will stay free. It takes a lot of spare time to make. If you like boskoop and want to give something back, I'm glad about any donation, however small:
+
+**[♥ Donate to boskoop (Ko-fi)](https://ko-fi.com/wauwauweb)**: card, PayPal or Apple Pay, one-off or monthly, no account needed. All ways, including bank transfer: [macfixer.org/en/apps/boskoop/donate](https://macfixer.org/en/apps/boskoop/donate/)
+
+Inside boskoop: **apple menu › Help & Feedback › Donate to boskoop**, or in **About This Mac**. Telling others about boskoop or contributing (see above) helps just as much.
 
 ## License
 
