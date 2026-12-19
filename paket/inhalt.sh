@@ -520,6 +520,9 @@ python3 -I "$C/sprachen/mo-bauen.py" --datei "$C/programme/menueleiste-deutsch/v
 HG=$C/programme/hintergruende
 mkdir -p "$R/usr/share/boskoop/hintergruende"; rsync -a --exclude LIESMICH.md --exclude machen.py --exclude bilder "$HG/" "$R/usr/share/boskoop/hintergruende/quelle/"
 put $HG/boskoop-hintergrund-passend usr/local/bin/boskoop-hintergrund-passend 755
+# Anmeldefenster zeigt das Schreibtischbild des Benutzers (wie am Mac)
+put $HG/boskoop-anmeldebild usr/local/bin/boskoop-anmeldebild 755
+put $HG/autostart-boskoop-anmeldebild.desktop etc/xdg/autostart/boskoop-anmeldebild.desktop 644
 BG=$R/usr/share/backgrounds/boskoop
 mkdir -p "$BG/groessen"
 cp "$HG"/bilder/2880x1800/*.jpg "$BG/"

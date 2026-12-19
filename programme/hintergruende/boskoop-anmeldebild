@@ -1,0 +1,61 @@
+#!/bin/bash
+# boskoop: Das Anmeldefenster zeigt das Schreibtischbild des Benutzers, wie am Mac.
+# Traegt das Bild (oder die Farbe) des Hauptbildschirms beim AccountsService ein; slick-greeter zeigt es dann,
+# sobald dieser Benutzer gewaehlt ist (draw-user-backgrounds=true, 90_boskoop-anmeldung.gschema.override).
+# Vorher zeigte das Anmeldefenster immer das boskoop-Bild: Wer ein anderes gewaehlt hatte, sah beim Abmelden
+# kurz ein "altes" Bild.
+#   boskoop-anmeldebild            einmal abgleichen
+#   boskoop-anmeldebild --wachen   abgleichen und bei jeder Aenderung wieder (Autostart)
+command -v xfconf-query >/dev/null || exit 0
+command -v busctl >/dev/null || exit 0
+
+USERPFAD=/org/freedesktop/Accounts/User$(id -u)
+
+bild_jetzt() {
+    mon=$(xrandr --current 2>/dev/null | awk '/ connected primary/ {print $1; exit}')
+    [ -n "$mon" ] || mon=$(xrandr --current 2>/dev/null | awk '/ connected/ {print $1; exit}')
+    w=/backdrop/screen0/monitor$mon/workspace0
+    xfconf-query -c xfce4-desktop -p $w/last-image >/dev/null 2>&1 || {
+        # kein Eintrag fuer diesen Bildschirm: den ersten Schreibtisch nehmen, den es gibt
+        p=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/workspace0/last-image$' | head -1)
+        [ -n "$p" ] || return 0
+        w=${p%/last-image}
+    }
+    if [ "$(xfconf-query -c xfce4-desktop -p $w/image-style 2>/dev/null)" = 0 ]; then
+        # nur eine Farbe: als #rrggbb (slick-greeter versteht das)
+        xfconf-query -c xfce4-desktop -p $w/rgba1 2>/dev/null | grep -E '^[0-9.]+$' | head -3 |
+            awk '{v = int($1 * 255 + .5); if (v > 255) v = 255; printf "%02x", v} END {if (NR == 3) print ""}' |
+            sed -n 's/^\([0-9a-f]\{6\}\)$/#\1/p'
+        return 0
+    fi
+    bild=$(xfconf-query -c xfce4-desktop -p $w/last-image 2>/dev/null)
+    echo "$bild"
+}
+
+abgleichen() {
+    bild=$(bild_jetzt)
+    case "$bild" in
+        '#'*) ;;
+        # das Anmeldefenster laeuft als eigener Benutzer: nur Bilder, die jeder lesen darf (nicht aus dem
+        # Home-Ordner); sonst sein Standardbild
+        /usr/share/*|/usr/local/share/*) [ -r "$bild" ] || bild="" ;;
+        *) bild="" ;;
+    esac
+    ist=$(busctl --system get-property org.freedesktop.Accounts "$USERPFAD" org.freedesktop.Accounts.User \
+          BackgroundFile 2>/dev/null | sed 's/^s "\(.*\)"$/\1/')
+    [ "$ist" = "$bild" ] && return 0
+    busctl --system call org.freedesktop.Accounts "$USERPFAD" org.freedesktop.Accounts.User \
+        SetBackgroundFile s "$bild" >/dev/null 2>&1
+}
+
+abgleichen
+[ "$1" = --wachen ] || exit 0
+# bei Aenderungen am Schreibtischbild (Systemeinstellungen, Xfce-Dialog, zufaelliger Wechsel) neu abgleichen;
+# kurz warten, weil ein Wechsel mehrere Eintraege nacheinander setzt
+xfconf-query -c xfce4-desktop -m 2>/dev/null | while read -r zeile; do
+    case "$zeile" in
+        *last-image*|*image-style*|*rgba1*)
+            while read -t 1 -r _ 2>/dev/null; do :; done
+            abgleichen ;;
+    esac
+done
