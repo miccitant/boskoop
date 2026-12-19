@@ -47,16 +47,35 @@ class Kameras(GObject.GObject):
         return True
 
     def liste(self):
-        """[(Name, Gerät)], eingebaute Kamera zuerst. Ohne Kamera, aber mit KNIPSKISTE_TESTBILD: ein Testbild."""
-        geraete = []
+        """[(Name, Quelle)], eingebaute Kamera zuerst. Quelle ist ein Gerätepfad (/dev/videoN) oder,
+        wenn keiner bekannt ist, das Gst.Device. Ohne Kamera, aber mit KNIPSKISTE_TESTBILD: ein Testbild."""
+        geraete, pfade = [], set()
         for d in self.mon.get_devices() or []:
             p = d.get_properties()
-            # Nur echte Kameras: v4l2-Ausgänge (Metadaten-Knoten) und PipeWire-Doppel weglassen
+            # Nur echte Kameras: v4l2-Ausgänge (Metadaten-Knoten) weglassen
             if p and p.get_value("device.api") not in (None, "v4l2"):
                 continue
-            geraete.append((d.get_display_name(), d))
+            # PipeWire versteckt die v4l2-Geräte und liefert eigene Einträge, deren pipewiresrc oft
+            # „target not found“ meldet. Darum die Kamera immer direkt über ihren /dev/video-Pfad öffnen.
+            pfad = None
+            for k in ("api.v4l2.path", "device.path"):
+                v = p.get_value(k) if p else None
+                if isinstance(v, str) and v.startswith("/dev/video"):
+                    pfad = v
+                    break
+            if pfad and pfad in pfade:
+                continue
+            if pfad:
+                pfade.add(pfad)
+            geraete.append((d.get_display_name(), pfad or d))
         eingebaut = ("isight", "facetime", "built-in", "integrated", "eingebaut")
         geraete.sort(key=lambda g: (not any(w in g[0].lower() for w in eingebaut), g[0]))
+        # Gleiche Namen (zwei gleiche USB-Kameras) unterscheidbar machen
+        gesehen = {}
+        for i, (n, q) in enumerate(geraete):
+            gesehen[n] = gesehen.get(n, 0) + 1
+            if gesehen[n] > 1:
+                geraete[i] = ("%s (%d)" % (n, gesehen[n]), q)
         if TESTBILD:
             geraete.append(("Testbild", None))
         return geraete
@@ -130,7 +149,11 @@ class Kette(GObject.GObject):
                 b = ("videotestsrc is-live=true pattern=ball ! "
                      "capsfilter caps=video/x-raw,width=640,height=480,framerate=30/1")
             return Gst.parse_bin_from_description(b, True)
-        src = geraet.create_element(None)
+        if isinstance(geraet, str):
+            src = Gst.ElementFactory.make("v4l2src")
+            src.set_property("device", geraet)
+        else:
+            src = geraet.create_element(None)
         b = Gst.Bin.new("quelle")
         dec = Gst.ElementFactory.make("decodebin")
         conv = Gst.ElementFactory.make("videoconvert")
