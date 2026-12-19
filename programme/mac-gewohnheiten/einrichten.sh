@@ -28,7 +28,7 @@ bauen() {
     cc -O2 -o /usr/local/bin/boskoop-mission "$D/mission-control/boskoop-mission.c" \
         $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm && \
     cc -O2 -o /usr/local/bin/boskoop-wischen "$D/mission-control/boskoop-wischen.c" \
-        $(pkg-config --cflags --libs x11 xcomposite xrender xfixes xext gio-2.0) -lm && \
+        $(pkg-config --cflags --libs x11 xcomposite xrender xfixes xext xrandr gio-2.0) -lm && \
     cc -O2 -o /usr/local/bin/boskoop-auswahl "$D/bildschirmfoto/boskoop-auswahl.c" \
         $(pkg-config --cflags --libs x11 xcomposite xrender xext xtst gdk-pixbuf-2.0) -lm && \
     cc -O2 -o /usr/local/bin/boskoop-miniatur "$D/bildschirmfoto/boskoop-miniatur.c" \

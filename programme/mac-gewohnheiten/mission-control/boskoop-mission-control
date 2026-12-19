@@ -53,11 +53,9 @@ case "$1" in
         exec wmctrl -k on ;;
     wischen)
         # drei Finger seitlich: der Schreibtisch gleitet mit den Fingern zum naechsten (links = naechster).
-        # Ist Mission Control oder der Obstkorb offen, wird ohne Gleiten gewechselt (Mission Control zeigt
-        # dann gleich die Fenster des neuen Schreibtischs).
-        if ! mc_offen && ! ok_offen && command -v boskoop-wischen >/dev/null; then
-            exec boskoop-wischen "$2"
-        fi
+        # Sofort starten, jede Millisekunde zaehlt; ob Mission Control oder der Obstkorb offen ist, prueft
+        # boskoop-wischen selbst (dann ohne Gleiten).
+        command -v boskoop-wischen >/dev/null && exec boskoop-wischen "$2"
         akt=$(wmctrl -d 2>/dev/null | awk '$2 == "*" { print $1 }'); anz=$(wmctrl -d 2>/dev/null | wc -l)
         [ -n "$akt" ] || exit 0
         if [ "$2" = links ]; then ziel=$((akt + 1)); else ziel=$((akt - 1)); fi

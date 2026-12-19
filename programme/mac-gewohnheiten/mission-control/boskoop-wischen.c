@@ -3,30 +3,32 @@
  *
  * Xfce (xfwm4) wechselt Schreibtische ohne jede Bewegung, und Toucheggs eigene "Animation" ist nur ein Kreis mit
  * Pfeil am Rand.  Dieses kleine Programm legt fuer die Dauer der Geste ein Bild ueber den Bildschirm: der
- * aktuelle Schreibtisch (Hintergrund + Fenster) liegt unter den Fingern und gleitet mit ihnen zur Seite, der
- * naechste kommt von der anderen Seite nach.  Menueleiste und Dock bleiben stehen (ausser auf einem
- * Vollbild-Schreibtisch, da sind sie nicht zu sehen).  Losgelassen: ab einem Viertel des Wegs oder mit Schwung
- * geht es zum neuen Schreibtisch, sonst gleitet der alte zurueck.  Gibt es dort keinen Schreibtisch mehr, gibt
- * der Schreibtisch wie am Mac nur ein Stueck nach und federt zurueck.
+ * aktuelle Schreibtisch (Hintergrund + Fenster) liegt unter den Fingern und gleitet genau mit ihnen zur Seite, der
+ * naechste kommt nahtlos von der anderen Seite nach.  Jeder Bildschirm gleitet fuer sich (ein Fernseher daneben
+ * gibt keine schwarzen Streifen).  Menueleiste und Dock bleiben stehen (ausser auf einem Vollbild-Schreibtisch).
+ * Losgelassen: ab einem Viertel des Wegs oder mit Schwung geht es zum neuen Schreibtisch, sonst gleitet der alte
+ * zurueck.  Gibt es dort keinen Schreibtisch mehr, gibt er wie am Mac nur ein Stueck nach und federt zurueck.
  *
- * Wie: vor der Geste wird der aktuelle Schreibtisch einmal ins Bild gemalt (XComposite + XRender, also von der
- * Grafikkarte), dann wechselt xfwm4 unsichtbar darunter schon auf den neuen Schreibtisch; dessen Fenster werden
- * live gezeichnet.  Wird die Geste abgebrochen, wechselt es unsichtbar zurueck.  Danach verschwindet das Bild,
- * und darunter steht genau das, was zuletzt zu sehen war.  Klicks gehen durch das Bild hindurch.
+ * Damit es auch auf alten MacBooks fluessig bleibt, wechselt xfwm4 erst beim Loslassen: waehrend die Finger
+ * ziehen, zeigt der naechste Schreibtisch das Bild, das beim letzten Wegwischen von ihm gemerkt wurde (nur im RAM,
+ * $XDG_RUNTIME_DIR/boskoop-wischen, halbe Aufloesung).  Passt das Bild nicht mehr (andere Fenster, verschoben),
+ * oder gibt es noch keins, wird wie frueher sofort gewechselt und der neue Schreibtisch live gemalt.  Am Ende
+ * blendet das Bild kurz aus, darunter steht der echte Schreibtisch.  Klicks gehen durch das Bild hindurch.
  *
  *   boskoop-wischen links|rechts      von der Geste aus (folgt den Fingern ueber Toucheggs D-Bus)
  *   boskoop-wischen links|rechts --ohne-finger   dasselbe ohne Finger (z.B. von einer Taste aus)
  * links = Finger nach links = naechster Schreibtisch (rechts davon).
- * Ohne Fenstereffekte (Sparmodus) oder mit "Bewegung reduzieren" (~/.config/boskoop/kein-genie) wird ohne
- * Bewegung gewechselt.  Zum Ansehen in Zeitlupe: BOSKOOP_ZEITLUPE=4; BOSKOOP_WISCHEN_TEST=1 meldet beim Loslassen
- * Weg und Schwung.
+ * Ohne Fenstereffekte (Sparmodus), mit "Bewegung reduzieren" (~/.config/boskoop/kein-genie) und wenn Mission
+ * Control oder der Obstkorb offen ist, wird ohne Bewegung gewechselt.  Zum Ansehen in Zeitlupe: BOSKOOP_ZEITLUPE=4;
+ * BOSKOOP_WISCHEN_TEST=1 meldet Startzeit, Bilder pro Sekunde, Weg und Schwung.
  * Laeuft nur waehrend der Geste (wenige MB, danach beendet).
  *
- * Bauen: cc -O2 -o boskoop-wischen boskoop-wischen.c $(pkg-config --cflags --libs x11 xcomposite xrender xfixes xext gio-2.0) -lm
+ * Bauen: cc -O2 -o boskoop-wischen boskoop-wischen.c $(pkg-config --cflags --libs x11 xcomposite xrender xfixes xext xrandr gio-2.0) -lm
  */
 #define _GNU_SOURCE
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
+#include <X11/extensions/Xrandr.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/Xcomposite.h>
 #include <X11/extensions/Xrender.h>
@@ -39,13 +41,16 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <stdint.h>
+#include <sys/stat.h>
 
 #define MAX_FENSTER 64
 #define SCHWELLE 0.25          /* wie am Mac: ein Viertel des Wegs reicht */
 #define SCHWUNG 0.8           /* oder so schnell gewischt (Anteil des Wegs pro Sekunde), auch wenn kurz */
 #define NACHGEBEN 0.07         /* kein Schreibtisch mehr: so weit (Anteil der Breite) gibt er hoechstens nach */
 #define WECHSEL_RUHE_MS 230    /* so lange nach einem Wechsel, bis xfwm4 die Fenster eingeblendet hat */
-#define LUECKE 18              /* dunkle Fuge zwischen den Schreibtischen (Pixel, mal HiDPI) */
+#define AUSBLENDEN_MS 110      /* am Ende blendet das Bild weich aus, darunter der echte Schreibtisch */
+#define MAX_MON 8
 
 typedef struct {
   Window client, rahmen;
@@ -68,8 +73,12 @@ static int scr;
 static Window root, win;
 static int W, H;
 static double skala = 1.0, zeitlupe = 1.0;
-static Picture puffer_bild, hintergrund = None, bild_a = None;
-static Pixmap puffer, pix_a;
+static Picture puffer_bild, hintergrund = None, bild_a = None, bild_b = None;
+static Pixmap puffer, pix_a, pix_b = None;
+typedef struct { int x, y, w, h; } Mon;
+static Mon mon[MAX_MON];
+static int n_mon = 0;
+static int test = 0;
 static Ebene neu, oben;        /* Fenster des neuen Schreibtischs (live), Leiste + Dock (live) */
 static int a_vollbild = 0, form_da = 0;
 static int neu_dirty = 1;
@@ -246,87 +255,251 @@ static void sammeln (Ebene *e, long welcher, Ebene *alt)
   if (liste) XFree (liste);
 }
 
-static void fuellen (Picture ziel, double x, double y, double w, double h, double a)
+
+/* ---------------------------------------------------------------- Zeichnen, je Bildschirm */
+
+/* Den Teil eines Bildes (liegt im Bildschirm bei ox/oy, Groesse ow x oh), der auf Monitor m faellt, um dx
+ * verschoben zeichnen, und nur innerhalb von m: so gleitet jeder Bildschirm fuer sich. */
+static void teil (Picture quelle, Picture maske, int op, int ox, int oy, int ow, int oh, const Mon *m, double dx)
+{
+  int sx0 = ox > m->x ? ox : m->x, sx1 = ox + ow < m->x + m->w ? ox + ow : m->x + m->w;
+  int sy0 = oy > m->y ? oy : m->y, sy1 = oy + oh < m->y + m->h ? oy + oh : m->y + m->h;
+  int idx = (int) lround (dx), d0, d1;
+  if (sx1 <= sx0 || sy1 <= sy0) return;
+  d0 = sx0 + idx; d1 = sx1 + idx;
+  if (d0 < m->x) d0 = m->x;
+  if (d1 > m->x + m->w) d1 = m->x + m->w;
+  if (d1 <= d0) return;
+  XRenderComposite (d, op, quelle, maske, puffer_bild, d0 - idx - ox, sy0 - oy, 0, 0, d0, sy0,
+                    (unsigned) (d1 - d0), (unsigned) (sy1 - sy0));
+}
+
+static void rechteck (double x, double y, double w, double h, double a, const Mon *m, double dx)
 {
   XRenderColor c = { 0, 0, 0, (unsigned short) (a * 65535) };
+  Picture f;
   if (w <= 0 || h <= 0 || a <= 0) return;
-  XRenderFillRectangle (d, PictOpOver, ziel, &c, (int) lround (x), (int) lround (y), (unsigned) lround (w), (unsigned) lround (h));
+  f = XRenderCreateSolidFill (d, &c);
+  teil (f, None, PictOpOver, (int) lround (x), (int) lround (y), (int) lround (w), (int) lround (h), m, dx);
+  XRenderFreePicture (d, f);
 }
 
-/* weicher Schatten unter einem Fenster, aehnlich dem von xfwm4 (damit am Ende nichts springt) */
-static void schatten (Picture ziel, double x, double y, double w, double h, double a)
-{
-  int i;
-  for (i = 1; i <= 6; i++)
-    fuellen (ziel, x - i * skala, y - i * skala + 4 * skala, w + 2 * i * skala, h + 2 * i * skala, a * 0.035);
-}
-
-static void fenster_malen (Picture ziel, Fenster *x, double dx, double deckkraft, int mit_schatten)
+static void fenster_teil (Fenster *x, double dx, double deckkraft, int mit_schatten, const Mon *m)
 {
   Picture maske = None;
-  if (x->x + dx + x->w < 0 || x->x + dx > W) return;
-  if (mit_schatten && !x->argb && !x->form) schatten (ziel, x->x + dx, x->y, x->w, x->h, deckkraft);
-  if (x->form) XFixesSetPictureClipRegion (d, ziel, (int) lround (x->x + dx), x->y, x->form);
+  int i;
+  if (mit_schatten && !x->argb && !x->form)   /* weicher Schatten wie der von xfwm4 */
+    for (i = 1; i <= 6; i++)
+      rechteck (x->x - i * skala, x->y - i * skala + 4 * skala, x->w + 2 * i * skala, x->h + 2 * i * skala,
+                deckkraft * 0.035, m, dx);
   if (deckkraft < 0.999)
     {
       XRenderColor c = { 0, 0, 0, (unsigned short) (fmax (0, deckkraft) * 65535) };
       maske = XRenderCreateSolidFill (d, &c);
     }
-  XRenderComposite (d, (x->argb || maske) ? PictOpOver : PictOpSrc, x->bild, maske, ziel, 0, 0, 0, 0,
-                    (int) lround (x->x + dx), x->y, (unsigned) x->w, (unsigned) x->h);
-  if (x->form) XFixesSetPictureClipRegion (d, ziel, 0, 0, None);
+  if (x->form) XFixesSetPictureClipRegion (d, puffer_bild, (int) lround (x->x + dx), x->y, x->form);
+  teil (x->bild, maske, (x->argb || maske) ? PictOpOver : PictOpSrc, x->x, x->y, x->w, x->h, m, dx);
+  if (x->form) XFixesSetPictureClipRegion (d, puffer_bild, 0, 0, None);
   if (maske) XRenderFreePicture (d, maske);
 }
 
-static void hintergrund_malen (Picture ziel, double dx)
+/* Fenster einfach an ihren Platz malen (fuer die gemerkten Bilder) */
+static void ebene_flach (Picture ziel, Ebene *e)
 {
   XRenderColor schwarz = { 0, 0, 0, 0xffff };
-  if (dx <= -W || dx >= W) return;
-  if (hintergrund)
-    XRenderComposite (d, PictOpSrc, hintergrund, None, ziel, 0, 0, 0, 0, (int) lround (dx), 0, W, H);
-  else
-    XRenderFillRectangle (d, PictOpSrc, ziel, &schwarz, (int) lround (dx), 0, W, H);
+  Picture alt = puffer_bild;
+  Mon ganz = { 0, 0, W, H };
+  int i;
+  puffer_bild = ziel;
+  if (hintergrund) XRenderComposite (d, PictOpSrc, hintergrund, None, ziel, 0, 0, 0, 0, 0, 0, W, H);
+  else XRenderFillRectangle (d, PictOpSrc, ziel, &schwarz, 0, 0, W, H);
+  for (i = 0; i < e->n; i++) fenster_teil (&e->f[i], 0, 1, 1, &ganz);
+  puffer_bild = alt;
 }
 
 /* Der aktuelle Schreibtisch, einmal als Bild (vor dem Wechsel) */
 static void bild_a_malen (long akt)
 {
   Ebene e = { .n = 0 };
-  int i;
   pix_a = XCreatePixmap (d, root, W, H, DefaultDepth (d, scr));
   bild_a = XRenderCreatePicture (d, pix_a, XRenderFindVisualFormat (d, DefaultVisual (d, scr)), 0, NULL);
-  hintergrund_malen (bild_a, 0);
   sammeln (&e, akt, NULL);
-  for (i = 0; i < e.n; i++) fenster_malen (bild_a, &e.f[i], 0, 1, 1);
+  ebene_flach (bild_a, &e);
   a_vollbild = e.vollbild;
   ebene_leeren (&e);
 }
 
-/* p: wie weit gewischt, 0 = alter Schreibtisch, 1 = neuer.  seite: +1 = neuer kommt von rechts. */
-static void malen (double p, int seite, int ziel_da)
+/* p: wie weit gewischt, 0 = alter Schreibtisch, 1 = neuer.  seite: +1 = neuer kommt von rechts.
+ * b_live: neuer Schreibtisch live (schon gewechselt), sonst sein gemerktes Bild (bild_b) */
+static void malen (double p, int seite, int ziel_da, int b_live, int b_vollbild)
 {
-  double luecke = LUECKE * skala;
-  double dx_a = -seite * p * (W + luecke), dx_b = dx_a + seite * (W + luecke);
-  double t = jetzt (), leiste;
-  int i;
-  XRenderColor fuge = { 0x0800, 0x0800, 0x0a00, 0xffff };
+  double leiste;
+  int i, k;
+  double t = jetzt ();
+  XRenderColor fuge = { 0, 0, 0, 0xffff };
   XRenderFillRectangle (d, PictOpSrc, puffer_bild, &fuge, 0, 0, W, H);
-  XRenderComposite (d, PictOpSrc, bild_a, None, puffer_bild, 0, 0, 0, 0, (int) lround (dx_a), 0, W, H);
-  if (ziel_da && fabs (dx_b) < W)
+  for (k = 0; k < n_mon; k++)
     {
-      hintergrund_malen (puffer_bild, dx_b);
-      for (i = 0; i < neu.n; i++)
-        fenster_malen (puffer_bild, &neu.f[i], dx_b, fmin (1, (t - neu.f[i].seit) / 120.0), 1);
+      const Mon *m = &mon[k];
+      double dx_a = -seite * p * m->w, dx_b = dx_a + seite * m->w;
+      teil (bild_a, None, PictOpSrc, 0, 0, W, H, m, dx_a);
+      if (!ziel_da || fabs (dx_b) >= m->w) continue;
+      if (b_live)
+        {
+          if (hintergrund) teil (hintergrund, None, PictOpSrc, 0, 0, W, H, m, dx_b);
+          for (i = 0; i < neu.n; i++)
+            fenster_teil (&neu.f[i], dx_b, fmin (1, (t - neu.f[i].seit) / 120.0), 1, m);
+        }
+      else if (bild_b)
+        teil (bild_b, None, PictOpSrc, 0, 0, W, H, m, dx_b);
     }
   /* Leiste und Dock stehen still; auf einem Vollbild-Schreibtisch sind sie nicht da */
-  leiste = (1 - p) * (a_vollbild ? 0 : 1) + p * (ziel_da && neu.vollbild ? 0 : 1);
+  leiste = (1 - p) * (a_vollbild ? 0 : 1) + p * (ziel_da && b_vollbild ? 0 : 1);
   if (!ziel_da) leiste = a_vollbild ? 0 : 1;
-  for (i = 0; i < oben.n; i++)
-    fenster_malen (puffer_bild, &oben.f[i], 0, leiste, 0);
+  {
+    Mon ganz = { 0, 0, W, H };
+    for (i = 0; i < oben.n; i++) fenster_teil (&oben.f[i], 0, leiste, 0, &ganz);
+  }
   XCopyArea (d, puffer, win, DefaultGC (d, scr), 0, 0, W, H, 0, 0);
 }
 
-/* ---- Trackpad: Touchegg meldet die Wisch-Geste mit Fortschritt in Prozent (D-Bus) ---- */
+static void monitore_holen (void)
+{
+  int i, n = 0;
+  XRRMonitorInfo *m = XRRGetMonitors (d, root, True, &n);
+  for (i = 0; m && i < n && n_mon < MAX_MON; i++)
+    if (m[i].width > 0 && m[i].height > 0)
+      mon[n_mon++] = (Mon) { m[i].x, m[i].y, m[i].width, m[i].height };
+  if (m) XRRFreeMonitors (m);
+  /* gespiegelte (gleiche Flaeche) und umfassende Monitore weglassen, sonst wuerde doppelt gemalt */
+  for (i = 0; i < n_mon; i++)
+    {
+      int j, weg = 0;
+      for (j = 0; j < n_mon && !weg; j++)
+        {
+          Mon *a = &mon[i], *b = &mon[j];
+          int gleich = a->x == b->x && a->y == b->y && a->w == b->w && a->h == b->h;
+          int umfasst = a->x <= b->x && a->y <= b->y && a->x + a->w >= b->x + b->w && a->y + a->h >= b->y + b->h;
+          if (j != i && ((gleich && j < i) || (umfasst && !gleich))) weg = 1;
+        }
+      if (weg) { mon[i--] = mon[--n_mon]; }
+    }
+  if (!n_mon) mon[n_mon++] = (Mon) { 0, 0, W, H };
+}
+
+/* ---------------------------------------------------------------- gemerkte Bilder der Schreibtische */
+
+/* Kennung eines Schreibtischs: welche Fenster wo und in welcher Reihenfolge, Bildschirmgroesse.  Aendert sich
+ * etwas davon, passt das gemerkte Bild nicht mehr. */
+static uint64_t kennung (long welcher)
+{
+  unsigned long anz, i;
+  Window *liste = (Window *) eigenschaft (root, A ("_NET_CLIENT_LIST_STACKING"), XA_WINDOW, &anz);
+  uint64_t h = 1469598103934665603ULL;
+#define MISCH(v) do { h ^= (uint64_t) (v); h *= 1099511628211ULL; } while (0)
+  MISCH (W); MISCH (H); MISCH (n_mon);
+  for (i = 0; liste && i < anz; i++)
+    {
+      Window c = liste[i], r;
+      XWindowAttributes at;
+      if (karte (c, "_NET_WM_DESKTOP", -1) != welcher) continue;
+      if (hat_atom (c, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK") ||
+          hat_atom (c, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DESKTOP") ||
+          hat_atom (c, "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN")) continue;
+      r = rahmen_von (c);
+      if (!r || !XGetWindowAttributes (d, r, &at)) continue;
+      MISCH (c); MISCH (at.x); MISCH (at.y); MISCH (at.width); MISCH (at.height);
+    }
+#undef MISCH
+  if (liste) XFree (liste);
+  return h;
+}
+
+static const char *merk_pfad (long welcher)
+{
+  static char pfad[300];
+  const char *rt = getenv ("XDG_RUNTIME_DIR");
+  if (!rt || !*rt) return NULL;
+  snprintf (pfad, sizeof pfad, "%s/boskoop-wischen", rt);
+  mkdir (pfad, 0700);
+  snprintf (pfad, sizeof pfad, "%s/boskoop-wischen/schreibtisch-%ld", rt, welcher);
+  return pfad;
+}
+
+typedef struct { char marke[8]; int w, h, tw, th, bpl, tiefe; uint64_t kennung; } Kopf;
+
+static int merk_teiler (void) { return W * H > 2000000 ? 2 : 1; }   /* grosse Bildschirme: halbe Aufloesung */
+
+/* Bild (Bildschirmgroesse) verkleinert in den RAM-Ordner schreiben */
+static void merken (Picture bild, long welcher, uint64_t ken)
+{
+  const char *pfad = merk_pfad (welcher);
+  int t = merk_teiler (), tw = W / t, th = H / t;
+  Pixmap pm; Picture pc; XImage *im; XTransform tr;
+  char tmp[320]; FILE *fp;
+  if (!pfad || !bild) return;
+  pm = XCreatePixmap (d, root, tw, th, DefaultDepth (d, scr));
+  pc = XRenderCreatePicture (d, pm, XRenderFindVisualFormat (d, DefaultVisual (d, scr)), 0, NULL);
+  memset (&tr, 0, sizeof tr);
+  tr.matrix[0][0] = XDoubleToFixed (t); tr.matrix[1][1] = XDoubleToFixed (t); tr.matrix[2][2] = XDoubleToFixed (1);
+  XRenderSetPictureTransform (d, bild, &tr);
+  XRenderSetPictureFilter (d, bild, "good", NULL, 0);
+  XRenderComposite (d, PictOpSrc, bild, None, pc, 0, 0, 0, 0, 0, 0, tw, th);
+  im = XGetImage (d, pm, 0, 0, tw, th, AllPlanes, ZPixmap);
+  if (im)
+    {
+      Kopf k = { "BWISCH1", W, H, tw, th, im->bytes_per_line, im->depth, ken };
+      snprintf (tmp, sizeof tmp, "%s.neu", pfad);
+      if ((fp = fopen (tmp, "wb")))
+        {
+          int ok = fwrite (&k, sizeof k, 1, fp) == 1 && fwrite (im->data, (size_t) im->bytes_per_line, th, fp) == (size_t) th;
+          if (fclose (fp) == 0 && ok) rename (tmp, pfad); else unlink (tmp);
+        }
+      XDestroyImage (im);
+    }
+  XRenderFreePicture (d, pc);
+  XFreePixmap (d, pm);
+}
+
+/* gemerktes Bild laden, wenn es zur Kennung passt; als Bild in Bildschirmgroesse (hochskaliert) */
+static int erinnern (long welcher, uint64_t ken)
+{
+  const char *pfad = merk_pfad (welcher);
+  FILE *fp; Kopf k; char *daten; XImage *im; XTransform tr; GC gc;
+  int ok = 0;
+  if (!pfad || !(fp = fopen (pfad, "rb"))) return 0;
+  if (fread (&k, sizeof k, 1, fp) == 1 && memcmp (k.marke, "BWISCH1", 8) == 0 && k.kennung == ken
+      && k.w == W && k.h == H && k.tiefe == DefaultDepth (d, scr) && k.tw > 0 && k.th > 0 && k.tw <= W && k.th <= H
+      && k.bpl >= k.tw * 4 && (daten = malloc ((size_t) k.bpl * k.th)))
+    {
+      if (fread (daten, (size_t) k.bpl, k.th, fp) == (size_t) k.th)
+        {
+          im = XCreateImage (d, DefaultVisual (d, scr), k.tiefe, ZPixmap, 0, daten, k.tw, k.th, 32, k.bpl);
+          if (im)
+            {
+              pix_b = XCreatePixmap (d, root, k.tw, k.th, k.tiefe);
+              gc = XCreateGC (d, pix_b, 0, NULL);
+              XPutImage (d, pix_b, gc, im, 0, 0, 0, 0, k.tw, k.th);
+              XFreeGC (d, gc);
+              XDestroyImage (im);   /* gibt auch daten frei */
+              daten = NULL;
+              bild_b = XRenderCreatePicture (d, pix_b, XRenderFindVisualFormat (d, DefaultVisual (d, scr)), 0, NULL);
+              memset (&tr, 0, sizeof tr);
+              tr.matrix[0][0] = XDoubleToFixed ((double) k.tw / W);
+              tr.matrix[1][1] = XDoubleToFixed ((double) k.th / H);
+              tr.matrix[2][2] = XDoubleToFixed (1);
+              XRenderSetPictureTransform (d, bild_b, &tr);
+              XRenderSetPictureFilter (d, bild_b, "bilinear", NULL, 0);
+              ok = 1;
+            }
+        }
+      free (daten);
+    }
+  fclose (fp);
+  return ok;
+}
+
+/* ---------------------------------------------------------------- Trackpad: Touchegg meldet den Fortschritt */
 static void geste_signal (GDBusConnection *c, const gchar *sender, const gchar *pfad, const gchar *schnittstelle,
                           const gchar *signal, GVariant *werte, gpointer daten)
 {
@@ -383,12 +556,41 @@ static int bewegung_aus (void)
   return access (pfad, F_OK) == 0;
 }
 
+/* Mission Control (Vogelperspektive) oder Obstkorb offen?  Dann ohne Gleiten wechseln, die zeigen das selbst. */
+static int anderes_offen (void)
+{
+  unsigned long anz, i;
+  Window *liste;
+  int ja = XGetSelectionOwner (d, A ("_BOSKOOP_MISSION_CONTROL")) != None;
+  liste = (Window *) eigenschaft (root, A ("_NET_CLIENT_LIST"), XA_WINDOW, &anz);
+  for (i = 0; !ja && liste && i < anz; i++)
+    {
+      XClassHint kh = { NULL, NULL };
+      if (XGetClassHint (d, liste[i], &kh))
+        {
+          if ((kh.res_name && strcasestr (kh.res_name, "boskoop-obstkorb")) ||
+              (kh.res_class && strcasestr (kh.res_class, "boskoop-obstkorb"))) ja = 1;
+          if (kh.res_name) XFree (kh.res_name);
+          if (kh.res_class) XFree (kh.res_class);
+        }
+    }
+  if (liste) XFree (liste);
+  return ja;
+}
+
+static void deckkraft_setzen (double a)
+{
+  unsigned long v = (unsigned long) (fmin (1, fmax (0, a)) * 0xffffffffUL);
+  XChangeProperty (d, win, A ("_NET_WM_WINDOW_OPACITY"), XA_CARDINAL, 32, PropModeReplace, (unsigned char *) &v, 1);
+}
+
 int main (int argc, char **argv)
 {
-  int ev, er, i, seite = 0, finger = 1, ziel_da, fertig, abgeloest = 0;
+  int ev, er, i, seite = 0, finger = 1, ziel_da, fertig, abgeloest = 0, b_live = 0, gewechselt = 0, bilder = 0;
   long akt, anz, ziel;
-  double p = 0, letzt, start, t_wechsel = 0, hist_t[8] = { 0 }, hist_p[8] = { 0 };
-  int hist_i = 0;
+  double p = 0, start, t_start = jetzt (), t_wechsel = 0, hist_t[8] = { 0 }, hist_p[8] = { 0 }, t_erst = 0;
+  int hist_i = 0, eingeholt = 0;
+  uint64_t ken_a = 0;
   Atom auswahl;
   Window vorgaenger;
   for (i = 1; i < argc; i++)
@@ -399,10 +601,14 @@ int main (int argc, char **argv)
     }
   if (!seite) { fprintf (stderr, "Aufruf: boskoop-wischen links|rechts [--ohne-finger]\n"); return 1; }
   if (getenv ("BOSKOOP_ZEITLUPE")) zeitlupe = fmax (1, atof (getenv ("BOSKOOP_ZEITLUPE")));
+  test = getenv ("BOSKOOP_WISCHEN_TEST") != NULL;
   if (!(d = XOpenDisplay (NULL))) { fprintf (stderr, "boskoop-wischen: kein Bildschirm\n"); return 1; }
   scr = DefaultScreen (d);
   root = RootWindow (d, scr);
   W = DisplayWidth (d, scr); H = DisplayHeight (d, scr);
+  /* gleich verbinden: Toucheggs Meldungen kommen ab jetzt an, auch waehrend der Vorbereitung */
+  if (finger) touchegg_verbinden ();
+  if (!touchegg) finger = 0;
 
   /* Schon ein Wischen unterwegs (schnell zweimal gewischt)?  Das alte springt ans Ende, dann geht es weiter. */
   auswahl = A ("_BOSKOOP_WISCHEN");
@@ -413,7 +619,7 @@ int main (int argc, char **argv)
       XSetSelectionOwner (d, auswahl, root, CurrentTime);   /* vorlaeufig, damit das alte aufgibt */
       XSync (d, False);
       start = jetzt ();
-      while (jetzt () - start < 400)
+      while (jetzt () - start < 600)
         {
           XEvent e;
           if (XCheckTypedWindowEvent (d, vorgaenger, DestroyNotify, &e)) break;
@@ -431,7 +637,7 @@ int main (int argc, char **argv)
   /* Ohne Fenstereffekte gibt es keine Fensterbilder; mit "Bewegung reduzieren" keine Bewegung */
   {
     char name[32]; snprintf (name, sizeof name, "_NET_WM_CM_S%d", scr);
-    if (XGetSelectionOwner (d, A (name)) == None || bewegung_aus ()
+    if (XGetSelectionOwner (d, A (name)) == None || bewegung_aus () || anderes_offen ()
         || !XCompositeQueryExtension (d, &ev, &er) || !XRenderQueryExtension (d, &ev, &er))
       {
         if (ziel_da) wechseln (ziel);
@@ -445,8 +651,7 @@ int main (int argc, char **argv)
     if (skala < 1) skala = 1;
   }
   { int se, sf, ma = 5, mi = 0; form_da = XShapeQueryExtension (d, &se, &sf) && XFixesQueryExtension (d, &se, &sf) && XFixesQueryVersion (d, &ma, &mi); }
-  if (finger) touchegg_verbinden ();
-  if (!touchegg) finger = 0;
+  monitore_holen ();
 
   hintergrund_holen ();
   bild_a_malen (akt);
@@ -467,7 +672,7 @@ int main (int argc, char **argv)
       XSetClassHint (d, win, &ch);
     }
     /* Klicks gehen hindurch */
-    if (XFixesQueryExtension (d, &ev, &er))
+    if (form_da)
       {
         memset (&leer, 0, sizeof leer);
         r = XFixesCreateRegion (d, &leer, 0);
@@ -480,41 +685,57 @@ int main (int argc, char **argv)
   XSetSelectionOwner (d, auswahl, win, CurrentTime);
   XSelectInput (d, root, SubstructureNotifyMask);
 
-  /* erstes Bild = genau der Bildschirm jetzt; erst dann zeigen, dann unsichtbar darunter wechseln */
-  malen (0, seite, 0);
+  /* erstes Bild = genau der Bildschirm jetzt; erst dann zeigen */
+  malen (0, seite, 0, 0, 0);
   XMapRaised (d, win);
   XSync (d, False);
-  malen (0, seite, 0);
-  XSync (d, False);
+  if (test) fprintf (stderr, "boskoop-wischen: Bild da nach %.0f ms (%d Bildschirme, %dx%d)\n", jetzt () - t_start, n_mon, W, H);
+
+  /* der naechste Schreibtisch: das gemerkte Bild, wenn es noch passt (dann wechselt xfwm4 erst beim Loslassen und
+   * muss waehrend der Geste nichts tun); sonst gleich darunter wechseln und live malen */
+  ken_a = kennung (akt);
   if (ziel_da)
     {
-      wechseln (ziel);
-      XSync (d, False);
-      t_wechsel = jetzt ();
+      if (!erinnern (ziel, kennung (ziel)))
+        {
+          b_live = 1;
+          wechseln (ziel);
+          XSync (d, False);
+          t_wechsel = jetzt (); gewechselt = 1;
+        }
+      if (test) fprintf (stderr, "boskoop-wischen: %s nach %.0f ms\n", b_live ? "live (kein passendes Bild gemerkt)" : "gemerktes Bild", jetzt () - t_start);
     }
 
-  /* den Fingern folgen */
-  letzt = start = jetzt ();
+  /* den Fingern folgen: genau unter den Fingern, nur am Anfang kurz aufholen, was schon gewischt war */
+  start = jetzt ();
   fertig = 0;
   if (finger)
     {
-      double warte_bis = start + 300;
+      double warte_bis = start + 300, letzt = jetzt ();
       for (;;)
         {
           double s = jetzt (), roh, soll;
           glib_abarbeiten ();
           if (x_abholen (auswahl)) { abgeloest = 1; break; }
-          if (neu_dirty && ziel_da) { neu_dirty = 0; sammeln (&neu, ziel, &neu); }
+          if (b_live && neu_dirty) { neu_dirty = 0; sammeln (&neu, ziel, &neu); }
           /* noch gar keine Meldung von Touchegg: die Geste war schon vorbei, also einfach ganz wischen */
           if (g_zaehler == 0 && s > warte_bis) { fertig = 1; break; }
           roh = fmin (1, fmax (0, g_prozent / 100.0));
           /* kein Schreibtisch mehr: nur ein Stueck nachgeben, immer zaeher */
           soll = ziel_da ? roh : NACHGEBEN * (1 - exp (-roh * 3));
-          p += (soll - p) * fmin (1, (s - letzt) / 35.0);   /* weich hinterher, aber eng an den Fingern */
+          if (!eingeholt)
+            {
+              p += (soll - p) * fmin (1, (s - letzt) / 30.0);
+              if (fabs (soll - p) < 0.01) eingeholt = 1;
+            }
+          else
+            p = soll;
           letzt = s;
           hist_t[hist_i % 8] = s; hist_p[hist_i % 8] = roh; hist_i++;
-          malen (p, seite, ziel_da);
+          if (!t_erst) t_erst = s;
+          malen (p, seite, ziel_da, b_live, neu.vollbild);
           XSync (d, False);
+          bilder++;
           if (g_ende) break;
           bild_warten (s, 1000.0 / 60);
         }
@@ -526,7 +747,9 @@ int main (int argc, char **argv)
           while (j < k && hist_t[k % 8] - hist_t[j % 8] > 120) j++;
           if (k > j && hist_t[k % 8] > hist_t[j % 8])
             v = (hist_p[k % 8] - hist_p[j % 8]) / (hist_t[k % 8] - hist_t[j % 8]) * 1000;   /* Anteil pro Sekunde */
-          if (getenv ("BOSKOOP_WISCHEN_TEST")) fprintf (stderr, "losgelassen bei %.0f %%, Schwung %.2f/s\n", g_prozent, v);
+          if (test)
+            fprintf (stderr, "boskoop-wischen: losgelassen bei %.0f %%, Schwung %.2f/s, %d Bilder in %.0f ms (%.0f/s)\n",
+                     g_prozent, v, bilder, jetzt () - t_erst, bilder * 1000.0 / fmax (1, jetzt () - t_erst));
           fertig = ziel_da && (g_prozent / 100.0 >= SCHWELLE || (v > SCHWUNG && g_prozent > 5));
         }
     }
@@ -534,43 +757,72 @@ int main (int argc, char **argv)
     fertig = 1;
   if (!ziel_da) fertig = 0;
 
+  /* Losgelassen: jetzt erst (falls noch nicht) zum neuen Schreibtisch wechseln, abgebrochen: zurueck */
+  if (fertig && !gewechselt)
+    { wechseln (ziel); XSync (d, False); t_wechsel = jetzt (); gewechselt = 1; }
+  else if (!fertig && gewechselt)
+    { wechseln (akt); XSync (d, False); t_wechsel = jetzt (); }
+
   /* zu Ende gleiten: ausrollen wie am Mac (rasch, dann sanft) */
   {
-    double von = p, bis = fertig && !abgeloest ? 1 : 0, dauer, t;
-    dauer = (abgeloest ? 0 : (ziel_da ? 160 + 260 * fabs (bis - von) : 260)) * zeitlupe;
+    double von = p, bis = fertig ? 1 : 0, dauer, t;
+    dauer = (abgeloest ? 0 : (ziel_da ? 140 + 240 * fabs (bis - von) : 260)) * zeitlupe;
     start = jetzt ();
-    if (!fertig && ziel_da)
-      {
-        wechseln (akt);   /* abgebrochen: unsichtbar zurueck, waehrend der alte zurueckgleitet */
-        XSync (d, False);
-        t_wechsel = jetzt ();
-      }
     do
       {
         double s = jetzt (), q;
         glib_abarbeiten ();
         if (x_abholen (auswahl)) { abgeloest = 1; dauer = 0; }
-        if (neu_dirty && ziel_da) { neu_dirty = 0; sammeln (&neu, ziel, &neu); }
+        if (b_live && neu_dirty) { neu_dirty = 0; sammeln (&neu, ziel, &neu); }
         t = dauer > 0 ? fmin (1, (s - start) / dauer) : 1;
         q = 1 - pow (1 - t, 3);
         p = von + (bis - von) * q;
-        malen (p, seite, ziel_da);
+        malen (p, seite, ziel_da, b_live, neu.vollbild);
         XSync (d, False);
         if (t < 1) bild_warten (s, 1000.0 / 60);
       }
     while (t < 1);
   }
-  /* Nach einem Wechsel blendet xfwm4 die Fenster weich ein (180 ms, einblenden.patch) und sie malen ihren Inhalt
-   * neu: so lange bleibt das Bild noch liegen, dann ist darunter alles fertig */
-  if (ziel_da)
+  /* Nach einem Wechsel blendet xfwm4 die Fenster ein (180 ms, einblenden.patch) und sie malen ihren Inhalt neu:
+   * so lange bleibt das Bild noch liegen, dann blendet es weich aus und darunter steht der echte Schreibtisch */
+  if (gewechselt)
     {
-      double rest = WECHSEL_RUHE_MS - (jetzt () - t_wechsel);
-      if (abgeloest) rest = fmin (rest, 60);
+      double rest = WECHSEL_RUHE_MS * (abgeloest ? 0.3 : 1) - (jetzt () - t_wechsel);
       if (rest > 0) usleep ((useconds_t) (rest * 1000));
+    }
+  if (!abgeloest)
+    {
+      double dauer = AUSBLENDEN_MS * zeitlupe, t;
+      start = jetzt ();
+      do
+        {
+          double s = jetzt ();
+          t = fmin (1, (s - start) / dauer);
+          deckkraft_setzen (1 - t * t);
+          XSync (d, False);
+          if (t < 1) bild_warten (s, 1000.0 / 60);
+        }
+      while (t < 1);
     }
   XUnmapWindow (d, win);
   XSync (d, False);
   XDestroyWindow (d, win);
+  XSync (d, False);
+
+  /* fuers naechste Mal merken: der verlassene Schreibtisch, und der neue so, wie er jetzt dasteht */
+  merken (bild_a, akt, ken_a);
+  if (fertig)
+    {
+      Ebene e = { .n = 0 };
+      Pixmap pm = XCreatePixmap (d, root, W, H, DefaultDepth (d, scr));
+      Picture pc = XRenderCreatePicture (d, pm, XRenderFindVisualFormat (d, DefaultVisual (d, scr)), 0, NULL);
+      sammeln (&e, ziel, NULL);
+      ebene_flach (pc, &e);
+      merken (pc, ziel, kennung (ziel));
+      ebene_leeren (&e);
+      XRenderFreePicture (d, pc);
+      XFreePixmap (d, pm);
+    }
   XSync (d, False);
   return 0;
 }
