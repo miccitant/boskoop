@@ -61,6 +61,8 @@ put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/polic
 # Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644
 put $C/programme/flink/lightdm-ohne-flackern.conf usr/share/lightdm/lightdm.conf.d/60-boskoop-ohne-flackern.conf 644
+# Pruefsummen-Kontrolle des Sticks nur am Stick (sonst rote FAILED-Zeile, sichtbar beim Abmelden)
+put $C/programme/flink/casper-md5check-nur-stick.conf etc/systemd/system/casper-md5check.service.d/boskoop.conf 644
 # Aktualisierungen schneller (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/apt-schlank.conf etc/apt/apt.conf.d/60boskoop-schlank 644
 put $C/programme/flink/pk-debconf-sparsam.conf etc/systemd/user/pk-debconf-helper.service.d/boskoop.conf 644
