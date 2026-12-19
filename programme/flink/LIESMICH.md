@@ -37,6 +37,9 @@ ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist
   wenn sich diese Liste geändert hat (~6 MB größer).
 - `lightdm-ohne-flackern.conf`: X startet mit `-background none` und lässt das Startbild stehen, bis das
   Anmeldefenster gezeichnet ist, statt kurz schwarz zu werden.
+- `casper-md5check-nur-stick.conf` → Drop-in für `casper-md5check.service`: läuft nur, wenn `/cdrom/md5sum.txt`
+  da ist (Live-Stick). Bleibt casper nach der Installation installiert, scheiterte der Dienst sonst bei jedem Start,
+  und die rote „FAILED“-Zeile stand auf der Konsole, die man wegen `-background none` beim Abmelden kurz sieht.
 - Ein Versuch, zusätzlich das Startmenü mit `vt.handoff=7` neu zu erzeugen, wurde wieder entfernt: Mints
   `update-grub` schreibt es auf dem MintBook nicht hinein, und ohne flackert es nach den zwei Punkten oben auch nicht mehr
   (von Michael nach dem Neustart bestätigt). So läuft `update-grub` nicht bei jedem Update umsonst.
