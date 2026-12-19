@@ -27,13 +27,15 @@ bauen() {
     cc -O2 -o /usr/local/bin/boskoop-vollbild-raum "$D/mission-control/boskoop-vollbild-raum.c" -lX11 && \
     cc -O2 -o /usr/local/bin/boskoop-mission "$D/mission-control/boskoop-mission.c" \
         $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm && \
+    cc -O2 -o /usr/local/bin/boskoop-wischen "$D/mission-control/boskoop-wischen.c" \
+        $(pkg-config --cflags --libs x11 xcomposite xrender xfixes xext gio-2.0) -lm && \
     cc -O2 -o /usr/local/bin/boskoop-auswahl "$D/bildschirmfoto/boskoop-auswahl.c" \
         $(pkg-config --cflags --libs x11 xcomposite xrender xext xtst gdk-pixbuf-2.0) -lm && \
     cc -O2 -o /usr/local/bin/boskoop-miniatur "$D/bildschirmfoto/boskoop-miniatur.c" \
         $(pkg-config --cflags --libs gtk+-3.0 x11) -lm
 }
 if ! bauen 2>/dev/null; then
-    inst gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxext-dev libxtst-dev libgdk-pixbuf-2.0-dev libgtk-3-dev
+    inst gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libxfixes-dev libglib2.0-dev libxext-dev libxtst-dev libgdk-pixbuf-2.0-dev libgtk-3-dev
     bauen || echo "Hinweis: aktive Ecken / Mission Control nicht gebaut"
 fi
 install -Dm644 "$D/mission-control/ecken.conf" /etc/xdg/boskoop/ecken.conf

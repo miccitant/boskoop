@@ -5,6 +5,7 @@
 #   boskoop-mission-control runter         drei Finger nach unten: Mission Control zu oder Schreibtisch
 #   boskoop-mission-control schreibtisch   Schreibtisch zeigen / wieder Fenster
 #   boskoop-mission-control programme      alle Programme (wie Launchpad)
+#   boskoop-mission-control wischen links|rechts   drei Finger seitlich: Schreibtisch gleitet hinueber (boskoop-wischen)
 #   boskoop-mission-control spreizen       Daumen und drei Finger spreizen: Schreibtisch zeigen (nur an, wie am Mac)
 #   boskoop-mission-control zusammen       Daumen und drei Finger zusammen: Fenster zurueck, sonst alle Programme
 #   boskoop-mission-control bildschirmschoner | sperren | spotlight
@@ -50,6 +51,18 @@ case "$1" in
         if mc_offen; then mc_zu; exec wmctrl -k on; fi
         if sd_an; then exec wmctrl -k off; fi
         exec wmctrl -k on ;;
+    wischen)
+        # drei Finger seitlich: der Schreibtisch gleitet mit den Fingern zum naechsten (links = naechster).
+        # Ist Mission Control oder der Obstkorb offen, wird ohne Gleiten gewechselt (Mission Control zeigt
+        # dann gleich die Fenster des neuen Schreibtischs).
+        if ! mc_offen && ! ok_offen && command -v boskoop-wischen >/dev/null; then
+            exec boskoop-wischen "$2"
+        fi
+        akt=$(wmctrl -d 2>/dev/null | awk '$2 == "*" { print $1 }'); anz=$(wmctrl -d 2>/dev/null | wc -l)
+        [ -n "$akt" ] || exit 0
+        if [ "$2" = links ]; then ziel=$((akt + 1)); else ziel=$((akt - 1)); fi
+        [ "$ziel" -ge 0 ] && [ "$ziel" -lt "$anz" ] && exec wmctrl -s "$ziel"
+        exit 0 ;;
     spreizen)
         # wie am Mac: im Obstkorb schliesst Spreizen nur den Obstkorb; aus Mission Control heraus zeigt es den
         # Schreibtisch; kein Umschalter: nochmal spreizen laesst den Schreibtisch stehen
@@ -73,5 +86,5 @@ case "$1" in
         exec xset dpms force off ;;
     sperren)    exec xflock4 ;;
     spotlight)  exec boskoop-spotlight ;;
-    *) echo "Aufruf: boskoop-mission-control fenster|schreibtisch|spreizen|zusammen|programme|bildschirmschoner|sperren|spotlight"; exit 1 ;;
+    *) echo "Aufruf: boskoop-mission-control fenster|schreibtisch|wischen links|wischen rechts|spreizen|zusammen|programme|bildschirmschoner|sperren|spotlight"; exit 1 ;;
 esac

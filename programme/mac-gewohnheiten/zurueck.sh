@@ -10,7 +10,7 @@ pkill -x boskoop-vollbild-raum 2>/dev/null
 pkill -x boskoop-miniatur 2>/dev/null
 rm -f /usr/local/bin/boskoop-spotlight /usr/local/bin/boskoop-spotlight-fenster /etc/xdg/autostart/boskoop-spotlight.desktop \
       /usr/local/bin/boskoop-uebersicht /usr/local/bin/boskoop-bildschirmfoto \
-      /usr/local/bin/boskoop-mission-control /usr/local/bin/boskoop-ecken /usr/local/bin/boskoop-mission /usr/local/bin/boskoop-auswahl /usr/local/bin/boskoop-miniatur /usr/local/bin/boskoop-ecken-einstellen \
+      /usr/local/bin/boskoop-mission-control /usr/local/bin/boskoop-ecken /usr/local/bin/boskoop-mission /usr/local/bin/boskoop-wischen /usr/local/bin/boskoop-auswahl /usr/local/bin/boskoop-miniatur /usr/local/bin/boskoop-ecken-einstellen \
       /etc/xdg/autostart/boskoop-ecken.desktop /etc/xdg/autostart/boskoop-miniatur.desktop \
       /usr/local/bin/boskoop-vollbild-raum /etc/xdg/autostart/boskoop-vollbild-raum.desktop /etc/xdg/boskoop/ecken.conf \
       /usr/share/applications/boskoop-ecken-einstellen.desktop /usr/share/applications/mission-control.desktop \
