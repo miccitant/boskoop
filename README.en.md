@@ -151,7 +151,7 @@ Want boskoop in your language? The texts of boskoop's own apps are in `sprachen/
 
 boskoop is free and will stay free. It takes a lot of spare time to make. If you like boskoop and want to give something back, I'm glad about any donation, however small:
 
-**[♥ Donate to boskoop (Ko-fi)](https://ko-fi.com/wauwauweb)**: card, PayPal or Apple Pay, one-off or monthly, no account needed. All ways, including bank transfer: [macfixer.org/en/apps/boskoop/donate](https://macfixer.org/en/apps/boskoop/donate/)
+**[♥ Donate to boskoop (Ko-fi)](https://ko-fi.com/supportboskoop)**: card, PayPal or Apple Pay, one-off or monthly, no account needed. All ways, including bank transfer: [macfixer.org/en/apps/boskoop/donate](https://macfixer.org/en/apps/boskoop/donate/)
 
 Inside boskoop: **apple menu › Help & Feedback › Donate to boskoop**, or in **About This Mac**. Telling others about boskoop or contributing (see above) helps just as much.
 
