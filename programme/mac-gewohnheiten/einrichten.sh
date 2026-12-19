@@ -24,6 +24,7 @@ install -Dm755 -t /usr/local/bin "$D/uebersicht/boskoop-uebersicht" \
 # aktive Ecken und Mission Control werden hier gebaut (kleine C-Programme)
 bauen() {
     cc -O2 -o /usr/local/bin/boskoop-ecken "$D/mission-control/boskoop-ecken.c" $(pkg-config --cflags --libs cairo) -lX11 -lXi -lXrandr -lm && \
+    cc -O2 -o /usr/local/bin/boskoop-vollbild-raum "$D/mission-control/boskoop-vollbild-raum.c" -lX11 && \
     cc -O2 -o /usr/local/bin/boskoop-mission "$D/mission-control/boskoop-mission.c" \
         $(pkg-config --cflags --libs x11 xcomposite xrender xft xrandr xdamage gio-2.0) -lm && \
     cc -O2 -o /usr/local/bin/boskoop-auswahl "$D/bildschirmfoto/boskoop-auswahl.c" \
@@ -37,6 +38,7 @@ if ! bauen 2>/dev/null; then
 fi
 install -Dm644 "$D/mission-control/ecken.conf" /etc/xdg/boskoop/ecken.conf
 install -Dm644 "$D/mission-control/boskoop-ecken.desktop" /etc/xdg/autostart/boskoop-ecken.desktop
+install -Dm644 "$D/mission-control/boskoop-vollbild-raum.desktop" /etc/xdg/autostart/boskoop-vollbild-raum.desktop
 install -Dm644 "$D/bildschirmfoto/boskoop-miniatur.desktop" /etc/xdg/autostart/boskoop-miniatur.desktop
 install -Dm644 -t /usr/share/applications "$D/mission-control/boskoop-ecken-einstellen.desktop" "$D/mission-control/mission-control.desktop" \
     "$D/spotlight/boskoop-spotlight.desktop"

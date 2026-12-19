@@ -3514,6 +3514,7 @@ OBEN_VOLLBILD_AUS = os.path.join(HOME, ".config/boskoop/kein-oben-vollbild")
 KACHELN_ABSTAND = os.path.join(HOME, ".config/boskoop/kacheln-abstand")
 SCHREIBTISCH_KLICK_AUS = os.path.join(HOME, ".config/boskoop/kein-schreibtisch-klick")
 VOGEL_NACH_PROGRAMM = os.path.join(HOME, ".config/boskoop/vogel-nach-programm")
+VOLLBILD_SCHREIBTISCH_AUS = os.path.join(HOME, ".config/boskoop/kein-vollbild-schreibtisch")
 FENSTER_ZU_BEENDET = os.path.join(HOME, ".config/boskoop/fenster-zu-beendet")
 
 
@@ -3665,6 +3666,13 @@ def bereich_dock(fenster):
     if programm_kann("boskoop-mission", b"vogel-nach-programm"):
         zeilen.append(schalter(_("Fenster nach Programm gruppieren"), os.path.exists(VOGEL_NACH_PROGRAMM),
                                lambda an: datei_schalten(VOGEL_NACH_PROGRAMM, an)))
+    if shutil.which("boskoop-vollbild-raum"):
+        # wie am Mac: Vollbild-Programme (Spotify, ein Film) bekommen einen eigenen Schreibtisch
+        zeilen.append(schalter(_("Programme im Vollbild bekommen einen eigenen Schreibtisch"),
+                               not os.path.exists(VOLLBILD_SCHREIBTISCH_AUS),
+                               lambda an: datei_schalten(VOLLBILD_SCHREIBTISCH_AUS, not an),
+                               unter=_("Wie am Mac: Er steht in der Vogelperspektive oben mit dem Namen des "
+                                       "Programms. Endet das Vollbild, kommt das Fenster zurück.")))
     s.pack_start(gruppe(*zeilen, titel=_("Vogelperspektive"),
                         fuss=_("Die Vogelperspektive zeigt alle offenen Fenster und deine Schreibtische "
                                "auf einen Blick.")), False, False, 0)

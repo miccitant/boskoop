@@ -11,6 +11,8 @@
  * RAM), sonst als Rahmen mit dem Programmsymbol.  Schreibtische lassen sich mit der Maus umsortieren,
  * ⌥-Klick wechselt und bleibt in Mission Control, Leertaste zeigt das Fenster unter der Maus gross,
  * ⌃← ⌃→ wechselt den Schreibtisch, ⌃1..9 springt hin, ⌃↑ ⌃↓ schliesst.
+ * Vollbild-Programme haben wie am Mac einen eigenen Schreibtisch (boskoop-vollbild-raum): er heisst oben wie
+ * das Programm, statt "×" hat er den Knopf "Vollbild beenden", und andere Fenster lassen sich nicht hineinziehen.
  * Alle Knoepfe und Rundungen sind selbst gezeichnet (keine fremden Grafiken), Schrift: Inter.  Die Fensterinhalte kommen direkt vom Fenstermanager (XComposite),
  * gezeichnet wird mit XRender (Grafikkarte), daher fluessig auch auf alten MacBooks.
  * Laeuft nur, solange die Uebersicht offen ist (wenige MB).
@@ -82,6 +84,8 @@ static int anz_desk = 1, akt_desk = 0, ueber_desk = -1, ueber_plus = 0, ueber_we
 static Rechteck desk[16], plus_knopf;
 static char desk_name[16][64];
 #define DESK_MAX 16
+/* Vollbild-Schreibtische (boskoop-vollbild-raum): das Fenster, dem der Schreibtisch gehoert, sonst None */
+static Window desk_voll[16];
 /* Fenster in den kleinen Schreibtischen oben */
 typedef struct {
   Window client;
@@ -456,6 +460,27 @@ static void schreibtische_holen (void)
   if (anz_desk < 1) anz_desk = 1;
   akt_desk = karte (root, "_NET_CURRENT_DESKTOP", 0);
   for (i = 0; i < anz_desk; i++) snprintf (desk_name[i], 64, deutsch ? "Schreibtisch %d" : "Desktop %d", i + 1);
+  /* Vollbild-Schreibtische heissen wie ihr Programm, z.B. "Spotify" (wie am Mac) */
+  memset (desk_voll, 0, sizeof desk_voll);
+  {
+    unsigned long anz, j;
+    Window *liste = (Window *) eigenschaft (root, A ("_NET_CLIENT_LIST"), XA_WINDOW, &anz);
+    for (j = 0; liste && j < anz; j++)
+      {
+        long dk;
+        unsigned long l;
+        unsigned char *name;
+        if (karte (liste[j], "_BOSKOOP_VOLLBILD_RAUM", 0) != 1) continue;
+        dk = karte (liste[j], "_NET_WM_DESKTOP", -1);
+        if (dk < 0 || dk >= anz_desk || desk_voll[dk]) continue;
+        desk_voll[dk] = liste[j];
+        name = eigenschaft (liste[j], A ("_BOSKOOP_VOLLBILD_NAME"), A ("UTF8_STRING"), &l);
+        if (name && l) snprintf (desk_name[dk], 64, "%s", (char *) name);
+        else titel_holen (liste[j], desk_name[dk], 64);
+        if (name) XFree (name);
+      }
+    if (liste) XFree (liste);
+  }
 }
 
 /* ---- Anordnung: Raster, das die Fenster moeglichst gross zeigt, Reihenfolge nach Lage ---- */
@@ -621,7 +646,25 @@ static Rechteck zwischen (Rechteck a, Rechteck b, double t)
 }
 
 /* ---- runde Formen (selbst gezeichnet, weich gekantet): Masken fuer XRender, zwischengespeichert ---- */
-enum { FORM_RECHTECK, FORM_RING, FORM_KREUZ, FORM_PLUS };
+enum { FORM_RECHTECK, FORM_RING, FORM_KREUZ, FORM_PLUS, FORM_VOLLBILD_AUS };
+
+/* Abstand zu einem Dreieck (negativ = innen), fuer das Zeichen "Vollbild beenden" */
+static double dreieck_abstand (double px, double py, const double *e)
+{
+  double dd = 1e9, s = 0;
+  int k, innen = 1;
+  for (k = 0; k < 3; k++)
+    {
+      const double *a = e + 2 * k, *b = e + 2 * ((k + 1) % 3);
+      double kreuz = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
+      if (k == 0) s = kreuz;
+      else if ((kreuz > 0) != (s > 0)) innen = 0;
+      double ab = (b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]);
+      double t = fmin (1, fmax (0, ((px - a[0]) * (b[0] - a[0]) + (py - a[1]) * (b[1] - a[1])) / ab));
+      dd = fmin (dd, hypot (px - a[0] - t * (b[0] - a[0]), py - a[1] - t * (b[1] - a[1])));
+    }
+  return innen ? -dd : dd;
+}
 typedef struct { int art, w, h, r10, d10; Picture p; } Form;
 #define MAX_FORM 48
 static Form formen[MAX_FORM];
@@ -673,6 +716,15 @@ static Picture form (int art, int w, int h, double r, double dicke)
           case FORM_PLUS:
             dd = fmin (strecke_abstand (px, py, w / 2.0, r, w / 2.0, h - r), strecke_abstand (px, py, r, h / 2.0, w - r, h / 2.0));
             a = 0.5 - (dd - dicke / 2);
+            break;
+          case FORM_VOLLBILD_AUS:   /* zwei Dreiecke zur Mitte hin, wie der gruene Knopf im Vollbild; r = Laenge, dicke = Luecke */
+            {
+              double cx = w / 2.0, cy = h / 2.0;
+              double o[6] = { cx - dicke, cy - dicke, cx - dicke, cy - dicke - r, cx - dicke - r, cy - dicke };
+              double u[6] = { cx + dicke, cy + dicke, cx + dicke, cy + dicke + r, cx + dicke + r, cy + dicke };
+              dd = fmin (dreieck_abstand (px, py, o), dreieck_abstand (px, py, u));
+              a = 0.5 - dd;
+            }
             break;
           }
         a = fmin (1, fmax (0, a));
@@ -770,6 +822,16 @@ static void mini_zeichnen (int i, Rechteck r, double t)
         }
       else if (m->bild)
         bild_zeichnen (m->bild, 1, (Rechteck) { 0, 0, m->bw, m->bh }, z, t);
+      else if (desk_voll[i])
+        {
+          /* Vollbild-Programm noch ohne Bild: sein Symbol gross auf Schwarz, wie es gleich aussieht */
+          if (m->symbol)
+            {
+              double g = fmin (r.h * 0.5, 48 * skala);
+              bild_zeichnen (m->symbol, 1, (Rechteck) { 0, 0, m->sg, m->sg },
+                             (Rechteck) { r.x + (r.w - g) / 2, r.y + (r.h - g) / 2, g, g }, t);
+            }
+        }
       else
         {
           double g;
@@ -795,7 +857,8 @@ static Rechteck weg_knopf (int i)
 static void desk_zeichnen (int i, Rechteck r, double t)
 {
   Rechteck voll = { 0, 0, W, H };
-  if (hintergrund) bild_rund (hintergrund, voll, r, 8 * skala);
+  if (desk_voll[i]) rund_fuellen (r, 8 * skala, 0, 0, 0, t);   /* Vollbild: nur das Programm, kein Hintergrundbild */
+  else if (hintergrund) bild_rund (hintergrund, voll, r, 8 * skala);
   else rund_fuellen (r, 8 * skala, 0.3, 0.3, 0.32, t);
   mini_zeichnen (i, r, t);
 }
@@ -834,7 +897,10 @@ static void malen (double t, int oben)
           double hell = ueber_weg == i ? 0.38 : 0.2;
           rund_fuellen (k, k.w / 2, hell, hell, hell + 0.02, 0.94);
           rund_linie (k, k.w / 2, 1 * skala, 1, 1, 1, 0.22);
-          zeichen (FORM_KREUZ, k, k.w * 0.33, 1.7 * skala, 1, 1, 1, 0.95);
+          if (desk_voll[i])   /* Vollbild-Schreibtisch: "Vollbild beenden" statt entfernen */
+            zeichen (FORM_VOLLBILD_AUS, k, k.w * 0.27, 0.9 * skala, 1, 1, 1, 0.95);
+          else
+            zeichen (FORM_KREUZ, k, k.w * 0.33, 1.7 * skala, 1, 1, 1, 0.95);
         }
     }
   if (desk_ziehen && desk_druck >= 0 && desk_druck < anz_desk)
@@ -1448,7 +1514,9 @@ int main (int argc, char **argv)
             {
               int ud = desk_bei (e.xbutton.x, e.xbutton.y), fz = druck_fenster;
               ziehen = 0; druck_fenster = -1;
-              if (fz >= 0 && fz < n && ud >= 0 && ud != akt_desk)
+              /* wie am Mac: in einen Vollbild-Schreibtisch kommt nichts dazu, und ein Vollbild-Fenster bleibt in seinem */
+              if (fz >= 0 && fz < n && karte (f[fz].client, "_BOSKOOP_VOLLBILD_RAUM", 0) == 1) fz = -1;
+              if (fz >= 0 && fz < n && ud >= 0 && ud != akt_desk && !desk_voll[ud])
                 fenster_verschieben (fz, ud);
               else if (fz >= 0 && fz < n && in (plus_knopf, e.xbutton.x, e.xbutton.y) && anz_desk < DESK_MAX)
                 {
@@ -1465,6 +1533,16 @@ int main (int argc, char **argv)
           {
             int ud = desk_bei (e.xbutton.x, e.xbutton.y);
             if (in (plus_knopf, e.xbutton.x, e.xbutton.y)) { schreibtisch_dazu (); break; }
+            if (ueber_weg >= 0 && ueber_weg < anz_desk && desk_voll[ueber_weg]
+                && in (weg_knopf (ueber_weg), e.xbutton.x, e.xbutton.y))
+              {
+                /* Vollbild beenden: boskoop-vollbild-raum bringt das Fenster zurueck und nimmt den Schreibtisch weg,
+                 * die Uebersicht zeichnet sich dann von selbst neu (Schreibtisch-Zahl aendert sich) */
+                nachricht (desk_voll[ueber_weg], "_NET_WM_STATE", 0, (long) A ("_NET_WM_STATE_FULLSCREEN"), 0);
+                XSync (d, False);
+                ueber_weg = -1; ueber_desk = -1;
+                break;
+              }
             if (ueber_weg >= 0 && anz_desk > 1 && in (weg_knopf (ueber_weg), e.xbutton.x, e.xbutton.y))
               { schreibtisch_weg (ueber_weg); ueber_weg = -1; ueber_desk = -1; break; }
             /* ⌥-Klick: wechseln, aber in Mission Control bleiben */
