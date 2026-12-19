@@ -286,6 +286,8 @@ put $AB/61-boskoop-mobilfunk.rules etc/udev/rules.d/61-boskoop-mobilfunk.rules 6
 put $AB/boskoop-speicherhinweis   usr/local/bin/boskoop-speicherhinweis 755
 put $AB/boskoop-speicherhinweis.desktop etc/xdg/autostart/boskoop-speicherhinweis.desktop 644
 put $C/programme/browser-titelleiste/boskoop-browser-titelleiste usr/local/bin/boskoop-browser-titelleiste 755
+put $C/programme/fensterwache/boskoop-fensterwache usr/local/bin/boskoop-fensterwache 755
+put $C/programme/fensterwache/boskoop-fensterwache.desktop etc/xdg/autostart/boskoop-fensterwache.desktop 644
 put $C/programme/browser-titelleiste/boskoop-browser-titelleiste.desktop etc/xdg/autostart/boskoop-browser-titelleiste.desktop 644
 
 # ---------- Passwortabfrage (polkit-Agent) ----------
