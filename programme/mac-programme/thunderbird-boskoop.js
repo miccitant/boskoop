@@ -6,3 +6,8 @@ pref("mailnews.start_page.enabled", false);
 // nicht den Assistenten "E-Mail-Konto einrichten". Ohne Konto zeigt "Mail" stattdessen die Startseite mit
 // "Einrichten: E-Mail, Kalender, Adressbuch ..."
 pref("mail.provider.suppress_dialog_on_startup", true);
+// Titelleiste von boskoop mit roter, gelber, gruener Ampel statt eigener grauer Knoepfe. Nur so sieht boskoop den
+// Klick auf den roten Knopf und laesst Mail wie am Mac weiterlaufen (programme/fenster-genie/nur-zu.patch).
+// (Die Menueleiste im Fenster schaltet boskoop-browser-titelleiste einmal pro Profil ein: Thunderbird hat kein
+// globales Menue oben, und ihre Sichtbarkeit steht nicht in einer Einstellung, sondern in xulstore.json.)
+pref("mail.tabs.drawInTitlebar", false);

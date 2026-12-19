@@ -56,6 +56,7 @@ put $C/programme/flink/xsession-dienste-frisch etc/X11/Xsession.d/55boskoop-dien
 # Firefox scrollt das Trackpad pixelgenau und weich (siehe programme/firefox-scrollen/LIESMICH.md)
 put $C/programme/firefox-scrollen/xsession-firefox-xinput2 etc/X11/Xsession.d/55boskoop-firefox-xinput2 644
 put $C/programme/firefox-scrollen/boskoop-scrollen.js usr/lib/firefox/defaults/pref/boskoop-scrollen.js 644
+put $C/programme/firefox-scrollen/boskoop-titelleiste.js usr/lib/firefox/defaults/pref/boskoop-titelleiste.js 644
 put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
 # Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644
