@@ -260,7 +260,7 @@ In boskoop selbst findest du das alles im **Apfelmenü › Hilfe & Feedback**.
 
 boskoop ist kostenlos und bleibt es. Es entsteht in sehr viel freier Zeit. Wenn dir boskoop gefällt und du etwas zurückgeben möchtest, freue ich mich über eine Spende, egal wie klein:
 
-**[♥ Für boskoop spenden (Ko-fi)](https://ko-fi.com/wauwauweb)**: mit Karte, PayPal oder Apple Pay, einmalig oder monatlich, ohne Konto. Alle Wege, auch Überweisung: [macfixer.org/apps/boskoop/spenden](https://macfixer.org/apps/boskoop/spenden/)
+**[♥ Für boskoop spenden (Ko-fi)](https://ko-fi.com/supportboskoop)**: mit Karte, PayPal oder Apple Pay, einmalig oder monatlich, ohne Konto. Alle Wege, auch Überweisung: [macfixer.org/apps/boskoop/spenden](https://macfixer.org/apps/boskoop/spenden/)
 
 In boskoop selbst: **Apfelmenü › Hilfe & Feedback › Für boskoop spenden**, oder unter **Über diesen Mac**. Genauso viel hilft es, boskoop weiterzuerzählen oder mitzumachen (siehe oben).
 
