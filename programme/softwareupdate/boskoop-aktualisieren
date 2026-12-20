@@ -42,7 +42,17 @@ FIRMWARE_NIE = {"uefi_dbx", "uefi_capsule", "uefi_pk", "uefi_kek", "uefi_db", "f
 
 
 def melde(*teile):
-    print(*teile, flush=True)
+    try:
+        print(*teile, flush=True)
+    except OSError:
+        # Das Fenster wurde geschlossen (Einstellungen beendet, abgemeldet): niemand liest mehr mit. Trotzdem zu Ende
+        # arbeiten, sonst bricht die Installation mittendrin ab und dpkg bleibt halb eingerichtet. Ausgabe verwerfen.
+        try:
+            leer = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(leer, sys.stdout.fileno())
+            os.close(leer)
+        except OSError:
+            pass
 
 
 def log(text):
