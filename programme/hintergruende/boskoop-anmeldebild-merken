@@ -7,7 +7,10 @@ D=/usr/share/backgrounds/boskoop
 CONF=/etc/lightdm/slick-greeter.conf
 U=${USER:-}
 [ -n "$U" ] && [ "$U" != lightdm ] || exit 0
-bild=$(sed -n 's/^BackgroundFile=//p' "/var/lib/AccountsService/users/$U" 2>/dev/null | head -1)
+# AccountsService speichert BackgroundFile im Abschnitt [User] unter dem Schluessel "Background" (manche Fassungen
+# auch als BackgroundFile, teils in einfachen Anfuehrungszeichen)
+bild=$(sed -n "s/^Background\(File\)\{0,1\}=//p" "/var/lib/AccountsService/users/$U" 2>/dev/null | head -1)
+bild=${bild#\'}; bild=${bild%\'}
 case "$bild" in
     '#'[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
     /usr/share/*|/usr/local/share/*) case "$bild" in *..*) bild="" ;; esac; [ -r "$bild" ] || bild="" ;;
