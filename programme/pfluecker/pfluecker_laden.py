@@ -17,6 +17,8 @@ import zipfile
 
 import pfluecker_kern as kern
 
+ENTFERNEN_HELFER = "/usr/local/sbin/boskoop-programm-entfernen-helfer"   # aus programme/obstkorb, prueft selbst
+
 HOME = kern.HOME
 EINTRAEGE = os.path.join(HOME, ".local/share/applications")
 APPS = os.path.join(kern.DATEN, "apps")
@@ -486,14 +488,17 @@ def entfernen(schluessel, melden=lambda t, a: None, abbruch=lambda: False):
     if not e:
         return
     art = e.get("art")
-    aus_dem_dock(e.get("desktop", ""))
     if art in ("flathub", "flatpakref", "flatpak-datei") and e.get("kennung"):
         rc, letzte = _laufen(["flatpak", "uninstall", "--system", "-y", "--noninteractive", e["kennung"]],
                              melden, abbruch, _prozent, _("Wird entfernt …"))
         if rc != 0 and "not installed" not in " ".join(letzte):
             raise kern.Fehler("entfernen", "\n".join(letzte[-3:]))
     elif art in ("apt", "deb"):
-        rc, letzte = _laufen(["pkexec", "apt-get", "remove", "-y", "-o", "APT::Status-Fd=1", e["kennung"]],
+        # Ueber denselben Helfer wie Obstkorb und Papierkorb: er prueft per Probelauf, dass nichts mit wegfaellt,
+        # was das System braucht (Grundpakete, mint-meta, boskoop ...), statt ohne Pruefung als root zu loeschen.
+        if not os.access(ENTFERNEN_HELFER, os.X_OK):
+            raise kern.Fehler("entfernen", ENTFERNEN_HELFER)
+        rc, letzte = _laufen(["pkexec", ENTFERNEN_HELFER, e["kennung"]],
                              melden, abbruch, _apt_status, _("Wird entfernt …"))
         if rc in (126, 127):
             raise kern.Fehler("passwort")
@@ -514,6 +519,7 @@ def entfernen(schluessel, melden=lambda t, a: None, abbruch=lambda: False):
         except OSError:
             pass
         _eintraege_neu_lesen()
+    aus_dem_dock(e.get("desktop", ""))   # erst wenn wirklich entfernt: bei Abbruch oder Fehler bleibt das Symbol
     kern.register_setzen(schluessel, None)
     melden(_("Entfernt"), 1.0)
 
