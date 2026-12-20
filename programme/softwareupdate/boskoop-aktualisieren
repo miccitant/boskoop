@@ -244,10 +244,11 @@ def firmware_updates(auffrischen):
     if not shutil.which("fwupdmgr"):
         return []
     env = dict(os.environ, LC_ALL="C.UTF-8")
-    if auffrischen and os.getuid() == 0:
-        subprocess.run(["fwupdmgr", "refresh", "--force"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       timeout=60, env=env, check=False)
     try:
+        # haengt der Firmware-Dienst (LVFS nicht erreichbar), darf das nicht die ganze Suche scheitern lassen
+        if auffrischen and os.getuid() == 0:
+            subprocess.run(["fwupdmgr", "refresh", "--force"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=60, env=env, check=False)
         r = subprocess.run(["fwupdmgr", "get-updates", "--json", "--no-unreported-check", "--no-metadata-check"],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=60, env=env)
         daten = json.loads(r.stdout or "{}")
@@ -376,15 +377,18 @@ def installieren(a):
                     neustart = True
     neustart = neustart or os.path.exists("/run/reboot-required")
     log("---- Softwareupdate fertig, Fehler: %s" % (",".join(fehler) or "keine"))
-    try:
-        os.makedirs(os.path.dirname(STAND), exist_ok=True)
-        with open(STAND + ".neu", "w", encoding="utf-8") as f:
-            json.dump({"zeit": int(time.time()), "anzahl": 0, "apt": [], "boskoop": None, "flatpak": [],
-                       "firmware": [], "installiert": True}, f)
-        os.chmod(STAND + ".neu", 0o644)
-        os.replace(STAND + ".neu", STAND)
-    except OSError:
-        pass
+    # "alles aktuell" nur, wenn auch alles geklappt hat: sonst zeigte die Seite nach einem Fehlschlag beim
+    # naechsten Oeffnen "aktuell", bis die Suche im Hintergrund das korrigierte
+    if not fehler:
+        try:
+            os.makedirs(os.path.dirname(STAND), exist_ok=True)
+            with open(STAND + ".neu", "w", encoding="utf-8") as f:
+                json.dump({"zeit": int(time.time()), "anzahl": 0, "apt": [], "boskoop": None, "flatpak": [],
+                           "firmware": [], "installiert": True}, f)
+            os.chmod(STAND + ".neu", 0o644)
+            os.replace(STAND + ".neu", STAND)
+        except OSError:
+            pass
     if fehler:
         melde("FEHLER " + json.dumps({"teile": fehler, "log": log_ende()}, ensure_ascii=False))
     melde("FERTIG " + json.dumps({"neustart": neustart, "abmelden": abmelden and not neustart,
