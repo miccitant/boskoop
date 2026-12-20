@@ -65,7 +65,11 @@ if [ -z "$OHNE_LOCALSEND" ]; then
         flatpak install -y --noninteractive --system flathub org.localsend.localsend_app >/dev/null 2>&1 || \
         echo "Hinweis: LocalSend nicht installiert (kein Internet?)"
     # im Heimnetz erreichbar sein (Firewall)
-    if command -v ufw >/dev/null; then ufw allow 53317/tcp >/dev/null 2>&1; ufw allow 53317/udp >/dev/null 2>&1; fi
+    if command -v ufw >/dev/null; then
+        for netz in 192.168.0.0/16 172.16.0.0/12 10.0.0.0/8; do
+            ufw allow from "$netz" to any port 53317 comment 'boskoop Brieftaube' >/dev/null 2>&1
+        done
+    fi
 fi
 
 echo "4/6 Übersetzungen ..."
