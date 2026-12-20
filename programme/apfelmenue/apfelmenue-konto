@@ -58,7 +58,8 @@ if [ "$1" = an ]; then
     $X -p "$P/show-label" -n -t bool -s false
     $X -p "$P/move-first" -n -t bool -s false
     # Kuerzel wie am Mac (Toshy: Cmd kommt als Strg, Ctrl als Super, Option als Alt)
-    kurz "<Primary><Alt>Escape" "boskoop-apfel beenden"        # ⌥⌘⎋ Sofort beenden
+    kurz "<Primary><Alt>Escape" "boskoop-apfel beenden"        # ⌥⌘⎋ Sofort beenden (Tastaturen ohne Toshy;
+    # mit Toshy sind beide Wahltasten AltGr, dort startet Toshy es selbst: toshy-bildschirmfoto.py)
     kurz "<Super><Primary>q" "xflock4"                         # ⌃⌘Q Bildschirm sperren
     kurz "<Primary><Shift>q" "boskoop-apfel abmelden"          # ⇧⌘Q Abmelden
     kurz "<Alt>F1" "boskoop-apfelmenue-zeigen"

@@ -3,6 +3,7 @@
 ⇧⌘3 / ⇧⌘4 / ⇧⌘5 startet Toshy direkt boskoop-bildschirmfoto ganz / bereich / menue (geht auch bei offenem Menue),
 dazu die Finder-Tasten auf dem Schreibtisch (xfdesktop, Toshy kennt ihn nicht als Dateiverwaltung):
 ⌘⌫ in den Papierkorb, ⌘↓ oeffnen.
+⌥⌘⎋ startet Sofort beenden (beide Wahltasten sind AltGr, Xfce bekaeme sonst nur ⌘⎋ = Schreibtischmenue).
 Steht im Bereich "user_apps", den Toshy bei Updates behaelt.   --weg  nimmt es wieder heraus."""
 import os
 import sys
@@ -20,10 +21,17 @@ BLOCK = [ANFANG,
          '        subprocess.Popen([p, art], start_new_session=True,',
          '                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)',
          '    return los',
+         'def _boskoop_sofort_beenden():',
+         '    import shutil, subprocess',
+         '    p = shutil.which("boskoop-apfel") or "/usr/local/bin/boskoop-apfel"',
+         '    subprocess.Popen([p, "beenden"], start_new_session=True,',
+         '                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)',
          'keymap("boskoop: Bildschirmfotos wie am Mac", {',
          '    C("RC-Shift-Key_3"): _boskoop_foto("ganz"),     # ganzer Bildschirm auf den Schreibtisch',
          '    C("RC-Shift-Key_4"): _boskoop_foto("bereich"),  # Bereich, Leertaste: Fenster',
          '    C("RC-Shift-Key_5"): _boskoop_foto("menue"),    # Leiste mit allen Moeglichkeiten',
+         '    # ⌥⌘⎋ Sofort beenden: beide Wahltasten sind AltGr (Umlaute wie am Mac), Xfce saehe nur ⌘⎋',
+         '    C("RC-Alt-Esc"): _boskoop_sofort_beenden,',
          '}, when = lambda ctx: cnfg.screen_has_focus)',
          'keymap("boskoop: Schreibtisch wie der Finder", {',
          '    C("RC-Backspace"): C("Delete"),          # in den Papierkorb',
