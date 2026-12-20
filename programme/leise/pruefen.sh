@@ -132,6 +132,12 @@ klima_soll klima ausgewogen -- modus=ausgewogen t_steigt=70 t_voll=86 deckel=30 
 rm -f "$T/klima/etc/leise.conf"; mkdir -p "$T/klima/usr/share/boskoop"
 echo "MacBookPro11,1 PL1=8 AUSGEWOGEN_PL1=13 KLIMA=1" > "$T/klima/usr/share/boskoop/leise-modelle.conf"
 klima_soll klima leise      -- modus=leise t_steigt=75 t_voll=88 deckel=15 laden=1 pl1=8.0 boden=5.0
+# boskoop-klima drosselt gerade (schreibt laufend seinen kleineren Wert in die Grenze): Beim Wechsel auf Power muss
+# die Vorgabe trotzdem den Wert von Power nennen, nicht die Drosselung (sonst bliebe Power gedrosselt)
+KZ=$T/klima/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw
+( while :; do echo 5000000 > "$KZ"; sleep 0.002; done ) & DROSSEL=$!
+klima_soll klima power      -- modus=power t_steigt=64 t_voll=90 deckel=100 laden=1 pl1=28.0 boden=17.4
+kill $DROSSEL; wait $DROSSEL 2>/dev/null
 echo KLIMA=0 > "$T/klima/etc/leise.conf"
 klima_soll klima leise      -- -
 # "leise klima an|aus" merkt die Wahl in /etc/leise.conf und geht vor die Modell-Tabelle
