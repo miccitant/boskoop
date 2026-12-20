@@ -332,7 +332,7 @@
      switch(evt->keyval) {
          case GDK_KEY_Delete:
          case GDK_KEY_KP_Delete:
-@@ -3285,6 +3582,866 @@
+@@ -3285,6 +3582,890 @@
  
  /* virtual functions */
  
@@ -995,6 +995,25 @@
 +    gdk_x11_window_set_utf8_property(w, "_GTK_WINDOW_OBJECT_PATH", BOSKOOP_MENUE_PFAD);
 +}
 +
++/* Beim Umschalten des Symboltyps (Keine <-> Dateien) baut xfdesktop den Verwalter ab und einen neuen auf. Dann die
++ * Aktionen und Menues vom Bus nehmen: sonst zeigten sie weiter auf den freigegebenen Verwalter (Absturz beim naechsten
++ * Klick im Menue oben), und der neue Verwalter konnte sich unter demselben Pfad nicht mehr anmelden. */
++typedef struct { GDBusConnection *bus; guint gruppe, app, leiste; } BoskoopExport;
++
++static void
++boskoop_menue_abbauen(gpointer data, GObject *weg)
++{
++    BoskoopExport *e = data;
++    (void)weg;
++    if(e->gruppe)
++        g_dbus_connection_unexport_action_group(e->bus, e->gruppe);
++    if(e->app)
++        g_dbus_connection_unexport_menu_model(e->bus, e->app);
++    if(e->leiste)
++        g_dbus_connection_unexport_menu_model(e->bus, e->leiste);
++    g_free(e);
++}
++
 +static void
 +boskoop_menue_einrichten(XfdesktopFileIconManager *fmanager)
 +{
@@ -1012,6 +1031,7 @@
 +    GDBusConnection *bus;
 +    GMenu *app, *leiste, *m, *t, *vorlagen, *lesezeichen;
 +    GSimpleAction *a;
++    BoskoopExport *e;
 +    gchar *pfad;
 +    gint i;
 +
@@ -1173,9 +1193,12 @@
 +        g_free(pfad);
 +    }
 +
-+    g_dbus_connection_export_action_group(bus, BOSKOOP_MENUE_PFAD, G_ACTION_GROUP(gruppe), NULL);
-+    g_dbus_connection_export_menu_model(bus, BOSKOOP_MENUE_PFAD "/appmenu", G_MENU_MODEL(app), NULL);
-+    g_dbus_connection_export_menu_model(bus, BOSKOOP_MENUE_PFAD "/menubar", G_MENU_MODEL(leiste), NULL);
++    e = g_new0(BoskoopExport, 1);
++    e->bus = bus;
++    e->gruppe = g_dbus_connection_export_action_group(bus, BOSKOOP_MENUE_PFAD, G_ACTION_GROUP(gruppe), NULL);
++    e->app = g_dbus_connection_export_menu_model(bus, BOSKOOP_MENUE_PFAD "/appmenu", G_MENU_MODEL(app), NULL);
++    e->leiste = g_dbus_connection_export_menu_model(bus, BOSKOOP_MENUE_PFAD "/menubar", G_MENU_MODEL(leiste), NULL);
++    g_object_weak_ref(G_OBJECT(fmanager), boskoop_menue_abbauen, e);
 +    /* Modelle bleiben am Leben, solange der Schreibtisch läuft */
 +    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-app", app, g_object_unref);
 +    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-leiste", leiste, g_object_unref);
@@ -1183,10 +1206,11 @@
 +    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-lesezeichen", lesezeichen, g_object_unref);
 +    g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-befehle", gruppe, g_object_unref);
 +
-+    g_signal_connect(fmanager->priv->icon_view, "icon-selection-changed",
-+                     G_CALLBACK(boskoop_menue_auswahl_geaendert), fmanager);
++    /* _object: die Verbindungen enden mit dem Verwalter (Symbolansicht und Zwischenablage koennen ihn ueberleben) */
++    g_signal_connect_object(fmanager->priv->icon_view, "icon-selection-changed",
++                            G_CALLBACK(boskoop_menue_auswahl_geaendert), fmanager, 0);
 +    if(clipboard_manager)
-+        g_signal_connect(clipboard_manager, "changed", G_CALLBACK(boskoop_menue_ablage_geaendert), fmanager);
++        g_signal_connect_object(clipboard_manager, "changed", G_CALLBACK(boskoop_menue_ablage_geaendert), fmanager, 0);
 +    g_signal_connect(fmanager, "notify::show-hidden-files", G_CALLBACK(boskoop_menue_verborgene_geaendert), NULL);
 +    boskoop_menue_auffrischen(fmanager);
 +
