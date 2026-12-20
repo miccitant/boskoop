@@ -24,7 +24,7 @@ mac() {
   echo Discharging > "$R/sys/class/power_supply/BAT0/status"; echo 7500000 > "$R/sys/class/power_supply/BAT0/power_now"
   echo 1000000 > "$R/sys/class/powercap/intel-rapl:0/energy_uj"
 }
-S() { SPARSAM_WURZEL=$R sh "$D/boskoop-sparsam" "$@"; }
+S() { SPARSAM_WURZEL=$R LANGUAGE= sh "$D/boskoop-sparsam" "$@"; }   # LANGUAGE ginge sonst vor LANG
 l() { cat "$R/$1"; }
 
 mac "$T/a"
@@ -80,6 +80,13 @@ pruef "ASPM-Anzeige des Kernels wird verstanden" "$(LANG=de_DE.UTF-8 S status | 
 # Akku ohne power_now (Strom mal Spannung), englische Ausgabe
 mac "$T/h"; rm "$R/sys/class/power_supply/BAT0/power_now"; echo -650000 > "$R/sys/class/power_supply/BAT0/current_now"; echo 11400000 > "$R/sys/class/power_supply/BAT0/voltage_now"
 pruef "Akku-Leistung aus Strom und Spannung, englisch" "$(LANG=en_US.UTF-8 S status | tail -1)" "Battery: Discharging, 7.41 W"
+# Akku meldet nichts (leeres power_now): kein Rechenfehler, status laeuft durch
+mac "$T/h2"; : > "$R/sys/class/power_supply/BAT0/power_now"
+pruef "leeres power_now: 0 W statt Abbruch" "$(LANG=en_US.UTF-8 S status 2>&1 | tail -1)" "Battery: Discharging, 0.00 W"
+# Schalter laesst sich nicht umstellen: "an" endet mit Fehler (die Systemeinstellungen zeigen ihn sonst als an)
+mac "$T/h3"; chmod 444 "$R/sys/module/pcie_aspm/parameters/policy"
+S an funk >/dev/null 2>&1; pruef "nicht umstellbar: an endet mit Code 1" "$?" 1
+S an funk-gibts-nicht >/dev/null 2>&1; pruef "unbekannter Schalter: Code 1" "$?" 1
 
 # Ein Mac, an dem ASPM wirklich 0,5 W spart und der Verbrauch dabei langsam wandert: der Vergleich mit den
 # Nachbarstufen findet den Unterschied trotzdem

@@ -136,10 +136,13 @@ zeile() {   # SCHALTER -> eine Zeile fuer status
 akku_dir() { for b in "$W"/sys/class/power_supply/BAT*; do [ -e "$b/status" ] && { echo "$b"; return; }; done; }
 akku_mw() {
   b=$(akku_dir); [ -n "$b" ] || { echo 0; return; }
-  if [ -e "$b/power_now" ]; then echo $(( $(lies "$b/power_now") / 1000 ))
+  # leere oder unlesbare Werte (manche Akkus melden beim Laden nichts) als 0: sonst bricht dash mit einem
+  # Rechenfehler das ganze Skript ab (status, messen)
+  if [ -e "$b/power_now" ]; then pw=$(lies "$b/power_now"); pw=${pw#-}; case "$pw" in ""|*[!0-9]*) pw=0;; esac; echo $(( pw / 1000 ))
   else
     i=$(lies "$b/current_now"); u=$(lies "$b/voltage_now"); i=${i#-}
-    echo $(( ${i:-0} / 1000 * ${u:-0} / 1000000 ))
+    case "$i" in ""|*[!0-9]*) i=0;; esac; case "$u" in ""|*[!0-9]*) u=0;; esac
+    echo $(( i / 1000 * u / 1000000 ))
   fi
 }
 RAPL=$W/sys/class/powercap/intel-rapl:0/energy_uj
@@ -196,13 +199,16 @@ case "$1" in
     if [ -n "$2" ]; then gueltig "$2" || { sag "Unbekannter Schalter: $2 (es gibt: $ALLE)" "Unknown switch: $2 (there are: $ALLE)"; exit 1; }; set -- "$1" "$2"
     else a=$1; set -- "$a" $ALLE; fi
     w=$1; shift
+    einzeln=; [ $# = 1 ] && einzeln=1; fehl=
     for s in "$@"; do
       if [ "$w" = an ]; then
         if ein "$s"; then merken "$s" 1; sag "$s: an" "$s: on"
-        elif [ -z "$(dateien "$s")" ]; then sag "$s: gibt es auf diesem Mac nicht" "$s: not on this Mac"
-        else sag "$s: lässt sich hier nicht umstellen" "$s: cannot be changed here"; fi
+        elif [ -z "$(dateien "$s")" ]; then sag "$s: gibt es auf diesem Mac nicht" "$s: not on this Mac"; [ -n "$einzeln" ] && fehl=1
+        else sag "$s: lässt sich hier nicht umstellen" "$s: cannot be changed here"; fehl=1; fi
       else ausm "$s"; merken "$s" 0; sag "$s: aus" "$s: off"; fi
-    done;;
+    done
+    # nicht geklappt: Code 1, damit die Systemeinstellungen den Schalter nicht als "an" zeigen
+    [ -z "$fehl" ] || exit 1;;
   start)
     wurzel
     for s in $ALLE; do gewollt "$s" && ein "$s"; done
