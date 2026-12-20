@@ -58,9 +58,8 @@ if [ "$1" = an ]; then
     $X -p "$P/show-label" -n -t bool -s false
     $X -p "$P/move-first" -n -t bool -s false
     # Kuerzel wie am Mac (Toshy: Cmd kommt als Strg, Ctrl als Super, Option als Alt)
-    kurz "<Primary><Alt>Escape" "boskoop-apfel beenden"        # ⌥⌘⎋ Sofort beenden
-    # rechte Wahltaste ist AltGr (Sonderzeichen) und kommt als Mod5, nicht als Alt: sonst waere es ⌘⎋ (Schreibtischmenue)
-    kurz "<Primary><Mod5>Escape" "boskoop-apfel beenden"       # ⌥⌘⎋ mit rechter Wahltaste
+    kurz "<Primary><Alt>Escape" "boskoop-apfel beenden"        # ⌥⌘⎋ Sofort beenden (Tastaturen ohne Toshy;
+    # mit Toshy sind beide Wahltasten AltGr, dort startet Toshy es selbst: toshy-bildschirmfoto.py)
     kurz "<Super><Primary>q" "xflock4"                         # ⌃⌘Q Bildschirm sperren
     kurz "<Primary><Shift>q" "boskoop-apfel abmelden"          # ⇧⌘Q Abmelden
     kurz "<Alt>F1" "boskoop-apfelmenue-zeigen"
@@ -78,7 +77,6 @@ else
     $X -p "$P" -s whiskermenu
     rm -rf "$STARTER"
     $K -p "/commands/custom/<Primary><Alt>Escape" -s xkill 2>/dev/null
-    kurz_weg "<Primary><Mod5>Escape"
     kurz_weg "<Super><Primary>q" xflock4
     kurz_weg "<Primary><Shift>q"
     $K -p "/commands/custom/<Alt>F1" -s xfce4-popup-applicationsmenu 2>/dev/null
