@@ -1973,8 +1973,13 @@ class Fenster(Gtk.Window):
         # Liste hinein (klein, passt in den Puffer), dann Antworten zeilenweise: erst die schnellen
         # (Flatpak, AppImage, eigene Eintraege), dann alle samt Paketpruefung
         rein = self.pruef_proc.get_stdin_pipe()
-        rein.write_all(("\n".join(pfade) + "\n").encode("utf-8"), None)
-        rein.close(None)
+        try:
+            rein.write_all(("\n".join(pfade) + "\n").encode("utf-8"), None)
+            rein.close(None)
+        except GLib.Error as e:
+            # Pruefer gleich wieder weg (Leitung zu): nicht abbrechen, das Lesen unten bekommt sofort das Ende und
+            # raeumt auf. Sonst blieb pruef_proc gesetzt und es gab bis zum Neustart keine Loeschpruefung mehr.
+            print("boskoop-obstkorb:", e, file=sys.stderr)
         strom = Gio.DataInputStream.new(self.pruef_proc.get_stdout_pipe())
         strom.read_line_async(GLib.PRIORITY_DEFAULT, None, self.pruef_zeile, self.pruef_proc)
 
