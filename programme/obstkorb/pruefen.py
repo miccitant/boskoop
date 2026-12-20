@@ -1,0 +1,59 @@
+#!/usr/bin/python3 -I
+"""Prueft boskoop-programm-entfernen-helfer ohne root und ohne echte Paketverwaltung:
+der Probelauf wird nachgebildet, geloescht wird nie etwas.   python3 programme/obstkorb/pruefen.py"""
+import importlib.machinery
+import importlib.util
+import os
+import subprocess
+import sys
+import types
+
+H = os.path.dirname(os.path.abspath(__file__))
+lader = importlib.machinery.SourceFileLoader("helfer", os.path.join(H, "boskoop-programm-entfernen-helfer"))
+spec = importlib.util.spec_from_loader("helfer", lader)
+helfer = importlib.util.module_from_spec(spec)
+lader.exec_module(helfer)
+
+FEHLER = 0
+aufrufe = []
+
+
+def lauf(probe_ausgabe):
+    """Ersetzt subprocess.run: der Probelauf (-s) liefert probe_ausgabe, der echte Lauf wird nur gemerkt."""
+    def run(cmd, **kw):
+        aufrufe.append(cmd)
+        if "-s" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, probe_ausgabe, "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    return run
+
+
+def pruef(name, argv, probe, soll_code, soll_echt):
+    global FEHLER
+    aufrufe.clear()
+    helfer.subprocess = types.SimpleNamespace(run=lauf(probe))
+    sys.argv = ["helfer"] + argv
+    alt = sys.stderr
+    sys.stderr = open(os.devnull, "w")
+    try:
+        code = helfer.main()
+    finally:
+        sys.stderr.close()
+        sys.stderr = alt
+    echt = any("-s" not in c for c in aufrufe)
+    if code == soll_code and echt == soll_echt:
+        print("  ok      " + name)
+    else:
+        print("  FEHLER  %s: Code %s, echter Lauf %s" % (name, code, echt))
+        FEHLER = 1
+
+
+# "sl+" heisst fuer den Loeschbefehl: sl dazuholen. Darf nie als root durchlaufen.
+pruef("Plus am Ende holt nichts dazu", ["sl+"], "Inst sl (5.02-1 Ubuntu:24.04/noble [amd64])\nConf sl\n", 3, False)
+pruef("gemischt loeschen und dazuholen", ["foo", "sl+"],
+      "Remv foo [1.0]\nInst sl (5.02-1 Ubuntu:24.04/noble [amd64])\n", 3, False)
+pruef("ungueltiger Name", ["../x"], "", 2, False)
+pruef("zu viele Namen", ["a%d" % i for i in range(13)], "", 2, False)
+pruef("zu viel faellt mit weg", ["foo"], "".join("Remv p%d [1]\n" % i for i in range(13)), 3, False)
+print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
+sys.exit(FEHLER)

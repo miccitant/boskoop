@@ -26,6 +26,12 @@ def main():
     if probe.returncode != 0:
         print(probe.stdout[-400:] + probe.stderr[-400:], file=sys.stderr)
         return 1
+    # Ein Plus am Namensende ("name+") heisst beim Loeschbefehl: dazuholen statt loeschen. Zeigt der Probelauf
+    # irgendeine Inst-/Conf-Zeile, ist das kein Loeschen: nichts tun (sonst holte dieser Helfer als root beliebige Pakete).
+    neu = re.findall(r"^(?:Inst|Conf) (\S+)", probe.stdout, re.M)
+    if neu:
+        print("würde Pakete dazuholen statt löschen:", " ".join(neu), file=sys.stderr)
+        return 3
     weg = re.findall(r"^Remv (\S+)", probe.stdout, re.M)
     if len(weg) > 12:
         print("zu viel fiele mit weg:", " ".join(weg), file=sys.stderr)
