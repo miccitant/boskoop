@@ -711,6 +711,10 @@ def fenster(start_link=None, entfernen_schluessel=None):
                 return
             if not ok:
                 geht_nicht(getattr(erg, "art", "entfernen"), {"name": e.get("titel", k)}, details=str(erg))
+                if danach_beenden:
+                    # Aufruf aus dem Dock (--entfernen): das Fenster war versteckt. Ohne show() bliebe die Meldung
+                    # unsichtbar und der Prozess liefe ewig weiter.
+                    w.show()
                 return
             nach_start()
         hintergrund(lambda: laden.entfernen(k), fertig)
