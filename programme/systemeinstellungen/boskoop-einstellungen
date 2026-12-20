@@ -3140,7 +3140,10 @@ def bereich_erscheinungsbild(fenster):
     karten = Gtk.Box(spacing=18)
 
     def neu_zeigen():
-        GLib.timeout_add(600, lambda: (fenster.design_neu(), fenster.zeige("erscheinungsbild", neu=True), False)[2])
+        # nur neu zeigen, wenn man noch auf dieser Seite ist (sonst sprang das Fenster zurueck)
+        GLib.timeout_add(600, lambda: (fenster.design_neu(),
+                                       fenster.aktuell == "erscheinungsbild"
+                                       and fenster.zeige("erscheinungsbild", neu=True), False)[2])
 
     def waehlen(m):
         modus_automatisch_setzen(m == "auto")
@@ -3545,7 +3548,13 @@ def browser_liste():
             gesehen.add(i)
             liste.append((i, a.get_display_name()))
     if jetzt and jetzt not in gesehen:
-        info = Gio.DesktopAppInfo.new(jetzt) if jetzt.endswith(".desktop") else None
+        # Unter Xfce haengt xdg-settings an den Helfernamen nur ".desktop" an ("brave.desktop",
+        # "custom-WebBrowser.desktop"): die Datei gibt es oft nicht, dann wirft PyGObject TypeError und die ganze
+        # Seite "Schreibtisch & Dock" lud nicht
+        try:
+            info = Gio.DesktopAppInfo.new(jetzt) if jetzt.endswith(".desktop") else None
+        except TypeError:
+            info = None
         if info:
             liste.append((jetzt, info.get_display_name()))
     return liste, jetzt
@@ -4090,8 +4099,11 @@ def bereich_hintergrundbild(fenster):
         f = Gtk.FileFilter()
         f.add_pixbuf_formats()
         d.set_filter(f)
-        if d.run() == Gtk.ResponseType.ACCEPT:
-            waehlen(d.get_filename())
+        antwort = d.run()
+        fn = d.get_filename()       # None, wenn die Auswahl keinen lokalen Pfad hat (z. B. Netzwerkort)
+        d.destroy()
+        if antwort == Gtk.ResponseType.ACCEPT and fn:
+            waehlen(fn)
     oben.pack_end(knopf(_("Eigenes Bild …"), eigenes), False, False, 0)
     s.pack_start(oben, False, False, 0)
     skala = fenster.get_scale_factor() or 1
@@ -4152,9 +4164,13 @@ def bereich_hintergrundbild(fenster):
     s.pack_start(label(_("Farben"), "gruppentitel"), False, False, 0)
     s.pack_start(punkte, False, False, 0)
     bilder = hintergruende()
+    # get_toplevel() ist auch fuer ein zerstoertes Widget nie leer: ohne Merker luden nach dem Verlassen der Seite
+    # weiter alle Vorschaubilder, bei jedem erneuten Oeffnen eine Kette mehr
+    lebt = {"ja": True}
+    raster.connect("destroy", lambda _w: lebt.update(ja=False))
 
     def eins(i=0):
-        if i >= len(bilder) or not raster.get_toplevel():
+        if i >= len(bilder) or not lebt["ja"]:
             return
 
         def fertig(pb, p=bilder[i]):
