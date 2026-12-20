@@ -5,4 +5,5 @@
 sed -i 's/^plank=.*/plank=aus/' /etc/boskoop/wache.conf 2>/dev/null
 v=$(dpkg-query -W -f='${Version}' plank 2>/dev/null | sed -E 's/\+stapel[0-9]*$//')
 pk=""; for p in plank libplank1 libplank-common; do dpkg -s $p >/dev/null 2>&1 && pk="$pk $p=$v"; done
+[ -n "$pk" ] || { echo "Plank ist nicht installiert, es gibt nichts zurückzunehmen."; exit 0; }
 apt-get install -y -q --allow-downgrades $pk && echo "Normales Dock installiert. Wirkt nach dem nächsten Anmelden."
