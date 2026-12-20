@@ -44,3 +44,8 @@ Das Akku-Menü lässt sich in der Probe mit einem vorgegebenen Zustand zeigen (P
 battery (with energy mode Quiet/Balanced/Power and battery care) and sound (16-step volume, one-click switching of
 outputs and inputs). A small C Xfce panel plugin that listens to PipeWire/PulseAudio, NetworkManager, BlueZ and UPower
 events, no polling. `boskoop-leiste-konto an|aus` swaps the Xfce icons for them in your account (and back).
+
+**Im Leistenprozess:** Die vier Menüs laufen seit dem Sparpaket (Dezember 2026) im Prozess der Leiste selbst
+(`X-XFCE-Internal=TRUE`) statt in je einem eigenen `wrapper-2.0`-Prozess. Gemessen in der VM: rund 50 MB
+weniger Speicher. Das Plugin hat keinen globalen Zustand je Menü (alles hängt am `Leiste`-Objekt), daher
+geht das ohne Umbau.

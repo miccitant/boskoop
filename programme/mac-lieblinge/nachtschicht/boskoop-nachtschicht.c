@@ -26,6 +26,8 @@
 #include <X11/Xatom.h>
 #include <math.h>
 #include <poll.h>
+#include <sys/inotify.h>
+#include <libgen.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -408,7 +410,19 @@ int main (int argc, char **argv)
   double vorschau = vorschau_lesen (d, va), vorschau_bis = vorschau ? jetzt () + VORSCHAU_HALTEN : 0;
   double letztes = jetzt ();
   time_t mt = datei_zeit ();
-  struct pollfd pf = { ConnectionNumber (d), POLLIN, 0 };
+  struct pollfd pf[2] = { { ConnectionNumber (d), POLLIN, 0 }, { -1, POLLIN, 0 } };
+  /* Einstellungsdatei per inotify beobachten statt jede Sekunde nachzusehen (Akku: weniger Aufwachen).
+   * Klappt das nicht (Ordner fehlt noch), wird wie frueher jede Sekunde nachgesehen. */
+  int ino = inotify_init1 (IN_NONBLOCK | IN_CLOEXEC);
+  if (ino >= 0)
+    {
+      char ordner[1024];
+      snprintf (ordner, sizeof ordner, "%s", pfad);
+      if (inotify_add_watch (ino, dirname (ordner), IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE) >= 0)
+        pf[1].fd = ino;
+      else
+        { close (ino); ino = -1; }
+    }
   int neu_setzen = 1;
   while (!ende)
     {
@@ -459,15 +473,34 @@ int main (int argc, char **argv)
           gesetzt = ist;
           neu_setzen = 0;
         }
-      if (ist != soll) { poll (&pf, 1, 16); continue; }
-      /* ruhig: aufwachen bei X-Ereignis, Ende der Vorschau oder spaetestens nach 1 s (Plan, Datei) */
+      if (ist != soll) { poll (pf, 1, 16); continue; }
+      /* ruhig: aufwachen bei X-Ereignis, geaenderter Einstellung, Ende der Vorschau oder beim naechsten
+       * Wechsel laut Plan. Waehrend des weichen Uebergangs abends/morgens jede Sekunde, sonst hoechstens
+       * alle 30 s (nach dem Aufwachen aus dem Ruhezustand stimmt die Farbe so spaetestens nach 30 s). */
       int warte = 1000;
+      if (pf[1].fd >= 0)
+        {
+          time_t naechster;
+          double a = plan_anteil (&e, t, &naechster);
+          if (e.manuell[0] && t < e.manuell_bis)
+            naechster = e.manuell_bis;
+          if ((e.manuell[0] && t < e.manuell_bis) || a <= 0.0 || a >= 1.0)
+            {
+              long s = (long) (naechster - t);
+              warte = s <= 1 ? 1000 : s >= 30 ? 30000 : (int) (s * 1000);
+            }
+        }
       if (vorschau)
         {
           int b = (int) ((vorschau_bis - nun) * 1000) + 1;
           if (b < warte) warte = b < 1 ? 1 : b;
         }
-      poll (&pf, 1, warte);
+      if (poll (pf, pf[1].fd >= 0 ? 2 : 1, warte) > 0 && pf[1].fd >= 0 && (pf[1].revents & POLLIN))
+        {
+          char puffer[4096];
+          while (read (ino, puffer, sizeof puffer) > 0)
+            ;
+        }
     }
   setzen (d, TAG);
   XCloseDisplay (d);

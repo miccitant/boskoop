@@ -1,0 +1,80 @@
+--- lib/HideManager.vala
++++ lib/HideManager.vala
+@@ -194,10 +194,8 @@ namespace Plank
+ 		/**
+ 		 * boskoop: is the pointer on the outermost row/column of the dock's screen edge?
+ 		 */
+-		bool pointer_on_edge ()
++		bool pointer_on_edge (int px, int py)
+ 		{
+-			int px, py;
+-			controller.window.get_display ().get_default_seat ().get_pointer ().get_position (null, out px, out py);
+ 			var geo = edge_monitor_geometry ();
+ 			// with scaling 2 the last physical row rounds to geo.height, so the far edge is inclusive
+ 			if (px < geo.x || py < geo.y || px > geo.x + geo.width || py > geo.y + geo.height)
+@@ -215,6 +213,42 @@ namespace Plank
+ 			}
+ 		}
+ 		
++		// boskoop: the pointer watch costs as little as possible, the dock is hidden most of the time
++		// (intelligent hiding). Only one X request per look; the monitor geometry is asked only when
++		// the pointer has moved. While the pointer rests, look only about 3 times a second instead of 10:
++		// a resting pointer cannot be on its way to the edge, and the first look after it moves again
++		// switches back to 10 times a second.
++		int edge_last_x = int.MIN;
++		int edge_last_y = int.MIN;
++		bool edge_last_on_edge = false;
++		uint edge_still = 0U;
++		const uint EDGE_LOOK_MOVING = 100U;
++		const uint EDGE_LOOK_RESTING = 300U;
++		const uint EDGE_STILL_LOOKS = 3U;
++		
++		bool edge_watch_tick ()
++		{
++			edge_watch_id = 0U;
++			if (!Hidden)
++				return false;
++			
++			int px, py;
++			controller.window.get_display ().get_default_seat ().get_pointer ().get_position (null, out px, out py);
++			if (px != edge_last_x || py != edge_last_y) {
++				edge_last_x = px;
++				edge_last_y = py;
++				edge_last_on_edge = pointer_on_edge (px, py);
++				edge_still = 0U;
++			} else if (edge_still < EDGE_STILL_LOOKS) {
++				edge_still++;
++			}
++			if (!edge_reveal && edge_last_on_edge)
++				reveal_from_edge ();
++			
++			edge_watch_id = Timeout.add (edge_still >= EDGE_STILL_LOOKS ? EDGE_LOOK_RESTING : EDGE_LOOK_MOVING, edge_watch_tick);
++			return false;
++		}
++		
+ 		void update_edge_window ()
+ 		{
+ 			unowned DockWindow window = controller.window;
+@@ -230,17 +264,11 @@ namespace Plank
+ 			}
+ 			
+ 			// Touchpads do not always produce crossing events on the strip (seen on a MacBook):
+-			// while hidden also look at the pointer 10 times a second (one cheap X request)
+-			if (edge_watch_id == 0U)
+-				edge_watch_id = Timeout.add (100, () => {
+-					if (!Hidden) {
+-						edge_watch_id = 0U;
+-						return false;
+-					}
+-					if (!edge_reveal && pointer_on_edge ())
+-						reveal_from_edge ();
+-					return true;
+-				});
++			// while hidden also look at the pointer, 10 times a second while it moves (see edge_watch_tick)
++			if (edge_watch_id == 0U) {
++				edge_still = 0U;
++				edge_watch_id = Timeout.add (100, edge_watch_tick);
++			}
+ 			
+ 			if (edge_window == null) {
+ 				edge_window = new Gtk.Window (Gtk.WindowType.POPUP);

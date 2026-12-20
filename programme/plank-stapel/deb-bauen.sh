@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel30
+NEU=$V+stapel31
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -63,6 +63,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/nur-zu.patch" || { echo "Nur-z
 patch -p0 --no-backup-if-mismatch --forward < "$P/nur-zu-neu.patch" || { echo "Nur-zu-Neu-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Programm auf den Papierkorb ziehen loescht es wie am Mac (boskoop-programm-entfernen fragt vorher)
 patch -p0 --no-backup-if-mismatch --forward < "$P/programm-loeschen.patch" || { echo "Programm-Loeschen-Aenderung passt nicht auf Plank $V"; exit 1; }
+# ausgeblendetes Dock: Zeiger sparsam beobachten (eine Anfrage statt drei, langsamer solange er ruht; schont den Akku)
+patch -p0 --no-backup-if-mismatch --forward < "$P/kante-sparsam.patch" || { echo "Kanten-Spar-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
@@ -86,7 +88,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/programm-loeschen.patch" || { 
   printf '  * Running apps get a clear solid dot like on the Mac (light on a dark dock, dark on a light one, one dot per app) (boskoop).\n'
   printf '  * Windows only closed with the red button (app keeps running) get no minimized item (boskoop).\n'
   printf '  * Clicking an app whose windows were only closed opens a new window, like on the Mac (boskoop).\n'
-  printf '  * Dropping an app (from the Fruit Basket) on the trash deletes the app like on the Mac, after asking (boskoop).\n\n'
+  printf '  * Dropping an app (from the Fruit Basket) on the trash deletes the app like on the Mac, after asking (boskoop).\n'
+  printf '  * Hidden dock watches the pointer frugally: one X request per look and only 3 looks a second while the pointer rests (saves battery) (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)
