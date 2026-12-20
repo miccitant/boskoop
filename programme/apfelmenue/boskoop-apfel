@@ -349,8 +349,16 @@ def beenden():
     hinweis.set_line_wrap(True)
     hinweis.set_text(_("Wenn ein Programm nicht mehr reagiert, wähle es aus und klicke auf „Sofort beenden“. "
                        "Nicht gesicherte Änderungen gehen dabei verloren."))
+    hinweis2 = Gtk.Label(xalign=0)
+    hinweis2.set_line_wrap(True)
+    hinweis2.get_style_context().add_class("dim-label")
+    hinweis2.set_text(_("Hängt ein Fenster oder eine Animation fest, starte „Fenster und Animationen“ neu. "
+                        "Alle Fenster bleiben dabei offen."))
     box.pack_start(hinweis, False, False, 0)
-    liste = Gtk.ListStore(GdkPixbuf.Pixbuf, str, int)
+    box.pack_start(hinweis2, False, False, 0)
+    # Spalten: Symbol, Name, Prozessnummer, Art ("programm", oder wie am Mac fest oben und neu startbar:
+    # "spuernase" = Dateiverwaltung, "fenster" = Fensterverwaltung mit den Animationen)
+    liste = Gtk.ListStore(GdkPixbuf.Pixbuf, str, int, str)
     ansicht = Gtk.TreeView(model=liste, headers_visible=False)
     ansicht.append_column(Gtk.TreeViewColumn("", Gtk.CellRendererPixbuf(), pixbuf=0))
     ansicht.append_column(Gtk.TreeViewColumn("", Gtk.CellRendererText(), text=1))
@@ -368,6 +376,21 @@ def beenden():
     box.pack_start(knoepfe, False, False, 0)
 
     bildschirm = Wnck.Screen.get_default()
+    thema = Gtk.IconTheme.get_default()
+
+    def symbol(*namen):
+        for n in namen:
+            try:
+                return thema.load_icon(n, 16, Gtk.IconLookupFlags.FORCE_SIZE)
+            except GLib.Error:
+                continue
+        return None
+
+    def ist_spuernase(pid):
+        try:
+            return open("/proc/%d/comm" % pid).read().strip().lower() == "thunar"
+        except OSError:
+            return False
 
     def fuellen(*_a):
         bildschirm.force_update()
@@ -376,26 +399,42 @@ def beenden():
             if f.get_window_type() != Wnck.WindowType.NORMAL or f.is_skip_tasklist():
                 continue
             pid = f.get_pid()
-            if pid <= 0 or pid == ich or pid in gesehen:
+            if pid <= 0 or pid == ich or pid in gesehen or ist_spuernase(pid):
                 continue
             # Programmname wie im Dock (Fenstertitel nur als Notloesung)
             name = f.get_class_group_name() or f.get_class_instance_name() or f.get_name()
             gesehen[pid] = (f.get_mini_icon(), name)
         auswahl = ansicht.get_selection().get_selected()
-        alt = auswahl[0].get_value(auswahl[1], 2) if auswahl[1] else None
+        alt = (auswahl[0].get_value(auswahl[1], 2), auswahl[0].get_value(auswahl[1], 3)) if auswahl[1] else None
         liste.clear()
-        for pid, (icon, name) in sorted(gesehen.items(), key=lambda x: x[1][1].lower()):
-            it = liste.append([icon, name, pid])
-            if pid == alt:
+        # wie am Mac: die Dateiverwaltung steht immer oben und wird neu gestartet statt beendet;
+        # dazu die Fensterverwaltung, falls ein Fenster oder eine Animation haengen bleibt
+        zeilen = [(symbol("boskoop-finder", "system-file-manager"), _("Spürnase"), 0, "spuernase"),
+                  (symbol("preferences-system-windows", "window-new"), _("Fenster und Animationen"), 0, "fenster")]
+        zeilen += [(icon, name, pid, "programm")
+                   for pid, (icon, name) in sorted(gesehen.items(), key=lambda x: x[1][1].lower())]
+        for z in zeilen:
+            it = liste.append(list(z))
+            if alt == (z[2], z[3]):
                 ansicht.get_selection().select_iter(it)
         return True
 
     def gewaehlt(sel):
-        los.set_sensitive(sel.get_selected()[1] is not None)
+        m, it = sel.get_selected()
+        los.set_sensitive(it is not None)
+        neu = it is not None and m.get_value(it, 3) != "programm"
+        los.set_label(_("Neu starten") if neu else _("Sofort beenden"))
 
     def toeten(_b):
         m, it = ansicht.get_selection().get_selected()
         if not it:
+            return
+        art = m.get_value(it, 3)
+        if art == "spuernase":
+            spuernase_neu_starten()
+            return
+        if art == "fenster":
+            fenster_neu_starten()
             return
         pid = m.get_value(it, 2)
         try:
@@ -411,6 +450,60 @@ def beenden():
             fuellen()
             return False
         GLib.timeout_add(1500, hart)
+
+    def spuernase_neu_starten():
+        pids = [int(p) for p in subprocess.run(["pgrep", "-u", str(os.getuid()), "-i", "-x", "thunar"],
+                                               capture_output=True, text=True).stdout.split()]
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+
+        def wieder():
+            for pid in pids:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            # wie beim Anmelden: im Hintergrund bereit, damit Fenster sofort aufgehen
+            subprocess.Popen(["setsid", "thunar", "--daemon"], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            fuellen()
+            return False
+        GLib.timeout_add(1200, wieder)
+
+    def fenster_neu_starten():
+        """Fensterverwaltung (xfwm4) neu starten: alle Fenster bleiben offen, eine haengende
+        Animation (z. B. Genie beim Verkleinern) verschwindet. Reagiert die alte gar nicht mehr,
+        wird sie nach 3 Sekunden hart beendet, damit die neue uebernehmen kann."""
+        alte = [int(p) for p in subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "xfwm4"],
+                                               capture_output=True, text=True).stdout.split()]
+        umgebung = dict(os.environ)
+        if not umgebung.get("SESSION_MANAGER"):
+            # damit die Sitzung den Fenstermanager behaelt (wie fenster-genie/einrichten.sh)
+            for prog in ("xfce4-panel", "xfce4-session"):
+                r = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", prog], capture_output=True, text=True)
+                for p in r.stdout.split():
+                    try:
+                        for z in open("/proc/%s/environ" % p, "rb").read().split(b"\0"):
+                            if z.startswith(b"SESSION_MANAGER="):
+                                umgebung["SESSION_MANAGER"] = z.split(b"=", 1)[1].decode()
+                    except OSError:
+                        pass
+                if umgebung.get("SESSION_MANAGER"):
+                    break
+        subprocess.Popen(["setsid", "xfwm4", "--replace"], env=umgebung, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def hart():
+            for pid in alte:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            return False
+        GLib.timeout_add(3000, hart)
 
     ansicht.get_selection().connect("changed", gewaehlt)
     ansicht.connect("row-activated", lambda *_a: toeten(None))
