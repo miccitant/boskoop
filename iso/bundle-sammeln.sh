@@ -162,6 +162,11 @@ show-applet=false
 [org/blueman/general]
 plugin-list=['!StatusIcon', '!ShowConnected']
 
+# Alte Aktualisierungsverwaltung: kein Hakerl "alles aktuell" mehr oben rechts (boskoop hat das Softwareupdate
+# in den Systemeinstellungen). Mints eigene Einstellung; das Symbol kommt nur noch bei Updates oder Fehlern.
+[com/linuxmint/updates]
+hide-systray=true
+
 [apps/light-locker]
 late-locking=false
 lock-after-screensaver=uint32 5
