@@ -1,5 +1,6 @@
 #!/bin/sh
 # Energiemodus komplett entfernen (mit sudo) / remove the energy mode completely (with sudo)
+[ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten. / Please run with sudo."; exit 1; }
 systemctl disable --now leise-spiel.path leise.service leise-resume.service 2>/dev/null
 /usr/local/bin/leise aus >/dev/null 2>&1
 pkill -f /usr/local/bin/leise-leiste

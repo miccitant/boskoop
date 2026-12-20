@@ -25,3 +25,4 @@ for XML in /home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml; do
 done
 [ "${1:-an}" = aus ] && rm -f "$ZIEL/libmac-kuerzel.so"
 [ "${1:-an}" = an ] && echo "Fertig. Programme, die du jetzt öffnest, zeigen ⌘ ⌥ ⇧ in ihren Menüs."
+exit 0   # sonst endete "aus" (zurueck.sh) mit Code 1, weil die Zeile davor dann falsch ist

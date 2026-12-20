@@ -2,6 +2,7 @@
 # Nimmt die boskoop-Pixel-Symbole wieder heraus (WhiteSur zeigt dann wieder seine eigenen).
 #   sudo sh zurueck.sh   (alles)      sh zurueck.sh   (nur eigenes Konto)
 raus() { # $1 = Theme-Ordner
+    [ -d "$1" ] || return 0   # Muster ohne Treffer ("WhiteSur*"): sonst legte touch eine leere Datei dieses Namens an
     t=$1; rm -rf "$t/boskoop-pixel" "$t/boskoop-pixel@2x"
     [ -f "$t/index.theme" ] && python3 -I - "$t/index.theme" <<'PY'
 import sys
