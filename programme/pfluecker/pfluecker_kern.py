@@ -13,10 +13,12 @@ Aus dem Quelltext bauen tut er nicht: auf alten Macs dauert das ewig und geht of
 
 Alles, was installiert wird, steht in ~/.local/share/boskoop/pfluecker/programme.json (für Updates und Löschen).
 """
+import fcntl
 import gzip
 import json
 import os
 import re
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -453,16 +455,29 @@ def register():
 
 
 def register_setzen(schluessel, eintrag):
-    d = register()
-    if eintrag is None:
-        d.pop(schluessel, None)
-    else:
-        d[schluessel] = eintrag
     os.makedirs(DATEN, exist_ok=True)
-    neu = REGISTER + ".neu"
-    with open(neu, "w", encoding="utf-8") as f:
-        json.dump(d, f, indent=1, ensure_ascii=False)
-    os.replace(neu, REGISTER)
+    # Obstkorb und Papierkorb (programme_entfernen._register_weg) schreiben dieselbe Datei, der Pflücker auch aus
+    # mehreren Fäden: Lesen-Ändern-Schreiben unter einer Sperre, Zwischendatei mit eigenem Namen. Vorher schrieben
+    # zwei gleichzeitig in dieselbe "programme.json.neu": ein Eintrag ging verloren, oder das JSON war kaputt und
+    # das Register galt danach als leer.
+    with open(REGISTER + ".sperre", "a") as sperre:
+        fcntl.flock(sperre, fcntl.LOCK_EX)
+        d = register()
+        if eintrag is None:
+            d.pop(schluessel, None)
+        else:
+            d[schluessel] = eintrag
+        fd, neu = tempfile.mkstemp(dir=DATEN, prefix=".programme-", suffix=".neu")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(d, f, indent=1, ensure_ascii=False)
+            os.replace(neu, REGISTER)
+        except BaseException:
+            try:
+                os.unlink(neu)
+            except OSError:
+                pass
+            raise
 
 
 def updates_suchen():

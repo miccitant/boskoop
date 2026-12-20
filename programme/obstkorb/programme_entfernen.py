@@ -15,6 +15,7 @@ Mac): Pakete, ohne die ein Mint-/boskoop-Grundpaket wegfiele, wichtige Pakete (E
 required/important), Systemwerkzeuge aus der Erstinstallation (Ordner "Andere") und der Standard-Browser.
 Eigene Daten (Einstellungen, Dokumente) bleiben immer erhalten.
 """
+import fcntl
 import glob
 import gzip
 import json
@@ -23,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 HOME = os.path.expanduser("~")
 DATEN_HOME = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
@@ -412,19 +414,32 @@ def _eintraege_neu_lesen():
 
 def _register_weg(kennung, schluessel=None):
     """Pflücker-Register aufräumen, wenn dasselbe Programm anders gelöscht wurde"""
-    reg = _pfluecker()
-    weg = [s for s, e in reg.items() if e.get("kennung") == kennung or s == schluessel]
-    if not weg:
+    if not os.path.exists(PFLUECKER_REGISTER):
         return
-    for s in weg:
-        reg.pop(s, None)
+    # dieselbe Sperre wie pfluecker_kern.register_setzen: nie gleichzeitig mit dem Pflücker schreiben
+    neu = None
     try:
-        neu = PFLUECKER_REGISTER + ".neu"
-        with open(neu, "w", encoding="utf-8") as f:
-            json.dump(reg, f, indent=1, ensure_ascii=False)
-        os.replace(neu, PFLUECKER_REGISTER)
+        with open(PFLUECKER_REGISTER + ".sperre", "a") as sperre:
+            fcntl.flock(sperre, fcntl.LOCK_EX)
+            reg = _pfluecker()
+            weg = [s for s, e in reg.items() if e.get("kennung") == kennung or s == schluessel]
+            if not weg:
+                return
+            for s in weg:
+                reg.pop(s, None)
+            fd, neu = tempfile.mkstemp(dir=os.path.dirname(PFLUECKER_REGISTER), prefix=".programme-", suffix=".neu")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(reg, f, indent=1, ensure_ascii=False)
+            os.replace(neu, PFLUECKER_REGISTER)
+            neu = None
     except OSError:
         pass
+    finally:
+        if neu:
+            try:
+                os.unlink(neu)
+            except OSError:
+                pass
 
 
 class Fehler(Exception):
