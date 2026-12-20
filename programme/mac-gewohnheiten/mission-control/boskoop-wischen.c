@@ -82,11 +82,16 @@ static int test = 0;
 static Ebene neu, oben;        /* Fenster des neuen Schreibtischs (live), Leiste + Dock (live) */
 static int a_vollbild = 0, form_da = 0;
 static int neu_dirty = 1;
+#define STILL_MS 10000         /* so lange ohne Meldung von Touchegg: Geste gilt als losgelassen */
 static volatile int g_ende = 0, g_zaehler = 0;
-static volatile double g_prozent = 0;
+static volatile double g_prozent = 0, g_letzte = 0;   /* g_letzte: Zeit der letzten Meldung von Touchegg */
 static GDBusConnection *touchegg = NULL;
 
 static Atom A (const char *n) { return XInternAtom (d, n, False); }
+
+/* X-Fehler still schlucken: ein Fenster kann jederzeit verschwinden (BadWindow), der Vorgaenger beim schnellen
+ * zweiten Wischen auch. Ohne das beendete Xlib das Programm und das Wischen ging verloren. */
+static int fehler_still (Display *dd, XErrorEvent *e) { (void) dd; (void) e; return 0; }
 
 static double jetzt (void)
 {
@@ -507,7 +512,7 @@ static void geste_signal (GDBusConnection *c, const gchar *sender, const gchar *
   (void) c; (void) sender; (void) pfad; (void) schnittstelle; (void) daten;
   g_variant_get (werte, "(uudiut)", &typ, &richtung, &prozent, &finger, &geraet, &zeit);
   if (typ != 1) return;                 /* nur Wischen */
-  g_prozent = prozent; g_zaehler++;
+  g_prozent = prozent; g_zaehler++; g_letzte = jetzt ();
   if (strcmp (signal, "OnGestureEnd") == 0) g_ende = 1;
 }
 
@@ -603,6 +608,7 @@ int main (int argc, char **argv)
   if (getenv ("BOSKOOP_ZEITLUPE")) zeitlupe = fmax (1, atof (getenv ("BOSKOOP_ZEITLUPE")));
   test = getenv ("BOSKOOP_WISCHEN_TEST") != NULL;
   if (!(d = XOpenDisplay (NULL))) { fprintf (stderr, "boskoop-wischen: kein Bildschirm\n"); return 1; }
+  XSetErrorHandler (fehler_still);
   scr = DefaultScreen (d);
   root = RootWindow (d, scr);
   W = DisplayWidth (d, scr); H = DisplayHeight (d, scr);
@@ -720,6 +726,9 @@ int main (int argc, char **argv)
           if (b_live && neu_dirty) { neu_dirty = 0; sammeln (&neu, ziel, &neu); }
           /* noch gar keine Meldung von Touchegg: die Geste war schon vorbei, also einfach ganz wischen */
           if (g_zaehler == 0 && s > warte_bis) { fertig = 1; break; }
+          /* Touchegg weg (beendet, neu gestartet) oder das Ende ging verloren: wie losgelassen werten, sonst bliebe
+           * das Vollbild mit dem eingefrorenen Bild fuer immer liegen. Ruhende Finger melden nichts, daher grosszuegig. */
+          if (g_zaehler > 0 && (g_dbus_connection_is_closed (touchegg) || s - g_letzte > STILL_MS)) break;
           roh = fmin (1, fmax (0, g_prozent / 100.0));
           /* kein Schreibtisch mehr: nur ein Stueck nachgeben, immer zaeher */
           soll = ziel_da ? roh : NACHGEBEN * (1 - exp (-roh * 3));
