@@ -77,6 +77,13 @@ Beim Abmelden sterben bamfdaemon, xfce4-notifyd und die Portale mit dem Bildschi
 Startlimit neu und gibt auf. Beim nächsten Anmelden wartete Plank dann 25 s auf bamf (Dock nach 32,7 s statt 6 s,
 gemessen). `/etc/X11/Xsession.d/55boskoop-dienste-frisch` setzt den Fehlerzähler beim Anmelden zurück.
 
+Am MacBook Pro 2012 startete bamfdaemon beim Anmelden noch mit dem Bildschirm-Schlüssel der vorigen Sitzung
+(„Invalid MIT-MAGIC-COOKIE-1 key“), systemd gab nach fünf Versuchen in einer Sekunde auf, und die Menüleiste zeigte
+die ganze Sitzung nur die Ordnerliste (Schreibtisch, Downloads, …) statt des Programm-Menüs. Deshalb gibt das
+Skript jetzt auch `DISPLAY` und `XAUTHORITY` an systemd weiter, und `bamfdaemon-bleibt.conf`
+(`/etc/systemd/user/bamfdaemon.service.d/boskoop.conf`) lässt ihn alle 3 Sekunden neu versuchen, höchstens
+3 Minuten lang.
+
 ## Startbildschirm der Firmware schwarz (`boskoop-startfarbe`)
 
 Ältere Macs (z. B. MacBook Pro 2012) zeigen beim Einschalten den hellgrauen Apple-Hintergrund mit Apfel, und der

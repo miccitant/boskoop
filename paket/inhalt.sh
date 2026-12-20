@@ -66,6 +66,7 @@ put $C/programme/flink/casper-md5check-nur-stick.conf etc/systemd/system/casper-
 # Aktualisierungen schneller (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/apt-schlank.conf etc/apt/apt.conf.d/60boskoop-schlank 644
 put $C/programme/flink/pk-debconf-sparsam.conf etc/systemd/user/pk-debconf-helper.service.d/boskoop.conf 644
+put $C/programme/flink/bamfdaemon-bleibt.conf etc/systemd/user/bamfdaemon.service.d/boskoop.conf 644
 # Startbildschirm (Plymouth): Pixel-Apfel statt Linux Mint
 for f in "$C"/extras/startbild/boskoop/*; do put "$f" "usr/share/plymouth/themes/boskoop/$(basename "$f")" 644; done
 mkdir -p "$R/etc/polkit-1/rules.d"

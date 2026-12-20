@@ -5,4 +5,7 @@
 if command -v systemctl >/dev/null 2>&1; then
     systemctl --user reset-failed bamfdaemon.service xfce4-notifyd.service xdg-desktop-portal.service \
         xdg-desktop-portal-gtk.service xdg-desktop-portal-xapp.service >/dev/null 2>&1 || true
+    # Bildschirm und dessen Schluessel der neuen Sitzung gleich weitergeben: sonst startet bamfdaemon (Menueleiste,
+    # Dock) mit dem Schluessel der vorigen Sitzung und scheitert mit "Invalid MIT-MAGIC-COOKIE-1 key".
+    [ -n "$DISPLAY" ] && systemctl --user import-environment DISPLAY XAUTHORITY >/dev/null 2>&1 || true
 fi
