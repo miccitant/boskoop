@@ -67,5 +67,25 @@ try:
 except Exception as e:  # noqa: BLE001
     pruef("Firmware haengt: keine Firmware-Updates, kein Absturz (%s)" % type(e).__name__, False)
 
+# ---- Installieren mit Fehler: kein "alles aktuell" speichern
+import io  # noqa: E402
+import contextlib  # noqa: E402
+akt.STAND = os.path.join(T, "stand.json")
+akt.LOG = os.path.join(T, "log")
+akt.sprache_setzen = lambda s: None
+akt.apt_cache = lambda auffrischen: object()
+akt.sperrliste = lambda extra: []
+akt.apt_updates = lambda cache, liste: [{"pakete": ["sl"]}]
+akt.flatpak_updates = lambda art: []
+for geklappt in (False, True):
+    akt.apt_installieren = lambda pakete, g=geklappt: g
+    os.path.exists(akt.STAND) and os.remove(akt.STAND)
+    with contextlib.redirect_stdout(io.StringIO()):
+        rc = akt.installieren({"sprache": "", "auslassen": [], "firmware": False})
+    if geklappt:
+        pruef("Installieren geklappt: Stand 'aktuell' gespeichert", rc == 0 and os.path.exists(akt.STAND))
+    else:
+        pruef("Installieren gescheitert: kein Stand 'aktuell'", rc == 1 and not os.path.exists(akt.STAND))
+
 print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
 sys.exit(FEHLER)

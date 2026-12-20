@@ -367,15 +367,18 @@ def installieren(a):
                     neustart = True
     neustart = neustart or os.path.exists("/run/reboot-required")
     log("---- Softwareupdate fertig, Fehler: %s" % (",".join(fehler) or "keine"))
-    try:
-        os.makedirs(os.path.dirname(STAND), exist_ok=True)
-        with open(STAND + ".neu", "w", encoding="utf-8") as f:
-            json.dump({"zeit": int(time.time()), "anzahl": 0, "apt": [], "boskoop": None, "flatpak": [],
-                       "firmware": [], "installiert": True}, f)
-        os.chmod(STAND + ".neu", 0o644)
-        os.replace(STAND + ".neu", STAND)
-    except OSError:
-        pass
+    # "alles aktuell" nur, wenn auch alles geklappt hat: sonst zeigte die Seite nach einem Fehlschlag beim
+    # naechsten Oeffnen "aktuell", bis die Suche im Hintergrund das korrigierte
+    if not fehler:
+        try:
+            os.makedirs(os.path.dirname(STAND), exist_ok=True)
+            with open(STAND + ".neu", "w", encoding="utf-8") as f:
+                json.dump({"zeit": int(time.time()), "anzahl": 0, "apt": [], "boskoop": None, "flatpak": [],
+                           "firmware": [], "installiert": True}, f)
+            os.chmod(STAND + ".neu", 0o644)
+            os.replace(STAND + ".neu", STAND)
+        except OSError:
+            pass
     if fehler:
         melde("FEHLER " + json.dumps({"teile": fehler, "log": log_ende()}, ensure_ascii=False))
     melde("FERTIG " + json.dumps({"neustart": neustart, "abmelden": abmelden and not neustart,
