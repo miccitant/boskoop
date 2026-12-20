@@ -1802,7 +1802,8 @@ class Softwareupdate:
         self.melden()
         try:
             os.makedirs(os.path.dirname(SU_LAEUFT), exist_ok=True)
-            open(SU_LAEUFT, "w").close()
+            with open(SU_LAEUFT, "w") as f:
+                f.write(str(os.getpid()))      # der Melder erkennt daran eine liegengebliebene Marke
         except OSError:
             pass
         threading.Thread(target=self._installieren, daemon=True).start()

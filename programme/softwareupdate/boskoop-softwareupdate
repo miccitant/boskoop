@@ -197,6 +197,26 @@ def automatisch_an():
     return os.path.exists("/var/lib/linuxmint/mintupdate-automatic-upgrades-enabled")
 
 
+def laeuft_gerade():
+    """Installieren die Systemeinstellungen gerade? Die Marke enthaelt deren Prozessnummer. Eine liegengebliebene
+    Marke (Einstellungen mit Cmd+Q beendet, abgestuerzt, abgemeldet) schaltete den Melder sonst fuer immer stumm."""
+    p = os.path.join(CACHE, "softwareupdate-laeuft")
+    try:
+        inhalt = open(p, encoding="utf-8").read().strip()
+        alter = time.time() - os.path.getmtime(p)
+    except OSError:
+        return False
+    if inhalt.isdigit() and os.path.exists("/proc/" + inhalt):
+        return True
+    if not inhalt and alter < 3600:     # Marke aelterer Fassung ohne Nummer: eine Stunde gilt sie
+        return True
+    try:
+        os.remove(p)
+    except OSError:
+        pass
+    return False
+
+
 def runde():
     m = merker_lesen()
     # 1. Neustart nach einem Update (auch nach automatischen) einmal pro Systemstart anbieten
@@ -208,7 +228,7 @@ def runde():
                    [("neustart", _("Neu starten")), ("spaeter", _("Später"))],
                    lambda w: w == "neustart" and neu_starten())
     # 2. Neue Updates melden
-    if os.path.exists(os.path.join(CACHE, "softwareupdate-laeuft")):
+    if laeuft_gerade():
         return
     erg = suchen(ohne_passwort())
     if not erg:
