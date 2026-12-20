@@ -71,12 +71,6 @@ wechseln“ an, zeigt es nichts (xfdesktop wählt dann ohnehin ein neues Bild); 
 gewählt, zeigt es diese Farbe. Gibt es keinen Eintrag für den Bildschirm und mehrere verschiedene Bilder, zeigt
 es lieber nichts als ein falsches.
 
-Danach bleibt das Programm die Sitzung über (schläft, bis sich `_XROOTPMAP_ID` ändert) und macht xfdesktops Bild zum
-echten Hintergrund des Wurzelfensters. Grund: X läuft mit `-background none`; endet beim Abmelden der Compositor,
-malte der X-Server darunter nichts, und es blitzte der alte Bildschirminhalt auf, das Anmeldefenster mit seinem
-Standardbild (gemeldet am MacBook Pro 2012). Der X-Server hält das Bild selbst fest, auch wenn xfdesktop es freigibt,
-also kein zusätzlicher Speicher. Getestet mit Xvfb: Bild bleibt nach Ende von xfdesktop und des Programms stehen.
-
 ## Dock nach Ab- und Anmelden sofort da (`xsession-dienste-frisch`)
 
 Beim Abmelden sterben bamfdaemon, xfce4-notifyd und die Portale mit dem Bildschirm, systemd startet sie bis zum
