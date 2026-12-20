@@ -46,6 +46,7 @@ typedef struct
   PolkitAgentSession *sitzung;
   gboolean wartet;              /* PAM wartet auf eine Eingabe */
   gboolean ok_gedrueckt;        /* OK kam, bevor PAM gefragt hat */
+  gboolean gefragt;             /* PAM hat in dieser Sitzung schon etwas gefragt */
 } Anfrage;
 
 static GQueue wartend = G_QUEUE_INIT;
@@ -310,6 +311,9 @@ antworten (Anfrage *a)
   a->wartet = a->ok_gedrueckt = FALSE;
   eingabe_frei (FALSE);
   polkit_agent_session_response (a->sitzung, gtk_entry_get_text (GTK_ENTRY (F.feld)));
+  /* gleich leeren: fragt PAM danach noch etwas mit sichtbarer Eingabe (Code, PIN), stuende sonst das eben
+   * gesendete Passwort im Klartext da, und OK schickte es ein zweites Mal */
+  gtk_entry_set_text (GTK_ENTRY (F.feld), "");
 }
 
 static void
@@ -367,7 +371,10 @@ anderer_gewaehlt (GtkComboBox *wahl, gpointer daten)
       polkit_agent_session_cancel (a->sitzung);
       g_clear_object (&a->sitzung);
     }
+  /* die neue Sitzung hat noch nichts gefragt: ein OK jetzt darf nicht sofort etwas an sie schicken */
+  a->wartet = a->ok_gedrueckt = FALSE;
   gtk_entry_set_text (GTK_ENTRY (F.feld), "");
+  gtk_entry_set_visibility (GTK_ENTRY (F.feld), FALSE);
   gtk_widget_hide (F.hinweis);
   sitzung_starten (a);
 }
@@ -557,7 +564,7 @@ pam_fragt (PolkitAgentSession *s, const char *frage, gboolean sichtbar, gpointer
     }
   g_free (klein);
   gtk_entry_set_visibility (GTK_ENTRY (F.feld), sichtbar);
-  a->wartet = TRUE;
+  a->wartet = a->gefragt = TRUE;
   if (a->ok_gedrueckt)
     antworten (a);
   else
@@ -582,6 +589,14 @@ pam_fertig (PolkitAgentSession *s, gboolean erlaubt, gpointer daten)
       fertig (a, TRUE);
       return;
     }
+  /* Ohne jede Frage abgelehnt (Helfer fehlt oder darf nicht, Konto gesperrt): nicht sofort neu starten, das gaebe
+   * eine Endlosschleife mit dauerndem Schuetteln. Abbrechen, das aufrufende Programm bekommt "nicht erlaubt". */
+  if (!a->gefragt)
+    {
+      g_printerr ("boskoop-passwort: Anmeldung abgelehnt, ohne nach einem Passwort zu fragen\n");
+      fertig (a, FALSE);
+      return;
+    }
   /* falsches Passwort: schuetteln, Feld leeren, noch einmal fragen */
   g_signal_handlers_disconnect_by_data (a->sitzung, a);
   g_clear_object (&a->sitzung);
@@ -595,6 +610,7 @@ pam_fertig (PolkitAgentSession *s, gboolean erlaubt, gpointer daten)
 static void
 sitzung_starten (Anfrage *a)
 {
+  a->gefragt = FALSE;
   a->sitzung = polkit_agent_session_new (a->wer, a->cookie);
   g_signal_connect (a->sitzung, "request", G_CALLBACK (pam_fragt), a);
   g_signal_connect (a->sitzung, "show-info", G_CALLBACK (pam_meldet), a);
