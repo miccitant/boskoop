@@ -1353,7 +1353,81 @@ def update_versprechen():
     return _("boskoop bekommt Sicherheitsupdates bis April 2029 – kostenlos.")
 
 
-def page_fertig():
+SU_HELFER = "/usr/local/sbin/boskoop-aktualisieren"
+SU_AUTO = "/var/lib/linuxmint/mintupdate-automatic-upgrades-enabled"
+
+
+def darf_auto_updates():
+    """Nur Administratoren am installierten Mac (nicht im Live-System) duerfen das systemweit umstellen."""
+    if not os.path.exists(SU_HELFER) or not shutil.which("pkexec"):
+        return False
+    if "boot=casper" in _read("/proc/cmdline"):
+        return False
+    import grp
+    import pwd
+    name = pwd.getpwuid(os.getuid()).pw_name
+    for g in ("sudo", "admin"):
+        try:
+            e = grp.getgrnam(g)
+        except KeyError:
+            continue
+        if name in e.gr_mem or os.getgid() == e.gr_gid:
+            return True
+    return False
+
+
+def auto_updates_karte(live):
+    """Wie am Mac: Sicherheitsupdates kommen von selbst. Dieselbe Einstellung wie in
+    Systemeinstellungen > Allgemein > Softwareupdate (Mints eigener Zeitplan, mintupdate-automation)."""
+    karte = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+    karte.get_style_context().add_class("karte")
+    karte.set_size_request(600, -1)
+    karte.set_halign(Gtk.Align.CENTER)
+    txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    txt.pack_start(lab(_("Updates automatisch installieren"), "kartentitel"), False, False, 0)
+    txt.pack_start(lab(_("Empfohlen, wie am Mac: Sicherheitsupdates kommen einmal am Tag von selbst, wenn der Mac "
+                         "am Strom hängt. Ändern kannst du das jederzeit in den Systemeinstellungen unter "
+                         "Softwareupdate."), "klein"), False, False, 0)
+    karte.pack_start(txt, True, True, 0)
+    spin = Gtk.Spinner()
+    karte.pack_start(spin, False, False, 0)
+    sw = Gtk.Switch()
+    sw.set_valign(Gtk.Align.CENTER)
+    sw.set_active(os.path.exists(SU_AUTO) if live else True)
+
+    def umgestellt(_sw, an):
+        if not live:
+            return False
+        sw.set_sensitive(False)
+        spin.start()
+
+        def arbeit():
+            try:
+                r = run("pkexec", SU_HELFER, "automatisch", "an" if an else "aus", timeout=120)
+            except subprocess.TimeoutExpired:
+                r = None
+            okay = r is not None and r.returncode == 0
+            if okay:
+                run("gsettings", "set", "com.linuxmint.updates", "auto-update-flatpaks", "true" if an else "false")
+            GLib.idle_add(fertig, okay)
+
+        def fertig(okay):
+            spin.stop()
+            sw.set_sensitive(True)
+            sw.set_state(an if okay else not an)
+            if not okay:
+                sw.set_active(not an)
+            return False
+
+        threading.Thread(target=arbeit, daemon=True).start()
+        return True
+
+    sw.connect("state-set", umgestellt)
+    karte.pack_start(sw, False, False, 0)
+    return karte
+
+
+def page_fertig(live=True):
     b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
     b.set_valign(Gtk.Align.CENTER)
     b.set_halign(Gtk.Align.CENTER)
@@ -1364,6 +1438,8 @@ def page_fertig():
     v = update_versprechen()
     if v:
         b.pack_start(lab(v, "klein", xalign=0.5), False, False, 0)
+    if not live or darf_auto_updates():
+        b.pack_start(auto_updates_karte(live), False, False, 4)
     # Hilfe und Rueckmeldung: die meisten finden sonst nie zu den Fragen und Formularen
     karte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     karte.get_style_context().add_class("karte")
@@ -1446,7 +1522,7 @@ class Tour(Gtk.Window):
         laptop = hat_akku() or bool(os.environ.get("BOSKOOP_GERAET"))
         self.pages = [p for p in (page_hallo(), page_hilfen(), GeraetPage(live), page_tastatur(),
                                   page_trackpad() if laptop or hat_trackpad() else None, page_desktop(), page_finder(),
-                                  page_akku() if laptop else None, page_umzug(), ExtrasPage(live), page_fertig()) if p]
+                                  page_akku() if laptop else None, page_umzug(), ExtrasPage(live), page_fertig(live)) if p]
         for i, p in enumerate(self.pages):
             p.set_margin_start(48)
             p.set_margin_end(48)

@@ -169,7 +169,13 @@ if command -v ufw >/dev/null 2>&1; then
         ufw allow from "$netz" to any port 6001:6002 proto udp comment 'boskoop AirPlay Zeitabgleich' >/dev/null 2>&1 || true
         # Brieftaube und iPhone: QR-Code-Seite (nur solange das Fenster offen ist, nur aus dem Heimnetz)
         ufw allow from "$netz" to any port 53318 proto tcp comment 'boskoop Brieftaube iPhone' >/dev/null 2>&1 || true
+        # Brieftaube (LocalSend): nur aus dem Heimnetz, nicht aus jedem Netz
+        ufw allow from "$netz" to any port 53317 comment 'boskoop Brieftaube' >/dev/null 2>&1 || true
     done
+    # frueher war LocalSend aus jedem Netz erreichbar (auch IPv6): diese offenen Regeln entfernen
+    if ufw show added 2>/dev/null | grep -Eq '^ufw allow 53317(/tcp|/udp)?$'; then
+        for r in 53317/tcp 53317/udp 53317; do ufw delete allow "$r" >/dev/null 2>&1 || true; done
+    fi
 fi
 # Dock: schon installierte System-Flatpaks (z.B. Signal) sofort berichtigen; danach macht es Flatpak selbst
 T=/usr/share/flatpak/triggers/boskoop-fensterklasse.trigger
