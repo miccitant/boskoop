@@ -24,6 +24,7 @@
 LEISE_PROZENT=40; AUSGEWOGEN_PROZENT=60; GPU_PROZENT=60; LEISE_TAKT=70; AUSGEWOGEN_FENSTER=10
 LEISE_LUEFTER="68 75 88"; AUSGEWOGEN_LUEFTER="62 70 86"; POWER_LUEFTER="55 60 80"
 STANDARD=ausgewogen; SPIEL_MODUS=power
+GESETZT_PL1=   # was rapl() in diesem Lauf als Dauerleistung gesetzt hat ("zone=uW ...")
 # boskoop-klima (KLIMA=1): Luefter und Leistung in einem Regler statt mbpfan. Hoechster Anteil des
 # Drehzahlbereichs je Modus in Prozent; darueber nimmt der Regler lieber Leistung zurueck.
 KLIMA=; LEISE_DECKEL=15; AUSGEWOGEN_DECKEL=40; POWER_DECKEL=100
@@ -167,6 +168,7 @@ rapl() {   # MODUS: Dauer- und Spitzenleistung setzen
     # erst die Spitze, dann die Dauer: so liegt die Spitze nie unter der Dauerleistung
     [ -n "$k" ] && schreib "$z/constraint_${k}_power_limit_uw" "$p2"
     schreib "$z/constraint_${d}_power_limit_uw" "$p1"
+    GESETZT_PL1="$GESETZT_PL1 ${z##*/}=$p1"         # fuer klima(): den Wert des Modus, nicht was gerade drinsteht
     [ -n "$f" ] && schreib "$z/constraint_${d}_time_window_us" "$f"
   done
 }
@@ -265,10 +267,14 @@ klima() {   # MODUS
   esac
   # Dauerleistung, die der Modus gerade gesetzt hat; tiefer als rund 60 % davon geht der Regler nicht
   kp=; kz=$(zonen | head -1)
-  [ -n "$kz" ] && kd=$(grenze "$kz" long_term) && kp=$(lies "$kz/constraint_${kd}_power_limit_uw")
+  # Was rapl() eben gesetzt hat, nicht zuruecklesen: drosselt boskoop-klima gerade, hat es seinen kleineren Wert
+  # laengst wieder hineingeschrieben, und der neue Modus (z. B. Power) bliebe auf dieser Drosselung stehen.
+  for kx in $GESETZT_PL1; do [ "${kx%%=*}" = "${kz##*/}" ] && kp=${kx#*=}; done
+  [ -z "$kp" ] && [ -n "$kz" ] && kd=$(grenze "$kz" long_term) && kp=$(lies "$kz/constraint_${kd}_power_limit_uw")
   {
     echo "modus=$1"; echo "t_steigt=$4"; echo "t_voll=$5"; echo "deckel=$2"; echo "laden=${AKKU_LADEN:-1}"
-    if [ "${kp:-0}" -gt 0 ]; then awk -v p="$kp" 'BEGIN { printf "pl1=%.1f\nboden=%.1f\n", p / 1e6, p / 1e6 * 0.62 }'; fi
+    # Dezimalpunkt erzwingen: unter de_DE schriebe awk "16,8", boskoop-klima laese davon nur 16
+    if [ "${kp:-0}" -gt 0 ]; then LC_ALL=C awk -v p="$kp" 'BEGIN { printf "pl1=%.1f\nboden=%.1f\n", p / 1e6, p / 1e6 * 0.62 }'; fi
   } > "$L/klima.neu" && mv "$L/klima.neu" "$L/klima"
   [ -z "$W" ] && systemctl --no-block start boskoop-klima 2>/dev/null
   return 0
