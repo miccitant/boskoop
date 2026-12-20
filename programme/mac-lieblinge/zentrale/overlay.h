@@ -4,6 +4,7 @@
  * Tastatur und Maus kommen ueber einen Grab; ein Klick daneben oder Escape schliesst es. */
 #pragma once
 #include <gtk/gtk.h>
+#include "../../mac-kuerzel/dock-frei.h"
 
 static GtkWidget *
 overlay_neu (GtkApplication *app)
@@ -94,10 +95,25 @@ overlay_grab_weg (GtkWidget *w, GdkEventGrabBroken *e, gpointer u)
   return FALSE;
 }
 
+/* Zeiger erreicht das Dock: Overlay schliessen, sonst haelt der Grab das Dock fest (dock-frei.h) */
+static gboolean
+overlay_zug (GtkWidget *w, GdkEventMotion *e, gpointer u)
+{
+  (void) u;
+  if (g_object_get_data (G_OBJECT (w), "bleiben") || !gtk_widget_get_visible (w)) return FALSE;
+  int x, y;
+  gdk_window_get_origin (gtk_widget_get_window (w), &x, &y);
+  int bw = gtk_widget_get_allocated_width (w), bh = gtk_widget_get_allocated_height (w);
+  if (e->x_root >= x && e->y_root >= y && e->x_root < x + bw && e->y_root < y + bh) return FALSE;
+  if (zeiger_ueber_dock (gtk_widget_get_display (w))) gtk_widget_destroy (w);
+  return FALSE;
+}
+
 static void
 overlay_einrichten (GtkWidget *w)
 {
-  gtk_widget_add_events (w, GDK_BUTTON_PRESS_MASK);
+  gtk_widget_add_events (w, GDK_BUTTON_PRESS_MASK | GDK_POINTER_MOTION_MASK);
+  g_signal_connect (w, "motion-notify-event", G_CALLBACK (overlay_zug), NULL);
   g_signal_connect (w, "map-event", G_CALLBACK (overlay_gezeigt), NULL);
   g_signal_connect (w, "button-press-event", G_CALLBACK (overlay_klick), NULL);
   g_signal_connect (w, "grab-broken-event", G_CALLBACK (overlay_grab_weg), NULL);

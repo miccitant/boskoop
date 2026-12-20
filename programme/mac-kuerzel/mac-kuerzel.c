@@ -19,6 +19,7 @@
  */
 #include <gtk/gtk.h>
 #include <sys/stat.h>
+#include "dock-frei.h"
 
 static void
 setzen (gchar **feld, const gchar *wert)
@@ -95,6 +96,53 @@ umleiten (GType typ, ScrollFn neu, ScrollFn *alt)
   k->scroll_event = neu;
 }
 
+/* ---- Offenes Menue gibt das Dock frei ----
+ * Erreicht der Zeiger bei offenem Menue das Dock, schliesst sich das Menue (siehe dock-frei.h),
+ * statt Plank festzuhalten, bis man klickt. Gilt fuer alle GTK-3-Menues: Menueleiste oben,
+ * Apfelmenue, Rechtsklick-Menues. / An open menu closes when the pointer reaches the dock. */
+typedef gboolean (*ZugFn) (GtkWidget *, GdkEventMotion *);
+static ZugFn alt_menue_zug;
+
+static gboolean
+menue_zu_spaeter (gpointer daten)
+{
+  GtkWidget *w = daten;
+  /* bis ganz nach oben: Untermenue -> Menue -> Menueleiste, damit nichts aktiv haengen bleibt */
+  for (;;)
+    {
+      GtkWidget *anker = GTK_IS_MENU (w) ? gtk_menu_get_attach_widget (GTK_MENU (w)) : NULL;
+      GtkWidget *eltern = anker ? gtk_widget_get_parent (anker) : NULL;
+      if (!eltern || !GTK_IS_MENU_SHELL (eltern)) break;
+      w = eltern;
+    }
+  if (GTK_IS_MENU_SHELL (w)) gtk_menu_shell_cancel (GTK_MENU_SHELL (w));
+  g_object_set_data (G_OBJECT (daten), "boskoop-dock-zu", NULL);  /* das Menue wird wiederverwendet */
+  g_object_unref (daten);
+  return G_SOURCE_REMOVE;
+}
+
+static gboolean
+menue_zug (GtkWidget *w, GdkEventMotion *e)
+{
+  gboolean erg = alt_menue_zug ? alt_menue_zug (w, e) : FALSE;
+  if (gtk_widget_get_mapped (w) && !g_object_get_data (G_OBJECT (w), "boskoop-dock-zu")
+      && zeiger_ueber_dock (gtk_widget_get_display (w)))
+    {
+      g_object_set_data (G_OBJECT (w), "boskoop-dock-zu", GINT_TO_POINTER (1));
+      g_idle_add (menue_zu_spaeter, g_object_ref (w));
+    }
+  return erg;
+}
+
+static void
+menue_dock_frei (void)
+{
+  GtkWidgetClass *k = g_type_class_ref (GTK_TYPE_MENU);
+  if (k->motion_notify_event == menue_zug) return;
+  alt_menue_zug = k->motion_notify_event;
+  k->motion_notify_event = menue_zug;
+}
+
 /* Schalter (GtkSwitch) einfarbig wie am Mac: WhiteSur malt sie mit Farbverlauf und
  * Wellen-Animation. Eigene Regeln mit Vorrang ueber dem Thema (SETTINGS; THEME+1 reicht nicht): Akzentfarbe und
  * Hell/Dunkel kommen weiter aus dem Thema, Programme und ~/.config/gtk-3.0/gtk.css
@@ -153,6 +201,7 @@ gtk_module_init (gint *argc, gchar ***argv)
   umleiten (GTK_TYPE_COMBO_BOX,   auswahl_scroll, &alt_auswahl);
   umleiten (GTK_TYPE_SPIN_BUTTON, zahl_scroll,    &alt_zahl);
   umleiten (GTK_TYPE_SCROLLED_WINDOW, seite_scroll, &alt_seite);
+  menue_dock_frei ();
 
   if (gdk_screen_get_default ())
     schalter_flach (gdk_screen_get_default ());
