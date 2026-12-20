@@ -4,8 +4,7 @@
  * ist, mit dem Hintergrund aus _XROOTPMAP_ID, und den gibt es erst, wenn xfdesktop sein Bild geladen hat
  * (gemessen: 4,5 s spaeter). Bis dahin war der Bildschirm schwarz: das Flackern nach dem Anmelden.
  * Dieses Programm legt das Bild (oder die Farbe) des Hauptbildschirms aus xfce4-desktop.xml sofort als Hintergrund des Bildschirms an (gefuellt und
- * mittig beschnitten wie "Vergroessert"). Sobald xfdesktop seinen eigenen Hintergrund setzt, wird dessen Bild der
- * Hintergrund des Wurzelfensters (auch bei jedem spaeteren Wechsel), damit beim Abmelden nichts Altes aufblitzt.
+ * mittig beschnitten wie "Vergroessert") und raeumt sich weg, sobald xfdesktop seinen eigenen Hintergrund setzt.
  * Gestartet aus /etc/X11/Xsession.d (im Hintergrund, vor der Xfce-Sitzung).
  *
  *   boskoop-hintergrund-frueh [BILD]
@@ -216,50 +215,6 @@ static Eintrag *eintrag_waehlen(Display *d, Window wurzel)
     return &eintraege[i];
 }
 
-static int fehler_egal(Display *d, XErrorEvent *e)
-{
-    (void) d;
-    (void) e;
-    return 0;   /* z.B. ein Bild, das xfdesktop gerade freigegeben hat */
-}
-
-static int verbindung_weg(Display *d)
-{
-    (void) d;
-    exit(0);    /* Sitzung bzw. X-Server zu Ende */
-}
-
-static Pixmap eigenschaft(Display *d, Window w, Atom a)
-{
-    Atom typ;
-    int fmt;
-    unsigned long n, rest;
-    unsigned char *daten = NULL;
-    Pixmap p = None;
-    if (XGetWindowProperty(d, w, a, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success && n == 1)
-        p = *(Pixmap *) daten;
-    if (daten)
-        XFree(daten);
-    return p;
-}
-
-/* Hat jemand anderes (xfdesktop) einen Hintergrund gesetzt: ihn als Hintergrund des Wurzelfensters nehmen und das
- * eigene Bild freigeben */
-static void wurzel_folgen(Display *d, Window wurzel, Atom xroot, Atom esetroot, Pixmap *eigenes)
-{
-    Pixmap p = eigenschaft(d, wurzel, xroot);
-    if (p == None || p == *eigenes)
-        return;
-    XSetWindowBackgroundPixmap(d, wurzel, p);
-    if (*eigenes != None)
-    {
-        if (eigenschaft(d, wurzel, esetroot) == *eigenes)
-            XDeleteProperty(d, wurzel, esetroot);
-        XFreePixmap(d, *eigenes);
-        *eigenes = None;
-    }
-}
-
 int main(int argc, char **argv)
 {
     Display *d;
@@ -268,7 +223,7 @@ int main(int argc, char **argv)
     char *datei;
     GdkPixbuf *quelle, *bild;
     double s;
-    Pixmap pm = None;
+    Pixmap pm;
     XImage *xi;
     GC gc;
     Atom xroot, esetroot;
@@ -294,28 +249,28 @@ int main(int argc, char **argv)
     {
         einstellungen_lesen();
         if (!(e = eintrag_waehlen(d, wurzel)))
-            goto nachfuehren;
+            return 0;
         /* "Bild zufaellig wechseln" waehlt xfdesktop beim Start ein neues Bild: das gemerkte waere das alte */
         if (e->wechsel)
-            goto nachfuehren;
+            return 0;
         datei = e->stil == 0 ? NULL : e->bild;
         if (e->stil == 0)
         {
             /* nur eine Farbe: die zeigen (ohne gemerkte Farbe lieber nichts) */
             if (e->farben < 3)
-                goto nachfuehren;
+                return 0;
             for (x = 0; x < 3; x++)
                 farbe[x] = e->farbe[x] < 0 ? 0 : e->farbe[x] > 1 ? 1 : e->farbe[x];
         }
         else if (!datei || !*datei)
-            goto nachfuehren;
+            return 0;
     }
 
     if (datei)
     {
         quelle = gdk_pixbuf_new_from_file(datei, NULL);
         if (!quelle)
-            goto nachfuehren;
+            return 0;
     }
     else
     {
@@ -379,9 +334,8 @@ int main(int argc, char **argv)
         if (schon)
         {
             XUngrabServer(d);
-            XFreePixmap(d, pm);
-            pm = None;
-            goto nachfuehren;
+            XCloseDisplay(d);
+            return 0;
         }
     }
     XChangeProperty(d, wurzel, xroot, XA_PIXMAP, 32, PropModeReplace, (unsigned char *) &pm, 1);
@@ -389,51 +343,71 @@ int main(int argc, char **argv)
     XSetWindowBackgroundPixmap(d, wurzel, pm);
     XClearWindow(d, wurzel);
     XUngrabServer(d);
-
-nachfuehren:
-    /* Ab hier laeuft das Programm die ganze Sitzung (schlaeft, bis sich _XROOTPMAP_ID aendert):
-     * Das Bild, das xfdesktop setzt, wird auch der echte Hintergrund des Wurzelfensters. Beim Abmelden endet der
-     * Compositor; was dann noch zu sehen ist, malt der X-Server mit diesem Hintergrund. Ohne ihn (X laeuft mit
-     * "-background none") blitzte dort kurz der alte Bildschirminhalt auf: das Anmeldefenster mit seinem
-     * Standardbild. Der X-Server haelt das Bild selbst fest, auch wenn xfdesktop es freigibt; kein eigener Speicher. */
-    xroot = XInternAtom(d, "_XROOTPMAP_ID", False);
-    esetroot = XInternAtom(d, "ESETROOT_PMAP_ID", False);
-    XSetErrorHandler(fehler_egal);
-    XSetIOErrorHandler(verbindung_weg);
     XSelectInput(d, wurzel, PropertyChangeMask);
-    wurzel_folgen(d, wurzel, xroot, esetroot, &pm);
     XFlush(d);
+
+    /* warten, bis xfdesktop seinen Hintergrund setzt (hoechstens 60 s), dann aufraeumen: das Bild gehoert diesem
+     * Programm und verschwindet mit ihm aus dem Speicher des X-Servers */
     ende = time(NULL) + 60;
-    for (;;)
+    while (time(NULL) < ende)
     {
         while (XPending(d))
         {
             XEvent ev;
             XNextEvent(d, &ev);
             if (ev.type == PropertyNotify && ev.xproperty.atom == xroot)
-                wurzel_folgen(d, wurzel, xroot, esetroot, &pm);
+            {
+                Atom typ;
+                int fmt;
+                unsigned long n, rest;
+                unsigned char *daten = NULL;
+                Pixmap jetzt = None;
+                if (XGetWindowProperty(d, wurzel, xroot, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success
+                    && n == 1)
+                    jetzt = *(Pixmap *) daten;
+                if (daten)
+                    XFree(daten);
+                if (jetzt != pm)
+                    goto fertig;
+            }
         }
-        if (pm != None && time(NULL) >= ende)
-        {
-            /* niemand hat uebernommen: Eigenschaften wegnehmen, damit nichts auf ein geloeschtes Bild zeigt */
-            XGrabServer(d);
-            if (eigenschaft(d, wurzel, xroot) == pm)
-                XDeleteProperty(d, wurzel, xroot);
-            if (eigenschaft(d, wurzel, esetroot) == pm)
-                XDeleteProperty(d, wurzel, esetroot);
-            XUngrabServer(d);
-            XSetWindowBackground(d, wurzel, BlackPixel(d, DefaultScreen(d)));
-            XFreePixmap(d, pm);
-            pm = None;
-        }
-        XFlush(d);
         {
             fd_set fds;
-            struct timeval tv = {pm != None ? 1 : 3600, 0};
+            struct timeval tv = {1, 0};
             FD_ZERO(&fds);
             FD_SET(ConnectionNumber(d), &fds);
             select(ConnectionNumber(d) + 1, &fds, NULL, NULL, &tv);
         }
     }
+    /* niemand hat uebernommen: Eigenschaften wegnehmen, damit nichts auf ein geloeschtes Bild zeigt */
+    XGrabServer(d);
+    {
+        Atom typ;
+        int fmt;
+        unsigned long n, rest;
+        unsigned char *daten = NULL;
+        if (XGetWindowProperty(d, wurzel, xroot, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success
+            && n == 1 && *(Pixmap *) daten == pm)
+            XDeleteProperty(d, wurzel, xroot);
+        if (daten)
+            XFree(daten);
+    }
+    XUngrabServer(d);
+fertig:
+    /* ESETROOT nur entfernen, wenn es noch auf unser Bild zeigt */
+    {
+        Atom typ;
+        int fmt;
+        unsigned long n, rest;
+        unsigned char *daten = NULL;
+        if (XGetWindowProperty(d, wurzel, esetroot, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success
+            && n == 1 && *(Pixmap *) daten == pm)
+            XDeleteProperty(d, wurzel, esetroot);
+        if (daten)
+            XFree(daten);
+    }
+    XSetWindowBackground(d, wurzel, BlackPixel(d, DefaultScreen(d)));
+    XFreePixmap(d, pm);
+    XCloseDisplay(d);
     return 0;
 }
