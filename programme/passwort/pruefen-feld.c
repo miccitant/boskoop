@@ -88,6 +88,24 @@ main (int argc, char **argv)
   pam_fertig (a->sitzung, FALSE, a);
   pruef ("ohne Frage abgelehnt: kein Neustart (keine Endlosschleife)", gestartet == vorher && aktuell == NULL);
 
+  /* 4. anderes Konto gewaehlt, nachdem PAM schon gefragt hatte: OK schickt nichts, bevor die neue Sitzung fragt */
+  a = neue_anfrage ();
+  a->wer_darf = g_list_append (g_list_append (NULL, polkit_unix_user_new (1000)), polkit_unix_user_new (1001));
+  a->wer = a->wer_darf->data;
+  F.wahl = gtk_combo_box_text_new ();
+  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (F.wahl), "eins");
+  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (F.wahl), "zwei");
+  pam_fragt (a->sitzung, "Password: ", FALSE, a);
+  gtk_combo_box_set_active (GTK_COMBO_BOX (F.wahl), 1);
+  anderer_gewaehlt (GTK_COMBO_BOX (F.wahl), NULL);
+  gesendet[0] = 0;
+  gtk_entry_set_text (GTK_ENTRY (F.feld), "fuer-konto-zwei");
+  ok_geklickt (NULL, NULL);
+  pruef ("Kontowechsel: OK wartet auf die Frage der neuen Sitzung", gesendet[0] == 0);
+  pam_fragt (a->sitzung, "Password: ", FALSE, a);
+  pruef ("... und schickt dann das Passwort", g_strcmp0 (gesendet, "fuer-konto-zwei") == 0);
+  fertig (a, FALSE);
+
   printf (fehler ? "Es gab Fehler.\n" : "Alles in Ordnung.\n");
   return fehler;
 }

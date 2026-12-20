@@ -371,7 +371,10 @@ anderer_gewaehlt (GtkComboBox *wahl, gpointer daten)
       polkit_agent_session_cancel (a->sitzung);
       g_clear_object (&a->sitzung);
     }
+  /* die neue Sitzung hat noch nichts gefragt: ein OK jetzt darf nicht sofort etwas an sie schicken */
+  a->wartet = a->ok_gedrueckt = FALSE;
   gtk_entry_set_text (GTK_ENTRY (F.feld), "");
+  gtk_entry_set_visibility (GTK_ENTRY (F.feld), FALSE);
   gtk_widget_hide (F.hinweis);
   sitzung_starten (a);
 }
