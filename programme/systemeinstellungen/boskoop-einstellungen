@@ -4314,6 +4314,9 @@ def bereich_mitteilungen(fenster):
 
 FOKUS_PLAN = os.path.join(HOME, ".config/boskoop/fokus-zeitplan")
 FOKUS_TIMER_DIR = os.path.join(HOME, ".config/systemd/user/boskoop-fokus.timer.d")
+# da, solange der Zeitplan (nicht der Mensch) "Nicht stoeren" eingeschaltet hat
+FOKUS_VOM_PLAN = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "boskoop",
+                              "fokus-vom-plan")
 
 
 def fokus_plan_lesen():
@@ -4362,12 +4365,23 @@ def fokus_plan_anwenden(beim_start=True):
         return
     if fokus_im_plan(plan):
         xset(NOT, "/do-not-disturb", "bool", True)
+        try:
+            os.makedirs(os.path.dirname(FOKUS_VOM_PLAN), exist_ok=True)
+            open(FOKUS_VOM_PLAN, "w").close()
+        except OSError:
+            pass
         return
     lt = time.localtime()
     m = lt.tm_hour * 60 + lt.tm_min
     ende = int(plan[1][:2]) * 60 + int(plan[1][3:])
-    if (m - ende) % 1440 < 5 or not beim_start:
+    # Hat der Zeitplan selbst eingeschaltet, auch spaeter aus: schlief der Mac ueber das Ende hinaus (der Timer laeuft
+    # dann erst beim Aufwachen) oder war er aus, blieb "Nicht stoeren" sonst den ganzen Tag an
+    if (m - ende) % 1440 < 5 or not beim_start or os.path.exists(FOKUS_VOM_PLAN):
         xset(NOT, "/do-not-disturb", "bool", False)
+        try:
+            os.remove(FOKUS_VOM_PLAN)
+        except OSError:
+            pass
 
 
 def bereich_fokus(fenster):
