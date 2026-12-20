@@ -6,7 +6,7 @@ set -e
 D=$(cd "$(dirname "$0")" && pwd)
 Z=${1:-/usr/local/bin}
 mkdir -p "$Z"
-G=$(pkg-config --cflags --libs gtk+-3.0)
+G=$(pkg-config --cflags --libs gtk+-3.0 x11)
 cc -O2 -o "$Z/boskoop-nachtschicht" "$D/nachtschicht/boskoop-nachtschicht.c" -lX11 -lXrandr -lm
 cc -O2 -o "$Z/boskoop-fensterwechsel" "$D/fensterwechsel/boskoop-fensterwechsel.c" -lX11
 cc -O2 -o "$Z/boskoop-diktat-taste" "$D/diktat/boskoop-diktat-taste.c"
