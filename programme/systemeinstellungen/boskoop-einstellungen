@@ -2022,9 +2022,12 @@ def bereich_softwareupdate(fenster):
             status.remove(c)
             c.destroy()
         z = su.zustand
-        if z in ("leer", "suche"):
+        # Auch die Suche gleich beim Oeffnen (mit dem letzten Ergebnis im Hintergrund) sieht
+        # aus wie "Erneut suchen": drehendes Rad, kein Knopf, der nichts tut.
+        if z in ("leer", "suche") or (su.im_hintergrund and z in ("liste", "aktuell")):
             status.pack_start(kasten(kopfzeile("spinner", _("Suche nach Updates …"),
-                                               _("Das dauert meist nur einen Moment."))), False, False, 0)
+                                               _("Startet gleich nach der Suche …") if su.nachher_installieren
+                                               else _("Das dauert meist nur einen Moment."))), False, False, 0)
         elif z == "aktuell":
             status.pack_start(kasten(
                 kopfzeile(("gruen", "object-select-symbolic"), _("Dein Mac ist auf dem neuesten Stand"),
