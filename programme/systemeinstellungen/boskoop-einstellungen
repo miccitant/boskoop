@@ -13,6 +13,7 @@ Aufruf:
   boskoop-einstellungen --bild DATEI [BEREICH]   Bildschirmfoto des Fensters speichern (zum Pruefen)
 """
 import configparser
+import contextlib
 import gettext
 import glob
 import json
@@ -72,6 +73,28 @@ def run(*cmd, timeout=6, eingabe=None):
         return r.stdout
     except (OSError, subprocess.SubprocessError):
         return ""
+
+
+
+@contextlib.contextmanager
+def sicher_schreiben(pfad):
+    """Wie open(pfad, "w"), aber erst in eine Nebendatei und dann in einem Zug ausgetauscht. Andere Programme lesen
+    diese Dateien mit (Touchegg, Heiße Ecken, Textersetzung, musik-leiser …): Sie sehen nie eine halbe Datei, und ein
+    Absturz oder eine volle Platte mitten im Schreiben lässt die alte Datei stehen statt einer leeren."""
+    ziel = os.path.realpath(pfad)     # Verknüpfung bleibt Verknüpfung
+    neu = ziel + ".neu"
+    try:
+        with open(neu, "w", encoding="utf-8") as f:
+            yield f
+        if os.path.exists(ziel):
+            shutil.copymode(ziel, neu)
+        os.replace(neu, ziel)
+    except BaseException:
+        try:
+            os.unlink(neu)
+        except OSError:
+            pass
+        raise
 
 
 def ok(*cmd, timeout=20):
@@ -2958,7 +2981,7 @@ def akzent_aufraeumen(behalten):
 
 def akzent_setzen(akzent):
     os.makedirs(os.path.dirname(AKZENT_DATEI), exist_ok=True)
-    with open(AKZENT_DATEI, "w") as f:
+    with sicher_schreiben(AKZENT_DATEI) as f:
         f.write(akzent + "\n")
     modus_setzen(modus_jetzt())
 
@@ -3042,7 +3065,7 @@ def keepass_leiste(m):
         zeilen.insert(zeilen.index("[GUI]") + 1, wert)
     else:
         zeilen += ["", "[GUI]", wert]
-    with open(p, "w", encoding="utf-8") as f:
+    with sicher_schreiben(p) as f:
         f.write("\n".join(zeilen) + "\n")
 
 
@@ -3127,7 +3150,7 @@ def gtk_ini_setzen(schluessel, wert):
         cp.add_section("Settings")
     cp.set("Settings", schluessel, wert)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w", encoding="utf-8") as f:
+    with sicher_schreiben(p) as f:
         cp.write(f, space_around_delimiters=False)
 
 
@@ -3347,7 +3370,7 @@ def lupe_aus_lesen():
 
 def lupe_aus_schreiben(aus):
     os.makedirs(os.path.dirname(LUPE_CONF), exist_ok=True)
-    with open(LUPE_CONF, "w", encoding="utf-8") as f:
+    with sicher_schreiben(LUPE_CONF) as f:
         f.write("# Lupe: diese Ergebnisse nicht zeigen (boskoop-einstellungen)\n")
         f.write("aus=%s\n" % ",".join(k for k, _n in LUPE_KATEGORIEN if k in aus))
 
@@ -3420,7 +3443,7 @@ def ecken_lesen():
 def ecken_schreiben(werte):
     p = os.path.join(GLib.get_user_config_dir(), "boskoop", "ecken.conf")
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w", encoding="utf-8") as f:
+    with sicher_schreiben(p) as f:
         f.write("# Aktive Ecken (boskoop-einstellungen)\n")
         for e in ECKEN:
             f.write("%s=%s\n" % (e, werte[e]))
@@ -4377,10 +4400,10 @@ def fokus_plan_setzen(plan):
         return
     von, bis = plan
     os.makedirs(os.path.dirname(FOKUS_PLAN), exist_ok=True)
-    with open(FOKUS_PLAN, "w") as f:
+    with sicher_schreiben(FOKUS_PLAN) as f:
         f.write("von=%s\nbis=%s\n" % (von, bis))
     os.makedirs(FOKUS_TIMER_DIR, exist_ok=True)
-    with open(os.path.join(FOKUS_TIMER_DIR, "zeiten.conf"), "w") as f:
+    with sicher_schreiben(os.path.join(FOKUS_TIMER_DIR, "zeiten.conf")) as f:
         f.write("# von boskoop-einstellungen (Fokus > Zeitplan)\n[Timer]\nOnCalendar=*-*-* %s:00\n"
                 "OnCalendar=*-*-* %s:00\n" % (von, bis))
     ok("systemctl", "--user", "daemon-reload")
@@ -4618,7 +4641,7 @@ def musik_leiser_lesen():
 
 def musik_leiser_schreiben(an, staerke):
     os.makedirs(os.path.dirname(MUSIK_LEISER_CONF), exist_ok=True)
-    with open(MUSIK_LEISER_CONF, "w") as f:
+    with sicher_schreiben(MUSIK_LEISER_CONF) as f:
         f.write("an=%d\nstaerke=%d\n" % (1 if an else 0, staerke))
     if an:
         start("boskoop-musik-leiser")      # laeuft es schon, beendet sich der zweite sofort wieder
@@ -5098,7 +5121,7 @@ def tipphilfen_setzen(**neu):
     werte = tipphilfen_lesen()
     werte.update(neu)
     os.makedirs(os.path.dirname(TIPP_CONF), exist_ok=True)
-    with open(TIPP_CONF, "w", encoding="utf-8") as f:
+    with sicher_schreiben(TIPP_CONF) as f:
         for k, v in werte.items():
             f.write("%s=%s\n" % (k, "an" if v else "aus"))
     tipphilfen_neu()
@@ -5125,7 +5148,7 @@ def textersetzung_lesen():
 
 def textersetzung_schreiben(paare):
     os.makedirs(os.path.dirname(TIPP_LISTE), exist_ok=True)
-    with open(TIPP_LISTE, "w", encoding="utf-8") as f:
+    with sicher_schreiben(TIPP_LISTE) as f:
         f.write("# Kürzel<TAB>Ersatz (boskoop Textersetzung, Systemeinstellungen > Tastatur)\n")
         for k, v in paare:
             k = k.strip().replace("\t", " ")
@@ -5315,7 +5338,7 @@ def geste_setzen(gesten, ein, neu_starten=True):
             text = aus.sub(lambda m: m.group(1), text)
         else:
             text = an.sub(lambda m: m.group(0) if "--" in m.group(0) else "<!--aus " + m.group(0) + " aus-->", text)
-    with open(TOUCHEGG_CONF, "w", encoding="utf-8") as f:
+    with sicher_schreiben(TOUCHEGG_CONF) as f:
         f.write(text if text.endswith("\n") else text + "\n")
     if neu_starten:
         touchegg_neu()
@@ -5342,7 +5365,7 @@ def dreifinger_setzen(an):
         if 'type="SWIPE"' in z:
             z = z.replace(alt, neu)
         zeilen.append(z)
-    with open(t, "w", encoding="utf-8") as f:
+    with sicher_schreiben(t) as f:
         f.write("".join(zeilen))
     touchegg_neu()
 
@@ -5362,7 +5385,7 @@ def schwung_schreiben(werte):
     for k, v in werte.items():
         if k not in gesetzt:
             neu.append("%s = %s" % (k, v))
-    with open(p, "w", encoding="utf-8") as f:
+    with sicher_schreiben(p) as f:
         f.write("\n".join(neu) + "\n")
     # Schwung neu starten, damit es die Werte liest
     pfad = shutil.which("schwung")
