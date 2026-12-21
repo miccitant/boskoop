@@ -76,6 +76,8 @@ def als_root(*args):
         try:
             r = subprocess.run(vorne + [HELFER] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, timeout=180)
+        except subprocess.TimeoutExpired as e:
+            return False, str(e)     # der Helfer laeuft evtl. noch: nicht ein zweites Mal (per pkexec) starten
         except (OSError, subprocess.SubprocessError) as e:
             text = str(e)
             continue
@@ -217,8 +219,8 @@ def fenster():
                                                   "I understand: everything on this disk will be erased."))
             self.sicher.connect("toggled", lambda *_: self.knopf_pruefen())
             self.box.pack_start(self.sicher, False, False, 0)
-            self.weiter, = self.knoepfe((T("Abbrechen", "Cancel"), self.destroy, False),
-                                        (T("Weiter", "Continue"), self.vorbereiten, True))[1:]
+            self.abbrechen, self.weiter = self.knoepfe((T("Abbrechen", "Cancel"), self.destroy, False),
+                                                       (T("Weiter", "Continue"), self.vorbereiten, True))
             self.bekannt = None
             self.auf_auswahl = True
             self.neu_lesen()
@@ -297,7 +299,11 @@ def fenster():
 
         # ---------- Seite 2: Installer ----------
         def vorbereiten(self):
+            # ab hier nicht mehr schliessen: der Helfer blendet die anderen Platten aus; ginge das Fenster jetzt zu,
+            # raeumte niemand mehr auf und die eingebaute Platte bliebe bis zum Neustart unsichtbar
+            self.laeuft = True
             self.weiter.set_sensitive(False)
+            self.abbrechen.set_sensitive(False)
             name = self.auswahl
             self.auf_auswahl = False
             self.hinweis.set_text(T("Einen Moment, die anderen Platten werden ausgeblendet …",
@@ -310,6 +316,7 @@ def fenster():
 
         def vorbereitet(self, ok, text):
             if not ok:
+                self.laeuft = False
                 self.seite_text(T("Das hat nicht geklappt", "That did not work"), text, "dialog-warning",
                                 [(T("Zurück", "Back"), self.seite_auswahl, True)])
                 return
