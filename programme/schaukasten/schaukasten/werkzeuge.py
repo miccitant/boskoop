@@ -629,10 +629,7 @@ def ocr_pdf_quelle(q, indizes, fortschritt=None):
     _gi.require_version("Poppler", "0.18")
     sprachen = ocr_sprachen()
     with tempfile.TemporaryDirectory(prefix="schaukasten-ocr-") as t:
-        if q.daten is not None:
-            pdf = pikepdf.open(io.BytesIO(q.daten), password=q.passwort or "")
-        else:
-            pdf = pikepdf.open(q.pfad, password=q.passwort or "")
+        pdf = q.pdf_oeffnen()
         for n, i in enumerate(indizes):
             if fortschritt:
                 GLib.idle_add(fortschritt, n, len(indizes))

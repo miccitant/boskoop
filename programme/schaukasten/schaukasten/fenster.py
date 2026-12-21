@@ -394,7 +394,8 @@ class Fenster:
             return gefunden, daten
 
         def fertig(erg):
-            if not erg or dok not in self.dokumente or dok.geaendert:
+            # wer schon markiert, hat die Seite in der Hand: Tauschen würde die alte Unterschrift löschen
+            if not erg or dok not in self.dokumente or dok.geaendert or (self.markieren and dok is self.dok):
                 return
             gefunden, daten = erg
             q.neu_laden(daten)
@@ -525,7 +526,10 @@ class Fenster:
     # ---------------------------------------------------------------- Dokument zeigen, blättern
     def dokument_zeigen(self, dok, seite=0):
         if self.markieren:
-            self._markieren_ende(False)
+            self._markieren_ende(True)      # Striche nicht wortlos wegwerfen (⌘Z nimmt sie zurück)
+        farbe = getattr(self, "_farbe", None)
+        if dok is not self.dok and farbe and farbe.get_window() and farbe.get_visible():
+            farbe.destroy()                 # die Regler gehören zum vorigen Bild
         self.dok = dok
         self.stapel.set_visible_child_name("dokument" if dok else "leer")
         self.ansicht.zeigen(dok, seite)
@@ -1100,13 +1104,18 @@ class Fenster:
         return uris
 
     # ---------------------------------------------------------------- Bildwerkzeuge
-    def _bild_ersetzen(self, fl, melden=None):
-        """Bildseite bekommt neue Fläche (alle Markierungen und Drehung sind darin eingerechnet)"""
-        s = self.dok.seiten[0]
+    def _bild_ersetzen(self, fl, melden=None, dok=None):
+        """Bildseite bekommt neue Fläche (alle Markierungen und Drehung sind darin eingerechnet).
+        dok: das Bild, für das gerechnet wurde (inzwischen kann ein anderes zu sehen sein)"""
+        dok = dok or self.dok
+        if dok not in self.dokumente:
+            return
+        s = dok.seiten[0]
         s.arbeit, s.ebenen, s.drehung = fl, [], 0
-        self.ansicht.ueberschreiben.clear()
-        self.ansicht.rechteck = None
-        self._geaendert([self.dok])
+        if dok is self.dok:
+            self.ansicht.ueberschreiben.clear()
+            self.ansicht.rechteck = None
+        self._geaendert([dok])
         if melden:
             self.melden(melden)
 
@@ -1148,7 +1157,8 @@ class Fenster:
             if getattr(self, "_farbe", None) and self._farbe.get_window():
                 self._farbe.present()
                 return
-            self._farbe = werkzeuge.FarbeAnpassen(self, self.dok.seiten[0], self._bild_ersetzen)
+            dok = self.dok
+            self._farbe = werkzeuge.FarbeAnpassen(self, dok.seiten[0], lambda fl: self._bild_ersetzen(fl, dok=dok))
 
     def hintergrund_weg(self):
         if not self.dok or self.dok.art != "bild" or not self.dok.seiten[0].bereit():
@@ -1319,6 +1329,8 @@ class Fenster:
         if dok.art == "pdf":
             return True
         e = os.path.splitext(dok.pfad or "")[1][1:].lower()
+        if e in ("tif", "tiff", "webp", "png") and sichern.mehrere_bilder(dok.pfad):
+            return False        # wir zeigen und schreiben nur das erste Bild: der Rest wäre weg
         return e in LESBAR
 
     def sichern(self, danach=None):
@@ -1355,7 +1367,14 @@ class Fenster:
 
     def _schreiben(self, d, ziel, format_, qualitaet=88, danach=None, neu_laden=True):
         """im Hintergrund schreiben; danach das Dokument aus der Datei neu öffnen"""
+        if getattr(d, "wird_gesichert", False):      # zweimal ⌘S: nicht zu zweit in dieselbe Datei schreiben
+            self.melden(_("Wird gesichert …"))
+            if danach:
+                danach(False)
+            return
+        d.wird_gesichert = True
         self.arbeitet(_("Wird gesichert …"))
+        stand = self._sicher_stand(d)
         if d.art == "bild":
             fl = d.seiten[0].fertiges_bild()
             exif = d.pfad if d.pfad and os.path.exists(d.pfad) else None
@@ -1363,26 +1382,45 @@ class Fenster:
             def arbeit():
                 sichern.bild_schreiben(fl, ziel, format_ if format_ != "bild" else None, qualitaet, exif)
         else:
+            bild = copy.copy(d)         # was jetzt zu sehen ist; am Dokument darf weitergearbeitet werden
+            bild.seiten = [s.kopie() for s in d.seiten]
+
             def arbeit():
-                sichern.pdf_schreiben(d, ziel)
+                sichern.pdf_schreiben(bild, ziel)
 
         def fertig(_e):
+            d.wird_gesichert = False
             self.arbeitet(None)
             if neu_laden:
-                self._nach_sichern(d, ziel)
+                self._nach_sichern(d, ziel, stand)
             if danach:
                 danach(True)
 
         def fehler(e):
+            d.wird_gesichert = False
             self.arbeitet(None)
             self._fehler(_("Sichern hat nicht geklappt."), str(e))
             if danach:
                 danach(False)
         werkzeuge.im_hintergrund(arbeit, fertig, fehler)
 
-    def _nach_sichern(self, d, ziel):
+    @staticmethod
+    def _sicher_stand(d):
+        """woran man sieht, ob während des Sicherns weitergearbeitet wurde"""
+        return (d.verlauf[d.stelle], d.passwort_neu,
+                [s.quelle.version for s in d.seiten if s.ist_pdf])
+
+    def _nach_sichern(self, d, ziel, stand):
         """das Dokument zeigt danach die gesicherte Datei (Markierungen bleiben änderbar)"""
         if d not in self.dokumente:
+            return
+        jetzt = self._sicher_stand(d)
+        if jetzt[0] is not stand[0] or jetzt[1:] != stand[1:] or (self.markieren and d is self.dok):
+            # inzwischen weitergearbeitet: Dokument behalten, nur merken, welcher Stand in der Datei liegt
+            d.gesichert = next((i for i, v in enumerate(d.verlauf) if v is stand[0]), -1)
+            d.pfad, d.titel = ziel, os.path.basename(ziel)
+            self._titel()
+            self._knoepfe()
             return
         seite = self.ansicht.aktuelle if d is self.dok else 0
         pw = d.passwort_neu if d.passwort_neu is not None else (
@@ -1910,7 +1948,7 @@ class Fenster:
 
     def schliessen(self):
         if self.markieren:
-            self._markieren_ende(False)
+            self._markieren_ende(True)      # angefangene Striche zählen als Änderung: also nachfragen
         offen = [d for d in self.dokumente if d.geaendert]
         if not offen:
             self.win.destroy()
