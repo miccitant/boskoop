@@ -40,5 +40,22 @@ aus=$(sh "$P/leise/zurueck.sh" 2>&1); rc=$?
 grep -q '\[ -n "\$pk" \] ||' "$P/plank-stapel/zurueck.sh" && ok "plank-stapel: prueft, ob es Pakete gibt" \
     || fehler "plank-stapel: meldet Erfolg auch ohne Plank"
 
+# 6. hintergruende: installiert nur wieder, was installiert ist (nicht frueher entfernte Hintergrund-Pakete)
+mkdir -p "$T/bin6"
+cat > "$T/bin6/dpkg-query" <<'X'
+#!/bin/sh
+case "$*" in
+  *Status-Abbrev*) printf 'un mint-backgrounds-xfce\nii mint-artwork\nrc mint-backgrounds-ulyana\n';;
+  *) printf 'mint-backgrounds-xfce\nmint-artwork\nmint-backgrounds-ulyana\n';;
+esac
+X
+printf '#!/bin/sh\necho "$*" >> "%s/apt6"\n' "$T" > "$T/bin6/apt-get"
+chmod +x "$T/bin6/"*
+sed -n '/^for p in/,/^done/p' "$P/hintergruende/zurueck.sh" > "$T/schleife6"
+PATH="$T/bin6:$PATH" sh "$T/schleife6" >/dev/null 2>&1
+[ "$(cat "$T/apt6" 2>/dev/null)" = "install --reinstall -y mint-artwork" ] \
+    && ok "hintergruende: installiert nur installierte Pakete neu" \
+    || fehler "hintergruende: installiert: $(tr '\n' ' ' < "$T/apt6" 2>/dev/null)"
+
 [ $FEHLER = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER
