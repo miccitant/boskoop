@@ -1,12 +1,13 @@
 #!/bin/sh
-# Setzt das Akku-Ladelimit. Mit Zahl: speichern + setzen. Ohne Zahl: gespeicherten Wert setzen.
+# Setzt das Akku-Ladelimit. Mit Zahl: setzen + speichern. Ohne Zahl: gespeicherten Wert setzen.
 CONF=/etc/akku-limit.conf
 if [ -n "$1" ]; then
     case "$1" in *[!0-9]*) echo "Ungueltiger Wert" >&2; exit 1;; esac
     if [ "$1" -lt 50 ] || [ "$1" -gt 100 ]; then echo "Wert 50-100" >&2; exit 1; fi
-    echo "$1" > "$CONF"
+    VAL=$1
+else
+    VAL=$(cat "$CONF" 2>/dev/null)
 fi
-VAL=$(cat "$CONF" 2>/dev/null)
 case "$VAL" in ''|*[!0-9]*) VAL=80;; esac
 # smc-akku spricht den SMC direkt an; Luefter-Dienste, die gleichzeitig ueber applesmc schreiben, kurz anhalten
 FAN=0; KLIMA=0
@@ -16,4 +17,7 @@ systemctl is-active --quiet boskoop-klima && KLIMA=1 && systemctl stop boskoop-k
 RC=$?
 [ $FAN = 1 ] && systemctl start mbpfan
 [ $KLIMA = 1 ] && systemctl start boskoop-klima
+# erst speichern, wenn es wirklich gesetzt ist: sonst zeigten Einstellungen und Klima ein Limit, das gar nicht gilt
+# (z. B. Mac ohne Ladelimit im SMC), und der Akku lud trotzdem auf 100 %
+[ $RC = 0 ] && [ -n "$1" ] && echo "$VAL" > "$CONF"
 exit $RC
