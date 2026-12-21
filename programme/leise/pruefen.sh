@@ -182,6 +182,28 @@ lz abdunkeln an >/dev/null;  hell "abdunkeln an im Akkubetrieb: gilt sofort" 60
 netzteil 1;                hell "und beim Anstecken zurueck" 80
 rm -rf "$LI/run/leise"; echo 0 > "$LI/sys/class/power_supply/ADP1/online"; lz start >/dev/null
                            hell "Einschalten im Akkubetrieb: Helligkeit bleibt" 80
+# Aufwachen und Netzteil-Wechsel zugleich (zwei "leise start" gleichzeitig): nur einmal abdunkeln, beim Anstecken
+# wieder die alte Helligkeit. Ein gebremstes "cat" stellt die ungluecklichste Reihenfolge nach: beide lesen die alte
+# Stromquelle, der zweite liest die Helligkeit erst, nachdem der erste schon abgedunkelt hat.
+mkdir -p "$LI/langsam"
+cat > "$LI/langsam/cat" <<X
+#!/bin/sh
+case "\$1" in
+  */quelle) sleep 0.2;;
+  */brightness) mkdir "$LI/langsam/erster" 2>/dev/null || sleep 0.3;;
+esac
+exec $(command -v cat) "\$@"
+X
+chmod +x "$LI/langsam/cat"
+d=0; for i in 1 2 3; do
+  echo 1 > "$LI/sys/class/power_supply/ADP1/online"; lz start >/dev/null; echo 100 > "$HB"
+  echo 0 > "$LI/sys/class/power_supply/ADP1/online"; rmdir "$LI/langsam/erster" 2>/dev/null
+  PATH="$LI/langsam:$PATH" lz start >/dev/null & PATH="$LI/langsam:$PATH" lz start >/dev/null & wait
+  [ "$(cat "$HB")" = 75 ] || d=$((d + 1))
+done
+[ $d = 0 ] && echo "ok    licht: zwei Starts zugleich dunkeln nur einmal ab" || { echo "FEHLER licht: zwei Starts zugleich: $d von 3 doppelt abgedunkelt"; FEHLER=1; }
+netzteil 1;                hell "zwei Starts zugleich: beim Anstecken wieder wie vorher" 100
+echo 80 > "$HB"
 # Schreibtisch-Mac (kein Netzteil-Geraet, kein Akku): nie
 mkdir -p "$T/imac/sys/class/backlight/acpi_video0"; echo firmware > "$T/imac/sys/class/backlight/acpi_video0/type"
 echo 100 > "$T/imac/sys/class/backlight/acpi_video0/max_brightness"; echo 100 > "$T/imac/sys/class/backlight/acpi_video0/brightness"
