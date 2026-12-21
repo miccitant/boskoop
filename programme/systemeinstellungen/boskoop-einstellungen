@@ -782,6 +782,29 @@ def schalter(titel, wert, aendern, unter=None, aktiv=True):
     return r
 
 
+def schalter_zurueck(titel, wert, aendern, unter=None):
+    """Wie schalter(), wenn das Umschalten im Hintergrund läuft (meist mit Passwortabfrage): aendern(wert, fertig)
+    ruft danach fertig(geklappt) auf. Klappt es nicht (Fehler, Passwort abgebrochen), springt der Schalter zurück,
+    statt etwa "Firewall an" zu zeigen, während sie aus ist. Solange es läuft, ist er gesperrt."""
+    still = {"jetzt": False}
+
+    def umlegen(w):
+        if still["jetzt"]:
+            return
+        sw = r.schalter
+        sw.set_sensitive(False)
+
+        def fertig(geklappt):
+            sw.set_sensitive(True)
+            if not geklappt:
+                still["jetzt"] = True
+                sw.set_active(not w)
+                still["jetzt"] = False
+        aendern(w, fertig)
+    r = schalter(titel, wert, umlegen, unter)
+    return r
+
+
 def regler(titel, mini, maxi, schritt, wert, aendern, links=None, rechts=None, unter=None, breite=240,
            verzoegert=True, marken=None):
     box = Gtk.Box(spacing=6)
@@ -2144,14 +2167,14 @@ def bereich_softwareupdate(fenster):
     # Automatisch aktualisieren (Mints Zeitplan: einmal am Tag, nur am Strom oder mit vollem Akku)
     meldung = label("", "dim fuss", wrap=True)
 
-    def auto(w):
+    def auto(w, zurueck):
         def arbeit():
             okay = ok("pkexec", SU_HELFER, "automatisch", "an" if w else "aus", timeout=120)
             ok("gsettings", "set", "com.linuxmint.updates", "auto-update-flatpaks", "true" if w else "false")
             return okay
-        im_hintergrund(arbeit, lambda e: meldung.set_text(
+        im_hintergrund(arbeit, lambda e: zurueck(e) or meldung.set_text(
             "" if e else _("Das ließ sich gerade nicht umstellen.")))
-    s.pack_start(gruppe(schalter(_("Automatisch aktualisieren"), os.path.exists(SU_AUTO), auto,
+    s.pack_start(gruppe(schalter_zurueck(_("Automatisch aktualisieren"), os.path.exists(SU_AUTO), auto,
                                  unter=_("Einmal am Tag im Hintergrund, wenn der Mac am Strom hängt. Wenn ein "
                                          "Neustart nötig ist, sagt dir boskoop Bescheid.")),
                         fuss=None), False, False, 0)
@@ -6043,16 +6066,16 @@ def bereich_sparen(fenster):
         stand = sparsam_liste()
         zeilen = []
 
-        def umlegen(name, an):
+        def umlegen(name, an, zurueck):
             im_hintergrund(lambda: ok("pkexec", SPARSAM, "an" if an else "aus", name, timeout=60),
-                           lambda e: meldung.set_text("" if e else _("Konnte das nicht umstellen.")))
+                           lambda e: zurueck(e) or meldung.set_text("" if e else _("Konnte das nicht umstellen.")))
         for name, titel, text in SPAR_SCHALTER:
             da, an, vom_modell = stand.get(name, (False, False, False))
             if not da:
                 continue
             if vom_modell:
                 text += " " + _("Auf deinem Mac-Modell gemessen: spart Strom.")
-            zeilen.append(schalter(titel, an, lambda w, n=name: umlegen(n, w), unter=text))
+            zeilen.append(schalter_zurueck(titel, an, lambda w, z, n=name: umlegen(n, w, z), unter=text))
         if zeilen:
             s.pack_start(gruppe(*zeilen, titel=_("Im Leerlauf sparen")), False, False, 0)
         s.pack_start(knopfleiste(knopf(_("Auf diesem Mac messen …"), lambda: Messfenster(
@@ -6064,10 +6087,11 @@ def bereich_sparen(fenster):
     if klima_geht():
         an = re.search(r"^KLIMA=1", lies("/etc/leise.conf", ""), re.M) is not None
 
-        def klima(w):
+        def klima(w, zurueck):
             im_hintergrund(lambda: ok("pkexec", "/usr/local/bin/leise", "klima", "an" if w else "aus", timeout=60),
-                           lambda e: meldung.set_text("" if e else _("Konnte die Lüftersteuerung nicht umstellen.")))
-        s.pack_start(gruppe(schalter(_("Neue Lüftersteuerung (Klima)"), an, klima,
+                           lambda e: zurueck(e) or meldung.set_text(
+                               "" if e else _("Konnte die Lüftersteuerung nicht umstellen.")))
+        s.pack_start(gruppe(schalter_zurueck(_("Neue Lüftersteuerung (Klima)"), an, klima,
                                      unter=_("Regelt Lüfter und Leistung gemeinsam: lieber kurz etwas langsamer als "
                                              "laut. Noch in Erprobung; ausgeschaltet läuft der Lüfter wie bisher.")),
                             titel=_("Lüfter")), False, False, 0)
@@ -7152,12 +7176,13 @@ def bereich_datenschutz(fenster):
     fw_an = re.search(r"^ENABLED=yes", lies("/etc/ufw/ufw.conf"), re.M) is not None
     fw_meldung = label("", "dim fuss", wrap=True)
 
-    def fw(w):
+    def fw(w, zurueck):
         im_hintergrund(lambda: ok("pkexec", "ufw", "enable" if w else "disable", timeout=90),
-                       lambda e: fw_meldung.set_text("" if e else _("Die Firewall konnte nicht geändert werden.")))
+                       lambda e: zurueck(e) or fw_meldung.set_text(
+                           "" if e else _("Die Firewall konnte nicht geändert werden.")))
     auto = ok("systemctl", "is-enabled", "mintupdate-automation-upgrade.timer")
     krypt = platte_verschluesselt()
-    s.pack_start(gruppe(schalter(_("Firewall"), fw_an, fw,
+    s.pack_start(gruppe(schalter_zurueck(_("Firewall"), fw_an, fw,
                                  unter=_("Blockiert unerwünschte Verbindungen aus dem Netzwerk.")),
                         zeile(_("Festplattenverschlüsselung"), wert_label(_("Ein") if krypt else _("Aus")),
                               unter=None if krypt else _("Lässt sich nur beim Neuinstallieren einschalten.")),
