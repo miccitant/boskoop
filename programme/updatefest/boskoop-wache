@@ -20,6 +20,12 @@ if [ -z "$NUR_SCHAUEN" ]; then
     # Warten, bis die laufende Aktualisierung fertig ist (hoechstens 1 Stunde)
     i=0; while fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1 && [ $i -lt 180 ]; do
         sleep 20; i=$((i+1)); done
+    # Aktualisiert jemand, waehrend die Wache schon laeuft (z. B. 20 Minuten am Fenstermanager baut), legt der
+    # apt-Haken (99boskoop-wache) diese Marke an; am Ende laeuft die Wache dann noch einmal (sonst bliebe ein eben
+    # ersetztes Paket bis zum naechsten Tag ohne boskoop-Aenderung). Eigene apt-Aufrufe legen sie nicht an.
+    NOCHMAL=/run/boskoop-wache.nochmal
+    rm -f "$NOCHMAL"
+    export BOSKOOP_WACHE_LAEUFT=1
 fi
 
 an() { grep -qs "^$1=an" /etc/boskoop/wache.conf && return 0; log "nicht bewacht: $1"; return 1; }
@@ -63,7 +69,8 @@ neu_bauen() {
         pk=$(dpkg-query -W -f='${db:Status-Status} ${Package} ${source:Package}\n' 2>/dev/null \
              | awk -v q="$q" '$1=="installed" && $3==q {print $2}' | while read -r p; do
                  apt-cache madison "$p" 2>/dev/null | grep -q "| *$fertig *|" && echo "$p=$fertig"; done)
-        if apt_inst --allow-downgrades $pk; then
+        # leere Liste: apt-get "installiert" dann nichts mit Erfolg, und die Wache meldete jedes Mal "wiederhergestellt"
+        if [ -n "$pk" ] && apt_inst --allow-downgrades $pk; then
             log "$name aus der boskoop-Paketquelle wiederhergestellt ($(version "$paket"))"; return 0
         fi
         log "$name: Paketquelle hat $fertig, Installation ging nicht, baue selbst ..."
@@ -86,9 +93,12 @@ neu_bauen() {
     [ -n "$fehlend" ] && apt-mark auto $fehlend >/dev/null 2>&1
     debs=""
     for d in "$ziel"/*.deb; do
+        [ -e "$d" ] || continue
         p=$(dpkg-deb -f "$d" Package); installiert "$p" && debs="$debs $d"
     done
-    if apt_inst --allow-downgrades $debs; then
+    if [ -z "$debs" ]; then
+        melden "$name: Der Bau ergab keine passenden Pakete. Es funktioniert alles, nur ohne die boskoop-Aenderung. Details: $LOG"
+    elif apt_inst --allow-downgrades $debs; then
         log "$name wiederhergestellt ($(version "$paket"))"
     else
         melden "$name: Die angepasste Version liess sich nicht installieren. Details: $LOG"
@@ -221,5 +231,9 @@ if [ -d "$G" ]; then
         install -D -m 644 "$q" "$z" && log "$z wiederhergestellt (Update-Fassung liegt in $z.vom-update)"
         case "$z" in /etc/default/zramswap) systemctl restart zramswap.service 2>/dev/null;; esac
     done
+fi
+if [ -z "$NUR_SCHAUEN" ] && [ -e "$NOCHMAL" ]; then
+    log "Waehrend der Wache wurde aktualisiert, pruefe noch einmal ..."
+    exec "$0" "$@"
 fi
 exit 0
