@@ -87,5 +87,25 @@ for geklappt in (False, True):
     else:
         pruef("Installieren gescheitert: kein Stand 'aktuell'", rc == 1 and not os.path.exists(akt.STAND))
 
+# ---- Flatpak haengt: das Installieren (sperrt Ausschalten und Deckel) muss trotzdem enden
+ohne_grenze = []
+
+
+def flatpak_haengt(cmd, **kw):
+    if "timeout" not in kw:
+        ohne_grenze.append(cmd)       # in echt: wartet fuer immer
+        return subprocess.CompletedProcess(cmd, 0)
+    raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+
+akt.apt_updates = lambda cache, liste: []
+akt.flatpak_updates = lambda art: [{"id": "org.test.App"}]
+akt.subprocess.run = flatpak_haengt
+aus = io.StringIO()
+with contextlib.redirect_stdout(aus):
+    rc = akt.installieren({"sprache": "", "auslassen": [], "firmware": False})
+pruef("Flatpak haengt: Installieren endet mit Fehler statt ewig zu warten",
+      not ohne_grenze and rc == 1 and "flatpak" in aus.getvalue())
+
 print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
 sys.exit(FEHLER)
