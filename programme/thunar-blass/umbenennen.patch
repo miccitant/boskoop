@@ -47,7 +47,7 @@
    /* this is required in order to disable foreground & background colors on the text renderers when the feature is disabled */
    g_object_bind_property (G_OBJECT (standard_view->preferences), "misc-highlighting-enabled", G_OBJECT (standard_view->name_renderer), "foreground-set", G_BINDING_SYNC_CREATE);
  
-@@ -4718,3 +4733,252 @@
+@@ -4832,3 +4847,247 @@
  
    g_object_unref (file);
  }
@@ -87,38 +87,32 @@
 +                                     const gchar         *new_text,
 +                                     ThunarStandardView  *standard_view)
 +{
-+  GtkTreePath *path;
-+  GtkTreeIter  iter;
 +  ThunarFile  *file;
 +  ThunarJob   *job;
 +
 +  _thunar_return_if_fail (THUNAR_IS_STANDARD_VIEW (standard_view));
 +
-+  path = gtk_tree_path_new_from_string (path_string);
-+  if (path == NULL)
++  /* the file whose name was being edited, remembered when editing started.  path_string is the row number from
++   * back then: if a file showed up above it meanwhile (a finished download, a new screenshot), that row now holds
++   * another file, and renaming by row renamed the wrong file. */
++  file = g_object_steal_data (G_OBJECT (renderer), "boskoop-rename-file");
++  (void) path_string;
++  if (file == NULL)
 +    return;
 +
-+  if (gtk_tree_model_get_iter (GTK_TREE_MODEL (standard_view->model), &iter, path))
++  if (new_text != NULL && *new_text != '\0'
++      && strchr (new_text, '/') == NULL
++      && g_strcmp0 (thunar_file_get_display_name (file), new_text) != 0)
 +    {
-+      file = thunar_list_model_get_file (standard_view->model, &iter);
-+      if (file != NULL
-+          && new_text != NULL && *new_text != '\0'
-+          && strchr (new_text, '/') == NULL
-+          && g_strcmp0 (thunar_file_get_display_name (file), new_text) != 0)
++      job = thunar_io_jobs_rename_file (file, new_text, THUNAR_OPERATION_LOG_OPERATIONS);
++      if (G_LIKELY (job != NULL))
 +        {
-+          job = thunar_io_jobs_rename_file (file, new_text, THUNAR_OPERATION_LOG_OPERATIONS);
-+          if (G_LIKELY (job != NULL))
-+            {
-+              g_signal_connect_object (job, "error", G_CALLBACK (thunar_standard_view_boskoop_rename_error), standard_view, 0);
-+              g_signal_connect (job, "finished", G_CALLBACK (thunar_standard_view_boskoop_rename_finished), NULL);
-+              exo_job_launch (EXO_JOB (job));
-+            }
++          g_signal_connect_object (job, "error", G_CALLBACK (thunar_standard_view_boskoop_rename_error), standard_view, 0);
++          g_signal_connect (job, "finished", G_CALLBACK (thunar_standard_view_boskoop_rename_finished), NULL);
++          exo_job_launch (EXO_JOB (job));
 +        }
-+      if (file != NULL)
-+        g_object_unref (file);
 +    }
-+
-+  gtk_tree_path_free (path);
++  g_object_unref (file);
 +}
 +
 +
@@ -221,7 +215,8 @@
 +      if (file != NULL)
 +        {
 +          is_folder = thunar_file_is_directory (file);
-+          g_object_unref (file);
++          /* keeps the reference; taken back in thunar_standard_view_boskoop_edited */
++          g_object_set_data_full (G_OBJECT (renderer), "boskoop-rename-file", file, g_object_unref);
 +        }
 +    }
 +  if (path != NULL)
