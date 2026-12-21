@@ -68,13 +68,15 @@ case "$1" in
       dkms install "$N/$V" -k "$K" >>"$LOG" 2>&1 || { sag "Bauen ging nicht. Details: $LOG" "Build failed. Details: $LOG"; exit 1; }
     fi
     if [ "$K" = "$(uname -r)" ] && ! aktiv; then
-      neu_laden || { sag "Treiber gebaut, wirkt nach dem naechsten Neustart." "Driver built, active after the next restart."; exit 0; }
+      # modprobe -r scheitert still, wenn das Modul noch belegt ist; dann laeuft weiter der alte Treiber
+      { neu_laden && aktiv; } || { sag "Treiber gebaut, wirkt nach dem naechsten Neustart." "Driver built, active after the next restart."; exit 0; }
     fi
     sag "Fertig: Das Studio 1810 hat seinen Treiber." "Done: the Studio 1810 has its driver.";;
   entfernen)
     wurzel
     dkms remove "$N/$V" --all >>"$LOG" 2>&1; rm -rf "/usr/src/$N-$V"
     neu_laden
-    sag "Wieder der normale Treiber." "Back to the standard driver.";;
+    if aktiv; then sag "Treiber entfernt, wirkt nach dem naechsten Neustart." "Driver removed, takes effect after the next restart."
+    else sag "Wieder der normale Treiber." "Back to the standard driver."; fi;;
   *) echo "boskoop-studio1810 status|einrichten|entfernen"; exit 1;;
 esac
