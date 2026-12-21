@@ -7,11 +7,36 @@ Ausgabe: apt-Fortschritt (pmstatus:...) zeilenweise, Code 0 = gelöscht.
 """
 import os
 import re
+import signal
 import subprocess
 import sys
 
 sys.path.insert(0, "/usr/share/boskoop/lib")
 NAME_OK = re.compile(r"^[a-z0-9][a-z0-9+.-]+$")
+
+
+def laufen(befehl):
+    """Befehl laufen lassen und seine Ausgabe (Fortschritt) zeilenweise weiterreichen. Wird das Fenster geschlossen,
+    liest keiner mehr mit: Dann die Ausgabe verwerfen und trotzdem zu Ende laufen lassen. Vorher schrieben die
+    Paketwerkzeuge direkt in die Leitung des Fensters, bekamen beim nächsten Schreiben SIGPIPE und starben
+    mittendrin – dpkg blieb halb eingerichtet."""
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)      # Abmelden mitten im Löschen: weiterlaufen
+    p = subprocess.Popen(befehl, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    liest = True
+    for zeile in p.stdout:
+        if liest:
+            try:
+                sys.stdout.buffer.write(zeile)
+                sys.stdout.flush()
+            except OSError:
+                liest = False
+                try:                # auch beim Beenden nicht mehr in die kaputte Leitung schreiben
+                    leer = os.open(os.devnull, os.O_WRONLY)
+                    os.dup2(leer, sys.stdout.fileno())
+                    os.close(leer)
+                except OSError:
+                    pass
+    return p.wait()
 
 
 def main():
@@ -51,8 +76,8 @@ def main():
         print("Prüfung ging nicht:", e, file=sys.stderr)
         return 1
     sys.stdout.flush()
-    return subprocess.run(["apt-get", "remove", "-y", "-o", "APT::Status-Fd=1", "-o", "DPkg::Lock::Timeout=120"]
-                          + pakete).returncode
+    return laufen(["apt-get", "remove", "-y", "-o", "APT::Status-Fd=1", "-o", "DPkg::Lock::Timeout=120"]
+                  + pakete)
 
 
 if __name__ == "__main__":
