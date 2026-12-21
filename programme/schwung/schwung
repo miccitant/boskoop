@@ -41,8 +41,12 @@ def lade_conf():
         for z in open(p):
             if "=" in z and not z.strip().startswith("#"):
                 k, v = (s.strip() for s in z.split("=", 1))
-                if k in c: c[k] = float(v)
-    except FileNotFoundError:
+                if k in c:
+                    try:
+                        c[k] = float(v.replace(",", "."))     # "0,998" wie im Deutschen ueblich
+                    except ValueError:
+                        pass                                  # Tippfehler: Vorgabe behalten statt nie zu starten
+    except OSError:
         pass
     return c
 
@@ -196,11 +200,30 @@ def main():
             except BlockingIOError:
                 daten = b""
             except OSError:
-                os.close(fd); time.sleep(1)
-                pfad = None
-                while not pfad:
-                    pfad = finde_trackpad(); time.sleep(0 if pfad else 2)
-                fd = os.open(pfad, os.O_RDONLY | os.O_NONBLOCK); continue
+                # Trackpad weg (Aufwachen, Treiber neu geladen): einen gehaltenen Ziehen-Knopf loslassen (sonst
+                # bliebe die Maustaste gedrueckt), dann warten, bis es wieder da ist UND sich oeffnen laesst - das
+                # Geraet taucht zuerst nur fuer root lesbar auf, die udev-Regel gibt es erst kurz danach frei.
+                # Vorher endete Schwung hier mit PermissionError und kam bis zur naechsten Anmeldung nicht wieder.
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                if zieht and tasten:
+                    tasten.knopf(False)
+                zieht = drei = zwei = beruehrt = neu_beruehrt = False; loslassen_um = None
+                vx = vy = 0.0; proben = []; start = None; rad.stopp()
+                fd = None
+                while fd is None:
+                    time.sleep(1)
+                    pfad = finde_trackpad()
+                    if not pfad:
+                        time.sleep(1)
+                        continue
+                    try:
+                        fd = os.open(pfad, os.O_RDONLY | os.O_NONBLOCK)
+                    except OSError:
+                        fd = None
+                continue
             for i in range(0, len(daten) - EVSIZE + 1, EVSIZE):
                 s, us, t, code, v = struct.unpack(EVFMT, daten[i:i + EVSIZE])
                 ts = s + us / 1e6
