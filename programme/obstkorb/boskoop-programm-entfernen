@@ -99,8 +99,11 @@ def an_den_obstkorb(pfad):
         time.sleep(0.05)
         if not os.path.exists(auftrag):
             return True
+    # Wer die Datei loescht, fragt: ist sie schon weg, hat der Obstkorb sie eben noch genommen
     try:
         os.unlink(auftrag)
+    except FileNotFoundError:
+        return True
     except OSError:
         pass
     return False
