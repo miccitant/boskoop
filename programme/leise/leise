@@ -363,6 +363,13 @@ case "$1" in
   an) set -- leise;; aus) set -- power;;
 esac
 case "$1" in
+  start|probe-ende|probe|leise|ausgewogen|power|akku|netz|klima|abdunkeln)
+    # nie zwei Laeufe zugleich: Aufwachen (leise-resume) und Netzteil-Wechsel (leise-wechsel) kommen oft im selben
+    # Augenblick. Beide sahen dann den Wechsel der Stromquelle, das Display wurde doppelt abgedunkelt und beim
+    # Anstecken kam nur die Zwischenhelligkeit zurueck.
+    { [ -d "$L" ] || { mkdir -p "$L" && chmod 755 "$L"; }; } 2>/dev/null && exec 9>>"$L/.sperre" && flock -w 120 9;;
+esac
+case "$1" in
   start)
     # laeuft gerade eine Messung (leise probe, hoechstens 20 Minuten alt), bleibt deren Modus stehen
     [ -n "$(find "$L/probe" -mmin -20 2>/dev/null)" ] && exit 0
