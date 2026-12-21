@@ -19,6 +19,7 @@ Aufruf:  daten-uebernehmen                 Fenster
 import contextlib
 import email.parser
 import email.utils
+import filecmp
 import glob
 import html
 import json
@@ -186,19 +187,45 @@ class Kopierer:
 
     # --- Schreiben (immer als Benutzer) ---------------------------------------
     def schreibe_text(self, ziel, text):
+        """Schreibt eine Textdatei und gibt ihren Pfad zurueck. Liegt dort schon eine andere (zweite Person, zweiter
+        Mac), bekommt die neue einen freien Namen, statt z. B. die Kontakte der ersten Person zu ueberschreiben."""
+        daten = text.encode("utf-8")
         with self.als_benutzer():
             os.makedirs(os.path.dirname(ziel), exist_ok=True)
-            with open(ziel, "w", encoding="utf-8") as f:
-                f.write(text)
+            kandidat, i = ziel, 1
+            while os.path.lexists(kandidat):
+                with contextlib.suppress(OSError):
+                    with open(kandidat, "rb") as f:
+                        if f.read() == daten:
+                            return kandidat
+                kandidat = self._naechster_name(ziel, i)
+                i += 1
+            try:
+                with open(kandidat, "xb") as f:
+                    f.write(daten)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    os.remove(kandidat)     # Platte voll: keine halbe Datei liegen lassen
+                raise
+        return kandidat
+
+    def unlesbar(self, e):
+        """onerror fuer os.walk: ein Ordner liess sich nicht lesen (Kabel, kaputte Platte). Das muss im Bericht stehen,
+        sonst hiesse es "Fertig", und wer die alte Platte loescht, verliert die Daten."""
+        self.fehler.append(f"{e.filename}: {e.strerror}")
 
     def ordner(self, ziel):
         with self.als_benutzer():
             os.makedirs(ziel, exist_ok=True)
 
+    @staticmethod
+    def _naechster_name(dst, i):
+        basis, endung = os.path.splitext(dst)
+        return f"{basis} ({VOM_MAC_KLEIN}{'' if i == 1 else ' ' + str(i)}){endung}"
+
     def _freier_name(self, dst, st):
         """None = gleiche Datei ist schon da (ueberspringen)."""
         kandidat, i = dst, 1
-        basis, endung = os.path.splitext(dst)
         while os.path.lexists(kandidat):
             try:
                 z = os.lstat(kandidat)
@@ -206,7 +233,7 @@ class Kopierer:
                     return None
             except OSError:
                 pass
-            kandidat = f"{basis} ({VOM_MAC_KLEIN}{'' if i == 1 else ' ' + str(i)}){endung}"
+            kandidat = self._naechster_name(dst, i)
             i += 1
         return kandidat
 
@@ -214,7 +241,8 @@ class Kopierer:
         self.pruefe()
         try:
             st = os.lstat(src)
-        except OSError:
+        except OSError as e:
+            self.unlesbar(e)
             return
         if not stat.S_ISREG(st.st_mode):
             return
@@ -266,7 +294,7 @@ class Kopierer:
     def baum(self, src, dst, ausschluss=None):
         if not ist_ordner(src) or not self.sicher(src):
             return
-        for wurzel, dirs, files in os.walk(src):
+        for wurzel, dirs, files in os.walk(src, onerror=self.unlesbar):
             dirs[:] = sorted(d for d in dirs if not ist_muell(d)
                              and not (ausschluss and ausschluss(os.path.join(wurzel, d))))
             rel = os.path.relpath(wurzel, src)
@@ -425,10 +453,10 @@ def mail_konten(H):
             and glob.glob(J(w, k, "*.mbox"))]
 
 
-def emlx_in(mbox):
+def emlx_in(mbox, unlesbar=None):
     """Alle .emlx eines Postfachs, ohne die verschachtelten Unterpostfaecher."""
     erg = []
-    for wurzel, dirs, files in os.walk(mbox):
+    for wurzel, dirs, files in os.walk(mbox, onerror=unlesbar):
         dirs[:] = [d for d in dirs if not d.endswith(".mbox") and not ist_muell(d)]
         erg += [J(wurzel, f) for f in files if f.endswith(".emlx")]
     return sorted(erg)
@@ -507,32 +535,50 @@ def mails_kopieren(kop, H):
                     open(leer, "a").close()
             ziel = J(ziel, t + ".sbd")
         ziel = J(ziel, teile[-1])
+        # Erst in eine Nebendatei, dann umbenennen: nach Abbruch oder voller Platte bliebe sonst ein halbes Postfach
+        # liegen, und der naechste Lauf hielte es fuer fertig.
+        halb = ziel + ".halb"
+        anzahl = halbe = 0
         with kop.als_benutzer():
             os.makedirs(os.path.dirname(ziel), exist_ok=True)
-            if os.path.lexists(ziel) and os.path.getsize(ziel) > 0:
-                return          # schon einmal uebernommen
-            out = open(ziel, "wb")
+            out = open(halb, "wb")
+        try:
+            with out:
+                for e in emlx:
+                    kop.pruefe()
+                    try:
+                        roh = kop.lies(e)
+                    except OSError as f:
+                        kop.unlesbar(f)
+                        continue
+                    nachricht, datum = emlx_zerlegen(roh)
+                    if nachricht is None:
+                        continue
+                    zeit = time.asctime(time.gmtime(datum or 0))
+                    text = nachricht.replace(b"\r\n", b"\n")
+                    text = re.sub(rb"(?m)^(>*From )", rb">\1", text)
+                    if not text.endswith(b"\n"):
+                        text += b"\n"
+                    out.write(b"From MAILER-DAEMON " + zeit.encode() + b"\n" + text + b"\n")
+                    anzahl += 1
+                    halbe += e.endswith(".partial.emlx")
+                    kop.fortschritt(len(roh), "Mail")
+            with kop.als_benutzer():
+                # Gibt es den Namen schon: dasselbe Postfach (zweiter Lauf) nicht doppelt anlegen, ein anderes (zwei
+                # Postfaecher heissen beide "Gesendet", zweite Person) unter einem freien Namen
+                frei, i = ziel, 2
+                while os.path.lexists(frei) and os.path.getsize(frei) > 0:
+                    if not anzahl or filecmp.cmp(halb, frei, shallow=False):
+                        return
+                    frei = f"{ziel} ({i})"
+                    i += 1
+                os.replace(halb, frei)
+        finally:
+            with kop.als_benutzer(), contextlib.suppress(OSError):
+                os.remove(halb)
         postfaecher += 1
-        with out:
-            for e in emlx:
-                kop.pruefe()
-                try:
-                    roh = kop.lies(e)
-                except OSError:
-                    continue
-                nachricht, datum = emlx_zerlegen(roh)
-                if nachricht is None:
-                    continue
-                zeit = time.asctime(time.gmtime(datum or 0))
-                text = nachricht.replace(b"\r\n", b"\n")
-                text = re.sub(rb"(?m)^(>*From )", rb">\1", text)
-                if not text.endswith(b"\n"):
-                    text += b"\n"
-                out.write(b"From MAILER-DAEMON " + zeit.encode() + b"\n" + text + b"\n")
-                gesamt += 1
-                if e.endswith(".partial.emlx"):
-                    teil += 1
-                kop.fortschritt(len(roh), "Mail")
+        gesamt += anzahl
+        teil += halbe
 
     def postfach_baum(ordner, pfad):
         for e in sorted(os.listdir(ordner)):
@@ -540,7 +586,7 @@ def mails_kopieren(kop, H):
             if e.endswith(".mbox") and ist_ordner(p) and kop.sicher(p):
                 name = e[:-5]
                 name = POSTFACH_NAMEN.get(name, name)
-                emlx = emlx_in(p)
+                emlx = emlx_in(p, kop.unlesbar)
                 hat_unter = any(x.endswith(".mbox") for x in os.listdir(p))
                 if emlx or hat_unter:
                     schreibe(pfad + [name], emlx)
@@ -712,8 +758,8 @@ def kontakte_kopieren(kop, H):
         return _("Keine Kontakte gefunden"), []
     leute.sort(key=lambda p: ((p.get("ZLASTNAME") or p.get("ZORGANIZATION") or "").lower(), (p.get("ZFIRSTNAME") or "").lower()))
     ziel = J(kop.xdg["DOCUMENTS"], _("Vom Mac"), _("Kontakte.vcf"))
-    kop.schreibe_text(ziel, "".join(vcard(p) for p in leute))
-    wo = kop.zeige("DOCUMENTS", _("Vom Mac"), _("Kontakte.vcf"))
+    ziel = kop.schreibe_text(ziel, "".join(vcard(p) for p in leute))
+    wo = kop.zeige("DOCUMENTS", _("Vom Mac"), os.path.basename(ziel))
     menge = anz(len(leute), "%s Kontakt", "%s Kontakte")
     return (f"{menge} → {wo}",
             [_("Kontakte: In Thunderbird im Adressbuch auf „Importieren“ klicken und die Datei "
@@ -938,12 +984,15 @@ def lesezeichen_kopieren(kop, H):
         ini = J(fbasis, "profiles.ini")
         with kop.als_benutzer():
             gab_ini = os.path.exists(ini)
+            schon = set(re.findall(r"^Path=(.+)$", open(ini, encoding="utf-8").read(), re.M)) if gab_ini else set()
         neu = []
         for p in profile:
             if not kop.sicher(p):
                 continue
             name = "vom-mac-" + os.path.basename(p)
-            if os.path.lexists(J(fbasis, name)):
+            # Nur ein eingetragenes Profil ist fertig. Ein Ordner ohne Eintrag stammt von einem abgebrochenen Lauf: dort
+            # weiterkopieren (schon vorhandene Dateien ueberspringt baum)
+            if name in schon:
                 continue
             kop.baum(p, J(fbasis, name), lambda q: os.path.basename(q) in FF_AUSSCHLUSS)
             neu.append(name)
@@ -1396,6 +1445,16 @@ def helfer_main(ziel=None):
     h.aushaengen()
 
 
+def auswahl_vorgabe(lose):
+    """(Kennung, Titel, Text, Symbol, angehakt) fuer die Seite "Was soll mit?"."""
+    kats = [(k[0], k[1], k[2], k[3], k[6]) for k in KATEGORIEN]
+    if lose:
+        # "Alles aus diesem Ordner" enthaelt schon alles: der Rest angehakt hiesse, dass alles doppelt kopiert wird
+        kats = [("lose", _("Alles aus diesem Ordner"), _("Kommt nach Persönlicher Ordner › Vom Mac"), "folder", True)] \
+            + [k[:4] + (False,) for k in kats]
+    return kats
+
+
 def test_main(quelle, ziel):
     """Alles ohne Fenster: erste gefundene Quelle, alle Kategorien."""
     def melde(o):
@@ -1737,9 +1796,7 @@ def gui_main(bilder=None):
             lb.set_selection_mode(Gtk.SelectionMode.NONE)
             lb.get_style_context().add_class("liste")
             self.kat_zeilen = {}
-            kats = [(k[0], k[1], k[2], k[3], k[6]) for k in KATEGORIEN]
-            if self.quelle["lose"]:
-                kats = [("lose", _("Alles aus diesem Ordner"), _("Kommt nach Persönlicher Ordner › Vom Mac"), "folder", True)] + kats
+            kats = auswahl_vorgabe(self.quelle["lose"])
             for key, titel, text, symbol, an in kats:
                 z = Gtk.Box(spacing=12)
                 cb = Gtk.CheckButton()
