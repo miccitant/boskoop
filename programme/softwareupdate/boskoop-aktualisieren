@@ -38,6 +38,10 @@ ABMELDEN = re.compile(r"^(xfwm4|xfce4-panel|xfce4-session|xfdesktop4|xfce4-setti
                       r"plank|libgtk-3-0|libglib2\.0-0|boskoop$|xfce4-appmenu|appmenu-|vala-panel-appmenu|"
                       r"libxfce4ui|libxfce4util|xfconf|mintmenu|keepassxc|python3-xapp|xapp)")
 # Firmware, die boskoop nie von selbst einspielt (Startsystem des Macs)
+# Laenger darf das Flatpak-Update nicht dauern: solange es laeuft, sind Ausschalten, Ruhezustand und Deckel
+# gesperrt (ein haengendes Flatpak hielte den Mac sonst z.B. in der Tasche wach). Abbrechen schadet nicht,
+# Flatpak tauscht jede App erst aus, wenn sie ganz geladen ist.
+FLATPAK_ZEIT = 3600
 FIRMWARE_NIE = {"uefi_dbx", "uefi_capsule", "uefi_pk", "uefi_kek", "uefi_db", "flashrom", "intel_me", "msr"}
 
 
@@ -359,9 +363,14 @@ def installieren(a):
     if flatpak_updates("system"):
         melde("SCHRITT flatpak")
         melde("PROZENT -1 flatpak")
-        r = subprocess.run(["flatpak", "update", "--system", "-y", "--noninteractive"],
-                           stdout=open(LOG, "a"), stderr=subprocess.STDOUT, check=False)
-        if r.returncode:
+        try:
+            r = subprocess.run(["flatpak", "update", "--system", "-y", "--noninteractive"],
+                               stdout=open(LOG, "a"), stderr=subprocess.STDOUT, check=False, timeout=FLATPAK_ZEIT)
+            ok = r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            log("flatpak: keine Antwort, abgebrochen")
+            ok = False
+        if not ok:
             fehler.append("flatpak")
     if a["firmware"]:
         fw = firmware_updates(False)
