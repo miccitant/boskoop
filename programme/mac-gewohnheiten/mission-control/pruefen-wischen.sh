@@ -75,5 +75,17 @@ fall() {   # fall NAME TOUCHEGG-FALL HOECHSTENS-SEKUNDEN
 fall "Touchegg stirbt mitten in der Geste" stirbt 5
 fall "Touchegg schweigt mitten in der Geste" schweigt 16
 
+# Touchegg haengt: der Socket nimmt Verbindungen an, antwortet aber nie (Dienst verklemmt). Wischen per Taste muss
+# trotzdem gleich wechseln, statt bei der Anmeldung ewig zu warten.
+python3 -I -c 'import socket, time
+s = socket.socket(socket.AF_UNIX); s.bind("\0touchegg"); s.listen(8); print("bereit", flush=True); time.sleep(120)' \
+    > "$T/t.out" 2>&1 & tp=$!
+i=0; until grep -q bereit "$T/t.out" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+a=$(date +%s)
+BOSKOOP_WISCHEN_TEST=1 timeout 15 "$T/wischen" links 2>"$T/w.log"; rc=$?
+dauer=$(($(date +%s) - a)); kill $tp 2>/dev/null; wait $tp 2>/dev/null
+if [ $rc -ne 124 ] && [ $dauer -le 5 ]; then echo "  ok      Touchegg haengt: Wischen geht trotzdem (Ende nach $dauer s)"
+else echo "  FEHLER  Touchegg haengt: Wischen haengt mit (Ende-Code $rc nach $dauer s)"; FEHLER=1; fi
+
 [ $FEHLER = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER
