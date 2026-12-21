@@ -332,6 +332,17 @@ def appimage(weg, melden, abbruch):
             "version": weg.get("version", ""), "asset": weg.get("asset", "")}
 
 
+def _eintraege_stand():
+    stand = {}
+    for d in glob.glob(os.path.join(FLATPAK_EINTRAEGE, "*.desktop")):
+        try:
+            st = os.stat(d)
+            stand[d] = (st.st_ino, st.st_mtime_ns)
+        except OSError:
+            pass
+    return stand
+
+
 def flatpak_datei(weg, melden, abbruch):
     if weg["art"] == "flatpakref":
         befehl = ["flatpak", "install", "--system", "-y", "--noninteractive", "--from", weg["url"]]
@@ -340,7 +351,7 @@ def flatpak_datei(weg, melden, abbruch):
         os.makedirs(kern.CACHE, exist_ok=True)
         datei = _laden(weg, melden, abbruch, os.path.join(kern.CACHE, weg["asset"]))
         befehl = ["flatpak", "install", "--system", "-y", "--noninteractive", "--bundle", datei]
-    vorher = set(glob.glob(os.path.join(FLATPAK_EINTRAEGE, "*.desktop")))
+    vorher = _eintraege_stand()
     rc, letzte = _laufen(befehl, melden, abbruch, _prozent, _("Wird installiert …"))
     if datei:
         try:
@@ -349,7 +360,10 @@ def flatpak_datei(weg, melden, abbruch):
             pass
     if rc != 0:
         raise kern.Fehler("installieren", "\n".join(letzte[-4:]))
-    neu = sorted(set(glob.glob(os.path.join(FLATPAK_EINTRAEGE, "*.desktop"))) - vorher)
+    # neu angelegt oder (bei einer Aktualisierung) neu geschrieben: sonst bliebe die Kennung leer, und "Entfernen"
+    # meldete spaeter "Entfernt", ohne das Programm zu deinstallieren
+    nachher = _eintraege_stand()
+    neu = sorted(d for d, t in nachher.items() if vorher.get(d) != t)
     kid = os.path.basename(neu[0])[:-8] if neu else ""
     return {"art": weg["art"], "kennung": kid, "desktop": neu[0] if neu else "",
             "version": weg.get("version", ""), "asset": weg.get("asset", "")}
@@ -481,6 +495,9 @@ def installieren(weg, p, melden, abbruch, dock=True, ohne_fenster_ok=False):
         e = archiv(weg, melden, abbruch, schluessel, titel, ohne_fenster_ok)
     else:
         raise kern.Fehler("installieren", art)
+    alt = kern.register().get(schluessel) or {}
+    if art in ("flatpakref", "flatpak-datei") and not e.get("kennung") and alt.get("kennung"):
+        e["kennung"], e["desktop"] = alt["kennung"], e.get("desktop") or alt.get("desktop", "")   # Aktualisierung
     e.update({"titel": eintrag_name(e.get("desktop", "")) or titel, "quelle": p["url"],
               "installiert": time.strftime("%Y-%m-%d"), "dock": False})
     if dock and e.get("desktop"):

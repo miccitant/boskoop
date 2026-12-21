@@ -76,5 +76,33 @@ laden.entfernen("sl")
 pruef("Erfolg: Dock-Symbol weg", not os.path.exists(dock))
 pruef("Erfolg: Register-Eintrag weg", "sl" not in register)
 
+# 4. Flatpak-Datei aktualisiert (Eintrag gab es schon): die Kennung darf nicht leer werden, sonst meldet
+#    "Entfernen" spaeter "Entfernt", ohne zu deinstallieren
+laden.FLATPAK_EINTRAEGE = os.path.join(T, "flatpak-eintraege")
+os.makedirs(laden.FLATPAK_EINTRAEGE, exist_ok=True)
+fp = os.path.join(laden.FLATPAK_EINTRAEGE, "org.beispiel.App.desktop")
+open(fp, "w").write("[Desktop Entry]\nName=App\n")
+os.utime(fp, (1, 1))
+p_fp = {"voll": "beispiel/app", "name": "App", "url": "https://github.com/beispiel/app"}
+weg_fp = {"art": "flatpakref", "url": "https://beispiel/app.flatpakref"}
+
+
+def aktualisiert(befehl, melden, abbruch, auswerten=None, text=""):
+    befehle.append(befehl)
+    os.replace(fp, fp + ".x")       # flatpak schreibt den Eintrag beim Aktualisieren neu
+    open(fp, "w").write("[Desktop Entry]\nName=App\n")
+    os.remove(fp + ".x")
+    return 0, []
+
+
+register.clear()
+laden._laufen = aktualisiert
+e = laden.installieren(weg_fp, p_fp, lambda *_a: None, lambda: False, dock=False)
+pruef("Flatpak aktualisiert: Kennung erkannt (%r)" % e.get("kennung"), e.get("kennung") == "org.beispiel.App")
+register["beispiel/app"] = {"art": "flatpakref", "kennung": "org.beispiel.App", "desktop": fp}
+laden._laufen = lauf(0, [])          # schreibt nichts neu (z. B. schon aktuell)
+e = laden.installieren(weg_fp, p_fp, lambda *_a: None, lambda: False, dock=False)
+pruef("Flatpak schon da: Kennung aus dem Register bleibt (%r)" % e.get("kennung"), e.get("kennung") == "org.beispiel.App")
+
 print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
 sys.exit(FEHLER)
