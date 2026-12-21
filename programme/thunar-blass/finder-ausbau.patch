@@ -2040,7 +2040,7 @@
 +}
 --- thunar/thunar-finder-leiste.c
 +++ thunar/thunar-finder-leiste.c
-@@ -0,0 +1,1763 @@
+@@ -0,0 +1,1778 @@
 +/* vi:set et ai sw=2 sts=2 ts=2: */
 +/*-
 + * boskoop: toolbar items like the macOS Finder (included from thunar-window.c).
@@ -2148,14 +2148,29 @@
 +
 +
 +
-+/* show a menu below a toolbar item; it goes away by itself */
++/* show a menu below a toolbar item; it goes away by itself.  Only destroyed once the main loop is idle again:
++ * GTK emits "deactivate" before it activates the chosen entry, and destroying the menu right then removed the
++ * entries' handlers first, so nothing in Sortieren, Teilen, Tags or Pfad did anything. */
++static gboolean
++boskoop_leiste_menue_weg (gpointer menu)
++{
++  gtk_widget_destroy (GTK_WIDGET (menu));
++  g_object_unref (menu);
++  return G_SOURCE_REMOVE;
++}
++
++static void
++boskoop_leiste_menue_zu (GtkWidget *menu)
++{
++  g_idle_add (boskoop_leiste_menue_weg, g_object_ref (menu));
++}
++
 +static void
 +boskoop_leiste_menue_zeigen (GtkWidget *menu,
 +                             GtkWidget *item)
 +{
 +  gtk_widget_show_all (menu);
-+  g_signal_connect (menu, "selection-done", G_CALLBACK (gtk_widget_destroy), NULL);
-+  g_signal_connect (menu, "deactivate", G_CALLBACK (gtk_widget_destroy), NULL);
++  g_signal_connect (menu, "deactivate", G_CALLBACK (boskoop_leiste_menue_zu), NULL);
 +  gtk_menu_attach_to_widget (GTK_MENU (menu), item, NULL);
 +  gtk_menu_popup_at_widget (GTK_MENU (menu), item, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, NULL);
 +}
