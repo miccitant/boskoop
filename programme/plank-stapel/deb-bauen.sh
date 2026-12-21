@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel31
+NEU=$V+stapel32
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -89,7 +89,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/kante-sparsam.patch" || { echo
   printf '  * Windows only closed with the red button (app keeps running) get no minimized item (boskoop).\n'
   printf '  * Clicking an app whose windows were only closed opens a new window, like on the Mac (boskoop).\n'
   printf '  * Dropping an app (from the Fruit Basket) on the trash deletes the app like on the Mac, after asking (boskoop).\n'
-  printf '  * Hidden dock watches the pointer frugally: one X request per look and only 3 looks a second while the pointer rests (saves battery) (boskoop).\n\n'
+  printf '  * Hidden dock watches the pointer frugally: one X request per look and only 3 looks a second while the pointer rests (saves battery) (boskoop).\n'
+  printf '  * Stacks: a list that cannot show no longer keeps the dock from hiding; no stale item after the folder goes away; dropped files from other drives are copied in the background (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)

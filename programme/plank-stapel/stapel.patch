@@ -118,7 +118,7 @@
  			item.activate.connect (() => {
  				launch ();
  			});
-@@ -327,6 +308,161 @@
+@@ -327,6 +308,180 @@
  			return items;
  		}
  		
@@ -180,7 +180,11 @@
 +			var menu = build_list_menu (entries, OwnedFile);
 +			menu.attach_to_widget (controller.window, null);
 +			Stack.opened (controller);
++			var done = false;
 +			menu.hide.connect (() => {
++				if (done)
++					return;
++				done = true;
 +				Idle.add (() => {
 +					menu.destroy ();
 +					Stack.closed (controller);
@@ -194,6 +198,13 @@
 +				controller.position_manager.get_menu_position (this, req, out x, out y);
 +				push_in = true;
 +			}, 1, event_time);
++			// GTK gives up silently when the menu cannot grab the pointer: its window never shows and "hide" never
++			// comes, so without this the dock would count the stack as open forever and never hide again
++			if (!menu.get_toplevel ().visible && !done) {
++				done = true;
++				menu.destroy ();
++				Stack.closed (controller);
++			}
 +		}
 +		
 +		Gtk.Menu build_list_menu (Gee.ArrayList<StackEntry> entries, File dir, Gtk.Menu? into = null)
@@ -265,7 +276,15 @@
 +					if (Stack.same_volume (src, OwnedFile))
 +						src.move (dest, FileCopyFlags.NOFOLLOW_SYMLINKS);
 +					else if (src.query_file_type (FileQueryInfoFlags.NOFOLLOW_SYMLINKS) != FileType.DIRECTORY)
-+						src.copy (dest, FileCopyFlags.NOFOLLOW_SYMLINKS);
++						// in the background: a big file from another drive would otherwise freeze the dock
++						src.copy_async.begin (dest, FileCopyFlags.NOFOLLOW_SYMLINKS, Priority.DEFAULT, null, null, (o, res) => {
++							try {
++								src.copy_async.end (res);
++							} catch (Error e) {
++								warning ("Could not put '%s' into the stack: %s", src.get_uri (), e.message);
++							}
++							reset_icon_buffer ();
++						});
 +					else
 +						continue;
 +					ok = true;
@@ -280,7 +299,7 @@
  		Gee.ArrayList<Gtk.MenuItem> get_file_menu_items ()
  		{
  			var items = new Gee.ArrayList<Gtk.MenuItem> ();
-@@ -397,4 +533,851 @@
+@@ -397,4 +552,855 @@
  			return "Unknown";
  		}
  	}
@@ -554,7 +573,8 @@
 +		const int ARROW = 12;
 +		const int RADIUS = 12;
 +		
-+		unowned FileDockItem item;
++		// strong: the dock drops the item when its folder is deleted, renamed or unmounted while we are open
++		FileDockItem item;
 +		unowned DockController controller;
 +		File root;
 +		string root_name;
@@ -677,8 +697,11 @@
 +			// the click that opened us is still finishing: try again shortly if the grab fails
 +			if (seat.grab (w, Gdk.SeatCapabilities.ALL, true, null, null, null) != Gdk.GrabStatus.SUCCESS) {
 +				Timeout.add (50, () => {
-+					if (!closing && get_window () != null)
-+						seat.grab (get_window (), Gdk.SeatCapabilities.ALL, true, null, null, null);
++					// still no grab: outside clicks and Escape would never reach us and the dock could not hide
++					// again, so do not stay open
++					if (!closing && (get_window () == null
++						|| seat.grab (get_window (), Gdk.SeatCapabilities.ALL, true, null, null, null) != Gdk.GrabStatus.SUCCESS))
++						close_stack ();
 +					return false;
 +				});
 +			}
