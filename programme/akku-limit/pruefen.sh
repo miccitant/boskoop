@@ -1,0 +1,31 @@
+#!/bin/sh
+# Prueft akku-limit-apply ohne root und ohne SMC: Kopie mit umgebogenen Pfaden, smc-akku und systemctl als Attrappen.
+#   sh programme/akku-limit/pruefen.sh
+H=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+FEHLER=0
+ok() { echo "  ok      $1"; }
+fehler() { echo "  FEHLER  $1"; FEHLER=1; }
+mkdir -p "$T/bin"
+printf '#!/bin/sh\nexit 3\n' > "$T/bin/systemctl"            # "is-active": nichts laeuft
+chmod +x "$T/bin/systemctl"
+sed -e "s|^CONF=.*|CONF=$T/akku-limit.conf|" -e "s|/usr/local/bin/smc-akku|$T/smc-akku|" \
+    "$H/akku-limit-apply" > "$T/apply"
+smc() { printf '#!/bin/sh\necho "$*" >> %s/smc.log\nexit %s\n' "$T" "$1" > "$T/smc-akku"; chmod +x "$T/smc-akku"; }
+
+echo 80 > "$T/akku-limit.conf"
+smc 2                                                          # Mac ohne Ladelimit im SMC
+PATH="$T/bin:$PATH" sh "$T/apply" 70; rc=$?
+[ $rc = 2 ] && [ "$(cat "$T/akku-limit.conf")" = 80 ] && ok "SMC kann es nicht: Fehler gemeldet, alter Wert bleibt gespeichert" \
+    || fehler "SMC kann es nicht: Code $rc, gespeichert $(cat "$T/akku-limit.conf")"
+smc 0
+PATH="$T/bin:$PATH" sh "$T/apply" 70; rc=$?
+[ $rc = 0 ] && [ "$(cat "$T/akku-limit.conf")" = 70 ] && ok "geklappt: neuer Wert gespeichert" \
+    || fehler "geklappt: Code $rc, gespeichert $(cat "$T/akku-limit.conf")"
+PATH="$T/bin:$PATH" sh "$T/apply"; rc=$?
+[ $rc = 0 ] && [ "$(tail -1 "$T/smc.log")" = "set 70" ] && ok "ohne Zahl: gespeicherten Wert setzen" \
+    || fehler "ohne Zahl: $(tail -1 "$T/smc.log")"
+PATH="$T/bin:$PATH" sh "$T/apply" 30 2>/dev/null && fehler "30 % angenommen" || ok "30 % abgelehnt"
+
+[ $FEHLER = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
+exit $FEHLER
