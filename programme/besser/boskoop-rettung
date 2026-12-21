@@ -91,6 +91,7 @@ window { background: @theme_bg_color; }
 class Fenster(Gtk.Window):
     def __init__(self):
         super().__init__(title=_("Mac retten"))
+        self.laeuft = False          # Download oder Pruefung/Reparatur laeuft
         self.set_default_size(620, -1)
         self.set_resizable(False)
         self.set_icon_name("boskoop-rettung")
@@ -206,6 +207,11 @@ class Fenster(Gtk.Window):
             self.meldung.set_text(_("Timeshift ist nicht installiert."))
 
     def root(self, befehl):
+        # nur eine Arbeit zugleich: ein zweiter Klick startete sonst eine zweite Pruefung/Reparatur bzw. einen
+        # zweiten Download in dieselbe Datei (das Abbild bekam Loecher und wurde danach ungeprueft benutzt)
+        if self.laeuft:
+            return
+        self.laeuft = True
         self.meldung.set_text(_("Einen Moment … das kann einige Minuten dauern. Bitte den Mac nicht ausschalten."))
         self.fortschritt.show()
         self.fortschritt.pulse()
@@ -214,6 +220,7 @@ class Fenster(Gtk.Window):
         def fertig(erg):
             GLib.source_remove(zaehler)
             self.fortschritt.hide()
+            self.laeuft = False
             if not erg:
                 self.meldung.set_text(_("Das hat nicht geklappt oder wurde abgebrochen."))
             elif erg.get("fehler") == "kein-system":
@@ -233,10 +240,13 @@ class Fenster(Gtk.Window):
         pflege([befehl], fertig)
 
     def stick(self):
+        if self.laeuft:
+            return
         ziel = os.path.join(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or
                             os.path.expanduser("~"), "boskoop.iso")
         if os.path.exists(ziel) and os.path.getsize(ziel) > 1e9:
             return self.schreiben(ziel)
+        self.laeuft = True
         self.fortschritt.show()
         self.meldung.set_text(_("Lade boskoop herunter …"))
 
@@ -259,13 +269,19 @@ class Fenster(Gtk.Window):
                     raise OSError("unvollstaendig")
                 os.replace(ziel + ".teil", ziel)
                 GLib.idle_add(self.schreiben, ziel)
-            except OSError:
+            except (OSError, ValueError):
+                try:
+                    os.remove(ziel + ".teil")
+                except OSError:
+                    pass
                 GLib.idle_add(self.meldung.set_text, _("Der Download hat nicht geklappt. Prüf die Internetverbindung "
                                                        "und versuch es noch einmal."))
                 GLib.idle_add(self.fortschritt.hide)
+                GLib.idle_add(lambda: setattr(self, "laeuft", False))
         threading.Thread(target=laden, daemon=True).start()
 
     def schreiben(self, iso):
+        self.laeuft = False
         self.fortschritt.hide()
         self.meldung.set_text(_("Steck jetzt einen USB-Stick an (alles darauf wird gelöscht) und wähle ihn im "
                                 "nächsten Fenster aus."))
