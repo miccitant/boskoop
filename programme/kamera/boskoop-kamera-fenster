@@ -109,6 +109,9 @@ def fenster():
             box.pack_start(self.knoepfe, False, False, 0)
             self.dreher = Gtk.Spinner()
             self.connect("destroy", self.schluss)
+            # nicht schliessen, solange eingerichtet wird: der Helfer (root) schreibt in die Leitung dieses Fensters
+            # und staerbe ohne Leser mittendrin (Treiberbau/Firmware halb fertig)
+            self.connect("delete-event", lambda *_: self.laeuft is not None)
             self.zeigen(zustand())
 
         def knopf(self, name, tun, wichtig=False):
@@ -161,6 +164,7 @@ def fenster():
 
         def los(self, *befehl):
             self.schluss()
+            self.laeuft = True          # ab jetzt (der Prozess folgt gleich im Hintergrund)
             self.zeigen("arbeit")
 
             def arbeit():
