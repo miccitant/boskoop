@@ -25,7 +25,7 @@ for H in /home/*; do
         if pgrep -u "$KONTO" -x plank >/dev/null; then
             SP=$(pgrep -u "$KONTO" -x xfce4-session | head -n1)
             pkill -u "$KONTO" -x plank; sleep 1
-            xargs -0 -a /proc/$SP/environ sh -c 'runuser -u "$0" -- env -i "$@" setsid plank >/dev/null 2>&1 &' "$KONTO"
+            xargs -0 -a /proc/$SP/environ sh -c 'runuser -u "$0" -- env -i "$@" setsid sh -c "command -v boskoop-dock >/dev/null && exec boskoop-dock || exec plank" >/dev/null 2>&1 &' "$KONTO"
         fi
     else
         runuser -u "$KONTO" -- env HOME="$H" dbus-run-session -- sh $K "${1:-an}" >/dev/null 2>&1

@@ -96,9 +96,9 @@ dock_neu() { # $1 = Konto: Dock neu starten, damit es die neuen Bilder sofort ze
     pkill -u "$uid" -x plank; sleep 1
     if [ "$(id -u)" = 0 ]; then
         sudo -u "$1" env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid \
-            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus setsid -f plank >/dev/null 2>&1 || true
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus setsid -f sh -c 'command -v boskoop-dock >/dev/null && exec boskoop-dock || exec plank' >/dev/null 2>&1 || true
     else
-        DISPLAY=${DISPLAY:-:0} setsid -f plank >/dev/null 2>&1 || true
+        DISPLAY=${DISPLAY:-:0} setsid -f sh -c 'command -v boskoop-dock >/dev/null && exec boskoop-dock || exec plank' >/dev/null 2>&1 || true
     fi
 }
 
