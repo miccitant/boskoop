@@ -726,12 +726,22 @@ class Fenster(Gtk.ApplicationWindow):
             return False
         GLib.timeout_add(170, holen)
 
+    def _bild_sichern(self, pb, zusatz=""):
+        """Platte voll oder Ordner weg: sagen, statt mit weißem Bildschirm und totem Auslöser stehen zu bleiben."""
+        try:
+            p = ablage.sichern(self.einst, pb, zusatz)
+        except (OSError, GLib.Error) as e:
+            print("Knipskiste:", e)
+            self._hinweis(_("Das Bild konnte nicht gesichert werden."))
+            GLib.timeout_add(4000, lambda: self._hinweis(None))
+            return
+        self._neu_im_streifen(p)
+
     def _foto(self):
         def holen():
             pb = self.kette.bild() if self.kette else None
             if pb:
-                p = ablage.sichern(self.einst, pb)
-                self._neu_im_streifen(p)
+                self._bild_sichern(pb)
             self.beschaeftigt = False
             self._knoepfe_aktualisieren()
         self._blitzen(holen)
@@ -747,16 +757,19 @@ class Fenster(Gtk.ApplicationWindow):
                 GLib.timeout_add(900, lambda: self._vier(bilder) and False)
                 return
             if bilder:
-                p = ablage.sichern(self.einst, ablage.streifen(bilder), _(" (Fotostreifen)"))
-                self._neu_im_streifen(p)
+                self._bild_sichern(ablage.streifen(bilder), _(" (Fotostreifen)"))
             self.beschaeftigt = False
             self._knoepfe_aktualisieren()
         self._blitzen(holen)
 
     def _video_starten(self):
-        self.aufnahme = ablage.neuer_name(self.einst, kamera.endung())
+        try:
+            self.aufnahme = ablage.neuer_name(self.einst, kamera.endung())
+        except OSError as e:
+            print("Knipskiste:", e)
+            self.aufnahme = None
         self.aufnahme_start = time.monotonic()
-        if self.neue_kette("video", self.aufnahme) is None:
+        if self.aufnahme is None or self.neue_kette("video", self.aufnahme) is None:
             self.aufnahme = None
             self.beschaeftigt = False
             self._knoepfe_aktualisieren()

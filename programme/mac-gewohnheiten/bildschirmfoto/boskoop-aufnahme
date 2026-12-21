@@ -168,6 +168,19 @@ def ffmpeg_befehl(x, y, b, h, f, k, teil, hardware):
     return befehl + ["-movflags", "+faststart", teil]
 
 
+def video_lesbar(pfad, code):
+    """Ist das Video fertig geschrieben? Bei voller Platte fehlt der Schluss, dann öffnet es kein Programm."""
+    if not (os.path.exists(pfad) and os.path.getsize(pfad) > 0):
+        return False
+    if code == 0 or not shutil.which("ffprobe"):
+        return code == 0
+    try:
+        return subprocess.run(["ffprobe", "-v", "error", pfad], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=30).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
 def aufnehmen(x, y, b, h, f, k):
     """Als eigener Prozess: ffmpeg starten, Stopp-Knopf in der Menüleiste zeigen, auf Stopp warten."""
     b -= b % 2
@@ -224,12 +237,16 @@ def aufnehmen(x, y, b, h, f, k):
             os.remove(PIDDATEI)
         except OSError:
             pass
-        if os.path.exists(teil) and os.path.getsize(teil) > 0:
+        if video_lesbar(teil, proc.returncode):
             os.replace(teil, datei)
             ton("screen-capture")
             melden(_("Bildschirmaufnahme gesichert"), os.path.basename(datei), datei)
         else:
             fehler = (proc.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines()
+            try:
+                os.remove(teil)             # unlesbarer Rest, der nur die Platte füllt
+            except OSError:
+                pass
             melden(_("Bildschirmaufnahme fehlgeschlagen"), fehler[-1] if fehler else "ffmpeg")
         Gtk.main_quit()
         return False

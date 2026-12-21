@@ -102,7 +102,14 @@ def video_miniatur_merken(video, pixbuf):
 
 def sichern(einst, pixbuf, zusatz=""):
     p = neuer_name(einst, ".jpg", zusatz)
-    pixbuf.savev(p, "jpeg", ["quality"], ["93"])
+    try:
+        pixbuf.savev(p, "jpeg", ["quality"], ["93"])
+    except GLib.Error:
+        try:
+            os.remove(p)            # halbes Bild (Platte voll) nicht liegen lassen
+        except OSError:
+            pass
+        raise
     return p
 
 
