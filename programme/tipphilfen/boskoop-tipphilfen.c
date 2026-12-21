@@ -299,6 +299,16 @@ wiederholung_zurueck (void)
   opt_akzente = alt;
 }
 
+/* Was bis hier ankam, haben wir selbst getippt. Danach noch eine Anfrage schicken: Ereignisse tragen die Nummer
+   der letzten Anfrage, ohne eine neue bliebe sie unter der Grenze und alle weiteren Tasten wuerden uebergangen. */
+static void
+eigenes_ende (void)
+{
+  XSync (dpy, False);
+  eigene_bis = NextRequest (dpy);
+  XSync (dpy, False);
+}
+
 /* Text eintippen ueber eine freie Taste (wie boskoop-emoji), Zwischenablage bleibt unberuehrt */
 static void
 eintippen (const char *text, int rueck)
@@ -343,7 +353,7 @@ eintippen (const char *text, int rueck)
       XChangeKeyboardMapping (dpy, frei, 2, leer, 1);
     }
   XSync (dpy, False);
-  eigene_bis = NextRequest (dpy);
+  eigenes_ende ();
 }
 
 /* ------------------------------------------------------------------ AT-SPI: Schreibmarke, Passwortfeld */
@@ -626,7 +636,12 @@ auswahl_laufen (Auswahl *a, int basis_kc, int *nachholen, unsigned int *nachhole
       gegriffen = XGrabKeyboard (dpy, a->win, False, GrabModeAsync, GrabModeAsync, CurrentTime) == GrabSuccess;
       if (!gegriffen) g_usleep (10000);
     }
-  if (!gegriffen) return 0;
+  if (!gegriffen)
+    {     /* ein anderes Programm hat die Tastatur (Menue, Sperrbild): Auswahl nicht stehen lassen */
+      XDestroyWindow (dpy, a->win);
+      XSync (dpy, False);
+      return 0;
+    }
   gunichar wahl = 0;
   gboolean fertig = FALSE;
   while (!fertig && !beenden)
@@ -712,7 +727,7 @@ akzente_zeigen (int kc)
       if (getenv ("BOSKOOP_TIPP_TEST")) fprintf (stderr, "nachgeholt %d\n", nach);
       if (wort) g_string_truncate (wort, 0);
     }
-  eigene_bis = NextRequest (dpy);
+  eigenes_ende ();
 }
 
 /* ------------------------------------------------------------------ Textersetzung */
