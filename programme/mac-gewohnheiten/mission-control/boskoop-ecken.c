@@ -877,6 +877,10 @@ static int dock_pruefen (Display *d, Window root, int x, int y, unsigned int kno
   return (int) (LEISTE_WEG_MS - (t - dock_weg_seit));
 }
 
+/* X-Fehler nicht toedlich: Fenster (Leiste, Dock, Programme) koennen jederzeit verschwinden.  Ohne eigenen
+ * Handler beendet Xlib das Programm beim ersten BadWindow, und es startet erst mit der naechsten Anmeldung neu. */
+static int fehler_still (Display *dd, XErrorEvent *e) { (void) dd; (void) e; return 0; }
+
 int main (void)
 {
   Display *d = XOpenDisplay (NULL);
@@ -889,6 +893,7 @@ int main (void)
   struct pollfd pf;
 
   if (!d) { fprintf (stderr, "boskoop-ecken: kein Bildschirm\n"); return 1; }
+  XSetErrorHandler (fehler_still);
   if (!XQueryExtension (d, "XInputExtension", &opcode, &ev, &err)) return 1;
   {
     int major = 2, minor = 3;   /* XInput 2 ankuendigen, sonst kommen keine Roh-Ereignisse (2.3: Bremsen) */
