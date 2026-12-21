@@ -79,7 +79,8 @@ def main():
         schreibe_mo(e, sys.argv[3])
         print("%s: %d Texte" % (os.path.basename(sys.argv[3]), len(e) - ("" in e)))
         return
-    if len(sys.argv) != 2:
+    # "-h"/"--help" ist kein Zielordner: sonst legte es einen Ordner "--help" an (so im Repo gelandet)
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
     hier = os.path.dirname(os.path.abspath(__file__))
     for po in sorted(glob.glob(os.path.join(hier, "*.po"))):
