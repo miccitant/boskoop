@@ -20,7 +20,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie22
+NEU=$V+genie23
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -79,7 +79,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/unsichtbar.patch" || { echo "U
   printf '  * Red button, part 2: after the last window is only closed no other app comes to the front, and Cmd+Tab gives the app a new window instead of the closed one (boskoop).\n'
   printf '  * Red button, part 3: the app stays in front without a window (_BOSKOOP_APP_VORNE on the root window), so the menu bar keeps its menu (boskoop).\n'
   printf '  * Windows no longer stay invisible: a fade-in cut short before the first paint restores the opacity, and dropping a genie animation always unhides the window (boskoop).\n'
-  printf '  * Colour filter: an already set _BOSKOOP_FARBFILTER is read when compositing starts, and the shader is rebuilt for a new GL context, so the filter survives a window manager restart (boskoop).\n\n'
+  printf '  * Colour filter: an already set _BOSKOOP_FARBFILTER is read when compositing starts, and the shader is rebuilt for a new GL context, so the filter survives a window manager restart (boskoop).\n'
+  printf '  * Lock: a change of _BOSKOOP_GESPERRT while compositing is off is no longer lost, so the screen does not stay black after unlocking once compositing is back (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

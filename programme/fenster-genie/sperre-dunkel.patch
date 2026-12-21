@@ -85,7 +85,7 @@
      {
          genie_paint (screen_info, paint_buffer, region);
      }
-@@ -5213,6 +5258,23 @@
+@@ -5213,6 +5258,28 @@
      {
          return;
      }
@@ -102,6 +102,11 @@
 +            {
 +                boskoop_gesperrt = boskoop_sperre_lesen (si) ? 1 : 0;
 +                damage_screen (si);
++            }
++            else
++            {
++                boskoop_gesperrt = -1;   /* Compositor aus: beim naechsten Malen neu lesen (sonst bliebe nach
++                                            dem Entsperren alles schwarz, sobald er wieder an ist) */
 +            }
 +            return;
 +        }
