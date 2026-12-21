@@ -53,6 +53,9 @@ gcc -O2 -o "$BAU/boskoop-hintergrund-frueh" "$C/programme/flink/boskoop-hintergr
 put "$BAU/boskoop-hintergrund-frueh" usr/local/bin/boskoop-hintergrund-frueh 755
 put $C/programme/flink/xsession-hintergrund-frueh etc/X11/Xsession.d/55boskoop-hintergrund-frueh 644
 put $C/programme/flink/xsession-dienste-frisch etc/X11/Xsession.d/55boskoop-dienste-frisch 644
+# Hintergrundprogramme der vorigen Anmeldung beenden (sonst laufen sie nach Ab- und Anmelden doppelt)
+put $C/programme/flink/boskoop-altlasten usr/local/bin/boskoop-altlasten 755
+put $C/programme/flink/xsession-altlasten etc/X11/Xsession.d/56boskoop-altlasten 644
 # Firefox scrollt das Trackpad pixelgenau und weich (siehe programme/firefox-scrollen/LIESMICH.md)
 put $C/programme/firefox-scrollen/xsession-firefox-xinput2 etc/X11/Xsession.d/55boskoop-firefox-xinput2 644
 put $C/programme/firefox-scrollen/boskoop-scrollen.js usr/lib/firefox/defaults/pref/boskoop-scrollen.js 644

@@ -1,0 +1,102 @@
+#!/usr/bin/python3 -I
+"""boskoop-altlasten: beendet Hintergrundprogramme, die von einer frueheren Anmeldung uebrig sind.
+
+Beim Abmelden enden nur Programme, die am Bildschirm haengen. Wer nur auf Tastatur, Trackpad, Ton oder D-Bus
+wartet, laeuft weiter. Nach dem naechsten Anmelden gab es ihn dann doppelt: Schwung schob zweimal nach (zwei
+virtuelle Mausraeder), der Ladeton kam doppelt, der Ausschaltknopf fragte zweimal.
+Laeuft beim Anmelden vor dem Autostart (Xsession.d/56boskoop-altlasten). Beendet werden nur die Programme aus
+DIENSTE samt ihrer Zuhoerer, und nur in eigenen Sitzungen, die logind als abgemeldet ("closing") fuehrt. Alles
+andere (Terminal-Aufgaben, eine laufende Aktualisierung aus den Einstellungen) bleibt.
+"""
+import os, signal, subprocess, sys, time
+
+# Programm -> noetiges erstes Argument (None = egal)
+DIENSTE = {
+    "schwung": None, "ausschaltknopf": None, "touchegg": None,
+    "boskoop-diktat-taste": None, "boskoop-musik-leiser": None, "boskoop-speicherhinweis": None,
+    "boskoop-sperrwache": None, "boskoop-ton": "--strom", "boskoop-anmeldebild": "--wachen",
+    "boskoop-softwareupdate": "--melder",
+}
+# Kinder dieser Programme, die mit ihnen enden sollen (andere Kinder, z. B. geoeffnete Einstellungen, bleiben)
+ZUHOERER = {"gdbus", "dbus-monitor", "pactl", "xfconf-query", "notify-send", "sleep", "grep"}
+DEUTER = {"sh", "dash", "bash", "python3"}
+WARTEN = 2.0      # der Ausschaltknopf stellt beim Beenden noch seine Einstellung zurueck
+
+CGROUP = os.environ.get("BOSKOOP_CGROUP") or \
+    "/sys/fs/cgroup/user.slice/user-%d.slice" % os.getuid()      # andere Angabe nur fuer die Pruefung
+
+
+def lies(pfad):
+    try:
+        with open(pfad, "rb") as f:
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def alte_sitzungen():
+    try:
+        namen = sorted(os.listdir(CGROUP))
+    except OSError:
+        return
+    for n in namen:
+        if not (n.startswith("session-") and n.endswith(".scope")):
+            continue
+        try:
+            r = subprocess.run(["loginctl", "show-session", n[8:-6], "-p", "State", "-p", "Type"],
+                               capture_output=True, text=True, timeout=3).stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if "State=closing" in r and "Type=x11" in r:
+            yield os.path.join(CGROUP, n)
+
+
+def dienst(pid):
+    """Name des Dienstes, wenn der Prozess einer aus DIENSTE ist."""
+    a = lies("/proc/%d/cmdline" % pid).split("\0")
+    if os.path.basename(a[0]).startswith("python3") or os.path.basename(a[0]) in DEUTER:
+        a = a[1:]
+        while a and a[0].startswith("-"):
+            a = a[1:]
+    if not a:
+        return None
+    name = os.path.basename(a[0])
+    if name in DIENSTE and DIENSTE[name] in (None, a[1] if len(a) > 1 else ""):
+        return name
+    return None
+
+
+def eltern(pid):
+    s = lies("/proc/%d/stat" % pid).rpartition(")")[2].split()
+    return int(s[1]) if len(s) > 1 and s[0] != "Z" else None
+
+
+def senden(pids, sig):
+    for p in pids:
+        try:
+            os.kill(p, sig)
+        except OSError:
+            pass
+
+
+def main():
+    ziele = set()
+    for scope in alte_sitzungen():
+        pids = [int(p) for p in lies(os.path.join(scope, "cgroup.procs")).split()]
+        dienste = {p for p in pids if dienst(p)}
+        ziele |= dienste
+        ziele |= {p for p in pids if eltern(p) in dienste and lies("/proc/%d/comm" % p).strip() in ZUHOERER}
+    if not ziele:
+        return
+    senden(ziele, signal.SIGTERM)
+    ende = time.monotonic() + WARTEN
+    while time.monotonic() < ende:
+        ziele = {p for p in ziele if eltern(p) is not None}
+        if not ziele:
+            return
+        time.sleep(0.05)
+    senden(ziele, signal.SIGKILL)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

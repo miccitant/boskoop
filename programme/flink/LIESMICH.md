@@ -84,6 +84,13 @@ Skript jetzt auch `DISPLAY` und `XAUTHORITY` an systemd weiter, und `bamfdaemon-
 (`/etc/systemd/user/bamfdaemon.service.d/boskoop.conf`) lässt ihn alle 3 Sekunden neu versuchen, höchstens
 3 Minuten lang.
 
+## Nach Ab- und Anmelden nichts doppelt (`boskoop-altlasten`)
+
+Beim Abmelden enden nur Programme, die am Bildschirm hängen. Schwung, Touchegg, Ausschaltknopf, Diktiertaste, Ladeton
+oder Update-Melder warten auf Geräte, Ton oder D-Bus und liefen weiter; nach dem nächsten Anmelden gab es sie doppelt
+(gemessen: zwei virtuelle Mausräder, also doppelter Schwung). `/etc/X11/Xsession.d/56boskoop-altlasten` beendet sie vor
+dem Autostart, aber nur in Sitzungen, die schon abgemeldet sind. Andere Programme bleiben unberührt.
+
 ## Startbildschirm der Firmware schwarz (`boskoop-startfarbe`)
 
 Ältere Macs (z. B. MacBook Pro 2012) zeigen beim Einschalten den hellgrauen Apple-Hintergrund mit Apfel, und der

@@ -1,0 +1,7 @@
+# boskoop: Hintergrundprogramme der vorigen Anmeldung beenden, bevor der Autostart sie noch einmal startet
+# (sonst laufen Schwung, Touchegg, Ladeton ... doppelt, siehe programme/flink/LIESMICH.md).
+# Nur wenn es noch eine zweite Sitzung dieses Kontos gibt; beim ersten Anmelden kostet es nichts.
+if [ -x /usr/local/bin/boskoop-altlasten ] &&
+   [ "$(ls -d "/sys/fs/cgroup/user.slice/user-$(id -u).slice/session-"*.scope 2>/dev/null | wc -l)" -gt 1 ]; then
+    /usr/local/bin/boskoop-altlasten >/dev/null 2>&1 || true
+fi
