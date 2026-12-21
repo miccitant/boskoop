@@ -127,7 +127,7 @@ bewachen plank "Dock (Ordner als Stapel, flüssige Vergrößerung, ruhiges Hüpf
 
 # 2c. Fenstermanager (xfwm4): Genie-Effekt beim Minimieren, gruener Knopf macht Vollbild,
 #     Schreibtisch zeigen wie am Mac (Fenster an den Rand)
-bewachen xfwm4 "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac, Vollbild oben, Kacheln mit Abstand, weiches Öffnen und Schließen, roter Knopf wie am Mac, Schreibtisch zeigen logisch)" xfwm4 genie20 \
+bewachen xfwm4 "Fenstermanager (Genie-Effekt, grüner Knopf, ⌃-Zoom, Farbfilter, ⌘Tab mit Q/H, Schreibtisch wie am Mac, Vollbild oben, Kacheln mit Abstand, weiches Öffnen und Schließen, roter Knopf wie am Mac, Schreibtisch zeigen logisch)" xfwm4 genie21 \
     fenster-genie/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     intltool libdrm-dev libepoxy-dev libgtk-3-dev libstartup-notification0-dev libwnck-3-dev \
     libxcomposite-dev libxdamage-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev libxfixes-dev \

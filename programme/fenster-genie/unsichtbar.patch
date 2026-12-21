@@ -1,0 +1,36 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -2691,6 +2691,11 @@
+ genie_free (GenieAnim *a)
+ {
+     Display *dpy = a->screen_info->display_info->dpy;
++    /* boskoop: wer die Animation wegwirft, gibt auch das Fenster wieder frei. Sonst blieb es nach schnellem
++     * Wiederherstellen und erneutem Minimieren als "wird gerade zurueckgeholt" markiert und wurde nie gezeichnet. */
++    CWindow *cw = find_cwindow_in_screen (a->screen_info, a->id);
++    if (cw)
++        cw->genie_hidden = FALSE;
+     myDisplayErrorTrapPush (a->screen_info->display_info);
+     if (a->pict) XRenderFreePicture (dpy, a->pict);
+     if (a->pix) XFreePixmap (dpy, a->pix);
+@@ -2985,6 +2990,7 @@
+ genie_restore (CWindow *cw)
+ {
+     GenieAnim *a = genie_find (cw->id);
++    cw->genie_hidden = FALSE;       /* boskoop: nur die Rueckwaerts-Animation unten versteckt es (wieder) */
+     if (cw->c) genie_vorschau_weg (cw->c->window);
+     if (!a || a->running) return;
+     if (genie_aus () || cw->screen_info->zoomed || cw->attr.width + 2 * cw->attr.border_width != a->w
+@@ -4579,8 +4585,13 @@
+         {
+             if (cw && cw->viewable)
+                 continue;
++            /* boskoop: verschwunden, bevor es etwas gezeichnet hat: Deckkraft zurueck. Sonst nahm das naechste
++             * Zeigen die 2 % als Ziel, und das Fenster blieb unsichtbar (nahm aber Klicks an). */
+             if (cw)
++            {
+                 cw->kleiner = 0.0;
++                set_win_opacity (cw, e->ziel);
++            }
+             einblenden_liste = g_list_delete_link (einblenden_liste, l);
+             g_free (e);
+             continue;
