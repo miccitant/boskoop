@@ -2336,10 +2336,12 @@ class Fenster(Gtk.Window):
         self.daten()
         for p in self.alle:
             if p.datei == datei or os.path.basename(p.datei) == os.path.basename(datei):
+                # Wer die Auftragsdatei loescht, fragt: hat boskoop-programm-entfernen inzwischen aufgegeben
+                # (Einlesen dauerte zu lange), fragt es selbst - dann hier nicht auch noch
                 try:
                     os.unlink(LOESCHEN_DATEI)
                 except OSError:
-                    pass
+                    return
                 self.wackeln_an()
                 self.present_with_time(self.zeit())
                 self.frage_zeigen(p)
