@@ -11,6 +11,7 @@ wandelt HEIC auf Wunsch in JPEG und oeffnet danach Fotos (Shotwell liest den Bil
 """
 import gettext
 import json
+import errno
 import os
 import re
 import shutil
@@ -186,6 +187,18 @@ class ImportFehler(Exception):
         self.fertig, self.gesamt, self.grund = fertig, gesamt, grund
 
 
+class ZielFehler(ImportFehler):
+    """Auf dem Mac geht es nicht weiter (Platte voll, keine Schreibrechte): Weiterversuchen hilft nicht."""
+
+
+def _ziel_problem(fehler):
+    if isinstance(fehler, GLib.Error):
+        return any(fehler.matches(Gio.io_error_quark(), c) for c in
+                   (Gio.IOErrorEnum.NO_SPACE, Gio.IOErrorEnum.PERMISSION_DENIED, Gio.IOErrorEnum.READ_ONLY))
+    return isinstance(fehler, OSError) and fehler.errno in (errno.ENOSPC, errno.EDQUOT, errno.EACCES, errno.EPERM,
+                                                             errno.EROFS)
+
+
 class WachHalten:
     """Waehrend des Imports kein Ruhezustand und kein Bildschirmschoner (sonst bricht die Verbindung ab)."""
     def __init__(self, grund):
@@ -241,7 +254,12 @@ def importieren(dateien, fortschritt, abbruch=None, ziel_basis=None, jpeg=False,
             if abbruch and abbruch.is_cancelled():
                 break
             ordner = os.path.join(ziel_basis, time.strftime("%Y-%m", time.localtime(m)))
-            os.makedirs(ordner, exist_ok=True)
+            try:
+                os.makedirs(ordner, exist_ok=True)
+            except OSError as e:
+                if _ziel_problem(e):
+                    raise ZielFehler(geschafft, len(dateien), str(e))
+                raise
             ziel = os.path.join(ordner, name)
             jpg = os.path.splitext(ziel)[0] + ".jpg"
             if os.path.exists(ziel) and os.path.getsize(ziel) != g:
@@ -282,6 +300,15 @@ def importieren(dateien, fortschritt, abbruch=None, ziel_basis=None, jpeg=False,
                         ok = True
                     except GLib.Error as e:
                         letzter_fehler = e.message
+                        if _ziel_problem(e):
+                            # Platte voll o. ae.: sofort aufhoeren. Vorher: drei Versuche mit Pause je Datei, bei
+                            # 1000 Fotos Stunden, und am Ende hiess es, das iPhone sei gesperrt gewesen
+                            laeuft[0] = False
+                            try:
+                                os.remove(tmp)
+                            except OSError:
+                                pass
+                            raise ZielFehler(geschafft, len(dateien), e.message)
                     finally:
                         laeuft[0] = False
                     if ok:
@@ -296,8 +323,13 @@ def importieren(dateien, fortschritt, abbruch=None, ziel_basis=None, jpeg=False,
                         letzter_fehler = "stillstand"
                     time.sleep(2 + 2 * versuch)
                 if ok:
-                    os.utime(tmp, (m, m))
-                    os.replace(tmp, ziel)
+                    try:
+                        os.utime(tmp, (m, m))
+                        os.replace(tmp, ziel)
+                    except OSError as e:
+                        if _ziel_problem(e):
+                            raise ZielFehler(geschafft, len(dateien), str(e))
+                        raise
                     if jpeg and ziel.lower().endswith((".heic", ".heif")):
                         nach_jpeg(ziel)
                 else:
@@ -679,6 +711,17 @@ def dialog(automatisch=False):
             h.gesperrt(False)
             jpeg.set_sensitive(True)
             abbrechen.set_label(_("Abbrechen"))
+            if isinstance(fehler, ZielFehler):
+                h.balken(False)
+                print("boskoop-iphone-fotos: Import unterbrochen (Mac):", fehler.grund, file=sys.stderr)
+                h.titel.set_text(_("Kein Platz mehr auf dem Mac"))
+                h.text.set_text(_("%d von %d sind schon da. Mach Platz frei (zum Beispiel den Papierkorb leeren) und "
+                                  "tippe auf „Weiter importieren“: es holt nur, was fehlt.")
+                                % (fehler.fertig, fehler.gesamt))
+                h.status("")
+                haupt.set_label(_("Weiter importieren"))
+                z["weiter"] = True
+                return
             if fehler:
                 h.balken(False)
                 print("boskoop-iphone-fotos: Import unterbrochen:", fehler.grund, file=sys.stderr)
