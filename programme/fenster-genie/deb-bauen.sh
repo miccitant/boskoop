@@ -20,7 +20,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie21
+NEU=$V+genie22
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -33,6 +33,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/genie.patch" || { echo "Aender
 patch -p0 --no-backup-if-mismatch --forward < "$P/zoom.patch" || { echo "Zoom-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Bedienungshilfen: Farbfilter (umkehren, Graustufen, Farbenblindheit) und Zoom per Tastatur (⌥⌘8, ⌥⌘=, ⌥⌘-)
 patch -p0 --no-backup-if-mismatch --forward < "$P/bedienungshilfen.patch" || { echo "Bedienungshilfen-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# Farbfilter gilt auch nach einem Neustart des Fenstermanagers oder Aus- und Einschalten des Compositors
+patch -p0 --no-backup-if-mismatch --forward < "$P/farbfilter-start.patch" || { echo "Farbfilter-Start passt nicht auf xfwm4 $V"; exit 1; }
 # ⌘Tab wie am Mac: Aussehen, ein Symbol pro Programm, Q beendet, H blendet aus
 patch -p0 --no-backup-if-mismatch --forward < "$P/cmd-tab.patch" || { echo "⌘Tab-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Schreibtisch zeigen wie am Mac: Fenster gleiten an den Rand, bleiben mit dunklem Rand als Streifen sichtbar
@@ -76,7 +78,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/unsichtbar.patch" || { echo "U
   printf '  * Show desktop like on the Mac: nothing happens without a visible window (no empty frame); a new window or a workspace switch ends it and brings all windows back (boskoop).\n'
   printf '  * Red button, part 2: after the last window is only closed no other app comes to the front, and Cmd+Tab gives the app a new window instead of the closed one (boskoop).\n'
   printf '  * Red button, part 3: the app stays in front without a window (_BOSKOOP_APP_VORNE on the root window), so the menu bar keeps its menu (boskoop).\n'
-  printf '  * Windows no longer stay invisible: a fade-in cut short before the first paint restores the opacity, and dropping a genie animation always unhides the window (boskoop).\n\n'
+  printf '  * Windows no longer stay invisible: a fade-in cut short before the first paint restores the opacity, and dropping a genie animation always unhides the window (boskoop).\n'
+  printf '  * Colour filter: an already set _BOSKOOP_FARBFILTER is read when compositing starts, and the shader is rebuilt for a new GL context, so the filter survives a window manager restart (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
