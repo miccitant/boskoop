@@ -206,6 +206,10 @@ texte (Anfrage *a, char **kopf, char **unter)
 static void
 anfrage_frei (Anfrage *a)
 {
+  /* ein noch anstehender spaeter Abbruch (abbruch_von_polkit) gehoert zu dieser Anfrage: mit ihr weg, sonst liefe er
+   * mit einem Zeiger auf freigegebenen Speicher (und traefe eine neue Anfrage an derselben Stelle) */
+  while (g_idle_remove_by_data (a))
+    ;
   if (a->sitzung)
     {
       g_signal_handlers_disconnect_by_data (a->sitzung, a);
