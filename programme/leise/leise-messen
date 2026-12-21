@@ -40,7 +40,9 @@ sprint() {   # feste Rechenarbeit auf einem Kern: Zeit in ms (kleiner = schnelle
 }
 PIDS=
 last_aus() { for p in $PIDS; do kill "$p" 2>/dev/null; done; PIDS=; }
-ende() { last_aus; rm -f "$W/run/leise/klima-probe"; $L probe-ende >/dev/null 2>&1; }
+ABBRUCH=
+abbruch_weg() { [ -n "$ABBRUCH" ] && kill "$ABBRUCH" 2>/dev/null; ABBRUCH=; }
+ende() { abbruch_weg; last_aus; rm -f "$W/run/leise/klima-probe"; $L probe-ende >/dev/null 2>&1; }
 stand() { sed -n "s/^$1=//p" "$W/run/boskoop-klima/stand" 2>/dev/null; }
 zehntel() {   # Dauerleistung, die gerade gilt, in Zehntel Watt (boskoop-klima nimmt sie in kleinen Schritten zurueck)
   for zi in 0 1 2; do
@@ -62,6 +64,17 @@ if [ -n "$KL" ]; then
 fi
 trap 'ende; exit 1' INT TERM
 trap ende EXIT
+# Abbrechen aus den Systemeinstellungen: Die laufen als Benutzer und duerfen diesem Skript (laeuft als root)
+# kein Signal schicken. Sie schliessen stattdessen unsere Eingabe; dann beenden wir uns selbst und stellen alles
+# zurueck (auch, wenn die Einstellungen abstuerzen). Nur wenn die erste Zeile "abbrechen-per-eingabe" ist, damit
+# ein Aufruf mit leerer Eingabe nicht gleich endet. Die laufende Last/Pause wird mit beendet, sonst wirkte der
+# Abbruch erst nach ihrem Ende.
+if [ -p /dev/stdin ]; then
+  exec 3<&0   # Hintergrund-Befehle bekaemen sonst /dev/null als Eingabe
+  ( read -r z && [ "$z" = abbrechen-per-eingabe ] && { cat; kill -TERM $$; pkill -TERM -P $$; } ) <&3 >/dev/null 2>&1 &
+  ABBRUCH=$!
+  exec 3<&-
+fi
 [ -n "$KL" ] && { mkdir -p "$W/run/leise"; : > "$W/run/leise/klima-probe"; }
 {
 echo "leise-messen $(date '+%Y-%m-%d %H:%M')   Modell: $(cat "$W/sys/class/dmi/id/product_name" 2>/dev/null)   Kerne: $N   Last: ${DAUER} s${KL:+   Regler: boskoop-klima}"
