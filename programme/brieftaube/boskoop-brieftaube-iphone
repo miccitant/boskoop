@@ -45,6 +45,7 @@ N_ = _T.ngettext
 
 PORT = int(os.environ.get("BOSKOOP_BRIEFTAUBE_PORT", "53318"))
 APP_STORE = "https://apps.apple.com/app/localsend/id1661733229"
+EMPFANG_WARTEN = 90         # Sekunden ohne ein Byte vom iPhone, dann gilt die Übertragung als abgebrochen
 LOCALSEND = "org.localsend.localsend_app"
 BILDER = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif")
 FILME = (".mov", ".mp4", ".m4v")
@@ -258,6 +259,7 @@ class Taubenschlag:
         self.bei_fortschritt = lambda name, fertig, gesamt: None
         self.bei_angekommen = lambda pfad: None
         self.server = None
+        self.halbe = set()              # Dateien, die gerade ankommen (Name.teil)
 
     def adresse(self, art):
         ip = ip_adresse()
@@ -343,7 +345,9 @@ class Taubenschlag:
                 ziel = freier_name(schlag.ziel, name)
                 tmp = ziel + ".teil"
                 fertig = 0
+                schlag.halbe.add(tmp)
                 try:
+                    self.connection.settimeout(EMPFANG_WARTEN)      # iPhone aus dem WLAN: nicht ewig warten
                     with open(tmp, "wb") as f:
                         while fertig < laenge:
                             stueck = self.rfile.read(min(256 * 1024, laenge - fertig))
@@ -359,7 +363,10 @@ class Taubenschlag:
                     except OSError:
                         pass
                     schlag.bei_fortschritt(name, -1, laenge)
+                    self.close_connection = True
                     return
+                finally:
+                    schlag.halbe.discard(tmp)
                 schlag.bei_angekommen(ziel)
                 self._antwort(200, "ok", "text/plain")
 
@@ -372,6 +379,11 @@ class Taubenschlag:
             self.server.shutdown()
             self.server.server_close()
             self.server = None
+        for tmp in list(self.halbe):        # mit dem Fenster endet auch der Empfang: nichts Halbes liegen lassen
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 # ----------------------------------------------------------------------------------- LocalSend
