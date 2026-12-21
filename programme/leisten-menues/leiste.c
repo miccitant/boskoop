@@ -155,6 +155,8 @@ frei (XfcePanelPlugin *p, gpointer u)
   if (l->waechter) { g_signal_handlers_disconnect_by_data (l->waechter, l); g_object_unref (l->waechter); }
   l->teil->menue.leiste_zu = NULL;
   menue_schliessen (&l->teil->menue);
+  /* WLAN, Ton, Akku melden sich weiter: nicht mehr bei diesem (gleich freigegebenen) Symbol */
+  if (l->teil->symbol_daten == l) { l->teil->symbol_neu = NULL; l->teil->symbol_daten = NULL; }
   /* Teil bleibt bis Prozessende (Wrapper endet mit dem Plugin) */
   g_free (l);
 }
