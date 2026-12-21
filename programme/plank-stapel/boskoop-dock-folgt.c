@@ -123,7 +123,7 @@ static int dock_monitor (void)
   gchar *m = g_settings_get_string (plank, "monitor");
   int i, erg = -1;
   for (i = 0; i < anz_mon; i++)
-    if (m[0] ? strcmp (m, namen[i]) == 0 : mon[i].primary) { erg = i; break; }
+    if (m[0] ? namen[i] && strcmp (m, namen[i]) == 0 : mon[i].primary) { erg = i; break; }
   if (erg < 0)
     for (i = 0; i < anz_mon; i++)
       if (mon[i].primary) { erg = i; break; }
@@ -134,7 +134,7 @@ static int dock_monitor (void)
 static void dock_setzen (int i)
 {
   /* Hauptbildschirm = leer: so landet das Dock nach dem Abstecken von selbst richtig */
-  const char *wert = (i < 0 || mon[i].primary) ? "" : namen[i];
+  const char *wert = (i < 0 || mon[i].primary || !namen[i]) ? "" : namen[i];
   gchar *alt = g_settings_get_string (plank, "monitor");
   if (strcmp (alt, wert) != 0)
     {
@@ -152,7 +152,7 @@ static void aufraeumen (void)
   if (m[0])
     {
       for (i = 0; i < anz_mon; i++)
-        if (strcmp (m, namen[i]) == 0) da = 1;
+        if (namen[i] && strcmp (m, namen[i]) == 0) da = 1;
       if (!da)
         {
           g_settings_set_string (plank, "monitor", "");
@@ -235,6 +235,10 @@ static int unten_bei (int x, int y, int *uebergang)
   return -1;
 }
 
+/* X-Fehler nicht toedlich: Fenster (Leiste, Dock, Programme) koennen jederzeit verschwinden.  Ohne eigenen
+ * Handler beendet Xlib das Programm beim ersten BadWindow, und es startet erst mit der naechsten Anmeldung neu. */
+static int fehler_still (Display *dd, XErrorEvent *e) { (void) dd; (void) e; return 0; }
+
 int main (void)
 {
   Display *d;
@@ -253,6 +257,7 @@ int main (void)
 
   d = XOpenDisplay (NULL);
   if (!d) { fprintf (stderr, "boskoop-dock-folgt: kein Bildschirm\n"); return 1; }
+  XSetErrorHandler (fehler_still);
   if (!XQueryExtension (d, "XInputExtension", &opcode, &ev, &err)) return 1;
   {
     int major = 2, minor = 3;

@@ -431,6 +431,10 @@ static void liste_neu (int erster)
   unsigned long *l, n, i, j;
   int k;
   n = liste_holen (root, a_liste, XA_WINDOW, &l);
+  /* leere Liste: der Fenstermanager startet gerade neu (xfwm4 --replace, Absturz).  Dann nicht alle Vollbild-
+   * Raeume abbauen und Schreibtische entfernen, waehrend keiner sie verwaltet; die naechste Liste raeumt auf. */
+  if (n == 0)
+    return;
   for (i = 0; i < n; i++)
     {
       for (j = 0; j < n_gesehen && gesehen[j] != l[i]; j++) ;
