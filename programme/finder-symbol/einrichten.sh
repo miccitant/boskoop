@@ -38,7 +38,7 @@ for h in /home/*; do
     if pgrep -u "$uid" -x plank >/dev/null; then
         pkill -u "$uid" -x plank || true; sleep 1
         sudo -u "$u" env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$uid \
-            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus setsid -f plank >/dev/null 2>&1 || true
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus setsid -f sh -c 'command -v boskoop-dock >/dev/null && exec boskoop-dock || exec plank' >/dev/null 2>&1 || true
     fi
 done
 echo "Fertig: neues Finder-Symbol ist eingebaut."
