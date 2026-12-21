@@ -1217,6 +1217,7 @@ class ExtrasPage(Gtk.Box):
     def __init__(self, live=True):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.live = live
+        self.zurueck = set()     # Schalter, die gerade nach einem Fehlschlag zurueckgestellt werden
         self.pack_start(lab(_("Wähle deine Extras"), "titel"), False, False, 0)
         self.pack_start(lab(_("Alles ist schon eingerichtet. Was du nicht brauchst, schaltest du einfach aus. "
                               "Du kannst das jederzeit unter Menü > Einstellungen > Willkommen ändern."),
@@ -1249,21 +1250,29 @@ class ExtrasPage(Gtk.Box):
         self.pack_start(sc, True, True, 4)
 
     def toggled(self, sw, state, key, spin):
-        if not self.live:
+        # Zuruecksetzen nach einem Fehlschlag loest selbst wieder "state-set" aus: das darf nicht erneut
+        # umschalten (sonst kam Fehlermeldung nach Fehlermeldung bzw. Passwortfenster nach Passwortfenster)
+        if not self.live or key in self.zurueck:
             return False
         sw.set_sensitive(False)
         spin.start()
 
         def work():
-            ok = set_extra(key, state)
+            try:
+                ok = set_extra(key, state)
+            except Exception:  # noqa: BLE001 - sonst bliebe der Schalter grau und das Rad drehte ewig
+                ok = False
             GLib.idle_add(done, ok)
 
         def done(ok):
             spin.stop()
             sw.set_sensitive(True)
+            self.zurueck.add(key)
             sw.set_state(state if ok else not state)
             if not ok:
                 sw.set_active(not state)
+            self.zurueck.discard(key)
+            if not ok:
                 d = Gtk.MessageDialog(transient_for=sw.get_toplevel(), modal=True,
                                       message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.OK,
                                       text=_("Das hat nicht geklappt."))
@@ -1395,28 +1404,35 @@ def auto_updates_karte(live):
     sw.set_valign(Gtk.Align.CENTER)
     sw.set_active(os.path.exists(SU_AUTO) if live else True)
 
+    still = {"jetzt": False}
+
     def umgestellt(_sw, an):
-        if not live:
+        # Zuruecksetzen nach abgebrochenem Passwort loest selbst wieder "state-set" aus: nicht erneut fragen
+        # (sonst kam Passwortfenster nach Passwortfenster, abwechselnd fuer "an" und "aus")
+        if not live or still["jetzt"]:
             return False
         sw.set_sensitive(False)
         spin.start()
 
         def arbeit():
+            okay = False
             try:
                 r = run("pkexec", SU_HELFER, "automatisch", "an" if an else "aus", timeout=120)
-            except subprocess.TimeoutExpired:
-                r = None
-            okay = r is not None and r.returncode == 0
-            if okay:
-                run("gsettings", "set", "com.linuxmint.updates", "auto-update-flatpaks", "true" if an else "false")
+                okay = r is not None and r.returncode == 0
+                if okay:
+                    run("gsettings", "set", "com.linuxmint.updates", "auto-update-flatpaks", "true" if an else "false")
+            except Exception:  # noqa: BLE001 - Zeitueberschreitung u. a.: Schalter springt zurueck
+                pass
             GLib.idle_add(fertig, okay)
 
         def fertig(okay):
             spin.stop()
             sw.set_sensitive(True)
+            still["jetzt"] = True
             sw.set_state(an if okay else not an)
             if not okay:
                 sw.set_active(not an)
+            still["jetzt"] = False
             return False
 
         threading.Thread(target=arbeit, daemon=True).start()
