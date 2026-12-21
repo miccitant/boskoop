@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 
 def _sprache():
@@ -315,9 +316,15 @@ def fenster():
         if installiert(eintrag):
             oeffnen(eintrag)
             return
+        # Fehlerausgabe in eine Datei statt in eine Leitung: Die las erst nach dem Ende jemand. Schrieb das
+        # Paketwerkzeug mehr als ihr Puffer fasst, blieb es stehen ("Lädt …" ewig). Und ging das Fenster mittendrin
+        # zu, starb das Paketwerkzeug (root) beim naechsten Schreiben an der toten Leitung: Paketsystem halb fertig.
+        fehlerdatei = tempfile.TemporaryFile()
         try:
-            p = subprocess.Popen(befehl_laden(eintrag), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            p = subprocess.Popen(befehl_laden(eintrag), stdout=subprocess.DEVNULL, stderr=fehlerdatei,
+                                 stdin=subprocess.DEVNULL)
         except OSError:
+            fehlerdatei.close()
             return
         laeuft[eintrag[3]] = p
         balken.show()
@@ -330,8 +337,10 @@ def fenster():
             del laeuft[eintrag[3]]
             balken.hide()
             if p.returncode != 0:
-                fehler = (p.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines()
+                fehlerdatei.seek(0)
+                fehler = (fehlerdatei.read() or b"").decode("utf-8", "replace").strip().splitlines()
                 k.set_tooltip_text(_("Laden hat nicht geklappt: %s") % (fehler[-1] if fehler else p.returncode))
+            fehlerdatei.close()
             alle_knoepfe()
             return False
         GLib.timeout_add(150, puls)
