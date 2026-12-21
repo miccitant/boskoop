@@ -45,6 +45,7 @@ static double energie_max;       /* der Zaehler laeuft bei diesem Wert ueber */
 static double p_ist;             /* Verbrauch jetzt in Watt (siehe verbrauch), 0 = unbekannt */
 static double t_krit = 100.0;
 static int gedrosselt;
+static long gedrosselt_auf;      /* eigene Drosselung in Mikrowatt, wie sie zuletzt in RAPL stand */
 static char NETZ[PFAD], AKKU[PFAD];   /* Netzteil (.../online) und Akku (Ordner), leer = keins */
 static klima_netz netz;
 static int netz_laden = 1;           /* aus /run/leise/klima "laden=": 0 = Akku am Netzteil nicht schuetzen */
@@ -286,13 +287,20 @@ static int luefter_stellen(double anteil, double dt) {
 
 static void leistung_stellen(const klima_vorgabe *v, double pl1) {
     long jetzt, soll;
+    int gelesen;
     if (!RAPL[0] || v->pl1_modus <= 0) return;
+    gelesen = lies(RAPL, &jetzt);
+    /* Steht nicht mehr die eigene Drosselung drin, hat "leise" eben einen neuen Modus gesetzt: Die Grenze gehoert
+       ihm, die neue Vorgabe (oder das Ende) folgt sofort. Nicht ueberschreiben und spaeter nicht den alten Wert
+       des Modus "zuruecklegen", sonst gilt nach dem Wechsel die Leistung des alten Modus. */
+    if (gedrosselt && gelesen && labs(jetzt - gedrosselt_auf) > 200000) { gedrosselt = 0; return; }
     if (pl1 >= v->pl1_modus - 0.01) {
         if (gedrosselt) { schreib(RAPL, (long)(v->pl1_modus * 1e6)); gedrosselt = 0; }   /* wieder der Wert des Modus */
         return;                                                                          /* sonst gehoert er "leise" */
     }
     soll = (long)(pl1 * 1e6);
-    if (!lies(RAPL, &jetzt) || labs(jetzt - soll) > 200000) schreib(RAPL, soll);
+    if (!gelesen || labs(jetzt - soll) > 200000) { schreib(RAPL, soll); gedrosselt_auf = soll; }
+    else gedrosselt_auf = jetzt;
     gedrosselt = 1;
 }
 
@@ -321,7 +329,10 @@ static void aufraeumen(const vorgaben *g) {
         schreib(L[i].min, L[i].werk_min);
         unlink(L[i].werk);
     }
-    if (gedrosselt && RAPL[0] && g->v.pl1_modus > 0) schreib(RAPL, (long)(g->v.pl1_modus * 1e6));
+    if (gedrosselt && RAPL[0] && g->v.pl1_modus > 0) {
+        long jetzt;   /* nur die eigene Drosselung zuruecknehmen (siehe leistung_stellen) */
+        if (!lies(RAPL, &jetzt) || labs(jetzt - gedrosselt_auf) <= 200000) schreib(RAPL, (long)(g->v.pl1_modus * 1e6));
+    }
     snprintf(p, sizeof p, "%s/run/boskoop-klima/stand", W);
     unlink(p);
 }

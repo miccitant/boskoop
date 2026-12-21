@@ -75,6 +75,17 @@ p=$(cat "$T/c/mitte.pl1"); m=$(cat "$T/c/mitte.min")
 pruef "heiss: danach wieder die Leistung des Modus" "$(P "$T/c")" 13000000
 pruef "heiss: Kurzzeit-Grenze nie angefasst" "$(cat "$T/c/sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw")" 28000000
 
+# 3b) gedrosselt, dann setzt "leise" einen neuen Modus (Power, 28 W) und schaltet Klima ab: Beim Ende darf der
+#     Dienst nicht die 13 W des alten Modus zurueckschreiben (sonst gilt bis zum naechsten Wechsel die alte Grenze)
+mac "$T/r" 88000
+echo 3260 > "$T/r/sys/devices/platform/applesmc.768/fan1_input"
+KLIMA_WURZEL=$T/r KLIMA_TAKT_MS=50 KLIMA_SCHRITTE=100000 "$T/klima" 2>"$T/r/log" & KP=$!
+i=0; while [ "$(P "$T/r")" -ge 13000000 ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
+[ "$(P "$T/r")" -lt 13000000 ] && ok "Wechsel: erst gedrosselt" || fehler "Wechsel: drosselt nicht"
+echo 28000000 > "$T/r/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw"; rm -f "$T/r/run/leise/klima"
+wait $KP
+pruef "Wechsel und Klima aus: die Grenze des neuen Modus bleibt" "$(P "$T/r")" 28000000
+
 # 4) Notfall (95 Grad): voller Luefter trotz Deckel
 mac "$T/d" 95000
 echo 6200 > "$T/d/sys/devices/platform/applesmc.768/fan1_input"
