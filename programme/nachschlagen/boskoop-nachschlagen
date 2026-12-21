@@ -168,13 +168,15 @@ def nachschlagen(wort):
     """(woerterbuch, wikipedia, fehler)"""
     fehler = None
     wb = wp = None
+    # alles abfangen: auch abgebrochene Verbindungen (http.client.IncompleteRead ist kein OSError) und unerwartete
+    # Antworten. Sonst starb der Hintergrundfaden, und das Rad drehte sich fuer immer.
     try:
         wb = deutsch_nachschlagen(wort) if DEUTSCH else englisch_nachschlagen(wort)
-    except (OSError, ValueError) as e:
+    except Exception as e:  # noqa: BLE001
         fehler = e
     try:
         wp = wikipedia(wort)
-    except (OSError, ValueError) as e:
+    except Exception as e:  # noqa: BLE001
         fehler = fehler or e
     return wb, wp, (fehler if not wb and not wp else None)
 
