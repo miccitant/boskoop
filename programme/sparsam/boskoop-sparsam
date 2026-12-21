@@ -236,6 +236,18 @@ case "$1" in
     vorher=; for s in $ALLE; do gewollt "$s" && vorher="$vorher $s"; done
     ende() { for s in $ALLE; do ausm "$s"; done; for s in $vorher; do ein "$s"; done; wach aus; }
     trap 'ende; exit 1' INT TERM HUP
+    # Abbrechen aus den Systemeinstellungen: Die laufen als Benutzer und duerfen diesem Skript (laeuft als root)
+    # kein Signal schicken. Sie schliessen stattdessen unsere Eingabe; dann beenden wir uns selbst und stellen alles
+    # zurueck (auch, wenn die Einstellungen abstuerzen). Nur wenn die erste Zeile "abbrechen-per-eingabe" ist, damit
+    # ein Aufruf mit leerer Eingabe nicht gleich endet. Die laufende Last/Pause wird mit beendet, sonst wirkte der
+    # Abbruch erst nach ihrem Ende.
+    abbruch=
+    if [ -p /dev/stdin ]; then
+      exec 3<&0   # Hintergrund-Befehle bekaemen sonst /dev/null als Eingabe
+      ( read -r z && [ "$z" = abbrechen-per-eingabe ] && { cat; kill -TERM $$; pkill -TERM -P $$; } ) <&3 >/dev/null 2>&1 &
+      abbruch=$!
+      exec 3<&-
+    fi
     wach_gesetzt=; wach an
     {
       echo "boskoop-sparsam messen $nur $(date '+%Y-%m-%d %H:%M')   Modell: $(lies "$W/sys/class/dmi/id/product_name")   je Stufe $SEK s"
@@ -272,6 +284,7 @@ case "$1" in
       fi
     fi
     ende; trap - INT TERM HUP
+    [ -n "$abbruch" ] && kill "$abbruch" 2>/dev/null
     {
       LC_ALL=C awk -v de="$DE" -v nur="$nur" '
         function w(x) { return sprintf("%+.2f W", x / 1000) }

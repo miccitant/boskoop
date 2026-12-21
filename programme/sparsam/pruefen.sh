@@ -69,6 +69,17 @@ pruef "messen: Vergleich ohne Unterschied" "$(grep -cE '^(platte|waechter|karten
 pruef "messen: danach wieder der gemerkte Stand" "$(l proc/sys/kernel/nmi_watchdog) $(l sys/class/scsi_host/host1/link_power_management_policy) $(l sys/module/pcie_aspm/parameters/policy)" "0 max_performance default"
 grep -q "ACHTUNG" "$R/var/log/boskoop-sparsam.txt" && fehler "Helligkeits-Warnung ohne Grund" || ok "messen: keine Warnung bei gleicher Helligkeit"
 
+# Abbrechen aus den Systemeinstellungen: die schliessen die Eingabe (Signal duerfen sie dem root-Skript keins
+# schicken). Die Messung muss dann bald enden und den gemerkten Stand wiederherstellen.
+mac "$T/e2"; echo waechter=1 > "$R/etc/boskoop/sparsam.conf"; mkfifo "$T/ein"
+( SPARSAM_WURZEL=$R SPARSAM_RUHE=0 SPARSAM_TAKT=1 LANG=de_DE.UTF-8 sh "$D/boskoop-sparsam" messen 30 < "$T/ein" \
+    > "$R/aus" 2>&1; echo $? > "$T/rc" ) &
+exec 9> "$T/ein"; echo abbrechen-per-eingabe >&9; sleep 2; exec 9>&-
+i=0; while [ ! -s "$T/rc" ] && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+pruef "messen: Abbrechen per Eingabe beendet die Messung" "$([ -s "$T/rc" ] && cat "$T/rc")" 1
+pruef "messen: nach dem Abbrechen wieder der gemerkte Stand" "$(l proc/sys/kernel/nmi_watchdog) $(l sys/class/scsi_host/host1/link_power_management_policy)" "0 max_performance"
+wait
+
 # Helligkeit aendert sich mitten in der Messung: Warnung
 mac "$T/f"
 ( sleep 3; echo 100 > "$R/sys/class/backlight/intel_backlight/actual_brightness" ) &

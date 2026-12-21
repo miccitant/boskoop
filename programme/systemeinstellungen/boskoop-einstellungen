@@ -5966,10 +5966,15 @@ class Messfenster(Gtk.Window):
         self.k_zu.set_label(_("Abbrechen"))
         self.puffer.set_text("")
         try:
-            self.proz = subprocess.Popen(["pkexec"] + self.befehl, stdout=subprocess.PIPE,
-                                         stderr=subprocess.STDOUT, bufsize=0)
+            self.proz = subprocess.Popen(["pkexec"] + self.befehl, stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+            # Abbrechen: Die Messung läuft als root, ein Signal von hier aus darf sie nicht bekommen. Sie beendet
+            # sich selbst (und stellt alles zurück), sobald wir nach dieser Zeile ihre Eingabe schließen.
+            self.proz.stdin.write(b"abbrechen-per-eingabe\n")
         except OSError:
+            self.proz = None
             self.stand.set_text(_("Die Messung ließ sich nicht starten."))
+            self.k_los.set_sensitive(True)
             return
         self.wach(True)
         self.beginn = GLib.get_monotonic_time()
@@ -5997,6 +6002,7 @@ class Messfenster(Gtk.Window):
             self.puffer.insert(self.puffer.get_end_iter(), t)
             self.tv.scroll_to_iter(self.puffer.get_end_iter(), 0, False, 0, 0)
             return True
+        self.eingabe_zu()
         rc = self.proz.wait()
         self.proz = None
         self.wach(False)
@@ -6019,9 +6025,17 @@ class Messfenster(Gtk.Window):
             self.nachher()
         return False
 
+    def eingabe_zu(self):
+        try:
+            self.proz.stdin.close()
+        except OSError:
+            pass
+
     def zu(self):
         if self.proz is not None:
-            # pkexec reicht SIGTERM an das Messprogramm weiter; es stellt alles zurück (trap)
+            # Läuft die Messung schon (als root), endet sie über die geschlossene Eingabe und stellt alles zurück.
+            # Ein Signal wirkt nur, solange noch die Passwortabfrage läuft.
+            self.eingabe_zu()
             try:
                 self.proz.terminate()
             except OSError:

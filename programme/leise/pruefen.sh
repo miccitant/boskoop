@@ -209,5 +209,16 @@ pruef "danach ist klima wieder aus" '[ ! -e "$M/run/leise/klima-probe" ] && [ ! 
 PATH="$M/bin:$PATH" MESSEN_WURZEL=$M LEISE="$M/bin/leise" RUHE=0 SPITZE=1 AUSGABE="$M/aus2.txt" sh "$D/leise-messen" 5 leise >/dev/null 2>&1
 pruef "ohne \"klima\" bleibt alles beim Alten" '[ "$(sort -u "$M/spur")" = aus ] && ! grep -q "klima: kleinste" "$M/aus2.txt"'
 
+# Abbrechen aus den Systemeinstellungen: die schliessen die Eingabe (Signal duerfen sie dem root-Skript keins
+# schicken). Die Messung muss dann bald enden und klima wieder ausschalten.
+: > "$M/spur"; mkfifo "$M/ein"
+( PATH="$M/bin:$PATH" MESSEN_WURZEL=$M LEISE="$M/bin/leise" RUHE=0 SPITZE=1 AUSGABE="$M/aus3.txt" \
+    sh "$D/leise-messen" klima 60 leise < "$M/ein" >/dev/null 2>&1; echo $? > "$M/rc" ) &
+exec 9> "$M/ein"; echo abbrechen-per-eingabe >&9; sleep 2; exec 9>&-
+i=0; while [ ! -s "$M/rc" ] && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+pruef "Abbrechen per Eingabe beendet die Messung (nach $i Zehntelsekunden)" '[ -s "$M/rc" ] && [ "$(cat "$M/rc")" != 0 ]'
+pruef "nach dem Abbrechen ist klima wieder aus" '[ ! -e "$M/run/leise/klima-probe" ] && [ ! -e "$M/run/leise/klima" ]'
+wait
+
 [ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER
