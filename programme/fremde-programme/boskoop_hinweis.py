@@ -65,6 +65,8 @@ class Hinweis:
             w.set_visual(vis)
             w.set_app_paintable(True)
         w.connect("destroy", lambda *_: Gtk.main_quit())
+        # waehrend die Arbeit laeuft (Knoepfe gesperrt) nicht zumachen: sonst endete das Programm mittendrin
+        w.connect("delete-event", lambda *_: self._beschaeftigt())
         w.connect("key-press-event", self._taste)
         # ueberall greifen und verschieben (keine Titelleiste)
         w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
@@ -122,6 +124,7 @@ class Hinweis:
         k.pack_start(self.knopfleiste, False, False, 0)
         self.knoepfe = []
         self._haupt = self._abbrechen = None
+        self._gesperrt = False
         self._gezeigt = 0
 
     # ------------------------------------------------------------------ Knoepfe
@@ -144,7 +147,7 @@ class Hinweis:
         if e.keyval == Gdk.KEY_Escape:
             if self._abbrechen and self._abbrechen.get_sensitive():
                 self._abbrechen.clicked()
-            else:
+            elif not self._beschaeftigt():
                 self.schliessen()
             return True
         # in der ersten Sekunde keine Tasten (ein schon laufendes Tippen soll nichts ausloesen)
@@ -188,8 +191,13 @@ class Hinweis:
             self._abbrechen.set_label(abbrechen_text)
 
     def gesperrt(self, ja):
+        self._gesperrt = ja
         for b, _h in self.knoepfe:
             b.set_sensitive(not ja)
+
+    def _beschaeftigt(self):
+        """Arbeit laeuft und laesst sich nicht abbrechen (gesperrt, kein bedienbarer Abbrechen-Knopf)."""
+        return self._gesperrt and not (self._abbrechen and self._abbrechen.get_sensitive())
 
     def schliessen(self):
         self.win.destroy()
