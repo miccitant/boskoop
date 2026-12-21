@@ -355,6 +355,17 @@ int main (int argc, char **argv)
               l.tm_mday += l.tm_hour >= 7; l.tm_hour = 7; l.tm_min = l.tm_sec = 0;
               n = mktime (&l);
             }
+          else if (!strcmp (e.plan, "zeiten") || !e.ort_da)
+            n += 20 * 60;                              /* samt weichem Wechsel, sonst flackert er kurz auf */
+          else
+            /* mitten im Uebergang ist der naechste Wechsel nur dessen Ende: weiter bis dahin, wo der Plan
+               von sich aus dasselbe will, sonst geht es kurz nach Sonnenuntergang gleich wieder an */
+            for (int i = 0; i < 4; i++)
+              {
+                time_t danach;
+                if (plan_anteil (&e, n, &danach) == an) break;
+                n = danach;
+              }
           e.manuell_bis = n;
         }
       schreiben (&e);
