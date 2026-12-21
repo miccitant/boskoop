@@ -25,6 +25,15 @@ TRASH = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.l
 
 
 def anzahl():
+    """Objekte in allen Papierkoerben, auch auf USB-Sticks und anderen Laufwerken: die leert "gio trash --empty" mit.
+    Nur der eigene Ordner gezaehlt hiesse: Papierkorb im Dock voll, aber Entleeren tut nichts (alles vom Stick), oder
+    die Rueckfrage nennt weniger, als wirklich geloescht wird."""
+    try:
+        r = subprocess.run(["gio", "list", "--hidden", "trash:///"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+        if r.returncode == 0:
+            return len(r.stdout.splitlines())
+    except (OSError, subprocess.SubprocessError):
+        pass
     try:
         return len(os.listdir(TRASH))
     except OSError:
