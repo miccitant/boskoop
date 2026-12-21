@@ -111,6 +111,7 @@ static volatile double g_prozent = 0;
 static double g_letzte = 0;             /* Zeitpunkt der letzten Meldung von Touchegg (ms) */
 #define STILL_MS 10000                  /* so lange ohne Meldung von Touchegg: Geste gilt als losgelassen */
 static GDBusConnection *touchegg = NULL;
+#define TOUCHEGG_WARTEN_MS 500   /* laenger antwortet ein gesundes Touchegg nie */
 static void glib_abarbeiten (void);
 static void rund_fuellen (Rechteck z, double r, double cr, double cg, double cb, double a);
 static void nachricht (Window w, const char *typ, long a0, long a1, long a2);
@@ -1011,12 +1012,46 @@ static void geste_signal (GDBusConnection *c, const gchar *sender, const gchar *
   else { g_aktiv = 1; g_ende = 0; }
 }
 
+/* Verbinden mit Zeitgrenze: Haengt Touchegg (Socket da, aber keine Antwort), wartete die Anmeldung sonst ewig -
+   das Programm oeffnete nie, und jeder weitere Aufruf blieb ebenso haengen. */
+typedef struct { int fertig, verlassen; GDBusConnection *c; } Verbindung;
+
+static void touchegg_da (GObject *q, GAsyncResult *r, gpointer daten)
+{
+  Verbindung *v = daten;
+  (void) q;
+  v->c = g_dbus_connection_new_for_address_finish (r, NULL);
+  v->fertig = 1;
+  if (v->verlassen) { if (v->c) g_object_unref (v->c); g_free (v); }   /* zu spaet: nicht mehr gebraucht */
+}
+
+static gboolean touchegg_zu_spaet (gpointer um)
+{
+  *(int *) um = 1;
+  return G_SOURCE_REMOVE;
+}
+
 static void touchegg_verbinden (void)
 {
-  GError *fehler = NULL;
-  touchegg = g_dbus_connection_new_for_address_sync ("unix:abstract=touchegg",
-               G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT, NULL, NULL, &fehler);
-  if (!touchegg) { if (fehler) g_error_free (fehler); return; }
+  Verbindung *v = g_new0 (Verbindung, 1);
+  GCancellable *abbruch = g_cancellable_new ();
+  int um = 0;
+  guint uhr = g_timeout_add (TOUCHEGG_WARTEN_MS, touchegg_zu_spaet, &um);
+  g_dbus_connection_new_for_address ("unix:abstract=touchegg", G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT,
+                                     NULL, abbruch, touchegg_da, v);
+  while (!v->fertig && !um) g_main_context_iteration (NULL, TRUE);
+  if (!um) g_source_remove (uhr);
+  if (!v->fertig)
+    {
+      g_cancellable_cancel (abbruch);
+      g_object_unref (abbruch);
+      v->verlassen = 1;                 /* touchegg_da raeumt auf, wenn die Antwort doch noch kommt */
+      return;
+    }
+  g_object_unref (abbruch);
+  touchegg = v->c;
+  g_free (v);
+  if (!touchegg) return;
   g_dbus_connection_signal_subscribe (touchegg, NULL, "io.github.joseexposito.Touchegg", NULL,
                                       "/io/github/joseexposito/Touchegg", NULL, G_DBUS_SIGNAL_FLAGS_NONE,
                                       geste_signal, NULL, NULL);
@@ -1092,6 +1127,10 @@ static void neu_sammeln (void)
   fenster_sammeln ();
   for (i = 0; i < n; i++) if (f[i].client == win) f[i] = f[--n];
   druck_fenster = -1; ziehen = 0;
+  /* Nummern von vorher gelten nicht mehr: sonst zeigte Enter nach Leertaste und ⌃→ ein Fenster des alten
+     Schreibtischs (mit schon freigegebenem Bild) und holte es nach vorn */
+  gross = -1; gross_t = 0;
+  desk_druck = -1; desk_ziehen = 0; ueber_desk = -1; ueber_weg = -1;
   mini_sammeln ();
   anordnen ();
   malen (1, -1);
@@ -1216,6 +1255,7 @@ static void schreibtische_umsortieren (int von, int nach)
 {
   int alt_zu_neu[DESK_MAX], reihe[DESK_MAX], i, k = 0;
   unsigned long anz, j; Window *liste;
+  if (von < 0 || von >= anz_desk || nach < 0 || nach >= anz_desk) return;   /* Schreibtische kamen/gingen beim Ziehen */
   for (i = 0; i < anz_desk; i++) if (i != von) reihe[k++] = i;
   for (i = anz_desk - 1; i > nach; i--) reihe[i] = reihe[i - 1];
   reihe[nach] = von;

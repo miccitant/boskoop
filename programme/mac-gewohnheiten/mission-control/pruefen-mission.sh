@@ -117,5 +117,15 @@ xprop -root -f _NET_CURRENT_DESKTOP 32c -set _NET_CURRENT_DESKTOP 1; sleep 0.5  
 "$T/mission" 2>>"${MLOG:-$T/m.log}"
 zu_nach "Fenster verschwindet bei offener Uebersicht" $M 4
 
+# Touchegg haengt (Socket nimmt an, antwortet nie): F3 muss trotzdem oeffnen und sich wieder schliessen lassen
+python3 -I -c 'import socket, time
+s = socket.socket(socket.AF_UNIX); s.bind("\0touchegg"); s.listen(8); print("bereit", flush=True); time.sleep(120)' \
+    > "$T/t.out" 2>&1 & tp=$!
+i=0; until grep -q bereit "$T/t.out" 2>/dev/null; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+"$T/mission" 2>>"${MLOG:-$T/m.log}" & M=$!
+sleep 2
+timeout 5 "$T/mission" 2>>"${MLOG:-$T/m.log}"
+zu_nach "Touchegg haengt: F3 oeffnet und schliesst trotzdem" $M 4
+
 [ $FEHLER = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER
