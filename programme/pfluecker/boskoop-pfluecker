@@ -707,8 +707,12 @@ def fenster(start_link=None, entfernen_schluessel=None):
         such_text.set_text(_("„{name}“ wird entfernt …").format(name=e.get("titel", k)))
         dreher.start()
         seite("suchen")
+        # wie beim Installieren: solange das Entfernen laeuft, nicht schliessen (sonst stirbt der Helfer, der als
+        # root in die Leitung dieses Fensters schreibt, mittendrin)
+        zustand["laeuft"] = True
 
         def fertig(ok, erg):
+            zustand["laeuft"] = False
             if danach_beenden and ok:
                 w.destroy()
                 return
