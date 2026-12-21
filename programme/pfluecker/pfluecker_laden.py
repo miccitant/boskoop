@@ -49,9 +49,16 @@ def _laufen(befehl, melden, abbruch, auswerten=None, text=""):
                          env=dict(os.environ, LC_ALL="C.UTF-8", DEBIAN_FRONTEND="noninteractive"))
     letzte = []
     puffer = ""
+    abbrechbar = True
     while True:
-        if abbruch():
-            p.terminate()
+        if abbrechbar and abbruch():
+            try:
+                p.terminate()
+            except PermissionError:
+                # läuft schon als root (nach der Passwortabfrage): ein Signal von hier aus darf es nicht bekommen,
+                # und mitten im Installieren abbrechen ließe dpkg halb eingerichtet. Zu Ende laufen lassen.
+                abbrechbar = False
+                continue
             p.wait()
             raise Abbruch()
         z = p.stdout.read(1)
