@@ -1,0 +1,38 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -1847,6 +1847,7 @@
+ static GLuint boskoop_filter_prog = 0;
+ static GLenum boskoop_filter_prog_art = 0;
+ static gboolean boskoop_filter_kaputt = FALSE;
++static GLXContext boskoop_filter_kontext = NULL;
+ 
+ static GLuint
+ boskoop_filter_programm (ScreenInfo *screen_info)
+@@ -1869,6 +1870,15 @@
+     GLuint sh, prog;
+     GLint ok = 0;
+ 
++    /* boskoop: Programme gehoeren zum GL-Kontext; nach Aus- und wieder Einschalten des Compositors
++     * (neuer Kontext) waere die alte Nummer ungueltig und der Filter bliebe stumm */
++    if (boskoop_filter_kontext != screen_info->glx_context)
++    {
++        boskoop_filter_kontext = screen_info->glx_context;
++        boskoop_filter_prog = 0;
++        boskoop_filter_kaputt = FALSE;
++    }
++
+     if (boskoop_filter_kaputt)
+     {
+         return 0;
+@@ -6690,6 +6700,11 @@
+         screen_info->gl_sync = 0;
+         screen_info->use_glx = init_glx (screen_info);
+     }
++    if (screen_info->use_glx)
++    {
++        /* boskoop: ein schon eingeschalteter Farbfilter gilt auch nach einem Neustart des Fenstermanagers */
++        boskoop_filter_lesen (screen_info, XInternAtom (display_info->dpy, "_BOSKOOP_FARBFILTER", False));
++    }
+ #else /* HAVE_EPOXY */
+     screen_info->use_glx = FALSE;
+ #endif /* HAVE_EPOXY */
