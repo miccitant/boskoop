@@ -28,8 +28,23 @@ if os.environ.get("LANG", "").startswith("de"):
 weg = "--weg" in sys.argv
 uca, thunar = sys.argv[1], sys.argv[2]
 
+
+
+def vorlage():
+    """Thunar liest die eigene uca.xml statt der des Systems, sobald es sie gibt. Eine neue nur mit "Komprimieren"
+    nahm deshalb die Standard-Aktionen (z. B. "Terminal hier oeffnen") weg - auch nach zurueck.sh. Darum wie
+    mac-programme/programme-konto erst die Vorlage des Systems nehmen."""
+    dirs = (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg/xdg-xfce:/etc/xdg").split(":") + ["/etc/skel/.config"]
+    for d in dirs:
+        try:
+            return open(os.path.join(d, "Thunar", "uca.xml"), encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            pass
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<actions>\n</actions>\n'
+
+
 if os.path.exists(uca) or not weg:
-    xml = open(uca, encoding="utf-8").read() if os.path.exists(uca) else '<?xml version="1.0" encoding="UTF-8"?>\n<actions>\n</actions>\n'
+    xml = open(uca, encoding="utf-8").read() if os.path.exists(uca) else vorlage()
     xml = re.sub(r"<action>(?:(?!</action>).)*?boskoop-komprimieren-1.*?</action>\n?", "", xml, flags=re.S)
     if not weg:
         xml = xml.replace("</actions>", AKTION + "</actions>")
