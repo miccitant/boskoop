@@ -7,6 +7,13 @@
 #   sh programme/musik-leiser/pruefen.sh
 set -u
 H=$(cd "$(dirname "$0")" && pwd)
+# Nur gegen das Test-Tonsystem oben: Auf einem echten Mac stellte der Test sonst echte Lautstaerken um (er nahm
+# "die erste Wiedergabe", und das war dort die Weiche "Lautsprecher (nur links, Mono)"), und das laufende
+# boskoop-musik-leiser der Sitzung machte mit.
+if [ "$(pactl get-default-sink 2>/dev/null)" != lautsprecher ]; then
+    echo "Nur mit einem Test-Tonsystem (Null-Ausgang \"lautsprecher\" als Standard, siehe oben)."
+    exit 2
+fi
 D="$H/boskoop-musik-leiser"
 T=$(mktemp -d)
 export MUSIK_LEISER_CONF="$T/musik-leiser.conf" MUSIK_LEISER_ZUSTAND="$T/zustand.json"
@@ -28,11 +35,15 @@ soll() {      # soll NAME ERWARTET TEXT
     ist=$(prozent "$1")
     if [ "$ist" = "$2" ]; then echo "ok    $3 ($1 $ist %)"; else echo "FEHLER $3: $1 ist ${ist:-?} %, soll $2 %"; FEHLER=1; fi
 }
+eigene() {    # Nummer der Wiedergabe des Prozesses $1
+    pactl -f json list sink-inputs | python3 -c 'import json,sys
+print(next(x["index"] for x in json.load(sys.stdin) if x["properties"].get("application.process.id") == sys.argv[1]))' "$1"
+}
 aufnehmen() { "$T/signal" --record --file-format=wav "$T/aufnahme.wav" >/dev/null 2>&1 & echo $!; }
 
 spielen spotify; SP=$!
 sleep 1
-pactl set-sink-input-volume "$(pactl list short sink-inputs | tail -1 | cut -f1)" 80%
+pactl set-sink-input-volume "$(eigene $SP)" 80%
 "$D" & M=$!
 sleep 1
 soll spotify 80 "ohne Aufnahme unveraendert"
@@ -62,7 +73,7 @@ kill $R; sleep 2.5; pactl unload-module "$L"
 
 # selbst verstellt waehrend leise -> bleibt so
 R=$(aufnehmen); sleep 1.5
-pactl set-sink-input-volume "$(pactl list short sink-inputs | head -1 | cut -f1)" 50%
+pactl set-sink-input-volume "$(eigene $SP)" 50%
 kill $R; sleep 2.5
 soll spotify 50 "selbst verstellt waehrend leise: bleibt so"
 
