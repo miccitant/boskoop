@@ -61,6 +61,7 @@ class PdfQuelle:
         self.passwort = passwort
         self.daten = daten
         self.datei = pfad is not None
+        self._griff = open(pfad, "rb") if pfad is not None and daten is None else None
         if doc is None:
             if daten is not None:
                 doc = Poppler.Document.new_from_bytes(GLib.Bytes.new(daten), passwort)
@@ -71,6 +72,31 @@ class PdfQuelle:
         self.version = 0               # steigt bei Formular-Eingaben und Texterkennung (neu rechnen)
         self._text = {}
         self._felder = {}
+
+    def pdf_oeffnen(self):
+        """mit pikepdf öffnen, und zwar den Stand, den das Fenster zeigt: Wird die Datei inzwischen neu gesichert,
+        liegt unter demselben Namen etwas anderes (andere Seiten, schon gedreht). Der Griff hält den alten Stand."""
+        import io
+        import pikepdf
+        pw = self.passwort or ""
+        if self.daten is not None:
+            return pikepdf.open(io.BytesIO(self.daten), password=pw)
+        hier = os.fstat(self._griff.fileno())
+        try:
+            dort = os.stat(self.pfad)
+            gleich = (hier.st_dev, hier.st_ino) == (dort.st_dev, dort.st_ino)
+        except OSError:
+            gleich = False
+        if gleich:
+            return pikepdf.open(self.pfad, password=pw)
+        teile, stelle = [], 0
+        while True:
+            t = os.pread(self._griff.fileno(), 1 << 24, stelle)
+            if not t:
+                break
+            teile.append(t)
+            stelle += len(t)
+        return pikepdf.open(io.BytesIO(b"".join(teile)), password=pw)
 
     def anzahl(self):
         return self.doc.get_n_pages()

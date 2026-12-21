@@ -88,14 +88,12 @@ def _quelle_oeffnen(q, offen, tmp):
     import pikepdf
     if id(q) in offen:
         return offen[id(q)]
-    if q.daten is not None and not q.formular_geaendert:   # im Speicher (leere Seite, Bild, abgelöst)
-        p = pikepdf.open(io.BytesIO(q.daten), password=q.passwort or "")
-    elif q.formular_geaendert:
+    if q.formular_geaendert:
         ziel = os.path.join(tmp, "formular-%d.pdf" % len(offen))
         q.doc.save(_uri(ziel))
         p = pikepdf.open(ziel, password=q.passwort or "")
     else:
-        p = pikepdf.open(q.pfad, password=q.passwort or "")
+        p = q.pdf_oeffnen()
     offen[id(q)] = p
     return p
 
@@ -303,6 +301,16 @@ def hat_transparenz(im):
         return False
     lo, _hi = im.getchannel("A").getextrema()
     return lo < 255
+
+
+def mehrere_bilder(pfad):
+    """mehrseitiges TIFF, animiertes WebP oder PNG?"""
+    from PIL import Image
+    try:
+        with Image.open(pfad) as im:
+            return getattr(im, "n_frames", 1) > 1
+    except Exception:      # noqa: BLE001
+        return False
 
 
 def bild_schreiben(fl, ziel, format_=None, qualitaet=88, exif_von=None):
