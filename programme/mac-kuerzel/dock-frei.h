@@ -19,6 +19,16 @@
 #include <gdk/gdkx.h>
 #include <X11/Xutil.h>
 
+/* Gehoert das Fenster uns selbst? Dann ist das Menue Planks eigenes Rechtsklick-Menue (lange
+ * druecken aufs Dock-Symbol): das muss offen bleiben, waehrend der Zeiger ueber das Dock faehrt.
+ * Own window = the menu is Plank's own context menu; it must stay open over the dock. */
+static gboolean
+dock_eigenes_fenster (Window w)
+{
+  GdkDisplay *a = gdk_display_get_default ();
+  return a && GDK_IS_X11_DISPLAY (a) && gdk_x11_window_lookup_for_display (a, w) != NULL;
+}
+
 static gboolean
 dock_klasse_plank (Display *d, Window w)
 {
@@ -31,7 +41,7 @@ dock_klasse_plank (Display *d, Window w)
       if (h.res_name) XFree (h.res_name);
       if (h.res_class) XFree (h.res_class);
     }
-  return ja;
+  return ja && !dock_eigenes_fenster (w);
 }
 
 /* Fenster oberster Ebene unter dem Zeiger; Plank selbst oder (falls der Fenstermanager einen Rahmen
