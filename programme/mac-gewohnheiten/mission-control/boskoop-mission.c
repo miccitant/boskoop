@@ -108,12 +108,18 @@ static int damage_ev = -1, neu_malen = 0;
 static double t_jetzt = 0;              /* 0 = Fenster am Platz, 1 = Uebersicht */
 static volatile int g_aktiv = 0, g_ende = 0, g_richtung = 0, g_finger = 0, g_zaehler = 0;
 static volatile double g_prozent = 0;
+static double g_letzte = 0;             /* Zeitpunkt der letzten Meldung von Touchegg (ms) */
+#define STILL_MS 10000                  /* so lange ohne Meldung von Touchegg: Geste gilt als losgelassen */
 static GDBusConnection *touchegg = NULL;
 static void glib_abarbeiten (void);
 static void rund_fuellen (Rechteck z, double r, double cr, double cg, double cb, double a);
 static void nachricht (Window w, const char *typ, long a0, long a1, long a2);
 
 static Atom A(const char *n) { return XInternAtom (d, n, False); }
+
+/* X-Fehler nicht toedlich: Fenster koennen jederzeit verschwinden (BadWindow, BadDamage, BadMatch).  Ohne
+ * eigenen Handler beendet Xlib das Programm, und die Uebersicht verschwaende mitten in der Benutzung. */
+static int fehler_still (Display *dd, XErrorEvent *e) { (void) dd; (void) e; return 0; }
 
 static const char *danach = NULL;   /* nach dem Schliessen starten (F4, ⌘F3) */
 static double geoeffnet;   /* Zeitpunkt (ms), ab dem die Uebersicht die Tastatur hat */
@@ -1000,7 +1006,7 @@ static void geste_signal (GDBusConnection *c, const gchar *sender, const gchar *
   (void) c; (void) sender; (void) pfad; (void) schnittstelle; (void) daten;
   g_variant_get (werte, "(uudiut)", &typ, &richtung, &prozent, &finger, &geraet, &zeit);
   if (typ != 1) return;                 /* nur Wischen */
-  g_richtung = richtung; g_finger = finger; g_prozent = prozent; g_zaehler++;
+  g_richtung = richtung; g_finger = finger; g_prozent = prozent; g_zaehler++; g_letzte = jetzt ();
   if (strcmp (signal, "OnGestureEnd") == 0) { g_ende = 1; g_aktiv = 0; }
   else { g_aktiv = 1; g_ende = 0; }
 }
@@ -1059,10 +1065,14 @@ static int folgen (int zu)
       XSync (d, False);
       if (g_ende)
         break;
+      /* Touchegg weg (beendet, neu gestartet) oder das Ende ging verloren: wie losgelassen werten.  Sonst
+       * liefe diese Schleife ewig, mit gegriffener Tastatur ueber dem ganzen Bildschirm. */
+      if (g_zaehler > 0 && (g_dbus_connection_is_closed (touchegg) || s - g_letzte > STILL_MS))
+        break;
       double rest = 1000.0 / 60 - (jetzt () - s);
       if (rest > 0) usleep ((useconds_t) (rest * 1000));
     }
-  g_ende = 0;
+  g_ende = 0; g_aktiv = 0;   /* sonst ginge es nach verlorenem Ende gleich wieder hier hinein */
   /* losgelassen: wie am Mac reicht ein Viertel des Wegs */
   return zu ? (g_prozent < 25) : (g_prozent >= 25);
 }
@@ -1300,6 +1310,7 @@ int main (int argc, char **argv)
     }
   umask (077);
   if (!(d = XOpenDisplay (NULL))) { fprintf (stderr, "boskoop-mission: kein Bildschirm\n"); return 1; }
+  XSetErrorHandler (fehler_still);
   scr = DefaultScreen (d);
   root = RootWindow (d, scr);
   if (!XCompositeQueryExtension (d, &ev, &er) || !XRenderQueryExtension (d, &ev, &er))
