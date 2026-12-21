@@ -1436,7 +1436,9 @@ class Fenster(Gtk.Window):
         self._seitenbild = None
         if self.zieh is not None:
             self.zieh = None
-        if not DIENST:
+        # ohne Dienst endet das Programm hier - aber erst, wenn kein Loeschen mehr laeuft (loesch_zeile beendet
+        # dann): sonst stirbt der Loesch-Helfer, der in unsere Leitung schreibt, mittendrin
+        if not DIENST and not self.loeschen:
             self.beenden()
 
     def fokus_weg(self, *_a):
@@ -2257,6 +2259,8 @@ class Fenster(Gtk.Window):
         # fertig gelesen
         ende = info.get("ende") or ["fehler", "fehler", ""]
         del self.loeschen[k.id]
+        if not DIENST and not self.offen and not self.loeschen:
+            self.beenden()          # Fenster ging waehrend des Loeschens zu (siehe weg)
         if self.offen and not self.is_active():
             self.present_with_time(self.zeit())    # nach dem Passwortfenster wieder vorn
         if ende[0] == "fertig":

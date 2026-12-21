@@ -60,18 +60,30 @@ def name_und_symbol(pfad):
     return info.get_display_name() or info.get_name(), name
 
 
+def _sagen(zeile):
+    """eine Zeile an den Obstkorb; ist er schon weg (Leitung zu), still weiterarbeiten statt mittendrin abzubrechen
+    (Register, Dock-Symbol und Ueberdeckungen wuerden sonst nicht mehr aufgeraeumt)"""
+    try:
+        print(zeile, flush=True)
+    except (BrokenPipeError, OSError):
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except OSError:
+            pass
+
+
 def ohne_fenster(pfad):
     def melden(text, anteil):
-        print("fortschritt %s %s" % ("-" if anteil is None else "%.3f" % anteil, text or ""), flush=True)
+        _sagen("fortschritt %s %s" % ("-" if anteil is None else "%.3f" % anteil, text or ""))
     try:
         pe.entfernen(pfad, melden)
     except pe.Fehler as f:
-        print("fehler %s %s" % (f.art, (f.text or "").replace("\n", " ")), flush=True)
+        _sagen("fehler %s %s" % (f.art, (f.text or "").replace("\n", " ")))
         return 1
     except Exception as f:
-        print("fehler fehler %s" % str(f).replace("\n", " "), flush=True)
+        _sagen("fehler fehler %s" % str(f).replace("\n", " "))
         return 1
-    print("fertig", flush=True)
+    _sagen("fertig")
     return 0
 
 
