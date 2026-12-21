@@ -42,7 +42,7 @@
      }
      clientSetNetActions (c);
      clientSetNetState (c);
-@@ -2706,6 +2717,276 @@
+@@ -2706,6 +2717,279 @@
      }
  }
  
@@ -275,7 +275,10 @@
 +        return;
 +    for (c2 = screen_info->clients, i = 0; i < screen_info->client_count; c2 = c2->next, i++)
 +    {
-+        if (c2 != c && nurzu_selbes_programm (c, c2) && FLAG_TEST (c2->flags, CLIENT_FLAG_ICONIFIED) && nurzu_seit (c2))
++        /* nur hoeflich schliessen: ohne WM_DELETE_WINDOW wuerde clientClose die ganze Verbindung kappen (XKillClient)
++         * und damit auch das neue Fenster, das gerade aufgeht (selbes Programm) - dann bleibt das alte eben versteckt */
++        if (c2 != c && nurzu_selbes_programm (c, c2) && FLAG_TEST (c2->flags, CLIENT_FLAG_ICONIFIED) && nurzu_seit (c2)
++            && FLAG_TEST (c2->wm_flags, WM_FLAG_DELETE))
 +            clientClose (c2);
 +    }
 +}
@@ -319,7 +322,7 @@
  void
  clientClose (Client *c)
  {
-@@ -4314,7 +4595,8 @@
+@@ -4314,7 +4598,8 @@
                  }
                  break;
              case CLOSE_BUTTON:
