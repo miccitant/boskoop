@@ -26,10 +26,18 @@ if ! dbus Lock >/dev/null; then
     xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 1 2>/dev/null
 fi
 i=0
+AKTIV=
 while [ $i -lt 25 ]; do
-    case "$(dbus GetActive)" in *true*) break ;; esac
+    case "$(dbus GetActive)" in *true*) AKTIV=1; break ;; esac
     sleep 0.04; i=$((i + 1))
 done
+# Nicht aktiv geworden (z.B. Sperre in den Einstellungen auf "Nie": der Bildschirmschoner nimmt Lock an, tut aber
+# nichts): Eigenschaft wieder weg, sonst bleibt der Bildschirm bis zum Sicherheitsnetz der Wache (30 s) schwarz.
+# Wird die Sperre doch noch aktiv, setzt boskoop-sperrwache die Eigenschaft wieder.
+if [ -z "$AKTIV" ]; then
+    xprop -root -remove _BOSKOOP_GESPERRT 2>/dev/null
+    exit 0
+fi
 # dem Compositor ein paar Bilder Zeit geben, das Sperrbild wirklich zu zeigen
 sleep 0.25
 exit 0
