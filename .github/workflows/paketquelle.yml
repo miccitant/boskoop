@@ -30,7 +30,7 @@ jobs:
     outputs:
       ordner: ${{ steps.liste.outputs.ordner }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: liste
         run: echo "ordner=$(sh paket/angepasst/liste.sh --json)" >> "$GITHUB_OUTPUT"
 
@@ -48,7 +48,7 @@ jobs:
     env:
       BILD: linuxmintd/mint22.3-amd64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Mint-System holen
         run: |
           # Die Docker-Hub-Anmeldung, die GitHub auf seinen Servern hinterlegt, ging zeitweise nicht ("incorrect
@@ -70,7 +70,7 @@ jobs:
             sh paket/angepasst/bauen.sh "$1" angepasst' sh "${{ matrix.ordner }}"
           # im PR soll ein Patch, der nicht passt, den Check rot machen
           if [ "${{ github.event_name }}" = pull_request ] && grep -q ' fehler ' angepasst/status; then exit 1; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: angepasst-${{ matrix.ordner }}
@@ -84,11 +84,11 @@ jobs:
     outputs:
       signiert: ${{ steps.quelle.outputs.signiert }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0     # Versionsnummer zaehlt die Commits
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: angepasst-*
           path: angepasst
@@ -177,14 +177,14 @@ jobs:
           rm -rf "$GNUPGHOME"
           echo "signiert=ja" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.angepasst.outputs.noetig == 'ja'
         with:
           name: boskoop-paket
           path: aus/*.deb
 
       - if: steps.angepasst.outputs.noetig == 'ja' && steps.quelle.outputs.signiert == 'ja'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: seite
 
@@ -197,7 +197,7 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - id: pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   alarm:
     # Passt ein Patch nicht mehr auf die neue Mint/Ubuntu-Version, ein Issue oeffnen (GitHub schickt eine Mail);
@@ -209,8 +209,8 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: angepasst-*
           path: angepasst
