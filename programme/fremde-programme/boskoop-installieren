@@ -416,6 +416,13 @@ def downloads_ordner():
     return p if p and p != HOME and os.path.isdir(p) else os.path.join(HOME, "Downloads")
 
 
+def laedt_noch(p, groesse):
+    """Firefox legt zu Beginn eine leere Datei mit dem Endnamen an und schreibt in "NAME.part"; erst am Ende
+    benennt es um. Den leeren Platzhalter anzubieten (und zu merken) hiess: Installieren scheiterte, und die
+    fertige Datei wurde danach nicht mehr angeboten."""
+    return groesse == 0 or any(os.path.exists(p + e) for e in (".part", ".crdownload", ".download"))
+
+
 def neu_geladen():
     """Von der systemd-Pfad-Einheit gestartet, wenn sich im Download-Ordner etwas tut."""
     if os.path.exists(NICHT_FRAGEN):
@@ -442,20 +449,22 @@ def neu_geladen():
         st = os.stat(p)
         if jetzt - st.st_mtime > 180 or p in gemerkt:
             continue
+        if laedt_noch(p, st.st_size):
+            continue
         art = art_von(p)
         if art in ("flatpak", "appimage", "deb", "rpm") or (art == "archiv" and archiv_mit_programm(p, schnell=True)):
             kandidaten.append((st.st_mtime, p))
     if not kandidaten:
         return
     _zeit, p = max(kandidaten)
-    # fertig geschrieben? Groesse zwei Sekunden lang gleich
+    # fertig geschrieben? Groesse zwei Sekunden lang gleich (und nicht mehr der leere Platzhalter)
     for _i in range(30):
         g = os.path.getsize(p)
         time.sleep(2)
-        if os.path.exists(p) and os.path.getsize(p) == g:
+        if os.path.exists(p) and os.path.getsize(p) == g and not laedt_noch(p, g):
             break
-    if not os.path.exists(p):
-        return
+    if not os.path.exists(p) or laedt_noch(p, os.path.getsize(p)):
+        return          # laedt noch: wenn es fertig ist, meldet sich die Pfad-Einheit wieder
     gemerkt[p] = jetzt
     with open(gemerkt_datei, "w") as f:
         json.dump(gemerkt, f)
