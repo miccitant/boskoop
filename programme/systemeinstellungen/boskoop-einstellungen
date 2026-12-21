@@ -27,6 +27,7 @@ import signal
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -2973,16 +2974,21 @@ def akzent_thema(basis, akzent):
     ziel = os.path.join(HOME, ".local/share/themes", name)
     farbe = dict((k, f) for k, _n, f in AKZENTE)[akzent]
     r, g, b = (int(farbe[i:i + 2], 16) for i in (1, 3, 5))
+    # Erst daneben bauen, dann tauschen: Das alte Thema zu loeschen und neu anzulegen liess bei jedem Lauf (Anmeldung,
+    # 7 und 19 Uhr) eine Luecke, in der startende Programme kein Thema fanden; zwei Laeufe zugleich (Zeitgeber und
+    # offene Einstellungen) scheiterten aneinander und setzten still das blaue Grund-Thema.
+    neu = None
     try:
-        if os.path.isdir(ziel):
-            shutil.rmtree(ziel)
-        os.makedirs(os.path.join(ziel, "gtk-3.0"))
+        os.makedirs(os.path.dirname(ziel), exist_ok=True)
+        neu = tempfile.mkdtemp(prefix="." + name + ".", dir=os.path.dirname(ziel))
+        os.chmod(neu, 0o755)                # wie vorher mit makedirs (mkdtemp legt 0700 an)
+        os.makedirs(os.path.join(neu, "gtk-3.0"))
         for e in os.listdir(quelle):
             if e not in ("gtk-3.0", "index.theme"):
-                os.symlink(os.path.join(quelle, e), os.path.join(ziel, e))
+                os.symlink(os.path.join(quelle, e), os.path.join(neu, e))
         for e in os.listdir(os.path.join(quelle, "gtk-3.0")):
             q = os.path.join(quelle, "gtk-3.0", e)
-            z = os.path.join(ziel, "gtk-3.0", e)
+            z = os.path.join(neu, "gtk-3.0", e)
             if e.endswith(".css"):
                 t = lies(q)
                 t = re.sub(re.escape(AKZENT_BASIS), farbe, t, flags=re.I)
@@ -2991,11 +2997,49 @@ def akzent_thema(basis, akzent):
                     f.write(t)
             else:
                 os.symlink(q, z)
-        with open(os.path.join(ziel, "index.theme"), "w", encoding="utf-8") as f:
+        with open(os.path.join(neu, "index.theme"), "w", encoding="utf-8") as f:
             f.write(re.sub(r"(?m)^Name=.*$", "Name=" + name, lies(os.path.join(quelle, "index.theme"))))
+        if thema_gleich(neu, ziel):
+            return name                     # nichts geaendert: das laufende Thema bleibt unberuehrt
+        weg = tempfile.mkdtemp(prefix="." + name + ".alt.", dir=os.path.dirname(ziel))
+        try:
+            os.rename(ziel, os.path.join(weg, "x"))
+        except FileNotFoundError:
+            pass
+        try:
+            os.rename(neu, ziel)
+        except OSError:
+            if not os.path.isfile(os.path.join(ziel, "index.theme")):   # sonst war ein zweiter Lauf schneller
+                raise
+        shutil.rmtree(neu, ignore_errors=True)
+        neu = weg
     except OSError:
-        return basis
+        return name if os.path.isfile(os.path.join(ziel, "index.theme")) else basis
+    finally:
+        if neu:
+            shutil.rmtree(neu, ignore_errors=True)
     return name
+
+
+def thema_gleich(a, b):
+    """gleicher Inhalt (Verweise und Dateien), ohne Rekursion in verlinkte Ordner"""
+    def stand(d):
+        erg = {}
+        for wurzel, ordner, dateien in os.walk(d):
+            for e in ordner + dateien:
+                p = os.path.join(wurzel, e)
+                r = os.path.relpath(p, d)
+                if os.path.islink(p):
+                    erg[r] = ("l", os.readlink(p))
+                elif os.path.isfile(p):
+                    erg[r] = ("d", lies(p))
+                else:
+                    erg[r] = ("o",)
+        return erg
+    try:
+        return os.path.isdir(b) and stand(a) == stand(b)
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def akzent_aufraeumen(behalten):
@@ -3097,8 +3141,11 @@ def keepass_leiste(m):
         zeilen.insert(zeilen.index("[GUI]") + 1, wert)
     else:
         zeilen += ["", "[GUI]", wert]
-    with sicher_schreiben(p) as f:
-        f.write("\n".join(zeilen) + "\n")
+    try:
+        with sicher_schreiben(p) as f:
+            f.write("\n".join(zeilen) + "\n")
+    except OSError:
+        pass        # schreibgeschuetzt oder Platte voll: nur das Symbol bleibt, der Wechsel geht weiter
 
 
 class ModusKarte(Gtk.Button):

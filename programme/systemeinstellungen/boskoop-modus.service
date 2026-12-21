@@ -3,4 +3,7 @@ Description=boskoop: Erscheinungsbild automatisch hell oder dunkel
 
 [Service]
 Type=oneshot
+# Das Toshy-Symbol wird im Hintergrund neu gestartet (sleep 1; toshy-tray). Ohne das beendete systemd alle
+# uebrigen Prozesse, sobald der Lauf fertig ist: Das Symbol behielt die Farbe des alten Designs oder fehlte ganz.
+KillMode=process
 ExecStart=/usr/local/bin/boskoop-einstellungen --modus auto
