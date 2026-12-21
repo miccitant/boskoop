@@ -116,6 +116,38 @@ def im_hintergrund(arbeit, fertig):
     threading.Thread(target=f, daemon=True).start()
 
 
+_REIHEN = {}
+
+
+def nacheinander(reihe, art, arbeit, fertig):
+    """Wie im_hintergrund, aber innerhalb einer Reihe immer nur eins zur Zeit, und je Art nur der neueste Wunsch.
+    Wer schnell hintereinander verstellt (Regler, Auswahl), bekam sonst mehrere Passwortfenster und mehrere
+    root-Aufrufe gleichzeitig; welcher zuletzt fertig wurde, galt – nicht unbedingt der zuletzt gewählte Wert.
+    fertig(ergebnis) kommt nur für einen Wunsch, der nicht schon von einem neueren derselben Art abgelöst ist."""
+    rh = _REIHEN.setdefault(reihe, {"laeuft": False, "warten": {}})
+    rh["warten"].pop(art, None)
+    rh["warten"][art] = (arbeit, fertig)        # ans Ende: Reihenfolge der Wünsche bleibt
+    if not rh["laeuft"]:
+        _reihe_weiter(rh)
+
+
+def _reihe_weiter(rh):
+    if not rh["warten"]:
+        rh["laeuft"] = False
+        return False
+    art = next(iter(rh["warten"]))
+    arbeit, fertig = rh["warten"].pop(art)
+    rh["laeuft"] = True
+
+    def danach(e):
+        if art not in rh["warten"]:             # sonst kommt gleich ein neuerer Wert derselben Art
+            fertig(e)
+        _reihe_weiter(rh)
+        return False
+    im_hintergrund(arbeit, danach)
+    return False
+
+
 def desktop_starten(*namen, befehle=()):
     """Erstes vorhandene Programm starten: .desktop-Namen (ohne Endung), dann Befehle."""
     for n in namen:
@@ -1343,7 +1375,7 @@ def bereich_batterie(fenster):
         hinweis_l = label("", "dim fuss", wrap=True)
 
         def setzen(*arg):
-            im_hintergrund(lambda: ok("pkexec", "/usr/local/bin/leise", *arg, timeout=60),
+            nacheinander("leise", arg[0], lambda: ok("pkexec", "/usr/local/bin/leise", *arg, timeout=60),
                            lambda e: hinweis_l.set_text("" if e else _("Konnte den Modus nicht ändern.")))
         zeilen = [auswahl(_("Energiemodus"), modi, modus, lambda m: setzen("netz", m),
                           unter=_("Leise: fast still, etwas langsamer. Ausgewogen: kurz volle Kraft, auf Dauer ruhig. "
@@ -1380,7 +1412,7 @@ def bereich_batterie(fenster):
             # xgettext: no-python-format
             gut = _("Ladelimit {wert} % gespeichert.").format(wert=v)
             schlecht = _("Ladelimit konnte nicht gesetzt werden.")
-            im_hintergrund(lambda: ok("pkexec", "/usr/local/bin/akku-limit-apply", str(v), timeout=60),
+            nacheinander("akku-limit", "limit", lambda: ok("pkexec", "/usr/local/bin/akku-limit-apply", str(v), timeout=60),
                            lambda e: meldung.set_text(gut if e else schlecht))
         r = regler(_("Laden begrenzen auf"), 50, 100, 5, limit, limit_setzen, links="50 %", rechts="100 %",
                    # xgettext: no-python-format
@@ -3832,7 +3864,8 @@ def bereich_displays(fenster):
     if hb:
         p, akt, mx = hb
         zeilen.append(regler(_("Helligkeit"), 1, mx, max(1, mx // 50), akt,
-                             lambda v: ok("pkexec", p, "--set-brightness", str(int(v))),
+                             lambda v: nacheinander("helligkeit", "wert", lambda: ok("pkexec", p, "--set-brightness", str(int(v)), timeout=20),
+                                                       lambda e: None),
                              links="☼", rechts="☀", verzoegert=True))
     skala = xint("xsettings", "/Gdk/WindowScalingFactor", 1)
     zeilen.append(auswahl(_("Auflösung"), [(1, _("Mehr Platz (1-fach)")), (2, _("Größerer Text (2-fach, Retina)"))],
