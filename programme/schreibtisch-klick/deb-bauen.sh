@@ -14,7 +14,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.1-1build3}
-NEU=$V+klick5
+NEU=$V+klick6
 ls "$ZIEL"/xfdesktop4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Schreibtisch-Programm schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -29,6 +29,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/menue.patch" || { echo "Menue-
 patch -p0 --no-backup-if-mismatch --forward < "$P/objekt-klick.patch" || { echo "Objekt-Klick-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
 # Leertaste auf einem Symbol zeigt die Uebersicht (boskoop-uebersicht) wie im Finder, statt die Datei zu oeffnen
 patch -p0 --no-backup-if-mismatch --forward < "$P/uebersicht.patch" || { echo "Uebersicht-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
+# Untermenues von Spuernase-Aktionen (z. B. Tags) klappen im Rechtsklickmenue des Schreibtischs auf
+patch -p0 --no-backup-if-mismatch --forward < "$P/untermenue.patch" || { echo "Untermenue-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
 # Thunar-Erweiterungen: libthunarx-3-dev verlangt genau Mints libthunarx-3-0, boskoop hat aber seinen eigenen
 # Thunar (+blass). Statt das Paket zu installieren (apt wuerde den boskoop-Thunar zurueckstufen wollen), nur seine
 # Kopfdateien auspacken und gegen die installierte Bibliothek bauen.
@@ -45,7 +47,8 @@ fi
   printf '  * Click on an empty spot of the desktop shows the desktop like on the Mac, the next click brings the windows back (boskoop).\n'
   printf '  * Desktop exports a file manager menu bar for the global menu, Mac shortcuts on the desktop (boskoop).\n'
   printf '  * Clicking an object on the desktop sets _BOSKOOP_SCHREIBTISCH_GEWAEHLT on the root window (boskoop).\n'
-  printf '  * Space bar on desktop icons shows Quick Look via boskoop-uebersicht, like in the file manager (boskoop).\n\n'
+  printf '  * Space bar on desktop icons shows Quick Look via boskoop-uebersicht, like in the file manager (boskoop).\n'
+  printf '  * Submenus of file manager actions (e.g. Tags) open in the desktop context menu (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
