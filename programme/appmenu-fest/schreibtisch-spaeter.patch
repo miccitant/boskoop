@@ -1,42 +1,51 @@
 --- lib/appmenu-bamf.vala
 +++ lib/appmenu-bamf.vala
-@@ -129,7 +129,10 @@
+@@ -128,6 +128,15 @@
+                 if (schreibtisch != null && schreibtisch.get_utf8_prop("_GTK_MENUBAR_OBJECT_PATH") != null
                      && schreibtisch.get_utf8_prop("_GTK_UNIQUE_BUS_NAME") != null)
                      helper = boskoop_schreibtisch_menue(widget, schreibtisch);
-                 else
++                else if (!boskoop_aufgegeben && new DesktopAppInfo("thunar.desktop") != null)
 +                {
-                     helper = new DesktopHelper(widget);
++                    /* boskoop: das Menue des Schreibtischs kommt gleich (beim Anmelden erst nach den
++                     * Symbolen): bis dahin nur den Namen zeigen, nie die Ordnerliste */
++                    DesktopAppInfo? info = new DesktopAppInfo("thunar.desktop");
++                    helper = new DBusAppMenu(widget, info != null ? info.get_name() : null, null, info);
++                    widget.set_menubar(null);
 +                    boskoop_spaeter_schauen();
 +                }
+                 else
+                     helper = new DesktopHelper(widget);
              }
-             else if(type == ModelType.STUB)
-             {
-@@ -137,6 +140,32 @@
+@@ -137,6 +146,36 @@
                  widget.set_menubar(null);
              }
          }
-+        /* boskoop: Beim Anmelden ist der Schreibtisch oft schon vorne, bevor xfdesktop sein Menue
-+         * angemeldet hat (das kommt erst, wenn die Symbole geladen sind). Dann stand bis zum naechsten
-+         * Fensterwechsel die Ordnerliste da. Darum ein Weilchen jede Sekunde nachschauen, ob das Menue
-+         * des Schreibtischs inzwischen da ist, und es dann zeigen. */
++        /* boskoop: Beim Anmelden ist der Schreibtisch schon vorne, bevor xfdesktop sein Menue
++         * anmeldet (das kommt erst, wenn die Symbole geladen sind, am MacBook nach etwa 6 s). Frueher
++         * stand bis zum naechsten Fensterwechsel die Ordnerliste da. Jetzt steht oben nur der Name der
++         * Spuernase, alle 250 ms wird nachgeschaut, und sobald das Menue da ist, erscheint es. Kommt
++         * 90 s lang keines (Schreibtisch ohne boskoop-Menue), bleibt es bei der alten Ordnerliste. */
 +        private uint boskoop_spaeter_id = 0;
 +        private int boskoop_spaeter_rest = 0;
++        private bool boskoop_aufgegeben = false;
 +        private void boskoop_spaeter_schauen()
 +        {
-+            boskoop_spaeter_rest = 90;
 +            if (boskoop_spaeter_id != 0)
 +                return;
-+            boskoop_spaeter_id = Timeout.add(1000, () => {
-+                if (type != ModelType.DESKTOP || !(helper is DesktopHelper) || --boskoop_spaeter_rest <= 0)
++            boskoop_spaeter_rest = 360;
++            boskoop_spaeter_id = Timeout.add(250, () => {
++                if (type != ModelType.DESKTOP)
 +                {
 +                    boskoop_spaeter_id = 0;
 +                    return Source.REMOVE;
 +                }
 +                unowned Bamf.Window? s = boskoop_schreibtisch();
-+                if (s == null || s.get_utf8_prop("_GTK_MENUBAR_OBJECT_PATH") == null
-+                    || s.get_utf8_prop("_GTK_UNIQUE_BUS_NAME") == null)
++                bool da = s != null && s.get_utf8_prop("_GTK_MENUBAR_OBJECT_PATH") != null
++                          && s.get_utf8_prop("_GTK_UNIQUE_BUS_NAME") != null;
++                if (!da && --boskoop_spaeter_rest > 0)
 +                    return Source.CONTINUE;
 +                boskoop_spaeter_id = 0;
++                boskoop_aufgegeben = !da;
 +                active_model_changed();
 +                return Source.REMOVE;
 +            });
@@ -44,3 +53,14 @@
          private unowned Bamf.Window? boskoop_schreibtisch()
          {
              if (active_window != null && active_window.get_window_type() == Bamf.WindowType.DESKTOP)
+@@ -189,7 +228,10 @@
+             {
+                 unowned Bamf.Window window = view as Bamf.Window;
+                 if (window.get_window_type() == Bamf.WindowType.DESKTOP)
++                {
+                     desktop_menus.insert(window.get_xid(),window);
++                    boskoop_aufgegeben = false;
++                }
+             }
+         }
+         private void reset_menu_update_timeout() {

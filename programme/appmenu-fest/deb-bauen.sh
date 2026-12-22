@@ -14,7 +14,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.7.6+dfsg1-4build4}
-NEU=$V+fest5
+NEU=$V+fest6
 ls "$ZIEL"/xfce4-appmenu-plugin_${NEU}_*.deb >/dev/null 2>&1 && { echo "Menue-Modul schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -57,7 +57,7 @@ grep -q '^Package: xfce4-appmenu-plugin' debian/control || { echo "debian/contro
   printf '  * Show the menu bar the desktop window exports instead of the folder list (boskoop).\n'
   printf '  * Show desktop keeps the menu of the app in front until an object on the desktop is clicked (boskoop).\n'
   printf '  * After the red button the app stays in front without a window: its menu stays, like on the Mac (boskoop).\n'
-  printf '  * Pick up the desktop menu when xfdesktop exports it after login (boskoop).\n'
+  printf '  * Until the desktop exports its menu after login show its name, not the folder list (boskoop).\n'
   printf '  * Build only the Xfce plugin.\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
