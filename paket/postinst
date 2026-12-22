@@ -161,6 +161,8 @@ hat_whitesur() {
 if hat_whitesur && [ -f /usr/share/boskoop/pixel-symbole/quelle/einrichten.sh ]; then
     BOSKOOP_PAKET=1 sh /usr/share/boskoop/pixel-symbole/quelle/einrichten.sh >/dev/null 2>&1 || true
 fi
+# Zweiter Symbolsatz "Feinschliff": das Paket bringt das Kalenderblatt vom Bautag mit, hier das von heute
+[ -x /usr/local/bin/boskoop-kalender-heute ] && /usr/local/bin/boskoop-kalender-heute >/dev/null 2>&1 || true
 # Anmeldebildschirm-Vorgaben (gschema.override) sofort wirksam (der dpkg-Trigger macht es sonst etwas später)
 command -v glib-compile-schemas >/dev/null && glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
 # AirPlay: HomePods nehmen PipeWire nur mit iTunes-Kennung an; ihre Zeit-Pakete (UDP 6001/6002)
