@@ -13,10 +13,10 @@ Programm, das gerade auf die Leiste wartete.
 Schreibtisch selbst anbietet (Spürnase wie der Finder am Mac, siehe `schreibtisch-klick`), mit dem Namen aus
 `thunar.desktop`. Bietet der Schreibtisch keines an, bleibt es bei der alten Ordnerliste.
 
-`schreibtisch-spaeter.patch`: Nach dem Anmelden ist der Schreibtisch oft schon vorne, bevor xfdesktop sein Menü
-anmeldet (erst wenn die Symbole geladen sind). Dann blieb die Ordnerliste stehen, bis man ein anderes Fenster
-anklickte. Jetzt schaut das Modul bis zu 90 Sekunden lang jede Sekunde nach und zeigt die Spürnase, sobald
-ihr Menü da ist.
+`schreibtisch-spaeter.patch`: Nach dem Anmelden ist der Schreibtisch schon vorne, bevor xfdesktop sein Menü
+anmeldet (erst wenn die Symbole geladen sind, am MacBook nach etwa 6 s). Bis dahin steht oben nur „Spürnase“,
+alle 250 ms schaut das Modul nach und zeigt das Menü, sobald es da ist. Kommt 90 Sekunden lang keines
+(Schreibtisch ohne boskoop-Menü), bleibt es bei der Ordnerliste.
 
 - `deb-bauen.sh ZIEL [VERSION]`: baut nur das Xfce-Modul aus der geprüften Ubuntu-Quelle
   (Version `…+fest2`). Das ISO baut es beim Erstellen, die boskoop-Wache nach Updates.
