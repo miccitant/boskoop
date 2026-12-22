@@ -787,7 +787,7 @@ def patience(r, f):
     farben = "shdc"
 
     def spalte(s, n):
-        return px + 6 + s * 38, py + 56 + n * 10
+        return px + 6 + s * 38, py + 54 + n * KARTEN_STUFE
 
     while True:
         # rueckwaerts auslegen: Reihenfolge, in der die Karten spaeter abgelegt werden, bunt gemischt
@@ -1444,6 +1444,7 @@ ERZAEHLER = [
     ("tracker", "Tracker", tracker), ("drahtgitter", "Drahtgitter", drahtgitter), ("dateien", "Dateien", dateien),
     ("fraktal", "Fraktal", fraktal), ("wellen", "Wellen", wellen), ("klavier", "Klavier", klavier), ("notiz", "Notiz", notiz)]
 
+KARTEN_STUFE = 12               # so viel schaut von einer verdeckten Karte heraus: der ganze Kartenwert
 KARTEN_RANG = {1: "A", 11: "J", 12: "Q", 13: "K"}
 MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
 
@@ -1787,9 +1788,9 @@ class Atelier:
             k = cairo.Context(bild)
             k.set_antialias(cairo.ANTIALIAS_NONE)
             self.rahmen(k, 1, 1, 30, 42)
-            self.text(k, 4, 3, KARTEN_RANG.get(karte[0], str(karte[0])))
+            self.text(k, 4, 1, KARTEN_RANG.get(karte[0], str(karte[0])))
             sx, sy = self.d["symbole"][karte[1]]
-            for px, py in ((21, 5), (12, 24)):
+            for px, py in ((21, 3), (12, 24)):
                 k.set_source_surface(self.atlas, px - sx, py - sy)
                 k.rectangle(px, py, 7, 7)
                 k.fill()
@@ -1822,7 +1823,7 @@ class Atelier:
                     self.karte(t, px + 112 + i * 36, py + 6, k)
             for s, sp in enumerate(spalten):
                 for m, k in enumerate(sp):
-                    self.karte(t, px + 6 + s * 38, py + 56 + m * 10, k)
+                    self.karte(t, px + 6 + s * 38, py + 54 + m * KARTEN_STUFE, k)
             fe.merk["tisch"], fe.merk["bild"] = (spalten, ablagen), tisch
         c.set_operator(cairo.OPERATOR_SOURCE)
         c.set_source_surface(fe.merk["bild"], x, y)
@@ -2903,7 +2904,9 @@ class Schoner:
         return aus
 
     def beleben(self, sichtbare, dt):
-        """Nur was man sieht, lebt. Winzige Fenster (Apfel von oben) duerfen reihum langsamer laufen."""
+        """Nur was man sieht, lebt. Kleinere Fenster im Hintergrund malen jedes zweite Bild, winzige (Apfel von oben)
+        jedes sechste, reihum verteilt: das spart die halbe Arbeit, ihre Bewegung bleibt gleich schnell."""
+        vorn = max((m for _b, m in sichtbare), default=0.0)
         fertig = set()
         self.runde = getattr(self, "runde", 0) + 1
         for b, m in sichtbare:
@@ -2912,7 +2915,7 @@ class Schoner:
                 continue
             fertig.add(fe.name)
             fe.merk["dt"] = min(0.5, fe.merk.get("dt", 0.0) + dt)
-            jede = 1 if m > 1.6 else 6
+            jede = 6 if m <= 1.6 else 2 if m < 0.6 * vorn else 1
             if (self.runde + len(fertig)) % jede == 0:
                 zeit, fe.merk["dt"] = fe.merk["dt"], 0.0
                 self.atelier.schritt(fe, zeit)
@@ -3278,9 +3281,29 @@ class Tempo:
     Gemessen wird der Abstand der Bildschirmtakte. Lieber ruhige 30 als holprige 60."""
     STUFEN = ((1, False), (2, False), (2, True))                    # (jedes wievielte Bildschirmbild, schlicht)
 
-    def __init__(self, stufe=0, fest=False):
-        self.stufe, self.fest = stufe, fest
+    def __init__(self, stufe=None, fest=False):
+        self.stufe, self.fest = self.gemerkt() if stufe is None else stufe, fest
         self.neu()
+
+    @staticmethod
+    def zettel():
+        return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "boskoop", "alte-sorten-tempo")
+
+    def gemerkt(self):
+        """Hat dieser Mac die 60 zuletzt nicht geschafft, gleich mit 30 beginnen statt jedes Mal anfangs zu stocken.
+        Nach 30 Tagen wird neu probiert (anderer Bildschirm, neuer Treiber)."""
+        try:
+            return 1 if time.time() - os.path.getmtime(self.zettel()) < 30 * 86400 else 0
+        except OSError:
+            return 0
+
+    def merken(self):
+        try:
+            os.makedirs(os.path.dirname(self.zettel()), exist_ok=True)
+            with open(self.zettel(), "w", encoding="utf-8") as f:
+                f.write("30\n")
+        except OSError:                                             # nicht schlimm: dann wird eben neu gemessen
+            pass
 
     def neu(self):
         self.letzter, self.takte, self.spaet, self.schlecht = None, 0, 0, 0
@@ -3300,6 +3323,8 @@ class Tempo:
         self.takte = self.spaet = 0
         if self.schlecht >= 2 and self.stufe < len(self.STUFEN) - 1:
             self.stufe += 1
+            if self.stufe == 1:
+                self.merken()
             self.neu()
             return True
         return False
@@ -3406,8 +3431,8 @@ def fenster(arg):
         area.set_has_depth_buffer(False)
         area.set_has_stencil_buffer(False)
         area.set_auto_render(False)
-        tempo = Tempo({"60": 0, "30": 1}.get(wert("--bilder", ""), 0), "--bilder" in arg)
-        zst = {"zuletzt": None, "nr": 0, "cpu": 0.0, "n": 0, "mess": time.monotonic(), "ab": [], "vorher": None, "pannen": 0}
+        tempo = Tempo({"60": 0, "30": 1}.get(wert("--bilder", "")), "--bilder" in arg)
+        zst = {"zuletzt": None, "nr": 0, "cpu": 0.0, "malen": 0.0, "n": 0, "mess": time.monotonic(), "alles": time.process_time(), "ab": [], "vorher": None, "pannen": 0}
 
         def zurueckfallen(grund):
             if zeigen:
@@ -3436,6 +3461,7 @@ def fenster(arg):
                 sichtbare = s.sichtbar(b, h)
                 if not s.standbild:
                     s.beleben(sichtbare, zst.pop("dt", 0.0))
+                zst["malen"] += time.process_time() - t0
                 z.zeichnen(b, h, sichtbare)
             except Exception:       # noqa: BLE001 - ein verpatztes Bild ist besser als ein Standbild fuer immer
                 zst["pannen"] += 1
@@ -3467,10 +3493,11 @@ def fenster(arg):
                     a.queue_render()
                 if zeigen and jetzt - zst["mess"] >= 5:
                     ab = sorted(zst["ab"]) or [0]
-                    print("%.0f Bilder/s, Python je Bild %.2f ms, Abstand Mitte %.1f / laengster %.1f ms, %d%% verspaetet, %d Fenster"
-                          % (zst["n"] / (jetzt - zst["mess"]), 1000 * zst["cpu"] / max(1, zst["n"]), ab[len(ab) // 2], ab[-1],
+                    print("%.0f Bilder/s, Rechenzeit je Bild %.2f ms (davon Fenster malen %.2f), Prozessor %.0f%%, Abstand Mitte %.1f / laengster %.1f ms, %d%% verspaetet, %d Fenster"
+                          % (zst["n"] / (jetzt - zst["mess"]), 1000 * zst["cpu"] / max(1, zst["n"]), 1000 * zst["malen"] / max(1, zst["n"]),
+                             100 * (time.process_time() - zst["alles"]) / (jetzt - zst["mess"]), ab[len(ab) // 2], ab[-1],
                              100 * sum(1 for v in ab if v > 1500 * abstand * jedes) // len(ab), len(s.welt.blaetter)), flush=True)
-                    zst.update(mess=jetzt, n=0, cpu=0.0, ab=[])
+                    zst.update(mess=jetzt, n=0, cpu=0.0, malen=0.0, alles=time.process_time(), ab=[])
                 elif not zeigen:
                     del zst["ab"][:]
             except Exception:       # noqa: BLE001
