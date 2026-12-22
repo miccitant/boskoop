@@ -40,3 +40,9 @@ schreibt die `_GTK_*_OBJECT_PATH`-Angaben an sein Fenster. Das Menü-Modul oben 
 (sonst zeigt es am Schreibtisch immer seine eigene Ordnerliste).
 
 Gebaut wird `xfdesktop4` von der boskoop-Wache auf jedem Rechner (Kennung `+klick2`), nach jedem Update neu.
+
+## Untermenüs im Rechtsklickmenü (`untermenue.patch`)
+
+xfdesktop 4.18 übernimmt die eigenen Aktionen der Spürnase (Thunar-Erweiterungen, z. B. „Tags“) nur als flache
+Einträge: ein Eintrag mit Untermenü klappte am Schreibtisch nicht auf. Der Patch baut das Untermenü wie in der
+Spürnase nach, so dass Rechtsklick › Tags › Rot usw. auch auf dem Schreibtisch geht.

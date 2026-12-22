@@ -1,0 +1,42 @@
+--- src/xfdesktop-file-icon-manager.c
++++ src/xfdesktop-file-icon-manager.c
+@@ -1351,6 +1351,7 @@
+ {
+     gchar *label, *icon_str;
+     GtkWidget *mi, *img = NULL;
++    ThunarxMenu *tx_menu = NULL;
+ 
+     g_return_val_if_fail (THUNARX_IS_MENU_ITEM (item), NULL);
+ 
+@@ -1364,10 +1365,27 @@
+ 
+     mi = xfdesktop_menu_create_menu_item_with_mnemonic (label, img);
+ 
+-    g_signal_connect_data (mi, "activate",
+-                           G_CALLBACK (thunarx_action_callback),
+-                           g_object_ref (item),
+-                           xfdesktop_object_unref, 0);
++    /* boskoop: Untermenues von Thunar-Aktionen (z. B. "Tags") wie in der Spuernase aufklappen */
++    g_object_get (G_OBJECT (item), "menu", &tx_menu, NULL);
++    if (tx_menu != NULL) {
++        GList *kinder = thunarx_menu_get_items (tx_menu);
++        GtkWidget *untermenue = gtk_menu_new ();
++        for (GList *l = kinder; l != NULL; l = l->next) {
++            GtkWidget *kind = xfdesktop_menu_create_menu_item_from_thunarx_menu_item (l->data);
++            if (kind != NULL) {
++                gtk_widget_show (kind);
++                gtk_menu_shell_append (GTK_MENU_SHELL (untermenue), kind);
++            }
++        }
++        thunarx_menu_item_list_free (kinder);
++        gtk_menu_item_set_submenu (GTK_MENU_ITEM (mi), untermenue);
++        g_object_unref (tx_menu);
++    } else {
++        g_signal_connect_data (mi, "activate",
++                               G_CALLBACK (thunarx_action_callback),
++                               g_object_ref (item),
++                               xfdesktop_object_unref, 0);
++    }
+ 
+     g_free (label);
+     g_free (icon_str);
