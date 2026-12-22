@@ -56,7 +56,7 @@ def main():
     from boskoop_hinweis import Hinweis
     titel = (_("Möchtest du das Objekt im Papierkorb wirklich endgültig löschen?") if n == 1 else
              _("Möchtest du die %d Objekte im Papierkorb wirklich endgültig löschen?") % n)
-    h = Hinweis(titel, _("Du kannst diesen Vorgang nicht widerrufen."), "user-trash-full")
+    h = Hinweis(titel, _("Du kannst diesen Vorgang nicht widerrufen."), "user-trash-full", im_dock=False)
 
     def ja(h):
         h.win.hide()
