@@ -1,42 +1,49 @@
 # Bildschirmschoner „Alte Sorten“
 
-Eine ruhige, leicht schräge Kamerafahrt über einen stark vergrößerten, **selbst gezeichneten Linux-Schreibtisch von etwa 1996**: xterm mit Anmeldung und „Hello, world!“, eine Uhr mit der echten Uhrzeit, Augen, Auslastung, das Kernel-Menü im Textmodus, ein Zweispalten-Dateimanager, ein Editor, ein Taschenrechner, Startmeldungen, eine Rückfrage im dicken Rahmen, eine alte Leiste und der boskoop-Apfel im Bitmap-Editor. Einfarbig; die Pastellfarbe wandert langsam durch den Farbkreis, bei **gleichbleibender Helligkeit** (OKLCH), also ohne Flackern. Nichts blinkt. Hell oder dunkel je nach Erscheinungsbild.
-
-In den alten Fenstern **lebt es**, wie beim Vorbild am Mac: der Balken im Kernel-Menü wandert die Liste hinunter und wieder hinauf, in mc springt die Auswahl durch die Dateien, im xterm wird getippt, die Augen schauen sich um, xload zeichnet weiter, xcalc rechnet, die Leiste wechselt ab und zu die Arbeitsfläche, Uhr und Leistenuhr zeigen die echte Zeit. Alles in ruhigen Schritten, nichts blinkt.
-
-Die Fahrt ist gemächlich (rund 40–60 Sekunden je Ausschnitt) und gleitet ohne Ruckeln.
-
-Ein **zweiter Schirm mit Klassikern, die jeder kennt**, alle selbst gezeichnet (keine Grafik aus Windows oder Mac OS, angelehnt an freie Programme und allgemein bekannte Arten von Fenstern): Musikspieler mit hüpfendem Spektrum und Lauftext, Minensuche (spielt sich selbst), Patience (wird ausgeteilt, dann fliegen alle Karten auf die Ablagen), Malprogramm (Haus, Sonne, Baum entstehen Strich für Strich), Festplatte aufräumen (Blöcke wandern nach vorn), fallende Steine, Schlange, Kopieren mit Fortschrittsbalken, Plauder-Kanal und Mischpult. Ein Mauszeiger fährt zu den Klicks, die Augen von xeyes folgen ihm.
+Eine **endlose, ruhige Kamerafahrt durch einen Raum voller alter Linux-Fenster** von etwa 1996, alle selbst gezeichnet (keine Grafik aus Windows oder Mac OS). Einfarbig; die Pastellfarbe wandert langsam durch den Farbkreis, bei **gleichbleibender Helligkeit** (OKLCH). Nichts blinkt. Hell oder dunkel je nach Erscheinungsbild.
 
 Der Name: Boskoop ist selbst eine alte Apfelsorte.
 
+## Nichts wiederholt sich
+
+- **Der Raum** wird laufend neu erfunden: welche der 38 Fenster wo stehen, wie tief, wohin die Kamera fliegt, wie nah sie herangeht. Jedes Fenster kommt an die Reihe, bevor eines zum zweiten Mal in der Mitte steht.
+- **Jedes Fenster** hat einen Endlos-Erzähler (Generator) mit echtem Zufall: andere Befehle im xterm, andere Minenfelder, anders gemischte Karten, andere Bilder im Malprogramm, eine Melodie im Klavier, die sich selbst erfindet.
+- Neben den bekannten (xterm, mc, Kernel-Menü, xclock, xeyes, Minen, Patience, Steine, Schlange, Malen ...) gibt es 14 Schaustücke: Sortenbuch, Regler, Kalender (echter Monat), Schiebepuzzle, Netz, Leben, Menü, Tracker, Drahtgitter, Dateien, Fraktal, Wellen, Klavier, Notiz.
+- **Das Schmankerl** (erstmals nach 2,5 bis 4 Minuten, dann alle 7 bis 12): wird hier nicht verraten, siehe `Welt.schmankerl`. Sofort ansehen: `--schmankerl`.
+
 | Datei | Zweck |
 |---|---|
-| `machen.py` | zeichnet `alte-sorten.png` (Grafik, 1020×940, nur Deckkraft), `alte-sorten-teile.png` (alle Zustände der bewegten Teile untereinander) und `alte-sorten.json` (Kamerafahrten, Uhr, Ziffern, Abläufe der bewegten Teile). Braucht nur zum Zeichnen `python3-pil` und `xfonts-base` (Schrift „fixed“, gemeinfrei). |
-| `boskoop-alte-sorten` | der Schoner (Python, GTK 3, cairo) |
+| `machen.py` | zeichnet `alte-sorten.png` (das Blatt mit allen Fenstern, nur Deckkraft), `alte-sorten-teile.png` (Schriften, Kartenzeichen) und `alte-sorten.json` (wo was liegt). Braucht nur zum Zeichnen `python3-pil` und `xfonts-base` (Schrift „fixed“, gemeinfrei). |
+| `boskoop-alte-sorten` | der Schoner (Python, GTK 3, cairo, OpenGL) |
 | `boskoop-alte-sorten.desktop` | Eintrag für xfce4-screensaver |
 
 Im System: `/usr/libexec/xfce4-screensaver/boskoop-alte-sorten`, Daten in `/usr/share/boskoop/alte-sorten`, Eintrag in `/usr/share/applications/screensavers/`. Auswählen in **Systemeinstellungen › Bildschirmschoner › Motiv**.
 
+## Warum er früher stehen blieb
+
+`xfce4-screensaver` hält den Schoner an (SIGSTOP), sobald sich der Bildschirm abschaltet, setzt ihn beim Einschalten aber nicht fort: `deepsleep_idle()` in `gs-manager.c` löscht nur sein Merkzeichen, ein SIGCONT fehlt (nachgestellt mit 4.18.3). Übrig blieb das letzte Bild. Ein angehaltener Prozess kann sich nicht selbst wecken, darum passt ein winziger Kindprozess auf (`weckdienst`): Schoner angehalten, Bildschirm aber an, dann weiter. Bei ausgeschaltetem Bildschirm bleibt er angehalten und braucht keinen Strom.
+
+Außerdem: Eine Panne in einem Fenster lässt nur dieses Fenster neu beginnen, eine Panne im Takt beendet den Takt nicht mehr, und nach einer Pause geht es genau dort weiter, wo es aufhörte. Von sich aus schaltet der Schoner nie auf Standbilder um.
+
 ## Flüssig und sparsam
 
-**Mit OpenGL** (der Normalfall): die kleine Grafik (1 MB) liegt als Textur in der Grafikkarte. Jedes Bild ist ein einziges Rechteck; die Grafikkarte verschiebt, dreht und vergrößert es mit Unter-Pixel-Genauigkeit, im Takt des Bildschirms (über die GTK-Bilduhr jedes zweite Bild, also 30 Bilder/s; am MacBook Pro 2013 gemessen: 33,4 ms Abstand, kein Bild verspätet, mit 60 kam der Fenstermanager mit Compositing nicht gleichmäßig mit). Die großen Pixel bleiben knackig, nur ihre Kanten sind einen Bildschirmpunkt breit geglättet, darum gibt es weder Treppen noch Ruckeln. Python rechnet je Bild etwa 1 ms (am MacBook Pro 2013 rund 15 % eines Kerns). Nur wenn sich ein bewegter Teil ändert (höchstens etwa einmal je Sekunde), wird die Grafik neu hochgeladen. libGL wird über ctypes angesprochen, es braucht kein Zusatzpaket. Läuft mit OpenGL 3.2 und mit altem OpenGL 2.1 (weißes MacBook 2008).
-
-Die erste Fassung schob ein vorgezeichnetes Bild in ganzen Bildpunkten mit 30 Bildern/s, nicht im Takt des Bildschirms: auf dem MacBook Pro mit Retina-Bildschirm waren das 5–6 Bildpunkte je Schritt in ungleichem Rhythmus, das sah nach Hängen aus.
-
-**Ohne OpenGL** (oder mit `--ohne-gl`) zeichnet der Schoner wie die erste Fassung über XRender: je Fahrt einmal vorgezeichnet, dann ganze Bildpunkte verschoben. In den ersten Sekunden misst er, wie lange ein Bild dauert; über 12 ms wechselt er zu Standbildern.
+- Alle Fenster liegen auf **einem Blatt** (3 MB) in der Grafikkarte. Je Bild etwa zehn Rechtecke mit echter Perspektive, weichem Schatten und Dunst in der Tiefe. Der Prozessor malt nur nach, was zu sehen ist und sich ändert, und lädt nur diese Rechtecke hoch.
+- **Feine Linien aus alten Pixeln:** Der Shader rundet das 1-Bit-Bild kubisch und zieht daraus eine Kante, die in jeder Vergrößerung genau einen Bildschirmpunkt weich ist. Geglättet Gezeichnetes (Zeiger, Kurven, fliegende Karten) gleitet auch zwischen den Pixeln.
+- **Kamera ohne Knick:** Bahnen fünften Grades, Ort und Tempo gehen stetig ineinander über.
+- **Tempo:** misst sich selbst. 60 Bilder/s, wo das gleichmäßig geht, sonst 30, auf sehr schwacher Grafik 30 ohne Rundung. Wer die 60 nicht schafft, beginnt 30 Tage lang gleich mit 30 (`~/.cache/boskoop/alte-sorten-tempo`). Am MacBook Pro 13" Ende 2013 gemessen: 30 Bilder/s, 0 % verspätet, 15 bis 20 % eines Kerns, kurz 35 % beim Apfel, 145 MB. OpenGL 3.2 oder 2.1 (weißes MacBook 2008), libGL über ctypes, kein Zusatzpaket.
+- **Ohne OpenGL** (`--ohne-gl`): Standbilder, je Bild einmal mit cairo gemalt, alle 36 s ein neues.
 
 ## Bewegung reduzieren
 
-Ist in den Bedienungshilfen „Bewegung reduzieren“ an (`gtk-enable-animations` aus), gibt es keine Fahrt: ruhige Standbilder, alle 36 s mit langsamer Überblendung, dazwischen nur ein Bild je Sekunde für den Farbverlauf. In der Grafik bewegt sich dann nichts außer den Uhrzeigern.
+Ist in den Bedienungshilfen „Bewegung reduzieren“ an (`gtk-enable-animations` aus), gibt es keine Fahrt: ruhige Standbilder, alle 36 s ein neues mit langsamer Überblendung.
 
 ## Ausprobieren
 
 ```sh
-programme/alte-sorten/boskoop-alte-sorten --fenster [--vollbild] [--standbild|--bewegt] [--hell|--dunkel] [--ohne-gl] [--bilder 30|60] [--fahrt N] [--zeigen]
-programme/alte-sorten/boskoop-alte-sorten --bild aus.png --groesse 1280x800 --fahrt 3 --stelle 0.5 --farbton 200
+programme/alte-sorten/boskoop-alte-sorten --fenster [--vollbild] [--standbild|--bewegt] [--hell|--dunkel] [--ohne-gl] [--bilder 30|60] [--keim N] [--schmankerl] [--zeigen]
+programme/alte-sorten/boskoop-alte-sorten --bild aus.png --groesse 1280x800 --keim 3 --farbton 200
 ```
 
-Im Fenster: Leertaste = nächste Fahrt, Esc = beenden.
+Esc beendet. `--keim` macht Lage und Ablauf wiederholbar (zum Suchen von Fehlern), `--zeigen` schreibt alle 5 s das Tempo.
 
-**English:** Screensaver “Heirlooms”: a slow, slightly tilted camera glide across a hand-drawn, heavily magnified Linux desktop from around 1996 (xterm, clock with the real time, eyes, kernel config menu, two-pane file manager, editor, the boskoop apple in a bitmap editor). Monochrome pastel colour slowly cycling at constant lightness, nothing flashes. The little windows come alive (menu highlight walks, typing in the xterm, eyes look around, xload scrolls, xcalc calculates). Rendered with OpenGL as one textured quad per frame, synced to the display at a steady 30 fps with sub-pixel motion, so the slow glide is perfectly smooth at almost no CPU; XRender fallback without OpenGL. With Reduce Motion it shows calm still images. Choose it in System Settings › Screen Saver › Motif.
+**English:** Screensaver “Heirlooms”: an endless, calm camera flight through a space full of hand-drawn Linux windows from around 1996. Nothing repeats: placement, camera path and what happens inside each of the 38 windows are invented as it runs, with a small surprise every few minutes. One texture, about ten perspective quads per frame, old pixels rounded into fine lines by the shader; it measures itself and runs at 60 fps where that is even, otherwise 30. It used to freeze because xfce4-screensaver sends SIGSTOP when the display powers off and never SIGCONT when it comes back; a tiny helper process now wakes it. With Reduce Motion, or without OpenGL, it shows calm still images. Choose it in System Settings › Screen Saver › Motif.
