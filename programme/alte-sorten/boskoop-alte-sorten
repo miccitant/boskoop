@@ -76,7 +76,7 @@ def gleiten(dauer, takt=1 / 30.0):
 
 # -------------------------------------------------------------------- Weckdienst
 # xfce4-screensaver haelt den Schoner an (SIGSTOP), sobald der Bildschirm sich abschaltet, setzt ihn aber nicht fort,
-# wenn der Bildschirm wieder angeht (gs-manager.c, deepsleep_idle: nur das Merkzeichen wird geloescht, 4.18 und 4.20).
+# wenn der Bildschirm wieder angeht (gs-manager.c, deepsleep_idle: nur das Merkzeichen wird geloescht, 4.18.3).
 # Dann steht das letzte Bild fuer immer. Ein angehaltener Prozess kann sich nicht selbst wecken, darum passt ein
 # winziger Kindprozess auf: Schoner angehalten, Bildschirm aber an -> SIGCONT. Bei ausgeschaltetem Bildschirm bleibt
 # der Schoner angehalten und braucht keinen Strom.
@@ -1350,6 +1350,10 @@ def fraktal(r, f):
             zeilen.append(bytes(aus))
             yield 0.07, (zeilen, len(zeilen), text), None
         yield r.uniform(4, 7), (zeilen, len(zeilen), text), None
+        for stufe in range(1, 17):                                  # loest sich im Punktraster auf, statt hart zu verschwinden
+            maske = [bytes(255 if BAYER[z][s % 4] >= stufe else 0 for s in range(FRAKTAL_B)) for z in range(4)]
+            rest = [bytes(p & q for p, q in zip(zeile, maske[z % 4])) for z, zeile in enumerate(zeilen)]
+            yield 0.06, (rest, len(rest), text), None
 
 
 def wellen(r, f):
