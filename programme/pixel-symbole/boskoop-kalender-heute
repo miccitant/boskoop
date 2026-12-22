@@ -1,5 +1,5 @@
 #!/bin/sh
-# Legt das heutige Kalenderblatt (Pixel-Symbol mit Datum) in alle boskoop-pixel-Ordner.
+# Legt das heutige Kalenderblatt (Symbol mit Datum) in alle boskoop-pixel-Ordner und in den Satz "Feinschliff".
 # Laeuft taeglich kurz nach Mitternacht, beim Start und nach dem Aufwachen (boskoop-kalender.timer).
 Q=/usr/share/boskoop/pixel-symbole
 f=$Q/symbole/kalender/$(date +%-d).svg
@@ -9,7 +9,7 @@ neu() { # $1 = Theme-Ordner, $2 = Unterordner mit den Symbolen
     z=$1/$2; [ -d "$z" ] && [ -w "$z" ] || return 0
     geaendert=
     for n in $namen; do
-        case "$2" in boskoop-pixel/scalable) ;; *) case "$n" in boskoop-*) ;; *) continue;; esac;; esac
+        case "$2" in boskoop-pixel/scalable|symbole) ;; *) case "$n" in boskoop-*) ;; *) continue;; esac;; esac
         cmp -s "$f" "$z/$n.svg" && continue
         cp "$f" "$z/$n.svg.neu" && chown --reference="$z" "$z/$n.svg.neu" && mv "$z/$n.svg.neu" "$z/$n.svg"
         geaendert=1
@@ -22,4 +22,9 @@ neu() { # $1 = Theme-Ordner, $2 = Unterordner mit den Symbolen
 }
 for t in /usr/share/icons/WhiteSur* /home/*/.local/share/icons/WhiteSur*; do neu "$t" boskoop-pixel/scalable; done
 neu /usr/share/icons/hicolor scalable/apps
+# zweiter Satz (programme/feinschliff-symbole): dieselben Namen, eigenes Blatt; dunkel zeigt auf denselben Ordner
+f=/usr/share/boskoop/feinschliff-symbole/symbole/kalender/$(date +%-d).svg
+if [ -f "$f" ]; then
+    for t in /usr/share/icons/boskoop-feinschliff /home/*/.local/share/icons/boskoop-feinschliff; do neu "$t" symbole; done
+fi
 exit 0

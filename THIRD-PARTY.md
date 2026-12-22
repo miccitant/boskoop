@@ -34,4 +34,6 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 
 Der Pixel-Apfel im boskoop-Logo, App-Symbol, Apfelmenü, Startbild und in den Hintergrundbildern stammt von **Heidi Trimmel**. Die Programm- und Ordnersymbole (`programme/pixel-symbole`) folgen seiner Formensprache; wo darin ein Apfel vorkommt, ist es ihr Apfel.
 
+Der zweite Symbolsatz „Feinschliff“ (`programme/feinschliff-symbole`) ist eine eigene Zeichnung von boskoop. Die Ziffern seiner Kalenderblätter sind Umrisse aus der Schrift **Inter** (SIL Open Font License 1.1, rsms.me/inter).
+
 Nicht enthalten: Google Chrome und andere Programme, die nicht weitergegeben werden dürfen. Auch die Firmware der FaceTime-HD-Kamera (Apple) ist nicht enthalten: „Kamera einrichten“ holt sie auf dem Mac des Nutzers direkt von Apple.

@@ -250,6 +250,9 @@ glib-compile-schemas /usr/share/glib-2.0/schemas
 gtk-update-icon-cache -f /usr/share/icons/WhiteSur 2>/dev/null || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 gtk-update-icon-cache -f /usr/share/icons/WhiteSur-dark 2>/dev/null || true
+for t in boskoop-feinschliff boskoop-feinschliff-dark; do      # zweiter Symbolsatz zur Wahl
+    [ -d "/usr/share/icons/$t" ] && gtk-update-icon-cache -f "/usr/share/icons/$t" 2>/dev/null || true
+done
 
 ZULETZT='Live-Stick: Abzieh-Hinweis beim Neustart auch auf Deutsch'
 # Live-Stick: Abzieh-Hinweis beim Neustart auch auf Deutsch (casper hat dafuer keine Uebersetzung)

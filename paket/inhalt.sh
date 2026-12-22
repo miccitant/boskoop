@@ -526,6 +526,12 @@ put $PS/boskoop-kalender-heute   usr/local/bin/boskoop-kalender-heute 755
 put $PS/boskoop-kalender.service etc/systemd/system/boskoop-kalender.service 644
 put $PS/boskoop-kalender.timer   etc/systemd/system/boskoop-kalender.timer 644
 
+# ---------- Zweiter Symbolsatz "Feinschliff" (Systemeinstellungen, Erscheinungsbild); Pixel bleibt Standard ----------
+FS=$C/programme/feinschliff-symbole
+mkdir -p "$R/usr/share/boskoop/feinschliff-symbole" "$R/usr/share/icons"
+cp -r "$FS/symbole" "$R/usr/share/boskoop/feinschliff-symbole/"
+sh "$FS/thema-bauen.sh" "$R/usr/share/icons"
+
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 # Menueleiste oben: deutsche Texte fuer das Ersatzmenue (Ubuntu liefert sie leer), im Sprachpaket-Pfad (wird zuerst gelesen)

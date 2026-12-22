@@ -2940,6 +2940,27 @@ THEMEN = {  # Modus -> (GTK-Thema, Symbole)
     "hell": ("WhiteSur-Light-solid", "WhiteSur"),
     "dunkel": ("WhiteSur-Dark-solid", "WhiteSur-dark"),
 }
+# Zweiter Symbolsatz zur Wahl (programme/feinschliff-symbole). Standard sind die Pixel-Symbole, sie stecken in WhiteSur.
+FEINSCHLIFF = {"hell": "boskoop-feinschliff", "dunkel": "boskoop-feinschliff-dark"}
+SYMBOLSAETZE = [("pixel", _("Pixel")), ("feinschliff", _("Feinschliff"))]
+
+
+def symbolsatz_jetzt():
+    """Der Satz steckt im Namen des Symbolthemas, so bleibt er beim Wechsel zwischen Hell und Dunkel erhalten."""
+    return "feinschliff" if (xget("xsettings", "/Net/IconThemeName", "") or "") in FEINSCHLIFF.values() else "pixel"
+
+
+def symbolthema(modus, satz):
+    if satz == "feinschliff" and symbole_da(FEINSCHLIFF[modus]):
+        return FEINSCHLIFF[modus]
+    return THEMEN[modus][1]
+
+
+def symbolsatz_setzen(satz):
+    """Stellt nur das Symbolthema dieses Kontos um; Dock, Obstkorb und offene Fenster zeichnen sich selbst neu."""
+    thema = symbolthema(modus_jetzt(), satz)
+    if symbole_da(thema):
+        xset("xsettings", "/Net/IconThemeName", "string", thema)
 
 
 AKZENT_DATEI = os.path.join(HOME, ".config/boskoop/akzent")
@@ -3070,8 +3091,8 @@ def modus_jetzt():
 def modus_setzen(m):
     if m == "auto":
         m = "hell" if 7 <= time.localtime().tm_hour < 19 else "dunkel"
-    thema, symbole = THEMEN[m]
-    basis = thema
+    basis = THEMEN[m][0]
+    symbole = symbolthema(m, symbolsatz_jetzt())
     thema = akzent_thema(basis, akzent_jetzt())
     akzent_aufraeumen({"%s-%s" % (t, akzent_jetzt()) for t, _s in THEMEN.values()})
     alt = xget("xsettings", "/Net/ThemeName", "") or ""
@@ -3204,6 +3225,58 @@ class ModusKarte(Gtk.Button):
             cr.fill()
 
 
+class SymbolKarte(Gtk.Button):
+    """Vorschau eines Symbolsatzes: die echten Symbole, so wie sie danach im Dock stehen."""
+    PROBE = ("system-file-manager", "boskoop-programme", "thunderbird", "folder")
+    BILD, LUFT, RAND = 36, 8, 10
+
+    def __init__(self, titel, thema, gewaehlt, aktion):
+        super().__init__()
+        self.get_style_context().add_class("karte")
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.thema = Gtk.IconTheme()
+        self.thema.set_custom_theme(thema)
+        self.bilder = {}
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        da = Gtk.DrawingArea()
+        n = len(self.PROBE)
+        self.breite, self.hoehe = n * self.BILD + (n - 1) * self.LUFT + 2 * self.RAND, self.BILD + 2 * self.RAND
+        da.set_size_request(self.breite, self.hoehe)
+        da.connect("draw", self.malen, gewaehlt)
+        v.pack_start(da, False, False, 0)
+        v.pack_start(label(titel, "klein", xalign=0.5), False, False, 0)
+        self.add(v)
+        self.connect("clicked", lambda _b: None if gewaehlt else aktion())
+
+    def bild(self, name, massstab):
+        if (name, massstab) not in self.bilder:
+            try:
+                pb = self.thema.load_icon_for_scale(name, self.BILD, massstab, Gtk.IconLookupFlags.FORCE_SIZE)
+                self.bilder[name, massstab] = Gdk.cairo_surface_create_from_pixbuf(pb, massstab, None)
+            except GLib.Error:
+                self.bilder[name, massstab] = None      # Symbol fehlt: Platz bleibt frei
+        return self.bilder[name, massstab]
+
+    def malen(self, w, cr, gewaehlt):
+        W, H, r = self.breite, self.hoehe, 7
+        cr.new_sub_path()
+        for x, y, a in ((W - r, r, -0.5), (W - r, H - r, 0), (r, H - r, 0.5), (r, r, 1)):
+            cr.arc(x, y, r, a * math.pi, (a + 0.5) * math.pi)
+        cr.close_path()
+        cr.set_source_rgba(0.5, 0.5, 0.53, 0.16)
+        cr.fill_preserve()
+        if gewaehlt:
+            cr.set_source_rgb(*hex_rgb(akzentfarbe(w)))
+            cr.set_line_width(3)
+            cr.stroke()
+        cr.new_path()
+        for i, name in enumerate(self.PROBE):
+            s = self.bild(name, w.get_scale_factor())
+            if s:
+                cr.set_source_surface(s, self.RAND + i * (self.BILD + self.LUFT), self.RAND)
+                cr.paint()
+
+
 def modus_automatisch_setzen(an):
     datei_schalten(MODUS_AUTO, an)
     if have("systemctl"):
@@ -3295,6 +3368,21 @@ def bereich_erscheinungsbild(fenster):
     s.pack_start(gruppe(zeile(_("Akzentfarbe"), punkte,
                               unter=dict((k, n) for k, n, _f in AKZENTE)[akzent]),
                         titel=_("Thema")), False, False, 0)
+    # Zweiter Symbolsatz: nur zeigen, wenn beide da sind
+    m = modus_jetzt()
+    if symbole_da(FEINSCHLIFF[m]) and symbole_da(THEMEN[m][1]):
+        satz = symbolsatz_jetzt()
+        saetze = Gtk.Box(spacing=10)
+
+        def satz_waehlen(k):
+            symbolsatz_setzen(k)
+            neu_zeigen()
+        for k, n in SYMBOLSAETZE:
+            saetze.pack_start(SymbolKarte(n, symbolthema(m, k), k == satz, lambda k=k: satz_waehlen(k)),
+                              False, False, 0)
+        s.pack_start(gruppe(zeile(_("Symbole"), saetze),
+                            fuss=_("Gilt sofort für Dock, Programme und Ordner. Pixel ist das Original von boskoop.")),
+                     False, False, 0)
     s.pack_start(gruppe(auswahl(_("Klicken auf den Rollbalken bewirkt"),
                                 [("seite", _("Blättern um eine Seite")), ("stelle", _("Anzeigen dieser Stelle"))],
                                 "stelle" if warp else "seite",
@@ -7337,7 +7425,7 @@ BEREICHE = [
         "farbfilter farbenblind graustufen zeiger schütteln größe text bewegung transparenz mono untertitel "
         "einfingerbedienung tastenverzögerung bildschirmtastatur"), bereich_bedienungshilfen),
      ("erscheinungsbild", _("Erscheinungsbild"), "dunkel", "preferences-desktop-appearance-symbolic",
-      _("erscheinungsbild hell dunkel dark mode design thema"), bereich_erscheinungsbild),
+      _("erscheinungsbild hell dunkel dark mode design thema symbole icons pixel feinschliff akzentfarbe"), bereich_erscheinungsbild),
      ("menueleiste", _("Menüleiste"), "dunkel", "view-app-grid-symbolic", _("menüleiste leiste uhr panel"),
       bereich_menueleiste),
      ("spotlight", _("Lupe"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
