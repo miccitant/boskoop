@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel32
+NEU=$V+stapel33
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -65,6 +65,11 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/nur-zu-neu.patch" || { echo "N
 patch -p0 --no-backup-if-mismatch --forward < "$P/programm-loeschen.patch" || { echo "Programm-Loeschen-Aenderung passt nicht auf Plank $V"; exit 1; }
 # ausgeblendetes Dock: Zeiger sparsam beobachten (eine Anfrage statt drei, langsamer solange er ruht; schont den Akku)
 patch -p0 --no-backup-if-mismatch --forward < "$P/kante-sparsam.patch" || { echo "Kanten-Spar-Aenderung passt nicht auf Plank $V"; exit 1; }
+# laufendes Programm gehoert zum festen Symbol, auch wenn bamf die System-Datei statt der eigenen Kopie
+# (~/.local/share/applications, eigene Namen wie Spuernase) nennt: sonst stand es ein zweites Mal im Dock
+patch -p0 --no-backup-if-mismatch --forward < "$P/gleiche-id.patch" || { echo "Zuordnungs-Aenderung passt nicht auf Plank $V"; exit 1; }
+# minimiertes Fenster ohne Bild vom Fenstermanager: kleines Fenster statt eines zweiten App-Symbols
+patch -p0 --no-backup-if-mismatch --forward < "$P/minimiert-ohne-bild.patch" || { echo "Minimiert-Bild-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
@@ -90,7 +95,9 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/kante-sparsam.patch" || { echo
   printf '  * Clicking an app whose windows were only closed opens a new window, like on the Mac (boskoop).\n'
   printf '  * Dropping an app (from the Fruit Basket) on the trash deletes the app like on the Mac, after asking (boskoop).\n'
   printf '  * Hidden dock watches the pointer frugally: one X request per look and only 3 looks a second while the pointer rests (saves battery) (boskoop).\n'
-  printf '  * Stacks: a list that cannot show no longer keeps the dock from hiding; no stale item after the folder goes away; dropped files from other drives are copied in the background (boskoop).\n\n'
+  printf '  * Stacks: a list that cannot show no longer keeps the dock from hiding; no stale item after the folder goes away; dropped files from other drives are copied in the background (boskoop).\n'
+  printf '  * A running app always joins its pinned item, also when bamf names the system desktop file instead of the user copy with the same ID; no second icon (boskoop).\n'
+  printf '  * A minimized window without a picture from the window manager shows a small window with the app icon, not a second app icon (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)
