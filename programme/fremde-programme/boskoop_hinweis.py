@@ -43,7 +43,9 @@ window.boskoop-hinweis { background-color: transparent; }
 
 
 class Hinweis:
-    def __init__(self, titel, text="", symbol="dialog-information", breite=272, programm="boskoop"):
+    def __init__(self, titel, text="", symbol="dialog-information", breite=272, programm="boskoop", im_dock=True):
+        """im_dock=False: kein eigenes Symbol im Dock (Rueckfragen, die zu einem Dock-Symbol gehoeren, etwa zum
+        Papierkorb: sonst stuende waehrend der Frage ein zweiter Papierkorb im Dock)."""
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -54,7 +56,7 @@ class Hinweis:
         w.set_resizable(False)
         w.set_position(Gtk.WindowPosition.CENTER)
         w.set_keep_above(True)
-        w.set_skip_taskbar_hint(False)
+        w.set_skip_taskbar_hint(not im_dock)
         datei = symbol.startswith("/")
         if not datei:
             w.set_icon_name(symbol)

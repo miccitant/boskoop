@@ -130,14 +130,14 @@ def dialog(pfad):
     e = pe.pruefen([pfad])[pfad]
     if not e["ok"]:
         h = Hinweis(_("„%s“ kann nicht gelöscht werden") % name, pe.grund_text(e["grund"], name), symbol=symbol,
-                    programm=_("Papierkorb"))
+                    programm=_("Papierkorb"), im_dock=False)
         h.knopf(_("OK"), lambda h: h.schliessen(), haupt=True)
         h.zeigen()
         return 1
     text = _("Es verschwindet aus Programmen, dem Dock und der Lupe. Deine Dokumente und Einstellungen bleiben.")
     if e["art"] == "appimage":
         text = _("Es kommt in den Papierkorb. Deine Dokumente und Einstellungen bleiben.")
-    h = Hinweis(_("„%s“ löschen?") % name, text, symbol=symbol, programm=_("Papierkorb"))
+    h = Hinweis(_("„%s“ löschen?") % name, text, symbol=symbol, programm=_("Papierkorb"), im_dock=False)
     erg = {"rc": 1}
 
     def los(h):
