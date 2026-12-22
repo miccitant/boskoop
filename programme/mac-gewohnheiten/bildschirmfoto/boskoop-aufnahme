@@ -311,6 +311,20 @@ def symbol_knopf(art, ziel, hinweis):
     return k
 
 
+
+# Aktive Ecken (boskoop-ecken) ruhen, solange ein Bereich/Fenster ausgewaehlt wird: die Datei nennt unsere
+# Prozessnummer; endet der Prozess, gilt sie nicht mehr (auch wenn sie liegen bleibt).
+def ecken_pause(an):
+    datei = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid(), "boskoop-ecken-pause")
+    try:
+        if an:
+            with open(datei, "w") as f:
+                f.write("%d\n" % os.getpid())
+        else:
+            os.remove(datei)
+    except OSError:
+        pass
+
 # ----------------------------------------------------------------------------- Bereich auswählen
 class Auswahl:
     """Bildschirm wird abgedunkelt (Standbild), Bereich mit der Maus aufziehen. Rückgabe über fertig(rechteck)."""
@@ -338,6 +352,7 @@ class Auswahl:
         w.get_window().set_cursor(Gdk.Cursor.new_from_name(anz, "crosshair"))
         sitz = anz.get_default_seat()
         sitz.grab(w.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
+        ecken_pause(True)
 
     def rechteck(self):
         if not self.start or not self.ende:
@@ -399,6 +414,7 @@ class Auswahl:
     def schliessen(self):
         Gdk.Display.get_default().get_default_seat().ungrab()
         self.win.destroy()
+        ecken_pause(False)
 
 
 # ----------------------------------------------------------------------------- die Leiste
@@ -572,7 +588,9 @@ class Leiste:
                 self.win.destroy()
                 return False
             schalter = {"ganz": "-f", "fenster": "-w", "bereich": "-r"}[ziel]
+            ecken_pause(ziel != "ganz")
             subprocess.run(["xfce4-screenshooter", schalter, "-s", datei])
+            ecken_pause(False)
             if os.path.exists(datei) and os.path.getsize(datei) > 0:
                 ton("screen-capture")
                 if self.k.get("miniatur") != "aus" and shutil.which("boskoop-markieren"):
@@ -598,14 +616,18 @@ def miniatur_foto(ziel, datei):
         return subprocess.run(["boskoop-miniatur", "--ganz", datei]).returncode == 0
     zw = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-foto-%d.tiff" % os.getpid())
     if ziel == "bereich" and shutil.which("boskoop-auswahl"):
+        ecken_pause(True)
         rc = subprocess.run(["boskoop-auswahl", zw]).returncode
+        ecken_pause(False)
         if rc == 1:                     # esc: abgebrochen
             return True
         if rc != 0:
             return False
     else:
         zw = zw[:-5] + ".png"
+        ecken_pause(True)
         subprocess.run(["xfce4-screenshooter", "-w" if ziel == "fenster" else "-r", "-s", zw])
+        ecken_pause(False)
     if not (os.path.exists(zw) and os.path.getsize(zw) > 0):
         return True
     if subprocess.run(["boskoop-miniatur", "--bild", zw, datei]).returncode == 0:

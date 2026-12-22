@@ -63,6 +63,25 @@ static int aktion (int ecke, char *aus, size_t n)
   return aus[0] && strcmp (aus, "nichts") != 0;
 }
 
+/* Ruhen die Ecken gerade?  Waehrend man fuer ein Bildschirmfoto (⇧⌘4, ⇧⌘5) mit dem Kreuz auswaehlt, legt
+ * boskoop-bildschirmfoto bzw. boskoop-aufnahme $XDG_RUNTIME_DIR/boskoop-ecken-pause mit seiner Prozessnummer an.
+ * Lebt dieser Prozess nicht mehr (abgestuerzt, Datei liegen geblieben), wirken die Ecken wieder. */
+static int pausiert (void)
+{
+  char pfad[512], proc[64];
+  const char *rt = getenv ("XDG_RUNTIME_DIR");
+  FILE *f;
+  long pid = 0;
+  if (rt && *rt) snprintf (pfad, sizeof pfad, "%s/boskoop-ecken-pause", rt);
+  else snprintf (pfad, sizeof pfad, "/run/user/%u/boskoop-ecken-pause", (unsigned) getuid ());
+  if (!(f = fopen (pfad, "r"))) return 0;
+  if (fscanf (f, "%ld", &pid) != 1) pid = 0;
+  fclose (f);
+  if (pid <= 0) return 0;
+  snprintf (proc, sizeof proc, "/proc/%ld", pid);
+  return access (proc, F_OK) == 0;
+}
+
 static void starten (const char *was)
 {
   pid_t p = fork ();
@@ -701,7 +720,7 @@ static int leiste_pruefen (Display *d, Window root, int x, int y, unsigned int k
       if (t - leiste_rand_seit < LEISTE_WARTEN_MS)
         return (int) (LEISTE_WARTEN_MS - (t - leiste_rand_seit));
       leiste_rand_seit = 0;
-      if (!datei_da ("keine-vollbild-leiste") && vollbild_vorne (d, root, m))
+      if (!datei_da ("keine-vollbild-leiste") && !pausiert () && vollbild_vorne (d, root, m))
         leiste_zeigen (d, root, m);
       return leiste_da ? 100 : -1;
     }
@@ -843,7 +862,7 @@ static int dock_pruefen (Display *d, Window root, int x, int y, unsigned int kno
       if (t - dock_rand_seit < LEISTE_WARTEN_MS)
         return (int) (LEISTE_WARTEN_MS - (t - dock_rand_seit));
       dock_rand_seit = 0;
-      if (datei_da ("kein-vollbild-dock") || !vollbild_vorne (d, root, m)) return -1;
+      if (datei_da ("kein-vollbild-dock") || pausiert () || !vollbild_vorne (d, root, m)) return -1;
       docks_finden (d, root, m);
       if (!anz_dock) return -1;
       dock_da = 1; dock_weg_seit = 0;
@@ -984,7 +1003,7 @@ int main (void)
         if (ecke >= 0 && bereit && jetzt_ms () - seit >= (zieht ? WARTEN_ZIEHEN_MS : WARTEN_MS))
           {
             char was[64];
-            if (aktion (ecke, was, sizeof was) && (!zieht || strcmp (was, "schreibtisch") == 0))
+            if (aktion (ecke, was, sizeof was) && (!zieht || strcmp (was, "schreibtisch") == 0) && !pausiert ())
               starten (was);
             bereit = 0;
           }

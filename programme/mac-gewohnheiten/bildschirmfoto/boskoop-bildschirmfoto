@@ -15,6 +15,11 @@ esac
 ZIEL=$(xdg-user-dir DESKTOP 2>/dev/null); [ -d "$ZIEL" ] || ZIEL=$HOME
 DATEI=$ZIEL/$NAME.png
 ZW=${XDG_RUNTIME_DIR:-/tmp}/boskoop-foto-$$.tiff      # schnelle Zwischendatei (ungepackt)
+# Aktive Ecken ruhen, solange mit dem Kreuz ausgewaehlt wird (boskoop-ecken liest die Prozessnummer; endet
+# dieses Skript, gilt die Datei nicht mehr, auch wenn sie liegen bleibt).  Die Miniatur danach darf wieder
+# in die Ecke "Schreibtisch" gezogen werden.
+PAUSE=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/boskoop-ecken-pause
+pause() { if [ "$1" = an ]; then echo $$ > "$PAUSE" 2>/dev/null; else rm -f "$PAUSE"; fi; }
 
 # fertiges Bild an die Miniatur geben; ohne sie wie frueher: direkt speichern, Ton, altes Vorschaubild
 uebergeben() {   # $1 = Bilddatei
@@ -39,11 +44,14 @@ case "$1" in
     ganz|"")  if command -v boskoop-miniatur >/dev/null && boskoop-miniatur --ganz "$DATEI"; then :
               else xfce4-screenshooter -f -s "$DATEI"; alt; fi;;
     bereich)  # wie am Mac: Leertaste wechselt zum Fenster (ohne Fenstereffekte: Werkzeug von Xfce)
+              pause an
               rc=2; command -v boskoop-auswahl >/dev/null && { boskoop-auswahl "$ZW"; rc=$?; }
+              [ $rc -eq 2 ] && { rm -f "$ZW"; xfce4-screenshooter -r -s "$ZW.png"; }
+              pause aus
               if [ $rc -eq 0 ]; then uebergeben "$ZW"
-              elif [ $rc -eq 2 ]; then rm -f "$ZW"; xfce4-screenshooter -r -s "$ZW.png"; uebergeben "$ZW.png"
+              elif [ $rc -eq 2 ]; then uebergeben "$ZW.png"
               else rm -f "$ZW"; fi;;
-    fenster)  xfce4-screenshooter -w -s "$ZW.png"; uebergeben "$ZW.png";;
+    fenster)  pause an; xfce4-screenshooter -w -s "$ZW.png"; pause aus; uebergeben "$ZW.png";;
     menue)    command -v boskoop-aufnahme >/dev/null && exec boskoop-aufnahme; exec xfce4-screenshooter;;
     *) echo "Aufruf: boskoop-bildschirmfoto ganz|bereich|fenster|menue"; exit 1;;
 esac
