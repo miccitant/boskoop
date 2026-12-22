@@ -14,7 +14,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.7.6+dfsg1-4build4}
-NEU=$V+fest4
+NEU=$V+fest5
 ls "$ZIEL"/xfce4-appmenu-plugin_${NEU}_*.deb >/dev/null 2>&1 && { echo "Menue-Modul schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -29,6 +29,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-menue.patch" || {
 patch -p0 --no-backup-if-mismatch --forward < "$P/menue-halten.patch" || { echo "Menue-Halten passt nicht auf vala-panel-appmenu $V"; exit 1; }
 # roter Knopf: das Programm ohne Fenster bleibt vorne, sein Menue bleibt (xfwm4 setzt _BOSKOOP_APP_VORNE)
 patch -p0 --no-backup-if-mismatch --forward < "$P/menue-nurzu.patch" || { echo "Menue-Nur-zu passt nicht auf vala-panel-appmenu $V"; exit 1; }
+# nach dem Anmelden: kommt das Menue des Schreibtischs erst spaeter, wird es noch nachgeholt
+patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-spaeter.patch" || { echo "Schreibtisch-Spaeter passt nicht auf vala-panel-appmenu $V"; exit 1; }
 # nur Xfce bauen: andere Fassungen aus rules und control nehmen
 sed -i -e 's/-Dvalapanel=enabled/-Dvalapanel=disabled/' -e 's/-Dmate=enabled/-Dmate=disabled/' \
        -e 's/-Dbudgie=enabled/-Dbudgie=disabled/' -e 's/dh_missing --fail-missing/dh_missing/' \
@@ -55,6 +57,7 @@ grep -q '^Package: xfce4-appmenu-plugin' debian/control || { echo "debian/contro
   printf '  * Show the menu bar the desktop window exports instead of the folder list (boskoop).\n'
   printf '  * Show desktop keeps the menu of the app in front until an object on the desktop is clicked (boskoop).\n'
   printf '  * After the red button the app stays in front without a window: its menu stays, like on the Mac (boskoop).\n'
+  printf '  * Pick up the desktop menu when xfdesktop exports it after login (boskoop).\n'
   printf '  * Build only the Xfce plugin.\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
