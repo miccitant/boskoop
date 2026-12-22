@@ -30,7 +30,7 @@ Außerdem: Eine Panne in einem Fenster lässt nur dieses Fenster neu beginnen, e
 - Alle Fenster liegen auf **einem Blatt** (3 MB) in der Grafikkarte. Je Bild etwa zehn Rechtecke mit echter Perspektive, weichem Schatten und Dunst in der Tiefe. Der Prozessor malt nur nach, was zu sehen ist und sich ändert, und lädt nur diese Rechtecke hoch.
 - **Feine Linien aus alten Pixeln:** Der Shader rundet das 1-Bit-Bild kubisch und zieht daraus eine Kante, die in jeder Vergrößerung genau einen Bildschirmpunkt weich ist. Geglättet Gezeichnetes (Zeiger, Kurven, fliegende Karten) gleitet auch zwischen den Pixeln.
 - **Kamera ohne Knick:** Bahnen fünften Grades, Ort und Tempo gehen stetig ineinander über.
-- **Tempo:** misst sich selbst. 60 Bilder/s, wo das gleichmäßig geht, sonst 30, auf sehr schwacher Grafik 30 ohne Rundung. OpenGL 3.2 oder 2.1 (weißes MacBook 2008), libGL über ctypes, kein Zusatzpaket.
+- **Tempo:** misst sich selbst. 60 Bilder/s, wo das gleichmäßig geht, sonst 30, auf sehr schwacher Grafik 30 ohne Rundung. Wer die 60 nicht schafft, beginnt 30 Tage lang gleich mit 30 (`~/.cache/boskoop/alte-sorten-tempo`). Am MacBook Pro 13" Ende 2013 gemessen: 30 Bilder/s, 0 % verspätet, 15 bis 20 % eines Kerns, kurz 35 % beim Apfel, 145 MB. OpenGL 3.2 oder 2.1 (weißes MacBook 2008), libGL über ctypes, kein Zusatzpaket.
 - **Ohne OpenGL** (`--ohne-gl`): Standbilder, je Bild einmal mit cairo gemalt, alle 36 s ein neues.
 
 ## Bewegung reduzieren
