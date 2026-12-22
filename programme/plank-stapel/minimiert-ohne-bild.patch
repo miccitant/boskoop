@@ -1,0 +1,85 @@
+--- lib/Items/DockItemProvider.vala
++++ lib/Items/DockItemProvider.vala
+@@ -255,10 +255,15 @@
+ 				Gdk.cairo_set_source_pixbuf (cr, pbuf, x, y);
+ 				cr.paint ();
+ 				cr.restore ();
++			} else {
++				// boskoop: no picture from the window manager (window minimized while the compositor was off,
++				// or before the dock started): draw a small window instead, so the item does not look like a
++				// second copy of the app's icon
++				draw_window_card (cr, width, height);
+ 			}
+ 			
+ 			// the app's icon in the lower right corner, like on the Mac
+-			var icon_size = (snapshot != null ? width * 45 / 100 : width);
++			var icon_size = width * 45 / 100;
+ 			Gdk.Pixbuf? icon = null;
+ 			unowned Bamf.Application? app = Bamf.Matcher.get_default ().get_application_for_xid ((uint32) Xid);
+ 			unowned string? desktop_file = (app != null ? app.get_desktop_file () : null);
+@@ -277,6 +282,65 @@
+ 			}
+ 		}
+ 		
++		static void draw_window_card (Cairo.Context cr, int width, int height)
++		{
++			var w = width * 86.0 / 100.0;
++			var h = height * 66.0 / 100.0;
++			var x = (width - w) / 2.0;
++			var y = (height - h) / 2.0 - height * 4.0 / 100.0;
++			var r = double.max (2.0, width / 16.0);
++			var bar = double.max (3.0, h * 18.0 / 100.0);
++			
++			cr.save ();
++			// shadow
++			rounded_rect (cr, x + 1, y + 2, w, h, r);
++			cr.set_source_rgba (0, 0, 0, 0.25);
++			cr.fill ();
++			// window
++			rounded_rect (cr, x, y, w, h, r);
++			cr.set_source_rgb (0.96, 0.96, 0.95);
++			cr.fill_preserve ();
++			cr.set_line_width (1.0);
++			cr.set_source_rgba (0, 0, 0, 0.30);
++			cr.stroke ();
++			// title bar
++			cr.save ();
++			rounded_rect (cr, x, y, w, h, r);
++			cr.clip ();
++			cr.rectangle (x, y, w, bar);
++			cr.set_source_rgb (0.84, 0.84, 0.83);
++			cr.fill ();
++			cr.restore ();
++			// red, yellow and green buttons
++			var dot = double.max (0.8, bar * 0.28);
++			double[] colors = { 0.93, 0.33, 0.31, 0.96, 0.74, 0.25, 0.38, 0.76, 0.33 };
++			for (var i = 0; i < 3; i++) {
++				cr.arc (x + r + dot + i * dot * 3.0, y + bar / 2.0, dot, 0, 2 * Math.PI);
++				cr.set_source_rgb (colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]);
++				cr.fill ();
++			}
++			// a few lines of "content"
++			cr.set_source_rgba (0, 0, 0, 0.12);
++			for (var i = 0; i < 3; i++) {
++				var ly = y + bar + (h - bar) * (0.22 + i * 0.22);
++				if (ly + 1.5 > y + h - r / 2.0)
++					break;
++				cr.rectangle (x + w * 0.10, ly, w * (i == 2 ? 0.35 : 0.55), double.max (1.0, h * 0.06));
++				cr.fill ();
++			}
++			cr.restore ();
++		}
++		
++		static void rounded_rect (Cairo.Context cr, double x, double y, double w, double h, double r)
++		{
++			cr.new_sub_path ();
++			cr.arc (x + w - r, y + r, r, -Math.PI / 2, 0);
++			cr.arc (x + w - r, y + h - r, r, 0, Math.PI / 2);
++			cr.arc (x + r, y + h - r, r, Math.PI / 2, Math.PI);
++			cr.arc (x + r, y + r, r, Math.PI, 3 * Math.PI / 2);
++			cr.close_path ();
++		}
++		
+ 		protected override AnimationType on_clicked (PopupButton button, Gdk.ModifierType mod, uint32 event_time)
+ 		{
+ 			if (button == PopupButton.LEFT && Window != null) {

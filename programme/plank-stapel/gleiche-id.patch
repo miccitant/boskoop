@@ -1,0 +1,35 @@
+--- lib/Items/ApplicationDockItemProvider.vala
++++ lib/Items/ApplicationDockItemProvider.vala
+@@ -96,9 +96,32 @@
+ 					return appitem;
+ 			}
+ 			
++			// boskoop: same desktop-file ID in another folder is the same app (XDG: ~/.local/share/applications
++			// overrides /usr/share/applications). bamf sometimes names the system file while the dock item points
++			// to the user's copy (own names like Spuernase), which put the running app in the dock a second time.
++			var app_id = desktop_id_from_uri (app_desktop_file);
++			if (app_id == null)
++				return null;
++			foreach (var item in internal_elements) {
++				unowned ApplicationDockItem? appitem = (item as ApplicationDockItem);
++				if (appitem == null || appitem is TransientDockItem)
++					continue;
++				if (appitem.App != null && appitem.App != app && appitem.App.is_running ())
++					continue;
++				if (desktop_id_from_uri (appitem.Launcher) == app_id)
++					return appitem;
++			}
++			
+ 			return null;
+ 		}
+ 		
++		static string? desktop_id_from_uri (string? uri)
++		{
++			if (uri == null || uri == "" || !uri.has_prefix ("file://") || !uri.has_suffix (".desktop"))
++				return null;
++			return Path.get_basename (uri);
++		}
++		
+ 		static File? desktop_file_for_application_uri (string app_uri)
+ 		{
+ 			foreach (var folder in Paths.DataDirFolders) {
