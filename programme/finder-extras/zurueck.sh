@@ -3,6 +3,7 @@
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
 S=/usr/share/boskoop/finder-extras
 sed -i '/=boskoop-auspacken.desktop$/d' /etc/xdg/mimeapps.list 2>/dev/null
+[ -f $S/archiv-eintrag.sh ] && sh $S/archiv-eintrag.sh zurueck
 for H in /home/*; do
     K=$(stat -c %U "$H" 2>/dev/null); [ -d "$H/.config/xfce4" ] || continue
     KID=$(id -u "$K" 2>/dev/null) || continue

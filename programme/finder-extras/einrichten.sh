@@ -8,7 +8,7 @@ D=$(cd "$(dirname "$0")" && pwd)
 S=/usr/share/boskoop/finder-extras
 
 echo "1/3 Programme ..."
-for p in file-roller thunar-archive-plugin zip; do
+for p in file-roller zip; do
     dpkg-query -W -f='${Status}' $p 2>/dev/null | grep -q 'ok installed' || fehlt="$fehlt $p"
 done
 [ -n "$fehlt" ] && { apt-get install -y -q $fehlt >/dev/null 2>&1 || echo "HINWEIS: nicht installiert:$fehlt"; }
@@ -18,6 +18,9 @@ install -Dm644 "$D/boskoop-auspacken.desktop" /usr/local/share/applications/bosk
 # Finder laeuft wie am Mac immer im Hintergrund (Ordner oeffnen sich sofort)
 install -Dm644 "$D/boskoop-finder-dienst.desktop" /etc/xdg/autostart/boskoop-finder-dienst.desktop
 install -Dm644 -t $S "$D/konto.py" "$D/konto.sh"
+install -Dm755 "$D/archiv-eintrag.sh" $S/archiv-eintrag.sh
+# "Archiv erstellen ..." aus dem Rechtsklickmenue (doppelt zu "Komprimieren")
+sh $S/archiv-eintrag.sh weg
 update-desktop-database -q /usr/local/share/applications 2>/dev/null || true
 
 echo "2/3 Doppelklick auf Archive ..."

@@ -1,0 +1,37 @@
+--- src/xfdesktop-file-icon-manager.c
++++ src/xfdesktop-file-icon-manager.c
+@@ -4379,7 +4379,10 @@
+     boskoop_eintrag(t, "_Paste", "win.einsetzen", "<Primary>v");
+     boskoop_eintrag(t, "_Paste Into Folder", "win.einsetzen-ordner", NULL);
+     boskoop_eintrag(t, "Mo_ve to Trash", "win.papierkorb", "<Primary>BackSpace");
+-    boskoop_eintrag(t, "_Delete", "win.loeschen", "<Shift>Delete");
++    /* "Loeschen" (ohne Papierkorb) nur, wenn es auch im Rechtsklickmenue steht (wie die Spuernase) */
++    if(fmanager->priv->show_delete_menu)
++        boskoop_eintrag(t, "_Delete", "win.loeschen", "<Shift>Delete");
++    g_object_set_data(G_OBJECT(fmanager), "boskoop-loeschen-teil", t);
+     t = boskoop_teil(m);
+     boskoop_eintrag(t, "Select _all Files", "win.alles-auswaehlen", "<Primary>a");
+     boskoop_eintrag(t, "Select _by Pattern...", "win.nach-muster", "<Primary>s");
+@@ -5410,6 +5413,22 @@
+     g_return_if_fail(XFDESKTOP_IS_FILE_ICON_MANAGER(manager));
+ 
+     manager->priv->show_delete_menu = show_delete_menu;
++
++    /* Menue oben am Schreibtisch gleich mitziehen */
++    {
++        GMenu *teil = g_object_get_data(G_OBJECT(manager), "boskoop-loeschen-teil");
++        if(teil) {
++            gint n = g_menu_model_get_n_items(G_MENU_MODEL(teil));
++            gchar *aktion = NULL;
++            if(n > 0)
++                g_menu_model_get_item_attribute(G_MENU_MODEL(teil), n - 1, G_MENU_ATTRIBUTE_ACTION, "s", &aktion);
++            if(show_delete_menu && g_strcmp0(aktion, "win.loeschen") != 0)
++                boskoop_eintrag(teil, "_Delete", "win.loeschen", "<Shift>Delete");
++            else if(!show_delete_menu && g_strcmp0(aktion, "win.loeschen") == 0)
++                g_menu_remove(teil, n - 1);
++            g_free(aktion);
++        }
++    }
+ }
+ 
+ static void
