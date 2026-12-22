@@ -1,0 +1,46 @@
+--- lib/appmenu-bamf.vala
++++ lib/appmenu-bamf.vala
+@@ -129,7 +129,10 @@
+                     && schreibtisch.get_utf8_prop("_GTK_UNIQUE_BUS_NAME") != null)
+                     helper = boskoop_schreibtisch_menue(widget, schreibtisch);
+                 else
++                {
+                     helper = new DesktopHelper(widget);
++                    boskoop_spaeter_schauen();
++                }
+             }
+             else if(type == ModelType.STUB)
+             {
+@@ -137,6 +140,32 @@
+                 widget.set_menubar(null);
+             }
+         }
++        /* boskoop: Beim Anmelden ist der Schreibtisch oft schon vorne, bevor xfdesktop sein Menue
++         * angemeldet hat (das kommt erst, wenn die Symbole geladen sind). Dann stand bis zum naechsten
++         * Fensterwechsel die Ordnerliste da. Darum ein Weilchen jede Sekunde nachschauen, ob das Menue
++         * des Schreibtischs inzwischen da ist, und es dann zeigen. */
++        private uint boskoop_spaeter_id = 0;
++        private int boskoop_spaeter_rest = 0;
++        private void boskoop_spaeter_schauen()
++        {
++            boskoop_spaeter_rest = 90;
++            if (boskoop_spaeter_id != 0)
++                return;
++            boskoop_spaeter_id = Timeout.add(1000, () => {
++                if (type != ModelType.DESKTOP || !(helper is DesktopHelper) || --boskoop_spaeter_rest <= 0)
++                {
++                    boskoop_spaeter_id = 0;
++                    return Source.REMOVE;
++                }
++                unowned Bamf.Window? s = boskoop_schreibtisch();
++                if (s == null || s.get_utf8_prop("_GTK_MENUBAR_OBJECT_PATH") == null
++                    || s.get_utf8_prop("_GTK_UNIQUE_BUS_NAME") == null)
++                    return Source.CONTINUE;
++                boskoop_spaeter_id = 0;
++                active_model_changed();
++                return Source.REMOVE;
++            });
++        }
+         private unowned Bamf.Window? boskoop_schreibtisch()
+         {
+             if (active_window != null && active_window.get_window_type() == Bamf.WindowType.DESKTOP)
