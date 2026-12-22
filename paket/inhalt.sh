@@ -345,10 +345,9 @@ put $C/programme/appmenu-fest/schreibtisch-menue.patch $W/appmenu-fest/schreibti
 put $C/programme/appmenu-fest/menue-halten.patch $W/appmenu-fest/menue-halten.patch 644
 put $C/programme/appmenu-fest/menue-nurzu.patch $W/appmenu-fest/menue-nurzu.patch 644
 put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
-put $C/programme/schreibtisch-klick/klick.patch  $W/schreibtisch-klick/klick.patch 644
-put $C/programme/schreibtisch-klick/menue.patch  $W/schreibtisch-klick/menue.patch 644
-put $C/programme/schreibtisch-klick/objekt-klick.patch $W/schreibtisch-klick/objekt-klick.patch 644
-put $C/programme/schreibtisch-klick/uebersicht.patch $W/schreibtisch-klick/uebersicht.patch 644
+# alle Aenderungen (eine vergessene liess die Wache am Schreibtisch-Programm scheitern)
+for f in $(cd $C/programme/schreibtisch-klick && ls *.patch); do
+    put $C/programme/schreibtisch-klick/$f $W/schreibtisch-klick/$f 644; done
 put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 644
 put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
 put $C/programme/tippen-ueberall/deb-bauen.sh $W/tippen-ueberall/deb-bauen.sh 644
@@ -440,6 +439,7 @@ put $FE/boskoop-komprimieren       usr/local/bin/boskoop-komprimieren 755
 put $FE/boskoop-auspacken.desktop  usr/local/share/applications/boskoop-auspacken.desktop 644
 put $FE/konto.py                   usr/share/boskoop/finder-extras/konto.py 755
 put $FE/konto.sh                   usr/share/boskoop/finder-extras/konto.sh 755
+put $FE/archiv-eintrag.sh          usr/share/boskoop/finder-extras/archiv-eintrag.sh 755
 put $FE/boskoop-finder-dienst.desktop etc/xdg/autostart/boskoop-finder-dienst.desktop 644
 
 # ---------- Mac-/Windows-Programme: Linux-Version anbieten; AppImage in Programme legen ----------

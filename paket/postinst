@@ -97,6 +97,8 @@ if [ -d /run/systemd/system ]; then
     systemctl --no-block start boskoop-studio1810.service >/dev/null 2>&1 || true
 fi
 
+# Rechtsklickmenue: "Archiv erstellen ..." weg, dafuer gibt es "Komprimieren" (Erweiterung beiseitelegen, bleibt bei Updates)
+[ -f /usr/share/boskoop/finder-extras/archiv-eintrag.sh ] && sh /usr/share/boskoop/finder-extras/archiv-eintrag.sh weg >/dev/null 2>&1 || true
 # Eigene Namen statt Apple-Namen (Finder -> Spürnase, Time Machine -> Einmachglas) in alten Eintraegen
 [ -x /usr/local/sbin/boskoop-eigene-namen ] && /usr/local/sbin/boskoop-eigene-namen /usr/local/share/applications >/dev/null 2>&1 || true
 
