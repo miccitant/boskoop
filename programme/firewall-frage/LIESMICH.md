@@ -9,6 +9,7 @@ nicht: es fragt nur bei ausgehenden Verbindungen und braucht viel Speicher. Desh
   ein Programm dieses Kontos wirklich auf dem Port wartet (`ss -lnptu`) und für das Programm noch nichts
   entschieden ist. Fremde Zugriffsversuche, Systemdienste und Ports, auf denen nichts wartet, stören nie.
   Ist ein Programm erlaubt und wartet später auf einem neuen Port, kommt der still dazu.
+  UDP-Ports aus dem Zufallsbereich des Kerns (meist 32768–60999) gibt boskoop nur frei, wenn genau dort etwas ankam: Spotify & Co. öffnen viele davon nur für eigene ausgehende Anfragen (am MintBook 2026-12-24 bemerkt).
 - `boskoop-firewall` (root, per pkexec; Administratoren in ihrer aktiven Sitzung ohne Passwort) hält die Liste in
   `/etc/boskoop/firewall-freigaben.json` und setzt die ufw-Regeln, **nur für das Heimnetz**
   (192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8), Kommentar `boskoop <Name>`.

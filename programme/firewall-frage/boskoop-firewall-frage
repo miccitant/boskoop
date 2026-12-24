@@ -259,11 +259,27 @@ def regel_trifft(regel, proto, port):
         return False
 
 
-def regeln_fuer(pid, ports):
-    """Alle Ports, auf denen der Prozess von aussen erreichbar wartet (als ufw-Regeln)."""
+def zufallsbereich():
+    """Bereich der Ports, die der Kern fuer ausgehende Verbindungen zufaellig vergibt (meist 32768-60999)."""
+    try:
+        with open("/proc/sys/net/ipv4/ip_local_port_range") as d:
+            a, b = d.read().split()[:2]
+        return int(a), int(b)
+    except (OSError, ValueError):
+        return 32768, 60999
+
+
+def regeln_fuer(pid, ports, ausloeser=None):
+    """Alle Ports, auf denen der Prozess von aussen erreichbar wartet (als ufw-Regeln).
+    UDP-Ports aus dem Zufallsbereich nur, wenn genau dort etwas ankam (ausloeser): Programme wie
+    Spotify oeffnen viele solche Ports nur fuer eigene ausgehende Anfragen; die Antworten kommen
+    ohnehin durch, eine Freigabe waere nur ein unnoetig offenes Loch."""
+    zu, bis = zufallsbereich()
     regeln = []
     for proto, port, adr, procs in ports:
         if nur_lokal(adr) or not any(p == str(pid) for _n, p in procs):
+            continue
+        if proto == "udp" and zu <= port <= bis and (proto, port) != ausloeser:
             continue
         r = "%d/%s" % (port, proto)
         if r not in regeln:
@@ -292,7 +308,7 @@ def bewerten(ereignis, liste=None, ports=None):
     if not eigener_prozess(pid):
         return None
     fid, anzeige, symbol = programm_von(pid, name)
-    regeln = regeln_fuer(pid, ports) or ["%d/%s" % (port, proto)]
+    regeln = regeln_fuer(pid, ports, (proto, port)) or ["%d/%s" % (port, proto)]
     for e in liste:
         if e.get("id") == fid or (e.get("programm") == name and not e.get("vorgabe")):
             if e.get("an"):
