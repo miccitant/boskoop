@@ -236,6 +236,11 @@ ZULETZT='LocalSend (AirDrop-Ersatz) im Heimnetz erlauben'
 for netz in 192.168.0.0/16 172.16.0.0/12 10.0.0.0/8; do
     ufw allow from "$netz" to any port 53317 comment 'boskoop Brieftaube' >/dev/null 2>&1 || \
         sed -i "/^COMMIT/i -A ufw-user-input -p tcp --dport 53317 -s $netz -j ACCEPT\\n-A ufw-user-input -p udp --dport 53317 -s $netz -j ACCEPT" /etc/ufw/user.rules
+    # KDE Connect (iPhone/Android) ebenfalls nur aus dem Heimnetz
+    ufw allow from "$netz" to any port 1714:1764 proto udp comment 'boskoop KDE Connect' >/dev/null 2>&1 || \
+        sed -i "/^COMMIT/i -A ufw-user-input -p udp -m multiport --dports 1714:1764 -s $netz -j ACCEPT" /etc/ufw/user.rules
+    ufw allow from "$netz" to any port 1714:1764 proto tcp comment 'boskoop KDE Connect' >/dev/null 2>&1 || \
+        sed -i "/^COMMIT/i -A ufw-user-input -p tcp -m multiport --dports 1714:1764 -s $netz -j ACCEPT" /etc/ufw/user.rules
 done
 ZULETZT='Einmachglas: Timeshift unter eigenem Namen im Menue (Kopie in /usr/local,'
 # Einmachglas (Datensicherung wie Time Machine): Timeshift unter eigenem Namen im Menue (Kopie in /usr/local, Updates lassen sie in Ruhe)
