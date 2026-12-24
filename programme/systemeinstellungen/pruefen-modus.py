@@ -84,5 +84,31 @@ u.read(os.path.join(H, "boskoop-modus.service"))
 pruef("Zeitgeber-Dienst laesst das Toshy-Symbol weiterlaufen (KillMode=process)",
       u.get("Service", "KillMode", fallback="") == "process")
 
+# 5. Akzentfarbe: auch die abgeleiteten Toene (Zeile unter der Maus, gedrueckter Knopf) werden umgefaerbt,
+#    Links (anderer Blauton) bleiben
+css = ("treeview.view:selected { background-color: #0860F2; }\n"
+       "treeview.view:selected:hover { background-color: #085ae3; }\n"
+       "button:active { background-color: #2e7cf7; box-shadow: 0 0 0 1px rgba(6, 76, 193, 0.5); }\n"
+       "link { color: #3484e2; }\n")
+lila = e.akzent_toene(css, "#A550A7")
+pruef("Akzentfarbe ersetzt das Blau", "#a550a7" in lila.lower() and "#0860f2" not in lila.lower())
+pruef("Akzentfarbe auch unter der Maus und gedrueckt",
+      all(b not in lila for b in ("#085ae3", "#2e7cf7", "6, 76, 193")))
+pruef("Links bleiben blau", "#3484e2" in lila)
+pruef("Zeile unter der Maus bleibt etwas dunkler als die ausgewaehlte",
+      "#085ae3" not in lila and lila.split("selected:hover { background-color: ")[1][:7] < "#a550a7")
+# 6. Apfel oben links in der Akzentfarbe (Starter der Leiste zeigt die eingefaerbte Kopie)
+st = os.path.join(T, ".config/xfce4/panel/launcher-3")
+os.makedirs(st)
+open(os.path.join(st, "boskoop-apfelmenue.desktop"), "w").write(
+    "[Desktop Entry]\nExec=boskoop-apfelmenue-zeigen\nIcon=boskoop-apfel\n")
+e.apfel_leiste("lila")
+ic = [z for z in open(os.path.join(st, "boskoop-apfelmenue.desktop")).read().splitlines() if z.startswith("Icon=")]
+pruef("Apfel in der Leiste lila", ic == ["Icon=" + os.path.join(T, ".local/share/boskoop/akzent/boskoop-apfel-lila.svg")]
+      and "#A550A7" in open(ic[0][5:]).read())
+e.apfel_leiste("blau")
+pruef("Apfel in der Leiste wieder blau (Symbolthema)",
+      "Icon=boskoop-apfel\n" in open(os.path.join(st, "boskoop-apfelmenue.desktop")).read())
+
 print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
 sys.exit(FEHLER)

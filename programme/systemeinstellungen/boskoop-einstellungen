@@ -12,6 +12,7 @@ Aufruf:
   boskoop-einstellungen BEREICH          gleich einen Bereich oeffnen (z. B. wlan, ton, trackpad)
   boskoop-einstellungen --bild DATEI [BEREICH]   Bildschirmfoto des Fensters speichern (zum Pruefen)
 """
+import colorsys
 import configparser
 import contextlib
 import gettext
@@ -2983,6 +2984,39 @@ def thema_ordner(name):
     return None
 
 
+def akzent_toene(css_text, farbe):
+    """Ersetzt im Thema das Blau UND alle daraus abgeleiteten Toene. WhiteSur rechnet beim Bauen hellere und
+    dunklere Fassungen fest aus (z. B. #085ae3 fuer eine ausgewaehlte Zeile unter der Maus, #2e7cf7 fuer
+    gedrueckte Knoepfe): mit nur #0860F2 ersetzt blieben diese blau. Jeder Ton mit dem Farbton des Blaus wird
+    darum in die Akzentfarbe umgerechnet, mit demselben Helligkeitsabstand wie vorher zum Blau. Andere Blautoene
+    (Links) haben einen anderen Farbton und bleiben."""
+    def hls(r, g, b):
+        return colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
+    bh, bl, bs = hls(*(int(AKZENT_BASIS[i:i + 2], 16) for i in (1, 3, 5)))
+    zr, zg, zb = (int(farbe[i:i + 2], 16) for i in (1, 3, 5))
+    th, tl, ts = hls(zr, zg, zb)
+
+    def um(r, g, b):
+        h, l, s = hls(r, g, b)
+        if s < 0.8 or min(abs(h - bh), 1 - abs(h - bh)) > 0.008:
+            return None                                 # kein Ton des Akzent-Blaus
+        if (r, g, b) == (8, 96, 242):
+            return zr, zg, zb
+        n = colorsys.hls_to_rgb(th, min(1.0, max(0.0, tl + l - bl)), min(1.0, ts * s / bs))
+        return tuple(int(round(v * 255)) for v in n)
+
+    def hexton(m):
+        n = um(*(int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4)))
+        return m.group(0) if n is None else "#%02x%02x%02x" % n
+
+    def rgbton(m):
+        n = um(int(m.group(2)), int(m.group(3)), int(m.group(4)))
+        return m.group(0) if n is None else "%s(%d, %d, %d" % ((m.group(1),) + n)
+
+    css_text = re.sub(r"#([0-9a-fA-F]{6})(?![0-9a-fA-F])", hexton, css_text)
+    return re.sub(r"(rgba?)\(\s*(\d+),\s*(\d+),\s*(\d+)", rgbton, css_text)
+
+
 def akzent_thema(basis, akzent):
     """GTK-Thema in der Akzentfarbe: Kopie der gtk-3.0-CSS mit ersetzter Farbe, alles andere verlinkt.
     Name traegt die Farbe, damit offene Programme den Wechsel bemerken."""
@@ -2994,7 +3028,6 @@ def akzent_thema(basis, akzent):
         return basis
     ziel = os.path.join(HOME, ".local/share/themes", name)
     farbe = dict((k, f) for k, _n, f in AKZENTE)[akzent]
-    r, g, b = (int(farbe[i:i + 2], 16) for i in (1, 3, 5))
     # Erst daneben bauen, dann tauschen: Das alte Thema zu loeschen und neu anzulegen liess bei jedem Lauf (Anmeldung,
     # 7 und 19 Uhr) eine Luecke, in der startende Programme kein Thema fanden; zwei Laeufe zugleich (Zeitgeber und
     # offene Einstellungen) scheiterten aneinander und setzten still das blaue Grund-Thema.
@@ -3011,9 +3044,7 @@ def akzent_thema(basis, akzent):
             q = os.path.join(quelle, "gtk-3.0", e)
             z = os.path.join(neu, "gtk-3.0", e)
             if e.endswith(".css"):
-                t = lies(q)
-                t = re.sub(re.escape(AKZENT_BASIS), farbe, t, flags=re.I)
-                t = t.replace("rgba(8, 96, 242,", "rgba(%d, %d, %d," % (r, g, b))
+                t = akzent_toene(lies(q), farbe)
                 with open(z, "w", encoding="utf-8") as f:
                     f.write(t)
             else:
@@ -3112,6 +3143,44 @@ def modus_setzen(m):
     gset("org.gnome.desktop.interface", "gtk-theme", "'%s'" % thema)
     keepass_leiste(m)
     toshy_leiste()
+    apfel_leiste(akzent_jetzt())
+
+
+APFEL_LEISTE = ["/usr/local/share/icons/WhiteSur/apps/scalable/boskoop-apfel.svg",
+                os.path.join(os.path.dirname(os.path.realpath(__file__)), "leiste-symbole/boskoop-apfel.svg"), APFEL]
+
+
+def apfel_leiste(akzent):
+    """Pixel-Apfel oben links in der Akzentfarbe. Das Symbolthema hat nur den blauen Apfel; fuer jede andere Farbe
+    eine eingefaerbte Kopie im Konto, die der Apfel-Starter der Leiste mit vollem Pfad zeigt. Die Leiste beobachtet
+    ihre Starter-Dateien und tauscht das Bild sofort, ohne Neustart."""
+    symbol = "boskoop-apfel"
+    if akzent != "blau":
+        farbe = dict((k, f) for k, _n, f in AKZENTE)[akzent]
+        quelle = next((q for q in APFEL_LEISTE if os.path.isfile(q)), None)
+        if quelle:
+            ordner = os.path.join(HOME, ".local/share/boskoop/akzent")
+            symbol = os.path.join(ordner, "boskoop-apfel-%s.svg" % akzent)
+            svg = re.sub(r'fill="#[0-9a-fA-F]{6}"', 'fill="%s"' % farbe, lies(quelle))
+            try:
+                if lies(symbol) != svg:
+                    os.makedirs(ordner, exist_ok=True)
+                    with sicher_schreiben(symbol) as f:
+                        f.write(svg)
+            except OSError:
+                symbol = "boskoop-apfel"
+    for d in glob.glob(os.path.join(HOME, ".config/xfce4/panel/launcher-*/*.desktop")):
+        t = lies(d)
+        if "boskoop-apfelmenue-zeigen" not in t:
+            continue
+        neu = re.sub(r"(?m)^Icon=.*$", "Icon=" + symbol, t)
+        if neu != t:
+            try:
+                # in die Datei selbst schreiben (nicht tauschen): genau darauf achtet der Starter der Leiste
+                with open(d, "w", encoding="utf-8") as f:
+                    f.write(neu + "\n")
+            except OSError:
+                pass
 
 
 def toshy_leiste():
