@@ -169,16 +169,10 @@ command -v glib-compile-schemas >/dev/null && glib-compile-schemas /usr/share/gl
 # muss die Firewall aus dem Heimnetz durchlassen (sonst spielen sie nicht)
 [ -x /usr/local/sbin/boskoop-airplay-kennung ] && /usr/local/sbin/boskoop-airplay-kennung >/dev/null 2>&1 || true
 if command -v ufw >/dev/null 2>&1; then
-    for netz in 192.168.0.0/16 172.16.0.0/12 10.0.0.0/8; do
-        ufw allow from "$netz" to any port 6001:6002 proto udp comment 'boskoop AirPlay Zeitabgleich' >/dev/null 2>&1 || true
-        # Brieftaube und iPhone: QR-Code-Seite (nur solange das Fenster offen ist, nur aus dem Heimnetz)
-        ufw allow from "$netz" to any port 53318 proto tcp comment 'boskoop Brieftaube iPhone' >/dev/null 2>&1 || true
-        # Brieftaube (LocalSend): nur aus dem Heimnetz, nicht aus jedem Netz
-        ufw allow from "$netz" to any port 53317 comment 'boskoop Brieftaube' >/dev/null 2>&1 || true
-        # KDE Connect (iPhone/Android): Geraete finden sich per UDP 1716 und verbinden sich ueber TCP 1714-1764
-        ufw allow from "$netz" to any port 1714:1764 proto udp comment 'boskoop KDE Connect' >/dev/null 2>&1 || true
-        ufw allow from "$netz" to any port 1714:1764 proto tcp comment 'boskoop KDE Connect' >/dev/null 2>&1 || true
-    done
+    # Feste Freigaben (KDE Connect, Brieftaube, Brieftaube iPhone, AirPlay), nur aus dem Heimnetz. Sie stehen in
+    # derselben Liste wie die Freigaben, nach denen boskoop-firewall-frage fragt (Systemeinstellungen ->
+    # Datenschutz & Sicherheit -> Eingehende Verbindungen); was dort abgeschaltet ist, bleibt bei Updates aus.
+    /usr/local/sbin/boskoop-firewall vorgaben >/dev/null 2>&1 || true
     # frueher war LocalSend aus jedem Netz erreichbar (auch IPv6): diese offenen Regeln entfernen
     if ufw show added 2>/dev/null | grep -Eq '^ufw allow 53317(/tcp|/udp)?$'; then
         for r in 53317/tcp 53317/udp 53317; do ufw delete allow "$r" >/dev/null 2>&1 || true; done

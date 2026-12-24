@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <!-- Firewall-Freigaben pro Programm (nur aus dem Heimnetz): Nachfrage "Soll ... Verbindungen annehmen?" und
+       Systemeinstellungen → Datenschutz & Sicherheit → Eingehende Verbindungen.
+       Administratoren brauchen in ihrer eigenen, aktiven Sitzung kein Passwort
+       (/etc/polkit-1/rules.d/49-boskoop-firewall.rules), alle anderen schon. -->
+  <action id="at.macfixer.boskoop-firewall">
+    <description>Allow or block incoming connections for an app</description>
+    <description xml:lang="de">Eingehende Verbindungen für ein Programm erlauben oder sperren</description>
+    <message>Authentication is required to change the firewall</message>
+    <message xml:lang="de">Zum Ändern der Firewall ist eine Anmeldung nötig</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/sbin/boskoop-firewall</annotate>
+  </action>
+</policyconfig>

@@ -7294,6 +7294,81 @@ def recht_dialog(fenster, recht, liste):
     fenster.zeige("datenschutz", neu=True)
 
 
+FIREWALL = os.environ.get("BOSKOOP_FIREWALL", "/usr/local/sbin/boskoop-firewall")
+FIREWALL_FRAGE_CONF = os.path.join(HOME, ".config/boskoop/firewall-frage.conf")
+FIREWALL_SYMBOL = {"kdeconnect": "kdeconnect", "brieftaube": "localsend", "brieftaube-iphone": "localsend",
+                   "airplay": "audio-speakers"}
+
+
+def firewall_freigaben():
+    try:
+        return json.loads(run(FIREWALL, "liste", timeout=10) or "{}").get("freigaben", [])
+    except (ValueError, AttributeError):
+        return []
+
+
+def firewall_dialog(fenster, liste):
+    """Wie "Firewall-Optionen" am Mac: welche Programme Verbindungen aus dem Heimnetz annehmen dürfen."""
+    d = Gtk.Dialog(title=_("Eingehende Verbindungen"), transient_for=fenster, modal=True)
+    d.add_button(_("Fertig"), Gtk.ResponseType.OK)
+    d.set_default_size(440, -1)
+    box = d.get_content_area()
+    box.set_spacing(10)
+    box.set_border_width(14)
+    box.pack_start(label(_("Diese Programme dürfen Verbindungen aus deinem Heimnetz annehmen:"), "fett",
+                         wrap=True), False, False, 0)
+    meldung = label("", "dim fuss", wrap=True)
+    zeilen = []
+    for e in sorted(liste, key=lambda e: e.get("name", "").lower()):
+        def umlegen(w, fertig, fid=e.get("id")):
+            im_hintergrund(lambda: ok("pkexec", FIREWALL, "an" if w else "aus", fid, timeout=120),
+                           lambda geklappt: fertig(geklappt) or meldung.set_text(
+                               "" if geklappt else _("Die Firewall konnte nicht geändert werden.")))
+        r = schalter_zurueck(e.get("name") or e.get("id"), e.get("an"), umlegen,
+                             unter=_("Erlaubt") if e.get("an") else _("Gesperrt"))
+        r.schalter.connect("notify::active", lambda s, _p, r=r: r.unter.set_text(
+            _("Erlaubt") if s.get_active() else _("Gesperrt")))
+        thema = Gtk.IconTheme.get_default()
+        symbol = next((n for n in (FIREWALL_SYMBOL.get(e.get("id")), e.get("id"), e.get("programm"))
+                       if n and thema.has_icon(n)), "application-x-executable")
+        bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.LARGE_TOOLBAR)
+        bild.set_pixel_size(24)
+        r.get_child().pack_start(bild, False, False, 0)
+        r.get_child().reorder_child(bild, 0)
+        zeilen.append(r)
+    if not zeilen:
+        zeilen.append(zeile(_("Noch kein Programm.")))
+    box.pack_start(gruppe(*zeilen), False, False, 0)
+    box.pack_start(meldung, False, False, 0)
+    fragen = "fragen=0" not in lies(FIREWALL_FRAGE_CONF).replace(" ", "")
+
+    def fragen_setzen(w):
+        try:
+            os.makedirs(os.path.dirname(FIREWALL_FRAGE_CONF), exist_ok=True)
+            with sicher_schreiben(FIREWALL_FRAGE_CONF) as f:
+                f.write("fragen=%d\n" % (1 if w else 0))
+        except OSError:
+            pass
+    box.pack_start(gruppe(schalter(_("Nachfragen, wenn ein Programm blockiert wird"), fragen, fragen_setzen,
+                                   unter=_("Nur wenn ein Programm auf diesem Mac wirklich auf eine Verbindung "
+                                           "wartet. Fremde Zugriffsversuche stören dich nicht.")),
+                          fuss=_("Erlaubt heißt: nur Geräte in deinem Heimnetz (zum Beispiel dein iPhone) kommen "
+                                 "durch. Aus dem Internet bleibt alles gesperrt.")), False, False, 0)
+    d.show_all()
+    d.run()
+    d.destroy()
+    fenster.zeige("datenschutz", neu=True)
+
+
+def firewall_zeile(fenster, liste):
+    if not os.path.exists(FIREWALL):
+        return None
+    n = sum(1 for e in liste if e.get("an"))
+    return zeile(_("Eingehende Verbindungen"), wert_label(str(n)), pfeil=True,
+                 kachel=Kachel("rot", "security-high-symbolic", 24),
+                 bei_klick=lambda: firewall_dialog(fenster, liste))
+
+
 def platte_verschluesselt():
     quelle = run("findmnt", "-n", "-o", "SOURCE", "/").strip()
     return bool(quelle) and "crypt" in run("lsblk", "-s", "-n", "-o", "TYPE", quelle).split()
@@ -7443,9 +7518,29 @@ def bereich_datenschutz(fenster):
                 farbe, symbol = RECHT_SYMBOL.get(v, ("grau", "dialog-information-symbolic"))
                 lb.add(zeile(titel, wert_label(str(n)), pfeil=True, kachel=Kachel(farbe, symbol, 24),
                              bei_klick=lambda r=recht: recht_dialog(fenster, r, liste or [])))
+            fwz = firewall_zeile(fenster, fw_liste)
+            if fwz is not None:
+                lb.add(fwz)
             lb.show_all()
             return False
-        im_hintergrund(lambda: [(a, n, flatpak_rechte(a)) for a, n in flatpak_apps()], apps_zeigen)
+
+        def apps_und_firewall():
+            fw_liste[:] = firewall_freigaben()
+            return [(a, n, flatpak_rechte(a)) for a, n in flatpak_apps()]
+        fw_liste = []
+        im_hintergrund(apps_und_firewall, apps_zeigen)
+    elif os.path.exists(FIREWALL):
+        fw_gruppe = gruppe(zeile(_("Wird geprüft …")), titel=_("Was Programme dürfen"))
+        s.pack_start(fw_gruppe, False, False, 0)
+
+        def fw_zeigen(liste):
+            lb = fw_gruppe.liste
+            for c in lb.get_children():
+                lb.remove(c)
+            lb.add(firewall_zeile(fenster, liste or []))
+            lb.show_all()
+            return False
+        im_hintergrund(firewall_freigaben, fw_zeigen)
 
     fw_an = re.search(r"^ENABLED=yes", lies("/etc/ufw/ufw.conf"), re.M) is not None
     fw_meldung = label("", "dim fuss", wrap=True)
