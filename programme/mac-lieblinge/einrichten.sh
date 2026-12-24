@@ -15,13 +15,13 @@ inst() { apt-get install -y -q --no-install-recommends "$@" >/dev/null 2>&1; }
 echo "1/6 Programme bauen ..."
 inst xfce4-genmon-plugin pavucontrol curl || echo "Hinweis: nicht alle Pakete installiert (kein Internet?)"
 if ! sh "$D/bauen.sh" /usr/local/bin 2>/dev/null; then
-    inst gcc libc6-dev pkg-config libgtk-3-dev libx11-dev libxrandr-dev libxtst-dev libatspi2.0-dev
+    inst gcc libc6-dev pkg-config libpulse-dev libgtk-3-dev libx11-dev libxrandr-dev libxtst-dev libatspi2.0-dev
     sh "$D/bauen.sh" /usr/local/bin || { echo "Die Programme liessen sich nicht bauen."; exit 1; }
 fi
 install -m 755 "$D/diktat/boskoop-diktat" "$D/tags/boskoop-tags" /usr/local/bin/
 install -Dm644 "$D/emoji/emoji.tsv" /usr/share/boskoop/emoji.tsv
 install -Dm755 -t $S "$D/lieblinge-konto" "$D/toshy-lieblinge.py" "$D/tags/tags-aktion.py" "$D/hud/hud-konto"
-install -Dm644 "$D/symbole/boskoop-kontrollzentrum.svg" /usr/local/share/icons/hicolor/scalable/apps/boskoop-kontrollzentrum.svg
+for f in "$D"/symbole/boskoop-kontrollzentrum*.svg; do install -Dm644 "$f" /usr/local/share/icons/hicolor/scalable/apps/$(basename "$f"); done
 for f in "$D"/tags/boskoop-tag-*.svg; do install -Dm644 "$f" /usr/local/share/icons/hicolor/scalable/emblems/$(basename "$f"); done
 [ -f /usr/local/share/icons/hicolor/index.theme ] || cp /usr/share/icons/hicolor/index.theme /usr/local/share/icons/hicolor/ 2>/dev/null
 gtk-update-icon-cache -q -f /usr/local/share/icons/hicolor 2>/dev/null || true
@@ -31,6 +31,7 @@ done
 install -Dm644 "$D/starter/autostart-boskoop-nachtschicht.desktop" /etc/xdg/autostart/boskoop-nachtschicht.desktop
 install -Dm644 "$D/starter/autostart-boskoop-diktat-taste.desktop" /etc/xdg/autostart/boskoop-diktat-taste.desktop
 install -Dm644 "$D/zentrale/autostart-boskoop-zentrale-bereit.desktop" /etc/xdg/autostart/boskoop-zentrale-bereit.desktop
+install -Dm644 "$D/zentrale/autostart-boskoop-aufnahmepunkt.desktop" /etc/xdg/autostart/boskoop-aufnahmepunkt.desktop
 update-desktop-database -q /usr/share/applications 2>/dev/null || true
 
 echo "2/6 Übersetzungen ..."

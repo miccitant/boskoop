@@ -176,13 +176,14 @@ put $L/emoji/emoji.tsv                        usr/share/boskoop/emoji.tsv 644
 for f in lieblinge-konto toshy-lieblinge.py tags/tags-aktion.py hud/hud-konto; do
     put $L/$f usr/share/boskoop/mac-lieblinge/$(basename $f) 755; done
 put $L/diktat/einrichten.sh                   usr/share/boskoop/mac-lieblinge/diktat-einrichten.sh 755
-put $L/symbole/boskoop-kontrollzentrum.svg    usr/local/share/icons/hicolor/scalable/apps/boskoop-kontrollzentrum.svg 644
+for f in $L/symbole/boskoop-kontrollzentrum*.svg; do put $f usr/local/share/icons/hicolor/scalable/apps/$(basename $f) 644; done
 for f in $L/tags/boskoop-tag-*.svg; do put $f usr/local/share/icons/hicolor/scalable/emblems/$(basename $f) 644; done
 for f in boskoop-kontrollzentrum boskoop-nachtmodus boskoop-emoji boskoop-diktat; do
     put $L/starter/$f.desktop usr/share/applications/$f.desktop 644; done
 put $L/starter/autostart-boskoop-nachtschicht.desktop  etc/xdg/autostart/boskoop-nachtschicht.desktop 644
 put $L/starter/autostart-boskoop-diktat-taste.desktop  etc/xdg/autostart/boskoop-diktat-taste.desktop 644
 put $L/zentrale/autostart-boskoop-zentrale-bereit.desktop etc/xdg/autostart/boskoop-zentrale-bereit.desktop 644
+put $L/zentrale/autostart-boskoop-aufnahmepunkt.desktop etc/xdg/autostart/boskoop-aufnahmepunkt.desktop 644
 
 # ---------- Tipphilfen: Akzente durch Gedrueckthalten, Textersetzung ----------
 sh $C/programme/tipphilfen/bauen.sh "$R/usr/local/bin"
