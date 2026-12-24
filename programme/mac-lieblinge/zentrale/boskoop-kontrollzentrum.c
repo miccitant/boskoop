@@ -21,6 +21,8 @@ typedef struct {
   int ton_wert, licht_wert, tastatur_wert;
   GtkWidget *licht_r, *tastatur_r, *ton_r;   /* Regler: die Sondertasten bewegen sie */
   int ton_vorher;                            /* fuer die Stumm-Taste */
+  GtkWidget *aufnahme_box;                   /* Kamera/Mikrofon gerade oder kuerzlich (boskoop-aufnahmepunkt) */
+  GFileMonitor *aufnahme_mon;
 } KZ;
 
 static KZ kz;
@@ -751,6 +753,105 @@ ns_mehr (GtkButton *b, gpointer u)
   ns_einstellungen (GTK_APPLICATION (u));
 }
 
+/* ---------- Kamera und Mikrofon: wer benutzt sie gerade, wer hat sie kuerzlich benutzt ----------
+ * Den Zustand schreibt boskoop-aufnahmepunkt nach $XDG_RUNTIME_DIR/boskoop-aufnahmepunkt.zustand; der setzt auch den
+ * Punkt am Symbol oben rechts. Gruen = gerade an, orange = kuerzlich (eine Stunde lang hier zu sehen). */
+#define AUFNAHME_KUERZLICH 3600
+
+static void
+aufnahme_zeile (GKeyFile *k, const char *gruppe, const char *symbol, const char *titel)
+{
+  gchar **jetzt = g_key_file_get_string_list (k, gruppe, "jetzt", NULL, NULL);
+  gchar *zuletzt = g_key_file_get_string (k, gruppe, "zuletzt", NULL);
+  gint64 ende = g_key_file_get_int64 (k, gruppe, "ende", NULL);
+  gint64 nun = g_get_real_time () / G_USEC_PER_SEC;
+  gboolean an = jetzt && jetzt[0];
+  if (an || (ende > 0 && nun - ende < AUFNAHME_KUERZLICH))
+    {
+      GtkWidget *z = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
+      GtkWidget *t = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+      GtkWidget *punkt = gtk_label_new (NULL);
+      gtk_label_set_markup (GTK_LABEL (punkt), an ? "<span foreground='#30c552'>●</span>"
+                                                  : "<span foreground='#ff9500'>●</span>");
+      GtkWidget *l = gtk_label_new (titel);
+      gtk_style_context_add_class (gtk_widget_get_style_context (l), "titel");
+      gchar *wer;
+      if (an)
+        {
+          GString *w = g_string_new ("");
+          for (int i = 0; jetzt[i]; i++)
+            g_string_append_printf (w, "%s%s", i ? ", " : "", *jetzt[i] ? jetzt[i] : _("ein Programm"));
+          wer = g_strdup_printf ("%s · %s", w->str, _("gerade an"));
+          g_string_free (w, TRUE);
+        }
+      else
+        {
+          int min = (int) ((nun - ende) / 60);
+          gchar *wann = min < 1 ? g_strdup (_("gerade eben")) : g_strdup_printf (_("vor %d Min."), min);
+          wer = g_strdup_printf ("%s · %s", zuletzt && *zuletzt ? zuletzt : _("ein Programm"), wann);
+          g_free (wann);
+        }
+      GtkWidget *u = gtk_label_new (wer);
+      g_free (wer);
+      gtk_style_context_add_class (gtk_widget_get_style_context (u), "klein");
+      gtk_label_set_xalign (GTK_LABEL (l), 0);
+      gtk_label_set_xalign (GTK_LABEL (u), 0);
+      gtk_label_set_ellipsize (GTK_LABEL (u), PANGO_ELLIPSIZE_END);
+      gtk_box_pack_start (GTK_BOX (t), l, FALSE, FALSE, 0);
+      gtk_box_pack_start (GTK_BOX (t), u, FALSE, FALSE, 0);
+      gtk_box_pack_start (GTK_BOX (z), punkt, FALSE, FALSE, 0);
+      gtk_box_pack_start (GTK_BOX (z), gtk_image_new_from_icon_name (symbol, GTK_ICON_SIZE_MENU), FALSE, FALSE, 0);
+      gtk_box_pack_start (GTK_BOX (z), t, TRUE, TRUE, 0);
+      gtk_box_pack_start (GTK_BOX (kz.aufnahme_box), z, FALSE, FALSE, 0);
+    }
+  g_strfreev (jetzt);
+  g_free (zuletzt);
+}
+
+static void
+aufnahme_lesen (void)
+{
+  if (!kz.aufnahme_box) return;
+  GList *alt = gtk_container_get_children (GTK_CONTAINER (kz.aufnahme_box));
+  for (GList *l = alt; l; l = l->next) gtk_widget_destroy (l->data);
+  g_list_free (alt);
+  gchar *p = g_build_filename (g_get_user_runtime_dir (), "boskoop-aufnahmepunkt.zustand", NULL);
+  GKeyFile *k = g_key_file_new ();
+  if (g_key_file_load_from_file (k, p, G_KEY_FILE_NONE, NULL))
+    {
+      aufnahme_zeile (k, "kamera", "camera-web-symbolic", _("Kamera"));
+      aufnahme_zeile (k, "mikrofon", "audio-input-microphone-symbolic", _("Mikrofon"));
+    }
+  g_key_file_free (k);
+  g_free (p);
+  GList *neu = gtk_container_get_children (GTK_CONTAINER (kz.aufnahme_box));
+  gtk_widget_set_visible (kz.aufnahme_box, neu != NULL);
+  for (GList *l = neu; l; l = l->next) gtk_widget_show_all (l->data);
+  g_list_free (neu);
+}
+
+static void aufnahme_gesehen (void);
+
+static void
+aufnahme_geaendert (GFileMonitor *m, GFile *f, GFile *o, GFileMonitorEvent e, gpointer u)
+{
+  (void) m; (void) f; (void) o; (void) u;
+  if (e == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT || e == G_FILE_MONITOR_EVENT_CREATED || e == G_FILE_MONITOR_EVENT_DELETED)
+    {
+      aufnahme_lesen ();
+      aufnahme_gesehen ();   /* was hier offen zu sehen ist, braucht oben keinen orangen Punkt */
+    }
+}
+
+/* Kontrollzentrum ist offen: der orange Punkt oben ist damit gesehen und geht weg */
+static void
+aufnahme_gesehen (void)
+{
+  gchar *p = g_build_filename (g_get_user_runtime_dir (), "boskoop-aufnahmepunkt-gesehen", NULL);
+  g_file_set_contents (p, "", 0, NULL);
+  g_free (p);
+}
+
 /* ---------- Aufbau ---------- */
 static void
 fenster_weg (GtkWidget *w, gpointer u)
@@ -761,6 +862,8 @@ fenster_weg (GtkWidget *w, gpointer u)
   kz.wlan_knopf = kz.wlan_text = kz.bt_knopf = kz.bt_text = NULL;
   kz.dnd_knopf = kz.dnd_text = kz.ns_knopf = kz.ns_text = NULL;
   kz.licht_r = kz.tastatur_r = kz.ton_r = NULL;
+  kz.aufnahme_box = NULL;
+  if (kz.aufnahme_mon) { g_file_monitor_cancel (kz.aufnahme_mon); g_clear_object (&kz.aufnahme_mon); }
 }
 
 /* Lautstaerke- und Helligkeitstasten bei offenem Kontrollzentrum: die Regler hier bewegen
@@ -817,6 +920,20 @@ aufbauen (GtkApplication *app)
   gtk_container_set_border_width (GTK_CONTAINER (innen), 10);
   gtk_box_pack_start (GTK_BOX (rahmen), innen, TRUE, TRUE, 0);
   gtk_container_add (GTK_CONTAINER (kz.fenster), rahmen);
+
+  /* ganz oben, nur wenn es etwas zu sagen gibt: Kamera/Mikrofon gerade an (gruen) oder kuerzlich (orange) */
+  kz.aufnahme_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+  gtk_style_context_add_class (gtk_widget_get_style_context (kz.aufnahme_box), "kachel");
+  gtk_widget_set_no_show_all (kz.aufnahme_box, TRUE);
+  gtk_box_pack_start (GTK_BOX (innen), kz.aufnahme_box, FALSE, FALSE, 0);
+  aufnahme_lesen ();
+  gchar *ap = g_build_filename (g_get_user_runtime_dir (), "boskoop-aufnahmepunkt.zustand", NULL);
+  GFile *af = g_file_new_for_path (ap);
+  kz.aufnahme_mon = g_file_monitor_file (af, G_FILE_MONITOR_NONE, NULL, NULL);
+  if (kz.aufnahme_mon) g_signal_connect (kz.aufnahme_mon, "changed", G_CALLBACK (aufnahme_geaendert), NULL);
+  g_object_unref (af);
+  g_free (ap);
+  aufnahme_gesehen ();
 
   /* obere Reihe: links Netz (WLAN, Bluetooth, LocalSend), rechts Nicht stoeren + Night Shift */
   GtkWidget *reihe = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);

@@ -5,6 +5,7 @@ Was Mac-Umsteiger am meisten vermissen, als kleine eigene Programme (wenig RAM, 
 | Funktion | Taste / Ort | Programm |
 |---|---|---|
 | Kontrollzentrum (WLAN, Bluetooth, Nicht stören, Nachtmodus, Helligkeit, Ton) | Symbol oben rechts | `boskoop-kontrollzentrum` |
+| Punkt für Kamera und Mikrofon: grün = gerade an, orange = kürzlich benutzt (bis das Kontrollzentrum offen war, höchstens 1 Stunde); im Kontrollzentrum steht, welches Programm | Symbol des Kontrollzentrums oben rechts | `boskoop-aufnahmepunkt` (Autostart, `--status` zum Nachsehen; aus: `~/.config/boskoop/kein-aufnahmepunkt`) |
 | Mitteilungszentrale mit Kalender, Wetter, Erinnerungen | Klick auf die Uhr | `boskoop-mitteilungen` |
 | Nachtmodus (Night Shift), Sonnenuntergang bis -aufgang | Kontrollzentrum | `boskoop-nachtschicht` |
 | ⌘Tab mit großen App-Symbolen, nur Apps | ⌘Tab | xfwm4-Einstellungen |
