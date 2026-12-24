@@ -1,0 +1,11 @@
+// boskoop: Firewall-Freigaben pro Programm, wie am Mac ("Soll ... eingehende Verbindungen annehmen?").
+// Wer Administrator ist (Gruppe sudo) und gerade selbst am Mac sitzt, braucht dafuer kein Passwort.
+// Das Programm oeffnet Ports nur fuer das Heimnetz (192.168/16, 172.16/12, 10/8), nie fuer das Internet.
+// Rueckgaengig: diese Datei loeschen.
+polkit.addRule(function(action, subject) {
+    if (action.id == "at.macfixer.boskoop-firewall" &&
+        subject.local && subject.active &&
+        (subject.isInGroup("sudo") || subject.isInGroup("admin"))) {
+        return polkit.Result.YES;
+    }
+});

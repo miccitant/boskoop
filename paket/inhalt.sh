@@ -585,6 +585,14 @@ put $SU/boskoop-softwareupdate.desktop usr/share/applications/boskoop-softwareup
 put $SU/autostart-boskoop-softwareupdate.desktop etc/xdg/autostart/boskoop-softwareupdate.desktop 644
 put $SU/at.macfixer.boskoop-softwareupdate.policy usr/share/polkit-1/actions/at.macfixer.boskoop-softwareupdate.policy 644
 put $SU/49-boskoop-softwareupdate.rules etc/polkit-1/rules.d/49-boskoop-softwareupdate.rules 644
+# Firewall fragt wie am Mac, ob ein Programm Verbindungen aus dem Heimnetz annehmen darf; Freigaben pro Programm
+# (Systemeinstellungen -> Datenschutz & Sicherheit); Administratoren brauchen dafuer kein Passwort (polkit-Regel)
+FW=$C/programme/firewall-frage
+put $FW/boskoop-firewall usr/local/sbin/boskoop-firewall 755
+put $FW/boskoop-firewall-frage usr/local/bin/boskoop-firewall-frage 755
+put $FW/autostart-boskoop-firewall-frage.desktop etc/xdg/autostart/boskoop-firewall-frage.desktop 644
+put $FW/at.macfixer.boskoop-firewall.policy usr/share/polkit-1/actions/at.macfixer.boskoop-firewall.policy 644
+put $FW/49-boskoop-firewall.rules etc/polkit-1/rules.d/49-boskoop-firewall.rules 644
 # Tempo und Datenschutz (Systemarbeiten fuer die Systemeinstellungen, per pkexec)
 put $C/programme/besser/boskoop-pflege usr/local/sbin/boskoop-pflege 755
 put $C/programme/besser/at.macfixer.boskoop-pflege.policy usr/share/polkit-1/actions/at.macfixer.boskoop-pflege.policy 644

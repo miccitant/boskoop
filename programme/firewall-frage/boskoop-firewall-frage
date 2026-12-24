@@ -1,0 +1,441 @@
+#!/usr/bin/python3 -I
+"""boskoop-firewall-frage: fragt wie am Mac, ob ein Programm Verbindungen aus dem Heimnetz annehmen darf.
+
+Die Firewall von Linux Mint (ufw) kennt nur Ports, keine Programme, und weist still ab. Dieses kleine
+Hintergrundprogramm (Autostart, nur fuer Administratoren) liest mit, was die Firewall abweist
+("UFW BLOCK" im Kernel-Protokoll), und fragt nur dann, wenn
+  - die Verbindung aus dem Heimnetz kommt (private IPv4-Adresse) und an diesen Rechner geht,
+  - ein Programm DIESES Kontos auf genau diesem Port wartet (ss -lnptu zeigt es),
+  - fuer das Programm noch nichts entschieden ist.
+Fremde Zugriffsversuche, Dienste des Systems und Ports, auf denen nichts wartet, stoeren also nie.
+Wurde ein Programm schon erlaubt und wartet spaeter auf einem neuen Port, kommt der still dazu.
+
+  boskoop-firewall-frage            laeuft im Hintergrund
+  boskoop-firewall-frage --zeile Z  wertet eine Protokollzeile aus (zum Pruefen), druckt das Ergebnis
+Abschalten: Systemeinstellungen > Datenschutz & Sicherheit > Eingehende Verbindungen
+(~/.config/boskoop/firewall-frage.conf: fragen=0)
+"""
+import gettext
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"),
+                    "boskoop/firewall-frage.conf")
+HELFER = os.environ.get("BOSKOOP_FIREWALL", "/usr/local/sbin/boskoop-firewall")
+ENV = dict(os.environ, LC_ALL="C.UTF-8")
+HEIMNETZE = [ipaddress.ip_network(n) for n in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8")]
+
+# Schoene Namen fuer Programme, die kein eigenes Startmenue-Symbol mit passendem Exec haben
+NAMEN = {"kdeconnectd": ("KDE Connect", "kdeconnect"), "localsend_app": ("Brieftaube", "localsend"),
+         "pipewire": ("AirPlay", "audio-speakers"), "python3": None, "java": None}
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+DEUTSCH = _sprache() == "de"
+_T = gettext.NullTranslations() if DEUTSCH else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [_sprache(), "en"], fallback=True)
+_ = _T.gettext
+
+
+def fragen_an():
+    try:
+        with open(CONF) as f:
+            for z in f:
+                k, _s, w = z.strip().partition("=")
+                if k == "fragen":
+                    return w.strip() not in ("0", "aus", "nein", "false")
+    except OSError:
+        pass
+    return True
+
+
+def admin():
+    try:
+        gruppen = {g for g in subprocess.run(["id", "-Gn"], capture_output=True, text=True).stdout.split()}
+    except OSError:
+        return False
+    return bool(gruppen & {"sudo", "admin", "wheel"})
+
+
+# ---------------------------------------------------------------- Protokollzeile
+FELD = re.compile(r"\b(IN|OUT|SRC|DST|PROTO|DPT)=(\S*)")
+
+
+def zeile_lesen(z):
+    """'[UFW BLOCK] IN=wlp3s0 OUT= ... SRC=.. DST=.. PROTO=TCP SPT=.. DPT=1716 ...' -> dict oder None."""
+    if "UFW BLOCK" not in z:
+        return None
+    f = dict(FELD.findall(z))
+    if not f.get("IN") or f.get("OUT") or f.get("PROTO") not in ("TCP", "UDP") or not f.get("DPT"):
+        return None
+    try:
+        src = ipaddress.ip_address(f["SRC"])
+        dst = ipaddress.ip_address(f["DST"])
+        port = int(f["DPT"])
+    except (KeyError, ValueError):
+        return None
+    if src.version != 4 or not any(src in n for n in HEIMNETZE):
+        return None
+    return {"src": src, "dst": dst, "proto": f["PROTO"].lower(), "port": port}
+
+
+def eigene_adressen():
+    adr = set()
+    try:
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show"], capture_output=True, text=True, env=ENV).stdout
+    except OSError:
+        return adr
+    for m in re.finditer(r"inet (\S+)", out):
+        try:
+            netz = ipaddress.ip_interface(m.group(1))
+        except ValueError:
+            continue
+        adr.add(netz.ip)
+        adr.add(netz.network.broadcast_address)
+    adr.add(ipaddress.ip_address("255.255.255.255"))
+    return adr
+
+
+def an_mich(dst):
+    return dst in eigene_adressen() or dst.is_multicast
+
+
+# ---------------------------------------------------------------- wer wartet auf dem Port
+SS = re.compile(r'^(tcp|udp)\s+\S+\s+\d+\s+\d+\s+(\S+):(\d+)\s+\S+(?:\s+users:\((.*)\))?')
+PROZ = re.compile(r'\("([^"]*)",pid=(\d+)')
+
+
+def lauscher():
+    """[(proto, port, adresse, [(name, pid)])] aller wartenden Sockets (eigene Prozesse mit Name)."""
+    try:
+        out = subprocess.run(["ss", "-Hlnptu"], capture_output=True, text=True, env=ENV, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    erg = []
+    for z in out.splitlines():
+        m = SS.match(z.strip())
+        if not m:
+            continue
+        adr = m.group(2).strip("[]").split("%")[0]
+        erg.append((m.group(1), int(m.group(3)), adr, PROZ.findall(m.group(4) or "")))
+    return erg
+
+
+def nur_lokal(adr):
+    try:
+        return ipaddress.ip_address(adr).is_loopback
+    except ValueError:
+        return False      # * oder 0.0.0.0 usw.
+
+
+def eigener_prozess(pid):
+    try:
+        return os.stat("/proc/%s" % pid).st_uid == os.getuid()
+    except OSError:
+        return False
+
+
+def programm_von(pid, comm):
+    """(id, name, symbol) eines Prozesses: Flatpak-App-ID oder Programmdatei, Name aus der .desktop-Datei."""
+    flatpak = None
+    try:
+        with open("/proc/%s/cgroup" % pid) as f:
+            m = re.search(r"app-flatpak-([A-Za-z0-9._-]+?)-\d+\.scope", f.read())
+            flatpak = m.group(1) if m else None
+    except OSError:
+        pass
+    try:
+        exe = os.path.basename(os.readlink("/proc/%s/exe" % pid))
+    except OSError:
+        exe = comm
+    if exe.startswith("python") or exe in ("java", "node", "electron", "sh", "bash", "perl"):
+        try:   # Skript: Name des Skripts statt des Interpreters
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                teile = [t.decode(errors="replace") for t in f.read().split(b"\0") if t]
+            skript = None
+            for i, t in enumerate(teile[1:], 1):
+                if t == "-m" and i + 1 < len(teile):
+                    skript = teile[i + 1]
+                    break
+                if t == "-c":
+                    break           # Code auf der Befehlszeile: kein Skriptname
+                if not t.startswith("-"):
+                    skript = t
+                    break
+            if skript:
+                exe = os.path.basename(skript)
+        except OSError:
+            pass
+    fid = flatpak or exe
+    bekannt = NAMEN.get(exe)
+    name, symbol = desktop_name(flatpak, exe)
+    if bekannt and not name:
+        name, symbol = bekannt
+    return re.sub(r"[^A-Za-z0-9._+-]", "_", fid)[:80] or "programm", name or exe, symbol or "application-x-executable"
+
+
+def desktop_name(flatpak, exe):
+    ordner = [os.path.join(HOME, ".local/share/applications"), "/usr/local/share/applications",
+              "/usr/share/applications", os.path.join(HOME, ".local/share/flatpak/exports/share/applications"),
+              "/var/lib/flatpak/exports/share/applications"]
+    if flatpak:
+        for o in ordner:
+            p = os.path.join(o, flatpak + ".desktop")
+            if os.path.exists(p):
+                return desktop_lesen(p)
+    for o in ordner:
+        try:
+            namen = sorted(os.listdir(o))
+        except OSError:
+            continue
+        for n in namen:
+            if not n.endswith(".desktop"):
+                continue
+            p = os.path.join(o, n)
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError:
+                continue
+            m = re.search(r"^Exec=(\S+)", text, re.M)
+            if m and os.path.basename(m.group(1).strip('"')) == exe or n[:-8] == exe:
+                return desktop_lesen(p)
+    return None, None
+
+
+def desktop_lesen(p):
+    name = symbol = None
+    sp = _sprache()
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            teil = None
+            for z in f:
+                z = z.strip()
+                if z.startswith("["):
+                    teil = z
+                    continue
+                if teil != "[Desktop Entry]":
+                    continue
+                if z.startswith("Name[%s]=" % sp) or (z.startswith("Name=") and not name):
+                    name = z.split("=", 1)[1]
+                elif z.startswith("Icon="):
+                    symbol = z.split("=", 1)[1]
+    except OSError:
+        pass
+    return name, symbol
+
+
+# ---------------------------------------------------------------- Freigaben
+def freigaben():
+    try:
+        out = subprocess.run([HELFER, "liste"], capture_output=True, text=True, timeout=10).stdout
+        return json.loads(out).get("freigaben", [])
+    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
+        return []
+
+
+def regel_trifft(regel, proto, port):
+    p, _s, pr = regel.partition("/")
+    if pr and pr != proto:
+        return False
+    a, _s, b = p.partition(":")
+    try:
+        return int(a) <= port <= int(b or a)
+    except ValueError:
+        return False
+
+
+def regeln_fuer(pid, ports):
+    """Alle Ports, auf denen der Prozess von aussen erreichbar wartet (als ufw-Regeln)."""
+    regeln = []
+    for proto, port, adr, procs in ports:
+        if nur_lokal(adr) or not any(p == str(pid) for _n, p in procs):
+            continue
+        r = "%d/%s" % (port, proto)
+        if r not in regeln:
+            regeln.append(r)
+    return regeln
+
+
+def bewerten(ereignis, liste=None, ports=None):
+    """Was tun mit einer abgewiesenen Verbindung: None (nichts), ("still", e, regeln) oder ("fragen", ...)."""
+    if ereignis is None:
+        return None
+    liste = freigaben() if liste is None else liste
+    proto, port = ereignis["proto"], ereignis["port"]
+    for e in liste:     # Port gehoert schon zu einer Freigabe (an: kommt gleich durch; aus: so gewollt)
+        if any(regel_trifft(r, proto, port) for r in e.get("regeln", [])):
+            return None
+    ports = lauscher() if ports is None else ports
+    wartend = None
+    for pr, po, adr, procs in ports:
+        if pr == proto and po == port and not nur_lokal(adr):
+            wartend = procs
+            break
+    if not wartend:
+        return None      # niemand wartet dort, oder ein Systemdienst (anderer Besitzer, kein Name sichtbar)
+    name, pid = wartend[0]
+    if not eigener_prozess(pid):
+        return None
+    fid, anzeige, symbol = programm_von(pid, name)
+    regeln = regeln_fuer(pid, ports) or ["%d/%s" % (port, proto)]
+    for e in liste:
+        if e.get("id") == fid or (e.get("programm") == name and not e.get("vorgabe")):
+            if e.get("an"):
+                return ("still", e["id"], e.get("name") or anzeige, e.get("programm") or name, regeln)
+            return None      # abgelehnt oder abgeschaltet: nicht wieder fragen
+    return ("fragen", fid, anzeige, name, regeln, symbol)
+
+
+# ---------------------------------------------------------------- Fenster
+def fenster(name, symbol):
+    """Fragt im eigenen Prozess (GTK nur bei Bedarf laden); True = erlauben, False = ablehnen, None = zu."""
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib
+    erg = {"w": None}
+    w = Gtk.Window(title=_("Firewall"))
+    w.set_resizable(False)
+    w.set_keep_above(True)
+    w.set_position(Gtk.WindowPosition.CENTER)
+    w.set_icon_name("security-high")
+    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+    box.set_border_width(20)
+    bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DIALOG)
+    bild.set_pixel_size(64)
+    bild.set_valign(Gtk.Align.START)
+    box.pack_start(bild, False, False, 0)
+    rechts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    t = Gtk.Label(xalign=0)
+    t.set_markup("<b>%s</b>" % GLib.markup_escape_text(
+        _("Soll „{name}“ eingehende Verbindungen annehmen dürfen?").format(name=name)))
+    t.set_line_wrap(True)
+    t.set_max_width_chars(42)
+    rechts.pack_start(t, False, False, 0)
+    u = Gtk.Label(xalign=0, label=_("Ein Gerät in deinem Heimnetz (zum Beispiel ein iPhone) möchte sich mit diesem "
+                                    "Programm verbinden. Aus dem Internet bleibt es gesperrt. Du kannst das jederzeit "
+                                    "in den Systemeinstellungen unter Datenschutz & Sicherheit ändern."))
+    u.set_line_wrap(True)
+    u.set_max_width_chars(42)
+    u.get_style_context().add_class("dim-label")
+    rechts.pack_start(u, False, False, 0)
+    knoepfe = Gtk.Box(spacing=8)
+    knoepfe.set_halign(Gtk.Align.END)
+    knoepfe.set_margin_top(8)
+    nein = Gtk.Button(label=_("Ablehnen"))
+    ja = Gtk.Button(label=_("Erlauben"))
+    ja.get_style_context().add_class("suggested-action")
+    knoepfe.pack_start(nein, False, False, 0)
+    knoepfe.pack_start(ja, False, False, 0)
+    rechts.pack_start(knoepfe, False, False, 0)
+    box.pack_start(rechts, True, True, 0)
+    w.add(box)
+
+    def antwort(wert):
+        erg["w"] = wert
+        w.destroy()
+    ja.connect("clicked", lambda _b: antwort(True))
+    nein.connect("clicked", lambda _b: antwort(False))
+    w.connect("destroy", lambda _w: Gtk.main_quit())
+    w.show_all()
+    ja.grab_focus()
+    Gtk.main()
+    return erg["w"]
+
+
+def helfer(*args):
+    try:
+        return subprocess.run(["pkexec", HELFER] + list(args), stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=120).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def fragen(fid, name, programm, regeln, symbol):
+    if not shutil.which("pkexec"):
+        return
+    try:   # eigener Prozess: der Waechter bleibt klein, GTK ist danach wieder weg
+        r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--fenster", name, symbol],
+                           capture_output=True, text=True)
+        wahl = r.stdout.strip()
+    except OSError:
+        return
+    if wahl == "ja":
+        helfer("erlauben", fid, name, programm, *regeln)
+    elif wahl == "nein":
+        helfer("ablehnen", fid, name, programm, *regeln)
+
+
+# ---------------------------------------------------------------- Hauptschleife
+def journal():
+    return subprocess.Popen(["journalctl", "-k", "-f", "-n", "0", "-o", "cat"], stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, errors="replace", env=ENV)
+
+
+def wachen():
+    gefragt = {}        # fid -> Zeit: in dieser Sitzung nicht dauernd fragen (Fenster zugemacht)
+    still = {}          # (fid, regeln) -> Zeit: nicht bei jedem Paket den Helfer starten
+    while True:
+        p = journal()
+        for z in p.stdout:
+            if "UFW BLOCK" not in z or not fragen_an():
+                continue
+            e = zeile_lesen(z)
+            if e is None or not an_mich(e["dst"]):
+                continue
+            was = bewerten(e)
+            if was is None:
+                continue
+            jetzt = time.monotonic()
+            if was[0] == "still":
+                schluessel = (was[1], tuple(was[4]))
+                if jetzt - still.get(schluessel, -1e9) > 60:
+                    still[schluessel] = jetzt
+                    helfer("erlauben", was[1], was[2], was[3], *was[4])
+                continue
+            _w, fid, name, programm, regeln, symbol = was
+            if jetzt - gefragt.get(fid, -1e9) < 3600:
+                continue
+            gefragt[fid] = jetzt
+            fragen(fid, name, programm, regeln, symbol)
+        p.wait()
+        time.sleep(30)  # journalctl beendet (z. B. Neustart des Journals): spaeter neu
+
+
+def main(a):
+    if a[:1] == ["--fenster"] and len(a) >= 3:
+        w = fenster(a[1], a[2])
+        print({True: "ja", False: "nein"}.get(w, "zu"))
+        return 0
+    if a[:1] == ["--zeile"] and len(a) >= 2:
+        e = zeile_lesen(a[1])
+        print(e and bewerten(e))
+        return 0
+    if a[:1] == ["--fragen"] and len(a) >= 2:     # zum Pruefen: Fenster fuer ein Programm zeigen
+        print(fenster(a[1], a[2] if len(a) > 2 else "application-x-executable"))
+        return 0
+    if not admin() or not os.path.exists(HELFER):
+        return 0     # nur Administratoren duerfen Ports oeffnen (Kinderkonten werden nicht gefragt)
+    try:
+        wachen()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

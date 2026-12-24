@@ -1,0 +1,207 @@
+#!/usr/bin/python3 -I
+"""boskoop-firewall: Freigaben in der Firewall (ufw) pro Programm, wie "Firewall-Optionen" am Mac.
+
+Jede Freigabe laesst eingehende Verbindungen zu einem Programm durch, aber nur aus dem Heimnetz
+(192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8), nie aus dem Internet. Die Liste steht in
+/etc/boskoop/firewall-freigaben.json (fuer alle lesbar); ufw-Regeln tragen den Kommentar "boskoop <Name>".
+
+Wird als root ausgefuehrt (pkexec; Administratoren in ihrer eigenen, aktiven Sitzung ohne Passwort,
+polkit-Regel 49-boskoop-firewall.rules), von:
+  - boskoop-firewall-frage (fragt, wenn ein Programm blockiert wird, das wirklich auf Verbindungen wartet)
+  - Systemeinstellungen > Datenschutz & Sicherheit > Was Programme duerfen > Eingehende Verbindungen
+  - postinst (feste Freigaben, die boskoop mitbringt)
+
+  boskoop-firewall liste                     JSON mit allen Freigaben (geht auch ohne root)
+  boskoop-firewall erlauben ID NAME PROGRAMM REGEL...   Freigabe an (neu oder um Regeln ergaenzt)
+  boskoop-firewall ablehnen ID NAME PROGRAMM REGEL...   merken: nicht erlauben, nicht wieder fragen
+  boskoop-firewall an ID | aus ID            Freigabe wieder ein-/ausschalten (Regeln setzen/entfernen)
+  boskoop-firewall entfernen ID              Freigabe vergessen (Regeln weg; bei Bedarf wird neu gefragt)
+  boskoop-firewall vorgaben                  feste boskoop-Freigaben anlegen; abgeschaltete bleiben aus
+REGEL: PORT/tcp, PORT/udp, ANFANG:ENDE/tcp ... oder nur PORT (tcp und udp).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+DATEI = os.environ.get("BOSKOOP_FIREWALL_DATEI", "/etc/boskoop/firewall-freigaben.json")
+UFW = os.environ.get("BOSKOOP_FIREWALL_UFW", "ufw")
+HEIMNETZE = ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8")
+
+# Feste Freigaben, die boskoop mitbringt (frueher fest in postinst). Schaltet jemand eine aus,
+# bleibt sie bei Updates aus.
+VORGABEN = [
+    {"id": "kdeconnect", "name": "KDE Connect", "programm": "kdeconnectd",
+     "regeln": ["1714:1764/udp", "1714:1764/tcp"]},
+    {"id": "brieftaube", "name": "Brieftaube", "programm": "localsend_app", "regeln": ["53317"]},
+    {"id": "brieftaube-iphone", "name": "Brieftaube (iPhone)", "programm": "boskoop-brieftaube-iphone",
+     "regeln": ["53318/tcp"]},
+    {"id": "airplay", "name": "AirPlay", "programm": "pipewire", "regeln": ["6001:6002/udp"]},
+]
+
+ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,80}$")
+REGEL = re.compile(r"^(\d{1,5})(?::(\d{1,5}))?(?:/(tcp|udp))?$")
+
+
+def fehler(text):
+    print("FEHLER: " + text, file=sys.stderr)
+    sys.exit(2)
+
+
+def pruefe_regel(r):
+    m = REGEL.match(r)
+    if not m:
+        fehler("ungueltige Regel " + repr(r))
+    a = int(m.group(1))
+    b = int(m.group(2) or a)
+    if not (1 <= a <= b <= 65535):
+        fehler("ungueltiger Port " + repr(r))
+    if m.group(2) and not m.group(3):
+        fehler("Portbereich braucht /tcp oder /udp: " + repr(r))   # ufw verlangt das
+    return r
+
+
+def pruefe_name(n):
+    n = " ".join(str(n).split())[:60]
+    n = re.sub(r"[^\w .()+&-]", "", n).strip()   # landet im ufw-Kommentar
+    return n or "Programm"
+
+
+def laden():
+    try:
+        with open(DATEI, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d.get("freigaben"), list):
+            return d
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {"freigaben": []}
+
+
+def speichern(d):
+    os.makedirs(os.path.dirname(DATEI), exist_ok=True)
+    fd, neu = tempfile.mkstemp(dir=os.path.dirname(DATEI), prefix=".freigaben-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    os.chmod(neu, 0o644)
+    os.replace(neu, DATEI)
+
+
+def finden(d, fid):
+    for e in d["freigaben"]:
+        if e.get("id") == fid:
+            return e
+    return None
+
+
+def ufw_regel(aktion, netz, regel, kommentar=None):
+    port, _s, proto = regel.partition("/")
+    cmd = [UFW] + (["delete"] if aktion == "weg" else []) + ["allow", "from", netz, "to", "any", "port", port]
+    if proto:
+        cmd += ["proto", proto]
+    if kommentar and aktion != "weg":
+        cmd += ["comment", kommentar]
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60,
+                              env=dict(os.environ, LC_ALL="C")).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def regeln_setzen(e, regeln=None):
+    ok = True
+    for r in regeln if regeln is not None else e["regeln"]:
+        for netz in HEIMNETZE:
+            ok = ufw_regel("dazu", netz, r, "boskoop " + e["name"]) and ok
+    return ok
+
+
+def regeln_weg(e, regeln=None):
+    for r in regeln if regeln is not None else e["regeln"]:
+        for netz in HEIMNETZE:
+            ufw_regel("weg", netz, r)
+    return True
+
+
+def eintrag(d, fid, name, programm, regeln):
+    e = finden(d, fid)
+    if e is None:
+        e = {"id": fid, "name": name, "programm": programm, "regeln": [], "an": False}
+        d["freigaben"].append(e)
+    neu = [r for r in regeln if r not in e["regeln"]]
+    e["regeln"] += neu
+    return e, neu
+
+
+def main(a):
+    if not a or a[0] in ("-h", "--help", "hilfe"):
+        print(__doc__)
+        return 0
+    befehl = a[0]
+    if befehl == "liste":
+        print(json.dumps(laden(), ensure_ascii=False))
+        return 0
+    if os.geteuid() != 0 and not os.environ.get("BOSKOOP_FIREWALL_DATEI"):
+        fehler("braucht root (pkexec boskoop-firewall ...)")
+    d = laden()
+    if befehl in ("erlauben", "ablehnen"):
+        if len(a) < 5:
+            fehler("erlauben/ablehnen ID NAME PROGRAMM REGEL...")
+        fid = a[1]
+        if not ID.match(fid):
+            fehler("ungueltige ID")
+        regeln = [pruefe_regel(r) for r in a[4:]]
+        e, neu = eintrag(d, fid, pruefe_name(a[2]), pruefe_name(a[3]), regeln)
+        if befehl == "erlauben":
+            ok = regeln_setzen(e, e["regeln"] if not e["an"] else neu)
+            e["an"] = True
+        else:
+            if e["an"]:
+                regeln_weg(e)
+            e["an"] = False
+            ok = True
+        speichern(d)
+        return 0 if ok else 1
+    if befehl in ("an", "aus", "entfernen"):
+        if len(a) != 2:
+            fehler(befehl + " ID")
+        e = finden(d, a[1])
+        if e is None:
+            fehler("keine Freigabe " + a[1])
+        if befehl == "an":
+            ok = regeln_setzen(e)
+            e["an"] = True
+        else:
+            ok = regeln_weg(e)
+            if befehl == "aus":
+                e["an"] = False
+            else:
+                d["freigaben"].remove(e)
+        speichern(d)
+        return 0 if ok else 1
+    if befehl == "vorgaben":
+        ok = True
+        for v in VORGABEN:
+            e = finden(d, v["id"])
+            if e is None:
+                e = dict(v, an=True, vorgabe=True)
+                d["freigaben"].append(e)
+                ok = regeln_setzen(e) and ok
+            else:
+                e["vorgabe"] = True
+                neu = [r for r in v["regeln"] if r not in e["regeln"]]
+                e["regeln"] += neu
+                if e.get("an"):
+                    ok = regeln_setzen(e) and ok     # setzt fehlende Regeln nach; vorhandene ueberspringt ufw
+                else:
+                    regeln_weg(e)                    # aus bleibt aus, auch wenn ein altes Update sie gesetzt hat
+        speichern(d)
+        return 0 if ok else 1
+    fehler("unbekannter Befehl " + befehl)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
