@@ -32,12 +32,17 @@ ja "Bereich ohne Protokoll abgewiesen" '! $H erlauben x X x 1:9 2>/dev/null'
 ja "falsche ID abgewiesen" '! $H erlauben "../a" X x 22/tcp 2>/dev/null'
 
 # --- wann gefragt wird: ein Programm dieses Kontos wartet auf TCP 47123, eines nur lokal auf 47124
-printf "import socket,time\ns=socket.socket(); s.bind((\"0.0.0.0\",47123)); s.listen(); time.sleep(60)\n" > $T/mein-dienst; $PY -I $T/mein-dienst & L1=$!
+printf "import socket,time\ns=socket.socket(); s.bind((\"0.0.0.0\",47123)); s.listen()\nu=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); u.bind((\"0.0.0.0\",0))\nopen(\"%s/udp-port\",\"w\").write(str(u.getsockname()[1])); time.sleep(60)\n" "$T" > $T/mein-dienst; $PY -I $T/mein-dienst & L1=$!
 $PY -c 'import socket,time; s=socket.socket(); s.bind(("127.0.0.1",47124)); s.listen(); time.sleep(60)' & L2=$!
 sleep 1
 Z='[UFW BLOCK] IN=wlp3s0 OUT= MAC=aa SRC=192.168.0.108 DST=192.168.0.20 LEN=64 TOS=0x00 PROTO=TCP SPT=50000 DPT=%s WINDOW=65535 SYN URGP=0'
 r=$($Q --zeile "$(printf "$Z" 47123)")
 ja "fragt, wenn ein eigenes Programm wartet ($r)" 'echo "$r" | grep -q "^(.fragen., .mein-dienst., .mein-dienst.*47123/tcp"'
+ja "zufaelliger UDP-Port (nur ausgehend) nicht mit freigegeben" '! echo "$r" | grep -q "/udp"'
+UP=$(cat $T/udp-port)
+ZU='[UFW BLOCK] IN=wlp3s0 OUT= MAC=aa SRC=192.168.0.108 DST=192.168.0.20 LEN=64 TOS=0x00 PROTO=UDP SPT=50000 DPT=%s LEN=20'
+r2=$($Q --zeile "$(printf "$ZU" $UP)")
+ja "kommt genau dort etwas an, wird dieser UDP-Port gefragt ($r2)" 'echo "$r2" | grep -q "$UP/udp"'
 ja "fragt nicht, wenn niemand wartet" '[ "$($Q --zeile "$(printf "$Z" 47999)")" = None ]'
 ja "fragt nicht bei nur lokal" '[ "$($Q --zeile "$(printf "$Z" 47124)")" = None ]'
 ja "fragt nicht aus dem Internet" '[ "$($Q --zeile "$(printf "$Z" 47123 | sed s/192.168.0.108/8.8.8.8/)")" = None ]'
