@@ -1,0 +1,21 @@
+[Unit]
+Description=boskoop: AirPlay-Lautsprecher in eigenem Tonprozess
+# Laeuft neben dem Haupt-PipeWire; startet und stoppt mit ihm.
+After=pipewire.service
+BindsTo=pipewire.service
+# Abschalten wie bisher (leere Datei) oder mit ~/.config/boskoop/airplay-aus
+ConditionPathExists=!%h/.config/boskoop/airplay-aus
+ConditionPathExists=!%h/.config/pipewire/pipewire.conf.d/boskoop-airplay.conf
+# Stuerzt das AirPlay-Modul dauernd ab, nach 5 Versuchen in 2 Minuten aufhoeren (der uebrige Ton bleibt).
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/pipewire -c boskoop-airplay.conf
+Restart=on-failure
+RestartSec=3
+Slice=session.slice
+
+[Install]
+WantedBy=pipewire.service

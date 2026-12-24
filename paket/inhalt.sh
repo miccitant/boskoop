@@ -499,7 +499,12 @@ put $ST/boskoop-studio1810.service etc/systemd/system/boskoop-studio1810.service
 for f in "$ST"/treiber-7.0/*; do put "$f" "usr/share/boskoop/studio1810/treiber-7.0/$(basename "$f")" 644; done
 
 # ---------- AirPlay-Lautsprecher als Tonausgabe (PipeWire RAOP) ----------
-put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/pipewire.conf.d/boskoop-airplay.conf 644
+# AirPlay laeuft in einem eigenen PipeWire-Prozess: bricht AirPlay ab, faellt nicht der ganze Ton aus.
+# (Frueher lag die Datei in pipewire.conf.d/ und lief im Haupt-PipeWire mit; dpkg raeumt die alte weg.)
+put $C/programme/airplay/boskoop-airplay.conf  usr/share/pipewire/boskoop-airplay.conf 644
+put $C/programme/airplay/boskoop-airplay.service  usr/lib/systemd/user/boskoop-airplay.service 644
+mkdir -p "$R/usr/lib/systemd/user/pipewire.service.wants"
+ln -sf ../boskoop-airplay.service "$R/usr/lib/systemd/user/pipewire.service.wants/boskoop-airplay.service"
 put $C/programme/airplay/boskoop-airplay-kennung  usr/local/sbin/boskoop-airplay-kennung 755
 put $C/programme/airplay/99boskoop-airplay  etc/apt/apt.conf.d/99boskoop-airplay 644
 
