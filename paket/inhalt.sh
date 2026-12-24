@@ -198,6 +198,8 @@ put $C/programme/mac-skalierung/mac-skalierung.sh usr/local/bin/mac-skalierung 7
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc-skaliert 755
 # Auch Starts ueber den Namen "keepassxc" (Sitzung wiederherstellen) skaliert
 put $C/programme/mac-skalierung/keepassxc-skaliert.sh usr/local/bin/keepassxc 755
+# Alle Qt-Programme (KDE Connect, VLC, ...) folgen der Xfce-Skalierung (siehe xsession-qt-skalierung)
+put $C/programme/mac-skalierung/xsession-qt-skalierung etc/X11/Xsession.d/55boskoop-qt-skalierung 644
 # Tresor mit der Anmeldung entsperren (Passwort im Anmelde-Schluesselbund, auf Wunsch)
 put $C/programme/mac-skalierung/keepassxc-schluessel usr/local/bin/keepassxc-schluessel 755
 put $C/programme/mac-skalierung/keepassxc-schluessel.desktop usr/share/applications/keepassxc-schluessel.desktop 644

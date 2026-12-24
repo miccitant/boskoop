@@ -141,7 +141,7 @@ Dieser Teil ist für Leute, die schon mit Linux arbeiten. Zum Installieren brauc
 | `programme/akku-limit/` | `smc-akku.c`, Dienst und kleine Einstellungs-App |
 | `programme/leise/` | Energiemodus Leise / Ausgewogen / Power: Drossel, Lüfterkurve, Fenster und Symbol in der Leiste |
 | `programme/mac-tastatur/` | Erkennt Apple-Tastaturen und stellt die Mac-Variante des Layouts ein |
-| `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden |
+| `programme/mac-skalierung/` | Retina-Erkennung und Skalierung beim Anmelden (auch für Qt-Programme wie KDE Connect) |
 | `programme/mac-programme/` | Ersatz für Vorschau, Fotos, Mail/Kalender/Kontakte, iCloud, Pages/Numbers/Keynote; Mac-Namen in Spotlight |
 | `sprachen/` | Übersetzungen der eigenen Programme (`en.po`); Anleitung für neue Sprachen in `sprachen/README.md` |
 | `config/` | Momentaufnahme der Einstellungen, die ins ISO gehen (`skel` = neue Benutzer, `root` = System) |

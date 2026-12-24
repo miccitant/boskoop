@@ -4123,7 +4123,7 @@ def bereich_displays(fenster):
                                             os.makedirs(os.path.join(HOME, ".config/boskoop"), exist_ok=True),
                                             open(os.path.join(HOME, ".config/boskoop/skalierung"), "w").write(
                                                 "%s\n" % v)),
-                          unter=_("Gilt für neu geöffnete Programme.")))
+                          unter=_("Gilt für neu geöffnete Programme, für manche erst nach dem nächsten Anmelden.")))
     if have("boskoop-nachtschicht"):
         st = run("boskoop-nachtschicht", "status").lower()
         an = st.startswith(("an", "on", "ein")) or " an" in st.split("\n")[0] or "aktiv" in st
