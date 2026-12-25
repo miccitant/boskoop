@@ -39,8 +39,12 @@ struct acpi_smb_hc {
 	smbus_alarm_callback callback;
 	void *context;
 	bool done;
-	struct work_struct alarm_work;	/* boskoop */
+	struct work_struct alarm_work;		/* boskoop */
+	struct delayed_work rueckruf_work;	/* boskoop: Rueckruf hoechstens alle RUECKRUF_ABSTAND */
+	unsigned long rueckruf_zuletzt;
 };
+
+#define RUECKRUF_ABSTAND (2 * HZ)
 
 /* boskoop: Kernel bis 6.x: acpi_driver, ab 7.0: platform_driver */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
@@ -247,9 +251,30 @@ static inline void acpi_smbus_callback(void *context)
  * Arbeiten mit ec_max_queries=16, 250 mit 128; Akkustand minutenlang unveraendert).
  *
  * Jetzt blockiert smbus_alarm() nie: Es setzt nur "fertig" und stoesst bei einem Alarm eine einzige
- * Arbeit an (mehrere Alarme fallen zusammen). Die Arbeit liest den Alarm unter hc->lock, loescht ihn und ruft
- * wie bisher den Rueckruf des Akkutreibers.
+ * Arbeit an (mehrere Alarme fallen zusammen). Die Arbeit liest den Alarm unter hc->lock und loescht ihn.
+ *
+ * Der Rueckruf des Akkutreibers (sbs liest danach Ladegeraet und alle Akkus neu, gut ein Dutzend Transaktionen)
+ * laeuft hoechstens alle 2 Sekunden: Der Akku dieser Macs meldet Alarme fast ununterbrochen, und jedes Neulesen
+ * loest selbst wieder Meldungen aus (MacBook4,1 ohne Bremse: 4600 Meldungen pro Sekunde). Netzteil an/ab
+ * erscheint so spaetestens nach 2 Sekunden.
  */
+static void smbus_rueckruf_work(struct work_struct *work)
+{
+	struct acpi_smb_hc *hc = container_of(to_delayed_work(work), struct acpi_smb_hc, rueckruf_work);
+
+	hc->rueckruf_zuletzt = jiffies;
+	acpi_os_execute(OSL_NOTIFY_HANDLER, acpi_smbus_callback, hc);
+}
+
+static void smbus_rueckruf_planen(struct acpi_smb_hc *hc)
+{
+	unsigned long frei = hc->rueckruf_zuletzt + RUECKRUF_ABSTAND;
+
+	if (delayed_work_pending(&hc->rueckruf_work))
+		return;
+	schedule_delayed_work(&hc->rueckruf_work,
+			      time_after(frei, jiffies) ? frei - jiffies : 0);
+}
 static void smbus_alarm_work(struct work_struct *work)
 {
 	struct acpi_smb_hc *hc = container_of(work, struct acpi_smb_hc, alarm_work);
@@ -269,8 +294,7 @@ static void smbus_alarm_work(struct work_struct *work)
 		case ACPI_SBS_CHARGER:
 		case ACPI_SBS_MANAGER:
 		case ACPI_SBS_BATTERY:
-			acpi_os_execute(OSL_NOTIFY_HANDLER,
-					acpi_smbus_callback, hc);
+			smbus_rueckruf_planen(hc);
 	}
 	mutex_unlock(&hc->lock);
 }
@@ -313,6 +337,8 @@ static int acpi_smbus_hc_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	mutex_init(&hc->lock);
 	INIT_WORK(&hc->alarm_work, smbus_alarm_work);
+	INIT_DELAYED_WORK(&hc->rueckruf_work, smbus_rueckruf_work);
+	hc->rueckruf_zuletzt = jiffies - RUECKRUF_ABSTAND;
 	init_waitqueue_head(&hc->wait);
 
 	platform_set_drvdata(pdev, hc);
@@ -334,6 +360,7 @@ static void acpi_smbus_hc_remove(struct platform_device *pdev)
 
 	acpi_ec_remove_query_handler(hc->ec, hc->query_bit);
 	cancel_work_sync(&hc->alarm_work);
+	cancel_delayed_work_sync(&hc->rueckruf_work);
 	acpi_os_wait_events_complete();
 	kfree(hc);
 }
@@ -363,6 +390,8 @@ static int acpi_smbus_hc_add(struct acpi_device *device)
 		return -ENOMEM;
 	mutex_init(&hc->lock);
 	INIT_WORK(&hc->alarm_work, smbus_alarm_work);
+	INIT_DELAYED_WORK(&hc->rueckruf_work, smbus_rueckruf_work);
+	hc->rueckruf_zuletzt = jiffies - RUECKRUF_ABSTAND;
 	init_waitqueue_head(&hc->wait);
 
 	hc->ec = acpi_driver_data(acpi_dev_parent(device));
@@ -387,6 +416,7 @@ static void acpi_smbus_hc_remove(struct acpi_device *device)
 	hc = acpi_driver_data(device);
 	acpi_ec_remove_query_handler(hc->ec, hc->query_bit);
 	cancel_work_sync(&hc->alarm_work);
+	cancel_delayed_work_sync(&hc->rueckruf_work);
 	acpi_os_wait_events_complete();
 	kfree(hc);
 	device->driver_data = NULL;
@@ -398,4 +428,4 @@ module_acpi_driver(acpi_smb_hc_driver);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Alexey Starikovskiy");
 MODULE_DESCRIPTION("ACPI SMBus HC driver (boskoop: Alarm ausserhalb der EC-Abfragen)");
-MODULE_VERSION("1.0-boskoop");
+MODULE_VERSION("1.1-boskoop");
