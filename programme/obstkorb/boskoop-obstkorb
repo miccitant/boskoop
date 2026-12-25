@@ -48,8 +48,30 @@ REIHENFOLGE = os.path.join(KONF, "obstkorb.json")
 # fertig gerechnete Symbole, verschwommenes Schreibtischbild und Suchwoerter: beim naechsten Start sofort da
 LAGER = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "boskoop", "obstkorb")
 LUPE = "/usr/local/bin/boskoop-spotlight-fenster"
-# zur Fehlersuche: BOSKOOP_OBSTKORB_PROTOKOLL=datei schreibt jedes Roll-Ereignis mit
+# zur Fehlersuche: BOSKOOP_OBSTKORB_PROTOKOLL=datei schreibt jedes Roll-Ereignis mit und wer ihn oeffnet,
+# schliesst und ihm den Fokus nimmt
 PROTOKOLL = open(os.environ["BOSKOOP_OBSTKORB_PROTOKOLL"], "a") if os.environ.get("BOSKOOP_OBSTKORB_PROTOKOLL") else None
+
+
+def protokoll(was, vorne=False):
+    """Eine Zeile fuer die Fehlersuche: was, von wo im Programm aufgerufen, auf Wunsch welches Fenster gerade vorne ist"""
+    if not PROTOKOLL:
+        return
+    zeit, r, wer = time.monotonic(), sys._getframe(1), []
+    while r is not None and len(wer) < 5:
+        wer.append("%s:%d" % (r.f_code.co_name, r.f_lineno))
+        r = r.f_back
+    if vorne:
+        import subprocess
+        try:
+            nr = subprocess.run(["xprop", "-root", "-notype", "_NET_ACTIVE_WINDOW"], capture_output=True, text=True,
+                                timeout=2).stdout.partition("#")[2].split(",")[0].split()[0]
+            klasse = subprocess.run(["xprop", "-id", nr, "-notype", "WM_CLASS"], capture_output=True, text=True,
+                                    timeout=2).stdout.strip()
+            was += "  vorne: %s %s" % (nr, klasse.partition("=")[2].strip() or "?")
+        except (OSError, subprocess.SubprocessError, IndexError):
+            pass
+    print("%.3f %s  [%s]" % (zeit, was, " < ".join(wer)), file=PROTOKOLL, flush=True)
 
 
 def _sprache():
@@ -476,7 +498,7 @@ class Fenster(Gtk.Window):
         self.connect("key-press-event", self.taste)
         self.connect("key-release-event", self.taste_los)
         self.connect("focus-out-event", self.fokus_weg)
-        self.connect("focus-in-event", lambda *_a: setattr(self, "hatte_fokus", True))
+        self.connect("focus-in-event", lambda *_a: (protokoll("Fokus da"), setattr(self, "hatte_fokus", True), False)[-1])
         self.connect("delete-event", lambda *_a: self.schliessen() or True)
         self.connect("size-allocate", lambda *_a: self.masse())
 
@@ -1367,6 +1389,7 @@ class Fenster(Gtk.Window):
     def oeffnen(self):
         if self.offen and self.anim is None:
             return
+        protokoll("oeffnen, ohne Bewegung: %s, durchsichtig: %s" % (reduziert(), self.durchsichtig))
         self.daten()
         mon, nummer = self.monitor()
         geo = mon.get_geometry()
@@ -1420,6 +1443,7 @@ class Fenster(Gtk.Window):
     def schliessen(self, sofort=False):
         if not self.offen:
             return
+        protokoll("schliessen", vorne=True)
         if self.anim and self.anim[0] == "zu":
             return
         if sofort or reduziert() or not self.durchsichtig:
@@ -1464,6 +1488,7 @@ class Fenster(Gtk.Window):
 
     def fokus_weg(self, *_a):
         # wie am Mac: wer woanders hinklickt oder mit ⌘Tab wechselt, schliesst den Obstkorb
+        protokoll("Fokus weg, frisch: %s" % self.frisch(), vorne=True)
         if self.frisch():
             return False
         if self.offen and self.hatte_fokus and self.anim is None and self.zieh is None and self.dock_k is None:
@@ -1596,6 +1621,7 @@ class Fenster(Gtk.Window):
             return False
         if ev.button == 3:
             return True   # Menue erst beim Loslassen (sonst schliesst das Loslassen es gleich wieder)
+        protokoll("Klick bei %d,%d, %d ms nach dem Oeffnen" % (ev.x, ev.y, ev.time - self.auf_zeit))
         if self.frisch(ev.time):
             self.druck = None
             return True   # zweiter Klick eines Doppelklicks aufs Dock-Symbol
@@ -2421,6 +2447,7 @@ class Obstkorb:
         GLib.idle_add(self.fenster.vorladen, priority=GLib.PRIORITY_LOW)
 
     def signal(self):
+        protokoll("Signal vom Dock, offen: %s" % self.fenster.offen)
         if self.fenster.offen and self.fenster.frisch():
             return True       # doppelt geklickt: offen lassen
         if self.fenster.offen and not (self.fenster.anim and self.fenster.anim[0] == "zu"):
