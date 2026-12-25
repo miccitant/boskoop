@@ -23,7 +23,8 @@ Teile:
 - `boskoop-softwareupdate`: öffnet die Seite (`--jetzt` installiert gleich). Mit `--melder` (Autostart, nur für
   Administratoren, nicht auf dem Live-Stick) sieht es 15 Minuten nach der Anmeldung und dann alle 6 Stunden nach
   und meldet neue Updates mit „Jetzt aktualisieren“; nach einem Update, das einen Neustart braucht, erinnert es
-  einmal daran (auch nach automatischen Updates).
+  einmal daran (auch nach automatischen Updates). Diese Suche läuft mit `--nebenbei`: nur mit Rechenzeit, die sonst
+  niemand braucht (auf einem MacBook von 2008 ließ sie sonst ein Video ruckeln).
 
 Mints Aktualisierungsverwaltung bleibt für Fortgeschrittene da („Erweitert …“ auf der Seite).
 

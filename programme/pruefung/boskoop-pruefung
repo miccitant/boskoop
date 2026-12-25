@@ -1,0 +1,864 @@
+#!/usr/bin/python3 -I
+"""boskoop-pruefung: wie stabil und wie fluessig laeuft boskoop auf diesem Mac?
+
+Misst rund 7 Minuten lang und schreibt einen Bericht nach ~/boskoop-pruefung.txt. Aendert nichts am System: Es liest,
+oeffnet kurz eigene Fenster und schliesst sie wieder. Mit Passwort (sudo) werden nur Protokolle und Zaehler gelesen.
+
+  boskoop-pruefung              alles messen
+  boskoop-pruefung --schnell    kurz (rund 2 Minuten), zum Vergleichen nach einer Aenderung
+  boskoop-pruefung --nur=NAME   nur ein Teil: leerlauf, einstellungen, stabilitaet, zram, fluessig, browser
+  boskoop-pruefung --vergleich  Firefox mit verschiedenen Grafikwegen vergleichen, dazu Abstuerze und Uhr (rund 5 Minuten)
+  boskoop-pruefung --ohne-sudo  ohne Passwort, dafuer ohne Systemprotokoll und SSD-Werte
+
+Teile: 1 Mac und Einstellungen, 2 Stabilitaet (Protokolle, Abstuerze), 3 Leerlauf, 4 Fluessigkeit (Fenster schieben und
+vergroessern, Dock, Schreibtische, Programme oeffnen), 5 Browser (Scrollen und Video in Firefox, leeres Extra-Profil).
+Namen von Rechner, Konto, WLAN und Adressen werden im Bericht ersetzt; Fenstertitel und Dateien liest es nicht.
+
+boskoop-pruefung: measures how stable and smooth boskoop runs on this Mac. Read-only, report in ~/boskoop-pruefung.txt.
+"""
+import collections, ctypes, ctypes.util, getpass, glob, json, os, re, shutil, signal, socket, subprocess, sys, tempfile
+import threading, time
+
+SCHNELL = "--schnell" in sys.argv
+SUDO = "--ohne-sudo" not in sys.argv
+NUR = [a[6:] for a in sys.argv if a.startswith("--nur=")]
+VERGLEICH = "--vergleich" in sys.argv
+HOME = os.path.expanduser("~")
+ZIEL = os.environ.get("PRUEFUNG_ZIEL") or os.path.join(HOME, "boskoop-pruefung.txt")
+TAKT = os.sysconf("SC_CLK_TCK")
+KERNE = os.cpu_count() or 1
+teile, urteile = [], []          # Berichtstext; (gut?, Satz)
+TMP = tempfile.mkdtemp(prefix="boskoop-pruefung-")
+
+
+# ------------------------------------------------------------------------------------------------ Hilfen
+def lies(p):
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def lauf(*args, frist=25, sudo=False, eingabe=None):
+    if sudo:
+        if not SUDO:
+            return ""
+        args = ("sudo", "-n") + args
+    try:
+        r = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=frist, text=True,
+                           errors="replace", input=eingabe, stdin=None if eingabe else subprocess.DEVNULL,
+                           env=dict(os.environ, LC_ALL="C.UTF-8"))
+        return r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return "(%s: %s)" % (args[0], type(e).__name__)
+
+
+def teil(titel, text=""):
+    teile.append("\n=== %s ===\n%s" % (titel, text))
+
+
+def zeig(satz):
+    print(satz, flush=True)
+
+
+def urteil(gut, satz):
+    urteile.append((gut, satz))
+
+
+def zahl(werte, p):
+    w = sorted(werte)
+    return w[min(len(w) - 1, int(len(w) * p))] if w else 0.0
+
+
+def stat_text(werte, einheit="ms"):
+    if not werte:
+        return "keine Werte"
+    return "n=%d  Mitte %.1f  p95 %.1f  p99 %.1f  laengste %.1f %s" % (
+        len(werte), zahl(werte, .5), zahl(werte, .95), zahl(werte, .99), max(werte), einheit)
+
+
+# ------------------------------------------------------------------------------------------------ Zaehler
+def prozesse():
+    """pid -> (Name, CPU-Ticks, Startzeit)"""
+    erg = {}
+    for d in glob.glob("/proc/[0-9]*"):
+        t = lies(d + "/stat")
+        i = t.rfind(")")
+        if i < 0:
+            continue
+        f = t[i + 2:].split()
+        name = t[t.index("(") + 1:i]
+        if name.startswith("python3"):          # welches Python-Programm? nur der Dateiname, keine Argumente
+            args = lies(d + "/cmdline").split("\0")
+            if "-c" in args[1:4]:
+                args = ["", "(diese Messung)" if "XOpenDisplay" in args[-1] or "XOpenDisplay" in " ".join(args) else "-c"]
+            for a in args[1:4]:
+                if a == "(diese Messung)":
+                    name = a
+                    break
+                if a and not a.startswith("-"):
+                    name = "py:" + os.path.basename(a)
+                    break
+        erg[int(d[6:])] = (re.sub(r"kworker/\S*?[:/][^-+]*", "kworker", name), int(f[11]) + int(f[12]), f[19])
+    return erg
+
+
+def aufwachen():
+    erg = collections.Counter()
+    for d in glob.glob("/proc/[0-9]*"):
+        n = 0
+        for s in glob.glob(d + "/task/*/status"):
+            m = re.search(r"^voluntary_ctxt_switches:\s*(\d+)", lies(s), re.M)
+            n += int(m[1]) if m else 0
+        erg[int(d[6:])] = n
+    return erg
+
+
+def cpu():
+    f = [int(x) for x in lies("/proc/stat").split("\n")[0].split()[1:9]]
+    return f                                    # user nice system idle iowait irq softirq steal
+
+
+def druck():
+    erg = {}
+    for w in ("cpu", "memory", "io"):
+        m = re.search(r"some .*total=(\d+)", lies("/proc/pressure/" + w))
+        erg[w] = int(m[1]) if m else 0
+    return erg
+
+
+def vm():
+    return {k: int(v) for k, v in (z.split() for z in lies("/proc/vmstat").split("\n") if z)
+            if k in ("pswpin", "pswpout", "pgmajfault", "allocstall_normal", "allocstall_movable", "compact_stall")}
+
+
+class Messung:
+    """with Messung() as m: ...   danach m.text(): was hat der Mac in dieser Zeit gearbeitet?"""
+    def __enter__(self):
+        self.p, self.c, self.d, self.v, self.t = prozesse(), cpu(), druck(), vm(), time.monotonic()
+        return self
+
+    def __exit__(self, *_):
+        self.dauer = time.monotonic() - self.t
+        p2, c2, d2, v2 = prozesse(), cpu(), druck(), vm()
+        self.last = collections.Counter()
+        for pid, (name, tick, start) in p2.items():
+            alt = self.p.get(pid)
+            diff = tick - (alt[1] if alt and alt[2] == start else 0)
+            if pid != os.getpid() and diff > 0:
+                self.last[name] += diff * 100.0 / TAKT / self.dauer
+            elif diff > 0:
+                self.last["(diese Messung)"] += diff * 100.0 / TAKT / self.dauer
+        diff = [b - a for a, b in zip(self.c, c2)]
+        ges = sum(diff) or 1
+        self.cpu = 100.0 * (ges - diff[3] - diff[4]) / ges
+        self.warten = 100.0 * diff[4] / ges
+        self.stau = {k: (d2[k] - self.d[k]) / 1e4 / self.dauer for k in d2}
+        self.vm = {k: v2[k] - self.v.get(k, 0) for k in v2 if v2[k] != self.v.get(k, 0)}
+
+    def text(self, n=8):
+        return "Prozessor %.0f %% (von %d Kernen zusammen), auf Platte gewartet %.0f %%\n" % (self.cpu, KERNE, self.warten) + \
+            "Stau: cpu %.1f %%  speicher %.1f %%  platte %.1f %%   %s\n" % (
+                self.stau["cpu"], self.stau["memory"], self.stau["io"], self.vm or "") + \
+            "  " + "\n  ".join("%5.1f %%  %s" % (w, k) for k, w in self.last.most_common(n))
+
+
+class XPing:
+    """Eigene X-Verbindung in einem eigenen Prozess: wie schnell antwortet die Grafik alle 10 ms?"""
+    CODE = """
+import ctypes, ctypes.util, signal, sys, time
+x = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p; x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+d = x.XOpenDisplay(None)
+if not d: sys.exit(1)
+w = []; an = [True]
+signal.signal(signal.SIGTERM, lambda *a: an.__setitem__(0, False))
+print("da", flush=True)
+while an[0] and len(w) < 60000:
+    t = time.perf_counter(); x.XSync(d, 0); w.append((time.perf_counter() - t) * 1000); time.sleep(.01)
+print(" ".join("%.2f" % z for z in w))
+"""
+
+    def __enter__(self):
+        self.werte = []
+        try:
+            self.p = subprocess.Popen([sys.executable, "-I", "-c", self.CODE], stdout=subprocess.PIPE, text=True)
+            self.p.stdout.readline()
+        except OSError:
+            self.p = None
+        return self
+
+    def __exit__(self, *_):
+        if self.p:
+            self.p.terminate()
+            try:
+                self.werte = [float(z) for z in self.p.communicate(timeout=10)[0].split()]
+            except (subprocess.TimeoutExpired, ValueError):
+                self.p.kill()
+
+
+class XFenster:
+    """Fensterliste, Titel, Schliessen und Schreibtische direkt ueber X (EWMH), ohne Wnck"""
+    def __init__(self):
+        x = self.x = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+        P, L = ctypes.c_void_p, ctypes.c_ulong
+        x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = P, [ctypes.c_char_p]
+        x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = L, [P]
+        x.XInternAtom.restype, x.XInternAtom.argtypes = L, [P, ctypes.c_char_p, ctypes.c_int]
+        x.XGetWindowProperty.argtypes = [P, L, L, ctypes.c_long, ctypes.c_long, ctypes.c_int, L, P, P, P, P, P]
+        x.XSendEvent.argtypes = [P, L, ctypes.c_int, ctypes.c_long, P]
+        x.XFree.argtypes = x.XFlush.argtypes = [P]
+        # Fenster duerfen zwischendurch verschwinden (BadWindow): nicht beenden. Gilt nur fuer unsere Verbindung,
+        # Fehler der anderen (GTK) gehen an deren eigene Behandlung.
+        H = ctypes.CFUNCTYPE(ctypes.c_int, P, P)
+        x.XSetErrorHandler.restype, x.XSetErrorHandler.argtypes = P, [P]
+        self.d = x.XOpenDisplay(None)
+        if not self.d:
+            raise RuntimeError("kein X")
+
+        def egal(d, e):
+            return 0 if d == self.d or not self.alt else self.alt(d, e)
+        self.alt = None
+        self.h = H(egal)
+        alt = x.XSetErrorHandler(ctypes.cast(self.h, P))
+        self.alt = H(alt) if alt else None
+        self.w = x.XDefaultRootWindow(self.d)
+
+    def lies(self, fenster, name):
+        art, form, n, rest, wert = ctypes.c_ulong(), ctypes.c_int(), ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_void_p()
+        r = self.x.XGetWindowProperty(self.d, fenster, self.x.XInternAtom(self.d, name.encode(), 0), 0, 4096, 0, 0,
+            *(ctypes.byref(v) for v in (art, form, n, rest, wert)))
+        if r or not wert.value:
+            return []
+        if form.value == 32:
+            erg = list(ctypes.cast(wert, ctypes.POINTER(ctypes.c_ulong))[:n.value])
+        else:
+            erg = ctypes.string_at(wert, n.value)
+        self.x.XFree(wert)
+        return erg
+
+    def alle(self):
+        return self.lies(self.w, "_NET_CLIENT_LIST")
+
+    def titel(self, fenster):
+        t = self.lies(fenster, "_NET_WM_NAME")
+        return t.decode("utf-8", "replace") if isinstance(t, bytes) else ""
+
+    def bitte(self, fenster, name, *daten):
+        class E(ctypes.Structure):
+            _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send", ctypes.c_int), ("d", ctypes.c_void_p),
+                        ("window", ctypes.c_ulong), ("art", ctypes.c_ulong), ("format", ctypes.c_int),
+                        ("l", ctypes.c_long * 5), ("fuell", ctypes.c_long * 24)]
+        e = E(type=33, send=1, d=self.d, window=fenster, art=self.x.XInternAtom(self.d, name.encode(), 0), format=32)
+        for i, v in enumerate(daten):
+            e.l[i] = v
+        self.x.XSendEvent(self.d, self.w, 0, 0x180000, ctypes.byref(e))
+        self.x.XFlush(self.d)
+
+    def schliessen(self, fenster):
+        self.bitte(fenster, "_NET_CLOSE_WINDOW", 0, 2)
+
+
+# ------------------------------------------------------------------------------------------------ 1 Mac und Einstellungen
+def einstellungen():
+    zeig("2/5  Mac und Einstellungen ansehen ...")
+    teil("MAC", "\n".join([
+        lies("/sys/class/dmi/id/product_name"), lauf("uname", "-rv"), lies("/proc/cmdline"),
+        lauf("dpkg-query", "-W", "-f=${Package} ${Version}\n", "boskoop", "xfwm4", "plank", "firefox", "xserver-xorg-core",
+             "xserver-xorg-video-intel", "libgl1-mesa-dri", "libgl1-amber-dri", "touchegg", "xfce4-panel"),
+        lauf("lscpu").split("Vulnerab")[0]]))
+    g = []
+    for p in sorted(glob.glob("/sys/devices/system/cpu/cpufreq/policy*")):
+        g.append(" ".join("%s=%s" % (n, lies(p + "/" + n)) for n in (
+            "scaling_driver", "scaling_governor", "scaling_min_freq", "scaling_max_freq", "scaling_cur_freq")))
+    for f in ("up_threshold", "sampling_rate", "rate_limit_us"):
+        g += [q + "=" + lies(q) for q in glob.glob("/sys/devices/system/cpu/cpufreq/*/" + f)
+              + glob.glob("/sys/devices/system/cpu/cpufreq/policy*/*/" + f)]
+    g.append("cpuidle " + lies("/sys/devices/system/cpu/cpuidle/current_driver") + " " + " ".join(
+        "%s:%s" % (lies(s + "/name"), lies(s + "/time")) for s in sorted(glob.glob("/sys/devices/system/cpu/cpu0/cpuidle/state*"))))
+    g.append(lauf("leise", "status"))
+    teil("TAKT UND MODUS", "\n".join(g))
+    teil("SPEICHER", "\n".join([lauf("free", "-m"), lies("/proc/swaps"), lauf("zramctl"), " ".join(
+        "%s=%s" % (n, lies("/proc/sys/vm/" + n)) for n in ("swappiness", "page-cluster", "vfs_cache_pressure", "dirty_ratio",
+        "dirty_background_ratio", "dirty_bytes", "watermark_scale_factor", "watermark_boost_factor", "min_free_kbytes",
+        "compaction_proactiveness")), "lru_gen " + lies("/sys/kernel/mm/lru_gen/enabled") + " min_ttl "
+        + lies("/sys/kernel/mm/lru_gen/min_ttl_ms"), "thp " + lies("/sys/kernel/mm/transparent_hugepage/enabled") + " defrag "
+        + lies("/sys/kernel/mm/transparent_hugepage/defrag"), "ksm " + lies("/sys/kernel/mm/ksm/run"),
+        "zswap " + lies("/sys/module/zswap/parameters/enabled")]))
+    pl = []
+    for d in glob.glob("/sys/block/sd*") + glob.glob("/sys/block/nvme*"):
+        pl.append(os.path.basename(d) + " " + " ".join("%s=%s" % (n, lies(d + "/queue/" + n)) for n in (
+            "rotational", "scheduler", "read_ahead_kb", "nr_requests", "discard_max_bytes")))
+    teil("PLATTE", "\n".join(pl + [lauf("findmnt", "-no", "FSTYPE,OPTIONS", "/"), lauf("df", "-h", "/"),
+                                  lauf("systemctl", "is-enabled", "fstrim.timer")]))
+    x = lies("/var/log/Xorg.0.log")
+    teil("GRAFIK", "\n".join([lauf("glxinfo", "-B"),
+        "\n".join(z for z in x.split("\n") if re.search(
+            r"\((EE|WW)\)|LoadModule|glamor|DRI[23]|AccelMethod|TearFree|SNA|UXA|Vblank|EXA|Direct rendering|swap", z))[:5000],
+        " ".join("%s=%s" % (n, lies("/sys/module/i915/parameters/" + n)) for n in (
+            "enable_fbc", "enable_psr", "modeset", "enable_guc", "fastboot", "reset")),
+        "Umgebung: " + " ".join("%s=%s" % (k, os.environ[k]) for k in sorted(os.environ) if re.match(
+            r"MESA|LIBGL|MOZ_|GDK_|GSK_|QT_|GTK_|vblank|CLUTTER|XFWM", k)),
+        lauf("ls", "/etc/X11/xorg.conf.d", "/usr/share/X11/xorg.conf.d")]))
+    xf = []
+    for k in ("xfwm4", "xsettings", "xfce4-desktop", "xfce4-panel", "xfce4-session"):
+        t = lauf("xfconf-query", "-c", k, "-lv")
+        if k == "xfwm4":
+            t = "\n".join(z for z in t.split("\n") if re.search(r"compos|shadow|opacity|vblank|box_|theme|workspace_count|zoom|"
+                          r"unredirect|sync|prevent|tile|cycle|placement|snap|title_font", z))
+        if k == "xfce4-desktop":
+            t = "\n".join(z for z in t.split("\n") if not re.search(r"image|last|path", z))
+        xf.append("[%s]\n%s" % (k, t))
+    teil("XFCE", "\n".join(xf))
+    teil("DOCK", lauf("dconf", "dump", "/net/launchpad/plank/"))
+    teil("BOSKOOP", "\n".join([lies(HOME + "/.config/boskoop/extras.json"), " ".join(sorted(
+        os.path.basename(p) for p in glob.glob(HOME + "/.config/boskoop/*"))),
+        "/etc/boskoop: " + " ".join(sorted(os.path.basename(p) for p in glob.glob("/etc/boskoop/*"))),
+        lauf("boskoop-akku-sbs", "status") if shutil.which("boskoop-akku-sbs") else "",
+        "sbshc " + lies("/sys/module/sbshc/version"), lauf("dkms", "status"),
+        lauf("boskoop-sparsam", "status") if shutil.which("boskoop-sparsam") else ""]))
+    auto = []
+    for d in ("/etc/xdg/autostart", HOME + "/.config/autostart"):
+        for p in sorted(glob.glob(d + "/*.desktop")):
+            t = lies(p)
+            aus = re.search(r"^(Hidden=true|X-GNOME-Autostart-enabled=false)", t, re.M | re.I)
+            auto.append("%s%s%s" % ("- " if aus else "+ ", "~" if d.startswith(HOME) else "", os.path.basename(p)))
+    teil("AUTOSTART (+ an, - aus, ~ im Konto)", "  ".join(auto))
+    teil("STARTZEIT", "\n".join([lauf("systemd-analyze"), "\n".join(lauf("systemd-analyze", "blame").split("\n")[:20]),
+                                 lauf("systemd-analyze", "critical-chain")]))
+    teil("DIENSTE", " ".join(z.split()[0] for z in lauf("systemctl", "list-units", "--type=service", "--state=running",
+        "--no-legend", "--plain").split("\n") if z.split()) + "\nim Konto: " + " ".join(z.split()[0] for z in lauf(
+        "systemctl", "--user", "list-units", "--type=service", "--state=running", "--no-legend", "--plain").split("\n")
+        if z.split()) + "\nZeitgeber:\n" + lauf("systemctl", "list-timers", "--no-legend", "--no-pager"))
+    prefs = glob.glob("/usr/lib/firefox/defaults/pref/*.js") + glob.glob("/etc/firefox/pref/*.js") + \
+        glob.glob("/usr/lib/firefox/*.cfg") + glob.glob("/etc/firefox/policies/*.json") + \
+        glob.glob("/usr/lib/firefox/distribution/*.json")
+    teil("FIREFOX-VORGABEN", "\n".join("[%s]\n%s" % (p, lies(p)[:3500]) for p in prefs))
+
+
+# ------------------------------------------------------------------------------------------------ 2 Stabilitaet
+def abstuerze():
+    """Welche Programme sind abgestuerzt (ohne Claude Code: das braucht Prozessorbefehle, die ein Core 2 nicht hat)?"""
+    t = lauf("coredumpctl", "list", "--no-pager", "--no-legend", "-q", sudo=True)
+    zeilen = [z for z in t.split("\n") if z.strip() and "/claude" not in z]
+    n_claude = len([z for z in t.split("\n") if "/claude" in z])
+    aus, gesehen = ["%d Abstuerze, dazu %d von Claude Code" % (len(zeilen), n_claude)] + zeilen[-40:], set()
+    for z in reversed(zeilen):
+        m = re.search(r"\s(\d+)\s+\d+\s+\d+\s+(SIG\w+|\S+)\s+\S+\s+(\S+)", z)
+        if not m or m[3] in gesehen or len(gesehen) >= 5:
+            continue
+        gesehen.add(m[3])
+        info = lauf("coredumpctl", "info", "--no-pager", "-q", m[1], sudo=True, frist=40).split("\n")
+        aus.append("\n--- " + m[3])
+        aus += [i[:200] for i in info if re.search(r"^\s*(Signal|Timestamp|Message|Unit|Slice|Hostname)|^\s*#\d+ ", i)
+                and "Hostname" not in i][:34]
+    teil("ABSTUERZE IM EINZELNEN", "\n".join(aus))
+
+
+def uhr():
+    """Wie teuer ist ein Blick auf die Uhr? Firefox und Xorg tun das sehr oft; ohne TSC geht jeder ueber den Chipsatz."""
+    n = 200000
+    t = time.perf_counter()
+    for _ in range(n):
+        time.monotonic()
+    a = (time.perf_counter() - t) / n * 1e9
+    t = time.perf_counter()
+    for _ in range(n):
+        id(n)
+    b = (time.perf_counter() - t) / n * 1e9
+    d = "/sys/devices/system/clocksource/clocksource0/"
+    teil("UHR", "Quelle %s (moeglich: %s), ein Blick kostet %.0f ns" % (
+        lies(d + "current_clocksource"), lies(d + "available_clocksource"), a - b))
+
+
+def zram():
+    """Wie schnell lagert dieser Prozessor aus? Verglichen auf einem eigenen, zweiten zram-Geraet, das danach wieder weg
+    ist; der echte Auslagerungsspeicher bleibt unberuehrt. Muster: Programmcode von Firefox (rund 48 MB)."""
+    if not SUDO:
+        return
+    muster = next((p for p in ("/usr/lib/firefox/libxul.so", "/usr/lib/x86_64-linux-gnu/libLLVM.so.20.1") if os.path.exists(p)), None)
+    teil("ZRAM", "im Einsatz: %s\n%s" % (lies("/sys/block/zram0/comp_algorithm"), lauf("sh", "-c", """
+modprobe zram; N=$(cat /sys/class/zram-control/hot_add) || exit 0
+G=/sys/block/zram$N; D=/dev/zram$N; trap 'echo 1 > $G/reset; echo $N > /sys/class/zram-control/hot_remove' EXIT
+udevadm settle -t 5; cat "$1" > /dev/null
+for A in zstd lzo-rle lz4 zstd lzo-rle lz4; do
+  echo 1 > $G/reset; echo $A > $G/comp_algorithm 2>/dev/null || { echo "$A: gibt es nicht"; continue; }
+  echo 64M > $G/disksize
+  S=$(dd if="$1" of=$D bs=4k count=12288 oflag=direct 2>&1 | tail -1 | sed 's/.*copied, //')
+  L=$(dd if=$D of=/dev/null bs=4k count=12288 iflag=direct 2>&1 | tail -1 | sed 's/.*copied, //')
+  set -- "$1" $(cat $G/mm_stat)
+  echo "$A: auslagern $S, zurueckholen $L, $(( $2 / 1048576 )) MB werden $(( $4 / 1048576 )) MB"
+done""", "zram", muster or "/proc/kallsyms", sudo=True, frist=60)))
+
+
+def stabilitaet():
+    zeig("3/5  Stabilitaet: Protokolle und Abstuerze ansehen ...")
+    aus = lauf("systemctl", "--failed", "--no-legend", "--plain")
+    aus_k = lauf("systemctl", "--user", "--failed", "--no-legend", "--plain")
+    teil("FEHLGESCHLAGENE DIENSTE", aus + "\nim Konto:\n" + aus_k)
+    n = len([z for z in (aus + "\n" + aus_k).split("\n") if ".service" in z or ".mount" in z])
+    urteil(not n, "%d Dienst(e) fehlgeschlagen" % n if n else "Alle Dienste laufen")
+
+    def zaehle(text, hoechstens=45):
+        c, muster = collections.Counter(), {}
+        for z in text.split("\n"):
+            m = re.match(r"^\S+\s+\d+\s+[\d:]+\s+\S+\s+(.*)$", z)
+            t = m[1] if m else z
+            k = re.sub(r"0x[0-9a-f]+|\b[0-9a-f]{8,}\b|\d+", "#", t)
+            c[k] += 1
+            muster.setdefault(k, t[:230])
+        return "\n".join("%5dx %s" % (a, muster[k]) for k, a in c.most_common(hoechstens))
+
+    fehler = lauf("journalctl", "-b", "-p", "err", "--no-pager", "-q", "-o", "short", sudo=True)
+    warn = lauf("journalctl", "-b", "-k", "-p", "warning", "--no-pager", "-q", "-o", "short", sudo=True)
+    konto = lauf("journalctl", "-b", "--user", "-p", "warning", "--no-pager", "-q", "-o", "short")
+    teil("FEHLER SEIT DEM START (gezaehlt)", zaehle(fehler))
+    teil("KERNEL-WARNUNGEN SEIT DEM START (gezaehlt)", zaehle(warn))
+    teil("WARNUNGEN IM KONTO SEIT DEM START (gezaehlt)", zaehle(konto))
+    xse = lies(HOME + "/.xsession-errors")
+    teil("XSESSION-ERRORS (gezaehlt, letzte 4000 Zeilen von %d)" % xse.count("\n"), zaehle("\n".join(xse.split("\n")[-4000:]), 30))
+    woche = lauf("journalctl", "--since", "-14 days", "--no-pager", "-q", "-o", "short", "-g",
+                 r"GPU HANG|gpu hang|Resetting chip|blocked for more than|soft lockup|hard LOCKUP|Out of memory|oom-kill|"
+                 r"Low memory! Killing|segfault|general protection|trap invalid opcode|dumped core|Machine check|I/O error|"
+                 r"EXT4-fs error|thermal.*critical|BUG:|Oops|WARNING: CPU|Watchdog timeout", sudo=True, frist=60)
+    teil("SCHWERE FEHLER IN 14 TAGEN (gezaehlt)", zaehle(woche))
+    m = len([z for z in woche.split("\n") if z and not z.startswith("(")])
+    urteil(not m, "%d schwere Eintraege (Absturz, Haenger, Speicher voll) in 14 Tagen" % m if m else "Keine schweren Fehler in 14 Tagen")
+    teil("ABSTUERZE", "\n".join([lauf("ls", "-l", "--time-style=long-iso", "/var/crash"),
+                                 lauf("coredumpctl", "list", "--no-pager", "-q", "--since", "-14 days", sudo=True)[-3000:]]))
+    starts = lauf("journalctl", "--list-boots", "--no-pager", "-q", sudo=True)
+    unsauber = []
+    for i in range(1, 6):
+        t = lauf("journalctl", "-b", "-%d" % i, "-n", "40", "--no-pager", "-q", "-o", "cat", sudo=True)
+        if t and "-- No entries" not in t and "No journal boot" not in t and "no persistent" not in t and not re.search(
+                r"Journal stopped|Reached target (Power|System (Reboot|Power)|reboot|poweroff)|Shutting down|systemd-shutdown", t):
+            unsauber.append(str(i))
+    teil("STARTS", starts[-1500:] + "\nohne sauberes Ausschalten beendet (von den letzten 5): " + (", ".join(unsauber) or "keiner"))
+    if SUDO:
+        urteil(not unsauber, "%d der letzten 5 Sitzungen endeten hart (Haenger, Akku leer oder Ein-Taste)" % len(unsauber)
+               if unsauber else "Die letzten Sitzungen wurden sauber beendet")
+    teil("RUHEZUSTAND", lies("/sys/power/state") + " " + lies("/sys/power/mem_sleep") + "\n" + lauf(
+        "journalctl", "--since", "-14 days", "-k", "--no-pager", "-q", "-o", "short", "-g",
+        r"PM: suspend (entry|exit)|failed to (suspend|resume)|resume (devices )?took|Some devices failed", sudo=True)[-2500:])
+    teil("SSD", re.sub(r"(?im)^(serial number|lu wwn.*?):.*$", r"\1: (weg)", lauf("smartctl", "-H", "-A", "-i",
+         "/dev/sda", sudo=True)) if shutil.which("smartctl") else "smartctl fehlt")
+    teil("TEMPERATUR", lauf("sensors") + "\ngedrosselt: " + " ".join(lies(p) for p in glob.glob(
+        "/sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_count")))
+
+
+# ------------------------------------------------------------------------------------------------ 3 Leerlauf
+def leerlauf():
+    s = 20 if SCHNELL else 90
+    zeig("1/5  Leerlauf messen (%d Sekunden, bitte nichts anfassen) ..." % s)
+    time.sleep(8)
+    irq1, gpe1, a1 = lies("/proc/interrupts"), lies("/sys/firmware/acpi/interrupts/gpe_all"), aufwachen()
+    ctx1 = int(re.search(r"^ctxt (\d+)", lies("/proc/stat"), re.M)[1])
+    with XPing() as x, Messung() as m:
+        time.sleep(s)
+    ctx2 = int(re.search(r"^ctxt (\d+)", lies("/proc/stat"), re.M)[1])
+    irq2, gpe2, a2, p = lies("/proc/interrupts"), lies("/sys/firmware/acpi/interrupts/gpe_all"), aufwachen(), prozesse()
+    w = collections.Counter()
+    for pid, n in a2.items():
+        if pid in a1 and pid in p and pid != os.getpid():
+            w[p[pid][0]] += (n - a1[pid]) / m.dauer
+
+    def irq(t):
+        e = {}
+        for z in t.split("\n")[1:]:
+            f = z.split()
+            zahlen = [int(q) for q in f[1:1 + KERNE] if q.isdigit()]
+            if zahlen:
+                e[f[0] + " " + " ".join(f[1 + KERNE:])[-45:]] = sum(zahlen)
+        return e
+    i1, i2 = irq(irq1), irq(irq2)
+    ri = collections.Counter({k: (v - i1.get(k, 0)) / m.dauer for k, v in i2.items()})
+    gpe = 0
+    try:
+        gpe = (int(gpe2.split()[0]) - int(gpe1.split()[0])) / m.dauer
+    except (IndexError, ValueError):
+        pass
+    haengt = sum(1 for d in glob.glob("/proc/[0-9]*/stat") if re.search(r"\) D ", lies(d)))
+    teil("LEERLAUF", m.text(18) + "\nKontextwechsel %.0f/s, ACPI-Meldungen %.0f/s, blockierte Aufgaben %d, Last %s\n" % (
+        (ctx2 - ctx1) / m.dauer, gpe, haengt, lies("/proc/loadavg")) + "Antwort der Grafik: " + stat_text(x.werte)
+        + "\nAufwachen pro Sekunde (die Messung selbst weckt Xorg 100x/s):\n  " + "\n  ".join(
+            "%6.1f  %s" % (n, k) for k, n in w.most_common(25)) + "\nUnterbrechungen pro Sekunde:\n  " + "\n  ".join(
+            "%6.1f  %s" % (n, k) for k, n in ri.most_common(12)))
+    urteil(m.cpu < 10, "Leerlauf braucht %.0f %% Prozessor" % m.cpu)
+
+    # Speicher je Programm (PSS: geteilter Speicher anteilig)
+    code = ("import glob\nfor d in glob.glob('/proc/[0-9]*'):\n try:\n  t=open(d+'/smaps_rollup').read(); "
+            "g=lambda n:int(t.split(chr(10)+n+':')[1].split()[0]); print(d[6:],g('Pss'),g('SwapPss'))\n except Exception: pass")
+    t = lauf("/usr/bin/python3", "-I", "-c", code, sudo=SUDO, frist=60)
+    pss, tausch = collections.Counter(), collections.Counter()
+    for z in t.split("\n"):
+        f = z.split()
+        if len(f) == 3 and f[0].isdigit() and int(f[0]) in p:
+            pss[p[int(f[0])][0]] += int(f[1]) / 1024
+            tausch[p[int(f[0])][0]] += int(f[2]) / 1024
+    teil("SPEICHER JE PROGRAMM (MB, dahinter ausgelagert)", "Summe %.0f MB + %.0f MB ausgelagert\n  " % (
+        sum(pss.values()), sum(tausch.values())) + "\n  ".join("%6.0f %6.0f  %s" % (v, tausch[k], k) for k, v in pss.most_common(40)))
+    frei = int(re.search(r"MemAvailable:\s*(\d+)", lies("/proc/meminfo"))[1]) // 1024
+    urteil(frei > 1200, "%d MB Arbeitsspeicher verfuegbar" % frei)
+
+
+# ------------------------------------------------------------------------------------------------ 4 Fluessigkeit
+def fluessig():
+    zeig("4/5  Fluessigkeit: Es bewegen sich gleich Fenster von selbst, bitte zusehen und nichts anfassen ...")
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, Gtk
+    ew = XFenster()
+    if not Gtk.init_check([])[0]:
+        teil("FLUESSIGKEIT", "kein Bildschirm")
+        return
+    schirm = Gdk.Display.get_default()
+    mon = schirm.get_primary_monitor() or schirm.get_monitor(0)
+    r = mon.get_workarea()
+    g = mon.get_geometry()
+    zeiger = schirm.get_default_seat().get_pointer()
+    _, zx, zy = zeiger.get_position()
+
+    def pumpe(sek, fertig=lambda: False):
+        ende = time.monotonic() + sek
+        while time.monotonic() < ende and not fertig():
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            time.sleep(.002)
+
+    fenster = Gtk.Window(title="boskoop-pruefung")
+    fenster.set_default_size(min(760, r.width - 80), min(480, r.height - 80))
+    roll = Gtk.ScrolledWindow()
+    text = Gtk.TextView(editable=False, wrap_mode=Gtk.WrapMode.WORD)
+    text.get_buffer().set_text("\n".join("Zeile %d  Aepfel, Birnen und Zwetschken im Garten hinter dem Haus." % i for i in range(1500)))
+    roll.add(text)
+    fenster.add(roll)
+    fenster.show_all()
+    fenster.present()
+    pumpe(2)
+
+    def szene(name, schritt, sek):
+        """schritt(i, t) alle 1/60 s; misst, wie puenktlich das gelingt, und was der Mac dabei arbeitet"""
+        ab, zuletzt = [], None
+        with XPing() as x, Messung() as m:
+            start = time.monotonic()
+            i = 0
+            while (t := time.monotonic() - start) < sek:
+                jetzt = time.monotonic()
+                if zuletzt:
+                    ab.append((jetzt - zuletzt) * 1000)
+                zuletzt = jetzt
+                schritt(i, t / sek)
+                schirm.flush()
+                while Gtk.events_pending():
+                    Gtk.main_iteration_do(False)
+                i += 1
+                time.sleep(max(0, start + (int((time.monotonic() - start) * 60) + 1) / 60 - time.monotonic()))
+        lang = sum(1 for a in ab if a > 25)
+        teil("SZENE " + name, "Bilder %.0f/s, Bildabstand %s\nBilder ueber 25 ms: %.0f %%\nAntwort der Grafik: %s\n%s" % (
+            len(ab) / m.dauer, stat_text(ab), 100 * lang / max(1, len(ab)), stat_text(x.werte), m.text()))
+        return zahl(ab, .95), zahl(x.werte, .95), m
+
+    sek = 3 if SCHNELL else 6
+    szene("RUHE (Fenster offen, nichts bewegt sich)", lambda i, t: None, sek)
+    b, h = fenster.get_size()
+
+    # Fenster schieben: jeder Schritt wartet NICHT auf den Fenstermanager; gemessen wird extra, wann er nachkommt
+    lauf_ms, offen = [], collections.deque()
+
+    def konfig(_w, _e):
+        jetzt = time.monotonic()
+        if offen:
+            lauf_ms.append((jetzt - offen.popleft()) * 1000)
+            offen.clear()
+        return False
+    hid = fenster.connect("configure-event", konfig)
+
+    def dreieck(t, runden):
+        q = (t * runden) % 1
+        return 2 * q if q < .5 else 2 - 2 * q
+
+    def schieben(i, t):
+        offen.append(time.monotonic())
+        fenster.move(r.x + int((r.width - b) * dreieck(t, 3)), r.y + int((r.height - h - 30) * dreieck(t, 2)))
+    a, x95, m = szene("FENSTER SCHIEBEN", schieben, sek)
+    teile[-1] += "\nFenster folgt nach: " + stat_text(lauf_ms)
+    urteil(a < 25 and x95 < 20 and zahl(lauf_ms, .95) < 40, "Fenster schieben: Bildabstand p95 %.0f ms, Fenster folgt nach p95 %.0f ms, Prozessor %.0f %%" % (
+        a, zahl(lauf_ms, .95), m.cpu))
+    fenster.disconnect(hid)
+    fenster.move(r.x + 30, r.y + 30)
+    pumpe(.5)
+
+    # einfacher Inhalt: sonst misst man nur, wie lange GTK 1500 Zeilen neu umbricht
+    flaeche = Gtk.DrawingArea()
+
+    def malen(w, c):
+        c.set_source_rgb(.95, .93, .9)
+        c.paint()
+        c.set_source_rgb(.85, .47, .18)
+        c.rectangle(20, 20, w.get_allocated_width() - 40, w.get_allocated_height() - 40)
+        c.fill()
+    flaeche.connect("draw", malen)
+    fenster.remove(roll)
+    fenster.add(flaeche)
+    flaeche.show()
+    pumpe(.5)
+    a, x95, m = szene("FENSTER VERGROESSERN", lambda i, t: fenster.resize(
+        420 + int((r.width - 520) * dreieck(t, 2)), 300 + int((r.height - 420) * dreieck(t, 2))), sek)
+    urteil(a < 34, "Fenster vergroessern: Bildabstand p95 %.0f ms, Prozessor %.0f %%" % (a, m.cpu))
+    fenster.remove(flaeche)
+    fenster.add(roll)
+    fenster.resize(b, h)
+    pumpe(1)
+
+    leiste = roll.get_vadjustment()
+    a, x95, m = szene("TEXT SCROLLEN (GTK)", lambda i, t: leiste.set_value(
+        (leiste.get_upper() - leiste.get_page_size()) * .3 * dreieck(t, 1)), sek)
+    urteil(a < 25, "Text scrollen: Bildabstand p95 %.0f ms, Prozessor %.0f %%" % (a, m.cpu))
+
+    # Dock: Zeiger an den unteren Rand und daran entlang
+    zeiger.warp(schirm.get_default_screen(), g.x + g.width // 2, g.y + g.height - 2)
+    pumpe(1.2)
+    a, x95, m = szene("DOCK (Zeiger faehrt daran entlang)", lambda i, t: zeiger.warp(schirm.get_default_screen(),
+        g.x + int(g.width * (.25 + .5 * dreieck(t, 2))), g.y + g.height - (2 if i < 20 else 26)), sek)
+    urteil(x95 < 25, "Dock: Grafik antwortet p95 in %.0f ms, Prozessor %.0f %%" % (x95, m.cpu))
+    zeiger.warp(schirm.get_default_screen(), zx, zy)
+    pumpe(1)
+
+    n_ws, hier = (ew.lies(ew.w, "_NET_NUMBER_OF_DESKTOPS") or [1])[0], (ew.lies(ew.w, "_NET_CURRENT_DESKTOP") or [0])[0]
+    if n_ws > 1:
+        dort = hier + 1 if hier + 1 < n_ws else hier - 1
+        reihe = [dort, hier] * (1 if SCHNELL else 3)
+        anzahl = len(reihe)
+
+        def wechsel(i, t):
+            if reihe and t * (anzahl + .5) >= anzahl - len(reihe):
+                ew.bitte(ew.w, "_NET_CURRENT_DESKTOP", reihe.pop(0), 0)
+        a, x95, m = szene("SCHREIBTISCH WECHSELN (%dx)" % anzahl, wechsel, 1.2 * anzahl)
+        urteil(x95 < 30, "Schreibtisch wechseln: Grafik antwortet p95 in %.0f ms, Prozessor %.0f %%" % (x95, m.cpu))
+        ew.bitte(ew.w, "_NET_CURRENT_DESKTOP", hier, 0)
+        pumpe(1)
+    fenster.destroy()
+    pumpe(1)
+
+    # Programme oeffnen: Zeit bis zum Fenster. Nur Fenster schliessen, die dabei neu dazugekommen sind.
+    zeilen, langsam = [], []
+    if SUDO and not SCHNELL:
+        lauf("sync")
+        lauf("sh", "-c", "echo 1 > /proc/sys/vm/drop_caches", sudo=True)   # nur Dateicache leeren: wie nach dem Start
+    for name, bef in (("Spuernase", ["thunar", HOME]), ("Terminal", ["xfce4-terminal", "--disable-server"]),
+                      ("Systemeinstellungen", ["boskoop-einstellungen"]), ("Obstkorb", ["boskoop-obstkorb"]),
+                      ("Lupe", ["boskoop-spotlight"]), ("Textprogramm", ["xed", "--new-window"])):
+        if not shutil.which(bef[0]):
+            continue
+        zeiten = []
+        for _runde in range(1 if SCHNELL else 2):
+            vorher = set(ew.alle())
+            t = time.monotonic()
+            with Messung() as m:
+                try:
+                    p = subprocess.Popen(bef, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd=HOME)
+                except OSError:
+                    break
+                pumpe(15, lambda: bool(set(ew.alle()) - vorher))
+                da = time.monotonic() - t
+            if not set(ew.alle()) - vorher:
+                zeiten.append(None)
+                continue
+            zeiten.append(da)
+            pumpe(1.5)
+            for w in set(ew.alle()) - vorher:
+                ew.schliessen(w)
+            pumpe(2)
+            if p.poll() is None and bef[0] in ("xfce4-terminal", "boskoop-obstkorb", "boskoop-spotlight"):
+                p.terminate()
+            threading.Thread(target=p.wait, daemon=True).start()
+        zeilen.append("%-20s %s" % (name, "  ".join("%.2f s" % z if z else "kein Fenster gesehen" for z in zeiten)))
+        if zeiten and (zeiten[-1] or 99) > 1.5:
+            langsam.append(name + (" %.1f s" % zeiten[-1] if zeiten[-1] else " ?"))
+    teil("PROGRAMME OEFFNEN (erstes Mal, zweites Mal)", "\n".join(zeilen))
+    urteil(not langsam, "Langsam beim Oeffnen: " + ", ".join(langsam) if langsam else "Programme oeffnen schnell")
+
+
+# ------------------------------------------------------------------------------------------------ 5 Browser
+SEITE = """<!doctype html><meta charset=utf-8><title>start</title><style>body{margin:0;font:16px sans-serif;background:#fff}
+.k{margin:14px auto;max-width:900px;padding:18px;border-radius:12px;box-shadow:0 2px 10px #0003;background:#fafafa}
+.b{height:150px;border-radius:8px;background:linear-gradient(120deg,#d9772e,#f2b134 40%,#7d9c45)}
+#k{position:sticky;top:0;background:#fffd;padding:14px;box-shadow:0 1px 6px #0004}video{width:854px;display:block;margin:auto}</style>
+<div id=k>boskoop-pruefung</div><video id=v muted playsinline></video><div id=i></div><script>
+const E={},S=SEK*1000;let h='';for(let i=0;i<140;i++)h+='<div class=k>'+(i%3?'':'<div class=b></div>')+'<h3>Abschnitt '+i+
+'</h3><p>'+'Aepfel, Birnen und Zwetschken im Garten hinter dem Haus. '.repeat(9)+'</p></div>';i.innerHTML=h;
+const q=(a,p)=>{a=[...a].sort((x,y)=>x-y);return +(a[Math.min(a.length-1,a.length*p|0)]||0).toFixed(1)};
+const bilder=(f)=>new Promise(r=>{const a=[];let l=0,s=0;const z=t=>{if(!s)s=t;if(l)a.push(t-l);l=t;f((t-s)/S);
+t-s<S?requestAnimationFrame(z):r({n:a.length,p50:q(a,.5),p95:q(a,.95),p99:q(a,.99),max:q(a,1),lang:a.filter(x=>x>25).length})};requestAnimationFrame(z)});
+const w=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{try{const c=document.createElement('canvas').getContext('webgl');E.webgl=c?c.getParameter(c.RENDERER):'nein'}catch(e){E.webgl=''+e}
+await w(8000);document.title='BSK1';await w(700);E.ruhe=await bilder(()=>0);document.title='BSK2';await w(300);
+E.scrollen=await bilder(t=>scrollTo(0,700+t*S/16.7*14));document.title='BSK3';scrollTo(0,0);await w(500);
+for(const d of VIDEOS){try{v.src=d;await new Promise((a,b)=>{v.oncanplay=a;v.onerror=()=>b('spielt nicht');setTimeout(()=>b('laedt nicht'),15000)});
+document.title='BSK4 '+d;await v.play();await w(S);const p=v.getVideoPlaybackQuality();E[d]={bilder:p.totalVideoFrames,verloren:p.droppedVideoFrames,sek:+v.currentTime.toFixed(1)};v.pause()}
+catch(e){E[d]=''+e}}for(const k in E){document.title='BSK5'+JSON.stringify({[k]:E[k]})+'#';await w(500)}document.title='BSKFERTIG'})()</script>"""
+
+
+def vergleich():
+    """Firefox: gleiche Seite, gleiche Videos, verschiedene Grafikwege. 'normal' zweimal, damit Zufall auffaellt."""
+    abstuerze()
+    uhr()
+    opengl = 'user_pref("gfx.webrender.software.opengl",true);user_pref("gfx.webrender.fallback.software",true);'
+    for name, prefs in (("normal", ""), ("Grafikchip setzt zusammen", opengl), ("normal, noch einmal", "")):
+        browser(name, prefs)
+
+
+def browser(variante="", prefs=""):
+    ff = shutil.which("firefox")
+    if not ff:
+        teil("BROWSER", "Firefox fehlt")
+        return
+    zeig(("Firefox: %s ..." % variante) if variante else "5/5  Browser: Firefox oeffnet kurz ein eigenes Fenster (deine Tabs bleiben unberuehrt) ...")
+    ew = XFenster()
+    zusatz = "[%s] " % variante if variante else ""
+    ordner = tempfile.mkdtemp(prefix="seite-", dir=TMP)
+    videos = []
+    for name, groesse, rate in (("v480.mp4", "854x480", "30"), ("v720.mp4", "1280x720", "30")):
+        lauf("nice", "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=%s:r=%s:d=%d" % (groesse, rate, 5 if SCHNELL else 9),
+             "-c:v", "libx264", "-preset", "veryfast", "-b:v", "1500k", "-pix_fmt", "yuv420p", "-g", "60",
+             os.path.join(ordner, name), frist=120)
+        if os.path.exists(os.path.join(ordner, name)):
+            videos.append(name)
+    sek = 4 if SCHNELL else 8
+    with open(os.path.join(ordner, "seite.html"), "w", encoding="utf-8") as f:
+        f.write(SEITE.replace("SEK", str(sek)).replace("VIDEOS", json.dumps(videos)))
+    profil = os.path.join(ordner, "profil")
+    os.mkdir(profil)
+    with open(os.path.join(profil, "user.js"), "w", encoding="utf-8") as f:      # nur Fragen beim ersten Start unterdruecken
+        f.write('user_pref("browser.shell.checkDefaultBrowser",false);user_pref("browser.aboutwelcome.enabled",false);'
+                'user_pref("datareporting.policy.dataSubmissionEnabled",false);user_pref("media.autoplay.default",0);'
+                'user_pref("browser.tabs.warnOnClose",false);user_pref("toolkit.telemetry.reportingpolicy.firstRun",false);'
+                'user_pref("termsofuse.bypassNotification",true);\n' + prefs + "\n")
+
+    def titel():
+        for w in ew.alle():
+            t = ew.titel(w)
+            if re.match(r"BSK(\d|FERTIG)", t):
+                return t
+        return ""
+    t0 = time.monotonic()
+    p = subprocess.Popen([ff, "--no-remote", "--new-instance", "--profile", profil, "file://" + ordner + "/seite.html"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    phase, m, x, e, da = None, None, None, {}, None      # e: Ergebnisse der Seite, kommen einzeln ueber den Titel
+    last = {}
+    namen = {"BSK1": "Seite in Ruhe", "BSK2": "Scrollen"}
+    try:
+        # nicht auf p achten: Firefox startet sich mit neuem Profil manchmal selbst neu, der erste Prozess endet dann
+        while time.monotonic() - t0 < 120 + sek * 5 and (phase or time.monotonic() - t0 < 75):
+            t = titel()
+            kurz = "BSKFERTIG" if t.startswith("BSKFERTIG") else (re.match(r"BSK\d( v\d+\.mp4)?", t) or [""])[0]
+            if t.startswith("BSK5"):
+                try:
+                    e.update(json.loads(t[4:t.index("}#") + 1] if "}#" in t else t[4:t.index("#")]))
+                except ValueError:
+                    pass
+            if t and da is None:
+                da = time.monotonic() - t0
+            if kurz != phase and kurz:
+                if m:
+                    m.__exit__()
+                    x.__exit__()
+                    if phase in namen or " v" in phase:
+                        last[phase.split()[-1]] = m.cpu
+                        teil("FIREFOX " + zusatz + namen.get(phase, "Video" + phase[4:]), "Antwort der Grafik: " + stat_text(x.werte) + "\n" + m.text(10))
+                    m = None
+                phase = kurz
+                if kurz == "BSKFERTIG":
+                    break
+                m, x = Messung().__enter__(), XPing().__enter__()
+            time.sleep(.05)
+    finally:
+        if m:
+            m.__exit__()
+            x.__exit__()
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+            for _ in range(50):
+                p.poll()
+                time.sleep(.2)
+                os.killpg(p.pid, 0)
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:                                 # Gruppe leer: alles beendet
+            pass
+    teil("FIREFOX " + zusatz + "ERGEBNIS", "Seite da nach %s s, letzte Phase %s\n%s" % (
+        "%.1f" % da if da else "?", phase, json.dumps(e, ensure_ascii=False, indent=1) if e else "kein Ergebnis"))
+    s = e.get("scrollen") or {}
+    if s:
+        urteil(s["p95"] < 34, zusatz + "Firefox scrollen: Bildabstand Mitte %s ms, p95 %s ms, laengste %s ms, Prozessor %.0f %%" % (
+            s["p50"], s["p95"], s["max"], last.get("BSK2", 0)))
+    for v in videos:
+        q = e.get(v)
+        if isinstance(q, dict) and q["bilder"]:
+            urteil(q["verloren"] <= q["bilder"] * .03, zusatz + "Video %sp: %d von %d Bildern verloren, Prozessor %.0f %%" % (
+                v[1:-4], q["verloren"], q["bilder"], last.get(v, 0)))
+    if phase != "BSKFERTIG":
+        urteil(False, "Firefox-Messung kam nicht zu Ende (Phase %s)" % phase)
+
+
+# ------------------------------------------------------------------------------------------------ Bericht
+def saeubern(t):
+    for alt, neu in ((HOME, "~"), (socket.gethostname(), "MAC"), (getpass.getuser(), "KONTO")):
+        if len(alt) > 2:
+            t = re.sub(r"(?i)(?<![A-Za-z0-9])" + re.escape(alt) + r"(?![A-Za-z0-9])", neu, t)
+    t = re.sub(r"\b(?:[0-9a-fA-F]{2}[:_]){5}[0-9a-fA-F]{2}\b", "(Adresse)", t)
+    t = re.sub(r"(?i)(ssid[ =:]*)(['\"]).*?\2", r"\1(WLAN)", t)
+    t = re.sub(r"(?i)(root=|resume=)?UUID=[0-9a-f-]{8,}", r"\1UUID=(weg)", t)
+    t = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b(?!-|\+|~)", "(IP)", t)
+    t = re.sub(r"\b[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){4,7}\b", "(IP)", t)
+    return re.sub(r"(?i)file://\S+|[\w.+-]+@[\w-]+\.[a-z]{2,}(?!\S*\.(service|slice|scope))\b", "(weg)", t)
+
+
+def schreiben(schluss=True):
+    kopf = "boskoop-pruefung %s%s\n\n=== KURZ ===\n%s\n" % (time.strftime("%Y-%m-%d %H:%M"), " (schnell)" if SCHNELL else "",
+        "\n".join(("  gut   " if g else "  !!    ") + s for g, s in urteile))
+    with open(ZIEL, "w", encoding="utf-8") as f:
+        f.write(saeubern(kopf + "\n".join(teile)) + ("\n\nENDE\n" if schluss else ""))
+
+
+def main():
+    global SUDO
+    if os.geteuid() == 0:
+        sys.exit("Bitte ohne sudo starten, das Skript fragt selbst nach dem Passwort.")
+    if not os.environ.get("DISPLAY"):
+        sys.exit("Bitte im Terminal auf dem Schreibtisch starten.")
+    if SUDO:
+        zeig("Dein Passwort brauche ich nur, um die Protokolle zu lesen (beim Tippen siehst du nichts):")
+        SUDO = subprocess.call(["sudo", "-v"]) == 0
+        if SUDO:
+            def wach():
+                while True:
+                    time.sleep(50)
+                    subprocess.call(["sudo", "-n", "-v"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            threading.Thread(target=wach, daemon=True).start()
+    zeig("Es dauert rund %d Minuten. Bitte Maus und Tastatur in Ruhe lassen.\n" % (5 if VERGLEICH else 2 if SCHNELL else 7))
+    try:
+        for f in (vergleich,) if VERGLEICH else (leerlauf, einstellungen, stabilitaet, abstuerze, uhr, zram, fluessig, browser):
+            if NUR and f.__name__ not in NUR:
+                continue
+            try:
+                f()
+            except Exception as e:                      # ein Teil darf fehlen, der Rest zaehlt trotzdem
+                import traceback
+                teil("FEHLER in " + f.__name__, traceback.format_exc()[-1500:])
+                urteil(False, "Teil „%s“ ist nicht fertig geworden (%s)" % (f.__name__, type(e).__name__))
+            schreiben(False)
+    except KeyboardInterrupt:
+        zeig("\nAbgebrochen, der Bericht reicht bis hierher.")
+    finally:
+        shutil.rmtree(TMP, ignore_errors=True)
+    schreiben()
+    zeig("\nKurz:")
+    for g, s in urteile:
+        zeig(("  ✓ " if g else "  ! ") + s)
+    zeig("\nFERTIG. Der Bericht liegt in deinem Benutzerordner: " + os.path.basename(ZIEL))
+
+
+main()

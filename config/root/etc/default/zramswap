@@ -1,4 +1,6 @@
-ALGO=zstd
+# Verfahren: zstd spart am meisten Platz. Prozessoren vor 2008/09 (ohne SSE4.2) brauchen dafuer zu lange, das Auslagern
+# ruckelt: dort lz4, ab 3 GB und wenn der Kernel es kann (boskoop)
+ALGO=$(if ! grep -qm1 sse4_2 /proc/cpuinfo && awk '/^MemTotal/{exit !($2>=2900000)}' /proc/meminfo && grep -qs '^CONFIG_ZRAM_BACKEND_LZ4=y' "/boot/config-$(uname -r)"; then echo lz4; else echo zstd; fi)
 PRIORITY=100
 # Groesse nach Arbeitsspeicher: bis 3 GB 150 %, bis 6 GB 100 %, bis 12 GB 60 %, darueber 30 % (boskoop)
 PERCENT=$(awk '/^MemTotal/{g=$2/1048576; print (g<3?150:(g<6?100:(g<12?60:30))); f=1} END{if(!f) print 75}' /proc/meminfo 2>/dev/null)
