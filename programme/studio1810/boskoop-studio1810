@@ -5,12 +5,13 @@
 # passende Raten und der Start des eingebauten DSP-Mixers. Ohne das kracht und rauscht das 1810, haengt sich bei
 # 44,1/48 kHz auf und nimmt nicht auf. Wir bauen snd-usb-audio aus Linux 7.0.14 mit dem 1810 in denselben Faellen
 # (DKMS, auch fuer kuenftige 7.0-Kernel). Laeuft von selbst beim Anstecken (udev -> boskoop-studio1810.service)
-# und nach dem boskoop-Update, wenn das Geraet dran ist.
+# und nach dem boskoop-Update, wenn das Geraet dran ist. Dazu Regler "Direct Monitor *": Eingang 1/2 im Geraet
+# direkt auf Main Out (Systemeinstellungen > Ton > Eingang direkt mithoeren), ab Werk aus.
 #
 #   boskoop-studio1810 status          was da ist (nur lesen)
 #   sudo boskoop-studio1810 einrichten bauen, einhaengen, Tondienst kurz neu starten
 #   sudo boskoop-studio1810 entfernen  wieder der normale Kernel-Treiber
-V=7.0.14.1
+V=7.0.14.2
 N=boskoop-studio1810
 TEIL=${STUDIO_TEILE:-/usr/share/boskoop/studio1810/treiber-7.0}
 K=${STUDIO_KERNEL:-$(uname -r)}

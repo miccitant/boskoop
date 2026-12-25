@@ -16,7 +16,7 @@ printf '#!/bin/sh\necho "apt-get darf im Test nicht laufen" >&2; exit 1\n' > "$W
 for c in loginctl runuser sleep; do printf '#!/bin/sh\nexit 0\n' > "$W/bin/$c"; done
 printf '#!/bin/sh\necho 0\n' > "$W/bin/id"
 printf '#!/bin/sh\necho 7.0.14-boskoop\n' > "$W/bin/uname"
-printf '#!/bin/sh\necho "boskoop-studio1810/7.0.14.1, 7.0.14-boskoop, x86_64: installed"\n' > "$W/bin/dkms"
+printf '#!/bin/sh\necho "boskoop-studio1810/7.0.14.2, 7.0.14-boskoop, x86_64: installed"\n' > "$W/bin/dkms"
 cat > "$W/bin/modinfo" <<M
 #!/bin/sh
 case "\$1" in -n) echo /lib/modules/7.0.14-boskoop/updates/dkms/snd-usb-audio.ko;; -F) echo NEU;; esac

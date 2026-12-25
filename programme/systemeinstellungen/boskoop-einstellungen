@@ -4760,6 +4760,73 @@ def pa_lautstaerke(was, ziel):
     return int(m.group(1)) if m else 50
 
 
+# PreSonus Studio 1810: Eingang 1/2 im Gerät direkt auf Main Out (Regler aus boskoops Treiber, programme/studio1810)
+STUDIO1810_USBID = "194f:0106"
+
+
+def studio1810_karte():
+    """ALSA-Kartennummer des angesteckten Studio 1810 oder None."""
+    try:
+        namen = os.listdir("/proc/asound")
+    except OSError:
+        return None
+    for n in sorted(namen):
+        if n.startswith("card") and n[4:].isdigit() and lies("/proc/asound/%s/usbid" % n) == STUDIO1810_USBID:
+            return n[4:]
+    return None
+
+
+def studio1810_mithoeren_lesen(karte):
+    """{'an': bool, 'lautstaerke': 0..60, 'mono': bool} oder None, wenn der Treiber die Regler nicht hat."""
+    werte = {}
+    for k, name in (("an", "Direct Monitor Switch"), ("lautstaerke", "Direct Monitor Volume"),
+                    ("mono", "Direct Monitor Source")):
+        m = re.search(r"^\s*: values=(\S+)", run("amixer", "-c", karte, "cget", "name=" + name), re.M)
+        if not m:
+            return None
+        werte[k] = m.group(1)
+    try:
+        return {"an": werte["an"] == "on", "lautstaerke": int(werte["lautstaerke"]), "mono": werte["mono"] == "1"}
+    except ValueError:
+        return None
+
+
+def studio1810_mithoeren_setzen(karte, name, wert):
+    return ok("amixer", "-q", "-c", karte, "cset", "name=" + name, str(wert))
+
+
+def studio1810_gruppe(karte):
+    """Wie 'Direct Monitoring' in PreSonus Universal Control: das Gerät mischt Eingang 1/2 selbst auf die
+    Lautsprecher, also ohne Verzögerung durch den Computer. Ab Werk aus (Rückkopplung mit Mikrofonen)."""
+    w = studio1810_mithoeren_lesen(karte)
+    if w is None:
+        return hinweis(_("Zum direkten Mithören braucht das Studio 1810 den neuen boskoop-Treiber. Er wird beim "
+                         "Anstecken von selbst eingerichtet. Steck das Gerät aus und wieder ein, warte rund zwei "
+                         "Minuten und öffne diese Seite noch einmal."))
+    r_vol = regler(_("Lautstärke"), 1, 60, 1, max(1, w["lautstaerke"]),
+                   lambda v: studio1810_mithoeren_setzen(karte, "Direct Monitor Volume", int(v)),
+                   links="🔈", rechts="🔊", verzoegert=False)
+    r_art = auswahl(_("Eingang 1 und 2"),
+                    [("0", _("Stereo: 1 links, 2 rechts")), ("1", _("Mono: beide in der Mitte"))],
+                    "1" if w["mono"] else "0",
+                    lambda v: studio1810_mithoeren_setzen(karte, "Direct Monitor Source", v))
+
+    def schalten(an):
+        if an and w["lautstaerke"] < 1:
+            studio1810_mithoeren_setzen(karte, "Direct Monitor Volume", 1)
+        studio1810_mithoeren_setzen(karte, "Direct Monitor Switch", "on" if an else "off")
+        r_vol.set_sensitive(an)
+        r_art.set_sensitive(an)
+    sw = schalter(_("Eingang direkt mithören"), w["an"], schalten,
+                  unter=_("Gitarre oder Mikrofon an Eingang 1 und 2 sofort über Main Out und Kopfhörer hören. "
+                          "Das Gerät mischt selbst, darum ohne Verzögerung."))
+    r_vol.set_sensitive(w["an"])
+    r_art.set_sensitive(w["an"])
+    return gruppe(sw, r_art, r_vol, titel="PreSonus Studio 1810",
+                  fuss=_("Pfeift es, hört ein Mikrofon die Lautsprecher. Dann leiser stellen oder Kopfhörer nehmen. "
+                         "Aufnahmeprogramme bekommen den Eingang weiterhin wie gewohnt."))
+
+
 def bereich_ton(fenster):
     s = seite()
     if not have("pactl"):
@@ -4851,6 +4918,9 @@ def bereich_ton(fenster):
                 zeilen.append(zeile(beschr, rb, unter=typen.get(name) or None,
                                     kachel=Kachel("grau", "audio-input-microphone-symbolic", 24)))
             s.pack_start(gruppe(*zeilen, titel=_("Eingabegerät")), False, False, 0)
+    karte = studio1810_karte() if have("amixer") else None
+    if karte is not None:
+        s.pack_start(studio1810_gruppe(karte), False, False, 0)
     if have("boskoop-musik-leiser"):
         s.pack_start(musik_leiser_gruppe(), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "pavucontrol", befehle=["pavucontrol"])),
