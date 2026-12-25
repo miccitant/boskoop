@@ -1363,11 +1363,27 @@ def netzteil_an():
     return False
 
 
+
+def akku_prozent(bat):
+    """Ladestand wie im Akku-Menü oben rechts (upower), damit beide dieselbe Zahl zeigen. Manche Akkus (z. B.
+    Smart Battery der MacBooks 2006-2008) melden selbst 97 %, wenn upower aus Ladung/Voll 100 % rechnet."""
+    if not os.environ.get("BOSKOOP_TEST_WURZEL"):
+        try:
+            v = Gio.DBusProxy.new_for_bus_sync(
+                Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_CONNECT_SIGNALS, None, "org.freedesktop.UPower",
+                "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device",
+                None).get_cached_property("Percentage")
+            if v is not None and v.unpack() > 0:
+                return str(int(round(v.unpack())))
+        except GLib.Error:
+            pass
+    return lies(bat + "/capacity", "?")
+
 def bereich_batterie(fenster):
     s = seite()
     bat = batterie_pfad()
     if bat:
-        cap = lies(bat + "/capacity", "?")
+        cap = akku_prozent(bat)
         st = lies(bat + "/status")
         status = {"Charging": _("Wird geladen"), "Discharging": _("Batteriebetrieb"),
                   "Full": _("Vollständig geladen"), "Not charging": _("Ladung angehalten")}.get(st, st)
