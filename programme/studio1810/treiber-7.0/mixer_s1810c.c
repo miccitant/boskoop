@@ -18,6 +18,7 @@
 #include <linux/slab.h>
 #include <sound/core.h>
 #include <sound/control.h>
+#include <sound/tlv.h>
 
 #include "usbaudio.h"
 #include "mixer.h"
@@ -170,6 +171,10 @@ struct s1810_mixer_state {
 	uint16_t seqnum;
 	struct mutex usb_mutex;
 	struct mutex data_mutex;
+	/* boskoop: direct monitoring of analog inputs 1/2 on Main Out */
+	u32 mon_on;	/* 0 off, 1 on */
+	u32 mon_vol;	/* 0 (mute) .. 60 (0 dB), 1 dB per step */
+	u32 mon_mono;	/* 0: in 1 left, in 2 right; 1: both in the middle */
 };
 
 static int
@@ -623,6 +628,172 @@ static const struct snd_kcontrol_new snd_s1810c_ab_sw = {
 	.private_value = (SC1810C_STATE_AB_SW | SC1810C_CTL_AB_SW << 8)
 };
 
+/*
+ * boskoop: direct (zero-latency) monitoring.
+ *
+ * Universal Control on macOS/Windows lets the device's own DSP mixer send the analog
+ * inputs straight to Main Out. snd_s1810c_init_mixer_maps() mutes all those
+ * crosspoints, so on Linux you only hear an input after a round trip through the
+ * computer. These controls set the crosspoints input 1/2 -> Main Out (pair c = 0)
+ * with the same mixer packet the init code uses (selector 0x64, b = input,
+ * c = output pair, d = left/right, e = level). Off by default, so nothing changes
+ * until the user switches it on.
+ */
+#define S1810C_MON_MAX 60
+
+/* 2^24 * 10^(-dB/20) for 0 .. 63 dB (index = attenuation in dB) */
+static const u32 s1810c_db_level[64] = {
+	0x1000000, 0xe42905, 0xcb5918, 0xb53bef, 0xa1866c, 0x8ff59a, 0x804dce, 0x7259db,
+	0x65ea5a, 0x5ad50d, 0x50f44e, 0x48268e, 0x404de6, 0x394faf, 0x331427, 0x2d8622,
+	0x2892c2, 0x242935, 0x203a7e, 0x1cb943, 0x19999a, 0x16d0e7, 0x1455b6, 0x121f98,
+	0x10270b, 0xe655c, 0xcd495, 0xb6f63, 0xa3109, 0x9154e, 0x8186e, 0x7370e,
+	0x66e31, 0x5bb2b, 0x51b9d, 0x48d6a, 0x40ead, 0x39db8, 0x3390d, 0x2df53,
+	0x28f5c, 0x24817, 0x20892, 0x1cff6, 0x19d81, 0x17089, 0x14875, 0x124bd,
+	0x104e7, 0xe888, 0xcf3e, 0xb8b5, 0xa49e, 0x92b8, 0x82c3, 0x748b,
+	0x67de, 0x5c92, 0x5281, 0x4988, 0x4189, 0x3a69, 0x340f, 0x2e65,
+};
+
+static const DECLARE_TLV_DB_SCALE(s1810c_mon_tlv, -6000, 100, 1);
+
+/* called with data_mutex held */
+static int s1810c_mon_apply(struct usb_mixer_interface *mixer)
+{
+	struct s1810_mixer_state *p = mixer->private_data;
+	struct usb_device *dev = mixer->chip->dev;
+	u32 a = SC1810C_SEL_MIXER, own = MIXER_LEVEL_MUTE, cross = MIXER_LEVEL_MUTE;
+	int ret = 0;
+
+	if (p->mon_on && p->mon_vol > 0) {
+		u32 att = S1810C_MON_MAX - min_t(u32, p->mon_vol, S1810C_MON_MAX);
+
+		if (p->mon_mono)	/* each input on both sides, -3 dB like UC's centre pan */
+			own = cross = s1810c_db_level[att + 3];
+		else
+			own = s1810c_db_level[att];
+	}
+
+	guard(mutex)(&p->usb_mutex);
+	ret |= snd_s1810c_send_ctl_packet(dev, a, 0, 0, 0, own);	/* in 1 -> left */
+	ret |= snd_s1810c_send_ctl_packet(dev, a, 0, 0, 1, cross);	/* in 1 -> right */
+	ret |= snd_s1810c_send_ctl_packet(dev, a, 1, 0, 0, cross);	/* in 2 -> left */
+	ret |= snd_s1810c_send_ctl_packet(dev, a, 1, 0, 1, own);	/* in 2 -> right */
+	return ret ? -EIO : 0;
+}
+
+#define S1810C_MON_SW	0
+#define S1810C_MON_VOL	1
+#define S1810C_MON_MODE	2
+
+static u32 *s1810c_mon_field(struct s1810_mixer_state *p, unsigned long which)
+{
+	switch (which) {
+	case S1810C_MON_SW:
+		return &p->mon_on;
+	case S1810C_MON_VOL:
+		return &p->mon_vol;
+	default:
+		return &p->mon_mono;
+	}
+}
+
+static int s1810c_mon_get(struct snd_kcontrol *kctl, struct snd_ctl_elem_value *v)
+{
+	struct usb_mixer_elem_list *list = snd_kcontrol_chip(kctl);
+	struct s1810_mixer_state *p = list->mixer->private_data;
+	u32 val;
+
+	scoped_guard(mutex, &p->data_mutex)
+		val = *s1810c_mon_field(p, kctl->private_value);
+	if (kctl->private_value == S1810C_MON_MODE)
+		v->value.enumerated.item[0] = val;
+	else
+		v->value.integer.value[0] = val;
+	return 0;
+}
+
+static int s1810c_mon_put(struct snd_kcontrol *kctl, struct snd_ctl_elem_value *v)
+{
+	struct usb_mixer_elem_list *list = snd_kcontrol_chip(kctl);
+	struct usb_mixer_interface *mixer = list->mixer;
+	struct s1810_mixer_state *p = mixer->private_data;
+	u32 *f, old, val;
+	int ret;
+
+	switch (kctl->private_value) {
+	case S1810C_MON_SW:
+		val = v->value.integer.value[0] ? 1 : 0;
+		break;
+	case S1810C_MON_VOL:
+		if (v->value.integer.value[0] < 0 || v->value.integer.value[0] > S1810C_MON_MAX)
+			return -EINVAL;
+		val = v->value.integer.value[0];
+		break;
+	default:
+		if (v->value.enumerated.item[0] > 1)
+			return -EINVAL;
+		val = v->value.enumerated.item[0];
+	}
+
+	guard(mutex)(&p->data_mutex);
+	f = s1810c_mon_field(p, kctl->private_value);
+	if (*f == val)
+		return 0;
+	old = *f;
+	*f = val;
+	ret = s1810c_mon_apply(mixer);
+	if (ret < 0) {
+		*f = old;
+		return ret;
+	}
+	return 1;
+}
+
+static int s1810c_mon_vol_info(struct snd_kcontrol *kctl, struct snd_ctl_elem_info *uinfo)
+{
+	uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+	uinfo->count = 1;
+	uinfo->value.integer.min = 0;
+	uinfo->value.integer.max = S1810C_MON_MAX;
+	uinfo->value.integer.step = 1;
+	return 0;
+}
+
+static int s1810c_mon_mode_info(struct snd_kcontrol *kctl, struct snd_ctl_elem_info *uinfo)
+{
+	static const char *const texts[2] = { "Stereo 1/2", "Mono 1+2" };
+
+	return snd_ctl_enum_info(uinfo, 1, ARRAY_SIZE(texts), texts);
+}
+
+static const struct snd_kcontrol_new s1810c_mon_sw = {
+	.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
+	.name = "Direct Monitor Switch",
+	.info = snd_ctl_boolean_mono_info,
+	.get = s1810c_mon_get,
+	.put = s1810c_mon_put,
+	.private_value = S1810C_MON_SW,
+};
+
+static const struct snd_kcontrol_new s1810c_mon_vol = {
+	.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
+	.name = "Direct Monitor Volume",
+	.access = SNDRV_CTL_ELEM_ACCESS_READWRITE | SNDRV_CTL_ELEM_ACCESS_TLV_READ,
+	.info = s1810c_mon_vol_info,
+	.get = s1810c_mon_get,
+	.put = s1810c_mon_put,
+	.tlv = { .p = s1810c_mon_tlv },
+	.private_value = S1810C_MON_VOL,
+};
+
+static const struct snd_kcontrol_new s1810c_mon_mode = {
+	.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
+	.name = "Direct Monitor Source",
+	.info = s1810c_mon_mode_info,
+	.get = s1810c_mon_get,
+	.put = s1810c_mon_put,
+	.private_value = S1810C_MON_MODE,
+};
+
 static void snd_sc1810_mixer_state_free(struct usb_mixer_interface *mixer)
 {
 	struct s1810_mixer_state *private = mixer->private_data;
@@ -657,6 +828,7 @@ int snd_sc1810_init_mixer(struct usb_mixer_interface *mixer)
 	mixer->private_free = snd_sc1810_mixer_state_free;
 
 	private->seqnum = 1;
+	private->mon_vol = 48;		/* -12 dB, only used once switched on */
 
 	ret = snd_s1810c_switch_init(mixer, &snd_s1810c_line_sw);
 	if (ret < 0)
@@ -683,6 +855,17 @@ int snd_sc1810_init_mixer(struct usb_mixer_interface *mixer)
 			dev_info(&dev->dev, "(8out/14in @ 96kHz)\n");
 
 		ret = snd_s1810c_switch_init(mixer, &snd_s1810c_ab_sw);
+		if (ret < 0)
+			return ret;
+
+		/* boskoop: hear inputs 1/2 on Main Out without latency */
+		ret = snd_s1810c_switch_init(mixer, &s1810c_mon_sw);
+		if (ret < 0)
+			return ret;
+		ret = snd_s1810c_switch_init(mixer, &s1810c_mon_vol);
+		if (ret < 0)
+			return ret;
+		ret = snd_s1810c_switch_init(mixer, &s1810c_mon_mode);
 		if (ret < 0)
 			return ret;
 
