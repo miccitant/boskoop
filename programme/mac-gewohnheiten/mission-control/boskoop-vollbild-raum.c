@@ -281,7 +281,9 @@ static int ausgenommen (Window w)
 {
   static const char *klassen[] = { "tuxsitter", "xfce4-screensaver", "light-locker", "xfdesktop", "plank",
                                    "xfce4-panel", "boskoop-mission", "boskoop-auswahl", "boskoop-aufnahme",
-                                   "boskoop-uebersicht", "slick-greeter", NULL };
+                                   "boskoop-uebersicht", "boskoop-obstkorb", "slick-greeter", NULL };
+  /* boskoop-obstkorb: xfwm4 nimmt einem Vollbild-Fenster "immer oben" wieder weg, darum hier mit Namen.  Der
+   * Umzug kostete ihn den Fokus und er schloss sich ohne Animation (Sparmodus) sofort wieder. */
   XClassHint k = { 0 };
   Window fuer;
   unsigned long *typ;

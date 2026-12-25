@@ -34,6 +34,8 @@ Programm, das aussieht und sich anfühlt wie Launchpad:
   Der Helfer prüft als root noch einmal mit `apt-get -s` und löscht sonst nichts. Ergebnis zwischengespeichert in
   `~/.cache/boskoop/programme-entfernen.json`, bis sich an den Paketen etwas ändert.
 - **Schließen** wie am Mac: Klick ins Leere, esc, ein Programm starten, ⌘Tab oder nochmal das Dock-Symbol.
+  In der ersten halben Sekunde nach dem Öffnen nicht: ein Doppelklick aufs Dock-Symbol ließ ihn sonst gleich wieder
+  zugehen (der zweite Klick landete im Leeren).
 - **Bewegung:** geht in 240 ms weich auf (Symbole kommen leicht vergrößert herein) und in 170 ms zu. Mit
   „Bewegung reduzieren“ (Bedienungshilfen) gibt es gar keine Animation.
 - **Schnell:** ab dem Anmelden steht er im Hintergrund bereit (Autostart `boskoop-obstkorb --dienst`, rund 60 MB, auf
