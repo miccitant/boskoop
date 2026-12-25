@@ -1,0 +1,8 @@
+[Unit]
+Description=Akkustand der MacBooks 2006-2008 sanft auffrischen (Smart Battery)
+ConditionPathExists=/sys/module/sbshc
+
+[Service]
+Type=oneshot
+# Nur den Akku (nicht das Netzteil: sonst setzte leise-wechsel jedes Mal den Energiemodus neu)
+ExecStart=/usr/bin/udevadm trigger --action=change --subsystem-match=power_supply --attr-match=type=Battery

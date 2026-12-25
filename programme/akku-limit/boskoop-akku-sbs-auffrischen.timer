@@ -1,0 +1,14 @@
+[Unit]
+Description=Akkustand der MacBooks 2006-2008 alle 30 Sekunden auffrischen
+ConditionPathExists=/sys/module/sbshc
+
+[Timer]
+# Mit NoPollBatteries (boskoop-akku-sbs) liest upower den Akku nur, wenn er sich meldet; die Anzeige sprang dann
+# in grossen Schritten (MacBook4,1: von 100 auf 89 %). Ein Anstoss alle 30 s kostet einen Lesedurchgang statt
+# hunderter Meldungen pro Sekunde.
+OnBootSec=60
+OnUnitActiveSec=30
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

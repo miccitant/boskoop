@@ -67,6 +67,8 @@ systemctl enable boskoop-sparsam.service >/dev/null 2>&1 || true
 # MacBooks 2006-2008 (Smart-Battery-Akku): upower wartet auf die Meldungen des Akkus statt ihn staendig abzufragen;
 # beim Start und gleich jetzt; auf allen anderen Macs tut es nichts
 systemctl enable boskoop-akku-sbs.service >/dev/null 2>&1 || true
+systemctl enable boskoop-akku-sbs-auffrischen.timer >/dev/null 2>&1 || true
+[ -d /run/systemd/system ] && systemctl --no-block start boskoop-akku-sbs-auffrischen.timer >/dev/null 2>&1 || true
 [ -d /run/systemd/system ] && systemctl --no-block start boskoop-akku-sbs.service >/dev/null 2>&1 || true
 # Live-Stick: Uhrzeit passend zur Sprache (tut im installierten System nichts, ConditionKernelCommandLine=boot=casper)
 systemctl enable boskoop-live-zeitzone.service >/dev/null 2>&1 || true
