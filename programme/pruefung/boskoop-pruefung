@@ -7,6 +7,7 @@ oeffnet kurz eigene Fenster und schliesst sie wieder. Mit Passwort (sudo) werden
   boskoop-pruefung              alles messen
   boskoop-pruefung --schnell    kurz (rund 2 Minuten), zum Vergleichen nach einer Aenderung
   boskoop-pruefung --nur=NAME   nur ein Teil: leerlauf, einstellungen, stabilitaet, fluessig, browser
+  boskoop-pruefung --vergleich  Firefox mit verschiedenen Grafikwegen vergleichen, dazu Abstuerze und Uhr (rund 5 Minuten)
   boskoop-pruefung --ohne-sudo  ohne Passwort, dafuer ohne Systemprotokoll und SSD-Werte
 
 Teile: 1 Mac und Einstellungen, 2 Stabilitaet (Protokolle, Abstuerze), 3 Leerlauf, 4 Fluessigkeit (Fenster schieben und
@@ -21,6 +22,7 @@ import threading, time
 SCHNELL = "--schnell" in sys.argv
 SUDO = "--ohne-sudo" not in sys.argv
 NUR = [a[6:] for a in sys.argv if a.startswith("--nur=")]
+VERGLEICH = "--vergleich" in sys.argv
 HOME = os.path.expanduser("~")
 ZIEL = os.environ.get("PRUEFUNG_ZIEL") or os.path.join(HOME, "boskoop-pruefung.txt")
 TAKT = os.sysconf("SC_CLK_TCK")
@@ -337,6 +339,40 @@ def einstellungen():
 
 
 # ------------------------------------------------------------------------------------------------ 2 Stabilitaet
+def abstuerze():
+    """Welche Programme sind abgestuerzt (ohne Claude Code: das braucht Prozessorbefehle, die ein Core 2 nicht hat)?"""
+    t = lauf("coredumpctl", "list", "--no-pager", "--no-legend", "-q", sudo=True)
+    zeilen = [z for z in t.split("\n") if z.strip() and "/claude" not in z]
+    n_claude = len([z for z in t.split("\n") if "/claude" in z])
+    aus, gesehen = ["%d Abstuerze, dazu %d von Claude Code" % (len(zeilen), n_claude)] + zeilen[-40:], set()
+    for z in reversed(zeilen):
+        m = re.search(r"\s(\d+)\s+\d+\s+\d+\s+(SIG\w+|\S+)\s+\S+\s+(\S+)", z)
+        if not m or m[3] in gesehen or len(gesehen) >= 5:
+            continue
+        gesehen.add(m[3])
+        info = lauf("coredumpctl", "info", "--no-pager", "-q", m[1], sudo=True, frist=40).split("\n")
+        aus.append("\n--- " + m[3])
+        aus += [i[:200] for i in info if re.search(r"^\s*(Signal|Timestamp|Message|Unit|Slice|Hostname)|^\s*#\d+ ", i)
+                and "Hostname" not in i][:34]
+    teil("ABSTUERZE IM EINZELNEN", "\n".join(aus))
+
+
+def uhr():
+    """Wie teuer ist ein Blick auf die Uhr? Firefox und Xorg tun das sehr oft; ohne TSC geht jeder ueber den Chipsatz."""
+    n = 200000
+    t = time.perf_counter()
+    for _ in range(n):
+        time.monotonic()
+    a = (time.perf_counter() - t) / n * 1e9
+    t = time.perf_counter()
+    for _ in range(n):
+        id(n)
+    b = (time.perf_counter() - t) / n * 1e9
+    d = "/sys/devices/system/clocksource/clocksource0/"
+    teil("UHR", "Quelle %s (moeglich: %s), ein Blick kostet %.0f ns" % (
+        lies(d + "current_clocksource"), lies(d + "available_clocksource"), a - b))
+
+
 def stabilitaet():
     zeig("3/5  Stabilitaet: Protokolle und Abstuerze ansehen ...")
     aus = lauf("systemctl", "--failed", "--no-legend", "--plain")
@@ -639,20 +675,30 @@ const bilder=(f)=>new Promise(r=>{const a=[];let l=0,s=0;const z=t=>{if(!s)s=t;i
 t-s<S?requestAnimationFrame(z):r({n:a.length,p50:q(a,.5),p95:q(a,.95),p99:q(a,.99),max:q(a,1),lang:a.filter(x=>x>25).length})};requestAnimationFrame(z)});
 const w=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{try{const c=document.createElement('canvas').getContext('webgl');E.webgl=c?c.getParameter(c.RENDERER):'nein'}catch(e){E.webgl=''+e}
-await w(3000);document.title='BSK1';await w(700);E.ruhe=await bilder(()=>0);document.title='BSK2';await w(300);
+await w(8000);document.title='BSK1';await w(700);E.ruhe=await bilder(()=>0);document.title='BSK2';await w(300);
 E.scrollen=await bilder(t=>scrollTo(0,700+t*S/16.7*14));document.title='BSK3';scrollTo(0,0);await w(500);
 for(const d of VIDEOS){try{v.src=d;await new Promise((a,b)=>{v.oncanplay=a;v.onerror=()=>b('spielt nicht');setTimeout(()=>b('laedt nicht'),15000)});
 document.title='BSK4 '+d;await v.play();await w(S);const p=v.getVideoPlaybackQuality();E[d]={bilder:p.totalVideoFrames,verloren:p.droppedVideoFrames,sek:+v.currentTime.toFixed(1)};v.pause()}
 catch(e){E[d]=''+e}}for(const k in E){document.title='BSK5'+JSON.stringify({[k]:E[k]})+'#';await w(500)}document.title='BSKFERTIG'})()</script>"""
 
 
-def browser():
+def vergleich():
+    """Firefox: gleiche Seite, gleiche Videos, verschiedene Grafikwege. 'normal' zweimal, damit Zufall auffaellt."""
+    abstuerze()
+    uhr()
+    opengl = 'user_pref("gfx.webrender.software.opengl",true);user_pref("gfx.webrender.fallback.software",true);'
+    for name, prefs in (("normal", ""), ("Grafikchip setzt zusammen", opengl), ("normal, noch einmal", "")):
+        browser(name, prefs)
+
+
+def browser(variante="", prefs=""):
     ff = shutil.which("firefox")
     if not ff:
         teil("BROWSER", "Firefox fehlt")
         return
-    zeig("5/5  Browser: Firefox oeffnet kurz ein eigenes Fenster (deine Tabs bleiben unberuehrt) ...")
+    zeig(("Firefox: %s ..." % variante) if variante else "5/5  Browser: Firefox oeffnet kurz ein eigenes Fenster (deine Tabs bleiben unberuehrt) ...")
     ew = XFenster()
+    zusatz = "[%s] " % variante if variante else ""
     ordner = tempfile.mkdtemp(prefix="seite-", dir=TMP)
     videos = []
     for name, groesse, rate in (("v480.mp4", "854x480", "30"), ("v720.mp4", "1280x720", "30")):
@@ -670,7 +716,7 @@ def browser():
         f.write('user_pref("browser.shell.checkDefaultBrowser",false);user_pref("browser.aboutwelcome.enabled",false);'
                 'user_pref("datareporting.policy.dataSubmissionEnabled",false);user_pref("media.autoplay.default",0);'
                 'user_pref("browser.tabs.warnOnClose",false);user_pref("toolkit.telemetry.reportingpolicy.firstRun",false);'
-                'user_pref("termsofuse.bypassNotification",true);\n')
+                'user_pref("termsofuse.bypassNotification",true);\n' + prefs + "\n")
 
     def titel():
         for w in ew.alle():
@@ -682,6 +728,7 @@ def browser():
     p = subprocess.Popen([ff, "--no-remote", "--new-instance", "--profile", profil, "file://" + ordner + "/seite.html"],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     phase, m, x, e, da = None, None, None, {}, None      # e: Ergebnisse der Seite, kommen einzeln ueber den Titel
+    last = {}
     namen = {"BSK1": "Seite in Ruhe", "BSK2": "Scrollen"}
     try:
         # nicht auf p achten: Firefox startet sich mit neuem Profil manchmal selbst neu, der erste Prozess endet dann
@@ -700,7 +747,8 @@ def browser():
                     m.__exit__()
                     x.__exit__()
                     if phase in namen or " v" in phase:
-                        teil("FIREFOX " + namen.get(phase, "Video" + phase[4:]), "Antwort der Grafik: " + stat_text(x.werte) + "\n" + m.text(10))
+                        last[phase.split()[-1]] = m.cpu
+                        teil("FIREFOX " + zusatz + namen.get(phase, "Video" + phase[4:]), "Antwort der Grafik: " + stat_text(x.werte) + "\n" + m.text(10))
                     m = None
                 phase = kurz
                 if kurz == "BSKFERTIG":
@@ -720,15 +768,17 @@ def browser():
             os.killpg(p.pid, signal.SIGKILL)
         except OSError:                                 # Gruppe leer: alles beendet
             pass
-    teil("FIREFOX ERGEBNIS", "Seite da nach %s s, letzte Phase %s\n%s" % (
+    teil("FIREFOX " + zusatz + "ERGEBNIS", "Seite da nach %s s, letzte Phase %s\n%s" % (
         "%.1f" % da if da else "?", phase, json.dumps(e, ensure_ascii=False, indent=1) if e else "kein Ergebnis"))
     s = e.get("scrollen") or {}
     if s:
-        urteil(s["p95"] < 34, "Firefox scrollen: Bildabstand Mitte %s ms, p95 %s ms, laengste %s ms" % (s["p50"], s["p95"], s["max"]))
+        urteil(s["p95"] < 34, zusatz + "Firefox scrollen: Bildabstand Mitte %s ms, p95 %s ms, laengste %s ms, Prozessor %.0f %%" % (
+            s["p50"], s["p95"], s["max"], last.get("BSK2", 0)))
     for v in videos:
         q = e.get(v)
         if isinstance(q, dict) and q["bilder"]:
-            urteil(q["verloren"] <= q["bilder"] * .03, "Video %sp: %d von %d Bildern verloren" % (v[1:-4], q["verloren"], q["bilder"]))
+            urteil(q["verloren"] <= q["bilder"] * .03, zusatz + "Video %sp: %d von %d Bildern verloren, Prozessor %.0f %%" % (
+                v[1:-4], q["verloren"], q["bilder"], last.get(v, 0)))
     if phase != "BSKFERTIG":
         urteil(False, "Firefox-Messung kam nicht zu Ende (Phase %s)" % phase)
 
@@ -768,9 +818,9 @@ def main():
                     time.sleep(50)
                     subprocess.call(["sudo", "-n", "-v"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             threading.Thread(target=wach, daemon=True).start()
-    zeig("Es dauert rund %d Minuten. Bitte Maus und Tastatur in Ruhe lassen.\n" % (2 if SCHNELL else 7))
+    zeig("Es dauert rund %d Minuten. Bitte Maus und Tastatur in Ruhe lassen.\n" % (5 if VERGLEICH else 2 if SCHNELL else 7))
     try:
-        for f in (leerlauf, einstellungen, stabilitaet, fluessig, browser):
+        for f in (vergleich,) if VERGLEICH else (leerlauf, einstellungen, stabilitaet, abstuerze, uhr, fluessig, browser):
             if NUR and f.__name__ not in NUR:
                 continue
             try:
