@@ -122,11 +122,13 @@ ZULETZT='Bildschirmzeit: Tuxsitter (Kinderschutz) vorinstalliert'
 # Bildschirmzeit: Tuxsitter (github.com/chpusch/tuxsitter, GPL) vorinstalliert, damit Eltern in den
 # Systemeinstellungen > Bildschirmzeit gleich Zeiten und Filter festlegen koennen. Tut nichts, solange kein
 # Kind eingetragen ist (kein Filter, keine Browser-Regeln; die Zeitanzeige bleibt versteckt).
-# Feste Version mit Pruefsumme; neuere Versionen meldet Tuxsitter selbst.
+# boskoop-Fassung mit Abdeckschirm aus paket/fremd (Zeit um: Schirm statt Abmelden, Spiel kann noch gespeichert
+# werden); fehlt sie, das offizielle 0.4.4 mit fester Pruefsumme. Neuere Versionen meldet Tuxsitter selbst.
+T=$(ls /tmp/debs/tuxsitter_*.deb 2>/dev/null | sort -V | tail -1)
 TUX=0.4.4; TUXSHA=f571ad1b5eb001598269e39129d552527bf9e156c6e8264900bd4c3b61aeb712
-if netz curl -fsSL -o /tmp/tuxsitter.deb "https://github.com/chpusch/tuxsitter/releases/download/v$TUX/tuxsitter_${TUX}_all.deb" \
-   && echo "$TUXSHA  /tmp/tuxsitter.deb" | sha256sum -c - \
-   && netz apt-get install -y /tmp/tuxsitter.deb; then
+if [ -z "$T" ] && netz curl -fsSL -o /tmp/tuxsitter.deb "https://github.com/chpusch/tuxsitter/releases/download/v$TUX/tuxsitter_${TUX}_all.deb" \
+   && echo "$TUXSHA  /tmp/tuxsitter.deb" | sha256sum -c -; then T=/tmp/tuxsitter.deb; fi
+if [ -n "$T" ] && netz apt-get install -y "$T"; then
     # im chroot startet postinst die Dienste nicht (kein laufendes systemd): hier fest einschalten
     systemctl enable tuxsitter.service tuxsitter-dns.service || echo "HINWEIS: Tuxsitter-Dienste nicht eingeschaltet"
 else echo "HINWEIS: Tuxsitter nicht installiert (Bildschirmzeit ohne Zeiten und Filter)"; fi
