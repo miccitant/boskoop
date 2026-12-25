@@ -36,6 +36,9 @@ put $C/programme/akku-limit/akku-limit-gui         usr/local/bin/akku-limit-gui 
 put $C/programme/akku-limit/akku-limit.service     etc/systemd/system/akku-limit.service 644
 put $C/programme/akku-limit/at.macfixer.akkulimit.policy usr/share/polkit-1/actions/at.macfixer.akkulimit.policy 644
 put $C/programme/akku-limit/akku-limit.desktop     usr/share/applications/akku-limit.desktop 644
+# MacBooks 2006-2008 mit Smart-Battery-Akku: upower soll ihn nicht staendig abfragen (tut auf allen anderen Macs nichts)
+put $C/programme/akku-limit/boskoop-akku-sbs         usr/local/sbin/boskoop-akku-sbs 755
+put $C/programme/akku-limit/boskoop-akku-sbs.service etc/systemd/system/boskoop-akku-sbs.service 644
 # nur auf Macs mit Apple-SMC starten
 sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"
 

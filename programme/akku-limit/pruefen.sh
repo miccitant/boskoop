@@ -35,5 +35,23 @@ PATH="$T/bin:$PATH" sh "$T/apply"; rc=$?
     || fehler "ohne Zahl: $(tail -1 "$T/smc.log")"
 PATH="$T/bin:$PATH" sh "$T/apply" 30 2>/dev/null && fehler "30 % angenommen" || ok "30 % abgelehnt"
 
+
+# boskoop-akku-sbs: nur auf Macs mit Smart-Battery-Treiber (sbshc)
+S="$H/boskoop-akku-sbs"; W="$T/w"; mkdir -p "$W/etc/UPower"
+printf '[UPower]\nEnableWattsUpPro=false\nNoPollBatteries=false\nIgnoreLid=false\n' > "$W/etc/UPower/UPower.conf"
+cp "$W/etc/UPower/UPower.conf" "$T/upower.orig"
+AKKU_SBS_WURZEL="$W" sh "$S"
+cmp -s "$W/etc/UPower/UPower.conf" "$T/upower.orig" && [ "$(AKKU_SBS_WURZEL="$W" sh "$S" status)" = nicht-noetig ] \
+    && ok "sbs: Mac ohne Smart Battery bleibt unveraendert" || fehler "sbs: Mac ohne Smart Battery wurde veraendert"
+mkdir -p "$W/sys/module/sbshc"
+[ "$(AKKU_SBS_WURZEL="$W" sh "$S" status)" = aus ] && ok "sbs: Status vorher aus" || fehler "sbs: Status vorher"
+AKKU_SBS_WURZEL="$W" sh "$S"; AKKU_SBS_WURZEL="$W" sh "$S"
+[ "$(grep -c '^NoPollBatteries=' "$W/etc/UPower/UPower.conf")" = 1 ] && grep -q '^NoPollBatteries=true' "$W/etc/UPower/UPower.conf" \
+    && grep -q '^IgnoreLid=false' "$W/etc/UPower/UPower.conf" && [ "$(AKKU_SBS_WURZEL="$W" sh "$S" status)" = gilt ] \
+    && ok "sbs: NoPollBatteries=true, einmal, Rest bleibt" || fehler "sbs: $(cat "$W/etc/UPower/UPower.conf")"
+printf '[UPower]\nIgnoreLid=false\n' > "$W/etc/UPower/UPower.conf"
+AKKU_SBS_WURZEL="$W" sh "$S"
+grep -q '^NoPollBatteries=true' "$W/etc/UPower/UPower.conf" && ok "sbs: fehlende Zeile wird angehaengt" || fehler "sbs: Zeile fehlt"
+
 [ $FEHLER = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER

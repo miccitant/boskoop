@@ -1,0 +1,27 @@
+#!/bin/sh
+# MacBooks mit "Smart Battery" (2006 bis 2008, z. B. MacBook4,1): Linux spricht ihren Akku ueber einen kleinen
+# Bus im EC-Chip an (Kernel-Treiber sbs/sbshc). Fragt der Akku-Dienst upower den Akku regelmaessig ab, loest jede
+# Abfrage neue Meldungen des Chips aus, die wieder Abfragen nach sich ziehen: am MacBook4,1 gemessen 150 bis 490
+# Meldungen pro Sekunde und 3 bis 8 % Prozessor im Leerlauf, nur dafuer. Mit NoPollBatteries=true wartet upower
+# auf die Meldungen, die dieser Akku ohnehin schickt: 52 pro Sekunde, Akkustand bleibt aktuell.
+# Alle anderen Macs haben diesen Treiber nicht: dort aendert das hier nichts.
+#   boskoop-akku-sbs            (beim Start, als root) einstellen, wenn noetig
+#   boskoop-akku-sbs status     gilt | nicht-noetig | aus
+WURZEL=${AKKU_SBS_WURZEL:-}
+F=$WURZEL/etc/UPower/UPower.conf
+if [ ! -d "$WURZEL/sys/module/sbshc" ] || [ ! -f "$F" ]; then
+    [ "$1" = status ] && echo nicht-noetig
+    exit 0
+fi
+if grep -q '^NoPollBatteries=true' "$F"; then
+    [ "$1" = status ] && echo gilt
+    exit 0
+fi
+if [ "$1" = status ]; then echo aus; exit 0; fi
+if grep -q '^NoPollBatteries=' "$F"; then
+    sed -i 's/^NoPollBatteries=.*/NoPollBatteries=true/' "$F"
+else
+    printf '\n# boskoop: Smart-Battery-Akku meldet sich selbst (siehe boskoop-akku-sbs)\nNoPollBatteries=true\n' >> "$F"
+fi
+[ -z "$WURZEL" ] && systemctl try-restart upower.service >/dev/null 2>&1
+exit 0
