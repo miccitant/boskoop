@@ -38,9 +38,6 @@ put $C/programme/akku-limit/at.macfixer.akkulimit.policy usr/share/polkit-1/acti
 put $C/programme/akku-limit/akku-limit.desktop     usr/share/applications/akku-limit.desktop 644
 # nur auf Macs mit Apple-SMC starten
 sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"
-# merken, ob dieses MacBook es unterstuetzt (fuer die Willkommenstour)
-sed -i 's#^exit \$RC$#mkdir -p /run/akku-limit; [ $RC = 0 ] \&\& echo ok > /run/akku-limit/status || echo nein > /run/akku-limit/status\nexit $RC#' "$R/usr/local/bin/akku-limit-apply"
-[ "$(grep -c run/akku-limit/status "$R/usr/local/bin/akku-limit-apply")" = 1 ] || { echo "akku-limit-apply: Status-Zeile fehlt"; exit 1; }
 
 # ---------- Erster Start, 32-Bit-EFI, Tastatur, Trackpad ----------
 put $C/iso/erster-start.sh          usr/local/bin/mac-erster-start 755

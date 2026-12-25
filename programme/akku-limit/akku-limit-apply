@@ -1,6 +1,7 @@
 #!/bin/sh
 # Setzt das Akku-Ladelimit. Mit Zahl: setzen + speichern. Ohne Zahl: gespeicherten Wert setzen.
 CONF=/etc/akku-limit.conf
+STATUS=/run/akku-limit
 if [ -n "$1" ]; then
     case "$1" in *[!0-9]*) echo "Ungueltiger Wert" >&2; exit 1;; esac
     if [ "$1" -lt 50 ] || [ "$1" -gt 100 ]; then echo "Wert 50-100" >&2; exit 1; fi
@@ -20,4 +21,15 @@ RC=$?
 # erst speichern, wenn es wirklich gesetzt ist: sonst zeigten Einstellungen und Klima ein Limit, das gar nicht gilt
 # (z. B. Mac ohne Ladelimit im SMC), und der Akku lud trotzdem auf 100 %
 [ $RC = 0 ] && [ -n "$1" ] && echo "$VAL" > "$CONF"
+# merken, ob dieses MacBook es kann (Willkommenstour, Menueleiste, Systemeinstellungen)
+mkdir -p "$STATUS" 2>/dev/null
+if [ $RC = 0 ]; then echo ok; else echo nein; fi > "$STATUS/status" 2>/dev/null
+# smc-akku 2 = dieser Mac hat gar kein Ladelimit im SMC (z. B. MacBook 2006-2010). Vermerken, damit die
+# Einstellungen den Regler nicht anbieten; beim Start ist das kein Fehler, sondern nichts zu tun.
+if [ $RC = 2 ]; then
+    echo kein-ladelimit > "$STATUS/grund" 2>/dev/null
+    [ -z "$1" ] && exit 0
+else
+    rm -f "$STATUS/grund" 2>/dev/null
+fi
 exit $RC

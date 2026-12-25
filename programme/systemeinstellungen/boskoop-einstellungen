@@ -1447,8 +1447,12 @@ def bereich_batterie(fenster):
         s.pack_start(gruppe(zeile(_("Strom sparen & Lüfter"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie/sparen"),
                                   unter=_("Weniger Verbrauch im Leerlauf, Lüftersteuerung, auf deinem Mac messen"),
                                   kachel=Kachel("orange", "weather-clear-symbolic", 24))), False, False, 0)
-    # Ladelimit
-    if os.path.exists("/usr/local/bin/akku-limit-apply"):
+    # Ladelimit (nicht auf Macs, deren SMC es gar nicht kann, z. B. MacBook 2006-2010: das merkt sich der Start)
+    if not ladelimit_geht():
+        s.pack_start(gruppe(zeile(_("Laden begrenzen"), unter=_("Dieses MacBook-Modell kann das Laden nicht "
+                                                                "begrenzen, der Akku lädt normal bis 100 %.")),
+                            titel=_("Akku schonen")), False, False, 0)
+    elif os.path.exists("/usr/local/bin/akku-limit-apply"):
         try:
             limit = int(lies("/etc/akku-limit.conf", "80"))
         except ValueError:
@@ -6526,7 +6530,7 @@ def bereich_akkubericht(fenster):
         limit = int(lies("/etc/akku-limit.conf", "100"))
     except ValueError:
         limit = 100
-    if os.path.exists("/usr/local/bin/akku-limit-apply") and limit >= 100:
+    if ladelimit_geht() and os.path.exists("/usr/local/bin/akku-limit-apply") and limit >= 100:
         tipps.append(zeile(_("Ladelimit einschalten"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie"),
                            unter=_("Hängt dein Mac meist am Netzteil, hält der Akku mit 80 % viel länger."),
                            kachel=Kachel("gruen", "battery-good-symbolic", 24)))
@@ -6889,6 +6893,11 @@ BOSKOOP_KONF = os.path.join(HOME, ".config/boskoop")
 LEISTUNG_VORHER = os.path.join(BOSKOOP_KONF, "leistung-vorher.json")
 SKRIPT_SPRACHEN = ("python", "perl", "bash", "sh", "node", "gjs")
 
+
+
+def ladelimit_geht():
+    """Kann dieser Mac das Laden begrenzen? akku-limit-apply vermerkt beim Start, wenn der SMC es nicht kann."""
+    return not os.path.exists("/run/akku-limit/grund")
 
 def autostart_an(datei):
     """Startet der Autostart-Eintrag beim Anmelden? (eigene Kopie in ~/.config/autostart gewinnt)"""
