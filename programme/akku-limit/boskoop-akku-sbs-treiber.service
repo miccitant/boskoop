@@ -1,0 +1,14 @@
+[Unit]
+Description=boskoop: Akku-Treiber fuer MacBooks 2006-2008 bauen (nur mit Smart-Battery-Akku)
+ConditionPathExists=/sys/module/sbshc
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boskoop-akku-sbs treiber
+Nice=10
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target

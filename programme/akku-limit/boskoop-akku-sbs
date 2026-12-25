@@ -8,8 +8,34 @@
 # einen Lesedurchgang an. Alle anderen Macs haben diesen Treiber nicht: dort aendert das hier nichts.
 #   boskoop-akku-sbs            (beim Start, als root) einstellen, wenn noetig
 #   boskoop-akku-sbs status     gilt | nicht-noetig | aus
+#   boskoop-akku-sbs treiber    (Paket-Update mit --ohne-apt und beim Start, als root) den gepatchten Treiber boskoop-sbshc
+#                               per DKMS bauen. Der Kernel-Treiber sbshc staut die EC-Abfragen, bis die Akkuwerte
+#                               einfrieren (siehe /usr/share/boskoop/akku-sbs/sbshc.c, "boskoop:"). Wirkt ab dem
+#                               naechsten Start; DKMS baut ihn fuer neue Kernel von selbst neu.
 WURZEL=${AKKU_SBS_WURZEL:-}
 F=$WURZEL/etc/UPower/UPower.conf
+V=1.0
+if [ "$1" = treiber ]; then
+    [ -d "$WURZEL/sys/module/sbshc" ] || exit 0
+    [ -n "$WURZEL" ] && exit 0
+    K=$(uname -r)
+    dkms status "boskoop-sbshc/$V" -k "$K" 2>/dev/null | grep -q installed && exit 0
+    LOG=/var/log/boskoop-akku-sbs.log
+    fehlt=
+    command -v dkms >/dev/null 2>&1 || fehlt="$fehlt dkms"
+    [ -e "/lib/modules/$K/build/Makefile" ] || fehlt="$fehlt linux-headers-$K"
+    # Im Paket-Update (--ohne-apt) ist apt belegt: dann baut erst boskoop-akku-sbs-treiber.service beim Start
+    [ -n "$fehlt" ] && [ "$2" = --ohne-apt ] && exit 0
+    # shellcheck disable=SC2086
+    [ -z "$fehlt" ] || DEBIAN_FRONTEND=noninteractive timeout 600 apt-get install -y $fehlt > "$LOG" 2>&1 || exit 0
+    for a in $(dkms status boskoop-sbshc 2>/dev/null | sed -n 's|^boskoop-sbshc/\([^,: ]*\).*|\1|p' | sort -u); do
+        [ "$a" = "$V" ] || dkms remove "boskoop-sbshc/$a" --all >/dev/null 2>&1
+    done
+    mkdir -p "/usr/src/boskoop-sbshc-$V" && cp /usr/share/boskoop/akku-sbs/* "/usr/src/boskoop-sbshc-$V/" || exit 0
+    dkms status "boskoop-sbshc/$V" 2>/dev/null | grep -q . || dkms add "boskoop-sbshc/$V" >> "$LOG" 2>&1
+    dkms install "boskoop-sbshc/$V" -k "$K" >> "$LOG" 2>&1 || true
+    exit 0
+fi
 if [ ! -d "$WURZEL/sys/module/sbshc" ] || [ ! -f "$F" ]; then
     [ "$1" = status ] && echo nicht-noetig
     exit 0
