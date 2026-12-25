@@ -92,7 +92,7 @@ def helfer_args():
 
 
 def suchen(mit_root):
-    cmd = ([ "pkexec", HELFER, "suchen"] if mit_root else [sys.executable, HELFER, "suchen", "--ohne-auffrischen"])
+    cmd = ([ "pkexec", HELFER, "suchen"] if mit_root else [sys.executable, HELFER, "suchen", "--ohne-auffrischen"]) + ["--nebenbei"]
     try:
         r = subprocess.run(cmd + helfer_args(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                            timeout=900)

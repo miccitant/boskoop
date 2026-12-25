@@ -6,7 +6,7 @@ oeffnet kurz eigene Fenster und schliesst sie wieder. Mit Passwort (sudo) werden
 
   boskoop-pruefung              alles messen
   boskoop-pruefung --schnell    kurz (rund 2 Minuten), zum Vergleichen nach einer Aenderung
-  boskoop-pruefung --nur=NAME   nur ein Teil: leerlauf, einstellungen, stabilitaet, fluessig, browser
+  boskoop-pruefung --nur=NAME   nur ein Teil: leerlauf, einstellungen, stabilitaet, zram, fluessig, browser
   boskoop-pruefung --vergleich  Firefox mit verschiedenen Grafikwegen vergleichen, dazu Abstuerze und Uhr (rund 5 Minuten)
   boskoop-pruefung --ohne-sudo  ohne Passwort, dafuer ohne Systemprotokoll und SSD-Werte
 
@@ -371,6 +371,26 @@ def uhr():
     d = "/sys/devices/system/clocksource/clocksource0/"
     teil("UHR", "Quelle %s (moeglich: %s), ein Blick kostet %.0f ns" % (
         lies(d + "current_clocksource"), lies(d + "available_clocksource"), a - b))
+
+
+def zram():
+    """Wie schnell lagert dieser Prozessor aus? Verglichen auf einem eigenen, zweiten zram-Geraet, das danach wieder weg
+    ist; der echte Auslagerungsspeicher bleibt unberuehrt. Muster: Programmcode von Firefox (rund 48 MB)."""
+    if not SUDO:
+        return
+    muster = next((p for p in ("/usr/lib/firefox/libxul.so", "/usr/lib/x86_64-linux-gnu/libLLVM.so.20.1") if os.path.exists(p)), None)
+    teil("ZRAM", "im Einsatz: %s\n%s" % (lies("/sys/block/zram0/comp_algorithm"), lauf("sh", "-c", """
+modprobe zram; N=$(cat /sys/class/zram-control/hot_add) || exit 0
+G=/sys/block/zram$N; D=/dev/zram$N; trap 'echo 1 > $G/reset; echo $N > /sys/class/zram-control/hot_remove' EXIT
+udevadm settle -t 5; cat "$1" > /dev/null
+for A in zstd lzo-rle lz4 zstd lzo-rle lz4; do
+  echo 1 > $G/reset; echo $A > $G/comp_algorithm 2>/dev/null || { echo "$A: gibt es nicht"; continue; }
+  echo 64M > $G/disksize
+  S=$(dd if="$1" of=$D bs=4k count=12288 oflag=direct 2>&1 | tail -1 | sed 's/.*copied, //')
+  L=$(dd if=$D of=/dev/null bs=4k count=12288 iflag=direct 2>&1 | tail -1 | sed 's/.*copied, //')
+  set -- "$1" $(cat $G/mm_stat)
+  echo "$A: auslagern $S, zurueckholen $L, $(( $2 / 1048576 )) MB werden $(( $4 / 1048576 )) MB"
+done""", "zram", muster or "/proc/kallsyms", sudo=True, frist=60)))
 
 
 def stabilitaet():
@@ -820,7 +840,7 @@ def main():
             threading.Thread(target=wach, daemon=True).start()
     zeig("Es dauert rund %d Minuten. Bitte Maus und Tastatur in Ruhe lassen.\n" % (5 if VERGLEICH else 2 if SCHNELL else 7))
     try:
-        for f in (vergleich,) if VERGLEICH else (leerlauf, einstellungen, stabilitaet, abstuerze, uhr, fluessig, browser):
+        for f in (vergleich,) if VERGLEICH else (leerlauf, einstellungen, stabilitaet, abstuerze, uhr, zram, fluessig, browser):
             if NUR and f.__name__ not in NUR:
                 continue
             try:

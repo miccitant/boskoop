@@ -960,6 +960,9 @@ class Spotlight(Gtk.Application):
         rahmen.pack_start(self.scroll, True, True, 0)
 
         w.connect("key-press-event", self.taste)
+        # ⌘Q, ⌘W: im Hintergrund-Betrieb nur verstecken. Sonst waere das Fenster zerstoert, und das naechste
+        # ⌘ Leertaste zeigte ein Fenster, das es nicht mehr gibt (Absturz in gtk_application_window_realize)
+        w.connect("delete-event", lambda *_a: self.schliessen() or True)
         w.connect("focus-out-event", self.fokus_weg)
         w.connect("size-allocate", lambda *_a: self.platzieren())
         if not zeigen:

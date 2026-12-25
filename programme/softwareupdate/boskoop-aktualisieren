@@ -9,8 +9,8 @@ Sicherheit: Das Programm nimmt keine Paketnamen von aussen an. Es installiert nu
 schon installierter Pakete aus den eingerichteten, signierten Paketquellen (wie Mints
 Aktualisierungsverwaltung). Von aussen kommt nur, was AUSGELASSEN werden soll.
 
-  boskoop-aktualisieren suchen [--sprache de_AT.UTF-8] [--auslassen a,b] [--ohne-auffrischen]
-      letzte Zeile: JSON mit allen Updates
+  boskoop-aktualisieren suchen [--sprache de_AT.UTF-8] [--auslassen a,b] [--ohne-auffrischen] [--nebenbei]
+      letzte Zeile: JSON mit allen Updates; --nebenbei: nur mit Rechenzeit, die sonst niemand braucht
   boskoop-aktualisieren installieren [--sprache ...] [--auslassen a,b] [--ohne-firmware]
       Zeilen: SCHRITT name | PROZENT zahl text | FERTIG {json} | FEHLER text
   boskoop-aktualisieren automatisch an|aus|status
@@ -68,7 +68,7 @@ def log(text):
 
 
 def argumente(args):
-    a = {"sprache": "", "auslassen": [], "auffrischen": True, "firmware": True}
+    a = {"sprache": "", "auslassen": [], "auffrischen": True, "firmware": True, "nebenbei": False}
     i = 0
     while i < len(args):
         k = args[i]
@@ -85,6 +85,8 @@ def argumente(args):
             a["auffrischen"] = False
         elif k == "--ohne-firmware":
             a["firmware"] = False
+        elif k == "--nebenbei":
+            a["nebenbei"] = True
         else:
             raise SystemExit("unbekannt: " + k)
         i += 1
@@ -268,7 +270,32 @@ def firmware_updates(auffrischen):
     return aus
 
 
+def nebenbei():
+    """Suche von selbst im Hintergrund: Vorrang fuer alles andere. Auf einem MacBook von 2008 nahm sie sonst einem
+    laufenden Video die Haelfte eines Kerns weg (Bilder fielen aus). Gilt auch fuer die Programme, die sie startet."""
+    try:
+        # eigene Sitzung: der Kernel verteilt die Rechenzeit zuerst zwischen Sitzungen (autogroup), nice allein
+        # wirkte nur gegen Programme derselben Sitzung
+        os.setsid()
+    except OSError:
+        pass
+    try:
+        with open("/proc/self/autogroup", "w", encoding="ascii") as f:
+            f.write("19")
+    except OSError:
+        pass
+    try:
+        os.nice(19)
+    except OSError:
+        pass
+    if shutil.which("ionice"):
+        subprocess.run(["ionice", "-c", "3", "-p", str(os.getpid())], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=False)
+
+
 def suchen(a):
+    if a["nebenbei"]:
+        nebenbei()
     sprache_setzen(a["sprache"])
     cache = apt_cache(a["auffrischen"])
     neu = boskoop_neuigkeiten(cache)

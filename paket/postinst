@@ -25,6 +25,10 @@ if [ -f "$Z" ] && [ -f "$ZN" ] && [ "$(grep -v '^[[:space:]]*\(#\|$\)' "$Z" | tr
     cp -p "$Z" "$Z.vor-boskoop" 2>/dev/null || true
     install -m 644 "$ZN" "$Z" || true
 fi
+# unveraenderte Vorgabe von boskoop 22.3.2 bis 22.3.4: durch die neue ersetzen (schnelleres Verfahren auf alten Prozessoren)
+if [ -f "$Z" ] && [ -f "$ZN" ] && [ "$(md5sum < "$Z" | cut -c1-32)" = e88bb161001ad1f8ec25ff455772bae0 ]; then
+    install -m 644 "$ZN" "$Z" || true
+fi
 
 # Grafiktreiber frueh laden (modules.d/boskoop-grafik): Startdatei nur neu bauen, wenn sich die Liste geaendert hat
 G=/usr/share/initramfs-tools/modules.d/boskoop-grafik; GS=/var/lib/boskoop/initramfs-grafik
