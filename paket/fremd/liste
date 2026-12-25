@@ -1,5 +1,6 @@
 # Fertige Pakete aus Ubuntu, die boskoop in seiner Paketquelle neuer anbietet als Ubuntu 24.04 (noble).
-# Je Zeile: PAKET VERSION SHA256 PFAD [QUELLE]  (PFAD unter https://archive.ubuntu.com/ubuntu/ oder unter QUELLE)
+# Je Zeile: PAKET VERSION SHA256 PFAD [QUELLE]  (PFAD unter https://archive.ubuntu.com/ubuntu/ oder unter QUELLE;
+# liegt die Datei in paket/fremd/debs, kommt sie von dort)
 # Die Pruefsumme ist fest: holen.sh nimmt nur genau diese Datei, egal von welchem Spiegel.
 #
 # apfs-dkms: noble hat nur 0.3.2 (2023), das baut ab Linux 7.0 nicht mehr ("inode_state_flags"). Dann brach
@@ -15,3 +16,14 @@ bubblewrap 0.12.0-1~flatpak1~24.04.1 4e46914f82dc1c496efc87309444a5ca2cd219ed96f
 libflatpak0 1.18.6-1~flatpak1~24.04.1 d669bab280a12bc95109245056ef319ee94ee4f9a40a31be614425d7210dc594 pool/main/f/flatpak/libflatpak0_1.18.6-1~flatpak1~24.04.1_amd64.deb https://ppa.launchpadcontent.net/flatpak/stable/ubuntu
 flatpak 1.18.6-1~flatpak1~24.04.1 75089c262e19922c34ef49b035e51507396706e20d678e0689fb6852e2fc6b3e pool/main/f/flatpak/flatpak_1.18.6-1~flatpak1~24.04.1_amd64.deb https://ppa.launchpadcontent.net/flatpak/stable/ubuntu
 gir1.2-flatpak-1.0 1.18.6-1~flatpak1~24.04.1 59a88746eacb21678f3c26a955c2a7efeb0cd7407b99045a8b66dc220c53744f pool/main/f/flatpak/gir1.2-flatpak-1.0_1.18.6-1~flatpak1~24.04.1_amd64.deb https://ppa.launchpadcontent.net/flatpak/stable/ubuntu
+
+# Tuxsitter (Bildschirmzeit, github.com/chpusch/tuxsitter, GPL) mit Abdeckschirm: Ist die Zeit um, wird das Kind
+# nicht abgemeldet, ein Schirm deckt alles ab, das Spiel laeuft dahinter weiter (Minecraft pausiert), mit dem
+# Eltern-PIN gibt es mehr Zeit und das Spiel kann noch gespeichert werden. Hier ab Werk an.
+# Gebaut aus dem Fork github.com/miccitant/tuxsitter, Zweig "boskoop", Commit a4067920dbaa
+# (0.4.4 + Vorschlag chpusch/tuxsitter#2), mit SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) ./tools/build-deb.sh.
+# 0.4.4+boskoop1 liegt zwischen 0.4.4 und 0.4.5: Macs mit dem offiziellen 0.4.4 bekommen es als Update, jedes
+# offizielle Release ab 0.4.5 ersetzt es (Vorrang 990 stuft nie zurueck). Die Einstellung steht danach in der
+# Konfiguration und bleibt, falls der Entwickler den Abdeckschirm uebernimmt.
+# Sobald es ein offizielles Release mit Abdeckschirm gibt: diese Zeile und paket/fremd/debs/tuxsitter_* loeschen.
+tuxsitter 0.4.4+boskoop1 709b3044435006d4e177da507401be036faa28de9195421e6c572e63e35c09bb tuxsitter_0.4.4+boskoop1_all.deb
