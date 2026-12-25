@@ -16,6 +16,8 @@ Kleine Systemdateien, die boskoop an den jeweiligen Mac anpassen. Alles kommt mi
 zram-Größe: `config/root/etc/default/zramswap` rechnet sie aus dem Arbeitsspeicher (bis 3 GB 150 %, bis 6 GB 100 %,
 bis 12 GB 60 %, darüber 30 %). Gemessen am MacBook Pro 13" 2013 (4 GB): 1,6 GB ausgelagert belegen komprimiert
 nur 350 MB (4,6 : 1). Verfahren: `zstd`; Macs mit Core 2 Duo (kein SSE4.2) nehmen ab 3 GB das schnellere `lz4`.
+Gemessen am MacBook 2008 (`boskoop-pruefung --nur=zram`): auslagern 168 statt 51 MB/s, zurückholen 555 statt 164 MB/s, dafür
+belegen dieselben 48 MB komprimiert 32 statt 24 MB.
 
 **English:** Small system files that adapt boskoop to the Mac it runs on: kernel settings for compressed memory
 (zram), protection against freezing when memory is full (earlyoom), fan daemon only on MacBooks (desktop Macs keep
