@@ -323,14 +323,19 @@ static int acpi_smbus_hc_probe(struct platform_device *pdev)
 	unsigned long long val;
 	struct acpi_smb_hc *hc;
 
+	if (!device)
+		return -ENODEV;
+
 	status = acpi_evaluate_integer(device->handle, "_EC", NULL, &val);
 	if (ACPI_FAILURE(status)) {
 		pr_err("error obtaining _EC.\n");
 		return -EIO;
 	}
 
+#ifdef acpi_device_class	/* boskoop: ab 7.1 setzt der Kernel das hier nicht mehr */
 	strscpy(acpi_device_name(device), ACPI_SMB_HC_DEVICE_NAME);
 	strscpy(acpi_device_class(device), ACPI_SMB_HC_CLASS);
+#endif
 
 	hc = kzalloc(sizeof(*hc), GFP_KERNEL);
 	if (!hc)

@@ -21,6 +21,9 @@ if [ "$1" = treiber ]; then
     K=$(uname -r)
     dkms status "boskoop-sbshc/$V" -k "$K" 2>/dev/null | grep -q installed && exit 0
     LOG=/var/log/boskoop-akku-sbs.log
+    # Laesst er sich fuer diesen Kernel nicht bauen, nicht bei jedem Start neu versuchen: der Kernel-Treiber bleibt
+    MISS=/var/lib/boskoop/akku-sbs-misslungen
+    [ "$(cat "$MISS" 2>/dev/null)" = "$V $K" ] && exit 0
     fehlt=
     command -v dkms >/dev/null 2>&1 || fehlt="$fehlt dkms"
     [ -e "/lib/modules/$K/build/Makefile" ] || fehlt="$fehlt linux-headers-$K"
@@ -33,7 +36,8 @@ if [ "$1" = treiber ]; then
     done
     mkdir -p "/usr/src/boskoop-sbshc-$V" && cp /usr/share/boskoop/akku-sbs/* "/usr/src/boskoop-sbshc-$V/" || exit 0
     dkms status "boskoop-sbshc/$V" 2>/dev/null | grep -q . || dkms add "boskoop-sbshc/$V" >> "$LOG" 2>&1
-    dkms install "boskoop-sbshc/$V" -k "$K" >> "$LOG" 2>&1 || true
+    dkms install "boskoop-sbshc/$V" -k "$K" >> "$LOG" 2>&1 && { rm -f "$MISS"; exit 0; }
+    mkdir -p "${MISS%/*}" && echo "$V $K" > "$MISS"
     exit 0
 fi
 if [ ! -d "$WURZEL/sys/module/sbshc" ] || [ ! -f "$F" ]; then
