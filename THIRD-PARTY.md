@@ -27,6 +27,7 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | Wetterdaten Open-Meteo (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com |
 | facetimehd (Treiber für die FaceTime-HD-Kamera), Quelltext Version 0.7.2 liegt bei, geändert: nur `dkms.conf` (Version, Bauzeile) | GPL-2.0 | https://github.com/patjak/facetimehd, in `programme/kamera/facetimehd` |
 | facetimehd-firmware-install.sh (holt die Kamera-Firmware beim Nutzer von Apple), unverändert, Stand 961774d | GPL-2.0 | https://github.com/patjak/facetimehd-firmware, in `programme/kamera/firmware` |
+| sbshc (Linux-Kernel 7.0, `drivers/acpi/sbshc.c` und `sbshc.h`: Akku-Bus der MacBooks 2006 bis 2008), geändert: Alarme außerhalb der EC-Abfragen, höchstens alle 2 s neu lesen, baut auch für 6.14 | GPL-2.0 | https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git, in `programme/akku-sbs` |
 | snd-usb-audio (Linux-Treiber für USB-Audio, `sound/usb` aus Linux 7.0.14), geändert: PreSonus Studio 1810 (194f:0106) wie Studio 1810c behandelt (Altset, Raten, Mixer-Start), eigenes `Makefile`/`dkms.conf` | GPL-2.0 | https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git (v7.0.14), in `programme/studio1810/treiber-7.0` |
 | broadcom-sta (WLAN-Treiber) | proprietär, über Ubuntu „restricted“ weitergebbar | Ubuntu-Archiv |
 

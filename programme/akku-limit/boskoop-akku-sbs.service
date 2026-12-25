@@ -1,0 +1,11 @@
+[Unit]
+Description=Akku der MacBooks 2006-2008 nicht ständig abfragen (Smart Battery)
+After=systemd-udev-trigger.service systemd-modules-load.service
+Before=upower.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/boskoop-akku-sbs
+
+[Install]
+WantedBy=multi-user.target

@@ -4,6 +4,7 @@
  * Ersetzt das Batterie-Symbol der Energieverwaltung und das Leise/Power-Symbol. */
 #pragma once
 #include <gio/gio.h>
+#include <glib/gstdio.h>
 #include <stdlib.h>
 #include "menue.h"
 
@@ -140,6 +141,71 @@ dauer_text (gint64 s)
   return g_strdup_printf (_("%d Std. %d Min."), min / 60, min % 60);
 }
 
+/* Ehrliche Restlaufzeit wie in den Systemeinstellungen (restlaufzeit): nicht der springende Augenblickswert von
+ * UPower, sondern der Durchschnittsverbrauch der letzten 30 Minuten im Akkubetrieb (sonst der letzten 3 Stunden),
+ * aus upowers Verlauf /var/lib/upower/history-rate-MODELL-*.dat. So zeigen Menue und Einstellungen dasselbe.
+ * 0 = kein Verlauf, dann bleibt UPowers Wert. */
+static gint64
+akku_bis_leer_schnitt (double energie_wh)
+{
+  if (energie_wh <= 0) return 0;
+  char *modell = NULL;
+  GDir *ps = g_dir_open ("/sys/class/power_supply", 0, NULL);
+  const char *n;
+  while (ps && !modell && (n = g_dir_read_name (ps)))
+    if (g_str_has_prefix (n, "BAT"))
+      {
+        char *p = g_strdup_printf ("/sys/class/power_supply/%s/model_name", n);
+        modell = datei_lesen (p);
+        g_free (p);
+      }
+  if (ps) g_dir_close (ps);
+  if (!modell) return 0;
+  g_strdelimit (modell, " \t", '_');
+  char *anfang = g_strdup_printf ("history-rate-%s", modell);
+  char *datei = NULL;
+  gint64 neuest = 0;
+  GDir *d = g_dir_open ("/var/lib/upower", 0, NULL);
+  while (d && (n = g_dir_read_name (d)))
+    if (g_str_has_prefix (n, anfang) && g_str_has_suffix (n, ".dat"))
+      {
+        char *p = g_build_filename ("/var/lib/upower", n, NULL);
+        GStatBuf st;
+        if (g_stat (p, &st) == 0 && st.st_mtime > neuest) { neuest = st.st_mtime; g_free (datei); datei = p; }
+        else g_free (p);
+      }
+  if (d) g_dir_close (d);
+  g_free (anfang); g_free (modell);
+  char *inhalt = NULL;
+  gint64 erg = 0;
+  if (datei && g_file_get_contents (datei, &inhalt, NULL, NULL))
+    {
+      gint64 jetzt = g_get_real_time () / G_USEC_PER_SEC;
+      char **z = g_strsplit (inhalt, "\n", -1);
+      for (int fenster = 0; fenster < 2 && !erg; fenster++)
+        {
+          gint64 seit = jetzt - (fenster ? 3 * 3600 : 1800);
+          double summe = 0;
+          int anzahl = 0;
+          for (int i = 0; z[i]; i++)
+            {
+              char **t = g_strsplit_set (z[i], " \t", -1);
+              if (g_strv_length (t) >= 3 && g_ascii_strtoll (t[0], NULL, 10) >= seit && g_str_equal (t[2], "discharging"))
+                {
+                  g_strdelimit (t[1], ",", '.');     /* upower schreibt je nach Sprache 49,0 */
+                  double r = g_ascii_strtod (t[1], NULL);
+                  if (r > 0.3) { summe += r; anzahl++; }
+                }
+              g_strfreev (t);
+            }
+          if (anzahl >= 4) erg = (gint64) (energie_wh / (summe / anzahl) * 3600);
+        }
+      g_strfreev (z);
+    }
+  g_free (inhalt); g_free (datei);
+  return erg;
+}
+
 /* ---------- Werte lesen ---------- */
 static void
 akku_lesen (Akku *a)
@@ -156,6 +222,12 @@ akku_lesen (Akku *a)
   if ((v = g_dbus_proxy_get_cached_property (a->geraet, "Percentage"))) { a->prozent = g_variant_get_double (v); g_variant_unref (v); }
   if ((v = g_dbus_proxy_get_cached_property (a->geraet, "State"))) { a->zustand = g_variant_get_uint32 (v); g_variant_unref (v); }
   if ((v = g_dbus_proxy_get_cached_property (a->geraet, "TimeToEmpty"))) { a->bis_leer = g_variant_get_int64 (v); g_variant_unref (v); }
+  if (a->bis_leer > 0 && (v = g_dbus_proxy_get_cached_property (a->geraet, "Energy")))
+    {
+      gint64 schnitt = akku_bis_leer_schnitt (g_variant_get_double (v));
+      if (schnitt > 0) a->bis_leer = schnitt;
+      g_variant_unref (v);
+    }
   if ((v = g_dbus_proxy_get_cached_property (a->geraet, "TimeToFull"))) { a->bis_voll = g_variant_get_int64 (v); g_variant_unref (v); }
   if ((v = g_dbus_proxy_get_cached_property (a->geraet, "IconName")))
     {

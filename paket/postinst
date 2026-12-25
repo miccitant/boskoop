@@ -64,6 +64,14 @@ systemctl enable boskoop-anpassen.service >/dev/null 2>&1 || true
 # Stromspar-Schalter: der Dienst setzt, was jemand eingeschaltet hat (/etc/boskoop/sparsam.conf) und was fuer
 # dieses Modell gemessen ist (sparsam-modelle.conf); auf allen anderen Macs tut er nichts
 systemctl enable boskoop-sparsam.service >/dev/null 2>&1 || true
+# MacBooks 2006-2008 (Smart-Battery-Akku): upower wartet auf die Meldungen des Akkus statt ihn staendig abzufragen;
+# beim Start und gleich jetzt; auf allen anderen Macs tut es nichts
+systemctl enable boskoop-akku-sbs.service >/dev/null 2>&1 || true
+systemctl enable boskoop-akku-sbs-auffrischen.timer >/dev/null 2>&1 || true
+[ -d /run/systemd/system ] && systemctl --no-block start boskoop-akku-sbs-auffrischen.timer >/dev/null 2>&1 || true
+[ -d /run/systemd/system ] && systemctl --no-block start boskoop-akku-sbs.service >/dev/null 2>&1 || true
+systemctl enable boskoop-akku-sbs-treiber.service >/dev/null 2>&1 || true
+[ -x /usr/local/sbin/boskoop-akku-sbs ] && /usr/local/sbin/boskoop-akku-sbs treiber --ohne-apt >/dev/null 2>&1 || true
 # Live-Stick: Uhrzeit passend zur Sprache (tut im installierten System nichts, ConditionKernelCommandLine=boot=casper)
 systemctl enable boskoop-live-zeitzone.service >/dev/null 2>&1 || true
 # Startbildschirm der Apple-Firmware schwarz statt hellgrau (nur echte Macs mit 64-Bit-EFI, nur wenn noch nicht

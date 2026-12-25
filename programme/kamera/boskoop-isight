@@ -604,7 +604,10 @@ def main(a):
     if befehl == "auto":
         z = zustand()
         if z == "fehlt":
-            return einrichten(leise=True)
+            # Kein Mac OS X mehr auf dem Mac (der Normalfall nach der Installation): beim Start ist das kein
+            # Fehler. Die Firmware holt man dann in der Knipskiste ("Von Apple laden").
+            einrichten(leise=True)
+            return 0
         if z == "laden":
             starten()
         return 0
