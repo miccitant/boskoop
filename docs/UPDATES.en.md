@@ -22,11 +22,13 @@ Every now and then Linux Mint ships its own updates for exactly these programs. 
 
 **2. boskoop comes first.** When a program is offered by both Linux Mint and boskoop, your Mac takes the boskoop version. Linux Mint does the same with programs it changes compared to Ubuntu. When Mint ships a new version, your boskoop version stays installed until the new boskoop version is ready. There is no moment where something is missing.
 
-**3. GitHub checks every 6 hours.** If Mint has renewed one of these programs, GitHub rebuilds the boskoop version on top of the new one. Usually it is ready before you even notice the update. So Mint's security fixes are included.
+**3. GitHub checks every 6 hours.** If Mint has renewed one of these programs, GitHub rebuilds the boskoop version on top of the new one. So Mint's security fixes are included (after the trial run from point 6).
 
 **4. An alarm when something doesn't fit.** If Mint changes a program so much that our tweak no longer fits, GitHub alerts us right away. Until then you simply keep the previous, working version and notice nothing. We fix the tweak, then the update arrives as usual.
 
 **5. The guard as a safety net.** After every update the boskoop guard checks that everything is still in place: trackpad, Sniffer, boot logo, Wi-Fi driver, memory setting. If something is missing it first fetches the ready-made version from the boskoop package repository. It only builds anything itself if the repository can't be reached.
+
+**6. A few days on trial first.** Every new boskoop update first goes only to test Macs (the early channel) and reaches everyone by itself after 3 days. If a problem shows up, the update is held before it gets to you. Urgent fixes can go to everyone at once. Want to help test? Apple menu > Software Update > "Early updates".
 
 ## What does this mean for you?
 

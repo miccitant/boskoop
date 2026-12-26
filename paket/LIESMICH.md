@@ -85,7 +85,8 @@ der angepassten Pakete):
 0. `paket/angepasst/bauen.sh` baut die angepassten Mint-Pakete in einem Mint-22.3-Container (siehe
    [angepasst/LIESMICH.md](angepasst/LIESMICH.md)).
 1. `paket/deb-bauen.sh` baut `boskoop_<version>_amd64.deb` auf Ubuntu 24.04 (Grundlage von Mint 22.3).
-2. `paket/quelle-bauen.sh` baut daraus die Paketquelle (`apt/dists/boskoop`, `apt/pool/main`) und signiert
+2. `paket/quelle-bauen.sh` baut daraus die Paketquelle (`apt/dists/boskoop`, `apt/dists/boskoop-vorab`,
+   `apt/pool/main`, Auswahl durch `paket/freigabe.py`, siehe unten) und signiert
    sie mit dem Schlüssel aus dem GitHub-Geheimnis `BOSKOOP_SIGNIERSCHLUESSEL`. Das geschieht nur von `main`
    aus, im Job `bauen` mit der Umgebung `paketquelle`.
 3. GitHub Pages veröffentlicht sie samt `einrichten.sh`, Schlüssel und Startseite.
@@ -98,6 +99,31 @@ Selbst bauen und testen:
 sh paket/deb-bauen.sh /tmp/aus
 sudo apt install /tmp/aus/boskoop_*.deb
 ```
+
+## Vorab-Kanal (erst testen, dann an alle)
+
+Jedes Update geht zuerst nur in die Suite `boskoop-vorab` und erst nach ein paar Tagen von selbst in `boskoop`
+(alle). Das gilt für alles in der Quelle: das Paket boskoop, die angepassten Mint-Pakete und `paket/fremd`.
+
+- **Wer bekommt Vorab-Updates?** Macs mit `/etc/apt/sources.list.d/boskoop-vorab.list` (Suite `boskoop-vorab`
+  neben der normalen `boskoop.list`). Ein- und ausschalten ohne Terminal: Systemeinstellungen › Allgemein ›
+  Softwareupdate › „Vorab-Updates“ (Helfer `boskoop-aktualisieren vorab an|aus|status`). Gleicher Ursprung
+  `boskoop`, also gilt auch der Vorrang 990. Ausschalten stuft nichts zurück; die normalen Updates holen auf.
+- **Regeln:** [`freigabe`](freigabe), per Pull Request ändern: `tage 3`, `anhalten boskoop [ab-Version]`,
+  `anhalten alles`, `sofort boskoop` (die neueste Fassung gleich an alle, einmal; am besten im selben PR wie die
+  Korrektur), `sofort boskoop 22.3.4+395`.
+- **Wie es läuft:** `paket/freigabe.py` liest bei jedem Bau die veröffentlichte Quelle (geprüft wie apt:
+  InRelease → Packages → Prüfsumme je Datei), merkt sich in `apt/freigabe.json`, seit wann jede Fassung im
+  Vorab-Kanal ist, und behält je Paket die erste Fassung jedes Tages (so bleibt der Pool klein: das boskoop-Paket
+  hat rund 20 MB). An alle geht die neueste behaltene Fassung, die alt genug ist. Der zeitgesteuerte Lauf
+  (alle 6 Stunden) veröffentlicht, sobald etwas fällig ist (`freigabe.py faellig`). Signiert wird wie immer nur
+  im Job `bauen` auf `main` mit der Umgebung `paketquelle`.
+- **Was gerade wartet:** https://miccitant.github.io/boskoop/apt/freigabe.txt (auch in der Zusammenfassung jedes
+  Laufs) oder `python3 paket/freigabe.py zeigen`.
+- **Probelauf ohne Netz:** `python3 paket/pruefen-freigabe.py` (eigene Quelle in einem Ordner, Wegwerfschlüssel,
+  vorgestellte Uhr).
+- Fehlt die veröffentlichte Suite `boskoop` oder ist eine Unterschrift falsch, bricht der Bau ab und
+  veröffentlicht nichts (lieber kein Update als eine leere oder fremde Quelle).
 
 ## Signierschlüssel
 

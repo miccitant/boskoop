@@ -38,11 +38,14 @@ echo "$O: Mint hat $PAKET $V (Quelle $QUELLE), boskoop-Fassung $ZIEL"
 L=$(mktemp -d); trap 'rm -rf "$L"' EXIT
 holen() { curl -fsSL --connect-timeout 20 --retry 3 --retry-all-errors --retry-delay 5 -m 600 -o "$2" "$1"; }
 : > "$L/Packages"
-if holen "$LIVE/dists/boskoop/InRelease" "$L/InRelease" 2>/dev/null; then
+# Vorab-Kanal zuerst: dort ist immer das Neueste (und alles, was an alle ging); fehlt er noch, die Suite boskoop
+SUITE=boskoop-vorab
+holen "$LIVE/dists/$SUITE/InRelease" "$L/InRelease" 2>/dev/null || SUITE=boskoop
+if [ $SUITE = boskoop-vorab ] || holen "$LIVE/dists/$SUITE/InRelease" "$L/InRelease" 2>/dev/null; then
     gpgv --keyring "$SCHLUESSEL" --output "$L/Release" "$L/InRelease" 2>/dev/null \
         || { echo "Veroeffentlichte Quelle: Unterschrift ungueltig"; exit 1; }
     soll=$(awk '/^SHA256:/{s=1;next} /^[^ ]/{s=0} s && $3=="main/binary-amd64/Packages" {print $1}' "$L/Release")
-    holen "$LIVE/dists/boskoop/main/binary-amd64/Packages" "$L/Packages"
+    holen "$LIVE/dists/$SUITE/main/binary-amd64/Packages" "$L/Packages"
     echo "$soll  $L/Packages" | sha256sum --quiet -c || { echo "Veroeffentlichte Packages: Pruefsumme falsch"; exit 1; }
 else
     echo "Noch keine veroeffentlichte Quelle erreichbar (erster Lauf?)"

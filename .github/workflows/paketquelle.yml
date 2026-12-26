@@ -5,6 +5,10 @@
 # baut die boskoop-Fassung davon und veroeffentlicht sie. Passt ein Patch nicht mehr, oeffnet er ein Issue.
 # Ebenso, wenn es von einem Paket, das boskoop in fester Fassung ausliefert, etwas Neueres gibt (Job neuer).
 #
+# Vorab-Kanal (paket/freigabe, paket/freigabe.py): Alles Neue geht zuerst nur in die Suite "boskoop-vorab"
+# (MintBook und freiwillige Tester), nach ein paar Tagen von selbst in "boskoop" (alle). Die Freigabe macht
+# der zeitgesteuerte Lauf alle 6 Stunden; "sofort" in paket/freigabe gibt eine Korrektur gleich frei.
+#
 # Signiert und veroeffentlicht wird nur von main aus. Der Signierschluessel gehoert in die Umgebung
 # "paketquelle" (Settings > Environments), die nur main zulaesst: dann kommt kein anderer Zweig an ihn heran.
 # Die Bausteine (uses:) sind auf einen festen Commit gelegt; Dependabot hebt sie einmal im Monat per PR an.
@@ -37,6 +41,17 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - id: liste
         run: echo "ordner=$(sh paket/angepasst/liste.sh --json)" >> "$GITHUB_OUTPUT"
+
+  freigabe:
+    # im PR: Regeln in paket/freigabe richtig geschrieben? Vorab-Kanal im Probelauf (ohne Netz, Wegwerfschluessel)
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: |
+          command -v apt-ftparchive >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q apt-utils; }
+          python3 paket/freigabe.py pruefen
+          python3 paket/pruefen-freigabe.py
 
   angepasst:
     # jedes angepasste Paket in einem echten Linux-Mint-22.3-System bauen (gleiche Bibliotheken wie bei den Nutzern)
@@ -110,9 +125,11 @@ jobs:
           for o in $(sh paket/angepasst/liste.sh | awk '{print $1}'); do
             [ -s "angepasst/angepasst-$o/status" ] || { echo "::error::Kein Ergebnis fuer $o, nichts veroeffentlicht (Lauf wiederholen)"; exit 1; }
           done
-          # zeitgesteuert nur veroeffentlichen, wenn wirklich etwas Neues gebaut wurde
-          if [ "${{ github.event_name }}" = schedule ] && ! cat angepasst/*/status 2>/dev/null | awk '$3=="neu"' | grep -q .; then
-            echo "Nichts Neues von Mint/Ubuntu."; echo "noetig=nein" >> "$GITHUB_OUTPUT"
+          # zeitgesteuert nur veroeffentlichen, wenn wirklich etwas Neues gebaut wurde oder etwas aus dem
+          # Vorab-Kanal an alle freizugeben ist
+          if [ "${{ github.event_name }}" = schedule ] && ! cat angepasst/*/status 2>/dev/null | awk '$3=="neu"' | grep -q . \
+             && ! python3 paket/freigabe.py faellig; then
+            echo "Nichts Neues von Mint/Ubuntu, nichts freizugeben."; echo "noetig=nein" >> "$GITHUB_OUTPUT"
           else
             echo "noetig=ja" >> "$GITHUB_OUTPUT"
           fi
@@ -144,23 +161,6 @@ jobs:
           fremd=$(while read -r f; do dpkg -S "$f" 2>/dev/null; done < liste | grep -v '^diversion' || true)
           [ -z "$fremd" ] || { echo "::error::Dateien anderer Pakete: $fremd"; exit 1; }
 
-      - name: Vorige Pakete behalten
-        if: steps.angepasst.outputs.noetig == 'ja'
-        # Die letzten Versionen bleiben im Pool: Wer kurz vor einer neuen Veroeffentlichung "apt update"
-        # gemacht hat, kann sein Paket sonst nicht mehr laden (404 auf die gerade ersetzte Datei).
-        run: |
-          U=https://miccitant.github.io/boskoop/apt
-          mkdir -p alt
-          curl -fsSL "$U/dists/boskoop/main/binary-amd64/Packages" 2>/dev/null | sed -n 's/^Filename: //p' \
-            | grep '/boskoop_' | sort -V | tail -n 4 | while read -r f; do
-              n=$(basename "$f")
-              # gleiche Version schon veroeffentlicht (Lauf ohne neuen Commit): die veroeffentlichte Datei nehmen,
-              # sonst aendert sich ihre Pruefsumme und "apt update" von vorhin passt nicht mehr
-              z=alt/$n; [ -e "aus/$n" ] && z=aus/$n
-              curl -fsSL -o "$z.neu" "$U/$f" && mv "$z.neu" "$z" || { rm -f "$z.neu"; echo "::warning::$n nicht geholt"; }
-          done
-          ls -1 alt
-
       - name: Fertige Pakete aus neuerem Ubuntu (paket/fremd/liste)
         if: steps.angepasst.outputs.noetig == 'ja'
         # z. B. apfs-dkms: die noble-Fassung baut ab Linux 7.0 nicht mehr und brach jedes Kernel-Update ab
@@ -181,8 +181,13 @@ jobs:
           printf '%s\n' "$SIGNIERSCHLUESSEL" | tr -d '\r' | gpg --batch --import 2> import.log || \
             { echo "::error::Geheimnis liess sich nicht importieren: $(grep -v '^gpg: key\|Total\|imported' import.log | tr '\n' ' ')"; exit 1; }
           echo "::notice::Signierschluessel: $(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}'), erwartet: $(gpg --show-keys --with-colons paket/boskoop-archiv.gpg | awk -F: '/^fpr/{print $10; exit}')"
-          ALTE=alt sh paket/quelle-bauen.sh aus seite || { echo "::error::Paketquelle bauen/signieren fehlgeschlagen"; exit 1; }
-          gpgv --keyring paket/boskoop-archiv.gpg seite/apt/dists/boskoop/InRelease || { echo "::error::Signatur passt nicht zum Schluessel in paket/boskoop-archiv.gpg"; exit 1; }
+          # Was schon veroeffentlicht ist (vorige Fassungen, wartende Fassungen im Vorab-Kanal), holt
+          # freigabe.py selbst aus der veroeffentlichten Quelle und prueft es wie apt.
+          sh paket/quelle-bauen.sh seite aus alt || { echo "::error::Paketquelle bauen/signieren fehlgeschlagen"; exit 1; }
+          for s in boskoop boskoop-vorab; do
+            gpgv --keyring paket/boskoop-archiv.gpg seite/apt/dists/$s/InRelease || { echo "::error::Signatur ($s) passt nicht zum Schluessel in paket/boskoop-archiv.gpg"; exit 1; }
+          done
+          { echo '### Vorab-Kanal'; echo '```'; cat seite/apt/freigabe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           rm -rf "$GNUPGHOME"
           echo "signiert=ja" >> "$GITHUB_OUTPUT"
 
