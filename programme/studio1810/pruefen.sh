@@ -6,20 +6,21 @@ set -u
 HIER=$(cd "$(dirname "$0")" && pwd)
 [ -z "${STUDIO_IM_NS:-}" ] && exec env STUDIO_IM_NS=1 unshare -rn sh "$0" "$@"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/lib/modules/7.0.14-boskoop/build" "$W/bin" "$W/sys/module/snd_usb_audio" "$W/sys/bus/usb/devices" "$W/teile"
+mkdir -p "$W/lib/modules/7.0.0-boskoop/build" "$W/bin" "$W/sys/module/snd_usb_audio" "$W/sys/bus/usb/devices" "$W/teile"
 sed -e "s|/proc/modules|$W/modules|g" -e "s|/sys/module|$W/sys/module|g" -e "s|/sys/bus|$W/sys/bus|g" \
     -e "s|/var/log/|$W/|" \
     -e "s|/lib/modules|$W/lib/modules|g" -e "s|/usr/src|$W/usr/src|g" "$HIER/boskoop-studio1810" > "$W/studio"
 grep -Eq '[ "(](/proc|/sys|/var|/lib/modules|/usr/src)/' "$W/studio" && { echo "FEHLER: Pfad nicht umgebogen"; exit 1; }
-touch "$W/lib/modules/7.0.14-boskoop/build/Makefile"
+touch "$W/lib/modules/7.0.0-boskoop/build/Makefile"
 printf '#!/bin/sh\necho "apt-get darf im Test nicht laufen" >&2; exit 1\n' > "$W/bin/apt-get"
 for c in loginctl runuser sleep; do printf '#!/bin/sh\nexit 0\n' > "$W/bin/$c"; done
 printf '#!/bin/sh\necho 0\n' > "$W/bin/id"
-printf '#!/bin/sh\necho 7.0.14-boskoop\n' > "$W/bin/uname"
-printf '#!/bin/sh\necho "boskoop-studio1810/7.0.14.2, 7.0.14-boskoop, x86_64: installed"\n' > "$W/bin/dkms"
+printf '#!/bin/sh\necho 7.0.0-boskoop\n' > "$W/bin/uname"
+V=$(sed -n 's/^V=//p' "$HIER/boskoop-studio1810")
+printf '#!/bin/sh\n[ -e "%s/kein-dkms" ] && exit 0\necho "boskoop-studio1810/%s, 7.0.0-boskoop, x86_64: installed"\n' "$W" "$V" > "$W/bin/dkms"
 cat > "$W/bin/modinfo" <<M
 #!/bin/sh
-case "\$1" in -n) echo /lib/modules/7.0.14-boskoop/updates/dkms/snd-usb-audio.ko;; -F) echo NEU;; esac
+case "\$1" in -n) echo /lib/modules/7.0.0-boskoop/updates/dkms/snd-usb-audio.ko;; -F) echo NEU;; esac
 M
 # modprobe -r: belegt (Fehler), wenn $W/belegt da ist; sonst ist danach der neue Treiber geladen
 cat > "$W/bin/modprobe" <<M
@@ -43,5 +44,15 @@ pruef "einrichten, Modul frei" "$(lauf einrichten)" "Fertig"
 # 3. entfernen, Modul belegt -> neuer Treiber laeuft weiter, nicht "Wieder der normale Treiber"
 touch "$W/belegt"
 pruef "entfernen, Modul belegt" "$(lauf entfernen)" "wirkt nach dem naechsten Neustart"
+# 4. von selbst (Update), Geraet nicht da, Treiber nie eingerichtet -> nichts tun
+rm -f "$W/belegt"; touch "$W/kein-dkms"; echo ALT > "$W/sys/module/snd_usb_audio/srcversion"
+aus=$(lauf einrichten --wenn-da); rc=$?
+pruef "von selbst, nie eingerichtet: nichts" "rc=$rc aus=[$aus] $(cat "$W/sys/module/snd_usb_audio/srcversion")" "rc=0 aus=[] ALT"
+# 5. von selbst (Update), Geraet nicht da, Treiber war eingerichtet -> frisch halten, aber den Ton nicht neu starten
+rm -f "$W/kein-dkms"
+pruef "von selbst, schon eingerichtet: kein Neustart des Tons" "$(lauf einrichten --wenn-da) $(cat "$W/sys/module/snd_usb_audio/srcversion")" "naechsten Anstecken oder Neustart. ALT"
+# 6. von selbst, Geraet angesteckt -> wie bisher: Treiber tauschen
+mkdir -p "$W/sys/bus/usb/devices/1-1"; echo 194f > "$W/sys/bus/usb/devices/1-1/idVendor"; echo 0106 > "$W/sys/bus/usb/devices/1-1/idProduct"
+pruef "von selbst, Geraet angesteckt: Treiber getauscht" "$(lauf einrichten --wenn-da) $(cat "$W/sys/module/snd_usb_audio/srcversion")" "Fertig: Das Studio 1810 hat seinen Treiber. NEU"
 [ $fehler = 0 ] && echo "Alles in Ordnung."
 exit $fehler

@@ -118,7 +118,8 @@ if [ -x /usr/local/sbin/boskoop-isight ] && [ "$(/usr/local/sbin/boskoop-isight 
     udevadm control --reload >/dev/null 2>&1 || true
     systemctl --no-block start boskoop-isight.service >/dev/null 2>&1 || true
 fi
-# Studio 1810: ist es gerade angesteckt, gleich den passenden Treiber bauen (im Hintergrund, rund 2 Minuten)
+# Studio 1810: ist es gerade angesteckt oder war der Treiber schon eingerichtet, gleich die aktuelle Fassung bauen
+# (im Hintergrund, rund 2 Minuten)
 if [ -d /run/systemd/system ]; then
     udevadm control --reload >/dev/null 2>&1 || true
     systemctl --no-block start boskoop-studio1810.service >/dev/null 2>&1 || true
