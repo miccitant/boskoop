@@ -21,7 +21,9 @@ wird eigens gefragt und bekommt seine eigene Zeile in den Systemeinstellungen.
 Abschalten: Systemeinstellungen > Datenschutz & Sicherheit > Eingehende Verbindungen
 (~/.config/boskoop/firewall-frage.conf: fragen=0)
 """
+import fcntl
 import gettext
+import signal
 import hashlib
 import ipaddress
 import json
@@ -624,6 +626,39 @@ def wachen():
         time.sleep(30)  # journalctl beendet (z. B. Neustart des Journals): spaeter neu
 
 
+def allein():
+    """Nur ein Waechter je Konto. Ein alter aus einer frueheren Anmeldung (laeuft manchmal weiter, ohne
+    Bildschirm) wird abgeloest: der neue gehoert zur Sitzung, in der Mitteilungen auch ankommen."""
+    ordner = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    pfad = os.path.join(ordner, "boskoop-firewall-frage.pid")
+    try:
+        f = open(pfad, "a+")
+    except OSError:
+        return True
+    for _versuch in range(20):
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            if _versuch == 0:
+                f.seek(0)
+                try:
+                    alt = int(f.read().strip() or 0)
+                    with open("/proc/%d/cmdline" % alt, "rb") as c:
+                        if b"boskoop-firewall-frage" in c.read() and eigener_prozess(alt):
+                            os.kill(alt, signal.SIGTERM)
+                except (OSError, ValueError):
+                    pass
+            time.sleep(0.25)
+    else:
+        return None
+    f.seek(0)
+    f.truncate()
+    f.write(str(os.getpid()))
+    f.flush()
+    return f
+
+
 def main(a):
     if a[:1] == ["--fenster"] and len(a) >= 3:
         w = fenster(a[1], a[2])
@@ -638,6 +673,9 @@ def main(a):
         return 0
     if not admin() or not os.path.exists(HELFER):
         return 0     # nur Administratoren duerfen Ports oeffnen (Kinderkonten werden nicht gefragt)
+    _sperre = allein()
+    if _sperre is None:
+        return 0
     try:
         wachen()
     except KeyboardInterrupt:
