@@ -14,6 +14,8 @@ Aktualisierungsverwaltung). Von aussen kommt nur, was AUSGELASSEN werden soll.
   boskoop-aktualisieren installieren [--sprache ...] [--auslassen a,b] [--ohne-firmware]
       Zeilen: SCHRITT name | PROZENT zahl text | FERTIG {json} | FEHLER text
   boskoop-aktualisieren automatisch an|aus|status
+  boskoop-aktualisieren vorab an|aus|status
+      Vorab-Updates: neue boskoop-Fassungen ein paar Tage vor allen anderen (zum Testen)
 """
 
 import fnmatch
@@ -29,6 +31,12 @@ LOG = "/var/log/boskoop-softwareupdate.log"
 STAND = "/var/lib/boskoop/softwareupdate-stand.json"
 AUTO_MARKE = "/var/lib/linuxmint/mintupdate-automatic-upgrades-enabled"
 AUTO_OPTIONEN = "/etc/mintupdate-automatic-upgrades.conf"
+VORAB_LISTE = "/etc/apt/sources.list.d/boskoop-vorab.list"
+# gleiche Quelle und gleicher Schluessel wie /etc/apt/sources.list.d/boskoop.list, nur die Suite boskoop-vorab
+VORAB_TEXT = ("# boskoop Vorab-Updates (Systemeinstellungen > Allgemein > Softwareupdate): neue Fassungen ein paar\n"
+              "# Tage vor allen anderen, zum Testen. Ausschalten: dort den Schalter aus (oder diese Datei loeschen).\n"
+              "deb [arch=amd64 signed-by=/usr/share/keyrings/boskoop-archiv.gpg] "
+              "https://miccitant.github.io/boskoop/apt boskoop-vorab main\n")
 
 # Nach diesen Paketen ist ein Neustart noetig (Kern, Grundbibliotheken) ...
 NEUSTART = re.compile(r"^(linux-image-|linux-modules-|linux-generic|linux-signed|libc6$|systemd$|dbus$|"
@@ -455,6 +463,37 @@ def automatisch(was):
     return 1
 
 
+def vorab(was):
+    an = os.path.exists(VORAB_LISTE)
+    if was == "status":
+        melde("an" if an else "aus")
+        return 0
+    if os.getuid() != 0:
+        raise SystemExit("nur als root")
+    if was == "an":
+        with open(VORAB_LISTE + ".neu", "w", encoding="utf-8") as f:
+            f.write(VORAB_TEXT)
+        os.chmod(VORAB_LISTE + ".neu", 0o644)
+        os.replace(VORAB_LISTE + ".neu", VORAB_LISTE)
+    elif an:
+        os.unlink(VORAB_LISTE)
+    log(f"Vorab-Updates {was}")
+    if was == "an":
+        # nur die Vorab-Paketliste laden (geht schnell, eine gestoerte andere Quelle haelt nicht auf)
+        subprocess.run(["apt-get", "update", "-q", "-o", "Dir::Etc::sourcelist=" + VORAB_LISTE,
+                        "-o", "Dir::Etc::sourceparts=-", "-o", "APT::Get::List-Cleanup=0"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    else:
+        # geladene Vorab-Paketlisten weg, sonst bietet apt sie bis zum naechsten "apt update" weiter an
+        for n in os.listdir("/var/lib/apt/lists"):
+            if "_boskoop_apt_dists_boskoop-vorab_" in n:
+                try:
+                    os.unlink(os.path.join("/var/lib/apt/lists", n))
+                except OSError:
+                    pass
+    return 0
+
+
 def main():
     args = sys.argv[1:]
     if not args:
@@ -478,6 +517,8 @@ def main():
         return installieren(a)
     if befehl == "automatisch" and rest and rest[0] in ("an", "aus", "status"):
         return automatisch(rest[0])
+    if befehl == "vorab" and rest and rest[0] in ("an", "aus", "status"):
+        return vorab(rest[0])
     print(__doc__)
     return 2
 
