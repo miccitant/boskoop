@@ -1485,7 +1485,10 @@ def bereich_batterie(fenster):
                            lambda e: meldung.set_text(gut if e else schlecht))
         r = regler(_("Laden begrenzen auf"), 50, 100, 5, limit, limit_setzen, links="50 %", rechts="100 %",
                    # xgettext: no-python-format
-                   unter=_("Schont den Akku, wenn der Mac meist am Netzteil hängt (80 % empfohlen)."),
+                   unter=_("Schont den Akku, wenn der Mac meist am Netzteil hängt (80 % empfohlen).") + (
+                       # MacBooks 2006-2008: Waechter akku-limit-sbs, der SMC vergisst die Sperre beim Ausschalten
+                       " " + _("Gilt, solange der Mac eingeschaltet ist. Ausgeschaltet lädt er voll.")
+                       if os.path.exists("/sys/module/sbshc/parameters/lader_sperre") else ""),
                    marken=[60, 70, 80, 90])
         s.pack_start(gruppe(r, titel=_("Akku schonen")), False, False, 0)
         s.pack_start(meldung, False, False, 0)
