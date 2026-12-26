@@ -643,7 +643,7 @@ done
 
 # ---------- Mac-Kuerzel in Menues (⌘S statt Strg+S): GTK-Modul ----------
 GTKMOD=$(pkg-config --variable=libdir gtk+-3.0)/gtk-3.0/modules
-gcc -shared -fPIC -O2 -o "$BAU/libmac-kuerzel.so" "$C/programme/mac-kuerzel/mac-kuerzel.c" $(pkg-config --cflags --libs gtk+-3.0)
+gcc -shared -fPIC -O2 -o "$BAU/libmac-kuerzel.so" "$C/programme/mac-kuerzel/mac-kuerzel.c" $(pkg-config --cflags --libs gtk+-3.0) -lm
 put "$BAU/libmac-kuerzel.so" "${GTKMOD#/}/libmac-kuerzel.so" 644
 
 # ---------- boskoop-info (Logo im Terminal) ----------
