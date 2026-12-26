@@ -61,8 +61,9 @@ stecken. Sie liegt im Mac OS X, das noch auf dem Mac ist (Datei `AppleUSBVideoSu
   findet die Firmware dort von selbst (nur lesend, an Mac OS X ändert sich nichts), und der Installer nimmt sie ins
   neue boskoop mit. Die Kamera geht dann sofort.
 - **Mac OS X schon weg?** Die Knipskiste zeigt **iSight einschalten** und dann **Von Apple laden**: boskoop holt
-  Apples altes Mac-OS-X-Update (10.5.8, rund 760 MB, von `updates.cdn-apple.com`, mit Fortschrittsbalken), löst
-  daraus nur diese eine Datei heraus und löscht den Download wieder. Alternativ **Datei auswählen …** mit
+  Apples altes Mac-OS-X-Update (10.5.8, rund 760 MB, von `updates.cdn-apple.com`, mit Fortschrittsbalken), prüft
+  die geladene Datei gegen eine feste Prüfsumme, löst daraus nur diese eine Datei heraus und löscht den Download
+  wieder. Alternativ **Datei auswählen …** mit
   `AppleUSBVideoSupport` aus einer Sicherung (Time Machine) oder von einem anderen alten Mac unter
   `/System/Library/Extensions/IOUSBFamily.kext/Contents/PlugIns/AppleUSBVideoSupport.kext/Contents/MacOS/`.
 - Für Profis: `boskoop-isight status`, `sudo boskoop-isight einrichten [DATEI]`, `sudo boskoop-isight laden`.
@@ -82,7 +83,8 @@ Photos and videos: **Snap Box** (like Photo Booth; the Loupe also finds it as "P
 **iSight 2006-2008** (`05ac:8300`): this first built-in iSight needs Apple's firmware, which boskoop may not ship.
 Start boskoop from the stick while Mac OS X is still on the Mac: boskoop copies the firmware from there (read-only) and
 the installer takes it into the new system. If Mac OS X is gone, Snap Box offers **Get from Apple**: it downloads Apple's old
-Mac OS X 10.5.8 combo update (about 760 MB, with progress), takes out just this one file and deletes the download. Or
+Mac OS X 10.5.8 combo update (about 760 MB, with progress), verifies it against a pinned checksum, takes out just this
+one file and deletes the download. Or
 **Choose file …** with `AppleUSBVideoSupport` from a backup or another old Mac. Terminal: `sudo boskoop-isight einrichten [FILE]`,
 `sudo boskoop-isight laden`.
 

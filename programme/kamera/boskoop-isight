@@ -362,11 +362,12 @@ def einrichten(datei=None, leise=False, auch_angesteckte=True):
 # ------------------------------------------------------------------------------------------- Von Apple laden
 # Apples eigene Combo-Updates für Mac OS X (noch heute auf Apples Server). Darin steckt IOUSBFamily.kext mit
 # AppleUSBVideoSupport. Kleinstes zuerst. Dritter Wert: SHA-256 der Datei; ausgepackt wird nur, was dazu passt.
+# Version, Adresse, sha256 der Datei (so von Apple geladen am 26.12.2026: 797335709 und 1087734040 Bytes)
 APPLE = [
     ("10.5.8", "https://updates.cdn-apple.com/2019/cert/041-85213-20191017-1c7ca848-489c-4562-9a6a-2cfe4e04ccb0/"
-               "MacOSXUpdCombo10.5.8.dmg", None),
+               "MacOSXUpdCombo10.5.8.dmg", "4fd60ac2cb9698c4b791c823a7b4566cc76e12d87919563a853bd70a8ab853b6"),
     ("10.6.8", "https://updates.cdn-apple.com/2019/cert/041-98151-20191017-dd149ff4-aa3a-4b37-8737-f3741b94d9f9/"
-               "MacOSXUpdCombo10.6.8.dmg", None),
+               "MacOSXUpdCombo10.6.8.dmg", "4a193634a7ce5f147e4844e5d477ffee06491930e89242632ae5c7babd1a045e"),
 ]
 if os.environ.get("ISIGHT_QUELLE"):            # für Tests: "VERSION URL [SHA256]"
     _q = os.environ["ISIGHT_QUELLE"].split(" ")
