@@ -30,6 +30,10 @@ def pruefe(bedingung, text):
 DATEN = os.urandom(3 * 1024 * 1024) * 7       # 21 MB
 SUMME = hashlib.sha256(DATEN).hexdigest()
 BEREICHE = []
+ANDERE = '0' * 64
+# die Liste der veröffentlichten Prüfsummen, wie sie im Repo auf GitHub liegt (iso/pruefsummen); None = nicht erreichbar
+LISTE = ['# Liste\n%s  boskoop-alt.iso\n%s  boskoop-test.iso\n' % (ANDERE, SUMME.upper())]
+LISTE_GEHOLT = []
 
 
 class Server(http.server.BaseHTTPRequestHandler):
@@ -37,6 +41,18 @@ class Server(http.server.BaseHTTPRequestHandler):
         pass
 
     def _antwort(self, mit_inhalt):
+        if self.path.endswith('/pruefsummen'):
+            LISTE_GEHOLT.append(1)
+            if LISTE[0] is None:
+                self.send_error(404)
+                return
+            b = LISTE[0].encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(b)))
+            self.end_headers()
+            if mit_inhalt:
+                self.wfile.write(b)
+            return
         if self.path.endswith('.sha256'):
             b = (SUMME + '  boskoop.iso\n').encode()
             self.send_response(200)
@@ -74,6 +90,7 @@ URL = 'http://127.0.0.1:%d/aktuell/boskoop.iso' % srv.server_port
 tmp = tempfile.mkdtemp(prefix='setzling-test.')
 os.environ['XDG_CACHE_HOME'] = os.path.join(tmp, 'cache')
 os.environ['SETZLING_URL'] = URL
+os.environ['SETZLING_LISTE'] = 'http://127.0.0.1:%d/iso/pruefsummen' % srv.server_port
 os.environ['SETZLING_TEST'] = os.path.join(tmp, 'attrappe')
 os.makedirs(os.environ['SETZLING_TEST'])
 sys.path.insert(0, os.path.dirname(PROGRAMM))
@@ -106,6 +123,26 @@ sz.laden(ziel, len(DATEN), lambda a, n: stände.append(n), threading.Event())
 pruefe(open(ziel, 'rb').read() == DATEN and BEREICHE == ['bytes=%d-' % (5 * 1024 * 1024)],
        'Laden setzt an der abgebrochenen Stelle fort und die Datei ist vollständig')
 pruefe(sz.soll_summe() == SUMME, 'Prüfsumme vom Server gelesen')
+# Gegenprobe mit der Liste auf GitHub
+pruefe(sz.gueltige_summen() == [ANDERE, SUMME], 'Liste der veröffentlichten Prüfsummen gelesen (ohne Kommentar, klein geschrieben)')
+LISTE[0] = '%s  uralt.iso\n%s  alt.iso\n%s  neu.iso\n' % (SUMME, ANDERE, 'f' * 64)
+pruefe(sz.gueltige_summen() == [ANDERE, 'f' * 64], 'es gelten nur die letzten zwei Zeilen der Liste')
+LISTE[0] = None
+pruefe(sz.gueltige_summen() == [], 'Liste nicht erreichbar: leer, kein Abbruch')
+LISTE[0] = 'kein Inhalt\n'
+pruefe(sz.gueltige_summen() == [], 'Liste ohne Prüfsummen: leer')
+LISTE[0] = '# Liste\n%s  boskoop-alt.iso\n%s  boskoop-test.iso\n' % (ANDERE, SUMME)
+pruefe(sz.soll_abgleichen(SUMME, [ANDERE, SUMME], False) == (SUMME, True), 'Prüfsumme steht in der Liste: weiter')
+pruefe(sz.soll_abgleichen(SUMME, [], False) == (SUMME, True), 'Liste nicht erreichbar: weiter wie bisher')
+pruefe(sz.soll_abgleichen(SUMME, [ANDERE, 'f' * 64], False) == (SUMME, False),
+       'am Download-Ort liegt etwas, das nicht in der Liste steht: wird abgewiesen')
+pruefe(sz.soll_abgleichen(SUMME, [ANDERE, 'f' * 64], True) == ('f' * 64, True),
+       'eigene Datei wird dann mit der veröffentlichten Prüfsumme verglichen')
+pruefe(sz.soll_abgleichen(None, [ANDERE, SUMME], False) == (None, True),
+       'Download-Ort nicht erreichbar: die Meldung dazu bleibt wie bisher')
+pruefe(sz.soll_abgleichen(None, [ANDERE, SUMME], True) == (SUMME, True),
+       'eigene Datei, Download-Ort nicht erreichbar: Vergleich mit der Liste')
+pruefe(sz.soll_abgleichen(None, [], True) == (None, True), 'gar nichts erreichbar: eigene Datei wie bisher')
 pruefe(sz.summe(ziel, lambda *a: None, threading.Event()) == SUMME, 'Prüfsumme der Datei stimmt')
 stick = os.path.join(tmp, 'stick.img')
 with open(stick, 'wb') as f:
@@ -143,6 +180,7 @@ else:
         if bilder:
             umg['SETZLING_BILDER'] = os.path.join(bilder, sprache[:2])
             os.makedirs(umg['SETZLING_BILDER'], exist_ok=True)
+        geholt = len(LISTE_GEHOLT)
         r = subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1280x800x24', sys.executable, PROGRAMM],
                            env=umg, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
         aus = r.stdout.decode(errors='replace')
@@ -155,6 +193,7 @@ else:
         pruefe(os.path.exists(img) and open(img, 'rb').read() == DATEN, 'Oberfläche %s: Stick-Datei = ISO' % sprache[:2])
         pruefe(not os.path.exists(os.path.join(cache, 'setzling', 'boskoop.iso')),
                'Oberfläche %s: geladenes ISO danach aufgeräumt' % sprache[:2])
+        pruefe(len(LISTE_GEHOLT) > geholt, 'Oberfläche %s: die Liste der Prüfsummen wurde geholt' % sprache[:2])
 
 shutil.rmtree(tmp, ignore_errors=True)
 print('\n%s' % ('ALLES OK' if not fehler else '%d FEHLER' % fehler))

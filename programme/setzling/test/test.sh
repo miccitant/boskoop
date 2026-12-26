@@ -94,7 +94,38 @@ export SETZLING_SCHREIBER="$B/stickschreiber"
 fi
 chmod +x "$B"/*
 
+# ---- Gegenprobe der Pruefsumme mit der Liste auf GitHub (iso/pruefsummen; die Attrappe curl liefert sie aus server/)
+SL="$W/home/Library/Logs/Setzling.log"
+SUMME=$(cut -c1-64 "$W/server/boskoop.iso.sha256")
+ANDERE=0000000000000000000000000000000000000000000000000000000000000000
+# a) Am Download-Ort liegt etwas, das nicht in der Liste steht: Schluss, bevor geladen wird
+printf '# Liste\n%s  boskoop-alt.iso\n%s  boskoop-neu.iso\n' "${ANDERE%0}1" "$ANDERE" > "$W/server/pruefsummen"
+r=0; bash "$APP/Contents/Resources/setzling.sh" || r=$?
+[ "$r" != 0 ] && grep -q "steht nicht in der Liste auf GitHub" "$SL" && ! grep -q " lade " "$SL" \
+  || { cat "$SL"; echo "FEHLER: fremde Datei am Download-Ort wird nicht abgewiesen"; exit 1; }
+echo "ok: Pruefsumme nicht in der Liste -> es wird nichts geladen"
+# b) Nur die letzten zwei Zeilen gelten: eine aeltere Version am Download-Ort wird ebenso abgewiesen
+: > "$SL"; : > "$W/log"
+printf '%s  boskoop-uralt.iso\n%s  boskoop-alt.iso\n%s  boskoop-neu.iso\n' "$SUMME" "${ANDERE%0}1" "$ANDERE" > "$W/server/pruefsummen"
+r=0; bash "$APP/Contents/Resources/setzling.sh" || r=$?
+[ "$r" != 0 ] && grep -q "steht nicht in der Liste auf GitHub" "$SL" && ! grep -q " lade " "$SL" \
+  || { cat "$SL"; echo "FEHLER: drittletzte Zeile der Liste gilt noch"; exit 1; }
+echo "ok: nur die letzten zwei Zeilen der Liste gelten"
+# c) GitHub nicht erreichbar (sehr altes macOS): weiter wie bisher mit der Pruefsumme vom Download-Ort.
+#    Damit der Lauf kurz bleibt, fehlt hier die ISO-Datei: er endet erst beim Laden.
+: > "$SL"; : > "$W/log"; rm -f "$W/server/pruefsummen"; mv "$W/server/boskoop.iso" "$W/server/weg.iso"
+r=0; bash "$APP/Contents/Resources/setzling.sh" || r=$?
+mv "$W/server/weg.iso" "$W/server/boskoop.iso"
+grep -q "Liste der Pruefsummen auf GitHub nicht erreichbar" "$SL" && ! grep -q "steht nicht in der Liste" "$SL" \
+  && grep -q "Ende: .*boskoop.[Ss]erver" "$SL" \
+  || { cat "$SL"; echo "FEHLER: ohne Liste geht es nicht weiter wie bisher"; exit 1; }
+echo "ok: Liste nicht erreichbar -> weiter wie bisher"
+# d) der ganze Ablauf: die Pruefsumme steht in der Liste (vorletzte Zeile: waehrend eine neue Version hochgeladen wird)
+: > "$SL"; : > "$W/log"
+printf '# Liste\n%s  boskoop-uralt.iso\n%s  boskoop-test.iso\n%s  boskoop-neu.iso\n' "${ANDERE%0}1" "$SUMME" "$ANDERE" > "$W/server/pruefsummen"
+
 r=0; bash ${TRACE:+-x} "$APP/Contents/Resources/setzling.sh" || r=$?
+! grep -q "steht nicht in der Liste\|Liste der Pruefsummen auf GitHub nicht erreichbar" "$SL" || { echo "FEHLER: Liste nicht gelesen"; exit 1; }
 cat "$W/log"
 echo "----- Setzling.log -----"; cat "$W/home/Library/Logs/Setzling.log"; echo "-----"
 if [ -n "$MAC" ]; then

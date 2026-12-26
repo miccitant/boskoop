@@ -10,10 +10,15 @@ if [ -z "$R" ]; then
     apt-get install -y -q --no-install-recommends python3-pip python3-cffi python3-requests python3-tqdm python3-srt \
         python3-websockets pulseaudio-utils >/dev/null 2>&1 || true
 fi
+# Genau diese Datei und keine andere: Version und Pruefsumme des fertigen Pakets fuer 64-Bit-Intel, wie PyPI sie nennt
+# (vosk-0.3.45-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.whl, https://pypi.org/project/vosk/0.3.45/#files)
+VOSK="vosk==0.3.45 --hash=sha256:25e025093c4399d7278f543568ed8cc5460ac3a4bf48c23673ace1e25d26619f"
 if [ ! -d "$L/vosk" ]; then
     mkdir -p "$L"
-    python3 -m pip install -q --no-deps --no-compile --target "$L" --break-system-packages "vosk==0.3.45" 2>/dev/null || \
-        python3 -m pip install -q --no-deps --no-compile --target "$L" "vosk==0.3.45" || { echo "Hinweis: Vosk nicht installiert (kein Internet?)"; exit 1; }
+    A=$(mktemp); echo "$VOSK" > "$A"
+    python3 -m pip install -q --no-deps --no-compile --only-binary :all: --require-hashes --target "$L" --break-system-packages -r "$A" 2>/dev/null || \
+        python3 -m pip install -q --no-deps --no-compile --only-binary :all: --require-hashes --target "$L" -r "$A" || { rm -f "$A"; echo "Hinweis: Vosk nicht installiert (kein Internet?)"; exit 1; }
+    rm -f "$A"
 fi
 laden() { # Sprache, Modellname
     [ -f "$M/$1/am/final.mdl" ] && return 0

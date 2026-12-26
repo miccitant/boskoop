@@ -29,8 +29,11 @@ bietet Setzling an, selbst zu laden.
   das ISO sind. Nie die Startplatte, nie die Platte mit dem ISO, nie Disk-Images, nie interne Platten.
 - Vor dem Schreiben eine Rückfrage mit dem Namen des Sticks; direkt davor wird noch einmal geprüft, ob es
   derselbe Stick ist.
-- Prüfsumme: `boskoop.iso.sha256` vom Hauptlink (Cloudflare R2). Nach dem Schreiben wird der Stick roh
-  zurückgelesen (`/dev/rdiskN`, ohne Zwischenspeicher) und mit derselben Prüfsumme verglichen.
+- Prüfsumme: `boskoop.iso.sha256` vom Hauptlink (Cloudflare R2), mit Gegenprobe: Sie muss auch in der Liste
+  [`iso/pruefsummen`](../../iso/pruefsummen) im Repo auf GitHub stehen (die letzten zwei Zeilen gelten). Passt das
+  nicht zusammen, lädt Setzling nichts. Erreicht ein sehr altes macOS GitHub nicht, gilt wie früher die Prüfsumme
+  vom Download-Ort (steht dann im Protokoll). Nach dem Schreiben wird der Stick roh zurückgelesen (`/dev/rdiskN`,
+  ohne Zwischenspeicher) und mit derselben Prüfsumme verglichen.
 - Der Mac schläft währenddessen nicht ein (`caffeinate`).
 
 ## Ehrlich: was offen ist
