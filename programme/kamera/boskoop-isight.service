@@ -7,3 +7,14 @@ After=local-fs.target
 Type=oneshot
 ExecStart=/usr/local/sbin/boskoop-isight auto
 TimeoutStartSec=120
+# Der Dienst sieht nach der eingebauten Platte, hängt sie kurz nur lesend ein (bleibt in seinem eigenen
+# Namensraum), legt /lib/firmware/isight.fw ab und lädt den Treiber neu. Mehr braucht und darf er nicht.
+NoNewPrivileges=yes
+ProtectSystem=full
+ReadWritePaths=-/usr/lib/firmware
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

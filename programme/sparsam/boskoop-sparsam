@@ -30,7 +30,10 @@ case "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}" in de*) DE=1;; *) DE=;; esa
 sag() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
 lies() { cat "$1" 2>/dev/null; }
 wurzel() { [ -n "$W" ] || [ "$(id -u)" = 0 ] || { sag "Bitte mit sudo starten." "Please run with sudo."; exit 1; }; }
-gueltig() { case " $ALLE " in *" $1 "*) return 0;; esac; return 1; }
+gueltig() {   # genau ein Schaltername (ein Wort): "platte waechter" steht zwar so in der Liste, ist aber keiner
+  case "$1" in ""|*[!a-z]*) return 1;; esac
+  case " $ALLE " in *" $1 "*) return 0;; esac; return 1
+}
 
 # --- gemerkter Wunsch: Zeilen SCHALTER=1 in /etc/boskoop/sparsam.conf
 # Fuer Modelle, an denen ein Schalter gemessen etwas bringt, ist er von selbst an (sparsam-modelle.conf).

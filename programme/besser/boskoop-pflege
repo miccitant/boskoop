@@ -429,26 +429,49 @@ def eingehaengt(pfad):
         return any(z.split()[1] == pfad for z in f if len(z.split()) > 1)
 
 
+def live():
+    """Laeuft gerade der boskoop-Stick (Live-System)? Wie in boskoop-rettung und boskoop-extern."""
+    try:
+        with open("/proc/cmdline", encoding="utf-8") as f:
+            return "boot=casper" in f.read().split()
+    except OSError:
+        return False
+
+
+def _ja(wert):
+    return wert in (True, 1, "1")      # lsblk schreibt je nach Fassung true oder "1"
+
+
+def kandidaten_aus(geraete, aushaengen=lambda mp: False):
+    """Linux-Partitionen, auf denen ein installiertes boskoop liegen kann: zuerst die der eingebauten Platten,
+    danach die angesteckter Festplatten (boskoop kann auch auf einer externen Platte installiert sein).
+    Wechselmedien (Sticks, Karten) nie. geraete = "blockdevices" von lsblk -J."""
+    innen, aussen = [], []
+
+    def durch(liste, angesteckt, wechsel):
+        for g in liste or []:
+            ang = angesteckt or _ja(g.get("hotplug")) or (g.get("tran") or "") in ("usb", "ieee1394", "sbp", "mmc")
+            wm = wechsel or _ja(g.get("rm"))
+            mp = g.get("mountpoint") or ""
+            if mp.startswith("/media/") and not wm:     # von "Dateien retten" nur lesend geoeffnet
+                if aushaengen(mp):
+                    mp = ""
+            if g.get("type") == "part" and not wm and g.get("fstype") in ("ext4", "btrfs") and not mp:
+                (aussen if ang else innen).append(g)
+            durch(g.get("children"), ang, wm)
+    durch(geraete, False, False)
+    return innen + aussen
+
+
 def installiertes_system():
-    """Sucht auf eingebauten Festplatten eine Linux-Partition mit boskoop/Mint (nur lesend probiert).
+    """Sucht eine Linux-Partition mit boskoop/Mint (nur lesend probiert), eingebaute Platten zuerst.
     Gibt (geraet, platte) oder (None, None)."""
-    rc, out = lauf("lsblk", "-J", "-o", "PATH,PKNAME,FSTYPE,MOUNTPOINT,RM,TYPE")
+    rc, out = lauf("lsblk", "-J", "-o", "PATH,PKNAME,FSTYPE,MOUNTPOINT,RM,TYPE,TRAN,HOTPLUG")
     try:
         geraete = json.loads(out)["blockdevices"]
     except (ValueError, KeyError):
         return None, None
-    kandidaten = []
-
-    def durch(liste):
-        for g in liste or []:
-            mp = g.get("mountpoint") or ""
-            if mp.startswith("/media/"):          # von "Dateien retten" nur lesend geoeffnet
-                if lauf("umount", mp)[0] == 0:
-                    mp = ""
-            if g.get("type") == "part" and not g.get("rm") and g.get("fstype") in ("ext4", "btrfs") and not mp:
-                kandidaten.append(g)
-            durch(g.get("children"))
-    durch(geraete)
+    kandidaten = kandidaten_aus(geraete, lambda mp: lauf("umount", mp)[0] == 0)
     os.makedirs(RETTUNG + "/probe", exist_ok=True)
     for g in kandidaten:
         if lauf("mount", "-o", "ro", g["path"], RETTUNG + "/probe")[0] != 0:
@@ -548,6 +571,10 @@ def main():
         erg = status()
     elif a == ["anpassen"]:
         erg = anpassen()
+    elif a in (["rettung-pruefen"], ["rettung-start"]) and not live():
+        # Beides ist fuer den Stick gedacht: Das laufende System repariert man so nicht, und hier faende die
+        # Suche statt seiner nur andere, gerade nicht benutzte Platten.
+        erg = {"fehler": "nur-live"}
     elif a == ["rettung-pruefen"]:
         erg = rettung_pruefen()
     elif a == ["rettung-start"]:

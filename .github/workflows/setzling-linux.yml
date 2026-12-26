@@ -11,13 +11,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   bauen:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Werkzeug
         run: |
@@ -34,15 +34,29 @@ jobs:
           setzling --version
           rpm -qpR dist/Setzling-Linux.rpm
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Setzling-Linux
           path: dist/
 
-      - name: Veroeffentlichen (nur main)
-        if: github.ref == 'refs/heads/main'
+  veroeffentlichen:
+    # Nur auf main (und nur im eigenen Repo): die gebauten Pakete an das Release "setzling" haengen.
+    # Schreibrecht hat allein dieser Job.
+    needs: bauen
+    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'miccitant/boskoop' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Setzling-Linux
+          path: dist
+
+      - name: Veroeffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release view setzling >/dev/null 2>&1 || \
             gh release create setzling --title "Setzling – boskoop-Stick machen" --latest=false \

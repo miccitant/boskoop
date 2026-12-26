@@ -7968,14 +7968,14 @@ def firewall_freigaben():
 
 
 def firewall_dialog(fenster, liste):
-    """Wie "Firewall-Optionen" am Mac: welche Programme Verbindungen aus dem Heimnetz annehmen dürfen."""
+    """Wie "Firewall-Optionen" am Mac: welche Programme Verbindungen aus dem lokalen Netz annehmen dürfen."""
     d = Gtk.Dialog(title=_("Eingehende Verbindungen"), transient_for=fenster, modal=True)
     d.add_button(_("Fertig"), Gtk.ResponseType.OK)
     d.set_default_size(440, -1)
     box = d.get_content_area()
     box.set_spacing(10)
     box.set_border_width(14)
-    box.pack_start(label(_("Diese Programme dürfen Verbindungen aus deinem Heimnetz annehmen:"), "fett",
+    box.pack_start(label(_("Diese Programme dürfen Verbindungen aus dem lokalen Netz annehmen:"), "fett",
                          wrap=True), False, False, 0)
     meldung = label("", "dim fuss", wrap=True)
     zeilen = []
@@ -7988,6 +7988,8 @@ def firewall_dialog(fenster, liste):
                              unter=_("Erlaubt") if e.get("an") else _("Gesperrt"))
         r.schalter.connect("notify::active", lambda s, _p, r=r: r.unter.set_text(
             _("Erlaubt") if s.get_active() else _("Gesperrt")))
+        if e.get("pfad"):
+            r.set_tooltip_text(e["pfad"])       # welches Programm genau gemeint ist (zwei können gleich heißen)
         thema = Gtk.IconTheme.get_default()
         symbol = next((n for n in (FIREWALL_SYMBOL.get(e.get("id")), e.get("id"), e.get("programm"))
                        if n and thema.has_icon(n)), "application-x-executable")
@@ -8012,8 +8014,9 @@ def firewall_dialog(fenster, liste):
     box.pack_start(gruppe(schalter(_("Nachfragen, wenn ein Programm blockiert wird"), fragen, fragen_setzen,
                                    unter=_("Nur wenn ein Programm auf diesem Mac wirklich auf eine Verbindung "
                                            "wartet. Fremde Zugriffsversuche stören dich nicht.")),
-                          fuss=_("Erlaubt heißt: nur Geräte in deinem Heimnetz (zum Beispiel dein iPhone) kommen "
-                                 "durch. Aus dem Internet bleibt alles gesperrt.")), False, False, 0)
+                          fuss=_("Erlaubt heißt: Geräte im selben Netz (zum Beispiel dein iPhone im WLAN) "
+                                 "kommen durch, zu Hause genauso wie in einem fremden WLAN. Aus dem Internet "
+                                 "bleibt alles gesperrt.")), False, False, 0)
     d.show_all()
     d.run()
     d.destroy()

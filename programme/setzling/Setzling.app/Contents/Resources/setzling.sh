@@ -6,6 +6,8 @@
 # Siehe programme/setzling/LIESMICH.md
 
 URL="https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso"
+# Die gueltigen Pruefsummen stehen im Repo auf GitHub (iso/pruefsummen), getrennt vom Download-Ort
+LISTE_URL="https://raw.githubusercontent.com/miccitant/boskoop/main/iso/pruefsummen"
 ANLEITUNG_DE="https://github.com/miccitant/boskoop/blob/main/docs/SO-GEHTS.md#schritt-4-den-mac-vom-stick-starten"
 ANLEITUNG_EN="https://github.com/miccitant/boskoop/blob/main/docs/HOW-TO.md"
 MIN_GROESSE=4000000000          # kleinere Datentraeger passen nicht
@@ -108,6 +110,21 @@ esac
 log "Wahl: $WAHL"
 # ---------- 2. Pruefsumme holen ----------
 SOLL="$(curl -fsSL --max-time 30 "$URL.sha256" 2>/dev/null | grep -Eo '[0-9a-fA-F]{64}' | head -1 | tr 'A-F' 'a-f')"
+# Gegenprobe: Die Pruefsumme vom Download-Ort muss auch in der Liste im Repo stehen. Es gelten die letzten zwei
+# Zeilen: die aktuelle Version und, waehrend eine neue hochgeladen wird, die davor. Ist GitHub nicht erreichbar
+# (sehr altes macOS), gilt wie bisher die Pruefsumme vom Download-Ort.
+GUELTIG="$(curl -fsSL --connect-timeout 8 --max-time 15 "$LISTE_URL" 2>/dev/null | grep -Eo '^[0-9a-fA-F]{64}' | tail -2 | tr 'A-F' 'a-f')"
+if [ -z "$GUELTIG" ]; then
+	log "Liste der Pruefsummen auf GitHub nicht erreichbar, es gilt die vom Download-Ort"
+elif ! printf '%s\n' "$GUELTIG" | grep -qx "${SOLL:-keine}"; then
+	log "Pruefsumme vom Download-Ort (${SOLL:-keine}) steht nicht in der Liste auf GitHub"
+	if [ -n "$EIGENE" ]; then
+		SOLL="$(printf '%s\n' "$GUELTIG" | tail -1)"   # eigene Datei: mit der veroeffentlichten Pruefsumme vergleichen
+	elif [ -n "$SOLL" ]; then
+		ende "$(t "Die Datei am Download-Ort passt nicht zu der Prüfsumme, die boskoop auf GitHub veröffentlicht hat. Bitte versuch es später noch einmal. Bleibt es dabei, sag bitte auf github.com/miccitant/boskoop Bescheid." \
+			"The file at the download location does not match the checksum boskoop has published on GitHub. Please try again later. If it stays that way, please let us know at github.com/miccitant/boskoop.")"
+	fi
+fi
 if [ -z "$SOLL" ]; then
 	if [ -n "$EIGENE" ]; then
 		[ "$(dialog "$(t "Ich erreiche den boskoop-Server gerade nicht und kann die Datei deshalb nicht mit der offiziellen Prüfsumme vergleichen. Sie wird trotzdem nach dem Schreiben mit dem Stick verglichen." \

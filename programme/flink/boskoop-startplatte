@@ -6,9 +6,12 @@ noch auf die alte macOS-Partition, die es nicht mehr gibt. Die Firmware sucht da
 vergeblich danach und startet boskoop erst über den Umweg (weißes MacBook 2008: 10 s schwarzer Bildschirm mit
 Cursor, bevor überhaupt GRUB lief).
 
-Geändert wird nur, wenn die gemerkte Startplatte auf keiner angeschlossenen Platte mehr existiert. Wer macOS
-behalten und in den Systemeinstellungen von macOS als Startvolume gewählt hat, behält seine Wahl. Eingetragen wird
-der Eintrag, mit dem dieser Mac gerade gestartet ist (BootCurrent, z. B. \\EFI\\ubuntu\\shimx64.efi).
+Geändert wird nur, wenn die gemerkte Startplatte sicher nicht wiederkommt: Ihre Partition gibt es nicht mehr, und
+sie lag an demselben Anschluss wie die Platte, von der boskoop gerade gestartet ist (also auf der eingebauten
+Platte, von der macOS gelöscht wurde). Wer macOS behalten und in den Systemeinstellungen von macOS als Startvolume
+gewählt hat, behält seine Wahl. Das gilt auch für macOS im APFS-Format (dort nennt die Firmware-Einstellung das
+Volume, nicht die Partition) und für macOS auf einer externen Platte, die gerade nicht angesteckt ist.
+Eingetragen wird der Eintrag, mit dem dieser Mac gerade gestartet ist (BootCurrent, z. B. \\EFI\\ubuntu\\shimx64.efi).
 Nur echte Macs mit 64-Bit-EFI, nicht im Live-Stick. Die alten Werte liegen in /var/lib/boskoop/startplatte-vorher/.
 Rückgängig: beim Einschalten ⌥⌘PR halten (PRAM-Reset), Abschalten auf Dauer: /etc/boskoop/startplatte-lassen.
 
@@ -60,6 +63,51 @@ def knoten(pfad):
         i += laenge
 
 
+# Anschlüsse, an denen keine eingebaute Platte hängt (Untertypen der "Messaging"-Knoten im EFI-Gerätepfad):
+# FireWire, USB, Netz (MAC, IPv4, IPv6, iSCSI, URI), USB-Klasse, USB-WWID, SD-Karte, eMMC
+AUSSEN = {4: "FireWire", 5: "USB", 11: "Netz", 12: "Netz", 13: "Netz", 15: "USB", 16: "USB", 19: "Netz", 24: "Netz",
+          26: "SD-Karte", 29: "eMMC"}
+
+
+def partition_von(pfad):
+    """UUID der GPT-Partition, die ein EFI-Gerätepfad nennt (Knoten HD), oder None."""
+    for typ, unter, b in knoten(pfad or b""):
+        if typ == 4 and unter == 1 and len(b) == 42 and b[41] == 2:
+            return str(uuid.UUID(bytes_le=bytes(b[24:40])))
+    return None
+
+
+def pci_im_pfad(pfad):
+    """[(Gerät, Funktion), ...] der PCI-Knoten eines EFI-Gerätepfads: der Weg zum Anschluss der Platte."""
+    return [(b[5], b[4]) for typ, unter, b in knoten(pfad or b"") if typ == 1 and unter == 1 and len(b) == 6]
+
+
+def pci_im_system(sysfs):
+    """Dasselbe aus einem sysfs-Pfad (/sys/devices/pci0000:00/0000:00:1f.2/ata1/...)."""
+    return [(int(g, 16), int(f, 16)) for g, f in re.findall(r"/[0-9a-f]{4}:[0-9a-f]{2}:([0-9a-f]{2})\.([0-7])(?=/)", sysfs)]
+
+
+def bleibt_weil(alt_xml, alt_pfad, start_sysfs):
+    """Die gemerkte Startplatte ist gerade nicht da. None, wenn sie sicher nicht wiederkommt (dann darf boskoop
+    sich eintragen), sonst der Grund, warum die Wahl bleibt.
+    alt_xml = efi-boot-device, alt_pfad = efi-boot-device-data, start_sysfs = wo die Platte hängt, von der
+    boskoop gestartet ist."""
+    for typ, unter, _b in knoten(alt_pfad or b""):
+        if typ == 3 and unter in AUSSEN:
+            return "sie liegt an einem Anschluss für externe Platten (%s) und ist wohl nur nicht angesteckt" % AUSSEN[unter]
+    weg = pci_im_pfad(alt_pfad)
+    if weg:
+        if weg == pci_im_system(start_sysfs):
+            return None
+        return "sie lag an einem anderen Anschluss als die Platte, von der boskoop gestartet ist"
+    # kein Weg im Gerätepfad (Kurzform): dann zählt, was macOS als Namen gemerkt hat. disk0 ist die erste
+    # eingebaute Platte; alles andere (zweite Platte, externes oder zusammengesetztes Volume) lassen wir stehen.
+    m = re.search(rb"<key>BLLastBSDName</key><string>disk(\d+)s\d+</string>", alt_xml or b"")
+    if m and m.group(1) == b"0":
+        return None
+    return "es lässt sich nicht erkennen, wo sie lag"
+
+
 def main():
     def raus(text):
         print("boskoop-startplatte:", text)
@@ -84,8 +132,14 @@ def main():
     if not m:
         raus("gemerkte Startplatte nicht lesbar, nichts geändert")
     alt_uuid = m.group(1).decode().lower()
-    if os.path.exists(f"/dev/disk/by-partuuid/{alt_uuid}") and not any(a.startswith("--datei=") for a in sys.argv):
-        raus(f"Startplatte {alt_uuid} gibt es, nichts zu tun")
+    alt_pfad = lesen("efi-boot-device-data", APPLE) or b""
+    # Gibt es die gemerkte Startplatte noch? Bei HFS+ nennt die Einstellung die Partition selbst, bei APFS das
+    # Volume darin; die Partition steht dann nur im Gerätepfad.
+    alt_teil = partition_von(alt_pfad)
+    probe = any(a.startswith("--datei=") for a in sys.argv[1:])
+    da = [u for u in (alt_uuid, alt_teil) if u and os.path.exists(f"/dev/disk/by-partuuid/{u}")]
+    if da and not probe:
+        raus(f"Startplatte {da[0]} gibt es, nichts zu tun")
 
     # Eintrag, mit dem gerade gestartet wurde
     cur = lesen("BootCurrent", GLOBAL)
@@ -111,6 +165,11 @@ def main():
     teil_uuid = str(uuid.UUID(bytes_le=bytes(hd[24:40])))
     if not os.path.exists(f"/dev/disk/by-partuuid/{teil_uuid}"):
         raus(f"Startpartition {teil_uuid} nicht gefunden, nichts geändert")
+    if not da and not probe:
+        grund = bleibt_weil(alt, alt_pfad, os.path.realpath(
+            "/sys/class/block/" + os.path.basename(os.path.realpath(f"/dev/disk/by-partuuid/{teil_uuid}"))))
+        if grund:
+            raus(f"gemerkte Startplatte {alt_uuid} ist gerade nicht da, aber {grund}: Wahl bleibt")
     datei_name = datei[4:].decode("utf-16-le").rstrip("\0")
     for a in sys.argv[1:]:
         if a.startswith("--datei="):
@@ -141,9 +200,10 @@ def main():
         schreiben("efi-boot-device", APPLE, xml)
     except OSError as e:
         raus(f"konnte die Firmware-Einstellung nicht setzen: {e}")
-    if os.path.exists(f"/dev/disk/by-partuuid/{alt_uuid}"):
+    if da:
         raus(f"Startplatte jetzt {datei_name} auf {teil_uuid} (vorher {alt_uuid})")
     raus(f"Startplatte jetzt {datei_name} auf {teil_uuid} (vorher {alt_uuid}, gab es nicht mehr)")
 
 
-main()
+if __name__ == "__main__":
+    main()

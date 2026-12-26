@@ -225,6 +225,8 @@ class Fenster(Gtk.Window):
                 self.meldung.set_text(_("Das hat nicht geklappt oder wurde abgebrochen."))
             elif erg.get("fehler") == "kein-system":
                 self.meldung.set_text(_("Auf der eingebauten Festplatte ist kein boskoop installiert."))
+            elif erg.get("fehler") == "nur-live":
+                self.meldung.set_text(_("Das geht nur, wenn der Mac vom boskoop-Stick gestartet ist."))
             else:
                 texte = {"keine-fehler": _("Die Festplatte ist in Ordnung."),
                          "behoben": _("Fehler auf der Festplatte gefunden und behoben."),

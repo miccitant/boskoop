@@ -86,7 +86,8 @@ der angepassten Pakete):
    [angepasst/LIESMICH.md](angepasst/LIESMICH.md)).
 1. `paket/deb-bauen.sh` baut `boskoop_<version>_amd64.deb` auf Ubuntu 24.04 (Grundlage von Mint 22.3).
 2. `paket/quelle-bauen.sh` baut daraus die Paketquelle (`apt/dists/boskoop`, `apt/pool/main`) und signiert
-   sie mit dem Schlüssel aus dem GitHub-Geheimnis `BOSKOOP_SIGNIERSCHLUESSEL`.
+   sie mit dem Schlüssel aus dem GitHub-Geheimnis `BOSKOOP_SIGNIERSCHLUESSEL`. Das geschieht nur von `main`
+   aus, im Job `bauen` mit der Umgebung `paketquelle`.
 3. GitHub Pages veröffentlicht sie samt `einrichten.sh`, Schlüssel und Startseite.
 
 Fehlt das Geheimnis, wird nur das Paket gebaut (als Download am Workflow-Lauf), nichts veröffentlicht.
@@ -103,7 +104,10 @@ sudo apt install /tmp/aus/boskoop_*.deb
 - Öffentlicher Teil: `paket/boskoop-archiv.gpg` (Fingerabdruck `32B4 3EAF 5B5F ECE4 1757 3B4F 4583 D920 DEFC 4B26`),
   im System unter `/usr/share/keyrings/boskoop-archiv.gpg`.
 - Privater Teil: nur im GitHub-Geheimnis `BOSKOOP_SIGNIERSCHLUESSEL` und als Sicherung beim Projektbetreuer.
-  **Nie ins Repo.**
+  **Nie ins Repo.** Das Geheimnis gehört in die Umgebung `paketquelle` (Settings › Environments), nicht zu den
+  Geheimnissen des ganzen Repos: Die Umgebung lässt nur den Zweig `main` zu, ein Workflow auf einem anderen
+  Zweig kommt dann nicht an den Schlüssel. Zusammen mit der Regel, dass nach `main` nur über einen Pull
+  Request geschrieben wird (Settings › Rules), signiert der Paketbau nur, was durch einen PR gegangen ist.
 - Neuer Schlüssel (falls der alte verloren geht): neuen öffentlichen Schlüssel nach `paket/boskoop-archiv.gpg`,
   mit dem **alten** noch ein Update ausliefern, dann das Geheimnis tauschen. Ohne den alten Schlüssel müssen
   alle einmal `einrichten.sh` neu ausführen.

@@ -39,8 +39,11 @@ Debian ab 10 und Fedora ohnehin; das Paket zieht Fehlendes selbst nach. Es ist r
   Stick ist.
 - Setzling läuft nie als root. Den Stick öffnet udisks2 (`OpenDevice`), das System fragt dafür mit seinem eigenen
   Passwortfenster (polkit, Aktion `org.freedesktop.udisks2.open-device`).
-- Prüfsumme: `boskoop.iso.sha256` vom Hauptlink (Cloudflare R2). Nach dem Schreiben verwirft Setzling den
-  Zwischenspeicher des Systems für den Stick (`posix_fadvise`) und liest ihn zurück: SHA-256 muss gleich sein.
+- Prüfsumme: `boskoop.iso.sha256` vom Hauptlink (Cloudflare R2), mit Gegenprobe: Sie muss auch in der Liste
+  [`iso/pruefsummen`](../../iso/pruefsummen) im Repo auf GitHub stehen (die letzten zwei Zeilen gelten). Passt das
+  nicht zusammen, lädt Setzling nichts. Ist GitHub nicht erreichbar, gilt wie früher die Prüfsumme vom
+  Download-Ort (steht dann im Protokoll). Nach dem Schreiben verwirft Setzling den Zwischenspeicher des Systems
+  für den Stick (`posix_fadvise`) und liest ihn zurück: SHA-256 muss gleich sein.
 - Während des Schreibens schläft der Computer nicht ein, und das Fenster lässt sich nicht versehentlich schließen.
 
 Protokoll für Fehlermeldungen: `~/.cache/setzling/setzling.log` (Knopf „Protokoll zeigen“ bei Fehlern).

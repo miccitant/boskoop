@@ -17,6 +17,17 @@ KL=; [ "$1" = klima ] && { KL=1; shift; }
 DAUER=150
 case "$1" in ""|*[!0-9]*) ;; *) DAUER=$1; shift;; esac
 [ $# -gt 0 ] || set -- leise ausgewogen power
+# Obergrenzen: Die Messung laesst sich aus den Systemeinstellungen von jedem angemeldeten Konto ohne Passwort
+# starten und lastet alle Kerne aus. Sie soll nach absehbarer Zeit von selbst enden.
+[ ${#DAUER} -le 3 ] && [ "$DAUER" -ge 5 ] && [ "$DAUER" -le 600 ] || {
+  echo "Dauer der Last: 5 bis 600 Sekunden / load duration: 5 to 600 seconds"; exit 1; }
+[ $# -le 6 ] || { echo "Höchstens 6 Modi auf einmal / at most 6 modes at once"; exit 1; }
+for mw in "$@"; do
+  case "${mw%%:*}" in leise|ausgewogen|power) ;; *) echo "Unbekannter Modus / unknown mode: $mw"; exit 1;; esac
+  case "$mw" in
+    *:*) case "${mw#*:}" in [0-9]|[0-9][0-9]|[0-9][0-9][0-9]) ;; *) echo "Watt: eine Zahl bis 999 / watts: a number up to 999"; exit 1;; esac;;
+  esac
+done
 RUHE=${RUHE:-30}
 AUS=${AUSGABE:-/var/log/leise-messen${KL:+-klima}.txt}
 W=${MESSEN_WURZEL:-}     # nur fuer Tests: falsches /sys und /run

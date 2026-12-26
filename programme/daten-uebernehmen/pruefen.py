@@ -121,5 +121,95 @@ if hasattr(du, "auswahl_vorgabe"):
     pruefe([k[0] for k in du.auswahl_vorgabe(True) if k[4]] == ["lose"], "Stick: nichts ist doppelt angehakt")
     pruefe(sum(k[4] for k in du.auswahl_vorgabe(False)) > 3, "Mac: Vorgaben wie bisher")
 
+# 7. Mac-Platten liest der Helfer ueber eine eigene, nur lesbare Sicht (ohne root und ohne echte Platte geprueft:
+#    lsblk und mount sind hier nachgestellt)
+import json
+
+
+def suche(platten, eingehaengt_geht, nur_lesbar=(), zweimal=False):
+    """platten = lsblk-Zeilen; eingehaengt_geht(geraet, optionen) -> Kennung des Dateisystems oder None.
+    Gibt (Quellen, Hinweise, eigene Einhaengepunkte) zurueck. zweimal = der Mensch klickt noch einmal auf Suchen."""
+    with tempfile.TemporaryDirectory() as T:
+        du.MOUNTBASIS = T + "/eigene"
+        kennung, wo_geraet = {}, {}
+        gemeldet = []
+        h = object.__new__(du.Helfer)
+        h.root, h.uid, h.ziel, h.melde = True, os.getuid(), None, gemeldet.append
+        h.abbruch, h.wurzeln, h.mounts = threading.Event(), [], []
+        for z in platten:
+            for m in z.get("mountpoints") or []:
+                if m:
+                    os.makedirs(T + m + "/Users/anna/Library")
+                    os.makedirs(T + m + "/Users/anna/Documents")
+                    kennung[T + m] = z["path"] + "@" + m
+            z["mountpoints"] = [T + m if m else None for m in z.get("mountpoints") or [None]]
+
+        class Antwort:
+            def __init__(self, code, aus=""):
+                self.returncode, self.stdout, self.stderr = code, aus, ""
+
+        def run(*cmd):
+            if cmd[0] == "lsblk":
+                return Antwort(0, json.dumps({"blockdevices": [
+                    dict(z, mountpoints=z["mountpoints"] + [w for w, g in wo_geraet.items() if g == z["path"]])
+                    for z in platten]}))
+            if cmd[0] == "mount":
+                wo, geraet, optionen = cmd[-1], cmd[-2], cmd[cmd.index("-o") + 1]
+                k = eingehaengt_geht(geraet, optionen)
+                if k is None:
+                    return Antwort(32)
+                os.makedirs(wo + "/Users/anna/Library")
+                os.makedirs(wo + "/Users/anna/Documents")
+                kennung[wo] = k
+                wo_geraet[wo] = geraet
+                return Antwort(0)
+            return Antwort(0)
+        h.run = run
+        h._dateisystem = lambda pfad: kennung.get(pfad)
+        h._nur_lesbar = lambda pfad: pfad[len(T):] in nur_lesbar
+        h.suchen()
+        if zweimal:
+            h.suchen()
+        q = [m for m in gemeldet if m.get("typ") == "quellen"][-1]
+        pfade = [b["pfad"][len(T):] for e in q["liste"] for b in e["benutzer"]]
+        return pfade, q["hinweise"], [m[len(T):] for m in h.mounts]
+
+
+HFS = {"path": "/dev/sdb2", "fstype": "hfsplus", "label": "Macintosh HD", "size": "500G", "type": "part"}
+# nicht eingehaengt: wie bisher selbst einhaengen
+pfade, hinweise, eigene = suche([dict(HFS)], lambda g, o: "a")
+pruefe(pfade == ["/eigene/1/Users/anna"] and not hinweise, "Mac-Platte: wird selbst nur lesbar eingehaengt")
+# im Dateimanager schon (nur lesbar) eingehaengt: trotzdem ueber die eigene Sicht lesen, nicht doppelt zeigen
+pfade, hinweise, eigene = suche([dict(HFS, mountpoints=["/media/anna/Macintosh HD"])],
+                                lambda g, o: "/dev/sdb2@/media/anna/Macintosh HD", ["/media/anna/Macintosh HD"])
+pruefe(pfade == ["/eigene/1/Users/anna"] and not hinweise, "schon eingehaengte Platte: gelesen wird ueber die eigene Sicht")
+# laesst sich kein zweites Mal einhaengen, ist aber nur lesbar: dort lesen wie bisher
+pfade, hinweise, eigene = suche([dict(HFS, mountpoints=["/media/anna/Macintosh HD"])], lambda g, o: None,
+                                ["/media/anna/Macintosh HD"])
+pruefe(pfade == ["/media/anna/Macintosh HD/Users/anna"] and not hinweise and not eigene,
+       "nur lesbar eingehaengt, zweite Sicht geht nicht: wie bisher dort lesen")
+# beschreibbar eingehaengt: nicht lesen, sondern sagen, was zu tun ist
+pfade, hinweise, eigene = suche([dict(HFS, mountpoints=["/media/anna/Macintosh HD"])], lambda g, o: None)
+pruefe(pfade == [] and len(hinweise) == 1 and "Macintosh HD" in hinweise[0] and not eigene,
+       "beschreibbar eingehaengte Platte wird nicht gelesen, es gibt einen Hinweis")
+# immer nur lesbar
+optionen = []
+suche([dict(HFS), dict(HFS, path="/dev/sdc2", fstype="apfs", label="Daten")],
+      lambda g, o: (optionen.append(o), g + o)[1])
+pruefe(len(optionen) == 9 and all(o.split(",")[0] == "ro" for o in optionen), "eingehaengt wird immer nur lesbar")
+# APFS: ein Volume hat der Dateimanager schon, die anderen werden trotzdem gefunden
+pfade, hinweise, eigene = suche([dict(HFS, path="/dev/sdc2", fstype="apfs", label="Daten", mountpoints=["/media/anna/Daten"])],
+                                lambda g, o: "/dev/sdc2@/media/anna/Daten" if o == "ro,vol=1" else ("v0" if o == "ro,vol=0" else None),
+                                ["/media/anna/Daten"])
+pruefe(sorted(pfade) == ["/eigene/1/Users/anna", "/eigene/2/Users/anna"] and not hinweise,
+       "APFS: alle Volumes ueber die eigene Sicht, keines doppelt")
+# noch einmal suchen: dieselbe eigene Sicht, nichts wird ein zweites Mal eingehaengt
+pfade, hinweise, eigene = suche([dict(HFS, mountpoints=["/media/anna/Macintosh HD"])],
+                                lambda g, o: "/dev/sdb2@/media/anna/Macintosh HD", ["/media/anna/Macintosh HD"], zweimal=True)
+pruefe(pfade == ["/eigene/1/Users/anna"] and eigene == ["/eigene/1"] and not hinweise, "zweite Suche haengt nichts doppelt ein")
+# APFS verschluesselt und nirgends eingehaengt: Hinweis wie bisher
+pfade, hinweise, eigene = suche([dict(HFS, path="/dev/sdc2", fstype="apfs", label="Daten")], lambda g, o: None)
+pruefe(pfade == [] and len(hinweise) == 1 and "FileVault" in hinweise[0], "APFS laesst sich nicht oeffnen: Hinweis auf FileVault")
+
 print("Alles in Ordnung." if not fehler else "Es gab Fehler.")
 sys.exit(1 if fehler else 0)

@@ -422,7 +422,7 @@ static const struct kernel_param_ops lader_sperre_ops = {
 	.set = lader_sperre_set,
 	.get = lader_sperre_get,
 };
-module_param_cb(lader_sperre, &lader_sperre_ops, NULL, 0644);
+module_param_cb(lader_sperre, &lader_sperre_ops, NULL, 0600);	/* nur root: jedes Lesen fragt das Ladegeraet ueber den EC */
 MODULE_PARM_DESC(lader_sperre, "Laden anhalten (Y) oder erlauben (N), Smart-Battery-Ladegeraet");
 
 static void versuch_an(struct acpi_smb_hc *hc)
@@ -569,4 +569,4 @@ module_acpi_driver(acpi_smb_hc_driver);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Alexey Starikovskiy");
 MODULE_DESCRIPTION("ACPI SMBus HC driver (boskoop: Alarm ausserhalb der EC-Abfragen)");
-MODULE_VERSION("1.2-boskoop");
+MODULE_VERSION("1.3-boskoop");

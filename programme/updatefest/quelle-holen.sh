@@ -1,15 +1,19 @@
 #!/bin/sh
 # Holt die Quelle eines Pakets genau so geprueft wie apt: signierte Paketliste (InRelease,
-# mit den Schluesseln, denen apt vertraut) -> Pruefsumme der Quellen-Liste -> Pruefsummen
+# mit den Schluesseln von Linux Mint und Ubuntu) -> Pruefsumme der Quellen-Liste -> Pruefsummen
 # jeder Datei. Danach liegen .dsc und Archive im aktuellen Ordner; ausgegeben wird der .dsc-Name.
 #   sh quelle-holen.sh PAKET VERSION KOMPONENTE "SUITES" BASIS-URL [WEITERE-BASIS-URLS ...]
 # Beispiel: sh quelle-holen.sh thunar 4.18.9+mint1 upstream zena http://packages.linuxmint.com
 set -e
 PAKET=$1 VERSION=$2 KOMP=$3 SUITES=$4; shift 4
 holen() { curl -fsSL --connect-timeout 20 --retry 2 --retry-all-errors --retry-delay 10 -m 900 -o "$2" "$1"; }
-KEYS=""; for k in /usr/share/keyrings/*.gpg /etc/apt/trusted.gpg.d/*.gpg /etc/apt/keyrings/*.gpg; do
+# Es zaehlen nur die Schluessel von Linux Mint und Ubuntu (Pakete linuxmint-keyring und ubuntu-keyring): von dort
+# kommen die Quellen. Schluessel anderer Paketquellen auf diesem Rechner (Browser, PPAs ...) gelten hier nicht.
+KEYS=""; for k in /etc/apt/trusted.gpg.d/linuxmint-keyring.gpg /usr/share/keyrings/linuxmint-keyring.gpg \
+                  /usr/share/keyrings/ubuntu-archive-keyring.gpg /etc/apt/trusted.gpg.d/ubuntu-keyring-2018-archive.gpg; do
     # nur binaere Schluesselbunde (eine ASCII-Datei bringt gpgv durcheinander)
     [ -f "$k" ] && [ "$(head -c 5 "$k")" != "-----" ] && KEYS="$KEYS --keyring $k"; done
+[ -n "$KEYS" ] || { echo "Schluesselbund von Linux Mint oder Ubuntu fehlt (Pakete linuxmint-keyring, ubuntu-keyring)" >&2; exit 1; }
 for BASIS in "$@"; do
   for s in $SUITES; do
     rm -f InRelease Release Release.gpg Sources*

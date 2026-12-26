@@ -1,14 +1,17 @@
 #!/usr/bin/python3 -I
-"""boskoop-firewall-frage: fragt wie am Mac, ob ein Programm Verbindungen aus dem Heimnetz annehmen darf.
+"""boskoop-firewall-frage: fragt wie am Mac, ob ein Programm Verbindungen aus dem lokalen Netz annehmen darf.
 
 Die Firewall von Linux Mint (ufw) kennt nur Ports, keine Programme, und weist still ab. Dieses kleine
 Hintergrundprogramm (Autostart, nur fuer Administratoren) liest mit, was die Firewall abweist
 ("UFW BLOCK" im Kernel-Protokoll), und fragt nur dann, wenn
-  - die Verbindung aus dem Heimnetz kommt (private IPv4-Adresse) und an diesen Rechner geht,
+  - die Verbindung aus dem lokalen Netz kommt (private IPv4-Adresse; das ist das Netz, in dem der Mac
+    gerade ist, zu Hause genauso wie in einem fremden WLAN) und an diesen Rechner geht,
   - ein Programm DIESES Kontos auf genau diesem Port wartet (ss -lnptu zeigt es),
   - fuer das Programm noch nichts entschieden ist.
 Fremde Zugriffsversuche, Dienste des Systems und Ports, auf denen nichts wartet, stoeren also nie.
-Wurde ein Programm schon erlaubt und wartet spaeter auf einem neuen Port, kommt der still dazu.
+Wurde ein Programm schon erlaubt und wartet spaeter auf einem neuen Port, kommt der still dazu. Erlaubt ist
+dabei genau das Programm, nach dem gefragt wurde (gemerkt wird, wo es liegt): ein anderes mit gleichem Namen
+wird eigens gefragt und bekommt seine eigene Zeile in den Systemeinstellungen.
 
   boskoop-firewall-frage            laeuft im Hintergrund
   boskoop-firewall-frage --zeile Z  wertet eine Protokollzeile aus (zum Pruefen), druckt das Ergebnis
@@ -16,6 +19,7 @@ Abschalten: Systemeinstellungen > Datenschutz & Sicherheit > Eingehende Verbindu
 (~/.config/boskoop/firewall-frage.conf: fragen=0)
 """
 import gettext
+import hashlib
 import ipaddress
 import json
 import os
@@ -30,7 +34,7 @@ CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".co
                     "boskoop/firewall-frage.conf")
 HELFER = os.environ.get("BOSKOOP_FIREWALL", "/usr/local/sbin/boskoop-firewall")
 ENV = dict(os.environ, LC_ALL="C.UTF-8")
-HEIMNETZE = [ipaddress.ip_network(n) for n in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8")]
+LOKALE_NETZE = [ipaddress.ip_network(n) for n in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8")]
 
 # Schoene Namen fuer Programme, die kein eigenes Startmenue-Symbol mit passendem Exec haben
 NAMEN = {"kdeconnectd": ("KDE Connect", "kdeconnect"), "localsend_app": ("Brieftaube", "localsend"),
@@ -88,7 +92,7 @@ def zeile_lesen(z):
         port = int(f["DPT"])
     except (KeyError, ValueError):
         return None
-    if src.version != 4 or not any(src in n for n in HEIMNETZE):
+    if src.version != 4 or not any(src in n for n in LOKALE_NETZE):
         return None
     return {"src": src, "dst": dst, "proto": f["PROTO"].lower(), "port": port}
 
@@ -149,8 +153,44 @@ def eigener_prozess(pid):
         return False
 
 
+def pfad_gueltig(p):
+    """So nimmt der Helfer einen Pfad an (pfad=...): eine Zeile, nicht zu lang, als UTF-8 schreibbar."""
+    if not p or len(p) > 1000 or not (p.startswith("/") or p.startswith("flatpak:")):
+        return False
+    try:
+        p.encode("utf-8")
+    except UnicodeError:
+        return False
+    return not any(ord(z) < 32 or ord(z) == 127 for z in p)
+
+
+def datei_von(pid, name):
+    """Voller Pfad einer Datei, die der Prozess nennt (Skript auf der Befehlszeile), oder None."""
+    if not os.path.isabs(name):
+        try:
+            name = os.path.join(os.readlink("/proc/%s/cwd" % pid), name)
+        except OSError:
+            return None
+    name = os.path.realpath(name)
+    return name if os.path.isfile(name) else None
+
+
+def appimage_von(pid):
+    """Die AppImage-Datei, aus der der Prozess laeuft (Variable APPIMAGE), oder None."""
+    try:
+        with open("/proc/%s/environ" % pid, "rb") as f:
+            for teil in f.read().split(b"\0"):
+                if teil.startswith(b"APPIMAGE="):
+                    return datei_von(pid, os.fsdecode(teil[9:]))
+    except OSError:
+        pass
+    return None
+
+
 def programm_von(pid, comm):
-    """(id, name, symbol) eines Prozesses: Flatpak-App-ID oder Programmdatei, Name aus der .desktop-Datei."""
+    """(id, name, symbol, pfad) eines Prozesses: Flatpak-App-ID oder Programmdatei, Name aus der
+    .desktop-Datei. pfad sagt, welches Programm genau gemeint ist (flatpak:APP-ID, die AppImage, das Skript
+    oder die Programmdatei); None, wenn sich das nicht verlaesslich sagen laesst."""
     flatpak = None
     try:
         with open("/proc/%s/cgroup" % pid) as f:
@@ -158,18 +198,25 @@ def programm_von(pid, comm):
             flatpak = m.group(1) if m else None
     except OSError:
         pass
+    pfad = None
     try:
-        exe = os.path.basename(os.readlink("/proc/%s/exe" % pid))
+        pfad = os.readlink("/proc/%s/exe" % pid)
+        if pfad.endswith(" (deleted)"):     # nach einem Update noch die alte Datei offen: derselbe Ort
+            pfad = pfad[:-10]
+        exe = os.path.basename(pfad)
+        if "/.mount_" in pfad:              # eingehaengte AppImage: der Ordner heisst bei jedem Start anders
+            pfad = appimage_von(pid)
     except OSError:
         exe = comm
     if exe.startswith("python") or exe in ("java", "node", "electron", "sh", "bash", "perl"):
+        pfad = None                         # der Interpreter allein sagt nicht, welches Programm es ist
         try:   # Skript: Name des Skripts statt des Interpreters
             with open("/proc/%s/cmdline" % pid, "rb") as f:
                 teile = [t.decode(errors="replace") for t in f.read().split(b"\0") if t]
-            skript = None
+            skript, modul = None, False
             for i, t in enumerate(teile[1:], 1):
                 if t == "-m" and i + 1 < len(teile):
-                    skript = teile[i + 1]
+                    skript, modul = teile[i + 1], True
                     break
                 if t == "-c":
                     break           # Code auf der Befehlszeile: kein Skriptname
@@ -178,14 +225,26 @@ def programm_von(pid, comm):
                     break
             if skript:
                 exe = os.path.basename(skript)
+                if not modul:
+                    pfad = datei_von(pid, skript)
         except OSError:
             pass
     fid = flatpak or exe
+    if flatpak:
+        pfad = "flatpak:" + flatpak
     bekannt = NAMEN.get(exe)
     name, symbol = desktop_name(flatpak, exe)
     if bekannt and not name:
         name, symbol = bekannt
-    return re.sub(r"[^A-Za-z0-9._+-]", "_", fid)[:80] or "programm", name or exe, symbol or "application-x-executable"
+    return (re.sub(r"[^A-Za-z0-9._+-]", "_", fid)[:80] or "programm", name or exe,
+            symbol or "application-x-executable", pfad if pfad_gueltig(pfad) else None)
+
+
+def andere_id(fid, pfad):
+    """ID fuer ein zweites Programm, das so heisst wie ein schon bekanntes, aber woanders liegt."""
+    if not pfad:
+        return fid[:78] + "+1"
+    return fid[:73] + "+" + hashlib.sha256(pfad.encode("utf-8")).hexdigest()[:6]
 
 
 def desktop_name(flatpak, exe):
@@ -288,7 +347,7 @@ def regeln_fuer(pid, ports, ausloeser=None):
 
 
 def bewerten(ereignis, liste=None, ports=None):
-    """Was tun mit einer abgewiesenen Verbindung: None (nichts), ("still", e, regeln) oder ("fragen", ...)."""
+    """Was tun mit einer abgewiesenen Verbindung: None (nichts), ("still", ...) oder ("fragen", ...)."""
     if ereignis is None:
         return None
     liste = freigaben() if liste is None else liste
@@ -307,14 +366,21 @@ def bewerten(ereignis, liste=None, ports=None):
     name, pid = wartend[0]
     if not eigener_prozess(pid):
         return None
-    fid, anzeige, symbol = programm_von(pid, name)
+    fid, anzeige, symbol, pfad = programm_von(pid, name)
     regeln = regeln_fuer(pid, ports, (proto, port)) or ["%d/%s" % (port, proto)]
-    for e in liste:
-        if e.get("id") == fid or (e.get("programm") == name and not e.get("vorgabe")):
-            if e.get("an"):
-                return ("still", e["id"], e.get("name") or anzeige, e.get("programm") or name, regeln)
-            return None      # abgelehnt oder abgeschaltet: nicht wieder fragen
-    return ("fragen", fid, anzeige, name, regeln, symbol)
+    e = next((k for k in liste if k.get("id") == fid), None)
+    if e is not None and (e.get("vorgabe") or (pfad and e.get("pfad") and e["pfad"] != pfad)):
+        # Heisst nur gleich: eine feste boskoop-Freigabe oder ein Programm, das woanders liegt als das,
+        # nach dem damals gefragt wurde. Das hier bekommt seine eigene Frage und seine eigene Freigabe.
+        fid = andere_id(fid, pfad)
+        e = next((k for k in liste if k.get("id") == fid), None)
+        if e is not None and pfad and e.get("pfad") and e["pfad"] != pfad:
+            return None      # auch die zweite ID ist schon anders vergeben (sehr unwahrscheinlich): nichts tun
+    if e is not None:
+        if e.get("an"):
+            return ("still", e["id"], e.get("name") or anzeige, e.get("programm") or name, regeln, pfad)
+        return None      # abgelehnt oder abgeschaltet: nicht wieder fragen
+    return ("fragen", fid, anzeige, name, regeln, symbol, pfad)
 
 
 # ---------------------------------------------------------------- Fenster
@@ -342,9 +408,9 @@ def fenster(name, symbol):
     t.set_line_wrap(True)
     t.set_max_width_chars(42)
     rechts.pack_start(t, False, False, 0)
-    u = Gtk.Label(xalign=0, label=_("Ein Gerät in deinem Heimnetz (zum Beispiel ein iPhone) möchte sich mit diesem "
-                                    "Programm verbinden. Aus dem Internet bleibt es gesperrt. Du kannst das jederzeit "
-                                    "in den Systemeinstellungen unter Datenschutz & Sicherheit ändern."))
+    u = Gtk.Label(xalign=0, label=_("Ein Gerät im selben Netz (zum Beispiel ein iPhone im WLAN) möchte sich mit "
+                                    "diesem Programm verbinden. Aus dem Internet bleibt es gesperrt. Du kannst das "
+                                    "jederzeit in den Systemeinstellungen unter Datenschutz & Sicherheit ändern."))
     u.set_line_wrap(True)
     u.set_max_width_chars(42)
     u.get_style_context().add_class("dim-label")
@@ -381,7 +447,11 @@ def helfer(*args):
         return False
 
 
-def fragen(fid, name, programm, regeln, symbol):
+def mit_pfad(regeln, pfad):
+    return list(regeln) + (["pfad=" + pfad] if pfad else [])
+
+
+def fragen(fid, name, programm, regeln, symbol, pfad=None):
     if not shutil.which("pkexec"):
         return
     try:   # eigener Prozess: der Waechter bleibt klein, GTK ist danach wieder weg
@@ -391,9 +461,9 @@ def fragen(fid, name, programm, regeln, symbol):
     except OSError:
         return
     if wahl == "ja":
-        helfer("erlauben", fid, name, programm, *regeln)
+        helfer("erlauben", fid, name, programm, *mit_pfad(regeln, pfad))
     elif wahl == "nein":
-        helfer("ablehnen", fid, name, programm, *regeln)
+        helfer("ablehnen", fid, name, programm, *mit_pfad(regeln, pfad))
 
 
 # ---------------------------------------------------------------- Hauptschleife
@@ -421,13 +491,13 @@ def wachen():
                 schluessel = (was[1], tuple(was[4]))
                 if jetzt - still.get(schluessel, -1e9) > 60:
                     still[schluessel] = jetzt
-                    helfer("erlauben", was[1], was[2], was[3], *was[4])
+                    helfer("erlauben", was[1], was[2], was[3], *mit_pfad(was[4], was[5]))
                 continue
-            _w, fid, name, programm, regeln, symbol = was
+            _w, fid, name, programm, regeln, symbol, pfad = was
             if jetzt - gefragt.get(fid, -1e9) < 3600:
                 continue
             gefragt[fid] = jetzt
-            fragen(fid, name, programm, regeln, symbol)
+            fragen(fid, name, programm, regeln, symbol, pfad)
         p.wait()
         time.sleep(30)  # journalctl beendet (z. B. Neustart des Journals): spaeter neu
 

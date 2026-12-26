@@ -2,6 +2,7 @@
 # Je Zeile: PAKET VERSION SHA256 PFAD [QUELLE]  (PFAD unter https://archive.ubuntu.com/ubuntu/ oder unter QUELLE;
 # liegt die Datei in paket/fremd/debs, kommt sie von dort)
 # Die Pruefsumme ist fest: holen.sh nimmt nur genau diese Datei, egal von welchem Spiegel.
+# Ob es Neueres gibt, sieht paket/fremd/neuer.py nach (alle 6 Stunden im Workflow Paketquelle, oeffnet ein Issue).
 #
 # apfs-dkms: noble hat nur 0.3.2 (2023), das baut ab Linux 7.0 nicht mehr ("inode_state_flags"). Dann brach
 # jedes Kernel-Update ab und der neue Kernel blieb halb installiert. 0.3.21 (aus einer neueren Ubuntu-Fassung,
@@ -26,4 +27,6 @@ gir1.2-flatpak-1.0 1.18.6-1~flatpak1~24.04.1 59a88746eacb21678f3c26a955c2a7efeb0
 # offizielle Release ab 0.4.5 ersetzt es (Vorrang 990 stuft nie zurueck). Die Einstellung steht danach in der
 # Konfiguration und bleibt, falls der Entwickler den Abdeckschirm uebernimmt.
 # Sobald es ein offizielles Release mit Abdeckschirm gibt: diese Zeile und paket/fremd/debs/tuxsitter_* loeschen.
+# Die naechste Zeile sagt paket/fremd/neuer.py, wo es nach einem neueren offiziellen Release sieht.
+#upstream tuxsitter github chpusch/tuxsitter
 tuxsitter 0.4.4+boskoop1 709b3044435006d4e177da507401be036faa28de9195421e6c572e63e35c09bb tuxsitter_0.4.4+boskoop1_all.deb

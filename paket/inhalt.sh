@@ -507,7 +507,7 @@ put $C/programme/musik-leiser/autostart-boskoop-musik-leiser.desktop etc/xdg/aut
 put $C/programme/audio/51-boskoop-presonus-studio-1810.lua   usr/share/wireplumber/main.lua.d/51-boskoop-presonus-studio-1810.lua 644
 put $C/programme/audio/51-boskoop-presonus-studio-1810.conf  usr/share/wireplumber/wireplumber.conf.d/51-boskoop-presonus-studio-1810.conf 644
 put $C/programme/audio/51-boskoop-groesserer-puffer.conf     usr/share/pipewire/pipewire.conf.d/51-boskoop-groesserer-puffer.conf 644
-# Studio 1810: eigener snd-usb-audio (Linux 7.0.14 + 1810 wie 1810c) per DKMS, beim Anstecken eingerichtet
+# Studio 1810: eigener snd-usb-audio (Ubuntus Kernel 7.0 + 1810 wie 1810c) per DKMS, beim Anstecken eingerichtet
 ST=$C/programme/studio1810
 put $ST/boskoop-studio1810 usr/local/sbin/boskoop-studio1810 755
 put $ST/70-boskoop-studio1810.rules etc/udev/rules.d/70-boskoop-studio1810.rules 644
@@ -607,7 +607,7 @@ put $SU/boskoop-softwareupdate.desktop usr/share/applications/boskoop-softwareup
 put $SU/autostart-boskoop-softwareupdate.desktop etc/xdg/autostart/boskoop-softwareupdate.desktop 644
 put $SU/at.macfixer.boskoop-softwareupdate.policy usr/share/polkit-1/actions/at.macfixer.boskoop-softwareupdate.policy 644
 put $SU/49-boskoop-softwareupdate.rules etc/polkit-1/rules.d/49-boskoop-softwareupdate.rules 644
-# Firewall fragt wie am Mac, ob ein Programm Verbindungen aus dem Heimnetz annehmen darf; Freigaben pro Programm
+# Firewall fragt wie am Mac, ob ein Programm Verbindungen aus dem lokalen Netz annehmen darf; Freigaben pro Programm
 # (Systemeinstellungen -> Datenschutz & Sicherheit); Administratoren brauchen dafuer kein Passwort (polkit-Regel)
 FW=$C/programme/firewall-frage
 put $FW/boskoop-firewall usr/local/sbin/boskoop-firewall 755

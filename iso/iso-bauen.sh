@@ -287,4 +287,6 @@ echo
 grep HINWEIS "$D/bau-protokoll.txt" || true
 echo "32-Bit-EFI (MacBooks 2006-2008): $(xorriso -indev "$OUT" -find /EFI/boot -name bootia32.efi 2>/dev/null | grep -c bootia32)  (soll 1)"
 echo "FERTIG: $OUT"
+echo "Vor dem Hochladen diese Zeile ans Ende von iso/pruefsummen setzen und nach main bringen (Setzling prüft damit):"
+echo "  $(sha256sum "$OUT" | cut -c1-64)  $(basename "$OUT")"
 ls -lh "$OUT"

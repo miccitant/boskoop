@@ -1223,11 +1223,26 @@ class Helfer:
         os.rmdir(mp)
         return None
 
+    @staticmethod
+    def _dateisystem(pfad):
+        """Kennung des eingehängten Dateisystems (zweimal eingehängt = dieselbe Kennung), None wenn nicht lesbar."""
+        try:
+            return os.stat(pfad).st_dev
+        except OSError:
+            return None
+
+    @staticmethod
+    def _nur_lesbar(pfad):
+        try:
+            return bool(os.statvfs(pfad).f_flag & os.ST_RDONLY)
+        except OSError:
+            return False
+
     def suchen(self):
         if not self.root:
             raise RuntimeError(_("Suche braucht Administratorrechte"))
         self.run("modprobe", "apfs")
-        r = self.run("lsblk", "-J", "-p", "-o", "PATH,FSTYPE,LABEL,SIZE,MOUNTPOINT,TYPE,PARTTYPENAME")
+        r = self.run("lsblk", "-J", "-p", "-o", "PATH,FSTYPE,LABEL,SIZE,MOUNTPOINTS,TYPE,PARTTYPENAME")
         geraete = []
 
         def flach(liste):
@@ -1248,26 +1263,36 @@ class Helfer:
             if fs not in ("hfsplus", "apfs"):
                 continue
             self.melde({"typ": "status", "text": _("Prüfe %s …") % (label or d["path"])})
+            schon = [m for m in (d.get("mountpoints") or []) if m]
             vols = []
-            if d.get("mountpoint"):
-                vols.append((d["mountpoint"], label))
+            # Immer selbst einhängen: nur lesbar und in einem Ordner, in den nur root kommt (MOUNTBASIS). Was im
+            # Dateimanager schon eingehängt ist, kann dort jederzeit ausgeworfen oder, wenn es beschreibbar ist,
+            # umgebaut werden, während hier gelesen wird. Die eigene Sicht bleibt, bis der Assistent fertig ist.
+            if any(m in self.mounts for m in schon):
+                vols = [(m, label) for m in schon if m in self.mounts]      # zweite Suche: die eigene Sicht gibt es schon
             elif fs == "hfsplus":
                 mp = self._mount("-t", "hfsplus", "-o", "ro", d["path"])
                 if mp:
                     vols.append((mp, label))
             else:
-                fehlversuche = 0
                 for v in range(8):
                     mp = self._mount("-t", "apfs", "-o", f"ro,vol={v}", d["path"])
                     if mp:
                         vols.append((mp, label))
-                    else:
-                        fehlversuche += 1
-                if not vols:
-                    hinweise.append(_("Das APFS-Laufwerk {name} ({groesse}) ließ sich nicht öffnen. "
-                                      "Meist ist es mit FileVault verschlüsselt: Am Mac FileVault ausschalten, "
-                                      "oder die Daten am Mac auf einen USB-Stick kopieren.").format(
-                                          name=label or d["path"], groesse=groesse_txt))
+            eigene = {self._dateisystem(mp) for mp, _l in vols}
+            for m in schon:
+                if self._dateisystem(m) in eigene:
+                    continue                  # dasselbe Dateisystem: wird schon über die eigene Sicht gelesen
+                if self._nur_lesbar(m):
+                    vols.append((m, label))   # ließ sich kein zweites Mal einhängen: dort lesen, es ändert sich nicht
+                else:
+                    hinweise.append(_("„{name}“ ist gerade zum Schreiben geöffnet. Bitte im Dateimanager auswerfen "
+                                      "und dann noch einmal suchen.").format(name=label or d["path"]))
+            if not vols and not schon and fs == "apfs":
+                hinweise.append(_("Das APFS-Laufwerk {name} ({groesse}) ließ sich nicht öffnen. "
+                                  "Meist ist es mit FileVault verschlüsselt: Am Mac FileVault ausschalten, "
+                                  "oder die Daten am Mac auf einen USB-Stick kopieren.").format(
+                                      name=label or d["path"], groesse=groesse_txt))
             for mp, lab in vols:
                 self.wurzeln.append(os.path.realpath(mp))
                 gefunden = self._untersuche(mp, lab or d["path"], groesse_txt, quellen)

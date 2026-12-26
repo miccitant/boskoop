@@ -33,7 +33,7 @@ netz() {
 
 durchgang() {
     L=$(cat "$CONF" 2>/dev/null)
-    case "$L" in ''|*[!0-9]*) L=100;; esac
+    case "$L" in ''|*[!0-9]*|????*) L=100;; esac      # auch keine ueberlange Zahl: mit der rechnet die Shell nicht
     SOLL=$(cat "$STATUS/sbs-soll" 2>/dev/null)
     [ "$SOLL" = Y ] || SOLL=N
     B=$(akku) || return 0

@@ -26,9 +26,12 @@ gi.require_version('Gdk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-VERSION = '1.0.1'
+VERSION = '1.0.2'
 URL = os.environ.get('SETZLING_URL',
                      'https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso')
+# Die gültigen Prüfsummen stehen im Repo auf GitHub (iso/pruefsummen), getrennt vom Download-Ort
+LISTE_URL = os.environ.get('SETZLING_LISTE',
+                           'https://raw.githubusercontent.com/miccitant/boskoop/main/iso/pruefsummen')
 ANLEITUNG_DE = 'https://github.com/miccitant/boskoop/blob/main/docs/SO-GEHTS.md#schritt-4-den-mac-vom-stick-starten'
 ANLEITUNG_EN = 'https://github.com/miccitant/boskoop/blob/main/docs/HOW-TO.md'
 RUECKMELDUNG = 'https://github.com/miccitant/boskoop/issues/new/choose'
@@ -300,6 +303,29 @@ def soll_summe():
     except Exception as e:  # noqa: BLE001  (jeder Netzfehler heißt: unbekannt)
         log('Pruefsumme nicht erreichbar:', e)
         return None
+
+
+def gueltige_summen():
+    """Die Prüfsummen, die boskoop im Repo auf GitHub veröffentlicht hat: die letzten zwei Zeilen der Liste (die
+    aktuelle Version und, während eine neue hochgeladen wird, die davor). [] = Liste nicht erreichbar."""
+    try:
+        with urllib.request.urlopen(LISTE_URL, timeout=15) as r:
+            s = r.read(65536).decode('ascii', 'replace')
+        import re
+        return [m.lower() for m in re.findall(r'(?m)^([0-9a-fA-F]{64})\b', s)][-2:]
+    except Exception as e:  # noqa: BLE001  (jeder Netzfehler heißt: nicht erreichbar)
+        log('Liste der Pruefsummen auf GitHub nicht erreichbar:', e)
+        return []
+
+
+def soll_abgleichen(ort, gueltig, eigene):
+    """Gegenprobe der Prüfsumme vom Download-Ort mit der Liste auf GitHub.
+    Gibt (Prüfsumme, passt) zurück. passt = False: Am Download-Ort liegt etwas, das boskoop nicht veröffentlicht hat."""
+    if not gueltig or ort in gueltig:
+        return ort, True            # Liste nicht erreichbar: wie bisher gilt die Prüfsumme vom Download-Ort
+    if eigene:
+        return gueltig[-1], True    # eigene Datei: mit der veröffentlichten Prüfsumme vergleichen
+    return ort, not ort             # Download-Ort gar nicht erreichbar: das meldet der Aufrufer wie bisher
 
 
 def gesamt_groesse():
@@ -704,8 +730,16 @@ class Fenster(Gtk.ApplicationWindow):
         self.faden(self._vorbereiten)
 
     def _vorbereiten(self):
-        self.soll = soll_summe()
-        log('Pruefsumme soll:', self.soll or 'unbekannt')
+        ort = soll_summe()
+        self.soll, passt = soll_abgleichen(ort, gueltige_summen(), self.eigene)
+        log('Pruefsumme soll:', self.soll or 'unbekannt', '' if self.soll == ort else '(vom Download-Ort: %s)' % (ort or 'keine'))
+        if not passt:
+            self.ui(self.fehler, t(
+                'Die Datei am Download-Ort passt nicht zu der Prüfsumme, die boskoop auf GitHub veröffentlicht hat. '
+                'Bitte versuch es später noch einmal. Bleibt es dabei, sag bitte auf github.com/miccitant/boskoop Bescheid.',
+                'The file at the download location does not match the checksum boskoop has published on GitHub. '
+                'Please try again later. If it stays that way, please let us know at github.com/miccitant/boskoop.'), True)
+            return
         if self.eigene:
             if not self.soll:
                 self.ui(self.frage, t(

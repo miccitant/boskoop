@@ -1,8 +1,9 @@
 #!/usr/bin/python3 -I
 """boskoop-firewall: Freigaben in der Firewall (ufw) pro Programm, wie "Firewall-Optionen" am Mac.
 
-Jede Freigabe laesst eingehende Verbindungen zu einem Programm durch, aber nur aus dem Heimnetz
-(192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8), nie aus dem Internet. Die Liste steht in
+Jede Freigabe laesst eingehende Verbindungen zu einem Programm durch, aber nur aus dem lokalen Netz
+(192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8), nie aus dem Internet. Lokal heisst: das Netz, in dem der
+Mac gerade ist, zu Hause genauso wie in einem fremden WLAN. Die Liste steht in
 /etc/boskoop/firewall-freigaben.json (fuer alle lesbar); ufw-Regeln tragen den Kommentar "boskoop <Name>".
 
 Wird als root ausgefuehrt (pkexec; Administratoren in ihrer eigenen, aktiven Sitzung ohne Passwort,
@@ -18,6 +19,8 @@ polkit-Regel 49-boskoop-firewall.rules), von:
   boskoop-firewall entfernen ID              Freigabe vergessen (Regeln weg; bei Bedarf wird neu gefragt)
   boskoop-firewall vorgaben                  feste boskoop-Freigaben anlegen; abgeschaltete bleiben aus
 REGEL: PORT/tcp, PORT/udp, ANFANG:ENDE/tcp ... oder nur PORT (tcp und udp).
+Zwischen den Regeln darf einmal pfad=/wo/das/programm/liegt stehen (oder pfad=flatpak:APP-ID): die
+Nachfrage merkt sich so, welches Programm gemeint war, und fragt bei einem anderen mit gleichem Namen neu.
 """
 import json
 import os
@@ -28,7 +31,7 @@ import tempfile
 
 DATEI = os.environ.get("BOSKOOP_FIREWALL_DATEI", "/etc/boskoop/firewall-freigaben.json")
 UFW = os.environ.get("BOSKOOP_FIREWALL_UFW", "ufw")
-HEIMNETZE = ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8")
+LOKALE_NETZE = ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8")
 
 # Feste Freigaben, die boskoop mitbringt (frueher fest in postinst). Schaltet jemand eine aus,
 # bleibt sie bei Updates aus.
@@ -41,8 +44,10 @@ VORGABEN = [
     {"id": "airplay", "name": "AirPlay", "programm": "pipewire", "regeln": ["6001:6002/udp"]},
 ]
 
-ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,80}$")
-REGEL = re.compile(r"^(\d{1,5})(?::(\d{1,5}))?(?:/(tcp|udp))?$")
+# Geprueft wird immer mit fullmatch: die ganze Angabe muss passen, bis zum letzten Zeichen.
+ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,80}")
+REGEL = re.compile(r"(\d{1,5})(?::(\d{1,5}))?(?:/(tcp|udp))?")
+PFAD = re.compile(r"(?:/|flatpak:)[^\x00-\x1f\x7f]{1,1000}")
 
 
 def fehler(text):
@@ -50,17 +55,35 @@ def fehler(text):
     sys.exit(2)
 
 
-def pruefe_regel(r):
-    m = REGEL.match(r)
+def regel_fehler(r):
+    """None, wenn r eine gueltige Regel ist, sonst der Grund."""
+    m = REGEL.fullmatch(r) if isinstance(r, str) else None
     if not m:
-        fehler("ungueltige Regel " + repr(r))
+        return "ungueltige Regel " + repr(r)
     a = int(m.group(1))
     b = int(m.group(2) or a)
     if not (1 <= a <= b <= 65535):
-        fehler("ungueltiger Port " + repr(r))
+        return "ungueltiger Port " + repr(r)
     if m.group(2) and not m.group(3):
-        fehler("Portbereich braucht /tcp oder /udp: " + repr(r))   # ufw verlangt das
+        return "Portbereich braucht /tcp oder /udp: " + repr(r)   # ufw verlangt das
+    return None
+
+
+def pruefe_regel(r):
+    grund = regel_fehler(r)
+    if grund:
+        fehler(grund)
     return r
+
+
+def pfad_gueltig(p):
+    if not isinstance(p, str) or not PFAD.fullmatch(p):
+        return False
+    try:
+        p.encode("utf-8")
+    except UnicodeError:
+        return False
+    return True
 
 
 def pruefe_name(n):
@@ -69,15 +92,40 @@ def pruefe_name(n):
     return n or "Programm"
 
 
+def sauber(e):
+    """Ein Eintrag aus der Datei, so wie ihn dieser Helfer selbst schreiben wuerde, sonst None.
+    Die Datei schreibt nur dieser Helfer; trotzdem geht nichts ungeprueft von dort an ufw."""
+    fid = e.get("id").strip() if isinstance(e, dict) and isinstance(e.get("id"), str) else ""
+    if not ID.fullmatch(fid):
+        return None
+    regeln = []
+    for r in e.get("regeln") if isinstance(e.get("regeln"), list) else []:
+        r = r.strip() if isinstance(r, str) else r
+        if regel_fehler(r) is None and r not in regeln:
+            regeln.append(r)
+    neu = {"id": fid, "name": pruefe_name(e.get("name") or fid),
+           "programm": pruefe_name(e.get("programm") or fid), "regeln": regeln, "an": e.get("an") is True}
+    if e.get("vorgabe") is True:
+        neu["vorgabe"] = True
+    if pfad_gueltig(e.get("pfad")):
+        neu["pfad"] = e["pfad"]
+    return neu
+
+
 def laden():
     try:
         with open(DATEI, encoding="utf-8") as f:
             d = json.load(f)
-        if isinstance(d.get("freigaben"), list):
-            return d
+        liste = d.get("freigaben")
     except (OSError, ValueError, AttributeError):
-        pass
-    return {"freigaben": []}
+        liste = None
+    erg, gesehen = [], set()
+    for e in liste if isinstance(liste, list) else []:
+        e = sauber(e)
+        if e and e["id"] not in gesehen:
+            gesehen.add(e["id"])
+            erg.append(e)
+    return {"freigaben": erg}
 
 
 def speichern(d):
@@ -114,14 +162,14 @@ def ufw_regel(aktion, netz, regel, kommentar=None):
 def regeln_setzen(e, regeln=None):
     ok = True
     for r in regeln if regeln is not None else e["regeln"]:
-        for netz in HEIMNETZE:
+        for netz in LOKALE_NETZE:
             ok = ufw_regel("dazu", netz, r, "boskoop " + e["name"]) and ok
     return ok
 
 
 def regeln_weg(e, regeln=None):
     for r in regeln if regeln is not None else e["regeln"]:
-        for netz in HEIMNETZE:
+        for netz in LOKALE_NETZE:
             ufw_regel("weg", netz, r)
     return True
 
@@ -151,10 +199,17 @@ def main(a):
         if len(a) < 5:
             fehler("erlauben/ablehnen ID NAME PROGRAMM REGEL...")
         fid = a[1]
-        if not ID.match(fid):
+        if not ID.fullmatch(fid):
             fehler("ungueltige ID")
-        regeln = [pruefe_regel(r) for r in a[4:]]
+        pfade = [r[5:] for r in a[4:] if r.startswith("pfad=")]
+        if len(pfade) > 1 or any(not pfad_gueltig(p) for p in pfade):
+            fehler("ungueltiger Pfad")
+        regeln = [pruefe_regel(r) for r in a[4:] if not r.startswith("pfad=")]
+        if not regeln:
+            fehler("erlauben/ablehnen ID NAME PROGRAMM REGEL...")
         e, neu = eintrag(d, fid, pruefe_name(a[2]), pruefe_name(a[3]), regeln)
+        if pfade:
+            e["pfad"] = pfade[0]
         if befehl == "erlauben":
             ok = regeln_setzen(e, e["regeln"] if not e["an"] else neu)
             e["an"] = True
