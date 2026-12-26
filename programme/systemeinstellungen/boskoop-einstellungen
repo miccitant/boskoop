@@ -989,24 +989,39 @@ def hinweis(text):
     return label(text, "dim fuss", wrap=True)
 
 
-def frage_passwort(eltern, titel, text):
-    d = Gtk.Dialog(title=titel, transient_for=eltern, modal=True)
-    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
-    d.add_button(_("Verbinden"), Gtk.ResponseType.OK).get_style_context().add_class("suggested-action")
+def frage_fenster(eltern, titel, text, ja, nein=None, symbol=None):
+    """Nachfrage mit Eingabefeldern im selben Aussehen wie alle Hinweisfenster (mac-kuerzel/dialog.h).
+    Gibt (Fenster, Kasten fuer die Felder) zurueck."""
+    d = Gtk.MessageDialog(transient_for=eltern, modal=True, message_type=Gtk.MessageType.QUESTION,
+                          buttons=Gtk.ButtonsType.NONE, text=titel)
+    if text:
+        d.format_secondary_text(text)
+    if symbol:
+        d.set_icon_name(symbol)
+    d.add_button(nein or _("Abbrechen"), Gtk.ResponseType.CANCEL)
+    d.add_button(ja, Gtk.ResponseType.OK).get_style_context().add_class("suggested-action")
     d.set_default_response(Gtk.ResponseType.OK)
-    b = d.get_content_area()
-    b.set_spacing(10)
-    b.set_border_width(16)
-    b.pack_start(label(text, wrap=True), False, False, 0)
-    e = Gtk.Entry()
-    e.set_visibility(False)
+    felder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    felder.set_margin_top(8)
+    d.get_message_area().pack_start(felder, False, False, 0)
+    return d, felder
+
+
+def passwort_feld(platzhalter):
+    e = Gtk.Entry(visibility=False, activates_default=True, placeholder_text=platzhalter)
     e.set_input_purpose(Gtk.InputPurpose.PASSWORD)
-    e.set_activates_default(True)
+    return e
+
+
+def frage_passwort(eltern, titel, text):
+    d, b = frage_fenster(eltern, titel, text, _("Verbinden"), symbol="network-wireless")
+    e = passwort_feld(_("Passwort"))
     b.pack_start(e, False, False, 0)
     zeig = Gtk.CheckButton(label=_("Passwort einblenden"))
     zeig.connect("toggled", lambda c: e.set_visibility(c.get_active()))
     b.pack_start(zeig, False, False, 0)
-    d.show_all()
+    b.show_all()
+    e.grab_focus()
     antwort = d.run()
     pw = e.get_text()
     d.destroy()
@@ -1146,15 +1161,9 @@ def wlan_details_zeigen(eltern, ssid, neu_laden):
 
 def wlan_anderes(eltern):
     """Anderes …: verstecktes oder nicht gelistetes Netz von Hand eingeben."""
-    d = Gtk.Dialog(title=_("Mit anderem Netzwerk verbinden"), transient_for=eltern, modal=True)
-    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
-    d.add_button(_("Verbinden"), Gtk.ResponseType.OK).get_style_context().add_class("suggested-action")
-    d.set_default_response(Gtk.ResponseType.OK)
-    b = d.get_content_area()
-    b.set_spacing(10)
-    b.set_border_width(16)
-    b.pack_start(label(_("Gib den Namen des Netzwerks ein, mit dem du dich verbinden möchtest."), wrap=True),
-                 False, False, 0)
+    d, b = frage_fenster(eltern, _("Mit anderem Netzwerk verbinden"),
+                         _("Gib den Namen des Netzwerks ein, mit dem du dich verbinden möchtest."), _("Verbinden"),
+                         symbol="network-wireless")
     name = Gtk.Entry(placeholder_text=_("Netzwerkname"))
     art = Gtk.ComboBoxText()
     art.append("wpa", _("WPA2/WPA3 Personal"))
@@ -1164,7 +1173,8 @@ def wlan_anderes(eltern):
     art.connect("changed", lambda c: pw.set_sensitive(c.get_active_id() == "wpa"))
     for w in (name, art, pw):
         b.pack_start(w, False, False, 0)
-    d.show_all()
+    b.show_all()
+    name.grab_focus()
     antwort = d.run()
     werte = (name.get_text().strip(), art.get_active_id(), pw.get_text())
     d.destroy()
@@ -5387,6 +5397,206 @@ def bereich_bildschirmzeit(fenster):
     return s
 
 
+# ---------------------------------------------------------------- Passwort und Merkhilfe
+# Die Merkhilfe liegt im Benutzerdienst des Systems (AccountsService, "PasswordHint"), den Mint schon mitbringt.
+# Angezeigt wird sie nach drei falschen Passwoertern am Anmeldebild und Sperrbildschirm (programme/merkhilfe).
+MERKHILFE_LAENGE = 28     # mehr passt am Anmeldebild nicht in eine Zeile
+KONTO_DIENST = "org.freedesktop.Accounts"
+
+
+def _konto_dienst(schnittstelle, methode, werte):
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    return bus.call_sync(KONTO_DIENST, "/org/freedesktop/Accounts/User%d" % os.getuid(), schnittstelle, methode,
+                         werte, None, Gio.DBusCallFlags.NONE, 8000, None)
+
+
+def merkhilfe_lesen():
+    """Merkhilfe dieses Kontos, '' wenn keine da ist, None wenn der Benutzerdienst fehlt."""
+    try:
+        return _konto_dienst("org.freedesktop.DBus.Properties", "Get",
+                             GLib.Variant("(ss)", (KONTO_DIENST + ".User", "PasswordHint"))).unpack()[0]
+    except GLib.Error:
+        return None
+
+
+def merkhilfe_setzen(text):
+    try:
+        _konto_dienst(KONTO_DIENST + ".User", "SetPasswordHint", GLib.Variant("(s)", (text,)))
+        return True
+    except GLib.Error:
+        return False
+
+
+def passwort_stimmt(pw):
+    """Eigenes Anmeldepasswort pruefen, mit dem Helfer von PAM (prueft nur das eigene Konto). None: geht nicht."""
+    helfer = next((h for h in ("/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd") if os.access(h, os.X_OK)), None)
+    if not helfer:
+        return None
+    try:
+        r = subprocess.run([helfer, BENUTZER, "nonull"], input=pw.encode() + b"\0", stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: True, 7: False}.get(r.returncode)
+
+
+def merkhilfe_verraet_passwort(text):
+    """Steht das Passwort selbst in der Merkhilfe? Prueft den ganzen Text, jedes Wort und Anfang und Ende davon."""
+    woerter = text.split()
+    proben = [text]
+    for i in range(len(woerter)):
+        proben += [woerter[i], woerter[i].strip(".,;:!?\"'„“”‚‘’()"), " ".join(woerter[i:]), " ".join(woerter[:i])]
+    return any(passwort_stimmt(p) for p in dict.fromkeys(proben) if p)
+
+
+def passwort_aendern(alt, neu):
+    """Passwort mit dem normalen 'passwd' aendern. Gibt None (geklappt) oder eine Fehlermeldung zurueck."""
+    if passwort_stimmt(alt) is False:
+        return _("Das alte Passwort stimmt nicht.")
+    try:
+        r = subprocess.run(["passwd"], input="%s\n%s\n%s\n" % (alt, neu, neu), stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, timeout=30, start_new_session=True,
+                           env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C"))
+    except (OSError, subprocess.SubprocessError):
+        return _("Das hat nicht geklappt.")
+    if r.returncode == 0:
+        return None
+    if "longer password" in r.stdout or "too short" in r.stdout:
+        return _("Das neue Passwort ist zu kurz.")
+    if "BAD PASSWORD" in r.stdout or "too simple" in r.stdout or "too similar" in r.stdout:
+        return _("Das neue Passwort ist zu einfach. Nimm ein längeres, das niemand errät.")
+    return _("Das hat nicht geklappt. Das alte Passwort gilt weiter.")
+
+
+def _merkhilfe_feld():
+    e = Gtk.Entry(activates_default=True, max_length=MERKHILFE_LAENGE)
+    e.set_input_hints(Gtk.InputHints.NO_SPELLCHECK)
+    return e
+
+
+def _fenster_mit_pruefung(d, felder, eingaben, arbeit, fertig):
+    """OK startet arbeit() im Hintergrund (Fenster bleibt offen, nichts friert ein). arbeit gibt eine
+    Fehlermeldung zurueck, dann darf man verbessern, oder None: Fenster zu, fertig()."""
+    meldung = label("", wrap=True)
+    meldung.set_justify(Gtk.Justification.CENTER)
+    meldung.set_xalign(0.5)
+    meldung.set_max_width_chars(1)
+    meldung.set_no_show_all(True)
+    felder.pack_start(meldung, False, False, 0)
+    felder.show_all()
+    eingaben[0].grab_focus()
+    laeuft = [False]
+
+    def frei(an):
+        laeuft[0] = not an
+        for e in eingaben:
+            e.set_sensitive(an)
+        for r in (Gtk.ResponseType.OK, Gtk.ResponseType.CANCEL):
+            d.set_response_sensitive(r, an)
+
+    def ergebnis(text):
+        if text is None:
+            d.destroy()
+            fertig()
+            return
+        frei(True)
+        meldung.set_text(text)
+        meldung.show()
+        eingaben[0].grab_focus()
+
+    def antwort(_d, r):
+        if laeuft[0]:
+            return
+        if r != Gtk.ResponseType.OK:
+            d.destroy()
+            return
+        tun = arbeit()
+        if isinstance(tun, str):
+            ergebnis(tun)
+            return
+        frei(False)
+
+        def sicher():
+            try:
+                return tun()
+            except Exception:  # noqa: BLE001 - sonst saehe ein Fehler wie "geklappt" aus
+                return _("Das hat nicht geklappt.")
+        im_hintergrund(sicher, ergebnis)
+    d.connect("response", antwort)
+    d.connect("delete-event", lambda *_a: laeuft[0])
+    d.show()
+
+
+def merkhilfe_dialog(fenster, danach):
+    d, felder = frage_fenster(
+        fenster, _("Merkhilfe für dein Passwort"),
+        _("Sie erscheint nach drei falschen Versuchen. Jeder, der vor diesem Mac sitzt, kann sie dann lesen: "
+          "Schreib nie das Passwort selbst hinein."), _("Sichern"), symbol="dialog-password")
+    e = _merkhilfe_feld()
+    e.set_text((merkhilfe_lesen() or "")[:MERKHILFE_LAENGE])
+    e.set_placeholder_text(_("Keine Merkhilfe"))
+    felder.pack_start(e, False, False, 0)
+
+    def arbeit():
+        text = " ".join(e.get_text().split())
+
+        def tun():
+            if text and merkhilfe_verraet_passwort(text):
+                return _("Darin steht dein Passwort. Nimm einen Hinweis, der nur dir hilft.")
+            return None if merkhilfe_setzen(text) else _("Das hat nicht geklappt.")
+        return tun
+    _fenster_mit_pruefung(d, felder, [e], arbeit, danach)
+
+
+def passwort_dialog(fenster, danach):
+    d, felder = frage_fenster(
+        fenster, _("Passwort ändern"),
+        _("Es gilt für die Anmeldung, den Sperrbildschirm und wenn boskoop nach deinem Passwort fragt."),
+        _("Passwort ändern"), symbol="dialog-password")
+    alt, neu, noch = (passwort_feld(t) for t in (_("Altes Passwort"), _("Neues Passwort"), _("Bestätigen")))
+    hilfe = _merkhilfe_feld()
+    hilfe.set_placeholder_text(_("Merkhilfe (empfohlen)"))
+    hilfe.set_tooltip_text(_("Jeder, der vor diesem Mac sitzt, kann die Merkhilfe lesen."))
+    for e in (alt, neu, noch, hilfe):
+        felder.pack_start(e, False, False, 0)
+
+    def arbeit():
+        a, n, h = alt.get_text(), neu.get_text(), " ".join(hilfe.get_text().split())
+        if not n:
+            return _("Gib ein neues Passwort ein.")
+        if n != noch.get_text():
+            return _("Die Passwörter stimmen nicht überein.")
+        if n == a:
+            return _("Das neue Passwort ist dasselbe wie das alte.")
+        if n.lower() in h.lower():
+            return _("In der Merkhilfe steht dein Passwort. Nimm einen Hinweis, der nur dir hilft.")
+
+        def tun():
+            fehler = passwort_aendern(a, n)
+            if fehler is None:
+                merkhilfe_setzen(h)      # leer: die alte passt nicht mehr zum neuen Passwort
+            return fehler
+        return tun
+
+    def geaendert():
+        danach()
+        meldung_zeigen(fenster, _("Dein Passwort ist geändert."), _("Ab jetzt gilt überall das neue."))
+    _fenster_mit_pruefung(d, felder, [alt, neu, noch, hilfe], arbeit, geaendert)
+
+
+def passwort_gruppe(fenster, bereich):
+    """Passwort und Merkhilfe des eigenen Kontos (Benutzer & Gruppen und Benutzerkarte)."""
+    def neu():
+        fenster.zeige(bereich, neu=True)
+    zeilen = [zeile(_("Passwort"), knopf(_("Ändern …"), lambda: passwort_dialog(fenster, neu)))]
+    hilfe = merkhilfe_lesen()
+    if hilfe is not None:
+        zeilen.append(zeile(_("Merkhilfe"), knopf(_("Ändern …") if hilfe else _("Festlegen …"),
+                                                  lambda: merkhilfe_dialog(fenster, neu)),
+                            unter=hilfe or _("Hilft dir nach drei falschen Versuchen auf die Sprünge.")))
+    return gruppe(*zeilen)
+
+
 # ---------------------------------------------------------------- Benutzer & Gruppen
 def bereich_benutzer(fenster):
     s = seite()
@@ -5400,6 +5610,7 @@ def bereich_benutzer(fenster):
             rolle += " · " + _("Du")
         zeilen.append(zeile(vn, wert_label(rolle), kachel=profilbild(p.pw_name, 30, vn)))
     s.pack_start(gruppe(*zeilen, titel=_("Benutzer")), False, False, 0)
+    s.pack_start(passwort_gruppe(fenster, "benutzer"), False, False, 0)
     auto = ""
     for f in glob.glob("/etc/lightdm/lightdm.conf.d/*.conf") + ["/etc/lightdm/lightdm.conf"]:
         m = re.search(r"^\s*autologin-user\s*=\s*(\S+)", lies(f), re.M)
@@ -5407,9 +5618,7 @@ def bereich_benutzer(fenster):
             auto = m.group(1)
     s.pack_start(gruppe(zeile(_("Automatisch anmelden als"), wert_label(voller_name(auto) if auto else _("Aus")))),
                  False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Passwort ändern …"), befehle=[["xfce4-terminal", "-T",
-                                                                            _("Passwort ändern"), "-x", "passwd"]]),
-                             programm_knopf(_("Benutzer hinzufügen …"), "users", "mintusers", "users-admin",
+    s.pack_start(knopfleiste(programm_knopf(_("Benutzer hinzufügen …"), "users", "mintusers", "users-admin",
                                             befehle=["users-admin"])), False, False, 0)
     return s
 
@@ -5445,6 +5654,7 @@ def bereich_konto(fenster):
         zeile(_("Internetaccounts"), pfeil=True, bei_klick=lambda: fenster.zeige("internetaccounts"),
               kachel=Kachel("blau", "text:@", 24)),
     ), False, False, 0)
+    s.pack_start(passwort_gruppe(fenster, "konto"), False, False, 0)
     return s
 
 
@@ -8046,7 +8256,7 @@ BEREICHE = [
      ("datenschutz", _("Datenschutz & Sicherheit"), "blau", "security-high-symbolic",
       _("datenschutz sicherheit firewall werbeblocker telemetrie kamera mikrofon rechte"), bereich_datenschutz),
      ("benutzer", _("Benutzer & Gruppen"), "blau", "system-users-symbolic",
-      _("benutzer gruppen konto account passwort"), bereich_benutzer)],
+      _("benutzer gruppen konto account passwort merkhilfe ändern vergessen"), bereich_benutzer)],
     [("internetaccounts", _("Internetaccounts"), "blau", "text:@", _("internetaccounts mail icloud kalender"),
       bereich_internetaccounts),
      ("passwoerter", _("Passwörter"), "grau", "dialog-password-symbolic", _("passwörter keepass schlüssel"),

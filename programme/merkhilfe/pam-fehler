@@ -1,0 +1,6 @@
+Name: boskoop: Merkhilfe, falsche Passwoerter zaehlen (count wrong passwords)
+Default: yes
+Priority: 0
+Auth-Type: Primary
+Auth:
+	[default=ignore] pam_exec.so quiet /usr/lib/boskoop/boskoop-merkhilfe-pam fehler

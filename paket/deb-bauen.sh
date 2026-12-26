@@ -14,6 +14,7 @@ sh "$C/paket/inhalt.sh" "$T/root"
 D=$T/root/DEBIAN
 mkdir -p "$D"
 install -m 755 "$C/paket/postinst" "$D/postinst"
+install -m 755 "$C/paket/prerm" "$D/prerm"
 groesse=$(du -sk "$T/root" | cut -f1)
 cat > "$D/control" <<EOT
 Package: boskoop

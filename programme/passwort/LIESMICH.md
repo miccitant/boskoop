@@ -6,6 +6,7 @@ nach dem Passwort. Mints Fenster dafür heißt „Legitimieren“, spricht von �
 
 boskoop zeigt stattdessen ein ruhiges Fenster wie am Mac:
 
+- Aufbau wie alle Hinweisfenster in boskoop (Symbol oben, Text mittig, `mac-kuerzel/dialog.h`)
 - ein Satz, was passieren soll, zum Beispiel **„Die Aktualisierungsverwaltung möchte Updates installieren.“**
 - darunter „Gib dein Passwort ein, um das zu erlauben.“, ein Passwortfeld, **Abbrechen** und **OK**
 - bei falschem Passwort schüttelt sich das Fenster und fragt noch einmal

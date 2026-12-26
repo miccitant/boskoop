@@ -1,0 +1,44 @@
+#!/bin/sh
+# Merkhilfe zum Passwort wie am Mac. Wird von PAM (pam_exec) aufgerufen, wirkt nur an Anmeldebild und Sperrbildschirm:
+#   zeigen     vor der Passwortabfrage: nach drei falschen Versuchen die Merkhilfe ausgeben (pam_exec zeigt sie an)
+#   fehler     Passwort war falsch: Fehlversuch zaehlen
+#   geschafft  Passwort war richtig: Zaehler weg
+# Endet immer mit 0 und fragt nie nach etwas: PAM uebergeht das Ergebnis ohnehin ([default=ignore]).
+# Am Anmeldebild laeuft es als root, am Sperrbildschirm (xfce4-screensaver) als der Benutzer selbst.
+# Password hint like on a Mac: shown by PAM at the login window and lock screen after three wrong passwords.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH
+AB=3
+# common-auth gilt auch fuer sudo, Passwortfenster usw.: dort sofort fertig
+case ${PAM_SERVICE:-} in lightdm|xfce4-screensaver) ;; *) exit 0 ;; esac
+N=${PAM_USER:-}
+# Der Name kann am Anmeldebild frei getippt sein: nur gewoehnliche Kontonamen, die es gibt
+case $N in ''|-*|.*|*[!A-Za-z0-9._-]*) exit 0 ;; esac
+W=$(id -u -- "$N" 2>/dev/null) || exit 0
+if [ "$(id -u)" = 0 ]; then O=/run/boskoop-merkhilfe; else O=/run/user/$(id -u)/boskoop-merkhilfe; fi
+
+case ${1:-} in
+geschafft) rm -f "$O/$N"; exit 0 ;;
+fehler|zeigen) ;;
+*) exit 0 ;;
+esac
+Z=$(head -c 4 "$O/$N" 2>/dev/null)
+case $Z in ''|*[!0-9]*) Z=0 ;; esac
+
+if [ "$1" = fehler ]; then
+    [ "$Z" -ge 999 ] || Z=$((Z + 1))
+    mkdir -p -m 700 "$O" 2>/dev/null && printf '%s\n' "$Z" > "$O/$N"
+    exit 0
+fi
+
+[ "$Z" -ge $AB ] || exit 0
+eigenschaft() {  # Wert aus dem Benutzerdienst (AccountsService), dort liegt die Merkhilfe
+    timeout 3 busctl --json=short get-property org.freedesktop.Accounts "/org/freedesktop/Accounts/User$W" \
+        org.freedesktop.Accounts.User "$1" 2>/dev/null |
+        timeout 3 python3 -I -c 'import json,sys; print(" ".join(json.load(sys.stdin)["data"].split())[:80])' 2>/dev/null
+}
+H=$(PYTHONIOENCODING=utf-8 eigenschaft PasswordHint)
+[ -n "$H" ] || exit 0
+S=$(eigenschaft Language)
+[ -n "$S" ] || S=$(sed -n 's/^LANG=//p' /etc/default/locale 2>/dev/null | tr -d '"' | head -1)
+case $S in de*) printf 'Merkhilfe: %s\n' "$H" ;; *) printf 'Hint: %s\n' "$H" ;; esac
+exit 0

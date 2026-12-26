@@ -210,4 +210,7 @@ T=/usr/share/flatpak/triggers/boskoop-namen.trigger
 for h in /home/*/.local/share/flatpak; do [ -x "$T" ] && [ -d "$h" ] && "$T" "$h" >/dev/null 2>&1 || true; done
 # Spuernase: Systemordner der Startplatte ausblenden wie am Mac (/.hidden, nur die Anzeige; jeder Name nur einmal)
 [ -x /usr/local/sbin/boskoop-systemordner-ausblenden ] && /usr/local/sbin/boskoop-systemordner-ausblenden >/dev/null 2>&1 || true
+# Merkhilfe zum Passwort: PAM-Profile eintragen (Debians Weg wie bei Fingerabdruck & Co.). Von Hand geaenderte
+# PAM-Dateien laesst pam-auth-update in Ruhe. Alle Zeilen sind [default=ignore]: sie koennen niemanden aussperren.
+[ -x /usr/lib/boskoop/boskoop-merkhilfe-pam ] && command -v pam-auth-update >/dev/null 2>&1 && pam-auth-update --package || true
 exit 0
