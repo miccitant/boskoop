@@ -18,6 +18,7 @@
  * Bauen / build: gcc -shared -fPIC -O2 -o libmac-kuerzel.so mac-kuerzel.c $(pkg-config --cflags --libs gtk+-3.0)
  */
 #include <gtk/gtk.h>
+#include <math.h>
 #include <sys/stat.h>
 #include "dock-frei.h"
 
@@ -143,6 +144,66 @@ menue_dock_frei (void)
   k->motion_notify_event = menue_zug;
 }
 
+/* Drehrad (GtkSpinner) dreht sich immer, auch bei "Bewegung reduzieren" und im Sparmodus
+ * (gtk-enable-animations aus). GTK haelt dann jede CSS-Animation an, das Rad steht still und
+ * man sieht nicht mehr, dass noch gearbeitet wird. Am Mac dreht es sich in beiden Faellen weiter.
+ * Nur wenn die Animationen aus sind, dreht das Modul die Zeichnung selbst (eine Umdrehung pro
+ * Sekunde wie das Thema); sonst macht es das Thema wie gewohnt. Tickt nur, solange das Rad
+ * laeuft und zu sehen ist.
+ * Spinners keep turning when animations are off (Reduce Motion, power saving), like on a Mac. */
+static gboolean (*alt_drehrad) (GtkWidget *, cairo_t *);
+
+static gboolean
+drehrad_tick (GtkWidget *w, GdkFrameClock *uhr, gpointer daten)
+{
+  gtk_widget_queue_draw (w);
+  return G_SOURCE_CONTINUE;
+}
+
+static gboolean
+drehrad_malen (GtkWidget *w, cairo_t *cr)
+{
+  gboolean aktiv = FALSE, animiert = TRUE, erg;
+  guint tick = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (w), "boskoop-drehrad"));
+  GdkFrameClock *uhr = gtk_widget_get_frame_clock (w);
+  gdouble b, h, winkel;
+
+  g_object_get (w, "active", &aktiv, NULL);
+  g_object_get (gtk_widget_get_settings (w), "gtk-enable-animations", &animiert, NULL);
+  if (!aktiv || animiert || !uhr)
+    {
+      if (tick)
+        {
+          gtk_widget_remove_tick_callback (w, tick);
+          g_object_set_data (G_OBJECT (w), "boskoop-drehrad", NULL);
+        }
+      return alt_drehrad (w, cr);
+    }
+  if (!tick)
+    g_object_set_data (G_OBJECT (w), "boskoop-drehrad",
+                       GUINT_TO_POINTER (gtk_widget_add_tick_callback (w, drehrad_tick, NULL, NULL)));
+
+  winkel = fmod (gdk_frame_clock_get_frame_time (uhr) / 1e6, 1.0) * 2 * G_PI;
+  b = gtk_widget_get_allocated_width (w) / 2.0;
+  h = gtk_widget_get_allocated_height (w) / 2.0;
+  cairo_save (cr);
+  cairo_translate (cr, b, h);
+  cairo_rotate (cr, winkel);
+  cairo_translate (cr, -b, -h);
+  erg = alt_drehrad (w, cr);
+  cairo_restore (cr);
+  return erg;
+}
+
+static void
+drehrad_dreht_immer (void)
+{
+  GtkWidgetClass *k = g_type_class_ref (GTK_TYPE_SPINNER);
+  if (k->draw == drehrad_malen) return;
+  alt_drehrad = k->draw;
+  k->draw = drehrad_malen;
+}
+
 /* Schalter (GtkSwitch) einfarbig wie am Mac: WhiteSur malt sie mit Farbverlauf und
  * Wellen-Animation. Eigene Regeln mit Vorrang ueber dem Thema (SETTINGS; THEME+1 reicht nicht): Akzentfarbe und
  * Hell/Dunkel kommen weiter aus dem Thema, Programme und ~/.config/gtk-3.0/gtk.css
@@ -202,6 +263,7 @@ gtk_module_init (gint *argc, gchar ***argv)
   umleiten (GTK_TYPE_SPIN_BUTTON, zahl_scroll,    &alt_zahl);
   umleiten (GTK_TYPE_SCROLLED_WINDOW, seite_scroll, &alt_seite);
   menue_dock_frei ();
+  drehrad_dreht_immer ();
 
   if (gdk_screen_get_default ())
     schalter_flach (gdk_screen_get_default ());

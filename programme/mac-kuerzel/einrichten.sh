@@ -8,7 +8,7 @@ D=$(dirname "$(readlink -f "$0")")
 ZIEL=$(dirname "$(ls /usr/lib/*/libgtk-3.so.0 | head -n1)")/gtk-3.0/modules
 if [ "${1:-an}" = an ]; then
     if command -v gcc >/dev/null && pkg-config --exists gtk+-3.0 2>/dev/null; then
-        gcc -shared -fPIC -O2 -o /tmp/libmac-kuerzel.$$.so "$D/mac-kuerzel.c" $(pkg-config --cflags --libs gtk+-3.0) && \
+        gcc -shared -fPIC -O2 -o /tmp/libmac-kuerzel.$$.so "$D/mac-kuerzel.c" $(pkg-config --cflags --libs gtk+-3.0) -lm && \
             install -Dm644 /tmp/libmac-kuerzel.$$.so "$ZIEL/libmac-kuerzel.so"; rm -f /tmp/libmac-kuerzel.$$.so
     fi
     [ -f "$ZIEL/libmac-kuerzel.so" ] || { [ -f "$D/libmac-kuerzel.so" ] && install -Dm644 "$D/libmac-kuerzel.so" "$ZIEL/libmac-kuerzel.so"; }

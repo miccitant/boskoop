@@ -27,12 +27,27 @@ aus() { xprop -root -remove _BOSKOOP_GESPERRT 2>/dev/null; }
 aktiv() { gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver \
           --method org.xfce.ScreenSaver.GetActive 2>/dev/null | grep -q true; }
 aktiv && an || aus
+# Nach dem Aufklappen zeigt der Bildschirmschoner kurz die Passwortabfrage, erkennt dann den Bildschirm neu und baut
+# seine Sperrfenster neu auf. Die neuen Fenster sind schwarz, bis man eine Taste drueckt. Darum nach dem Aufwachen ein
+# paar Mal anstupsen (wirkt wie ein Tastendruck, die Abfrage erscheint wieder). Steht sie schon, tut das nichts.
+stupsen() {
+    for t in 1 1.5 2 3; do
+        sleep "$t"; aktiv || return 0
+        gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver \
+            --method org.xfce.ScreenSaver.SimulateUserActivity >/dev/null 2>&1
+    done
+}
+gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 2>/dev/null |
+while read -r zeile; do
+    case "$zeile" in *PrepareForSleep*false*) stupsen & ;; esac
+done &
+WACH=$!
 # Sicherheitsnetz: nie dauerhaft schwarz, falls eine Meldung verloren geht oder der Bildschirmschoner abstuerzt
 ( while sleep 30; do
       xprop -root _BOSKOOP_GESPERRT 2>/dev/null | grep -q "= 1" && ! aktiv && aus
   done ) &
 NETZ=$!
-trap 'aus; kill $NETZ 2>/dev/null' EXIT INT TERM
+trap 'aus; kill $NETZ $WACH 2>/dev/null' EXIT INT TERM
 gdbus monitor --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver 2>/dev/null |
 while read -r zeile; do
     case "$zeile" in
