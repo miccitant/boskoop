@@ -607,7 +607,7 @@ put $SU/boskoop-softwareupdate.desktop usr/share/applications/boskoop-softwareup
 put $SU/autostart-boskoop-softwareupdate.desktop etc/xdg/autostart/boskoop-softwareupdate.desktop 644
 put $SU/at.macfixer.boskoop-softwareupdate.policy usr/share/polkit-1/actions/at.macfixer.boskoop-softwareupdate.policy 644
 put $SU/49-boskoop-softwareupdate.rules etc/polkit-1/rules.d/49-boskoop-softwareupdate.rules 644
-# Firewall fragt wie am Mac, ob ein Programm Verbindungen aus dem Heimnetz annehmen darf; Freigaben pro Programm
+# Firewall fragt wie am Mac, ob ein Programm Verbindungen aus dem lokalen Netz annehmen darf; Freigaben pro Programm
 # (Systemeinstellungen -> Datenschutz & Sicherheit); Administratoren brauchen dafuer kein Passwort (polkit-Regel)
 FW=$C/programme/firewall-frage
 put $FW/boskoop-firewall usr/local/sbin/boskoop-firewall 755

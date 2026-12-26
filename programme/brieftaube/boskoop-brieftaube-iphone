@@ -5,7 +5,7 @@ Ein kleines Fenster mit drei Wegen:
                            Keine App noetig. Kommt in Downloads an (iOS liefert Fotos dabei als JPEG).
   - Zum iPhone schicken:   Dateien waehlen (oder im Finder Rechtsklick), QR-Code scannen, in Safari sichern.
   - Brieftaube aufs iPhone: QR-Code zur LocalSend-App im App Store, kurze Anleitung, Name dieses Macs.
-Die Wege ohne App laufen ueber einen kleinen Webserver nur im Heimnetz (Port 53318, Firewall-Regel nur fuer
+Die Wege ohne App laufen ueber einen kleinen Webserver nur im lokalen Netz (Port 53318, Firewall-Regel nur fuer
 private Netze), nur solange das Fenster offen ist, mit einem zufaelligen Schluessel in der Adresse.
   boskoop-brieftaube-iphone                 Fenster
   boskoop-brieftaube-iphone --senden DATEI…  gleich "Zum iPhone schicken" mit diesen Dateien
@@ -62,7 +62,7 @@ def _iphone_kabel(schnitt):
 
 
 def ip_adresse():
-    """Adresse dieses Macs im Heimnetz: WLAN/LAN zuerst, das USB-Netz eines angesteckten iPhones
+    """Adresse dieses Macs im lokalen Netz: WLAN/LAN zuerst, das USB-Netz eines angesteckten iPhones
     (Persoenlicher Hotspot, 172.20.10.x) nur, wenn es sonst nichts gibt. Es wird nichts gesendet."""
     try:
         aus = subprocess.run(["ip", "-4", "-o", "addr", "show", "scope", "global"], capture_output=True, text=True,

@@ -194,10 +194,10 @@ fi
 # Anmeldebildschirm-Vorgaben (gschema.override) sofort wirksam (der dpkg-Trigger macht es sonst etwas später)
 command -v glib-compile-schemas >/dev/null && glib-compile-schemas /usr/share/glib-2.0/schemas >/dev/null 2>&1 || true
 # AirPlay: HomePods nehmen PipeWire nur mit iTunes-Kennung an; ihre Zeit-Pakete (UDP 6001/6002)
-# muss die Firewall aus dem Heimnetz durchlassen (sonst spielen sie nicht)
+# muss die Firewall aus dem lokalen Netz durchlassen (sonst spielen sie nicht)
 [ -x /usr/local/sbin/boskoop-airplay-kennung ] && /usr/local/sbin/boskoop-airplay-kennung >/dev/null 2>&1 || true
 if command -v ufw >/dev/null 2>&1; then
-    # Feste Freigaben (KDE Connect, Brieftaube, Brieftaube iPhone, AirPlay), nur aus dem Heimnetz. Sie stehen in
+    # Feste Freigaben (KDE Connect, Brieftaube, Brieftaube iPhone, AirPlay), nur aus dem lokalen Netz. Sie stehen in
     # derselben Liste wie die Freigaben, nach denen boskoop-firewall-frage fragt (Systemeinstellungen ->
     # Datenschutz & Sicherheit -> Eingehende Verbindungen); was dort abgeschaltet ist, bleibt bei Updates aus.
     /usr/local/sbin/boskoop-firewall vorgaben >/dev/null 2>&1 || true

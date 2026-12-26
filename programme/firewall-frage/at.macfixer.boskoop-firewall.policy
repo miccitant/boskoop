@@ -2,7 +2,7 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <!-- Firewall-Freigaben pro Programm (nur aus dem Heimnetz): Nachfrage "Soll ... Verbindungen annehmen?" und
+  <!-- Firewall-Freigaben pro Programm (nur aus dem lokalen Netz): Nachfrage "Soll ... Verbindungen annehmen?" und
        Systemeinstellungen → Datenschutz & Sicherheit → Eingehende Verbindungen.
        Administratoren brauchen in ihrer eigenen, aktiven Sitzung kein Passwort
        (/etc/polkit-1/rules.d/49-boskoop-firewall.rules), alle anderen schon. -->
