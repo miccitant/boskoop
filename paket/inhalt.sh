@@ -457,6 +457,8 @@ put $FE/konto.py                   usr/share/boskoop/finder-extras/konto.py 755
 put $FE/konto.sh                   usr/share/boskoop/finder-extras/konto.sh 755
 put $FE/archiv-eintrag.sh          usr/share/boskoop/finder-extras/archiv-eintrag.sh 755
 put $FE/boskoop-finder-dienst.desktop etc/xdg/autostart/boskoop-finder-dienst.desktop 644
+# Systemordner der Startplatte (bin, etc, usr ...) wie am Mac unsichtbar (postinst schreibt /.hidden)
+put $FE/boskoop-systemordner-ausblenden usr/local/sbin/boskoop-systemordner-ausblenden 755
 
 # ---------- Mac-/Windows-Programme: Linux-Version anbieten; AppImage in Programme legen ----------
 FP=$C/programme/fremde-programme
