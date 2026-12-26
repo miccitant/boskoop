@@ -1,0 +1,15 @@
+#!/bin/sh
+# boskoop: Freigaben der Firewall (KDE Connect, Brieftaube, AirPlay, erlaubte Programme) gelten nur in
+# Netzen, die als Zuhause gemerkt sind. NetworkManager ruft dieses Skript beim Verbinden und Trennen;
+# boskoop-firewall legt die Regeln dann auf die Schnittstelle oder nimmt sie weg.
+# Liegt auch in pre-up.d und pre-down.d: in einem fremden WLAN ist so schon zu, bevor es verbunden ist.
+case "$2" in up|down|pre-up|pre-down) ;; *) exit 0 ;; esac
+[ -x /usr/local/sbin/boskoop-firewall ] || exit 0
+command -v ufw >/dev/null 2>&1 || exit 0
+if [ "$2" = up ]; then
+    # Oeffnen darf ein paar Sekunden dauern, ohne andere Skripte aufzuhalten
+    /usr/local/sbin/boskoop-firewall netz "$1" "${CONNECTION_UUID:-}" "$2" >/dev/null 2>&1 &
+else
+    /usr/local/sbin/boskoop-firewall netz "$1" "${CONNECTION_UUID:-}" "$2" >/dev/null 2>&1
+fi
+exit 0

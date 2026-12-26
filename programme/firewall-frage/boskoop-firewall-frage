@@ -9,6 +9,9 @@ Hintergrundprogramm (Autostart, nur fuer Administratoren) liest mit, was die Fir
   - ein Programm DIESES Kontos auf genau diesem Port wartet (ss -lnptu zeigt es),
   - fuer das Programm noch nichts entschieden ist.
 Fremde Zugriffsversuche, Dienste des Systems und Ports, auf denen nichts wartet, stoeren also nie.
+Freigaben gelten nur in Netzen, die als Zuhause gemerkt sind. Kommt ein Geraet in einem anderen Netz
+nicht durch (etwa das iPhone im Ferien-WLAN zu KDE Connect), zeigt es einen Hinweis mit "Als Zuhause
+merken", statt still nichts zu tun.
 Wurde ein Programm schon erlaubt und wartet spaeter auf einem neuen Port, kommt der still dazu. Erlaubt ist
 dabei genau das Programm, nach dem gefragt wurde (gemerkt wird, wo es liegt): ein anderes mit gleichem Namen
 wird eigens gefragt und bekommt seine eigene Zeile in den Systemeinstellungen.
@@ -27,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 HOME = os.path.expanduser("~")
@@ -55,16 +59,38 @@ _T = gettext.NullTranslations() if DEUTSCH else gettext.translation(
 _ = _T.gettext
 
 
-def fragen_an():
+def conf_lesen():
+    werte = {}
     try:
-        with open(CONF) as f:
+        with open(CONF, encoding="utf-8", errors="replace") as f:
             for z in f:
-                k, _s, w = z.strip().partition("=")
-                if k == "fragen":
-                    return w.strip() not in ("0", "aus", "nein", "false")
+                k, s_, w = z.strip().partition("=")
+                if s_:
+                    werte[k.strip()] = w.strip()
     except OSError:
         pass
-    return True
+    return werte
+
+
+def conf_setzen(k, w):
+    werte = conf_lesen()
+    werte[k] = w
+    try:
+        os.makedirs(os.path.dirname(CONF), exist_ok=True)
+        with open(CONF + ".neu", "w", encoding="utf-8") as f:
+            f.write("".join("%s=%s\n" % kw for kw in werte.items()))
+        os.replace(CONF + ".neu", CONF)
+    except OSError:
+        pass
+
+
+def fragen_an():
+    return conf_lesen().get("fragen", "1") not in ("0", "aus", "nein", "false")
+
+
+def fremde_netze():
+    """Netze, bei denen jemand "Nicht zu Hause" gesagt hat: dort kein Hinweis mehr."""
+    return {u for u in conf_lesen().get("fremd", "").split(",") if u}
 
 
 def admin():
@@ -94,7 +120,7 @@ def zeile_lesen(z):
         return None
     if src.version != 4 or not any(src in n for n in LOKALE_NETZE):
         return None
-    return {"src": src, "dst": dst, "proto": f["PROTO"].lower(), "port": port}
+    return {"src": src, "dst": dst, "proto": f["PROTO"].lower(), "port": port, "geraet": f["IN"]}
 
 
 def eigene_adressen():
@@ -299,12 +325,18 @@ def desktop_lesen(p):
 
 
 # ---------------------------------------------------------------- Freigaben
-def freigaben():
+def stand():
+    """Alles, was der Helfer weiss: Freigaben, Zuhause-Netze, Schnittstellen mit Regeln, verbundene Netze."""
     try:
-        out = subprocess.run([HELFER, "liste"], capture_output=True, text=True, timeout=10).stdout
-        return json.loads(out).get("freigaben", [])
-    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
-        return []
+        out = subprocess.run([HELFER, "liste"], capture_output=True, text=True, timeout=20).stdout
+        d = json.loads(out)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
+def freigaben():
+    return stand().get("freigaben", [])
 
 
 def regel_trifft(regel, proto, port):
@@ -346,14 +378,20 @@ def regeln_fuer(pid, ports, ausloeser=None):
     return regeln
 
 
-def bewerten(ereignis, liste=None, ports=None):
-    """Was tun mit einer abgewiesenen Verbindung: None (nichts), ("still", ...) oder ("fragen", ...)."""
+def bewerten(ereignis, liste=None, ports=None, geraete=None):
+    """Was tun mit einer abgewiesenen Verbindung: None (nichts), ("still", ...), ("fragen", ...) oder
+    ("netz", geraet, name): eine erlaubte Freigabe kam nicht durch, weil das Netz nicht Zuhause ist."""
     if ereignis is None:
         return None
-    liste = freigaben() if liste is None else liste
+    if liste is None or geraete is None:
+        st = stand()
+        liste = st.get("freigaben", []) if liste is None else liste
+        geraete = st.get("geraete", []) if geraete is None else geraete
     proto, port = ereignis["proto"], ereignis["port"]
     for e in liste:     # Port gehoert schon zu einer Freigabe (an: kommt gleich durch; aus: so gewollt)
         if any(regel_trifft(r, proto, port) for r in e.get("regeln", [])):
+            if e.get("an") and ereignis.get("geraet") not in geraete:
+                return ("netz", ereignis.get("geraet"), e.get("name") or e.get("id"))
             return None
     ports = lauscher() if ports is None else ports
     wartend = None
@@ -451,6 +489,71 @@ def mit_pfad(regeln, pfad):
     return list(regeln) + (["pfad=" + pfad] if pfad else [])
 
 
+def mitteilung(titel, text, aktionen, bei_aktion, symbol="security-high"):
+    """notify-send mit Knoepfen, wartet in einem eigenen Faden (der Waechter liest weiter mit)."""
+    if not shutil.which("notify-send"):
+        return
+    cmd = ["notify-send", "--app-name=" + _("Firewall"), "--icon=" + symbol, "--wait"]
+    cmd += ["--action=%s=%s" % kt for kt in aktionen] + [titel, text]
+
+    def warten():
+        try:
+            wahl = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                  timeout=12 * 3600).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return
+        if wahl:
+            bei_aktion(wahl)
+    threading.Thread(target=warten, daemon=True).start()
+
+
+def einstellungen_oeffnen():
+    try:
+        subprocess.Popen(["boskoop-einstellungen", "datenschutz"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def netz_von(st, geraet):
+    return next((n for n in st.get("netze", []) if n.get("geraet") == geraet), None)
+
+
+def netz_hinweis(geraet, programm, st=None):
+    """Hinweis statt Frage: ein erlaubtes Programm kommt in diesem Netz nicht durch, weil es nicht als
+    Zuhause gemerkt ist. Ein Klick merkt es; "Nicht zu Hause" laesst das Netz kuenftig in Ruhe."""
+    st = stand() if st is None else st
+    n = netz_von(st, geraet)
+    if not n or n.get("zuhause") or n.get("uuid") in fremde_netze():
+        return False
+    uuid, name = n["uuid"], n.get("name") or _("dieses Netz")
+
+    def antwort(wahl):
+        if wahl == "zuhause":
+            helfer("zuhause", uuid)
+        elif wahl == "fremd":
+            conf_setzen("fremd", ",".join(sorted(fremde_netze() | {uuid})))
+    mitteilung(_("„{netz}“ ist nicht als Zuhause gemerkt").format(netz=name),
+               _("Ein Gerät in diesem Netz möchte sich mit {programm} verbinden. In fremden Netzen "
+                 "bleibt das zu. Ist das dein Zuhause?").format(programm=programm),
+               [("zuhause", _("Als Zuhause merken")), ("fremd", _("Nicht zu Hause"))], antwort)
+    return True
+
+
+def umstellung_melden(st):
+    """Einmal nach dem Update: Freigaben gelten jetzt nur noch zu Hause, und welches Netz schon gemerkt ist."""
+    netze = st.get("uebernommen") or []
+    if not netze or conf_lesen().get("hinweis_zuhause") == "1":
+        return
+    conf_setzen("hinweis_zuhause", "1")
+    namen = ", ".join("„%s“" % (n.get("name") or "?") for n in netze)
+    mitteilung(_("Freigaben gelten jetzt nur zu Hause"),
+               _("KDE Connect, Brieftaube und AirPlay sind nur noch in Netzen erreichbar, die als Zuhause "
+                 "gemerkt sind. {netze} ist schon gemerkt. In einem neuen WLAN bleibt alles zu, bis du es mit "
+                 "einem Klick als Zuhause merkst.").format(netze=namen),
+               [("aendern", _("Ändern …"))], lambda _w: einstellungen_oeffnen())
+
+
 def fragen(fid, name, programm, regeln, symbol, pfad=None):
     if not shutil.which("pkexec"):
         return
@@ -475,6 +578,16 @@ def journal():
 def wachen():
     gefragt = {}        # fid -> Zeit: in dieser Sitzung nicht dauernd fragen (Fenster zugemacht)
     still = {}          # (fid, regeln) -> Zeit: nicht bei jedem Paket den Helfer starten
+    hingewiesen = {}    # geraet -> Zeit: Netz-Hinweis hoechstens einmal pro Stunde
+    if fragen_an():
+        umstellung_melden(stand())
+
+    def hinweis(geraet, programm, st=None):
+        jetzt_ = time.monotonic()
+        if jetzt_ - hingewiesen.get(geraet, -1e9) < 3600:
+            return
+        if netz_hinweis(geraet, programm, st):
+            hingewiesen[geraet] = jetzt_
     while True:
         p = journal()
         for z in p.stdout:
@@ -483,21 +596,30 @@ def wachen():
             e = zeile_lesen(z)
             if e is None or not an_mich(e["dst"]):
                 continue
-            was = bewerten(e)
+            st = stand()
+            was = bewerten(e, st.get("freigaben", []), None, st.get("geraete", []))
             if was is None:
                 continue
             jetzt = time.monotonic()
+            unterwegs = e["geraet"] not in st.get("geraete", [])
+            if was[0] == "netz":
+                hinweis(was[1], was[2], st)
+                continue
             if was[0] == "still":
                 schluessel = (was[1], tuple(was[4]))
                 if jetzt - still.get(schluessel, -1e9) > 60:
                     still[schluessel] = jetzt
                     helfer("erlauben", was[1], was[2], was[3], *mit_pfad(was[4], was[5]))
+                    if unterwegs:
+                        hinweis(e["geraet"], was[2])
                 continue
             _w, fid, name, programm, regeln, symbol, pfad = was
             if jetzt - gefragt.get(fid, -1e9) < 3600:
                 continue
             gefragt[fid] = jetzt
             fragen(fid, name, programm, regeln, symbol, pfad)
+            if unterwegs and next((k for k in freigaben() if k.get("id") == fid and k.get("an")), None):
+                hinweis(e["geraet"], name)      # erlaubt, aber hier (noch) nicht zu Hause
         p.wait()
         time.sleep(30)  # journalctl beendet (z. B. Neustart des Journals): spaeter neu
 

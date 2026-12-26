@@ -2,8 +2,11 @@
 """boskoop-firewall: Freigaben in der Firewall (ufw) pro Programm, wie "Firewall-Optionen" am Mac.
 
 Jede Freigabe laesst eingehende Verbindungen zu einem Programm durch, aber nur aus dem lokalen Netz
-(192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8), nie aus dem Internet. Lokal heisst: das Netz, in dem der
-Mac gerade ist, zu Hause genauso wie in einem fremden WLAN. Die Liste steht in
+(192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8), nie aus dem Internet, und nur in einem Netz, das als
+Zuhause gemerkt ist. ufw kennt keine Netze, nur Adressen und Schnittstellen: deshalb ruft NetworkManager
+beim Verbinden und Trennen "boskoop-firewall netz" (dispatcher.d/50-boskoop-firewall), und die Regeln
+gelten nur auf der Schnittstelle (in on wlp3s0), die gerade mit einem Zuhause-Netz verbunden ist. In
+einem fremden WLAN bleibt alles zu, bis es jemand als Zuhause merkt. Die Liste steht in
 /etc/boskoop/firewall-freigaben.json (fuer alle lesbar); ufw-Regeln tragen den Kommentar "boskoop <Name>".
 
 Wird als root ausgefuehrt (pkexec; Administratoren in ihrer eigenen, aktiven Sitzung ohne Passwort,
@@ -18,10 +21,14 @@ polkit-Regel 49-boskoop-firewall.rules), von:
   boskoop-firewall an ID | aus ID            Freigabe wieder ein-/ausschalten (Regeln setzen/entfernen)
   boskoop-firewall entfernen ID              Freigabe vergessen (Regeln weg; bei Bedarf wird neu gefragt)
   boskoop-firewall vorgaben                  feste boskoop-Freigaben anlegen; abgeschaltete bleiben aus
+  boskoop-firewall zuhause UUID              Netz (NetworkManager-Verbindung) als Zuhause merken
+  boskoop-firewall unterwegs UUID            Netz nicht mehr als Zuhause behandeln (Freigaben dort zu)
+  boskoop-firewall netz [GERAET UUID AKTION] Regeln an die gerade verbundenen Netze anpassen (NetworkManager)
 REGEL: PORT/tcp, PORT/udp, ANFANG:ENDE/tcp ... oder nur PORT (tcp und udp).
 Zwischen den Regeln darf einmal pfad=/wo/das/programm/liegt stehen (oder pfad=flatpak:APP-ID): die
 Nachfrage merkt sich so, welches Programm gemeint war, und fragt bei einem anderen mit gleichem Namen neu.
 """
+import fcntl
 import json
 import os
 import re
@@ -31,6 +38,7 @@ import tempfile
 
 DATEI = os.environ.get("BOSKOOP_FIREWALL_DATEI", "/etc/boskoop/firewall-freigaben.json")
 UFW = os.environ.get("BOSKOOP_FIREWALL_UFW", "ufw")
+NMCLI = os.environ.get("BOSKOOP_FIREWALL_NMCLI", "nmcli")
 LOKALE_NETZE = ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8")
 
 # Feste Freigaben, die boskoop mitbringt (frueher fest in postinst). Schaltet jemand eine aus,
@@ -48,6 +56,11 @@ VORGABEN = [
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,80}")
 REGEL = re.compile(r"(\d{1,5})(?::(\d{1,5}))?(?:/(tcp|udp))?")
 PFAD = re.compile(r"(?:/|flatpak:)[^\x00-\x1f\x7f]{1,1000}")
+UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+GERAET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,14}")
+# Nur diese Verbindungsarten koennen ein Zuhause sein (WLAN und Kabel, auch iPhone per USB);
+# VPN, Bruecken, Mobilfunk usw. bekommen nie Freigaben.
+NETZ_ARTEN = {"802-11-wireless": "wlan", "wifi": "wlan", "802-3-ethernet": "kabel", "ethernet": "kabel"}
 
 
 def fehler(text):
@@ -112,20 +125,45 @@ def sauber(e):
     return neu
 
 
+def netz_name(n):
+    n = "".join(z for z in str(n) if z.isprintable())
+    return " ".join(n.split())[:64]
+
+
+def netz_sauber(liste):
+    erg = []
+    for n in liste if isinstance(liste, list) else []:
+        if isinstance(n, dict) and isinstance(n.get("uuid"), str) and UUID.fullmatch(n["uuid"]):
+            u = n["uuid"].lower()
+            if all(k["uuid"] != u for k in erg):
+                erg.append({"uuid": u, "name": netz_name(n.get("name") or ""),
+                            "art": n.get("art") if n.get("art") in ("wlan", "kabel") else "wlan"})
+    return erg
+
+
 def laden():
+    """Die Liste, jeder Teil geprueft. "zuhause" fehlt nur, wenn die Datei noch von vor den Zuhause-Netzen ist."""
     try:
         with open(DATEI, encoding="utf-8") as f:
             d = json.load(f)
         liste = d.get("freigaben")
     except (OSError, ValueError, AttributeError):
-        liste = None
+        d, liste = {}, None
     erg, gesehen = [], set()
     for e in liste if isinstance(liste, list) else []:
         e = sauber(e)
         if e and e["id"] not in gesehen:
             gesehen.add(e["id"])
             erg.append(e)
-    return {"freigaben": erg}
+    neu = {"freigaben": erg}
+    if isinstance(d, dict) and "zuhause" in d:
+        neu["zuhause"] = netz_sauber(d.get("zuhause"))
+        neu["uebernommen"] = netz_sauber(d.get("uebernommen"))
+        neu["ausstehend"] = d.get("ausstehend") is True
+    geraete = d.get("geraete") if isinstance(d, dict) else None
+    neu["geraete"] = sorted({g for g in geraete if isinstance(g, str) and GERAET.fullmatch(g)}) \
+        if isinstance(geraete, list) else []
+    return neu
 
 
 def speichern(d):
@@ -145,9 +183,12 @@ def finden(d, fid):
     return None
 
 
-def ufw_regel(aktion, netz, regel, kommentar=None):
+def ufw_regel(aktion, netz, regel, kommentar=None, geraet=None):
     port, _s, proto = regel.partition("/")
-    cmd = [UFW] + (["delete"] if aktion == "weg" else []) + ["allow", "from", netz, "to", "any", "port", port]
+    cmd = [UFW] + (["delete"] if aktion == "weg" else []) + ["allow"]
+    if geraet:
+        cmd += ["in", "on", geraet]
+    cmd += ["from", netz, "to", "any", "port", port]
     if proto:
         cmd += ["proto", proto]
     if kommentar and aktion != "weg":
@@ -159,19 +200,128 @@ def ufw_regel(aktion, netz, regel, kommentar=None):
         return False
 
 
-def regeln_setzen(e, regeln=None):
+def regeln_setzen(d, e, regeln=None, geraete=None):
+    """Regeln einer Freigabe setzen, auf jeder Schnittstelle, die gerade mit einem Zuhause-Netz verbunden ist."""
     ok = True
-    for r in regeln if regeln is not None else e["regeln"]:
-        for netz in LOKALE_NETZE:
-            ok = ufw_regel("dazu", netz, r, "boskoop " + e["name"]) and ok
+    for g in d["geraete"] if geraete is None else geraete:
+        for r in regeln if regeln is not None else e["regeln"]:
+            for netz in LOKALE_NETZE:
+                ok = ufw_regel("dazu", netz, r, "boskoop " + e["name"], g) and ok
     return ok
 
 
-def regeln_weg(e, regeln=None):
-    for r in regeln if regeln is not None else e["regeln"]:
-        for netz in LOKALE_NETZE:
-            ufw_regel("weg", netz, r)
+def regeln_weg(d, e, regeln=None, geraete=None):
+    for g in d["geraete"] if geraete is None else geraete:
+        for r in regeln if regeln is not None else e["regeln"]:
+            for netz in LOKALE_NETZE:
+                ufw_regel("weg", netz, r, geraet=g)
     return True
+
+
+# ---------------------------------------------------------------- Netze (NetworkManager)
+def nm_feld(t):
+    return t.replace("\\:", ":").replace("\\\\", "\\")
+
+
+def aktive_netze():
+    """[(geraet, uuid, art, name)] der verbundenen (oder gerade verbindenden) WLAN-/Kabel-Verbindungen,
+    None wenn NetworkManager nicht antwortet (dann bleibt alles, wie es ist)."""
+    try:
+        r = subprocess.run([NMCLI, "-t", "-f", "DEVICE,UUID,TYPE,NAME", "connection", "show", "--active"],
+                           capture_output=True, text=True, timeout=20, env=dict(os.environ, LC_ALL="C"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    erg = []
+    for z in r.stdout.splitlines():
+        teile = re.split(r"(?<!\\):", z, maxsplit=3)
+        if len(teile) != 4:
+            continue
+        g, u, art, name = (nm_feld(t) for t in teile)
+        if GERAET.fullmatch(g) and UUID.fullmatch(u) and art in NETZ_ARTEN:
+            erg.append((g, u.lower(), NETZ_ARTEN[art], netz_name(name)))
+    return erg
+
+
+def verbindung_name(uuid):
+    """(name, art) einer gespeicherten Verbindung oder None."""
+    try:
+        r = subprocess.run([NMCLI, "-t", "-g", "connection.id,connection.type", "connection", "show", uuid],
+                           capture_output=True, text=True, timeout=20, env=dict(os.environ, LC_ALL="C"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    zeilen = r.stdout.splitlines()
+    if r.returncode != 0 or len(zeilen) < 2 or zeilen[1].strip() not in NETZ_ARTEN:
+        return None
+    return netz_name(zeilen[0]), NETZ_ARTEN[zeilen[1].strip()]
+
+
+def netz_anpassen(d, hinweis=None):
+    """Regeln auf die Schnittstellen legen, die gerade mit einem Zuhause-Netz verbunden sind, und von allen
+    anderen nehmen. hinweis: (geraet, uuid, aktion) von NetworkManager; bei "pre-up" ist die Verbindung
+    vielleicht noch nicht in der Liste, bei "down" vielleicht noch drin."""
+    aktiv = aktive_netze()
+    if aktiv is None and not hinweis:
+        return True
+    aktiv = list(aktiv or [])
+    if hinweis:
+        g, u, aktion = hinweis
+        if aktion in ("down", "pre-down"):
+            aktiv = [a for a in aktiv if a[0] != g]
+        elif aktion == "pre-up" and u and not any(a[0] == g and a[1] == u for a in aktiv):
+            # noch nicht als aktiv gemeldet: nur aufnehmen, wenn es eine WLAN-/Kabel-Verbindung ist.
+            # Nur bei pre-up (laeuft, bevor die Verbindung steht); "up" laeuft im Hintergrund und kann nach
+            # einem spaeteren "down" drankommen: dann zaehlt nur, was NetworkManager jetzt meldet.
+            info = verbindung_name(u)
+            if info:
+                aktiv = [a for a in aktiv if a[0] != g] + [(g, u, info[1], info[0])]
+    if "zuhause" in d and d.get("ausstehend") and aktiv:
+        # Update ohne Netz: das erste Netz danach gilt als Zuhause (wie das beim Update verbundene)
+        for g, u, art, name in aktiv:
+            if all(n["uuid"] != u for n in d["zuhause"]):
+                d["zuhause"].append({"uuid": u, "name": name, "art": art})
+                d["uebernommen"].append({"uuid": u, "name": name, "art": art})
+        d["ausstehend"] = False
+    daheim = {n["uuid"] for n in d.get("zuhause", [])}
+    soll = sorted({g for g, u, _a, _n in aktiv if u in daheim})
+    weg = [g for g in d["geraete"] if g not in soll]
+    dazu = [g for g in soll if g not in d["geraete"]]
+    an = [e for e in d["freigaben"] if e.get("an")]
+    ok = True
+    for e in an:
+        regeln_weg(d, e, geraete=weg)
+    d["geraete"] = [g for g in d["geraete"] if g in soll]
+    for e in an:
+        ok = regeln_setzen(d, e, geraete=dazu) and ok
+    d["geraete"] = soll
+    return ok
+
+
+def umstellen(d):
+    """Erstes Mal mit Zuhause-Netzen (Update von einer Version davor): alte Regeln ohne Schnittstelle
+    (galten in jedem Netz) entfernen. Das Netz, mit dem der Mac gerade verbunden ist, gilt als Zuhause
+    (die Freigaben gingen dort ja schon); ohne Netz das erste danach. Ohne NetworkManager (Bau des ISO
+    im chroot, frische Installation) ist noch kein Netz Zuhause."""
+    for e in d["freigaben"]:
+        regeln_weg(d, e, geraete=[None])
+    aktiv = aktive_netze()
+    d["zuhause"] = [{"uuid": u, "name": n, "art": a} for _g, u, a, n in aktiv or []]
+    d["zuhause"] = netz_sauber(d["zuhause"])
+    d["uebernommen"] = list(d["zuhause"])
+    d["ausstehend"] = aktiv is not None and not aktiv
+    d["geraete"] = []
+
+
+def sperren():
+    """Nur einer auf einmal (NetworkManager, Einstellungen und Nachfrage koennen gleichzeitig kommen)."""
+    try:
+        os.makedirs(os.path.dirname(DATEI), exist_ok=True)
+        f = open(os.path.join(os.path.dirname(DATEI), ".firewall-sperre"), "w")
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return f
+    except OSError:
+        return None
 
 
 def eintrag(d, fid, name, programm, regeln):
@@ -190,11 +340,20 @@ def main(a):
         return 0
     befehl = a[0]
     if befehl == "liste":
-        print(json.dumps(laden(), ensure_ascii=False))
+        d = laden()
+        # dazu die gerade verbundenen Netze (fuer Einstellungen und Nachfrage)
+        daheim = {n["uuid"] for n in d.get("zuhause", [])}
+        d["netze"] = [{"geraet": g, "uuid": u, "art": a, "name": n, "zuhause": u in daheim}
+                      for g, u, a, n in aktive_netze() or []]
+        print(json.dumps(d, ensure_ascii=False))
         return 0
     if os.geteuid() != 0 and not os.environ.get("BOSKOOP_FIREWALL_DATEI"):
         fehler("braucht root (pkexec boskoop-firewall ...)")
+    _sperre = sperren()
     d = laden()
+    if "zuhause" not in d and befehl != "vorgaben":
+        umstellen(d)
+        netz_anpassen(d)
     if befehl in ("erlauben", "ablehnen"):
         if len(a) < 5:
             fehler("erlauben/ablehnen ID NAME PROGRAMM REGEL...")
@@ -211,11 +370,11 @@ def main(a):
         if pfade:
             e["pfad"] = pfade[0]
         if befehl == "erlauben":
-            ok = regeln_setzen(e, e["regeln"] if not e["an"] else neu)
+            ok = regeln_setzen(d, e, e["regeln"] if not e["an"] else neu)
             e["an"] = True
         else:
             if e["an"]:
-                regeln_weg(e)
+                regeln_weg(d, e)
             e["an"] = False
             ok = True
         speichern(d)
@@ -227,10 +386,10 @@ def main(a):
         if e is None:
             fehler("keine Freigabe " + a[1])
         if befehl == "an":
-            ok = regeln_setzen(e)
+            ok = regeln_setzen(d, e)
             e["an"] = True
         else:
-            ok = regeln_weg(e)
+            ok = regeln_weg(d, e)
             if befehl == "aus":
                 e["an"] = False
             else:
@@ -244,15 +403,45 @@ def main(a):
             if e is None:
                 e = dict(v, an=True, vorgabe=True)
                 d["freigaben"].append(e)
-                ok = regeln_setzen(e) and ok
             else:
                 e["vorgabe"] = True
-                neu = [r for r in v["regeln"] if r not in e["regeln"]]
-                e["regeln"] += neu
-                if e.get("an"):
-                    ok = regeln_setzen(e) and ok     # setzt fehlende Regeln nach; vorhandene ueberspringt ufw
-                else:
-                    regeln_weg(e)                    # aus bleibt aus, auch wenn ein altes Update sie gesetzt hat
+                e["regeln"] += [r for r in v["regeln"] if r not in e["regeln"]]
+        if "zuhause" not in d:
+            umstellen(d)        # vor den Zuhause-Netzen: alte Regeln (jedes Netz) weg, jetziges Netz = Zuhause
+        for e in d["freigaben"]:
+            if not e.get("vorgabe"):
+                continue
+            if e.get("an"):
+                ok = regeln_setzen(d, e) and ok      # setzt fehlende Regeln nach; vorhandene ueberspringt ufw
+            else:
+                regeln_weg(d, e)                     # aus bleibt aus, auch wenn ein altes Update sie gesetzt hat
+        ok = netz_anpassen(d) and ok
+        speichern(d)
+        return 0 if ok else 1
+    if befehl in ("zuhause", "unterwegs"):
+        if len(a) != 2 or not UUID.fullmatch(a[1]):
+            fehler(befehl + " UUID")
+        u = a[1].lower()
+        d["zuhause"] = [n for n in d["zuhause"] if n["uuid"] != u]
+        d["uebernommen"] = [n for n in d["uebernommen"] if n["uuid"] != u]
+        if befehl == "zuhause":
+            info = verbindung_name(u)
+            if info is None:
+                fehler("keine WLAN- oder Kabelverbindung " + u)
+            d["zuhause"].append({"uuid": u, "name": info[0], "art": info[1]})
+        d["ausstehend"] = False
+        ok = netz_anpassen(d)
+        speichern(d)
+        return 0 if ok else 1
+    if befehl == "netz":
+        hinweis = None
+        if len(a) == 4:
+            g, u, aktion = a[1], a[2], a[3]
+            if GERAET.fullmatch(g) and aktion in ("up", "pre-up", "down", "pre-down"):
+                hinweis = (g, u.lower() if UUID.fullmatch(u) else None, aktion)
+        elif len(a) != 1:
+            fehler("netz [GERAET UUID AKTION]")
+        ok = netz_anpassen(d, hinweis)
         speichern(d)
         return 0 if ok else 1
     fehler("unbekannter Befehl " + befehl)
