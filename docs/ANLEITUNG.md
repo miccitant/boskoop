@@ -56,7 +56,7 @@ Die Platte startet für sich allein, auch an einem anderen Intel-Mac (2006 bis 2
 | Modell | Status | Hinweis |
 |---|---|---|
 | MacBook, MacBook Pro / Air 2009–2011 | ✓ (Broadcom- oder Atheros-Treiber) | Sparmodus wird automatisch gewählt; SSD und 4 GB RAM sehr empfohlen |
-| MacBook Pro / Air 2012 | ✓ (Broadcom-Treiber) | Bildschirm ohne Retina wird automatisch normal skaliert |
+| MacBook Pro / Air 2012 | ✓ (Broadcom-Treiber) | Bildschirm ohne Retina wird automatisch normal skaliert; getestet: MacBook Pro 13" Mitte 2012 |
 | MacBook Pro / Air 2013–2014 | ✓ (Broadcom-Treiber) | getestet: MacBook Pro 13" Ende 2013 |
 | MacBook Pro 2015 | ✓ (Kernel-Treiber brcmfmac) | |
 | MacBook Air 2015 | ✓ (Broadcom-Treiber) | |
@@ -64,7 +64,7 @@ Die Platte startet für sich allein, auch an einem anderen Intel-Mac (2006 bis 2
 | iMac 2009–2017 | ungetestet, **Tester gesucht** | sollte laufen (gleiche WLAN- und Grafikchips wie die MacBooks) |
 | Mac mini 2009–2014 | ungetestet, **Tester gesucht** | sollte laufen |
 | Mac Pro 2009–2013 | ungetestet, **Tester gesucht** | sollte laufen |
-| Macs Ende 2006–2008 (MacBook, iMac, Mac mini, Mac Pro) | experimentell, **Tester gesucht** | 32-Bit-EFI bei manchen Modellen, läuft im Sparmodus |
+| Macs Ende 2006–2008 (MacBook, iMac, Mac mini, Mac Pro) | experimentell, **Tester gesucht** (getestet: weißes MacBook 13" Anfang 2008) | 32-Bit-EFI bei manchen Modellen, läuft im Sparmodus |
 | MacBooks ab 2016 (Touch Bar, T1-Chip) | – | nicht empfohlen: Tastatur, Trackpad und Ton machen Probleme |
 | Macs mit T2-Chip (ab 2018) oder Apple-Chip (M1 und neuer) | – | geht nicht |
 

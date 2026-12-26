@@ -56,7 +56,7 @@ The disk starts on its own, also on another Intel Mac (2006 to 2017, see the [mo
 | Model | Status | Note |
 |---|---|---|
 | MacBook, MacBook Pro / Air 2009–2011 | ✓ (Broadcom or Atheros driver) | Light mode is chosen automatically; SSD and 4 GB RAM highly recommended |
-| MacBook Pro / Air 2012 | ✓ (Broadcom driver) | Non-Retina screens are scaled normally automatically |
+| MacBook Pro / Air 2012 | ✓ (Broadcom driver) | Non-Retina screens are scaled normally automatically; tested: 13" MacBook Pro, mid 2012 |
 | MacBook Pro / Air 2013–2014 | ✓ (Broadcom driver) | tested: 13" MacBook Pro, late 2013 |
 | MacBook Pro 2015 | ✓ (kernel driver brcmfmac) | |
 | MacBook Air 2015 | ✓ (Broadcom driver) | |
@@ -64,7 +64,7 @@ The disk starts on its own, also on another Intel Mac (2006 to 2017, see the [mo
 | iMac 2009–2017 | untested, **testers wanted** | should run (same Wi-Fi and graphics chips as the MacBooks) |
 | Mac mini 2009–2014 | untested, **testers wanted** | should run |
 | Mac Pro 2009–2013 | untested, **testers wanted** | should run |
-| Macs from late 2006–2008 (MacBook, iMac, Mac mini, Mac Pro) | experimental, **testers wanted** | 32-bit EFI on some models, runs in light mode |
+| Macs from late 2006–2008 (MacBook, iMac, Mac mini, Mac Pro) | experimental, **testers wanted** (tested: white 13" MacBook, early 2008) | 32-bit EFI on some models, runs in light mode |
 | MacBooks from 2016 on (Touch Bar, T1 chip) | – | not recommended: keyboard, trackpad and sound cause problems |
 | Macs with a T2 chip (2018 and later) or Apple silicon (M1 and newer) | – | doesn't work |
 

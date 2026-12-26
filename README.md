@@ -119,9 +119,9 @@ Warum deine Mac-Anpassungen Updates überstehen: [Updates einfach erklärt](docs
 
 boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen:
 
-- **MacBook, MacBook Air und MacBook Pro 2009–2015:** dafür ist boskoop gemacht. Getestet auf einem MacBook Pro 13" Ende 2013.
+- **MacBook, MacBook Air und MacBook Pro 2009–2015:** dafür ist boskoop gemacht. Getestet auf einem MacBook Pro 13" Ende 2013 und Mitte 2012.
 - **iMac (2009–2017), Mac mini (2009–2014) und Mac Pro (2009–2013):** sollten genauso laufen, sind aber noch ungetestet. **Tester gesucht!**
-- **Macs von Ende 2006 bis 2008:** experimentell, Tester gesucht.
+- **Macs von Ende 2006 bis 2008:** experimentell, Tester gesucht. Getestet auf einem weißen MacBook 13" Anfang 2008.
 - **Jedes Modell einzeln**, mit „getestet“, „sollte laufen“ und bekannten Grenzen: [Modell-Liste](docs/MODELLE.md).
 - **Nicht empfohlen:** MacBooks ab 2016 (Touch Bar, T1-Chip). **Geht nicht:** Macs mit T2-Chip (ab 2018) und Macs mit Apple-Chip (M1 und neuer).
 

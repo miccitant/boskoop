@@ -13,7 +13,7 @@ Ein kostenloses Betriebssystem für alte Intel-Macs, die kein neues macOS mehr b
 Nein. boskoop ist kostenlos und quelloffen (GPL 3.0), ohne Werbung und ohne Konto.
 
 ### Läuft boskoop auf meinem Mac?
-Ideal sind MacBook, MacBook Air und MacBook Pro von 2009 bis 2015. iMac (2009–2017), Mac mini (2009–2014) und Mac Pro (2009–2013) sollten gehen, sind aber noch ungetestet. Macs von 2006 bis 2008 laufen experimentell. Macs mit T2-Chip (ab 2018) und mit Apple-Chip (M1 und neuer) gehen nicht. Details stehen in der [Modell-Liste](MODELLE.md).
+Ideal sind MacBook, MacBook Air und MacBook Pro von 2009 bis 2015. iMac (2009–2017), Mac mini (2009–2014) und Mac Pro (2009–2013) sollten gehen, sind aber noch ungetestet. Macs von 2006 bis 2008 laufen experimentell (getestet auf einem weißen MacBook von Anfang 2008). Macs mit T2-Chip (ab 2018) und mit Apple-Chip (M1 und neuer) gehen nicht. Details stehen in der [Modell-Liste](MODELLE.md).
 
 ### Kann ich boskoop ausprobieren, ohne etwas zu verändern?
 Ja. Vom USB-Stick gestartet läuft alles im Arbeitsspeicher. Auf deinem Mac ändert sich dabei nichts. Erst das Installieren löscht die Festplatte.
