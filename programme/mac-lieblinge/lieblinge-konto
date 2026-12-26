@@ -160,6 +160,8 @@ if [ "${1:-an}" = an ]; then
     setzen xfwm4 /general/cycle_draw_frame bool false
     setzen xfwm4 /general/cycle_minimized bool true
     setzen xfwm4 /general/cycle_tabwin_mode int 0
+    # auch Programme auf anderen Schreibtischen (z. B. neben einem Vollbild-Video); Wahl wechselt dorthin
+    setzen xfwm4 /general/cycle_workspaces bool true
     # Mitteilungen aufheben, damit die Mitteilungszentrale sie zeigen kann
     setzen xfce4-notifyd /notification-log bool true
     # xfce4-notifyd 0.9 will hier ein Wort; eine Zahl (int) ignoriert es und hebt dann fast nichts auf
