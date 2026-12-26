@@ -47,7 +47,13 @@ ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist
   Startplatte in der Firmware (`efi-boot-device`, wie `bless`). Nach der Installation zeigt sie auf die gelöschte
   macOS-Partition. Zeigt sie auf eine Partition, die es nicht mehr gibt, trägt das Programm den Eintrag ein, mit dem
   der Mac gerade gestartet ist (BootCurrent, meist `\EFI\ubuntu\shimx64.efi`). Eine gültige Wahl (macOS noch da)
-  bleibt unberührt. Alte Werte in `/var/lib/boskoop/startplatte-vorher/`; Abschalten: `/etc/boskoop/startplatte-lassen`.
+  bleibt unberührt, auch macOS im APFS-Format: dort nennt die Einstellung das Volume, die Partition steht nur im
+  Gerätepfad (`efi-boot-device-data`), und der zählt mit. Umgeschrieben wird nur, wenn die gemerkte Platte sicher
+  nicht wiederkommt: Sie lag am selben Anschluss wie die Platte, von der boskoop gestartet ist (gleicher Weg über
+  die PCI-Knoten im Gerätepfad). Lag sie an USB, FireWire, im Kartenleser, an Thunderbolt oder an einem anderen
+  Anschluss, ist sie vielleicht nur nicht angesteckt, und die Wahl bleibt. Eigene Prüfung ohne Mac:
+  `python3 programme/flink/pruefen-startplatte.py`.
+  Alte Werte in `/var/lib/boskoop/startplatte-vorher/`; Abschalten: `/etc/boskoop/startplatte-lassen`.
   Gemessen am weißen MacBook 2008 brachte das keine Zeit (die Firmware braucht dort vom Startton bis GRUB 15-20 s,
   auch ohne shim); es räumt aber den toten Verweis auf, den die Firmware sonst bei jedem Start sucht.
 - `grafik-frueh.conf` → `/usr/share/initramfs-tools/modules.d/boskoop-grafik`: der Intel-Grafiktreiber (i915) kommt
