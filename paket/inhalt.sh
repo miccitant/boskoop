@@ -362,6 +362,7 @@ put $C/programme/obstkorb-sofort/deb-bauen.sh $W/obstkorb-sofort/deb-bauen.sh 64
 put $C/programme/obstkorb-sofort/sofort.patch $W/obstkorb-sofort/sofort.patch 644
 put $C/programme/tippen-ueberall/deb-bauen.sh $W/tippen-ueberall/deb-bauen.sh 644
 put $C/programme/tippen-ueberall/tippen.patch $W/tippen-ueberall/tippen.patch 644
+put $C/programme/tippen-ueberall/wischen-ein-finger.patch $W/tippen-ueberall/wischen-ein-finger.patch 644
 put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
 put $C/programme/obstkorb/boskoop-obstkorb.sh    usr/local/bin/boskoop-obstkorb 755
 put $C/programme/obstkorb/boskoop-obstkorb       usr/local/bin/boskoop-obstkorb-fenster 755

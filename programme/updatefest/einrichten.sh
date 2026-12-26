@@ -19,7 +19,7 @@ install -m 644 "$P/fenster-genie/deb-bauen.sh" "$P"/fenster-genie/*.patch "$B/fe
 install -m 644 "$P/appmenu-fest/deb-bauen.sh" "$P"/appmenu-fest/*.patch "$B/appmenu-fest/"
 install -m 644 "$P/schreibtisch-klick/deb-bauen.sh" "$P"/schreibtisch-klick/*.patch "$B/schreibtisch-klick/"
 install -m 644 "$P/obstkorb-sofort/deb-bauen.sh" "$P/obstkorb-sofort/sofort.patch" "$B/obstkorb-sofort/"
-install -m 644 "$P/tippen-ueberall/deb-bauen.sh" "$P/tippen-ueberall/tippen.patch" "$B/tippen-ueberall/"
+install -m 644 "$P/tippen-ueberall/deb-bauen.sh" "$P/tippen-ueberall/tippen.patch" "$P/tippen-ueberall/wischen-ein-finger.patch" "$B/tippen-ueberall/"
 # alle Aenderungen am Dock (deb-bauen.sh wendet sie an), damit keine fehlt
 install -m 644 "$P/plank-stapel/deb-bauen.sh" "$P"/plank-stapel/*.patch "$B/plank-stapel/"
 install -m 644 "$P/trackpad-treiber/deb-bauen.sh" "$B/trackpad-treiber/"
