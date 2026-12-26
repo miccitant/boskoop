@@ -1631,16 +1631,12 @@ class Fenster:
         if not d or d.art != "pdf":
             return
         hat = bool(d.seiten and d.seiten[0].ist_pdf and d.seiten[0].quelle.passwort)
-        dlg = Gtk.Dialog(title=_("Passwort"), transient_for=self.win, modal=True)
-        box = dlg.get_content_area()
+        dlg = Gtk.MessageDialog(transient_for=self.win, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                buttons=Gtk.ButtonsType.NONE, text=_("Passwort"))
+        box = dlg.get_message_area()
         box.set_spacing(8)
-        box.set_border_width(14)
-        t = Gtk.Label(xalign=0)
-        t.set_line_wrap(True)
-        t.set_max_width_chars(46)
-        t.set_text(_("Wer das Dokument öffnen will, braucht dann dieses Passwort. Es gilt ab dem nächsten Sichern.")
+        dlg.format_secondary_text(_("Wer das Dokument öffnen will, braucht dann dieses Passwort. Es gilt ab dem nächsten Sichern.")
                    if not hat else _("Dieses Dokument hat ein Passwort. Du kannst es ändern oder entfernen."))
-        box.pack_start(t, False, False, 0)
         p1 = Gtk.Entry(visibility=False, placeholder_text=_("Neues Passwort"))
         p2 = Gtk.Entry(visibility=False, placeholder_text=_("Bestätigen"), activates_default=True)
         box.pack_start(p1, False, False, 0)
@@ -1649,11 +1645,14 @@ class Fenster:
             dlg.add_button(_("Passwort entfernen"), 2)
         dlg.add_buttons(_("Abbrechen"), Gtk.ResponseType.CANCEL, _("OK"), Gtk.ResponseType.OK)
         dlg.set_default_response(Gtk.ResponseType.OK)
-        dlg.show_all()
+        p1.show()
+        p2.show()
+        p1.grab_focus()
         while True:
             r = dlg.run()
             if r == Gtk.ResponseType.OK and (not p1.get_text() or p1.get_text() != p2.get_text()):
-                t.set_markup("<b>%s</b>" % GLib.markup_escape_text(_("Die Passwörter stimmen nicht überein.")))
+                dlg.format_secondary_markup("<b>%s</b>" % GLib.markup_escape_text(
+                    _("Die Passwörter stimmen nicht überein.")))
                 continue
             break
         if r == Gtk.ResponseType.OK:

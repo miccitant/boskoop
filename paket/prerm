@@ -1,0 +1,6 @@
+#!/bin/sh
+# boskoop-Paket: vor dem Entfernen (nicht bei Updates) die PAM-Zeilen der Merkhilfe austragen.
+if [ "$1" = remove ] && command -v pam-auth-update >/dev/null 2>&1; then
+    pam-auth-update --package --remove boskoop-merkhilfe-zeigen boskoop-merkhilfe-fehler boskoop-merkhilfe-geschafft || true
+fi
+exit 0

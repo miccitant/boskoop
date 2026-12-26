@@ -1,0 +1,6 @@
+Name: boskoop: Merkhilfe zum Passwort anzeigen (password hint)
+Default: yes
+Priority: 900
+Auth-Type: Primary
+Auth:
+	[default=ignore] pam_exec.so quiet stdout /usr/lib/boskoop/boskoop-merkhilfe-pam zeigen

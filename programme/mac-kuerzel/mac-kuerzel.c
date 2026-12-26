@@ -21,6 +21,8 @@
 #include <math.h>
 #include <sys/stat.h>
 #include "dock-frei.h"
+#include "dialog.h"
+#include "sperre-merkhilfe.h"
 
 static void
 setzen (gchar **feld, const gchar *wert)
@@ -225,7 +227,10 @@ schalter_flach (GdkScreen *bildschirm)
 {
   GtkCssProvider *p = gtk_css_provider_new ();
 
-  gtk_css_provider_load_from_data (p, SCHALTER_CSS, -1, NULL);
+  gchar *css = g_strconcat (SCHALTER_CSS, hinweis_aus () ? "" : HINWEIS_CSS, NULL);
+
+  gtk_css_provider_load_from_data (p, css, -1, NULL);
+  g_free (css);
   gtk_style_context_add_provider_for_screen (bildschirm, GTK_STYLE_PROVIDER (p),
                                              GTK_STYLE_PROVIDER_PRIORITY_SETTINGS);
   g_object_unref (p);
@@ -264,6 +269,8 @@ gtk_module_init (gint *argc, gchar ***argv)
   umleiten (GTK_TYPE_SCROLLED_WINDOW, seite_scroll, &alt_seite);
   menue_dock_frei ();
   drehrad_dreht_immer ();
+  hinweise_wie_am_mac ();
+  merkhilfe_bleibt ();
 
   if (gdk_screen_get_default ())
     schalter_flach (gdk_screen_get_default ());

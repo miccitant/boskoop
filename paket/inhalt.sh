@@ -644,6 +644,11 @@ for n in boskoop-programme boskoop-spotlight boskoop-kalender boskoop-kontakte b
     [ -f "$f" ] && sed -i "0,/^Icon=/s/^Icon=.*/Icon=$n/" "$f"
 done
 
+# ---------- Merkhilfe zum Passwort an Anmeldebild und Sperrbildschirm (PAM-Profile, traegt postinst ein) ----------
+MH=$C/programme/merkhilfe
+put $MH/boskoop-merkhilfe-pam usr/lib/boskoop/boskoop-merkhilfe-pam 755
+for p in zeigen fehler geschafft; do put "$MH/pam-$p" "usr/share/pam-configs/boskoop-merkhilfe-$p" 644; done
+
 # ---------- Mac-Kuerzel in Menues (⌘S statt Strg+S): GTK-Modul ----------
 GTKMOD=$(pkg-config --variable=libdir gtk+-3.0)/gtk-3.0/modules
 gcc -shared -fPIC -O2 -o "$BAU/libmac-kuerzel.so" "$C/programme/mac-kuerzel/mac-kuerzel.c" $(pkg-config --cflags --libs gtk+-3.0) -lm

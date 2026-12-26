@@ -1,0 +1,6 @@
+Name: boskoop: Merkhilfe, Zaehler nach der Anmeldung loeschen (reset counter)
+Default: yes
+Priority: 0
+Auth-Type: Additional
+Auth:
+	[default=ignore] pam_exec.so quiet /usr/lib/boskoop/boskoop-merkhilfe-pam geschafft

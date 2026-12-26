@@ -54,10 +54,12 @@ static Anfrage *aktuell;
 
 static struct
 {
-  GtkWidget *fenster, *kopf, *unter, *name_zeile, *name, *wahl, *feld_zeile, *feld, *hinweis, *ok, *abbrechen;
+  GtkWidget *fenster, *kopf, *unter, *name, *wahl, *feld_zeile, *feld, *hinweis, *ok, *abbrechen;
   guint schuetteln;
   int schritt, x, y;
 } F;
+
+#define BREIT 260  /* wie HINWEIS_BREIT in mac-kuerzel/dialog.h */
 
 static void naechste (void);
 static void sitzung_starten (Anfrage *a);
@@ -383,13 +385,15 @@ anderer_gewaehlt (GtkComboBox *wahl, gpointer daten)
   sitzung_starten (a);
 }
 
-static GtkWidget *
-beschriftung (const char *text)
+/* ohne Titelleiste: am freien Platz anfassen und verschieben */
+static gboolean
+ziehen (GtkWidget *w, GdkEventButton *e, gpointer daten)
 {
-  GtkWidget *l = gtk_label_new (text);
-  gtk_label_set_xalign (GTK_LABEL (l), 1.0);
-  gtk_style_context_add_class (gtk_widget_get_style_context (l), "dim-label");
-  return l;
+  (void) daten;
+  if (e->type != GDK_BUTTON_PRESS || e->button != GDK_BUTTON_PRIMARY)
+    return FALSE;
+  gtk_window_begin_move_drag (GTK_WINDOW (w), e->button, (gint) e->x_root, (gint) e->y_root, e->time);
+  return TRUE;
 }
 
 static void
@@ -408,72 +412,74 @@ fenster_bauen (void)
   g_signal_connect (f, "delete-event", G_CALLBACK (fenster_schliessen), NULL);
   g_signal_connect (f, "key-press-event", G_CALLBACK (taste), NULL);
 
-  GtkWidget *quer = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 20);
-  g_object_set (quer, "margin", 24, "margin-bottom", 20, NULL);
-  gtk_container_add (GTK_CONTAINER (f), quer);
+  /* Aufbau wie alle Hinweisfenster (mac-kuerzel/dialog.h, von dort kommen auch Farben und Knoepfe):
+   * Symbol oben, Text mittig, keine Titelleiste, zwei gleich breite Knoepfe */
+  gtk_style_context_add_class (gtk_widget_get_style_context (F.fenster), "boskoop-hinweis");
+  GtkWidget *leer = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_style_context_add_class (gtk_widget_get_style_context (leer), "boskoop-leer");
+  gtk_window_set_titlebar (f, leer);
+  gtk_widget_add_events (F.fenster, GDK_BUTTON_PRESS_MASK);
+  g_signal_connect (f, "button-press-event", G_CALLBACK (ziehen), NULL);
+
+  GtkWidget *hoch = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+  g_object_set (hoch, "margin", 20, NULL);
+  gtk_widget_set_size_request (hoch, BREIT, -1);
+  gtk_container_add (GTK_CONTAINER (f), hoch);
 
   GtkWidget *bild = gtk_image_new_from_icon_name ("dialog-password", GTK_ICON_SIZE_DIALOG);
   gtk_image_set_pixel_size (GTK_IMAGE (bild), 64);
-  gtk_widget_set_valign (bild, GTK_ALIGN_START);
-  gtk_box_pack_start (GTK_BOX (quer), bild, FALSE, FALSE, 0);
-
-  GtkWidget *hoch = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-  gtk_box_pack_start (GTK_BOX (quer), hoch, TRUE, TRUE, 0);
+  gtk_widget_set_margin_bottom (bild, 6);
+  gtk_box_pack_start (GTK_BOX (hoch), bild, FALSE, FALSE, 0);
 
   F.kopf = gtk_label_new (NULL);
   F.unter = gtk_label_new (NULL);
   F.hinweis = gtk_label_new (NULL);
-  GtkWidget *zeilen[] = { F.kopf, F.unter, F.hinweis };
+  F.feld_zeile = gtk_label_new (NULL);  /* nur sichtbar, wenn etwas anderes als das Passwort gefragt ist */
+  GtkWidget *zeilen[] = { F.kopf, F.unter, F.hinweis, F.feld_zeile };
   for (gsize i = 0; i < G_N_ELEMENTS (zeilen); i++)
     {
-      gtk_label_set_xalign (GTK_LABEL (zeilen[i]), 0.0);
+      gtk_label_set_justify (GTK_LABEL (zeilen[i]), GTK_JUSTIFY_CENTER);
       gtk_label_set_line_wrap (GTK_LABEL (zeilen[i]), TRUE);
-      gtk_label_set_width_chars (GTK_LABEL (zeilen[i]), 40);
-      gtk_label_set_max_width_chars (GTK_LABEL (zeilen[i]), 40);
+      gtk_label_set_line_wrap_mode (GTK_LABEL (zeilen[i]), PANGO_WRAP_WORD_CHAR);
+      gtk_label_set_max_width_chars (GTK_LABEL (zeilen[i]), 1);  /* die Breite gibt der Kasten vor */
+      gtk_style_context_add_class (gtk_widget_get_style_context (zeilen[i]),
+                                   i == 0 ? "boskoop-hinweis-kopf" : "boskoop-hinweis-text");
     }
   gtk_box_pack_start (GTK_BOX (hoch), F.kopf, FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (hoch), F.unter, FALSE, FALSE, 0);
 
-  GtkWidget *gitter = gtk_grid_new ();
-  gtk_grid_set_row_spacing (GTK_GRID (gitter), 8);
-  gtk_grid_set_column_spacing (GTK_GRID (gitter), 10);
-  gtk_widget_set_margin_top (gitter, 12);
-  gtk_box_pack_start (GTK_BOX (hoch), gitter, FALSE, FALSE, 0);
-
-  F.name_zeile = beschriftung (_("Name:"));
   F.name = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_grid_attach (GTK_GRID (gitter), F.name_zeile, 0, 0, 1, 1);
-  gtk_grid_attach (GTK_GRID (gitter), F.name, 1, 0, 1, 1);
+  gtk_widget_set_margin_top (F.name, 8);
+  gtk_box_pack_start (GTK_BOX (hoch), F.name, FALSE, FALSE, 0);
 
-  F.feld_zeile = beschriftung (_("Passwort:"));
   F.feld = gtk_entry_new ();
   gtk_entry_set_visibility (GTK_ENTRY (F.feld), FALSE);
   gtk_entry_set_input_purpose (GTK_ENTRY (F.feld), GTK_INPUT_PURPOSE_PASSWORD);
   gtk_entry_set_activates_default (GTK_ENTRY (F.feld), TRUE);
-  gtk_entry_set_width_chars (GTK_ENTRY (F.feld), 26);
-  gtk_widget_set_hexpand (F.feld, TRUE);
-  gtk_grid_attach (GTK_GRID (gitter), F.feld_zeile, 0, 1, 1, 1);
-  gtk_grid_attach (GTK_GRID (gitter), F.feld, 1, 1, 1, 1);
+  gtk_entry_set_width_chars (GTK_ENTRY (F.feld), 1);  /* fuellt die Breite */
+  gtk_widget_set_margin_top (F.feld, 8);
+  gtk_widget_set_margin_top (F.feld_zeile, 8);
+  gtk_box_pack_start (GTK_BOX (hoch), F.feld_zeile, FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (hoch), F.feld, FALSE, FALSE, 0);
 
-  gtk_widget_set_margin_top (F.hinweis, 4);
   gtk_box_pack_start (GTK_BOX (hoch), F.hinweis, FALSE, FALSE, 0);
 
-  GtkWidget *knoepfe = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-  gtk_widget_set_halign (knoepfe, GTK_ALIGN_END);
-  gtk_widget_set_margin_top (knoepfe, 14);
+  GtkWidget *knoepfe = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_style_context_add_class (gtk_widget_get_style_context (knoepfe), "dialog-action-area");
+  gtk_box_set_homogeneous (GTK_BOX (knoepfe), TRUE);
+  gtk_widget_set_margin_top (knoepfe, 10);
   F.abbrechen = gtk_button_new_with_label (_("Abbrechen"));
   F.ok = gtk_button_new_with_label (_("OK"));
-  gtk_widget_set_size_request (F.abbrechen, 96, -1);
-  gtk_widget_set_size_request (F.ok, 96, -1);
   gtk_style_context_add_class (gtk_widget_get_style_context (F.ok), "suggested-action");
   gtk_widget_set_can_default (F.ok, TRUE);
   g_signal_connect (F.abbrechen, "clicked", G_CALLBACK (abbrechen_geklickt), NULL);
   g_signal_connect (F.ok, "clicked", G_CALLBACK (ok_geklickt), NULL);
-  gtk_box_pack_start (GTK_BOX (knoepfe), F.abbrechen, FALSE, FALSE, 0);
-  gtk_box_pack_start (GTK_BOX (knoepfe), F.ok, FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (knoepfe), F.abbrechen, TRUE, TRUE, 0);
+  gtk_box_pack_start (GTK_BOX (knoepfe), F.ok, TRUE, TRUE, 0);
   gtk_box_pack_start (GTK_BOX (hoch), knoepfe, FALSE, FALSE, 0);
 
-  gtk_widget_show_all (quer);
+  gtk_widget_show_all (hoch);
+  gtk_widget_hide (F.feld_zeile);
   gtk_widget_hide (F.hinweis);
   gtk_widget_grab_default (F.ok);
 }
@@ -497,7 +503,7 @@ fenster_zeigen (Anfrage *a)
     fenster_bauen ();
   char *kopf, *unter;
   texte (a, &kopf, &unter);
-  char *fett = g_markup_printf_escaped ("<b>%s</b>", kopf);
+  char *fett = g_markup_printf_escaped ("<span weight=\"bold\" size=\"large\">%s</span>", kopf);  /* fett auch ohne das GTK-Modul */
   gtk_label_set_markup (GTK_LABEL (F.kopf), fett);
   gtk_label_set_text (GTK_LABEL (F.unter), unter);
   /* fuer Neugierige und fuer Fehlerberichte: was polkit wirklich fragt */
@@ -533,16 +539,15 @@ fenster_zeigen (Anfrage *a)
         {
           char *n = anzeigename (a->wer);
           F.wahl = gtk_label_new (n);
-          gtk_label_set_xalign (GTK_LABEL (F.wahl), 0.0);
           g_free (n);
         }
       gtk_box_pack_start (GTK_BOX (F.name), F.wahl, TRUE, TRUE, 0);
       gtk_widget_show (F.wahl);
     }
-  gtk_widget_set_visible (F.name_zeile, zeigen);
   gtk_widget_set_visible (F.name, zeigen);
 
-  gtk_label_set_text (GTK_LABEL (F.feld_zeile), _("Passwort:"));
+  gtk_widget_hide (F.feld_zeile);
+  gtk_entry_set_placeholder_text (GTK_ENTRY (F.feld), _("Passwort"));
   gtk_entry_set_text (GTK_ENTRY (F.feld), "");
   gtk_entry_set_visibility (GTK_ENTRY (F.feld), FALSE);
   gtk_widget_hide (F.hinweis);
@@ -564,6 +569,8 @@ pam_fragt (PolkitAgentSession *s, const char *frage, gboolean sichtbar, gpointer
     {
       char *f = g_strstrip (g_strdup (frage));
       gtk_label_set_text (GTK_LABEL (F.feld_zeile), f);
+      gtk_widget_show (F.feld_zeile);
+      gtk_entry_set_placeholder_text (GTK_ENTRY (F.feld), "");
       g_free (f);
     }
   g_free (klein);
