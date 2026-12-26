@@ -11,10 +11,13 @@ import gettext
 import glob
 import os
 import re
+import select
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 
 
@@ -69,41 +72,198 @@ def starten(pfad, args=()):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def innen_lesen(pfad):
-    """Name und Symbol aus der AppImage (Typ 2: --appimage-extract). -> (name, name_de, symbol_datei|None)"""
-    name = name_de = None
-    symbol = None
+def squashfs_ab(pfad):
+    """Wo in einer AppImage (Typ 2) das eingepackte Dateisystem beginnt: gleich hinter dem Startprogramm.
+    -> Stelle in Bytes, oder None (keine AppImage dieser Art)"""
+    try:
+        with open(pfad, "rb") as f:
+            k = f.read(64)
+            if len(k) < 64 or k[:4] != b"\x7fELF" or k[4] not in (1, 2) or k[5] not in (1, 2):
+                return None
+            e = "<" if k[5] == 1 else ">"
+            if k[4] == 2:                               # 64 Bit
+                tabelle, = struct.unpack_from(e + "Q", k, 0x28)
+                breite, zahl = struct.unpack_from(e + "HH", k, 0x3A)
+                wo, kopf = 0x18, "QQ"
+            else:                                       # 32 Bit
+                tabelle, = struct.unpack_from(e + "I", k, 0x20)
+                breite, zahl = struct.unpack_from(e + "HH", k, 0x2E)
+                wo, kopf = 0x10, "II"
+            ende = tabelle + breite * zahl
+            if zahl and breite >= wo + struct.calcsize(kopf):   # der letzte Abschnitt kann dahinter liegen
+                f.seek(tabelle + breite * (zahl - 1))
+                ab, lang = struct.unpack_from(e + kopf, f.read(breite), wo)
+                ende = max(ende, ab + lang)
+            f.seek(ende)
+            return ende if f.read(4) == b"hsqs" else None
+    except (OSError, struct.error):
+        return None
+
+
+def _aus_abbild(pfad, ab, schalter, namen, hoechstens, frist=20):
+    """unsquashfs liest aus dem Dateisystem in der AppImage und schreibt auf die Standardausgabe; die Datei selbst
+    wird dabei nie gestartet und nichts wird ausgepackt. Mehr als `hoechstens` Bytes oder `frist` Sekunden: b""."""
+    werkzeug = shutil.which("unsquashfs")
+    if not werkzeug or any(n.startswith("-") for n in namen):
+        return b""
+    try:
+        p = subprocess.Popen([werkzeug, "-o", str(ab), "-p", "1", "-da", "8", "-fr", "8", *schalter,
+                              os.path.abspath(pfad), *namen],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return b""
+    daten = b""
+    schluss = time.monotonic() + frist
+    try:
+        fd = p.stdout.fileno()
+        while len(daten) <= hoechstens:
+            rest = schluss - time.monotonic()
+            if rest <= 0 or not select.select([fd], [], [], rest)[0]:
+                daten = b""
+                break
+            stueck = os.read(fd, 65536)
+            if not stueck:
+                break
+            daten += stueck
+    except OSError:
+        daten = b""
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.stdout.close()
+        p.wait()
+    return daten if len(daten) <= hoechstens else b""
+
+
+def _namen_aus(text):
+    """(Name, Name in der eigenen Sprache, Symbolname) aus dem Abschnitt [Desktop Entry]"""
+    werte, drin = {}, False
+    for z in text.splitlines():
+        z = z.strip()
+        if z.startswith("["):
+            drin = z == "[Desktop Entry]"
+        elif drin and "=" in z:
+            k, w = z.split("=", 1)
+            werte.setdefault(k.strip(), "".join(c for c in w.strip() if c.isprintable())[:80])
+    return werte.get("Name") or None, werte.get("Name[%s]" % SPRACHE) or None, werte.get("Icon") or ""
+
+
+def _bild_endung(daten):
+    if daten[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    kopf = daten[:512].lstrip()
+    if kopf.startswith(b"<svg") or (kopf.startswith(b"<?xml") and b"<svg" in daten[:4096]):
+        return ".svg"
+    return ""
+
+
+def _symbol_ablegen(daten, pfad, ordner):
+    endung = _bild_endung(daten)
+    if not endung:
+        return None
+    os.makedirs(ordner, exist_ok=True)
+    ziel = os.path.join(ordner, kurzname(pfad) + endung)
+    with tempfile.NamedTemporaryFile(dir=ordner, prefix=".neu-", delete=False) as f:
+        f.write(daten)
+    os.chmod(f.name, 0o644)
+    os.replace(f.name, ziel)
+    return ziel
+
+
+def _innen_lesen_nur_lesen(pfad, ordner):
+    ab = squashfs_ab(pfad)
+    if ab is None:
+        return None, None, None
+    name = name_lokal = symbol = None
+    symbolname = ""
+    liste = _aus_abbild(pfad, ab, ["-l"], ["*.desktop"], 1 << 20).decode("utf-8", "replace")
+    eintraege = [m.group(1) for m in re.finditer(r"^squashfs-root/([^/\n]+\.desktop)$", liste, re.M)]
+    if eintraege:
+        text = _aus_abbild(pfad, ab, ["-no-wildcards", "-cat"], [eintraege[0]], 256 << 10)
+        name, name_lokal, symbolname = _namen_aus(text.decode("utf-8", "replace"))
+    # Verweise im Abbild loest unsquashfs selbst auf, und zwar nur innerhalb des Abbilds
+    kandidaten = [".DirIcon"]
+    if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", symbolname or ""):
+        kandidaten += [symbolname + ".png", symbolname + ".svg"]
+    for k in kandidaten:
+        daten = _aus_abbild(pfad, ab, ["-no-wildcards", "-cat"], [k], 4 << 20)
+        if daten:
+            try:
+                symbol = _symbol_ablegen(daten, pfad, ordner)
+            except OSError:
+                symbol = None
+            if symbol:
+                break
+    return name, name_lokal, symbol
+
+
+def _innen_lesen_mit_start(pfad, ordner):
+    """Der fruehere Weg: die AppImage packt sich selbst aus (--appimage-extract). Dabei laeuft sie; darum nur,
+    nachdem der Benutzer dem Installieren zugestimmt hat, und nur bei einer echten AppImage vom Typ 2."""
+    name = name_lokal = symbol = None
+    try:
+        with open(pfad, "rb") as f:
+            if f.read(11)[8:11] != b"AI\x02":
+                return name, name_lokal, symbol
+    except OSError:
+        return name, name_lokal, symbol
     tmp = tempfile.mkdtemp(prefix="boskoop-appimage-")
     try:
-        os.chmod(pfad, os.stat(pfad).st_mode | 0o111)
-        for muster in ("*.desktop", ".DirIcon"):
+        wurzel = os.path.join(tmp, "squashfs-root")
+
+        def drin(p):
+            """liegt p wirklich im ausgepackten Ordner? (Verweise nach draussen nicht verfolgen)"""
+            return os.path.realpath(p).startswith(os.path.realpath(wurzel) + os.sep)
+
+        def auspacken(muster):
             subprocess.run([pfad, "--appimage-extract", muster], cwd=tmp, timeout=60,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        wurzel = os.path.join(tmp, "squashfs-root")
-        for d in glob.glob(os.path.join(wurzel, "*.desktop")):
-            text = open(d, encoding="utf-8", errors="replace").read()
-            m = re.search(r"^Name=(.+)$", text, re.M)
-            name = m.group(1).strip() if m else None
-            m = re.search(r"^Name\[%s\]=(.+)$" % SPRACHE, text, re.M)
-            name_de = m.group(1).strip() if m else None
-            break
-        di = os.path.join(wurzel, ".DirIcon")
-        if os.path.islink(di):                         # zeigt meist auf name.png/svg, die noch fehlen
-            ziel = os.readlink(di)
-            subprocess.run([pfad, "--appimage-extract", ziel], cwd=tmp, timeout=60,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            di = os.path.join(wurzel, ziel)
-        if os.path.isfile(di) and os.path.getsize(di) > 0:
-            os.makedirs(SYMBOLE, exist_ok=True)
-            kopf = open(di, "rb").read(256)
-            endung = ".svg" if b"<svg" in kopf or kopf.lstrip().startswith(b"<?xml") else ".png"
-            symbol = os.path.join(SYMBOLE, kurzname(pfad) + endung)
-            shutil.copyfile(di, symbol)
+
+        def folgen(p):
+            """Verweisen im ausgepackten Ordner folgen und ihr Ziel nachholen (zeigt meist auf eine Datei, die
+            noch fehlt). -> Datei im Ordner oder None"""
+            for _i in range(4):
+                if not os.path.islink(p):
+                    break
+                ziel = os.path.normpath(os.path.join(os.path.relpath(os.path.dirname(p), wurzel), os.readlink(p)))
+                if os.path.isabs(ziel) or ziel.startswith(".."):
+                    return None
+                auspacken(ziel)
+                p = os.path.join(wurzel, ziel)
+            return p if os.path.isfile(p) and not os.path.islink(p) and drin(p) else None
+
+        os.chmod(pfad, os.stat(pfad).st_mode | 0o111)
+        for muster in ("*.desktop", ".DirIcon"):
+            auspacken(muster)
+        for d in sorted(glob.glob(os.path.join(wurzel, "*.desktop"))):
+            d = folgen(d)
+            if d and os.path.getsize(d) <= 256 << 10:
+                name, name_lokal, _symbolname = _namen_aus(open(d, encoding="utf-8", errors="replace").read())
+                break
+        di = folgen(os.path.join(wurzel, ".DirIcon"))
+        if di and 0 < os.path.getsize(di) <= 4 << 20:
+            symbol = _symbol_ablegen(open(di, "rb").read(), pfad, ordner)
     except Exception:
         pass
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return name, name_de, symbol
+    return name, name_lokal, symbol
+
+
+def innen_lesen(pfad, symbol_ordner=None, starten_erlaubt=False):
+    """Name und Symbol aus der AppImage. -> (name, name in der eigenen Sprache, symbol_datei|None)
+    Gelesen wird mit unsquashfs (Paket squashfs-tools): die Datei wird dabei nicht gestartet und nicht startbar
+    gemacht, auch eine gerade erst heruntergeladene nicht. Nur mit starten_erlaubt (der Benutzer hat dem
+    Installieren schon zugestimmt) darf sie sich ersatzweise selbst auspacken, falls das Lesen nichts ergibt."""
+    ordner = symbol_ordner or SYMBOLE
+    try:
+        name, name_lokal, symbol = _innen_lesen_nur_lesen(pfad, ordner)
+    except Exception:
+        name = name_lokal = symbol = None
+    if starten_erlaubt and not (name and symbol):
+        n2, l2, s2 = _innen_lesen_mit_start(pfad, ordner)
+        name, name_lokal, symbol = name or n2, name_lokal or l2, symbol or s2
+    return name, name_lokal, symbol
 
 
 def eintragen(pfad):
@@ -118,7 +278,7 @@ def eintragen(pfad):
         else:
             shutil.copy2(pfad, ziel)
     os.chmod(ziel, os.stat(ziel).st_mode | 0o111)
-    name, name_lokal, symbol = innen_lesen(ziel)
+    name, name_lokal, symbol = innen_lesen(ziel, starten_erlaubt=True)
     name = name or anzeigename(ziel)
     os.makedirs(EINTRAEGE, exist_ok=True)
     eintrag = os.path.join(EINTRAEGE, "boskoop-appimage-%s.desktop" % kurzname(ziel))

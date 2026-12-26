@@ -21,7 +21,7 @@ Version: $V
 Architecture: amd64
 Maintainer: miccitant <15572973+miccitant@users.noreply.github.com>
 Installed-Size: $groesse
-Depends: earlyoom, python3, python3-gi, python3-gi-cairo, ffmpeg, gir1.2-gtk-3.0, libc6, libglib2.0-0t64, libgtk-3-0t64, libx11-6, libxi6, libxrandr2, libxcomposite1, libxrender1, libxft2, libxdamage1, libxtst6, libatspi2.0-0t64, libcairo2, libpolkit-agent-1-0, libpolkit-gobject-1-0, libxfixes3, libxext6, libgdk-pixbuf-2.0-0, x11-utils, pulseaudio-utils, libpulse0, libpulse-mainloop-glib0, libnm0, libxfce4panel-2.0-4, gir1.2-poppler-0.18, python3-pikepdf, python3-pil, gir1.2-gstreamer-1.0, gir1.2-gst-plugins-base-1.0, gstreamer1.0-plugins-good, gstreamer1.0-gtk3, wmctrl
+Depends: earlyoom, python3, python3-gi, python3-gi-cairo, ffmpeg, gir1.2-gtk-3.0, libc6, libglib2.0-0t64, libgtk-3-0t64, libx11-6, libxi6, libxrandr2, libxcomposite1, libxrender1, libxft2, libxdamage1, libxtst6, libatspi2.0-0t64, libcairo2, libpolkit-agent-1-0, libpolkit-gobject-1-0, libxfixes3, libxext6, libgdk-pixbuf-2.0-0, x11-utils, pulseaudio-utils, libpulse0, libpulse-mainloop-glib0, libnm0, libxfce4panel-2.0-4, gir1.2-poppler-0.18, python3-pikepdf, python3-pil, gir1.2-gstreamer-1.0, gir1.2-gst-plugins-base-1.0, gstreamer1.0-plugins-good, gstreamer1.0-gtk3, wmctrl, squashfs-tools
 Recommends: gir1.2-secret-1, gstreamer1.0-plugins-bad, gstreamer1.0-pulseaudio, 7zip | p7zip-full, heif-gdk-pixbuf, libheif-examples, zenity, orca, onboard, speech-dispatcher, speech-dispatcher-pico, speech-dispatcher-espeak-ng
 Section: misc
 Priority: optional
