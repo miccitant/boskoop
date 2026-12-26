@@ -66,7 +66,9 @@ stecken. Sie liegt im Mac OS X, das noch auf dem Mac ist (Datei `AppleUSBVideoSu
   `AppleUSBVideoSupport` aus einer Sicherung (Time Machine) oder von einem anderen alten Mac unter
   `/System/Library/Extensions/IOUSBFamily.kext/Contents/PlugIns/AppleUSBVideoSupport.kext/Contents/MacOS/`.
 - Für Profis: `boskoop-isight status`, `sudo boskoop-isight einrichten [DATEI]`, `sudo boskoop-isight laden`.
-  Protokoll: `/var/log/boskoop-isight.log`.
+  Protokoll: `/var/log/boskoop-isight.log`. Von selbst (beim Start) sieht boskoop nur auf der eingebauten Platte
+  nach; angesteckte Datenträger kommen erst dran, wenn du **iSight einschalten** drückst, und auch dann erst nach
+  der eingebauten Platte. Tests ohne Mac: `python3 programme/kamera/pruefen-isight.py`.
 
 Das Auslesen folgt `ift-extract` aus isight-firmware-tools (GPL 2): gleiche Kennung, gleiches Format, gleiche
 Korrekturen an den USB-Beschreibungen.

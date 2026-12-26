@@ -9,12 +9,14 @@ Mac OS X, das noch auf dem Mac liegt (vor der Installation von boskoop also aus 
 einer Datei, die man auswählt (z. B. von einer Sicherung oder einem anderen alten Mac).
 
   boskoop-isight status                  ein Wort: keine | fehlt | laden | bereit
-  sudo boskoop-isight einrichten [DATEI] Firmware suchen (alle Mac-OS-X-Partitionen, nur lesend) oder aus DATEI
-                                         nehmen, nach /lib/firmware/isight.fw legen und die Kamera starten
+  sudo boskoop-isight einrichten [DATEI] Firmware suchen (Mac-OS-X-Partitionen, nur lesend; zuerst die eingebaute
+                                         Platte, dann angesteckte) oder aus DATEI nehmen, nach
+                                         /lib/firmware/isight.fw legen und die Kamera starten
   sudo boskoop-isight laden              Mac OS X schon gelöscht? Holt Apples altes Mac-OS-X-Update (rund 760 MB, von
                                          updates.cdn-apple.com) und löst nur diese eine Datei heraus; Fortschritt als
                                          Zeilen "laden GELADEN GESAMT", "suchen", danach wird die Datei gelöscht
   sudo boskoop-isight auto               (beim Start) wie einrichten, aber nur wenn die Kamera sie braucht, leise
+                                         und nur von der eingebauten Platte
   sudo boskoop-isight nachinstallieren /target
                                          (Installer) die Firmware aus der Live-Sitzung ins neue System mitnehmen
 
@@ -22,12 +24,22 @@ Das Auslesen folgt ift-extract aus isight-firmware-tools (Ronald S. Bultje, Éti
 gleiche Kennung im Treiber, gleiches Format, gleiche Korrekturen an den USB-Beschreibungen. Anders als dort wird
 die ganze Datei durchsucht, so geht es auch mit den Treibern aus Mac OS X 10.6 und 10.7 (zwei Architekturen).
 
+Wer liest was: Was ohne Zutun läuft (auto), nimmt die Firmware nur von der eingebauten Platte. Eine ausgewählte
+DATEI wird mit den Rechten dessen gelesen, der sie ausgewählt hat. Auf einem Datenträger zählt nur die Datei, die
+wirklich dort liegt (keine Verweise). Apples Update wird in einem Ordner nur für root abgelegt und vor dem
+Auspacken mit seiner Prüfsumme verglichen.
+
 boskoop-isight: switch on the built-in iSight of 2006-2008 Macs (firmware read from the Mac's own Mac OS X).
 """
 import glob
+import hashlib
+import json
 import lzma
 import os
+import pwd
+import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -46,6 +58,9 @@ KENNUNG = bytes([0xC2, 0x34, 0x06, 0x7E, 0x05, 0x00, 0x00, 0x00])
 DE = (os.environ.get("LANGUAGE") or os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
       or os.environ.get("LANG") or "").startswith("de")
 
+GROESSTE = 128 * 1024       # die Kamera hat 64 KB Adressraum; echte Firmware ist rund 10 KB gross
+LESEN_BIS = 32 * 1024 * 1024
+
 # Korrekturen wie ift-extract: Apples Firmware meldet falsche USB-Klassen, uvcvideo erkennt die Kamera sonst nicht
 KORREKTUR = [
     (0x2352, bytes([0xEF, 0x02, 0x01])),   # Geräte-Beschreibung: Misc / Interface Association
@@ -62,6 +77,7 @@ def sag(de, en):
 
 
 def log(t):
+    t = "".join(z if z.isprintable() else "?" for z in str(t))       # Dateinamen können Zeilenumbrüche tragen
     try:
         with open(LOG, "a") as d:
             d.write(time.strftime("%Y-%m-%d %H:%M:%S ") + t + "\n")
@@ -120,77 +136,171 @@ def _ab(daten, i):
         i += laenge
     else:
         return None
-    if len(aus) < 0x23C9:          # zu kurz für eine echte iSight-Firmware
+    if len(aus) < 0x23C9 or len(aus) > GROESSTE:       # zu kurz oder zu lang für eine echte iSight-Firmware
         return None
     for ort, wert in KORREKTUR:
         aus[ort:ort + 3] = wert
     return bytes(aus)
 
 
-def aus_datei(pfad):
+def aufrufer():
+    """Wer hat das Programm über pkexec oder sudo gestartet? -> Kontonummer oder None (direkt als root, oder ohne root)."""
+    if os.geteuid() != 0:
+        return None
+    for name in ("PKEXEC_UID", "SUDO_UID"):
+        w = os.environ.get(name, "")
+        if w.isdigit() and int(w) > 0:
+            return int(w)
+    return None
+
+
+def lies_auswahl(pfad):
+    """Eine ausgewählte Datei lesen, und zwar mit den Rechten dessen, der sie ausgewählt hat (nicht als root)."""
+    wer = aufrufer()
+    if wer is None:
+        try:
+            with open(pfad, "rb") as d:
+                return d.read(LESEN_BIS)
+        except OSError:
+            return None
     try:
-        with open(pfad, "rb") as d:
-            daten = d.read(32 * 1024 * 1024)
+        konto = pwd.getpwuid(wer)
+        r = subprocess.run(["head", "-c", str(LESEN_BIS), "--", pfad], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=180,
+                           user=wer, group=konto.pw_gid, extra_groups=os.getgrouplist(konto.pw_name, konto.pw_gid))
+    except (KeyError, OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def aus_datei(pfad):
+    daten = lies_auswahl(pfad)
+    return auslesen(daten) if daten else None
+
+
+def treiber_in(wurzel):
+    """Inhalt von AppleUSBVideoSupport auf dem Datenträger, der unter WURZEL eingehängt ist, oder None.
+    Jeder Teil des Wegs wird einzeln und ohne Verweise geöffnet: Es zählt nur die Datei, die wirklich dort liegt."""
+    schalter = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        fd = os.open(wurzel, schalter | os.O_DIRECTORY)
     except OSError:
         return None
-    return auslesen(daten)
+    try:
+        teile = KEXT.split("/")
+        for t in teile[:-1]:
+            naechster = os.open(t, schalter | os.O_DIRECTORY, dir_fd=fd)
+            os.close(fd)
+            fd = naechster
+        naechster = os.open(teile[-1], schalter | os.O_NONBLOCK, dir_fd=fd)
+        os.close(fd)
+        fd = naechster
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with os.fdopen(fd, "rb") as d:
+            fd = -1
+            return d.read(LESEN_BIS)
+    except OSError:
+        return None
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 # ------------------------------------------------------------------------------------------- Suchen
-def kandidaten():
-    """Pfade zu AppleUSBVideoSupport auf allem, was schon eingehängt ist."""
-    orte = ["/"] + glob.glob("/media/*/*") + glob.glob("/media/*") + glob.glob("/mnt/*") + \
-        glob.glob("/run/media/*/*") + ["/mnt"]
-    for o in orte:
-        p = os.path.join(o, KEXT)
-        if os.path.isfile(p):
-            yield p
+# Eingebaut heisst: die Platte hängt an einem festen Anschluss im Mac (SATA/ATA, im Testrechner auch virtio).
+# Alles andere (USB, FireWire, Kartenleser, Abbilder, verschlüsselte oder zusammengesetzte Laufwerke) gilt als
+# angesteckt: Das kann jemand mitgebracht haben.
+EINGEBAUT = re.compile(r"/(ata\d+|nvme|virtio\d+)/")
+ANGESTECKT = re.compile(r"/(usb\d+|fw\d+|mmc_host)/")
+MAC_DATEISYSTEME = ("hfsplus", "hfs")
 
 
-def mac_partitionen():
+def _ja(wert):
+    return wert in (True, 1, "1", "true")
+
+
+def _eingebaut(knoten):
+    if _ja(knoten.get("hotplug")) or _ja(knoten.get("rm")) or (knoten.get("tran") or "") == "usb":
+        return False
+    name = knoten.get("kname") or ""
+    if not name or "/" in name:
+        return False
+    ort = os.path.realpath(W + "/sys/class/block/" + name)
+    return bool(EINGEBAUT.search(ort)) and not ANGESTECKT.search(ort)
+
+
+def platten():
+    """Alles mit Dateisystem: [(Gerät, Dateisystem, [Einhängepunkte], eingebaut)], Eingebautes zuerst."""
     try:
-        aus = subprocess.run(["lsblk", "-rno", "PATH,FSTYPE,MOUNTPOINT"], capture_output=True, text=True,
-                             timeout=20).stdout
-    except (OSError, subprocess.SubprocessError):
+        aus = subprocess.run(["lsblk", "-J", "-o", "PATH,KNAME,FSTYPE,MOUNTPOINTS,HOTPLUG,RM,TRAN"],
+                             capture_output=True, text=True, timeout=20).stdout
+        baum = json.loads(aus).get("blockdevices") or []
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
         return []
     teile = []
-    for z in aus.splitlines():
-        f = z.split(" ")
-        if len(f) >= 2 and f[1] in ("hfsplus", "hfs") and (len(f) < 3 or not f[2]):
-            teile.append(f[0])
+
+    def gehe(knoten):
+        if knoten.get("fstype") and knoten.get("path"):
+            orte = [o for o in (knoten.get("mountpoints") or []) if o and o.startswith("/")]
+            teile.append((knoten["path"], knoten["fstype"], orte, _eingebaut(knoten)))
+        for kind in knoten.get("children") or []:
+            gehe(kind)
+
+    for knoten in baum:
+        gehe(knoten)
+    teile.sort(key=lambda t: not t[3])
     return teile
 
 
-def suchen():
-    for p in kandidaten():
-        fw = aus_datei(p)
-        log("gefunden: %s -> %s" % (p, "ok" if fw else "keine Firmware darin"))
-        if fw:
-            return fw, p
-    # Mac-OS-X-Partitionen, die noch nicht eingehängt sind: kurz nur lesend einhängen
-    for teil in mac_partitionen():
-        ziel = tempfile.mkdtemp(prefix="boskoop-isight-")
+def _kurz_einhaengen(teil, art):
+    """Eine Mac-OS-X-Partition kurz nur lesend einhängen und den Treiber lesen -> Inhalt oder None."""
+    ziel = tempfile.mkdtemp(prefix="boskoop-isight-")
+    try:
+        r = subprocess.run(["mount", "-t", art, "-o", "ro,nosuid,nodev,noexec", teil, ziel], capture_output=True,
+                           timeout=60)
+        if r.returncode:
+            log("einhängen %s ging nicht: %s" % (teil, r.stderr.decode(errors="replace").strip()))
+            return None
         try:
-            r = subprocess.run(["mount", "-o", "ro,nosuid,nodev,noexec", teil, ziel], capture_output=True,
-                               timeout=60)
-            if r.returncode:
-                log("einhängen %s ging nicht: %s" % (teil, r.stderr.decode(errors="replace").strip()))
-                continue
-            try:
-                p = os.path.join(ziel, KEXT)
-                fw = aus_datei(p) if os.path.isfile(p) else None
-                log("%s: %s" % (teil, "Firmware gefunden" if fw else "kein passender Treiber"))
-                if fw:
-                    return fw, teil
-            finally:
-                subprocess.run(["umount", ziel], capture_output=True, timeout=60)
-        except (OSError, subprocess.SubprocessError) as e:
-            log("%s: %s" % (teil, e))
+            return treiber_in(ziel)
         finally:
-            try:
-                os.rmdir(ziel)
-            except OSError:
-                pass
+            subprocess.run(["umount", ziel], capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        log("%s: %s" % (teil, e))
+        return None
+    finally:
+        try:
+            os.rmdir(ziel)
+        except OSError:
+            pass
+
+
+def suchen(auch_angesteckte=True):
+    """Firmware aus einem Mac OS X auf den Platten holen -> (Firmware, Quelle) oder (None, None).
+    Zuerst die eingebaute Platte; Angestecktes nur, wenn ein Mensch das gerade selbst angestossen hat."""
+    for teil, art, orte, eingebaut in platten():
+        if not eingebaut and not auch_angesteckte:
+            continue
+        if orte:
+            daten = None
+            for ort in orte:
+                daten = treiber_in(ort)
+                if daten:
+                    break
+        elif art in MAC_DATEISYSTEME:
+            daten = _kurz_einhaengen(teil, art)
+        else:
+            continue
+        if not daten:
+            if art in MAC_DATEISYSTEME:
+                log("%s: kein passender Treiber" % teil)
+            continue
+        fw = auslesen(daten)
+        log("%s (%s): %s" % (teil, "eingebaut" if eingebaut else "angesteckt",
+                             "Firmware gefunden" if fw else "keine Firmware im Treiber"))
+        if fw:
+            return fw, teil
     return None, None
 
 
@@ -217,7 +327,7 @@ def starten(warten=12):
     return False
 
 
-def einrichten(datei=None, leise=False):
+def einrichten(datei=None, leise=False, auch_angesteckte=True):
     if datei:
         fw, quelle = aus_datei(datei), datei
         if not fw:
@@ -226,7 +336,7 @@ def einrichten(datei=None, leise=False):
             log("Datei %s: keine Firmware" % datei)
             return 3
     else:
-        fw, quelle = suchen()
+        fw, quelle = suchen(auch_angesteckte)
         if not fw:
             if not leise:
                 sag("Kein Mac OS X mit der iSight-Firmware gefunden. Wähle die Datei „AppleUSBVideoSupport“ aus "
@@ -251,17 +361,20 @@ def einrichten(datei=None, leise=False):
 
 # ------------------------------------------------------------------------------------------- Von Apple laden
 # Apples eigene Combo-Updates für Mac OS X (noch heute auf Apples Server). Darin steckt IOUSBFamily.kext mit
-# AppleUSBVideoSupport. Kleinstes zuerst.
+# AppleUSBVideoSupport. Kleinstes zuerst. Dritter Wert: SHA-256 der Datei; ausgepackt wird nur, was dazu passt.
 APPLE = [
     ("10.5.8", "https://updates.cdn-apple.com/2019/cert/041-85213-20191017-1c7ca848-489c-4562-9a6a-2cfe4e04ccb0/"
-               "MacOSXUpdCombo10.5.8.dmg"),
+               "MacOSXUpdCombo10.5.8.dmg", None),
     ("10.6.8", "https://updates.cdn-apple.com/2019/cert/041-98151-20191017-dd149ff4-aa3a-4b37-8737-f3741b94d9f9/"
-               "MacOSXUpdCombo10.6.8.dmg"),
+               "MacOSXUpdCombo10.6.8.dmg", None),
 ]
-if os.environ.get("ISIGHT_QUELLE"):            # für Tests: "VERSION URL"
-    APPLE = [tuple(os.environ["ISIGHT_QUELLE"].split(" ", 1))]
+if os.environ.get("ISIGHT_QUELLE"):            # für Tests: "VERSION URL [SHA256]"
+    _q = os.environ["ISIGHT_QUELLE"].split(" ")
+    APPLE = [(_q[0], _q[1], _q[2] if len(_q) > 2 else None)]
 ZIELDATEI = "AppleUSBVideoSupport.kext/Contents/MacOS/AppleUSBVideoSupport"
-ABLAGE = os.environ.get("ISIGHT_ABLAGE", "/var/tmp/boskoop-isight")
+# Arbeitsordner nur für root. /var/cache gehört root, dort kann kein anderes Konto etwas vorbereiten.
+ABLAGE = os.environ.get("ISIGHT_ABLAGE", "/var/cache/boskoop-isight")
+ABLAGE_FRUEHER = "/var/tmp/boskoop-isight"
 
 
 def melden(*teile):
@@ -523,7 +636,8 @@ def aus_dmg(dmg, tiefe=0):
 
 
 def auspacken(pfad):
-    """Für Tests und Profis: Firmware-Treiber aus .dmg, .pkg (xar) oder Archive.pax.gz holen."""
+    """Für die Prüfung (pruefen.py lädt dieses Programm als Modul): Firmware-Treiber aus .dmg, .pkg (xar) oder
+    Archive.pax.gz holen."""
     if pfad.endswith(".dmg"):
         return aus_dmg(pfad)
     with open(pfad, "rb") as d:
@@ -533,45 +647,109 @@ def auspacken(pfad):
         return cpio_suchen(entpackt(strom))
 
 
+def ablage_bereit():
+    """Arbeitsordner anlegen oder weiterverwenden. Er muss ein echter Ordner sein, uns gehören und für andere zu sein."""
+    try:
+        os.mkdir(ABLAGE, 0o700)
+    except FileExistsError:
+        st = os.lstat(ABLAGE)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077:
+            raise OSError("%s ist kein eigener Ordner dieses Programms" % ABLAGE)
+    try:        # Rest eines abgebrochenen Versuchs am früheren Ort (nur wenn er wirklich root gehört)
+        st = os.lstat(ABLAGE_FRUEHER)
+        if stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and os.geteuid() == 0:
+            shutil.rmtree(ABLAGE_FRUEHER, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def _reste_weg(ausser):
+    """Im Arbeitsordner alles entfernen, was von früheren Versuchen übrig ist, ausser dem angefangenen Download."""
+    for name in os.listdir(ABLAGE):
+        if name == ausser:
+            continue
+        rest = os.path.join(ABLAGE, name)
+        if os.path.isdir(rest) and not os.path.islink(rest):
+            shutil.rmtree(rest, ignore_errors=True)
+        else:
+            os.remove(rest)
+
+
+def pruefsumme(pfad):
+    h = hashlib.sha256()
+    with open(pfad, "rb") as d:
+        while True:
+            stueck = d.read(1 << 20)
+            if not stueck:
+                return h.hexdigest()
+            h.update(stueck)
+
+
 def laden():
-    os.makedirs(ABLAGE, exist_ok=True)
-    for version, url in APPLE:
-        dmg = os.path.join(ABLAGE, os.path.basename(url))
-        try:
-            melden("quelle", version)
-            herunterladen(url, dmg)
-            melden("suchen")
-            treiber = aus_dmg(dmg)
-        except (OSError, urllib.error.URLError) as e:
-            log("laden %s: %s" % (version, e))
-            melden("fehler", e)
-            treiber = None
-        finally:
-            if os.path.exists(dmg) and not os.environ.get("ISIGHT_BEHALTEN"):
-                os.remove(dmg)
-        fw = auslesen(treiber) if treiber else None
-        log("Apple-Update %s: %s" % (version, "Firmware gefunden" if fw else "keine Firmware"))
-        if fw:
-            ablegen(fw)
-            log("Firmware (%d Bytes) aus Apple-Update %s nach %s" % (len(fw), version, FW))
-            ok = starten()
-            sag("Die iSight-Kamera ist eingeschaltet." if ok else "Firmware ist abgelegt. Die Kamera startet nach "
-                "einem Neustart.", "The iSight camera is switched on." if ok else
-                "Firmware saved. The camera starts after a restart.")
-            return 0
+    try:
+        ablage_bereit()
+    except OSError as e:
+        log("laden: %s" % e)
+        melden("fehler", e)
+        sag("Die Firmware ließ sich nicht von Apple holen.", "Couldn't get the firmware from Apple.")
+        return 4
+    try:
+        for version, url, summe in APPLE:
+            dmg = os.path.join(ABLAGE, os.path.basename(url))
+            try:
+                _reste_weg(os.path.basename(dmg))
+                melden("quelle", version)
+                herunterladen(url, dmg)
+                melden("suchen")
+                if summe and pruefsumme(dmg) != summe:
+                    raise OSError("Die geladene Datei ist nicht Apples Update %s (Prüfsumme passt nicht)" % version)
+                treiber = aus_dmg(dmg)
+            except (OSError, urllib.error.URLError) as e:
+                log("laden %s: %s" % (version, e))
+                melden("fehler", e)
+                treiber = None
+            finally:
+                if os.path.exists(dmg) and not os.environ.get("ISIGHT_BEHALTEN"):
+                    os.remove(dmg)
+            fw = auslesen(treiber) if treiber else None
+            log("Apple-Update %s: %s" % (version, "Firmware gefunden" if fw else "keine Firmware"))
+            if fw:
+                ablegen(fw)
+                log("Firmware (%d Bytes) aus Apple-Update %s nach %s" % (len(fw), version, FW))
+                ok = starten()
+                sag("Die iSight-Kamera ist eingeschaltet." if ok else "Firmware ist abgelegt. Die Kamera startet "
+                    "nach einem Neustart.", "The iSight camera is switched on." if ok else
+                    "Firmware saved. The camera starts after a restart.")
+                return 0
+    finally:
+        if not os.environ.get("ISIGHT_BEHALTEN"):
+            shutil.rmtree(ABLAGE, ignore_errors=True)
     sag("Die Firmware ließ sich nicht von Apple holen. Steht der Mac im Internet?",
         "Couldn't get the firmware from Apple. Is the Mac online?")
     return 4
 
 
 def nachinstallieren(ziel):
-    quelle = "/lib/firmware/isight.fw"
-    if not os.path.isfile(quelle) or not os.path.isdir(os.path.join(ziel, "lib/firmware")):
-        return 0
-    z = os.path.join(ziel, "lib/firmware/isight.fw")
-    if not os.path.exists(z):
-        shutil.copy2(quelle, z)
+    """Installer: die Firmware der Live-Sitzung ins neue System legen (nur wenn dort noch keine liegt)."""
+    quelle = FW
+    ordner = os.path.join(ziel, "lib/firmware")
+    try:
+        if not os.path.isfile(quelle) or not os.path.isdir(ordner) or os.stat(ordner).st_uid != os.geteuid():
+            return 0
+        with open(quelle, "rb") as d:
+            daten = d.read(GROESSTE + 1)
+        if not 0 < len(daten) <= GROESSTE:
+            return 0
+        z = os.path.join(ordner, "isight.fw")
+        # nur neu anlegen: nichts überschreiben und keinem Verweis folgen
+        fd = os.open(z, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "wb") as d:
+            d.write(daten)
         log("Firmware ins neue System übernommen: %s" % z)
+    except FileExistsError:
+        pass
+    except OSError as e:
+        log("nachinstallieren %s: %s" % (ziel, e))
     return 0
 
 
@@ -579,20 +757,6 @@ def main(a):
     befehl = a[0] if a else "status"
     if befehl == "status":
         print(zustand())
-        return 0
-    if befehl == "auspacken" and len(a) == 3:       # für Tests: .dmg/.pkg/.pax.gz -> Treiberdatei
-        t = auspacken(a[1])
-        if not t:
-            return 3
-        with open(a[2], "wb") as d:
-            d.write(t)
-        return 0
-    if befehl == "auslesen" and len(a) == 3:        # für Tests: DATEI ZIEL, ohne root, ohne Kamera
-        fw = aus_datei(a[1])
-        if not fw:
-            return 3
-        with open(a[2], "wb") as d:
-            d.write(fw)
         return 0
     if os.getuid() != 0 and not W:
         sag("Bitte mit sudo starten.", "Please run with sudo.")
@@ -606,12 +770,12 @@ def main(a):
         if z == "fehlt":
             # Kein Mac OS X mehr auf dem Mac (der Normalfall nach der Installation): beim Start ist das kein
             # Fehler. Die Firmware holt man dann in der Knipskiste ("Von Apple laden").
-            einrichten(leise=True)
+            einrichten(leise=True, auch_angesteckte=False)
             return 0
         if z == "laden":
             starten()
         return 0
-    if befehl == "nachinstallieren":
+    if befehl == "nachinstallieren" and "PKEXEC_UID" not in os.environ:     # nur für den Installer
         return nachinstallieren(a[1] if len(a) > 1 else "/target")
     print(__doc__)
     return 1
