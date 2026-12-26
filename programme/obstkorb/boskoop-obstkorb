@@ -50,6 +50,7 @@ LAGER = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".ca
 LUPE = "/usr/local/bin/boskoop-spotlight-fenster"
 # zur Fehlersuche: BOSKOOP_OBSTKORB_PROTOKOLL=datei schreibt jedes Roll-Ereignis mit und wer ihn oeffnet,
 # schliesst und ihm den Fokus nimmt
+STOPP_NACHFRIST = 0.06  # s: so lange nach einem Stopp beim Wischen warten, ob die Finger doch weiterziehen
 PROTOKOLL = open(os.environ["BOSKOOP_OBSTKORB_PROTOKOLL"], "a") if os.environ.get("BOSKOOP_OBSTKORB_PROTOKOLL") else None
 
 
@@ -524,6 +525,7 @@ class Fenster(Gtk.Window):
         self.seite_pos = 0.0   # gezeigte Seite (Kommazahl beim Blaettern)
         self.blaettern = None  # (von, nach, start_us)
         self.finger = None     # (seite_pos beim Anfang, summe_px, letzte_zeit)
+        self.finger_stopp = None  # Zeit des letzten Stopps beim Wischen (zaehlt erst, wenn nichts mehr kommt)
         self.sperre_bis = 0.0
         self.auswahl = None
         self.treffer = None    # Liste bei Suche, sonst None
@@ -1314,7 +1316,8 @@ class Fenster(Gtk.Window):
                 weiter = True
         if self.pos:
             weiter = self.positionen_nachziehen() or weiter
-        if self.finger is not None and time.monotonic() - self.finger[2] > 0.2:
+        if self.finger is not None and (time.monotonic() - self.finger[2] > 0.2 or (
+                self.finger_stopp is not None and time.monotonic() - self.finger_stopp > STOPP_NACHFRIST)):
             self.finger_ende()
             weiter = True
         if self.zieh_rand is not None:
@@ -1856,9 +1859,13 @@ class Fenster(Gtk.Window):
             return True  # Nachschwung nach dem Loslassen (Schwung) nicht als neues Wischen nehmen
         d = dx if abs(dx) >= abs(dy) else dy
         if ev.is_stop:
+            # libinput meldet den Stopp je Richtung: wird beim Wischen eine Richtung kurz still (alte Trackpads
+            # bis 2008 zittern stark, dann springt die senkrechte Richtung staendig zwischen 0 und etwas), kommt
+            # mitten im Wischen ein Stopp. Erst wenn danach nichts mehr kommt, sind die Finger wirklich weg.
             if self.finger is not None:
-                self.finger_ende()
+                self.finger_stopp = jetzt
             return True
+        self.finger_stopp = None
         if self.finger is None:
             self.finger = (self.seite_pos, 0.0, jetzt, 0.0)
             self.blaettern = None
@@ -1883,12 +1890,14 @@ class Fenster(Gtk.Window):
     def finger_ende(self):
         start, summe, _z, tempo = self.finger
         self.finger = None
+        self.finger_stopp = None
         ziel = round(start)
         if summe / self.W > 0.18 or (summe > 0 and tempo > 600):
             ziel += 1
         elif summe / self.W < -0.18 or (summe < 0 and tempo < -600):
             ziel -= 1
-        self.sperre_bis = time.monotonic() + 0.35
+        if abs(summe) > 0.03 * self.W:
+            self.sperre_bis = time.monotonic() + 0.35  # nur nach einem echten Wischen (Nachschwung abhalten)
         self.zu_seite(ziel)
 
     # ---------------------------------------------------------------- Tastatur
