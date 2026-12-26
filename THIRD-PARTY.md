@@ -20,6 +20,7 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | Ulauncher | GPL-3.0 | https://ulauncher.io |
 | apfs-fuse/linux-apfs-rw (apfs-dkms) | GPL-2.0 | https://github.com/linux-apfs/linux-apfs-rw |
 | xf86-input-libinput (Trackpad-Treiber), geändert: höhere Grenze für ScrollPixelDistance | MIT | Ubuntu-Quelle 1.4.0-1ubuntu24.04.1, Änderung in `programme/trackpad-treiber/deb-bauen.sh` |
+| libinput, geändert: Tippen klickt überall, Wischen mit drei Fingern auf alten Trackpads (appletouch) | MIT | Ubuntu-Quelle 1.25.0-1ubuntu3.7, Änderungen in `programme/tippen-ueberall/` |
 | Thunar (Dateimanager), geändert: versteckte Dateien blass, Leertaste für die Übersicht, Umbenennen im Fenster | GPL-2.0 | Linux-Mint-Quelle 4.18.8+mint1, Änderungen in `programme/thunar-blass/versteckt-blass.patch` `uebersicht.patch` und `umbenennen.patch` |
 | xfwm4 (Fenstermanager), geändert: Genie-Effekt beim Minimieren, grüner Knopf = Vollbild | GPL-2.0 | Ubuntu-Quelle 4.18.0-1build3, Änderung in `programme/fenster-genie/genie.patch` |
 | Vosk (Offline-Spracherkennung) mit kleinen Modellen de/en | Apache-2.0 | https://alphacephei.com/vosk |

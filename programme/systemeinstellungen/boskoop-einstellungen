@@ -2989,7 +2989,8 @@ def bereich_hilfen_zeiger(fenster):
     zeilen = [regler(_("Doppelklick-Geschwindigkeit"), 200, 1200, 50, 1400 - dk,
                      lambda v: xset("xsettings", "/Net/DoubleClickTime", "int", int(1400 - v)),
                      links=_("Langsam"), rechts=_("Schnell"))]
-    if shutil.which("schwung"):
+    # Auf Trackpads, die nur einen Finger orten, wanderten die Wischgesten auf vier Finger, die es dort nicht gibt
+    if shutil.which("schwung") and not trackpad_ortet_einen():
         zeilen.append(schalter(_("Mit drei Fingern ziehen"), schwung_conf().get("dreifinger", 0) == 1,
                                dreifinger_setzen,
                                unter=_("Fenster und Dateien mit drei Fingern bewegen, Text markieren. "
@@ -5877,6 +5878,40 @@ def zeigegeraete():
     return tp, maus
 
 
+def trackpad_faehigkeit():
+    """Was das eingebaute Trackpad kann, aus /proc/bus/input/devices: {"mt": orte jeden Finger, "finger": wie
+    viele es zaehlt} oder None. Die Trackpads der MacBooks bis Anfang 2008 (appletouch) orten nur einen Finger
+    und zaehlen hoechstens drei: Wischen geht (libinput-Anpassung in boskoop), Zoomen und vier Finger nicht."""
+    def bits(text):
+        n = 0
+        for w in text.split():
+            n = (n << 64) | int(w, 16)
+        return n
+    best = None
+    for block in lies("/proc/bus/input/devices").split("\n\n"):
+        key = re.search(r"^B: KEY=(.*)$", block, re.M)
+        ab = re.search(r"^B: ABS=(.*)$", block, re.M)
+        if not key or not ab:
+            continue
+        k, a = bits(key.group(1)), bits(ab.group(1))
+        if not (k >> 0x145) & 1 or not a & 1:          # BTN_TOOL_FINGER und ABS_X: ein Trackpad
+            continue
+        finger = 1
+        for bit, n in ((0x14d, 2), (0x14e, 3), (0x14f, 4), (0x148, 5)):
+            if (k >> bit) & 1:
+                finger = max(finger, n)
+        info = {"mt": bool((a >> 0x35) & 1), "finger": finger}
+        if best is None or (info["mt"], info["finger"]) > (best["mt"], best["finger"]):
+            best = info
+    return best
+
+
+def trackpad_ortet_einen():
+    """True bei Trackpads, die nur einen Finger orten (MacBooks bis Anfang 2008)."""
+    f = trackpad_faehigkeit()
+    return bool(f) and not f["mt"]
+
+
 def xf_name(dev):
     return re.sub(r"[^A-Za-z0-9_-]", "_", dev.replace(" ", "_"))
 
@@ -6044,7 +6079,11 @@ def bereich_trackpad(fenster):
                              lambda v: schwung_schreiben({"reibung": round(v, 3)}),
                              links=_("Kurz"), rechts=_("Lang"), marken=[0.998]))
     zoom = [("PINCH", "2", "IN"), ("PINCH", "2", "OUT")]
-    if geste_an(*zoom[0]) is not None:
+    einzel = trackpad_ortet_einen()
+    if einzel:
+        zeilen.append(zeile(_("Ein- oder Auszoomen"),
+                            unter=_("Mit diesem Trackpad nicht mit zwei Fingern. Stattdessen ⌘ + und ⌘ − drücken.")))
+    elif geste_an(*zoom[0]) is not None:
         zeilen.append(schalter(_("Ein- oder Auszoomen"), geste_an(*zoom[0]), lambda w: geste_setzen(zoom, w),
                                unter=_("Mit zwei Fingern auf- oder zuziehen")))
     rz = regler_scrollen_zeile()
@@ -6056,23 +6095,34 @@ def bereich_trackpad(fenster):
         wischen = [schalter(_("Zwischen Seiten streichen"), sc.get("wischen", 1) == 1,
                             lambda w: schwung_schreiben({"wischen": 1 if w else 0}),
                             unter=_("Mit 2 Fingern nach links oder rechts wischen: zurück und vor im Browser und in der Spürnase"))]
-    n = "4" if sc.get("dreifinger") == 1 else "3"
+    n = "4" if sc.get("dreifinger") == 1 and not einzel else "3"
     gesten = [
         (_("Zwischen Schreibtischen wechseln"), [("SWIPE", n, "LEFT"), ("SWIPE", n, "RIGHT")],
          _("Mit {n} Fingern seitlich streichen").format(n=n)),
         (_("Vogelperspektive"), [("SWIPE", n, "UP")], _("Mit {n} Fingern nach oben streichen").format(n=n)),
         (_("Schreibtisch zeigen"), [("SWIPE", n, "DOWN")], _("Mit {n} Fingern nach unten streichen").format(n=n)),
-        (_("Obstkorb"), [("PINCH", "4", "IN")], _("Mit Daumen und drei Fingern zusammenziehen")),
-        (_("Schreibtisch anzeigen"), [("PINCH", "4", "OUT")], _("Mit Daumen und drei Fingern auseinanderziehen")),
     ]
+    if not einzel:
+        gesten += [
+            (_("Obstkorb"), [("PINCH", "4", "IN")], _("Mit Daumen und drei Fingern zusammenziehen")),
+            (_("Schreibtisch anzeigen"), [("PINCH", "4", "OUT")], _("Mit Daumen und drei Fingern auseinanderziehen")),
+        ]
     for titel, g, unter in gesten:
         zustand = geste_an(*g[0])
         if zustand is None:
             wischen.append(zeile(titel, unter=unter))       # ohne Touchegg-Datei nur anzeigen
         else:
             wischen.append(schalter(titel, zustand, lambda w, g=g: geste_setzen(g, w), unter=unter))
-    s.pack_start(gruppe(*wischen, titel=_("Weitere Gesten")), False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Gesten anpassen …"), "touche", "com.github.joseexposito.touche",
+    if einzel:
+        # Ersatz fuer die Gesten, die dieses Trackpad nicht kann, statt Schalter, die nichts bewirken
+        wischen.append(zeile(_("Obstkorb"), unter=_("Mit diesem Trackpad nicht mit vier Fingern. Stattdessen das "
+                                                    "Obstkorb-Symbol im Dock oder eine aktive Ecke („Programme“).")))
+    s.pack_start(gruppe(*wischen, titel=_("Weitere Gesten"),
+                        fuss=_("Dieses Trackpad (MacBooks bis Anfang 2008) zählt bis zu drei Finger, weiß aber nicht, "
+                               "wo sie liegen. Wischen mit drei Fingern geht, Zoomen und Gesten mit vier Fingern "
+                               "nicht.") if einzel else None), False, False, 0)
+    s.pack_start(knopfleiste(*([knopf(_("Aktive Ecken …"), lambda: fenster.zeige("dock"))] if einzel else []),
+                             programm_knopf(_("Gesten anpassen …"), "touche", "com.github.joseexposito.touche",
                                             befehle=["touche"]),
                              programm_knopf(_("Weitere Optionen …"), "xfce-mouse-settings",
                                             befehle=["xfce4-mouse-settings"])), False, False, 0)

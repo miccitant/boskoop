@@ -1,0 +1,67 @@
+--- src/evdev-mt-touchpad-gestures.c
++++ src/evdev-mt-touchpad-gestures.c
+@@ -860,6 +860,17 @@
+ 		tp_gesture_handle_event(tp, GESTURE_EVENT_HOLD_TIMEOUT, time);
+ }
+ 
++/* boskoop: Trackpads, die nur einen Finger orten, aber melden, wie viele
++ * Finger aufliegen (appletouch, MacBooks bis Anfang 2008). Zoomen geht dort
++ * nicht, Wischen mit drei oder vier Fingern aber schon: alle Finger bewegen
++ * sich gemeinsam, der eine geortete Finger reicht. */
++static inline bool
++tp_gesture_swipe_only(struct tp_dispatch *tp)
++{
++	return !tp->gesture.enabled && !tp->semi_mt &&
++	       tp->num_slots == 1 && tp->ntouches > 2;
++}
++
+ static void
+ tp_gesture_detect_motion_gestures(struct tp_dispatch *tp, uint64_t time)
+ {
+@@ -904,7 +915,8 @@
+ 
+ 	/* If we have more fingers than slots, we don't know where the
+ 	 * fingers are. Default to swipe */
+-	if (tp->gesture.enabled && tp->gesture.finger_count > 2 &&
++	if ((tp->gesture.enabled || tp_gesture_swipe_only(tp)) &&
++	    tp->gesture.finger_count > 2 &&
+ 	    tp->gesture.finger_count > tp->num_slots) {
+ 		tp_gesture_handle_event(tp, GESTURE_EVENT_SWIPE, time);
+ 		return;
+@@ -1078,6 +1090,22 @@
+ 		if (ntouches == 2)
+ 			tp_gesture_handle_event(tp, GESTURE_EVENT_SCROLL, time);
+ 
++		/* boskoop: drei oder mehr Finger ohne Mehrfinger-Ortung:
++		 * die Zusatzfinger sind Kopien des einen echten, das
++		 * reicht fuer Wischen (siehe tp_gesture_swipe_only) */
++		if (ntouches > 2 && tp_gesture_swipe_only(tp)) {
++			first = touches[0];
++			second = touches[1];
++			tp->gesture.initial_time = time;
++			first->gesture.initial = first->point;
++			second->gesture.initial = second->point;
++			tp->gesture.touches[0] = first;
++			tp->gesture.touches[1] = second;
++			tp_gesture_handle_event(tp,
++						GESTURE_EVENT_FINGER_DETECTED,
++						time);
++		}
++
+ 		return;
+ 	}
+ 
+--- src/evdev-mt-touchpad.c
++++ src/evdev-mt-touchpad.c
+@@ -3785,7 +3785,10 @@
+ 		tp->jump.detection_disabled = true;
+ 
+ 	device->seat_caps |= EVDEV_DEVICE_POINTER;
+-	if (tp->gesture.enabled)
++	/* boskoop: auch Trackpads mit nur einem georteten Finger, die
++	 * drei Finger zaehlen, koennen wischen (tp_gesture_swipe_only) */
++	if (tp->gesture.enabled ||
++	    (!tp->semi_mt && tp->num_slots == 1 && tp->ntouches > 2))
+ 		device->seat_caps |= EVDEV_DEVICE_GESTURE;
+ 
+ 	return true;
