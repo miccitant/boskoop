@@ -19,6 +19,8 @@
 #include <linux/workqueue.h>
 #include <linux/debugfs.h>
 #include <linux/uaccess.h>
+#include <linux/moduleparam.h>
+#include <linux/sysfs.h>
 #include "sbshc.h"
 
 /* boskoop: aus drivers/acpi/internal.h (exportiert, aber nicht in den oeffentlichen Headern) */
@@ -419,11 +421,60 @@ static const struct file_operations versuch_fops = {
 	.llseek = default_llseek,
 };
 
+/*
+ * boskoop: Ladelimit fuer den Alltag. /sys/module/sbshc/parameters/lader_sperre
+ *   echo Y > ...  Laden anhalten (ChargerMode INHIBIT_CHARGE), echo N > ...  wieder laden
+ *   cat ...       Y/N laut ChargerStatus Bit 0 (CHARGE_INHIBITED) des Ladegeraets
+ * Gemessen am MacBook4,1 (2026-12-26): Ladestrom faellt binnen 15 s von 2,1 A auf 0, nach N laedt er sofort
+ * weiter. Der SMC vergisst die Sperre, wenn das Netzteil neu eingesteckt wird; akku-limit-sbs setzt sie dann neu.
+ */
+static bool lader_sperre_soll;
+
+static int lader_sperre_schreiben(bool an)
+{
+	u8 d[2] = { an ? 0x01 : 0x00, 0 };
+
+	if (!versuch_hc)
+		return -ENODEV;
+	return acpi_smbus_write(versuch_hc, SMBUS_WRITE_WORD, ACPI_SBS_CHARGER, 0x12, d, 2);
+}
+
+static int lader_sperre_set(const char *val, const struct kernel_param *kp)
+{
+	bool an;
+	int r = kstrtobool(val, &an);
+
+	if (r)
+		return r;
+	lader_sperre_soll = an;
+	if (!versuch_hc)
+		return 0;	/* wird beim Erkennen des Busses gesetzt */
+	return lader_sperre_schreiben(an);
+}
+
+static int lader_sperre_get(char *buf, const struct kernel_param *kp)
+{
+	int w;
+
+	if (versuch_hc && !versuch_wort(ACPI_SBS_CHARGER, 0x13, &w))
+		return sysfs_emit(buf, "%c\n", (w & 0x0001) ? 'Y' : 'N');
+	return sysfs_emit(buf, "%c\n", lader_sperre_soll ? 'Y' : 'N');
+}
+
+static const struct kernel_param_ops lader_sperre_ops = {
+	.set = lader_sperre_set,
+	.get = lader_sperre_get,
+};
+module_param_cb(lader_sperre, &lader_sperre_ops, NULL, 0644);
+MODULE_PARM_DESC(lader_sperre, "Laden anhalten (Y) oder erlauben (N), Smart-Battery-Ladegeraet");
+
 static void versuch_an(struct acpi_smb_hc *hc)
 {
 	if (versuch_hc)
 		return;
 	versuch_hc = hc;
+	if (lader_sperre_soll)
+		lader_sperre_schreiben(true);
 	versuch_dir = debugfs_create_dir("boskoop-sbshc", NULL);
 	debugfs_create_file("lader", 0600, versuch_dir, NULL, &versuch_fops);
 }
@@ -432,6 +483,8 @@ static void versuch_aus(struct acpi_smb_hc *hc)
 {
 	if (versuch_hc != hc)
 		return;
+	if (lader_sperre_soll)
+		lader_sperre_schreiben(false);	/* ohne Treiber niemand, der die Sperre wieder loest */
 	debugfs_remove_recursive(versuch_dir);
 	versuch_dir = NULL;
 	versuch_hc = NULL;

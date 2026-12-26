@@ -42,6 +42,8 @@ put $C/programme/akku-limit/boskoop-akku-sbs.service etc/systemd/system/boskoop-
 put $C/programme/akku-limit/boskoop-akku-sbs-auffrischen.service etc/systemd/system/boskoop-akku-sbs-auffrischen.service 644
 put $C/programme/akku-limit/boskoop-akku-sbs-auffrischen.timer etc/systemd/system/boskoop-akku-sbs-auffrischen.timer 644
 put $C/programme/akku-limit/boskoop-akku-sbs-treiber.service etc/systemd/system/boskoop-akku-sbs-treiber.service 644
+put $C/programme/akku-limit/akku-limit-sbs           usr/local/sbin/akku-limit-sbs 755
+put $C/programme/akku-limit/akku-limit-sbs.service   etc/systemd/system/akku-limit-sbs.service 644
 for f in sbshc.c sbshc.h Makefile dkms.conf; do put "$C/programme/akku-sbs/$f" "usr/share/boskoop/akku-sbs/$f" 644; done
 # nur auf Macs mit Apple-SMC starten
 sed -i '/^\[Unit\]/a ConditionPathExists=/sys/devices/platform/applesmc.768' "$R/etc/systemd/system/akku-limit.service"

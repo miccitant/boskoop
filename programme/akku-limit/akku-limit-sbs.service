@@ -1,0 +1,12 @@
+[Unit]
+Description=Akku-Ladelimit fuer MacBooks mit Smart Battery (2006-2008)
+ConditionPathExists=/sys/module/sbshc/parameters/lader_sperre
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/local/sbin/akku-limit-sbs
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
