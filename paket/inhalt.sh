@@ -633,6 +633,7 @@ A=$C/programme/apfelmenue
 put $A/boskoop-apfel usr/local/bin/boskoop-apfel 755
 put $A/boskoop-apfelmenue usr/local/bin/boskoop-apfelmenue 755
 put $A/boskoop-apfelmenue-zeigen usr/local/bin/boskoop-apfelmenue-zeigen 755
+put $A/boskoop-seriennummer.tmpfiles etc/tmpfiles.d/boskoop-seriennummer.conf 644
 put $A/apfelmenue-konto usr/share/boskoop/apfelmenue/apfelmenue-konto 755
 put $A/boskoop-apfelmenue.desktop usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop 644
 put $A/autostart-boskoop-apfelmenue.desktop etc/xdg/autostart/boskoop-apfelmenue.desktop 644

@@ -14,6 +14,9 @@ install -Dm755 "$D/apfelmenue-konto" /usr/share/boskoop/apfelmenue/apfelmenue-ko
 install -Dm644 "$D/boskoop-apfelmenue.desktop" /usr/share/boskoop/apfelmenue/boskoop-apfelmenue.desktop
 install -Dm644 "$D/autostart-boskoop-apfelmenue.desktop" /etc/xdg/autostart/boskoop-apfelmenue.desktop
 install -Dm644 "$D/boskoop-programme.desktop" /usr/share/applications/boskoop-programme.desktop
+# Seriennummer fuer "Ueber diesen Mac" lesbar (beim Start und gleich jetzt)
+install -Dm644 "$D/boskoop-seriennummer.tmpfiles" /etc/tmpfiles.d/boskoop-seriennummer.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/boskoop-seriennummer.conf 2>/dev/null || true
 install -Dm644 "$(datei boskoop-apfel.svg iso/boskoop-apfel.svg)" /usr/share/icons/hicolor/scalable/apps/boskoop-apfel.svg
 gtk-update-icon-cache -f -q /usr/share/icons/hicolor 2>/dev/null || true
 # Englische Texte (die Programme sind Deutsch geschrieben)

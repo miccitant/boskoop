@@ -48,6 +48,9 @@ fi
 # Systemdienste neu einlesen (geaenderte .service/.timer-Dateien)
 if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
 
+# Seriennummer fuer "Ueber diesen Mac" sofort lesbar (sonst erst nach dem naechsten Start)
+if [ -d /run/systemd/system ]; then systemd-tmpfiles --create /etc/tmpfiles.d/boskoop-seriennummer.conf >/dev/null 2>&1 || true; fi
+
 # Energiemodus: neue Teile einschalten, wenn es den Energiemodus auf diesem Mac gibt (nicht entfernt wurde)
 if systemctl is-enabled leise.service >/dev/null 2>&1; then
     systemctl enable leise-spiel.path >/dev/null 2>&1 || true
