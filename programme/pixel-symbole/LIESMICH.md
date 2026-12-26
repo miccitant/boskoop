@@ -50,6 +50,10 @@ bis 16 px lesbar.
   (systemd-Timer `boskoop-kalender.timer`: beim Start, stündlich und kurz nach Mitternacht).
 - boskoops eigene Einträge (Programme, Spotlight, Kalender, Kontakte, iCloud …) heißen `boskoop-…`
   und liegen zusätzlich in hicolor.
+- Themen in den Konten (`~/.local/share/icons`) bearbeitet immer das Konto selbst: Einrichtung, Kalenderblatt und
+  `zurueck.sh` rufen dafür `boskoop-als-konto ORDNER BEFEHL` auf, das den Befehl mit den Rechten des Kontos
+  ausführt. Mit Systemrechten wird nur in `/usr/share/icons` geschrieben, und nur in Themen, die root gehören.
+  Prüfung (Wegwerf-System, als root): `BOSKOOP_WEGWERF=1 sh programme/pixel-symbole/pruefen-konten.sh`.
 - Updatefest: apt fasst WhiteSur, `/usr/local` und die Konten nicht an.
 
 ## Motive ändern

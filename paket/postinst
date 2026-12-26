@@ -1,6 +1,7 @@
 #!/bin/sh
 # boskoop-Paket: nach Installation und jedem Update. Bricht nie ab (ein Fehler hier soll kein Update blockieren).
-# Fasst keine Benutzerkonten an: was jemand selbst eingestellt hat, bleibt.
+# Fasst keine Benutzerkonten an: was jemand selbst eingestellt hat, bleibt. Wo doch etwas in einem Konto
+# nachzuziehen ist (Symbolthema im Konto, Flatpak im Konto), macht es das Konto selbst (boskoop-als-konto).
 [ "$1" = configure ] || exit 0
 
 # Einstellungen, die man selbst aendern darf: fehlende Datei aus der Vorgabe anlegen,
@@ -207,7 +208,11 @@ T=/usr/share/flatpak/triggers/boskoop-fensterklasse.trigger
 # LocalSend heisst Brieftaube (Menue, Obstkorb, Dock): schon installierte Flatpaks sofort umbenennen
 T=/usr/share/flatpak/triggers/boskoop-namen.trigger
 [ -x "$T" ] && [ -d /var/lib/flatpak ] && "$T" /var/lib/flatpak >/dev/null 2>&1 || true
-for h in /home/*/.local/share/flatpak; do [ -x "$T" ] && [ -d "$h" ] && "$T" "$h" >/dev/null 2>&1 || true; done
+# Flatpaks, die nur in einem Konto installiert sind: das Konto benennt sie mit seinen eigenen Rechten um
+K=/usr/local/sbin/boskoop-als-konto
+if [ -x "$T" ] && [ -x "$K" ]; then
+    for h in /home/*; do "$K" "$h" "$T" "$h/.local/share/flatpak" >/dev/null 2>&1 || true; done
+fi
 # Spuernase: Systemordner der Startplatte ausblenden wie am Mac (/.hidden, nur die Anzeige; jeder Name nur einmal)
 [ -x /usr/local/sbin/boskoop-systemordner-ausblenden ] && /usr/local/sbin/boskoop-systemordner-ausblenden >/dev/null 2>&1 || true
 exit 0

@@ -1,30 +1,53 @@
 #!/bin/sh
 # Legt das heutige Kalenderblatt (Symbol mit Datum) in alle boskoop-pixel-Ordner und in den Satz "Feinschliff".
 # Laeuft taeglich kurz nach Mitternacht, beim Start und nach dem Aufwachen (boskoop-kalender.timer).
-Q=/usr/share/boskoop/pixel-symbole
-f=$Q/symbole/kalender/$(date +%-d).svg
-[ -f "$f" ] || exit 0
-namen=$(awk '$1=="kalender"{ $1=""; print }' "$Q/namen.txt")
-neu() { # $1 = Theme-Ordner, $2 = Unterordner mit den Symbolen
-    z=$1/$2; [ -d "$z" ] && [ -w "$z" ] || return 0
+#   boskoop-kalender-heute           Symbolthemen des Systems (/usr/share/icons), danach jedes Konto
+#   boskoop-kalender-heute --konto   nur die Themen im eigenen Konto (~/.local/share/icons)
+# Mit Systemrechten fasst es nur die Themen des Systems an. Liegt ein Thema in einem Konto, frischt es das Blatt
+# dort mit den Rechten dieses Kontos auf (boskoop-als-konto), nie als root.
+W=${BOSKOOP_WURZEL:-}      # nur fuer die Pruefung (pruefen-konten.sh): alles unter diesem Ordner statt unter /
+Q=$W/usr/share/boskoop/pixel-symbole
+tag=$(date +%-d)
+blatt=$Q/symbole/kalender/$tag.svg
+# zweiter Satz (programme/feinschliff-symbole): dieselben Namen, eigenes Blatt; dunkel zeigt auf denselben Ordner
+fein=$W/usr/share/boskoop/feinschliff-symbole/symbole/kalender/$tag.svg
+namen=$(awk '$1=="kalender"{ $1=""; print }' "$Q/namen.txt" 2>/dev/null)
+neu() { # $1 = Theme-Ordner, $2 = Unterordner mit den Symbolen, $3 = Blatt von heute
+    z=$1/$2; f=$3
+    [ -f "$f" ] && [ -d "$z" ] && [ -w "$z" ] || return 0
+    # nur Ordner, die dem gehoeren, der hier arbeitet (System: root, Konto: das Konto selbst)
+    [ -O "$1" ] && [ -O "$z" ] || return 0
     geaendert=
     for n in $namen; do
         case "$2" in boskoop-pixel/scalable|symbole) ;; *) case "$n" in boskoop-*) ;; *) continue;; esac;; esac
         cmp -s "$f" "$z/$n.svg" && continue
-        cp "$f" "$z/$n.svg.neu" && chown --reference="$z" "$z/$n.svg.neu" && mv "$z/$n.svg.neu" "$z/$n.svg"
+        rm -f "$z/$n.svg.neu"
+        cp "$f" "$z/$n.svg.neu" && mv -f "$z/$n.svg.neu" "$z/$n.svg"
         geaendert=1
     done
     [ -n "$geaendert" ] || return 0
     touch "$1"
     if [ -f "$1/icon-theme.cache" ]; then
-        gtk-update-icon-cache -f -q "$1" 2>/dev/null && chown --reference="$1" "$1/icon-theme.cache"
+        gtk-update-icon-cache -f -q "$1" 2>/dev/null
     fi
+    return 0
 }
-for t in /usr/share/icons/WhiteSur* /home/*/.local/share/icons/WhiteSur*; do neu "$t" boskoop-pixel/scalable; done
-neu /usr/share/icons/hicolor scalable/apps
-# zweiter Satz (programme/feinschliff-symbole): dieselben Namen, eigenes Blatt; dunkel zeigt auf denselben Ordner
-f=/usr/share/boskoop/feinschliff-symbole/symbole/kalender/$(date +%-d).svg
-if [ -f "$f" ]; then
-    for t in /usr/share/icons/boskoop-feinschliff /home/*/.local/share/icons/boskoop-feinschliff; do neu "$t" symbole; done
+
+if [ "$1" = --konto ]; then
+    [ "$(id -u)" != 0 ] && [ -n "$HOME" ] || exit 0
+    for t in "$HOME"/.local/share/icons/WhiteSur*; do neu "$t" boskoop-pixel/scalable "$blatt"; done
+    neu "$HOME/.local/share/icons/boskoop-feinschliff" symbole "$fein"
+    exit 0
+fi
+
+for t in "$W"/usr/share/icons/WhiteSur*; do neu "$t" boskoop-pixel/scalable "$blatt"; done
+neu "$W/usr/share/icons/hicolor" scalable/apps "$blatt"
+neu "$W/usr/share/icons/boskoop-feinschliff" symbole "$fein"
+# Themen in den Konten: jedes Konto fuer sich, mit seinen eigenen Rechten
+K=$W/usr/local/sbin/boskoop-als-konto
+if [ "$(id -u)" = 0 ] && [ -x "$K" ]; then
+    for h in "$W"/home/*; do
+        "$K" "$h" env BOSKOOP_WURZEL="$W" "$W/usr/local/bin/boskoop-kalender-heute" --konto >/dev/null 2>&1
+    done
 fi
 exit 0

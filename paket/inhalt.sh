@@ -543,8 +543,9 @@ put $PK/boskoop-papierkorb-leeren usr/local/bin/boskoop-papierkorb-leeren 755
 
 # ---------- Pixel-Symbole (postinst baut sie in die WhiteSur-Themen ein) ----------
 PS=$C/programme/pixel-symbole
-mkdir -p "$R/usr/share/boskoop/pixel-symbole"; rsync -a --exclude LIESMICH.md --exclude quelle "$PS/" "$R/usr/share/boskoop/pixel-symbole/quelle/"
+mkdir -p "$R/usr/share/boskoop/pixel-symbole"; rsync -a --exclude LIESMICH.md --exclude quelle --exclude "pruefen*" "$PS/" "$R/usr/share/boskoop/pixel-symbole/quelle/"
 put $PS/boskoop-kalender-heute   usr/local/bin/boskoop-kalender-heute 755
+put $PS/boskoop-als-konto        usr/local/sbin/boskoop-als-konto 755
 put $PS/boskoop-kalender.service etc/systemd/system/boskoop-kalender.service 644
 put $PS/boskoop-kalender.timer   etc/systemd/system/boskoop-kalender.timer 644
 
