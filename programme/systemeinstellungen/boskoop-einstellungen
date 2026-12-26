@@ -7985,11 +7985,54 @@ FIREWALL_SYMBOL = {"kdeconnect": "kdeconnect", "brieftaube": "localsend", "brief
                    "airplay": "audio-speakers"}
 
 
+FIREWALL_STAND = {}      # zuletzt gelesen: Zuhause-Netze und gerade verbundene Netze (boskoop-firewall liste)
+
+
 def firewall_freigaben():
     try:
-        return json.loads(run(FIREWALL, "liste", timeout=10) or "{}").get("freigaben", [])
+        d = json.loads(run(FIREWALL, "liste", timeout=20) or "{}")
+        FIREWALL_STAND.clear()
+        FIREWALL_STAND.update({"zuhause": d.get("zuhause", []), "netze": d.get("netze", [])})
+        return d.get("freigaben", [])
     except (ValueError, AttributeError):
         return []
+
+
+def firewall_netze_gruppe(meldung):
+    """Wo die Freigaben gelten: jedes gerade verbundene Netz und jedes gemerkte Zuhause mit einem Schalter."""
+    zeilen, gesehen = [], set()
+    netze = [dict(n, verbunden=True) for n in FIREWALL_STAND.get("netze", [])]
+    netze += [dict(n, zuhause=True, verbunden=False) for n in FIREWALL_STAND.get("zuhause", [])]
+    for n in netze:
+        u = n.get("uuid")
+        if not u or u in gesehen:
+            continue
+        gesehen.add(u)
+
+        def umlegen(w, fertig, u=u):
+            im_hintergrund(lambda: ok("pkexec", FIREWALL, "zuhause" if w else "unterwegs", u, timeout=120),
+                           lambda geklappt: fertig(geklappt) or meldung.set_text(
+                               "" if geklappt else _("Die Firewall konnte nicht geändert werden.")))
+        if n["verbunden"]:
+            unter = _("Verbunden · Freigaben gelten hier") if n.get("zuhause") else \
+                _("Verbunden · Freigaben sind hier zu")
+        else:
+            unter = _("Nicht verbunden")
+        r = schalter_zurueck(n.get("name") or u, n.get("zuhause"), umlegen, unter=unter)
+        if n["verbunden"]:
+            r.schalter.connect("notify::active", lambda sw, _p, r=r: r.unter.set_text(
+                _("Verbunden · Freigaben gelten hier") if sw.get_active() else _("Verbunden · Freigaben sind hier zu")))
+        bild = Gtk.Image.new_from_icon_name(
+            "network-wired-symbolic" if n.get("art") == "kabel" else "network-wireless-symbolic",
+            Gtk.IconSize.LARGE_TOOLBAR)
+        r.get_child().pack_start(bild, False, False, 0)
+        r.get_child().reorder_child(bild, 0)
+        zeilen.append(r)
+    if not zeilen:
+        zeilen.append(zeile(_("Gerade mit keinem Netz verbunden.")))
+    return gruppe(*zeilen, titel=_("Zuhause-Netze"),
+                  fuss=_("Freigaben gelten nur in Netzen, die du als Zuhause gemerkt hast. In einem fremden WLAN "
+                         "(Café, Hotel, Zug) bleiben sie zu, auch für erlaubte Programme."))
 
 
 def firewall_dialog(fenster, liste):
@@ -8027,20 +8070,24 @@ def firewall_dialog(fenster, liste):
         zeilen.append(zeile(_("Noch kein Programm.")))
     box.pack_start(gruppe(*zeilen), False, False, 0)
     box.pack_start(meldung, False, False, 0)
+    box.pack_start(firewall_netze_gruppe(meldung), False, False, 0)
     fragen = "fragen=0" not in lies(FIREWALL_FRAGE_CONF).replace(" ", "")
 
     def fragen_setzen(w):
         try:
             os.makedirs(os.path.dirname(FIREWALL_FRAGE_CONF), exist_ok=True)
+            andere = [z for z in lies(FIREWALL_FRAGE_CONF).splitlines()      # fremd=, hinweis_zuhause= bleiben
+                      if z.strip() and z.split("=")[0].strip() != "fragen"]
             with sicher_schreiben(FIREWALL_FRAGE_CONF) as f:
-                f.write("fragen=%d\n" % (1 if w else 0))
+                f.write("".join(z + "\n" for z in andere) + "fragen=%d\n" % (1 if w else 0))
         except OSError:
             pass
     box.pack_start(gruppe(schalter(_("Nachfragen, wenn ein Programm blockiert wird"), fragen, fragen_setzen,
                                    unter=_("Nur wenn ein Programm auf diesem Mac wirklich auf eine Verbindung "
-                                           "wartet. Fremde Zugriffsversuche stören dich nicht.")),
+                                           "wartet. Fremde Zugriffsversuche stören dich nicht. In einem Netz, "
+                                           "das nicht Zuhause ist, kommt ein Hinweis zum Merken.")),
                           fuss=_("Erlaubt heißt: Geräte im selben Netz (zum Beispiel dein iPhone im WLAN) "
-                                 "kommen durch, zu Hause genauso wie in einem fremden WLAN. Aus dem Internet "
+                                 "kommen durch, aber nur in deinen Zuhause-Netzen. Aus dem Internet "
                                  "bleibt alles gesperrt.")), False, False, 0)
     d.show_all()
     d.run()

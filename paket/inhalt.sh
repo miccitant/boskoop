@@ -615,6 +615,11 @@ put $FW/boskoop-firewall-frage usr/local/bin/boskoop-firewall-frage 755
 put $FW/autostart-boskoop-firewall-frage.desktop etc/xdg/autostart/boskoop-firewall-frage.desktop 644
 put $FW/at.macfixer.boskoop-firewall.policy usr/share/polkit-1/actions/at.macfixer.boskoop-firewall.policy 644
 put $FW/49-boskoop-firewall.rules etc/polkit-1/rules.d/49-boskoop-firewall.rules 644
+# Freigaben nur im Zuhause-Netz: NetworkManager meldet Verbinden/Trennen (pre-up/pre-down: schon vorher zu)
+put $FW/50-boskoop-firewall etc/NetworkManager/dispatcher.d/50-boskoop-firewall 755
+mkdir -p "$R/etc/NetworkManager/dispatcher.d/pre-up.d" "$R/etc/NetworkManager/dispatcher.d/pre-down.d"
+ln -sf ../50-boskoop-firewall "$R/etc/NetworkManager/dispatcher.d/pre-up.d/50-boskoop-firewall"
+ln -sf ../50-boskoop-firewall "$R/etc/NetworkManager/dispatcher.d/pre-down.d/50-boskoop-firewall"
 # Tempo und Datenschutz (Systemarbeiten fuer die Systemeinstellungen, per pkexec)
 put $C/programme/besser/boskoop-pflege usr/local/sbin/boskoop-pflege 755
 put $C/programme/besser/at.macfixer.boskoop-pflege.policy usr/share/polkit-1/actions/at.macfixer.boskoop-pflege.policy 644

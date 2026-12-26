@@ -7,7 +7,20 @@ D=$(cd "$(dirname "$0")" && pwd)
 PY=${PY:-python3}
 T=$(mktemp -d); L1=; L2=; L3=; L4=; trap 'kill $L1 $L2 $L3 $L4 2>/dev/null; rm -rf "$T"' EXIT
 export BOSKOOP_FIREWALL_DATEI=$T/freigaben.json BOSKOOP_FIREWALL_UFW=$T/ufw BOSKOOP_FIREWALL=$T/helfer
+export BOSKOOP_FIREWALL_NMCLI=$T/nmcli NM_AKTIV=$T/nm-aktiv NM_ALLE=$T/nm-alle
 printf '#!/bin/sh\necho "$*" >> %s/ufw.log\n' "$T" > $T/ufw; chmod +x $T/ufw
+# NetworkManager zum Mitspielen: verbunden ist, was in nm-aktiv steht (GERAET:UUID:TYP:NAME), gespeichert nm-alle
+cat > $T/nmcli <<'NM'
+#!/bin/sh
+[ -n "${NM_AUS:-}" ] && exit 8
+if [ "$6" = "--active" ]; then [ -f "$NM_AKTIV" ] && cat "$NM_AKTIV"; exit 0; fi
+if [ "$5" = show ]; then grep -i "^[^:]*:$6:" "$NM_ALLE" | head -1 | awk -F: '{print $4; print $3}' | grep . || exit 10; exit 0; fi
+exit 1
+NM
+chmod +x $T/nmcli
+HEIM=11111111-1111-1111-1111-111111111111; CAFE=22222222-2222-2222-2222-222222222222
+printf 'wlp3s0:%s:802-11-wireless:Daheim\nwlp3s0:%s:802-11-wireless:Café\nenp0s20u1:33333333-3333-3333-3333-333333333333:802-3-ethernet:iPhone USB\n' $HEIM $CAFE > $T/nm-alle
+printf 'wlp3s0:%s:802-11-wireless:Daheim\n' $HEIM > $T/nm-aktiv
 printf '#!/bin/sh\nexec %s -I %s/boskoop-firewall "$@"\n' "$PY" "$D" > $T/helfer; chmod +x $T/helfer
 F=0
 ja() { if eval "$2"; then echo "ok   $1"; else echo "FEHLT $1"; F=$((F+1)); fi; }
@@ -17,11 +30,12 @@ liste() { $H liste | $PY -c "import json,sys; d={e['id']:e for e in json.load(sy
 
 $H vorgaben
 ja "Vorgaben angelegt und an" '[ "$(liste "d[\"kdeconnect\"][\"an\"], d[\"airplay\"][\"an\"]")" = "True True" ]'
-ja "KDE Connect nur aus dem lokalen Netz" 'grep -q "^allow from 192.168.0.0/16 to any port 1714:1764 proto tcp comment boskoop KDE Connect" $T/ufw.log'
-ja "keine offene Regel fuer alle" '! grep -q "from any\|^allow [0-9]" $T/ufw.log'
+ja "KDE Connect nur aus dem lokalen Netz, nur im Zuhause-WLAN" 'grep -q "^allow in on wlp3s0 from 192.168.0.0/16 to any port 1714:1764 proto tcp comment boskoop KDE Connect" $T/ufw.log'
+ja "keine offene Regel fuer alle" '! grep -q "from any\|^allow [0-9]\|^allow from" $T/ufw.log'
+ja "erstes Mal: verbundenes Netz gilt als Zuhause (mit Hinweis)" '[ "$(liste "[n[\"name\"] for n in json.load(open(\"$T/freigaben.json\"))[\"uebernommen\"]]")" = "['"'"'Daheim'"'"']" ]'
 : > $T/ufw.log
 $H aus kdeconnect
-ja "aus entfernt Regeln" 'grep -q "^delete allow from 10.0.0.0/8 to any port 1714:1764 proto udp" $T/ufw.log'
+ja "aus entfernt Regeln" 'grep -q "^delete allow in on wlp3s0 from 10.0.0.0/8 to any port 1714:1764 proto udp" $T/ufw.log'
 : > $T/ufw.log
 $H vorgaben
 ja "Update laesst Abgeschaltetes aus" '[ "$(liste "d[\"kdeconnect\"][\"an\"]")" = False ] && ! grep -q "^allow .*1714" $T/ufw.log'
@@ -58,9 +72,9 @@ PY
 ja "fremde Liste: Brauchbares bleibt, der Rest faellt weg" '[ "$(liste "d[\"gut\"][\"regeln\"], d[\"gut\"][\"name\"], d[\"gut\"][\"pfad\"], sorted(k for k in d if k not in (\"kdeconnect\", \"brieftaube\", \"brieftaube-iphone\", \"airplay\"))")" = "['"'"'4000/tcp'"'"', '"'"'4001/udp'"'"'] Gut /opt/gut/gut ['"'"'gut'"'"', '"'"'ohne-regeln'"'"']" ]'
 ja "fremde Liste: ohne Regeln und nicht an" '[ "$(liste "d[\"ohne-regeln\"][\"regeln\"], d[\"ohne-regeln\"][\"an\"], \"pfad\" in d[\"ohne-regeln\"]")" = "[] False False" ]'
 : > $T/ufw.log
-ja "fremde Liste: aus geht ohne Absturz" '$H aus gut && grep -q "^delete allow from 192.168.0.0/16 to any port 4001 proto udp$" $T/ufw.log'
-ja "fremde Liste: nur saubere Regeln erreichen ufw" '! grep -v "^delete allow from [0-9./]* to any port 400[01] proto [a-z]*$" $T/ufw.log | grep -q .'
-ja "keine Datei, kaputte Datei: leere Liste statt Absturz" 'echo "{kaputt" > $T/freigaben.json && [ "$($H liste)" = "{\"freigaben\": []}" ]'
+ja "fremde Liste: aus geht ohne Absturz" '$H aus gut && grep -q "^delete allow in on wlp3s0 from 192.168.0.0/16 to any port 4001 proto udp$" $T/ufw.log'
+ja "fremde Liste: nur saubere Regeln erreichen ufw" '! grep -v "^delete allow in on wlp3s0 from [0-9./]* to any port 400[01] proto [a-z]*$" $T/ufw.log | grep -q .'
+ja "keine Datei, kaputte Datei: leere Liste statt Absturz" 'echo "{kaputt" > $T/freigaben.json && [ "$($H liste | $PY -c "import json,sys; print(json.load(sys.stdin)[\"freigaben\"])")" = "[]" ]'
 cp $T/freigaben.gut $T/freigaben.json
 
 # --- wann gefragt wird: ein Programm dieses Kontos wartet auf TCP 47123, eines nur lokal auf 47124
@@ -104,4 +118,47 @@ $H ablehnen "$FID3" Test python3 47125/tcp "pfad=$T/woanders/mein-dienst"
 ja "abgelehnt gilt fuer genau dieses Programm" '[ "$($Q --zeile "$(printf "$Z" 47125)")" = None ] && [ "$(liste "d[\"$FID\"][\"an\"], d[\"$FID3\"][\"an\"]")" = "True False" ]'
 r4=$($Q --zeile "$(printf "$Z" 47126)")
 ja "heisst wie eine feste Freigabe: eigene Frage, die feste bleibt wie sie ist ($r4)" 'echo "$r4" | grep -q "^(.fragen., .airplay+[0-9a-f]\{6\}., " && [ "$(liste "d[\"airplay\"][\"regeln\"]")" = "['"'"'6001:6002/udp'"'"']" ]'
+
+# --- Zuhause-Netze: Freigaben nur, wo das Netz als Zuhause gemerkt ist
+$H an kdeconnect; : > $T/ufw.log
+$H netz wlp3s0 $HEIM down
+printf 'wlp3s0:%s:802-11-wireless:Café\n' $CAFE > $T/nm-aktiv
+$H netz wlp3s0 $CAFE pre-up
+ja "fremdes WLAN: Regeln schon vor dem Verbinden weg" 'grep -q "^delete allow in on wlp3s0 .* 1714:1764" $T/ufw.log && ! grep -q "^allow" $T/ufw.log && [ "$(liste "json.load(open(\"$T/freigaben.json\"))[\"geraete\"]")" = "[]" ]'
+r5=$($Q --zeile "$(printf "$Z" 1716)")
+ja "erlaubt, aber unterwegs: Hinweis statt Frage ($r5)" '[ "$r5" = "('"'"'netz'"'"', '"'"'wlp3s0'"'"', '"'"'KDE Connect'"'"')" ]'
+ja "liste nennt das verbundene Netz, nicht Zuhause" '[ "$($H liste | $PY -c "import json,sys; print([(n[\"name\"], n[\"zuhause\"]) for n in json.load(sys.stdin)[\"netze\"]])")" = "[('"'"'Café'"'"', False)]" ]'
+: > $T/ufw.log
+$H netz wlp3s0 $HEIM up
+ja "spaetes up vom alten Netz oeffnet nichts" '[ ! -s $T/ufw.log ]'
+$H zuhause $CAFE
+ja "ein Klick: als Zuhause gemerkt, Regeln da" 'grep -q "^allow in on wlp3s0 from 10.0.0.0/8 to any port 1714:1764 proto udp" $T/ufw.log && [ "$($Q --zeile "$(printf "$Z" 1716)")" = None ]'
+: > $T/ufw.log
+$H unterwegs $CAFE
+ja "und zurueck: Regeln wieder weg" 'grep -q "^delete allow in on wlp3s0 .* 1714:1764" $T/ufw.log && ! grep -q "^allow" $T/ufw.log'
+ja "unbekannte oder falsche Verbindung abgewiesen" '! $H zuhause 44444444-4444-4444-4444-444444444444 2>/dev/null && ! $H zuhause "x;y" 2>/dev/null'
+printf 'tun0:%s:vpn:Firma\n' 55555555-5555-5555-5555-555555555555 > $T/nm-aktiv
+ja "VPN zaehlt nicht als Netz" '[ "$($H liste | $PY -c "import json,sys; print(json.load(sys.stdin)[\"netze\"])")" = "[]" ]'
+printf 'wlp3s0:%s:802-11-wireless:Daheim\n' $HEIM > $T/nm-aktiv
+: > $T/ufw.log
+NM_AUS=1 $H netz
+ja "NetworkManager antwortet nicht: alles bleibt, wie es ist" '[ ! -s $T/ufw.log ]'
+$H netz
+ja "wieder daheim: Regeln wieder da" 'grep -q "^allow in on wlp3s0 .* 1714:1764" $T/ufw.log'
+
+# --- frische Installation (ISO im chroot, kein NetworkManager): noch kein Netz ist Zuhause
+export BOSKOOP_FIREWALL_DATEI=$T/frisch.json; : > $T/ufw.log
+NM_AUS=1 $H vorgaben
+ja "frisch: nichts offen, kein Zuhause" '! grep -q "^allow" $T/ufw.log && [ "$($PY -c "import json; d=json.load(open(\"$T/frisch.json\")); print(d[\"zuhause\"], d[\"ausstehend\"])")" = "[] False" ]'
+# --- Update ohne Netz: das erste Netz danach gilt als Zuhause
+export BOSKOOP_FIREWALL_DATEI=$T/alt.json; : > $T/ufw.log
+echo '{"freigaben":[{"id":"brieftaube","name":"Brieftaube","programm":"localsend_app","regeln":["53317"],"an":true}]}' > $T/alt.json
+: > $T/nm-aktiv
+$H vorgaben
+ja "Update: alte Regeln fuer jedes Netz entfernt" 'grep -q "^delete allow from 192.168.0.0/16 to any port 53317$" $T/ufw.log && ! grep -q "^allow" $T/ufw.log'
+printf 'wlp3s0:%s:802-11-wireless:Daheim\n' $HEIM > $T/nm-aktiv
+$H netz wlp3s0 $HEIM up
+ja "Update ohne Netz: erstes Netz danach ist Zuhause" 'grep -q "^allow in on wlp3s0 from 192.168.0.0/16 to any port 53317 comment boskoop Brieftaube" $T/ufw.log && [ "$($PY -c "import json; d=json.load(open(\"$T/alt.json\")); print(d[\"ausstehend\"], [n[\"name\"] for n in d[\"uebernommen\"]])")" = "False ['"'"'Daheim'"'"']" ]'
+ja "NetworkManager-Skript ist gueltiges sh" 'sh -n $D/50-boskoop-firewall'
+
 echo; [ $F = 0 ] && echo "Alles gut." || { echo "$F Fehler."; exit 1; }

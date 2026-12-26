@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 19:34+0000\n"
+"POT-Creation-Date: 2026-12-26 19:43+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -185,7 +185,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1202
 #: programme/systemeinstellungen/boskoop-einstellungen:1390
 #: programme/systemeinstellungen/boskoop-einstellungen:3848
-#: programme/systemeinstellungen/boskoop-einstellungen:8261
+#: programme/systemeinstellungen/boskoop-einstellungen:8308
 #: programme/willkommen/willkommen:1148
 msgid "WLAN"
 msgstr ""
@@ -232,7 +232,7 @@ msgid "Akku"
 msgstr ""
 
 #: programme/apfelmenue/boskoop-apfel:315
-#: programme/systemeinstellungen/boskoop-einstellungen:8264
+#: programme/systemeinstellungen/boskoop-einstellungen:8311
 msgid "Netzwerk"
 msgstr ""
 
@@ -360,7 +360,7 @@ msgstr ""
 
 #: programme/apfelmenue/boskoop-apfel:546
 #: programme/mac-skalierung/keepassxc-schluessel:161
-#: programme/systemeinstellungen/boskoop-einstellungen:8140
+#: programme/systemeinstellungen/boskoop-einstellungen:8187
 msgid "Ausschalten"
 msgstr ""
 
@@ -672,8 +672,8 @@ msgstr ""
 #: programme/obstkorb/boskoop-obstkorb:489
 #: programme/schaukasten/schaukasten/app.py:201
 #: programme/schaukasten/schaukasten/fenster.py:171
-#: programme/systemeinstellungen/boskoop-einstellungen:8450
-#: programme/systemeinstellungen/boskoop-einstellungen:8708
+#: programme/systemeinstellungen/boskoop-einstellungen:8497
+#: programme/systemeinstellungen/boskoop-einstellungen:8755
 #: programme/thunar-blass/texte.h:7
 msgid "Suchen"
 msgstr ""
@@ -744,7 +744,7 @@ msgstr ""
 #: programme/bedienungshilfen/boskoop-hilfen:357
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:1038
 #: programme/systemeinstellungen/boskoop-einstellungen:2709
-#: programme/systemeinstellungen/boskoop-einstellungen:8275
+#: programme/systemeinstellungen/boskoop-einstellungen:8322
 #: programme/willkommen/willkommen:884
 msgid "Bedienungshilfen"
 msgstr ""
@@ -817,7 +817,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:2692
 #: programme/systemeinstellungen/boskoop-einstellungen:2725
 #: programme/systemeinstellungen/boskoop-einstellungen:2733
-#: programme/systemeinstellungen/boskoop-einstellungen:8330
+#: programme/systemeinstellungen/boskoop-einstellungen:8377
 #: programme/willkommen/willkommen:910
 msgid "Vorleser"
 msgstr ""
@@ -825,7 +825,7 @@ msgstr ""
 #: programme/bedienungshilfen/boskoop-hilfen:728
 #: programme/systemeinstellungen/boskoop-einstellungen:2693
 #: programme/systemeinstellungen/boskoop-einstellungen:2767
-#: programme/systemeinstellungen/boskoop-einstellungen:8331
+#: programme/systemeinstellungen/boskoop-einstellungen:8378
 msgid "Zoom"
 msgstr ""
 
@@ -915,8 +915,8 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:5997
 #: programme/systemeinstellungen/boskoop-einstellungen:6939
 #: programme/systemeinstellungen/boskoop-einstellungen:7958
-#: programme/systemeinstellungen/boskoop-einstellungen:7998
-#: programme/systemeinstellungen/boskoop-einstellungen:8103
+#: programme/systemeinstellungen/boskoop-einstellungen:8041
+#: programme/systemeinstellungen/boskoop-einstellungen:8150
 msgid "Fertig"
 msgstr ""
 
@@ -935,7 +935,7 @@ msgstr ""
 
 #: programme/bedienungshilfen/boskoop-untertitel:125
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:823
-#: programme/systemeinstellungen/boskoop-einstellungen:8167
+#: programme/systemeinstellungen/boskoop-einstellungen:8214
 msgid "Mikrofon"
 msgstr ""
 
@@ -1178,7 +1178,7 @@ msgstr ""
 #: programme/daten-uebernehmen/daten-uebernehmen:1794
 #: programme/daten-uebernehmen/daten-uebernehmen:1879
 #: programme/pfluecker/boskoop-pfluecker:767
-#: programme/systemeinstellungen/boskoop-einstellungen:8707
+#: programme/systemeinstellungen/boskoop-einstellungen:8754
 #: programme/willkommen/willkommen:1589
 msgid "Zurück"
 msgstr ""
@@ -2166,18 +2166,19 @@ msgstr ""
 msgid "Weitere Daten übernehmen"
 msgstr ""
 
-#: programme/firewall-frage/boskoop-firewall-frage:393
+#: programme/firewall-frage/boskoop-firewall-frage:431
+#: programme/firewall-frage/boskoop-firewall-frage:496
 #: programme/systemeinstellungen/boskoop-einstellungen:1406
-#: programme/systemeinstellungen/boskoop-einstellungen:8242
+#: programme/systemeinstellungen/boskoop-einstellungen:8289
 msgid "Firewall"
 msgstr ""
 
-#: programme/firewall-frage/boskoop-firewall-frage:407
+#: programme/firewall-frage/boskoop-firewall-frage:445
 #, python-brace-format
 msgid "Soll „{name}“ eingehende Verbindungen annehmen dürfen?"
 msgstr ""
 
-#: programme/firewall-frage/boskoop-firewall-frage:411
+#: programme/firewall-frage/boskoop-firewall-frage:449
 msgid ""
 "Ein Gerät im selben Netz (zum Beispiel ein iPhone im WLAN) möchte sich mit "
 "diesem Programm verbinden. Aus dem Internet bleibt es gesperrt. Du kannst "
@@ -2185,12 +2186,55 @@ msgid ""
 "ändern."
 msgstr ""
 
-#: programme/firewall-frage/boskoop-firewall-frage:421
+#: programme/firewall-frage/boskoop-firewall-frage:459
 msgid "Ablehnen"
 msgstr ""
 
-#: programme/firewall-frage/boskoop-firewall-frage:422
+#: programme/firewall-frage/boskoop-firewall-frage:460
 msgid "Erlauben"
+msgstr ""
+
+#: programme/firewall-frage/boskoop-firewall-frage:529
+msgid "dieses Netz"
+msgstr ""
+
+#: programme/firewall-frage/boskoop-firewall-frage:536
+#, python-brace-format
+msgid "„{netz}“ ist nicht als Zuhause gemerkt"
+msgstr ""
+
+#: programme/firewall-frage/boskoop-firewall-frage:537
+#, python-brace-format
+msgid ""
+"Ein Gerät in diesem Netz möchte sich mit {programm} verbinden. In fremden "
+"Netzen bleibt das zu. Ist das dein Zuhause?"
+msgstr ""
+
+#: programme/firewall-frage/boskoop-firewall-frage:539
+msgid "Als Zuhause merken"
+msgstr ""
+
+#: programme/firewall-frage/boskoop-firewall-frage:539
+msgid "Nicht zu Hause"
+msgstr ""
+
+#: programme/firewall-frage/boskoop-firewall-frage:550
+msgid "Freigaben gelten jetzt nur zu Hause"
+msgstr ""
+
+#: programme/firewall-frage/boskoop-firewall-frage:551
+#, python-brace-format
+msgid ""
+"KDE Connect, Brieftaube und AirPlay sind nur noch in Netzen erreichbar, die "
+"als Zuhause gemerkt sind. {netze} ist schon gemerkt. In einem neuen WLAN "
+"bleibt alles zu, bis du es mit einem Klick als Zuhause merkst."
+msgstr ""
+
+#: programme/firewall-frage/boskoop-firewall-frage:554
+#: programme/systemeinstellungen/boskoop-einstellungen:2540
+#: programme/systemeinstellungen/boskoop-einstellungen:5633
+#: programme/systemeinstellungen/boskoop-einstellungen:5636
+msgid "Ändern …"
 msgstr ""
 
 #: programme/fremde-programme/boskoop-appimage:294
@@ -2979,7 +3023,7 @@ msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1099
 #: programme/schaukasten/schaukasten/app.py:202
-#: programme/systemeinstellungen/boskoop-einstellungen:8714
+#: programme/systemeinstellungen/boskoop-einstellungen:8761
 #: programme/thunar-blass/texte.h:5
 msgid "Darstellung"
 msgstr ""
@@ -2995,18 +3039,18 @@ msgstr ""
 #: programme/knipskiste/knipskiste/app.py:1107
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:822
 #: programme/schaukasten/schaukasten/fenster.py:1834
-#: programme/systemeinstellungen/boskoop-einstellungen:8165
+#: programme/systemeinstellungen/boskoop-einstellungen:8212
 msgid "Kamera"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1109
 #: programme/schaukasten/schaukasten/app.py:220
-#: programme/systemeinstellungen/boskoop-einstellungen:8716
+#: programme/systemeinstellungen/boskoop-einstellungen:8763
 msgid "Im Dock ablegen"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1110
-#: programme/systemeinstellungen/boskoop-einstellungen:8717
+#: programme/systemeinstellungen/boskoop-einstellungen:8764
 #: programme/willkommen/willkommen:950
 msgid "Fenster schließen"
 msgstr ""
@@ -3015,7 +3059,7 @@ msgstr ""
 #: programme/schaukasten/schaukasten/app.py:223
 #: programme/systemeinstellungen/boskoop-einstellungen:3757
 #: programme/systemeinstellungen/boskoop-einstellungen:4286
-#: programme/systemeinstellungen/boskoop-einstellungen:8718
+#: programme/systemeinstellungen/boskoop-einstellungen:8765
 msgid "Fenster"
 msgstr ""
 
@@ -3334,6 +3378,7 @@ msgstr ""
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:171
 #: programme/systemeinstellungen/boskoop-einstellungen:1361
 #: programme/systemeinstellungen/boskoop-einstellungen:1395
+#: programme/systemeinstellungen/boskoop-einstellungen:8020
 msgid "Nicht verbunden"
 msgstr ""
 
@@ -3366,8 +3411,8 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:2610
 #: programme/systemeinstellungen/boskoop-einstellungen:4852
 #: programme/systemeinstellungen/boskoop-einstellungen:5661
-#: programme/systemeinstellungen/boskoop-einstellungen:8244
-#: programme/systemeinstellungen/boskoop-einstellungen:8246
+#: programme/systemeinstellungen/boskoop-einstellungen:8291
+#: programme/systemeinstellungen/boskoop-einstellungen:8293
 msgid "Aus"
 msgstr ""
 
@@ -3377,8 +3422,8 @@ msgstr ""
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:369
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:383
 #: programme/systemeinstellungen/boskoop-einstellungen:2536
-#: programme/systemeinstellungen/boskoop-einstellungen:8244
-#: programme/systemeinstellungen/boskoop-einstellungen:8246
+#: programme/systemeinstellungen/boskoop-einstellungen:8291
+#: programme/systemeinstellungen/boskoop-einstellungen:8293
 msgid "Ein"
 msgstr ""
 
@@ -3436,7 +3481,7 @@ msgstr ""
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:1025
 #: programme/systemeinstellungen/boskoop-einstellungen:3853
 #: programme/systemeinstellungen/boskoop-einstellungen:5170
-#: programme/systemeinstellungen/boskoop-einstellungen:8294
+#: programme/systemeinstellungen/boskoop-einstellungen:8341
 msgid "Ton"
 msgstr ""
 
@@ -3610,7 +3655,7 @@ msgstr ""
 #: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:921
 #: programme/systemeinstellungen/boskoop-einstellungen:3916
 #: programme/systemeinstellungen/boskoop-einstellungen:3964
-#: programme/systemeinstellungen/boskoop-einstellungen:8283
+#: programme/systemeinstellungen/boskoop-einstellungen:8330
 #: programme/willkommen/willkommen:357 programme/willkommen/willkommen:951
 #: programme/willkommen/willkommen:1125
 msgid "Lupe"
@@ -3800,7 +3845,7 @@ msgid "Text bearbeiten"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1993
-#: programme/systemeinstellungen/boskoop-einstellungen:8703
+#: programme/systemeinstellungen/boskoop-einstellungen:8750
 msgid "Ausschneiden"
 msgstr ""
 
@@ -3808,14 +3853,14 @@ msgstr ""
 #: programme/schaukasten/schaukasten/app.py:196
 #: programme/schaukasten/schaukasten/fenster.py:904
 #: programme/systemeinstellungen/boskoop-einstellungen:6837
-#: programme/systemeinstellungen/boskoop-einstellungen:8703
+#: programme/systemeinstellungen/boskoop-einstellungen:8750
 #: programme/willkommen/willkommen:948
 msgid "Kopieren"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1995
 #: programme/schaukasten/schaukasten/app.py:196
-#: programme/systemeinstellungen/boskoop-einstellungen:8704
+#: programme/systemeinstellungen/boskoop-einstellungen:8751
 #: programme/willkommen/willkommen:948
 msgid "Einsetzen"
 msgstr ""
@@ -4316,7 +4361,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1345
 #: programme/systemeinstellungen/boskoop-einstellungen:3849
 #: programme/systemeinstellungen/boskoop-einstellungen:7947
-#: programme/systemeinstellungen/boskoop-einstellungen:8262
+#: programme/systemeinstellungen/boskoop-einstellungen:8309
 msgid "Bluetooth"
 msgstr ""
 
@@ -4443,7 +4488,7 @@ msgid "%A, %e. %B"
 msgstr ""
 
 #: programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c:689
-#: programme/systemeinstellungen/boskoop-einstellungen:8292
+#: programme/systemeinstellungen/boskoop-einstellungen:8339
 msgid "Mitteilungen"
 msgstr ""
 
@@ -5165,12 +5210,12 @@ msgid "Drucken …"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:194
-#: programme/systemeinstellungen/boskoop-einstellungen:8705
+#: programme/systemeinstellungen/boskoop-einstellungen:8752
 msgid "Bearbeiten"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:197
-#: programme/systemeinstellungen/boskoop-einstellungen:8704
+#: programme/systemeinstellungen/boskoop-einstellungen:8751
 #: programme/willkommen/willkommen:952
 msgid "Alles auswählen"
 msgstr ""
@@ -5305,7 +5350,7 @@ msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:220
 #: programme/systemeinstellungen/boskoop-einstellungen:4207
-#: programme/systemeinstellungen/boskoop-einstellungen:8716
+#: programme/systemeinstellungen/boskoop-einstellungen:8763
 #: programme/willkommen/willkommen:1105
 msgid "Zoomen"
 msgstr ""
@@ -5338,7 +5383,7 @@ msgstr ""
 
 #: programme/schaukasten/schaukasten/fenster.py:167
 #: programme/systemeinstellungen/boskoop-einstellungen:1612
-#: programme/systemeinstellungen/boskoop-einstellungen:8325
+#: programme/systemeinstellungen/boskoop-einstellungen:8372
 #: programme/thunar-blass/texte.h:5
 msgid "Teilen"
 msgstr ""
@@ -5958,7 +6003,7 @@ msgstr[1] ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1604
 #: programme/systemeinstellungen/boskoop-einstellungen:2078
 #: programme/systemeinstellungen/boskoop-einstellungen:2153
-#: programme/systemeinstellungen/boskoop-einstellungen:8319
+#: programme/systemeinstellungen/boskoop-einstellungen:8366
 msgid "Softwareupdate"
 msgstr ""
 
@@ -6050,7 +6095,7 @@ msgid "Automatisch verbinden"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1143
-#: programme/systemeinstellungen/boskoop-einstellungen:8248
+#: programme/systemeinstellungen/boskoop-einstellungen:8295
 msgid "Sicherheit"
 msgstr ""
 
@@ -6213,7 +6258,7 @@ msgid "Batteriezustand"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1486
-#: programme/systemeinstellungen/boskoop-einstellungen:8328
+#: programme/systemeinstellungen/boskoop-einstellungen:8375
 msgid "Akku-Bericht"
 msgstr ""
 
@@ -6268,7 +6313,7 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1525
 #: programme/systemeinstellungen/boskoop-einstellungen:6981
 #: programme/systemeinstellungen/boskoop-einstellungen:7798
-#: programme/systemeinstellungen/boskoop-einstellungen:8329
+#: programme/systemeinstellungen/boskoop-einstellungen:8376
 msgid "Strom sparen & Lüfter"
 msgstr ""
 
@@ -6336,13 +6381,13 @@ msgid "Computer"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1603
-#: programme/systemeinstellungen/boskoop-einstellungen:8318
+#: programme/systemeinstellungen/boskoop-einstellungen:8365
 msgid "Info"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1605
 #: programme/systemeinstellungen/boskoop-einstellungen:1788
-#: programme/systemeinstellungen/boskoop-einstellungen:8320
+#: programme/systemeinstellungen/boskoop-einstellungen:8367
 msgctxt "Festplatte"
 msgid "Speicher"
 msgstr ""
@@ -6350,14 +6395,14 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:1606
 #: programme/systemeinstellungen/boskoop-einstellungen:7277
 #: programme/systemeinstellungen/boskoop-einstellungen:7800
-#: programme/systemeinstellungen/boskoop-einstellungen:8327
+#: programme/systemeinstellungen/boskoop-einstellungen:8374
 msgid "Tempo"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1608
 #: programme/systemeinstellungen/boskoop-einstellungen:7381
 #: programme/systemeinstellungen/boskoop-einstellungen:7803
-#: programme/systemeinstellungen/boskoop-einstellungen:8321
+#: programme/systemeinstellungen/boskoop-einstellungen:8368
 msgid "Anmeldeobjekte"
 msgstr ""
 
@@ -6366,30 +6411,30 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:5749
 #: programme/systemeinstellungen/boskoop-einstellungen:5828
 #: programme/systemeinstellungen/boskoop-einstellungen:5893
-#: programme/systemeinstellungen/boskoop-einstellungen:8307
+#: programme/systemeinstellungen/boskoop-einstellungen:8354
 #: programme/willkommen/willkommen:1205
 msgid "Passwörter"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1610
-#: programme/systemeinstellungen/boskoop-einstellungen:8323
+#: programme/systemeinstellungen/boskoop-einstellungen:8370
 msgid "Datum & Uhrzeit"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1611
 #: programme/systemeinstellungen/boskoop-einstellungen:2520
-#: programme/systemeinstellungen/boskoop-einstellungen:8322
+#: programme/systemeinstellungen/boskoop-einstellungen:8369
 msgid "Sprache & Region"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1613
 #: programme/systemeinstellungen/boskoop-einstellungen:2571
-#: programme/systemeinstellungen/boskoop-einstellungen:8326
+#: programme/systemeinstellungen/boskoop-einstellungen:8373
 msgid "Einmachglas"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1614
-#: programme/systemeinstellungen/boskoop-einstellungen:8324
+#: programme/systemeinstellungen/boskoop-einstellungen:8371
 msgid "Startvolume"
 msgstr ""
 
@@ -6434,7 +6479,7 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:1683
 #: programme/systemeinstellungen/boskoop-einstellungen:2702
-#: programme/systemeinstellungen/boskoop-einstellungen:8268
+#: programme/systemeinstellungen/boskoop-einstellungen:8315
 msgid "Allgemein"
 msgstr ""
 
@@ -6773,12 +6818,6 @@ msgstr ""
 msgid "Zeitzone"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:2540
-#: programme/systemeinstellungen/boskoop-einstellungen:5633
-#: programme/systemeinstellungen/boskoop-einstellungen:5636
-msgid "Ändern …"
-msgstr ""
-
 #: programme/systemeinstellungen/boskoop-einstellungen:2547
 msgid "Gerätename"
 msgstr ""
@@ -6894,13 +6933,13 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:2694
 #: programme/systemeinstellungen/boskoop-einstellungen:2796
 #: programme/systemeinstellungen/boskoop-einstellungen:2813
-#: programme/systemeinstellungen/boskoop-einstellungen:8332
+#: programme/systemeinstellungen/boskoop-einstellungen:8379
 msgid "Anzeige"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2695
 #: programme/systemeinstellungen/boskoop-einstellungen:2871
-#: programme/systemeinstellungen/boskoop-einstellungen:8333
+#: programme/systemeinstellungen/boskoop-einstellungen:8380
 msgid "Gesprochene Inhalte"
 msgstr ""
 
@@ -6911,13 +6950,13 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:2697
 #: programme/systemeinstellungen/boskoop-einstellungen:2963
 #: programme/systemeinstellungen/boskoop-einstellungen:2977
-#: programme/systemeinstellungen/boskoop-einstellungen:8334
+#: programme/systemeinstellungen/boskoop-einstellungen:8381
 msgid "Audio"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2698
 #: programme/systemeinstellungen/boskoop-einstellungen:2983
-#: programme/systemeinstellungen/boskoop-einstellungen:8335
+#: programme/systemeinstellungen/boskoop-einstellungen:8382
 msgid "Untertitel"
 msgstr ""
 
@@ -6927,20 +6966,20 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2700
 #: programme/systemeinstellungen/boskoop-einstellungen:3009
-#: programme/systemeinstellungen/boskoop-einstellungen:8309
-#: programme/systemeinstellungen/boskoop-einstellungen:8336
+#: programme/systemeinstellungen/boskoop-einstellungen:8356
+#: programme/systemeinstellungen/boskoop-einstellungen:8383
 msgid "Tastatur"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2701
 #: programme/systemeinstellungen/boskoop-einstellungen:3038
-#: programme/systemeinstellungen/boskoop-einstellungen:8337
+#: programme/systemeinstellungen/boskoop-einstellungen:8384
 msgid "Zeigersteuerung"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2703
 #: programme/systemeinstellungen/boskoop-einstellungen:3058
-#: programme/systemeinstellungen/boskoop-einstellungen:8338
+#: programme/systemeinstellungen/boskoop-einstellungen:8385
 msgid "Kurzbefehl"
 msgstr ""
 
@@ -7451,7 +7490,7 @@ msgid "Dunkel"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:3716
-#: programme/systemeinstellungen/boskoop-einstellungen:8279
+#: programme/systemeinstellungen/boskoop-einstellungen:8326
 msgid "Erscheinungsbild"
 msgstr ""
 
@@ -7558,7 +7597,7 @@ msgid "Wenn verbunden"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:3852
-#: programme/systemeinstellungen/boskoop-einstellungen:8266
+#: programme/systemeinstellungen/boskoop-einstellungen:8313
 msgid "Batterie"
 msgstr ""
 
@@ -8080,7 +8119,7 @@ msgid "Beim Einschalten und Benutzerwechsel"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:4596
-#: programme/systemeinstellungen/boskoop-einstellungen:8288
+#: programme/systemeinstellungen/boskoop-einstellungen:8335
 msgid "Bildschirmschoner"
 msgstr ""
 
@@ -8222,7 +8261,7 @@ msgid "Mitteilungszentrale öffnen"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:5016
-#: programme/systemeinstellungen/boskoop-einstellungen:8296
+#: programme/systemeinstellungen/boskoop-einstellungen:8343
 msgid "Fokus"
 msgstr ""
 
@@ -8476,7 +8515,7 @@ msgid "{h} Std. {m} Min."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:5396
-#: programme/systemeinstellungen/boskoop-einstellungen:8297
+#: programme/systemeinstellungen/boskoop-einstellungen:8344
 msgid "Bildschirmzeit"
 msgstr ""
 
@@ -8661,7 +8700,7 @@ msgid "Kontotyp"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:5696
-#: programme/systemeinstellungen/boskoop-einstellungen:8305
+#: programme/systemeinstellungen/boskoop-einstellungen:8352
 msgid "Internetaccounts"
 msgstr ""
 
@@ -8869,15 +8908,15 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:6091
 #: programme/systemeinstellungen/boskoop-einstellungen:7444
-#: programme/systemeinstellungen/boskoop-einstellungen:8146
+#: programme/systemeinstellungen/boskoop-einstellungen:8193
 msgid "Wird eingestellt …"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:6097
 #: programme/systemeinstellungen/boskoop-einstellungen:7415
 #: programme/systemeinstellungen/boskoop-einstellungen:7448
-#: programme/systemeinstellungen/boskoop-einstellungen:8135
-#: programme/systemeinstellungen/boskoop-einstellungen:8150
+#: programme/systemeinstellungen/boskoop-einstellungen:8182
+#: programme/systemeinstellungen/boskoop-einstellungen:8197
 msgid "Abgebrochen."
 msgstr ""
 
@@ -9699,7 +9738,7 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:7455
 #: programme/systemeinstellungen/boskoop-einstellungen:7701
-#: programme/systemeinstellungen/boskoop-einstellungen:8272
+#: programme/systemeinstellungen/boskoop-einstellungen:8319
 msgid "Leistung"
 msgstr ""
 
@@ -10037,145 +10076,171 @@ msgid "Diese Programme dürfen „{recht}“:"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:7975
-#: programme/systemeinstellungen/boskoop-einstellungen:8116
+#: programme/systemeinstellungen/boskoop-einstellungen:8163
 msgid "Gilt ab dem nächsten Start des Programms."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:7997
-#: programme/systemeinstellungen/boskoop-einstellungen:8055
-msgid "Eingehende Verbindungen"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:8003
-msgid "Diese Programme dürfen Verbindungen aus dem lokalen Netz annehmen:"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:8011
-#: programme/systemeinstellungen/boskoop-einstellungen:8239
+#: programme/systemeinstellungen/boskoop-einstellungen:8015
+#: programme/systemeinstellungen/boskoop-einstellungen:8054
+#: programme/systemeinstellungen/boskoop-einstellungen:8286
 msgid "Die Firewall konnte nicht geändert werden."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8013
-#: programme/systemeinstellungen/boskoop-einstellungen:8015
-msgid "Erlaubt"
+#: programme/systemeinstellungen/boskoop-einstellungen:8017
+#: programme/systemeinstellungen/boskoop-einstellungen:8024
+msgid "Verbunden · Freigaben gelten hier"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8013
-#: programme/systemeinstellungen/boskoop-einstellungen:8015
-msgid "Gesperrt"
+#: programme/systemeinstellungen/boskoop-einstellungen:8018
+#: programme/systemeinstellungen/boskoop-einstellungen:8024
+msgid "Verbunden · Freigaben sind hier zu"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8027
-msgid "Noch kein Programm."
+#: programme/systemeinstellungen/boskoop-einstellungen:8032
+msgid "Gerade mit keinem Netz verbunden."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8039
-msgid "Nachfragen, wenn ein Programm blockiert wird"
+#: programme/systemeinstellungen/boskoop-einstellungen:8033
+msgid "Zuhause-Netze"
+msgstr ""
+
+#: programme/systemeinstellungen/boskoop-einstellungen:8034
+msgid ""
+"Freigaben gelten nur in Netzen, die du als Zuhause gemerkt hast. In einem "
+"fremden WLAN (Café, Hotel, Zug) bleiben sie zu, auch für erlaubte Programme."
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:8040
+#: programme/systemeinstellungen/boskoop-einstellungen:8102
+msgid "Eingehende Verbindungen"
+msgstr ""
+
+#: programme/systemeinstellungen/boskoop-einstellungen:8046
+msgid "Diese Programme dürfen Verbindungen aus dem lokalen Netz annehmen:"
+msgstr ""
+
+#: programme/systemeinstellungen/boskoop-einstellungen:8056
+#: programme/systemeinstellungen/boskoop-einstellungen:8058
+msgid "Erlaubt"
+msgstr ""
+
+#: programme/systemeinstellungen/boskoop-einstellungen:8056
+#: programme/systemeinstellungen/boskoop-einstellungen:8058
+msgid "Gesperrt"
+msgstr ""
+
+#: programme/systemeinstellungen/boskoop-einstellungen:8070
+msgid "Noch kein Programm."
+msgstr ""
+
+#: programme/systemeinstellungen/boskoop-einstellungen:8085
+msgid "Nachfragen, wenn ein Programm blockiert wird"
+msgstr ""
+
+#: programme/systemeinstellungen/boskoop-einstellungen:8086
 msgid ""
 "Nur wenn ein Programm auf diesem Mac wirklich auf eine Verbindung wartet. "
-"Fremde Zugriffsversuche stören dich nicht."
+"Fremde Zugriffsversuche stören dich nicht. In einem Netz, das nicht Zuhause "
+"ist, kommt ein Hinweis zum Merken."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8042
+#: programme/systemeinstellungen/boskoop-einstellungen:8089
 msgid ""
 "Erlaubt heißt: Geräte im selben Netz (zum Beispiel dein iPhone im WLAN) "
-"kommen durch, zu Hause genauso wie in einem fremden WLAN. Aus dem Internet "
-"bleibt alles gesperrt."
+"kommen durch, aber nur in deinen Zuhause-Netzen. Aus dem Internet bleibt "
+"alles gesperrt."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8108
+#: programme/systemeinstellungen/boskoop-einstellungen:8155
 #, python-brace-format
 msgid "Was „{name}“ darf:"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8125
-#: programme/systemeinstellungen/boskoop-einstellungen:8301
+#: programme/systemeinstellungen/boskoop-einstellungen:8172
+#: programme/systemeinstellungen/boskoop-einstellungen:8348
 msgid "Datenschutz & Sicherheit"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8126
+#: programme/systemeinstellungen/boskoop-einstellungen:8173
 msgid ""
 "boskoop braucht kein Konto, sammelt keine Daten und schickt nichts nach "
 "Hause. Hier siehst du, wer was darf."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8133
+#: programme/systemeinstellungen/boskoop-einstellungen:8180
 msgid "Wird ausgeschaltet …"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8138
+#: programme/systemeinstellungen/boskoop-einstellungen:8185
 msgid ""
 "Kein Apple-, Google- oder Microsoft-Konto. Deine Daten bleiben auf diesem "
 "Mac."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8138
+#: programme/systemeinstellungen/boskoop-einstellungen:8185
 msgid "Kein Konto nötig"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8140
+#: programme/systemeinstellungen/boskoop-einstellungen:8187
 msgid "Keine Telemetrie"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8141
+#: programme/systemeinstellungen/boskoop-einstellungen:8188
 msgid "Das System, Firefox und Chrome senden keine Nutzungsdaten."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8142
+#: programme/systemeinstellungen/boskoop-einstellungen:8189
 msgid "Firefox oder Chrome dürfen noch Nutzungsdaten senden."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8148
+#: programme/systemeinstellungen/boskoop-einstellungen:8195
 msgid "Werbeblocker ist an. Firefox und Chrome laden ihn beim nächsten Start."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8149
+#: programme/systemeinstellungen/boskoop-einstellungen:8196
 msgid "Werbeblocker ist aus."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8151
+#: programme/systemeinstellungen/boskoop-einstellungen:8198
 msgid "Werbe- und Trackerblocker"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8152
+#: programme/systemeinstellungen/boskoop-einstellungen:8199
 msgid ""
 "uBlock Origin in Firefox und Chrome. Webseiten laden schneller, das spart "
 "auf alten Macs Rechenzeit und Akku."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8154
+#: programme/systemeinstellungen/boskoop-einstellungen:8201
 msgid "Privatsphäre ab Werk"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8157
+#: programme/systemeinstellungen/boskoop-einstellungen:8204
 msgid "Gerade in Benutzung"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8157
-#: programme/systemeinstellungen/boskoop-einstellungen:8174
-#: programme/systemeinstellungen/boskoop-einstellungen:8176
+#: programme/systemeinstellungen/boskoop-einstellungen:8204
 #: programme/systemeinstellungen/boskoop-einstellungen:8221
+#: programme/systemeinstellungen/boskoop-einstellungen:8223
+#: programme/systemeinstellungen/boskoop-einstellungen:8268
 msgid "Wird geprüft …"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8165
-#: programme/systemeinstellungen/boskoop-einstellungen:8167
+#: programme/systemeinstellungen/boskoop-einstellungen:8212
+#: programme/systemeinstellungen/boskoop-einstellungen:8214
 msgid "Niemand"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8174
 #: programme/systemeinstellungen/boskoop-einstellungen:8221
+#: programme/systemeinstellungen/boskoop-einstellungen:8268
 msgid "Was Programme dürfen"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8176
+#: programme/systemeinstellungen/boskoop-einstellungen:8223
 msgid "Programme und ihre Rechte"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8177
+#: programme/systemeinstellungen/boskoop-einstellungen:8224
 msgid ""
 "Programme aus dem App Store (Flatpak) laufen abgeschottet. Klick auf ein "
 "Programm, um ihm Rechte zu nehmen oder zu geben. Andere Programme dürfen "
@@ -10183,66 +10248,66 @@ msgid ""
 "einschränken."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8188
+#: programme/systemeinstellungen/boskoop-einstellungen:8235
 msgid "Keine besonderen Rechte"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8196
+#: programme/systemeinstellungen/boskoop-einstellungen:8243
 msgid "Keine Programme aus dem App Store installiert."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8243
+#: programme/systemeinstellungen/boskoop-einstellungen:8290
 msgid "Blockiert unerwünschte Verbindungen aus dem Netzwerk."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8244
+#: programme/systemeinstellungen/boskoop-einstellungen:8291
 msgid "Festplattenverschlüsselung"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8245
+#: programme/systemeinstellungen/boskoop-einstellungen:8292
 msgid "Lässt sich nur beim Neuinstallieren einschalten."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8246
+#: programme/systemeinstellungen/boskoop-einstellungen:8293
 msgid "Automatische Sicherheitsupdates"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8253
+#: programme/systemeinstellungen/boskoop-einstellungen:8300
 msgid "Firewall-Einstellungen …"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8261
+#: programme/systemeinstellungen/boskoop-einstellungen:8308
 msgid "wifi wlan internet netz drahtlos"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8262
+#: programme/systemeinstellungen/boskoop-einstellungen:8309
 msgid "bluetooth kopfhörer controller koppeln"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8265
+#: programme/systemeinstellungen/boskoop-einstellungen:8312
 msgid "netzwerk ethernet kabel ip firewall vpn"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8267
+#: programme/systemeinstellungen/boskoop-einstellungen:8314
 msgid ""
 "batterie akku laden limit leise ausgewogen power energie energiemodus strom "
 "lüfter bericht zustand restlaufzeit"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8269
+#: programme/systemeinstellungen/boskoop-einstellungen:8316
 msgid ""
 "allgemein info über update speicher sprache datum uhrzeit time machine "
 "backup anmeldeobjekte autostart tempo schnell langsam aufräumen"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8273
+#: programme/systemeinstellungen/boskoop-einstellungen:8320
 msgid ""
 "leistung performance schnell langsam arbeitsspeicher ram speicher prozessor "
 "cpu sparen effekte animationen transparenz schatten hintergrund helfer "
 "dienste bereithalten"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8276
+#: programme/systemeinstellungen/boskoop-einstellungen:8323
 msgid ""
 "bedienungshilfen voiceover bildschirmleser vorlesen sprechen zoom lupe "
 "kontrast farben umkehren farbfilter farbenblind graustufen zeiger schütteln "
@@ -10250,166 +10315,166 @@ msgid ""
 "tastenverzögerung bildschirmtastatur"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8280
+#: programme/systemeinstellungen/boskoop-einstellungen:8327
 msgid ""
 "erscheinungsbild hell dunkel dark mode design thema symbole icons pixel "
 "feinschliff akzentfarbe"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8281
+#: programme/systemeinstellungen/boskoop-einstellungen:8328
 #: programme/willkommen/willkommen:752
 msgid "Menüleiste"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8281
+#: programme/systemeinstellungen/boskoop-einstellungen:8328
 msgid "menüleiste leiste uhr panel"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8283
+#: programme/systemeinstellungen/boskoop-einstellungen:8330
 msgid "spotlight suche finden"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8284
+#: programme/systemeinstellungen/boskoop-einstellungen:8331
 msgid "Schreibtisch & Dock"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8285
+#: programme/systemeinstellungen/boskoop-einstellungen:8332
 msgid "dock schreibtisch aktive ecken mission control fenster"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8286
+#: programme/systemeinstellungen/boskoop-einstellungen:8333
 msgid "Displays"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8287
+#: programme/systemeinstellungen/boskoop-einstellungen:8334
 msgid "display bildschirm helligkeit auflösung night shift monitor"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8289
+#: programme/systemeinstellungen/boskoop-einstellungen:8336
 msgid "bildschirmschoner"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8290
+#: programme/systemeinstellungen/boskoop-einstellungen:8337
 msgid "Hintergrundbild"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8291
+#: programme/systemeinstellungen/boskoop-einstellungen:8338
 msgid "hintergrundbild hintergrund wallpaper bild"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8293
+#: programme/systemeinstellungen/boskoop-einstellungen:8340
 msgid "mitteilungen benachrichtigungen"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8294
+#: programme/systemeinstellungen/boskoop-einstellungen:8341
 msgid "ton lautstärke lautsprecher mikrofon audio musik leiser sprechen anruf"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8296
+#: programme/systemeinstellungen/boskoop-einstellungen:8343
 msgid "fokus nicht stören"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8298
+#: programme/systemeinstellungen/boskoop-einstellungen:8345
 msgid "bildschirmzeit kinder eltern zeitlimit kindersicherung"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8299
+#: programme/systemeinstellungen/boskoop-einstellungen:8346
 msgid "Sperrbildschirm"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8300
+#: programme/systemeinstellungen/boskoop-einstellungen:8347
 msgid "sperrbildschirm sperren passwort"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8302
+#: programme/systemeinstellungen/boskoop-einstellungen:8349
 msgid ""
 "datenschutz sicherheit firewall werbeblocker telemetrie kamera mikrofon "
 "rechte"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8303
+#: programme/systemeinstellungen/boskoop-einstellungen:8350
 msgid "Benutzer & Gruppen"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8304
+#: programme/systemeinstellungen/boskoop-einstellungen:8351
 msgid "benutzer gruppen konto account passwort merkhilfe ändern vergessen"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8305
+#: programme/systemeinstellungen/boskoop-einstellungen:8352
 msgid "internetaccounts mail icloud kalender"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8307
+#: programme/systemeinstellungen/boskoop-einstellungen:8354
 msgid "passwörter keepass schlüssel"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8309
+#: programme/systemeinstellungen/boskoop-einstellungen:8356
 msgid "tastatur tasten kurzbefehle umlaute"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8311
+#: programme/systemeinstellungen/boskoop-einstellungen:8358
 msgid "Trackpad"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8312
+#: programme/systemeinstellungen/boskoop-einstellungen:8359
 msgid "trackpad scrollen tippen gesten schwung regler"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8313
+#: programme/systemeinstellungen/boskoop-einstellungen:8360
 msgid "Maus"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8313
+#: programme/systemeinstellungen/boskoop-einstellungen:8360
 msgid "maus zeiger scrollen regler"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8314
+#: programme/systemeinstellungen/boskoop-einstellungen:8361
 msgid "Drucker & Scanner"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8314
+#: programme/systemeinstellungen/boskoop-einstellungen:8361
 msgid "drucker scanner drucken"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8406
-#: programme/systemeinstellungen/boskoop-einstellungen:8738
-#: programme/systemeinstellungen/boskoop-einstellungen:8752
+#: programme/systemeinstellungen/boskoop-einstellungen:8453
+#: programme/systemeinstellungen/boskoop-einstellungen:8785
+#: programme/systemeinstellungen/boskoop-einstellungen:8799
 msgid "Systemeinstellungen"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8516
+#: programme/systemeinstellungen/boskoop-einstellungen:8563
 msgid "Konto, Bild, Passwörter"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8616
+#: programme/systemeinstellungen/boskoop-einstellungen:8663
 msgid "Dieser Bereich konnte nicht geladen werden."
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8696
+#: programme/systemeinstellungen/boskoop-einstellungen:8743
 msgid "Über Systemeinstellungen"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8697
+#: programme/systemeinstellungen/boskoop-einstellungen:8744
 msgid "Systemeinstellungen ausblenden"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8698
+#: programme/systemeinstellungen/boskoop-einstellungen:8745
 msgid "Systemeinstellungen beenden"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8707
+#: programme/systemeinstellungen/boskoop-einstellungen:8754
 msgid "Vorwärts"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8719
+#: programme/systemeinstellungen/boskoop-einstellungen:8766
 msgid "Hilfe"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8719
+#: programme/systemeinstellungen/boskoop-einstellungen:8766
 msgid "boskoop im Internet"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:8740
+#: programme/systemeinstellungen/boskoop-einstellungen:8787
 msgid "Einstellungen für boskoop, aufgebaut wie am Mac."
 msgstr ""
 
