@@ -52,7 +52,10 @@ def lauf(farbe):
     bremse.wait()
     for _ in range(30):
         erg.append(e.akzent_thema("Grund", farbe) == "Grund-" + farbe)
-        open(css, "a").write("/* geaendert */\n") if os.path.exists(css) else None   # erzwingt Neubau
+        try:
+            open(css, "a").write("/* geaendert */\n")      # erzwingt Neubau
+        except FileNotFoundError:
+            pass                    # der andere Lauf tauscht gerade den Ordner (die Pruefung unten zaehlt)
 
 
 th = [threading.Thread(target=lauf, args=(akzent,)) for _ in range(2)]
@@ -109,6 +112,78 @@ pruef("Apfel in der Leiste lila", ic == ["Icon=" + os.path.join(T, ".local/share
 e.apfel_leiste("blau")
 pruef("Apfel in der Leiste wieder blau (Symbolthema)",
       "Icon=boskoop-apfel\n" in open(os.path.join(st, "boskoop-apfelmenue.desktop")).read())
+
+# 7. Fensterknoepfe in Akzentfarbe: Rahmen (xfwm4) und eigene Titelleisten (windows-assets) bekommen eingefaerbte
+#    Knoepfe, Ampelfarben (prelight/hover) und graue (inactive/backdrop) bleiben; Schalter aus = wie vorher
+import gi  # noqa: E402
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, GLib  # noqa: E402
+
+
+def knopf(pfad, rgb, alpha=False):
+    n = 4 if alpha else 3
+    px = bytearray()
+    for y in range(8):
+        for x in range(8):
+            innen = (x - 3.5) ** 2 + (y - 3.5) ** 2 < 10
+            px += bytes(rgb if innen else (240, 240, 240)) + (bytes([255 if innen else 0]) if alpha else b"")
+    GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(px)), GdkPixbuf.Colorspace.RGB, alpha, 8, 8, 8,
+                                    8 * n).savev(pfad, "png", [], [])
+
+
+def mitte(pfad):
+    pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
+    p = pb.get_pixels()
+    i = 4 * pb.get_rowstride() + 4 * pb.get_n_channels()
+    return tuple(p[i:i + 3]), tuple(p[0:3])
+
+
+R = os.path.join(T, "rahmen")
+os.makedirs(os.path.join(R, "xfwm4"))
+os.makedirs(os.path.join(R, "gtk-3.0", "windows-assets"))
+open(os.path.join(R, "index.theme"), "w").write("[Desktop Entry]\nName=Rahmen\n")
+open(os.path.join(R, "gtk-3.0", "gtk.css"), "w").write("a { color: red; }\n")
+open(os.path.join(R, "xfwm4", "themerc"), "w").write("button_offset=10\n")
+for n, f in (("close-active", (242, 80, 86)), ("close-prelight", (242, 80, 86)), ("close-inactive", (208, 208, 208)),
+             ("hide-active", (250, 196, 56))):
+    knopf(os.path.join(R, "xfwm4", n + ".png"), f)
+for n, f in (("titlebutton-close", (242, 80, 86)), ("titlebutton-close-hover", (242, 80, 86)),
+             ("titlebutton-close-backdrop", (208, 208, 208)), ("titlebutton-minimize@2", (250, 196, 56))):
+    knopf(os.path.join(R, "gtk-3.0", "windows-assets", n + ".png"), f, alpha=True)
+e.thema_ordner = lambda _b: R
+name = e.akzent_thema("Rahmen", "lila")
+Z = os.path.join(THEMEN, name)
+lila = (0xA5, 0x50, 0xA7)
+nah = lambda a, b: all(abs(x - y) <= 12 for x, y in zip(a, b))  # noqa: E731
+pruef("Rahmen-Knopf (rot und gelb) in Akzentfarbe, Hintergrund bleibt",
+      all(nah(mitte(os.path.join(Z, "xfwm4", n + ".png"))[0], lila) for n in ("close-active", "hide-active"))
+      and mitte(os.path.join(Z, "xfwm4", "close-active.png"))[1] == (240, 240, 240))
+pruef("Rahmen: Ampel unter dem Zeiger und grau im Hintergrund bleiben",
+      os.path.realpath(os.path.join(Z, "xfwm4", "close-prelight.png")) == os.path.join(R, "xfwm4", "close-prelight.png")
+      and os.path.realpath(os.path.join(Z, "xfwm4", "close-inactive.png")) == os.path.join(R, "xfwm4", "close-inactive.png"))
+W = os.path.join(Z, "gtk-3.0", "windows-assets")
+pruef("eigene Titelleiste: Knoepfe in Akzentfarbe (auch @2), Ampel unter dem Zeiger",
+      nah(mitte(os.path.join(W, "titlebutton-close.png"))[0], lila)
+      and nah(mitte(os.path.join(W, "titlebutton-minimize@2.png"))[0], lila)
+      and mitte(os.path.join(W, "titlebutton-close-hover.png"))[0] == (242, 80, 86)
+      and mitte(os.path.join(W, "titlebutton-close-backdrop.png"))[0] == (208, 208, 208))
+offen = os.open(os.path.join(Z, "index.theme"), os.O_RDONLY)
+pruef("zweiter Lauf mit Knoepfen: Thema bleibt unberuehrt",
+      e.akzent_thema("Rahmen", "lila") == name and os.fstat(offen).st_nlink == 1)
+pruef("auch Blau bekommt eigene Knoepfe", e.akzent_thema("Rahmen", "blau") == "Rahmen-blau")
+os.makedirs(os.path.dirname(e.KNOEPFE_AMPEL), exist_ok=True)
+open(e.KNOEPFE_AMPEL, "w").close()
+pruef("Schalter aus: Blau = Grundthema, Rahmen wie vorher",
+      e.akzent_thema("Rahmen", "blau") == "Rahmen" and e.rahmen_thema("Rahmen-xhdpi", "lila") == "Rahmen-xhdpi")
+e.akzent_thema("Rahmen", "lila")
+pruef("Schalter aus: Ampel-Knoepfe auch im Akzentthema",
+      os.path.islink(os.path.join(Z, "xfwm4")) and os.path.islink(os.path.join(Z, "gtk-3.0", "windows-assets")))
+os.remove(e.KNOEPFE_AMPEL)
+os.symlink(R, os.path.join(T, "rahmen-xhdpi"))
+e.thema_ordner = lambda b: os.path.join(T, b.lower())
+pruef("grosser Bildschirm: eigener Rahmen-Ordner <rahmen>-xhdpi-<farbe>",
+      e.rahmen_thema("Rahmen-xhdpi", "lila") == "Rahmen-xhdpi-lila"
+      and nah(mitte(os.path.join(THEMEN, "Rahmen-xhdpi-lila", "xfwm4", "close-active.png"))[0], lila))
 
 print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
 sys.exit(FEHLER)

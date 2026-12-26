@@ -1,0 +1,38 @@
+--- src/client.c
++++ src/client.c
+@@ -4769,6 +4769,12 @@
+     return &screen_info->buttons[button][state];
+ }
+ 
++static gboolean
++ampel_knopf (int button)
++{
++    return (button == CLOSE_BUTTON) || (button == HIDE_BUTTON) || (button == MAXIMIZE_BUTTON);
++}
++
+ int
+ clientGetButtonState (Client *c, int button, int state)
+ {
+@@ -4789,6 +4795,22 @@
+         return (PRELIGHT);
+     }
+ 
++    /* boskoop: die drei Fensterknoepfe zeigen wie am Mac gemeinsam ihre Ampelfarben (und Zeichen),
++     * sobald der Zeiger auf einem von ihnen ist; sonst zeigen sie die Farbe des Themas (Akzentfarbe) */
++    if (ampel_knopf (button) && clientGetButtonPixmap (c, button, PRELIGHT))
++    {
++        int k;
++        for (k = 0; k < BUTTON_COUNT; k++)
++        {
++            if (ampel_knopf (k) && k != button &&
++                ((c->button_status[k] == BUTTON_STATE_PRELIGHT) ||
++                 (c->button_status[k] == BUTTON_STATE_PRESSED)))
++            {
++                return (PRELIGHT);
++            }
++        }
++    }
++
+     return (ACTIVE);
+ }
+ 

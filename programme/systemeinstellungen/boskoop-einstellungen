@@ -31,6 +31,7 @@ import sys
 import tempfile
 import threading
 import time
+import zlib
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -3037,17 +3038,99 @@ def akzent_toene(css_text, farbe):
     return re.sub(r"(rgba?)\(\s*(\d+),\s*(\d+),\s*(\d+)", rgbton, css_text)
 
 
-def akzent_thema(basis, akzent):
-    """GTK-Thema in der Akzentfarbe: Kopie der gtk-3.0-CSS mit ersetzter Farbe, alles andere verlinkt.
-    Name traegt die Farbe, damit offene Programme den Wechsel bemerken."""
-    if akzent == "blau":
-        return basis
-    name = "%s-%s" % (basis, akzent)
-    quelle = thema_ordner(basis)
-    if not quelle:
-        return basis
+KNOEPFE_AMPEL = os.path.join(HOME, ".config/boskoop/fensterknoepfe-ampel")
+# Fensterknoepfe, die ohne Zeiger in der Akzentfarbe erscheinen (Ampelfarben bleiben fuer Zeiger darauf und Druecken,
+# grau bleibt fuer Fenster im Hintergrund). xfwm4-Rahmen und GTK-Programme mit eigener Titelleiste.
+KNOEPFE_RAHMEN = ("close-active.png", "hide-active.png", "maximize-active.png", "maximize-toggled-active.png")
+KNOEPFE_GTK = re.compile(r"^titlebutton-(close|maximize|minimize|restore)(-dark)?(@2)?\.png$")
+
+
+def knoepfe_akzent():
+    return not os.path.exists(KNOEPFE_AMPEL)
+
+
+def knopf_bild(quelle, farbe):
+    """Eingefaerbte Kopie eines Ampel-Knopfs (PNG) in der Akzentfarbe, zwischengespeichert im Konto. Der Farbton wird
+    ersetzt; Rand und Verlauf behalten ihren Helligkeitsabstand zur Hauptfarbe des Knopfs, so bleibt er plastisch."""
+    try:
+        st = os.stat(quelle)
+    except OSError:
+        return None
+    schluessel = "%s-%d-%d" % (os.path.realpath(quelle), st.st_size, int(st.st_mtime))
+    ordner = os.path.join(HOME, ".local/share/boskoop/akzent/knoepfe", farbe.lstrip("#").lower())
+    ziel = os.path.join(ordner, "%08x-%s" % (zlib_crc(schluessel), os.path.basename(quelle)))
+    if os.path.isfile(ziel):
+        return ziel
+    try:
+        pb = GdkPixbuf.Pixbuf.new_from_file(quelle)
+    except GLib.Error:
+        return None
+    if pb.get_n_channels() not in (3, 4) or pb.get_bits_per_sample() != 8:
+        return None
+    # xfwm4-Knoepfe sind oft ohne Durchsichtigkeit (Hintergrund der Titelleiste eingebacken): der bleibt grau
+    nk, alpha = pb.get_n_channels(), pb.get_has_alpha()
+    b, h, zeile_b = pb.get_width(), pb.get_height(), pb.get_rowstride()
+    px = bytearray(pb.get_pixels())
+    # Hauptfarbe: Mittel der deckenden, kraeftig gefaerbten Punkte
+    summe, n = [0.0, 0.0], 0
+    for y in range(h):
+        for x in range(b):
+            i = y * zeile_b + x * nk
+            if alpha and px[i + 3] < 200:
+                continue
+            _hh, l, sat = colorsys.rgb_to_hls(px[i] / 255.0, px[i + 1] / 255.0, px[i + 2] / 255.0)
+            if sat > 0.3:
+                summe[0] += l
+                summe[1] += sat
+                n += 1
+    if not n:
+        return None
+    rl, rs = summe[0] / n, summe[1] / n
+    th, tl, ts = colorsys.rgb_to_hls(*(int(farbe[i:i + 2], 16) / 255.0 for i in (1, 3, 5)))
+    for y in range(h):
+        for x in range(b):
+            i = y * zeile_b + x * nk
+            if alpha and not px[i + 3]:
+                continue
+            _hh, l, sat = colorsys.rgb_to_hls(px[i] / 255.0, px[i + 1] / 255.0, px[i + 2] / 255.0)
+            if sat < 0.15:
+                continue                                # graue Teile (Schatten) bleiben
+            r, g, bl = colorsys.hls_to_rgb(th, min(1.0, max(0.0, tl + l - rl)), min(1.0, ts * sat / rs))
+            px[i], px[i + 1], px[i + 2] = int(round(r * 255)), int(round(g * 255)), int(round(bl * 255))
+    try:
+        os.makedirs(ordner, exist_ok=True)
+        neu = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(px)), GdkPixbuf.Colorspace.RGB, alpha, 8,
+                                              b, h, zeile_b)
+        tmp = ziel + ".%d.tmp" % os.getpid()
+        neu.savev(tmp, "png", [], [])
+        os.replace(tmp, ziel)
+    except (OSError, GLib.Error):
+        return None
+    return ziel
+
+
+def zlib_crc(text):
+    return zlib.crc32(text.encode("utf-8", "replace")) & 0xffffffff
+
+
+def knoepfe_ordner(quelle, ziel, farbe, passt):
+    """Ordner ziel mit Verweisen auf alle Dateien von quelle; Knopf-Bilder (passt(name)) eingefaerbt."""
+    os.makedirs(ziel)
+    for e in os.listdir(quelle):
+        q = os.path.join(quelle, e)
+        bild = knopf_bild(q, farbe) if passt(e) else None
+        if bild:
+            os.symlink(bild, os.path.join(ziel, e))
+        elif e.startswith("themerc") and os.path.isfile(q):
+            shutil.copyfile(q, os.path.join(ziel, e))   # xfwm4 liest themerc auch ueber Verweise, sicher ist sicher
+        else:
+            os.symlink(q, os.path.join(ziel, e))
+
+
+def thema_kopie(name, quelle, fuellen):
+    """Baut ~/.local/share/themes/<name> neben dem alten auf und tauscht erst dann (fuellen(neu) legt den Inhalt an).
+    Bleibt alles gleich, wird nichts angefasst. Gibt True zurueck, wenn das Thema danach da ist."""
     ziel = os.path.join(HOME, ".local/share/themes", name)
-    farbe = dict((k, f) for k, _n, f in AKZENTE)[akzent]
     # Erst daneben bauen, dann tauschen: Das alte Thema zu loeschen und neu anzulegen liess bei jedem Lauf (Anmeldung,
     # 7 und 19 Uhr) eine Luecke, in der startende Programme kein Thema fanden; zwei Laeufe zugleich (Zeitgeber und
     # offene Einstellungen) scheiterten aneinander und setzten still das blaue Grund-Thema.
@@ -3056,23 +3139,11 @@ def akzent_thema(basis, akzent):
         os.makedirs(os.path.dirname(ziel), exist_ok=True)
         neu = tempfile.mkdtemp(prefix="." + name + ".", dir=os.path.dirname(ziel))
         os.chmod(neu, 0o755)                # wie vorher mit makedirs (mkdtemp legt 0700 an)
-        os.makedirs(os.path.join(neu, "gtk-3.0"))
-        for e in os.listdir(quelle):
-            if e not in ("gtk-3.0", "index.theme"):
-                os.symlink(os.path.join(quelle, e), os.path.join(neu, e))
-        for e in os.listdir(os.path.join(quelle, "gtk-3.0")):
-            q = os.path.join(quelle, "gtk-3.0", e)
-            z = os.path.join(neu, "gtk-3.0", e)
-            if e.endswith(".css"):
-                t = akzent_toene(lies(q), farbe)
-                with open(z, "w", encoding="utf-8") as f:
-                    f.write(t)
-            else:
-                os.symlink(q, z)
+        fuellen(neu)
         with open(os.path.join(neu, "index.theme"), "w", encoding="utf-8") as f:
-            f.write(re.sub(r"(?m)^Name=.*$", "Name=" + name, lies(os.path.join(quelle, "index.theme"))))
+            f.write(re.sub(r"(?m)^Name=.*$", "Name=" + name, lies(os.path.join(quelle, "index.theme"))) + "\n")
         if thema_gleich(neu, ziel):
-            return name                     # nichts geaendert: das laufende Thema bleibt unberuehrt
+            return True                     # nichts geaendert: das laufende Thema bleibt unberuehrt
         weg = tempfile.mkdtemp(prefix="." + name + ".alt.", dir=os.path.dirname(ziel))
         try:
             os.rename(ziel, os.path.join(weg, "x"))
@@ -3086,11 +3157,65 @@ def akzent_thema(basis, akzent):
         shutil.rmtree(neu, ignore_errors=True)
         neu = weg
     except OSError:
-        return name if os.path.isfile(os.path.join(ziel, "index.theme")) else basis
+        return os.path.isfile(os.path.join(ziel, "index.theme"))
     finally:
         if neu:
             shutil.rmtree(neu, ignore_errors=True)
-    return name
+    return True
+
+
+def akzent_thema(basis, akzent):
+    """GTK-Thema in der Akzentfarbe: Kopie der gtk-3.0-CSS mit ersetzter Farbe, alles andere verlinkt; die
+    Fensterknoepfe (Rahmen und eigene Titelleisten) in der Akzentfarbe, Ampelfarben erst unter dem Zeiger.
+    Name traegt die Farbe, damit offene Programme den Wechsel bemerken."""
+    knoepfe = knoepfe_akzent()
+    if akzent == "blau" and not knoepfe:
+        return basis
+    name = "%s-%s" % (basis, akzent)
+    quelle = thema_ordner(basis)
+    if not quelle:
+        return basis
+    farbe = dict((k, f) for k, _n, f in AKZENTE)[akzent]
+
+    def fuellen(neu):
+        os.makedirs(os.path.join(neu, "gtk-3.0"))
+        for e in os.listdir(quelle):
+            if e == "xfwm4" and knoepfe and os.path.isdir(os.path.join(quelle, e)):
+                knoepfe_ordner(os.path.join(quelle, e), os.path.join(neu, e), farbe, KNOEPFE_RAHMEN.__contains__)
+            elif e not in ("gtk-3.0", "index.theme"):
+                os.symlink(os.path.join(quelle, e), os.path.join(neu, e))
+        for e in os.listdir(os.path.join(quelle, "gtk-3.0")):
+            q = os.path.join(quelle, "gtk-3.0", e)
+            z = os.path.join(neu, "gtk-3.0", e)
+            if e.endswith(".css"):
+                t = lies(q)
+                if akzent != "blau":
+                    t = akzent_toene(t, farbe)
+                with open(z, "w", encoding="utf-8") as f:
+                    f.write(t + "\n")
+            elif e == "windows-assets" and knoepfe and os.path.isdir(q):
+                knoepfe_ordner(q, z, farbe, lambda n: bool(KNOEPFE_GTK.match(n)))
+            else:
+                os.symlink(q, z)
+    return name if thema_kopie(name, quelle, fuellen) else basis
+
+
+def rahmen_thema(rahmen, akzent):
+    """Fensterrahmen (xfwm4) mit Knoepfen in der Akzentfarbe. Ohne Groessenzusatz steckt er im GTK-Akzentthema
+    (gleicher Name), fuer -hdpi/-xhdpi ein eigener kleiner Ordner <rahmen>-<farbe> nur mit xfwm4."""
+    if not knoepfe_akzent():
+        return rahmen
+    name = "%s-%s" % (rahmen, akzent)
+    if not re.search(r"-x?hdpi$", rahmen):
+        return name if os.path.isdir(os.path.join(HOME, ".local/share/themes", name, "xfwm4")) else rahmen
+    quelle = thema_ordner(rahmen)
+    if not quelle or not os.path.isdir(os.path.join(quelle, "xfwm4")):
+        return rahmen
+    farbe = dict((k, f) for k, _n, f in AKZENTE)[akzent]
+
+    def fuellen(neu):
+        knoepfe_ordner(os.path.join(quelle, "xfwm4"), os.path.join(neu, "xfwm4"), farbe, KNOEPFE_RAHMEN.__contains__)
+    return name if thema_kopie(name, quelle, fuellen) else rahmen
 
 
 def thema_gleich(a, b):
@@ -3123,8 +3248,30 @@ def akzent_aufraeumen(behalten):
     for n in namen:
         for basis, _sym in THEMEN.values():
             for k, _n, _f in AKZENTE:
-                if n == "%s-%s" % (basis, k) and n not in behalten:
-                    shutil.rmtree(os.path.join(d, n), ignore_errors=True)
+                for zusatz in ("", "-hdpi", "-xhdpi"):          # Rahmen-Kopien fuer grosse Bildschirme
+                    if n == "%s%s-%s" % (basis, zusatz, k) and n not in behalten:
+                        shutil.rmtree(os.path.join(d, n), ignore_errors=True)
+
+
+def knoepfe_setzen(an):
+    """Fensterknoepfe in Akzentfarbe an/aus. Der Name des Themas bleibt dabei oft gleich (…-lila), darum kurz das
+    Grund-Thema setzen, damit Fenstermanager und Programme die neuen Knoepfe auch laden."""
+    if an:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(KNOEPFE_AMPEL)
+    else:
+        os.makedirs(os.path.dirname(KNOEPFE_AMPEL), exist_ok=True)
+        with open(KNOEPFE_AMPEL, "w", encoding="utf-8") as f:
+            f.write("")
+    m = modus_jetzt()
+    basis = THEMEN[m][0]
+    rahmen = xget("xfwm4", "/general/theme", "") or ""
+    zusatz = re.search(r"(-x?hdpi)(?:-[a-z]+)?$", rahmen)
+    grund = basis + (zusatz.group(1) if zusatz else "")
+    if thema_da(grund):
+        xset("xfwm4", "/general/theme", "string", grund)
+    xset("xsettings", "/Net/ThemeName", "string", basis)
+    GLib.timeout_add(300, lambda: (modus_setzen(m), False)[1])
 
 
 def akzent_setzen(akzent):
@@ -3144,18 +3291,22 @@ def modus_setzen(m):
         m = "hell" if 7 <= time.localtime().tm_hour < 19 else "dunkel"
     basis = THEMEN[m][0]
     symbole = symbolthema(m, symbolsatz_jetzt())
-    thema = akzent_thema(basis, akzent_jetzt())
-    akzent_aufraeumen({"%s-%s" % (t, akzent_jetzt()) for t, _s in THEMEN.values()})
+    akzent = akzent_jetzt()
+    thema = akzent_thema(basis, akzent)
     alt = xget("xsettings", "/Net/ThemeName", "") or ""
     # Groesse (-hdpi/-xhdpi) des bisherigen Themas fuer die Fensterrahmen beibehalten
     xset("xsettings", "/Net/ThemeName", "string", thema)
     if symbole_da(symbole):
         xset("xsettings", "/Net/IconThemeName", "string", symbole)
     rahmen = xget("xfwm4", "/general/theme", "") or ""
-    zusatz = re.search(r"(-x?hdpi)$", rahmen)
+    zusatz = re.search(r"(-x?hdpi)(?:-[a-z]+)?$", rahmen)        # auch hinter der Farbe (…-xhdpi-lila)
     neu = basis + (zusatz.group(1) if zusatz else "")
     if thema_da(neu):
-        xset("xfwm4", "/general/theme", "string", neu)
+        neu = rahmen_thema(neu, akzent)
+        if neu != rahmen:
+            xset("xfwm4", "/general/theme", "string", neu)
+    akzent_aufraeumen(set() if thema == basis else
+                      {"%s%s-%s" % (t, z, akzent) for t, _s in THEMEN.values() for z in ("", "-hdpi", "-xhdpi")})
     gset("org.gnome.desktop.interface", "color-scheme", "'prefer-dark'" if m == "dunkel" else "'default'")
     # Programme wie Chrome, Claude, Brave oder Firefox fragen nicht GTK, sondern das xdg-Portal.
     # Unter Mint/Xfce liefert das Portal (xdg-desktop-portal-xapp) diesen Schluessel weiter.
@@ -3456,6 +3607,8 @@ def bereich_erscheinungsbild(fenster):
     warp = gtk_ini_lesen("gtk-primary-button-warps-slider", "true") != "false"
     s.pack_start(gruppe(zeile(_("Akzentfarbe"), punkte,
                               unter=dict((k, n) for k, n, _f in AKZENTE)[akzent]),
+                        schalter(_("Fensterknöpfe in Akzentfarbe"), knoepfe_akzent(), knoepfe_setzen,
+                                 unter=_("Rot, Gelb und Grün erscheinen, sobald der Zeiger auf den Knöpfen ist.")),
                         titel=_("Thema")), False, False, 0)
     # Zweiter Symbolsatz: nur zeigen, wenn beide da sind
     m = modus_jetzt()
