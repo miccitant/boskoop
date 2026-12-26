@@ -17,8 +17,8 @@
 #define HINWEIS_POLSTER 8  /* GtkButtonBox gibt jedem Knopf 2 x 4 Punkte dazu (child-internal-pad-x) */
 
 static const gchar HINWEIS_CSS[] =
-  /* Platzhalter in Eingabefeldern grau statt orange (WhiteSur) */
-  "@define-color placeholder_text_color alpha(@theme_fg_color, 0.45);"
+  /* Platzhalter in Eingabefeldern grau statt orange (WhiteSur); GTK beachtet hier keine Deckkraft, darum gemischt */
+  "@define-color placeholder_text_color mix(@theme_bg_color, @theme_fg_color, 0.5);"
   ".boskoop-hinweis, .boskoop-hinweis > box, .boskoop-hinweis .dialog-vbox,"
   ".boskoop-hinweis .dialog-action-box, .boskoop-hinweis .dialog-action-area {"
   "  background-image: none; background-color: @theme_bg_color; border: none; }"
