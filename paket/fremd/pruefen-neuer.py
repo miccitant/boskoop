@@ -3,11 +3,12 @@
 
   python3 paket/fremd/pruefen-neuer.py
 
-Ein kleiner Server spielt PPA, Ubuntu-Pool und die GitHub-Schnittstelle. Geprüft wird: Neueres wird erkannt (und
+Ein kleiner Server spielt PPA, Ubuntu-Pool, Docker Hub und die GitHub-Schnittstelle. Geprüft wird: Neueres wird erkannt (und
 nur Neueres), ein Issue je Quellpaket geöffnet, nachgeführt und wieder geschlossen; was sich nicht erreichen lässt,
 gibt nur eine Warnung.
 """
 import gzip
+import hashlib
 import http.server
 import json
 import os
@@ -33,6 +34,8 @@ class Welt:
     pool = ["apfs-dkms_0.3.2-1_all.deb", "apfs-dkms_0.3.21-1ubuntu1_all.deb", "apfs-dkms_0.4.0-1_amd64.deb",
             "anderes_9.9_all.deb"]
     release = "v0.4.4"
+    abbild = b'{"schemaVersion": 2, "layers": ["eins"]}'      # das Manifest, auf das "latest" gerade zeigt
+    hub_da = True
     ppa_da = True
     issues = []           # {number, title, body, state, labels}
     anfragen = []
@@ -62,6 +65,12 @@ class Dienst(http.server.BaseHTTPRequestHandler):
             seite = "<html>" + "".join('<a href="%s">%s</a>\n' % (n.replace("+", "%2B").replace("~", "%7E"), n)
                                          for n in Welt.pool) + '<a href="../">hoch</a></html>'
             return self._aus(200, seite.encode(), "text/html")
+        if p == "/hub/token?service=x&scope=repository:mint/bau:pull":
+            return self._aus(200, {"token": "marke"}) if Welt.hub_da else self._aus(503, b"weg", "text/plain")
+        if p == "/hub/v2/mint/bau/manifests/latest":
+            if self.headers.get("Authorization") != "Bearer marke":
+                return self._aus(401, {"errors": []})
+            return self._aus(200, Welt.abbild, "application/vnd.docker.distribution.manifest.v2+json")
         if p == "/api/repos/chpusch/tuxsitter/releases/latest":
             return self._aus(200, {"tag_name": Welt.release})
         if p.startswith("/api/repos/ich/boskoop/issues?"):
@@ -119,9 +128,17 @@ def main():
         with open(studio, "w") as d:
             d.write("import sys\nc, z = open(%r).read().splitlines()\nprint(z)\nsys.exit(int(c))\n" % zustand)
         studio_sagt(0, "aktuell 7.0.0-56.56~24.04.1")
+        bild = os.path.join(t, "bild")
+
+        def bild_fest(manifest):
+            with open(bild, "w") as d:
+                d.write("# Kommentar\nmint/bau@sha256:%s\n" % hashlib.sha256(manifest).hexdigest())
+
+        bild_fest(Welt.abbild)
 
         def lauf(*args):
             env = dict(os.environ, FREMD_LISTE=liste, FREMD_ARCHIV=basis + "/ubuntu", FREMD_STUDIO=studio,
+                       FREMD_BILD=bild, FREMD_REGISTRY=basis + "/hub", FREMD_ANMELDUNG=basis + "/hub/token?service=x",
                        GITHUB_API_URL=basis + "/api", GITHUB_REPOSITORY="ich/boskoop", GH_TOKEN="geheim",
                        LAUF="https://beispiel/lauf/1", no_proxy="127.0.0.1", NO_PROXY="127.0.0.1")
             env.pop("GITHUB_ACTIONS", None)
@@ -134,8 +151,8 @@ def main():
         print("Nachsehen:")
         r = lauf()
         zeilen = dict(z.split(None, 1) for z in r.stdout.splitlines())
-        ok(r.returncode == 0 and set(zeilen.values()) == {"aktuell"} and len(zeilen) == 5,
-           "alles auf dem neuesten Stand: fünf Gruppen, alle aktuell (ältere und andere Architektur zählen nicht)")
+        ok(r.returncode == 0 and set(zeilen.values()) == {"aktuell"} and len(zeilen) == 6,
+           "alles auf dem neuesten Stand: sechs Gruppen, alle aktuell (ältere und andere Architektur zählen nicht)")
         ok(not Welt.anfragen, "ohne --melden geht nichts an GitHub")
         r = lauf("--melden")
         ok(r.returncode == 0 and not Welt.issues, "nichts Neueres: kein Issue")
@@ -179,6 +196,31 @@ def main():
            "Studio-Prüfung scheitert: Warnung, Issue bleibt")
         Welt.ppa_da = True
 
+        print("Mint-Abbild für den Bau:")
+        altes = Welt.abbild
+        Welt.abbild = b'{"schemaVersion": 2, "layers": ["zwei"]}'
+        neu = hashlib.sha256(Welt.abbild).hexdigest()
+        r = lauf("--melden")
+        abbild_issue = [i for i in Welt.issues if "bauabbild" in i["title"]]
+        ok(len(abbild_issue) == 1 and abbild_issue[0]["title"] == "Neuere Fassung: bauabbild (%s)" % neu[:12]
+           and "mint/bau@sha256:%s" % neu in abbild_issue[0]["body"]
+           and hashlib.sha256(altes).hexdigest() in abbild_issue[0]["body"],
+           "latest zeigt auf ein anderes Abbild: Issue nennt die alte Prüfsumme und die fertige neue Zeile")
+        Welt.hub_da = False
+        r = lauf("--melden")
+        ok(r.returncode == 0 and "bauabbild      nicht geprüft" in r.stdout and abbild_issue[0]["state"] == "open",
+           "Docker Hub weg: Warnung, kein roter Lauf, Issue bleibt")
+        Welt.hub_da = True
+        with open(bild, "w") as d:
+            d.write("mint/bau\n")
+        r = lauf("--melden")
+        ok(r.returncode == 0 and "bauabbild      nicht geprüft" in r.stdout and "Warnung" in r.stderr,
+           "Datei ohne Prüfsumme: Warnung statt eines falschen Befunds")
+        bild_fest(Welt.abbild)
+        r = lauf("--melden")
+        ok(abbild_issue[0]["state"] == "closed" and len(offene()) == 4,
+           "neue Prüfsumme eingetragen: das Issue schliesst sich, die anderen bleiben")
+
         print("Nachgezogen:")
         with open(liste) as d:
             text = d.read()
@@ -188,7 +230,7 @@ def main():
         studio_sagt(0, "aktuell 7.0.0-60.60~24.04.1")
         r = lauf("--melden")
         ok(not offene() and all("Nachgezogen" in i["kommentare"][0] for i in Welt.issues),
-           "Liste und Treiber nachgezogen: alle vier Issues mit Kommentar geschlossen")
+           "Liste und Treiber nachgezogen: alle Issues mit Kommentar geschlossen")
         studio_sagt(4, "kernel 7.2 7.2.0-5.5")
         r = lauf("--melden")
         ok(offene() == ["Neuere Fassung: studio1810 (Linux 7.2)"], "Mint bekommt einen neueren Kernel: eigenes Issue")

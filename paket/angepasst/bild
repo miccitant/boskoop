@@ -1,0 +1,6 @@
+# Das Mint-System, in dem die angepassten Pakete gebaut werden (Docker Hub), in genau dieser Fassung.
+# Der Name allein ("latest") zeigt immer auf die neueste; die Prüfsumme hinter dem @ legt fest, womit
+# boskoop baut. Gibt es eine neuere, meldet das der Workflow Paketquelle mit einem Issue
+# (paket/fremd/neuer.py). Nachziehen: die Zeile unten ersetzen, PR. Der PR baut damit alle angepassten
+# Pakete zur Probe.
+linuxmintd/mint22.3-amd64@sha256:304bbf7ec2a61252962c5210467d231a141661490e8962f52fd4df7688370369

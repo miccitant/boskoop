@@ -28,6 +28,8 @@ danach auf jedem Mac die Quelle geholt, die Patches angewendet und neu gebaut. D
 
 1. **Bau auf GitHub** (`.github/workflows/paketquelle.yml`, Job `angepasst`): für jedes Paket ein eigener Lauf im
    Container `linuxmintd/mint22.3-amd64`, also mit genau den Bibliotheken, die Mint-22.3-Nutzer haben.
+   Welche Fassung dieses Abbilds, steht mit Prüfsumme in `paket/angepasst/bild`. Gibt es eine neuere, öffnet
+   der Workflow ein Issue (`paket/fremd/neuer.py`); nachgezogen wird per PR, der damit alle Pakete zur Probe baut.
    `paket/angepasst/bauen.sh` fragt apt im Container, welche Version Mint gerade ausliefert, und baut mit
    `programme/<ordner>/deb-bauen.sh` (dieselben Skripte wie ISO und Wache) die boskoop-Fassung
    `<Mint-Version>+<Kennung>`. Ist genau diese schon veröffentlicht, wird sie nur übernommen (gleiche Datei,
@@ -69,6 +71,6 @@ Die vorige Fassung jedes Pakets bleibt zusätzlich im Pool, damit niemand währe
 Selbst testen (braucht Docker):
 
 ```
-docker run --rm -v "$PWD":/r -v /tmp/aus:/aus linuxmintd/mint22.3-amd64 sh -c \
+docker run --rm -v "$PWD":/r -v /tmp/aus:/aus "$(grep -v '^#' paket/angepasst/bild)" sh -c \
   'apt-get update -q && apt-get install -y -q curl ca-certificates gpgv && sh /r/paket/angepasst/bauen.sh plank-stapel /aus'
 ```

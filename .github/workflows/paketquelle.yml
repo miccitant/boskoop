@@ -3,6 +3,11 @@
 # https://miccitant.github.io/boskoop/  (siehe paket/LIESMICH.md und paket/angepasst/LIESMICH.md)
 # Alle 6 Stunden schaut er zusaetzlich nach, ob Mint/Ubuntu eine neue Version eines angepassten Pakets hat,
 # baut die boskoop-Fassung davon und veroeffentlicht sie. Passt ein Patch nicht mehr, oeffnet er ein Issue.
+# Ebenso, wenn es von einem Paket, das boskoop in fester Fassung ausliefert, etwas Neueres gibt (Job neuer).
+#
+# Signiert und veroeffentlicht wird nur von main aus. Der Signierschluessel gehoert in die Umgebung
+# "paketquelle" (Settings > Environments), die nur main zulaesst: dann kommt kein anderer Zweig an ihn heran.
+# Die Bausteine (uses:) sind auf einen festen Commit gelegt; Dependabot hebt sie einmal im Monat per PR an.
 name: Paketquelle
 
 on:
@@ -15,10 +20,9 @@ on:
     paths: ['programme/**', 'paket/**', '.github/workflows/paketquelle.yml']
   workflow_dispatch:
 
+# Jeder Job bekommt nur, was er braucht (Pages darf allein der Job veroeffentlichen)
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: paketquelle-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
@@ -30,7 +34,7 @@ jobs:
     outputs:
       ordner: ${{ steps.liste.outputs.ordner }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - id: liste
         run: echo "ordner=$(sh paket/angepasst/liste.sh --json)" >> "$GITHUB_OUTPUT"
 
@@ -45,12 +49,14 @@ jobs:
       fail-fast: false
       matrix:
         ordner: ${{ fromJSON(needs.liste.outputs.ordner) }}
-    env:
-      BILD: linuxmintd/mint22.3-amd64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Mint-System holen
         run: |
+          # Name und Pruefsumme des Abbilds stehen in paket/angepasst/bild (genau diese Fassung, nicht "latest")
+          BILD=$(grep -v '^#' paket/angepasst/bild | head -1)
+          case "$BILD" in *@sha256:*) ;; *) echo "::error::paket/angepasst/bild nennt keine Pruefsumme"; exit 1;; esac
+          echo "BILD=$BILD" >> "$GITHUB_ENV"
           # Die Docker-Hub-Anmeldung, die GitHub auf seinen Servern hinterlegt, ging zeitweise nicht ("incorrect
           # username or password", danach "too many failed login attempts"). Das Bild ist oeffentlich: dann ohne.
           leer=$(mktemp -d)
@@ -70,7 +76,7 @@ jobs:
             sh paket/angepasst/bauen.sh "$1" angepasst' sh "${{ matrix.ordner }}"
           # im PR soll ein Patch, der nicht passt, den Check rot machen
           if [ "${{ github.event_name }}" = pull_request ] && grep -q ' fehler ' angepasst/status; then exit 1; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: angepasst-${{ matrix.ordner }}
@@ -79,16 +85,19 @@ jobs:
   bauen:
     needs: angepasst
     # auch wenn ein angepasstes Paket scheitert: der Rest (und die vorige Fassung davon) wird veroeffentlicht
-    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    # Nur von main aus: ein von Hand gestarteter Lauf auf einem anderen Zweig baut zur Probe, signiert aber nichts.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04   # gleiche Grundlage wie Linux Mint 22.3
+    # Umgebung mit dem Signierschluessel; in den Einstellungen auf main beschraenkt
+    environment: paketquelle
     outputs:
       signiert: ${{ steps.quelle.outputs.signiert }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0     # Versionsnummer zaehlt die Commits
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: angepasst-*
           path: angepasst
@@ -177,14 +186,14 @@ jobs:
           rm -rf "$GNUPGHOME"
           echo "signiert=ja" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.angepasst.outputs.noetig == 'ja'
         with:
           name: boskoop-paket
           path: aus/*.deb
 
       - if: steps.angepasst.outputs.noetig == 'ja' && steps.quelle.outputs.signiert == 'ja'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: seite
 
@@ -192,25 +201,28 @@ jobs:
     needs: bauen
     if: ${{ !cancelled() && needs.bauen.outputs.signiert == 'ja' }}
     runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - id: pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
 
   alarm:
     # Passt ein Patch nicht mehr auf die neue Mint/Ubuntu-Version, ein Issue oeffnen (GitHub schickt eine Mail);
     # klappt der Bau wieder, schliesst es sich von selbst
     needs: [angepasst, bauen]
-    if: ${{ !cancelled() && github.repository == 'miccitant/boskoop' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && github.repository == 'miccitant/boskoop' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: angepasst-*
           path: angepasst
@@ -218,3 +230,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: sh paket/angepasst/alarm.sh angepasst
+
+  neuer:
+    # Gibt es von einem Paket, das boskoop in fester Fassung ausliefert (paket/fremd/liste), vom Treiber fuers
+    # Studio 1810 oder vom Mint-Abbild fuer den Bau etwas Neueres? Dann ein Issue oeffnen (GitHub schickt eine
+    # Mail); ist nachgezogen, schliesst es sich von selbst. Laesst sich etwas nicht erreichen: nur eine Warnung.
+    if: ${{ github.repository == 'miccitant/boskoop' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 paket/fremd/neuer.py --melden

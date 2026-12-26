@@ -2,9 +2,10 @@
 """Schaut nach, ob es von dem, was boskoop in fester Fassung ausliefert, etwas Neueres gibt.
 
 boskoop liefert ein paar Pakete in genau einer Fassung aus (paket/fremd/liste, Prüfsumme fest) und einen eigenen
-Treiber fürs Studio 1810 (programme/studio1810). Beides bekommt Korrekturen nicht von selbst: Jemand muss die Liste
-oder den Treiber nachziehen. Damit das niemand vergisst, sieht der Workflow Paketquelle alle 6 Stunden nach und
-öffnet ein Issue (GitHub schickt eine Mail); ist nachgezogen, schliesst es sich von selbst.
+Treiber fürs Studio 1810 (programme/studio1810). Die angepassten Pakete baut es in einem Mint-Abbild, das ebenfalls
+auf eine Fassung festgelegt ist (paket/angepasst/bild). Nichts davon bekommt Neues von selbst: Jemand muss
+nachziehen. Damit das niemand vergisst, sieht der Workflow Paketquelle alle 6 Stunden nach und öffnet ein Issue
+(GitHub schickt eine Mail); ist nachgezogen, schliesst es sich von selbst.
 
   python3 paket/fremd/neuer.py            zeigt, wovon es Neueres gibt (ändert nichts)
   python3 paket/fremd/neuer.py --melden   dazu Issues öffnen und schliessen (Label "fremdpaket"; braucht GH_TOKEN
@@ -15,9 +16,11 @@ Wo es nachsieht, je Zeile der Liste:
   - Zeile aus dem Ubuntu-Archiv: der Ordner der Datei im Pool (dort liegen die Fassungen aller Ubuntu-Versionen)
   - eigene Builds (paket/fremd/debs): Zeile "#upstream PAKET github BESITZER/REPO" in der Liste: neuestes Release
   - Studio 1810: programme/studio1810/auffrischen.py --pruefen
+  - Mint-Abbild für den Bau: worauf der Name bei Docker Hub gerade zeigt, verglichen mit paket/angepasst/bild
 Lässt sich etwas gerade nicht erreichen, gibt es dafür nur eine Warnung: kein Issue, kein roter Lauf.
 """
 import gzip
+import hashlib
 import html
 import json
 import os
@@ -33,6 +36,9 @@ LISTE = os.environ.get("FREMD_LISTE", os.path.join(C, "paket/fremd/liste"))
 ARCHIV = os.environ.get("FREMD_ARCHIV", "https://archive.ubuntu.com/ubuntu").rstrip("/")
 SERIE = "noble"
 STUDIO = os.environ.get("FREMD_STUDIO", os.path.join(C, "programme/studio1810/auffrischen.py"))
+BILD = os.environ.get("FREMD_BILD", os.path.join(C, "paket/angepasst/bild"))
+REGISTRY = os.environ.get("FREMD_REGISTRY", "https://registry-1.docker.io").rstrip("/")
+ANMELDUNG = os.environ.get("FREMD_ANMELDUNG", "https://auth.docker.io/token?service=registry.docker.io")
 API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 LABEL = "fremdpaket"
 FUSS = "\n\n---\n_Automatisch vom Workflow Paketquelle_"
@@ -129,6 +135,34 @@ def aus_github(repo):
     return tag if re.fullmatch(r"[0-9][0-9A-Za-z.+~:-]*", tag) else None
 
 
+MANIFESTE = ("application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.index.v1+json, "
+             "application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json")
+
+
+def bild_lesen():
+    """-> (Name, festgelegte Prüfsumme "sha256:...") aus paket/angepasst/bild, oder None."""
+    try:
+        with open(BILD, encoding="utf-8") as d:
+            for z in d:
+                m = re.fullmatch(r"([a-z0-9][a-z0-9._/-]*)@(sha256:[0-9a-f]{64})", z.strip())
+                if m:
+                    return m.group(1), m.group(2)
+    except OSError:
+        pass
+    return None
+
+
+def bild_jetzt(name):
+    """Prüfsumme des Abbilds, auf das NAME (latest) bei Docker Hub gerade zeigt: dieselbe, die docker pull nennt."""
+    marke = json.loads(laden("%s&scope=repository:%s:pull" % (ANMELDUNG, name), hoechstens=1 << 20)).get("token")
+    if not isinstance(marke, str) or not marke:
+        raise OSError("keine Anmeldung bei der Registry")
+    roh = laden("%s/v2/%s/manifests/latest" % (REGISTRY, name),
+                {"Authorization": "Bearer " + marke, "Accept": MANIFESTE}, hoechstens=4 << 20)
+    json.loads(roh)                      # eine Fehlerseite ist kein Manifest
+    return "sha256:" + hashlib.sha256(roh).hexdigest()
+
+
 def nachsehen():
     """-> ({Schlüssel: Befund}, [Schlüssel, die sich gerade nicht prüfen liessen]).
     Befund None = nichts Neueres; sonst {"titel": ..., "text": ...}."""
@@ -221,6 +255,33 @@ def nachsehen():
     except (OSError, subprocess.SubprocessError) as e:
         warne("Studio 1810 liess sich nicht prüfen: %s" % e)
         offen.append("studio1810")
+    # Mint-Abbild, in dem die angepassten Pakete gebaut werden
+    fest = bild_lesen()
+    if fest is None:
+        warne("paket/angepasst/bild nennt kein Abbild mit Prüfsumme, wird nicht geprüft")
+        offen.append("bauabbild")
+    else:
+        try:
+            jetzt = bild_jetzt(fest[0])
+            if jetzt == fest[1]:
+                befunde["bauabbild"] = None
+            else:
+                befunde["bauabbild"] = {
+                    "titel": "bauabbild (%s)" % jetzt[7:19],
+                    "zeile": "%s zeigt jetzt auf %s" % (fest[0], jetzt[:19]),
+                    "text": ("Das Mint-System, in dem boskoop seine angepassten Pakete baut (`%s` bei Docker Hub), gibt "
+                             "es in einer neueren Fassung. boskoop baut mit einer festgelegten Fassung "
+                             "(`paket/angepasst/bild`).\n\n| | Prüfsumme |\n|---|---|\n| boskoop baut mit | `%s` |\n"
+                             "| neu | `%s` |\n\n**Was das für Nutzer heisst:** nichts Dringendes. Die Pakete im "
+                             "Abbild frischt der Bau ohnehin auf (`apt-get update`); das Abbild ist nur der Unterbau."
+                             "\n\n**Nachziehen:** in `paket/angepasst/bild` die Zeile durch `%s@%s` ersetzen, PR. Der "
+                             "PR baut alle angepassten Pakete zur Probe mit dem neuen Abbild; sind die Läufe grün, "
+                             "mergen. Danach schliesst sich dieses Issue von selbst."
+                             % (fest[0], fest[1], jetzt, fest[0], jetzt)),
+                }
+        except (OSError, ValueError) as e:
+            warne("Mint-Abbild liess sich nicht prüfen: %s" % e)
+            offen.append("bauabbild")
     return befunde, offen
 
 

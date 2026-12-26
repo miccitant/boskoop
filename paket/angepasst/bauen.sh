@@ -1,6 +1,7 @@
 #!/bin/sh
 # Baut EIN angepasstes Paket (z. B. plank-stapel) fuer die boskoop-Paketquelle, im Container linuxmintd/mint22.3-amd64
-# als root (siehe .github/workflows/paketquelle.yml und paket/angepasst/LIESMICH.md).
+# (welche Fassung: paket/angepasst/bild) als root (siehe .github/workflows/paketquelle.yml und
+# paket/angepasst/LIESMICH.md).
 #   sh paket/angepasst/bauen.sh ORDNER AUS
 # 1. Welche Version bekommen Mint-Nutzer gerade? (apt im Mint-Container, ohne boskoop-Quelle)
 # 2. Gibt es die boskoop-Fassung davon (VERSION+KENNUNG) schon in der veroeffentlichten Quelle? Dann nur
