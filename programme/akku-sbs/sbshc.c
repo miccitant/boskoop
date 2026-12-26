@@ -17,6 +17,8 @@
 
 #include <linux/version.h>
 #include <linux/workqueue.h>
+#include <linux/debugfs.h>
+#include <linux/uaccess.h>
 #include "sbshc.h"
 
 /* boskoop: aus drivers/acpi/internal.h (exportiert, aber nicht in den oeffentlichen Headern) */
@@ -315,6 +317,126 @@ static int smbus_alarm(void *context)
 	return 0;
 }
 
+
+/*
+ * boskoop: Versuchsschalter fuer ein Ladelimit (MacBooks 2006-2008 haben im SMC keinen Schluessel BCLM).
+ * Der SMC dieser Macs spielt auf dem Akku-Bus ein Smart-Battery-Ladegeraet (Adresse 0x09). Der Standard
+ * (Smart Battery Charger 1.1) kennt ChargerMode (0x12) Bit 0 INHIBIT_CHARGE und ChargingCurrent (0x14).
+ * Ob Apples SMC sie befolgt, ist unbekannt: diese Datei ist zum Ausprobieren, nur fuer root.
+ *
+ *   cat  /sys/kernel/debug/boskoop-sbshc/lader      Ladegeraet- und Akku-Register lesen
+ *   echo sperren > .../lader     ChargerMode = INHIBIT_CHARGE
+ *   echo frei    > .../lader     ChargerMode = 0
+ *   echo strom N > .../lader     ChargingCurrent (mA) ans Ladegeraet
+ *   echo akku-ruhig > .../lader  Akku: BatteryMode Bit 14 (keine Ladewuensche mehr ans Ladegeraet senden)
+ *   echo akku-normal > .../lader Akku: BatteryMode Bit 14 aus
+ */
+static struct acpi_smb_hc *versuch_hc;
+static struct dentry *versuch_dir;
+
+static int versuch_wort(u8 adr, u8 cmd, int *wert)
+{
+	u8 d[32] = { 0 };
+	int r = acpi_smbus_read(versuch_hc, SMBUS_READ_WORD, adr, cmd, d);
+
+	*wert = d[0] | (d[1] << 8);
+	return r;
+}
+
+static ssize_t versuch_lesen(struct file *f, char __user *buf, size_t n, loff_t *pos)
+{
+	static const struct { u8 adr, cmd; const char *name; } reg[] = {
+		{ 0x09, 0x11, "lader ChargerSpecInfo" },
+		{ 0x09, 0x13, "lader ChargerStatus" },
+		{ 0x09, 0x14, "lader ChargingCurrent" },
+		{ 0x09, 0x15, "lader ChargingVoltage" },
+		{ 0x0b, 0x03, "akku BatteryMode" },
+		{ 0x0b, 0x0a, "akku Current" },
+		{ 0x0b, 0x0d, "akku RelativeStateOfCharge" },
+		{ 0x0b, 0x14, "akku ChargingCurrent" },
+		{ 0x0b, 0x15, "akku ChargingVoltage" },
+		{ 0x0b, 0x16, "akku BatteryStatus" },
+	};
+	char *t;
+	int i, l = 0, w, r;
+	ssize_t ret;
+
+	t = kzalloc(2048, GFP_KERNEL);
+	if (!t)
+		return -ENOMEM;
+	for (i = 0; i < ARRAY_SIZE(reg); i++) {
+		r = versuch_wort(reg[i].adr, reg[i].cmd, &w);
+		if (r)
+			l += scnprintf(t + l, 2048 - l, "%-28s fehler %d\n", reg[i].name, r);
+		else
+			l += scnprintf(t + l, 2048 - l, "%-28s 0x%04x %d\n", reg[i].name, w, (s16)w);
+	}
+	ret = simple_read_from_buffer(buf, n, pos, t, l);
+	kfree(t);
+	return ret;
+}
+
+static ssize_t versuch_schreiben(struct file *f, const char __user *buf, size_t n, loff_t *pos)
+{
+	char t[32];
+	u8 d[2];
+	int w, r;
+	unsigned int ma;
+
+	if (n == 0 || n >= sizeof(t))
+		return -EINVAL;
+	if (copy_from_user(t, buf, n))
+		return -EFAULT;
+	t[n] = 0;
+	strim(t);
+	if (!strcmp(t, "sperren") || !strcmp(t, "frei")) {
+		d[0] = t[0] == 's' ? 0x01 : 0x00;
+		d[1] = 0;
+		r = acpi_smbus_write(versuch_hc, SMBUS_WRITE_WORD, 0x09, 0x12, d, 2);
+	} else if (sscanf(t, "strom %u", &ma) == 1 && ma <= 6000) {
+		d[0] = ma & 0xff;
+		d[1] = ma >> 8;
+		r = acpi_smbus_write(versuch_hc, SMBUS_WRITE_WORD, 0x09, 0x14, d, 2);
+	} else if (!strcmp(t, "akku-ruhig") || !strcmp(t, "akku-normal")) {
+		r = versuch_wort(0x0b, 0x03, &w);
+		if (r)
+			return r;
+		w = t[5] == 'r' ? (w | 0x4000) : (w & ~0x4000);
+		d[0] = w & 0xff;
+		d[1] = (w >> 8) & 0xff;
+		r = acpi_smbus_write(versuch_hc, SMBUS_WRITE_WORD, 0x0b, 0x03, d, 2);
+	} else {
+		return -EINVAL;
+	}
+	pr_info("boskoop-sbshc: Versuch '%s' -> %d\n", t, r);
+	return r ? r : n;
+}
+
+static const struct file_operations versuch_fops = {
+	.owner = THIS_MODULE,
+	.read = versuch_lesen,
+	.write = versuch_schreiben,
+	.llseek = default_llseek,
+};
+
+static void versuch_an(struct acpi_smb_hc *hc)
+{
+	if (versuch_hc)
+		return;
+	versuch_hc = hc;
+	versuch_dir = debugfs_create_dir("boskoop-sbshc", NULL);
+	debugfs_create_file("lader", 0600, versuch_dir, NULL, &versuch_fops);
+}
+
+static void versuch_aus(struct acpi_smb_hc *hc)
+{
+	if (versuch_hc != hc)
+		return;
+	debugfs_remove_recursive(versuch_dir);
+	versuch_dir = NULL;
+	versuch_hc = NULL;
+}
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
 static int acpi_smbus_hc_probe(struct platform_device *pdev)
 {
@@ -355,6 +477,7 @@ static int acpi_smbus_hc_probe(struct platform_device *pdev)
 	acpi_ec_add_query_handler(hc->ec, hc->query_bit, NULL, smbus_alarm, hc);
 	dev_info(&device->dev, "SBS HC: offset = 0x%0x, query_bit = 0x%0x\n",
 		 hc->offset, hc->query_bit);
+	versuch_an(hc);
 
 	return 0;
 }
@@ -363,6 +486,7 @@ static void acpi_smbus_hc_remove(struct platform_device *pdev)
 {
 	struct acpi_smb_hc *hc = platform_get_drvdata(pdev);
 
+	versuch_aus(hc);
 	acpi_ec_remove_query_handler(hc->ec, hc->query_bit);
 	cancel_work_sync(&hc->alarm_work);
 	cancel_delayed_work_sync(&hc->rueckruf_work);
@@ -407,6 +531,7 @@ static int acpi_smbus_hc_add(struct acpi_device *device)
 	acpi_ec_add_query_handler(hc->ec, hc->query_bit, NULL, smbus_alarm, hc);
 	dev_info(&device->dev, "SBS HC: offset = 0x%0x, query_bit = 0x%0x\n",
 		 hc->offset, hc->query_bit);
+	versuch_an(hc);
 
 	return 0;
 }
@@ -419,6 +544,7 @@ static void acpi_smbus_hc_remove(struct acpi_device *device)
 		return;
 
 	hc = acpi_driver_data(device);
+	versuch_aus(hc);
 	acpi_ec_remove_query_handler(hc->ec, hc->query_bit);
 	cancel_work_sync(&hc->alarm_work);
 	cancel_delayed_work_sync(&hc->rueckruf_work);
@@ -433,4 +559,4 @@ module_acpi_driver(acpi_smb_hc_driver);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Alexey Starikovskiy");
 MODULE_DESCRIPTION("ACPI SMBus HC driver (boskoop: Alarm ausserhalb der EC-Abfragen)");
-MODULE_VERSION("1.1-boskoop");
+MODULE_VERSION("1.2-boskoop");

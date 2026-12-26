@@ -14,7 +14,7 @@
 #                               naechsten Start; DKMS baut ihn fuer neue Kernel von selbst neu.
 WURZEL=${AKKU_SBS_WURZEL:-}
 F=$WURZEL/etc/UPower/UPower.conf
-V=1.1
+V=1.2
 if [ "$1" = treiber ]; then
     [ -d "$WURZEL/sys/module/sbshc" ] || exit 0
     [ -n "$WURZEL" ] && exit 0
