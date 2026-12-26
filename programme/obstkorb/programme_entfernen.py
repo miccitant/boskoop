@@ -43,7 +43,8 @@ GRUNDPAKETE = re.compile(r"^(boskoop.*|mint-meta-.*|mint-common|mintsystem|ubunt
                          r"xfce4|xfce4-session|xfwm4|xfdesktop4|xfce4-panel|xfce4-settings|thunar|plank|"
                          r"lightdm|network-manager|pulseaudio|pipewire|policykit-1|polkitd|apt|dpkg|"
                          r"mintupdate|mintinstall|mintsources|mintreport|timeshift|xfce4-terminal|"
-                         r"linux-image-.*|linux-generic.*|grub.*|systemd|sudo|flatpak)$")
+                         r"linux-image-.*|linux-generic.*|grub.*|systemd|sudo|flatpak|"
+                         r"ufw|apparmor|tuxsitter)$")       # Firewall, Programm-Abschottung, Bildschirmzeit
 
 
 def _(text):

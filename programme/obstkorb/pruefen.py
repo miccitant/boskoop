@@ -55,5 +55,16 @@ pruef("gemischt loeschen und dazuholen", ["foo", "sl+"],
 pruef("ungueltiger Name", ["../x"], "", 2, False)
 pruef("zu viele Namen", ["a%d" % i for i in range(13)], "", 2, False)
 pruef("zu viel faellt mit weg", ["foo"], "".join("Remv p%d [1]\n" % i for i in range(13)), 3, False)
+
+# Grundpakete: was den Mac schuetzt oder zusammenhaelt, bietet "Programme entfernen" nicht zum Loeschen an
+sys.path.insert(0, H)
+from programme_entfernen import GRUNDPAKETE  # noqa: E402
+for paket, soll in (("ufw", True), ("apparmor", True), ("tuxsitter", True), ("boskoop", True), ("flatpak", True),
+                    ("linux-image-7.0.0-56-generic", True), ("gufw", False), ("ufw-extras", False), ("sl", False)):
+    if bool(GRUNDPAKETE.fullmatch(paket)) == soll:
+        print("  ok      %s ist %sgeschuetzt" % (paket, "" if soll else "nicht "))
+    else:
+        print("  FEHLER  %s: geschuetzt sollte %s sein" % (paket, soll))
+        FEHLER = 1
 print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
 sys.exit(FEHLER)
