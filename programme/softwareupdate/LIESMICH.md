@@ -15,6 +15,8 @@ Teile:
   (Mints Sperrliste und „ignorieren“ gelten weiter). Läuft unter `systemd-inhibit`: kein Ausschalten, Ruhezustand
   oder Deckel-Schlaf mitten im Update. Protokoll: `/var/log/boskoop-softwareupdate.log`.
   `automatisch an|aus` schaltet Mints automatische Updates (einmal am Tag, nur am Strom oder mit vollem Akku).
+  `vorab an|aus|status` schaltet die Vorab-Updates (Suite `boskoop-vorab`, siehe `paket/LIESMICH.md`): legt
+  `/etc/apt/sources.list.d/boskoop-vorab.list` an oder löscht sie samt geladener Vorab-Paketliste.
 - `at.macfixer.boskoop-softwareupdate.policy` + `49-boskoop-softwareupdate.rules`: ohne Passwort nur für Mitglieder
   der Gruppe `sudo` in ihrer aktiven, lokalen Sitzung. Alle anderen (z. B. Kinder-Konten) werden nach einem
   Administrator-Passwort gefragt.

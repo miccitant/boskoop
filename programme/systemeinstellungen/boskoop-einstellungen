@@ -1802,6 +1802,7 @@ def bereich_info(fenster):
 SU_HELFER = "/usr/local/sbin/boskoop-aktualisieren"
 SU_AKTION = "at.macfixer.boskoop-softwareupdate"
 SU_AUTO = "/var/lib/linuxmint/mintupdate-automatic-upgrades-enabled"
+SU_VORAB = "/etc/apt/sources.list.d/boskoop-vorab.list"
 SU_STAND = "/var/lib/boskoop/softwareupdate-stand.json"     # letzte Suche (schreibt boskoop-aktualisieren)
 SU_LAEUFT = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "boskoop",
                          "softwareupdate-laeuft")
@@ -2338,6 +2339,30 @@ def bereich_softwareupdate(fenster):
                                          "Neustart nötig ist, sagt dir boskoop Bescheid.")),
                         fuss=None), False, False, 0)
     s.pack_start(meldung, False, False, 0)
+
+    # Vorab-Updates: neue boskoop-Fassungen ein paar Tage vor allen anderen (Suite boskoop-vorab)
+    vorab_meldung = label("", "dim fuss", wrap=True)
+
+    def vorab(w, zurueck):
+        def arbeit():
+            return ok("pkexec", SU_HELFER, "vorab", "an" if w else "aus", timeout=120)
+
+        def danach(e):
+            zurueck(e)
+            if not e:
+                vorab_meldung.set_text(_("Das ließ sich gerade nicht umstellen."))
+            elif w:
+                vorab_meldung.set_text(_("Eingeschaltet. Neue Fassungen kommen beim nächsten Suchen."))
+                su.suchen()
+            else:
+                vorab_meldung.set_text(_("Ausgeschaltet. Du bekommst Updates wieder mit allen anderen."))
+        im_hintergrund(arbeit, danach)
+    s.pack_start(gruppe(schalter_zurueck(_("Vorab-Updates"), os.path.exists(SU_VORAB), vorab,
+                                         unter=_("Neue boskoop-Fassungen ein paar Tage vor allen anderen. Zum "
+                                                 "Testen: Wenn etwas hakt, sag es uns im Apfelmenü unter „Hilfe & Feedback“.")),
+                        fuss=_("Ausschalten geht jederzeit. Was du schon hast, bleibt; alles Weitere kommt dann "
+                               "wieder zusammen mit allen anderen.")), False, False, 0)
+    s.pack_start(vorab_meldung, False, False, 0)
     v = versprechen_gruppe()
     if v:
         s.pack_start(v, False, False, 0)

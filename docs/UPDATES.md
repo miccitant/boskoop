@@ -22,11 +22,13 @@ Linux Mint bringt für genau diese Programme ab und zu selbst Updates. Ohne Vork
 
 **2. boskoop hat Vorrang.** Kommt ein Programm sowohl von Linux Mint als auch von boskoop, nimmt dein Mac die boskoop-Fassung. So macht es Linux Mint selbst mit Programmen, die es gegenüber Ubuntu verändert. Bringt Mint eine neue Version, bleibt deine boskoop-Fassung so lange installiert, bis die neue boskoop-Fassung fertig ist. Es gibt keinen Moment, in dem dir etwas fehlt.
 
-**3. Alle 6 Stunden schaut GitHub nach.** Hat Mint eines dieser Programme erneuert, baut GitHub die boskoop-Fassung mit der neuen Version neu. Meist ist sie fertig, bevor du das Update überhaupt bemerkst. Sicherheitskorrekturen von Mint sind darin also mit drin.
+**3. Alle 6 Stunden schaut GitHub nach.** Hat Mint eines dieser Programme erneuert, baut GitHub die boskoop-Fassung mit der neuen Version neu. Sicherheitskorrekturen von Mint sind darin also mit drin (nach dem Probelauf aus Punkt 6).
 
 **4. Alarm, wenn etwas nicht passt.** Ändert Mint ein Programm so stark, dass unsere Anpassung nicht mehr darauf passt, meldet GitHub das sofort an uns. Du behältst bis dahin einfach die bisherige, funktionierende Fassung und merkst nichts. Wir reparieren die Anpassung, dann kommt das Update ganz normal.
 
 **5. Die Wache als Notfallnetz.** Die boskoop-Wache prüft nach jedem Update, ob alles noch passt: Trackpad, Spürnase, Startbild, WLAN-Treiber, Speicher-Einstellung. Fehlt etwas, holt sie zuerst die fertige Fassung aus der boskoop-Paketquelle. Selbst bauen muss sie nur noch, wenn die Paketquelle einmal nicht erreichbar ist.
+
+**6. Erst ein paar Tage zur Probe.** Jedes neue boskoop-Update geht zuerst nur an Test-Macs (den Vorab-Kanal) und erst nach 3 Tagen von selbst an alle. Fällt dabei ein Fehler auf, wird das Update angehalten, bevor es dich erreicht. Dringende Korrekturen können sofort an alle gehen. Wer mittesten mag: Apfelmenü > Softwareupdate > „Vorab-Updates“.
 
 ## Was heißt das für dich?
 

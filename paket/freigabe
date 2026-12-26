@@ -1,0 +1,19 @@
+# Vorab-Kanal: Jedes Update von main geht zuerst nur an die Vorab-Macs (Suite "boskoop-vorab", z. B. das
+# MintBook und alle, die in den Systemeinstellungen "Vorab-Updates" eingeschaltet haben). Nach TAGE Tagen
+# geht es von selbst an alle (Suite "boskoop"). Gilt fuer alles in der Quelle: das Paket boskoop, die
+# angepassten Mint-Pakete (Dock, Fenster, Finder, Trackpad ...) und die festen Pakete aus paket/fremd.
+# Aendern per Pull Request; nach dem Mergen wirkt es beim naechsten Bau (gleich nach dem Merge).
+# Was gerade wartet: https://miccitant.github.io/boskoop/apt/freigabe.txt
+#
+#   tage 3                      so viele Tage im Vorab-Kanal, bevor es an alle geht
+#   tage xfwm4 1                fuer ein Paket (Name der Quelle, wie in freigabe.txt) eigene Tage
+#   anhalten boskoop            nichts Neues von boskoop an alle, bis die Zeile wieder weg ist
+#   anhalten boskoop 22.3.4+390 diese Fassung und alle neueren halten (aeltere duerfen noch)
+#   anhalten alles              gar nichts mehr an alle (Notbremse)
+#   sofort boskoop              dringende Korrektur: die neueste Fassung gleich an alle, einmal. Am einfachsten
+#                               im selben PR wie die Korrektur. Die Zeile wirkt nur beim ersten Bau danach;
+#                               spaeter loeschen (bleibt sie stehen, geht nichts weiteres sofort raus).
+#   sofort boskoop 22.3.4+395   genau diese Fassung gleich an alle (muss im Vorab-Kanal sein, freigabe.txt).
+# "sofort" gilt auch, wenn das Paket angehalten ist.
+
+tage 3
