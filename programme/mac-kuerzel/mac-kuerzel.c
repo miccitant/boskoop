@@ -21,6 +21,7 @@
 #include <math.h>
 #include <sys/stat.h>
 #include "dock-frei.h"
+#include "tab-frei.h"
 #include "dialog.h"
 #include "sperre-merkhilfe.h"
 
@@ -268,6 +269,7 @@ gtk_module_init (gint *argc, gchar ***argv)
   umleiten (GTK_TYPE_SPIN_BUTTON, zahl_scroll,    &alt_zahl);
   umleiten (GTK_TYPE_SCROLLED_WINDOW, seite_scroll, &alt_seite);
   menue_dock_frei ();
+  menue_tab_frei ();
   drehrad_dreht_immer ();
   hinweise_wie_am_mac ();
   merkhilfe_bleibt ();
