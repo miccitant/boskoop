@@ -1,0 +1,213 @@
+--- thunar/thunar-window.c
++++ thunar/thunar-window.c
+@@ -341,6 +341,9 @@
+ static void       thunar_window_catfish_dialog_configure                 (GtkWidget              *entry);
+ static gboolean   thunar_window_paned_notebooks_update_orientation       (ThunarWindow           *window);
+ static void       thunar_window_location_toolbar_create                  (ThunarWindow           *window);
++/* boskoop: ⌘-Klick auf den Titel zeigt die Elternordner (thunar-pfadmenue.c) */
++static void       boskoop_pfad_setzen                                    (ThunarWindow           *window);
++static void       boskoop_pfad_einrichten                                (ThunarWindow           *window);
+ /* boskoop: Finder toolbar (thunar-finder-leiste.c) */
+ static void       boskoop_leiste_neu                                     (ThunarWindow           *window,
+                                                                           guint                  *order);
+@@ -2065,6 +2068,9 @@
+   window->clipboard = thunar_clipboard_manager_get_for_display (gtk_widget_get_display (widget));
+   g_signal_connect_swapped (G_OBJECT (window->clipboard), "changed",
+                             G_CALLBACK (thunar_window_clipboard_manager_changed), widget);
++
++  /* boskoop: Ordner fuer das ⌘-Klick-Menue am Titel bekannt geben */
++  boskoop_pfad_einrichten (window);
+ }
+ 
+ 
+@@ -4898,6 +4904,9 @@
+ 
+   /* set window icon */
+   thunar_window_update_window_icon (window);
++
++  /* boskoop: aktueller Ordner fuer das ⌘-Klick-Menue am Titel */
++  boskoop_pfad_setzen (window);
+ }
+ 
+ 
+@@ -6570,3 +6579,6 @@
+ /* boskoop: the column view is built together with the window (no change to the build files needed) */
+ #include "thunar-column-view.c"
+ #include "thunar-gallery-view.c"
++
++/* boskoop: ⌘-Klick auf den Fenstertitel zeigt die Elternordner wie im Finder */
++#include "thunar-pfadmenue.c"
+--- po/POTFILES.skip
++++ po/POTFILES.skip
+@@ -8,3 +8,4 @@
+ thunar/thunar-column-view.c
+ thunar/thunar-finder-leiste.c
+ thunar/thunar-gallery-view.c
++thunar/thunar-pfadmenue.c
+--- thunar/thunar-pfadmenue.c
++++ thunar/thunar-pfadmenue.c
+@@ -0,0 +1,164 @@
++/* boskoop: ⌘-Klick auf den Fenstertitel zeigt wie im Finder alle uebergeordneten Ordner.
++ *
++ * Den Titel malt der Fenstermanager (xfwm4). Spuernase legt deshalb den aktuellen Ordner als
++ * Eigenschaft _BOSKOOP_ORDNER an sein Fenster; der boskoop-xfwm4 schickt bei ⌘-Klick (Strg ueber
++ * Toshy) auf den Titel eine ClientMessage _BOSKOOP_PFADMENUE mit der Klickstelle:
++ *   l[0] Klick waagrecht, l[1] Oberkante Titel, l[2] Unterkante Titel (alles Bildschirm), l[3] Zeit.
++ * Spuernase oeffnet darauf unter dem Titel ein Menue: oben der aktuelle Ordner, darunter jeder
++ * Elternordner bis zum Dateisystem. Ein Klick wechselt im selben Fenster dorthin.
++ * Wird auch von thunar-window.c eingebunden (keine Aenderung an den Bau-Dateien noetig). */
++
++#ifdef GDK_WINDOWING_X11
++#include <gdk/gdkx.h>
++#endif
++
++typedef struct
++{
++  ThunarWindow *window;
++  gint          x, oben, unten;
++} BoskoopPfadKlick;
++
++
++
++static void
++boskoop_pfad_setzen (ThunarWindow *window)
++{
++#ifdef GDK_WINDOWING_X11
++  GdkWindow *gdk_window = gtk_widget_get_window (GTK_WIDGET (window));
++  gchar     *uri;
++
++  if (gdk_window == NULL || !GDK_IS_X11_WINDOW (gdk_window) || window->current_directory == NULL)
++    return;
++
++  uri = g_file_get_uri (thunar_file_get_file (window->current_directory));
++  XChangeProperty (GDK_WINDOW_XDISPLAY (gdk_window), GDK_WINDOW_XID (gdk_window),
++                   gdk_x11_get_xatom_by_name_for_display (gdk_window_get_display (gdk_window), "_BOSKOOP_ORDNER"),
++                   gdk_x11_get_xatom_by_name_for_display (gdk_window_get_display (gdk_window), "UTF8_STRING"),
++                   8, PropModeReplace, (const guchar *) uri, strlen (uri));
++  g_free (uri);
++#endif
++}
++
++
++
++static void
++boskoop_pfad_gewaehlt (GtkMenuItem  *item,
++                       ThunarWindow *window)
++{
++  ThunarFile *ziel = g_object_get_data (G_OBJECT (item), "boskoop-ordner");
++
++  if (ziel != NULL && ziel != window->current_directory)
++    thunar_window_set_current_directory (window, ziel);
++}
++
++
++
++static GtkWidget *
++boskoop_pfad_eintrag (ThunarWindow *window,
++                      ThunarFile   *ordner,
++                      gboolean      aktuell)
++{
++  GtkIconTheme *thema = gtk_icon_theme_get_for_screen (gtk_widget_get_screen (GTK_WIDGET (window)));
++  GtkWidget    *item, *box, *bild, *text;
++  const gchar  *symbol;
++
++  item = gtk_menu_item_new ();
++  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
++  symbol = thunar_file_get_icon_name (ordner, THUNAR_FILE_ICON_STATE_DEFAULT, thema);
++  bild = gtk_image_new_from_icon_name (symbol != NULL ? symbol : "folder", GTK_ICON_SIZE_MENU);
++  text = gtk_label_new (thunar_file_get_display_name (ordner));
++  gtk_label_set_xalign (GTK_LABEL (text), 0.0f);
++  gtk_box_pack_start (GTK_BOX (box), bild, FALSE, FALSE, 0);
++  gtk_box_pack_start (GTK_BOX (box), text, TRUE, TRUE, 0);
++  gtk_container_add (GTK_CONTAINER (item), box);
++  g_object_set_data_full (G_OBJECT (item), "boskoop-ordner", g_object_ref (ordner), g_object_unref);
++  if (!aktuell)
++    g_signal_connect (item, "activate", G_CALLBACK (boskoop_pfad_gewaehlt), window);
++  gtk_widget_show_all (item);
++  return item;
++}
++
++
++
++static gboolean
++boskoop_pfad_menue_zeigen (gpointer data)
++{
++  BoskoopPfadKlick *klick = data;
++  ThunarWindow     *window = klick->window;
++  GdkWindow        *gdk_window = gtk_widget_get_window (GTK_WIDGET (window));
++  GtkWidget        *menu;
++  ThunarFile       *ordner, *eltern;
++  GdkRectangle      stelle;
++  gint              ox = 0, oy = 0, n = 0;
++
++  if (gdk_window != NULL && window->current_directory != NULL)
++    {
++      menu = gtk_menu_new ();
++      gtk_menu_set_reserve_toggle_size (GTK_MENU (menu), FALSE);
++      ordner = g_object_ref (window->current_directory);
++      while (ordner != NULL && n++ < 64)
++        {
++          gtk_menu_shell_append (GTK_MENU_SHELL (menu), boskoop_pfad_eintrag (window, ordner, ordner == window->current_directory));
++          eltern = thunar_file_has_parent (ordner) ? thunar_file_get_parent (ordner, NULL) : NULL;
++          g_object_unref (ordner);
++          ordner = eltern;
++        }
++      if (ordner != NULL)
++        g_object_unref (ordner);
++
++      /* unter dem Titel, waagrecht an der Klickstelle mittig (Lage relativ zum Fensterinhalt) */
++      gdk_window_get_origin (gdk_window, &ox, &oy);
++      stelle.x = klick->x - ox;
++      stelle.y = klick->oben - oy;
++      stelle.width = 1;
++      stelle.height = MAX (1, klick->unten - klick->oben);
++      g_object_set (menu, "anchor-hints", GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE | GDK_ANCHOR_RESIZE, NULL);
++      gtk_menu_attach_to_widget (GTK_MENU (menu), GTK_WIDGET (window), NULL);
++      g_signal_connect (menu, "deactivate", G_CALLBACK (thunar_gtk_menu_clean), NULL);
++      gtk_menu_popup_at_rect (GTK_MENU (menu), gdk_window, &stelle, GDK_GRAVITY_SOUTH, GDK_GRAVITY_NORTH, NULL);
++    }
++
++  g_object_unref (window);
++  g_free (klick);
++  return FALSE;
++}
++
++
++
++#ifdef GDK_WINDOWING_X11
++static GdkFilterReturn
++boskoop_pfad_filter (GdkXEvent *gdk_xevent,
++                     GdkEvent  *event,
++                     gpointer   data)
++{
++  XEvent           *xev = gdk_xevent;
++  ThunarWindow     *window = data;
++  BoskoopPfadKlick *klick;
++
++  if (xev->type != ClientMessage
++      || xev->xclient.message_type != gdk_x11_get_xatom_by_name_for_display (gtk_widget_get_display (GTK_WIDGET (window)), "_BOSKOOP_PFADMENUE"))
++    return GDK_FILTER_CONTINUE;
++
++  klick = g_new0 (BoskoopPfadKlick, 1);
++  klick->window = g_object_ref (window);
++  klick->x = xev->xclient.data.l[0];
++  klick->oben = xev->xclient.data.l[1];
++  klick->unten = xev->xclient.data.l[2];
++  g_idle_add (boskoop_pfad_menue_zeigen, klick);
++  return GDK_FILTER_REMOVE;
++}
++#endif
++
++
++
++static void
++boskoop_pfad_einrichten (ThunarWindow *window)
++{
++#ifdef GDK_WINDOWING_X11
++  GdkWindow *gdk_window = gtk_widget_get_window (GTK_WIDGET (window));
++
++  if (gdk_window != NULL && GDK_IS_X11_WINDOW (gdk_window))
++    gdk_window_add_filter (gdk_window, boskoop_pfad_filter, window);
++#endif
++  boskoop_pfad_setzen (window);
++}

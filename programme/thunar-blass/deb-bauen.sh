@@ -7,6 +7,8 @@
 # und der Finder-Ausbau (finder-ausbau.patch): Spaltenansicht (Cmd+3) mit Vorschau-Spalte und ziehbaren Spaltenbreiten, Symbolleiste
 # wie im Finder (Darstellung, Sortieren, Teilen, Tags, Aktion, Neuer Ordner, Papierkorb, Informationen,
 # Uebersicht, Pfad, Auswerfen, Mit Server verbinden, Brieftaube, Abstaende) und "Symbol und Text".
+# ⌘-Klick auf den Ordnernamen im Fenstertitel zeigt alle uebergeordneten Ordner wie im Finder (pfadmenue.patch,
+# braucht den boskoop-Fenstermanager ab +genie28, der den Klick weiterreicht).
 # Start:  sh deb-bauen.sh ZIELORDNER [MINT-VERSION]
 # Ohne Version wird die bekannte 4.18.8+mint1 gebaut (Pruefsumme fest eingetragen).
 # Mit Version (so ruft es die boskoop-Wache nach einem Mint-Update auf) kommt die Quelle
@@ -17,7 +19,7 @@ ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass10
+NEU=$V+blass11
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -34,7 +36,7 @@ else
     dpkg-source -x "$D" quelle >/dev/null
 fi
 cd quelle
-for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau; do
+for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue; do
     patch -p0 --no-backup-if-mismatch --forward < "$P/$p.patch" || { echo "Aenderung $p passt nicht auf Thunar $V"; exit 1; }
 done
 { printf 'thunar (%s) noble; urgency=medium\n\n' "$NEU"
@@ -45,7 +47,8 @@ done
   printf '  * Column view (Ctrl+3), gallery view (Ctrl+4) and a Finder-like toolbar you can rearrange by Ctrl-dragging (boskoop).\n'
   printf '  * Drag the line after a column in the column view to resize it, each folder keeps its width; double click fits the names (boskoop).\n'
   printf '  * Toolbar menus (sort, share, tags, path): choosing an entry works again (boskoop).\n'
-  printf '  * Inline rename renames the file being edited, even if a new file appears above it meanwhile (boskoop).\n\n'
+  printf '  * Inline rename renames the file being edited, even if a new file appears above it meanwhile (boskoop).\n'
+  printf '  * Cmd-click on the folder name in the window title lists all enclosing folders, like the Finder; choosing one opens it in the same window (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

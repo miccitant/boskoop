@@ -1,0 +1,85 @@
+--- src/events.c
++++ src/events.c
+@@ -759,6 +759,70 @@
+     }
+ }
+ 
++/* boskoop: ⌘-Klick auf den Fenstertitel wie am Mac. Toshy macht aus ⌘ ein Strg, also kommt der Klick
++ * mit ControlMask an (⌃-Klick kommt als Super und zeigt es wie am Mac auch). Fenster, die _BOSKOOP_ORDNER tragen (Spuernase/Thunar), bekommen eine
++ * ClientMessage _BOSKOOP_PFADMENUE und zeigen selbst die Liste der uebergeordneten Ordner.
++ * Andere Fenster verhalten sich wie bisher. */
++static gboolean
++boskoop_pfadmenue (Client *c, XfwmEventButton *event)
++{
++    ScreenInfo *screen_info;
++    DisplayInfo *display_info;
++    XfwmButtonClickType tclick;
++    Atom ordner, typ;
++    int format;
++    unsigned long n, rest;
++    unsigned char *daten;
++    XEvent xev;
++
++    screen_info = c->screen_info;
++    display_info = screen_info->display_info;
++    ordner = XInternAtom (display_info->dpy, "_BOSKOOP_ORDNER", False);
++    daten = NULL;
++    if (XGetWindowProperty (display_info->dpy, c->window, ordner, 0, 1, False, AnyPropertyType,
++                            &typ, &format, &n, &rest, &daten) != Success || typ == None)
++    {
++        if (daten)
++        {
++            XFree (daten);
++        }
++        return FALSE;
++    }
++    XFree (daten);
++
++    if (!(c->type & WINDOW_TYPE_DONT_FOCUS))
++    {
++        clientSetFocus (screen_info, c, event->time, NO_FOCUS_FLAG);
++    }
++    clientRaise (c, None);
++
++    /* erst loslassen abwarten: solange die Taste gedrueckt ist, haelt der Fenstermanager den Zeiger
++     * und das Programm koennte sein Menue nicht oeffnen. Ziehen verschiebt das Fenster wie immer. */
++    tclick = typeOfClick (screen_info, c->window, event, FALSE);
++    if ((tclick == XFWM_BUTTON_DRAG) || (tclick == XFWM_BUTTON_CLICK_AND_DRAG))
++    {
++        clientMove (c, event);
++        return TRUE;
++    }
++    if (tclick != XFWM_BUTTON_CLICK)
++    {
++        return TRUE;
++    }
++
++    memset (&xev, 0, sizeof (xev));
++    xev.xclient.type = ClientMessage;
++    xev.xclient.window = c->window;
++    xev.xclient.message_type = XInternAtom (display_info->dpy, "_BOSKOOP_PFADMENUE", False);
++    xev.xclient.format = 32;
++    xev.xclient.data.l[0] = event->x_root;            /* Klickstelle waagrecht */
++    xev.xclient.data.l[1] = frameY (c);               /* Oberkante des Titels */
++    xev.xclient.data.l[2] = c->y;                     /* Unterkante des Titels = Oberkante des Inhalts */
++    xev.xclient.data.l[3] = myDisplayGetCurrentTime (display_info);
++    XSendEvent (display_info->dpy, c->window, False, NoEventMask, &xev);
++    XFlush (display_info->dpy);
++    return TRUE;
++}
++
+ static void
+ titleButton (Client *c, guint state, XfwmEventButton *event)
+ {
+@@ -772,7 +836,10 @@
+ 
+     if (event->button == Button1)
+     {
+-        button1Action (c, event);
++        if (!((state == ControlMask || state == SuperMask) && boskoop_pfadmenue (c, event)))
++        {
++            button1Action (c, event);
++        }
+     }
+     else if (event->button == Button2)
+     {

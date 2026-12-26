@@ -20,7 +20,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie27
+NEU=$V+genie28
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -66,6 +66,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/unsichtbar.patch" || { echo "U
 patch -p0 --no-backup-if-mismatch --forward < "$P/ampel.patch" || { echo "Ampel-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # "Effekt beim Ablegen: Linear" schaltet nur den Genie-Effekt ab (ablegen-ohne-genie), nicht das weiche Oeffnen und Schliessen
 patch -p0 --no-backup-if-mismatch --forward < "$P/ablegen.patch" || { echo "Ablegen-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# ⌘-Klick auf den Fenstertitel: Spuernase zeigt die uebergeordneten Ordner wie im Finder (ClientMessage _BOSKOOP_PFADMENUE)
+patch -p0 --no-backup-if-mismatch --forward < "$P/pfadmenue.patch" || { echo "Pfadmenue-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
@@ -87,7 +89,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/ablegen.patch" || { echo "Able
   printf '  * Lock: a change of _BOSKOOP_GESPERRT while compositing is off is no longer lost, so the screen does not stay black after unlocking once compositing is back (boskoop).\n'
   printf '  * Red button: a hidden window is only closed for a new one if it supports WM_DELETE_WINDOW (otherwise XKillClient would also kill the new window of the same app) (boskoop).\n'
   printf '  * Window buttons like on the Mac: hovering one of close/minimize/maximize shows all three in their prelight look (traffic lights), otherwise the theme colour (boskoop).\n'
-  printf '  * Dock setting "minimize effect: linear" (~/.config/boskoop/ablegen-ohne-genie) only turns off the genie effect; windows keep fading in and out. kein-genie (reduce motion) still turns off all window motion (boskoop).\n\n'
+  printf '  * Dock setting "minimize effect: linear" (~/.config/boskoop/ablegen-ohne-genie) only turns off the genie effect; windows keep fading in and out. kein-genie (reduce motion) still turns off all window motion (boskoop).\n'
+  printf '  * Cmd-click (or Ctrl-click) on the title of a window with _BOSKOOP_ORDNER sends it _BOSKOOP_PFADMENUE, so the file manager can list the enclosing folders like the Finder; dragging still moves the window (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
