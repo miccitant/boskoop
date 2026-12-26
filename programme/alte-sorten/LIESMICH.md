@@ -9,7 +9,7 @@ Der Name: Boskoop ist selbst eine alte Apfelsorte.
 - **Der Raum** wird laufend neu erfunden: welche der 38 Fenster wo stehen, wie tief, wohin die Kamera fliegt, wie nah sie herangeht. Jedes Fenster kommt an die Reihe, bevor eines zum zweiten Mal in der Mitte steht.
 - **Jedes Fenster** hat einen Endlos-Erzähler (Generator) mit echtem Zufall: andere Befehle im xterm, andere Minenfelder, anders gemischte Karten, andere Bilder im Malprogramm, eine Melodie im Klavier, die sich selbst erfindet.
 - Neben den bekannten (xterm, mc, Kernel-Menü, xclock, xeyes, Minen, Patience, Steine, Schlange, Malen ...) gibt es 14 Schaustücke: Sortenbuch, Regler, Kalender (echter Monat), Schiebepuzzle, Netz, Leben, Menü, Tracker, Drahtgitter, Dateien, Fraktal, Wellen, Klavier, Notiz.
-- **Das Schmankerl** (erstmals nach 2,5 bis 4 Minuten, dann alle 7 bis 12): wird hier nicht verraten, siehe `Welt.schmankerl`. Sofort ansehen: `--schmankerl`.
+- **Das Schmankerl** (Apfel aus Fenstern, Schnee je nach Jahreszeit): seit Dezember 2026 aus, der Schoner soll schlicht sein. Nur noch mit `--schmankerl`, siehe `Welt.schmankerl`.
 
 | Datei | Zweck |
 |---|---|
@@ -27,10 +27,11 @@ Außerdem: Eine Panne in einem Fenster lässt nur dieses Fenster neu beginnen, e
 
 ## Flüssig und sparsam
 
-- Alle Fenster liegen auf **einem Blatt** (3 MB) in der Grafikkarte. Je Bild etwa zehn Rechtecke mit echter Perspektive, weichem Schatten und Dunst in der Tiefe. Der Prozessor malt nur nach, was zu sehen ist und sich ändert, und lädt nur diese Rechtecke hoch.
-- **Feine Linien aus alten Pixeln:** Der Shader rundet das 1-Bit-Bild kubisch und zieht daraus eine Kante, die in jeder Vergrößerung genau einen Bildschirmpunkt weich ist. Geglättet Gezeichnetes (Zeiger, Kurven, fliegende Karten) gleitet auch zwischen den Pixeln.
+- Alle Fenster liegen auf **einem Blatt** (3 MB) in der Grafikkarte. Immer nur ein Fenster im Bild: es baut sich Pixel für Pixel in Fahrtrichtung ab, kurz ist der leere Raum zu sehen, dann baut sich das nächste auf (wie in der Vorlage). Je Bild zwei Rechtecke mit echter Perspektive, hartem Schatten und Dunst in der Tiefe. Der Prozessor malt nur nach, was zu sehen ist und sich ändert, und lädt nur diese Rechtecke hoch.
+- **Harte Pixel wie damals:** Gross gezeigt wird jedes Grafik-Pixel als Block gezeichnet (nichts geglättet), auch Fensterrand, Ecken und Schatten folgen dem Pixelraster. Klein und weit weg wird gemittelt, damit nichts flimmert.
 - **Kamera ohne Knick:** Bahnen fünften Grades, Ort und Tempo gehen stetig ineinander über.
 - **Tempo:** misst sich selbst. 60 Bilder/s, wo das gleichmäßig geht, sonst 30, auf sehr schwacher Grafik 30 ohne Rundung. Wer die 60 nicht schafft, beginnt 30 Tage lang gleich mit 30 (`~/.cache/boskoop/alte-sorten-tempo`). Am MacBook Pro 13" Ende 2013 gemessen: 30 Bilder/s, 0 % verspätet, 15 bis 20 % eines Kerns, kurz 35 % beim Apfel, 145 MB. OpenGL 3.2 oder 2.1 (weißes MacBook 2008), libGL über ctypes, kein Zusatzpaket.
+- **Intel-Grafik der 4. Generation** (GMA X3100/X4500, z. B. weißes MacBook 2008): hängt sich auf („GPU HANG“ im Kernel, Schoner bleibt schwarz), wenn mehrere Zeichenschritte dicht aufeinander folgen. Darum wird dort jeder Schritt einzeln abgeschickt (`glFlush`) und gleich die schlichte Stufe genommen. Am MacBook4,1 (965GM) gemessen: kein Hänger, etwa 15 Bilder/s im Fenster. Zum Vergleichen: `BOSKOOP_ALTE_SORTEN_WARTEN=finish` bzw. `=aus`.
 - **Ohne OpenGL** (`--ohne-gl`): Standbilder, je Bild einmal mit cairo gemalt, alle 36 s ein neues.
 
 ## Bewegung reduzieren

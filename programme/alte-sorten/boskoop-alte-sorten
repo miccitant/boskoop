@@ -4,11 +4,11 @@ Linux-Fenster von ungefaehr 1996. Einfarbig, die Pastellfarbe wandert langsam du
 hell, nichts blinkt).
 
 Nichts wiederholt sich: Welche Fenster wo stehen, wie die Kamera fliegt und was in den Fenstern geschieht, wird
-laufend neu erfunden (jedes Fenster ist ein kleiner Endlos-Erzaehler, siehe "Geschichten"). Ab und zu zeigt sich
-eine Ueberraschung (siehe Welt.schmankerl).
+laufend neu erfunden (jedes Fenster ist ein kleiner Endlos-Erzaehler, siehe "Geschichten"). Mit --schmankerl zeigt
+sich ab und zu eine Ueberraschung (siehe Welt.schmankerl).
 
 Fluessig und sparsam: Alle Fenster liegen gezeichnet auf einem Blatt (alte-sorten.png, 3 MB Textur). Die Grafikkarte
-schneidet sie aus, stellt sie in den Raum und rundet die alten Pixel zu feinen Linien. Der Prozessor malt nur die
+schneidet sie aus und stellt sie in den Raum, mit harten Pixeln wie auf alten Bildschirmen. Der Prozessor malt nur die
 Fenster nach, die gerade zu sehen sind. Der Schoner misst sich selbst: 60 Bilder/s, wo das gleichmaessig geht,
 sonst 30. Ohne OpenGL und mit "Bewegung reduzieren" (Bedienungshilfen) gibt es ruhige Standbilder, die wechseln.
 
@@ -35,7 +35,9 @@ HIER = os.path.dirname(os.path.realpath(__file__))
 FARBKREIS = 96.0                # Sekunden fuer einmal rundherum
 TIEFE = 1.9                     # Brennweite in Bildbreiten: lang, darum ruhige Perspektive
 STAND_DAUER, STAND_BLENDE = 36.0, 2.5
-ERSTES_SCHMANKERL = (150.0, 240.0)      # Sekunden bis zur ersten Ueberraschung (von, bis)
+NACHBARN = 0                    # Fenster um das gerade gezeigte herum (Michael: immer nur eines sichtbar)
+ABBAU = 2.2                     # Sekunden, in denen sich ein Fenster Pixel fuer Pixel auf- oder abbaut
+ERSTES_SCHMANKERL = (150.0, 240.0)      # Sekunden bis zur ersten Ueberraschung (von, bis), nur mit --schmankerl
 NAECHSTES_SCHMANKERL = (420.0, 720.0)   # und dann jeweils
 
 
@@ -2509,11 +2511,12 @@ BIT_BYTES = bytes(255 if i == 49 else 0 for i in range(256))
 # ==================================================================== die Welt
 class Blatt:
     """Ein Fenster, irgendwo in den Raum gestellt. x, y: Mitte; z: Tiefe (kleiner = weiter hinten)."""
-    __slots__ = ("fe", "x", "y", "z", "skala", "da", "soll", "warten", "farbe", "gruppe", "zelle")
+    __slots__ = ("fe", "x", "y", "z", "skala", "da", "soll", "warten", "farbe", "gruppe", "zelle", "weg")
 
     def __init__(self, fe, x, y, z, skala=1.0, warten=0.0, farbe=None, gruppe=0):
         self.fe, self.x, self.y, self.z, self.skala = fe, x, y, z, skala
         self.da, self.soll, self.warten, self.farbe, self.gruppe, self.zelle = 0.0, 1.0, warten, farbe, gruppe, None
+        self.weg = 0.0          # Richtung (Winkel), in der das Auf- und Abbauen ueber das Fenster laeuft
 
     @property
     def breite(self):
@@ -2570,7 +2573,8 @@ class Welt:
         self.zeiger_da = 0.0
         self.flocken = []
         self.reif = None                                            # Sekunden seit Beginn der Apfelreife
-        self.naechstes_schmankerl = 0.0 if schmankerl else r.uniform(*ERSTES_SCHMANKERL)
+        # Die Ueberraschung (Apfel aus Fenstern, Schnee) kommt nur noch auf Wunsch (--schmankerl): Michael wollte es schlicht
+        self.naechstes_schmankerl = r.uniform(*ERSTES_SCHMANKERL) if schmankerl else float("inf")
         self.held = self.gruppe_stellen(0.0, 0.0, alle_da=True)
         self.folge = self.regie()
         self.stueck, self.stueck_t = next(self.folge), 0.0
@@ -2583,7 +2587,7 @@ class Welt:
         return [f for f in self.a.fenster.values() if f.name not in benutzt]
 
     def gruppe_stellen(self, x, y, held=None, alle_da=False):
-        """Ein Fenster in den Mittelpunkt, sieben bis neun andere locker darum herum, in verschiedener Tiefe."""
+        """Ein Fenster in den Mittelpunkt, NACHBARN andere locker darum herum (zur Zeit keine: immer nur eines)."""
         r = self.r
         self.gruppe += 1
         if held is None:
@@ -2599,7 +2603,7 @@ class Welt:
         r.shuffle(wahl)
         n = 0
         for fe in wahl:
-            if n >= 9:
+            if n >= NACHBARN:
                 break
             for _ in range(14):
                 z = -r.uniform(35, 300) if r.random() < 0.85 else r.uniform(15, 45)
@@ -2666,10 +2670,20 @@ class Welt:
                 self.naechstes_schmankerl = self.t + r.uniform(*NAECHSTES_SCHMANKERL)
             # weiter zum naechsten Fenster: nie zurueck, aber in weiten Boegen
             self.richtung += r.gauss(0, 0.75)
+            if NACHBARN == 0:
+                # wie in der Vorlage: das Fenster baut sich Pixel fuer Pixel in Fahrtrichtung ab, die Kamera gleitet
+                # weiter, kurz ist nur der leere Raum zu sehen, dann baut sich das naechste auf
+                self.held.soll, self.held.warten, self.held.weg = 0.0, 0.0, self.richtung + math.pi
+                ende = jetzt.ort(jetzt.dauer)
+                jetzt = Verweilen(ende, [a + v * ABBAU for a, v in zip(ende, jetzt.v)], ABBAU)
+                yield jetzt
             weit = r.uniform(430, 560)
             self.held = self.gruppe_stellen(self.held.x + math.cos(self.richtung) * weit, self.held.y + math.sin(self.richtung) * weit * 0.8)
             alt, jetzt = jetzt, self.verweilen(self.held)
-            yield self.hinflug(alt, jetzt, r.uniform(8.5, 10.5), r.uniform(0.12, 0.3))
+            dauer = r.uniform(5.0, 6.5) if NACHBARN == 0 else r.uniform(8.5, 10.5)
+            if NACHBARN == 0:
+                self.held.warten, self.held.weg = dauer - ABBAU - 0.3, self.richtung
+            yield self.hinflug(alt, jetzt, dauer, r.uniform(0.12, 0.3))
 
     # ------------------------------------------------------------ das boskoop-Schmankerl
     def schmankerl(self, alt):
@@ -2762,7 +2776,7 @@ class Welt:
             if b.warten > 0:
                 b.warten -= dt
             elif b.da != b.soll:
-                b.da = min(1.0, b.da + dt / 2.2) if b.soll else max(0.0, b.da - dt / 2.2)
+                b.da = min(1.0, b.da + dt / ABBAU) if b.soll else max(0.0, b.da - dt / ABBAU)
         for f in self.flocken:
             f[2] += f[4] * dt * 1.6
             f[5] += dt * 0.7
@@ -2780,12 +2794,14 @@ class Welt:
             k = (a[0] + a[2] * 0.82, a[1] + a[3] * 0.86)
         ziel = (h.x + (k[0] - a[0] - a[2] / 2.0) * h.skala, h.y + (k[1] - a[1] - a[3] / 2.0) * h.skala)
         w = 6.5
+        if self.zeiger_da < 0.02:               # unsichtbar: gleich dort sein, nicht durch den leeren Raum fahren
+            self.zeiger[:2], self.zeiger_v[:] = list(ziel), [0.0, 0.0]
         for i in (0, 1):
             self.zeiger_v[i] += (w * w * (ziel[i] - self.zeiger[i]) - 2 * w * self.zeiger_v[i]) * dt
             self.zeiger[i] += self.zeiger_v[i] * dt
         self.zeiger[2] += (h.z + 2.0 - self.zeiger[2]) * min(1.0, dt * 3)
-        soll = 0.0 if self.kamera[3] > 6.6 else 1.0
-        self.zeiger_da += (soll - self.zeiger_da) * min(1.0, dt * 2)
+        soll = 0.0 if self.kamera[3] > 6.6 or h.da < 0.999 or h.soll <= 0 else 1.0
+        self.zeiger_da += (soll - self.zeiger_da) * min(1.0, dt * (6 if soll == 0 else 2))
         for b in self.blaetter:
             if b.fe.name == "augen":
                 self.a.blick = ((self.zeiger[0] - b.x) / b.skala, (self.zeiger[1] - b.y) / b.skala)
@@ -2941,7 +2957,7 @@ GL_FRAG = """
 uniform sampler2D blatt;
 uniform vec2 blattgross, gross, schirm, ort;
 uniform vec4 stelle;                    // Ausschnitt auf dem Blatt (x, y, Breite, Hoehe)
-uniform vec4 art;                       // 0 Hintergrund, 1 Fenster, 2 Zeiger, 3 Flocke | da | unscharf | schwarz
+uniform vec4 art;                       // 0 Hintergrund, 1 Fenster, 2 Zeiger, 3 Flocke | da | Richtung des Aufbaus | schwarz
 uniform vec3 rechts, unten, vorn, mass;
 uniform vec3 papier, tinte;
 uniform vec2 zweite;                    // zweiter Ausschnitt (Fuellung des Zeigers) | Hoehe der Kamera, fein
@@ -2950,30 +2966,15 @@ VARYING_IN vec2 q;
 float raster2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float raster(vec2 a) { return raster2(0.25 * a) * 0.0625 + raster2(0.5 * a) * 0.25 + raster2(a); }
 
+// das Grafik-Pixel, in dem p liegt (keine Glaettung: alte Bildschirme hatten harte Pixel)
 float punkt(vec2 p, vec4 s) {
-    return TEXTUR(blatt, (s.xy + clamp(p, vec2(0.5), s.zw - 0.5)) / blattgross, -8.0).r;
+    return TEXTUR(blatt, (s.xy + floor(clamp(p, vec2(0.0), s.zw - 1.0)) + 0.5) / blattgross, -8.0).r;
 }
 
-// kubisch geglaettet (B-Spline, vier Abfragen): aus den Treppen der alten Pixel werden runde Boegen
-float kubisch(vec2 p, vec4 s) {
-    p -= 0.5;
-    vec2 i = floor(p), f = p - i, g = 1.0 - f;
-    vec2 w0 = g * g * g / 6.0, w3 = f * f * f / 6.0;
-    vec2 w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), g1 = 1.0 - w0 - w1;
-    vec2 g0 = w0 + w1;
-    vec2 a = i - 0.5 + w1 / g0, b = i + 1.5 + w3 / g1;
-    return g0.y * (g0.x * punkt(a, s) + g1.x * punkt(vec2(b.x, a.y), s))
-         + g1.y * (g0.x * punkt(vec2(a.x, b.y), s) + g1.x * punkt(b, s));
-}
-
-// Tinte an der Stelle p: scharfe, feine Kante genau einen Bildschirmpunkt breit, in jeder Vergroesserung
+// Tinte an der Stelle p: gross gezeigt harte Pixel, klein (weit weg) gemittelt, damit nichts flimmert
 float linie(vec2 p, vec4 s, float px) {
-    // etwas vom ungerundeten Bild dazu: haelt enge Zwischenraeume offen (fette Schrift) und Linien schlank
-    float v = punkt(p, s);
-    if (zweite.y > 0.5) v = mix(kubisch(p, s), v, 0.45);
-    float k = max(0.40 * px, 0.03) + art.z;
-    float d = smoothstep(0.465 - k, 0.465 + k, v);
-    if (px > 0.5) d = mix(d, TEXTUR(blatt, (s.xy + clamp(p, vec2(0.5), s.zw - 0.5)) / blattgross).r, smoothstep(0.5, 1.0, px));
+    float d = step(0.465, punkt(p, s));
+    if (px > 0.6) d = mix(d, TEXTUR(blatt, (s.xy + clamp(p, vec2(0.5), s.zw - 0.5)) / blattgross).r, smoothstep(0.6, 1.2, px));
     return d;
 }
 
@@ -3005,12 +3006,15 @@ void main() {
         FARBE = vec4(f * (1.0 - art.w), 1.0) * a;
         return;
     }
-    float rand = abstand(q, gross, 3.0);
-    float innen = clamp(0.5 - rand / px, 0.0, 1.0);
+    vec2 qp = floor(q) + 0.5;                   // Rand und Ecken auf dem Pixelraster des Fensters: treppig wie damals
+    float innen = step(abstand(qp, gross, 3.0), 0.0);
     float da = art.y;
-    if (da < 1.0) da = smoothstep(0.0, 1.0, clamp((da * 1.4 - raster(floor(q / 3.0))) / 0.4, 0.0, 1.0));
-    float s = 1.0 - smoothstep(-20.0, 30.0, abstand(q - vec2(0.0, 9.0), gross, 12.0));
-    float schatten = 0.26 * s * s * art.y;
+    if (da < 1.0) {                             // Auf- und Abbau in Pixelbloecken, quer ueber das Fenster in Fahrtrichtung
+        vec2 b = floor(q / 4.0) * 4.0 + 2.0;
+        float g = dot(b / gross - 0.5, vec2(cos(art.z), sin(art.z))) / (abs(cos(art.z)) + abs(sin(art.z))) + 0.5;
+        da = step(clamp(g, 0.0, 1.0) * 0.65 + raster(floor(q / 4.0)) * (0.35 / 1.3125), da);
+    }
+    float schatten = 0.24 * step(abstand(qp - vec2(6.0, 7.0), gross, 0.0), 0.0) * art.y;     // harter Schatten
     vec3 f = papier;
     if (innen > 0.0) f = mix(papier * (1.012 - 0.03 * q.y / gross.y), tinte, linie(q, stelle, px));
     innen *= da;
@@ -3051,7 +3055,7 @@ class GL:
                 ("BindTexture", None, [u, u]), ("TexParameteri", None, [u, u, i]), ("PixelStorei", None, [u, i]),
                 ("TexImage2D", None, [u, i, i, i, i, i, u, u, p]), ("TexSubImage2D", None, [u, i, i, i, i, i, u, u, p]),
                 ("GenerateMipmap", None, [u]), ("DrawArrays", None, [u, i, i]), ("ActiveTexture", None, [u]),
-                ("Enable", None, [u]), ("Disable", None, [u]), ("BlendFunc", None, [u, u]), ("Finish", None, []),
+                ("Enable", None, [u]), ("Disable", None, [u]), ("BlendFunc", None, [u, u]), ("Finish", None, []), ("Flush", None, []),
                 ("GetString", ctypes.c_char_p, [u])):
             fn = getattr(lib, "gl" + name)
             fn.restype, fn.argtypes = rest, args
@@ -3071,6 +3075,7 @@ class GLZeichner:
         self.textur_da = False
         self.schlicht = False                   # sehr schwache Grafik: Pixel nicht runden
         self.stufen_t = -9.0
+        self.einzeln = None                     # alte Intel-Grafik: nach jedem Zeichenschritt warten (siehe zeichne)
 
     def einrichten(self, alt):
         gl, c = self.gl, self.gl.c
@@ -3127,7 +3132,23 @@ class GLZeichner:
                      (gl.WRAP_S, gl.CLAMP_TO_EDGE), (gl.WRAP_T, gl.CLAMP_TO_EDGE)):
             gl.TexParameteri(gl.TEXTURE_2D, k, v)
         self.prog = prog
-        return (gl.GetString(gl.RENDERER) or b"?").decode(errors="replace")
+        name = (gl.GetString(gl.RENDERER) or b"?").decode(errors="replace")
+        # Intel-Grafik der 4. Generation (GMA X3100/X4500: 965G/GM, G35, G41/G43/G45, GM45, Q45, B43): folgen
+        # mehrere Zeichenschritte mit neuen Werten dicht aufeinander, haengt sie sich auf (Kernel: "GPU HANG", der Schoner
+        # bleibt schwarz; gemessen am weissen MacBook 2008). Wird jeder Schritt einzeln abgeschickt (glFlush), laeuft
+        # alles; glFinish ginge auch, ist aber langsamer.
+        import re
+        if re.search(r"\b(965G\w*|946GZ|GL960|G35|G4[135]|GM45|GS45|Q45|B43|Mobile 4 Series|Graphics Media Accelerator X3\d{3}|X4500)\b", name):
+            self.einzeln = os.environ.get("BOSKOOP_ALTE_SORTEN_WARTEN", "flush")
+        return name
+
+    def zeichne(self):
+        gl = self.gl
+        gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        if self.einzeln == "finish":
+            gl.Finish()
+        elif self.einzeln == "flush":
+            gl.Flush()
 
     def hochladen(self, klein, jetzt):
         """Nur die nachgemalten Fenster in die Grafikkarte. klein: auch die verkleinerten Stufen (Apfel von oben)."""
@@ -3185,7 +3206,7 @@ class GLZeichner:
         gl.Uniform2f(o["ort"], ort[0] % 14.0, ort[1] % 14.0)
         gl.Uniform3f(o["papier"], *grund)
         gl.Uniform3f(o["tinte"], *tinte)
-        gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        self.zeichne()
         gl.Enable(gl.BLEND)
         gl.BlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         for b, _m in sichtbare:
@@ -3195,14 +3216,14 @@ class GLZeichner:
             if fern > 0:                        # was weiter hinten steht, verblasst im Dunst
                 p, t = mische(p, grund, 0.55 * fern), mische(t, grund, 0.6 * fern)
             au = b.fe.aussen
-            gl.Uniform4f(o["art"], 1.0, b.da * s.blende, 0.10 * fern if tiefe < 0 else min(0.12, tiefe * 0.003), schwarz)
+            gl.Uniform4f(o["art"], 1.0, b.da * s.blende, b.weg, schwarz)
             gl.Uniform3f(o["mitte"], b.x - ort[0], b.y - ort[1], b.z - ort[2])
             gl.Uniform2f(o["gross"], au[2], au[3])
             gl.Uniform3f(o["mass"], b.skala, 40.0, f)
             gl.Uniform4f(o["stelle"], *au)
             gl.Uniform3f(o["papier"], *p)
             gl.Uniform3f(o["tinte"], *t)
-            gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
+            self.zeichne()
         flug = a.d["flug"]
         if w.zeiger_da > 0.01 and not s.standbild:
             zx, zy, zb, zh = flug["zeiger"]
@@ -3228,7 +3249,7 @@ class GLZeichner:
         gl.Uniform4f(o["stelle"], *stelle)
         gl.Uniform3f(o["papier"], *papier)
         gl.Uniform3f(o["tinte"], *tinte)
-        gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        self.zeichne()
 
 
 # ==================================================================== ohne Grafikkarte: Standbilder mit cairo
@@ -3258,7 +3279,7 @@ def standbild_malen(s, c, breite, hoehe):
         c.set_source_rgb(*mische(tinte, grund, 0.6 * fern))
         maske = cairo.SurfacePattern(s.atelier.blatt)
         maske.set_matrix(cairo.Matrix(1, 0, 0, 1, au[0], au[1]))
-        maske.set_filter(cairo.FILTER_BEST)
+        maske.set_filter(cairo.FILTER_NEAREST)
         c.mask(maske)
         c.restore()
 
@@ -3446,6 +3467,8 @@ def fenster(arg):
                 return
             try:
                 name = z.einrichten(a.get_context().is_legacy())
+                if z.einzeln and not tempo.fest:
+                    tempo.stufe = len(tempo.STUFEN) - 1     # diese Grafik schafft nur die schlichte Stufe ruhig
                 if zeigen:
                     print("OpenGL:", name, "(alt)" if a.get_context().is_legacy() else "", flush=True)
             except Exception as e:      # noqa: BLE001 - jede Panne: lieber ohne OpenGL weiterzeichnen
