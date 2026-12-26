@@ -20,6 +20,7 @@ Linux-Programme, die als einzelne `.AppImage`-Datei kommen (z. B. Obsidian, Jopl
 - **Nur öffnen:** einmal starten, ohne etwas abzulegen.
 - **Löschen:** die Datei aus `~/Programme` in den Papierkorb ziehen. Der Eintrag verschwindet beim nächsten Startversuch von selbst.
 - Fehlt `libfuse2`, startet die AppImage trotzdem (`APPIMAGE_EXTRACT_AND_RUN=1`).
+- Name und Symbol liest boskoop mit `unsquashfs` (Paket `squashfs-tools`) direkt aus der Datei. Gestartet und startbar gemacht wird sie erst nach „Installieren“ oder „Öffnen“. Prüfung: `python3 -I programme/fremde-programme/pruefen-appimage.py`.
 - `.deb`-Pakete öffnet Mints Paket-Installer (Captain) mit „Installieren“-Knopf.
 
 ## Ein Fenster für jedes Linux-Programm (boskoop-installieren)

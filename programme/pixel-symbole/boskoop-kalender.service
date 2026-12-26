@@ -4,3 +4,13 @@ Description=boskoop: heutiges Datum im Kalender-Symbol
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/boskoop-kalender-heute
+# schreibt nur in die Symbolthemen des Systems; Themen in den Konten frischt jedes Konto selbst auf
+NoNewPrivileges=yes
+ProtectSystem=full
+ReadWritePaths=/usr/share/icons
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

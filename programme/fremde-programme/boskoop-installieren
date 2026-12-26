@@ -232,7 +232,8 @@ def lesen(pfad):
     if art == "appimage":
         am = appimage_modul()
         if am:
-            name, name_lokal, symbol = am.innen_lesen(pfad)
+            # nur lesen: vor der Zustimmung wird die Datei weder gestartet noch startbar gemacht
+            name, name_lokal, symbol = am.innen_lesen(pfad, symbol_ordner=CACHE)
             d["name"] = name_lokal or name or d["name"]
             d["symbol"] = symbol or ""
     elif art == "archiv":

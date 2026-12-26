@@ -1,0 +1,23 @@
+#!/bin/sh
+# boskoop-als-konto ORDNER BEFEHL [ARGUMENTE ...]
+# Fuehrt BEFEHL mit den Rechten des Kontos aus, dem der Persoenliche Ordner ORDNER gehoert (HOME zeigt dorthin).
+# Dienste und Paket-Schritte, die mit Systemrechten laufen, fassen die Dateien in den Konten nicht selbst an:
+# was dort zu tun ist (Symbole, Programm-Eintraege), erledigt das Konto mit seinen eigenen Rechten.
+# Uebersprungen (Code 0) werden Systemkonten, Ordner ohne Konto und jeder Aufruf ohne Systemrechte.
+h=$1
+[ -n "$h" ] && [ $# -ge 2 ] || { echo "Aufruf: boskoop-als-konto ORDNER BEFEHL [ARGUMENTE ...]" >&2; exit 2; }
+shift
+[ "$(id -u)" = 0 ] || exit 0
+[ -d "$h" ] || exit 0
+nr=$(stat -c %u "$h" 2>/dev/null) || exit 0
+case "$nr" in ''|*[!0-9]*) exit 0;; esac
+# nur richtige Konten (ab 1000), nie root oder ein Dienstkonto
+[ "$nr" -ge 1000 ] && [ "$nr" -lt 60000 ] || exit 0
+name=$(id -un "$nr" 2>/dev/null) || exit 0
+gruppe=$(id -g "$nr" 2>/dev/null) || exit 0
+[ -n "$name" ] && [ -n "$gruppe" ] || exit 0
+# eigene Sitzung ohne Terminal, alle Rechte abgegeben, frische Umgebung
+exec setsid -w setpriv --reuid="$nr" --regid="$gruppe" --init-groups --no-new-privs --reset-env \
+    env HOME="$h" USER="$name" LOGNAME="$name" \
+        PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 \
+    "$@" </dev/null
