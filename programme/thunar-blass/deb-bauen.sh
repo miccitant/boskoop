@@ -19,7 +19,7 @@ ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass11
+NEU=$V+blass12
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -48,7 +48,8 @@ done
   printf '  * Drag the line after a column in the column view to resize it, each folder keeps its width; double click fits the names (boskoop).\n'
   printf '  * Toolbar menus (sort, share, tags, path): choosing an entry works again (boskoop).\n'
   printf '  * Inline rename renames the file being edited, even if a new file appears above it meanwhile (boskoop).\n'
-  printf '  * Cmd-click on the folder name in the window title lists all enclosing folders, like the Finder; choosing one opens it in the same window (boskoop).\n\n'
+  printf '  * Cmd-click on the folder name in the window title lists all enclosing folders, like the Finder; choosing one opens it in the same window (boskoop).\n'
+  printf '  * Cmd-click folder menu opens under the title also on Retina screens (scale 2), not beside the window (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

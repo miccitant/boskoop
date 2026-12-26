@@ -46,7 +46,7 @@
 +thunar/thunar-pfadmenue.c
 --- thunar/thunar-pfadmenue.c
 +++ thunar/thunar-pfadmenue.c
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,167 @@
 +/* boskoop: ⌘-Klick auf den Fenstertitel zeigt wie im Finder alle uebergeordneten Ordner.
 + *
 + * Den Titel malt der Fenstermanager (xfwm4). Spuernase legt deshalb den aktuellen Ordner als
@@ -138,7 +138,7 @@
 +  GtkWidget        *menu;
 +  ThunarFile       *ordner, *eltern;
 +  GdkRectangle      stelle;
-+  gint              ox = 0, oy = 0, n = 0;
++  gint              ox = 0, oy = 0, n = 0, skala;
 +
 +  if (gdk_window != NULL && window->current_directory != NULL)
 +    {
@@ -156,11 +156,14 @@
 +        g_object_unref (ordner);
 +
 +      /* unter dem Titel, waagrecht an der Klickstelle mittig (Lage relativ zum Fensterinhalt) */
++      /* xfwm4 schickt Bildschirmpixel, GTK rechnet in Punkten: bei Retina (Skalierung 2) erst teilen,
++       * sonst landet das Menue doppelt so weit rechts unten neben dem Fenster */
++      skala = MAX (1, gdk_window_get_scale_factor (gdk_window));
 +      gdk_window_get_origin (gdk_window, &ox, &oy);
-+      stelle.x = klick->x - ox;
-+      stelle.y = klick->oben - oy;
++      stelle.x = klick->x / skala - ox;
++      stelle.y = klick->oben / skala - oy;
 +      stelle.width = 1;
-+      stelle.height = MAX (1, klick->unten - klick->oben);
++      stelle.height = MAX (1, (klick->unten - klick->oben) / skala);
 +      g_object_set (menu, "anchor-hints", GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE | GDK_ANCHOR_RESIZE, NULL);
 +      gtk_menu_attach_to_widget (GTK_MENU (menu), GTK_WIDGET (window), NULL);
 +      g_signal_connect (menu, "deactivate", G_CALLBACK (thunar_gtk_menu_clean), NULL);
