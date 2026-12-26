@@ -3,13 +3,17 @@
 CONF=/etc/akku-limit.conf
 STATUS=/run/akku-limit
 if [ -n "$1" ]; then
-    case "$1" in *[!0-9]*) echo "Ungueltiger Wert" >&2; exit 1;; esac
+    # hoechstens drei Ziffern, keine fuehrende Null: bei sehr langen Zahlen scheitert der Vergleich in der
+    # naechsten Zeile mit einem Fehler, und der gilt dort als "nicht kleiner, nicht groesser"
+    case "$1" in *[!0-9]*|????*|0*) echo "Ungueltiger Wert" >&2; exit 1;; esac
     if [ "$1" -lt 50 ] || [ "$1" -gt 100 ]; then echo "Wert 50-100" >&2; exit 1; fi
     VAL=$1
 else
     VAL=$(cat "$CONF" 2>/dev/null)
 fi
-case "$VAL" in ''|*[!0-9]*) VAL=80;; esac
+# was gespeichert ist, zaehlt nur, wenn es ein Wert ist, den dieses Skript selbst speichern wuerde
+case "$VAL" in ''|*[!0-9]*|????*|0*) VAL=80;; esac
+{ [ "$VAL" -ge 50 ] && [ "$VAL" -le 100 ]; } || VAL=80
 # MacBooks 2006-2008 (Smart Battery, kein BCLM im SMC): Laden haelt der Waechter akku-limit-sbs ueber den Akku-Bus an
 if /usr/local/sbin/akku-limit-sbs kann 2>/dev/null; then
     # wie BCLM-Macs beim Start: ohne Einstellung gilt 80 %

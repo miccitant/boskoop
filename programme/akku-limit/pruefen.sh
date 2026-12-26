@@ -34,6 +34,19 @@ PATH="$T/bin:$PATH" sh "$T/apply"; rc=$?
 [ $rc = 0 ] && [ "$(tail -1 "$T/smc.log")" = "set 70" ] && ok "ohne Zahl: gespeicherten Wert setzen" \
     || fehler "ohne Zahl: $(tail -1 "$T/smc.log")"
 PATH="$T/bin:$PATH" sh "$T/apply" 30 2>/dev/null && fehler "30 % angenommen" || ok "30 % abgelehnt"
+for unsinn in 99999999999999999999999999 1000 080 "80 90" 8x ""; do
+    [ -n "$unsinn" ] || continue
+    PATH="$T/bin:$PATH" sh "$T/apply" "$unsinn" 2>/dev/null && fehler "\"$unsinn\" angenommen"
+done
+[ "$(cat "$T/akku-limit.conf")" = 70 ] && [ "$(tail -1 "$T/smc.log")" = "set 70" ] \
+    && ok "unsinnige Werte (sehr lange Zahl, 1000, 080 ...) abgelehnt, gespeichert bleibt 70" \
+    || fehler "unsinnige Werte: gespeichert $(cat "$T/akku-limit.conf"), zuletzt $(tail -1 "$T/smc.log")"
+for unsinn in 99999999999999999999999999 30 abc; do
+    echo "$unsinn" > "$T/akku-limit.conf"; PATH="$T/bin:$PATH" sh "$T/apply"
+    [ "$(tail -1 "$T/smc.log")" = "set 80" ] || fehler "gespeichert \"$unsinn\": gesetzt wurde $(tail -1 "$T/smc.log")"
+done
+ok "steht Unsinn in der Einstellungsdatei, gilt beim Start 80 %"
+echo 70 > "$T/akku-limit.conf"
 
 
 # boskoop-akku-sbs: nur auf Macs mit Smart-Battery-Treiber (sbshc)
@@ -74,6 +87,9 @@ echo 1 > "$V/sys/class/power_supply/ADP1/online"
     || fehler "sbs-limit: 100 % gibt nicht frei"
 rm -f "$V/etc/akku-limit.conf"
 [ "$(S1 95)" = N ] && ok "sbs-limit: ohne Einstellung laedt er normal" || fehler "sbs-limit: ohne Einstellung gesperrt"
+echo Y > "$V/sys/module/sbshc/parameters/lader_sperre"; echo 99999999999999999999999999 > "$V/etc/akku-limit.conf"
+[ "$(S1 95 2>&1)" = N ] && ok "sbs-limit: sehr lange Zahl in der Einstellung gilt als kein Limit" || fehler "sbs-limit: sehr lange Zahl"
+rm -f "$V/etc/akku-limit.conf"
 printf '#!/bin/sh\n[ "$1" = kann ]\n' > "$T/akku-limit-sbs"; chmod +x "$T/akku-limit-sbs"
 rm -rf "$T/run"; echo kein > "$T/smc.log"
 PATH="$T/bin:$PATH" sh "$T/apply" 85; rc=$?
@@ -81,6 +97,9 @@ PATH="$T/bin:$PATH" sh "$T/apply" 85; rc=$?
     && [ "$(cat "$T/smc.log")" = kein ] && ok "apply: Smart-Battery-Mac speichert, SMC unberuehrt" || fehler "apply sbs: Code $rc"
 rm -f "$T/akku-limit.conf"; PATH="$T/bin:$PATH" sh "$T/apply"
 [ "$(cat "$T/akku-limit.conf")" = 80 ] && ok "apply: Smart-Battery-Mac beim Start ohne Einstellung 80 %" || fehler "apply sbs: Standard fehlt"
+PATH="$T/bin:$PATH" sh "$T/apply" 99999999999999999999999999 2>/dev/null; rc=$?
+[ $rc != 0 ] && [ "$(cat "$T/akku-limit.conf")" = 80 ] && ok "apply: Smart-Battery-Mac nimmt keine sehr lange Zahl an" \
+    || fehler "apply sbs: sehr lange Zahl, Code $rc, gespeichert $(cat "$T/akku-limit.conf")"
 
 [ $FEHLER = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER

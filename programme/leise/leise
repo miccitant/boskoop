@@ -82,7 +82,12 @@ spiel_laeuft() {   # GameMode meldet ein laufendes Spiel (Marken in /run/leise/s
   for f in "$L"/spiel/u*; do
     [ -e "$f" ] || continue
     u=${f##*/u}
-    if [ -n "$W" ] || pgrep -u "$u" -x gamemoded >/dev/null 2>&1; then da=1; else rm -f "$f"; fi
+    # Eine Marke zaehlt nur fuer das Konto, das sie angelegt hat (der Ordner ist fuer alle beschreibbar)
+    if [ -n "$W" ] || { [ "$(stat -c %u "$f" 2>/dev/null)" = "$u" ] && pgrep -u "$u" -x gamemoded >/dev/null 2>&1; }; then
+      da=1
+    else
+      rm -f "$f"
+    fi
   done
   [ -n "$da" ]
 }
@@ -367,7 +372,13 @@ case "$1" in
     # nie zwei Laeufe zugleich: Aufwachen (leise-resume) und Netzteil-Wechsel (leise-wechsel) kommen oft im selben
     # Augenblick. Beide sahen dann den Wechsel der Stromquelle, das Display wurde doppelt abgedunkelt und beim
     # Anstecken kam nur die Zwischenhelligkeit zurueck.
-    { [ -d "$L" ] || { mkdir -p "$L" && chmod 755 "$L"; }; } 2>/dev/null && exec 9>>"$L/.sperre" && flock -w 120 9;;
+    # Die Sperrdatei darf nur root oeffnen. Wer eine Datei oeffnen kann, kann sie auch sperren; mit einer fuer
+    # alle lesbaren Datei koennte jedes Konto das Umschalten aufhalten.
+    if { [ -d "$L" ] || { mkdir -p "$L" && chmod 755 "$L"; }; } 2>/dev/null; then
+      [ -e "$L/.sperre" ] || ( umask 077; : >> "$L/.sperre" ) 2>/dev/null
+      chmod 600 "$L/.sperre" 2>/dev/null
+      exec 9>>"$L/.sperre" && flock -w 120 9
+    fi;;
 esac
 case "$1" in
   start)

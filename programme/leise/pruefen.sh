@@ -242,5 +242,19 @@ pruef "Abbrechen per Eingabe beendet die Messung (nach $i Zehntelsekunden)" '[ -
 pruef "nach dem Abbrechen ist klima wieder aus" '[ ! -e "$M/run/leise/klima-probe" ] && [ ! -e "$M/run/leise/klima" ]'
 wait
 
+# Obergrenzen der Messung (sie laeuft ohne Passwort fuer jedes angemeldete Konto) und die Sperrdatei
+mess() { PATH="$M/bin:$PATH" MESSEN_WURZEL=$M LEISE="$M/bin/leise" RUHE=0 SPITZE=0 AUSGABE="$M/aus4.txt" sh "$D/leise-messen" "$@" >/dev/null 2>&1; }
+: > "$M/spur"
+pruef "Dauer ueber 600 s wird abgewiesen" '! mess 601 leise && ! mess 99999999999999999999 leise'
+pruef "Dauer unter 5 s wird abgewiesen" '! mess 4 leise'
+pruef "unbekannter Modus wird abgewiesen" '! mess 5 leise irgendwas && ! mess 5 "leise:13 power"'
+pruef "Watt muss eine Zahl bis 999 sein" '! mess 5 leise:1000 && ! mess 5 "power:1 2" && ! mess 5 leise:'
+pruef "mehr als 6 Modi werden abgewiesen" '! mess 5 leise leise leise leise leise leise leise'
+pruef "nichts davon hat den Modus angefasst" '[ ! -s "$M/spur" ]'
+pruef "erlaubte Angaben laufen weiter" 'mess 5 leise:9 && grep -q "^leise:9 " "$M/aus4.txt"'
+pruef "Sperrdatei darf nur der Besitzer oeffnen" '[ "$(stat -c %a "$M/run/leise/.sperre")" = 600 ]'
+chmod 644 "$M/run/leise/.sperre"; LEISE_WURZEL=$M sh "$D/leise" start >/dev/null 2>&1
+pruef "eine alte, fuer alle lesbare Sperrdatei wird enger gesetzt" '[ "$(stat -c %a "$M/run/leise/.sperre")" = 600 ]'
+
 [ "$FEHLER" = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER

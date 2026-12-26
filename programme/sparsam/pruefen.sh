@@ -58,6 +58,9 @@ echo "$aus" | grep -q "kartenleser: gibt es auf diesem Mac nicht" && echo "$aus"
 S aus >/dev/null
 pruef "SSD, die schon sparsam war, bleibt es" "$(l sys/class/scsi_host/host1/link_power_management_policy)" med_power_with_dipm
 pruef "unbekannter Schalter" "$(S an quatsch >/dev/null 2>&1; echo $?)" 1
+vorher=$(cat "$R/etc/boskoop/sparsam.conf" 2>/dev/null)
+pruef "zwei Schalternamen in einem Wort sind kein Schalter" "$(S an "platte waechter" >/dev/null 2>&1; echo $?)$(S aus "waechter kartenleser ungenutzt" >/dev/null 2>&1; echo $?)" 11
+pruef "und hinterlassen nichts in der Einstellungsdatei" "$(cat "$R/etc/boskoop/sparsam.conf" 2>/dev/null)" "$vorher"
 
 # messen: nur am Akku; misst jede Stufe und stellt danach den gemerkten Stand wieder her
 mac "$T/d"; echo Charging > "$R/sys/class/power_supply/BAT0/status"
