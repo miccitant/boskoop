@@ -109,9 +109,9 @@ Why your Mac tweaks survive updates: [updates explained](docs/UPDATES.en.md). Re
 
 boskoop is meant for every Intel Mac that no longer gets a current macOS:
 
-- **MacBook, MacBook Air and MacBook Pro 2009–2015:** this is what boskoop is made for. Tested on a 13" MacBook Pro, late 2013.
+- **MacBook, MacBook Air and MacBook Pro 2009–2015:** this is what boskoop is made for. Tested on a 13" MacBook Pro, late 2013 and mid 2012.
 - **iMac (2009–2017), Mac mini (2009–2014) and Mac Pro (2009–2013):** should run just as well, but are not tested yet. **Testers wanted!**
-- **Macs from late 2006 to 2008:** experimental, testers wanted.
+- **Macs from late 2006 to 2008:** experimental, testers wanted. Tested on a white 13" MacBook, early 2008.
 - **Every model one by one**, marked “tested” or “should work”, with known limits: [model list](docs/MODELLE.en.md).
 - **Not recommended:** MacBooks from 2016 on (Touch Bar, T1 chip). **Doesn't work:** Macs with a T2 chip (2018 and later) and Macs with Apple silicon (M1 and newer).
 

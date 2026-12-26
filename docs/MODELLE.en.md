@@ -12,7 +12,7 @@ boskoop is meant for every Intel Mac that no longer gets a current macOS. Every 
 | ⚠️ with limits | starts, but important parts are missing (see “Notes”) |
 | ❌ doesn't work | boskoop doesn't run on this Mac |
 
-**To be honest:** so far boskoop has been tested on a single Mac, a 13" MacBook Pro from late 2013 (MacBookPro11,1). The white early-2008 MacBook booted from the stick (live system) in December 2026; it has not been installed there yet. Everything marked 🟢 is an informed estimate, not a promise.
+**To be honest:** so far boskoop has been tested on three Macs: a 13" MacBook Pro from late 2013 (MacBookPro11,1), a 13" MacBook Pro from mid 2012 (MacBookPro9,2) and a white 13" MacBook from early 2008 (MacBook4,1). Everything marked 🟢 is an informed estimate, not a promise.
 
 **Testers wanted:** try boskoop from the USB stick, nothing on the Mac changes. 📋 [Tester checklist: test in 15 minutes](TESTEN.md#english) · [Send your result](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml). As a thank-you, you're credited under “Tested by”.
 
@@ -29,7 +29,7 @@ boskoop is meant for every Intel Mac that no longer gets a current macOS. Every 
 | Mid 2009 | MacBookPro5,5 | 🟢 should work | NVIDIA 9400M. NVIDIA graphics: if the screen stays black at start, choose “compatibility mode” in the boot menu. |  |
 | Mid 2010 | MacBookPro7,1 | 🟢 should work | NVIDIA 320M. NVIDIA graphics: if the screen stays black at start, choose “compatibility mode” in the boot menu. |  |
 | 2011 | MacBookPro8,1 | 🟢 should work | Intel HD 3000. With a hard disk: light mode, an SSD makes it much faster. |  |
-| Mid 2012 | MacBookPro9,2 | 🟢 should work | Intel HD 4000. With a hard disk: light mode, an SSD makes it much faster. |  |
+| Mid 2012 | MacBookPro9,2 | ✅ tested | Intel HD 4000. Installed on a real Mac and in daily use (December 2026). With a hard disk: light mode, an SSD makes it much faster. | [@miccitant](https://github.com/miccitant) |
 | Retina, Late 2012 / Early 2013 | MacBookPro10,2 | 🟢 should work | Intel HD 4000, Retina scales sharply by itself. |  |
 | Retina, Late 2013 / Mid 2014 | MacBookPro11,1 | ✅ tested | Reference Mac, used every day. Wi-Fi (Broadcom), sound, trackpad, battery limit, fan, Retina scaling and sleep tested. FaceTime HD camera via [camera setup](KAMERA.md#english). | [@miccitant](https://github.com/miccitant) |
 | Retina, Early 2015 | MacBookPro12,1 | 🟢 should work | Wi-Fi via the kernel driver brcmfmac. Force Touch trackpad: clicking works, pressure levels don't. FaceTime HD camera via [camera setup](KAMERA.md#english). |  |
@@ -89,7 +89,7 @@ boskoop is meant for every Intel Mac that no longer gets a current macOS. Every 
 | 13" white, 2006 | MacBook1,1 | ❌ doesn't work | Core Duo processor (32-bit): Linux Mint no longer runs on it. |  |
 | 13", Late 2006 | MacBook2,1 | 🧪 experimental | Intel GMA 950. Starts via boskoop's own 32-bit boot loader. Light mode (switches on by itself). |  |
 | 13", Late 2007 | MacBook3,1 | 🧪 experimental | Intel GMA X3100. Starts via boskoop's own 32-bit boot loader. Light mode (switches on by itself). |  |
-| 13", Early 2008 | MacBook4,1 | 🧪 experimental | Intel GMA X3100. Installed on a real Mac and in daily use (December 2026, with 4 GB and SSD). 64-bit EFI, starts normally; the first start from the stick takes about 3 minutes. Wi-Fi (Broadcom BCM4321) works out of the box from boskoop 22.3.5. Light mode (switches on by itself). Battery: boskoop brings a repaired driver, the kernel's own one lets the battery level freeze. Charge limit via the battery bus (stops at e.g. 80 %, charges again below 75 %; measured on the device, from driver 1.2). The iSight needs Apple's firmware (Snap Box downloads it). |  |
+| 13", Early 2008 | MacBook4,1 | ✅ tested | Intel GMA X3100. Installed on a real Mac and in daily use (December 2026, with 4 GB and SSD). 64-bit EFI, starts normally; the first start from the stick takes about 3 minutes. Wi-Fi (Broadcom BCM4321) works out of the box from boskoop 22.3.5. Light mode (switches on by itself). Battery: boskoop brings a repaired driver, the kernel's own one lets the battery level freeze. Charge limit via the battery bus (stops at e.g. 80 %, charges again below 75 %; measured on the device, from driver 1.2). The iSight needs Apple's firmware (Snap Box downloads it). | [@miccitant](https://github.com/miccitant) |
 | 13" aluminum, Late 2008 | MacBook5,1 | 🧪 experimental | NVIDIA 9400M. Same hardware as the 2009 models. NVIDIA graphics: if the screen stays black at start, choose “compatibility mode” in the boot menu. |  |
 | 13" white, Early / Mid 2009 | MacBook5,2 | 🟢 should work | NVIDIA 9400M. NVIDIA graphics: if the screen stays black at start, choose “compatibility mode” in the boot menu. Light mode (switches on by itself). |  |
 | 13" unibody white, Late 2009 | MacBook6,1 | 🟢 should work | NVIDIA 9400M. NVIDIA graphics: if the screen stays black at start, choose “compatibility mode” in the boot menu. Light mode (switches on by itself). |  |

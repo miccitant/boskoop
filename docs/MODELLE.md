@@ -12,7 +12,7 @@ boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen
 | ⚠️ mit Einschränkungen | startet, aber wichtige Teile fehlen (steht bei „Hinweise“) |
 | ❌ geht nicht | boskoop läuft auf diesem Mac nicht |
 
-**Ehrlich gesagt:** Getestet ist boskoop bisher auf einem einzigen Mac, einem MacBook Pro 13" von Ende 2013 (MacBookPro11,1). Das weiße MacBook von Anfang 2008 startete im Dezember 2026 vom Stick (Live-System), installiert ist es dort noch nicht. Alles mit 🟢 ist eine begründete Einschätzung, keine Zusage.
+**Ehrlich gesagt:** Getestet ist boskoop bisher auf drei Macs: einem MacBook Pro 13" von Ende 2013 (MacBookPro11,1), einem MacBook Pro 13" von Mitte 2012 (MacBookPro9,2) und einem weißen MacBook 13" von Anfang 2008 (MacBook4,1). Alles mit 🟢 ist eine begründete Einschätzung, keine Zusage.
 
 **Tester gesucht:** Probier boskoop vom USB-Stick aus, dabei ändert sich nichts am Mac. 📋 [Tester-Checkliste: in 15 Minuten testen](TESTEN.md) · [Ergebnis schicken](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml). Als Dankeschön stehst du unter „Getestet von“.
 
@@ -29,7 +29,7 @@ boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen
 | Mitte 2009 | MacBookPro5,5 | 🟢 sollte laufen | NVIDIA 9400M. NVIDIA-Grafik: zeigt der Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen. |  |
 | Mitte 2010 | MacBookPro7,1 | 🟢 sollte laufen | NVIDIA 320M. NVIDIA-Grafik: zeigt der Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen. |  |
 | 2011 | MacBookPro8,1 | 🟢 sollte laufen | Intel HD 3000. Mit Festplatte: Sparmodus, eine SSD macht ihn viel schneller. |  |
-| Mitte 2012 | MacBookPro9,2 | 🟢 sollte laufen | Intel HD 4000. Mit Festplatte: Sparmodus, eine SSD macht ihn viel schneller. |  |
+| Mitte 2012 | MacBookPro9,2 | ✅ getestet | Intel HD 4000. Am echten Gerät installiert und im Alltag genutzt (Dezember 2026). Mit Festplatte: Sparmodus, eine SSD macht ihn viel schneller. | [@miccitant](https://github.com/miccitant) |
 | Retina, Ende 2012 / Anfang 2013 | MacBookPro10,2 | 🟢 sollte laufen | Intel HD 4000, Retina wird automatisch scharf skaliert. |  |
 | Retina, Ende 2013 / Mitte 2014 | MacBookPro11,1 | ✅ getestet | Referenzgerät, täglich im Einsatz. WLAN (Broadcom), Ton, Trackpad, Akku-Limit, Lüfter, Retina-Skalierung, Ruhezustand getestet. FaceTime-HD-Kamera nach [Kamera einrichten](KAMERA.md). | [@miccitant](https://github.com/miccitant) |
 | Retina, Anfang 2015 | MacBookPro12,1 | 🟢 sollte laufen | WLAN über den Kernel-Treiber brcmfmac. Force-Touch-Trackpad: Klicken geht, Druckstufen nicht. FaceTime-HD-Kamera nach [Kamera einrichten](KAMERA.md). |  |
@@ -89,7 +89,7 @@ boskoop ist für alle Intel-Macs gedacht, die kein aktuelles macOS mehr bekommen
 | 13" weiß, 2006 | MacBook1,1 | ❌ geht nicht | Core-Duo-Prozessor (32 Bit): Linux Mint läuft darauf nicht mehr. |  |
 | 13", Ende 2006 | MacBook2,1 | 🧪 experimentell | Intel GMA 950. Startet über das eigene 32-Bit-Startprogramm. Sparmodus (schaltet sich selbst ein). |  |
 | 13", Ende 2007 | MacBook3,1 | 🧪 experimentell | Intel GMA X3100. Startet über das eigene 32-Bit-Startprogramm. Sparmodus (schaltet sich selbst ein). |  |
-| 13", Anfang 2008 | MacBook4,1 | 🧪 experimentell | Intel GMA X3100. Am echten Gerät installiert und im Alltag genutzt (Dezember 2026, mit 4 GB und SSD). 64-Bit-EFI, startet ganz normal; der erste Start vom Stick dauert rund 3 Minuten. WLAN (Broadcom BCM4321) geht ab boskoop 22.3.5 von selbst. Sparmodus (schaltet sich selbst ein). Akku: boskoop bringt einen reparierten Treiber mit, mit dem des Kernels friert der Akkustand ein. Ladelimit über den Akku-Bus (hält bei z. B. 80 % an, lädt unter 75 % weiter; am Gerät gemessen, ab dem Treiber 1.2). iSight braucht die Firmware von Apple (Knipskiste lädt sie). |  |
+| 13", Anfang 2008 | MacBook4,1 | ✅ getestet | Intel GMA X3100. Am echten Gerät installiert und im Alltag genutzt (Dezember 2026, mit 4 GB und SSD). 64-Bit-EFI, startet ganz normal; der erste Start vom Stick dauert rund 3 Minuten. WLAN (Broadcom BCM4321) geht ab boskoop 22.3.5 von selbst. Sparmodus (schaltet sich selbst ein). Akku: boskoop bringt einen reparierten Treiber mit, mit dem des Kernels friert der Akkustand ein. Ladelimit über den Akku-Bus (hält bei z. B. 80 % an, lädt unter 75 % weiter; am Gerät gemessen, ab dem Treiber 1.2). iSight braucht die Firmware von Apple (Knipskiste lädt sie). | [@miccitant](https://github.com/miccitant) |
 | 13" Aluminium, Ende 2008 | MacBook5,1 | 🧪 experimentell | NVIDIA 9400M. Technik wie die Modelle von 2009. NVIDIA-Grafik: zeigt der Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen. |  |
 | 13" weiß, Anfang / Mitte 2009 | MacBook5,2 | 🟢 sollte laufen | NVIDIA 9400M. NVIDIA-Grafik: zeigt der Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen. Sparmodus (schaltet sich selbst ein). |  |
 | 13" Unibody weiß, Ende 2009 | MacBook6,1 | 🟢 sollte laufen | NVIDIA 9400M. NVIDIA-Grafik: zeigt der Start nur Schwarz, im Startmenü „Kompatibilitätsmodus“ wählen. Sparmodus (schaltet sich selbst ein). |  |
