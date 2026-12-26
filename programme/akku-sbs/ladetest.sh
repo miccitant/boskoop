@@ -47,7 +47,8 @@ sleep 5
 [ -e $L ] || { echo "Versuchsschalter fehlt"; exit 1; }
 
 zurueck() { echo frei > $L 2>/dev/null; echo akku-normal > $L 2>/dev/null; }
-trap 'zurueck' EXIT INT TERM
+trap 'zurueck' EXIT
+trap 'exit 1' INT TERM HUP
 
 bild() {
     echo "--- $(date +%T) $1"
