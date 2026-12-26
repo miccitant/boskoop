@@ -34,7 +34,9 @@ def deb(ordner, paket, version, quelle=None, inhalt="a"):
         f.write(inhalt)
     with open(f"{d}/DEBIAN/control", "w") as f:
         f.write(f"Package: {paket}\nVersion: {version}\nArchitecture: amd64\nMaintainer: x <x@x>\n"
-                + (f"Source: {quelle}\n" if quelle else "") + f"Description: probe {paket}\n")
+                + (f"Source: {quelle}\n" if quelle else "")
+                # wie neuigkeiten.py: Zeile aus Leerzeichen + geschuetztem Leerzeichen mitten im Feld
+                + f"Description: probe {paket}\n Version 1:\n   \u2022 etwas\n \u00a0\n Version 0:\n   \u2022 mehr\n")
     os.makedirs(ordner, exist_ok=True)
     subprocess.run(["dpkg-deb", "-Zgzip", "-b", d, f"{ordner}/{paket}_{version}_amd64.deb"],
                    check=True, stdout=subprocess.DEVNULL)
@@ -101,6 +103,8 @@ for a, b in [("22.3.4+9", "22.3.4+10"), ("1.0~rc1", "1.0"), ("4.18.0-1build3+gen
              ("2.0", "1:0.1"), ("0.4.4", "0.4.4+boskoop1"), ("0.4.4+boskoop1", "0.4.5")]:
     pruefe(freigabe.vergleich(a, b) < 0 and freigabe.vergleich(b, a) > 0, f"Version {a} < {b}")
 
+t = "Package: a\nVersion: 1\nDescription: x\n \u00a0\n y\u2028z\n\nPackage: b\nVersion: 2\n"
+pruefe([f["Package"] for _b, f in freigabe.stanzas(t)] == ["a", "b"], "Packages lesen: Beschreibung mit Sonderzeichen")
 # 0: allererster Lauf ohne Quelle, ohne Erlaubnis -> Abbruch statt leerer Quelle
 deb(N, "boskoop", "1+1")
 pruefe(lauf(T0, "tage 3\n", N, soll_klappen=False).returncode != 0, "ohne Quelle ohne BOSKOOP_ERSTER_LAUF: Abbruch")

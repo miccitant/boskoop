@@ -155,11 +155,13 @@ def gehalten(r, quelle, version):
 # ---------------------------------------------------------------- Packages lesen
 
 def stanzas(text):
-    for block in re.split(r"\n\s*\n", text.strip()):
+    # Trenner ist eine wirklich leere Zeile (neuigkeiten.py schreibt Zeilen aus Leerzeichen + geschuetztem
+    # Leerzeichen in die Beschreibung; die gehoeren zum Feld)
+    for block in re.split(r"\n\n+", text.strip("\n")):
         if not block.strip():
             continue
         felder, letztes = {}, None
-        for zeile in block.splitlines():
+        for zeile in block.split("\n"):
             if zeile[:1] in (" ", "\t") and letztes:
                 felder[letztes] += "\n" + zeile
             elif ":" in zeile:
