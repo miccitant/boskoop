@@ -1,6 +1,6 @@
 --- src/compositor.c
 +++ src/compositor.c
-@@ -2351,6 +2351,50 @@
+@@ -2361,6 +2361,73 @@
      }
  }
  
@@ -8,9 +8,14 @@
 + * boskoop-sperren), malt der Compositor nur noch die Sperre und ueberlagernde Fenster, darunter schwarz. Der Bildschirmschoner
 + * baut seine Sperrfenster nach dem Aufwachen neu auf (neue Bildschirm-Erkennung); ohne das blitzte dabei zweimal der
 + * offene Schreibtisch auf. So sieht man nur kurz schwarz, wie beim Aufwachen eines Macs. */
++/* Wert 2 (nur kurz nach dem Aufwachen, gesetzt von boskoop-sperrwache): auch die Sperre selbst noch nicht malen, nur
++ * schwarz, bis der Bildschirmschoner seine Fenster fertig neu aufgebaut hat und die Passwortabfrage steht. Sonst flackert
++ * die Abfrage dabei zwei-, dreimal auf. Wert 2 gilt hoechstens BOSKOOP_AUFWACHEN_MAX, damit es nie schwarz bleibt. */
++#define BOSKOOP_AUFWACHEN_MAX (6 * G_USEC_PER_SEC)
 +static gint boskoop_gesperrt = -1;
++static gint64 boskoop_aufwachen_seit = 0;
 +
-+static gboolean
++static gint
 +boskoop_sperre_lesen (ScreenInfo *screen_info)
 +{
 +    Display *dpy = myScreenGetXDisplay (screen_info);
@@ -18,19 +23,19 @@
 +    int format;
 +    unsigned long n = 0, rest = 0;
 +    unsigned char *daten = NULL;
-+    gboolean an = FALSE;
++    gint wert = 0;
 +    myDisplayErrorTrapPush (screen_info->display_info);
 +    if (XGetWindowProperty (dpy, screen_info->xroot, atom, 0, 1, False, AnyPropertyType,
 +                            &typ, &format, &n, &rest, &daten) == Success && daten && n >= 1)
 +    {
-+        an = TRUE;
++        wert = (format == 32 && ((long *) daten)[0] == 2) ? 2 : 1;
 +    }
 +    if (daten)
 +    {
 +        XFree (daten);
 +    }
 +    myDisplayErrorTrapPopIgnored (screen_info->display_info);
-+    return an;
++    return wert;
 +}
 +
 +static gboolean
@@ -38,20 +43,38 @@
 +{
 +    if (boskoop_gesperrt < 0)
 +    {
-+        boskoop_gesperrt = boskoop_sperre_lesen (screen_info) ? 1 : 0;
++        boskoop_gesperrt = boskoop_sperre_lesen (screen_info);
++        boskoop_aufwachen_seit = boskoop_gesperrt == 2 ? g_get_monotonic_time () : 0;
 +    }
-+    return boskoop_gesperrt == 1;
++    return boskoop_gesperrt >= 1;
++}
++
++static gboolean
++boskoop_alles_schwarz (ScreenInfo *screen_info)
++{
++    return boskoop_sperre_an (screen_info) && boskoop_gesperrt == 2
++        && g_get_monotonic_time () - boskoop_aufwachen_seit < BOSKOOP_AUFWACHEN_MAX;
++}
++
++static void damage_screen (ScreenInfo *screen_info);
++
++static gboolean
++boskoop_aufwachen_vorbei (gpointer daten)
++{
++    damage_screen ((ScreenInfo *) daten);   /* Hoechstzeit fuer Wert 2 um: Sperre wieder malen */
++    return G_SOURCE_REMOVE;
 +}
 +
 +/* verdeckt: verwaltete Fenster (Programme, Schreibtisch, Dock, Leiste), nicht aber die Sperre selbst (ueberlagernd)
-+ * und Hilfsfenster wie eine Bildschirmtastatur */
++ * und Hilfsfenster wie eine Bildschirmtastatur. Kurz nach dem Aufwachen (Wert 2) alles. */
 +#define BOSKOOP_VERDECKT(screen_info, cw) \
-+    (boskoop_sperre_an (screen_info) && (cw)->c && !((cw)->c->type & WINDOW_UTILITY))
++    (boskoop_sperre_an (screen_info) \
++     && (boskoop_alles_schwarz (screen_info) || ((cw)->c && !((cw)->c->type & WINDOW_UTILITY))))
 +
  static void
  paint_root (ScreenInfo *screen_info, Picture paint_buffer)
  {
-@@ -2365,7 +2409,7 @@
+@@ -2375,7 +2442,7 @@
  
      XRenderComposite (myScreenGetXDisplay (screen_info),
                        PictOpSrc,
@@ -60,7 +83,7 @@
                        None, paint_buffer,
                        0, 0, 0, 0, 0, 0,
                        screen_info->width,
-@@ -3516,7 +3560,8 @@
+@@ -3526,7 +3593,8 @@
      {
          cw = (CWindow *) list->data;
          TRACE ("painting forward 0x%lx", cw->id);
@@ -70,7 +93,7 @@
          {
              TRACE ("skipped, not damaged or not viewable 0x%lx", cw->id);
              cw->skipped = TRUE;
-@@ -3696,12 +3741,12 @@
+@@ -3706,12 +3774,12 @@
          XFixesDestroyRegion (dpy, rand_clip);
      }
  
@@ -85,7 +108,7 @@
      {
          genie_paint (screen_info, paint_buffer, region);
      }
-@@ -5213,6 +5258,28 @@
+@@ -5223,6 +5291,33 @@
      {
          return;
      }
@@ -100,7 +123,12 @@
 +            ScreenInfo *si = myDisplayGetScreenFromRoot (display_info, ev->window);
 +            if (si && si->compositor_active)
 +            {
-+                boskoop_gesperrt = boskoop_sperre_lesen (si) ? 1 : 0;
++                boskoop_gesperrt = boskoop_sperre_lesen (si);
++                if (boskoop_gesperrt == 2)
++                {
++                    boskoop_aufwachen_seit = g_get_monotonic_time ();
++                    g_timeout_add (BOSKOOP_AUFWACHEN_MAX / 1000 + 50, boskoop_aufwachen_vorbei, si);
++                }
 +                damage_screen (si);
 +            }
 +            else
