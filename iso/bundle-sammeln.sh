@@ -94,10 +94,10 @@ find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 grep -rIl "$S/.local/share/icons" "$K" | while read -r f; do
     sed -i "s#$S/.local/share/icons#/usr/share/icons#g" "$f"; done
 grep -rIl "$S/.themes" "$K" | while read -r f; do sed -i "s#$S/.themes#/usr/share/themes#g" "$f"; done
-# Akzentfarbe des Referenz-Kontos (z. B. WhiteSur-Dark-solid-graphit) gibt es nur in dessen ~/.local/share/themes:
+# Akzentfarbe des Referenz-Kontos (z. B. WhiteSur-Dark-solid-graphit, Rahmen WhiteSur-Dark-solid-xhdpi-blau) gibt es nur in dessen ~/.local/share/themes:
 # neue Konten bekommen das Grundthema (Akzent Blau), sonst faellt GTK auf ein helles Standardthema zurueck
-grep -rIlE 'WhiteSur-[A-Za-z-]*-(lila|rosa|rot|orange|gelb|gruen|graphit)\b' "$K" | while read -r f; do
-    sed -i -E 's#(WhiteSur-[A-Za-z-]*)-(lila|rosa|rot|orange|gelb|gruen|graphit)\b#\1#g' "$f"; done
+grep -rIlE 'WhiteSur-[A-Za-z-]*-(blau|lila|rosa|rot|orange|gelb|gruen|graphit)\b' "$K" | while read -r f; do
+    sed -i -E 's#(WhiteSur-[A-Za-z-]*)-(blau|lila|rosa|rot|orange|gelb|gruen|graphit)\b#\1#g' "$f"; done
 rm -f "$K/.config/boskoop/akzent"
 # restliche Pfade ins Referenz-Home -> Platzhalter (wird beim ersten Anmelden ersetzt)
 grep -rIl "$S" "$K" | while read -r f; do sed -i "s#$S#@@HOME@@#g" "$f"; done
