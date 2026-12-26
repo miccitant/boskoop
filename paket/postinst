@@ -86,6 +86,15 @@ systemctl enable boskoop-startfarbe.service >/dev/null 2>&1 || true
 if [ -d /run/systemd/system ] && ! grep -qw 'boot=casper' /proc/cmdline 2>/dev/null && [ "$(stat -f -c %T / 2>/dev/null)" != overlayfs ] && ! ischroot 2>/dev/null; then
     /usr/local/sbin/boskoop-startfarbe >/dev/null 2>&1 || true
 fi
+# Pixel-Apfel schon im Startprogramm (GRUB) statt schwarzem Bildschirm: bestehende Systeme gleich jetzt,
+# frisch installierte beim ersten Start (Dienst laeuft nur, solange das Bild fehlt)
+# Apple-Firmware: gemerkte Startplatte (efi-boot-device) auf boskoop, wenn sie auf eine geloeschte Partition zeigt
+systemctl enable boskoop-startplatte.service >/dev/null 2>&1 || true
+systemctl enable boskoop-startbild-grub.service >/dev/null 2>&1 || true
+if [ -d /run/systemd/system ] && ! grep -qw 'boot=casper' /proc/cmdline 2>/dev/null && [ "$(stat -f -c %T / 2>/dev/null)" != overlayfs ] && ! ischroot 2>/dev/null; then
+    /usr/local/sbin/boskoop-startplatte >/dev/null 2>&1 || true
+    /usr/local/sbin/boskoop-startbild-grub >/dev/null 2>&1 || true
+fi
 if [ -d /run/systemd/system ]; then
     udevadm control --reload >/dev/null 2>&1 || true
     systemctl try-restart earlyoom.service >/dev/null 2>&1 || true

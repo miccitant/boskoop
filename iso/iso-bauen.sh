@@ -127,6 +127,27 @@ mv "$R/etc/nsswitch.conf.bau" "$R/etc/nsswitch.conf"
 aufraeumen
 # Installer: boskoops eigene Diashow statt der von Linux Mint
 sh "$C/iso/diashow/einbauen.sh" "$R/usr/share/ubiquity-slideshow"
+# Installer: eingebundene Platten (z. B. die eingebaute „Macintosh SSD“, im Finder angeklickt) vor dem
+# Partitionieren selbst aushaengen, statt bei „Aushängen der Partitionen gescheitert“ haengen zu bleiben.
+# Laeuft als partman-Schritt beim Start der Partitionierung (init.d) und noch einmal vor dem Schreiben (commit.d),
+# jeweils als erster Schritt (00, vor Ubiquitys unmount_busy).
+if [ -d "$R/lib/partman/init.d" ] && [ -d "$R/lib/partman/commit.d" ]; then
+    install -m 755 "$C/programme/installer/boskoop-installer-aushaengen" "$R/usr/local/sbin/boskoop-installer-aushaengen"
+    for d in init.d commit.d; do
+        printf '#!/bin/sh\n/usr/local/sbin/boskoop-installer-aushaengen %s\nexit 0\n' "$d" > "$R/lib/partman/$d/00boskoop-aushaengen"
+        chmod 755 "$R/lib/partman/$d/00boskoop-aushaengen"
+    done
+    echo "Installer: haengt eingebundene Platten vor dem Partitionieren aus"
+else echo "HINWEIS: /lib/partman fehlt im ISO, Installer haengt eingebundene Platten nicht selbst aus"; fi
+# Installer: Knoepfe ohne Uebersetzung bei Ubiquity (Dialog „Erweiterte Funktionen“ zeigte „Cancel“)
+if [ -f "$R/usr/share/ubiquity/gtk/stepPartAsk.ui" ] || [ -d "$R/usr/lib/ubiquity" ]; then
+    cp "$C/iso/installer-texte.templates" "$R/tmp/installer-texte.templates"
+    # wie debconf-loadtemplate (debconf-utils ist in Mint nicht installiert)
+    chroot "$R" perl -MDebconf::Db -MDebconf::Template -e \
+        'Debconf::Db->load; Debconf::Template->load($ARGV[0], "ubiquity"); Debconf::Db->save' \
+        /tmp/installer-texte.templates 2>/dev/null || echo "HINWEIS: Installer-Texte nicht geladen"
+    rm -f "$R/tmp/installer-texte.templates"
+fi
 
 # MacBooks 2006-2008 (32-Bit-EFI): BOOTIA32.EFI in die EFI-Startpartition des ISOs,
 # und nach der Installation GRUB fuer i386-efi einrichten (boskoop-efi32 via ubiquity/success_command)
@@ -163,7 +184,7 @@ efi32_einbauen() {
     SEED=$(grep -o 'file=/cdrom/[^ ]*\.seed' "$W/grub.cfg" | head -1 | sed 's#^file=/cdrom/##')
     if [ -n "$SEED" ] && xorriso -osirrox on -indev "$ISO" -extract "/$SEED" "$W/seed" >/dev/null 2>&1; then
         mkdir -p "$W/neu/$(dirname "$SEED")"; cp "$W/seed" "$W/neu/$SEED"
-        CMD="/usr/local/sbin/boskoop-isight nachinstallieren /target || true; /usr/local/sbin/boskoop-efi32 /target || true"
+        CMD="/usr/local/sbin/boskoop-isight nachinstallieren /target || true; /usr/local/sbin/boskoop-efi32 /target || true; rm -f /target/lib/partman/init.d/00boskoop-aushaengen /target/lib/partman/commit.d/00boskoop-aushaengen /target/usr/local/sbin/boskoop-installer-aushaengen"
         if grep -q 'ubiquity/success_command' "$W/neu/$SEED"; then
             sed -i "s#\(ubiquity/success_command string \)#\1$CMD; #" "$W/neu/$SEED"
         else echo "ubiquity ubiquity/success_command string $CMD" >> "$W/neu/$SEED"; fi
@@ -173,7 +194,7 @@ efi32_einbauen() {
         # Mint 22.3 startet ohne Preseed-Datei: eigene mitgeben und in Schritt 5 in die Startzeilen haengen
         SEED=preseed/boskoop.seed; SEED_NEU=ja
         mkdir -p "$W/neu/preseed"
-        echo "ubiquity ubiquity/success_command string /usr/local/sbin/boskoop-isight nachinstallieren /target || true; /usr/local/sbin/boskoop-efi32 /target || true" > "$W/neu/$SEED"
+        echo "ubiquity ubiquity/success_command string /usr/local/sbin/boskoop-isight nachinstallieren /target || true; /usr/local/sbin/boskoop-efi32 /target || true; rm -f /target/lib/partman/init.d/00boskoop-aushaengen /target/lib/partman/commit.d/00boskoop-aushaengen /target/usr/local/sbin/boskoop-installer-aushaengen" > "$W/neu/$SEED"
         EXTRA="$EXTRA -map $W/neu/$SEED /$SEED"
         echo "Installer-Befehl (eigene Preseed-Datei): $(cat "$W/neu/$SEED")"
     fi

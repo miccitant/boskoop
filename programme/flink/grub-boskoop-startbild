@@ -1,0 +1,28 @@
+#!/bin/sh
+# /etc/grub.d/00_boskoop_startbild: zeigt beim Einschalten sofort den Pixel-Apfel (Bild von boskoop-startbild-grub).
+# Steht vor 00_header, damit das Bild kommt, bevor GRUB Schrift und alle Grafiktreiber laedt.
+# Ohne das Bild tut es nichts. Abschalten: boskoop-startbild-grub entfernen
+set -e
+BILD=/boot/grub/boskoop-startbild.png
+[ -f "$BILD" ] || exit 0
+. /usr/share/grub/grub-mkconfig_lib
+is_path_readable_by_grub "$BILD" || exit 0
+echo "boskoop-Startbild: $BILD" >&2
+prepare_grub_to_access_device $(${grub_probe:-grub-probe} --target=device "$BILD")
+# Nur EFI-Grafik laden (nicht all_video), Bildschirmgroesse aus GRUB_GFXMODE (boskoop-startbild-grub setzt sie).
+# "clear" zeichnet das Bild sofort; sonst erschiene es erst mit der naechsten Textausgabe, also nie,
+# weil das Startmenue versteckt ist. Ohne Grafik scheitert terminal_output und alles bleibt beim Alten.
+cat <<EOS
+if [ "\${grub_platform}" = "efi" ]; then
+  insmod efi_gop
+  insmod efi_uga
+  insmod gfxterm
+  insmod png
+  set gfxmode=${GRUB_GFXMODE:-auto}
+  if terminal_output gfxterm; then
+    if background_image -m stretch $(make_system_path_relative_to_its_root "$BILD"); then
+      clear
+    fi
+  fi
+fi
+EOS

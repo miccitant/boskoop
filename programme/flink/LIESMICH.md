@@ -31,6 +31,25 @@ ersten Zeile, der diesen Code ausführt. Passt die Python-Fassung nicht oder ist
 
 ## Ohne Flackern beim Einschalten
 
+- `boskoop-startbild-grub` → `/usr/local/sbin`, `grub-boskoop-startbild` → `/etc/grub.d/00_boskoop_startbild`,
+  `boskoop-startbild-grub.service`: der Pixel-Apfel kommt schon im Startprogramm (GRUB). Vorher blieb der Bildschirm
+  nach dem Startton schwarz, bis Linux den Grafiktreiber geladen hatte (weißes MacBook 2008: Laden der Startdatei
+  durch die Firmware plus 4,5 s nach dem Kernel-Start; diese Macs haben keinen frühen Firmware-Bildspeicher).
+  Das Programm malt ein Bild in der Größe des eingebauten Bildschirms mit dem Apfel genau dort, wo ihn das
+  Plymouth-Thema danach zeigt, und startet GRUB in dieser Größe (`/etc/default/grub.d/95-boskoop-startbild.cfg`,
+  dazu `GRUB_GFXPAYLOAD_LINUX=keep`: sonst schaltet GRUB vor Linux in den Textmodus zurück, schwarz mit Cursor).
+  `00_boskoop_startbild` steht vor `00_header`, also vor Schrift und allen Grafiktreibern.
+  Getestet am weißen MacBook 2008 (Fotos von Michael, GRUB-Schritte je < 0,1 s). GRUB zeichnet es mit `background_image` + `clear` (ohne `clear` erschiene es bei verstecktem Menü nie), das Bild
+  bleibt stehen, bis der Grafiktreiber übernimmt, Plymouth malt denselben Apfel darüber. `update-grub` läuft nur,
+  wenn sich etwas geändert hat; der Dienst nur, solange das Bild fehlt (erster Start nach der Installation).
+  Rückgängig: `sudo boskoop-startbild-grub entfernen` (legt `/etc/boskoop/startbild-grub-lassen` an).
+- `boskoop-startplatte` + `.service` (jeder Start, nur echte Macs mit 64-Bit-EFI, nicht live): Macs merken sich die
+  Startplatte in der Firmware (`efi-boot-device`, wie `bless`). Nach der Installation zeigt sie auf die gelöschte
+  macOS-Partition. Zeigt sie auf eine Partition, die es nicht mehr gibt, trägt das Programm den Eintrag ein, mit dem
+  der Mac gerade gestartet ist (BootCurrent, meist `\EFI\ubuntu\shimx64.efi`). Eine gültige Wahl (macOS noch da)
+  bleibt unberührt. Alte Werte in `/var/lib/boskoop/startplatte-vorher/`; Abschalten: `/etc/boskoop/startplatte-lassen`.
+  Gemessen am weißen MacBook 2008 brachte das keine Zeit (die Firmware braucht dort vom Startton bis GRUB 15-20 s,
+  auch ohne shim); es räumt aber den toten Verweis auf, den die Firmware sonst bei jedem Start sucht.
 - `grafik-frueh.conf` → `/usr/share/initramfs-tools/modules.d/boskoop-grafik`: der Intel-Grafiktreiber (i915) kommt
   schon in die Startdatei. Vorher lud er erst nach ~5 s von der Festplatte; bis dahin blieb der Bildschirm schwarz,
   dann erschien das Startbild kurz und wechselte gleich zum Anmeldefenster. postinst baut die Startdatei nur neu,

@@ -1,0 +1,15 @@
+[Unit]
+Description=boskoop: Apple-Firmware startet boskoop direkt (gemerkte Startplatte aktuell halten)
+Documentation=https://github.com/miccitant/boskoop/blob/main/programme/flink/LIESMICH.md
+ConditionPathIsDirectory=/sys/firmware/efi/efivars
+ConditionPathExists=!/etc/boskoop/startplatte-lassen
+ConditionKernelCommandLine=!boot=casper
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/usr/local/sbin/boskoop-startplatte
+
+[Install]
+WantedBy=multi-user.target
