@@ -10,6 +10,16 @@ else
     VAL=$(cat "$CONF" 2>/dev/null)
 fi
 case "$VAL" in ''|*[!0-9]*) VAL=80;; esac
+# MacBooks 2006-2008 (Smart Battery, kein BCLM im SMC): Laden haelt der Waechter akku-limit-sbs ueber den Akku-Bus an
+if /usr/local/sbin/akku-limit-sbs kann 2>/dev/null; then
+    # wie BCLM-Macs beim Start: ohne Einstellung gilt 80 %
+    { [ -n "$1" ] || [ ! -f "$CONF" ]; } && echo "$VAL" > "$CONF"
+    mkdir -p "$STATUS" 2>/dev/null
+    echo ok > "$STATUS/status" 2>/dev/null
+    rm -f "$STATUS/grund" 2>/dev/null
+    systemctl restart akku-limit-sbs.service 2>/dev/null
+    exit 0
+fi
 # smc-akku spricht den SMC direkt an; Luefter-Dienste, die gleichzeitig ueber applesmc schreiben, kurz anhalten
 FAN=0; KLIMA=0
 systemctl is-active --quiet mbpfan && FAN=1 && systemctl stop mbpfan

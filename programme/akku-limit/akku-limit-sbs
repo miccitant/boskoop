@@ -1,0 +1,63 @@
+#!/bin/sh
+# Ladelimit fuer MacBooks mit "Smart Battery" (2006 bis 2008, z. B. MacBook4,1). Ihr SMC hat keinen Schluessel BCLM,
+# spielt auf dem Akku-Bus aber ein Standard-Ladegeraet, das den Befehl "Laden verhindern" befolgt (gemessen am
+# MacBook4,1 am 2026-12-26). Der Treiber boskoop-sbshc ab 1.2 bietet ihn als /sys/module/sbshc/parameters/lader_sperre.
+# Dieser Waechter haelt den Akku zwischen Limit - 5 % und Limit: ab dem Limit Laden anhalten, darunter wieder laden.
+# Der SMC vergisst die Sperre, wenn das Netzteil neu eingesteckt wird oder der Mac aufwacht: darum alle 30 Sekunden
+# nachsehen (liest nur Dateien des Kernels, kein eigener Busverkehr ausser dem einen Statuswort).
+#   akku-limit-sbs           (Dienst akku-limit-sbs.service) laufend
+#   akku-limit-sbs einmal    einen Durchgang (Tests)
+#   akku-limit-sbs kann      Code 0, wenn dieser Mac so ein Ladelimit kann
+W=${AKKU_SBS_WURZEL:-}
+P=$W/sys/module/sbshc/parameters/lader_sperre
+CONF=$W/etc/akku-limit.conf
+STATUS=$W/run/akku-limit
+ABSTAND=${AKKU_SBS_ABSTAND:-30}
+SPANNE=5
+
+[ -e "$P" ] || exit 1
+[ "$1" = kann ] && exit 0
+
+akku() {
+    for b in "$W"/sys/class/power_supply/*; do
+        [ "$(cat "$b/type" 2>/dev/null)" = Battery ] && [ "$(cat "$b/present" 2>/dev/null)" = 1 ] && { echo "$b"; return 0; }
+    done
+    return 1
+}
+netz() {
+    for b in "$W"/sys/class/power_supply/*; do
+        [ "$(cat "$b/type" 2>/dev/null)" = Mains ] && [ "$(cat "$b/online" 2>/dev/null)" = 1 ] && return 0
+    done
+    return 1
+}
+
+durchgang() {
+    L=$(cat "$CONF" 2>/dev/null)
+    case "$L" in ''|*[!0-9]*) L=100;; esac
+    SOLL=$(cat "$STATUS/sbs-soll" 2>/dev/null)
+    [ "$SOLL" = Y ] || SOLL=N
+    B=$(akku) || return 0
+    PZ=$(cat "$B/capacity" 2>/dev/null)
+    case "$PZ" in ''|*[!0-9]*) return 0;; esac
+    if [ "$L" -ge 100 ]; then
+        SOLL=N
+    elif [ "$PZ" -ge "$L" ]; then
+        SOLL=Y
+    elif [ "$PZ" -le $((L - SPANNE)) ]; then
+        SOLL=N
+    fi
+    mkdir -p "$STATUS" 2>/dev/null
+    echo "$SOLL" > "$STATUS/sbs-soll" 2>/dev/null
+    # ohne Netzteil gibt es nichts zu sperren; beim Einstecken setzt der naechste Durchgang die Sperre
+    [ "$SOLL" = Y ] && ! netz && return 0
+    [ "$(cat "$P" 2>/dev/null)" = "$SOLL" ] || echo "$SOLL" > "$P" 2>/dev/null
+}
+
+if [ "$1" = einmal ]; then durchgang; exit 0; fi
+# beim Beenden (Paket entfernt, Limit aus) das Laden nie gesperrt zuruecklassen
+trap 'echo N > "$P" 2>/dev/null; rm -f "$STATUS/sbs-soll"; exit 0' TERM INT HUP
+while :; do
+    durchgang
+    sleep "$ABSTAND" &
+    wait $!
+done

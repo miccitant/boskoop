@@ -17,6 +17,10 @@
 
 #include <linux/version.h>
 #include <linux/workqueue.h>
+#include <linux/debugfs.h>
+#include <linux/uaccess.h>
+#include <linux/moduleparam.h>
+#include <linux/sysfs.h>
 #include "sbshc.h"
 
 /* boskoop: aus drivers/acpi/internal.h (exportiert, aber nicht in den oeffentlichen Headern) */
@@ -315,6 +319,134 @@ static int smbus_alarm(void *context)
 	return 0;
 }
 
+
+/*
+ * boskoop: Register von Ladegeraet und Akku zum Nachsehen (nur root, nur lesen):
+ *   cat /sys/kernel/debug/boskoop-sbshc/lader
+ * Am MacBook4,1 ausprobiert und verworfen: ChargingCurrent 0 ans Ladegeraet haelt das Laden zwar an, der SMC
+ * behaelt den Wert aber auch nach Freigabe und Neu-Einstecken (MagSafe-Lampe aus). Nur ChargerMode INHIBIT_CHARGE
+ * laesst sich sauber loesen: siehe lader_sperre unten.
+ */
+static struct acpi_smb_hc *versuch_hc;
+static struct dentry *versuch_dir;
+
+static int versuch_wort(u8 adr, u8 cmd, int *wert)
+{
+	u8 d[32] = { 0 };
+	int r = acpi_smbus_read(versuch_hc, SMBUS_READ_WORD, adr, cmd, d);
+
+	*wert = d[0] | (d[1] << 8);
+	return r;
+}
+
+static ssize_t versuch_lesen(struct file *f, char __user *buf, size_t n, loff_t *pos)
+{
+	static const struct { u8 adr, cmd; const char *name; } reg[] = {
+		{ 0x09, 0x11, "lader ChargerSpecInfo" },
+		{ 0x09, 0x13, "lader ChargerStatus" },
+		{ 0x09, 0x14, "lader ChargingCurrent" },
+		{ 0x09, 0x15, "lader ChargingVoltage" },
+		{ 0x0b, 0x03, "akku BatteryMode" },
+		{ 0x0b, 0x0a, "akku Current" },
+		{ 0x0b, 0x0d, "akku RelativeStateOfCharge" },
+		{ 0x0b, 0x14, "akku ChargingCurrent" },
+		{ 0x0b, 0x15, "akku ChargingVoltage" },
+		{ 0x0b, 0x16, "akku BatteryStatus" },
+	};
+	char *t;
+	int i, l = 0, w, r;
+	ssize_t ret;
+
+	t = kzalloc(2048, GFP_KERNEL);
+	if (!t)
+		return -ENOMEM;
+	for (i = 0; i < ARRAY_SIZE(reg); i++) {
+		r = versuch_wort(reg[i].adr, reg[i].cmd, &w);
+		if (r)
+			l += scnprintf(t + l, 2048 - l, "%-28s fehler %d\n", reg[i].name, r);
+		else
+			l += scnprintf(t + l, 2048 - l, "%-28s 0x%04x %d\n", reg[i].name, w, (s16)w);
+	}
+	ret = simple_read_from_buffer(buf, n, pos, t, l);
+	kfree(t);
+	return ret;
+}
+
+static const struct file_operations versuch_fops = {
+	.owner = THIS_MODULE,
+	.read = versuch_lesen,
+	.llseek = default_llseek,
+};
+
+/*
+ * boskoop: Ladelimit fuer den Alltag. /sys/module/sbshc/parameters/lader_sperre
+ *   echo Y > ...  Laden anhalten (ChargerMode INHIBIT_CHARGE), echo N > ...  wieder laden
+ *   cat ...       Y/N laut ChargerStatus Bit 0 (CHARGE_INHIBITED) des Ladegeraets
+ * Gemessen am MacBook4,1 (2026-12-26): Ladestrom faellt binnen 15 s von 2,1 A auf 0, nach N laedt er sofort
+ * weiter. Der SMC vergisst die Sperre, wenn das Netzteil neu eingesteckt wird; akku-limit-sbs setzt sie dann neu.
+ */
+static bool lader_sperre_soll;
+
+static int lader_sperre_schreiben(bool an)
+{
+	u8 d[2] = { an ? 0x01 : 0x00, 0 };
+
+	if (!versuch_hc)
+		return -ENODEV;
+	return acpi_smbus_write(versuch_hc, SMBUS_WRITE_WORD, ACPI_SBS_CHARGER, 0x12, d, 2);
+}
+
+static int lader_sperre_set(const char *val, const struct kernel_param *kp)
+{
+	bool an;
+	int r = kstrtobool(val, &an);
+
+	if (r)
+		return r;
+	lader_sperre_soll = an;
+	if (!versuch_hc)
+		return 0;	/* wird beim Erkennen des Busses gesetzt */
+	return lader_sperre_schreiben(an);
+}
+
+static int lader_sperre_get(char *buf, const struct kernel_param *kp)
+{
+	int w;
+
+	if (versuch_hc && !versuch_wort(ACPI_SBS_CHARGER, 0x13, &w))
+		return sysfs_emit(buf, "%c\n", (w & 0x0001) ? 'Y' : 'N');
+	return sysfs_emit(buf, "%c\n", lader_sperre_soll ? 'Y' : 'N');
+}
+
+static const struct kernel_param_ops lader_sperre_ops = {
+	.set = lader_sperre_set,
+	.get = lader_sperre_get,
+};
+module_param_cb(lader_sperre, &lader_sperre_ops, NULL, 0644);
+MODULE_PARM_DESC(lader_sperre, "Laden anhalten (Y) oder erlauben (N), Smart-Battery-Ladegeraet");
+
+static void versuch_an(struct acpi_smb_hc *hc)
+{
+	if (versuch_hc)
+		return;
+	versuch_hc = hc;
+	if (lader_sperre_soll)
+		lader_sperre_schreiben(true);
+	versuch_dir = debugfs_create_dir("boskoop-sbshc", NULL);
+	debugfs_create_file("lader", 0400, versuch_dir, NULL, &versuch_fops);
+}
+
+static void versuch_aus(struct acpi_smb_hc *hc)
+{
+	if (versuch_hc != hc)
+		return;
+	if (lader_sperre_soll)
+		lader_sperre_schreiben(false);	/* ohne Treiber niemand, der die Sperre wieder loest */
+	debugfs_remove_recursive(versuch_dir);
+	versuch_dir = NULL;
+	versuch_hc = NULL;
+}
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
 static int acpi_smbus_hc_probe(struct platform_device *pdev)
 {
@@ -355,6 +487,7 @@ static int acpi_smbus_hc_probe(struct platform_device *pdev)
 	acpi_ec_add_query_handler(hc->ec, hc->query_bit, NULL, smbus_alarm, hc);
 	dev_info(&device->dev, "SBS HC: offset = 0x%0x, query_bit = 0x%0x\n",
 		 hc->offset, hc->query_bit);
+	versuch_an(hc);
 
 	return 0;
 }
@@ -363,6 +496,7 @@ static void acpi_smbus_hc_remove(struct platform_device *pdev)
 {
 	struct acpi_smb_hc *hc = platform_get_drvdata(pdev);
 
+	versuch_aus(hc);
 	acpi_ec_remove_query_handler(hc->ec, hc->query_bit);
 	cancel_work_sync(&hc->alarm_work);
 	cancel_delayed_work_sync(&hc->rueckruf_work);
@@ -407,6 +541,7 @@ static int acpi_smbus_hc_add(struct acpi_device *device)
 	acpi_ec_add_query_handler(hc->ec, hc->query_bit, NULL, smbus_alarm, hc);
 	dev_info(&device->dev, "SBS HC: offset = 0x%0x, query_bit = 0x%0x\n",
 		 hc->offset, hc->query_bit);
+	versuch_an(hc);
 
 	return 0;
 }
@@ -419,6 +554,7 @@ static void acpi_smbus_hc_remove(struct acpi_device *device)
 		return;
 
 	hc = acpi_driver_data(device);
+	versuch_aus(hc);
 	acpi_ec_remove_query_handler(hc->ec, hc->query_bit);
 	cancel_work_sync(&hc->alarm_work);
 	cancel_delayed_work_sync(&hc->rueckruf_work);
@@ -433,4 +569,4 @@ module_acpi_driver(acpi_smb_hc_driver);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Alexey Starikovskiy");
 MODULE_DESCRIPTION("ACPI SMBus HC driver (boskoop: Alarm ausserhalb der EC-Abfragen)");
-MODULE_VERSION("1.1-boskoop");
+MODULE_VERSION("1.2-boskoop");
