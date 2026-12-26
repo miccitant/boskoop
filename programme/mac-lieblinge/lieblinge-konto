@@ -178,7 +178,9 @@ if [ "${1:-an}" = an ]; then
     # Finder: Rechtsklick > Tags (uca.xml vorher neu lesen, andere Aktionen bleiben)
     U=$HOME/.config/Thunar/uca.xml
     [ -f "$U" ] && python3 -I $S/tags-aktion.py "$U"
-    rm -f "$HOME/.config/boskoop/kein-genie"
+    # Genie beim Ablegen wieder an; "Bewegung reduzieren" (Bedienungshilfen, Sparmodus) bleibt, wie es ist
+    rm -f "$HOME/.config/boskoop/ablegen-ohne-genie"
+    grep -qs '^bewegung=1' "$HOME/.config/boskoop/bedienungshilfen.conf" || rm -f "$HOME/.config/boskoop/kein-genie"
     rm -f "$HOME/.config/autostart/boskoop-nachtschicht.desktop" "$HOME/.config/autostart/boskoop-diktat-taste.desktop"
 else
     leiste_aus

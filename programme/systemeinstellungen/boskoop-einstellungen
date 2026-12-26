@@ -812,6 +812,7 @@ def zeile(titel, widget=None, unter=None, kachel=None, bei_klick=None, pfeil=Fal
         v.pack_start(u, False, False, 0)
         row.unter = u
     h.pack_start(v, True, True, 0)
+    row.textspalte = v
     if pfeil:       # ganz rechts, der Wert davor ("Ein  >") wie am Mac
         p = Gtk.Image.new_from_icon_name("go-next-symbolic", Gtk.IconSize.MENU)
         p.get_style_context().add_class("dim")
@@ -834,9 +835,10 @@ def schalter(titel, wert, aendern, unter=None, aktiv=True):
     sw = Gtk.Switch()
     sw.set_active(bool(wert))
     sw.set_sensitive(aktiv)
-    sw.connect("notify::active", lambda s, _p: aendern(s.get_active()))
+    hid = sw.connect("notify::active", lambda s, _p: aendern(s.get_active()))
     r = zeile(titel, sw, unter)
     r.schalter = sw
+    r.handler = hid
     return r
 
 
@@ -904,10 +906,59 @@ def auswahl(titel, optionen, aktuell, aendern, unter=None):
         cb.append(str(k), t)
     if aktuell is not None:
         cb.set_active_id(str(aktuell))
-    cb.connect("changed", lambda c: c.get_active_id() is not None and aendern(c.get_active_id()))
+    hid = cb.connect("changed", lambda c: c.get_active_id() is not None and aendern(c.get_active_id()))
     r = zeile(titel, cb, unter)
     r.auswahl = cb
+    r.handler = hid
     return r
+
+
+def anzeigen_still(row, wert):
+    """Schalter oder Auswahl auf wert stellen, ohne dass dabei etwas gespeichert wird."""
+    w = getattr(row, "schalter", None) or getattr(row, "auswahl", None)
+    if w is None:
+        return
+    w.handler_block(row.handler)
+    if isinstance(w, Gtk.Switch):
+        w.set_active(bool(wert))
+    else:
+        w.set_active_id(str(wert))
+    w.handler_unblock(row.handler)
+
+
+def abhaengig(row, frei, grund=None, gilt=None, eigen=None, bei_klick=None):
+    """Einstellung, die eine andere aufheben kann (wie am Mac: „Bewegung reduzieren“ schaltet das Hüpfen im Dock
+    mit ab). Solange sie aufgehoben ist (frei False), zeigt die Zeile, was wirklich gilt (gilt), ist gesperrt und
+    sagt in grund warum; ein Klick auf die Zeile führt zur Einstellung, die sie aufhebt (bei_klick). Die eigene Wahl
+    bleibt dabei gespeichert und gilt wieder, sobald die Zeile frei ist; dann zeigt sie eigen."""
+    w = getattr(row, "schalter", None) or getattr(row, "auswahl", None)
+    if w is None:
+        return
+    if not hasattr(row, "grund"):
+        row.grund = label("", "dim klein", wrap=True)
+        row.grund.set_no_show_all(True)
+        row.textspalte.pack_start(row.grund, False, False, 0)
+        row.frei_klick = getattr(row, "bei_klick", None)
+    row.gesperrt = not frei
+    if frei:
+        if eigen is not None:
+            anzeigen_still(row, eigen)
+        w.set_sensitive(True)
+        row.grund.hide()
+        if row.frei_klick:
+            row.bei_klick = row.frei_klick
+        elif hasattr(row, "bei_klick"):
+            del row.bei_klick
+        row.set_activatable(row.frei_klick is not None)
+    else:
+        if gilt is not None:
+            anzeigen_still(row, gilt)
+        w.set_sensitive(False)
+        row.grund.set_text(grund or "")
+        row.grund.set_visible(bool(grund))
+        if bei_klick:
+            row.bei_klick = bei_klick
+        row.set_activatable(bei_klick is not None)
 
 
 def knopf(text, aktion, klasse=None):
@@ -2550,6 +2601,22 @@ def hilfen_schalter(werte, titel, k, unter=None, nach=None):
     return schalter(titel, werte.get(k) == "1", aendern, unter=unter)
 
 
+def bewegung_reduziert(w=None):
+    """Laufen gerade keine Animationen? „Bewegung reduzieren“ (Bedienungshilfen, auch Leistung › Animationen und
+    der Sparmodus) schaltet die GTK-Animationen ab (gtk-enable-animations); dann hüpft im Dock nichts, es gibt
+    keinen Genie-Effekt und Fenster blenden nicht weich ein. Ältere Sparmodus-Konten haben nur die GTK-Animationen
+    aus, ohne den Bedienungshilfen-Wert: auch das zählt."""
+    if w is None:
+        w = hilfen_werte() if hilfen_da() else {}
+    return w.get("bewegung") == "1" or not xbool("xsettings", "/Gtk/EnableAnimations", True)
+
+
+def wegen_bewegung(fenster):
+    """Grund und Weg für Einstellungen, die „Bewegung reduzieren“ aufhebt."""
+    return (_("Aus, weil „Bewegung reduzieren“ eingeschaltet ist (Bedienungshilfen › Anzeige)."),
+            lambda: fenster.zeige("bedienungshilfen/anzeige"))
+
+
 def tasten_hinweis(*paare):
     """Kleine Tabelle Tastenkuerzel -> Bedeutung."""
     g = Gtk.Grid(column_spacing=14, row_spacing=4)
@@ -2685,7 +2752,7 @@ def bereich_hilfen_anzeige(fenster):
                         unter=_("Deutlichere Ränder um Knöpfe und Felder. Wirkt in neu geöffneten Fenstern.")),
         hilfen_schalter(w, _("Transparenz reduzieren"), "transparenz",
                         unter=_("Fenster, Menüs und Leiste ganz deckend.")),
-        hilfen_schalter(w, _("Bewegung reduzieren"), "bewegung",
+        hilfen_schalter(dict(w, bewegung="1" if bewegung_reduziert(w) else "0"), _("Bewegung reduzieren"), "bewegung",
                         unter=_("Keine Animationen in Programmen, kein Genie-Effekt beim Minimieren.")),
         hilfen_schalter(w, _("Farben umkehren"), "umkehren", unter=_("Schnell ein und aus: ⌃⌥⌘8")),
         regler(_("Textgröße"), 80, 150, 5, round(dpi / 96 * 100),
@@ -3709,9 +3776,13 @@ def bereich_menueleiste(fenster):
                 ok("xfconf-query", "-c", "xfce4-panel", "-p", rgba_eig, "-n", "-t", "double", "-t", "double",
                    "-t", "double", "-t", "double", "-s", "0", "-s", "0", "-s", "0", "-s", "0")
                 xset("xfce4-panel", stil_eig, "uint", 1)
-        s.get_children()[-1].liste.add(
-            schalter(_("Menüleistenhintergrund anzeigen"), xint("xfce4-panel", stil_eig, 0) == 0, hintergrund,
-                     unter=_("Aus: das Hintergrundbild scheint durch die Menüleiste.")))
+        hg = schalter(_("Menüleistenhintergrund anzeigen"), xint("xfce4-panel", stil_eig, 0) == 0, hintergrund,
+                      unter=_("Aus: das Hintergrundbild scheint durch die Menüleiste."))
+        if hilfen_da() and hilfen_werte().get("transparenz") == "1":
+            # „Transparenz reduzieren“ macht die Leiste deckend; die eigene Wahl gilt wieder, wenn es aus ist
+            abhaengig(hg, False, _("An, weil „Transparenz reduzieren“ eingeschaltet ist (Bedienungshilfen › Anzeige)."),
+                      gilt=True, bei_klick=lambda: fenster.zeige("bedienungshilfen/anzeige"))
+        s.get_children()[-1].liste.add(hg)
     # Symbole der boskoop-Menues oben rechts
     if leiste_conf_da():
         werte = leiste_conf_lesen()
@@ -3927,7 +3998,14 @@ def plank_thema_setzen(werte):
     GLib.timeout_add(150, lambda: gset(PLANK, "theme", "'%s'" % PLANK_EIGEN, PLANK_PFAD) and False)
 
 
-GENIE_AUS = os.path.join(HOME, ".config/boskoop/kein-genie")
+GENIE_AUS = os.path.join(HOME, ".config/boskoop/kein-genie")             # „Bewegung reduzieren“: keine Fenster-Bewegung
+ABLEGEN_OHNE_GENIE = os.path.join(HOME, ".config/boskoop/ablegen-ohne-genie")   # nur kein Genie beim Ablegen
+
+
+def ablegen_datei():
+    """Datei für „Effekt beim Ablegen: Linear“. Kennt der Fenstermanager ablegen-ohne-genie noch nicht (vor dem
+    nächsten Neubau durch die boskoop-Wache), geht es nur über kein-genie, das auch das weiche Öffnen abschaltet."""
+    return ABLEGEN_OHNE_GENIE if programm_kann("xfwm4", b"ablegen-ohne-genie") else GENIE_AUS
 
 
 def genie_da():
@@ -4059,11 +4137,19 @@ def bereich_dock(fenster):
                                                       ("right", _("Rechts"))], pos,
                     lambda v: gset(PLANK, "position", "'%s'" % v, PLANK_PFAD)),
         ]
+        ruhig = bewegung_reduziert()
+        grund, zu_hilfen = wegen_bewegung(fenster)
         if genie_da():
-            zeilen.append(auswahl(_("Effekt beim Ablegen"), [("genie", _("Genie-Effekt")),
-                                                            ("linear", _("Linear-Effekt"))],
-                                  "linear" if os.path.exists(GENIE_AUS) else "genie",
-                                  lambda v: datei_schalten(GENIE_AUS, v == "linear")))
+            ablegen = ablegen_datei()
+            ablegen_eigen = "linear" if os.path.exists(ablegen) else "genie"
+            ablegen_zeile = auswahl(_("Effekt beim Ablegen"), [("genie", _("Genie-Effekt")),
+                                                              ("linear", _("Linear-Effekt"))],
+                                    ablegen_eigen, lambda v: datei_schalten(ablegen, v == "linear"))
+            if ruhig:
+                abhaengig(ablegen_zeile, False, _("Ohne Effekt, weil „Bewegung reduzieren“ eingeschaltet ist "
+                                                  "(Bedienungshilfen › Anzeige)."),
+                          gilt="linear", bei_klick=zu_hilfen)
+            zeilen.append(ablegen_zeile)
         zeilen.append(auswahl(_("Doppelklick auf die Titelleiste"),
                               [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
                                ("none", _("Keine Aktion"))],
@@ -4072,11 +4158,14 @@ def bereich_dock(fenster):
             zeilen.append(schalter(_("Fenster hinter Programmsymbol im Dock ablegen"), os.path.exists(INS_SYMBOL),
                                    lambda an: datei_schalten(INS_SYMBOL, an)))
         s.pack_start(gruppe(*zeilen, titel=_("Dock")), False, False, 0)
+        huepfen_zeile = schalter(_("Öffnen von Programmen animieren"), plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
+                                 lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"}))
+        if ruhig:
+            abhaengig(huepfen_zeile, False, grund, gilt=False, bei_klick=zu_hilfen)
         zeilen = [
             schalter(_("Dock automatisch ein- und ausblenden"), hide != "none",
                      lambda an: gset(PLANK, "hide-mode", "'auto'" if an else "'none'", PLANK_PFAD)),
-            schalter(_("Öffnen von Programmen animieren"), plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
-                     lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"})),
+            huepfen_zeile,
             schalter(_("Anzeige für geöffnete Programme einblenden"), plank_thema_lesen("IndicatorSize", 5) > 0,
                      lambda an: plank_thema_setzen({"IndicatorSize": "5" if an else "0"})),
         ]
@@ -4093,16 +4182,26 @@ def bereich_dock(fenster):
         s.pack_start(hinweis(_("Das Dock (Plank) ist nicht installiert.")), False, False, 0)
     # Schreibtisch
     stil = xint("xfce4-desktop", "/desktop-icons/style", 2)
-    zeilen = [schalter(_("Objekte auf dem Schreibtisch einblenden"), stil != 0,
-                       lambda an: xset("xfce4-desktop", "/desktop-icons/style", "int", 2 if an else 0))]
+    klick_zeile = None
+
+    def objekte(an):
+        xset("xfce4-desktop", "/desktop-icons/style", "int", 2 if an else 0)
+        if klick_zeile is not None:
+            klick_sperren(an)
+    zeilen = [schalter(_("Objekte auf dem Schreibtisch einblenden"), stil != 0, objekte)]
     if programm_kann("xfdesktop", b"kein-schreibtisch-klick"):
-        zeilen.append(auswahl(_("Zum Anzeigen des Schreibtischs auf Hintergrundbild klicken"),
+        klick_zeile = auswahl(_("Zum Anzeigen des Schreibtischs auf Hintergrundbild klicken"),
                               [("immer", _("Immer")), ("nie", _("Nie"))],
                               "nie" if os.path.exists(SCHREIBTISCH_KLICK_AUS) else "immer",
                               lambda v: datei_schalten(SCHREIBTISCH_KLICK_AUS, v == "nie"),
                               unter=_("Durch Klicken auf das Hintergrundbild flitzen alle Fenster an den Rand, "
-                                      "damit du an deine Schreibtischobjekte kommst. Geht nur, wenn "
-                                      "Objekte eingeblendet sind.")))
+                                      "damit du an deine Schreibtischobjekte kommst."))
+
+        def klick_sperren(an):
+            abhaengig(klick_zeile, an, _("Geht nur, wenn Objekte auf dem Schreibtisch eingeblendet sind."),
+                      gilt="nie", eigen="nie" if os.path.exists(SCHREIBTISCH_KLICK_AUS) else "immer")
+        klick_sperren(stil != 0)
+        zeilen.append(klick_zeile)
     if have("xdg-settings"):
         browser, jetzt = browser_liste()
         if browser:
@@ -7168,9 +7267,11 @@ def leistung_eintraege(fenster):
     e = []
 
     def neu(gruppe_, schluessel, titel, unter, lesen, setzen, standard=True, prozesse=(), starten=None,
-            erst_neu=False, kosten=None):
+            erst_neu=False, kosten=None, braucht=None):
+        """braucht = (Schluessel, Grund): der Schalter wirkt nur, solange jener an ist; sonst gesperrt und aus."""
         e.append(dict(gruppe=gruppe_, schluessel=schluessel, titel=titel, unter=unter, lesen=lesen, setzen=setzen,
-                      standard=standard, prozesse=prozesse, starten=starten, erst_neu=erst_neu, kosten=kosten))
+                      standard=standard, prozesse=prozesse, starten=starten, erst_neu=erst_neu, kosten=kosten,
+                      braucht=braucht))
 
     # Schneller oeffnen: Fenster, die im Hintergrund bereitstehen
     if have("boskoop-obstkorb"):
@@ -7244,7 +7345,7 @@ def leistung_eintraege(fenster):
     if hilfen:
         neu("effekte", "animationen", _("Animationen"),
             _("Fenster, Menüs und Dock bewegen sich weich. Aus: alles erscheint sofort (wie „Bewegung reduzieren“)."),
-            lambda: hilfen_werte().get("bewegung") != "1", lambda an: hilfe_setzen("bewegung", not an))
+            lambda: not bewegung_reduziert(), lambda an: hilfe_setzen("bewegung", not an))
         neu("effekte", "transparenz", _("Durchscheinende Fenster und Menüs"),
             _("Aus: alles ganz deckend (wie „Transparenz reduzieren“)."),
             lambda: hilfen_werte().get("transparenz") != "1", lambda an: hilfe_setzen("transparenz", not an))
@@ -7257,7 +7358,8 @@ def leistung_eintraege(fenster):
         neu("effekte", "huepfen", _("Hüpfendes Symbol beim Öffnen"),
             _("Das Programmsymbol im Dock hüpft, bis das Programm offen ist."),
             lambda: plank_thema_lesen("LaunchBounceHeight", 0.6) > 0,
-            lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"}))
+            lambda an: plank_thema_setzen({"LaunchBounceHeight": "0.625" if an else "0"}),
+            braucht=("animationen", _("Aus, solange „Animationen“ ausgeschaltet ist.")) if hilfen else None)
 
     # System (fragt nach dem Passwort)
     if os.path.exists(PFLEGE):
@@ -7353,7 +7455,20 @@ def bereich_leistung(fenster):
                 prozesse_starten(eintrag)
             else:
                 prozesse_beenden(eintrag)
+        abhaengige()
         GLib.timeout_add(1500, lambda: (messen(), False)[1])
+
+    def abhaengige():
+        """Schalter, die ein anderer aufhebt (Hüpfen ohne Animationen), zeigen, was gilt, und sind gesperrt."""
+        for x in eintraege:
+            if not x["braucht"] or x["schluessel"] not in zeilen or x["braucht"][0] not in zeilen:
+                continue
+            frei = zeilen[x["braucht"][0]].schalter.get_active()
+            try:
+                eigen = bool(x["lesen"]())
+            except Exception:  # noqa: BLE001
+                eigen = x["standard"]
+            abhaengig(zeilen[x["schluessel"]], frei, x["braucht"][1], gilt=False, eigen=eigen)
 
     for gid, gtitel, gfuss in gruppen:
         teil = [x for x in eintraege if x["gruppe"] == gid]
@@ -7369,6 +7484,7 @@ def bereich_leistung(fenster):
             zeilen[x["schluessel"]] = r
             rows.append(r)
         s.pack_start(gruppe(*rows, titel=gtitel, fuss=gfuss), False, False, 0)
+    abhaengige()
 
     # Wege zu den anderen Seiten
     wege = []
@@ -7387,8 +7503,20 @@ def bereich_leistung(fenster):
                       kachel=Kachel("grau", "view-list-symbolic", 24)))
     s.pack_start(gruppe(*wege, titel=_("Mehr dazu")), False, False, 0)
 
+    nach_schluessel = {x["schluessel"]: x for x in eintraege}
+
+    def wirklich(k):
+        """Eigene Wahl eines Schalters, auch wenn er gerade gesperrt „aus“ zeigt."""
+        r = zeilen[k]
+        if not getattr(r, "gesperrt", False):
+            return bool(r.schalter.get_active())
+        try:
+            return bool(nach_schluessel[k]["lesen"]())
+        except Exception:  # noqa: BLE001
+            return nach_schluessel[k]["standard"]
+
     def stand():
-        return {k: bool(r.schalter.get_active()) for k, r in zeilen.items()}
+        return {k: wirklich(k) for k in zeilen}
 
     def alle_setzen(art):
         if art == "vorher":
@@ -7411,9 +7539,13 @@ def bereich_leistung(fenster):
             ziel = {x["schluessel"]: (False if art == "sparen" else x["standard"]) for x in eintraege}
         n = 0
         for k, r in zeilen.items():
-            if k in ziel and bool(ziel[k]) != r.schalter.get_active():
+            if k not in ziel or bool(ziel[k]) == wirklich(k):
+                continue
+            if getattr(r, "gesperrt", False):
+                umlegen(nach_schluessel[k], bool(ziel[k]))   # nur die eigene Wahl, die Anzeige bleibt „aus“
+            else:
                 r.schalter.set_active(bool(ziel[k]))    # loest umlegen() aus
-                n += 1
+            n += 1
         if art == "sparen":
             meldung.set_text(_("Alles Abschaltbare ist aus. Probiere deinen Mac so aus; „Wie vorher“ stellt "
                                "alles zurück.") if n else _("Es war schon alles aus."))

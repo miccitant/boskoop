@@ -300,14 +300,24 @@ def transparenz_anwenden(w, reduzieren):
             w["transparenz_vorher"] = ";".join(xget(k, e) or "100" for k, e in DURCHSICHTIG)
         for k, e in DURCHSICHTIG:
             xset(k, e, "int", 100)
+        durchsichtig = w.get("leiste_durchsichtig_vorher", "").split()
         for p in panels():
             xset("xfce4-panel", p + "/enter-opacity", "int", 100)
             xset("xfce4-panel", p + "/leave-opacity", "int", 100)
-    elif "transparenz_vorher" in w:
-        werte = w.pop("transparenz_vorher").split(";")
-        for (k, e), v in zip(DURCHSICHTIG, werte):
-            if v.isdigit():
-                xset(k, e, "int", v)
+            # Menueleiste ohne Hintergrund (Systemeinstellungen > Menueleiste): wie am Mac wieder deckend
+            if xget("xfce4-panel", p + "/background-style") == "1" and p not in durchsichtig:
+                durchsichtig.append(p)
+                xset("xfce4-panel", p + "/background-style", "uint", 0)
+        if durchsichtig:
+            w["leiste_durchsichtig_vorher"] = " ".join(durchsichtig)
+    else:
+        if "transparenz_vorher" in w:
+            werte = w.pop("transparenz_vorher").split(";")
+            for (k, e), v in zip(DURCHSICHTIG, werte):
+                if v.isdigit():
+                    xset(k, e, "int", v)
+        for p in w.pop("leiste_durchsichtig_vorher", "").split():
+            xset("xfce4-panel", p + "/background-style", "uint", 1)
 
 
 def panels():
