@@ -208,4 +208,6 @@ T=/usr/share/flatpak/triggers/boskoop-fensterklasse.trigger
 T=/usr/share/flatpak/triggers/boskoop-namen.trigger
 [ -x "$T" ] && [ -d /var/lib/flatpak ] && "$T" /var/lib/flatpak >/dev/null 2>&1 || true
 for h in /home/*/.local/share/flatpak; do [ -x "$T" ] && [ -d "$h" ] && "$T" "$h" >/dev/null 2>&1 || true; done
+# Spuernase: Systemordner der Startplatte ausblenden wie am Mac (/.hidden, nur die Anzeige; jeder Name nur einmal)
+[ -x /usr/local/sbin/boskoop-systemordner-ausblenden ] && /usr/local/sbin/boskoop-systemordner-ausblenden >/dev/null 2>&1 || true
 exit 0

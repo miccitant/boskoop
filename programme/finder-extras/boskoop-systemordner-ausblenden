@@ -1,0 +1,35 @@
+#!/bin/sh
+# Wie am Mac: Systemordner der Startplatte (bin, etc, usr, var ...) sind in Spuernase und in den
+# Oeffnen/Sichern-Fenstern unsichtbar. Nur die Anzeige: GLib liest die Datei /.hidden (ein Name pro Zeile)
+# und behandelt diese Ordner wie versteckte Dateien. ⇧⌘. (Versteckte Dateien zeigen) zeigt sie blass.
+# Laeuft bei jeder Paket-Installation (postinst). Jeder Name wird nur EINMAL eingetragen: wer eine Zeile
+# selbst aus /.hidden loescht, bekommt sie nicht wieder.
+#   boskoop-systemordner-ausblenden          eintragen
+#   boskoop-systemordner-ausblenden zurueck  boskoops Eintraege wieder entfernen
+set -u
+W=${BOSKOOP_WURZEL:-}
+H=$W/.hidden
+MERK=$W/var/lib/boskoop/systemordner-ausgeblendet
+# sichtbar bleibt nur "home" (wie "Benutzer" am Mac); Wechselmedien stehen ohnehin in der Seitenleiste
+NAMEN="bin bin.usr-is-merged boot cdrom dev efi etc lib lib.usr-is-merged lib32 lib64 libx32 lost+found
+media mnt opt proc root run sbin sbin.usr-is-merged snap srv swap.img swapfile sys timeshift tmp usr var"
+
+if [ "${1:-}" = zurueck ]; then
+    [ -f "$MERK" ] && [ -f "$H" ] || exit 0
+    T=$(mktemp) || exit 0
+    grep -vxF -f "$MERK" "$H" > "$T"
+    if [ -s "$T" ]; then cat "$T" > "$H"; else rm -f "$H"; fi
+    rm -f "$T" "$MERK"
+    exit 0
+fi
+
+mkdir -p "${MERK%/*}" 2>/dev/null || exit 0
+touch "$MERK" 2>/dev/null || exit 0
+for n in $NAMEN; do
+    [ -e "$W/$n" ] || [ -L "$W/$n" ] || continue
+    grep -qxF "$n" "$MERK" && continue
+    grep -qxF "$n" "$H" 2>/dev/null || printf '%s\n' "$n" >> "$H"
+    printf '%s\n' "$n" >> "$MERK"
+done
+[ -f "$H" ] && chmod 644 "$H"
+exit 0
