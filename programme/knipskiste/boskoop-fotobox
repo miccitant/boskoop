@@ -4,7 +4,19 @@
 Der Code liegt in /usr/lib/boskoop/knipskiste (im Repo: programme/knipskiste/knipskiste).
 Zum Ausprobieren ohne Kamera: KNIPSKISTE_TESTBILD=1 boskoop-fotobox"""
 import os
+import shutil
+import subprocess
 import sys
+
+# Der Punkt für Kamera/Mikrofon (boskoop-aufnahmepunkt) startet sonst erst beim nächsten Anmelden, z. B. direkt
+# nach dem Update, das ihn gebracht hat. Läuft er schon, beendet sich der zweite sofort (Sperre je Konto).
+_punkt = shutil.which("boskoop-aufnahmepunkt")
+if _punkt and not os.environ.get("KNIPSKISTE_TESTBILD"):
+    try:
+        subprocess.Popen([_punkt], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
 
 for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
     if os.path.isdir(os.path.join(ort, "knipskiste")):
