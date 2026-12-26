@@ -9,7 +9,7 @@
 #  - neue Fenster wachsen dabei leicht, geschlossene blenden weich aus (weich.patch)
 #  - Schreibtisch zeigen logisch wie am Mac: ohne Fenster kein leerer Rahmen, neues Fenster oder
 #    Schreibtischwechsel holen die Fenster zurueck (schreibtisch-logik.patch)
-#  - gesperrt nur die Sperre malen, kein Aufblitzen des Schreibtischs nach dem Aufwachen (sperre-dunkel.patch)
+#  - gesperrt nur die Sperre malen, kein Aufblitzen des Schreibtischs nach dem Aufwachen (sperre-dunkel.patch); kurz nach dem Aufwachen ganz schwarz, bis die Passwortabfrage steht
 #  - als undurchsichtig gemeldete Fensterteile kopieren statt mischen, keine Dock-Schlieren auf Electron-Fenstern (undurchsichtig.patch)
 #  - roter Knopf schliesst nur das Fenster, das Programm laeuft weiter wie am Mac (nur-zu.patch)
 # Start:  sh deb-bauen.sh ZIELORDNER [UBUNTU-VERSION]
@@ -20,7 +20,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie25
+NEU=$V+genie26
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"

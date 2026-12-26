@@ -28,18 +28,43 @@ aktiv() { gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xf
           --method org.xfce.ScreenSaver.GetActive 2>/dev/null | grep -q true; }
 aktiv && an || aus
 # Nach dem Aufklappen zeigt der Bildschirmschoner kurz die Passwortabfrage, erkennt dann den Bildschirm neu und baut
-# seine Sperrfenster neu auf. Die neuen Fenster sind schwarz, bis man eine Taste drueckt. Darum nach dem Aufwachen ein
-# paar Mal anstupsen (wirkt wie ein Tastendruck, die Abfrage erscheint wieder). Steht sie schon, tut das nichts.
-stupsen() {
-    for t in 1 1.5 2 3; do
-        sleep "$t"; aktiv || return 0
-        gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver \
-            --method org.xfce.ScreenSaver.SimulateUserActivity >/dev/null 2>&1
+# seine Sperrfenster neu auf (oft zweimal). Die neuen Fenster sind schwarz, bis man eine Taste drueckt, und dazwischen
+# flackert die Abfrage auf. Darum: schon beim Einschlafen _BOSKOOP_GESPERRT=2 (der Fenstermanager malt dann gar nichts,
+# nur schwarz, hoechstens 6 s lang). Nach dem Aufwachen warten, bis der Bildschirm fertig erkannt ist (1 s lang keine
+# RandR-Meldung mehr, fruehestens nach 1,2 s, spaetestens nach 4 s), dann anstupsen (wirkt wie ein Tastendruck, die
+# Abfrage erscheint) und erst danach zurueck auf 1: die Abfrage taucht einmal auf und bleibt.
+STUPS="gdbus call --session --dest org.xfce.ScreenSaver --object-path /org/xfce/ScreenSaver --method org.xfce.ScreenSaver.SimulateUserActivity"
+schwarz() { xprop -root -f _BOSKOOP_GESPERRT 32c -set _BOSKOOP_GESPERRT 2 2>/dev/null; }
+aufgewacht() {
+    aktiv || { aus; return 0; }
+    schwarz
+    LOG=$(mktemp) || { $STUPS >/dev/null 2>&1; an; return 0; }
+    xev -root -event randr >"$LOG" 2>/dev/null &
+    XEV=$!
+    t=0; ruhig=0; groesse=0
+    while [ $t -lt 20 ]; do                      # Schritte zu 0,2 s, hoechstens 4 s
+        sleep 0.2; t=$((t + 1))
+        neu=$(wc -c <"$LOG" 2>/dev/null || echo 0)
+        if [ "$neu" = "$groesse" ]; then ruhig=$((ruhig + 1)); else ruhig=0; groesse=$neu; fi
+        [ $t -ge 6 ] && [ $ruhig -ge 5 ] && break
     done
+    kill $XEV 2>/dev/null; rm -f "$LOG"
+    if aktiv; then
+        $STUPS >/dev/null 2>&1
+        sleep 0.3
+        an
+        # Nachzuegler: kommt doch noch ein Umbau, steht die Abfrage trotzdem wieder (ohne Taste)
+        for t in 1.5 2; do sleep "$t"; aktiv || return 0; $STUPS >/dev/null 2>&1; done
+    else
+        aus
+    fi
 }
 gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 2>/dev/null |
 while read -r zeile; do
-    case "$zeile" in *PrepareForSleep*false*) stupsen & ;; esac
+    case "$zeile" in
+        *PrepareForSleep*true*) aktiv && schwarz ;;
+        *PrepareForSleep*false*) aufgewacht & ;;
+    esac
 done &
 WACH=$!
 # Sicherheitsnetz: nie dauerhaft schwarz, falls eine Meldung verloren geht oder der Bildschirmschoner abstuerzt
