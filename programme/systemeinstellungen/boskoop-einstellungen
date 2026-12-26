@@ -1726,6 +1726,22 @@ def boskoop_version():
     return "%s (%s)" % (grund, bau) if bau else grund
 
 
+KEINE_SERIENNUMMER = re.compile(r"^(|0+|1234567890|0123456789|none|n/?a|default string|not (specified|applicable|available)|"
+                                r"to be filled by o\.?e\.?m\.?|system serial number|serial number|chassis serial number)$", re.I)
+
+
+def seriennummer_zeile():
+    """Seriennummer wie am Mac (markierbar zum Kopieren). Lesbar dank etc/tmpfiles.d/boskoop-seriennummer.conf;
+    ohne echte Nummer (VM, Platzhalter) keine Zeile. Nie protokollieren."""
+    nr = lies("/sys/class/dmi/id/product_serial")
+    if KEINE_SERIENNUMMER.match(nr):
+        return None
+    w = wert_label(nr)
+    w.set_selectable(True)
+    w.set_can_focus(False)
+    return zeile(_("Seriennummer"), w)
+
+
 def bereich_info(fenster):
     s = seite()
     oben = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1758,6 +1774,7 @@ def bereich_info(fenster):
               zeile(_("Prozessor"), wert_label(cpu)),
               zeile(_("Grafik"), wert_label(gpu)) if gpu else None,
               zeile(_("Arbeitsspeicher"), wert_label(ram)),
+              seriennummer_zeile(),
               zeile(_("System"), wert_label(system)),
               zeile(_("Basis"), wert_label((osr.get("PRETTY_NAME", "") + " · " if system != osr.get(
                   "PRETTY_NAME") else "") + "Linux " + platform.release().split("-")[0]))]

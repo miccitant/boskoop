@@ -78,6 +78,18 @@ def modell():
     return kennung or "Computer", "", ""
 
 
+# Platzhalter, die manche Hersteller statt einer echten Nummer eintragen (VMs, Bastelrechner)
+KEINE_NUMMER = re.compile(r"^(|0+|1234567890|0123456789|none|n/?a|default string|not (specified|applicable|available)|"
+                          r"to be filled by o\.?e\.?m\.?|system serial number|serial number|chassis serial number)$", re.I)
+
+
+def seriennummer():
+    """Seriennummer wie am Mac. Der Kernel gibt sie nur root frei; boskoop macht die Datei beim Start lesbar
+    (etc/tmpfiles.d/boskoop-seriennummer.conf). Nur anzeigen, nie in Protokolle oder Berichte schreiben."""
+    nr = lies("/sys/class/dmi/id/product_serial")
+    return "" if KEINE_NUMMER.match(nr) else nr
+
+
 def prozessor():
     m = re.search(r"^model name\s*:\s*(.+)$", lies("/proc/cpuinfo"), re.M)
     p = m.group(1) if m else platform.processor()
@@ -165,10 +177,13 @@ def apfel_bild(widget, groesse):
         return Gtk.Image.new_from_icon_name("computer", Gtk.IconSize.DIALOG)
 
 
-def zeile(grid, r, links, rechts):
+def zeile(grid, r, links, rechts, waehlbar=False):
     a = Gtk.Label(label=links, xalign=1)
     a.get_style_context().add_class("dim-label")
     b = Gtk.Label(label=rechts, xalign=0)
+    if waehlbar:   # wie am Mac: markieren und kopieren (Garantie, Reparatur, Diebstahlmeldung)
+        b.set_selectable(True)
+        b.set_can_focus(False)
     b.set_line_wrap(True)
     b.set_max_width_chars(40)
     grid.attach(a, 0, r, 1, 1)
@@ -199,9 +214,9 @@ def ueber():
     box.pack_start(grid, False, False, 0)
     r = 0
     for links, rechts in ((_("Prozessor"), prozessor()), (_("Grafik"), grafik()),
-                          (_("Speicher"), speicher()), (_("Modell"), kennung)):
+                          (_("Speicher"), speicher()), (_("Modell"), kennung), (_("Seriennummer"), seriennummer())):
         if rechts:
-            zeile(grid, r, links, rechts)
+            zeile(grid, r, links, rechts, waehlbar=links == _("Seriennummer"))
             r += 1
     bos, basis = system()
     zeile(grid, r, _("System"), bos + "\n" + basis)
@@ -293,6 +308,7 @@ def bericht(eltern):
     bos, basis = system()
     gruppen = [
         (_("Hardware"), [(_("Modell"), (name + " " + zusatz).strip()), (_("Modell-Kennung"), kennung),
+                         (_("Seriennummer"), seriennummer()),
                          (_("Prozessor"), prozessor()), (_("Arbeitsspeicher"), speicher()),
                          (_("Grafik"), grafik()), (_("Speicherplatz"), festplatte())]),
         (_("Akku"), akku()),
@@ -316,7 +332,11 @@ def bericht(eltern):
             links = Gtk.Label(label=a, xalign=1, yalign=0)
             links.get_style_context().add_class("dim-label")
             grid.attach(links, 0, r, 1, 1)
-            grid.attach(Gtk.Label(label=b, xalign=0, wrap=True, max_width_chars=48), 1, r, 1, 1)
+            rechts = Gtk.Label(label=b, xalign=0, wrap=True, max_width_chars=48)
+            if a == _("Seriennummer"):
+                rechts.set_selectable(True)
+                rechts.set_can_focus(False)
+            grid.attach(rechts, 1, r, 1, 1)
             r += 1
     w.show_all()
 
