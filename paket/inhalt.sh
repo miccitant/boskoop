@@ -66,6 +66,8 @@ put $C/programme/flink/xsession-altlasten etc/X11/Xsession.d/56boskoop-altlasten
 put $C/programme/firefox-scrollen/xsession-firefox-xinput2 etc/X11/Xsession.d/55boskoop-firefox-xinput2 644
 put $C/programme/firefox-scrollen/boskoop-scrollen.js usr/lib/firefox/defaults/pref/boskoop-scrollen.js 644
 put $C/programme/firefox-scrollen/boskoop-titelleiste.js usr/lib/firefox/defaults/pref/boskoop-titelleiste.js 644
+# Firefox-Menue oben in der Leiste (siehe programme/firefox-menue/LIESMICH.md)
+put $C/programme/firefox-menue/boskoop-globales-menue.js usr/lib/firefox/defaults/pref/boskoop-globales-menue.js 644
 put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
 # Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644
