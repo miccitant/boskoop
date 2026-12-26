@@ -421,6 +421,11 @@ for u in kwin cosmic polo wlroots; do
     put $FL/toshy-wayland-nur-wayland.conf etc/systemd/user/toshy-$u-dbus.service.d/boskoop.conf 644; done
 put $FL/boskoop-startfarbe         usr/local/sbin/boskoop-startfarbe 755
 put $FL/boskoop-startfarbe.service etc/systemd/system/boskoop-startfarbe.service 644
+put $FL/boskoop-startbild-grub         usr/local/sbin/boskoop-startbild-grub 755
+put $FL/boskoop-startbild-grub.service etc/systemd/system/boskoop-startbild-grub.service 644
+put $FL/grub-boskoop-startbild         etc/grub.d/00_boskoop_startbild 755
+put $FL/boskoop-startplatte          usr/local/sbin/boskoop-startplatte 755
+put $FL/boskoop-startplatte.service  etc/systemd/system/boskoop-startplatte.service 644
 
 # ---------- Nachruesten: neue Konto-Einstellungen nach Updates auch in bestehenden Konten ----------
 put $C/programme/eigene-namen/boskoop-eigene-namen usr/local/sbin/boskoop-eigene-namen 755

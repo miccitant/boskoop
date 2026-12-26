@@ -1,0 +1,40 @@
+#!/bin/sh
+# boskoop-installer-aushaengen: vor dem Partitionieren alle eingebundenen Platten aushaengen (nur Live-Stick).
+#
+# Hatte die Live-Sitzung die eingebaute Mac-Platte eingebunden (z. B. „Macintosh SSD“ im Finder angeklickt oder
+# „Mac retten“ geoeffnet), blieb der Installer bei „Aushängen der Partitionen gescheitert“ haengen (12-2026,
+# weisses MacBook 2008). Dieses Skript laeuft als Teil des Installers (partman init.d und commit.d) mit
+# Root-Rechten und haengt alles unter /media, /run/media, /mnt und /run/mac-daten aus, was nicht auf dem
+# Startmedium liegt: zuerst normal, sonst werden die Programme beendet, die die Platte noch offen halten,
+# zuletzt „lazy“. Ausgabe nur ins Protokoll: stdout gehoert hier dem Installer (debconf).
+exec >>/var/log/boskoop-installer-aushaengen.log 2>&1 </dev/null
+echo "== $(date '+%F %T') $0 ${1:-}"
+
+# Platte des Startmediums (/cdrom, bei toram/ISO-Start auch /isodevice): bleibt unberuehrt
+platte() { lsblk -no PKNAME "$1" 2>/dev/null | head -1; }
+start=""
+for m in /cdrom /isodevice /run/live/medium; do
+    q=$(findmnt -no SOURCE "$m" 2>/dev/null | head -1)
+    case "$q" in /dev/*) p=$(platte "$q"); start="$start ${p:-${q#/dev/}}" ;; esac
+done
+echo "Startmedium:$start"
+
+# Eingebundene Dateisysteme, tiefste zuerst. /proc/self/mounts schreibt Leerzeichen als \040.
+liste=$(awk '$1 ~ /^\/dev\// { print length($2) " " $1 " " $2 }' /proc/self/mounts | sort -rn | cut -d' ' -f2-)
+[ -n "$liste" ] || exit 0
+printf '%s\n' "$liste" | while read -r quelle ort; do
+    ort=$(printf '%b' "$(printf '%s' "$ort" | sed 's/\\\([0-7][0-7][0-7]\)/\\0\1/g')")
+    case "$ort" in /media/*|/run/media/*|/mnt/*|/run/mac-daten/*) ;; *) continue ;; esac
+    p=$(platte "$quelle"); [ -n "$p" ] || p=${quelle#/dev/}
+    case " $start " in *" $p "*) echo "bleibt (Startmedium): $ort"; continue ;; esac
+    if umount "$ort"; then echo "ausgehaengt: $ort"; continue; fi
+    echo "belegt: $ort"; command -v fuser >/dev/null && fuser -vm "$ort"
+    command -v fuser >/dev/null && fuser -k -TERM -m "$ort"
+    sleep 1
+    if umount "$ort"; then echo "ausgehaengt nach Beenden: $ort"; continue; fi
+    command -v fuser >/dev/null && fuser -k -KILL -m "$ort"
+    sleep 1
+    umount "$ort" && { echo "ausgehaengt nach KILL: $ort"; continue; }
+    umount -l "$ort" && echo "lazy ausgehaengt: $ort"
+done
+exit 0

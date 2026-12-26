@@ -1,0 +1,91 @@
+#!/bin/sh
+# boskoop-startbild-grub: der Pixel-Apfel schon im Startprogramm (GRUB), nicht erst nach einigen Sekunden.
+#
+# Teile: dieses Programm (Bild + GRUB-Bildschirmgroesse), /etc/grub.d/00_boskoop_startbild (zeichnet es).
+#
+# Bisher blieb der Bildschirm nach dem Einschalten schwarz, bis Linux den Grafiktreiber geladen hatte
+# (gemessen am weissen MacBook 2008: rund 4,5 s nach dem Kernel-Start, dazu das Laden der Startdatei durch die
+# Apple-Firmware). Jetzt zeichnet GRUB ein Bild mit dem Apfel an genau der Stelle, an der ihn das boskoop-Startbild
+# (Plymouth) spaeter zeigt. GRUB laesst das Bild stehen, bis der Grafiktreiber uebernimmt, und Plymouth malt
+# denselben Apfel darueber: man sieht vom Einschalten bis zum Anmeldefenster durchgehend den Apfel, wie am Mac.
+#
+#   boskoop-startbild-grub            Bild fuer die Bildschirmgroesse machen, GRUB-Einstellung setzen
+#   boskoop-startbild-grub entfernen  wieder wie vorher (legt /etc/boskoop/startbild-grub-lassen an)
+# Wieder einschalten: /etc/boskoop/startbild-grub-lassen loeschen, dann boskoop-startbild-grub.
+# update-grub laeuft nur, wenn sich Bild oder Einstellung wirklich geaendert haben.
+set -u
+BILD=/boot/grub/boskoop-startbild.png
+CFG=/etc/default/grub.d/95-boskoop-startbild.cfg
+THEMA=/usr/share/plymouth/themes/boskoop
+LOG=/var/log/boskoop-startbild-grub.log
+
+grub_neu() {
+    command -v update-grub >/dev/null 2>&1 || return 0
+    [ -d /boot/grub ] || return 0
+    update-grub >>"$LOG" 2>&1 || echo "boskoop-startbild-grub: update-grub gescheitert, siehe $LOG" >&2
+}
+
+if [ "${1:-}" = entfernen ]; then
+    mkdir -p /etc/boskoop && : > /etc/boskoop/startbild-grub-lassen    # sonst macht der Dienst es wieder
+    if [ -e "$CFG" ] || [ -e "$BILD" ]; then
+        rm -f "$CFG" "$BILD"; grub_neu
+    fi
+    exit 0
+fi
+[ -e /etc/boskoop/startbild-grub-lassen ] && exit 0
+[ -d /sys/firmware/efi ] || exit 0                  # nur EFI (alle Intel-Macs); BIOS-PCs bleiben wie sie sind
+[ -f "$THEMA/apfel.png" ] || exit 0
+command -v python3 >/dev/null 2>&1 || exit 0
+
+# Bildschirmgroesse: zuerst der eingebaute Bildschirm, sonst der erste angeschlossene, sonst 1280x800
+groesse=""
+for art in eDP LVDS DSI ""; do
+    for s in /sys/class/drm/card*-"$art"*/status; do
+        [ -f "$s" ] || continue
+        [ "$(cat "$s" 2>/dev/null)" = connected ] || continue
+        m=$(head -1 "${s%/status}/modes" 2>/dev/null)
+        case "$m" in [0-9]*x[0-9]*) groesse=${m%%[!0-9x]*}; break 2 ;; esac
+    done
+done
+# keine Grafik sichtbar (Bau im chroot, Installer ohne Treiber): vorhandenes Bild behalten
+if [ -z "$groesse" ]; then
+    [ -s "$BILD" ] && [ -s "$CFG" ] && exit 0
+    groesse=1280x800
+fi
+B=${groesse%x*}; H=${groesse#*x}
+
+NEU=$(mktemp /tmp/boskoop-startbild.XXXXXX.png) || exit 0
+trap 'rm -f "$NEU"' EXIT
+# Gleiche Rechnung wie boskoop.script: @2x ab 1200 Pixel Hoehe, Apfel mittig und 30 (60) Pixel hoeher
+if ! python3 -I - "$THEMA" "$B" "$H" "$NEU" <<'PY' 2>>"$LOG"
+import sys
+from PIL import Image
+thema, b, h, ziel = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+f = 2 if h >= 1200 else 1
+apfel = Image.open(f"{thema}/apfel{'@2x' if f == 2 else ''}.png").convert("RGBA")
+bild = Image.new("RGB", (b, h), (0x0c, 0x0a, 0x0e))
+x = b // 2 - apfel.width // 2
+y = int(h / 2 - apfel.height / 2 - 30 * f)
+bild.paste(apfel, (x, y), apfel)
+bild.save(ziel)          # GRUB liest nur einfache PNGs: 8 Bit RGB, nicht verschraenkt
+PY
+then
+    echo "boskoop-startbild-grub: Bild nicht erzeugt (python3-pil fehlt?)" >&2; exit 0
+fi
+
+# Das Bild selbst zeichnet /etc/grub.d/00_boskoop_startbild. Hier nur GRUB in der Bildschirmgroesse starten,
+# damit das Bild nicht verzerrt wird und der Apfel genau dort steht, wo ihn Plymouth danach malt.
+# GRUB_GFXPAYLOAD_LINUX=keep: sonst schaltet GRUB vor dem Start von Linux zurueck in den Textmodus, und bis zum
+# Grafiktreiber steht ein schwarzer Bildschirm mit blinkendem Cursor da (weisses MacBook 2008: 8 s gezaehlt).
+INHALT="# boskoop: Pixel-Apfel schon beim Einschalten (boskoop-startbild-grub, entfernen: boskoop-startbild-grub entfernen)
+GRUB_GFXMODE=$groesse,auto
+GRUB_GFXPAYLOAD_LINUX=keep"
+geaendert=""
+if ! cmp -s "$NEU" "$BILD"; then mkdir -p /boot/grub; install -m 644 "$NEU" "$BILD"; geaendert=1; fi
+if [ "$(cat "$CFG" 2>/dev/null)" != "$INHALT" ]; then
+    mkdir -p "$(dirname "$CFG")"; printf '%s\n' "$INHALT" > "$CFG"; geaendert=1
+fi
+# Bild in GRUB eingetragen? (Mint ueberschreibt sonst nichts; nach einem update-grub von Hand bleibt es drin)
+grep -qs "boskoop-startbild.png" /boot/grub/grub.cfg || geaendert=1
+[ -n "$geaendert" ] && { echo "boskoop-startbild-grub: $groesse"; grub_neu; }
+exit 0

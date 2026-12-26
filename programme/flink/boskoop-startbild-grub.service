@@ -1,0 +1,16 @@
+[Unit]
+Description=boskoop: Pixel-Apfel schon im Startprogramm (GRUB)
+Documentation=https://github.com/miccitant/boskoop/blob/main/programme/flink/LIESMICH.md
+# nur einmal nach der Installation (oder wenn das Bild fehlt); nicht im Live-Stick
+ConditionPathExists=!/boot/grub/boskoop-startbild.png
+ConditionPathExists=!/etc/boskoop/startbild-grub-lassen
+ConditionKernelCommandLine=!boot=casper
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/usr/local/sbin/boskoop-startbild-grub
+
+[Install]
+WantedBy=multi-user.target

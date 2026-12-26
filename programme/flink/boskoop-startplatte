@@ -1,0 +1,149 @@
+#!/usr/bin/python3 -I
+"""boskoop-startplatte: der Apple-Firmware sagen, dass boskoop die Startplatte ist (wie „bless“ unter macOS).
+
+Macs merken sich die Startplatte in der Firmware-Einstellung efi-boot-device. Nach der Installation zeigt sie oft
+noch auf die alte macOS-Partition, die es nicht mehr gibt. Die Firmware sucht dann bei jedem Einschalten erst
+vergeblich danach und startet boskoop erst über den Umweg (weißes MacBook 2008: 10 s schwarzer Bildschirm mit
+Cursor, bevor überhaupt GRUB lief).
+
+Geändert wird nur, wenn die gemerkte Startplatte auf keiner angeschlossenen Platte mehr existiert. Wer macOS
+behalten und in den Systemeinstellungen von macOS als Startvolume gewählt hat, behält seine Wahl. Eingetragen wird
+der Eintrag, mit dem dieser Mac gerade gestartet ist (BootCurrent, z. B. \\EFI\\ubuntu\\shimx64.efi).
+Nur echte Macs mit 64-Bit-EFI, nicht im Live-Stick. Die alten Werte liegen in /var/lib/boskoop/startplatte-vorher/.
+Rückgängig: beim Einschalten ⌥⌘PR halten (PRAM-Reset), Abschalten auf Dauer: /etc/boskoop/startplatte-lassen.
+
+  boskoop-startplatte           prüfen und wenn nötig setzen
+  boskoop-startplatte --zeigen  nur anzeigen, was es tun würde
+  boskoop-startplatte --datei=\\EFI\\ubuntu\\grubx64.efi   andere Datei auf derselben Partition eintragen
+                                (setzt auch, wenn die gemerkte Startplatte noch existiert; für Tests)
+"""
+import os
+import re
+import struct
+import sys
+import uuid
+
+EFI = "/sys/firmware/efi/efivars"
+APPLE = "7c436110-ab2a-4bbb-a880-fe41995c9f82"
+GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+VORHER = "/var/lib/boskoop/startplatte-vorher"
+ZEIGEN = "--zeigen" in sys.argv
+
+
+def lesen(name, guid):
+    try:
+        with open(f"{EFI}/{name}-{guid}", "rb") as f:
+            return f.read()[4:]          # die ersten 4 Byte sind die Attribute
+    except OSError:
+        return None
+
+
+def schreiben(name, guid, daten):
+    pfad = f"{EFI}/{name}-{guid}"
+    if os.path.exists(pfad):
+        os.system(f"chattr -i '{pfad}' 2>/dev/null")
+    # in einem Stück schreiben (efivarfs): Attribute NV+BS+RT, dann der Wert
+    with open(pfad, "wb", buffering=0) as f:
+        f.write(struct.pack("<I", 7) + daten)
+
+
+def knoten(pfad):
+    """Device Path in (Typ, Untertyp, Bytes) zerlegen."""
+    i = 0
+    while i + 4 <= len(pfad):
+        typ, unter, laenge = pfad[i], pfad[i + 1], struct.unpack_from("<H", pfad, i + 2)[0]
+        if laenge < 4:
+            return
+        yield typ, unter, pfad[i:i + laenge]
+        if typ == 0x7f and unter == 0xff:
+            return
+        i += laenge
+
+
+def main():
+    def raus(text):
+        print("boskoop-startplatte:", text)
+        sys.exit(0)
+
+    if os.path.exists("/etc/boskoop/startplatte-lassen"):
+        raus("abgeschaltet (/etc/boskoop/startplatte-lassen)")
+    try:
+        if not open("/sys/class/dmi/id/sys_vendor").read().lower().startswith("apple"):
+            raus("kein Mac")
+        if open("/sys/firmware/efi/fw_platform_size").read().strip() != "64":
+            raus("kein 64-Bit-EFI: alte Firmware nicht anfassen")
+        if "boot=casper" in open("/proc/cmdline").read():
+            raus("Live-Stick")
+    except OSError:
+        raus("kein EFI")
+
+    alt = lesen("efi-boot-device", APPLE)
+    if alt is None:
+        raus("keine gemerkte Startplatte, nichts zu tun")
+    m = re.search(rb"<key>UUID</key><string>([0-9A-Fa-f-]{36})</string>", alt)
+    if not m:
+        raus("gemerkte Startplatte nicht lesbar, nichts geändert")
+    alt_uuid = m.group(1).decode().lower()
+    if os.path.exists(f"/dev/disk/by-partuuid/{alt_uuid}") and not any(a.startswith("--datei=") for a in sys.argv):
+        raus(f"Startplatte {alt_uuid} gibt es, nichts zu tun")
+
+    # Eintrag, mit dem gerade gestartet wurde
+    cur = lesen("BootCurrent", GLOBAL)
+    if not cur or len(cur) < 2:
+        raus("BootCurrent fehlt")
+    opt = lesen("Boot%04X" % struct.unpack("<H", cur[:2])[0], GLOBAL)
+    if not opt or len(opt) < 6:
+        raus("Starteintrag fehlt")
+    plen = struct.unpack_from("<H", opt, 4)[0]
+    i = 6
+    while i + 1 < len(opt) and opt[i:i + 2] != b"\0\0":
+        i += 2
+    pfad = opt[i + 2:i + 2 + plen]
+    hd = datei = None
+    for typ, unter, b in knoten(pfad):
+        if typ == 4 and unter == 1 and len(b) == 42:
+            hd = b
+        elif typ == 4 and unter == 4:
+            datei = b
+    if not hd or not datei or hd[41] != 2:       # nur GPT-Partition mit Datei
+        raus("Starteintrag ist keine Datei auf einer GPT-Partition, nichts geändert")
+    teil_nr = struct.unpack_from("<I", hd, 4)[0]
+    teil_uuid = str(uuid.UUID(bytes_le=bytes(hd[24:40])))
+    if not os.path.exists(f"/dev/disk/by-partuuid/{teil_uuid}"):
+        raus(f"Startpartition {teil_uuid} nicht gefunden, nichts geändert")
+    datei_name = datei[4:].decode("utf-16-le").rstrip("\0")
+    for a in sys.argv[1:]:
+        if a.startswith("--datei="):
+            datei_name = a.split("=", 1)[1]
+            enc = datei_name.encode("utf-16-le") + b"\0\0"
+            datei = bytes([4, 4]) + struct.pack("<H", 4 + len(enc)) + enc
+
+    xml = ("<array><dict><key>IOMatch</key><dict><key>IOProviderClass</key><string>IOMedia</string>"
+           "<key>IOPropertyMatch</key><dict><key>UUID</key><string>%s</string></dict></dict>"
+           "<key>BLLastBSDName</key><string>disk0s%d</string></dict>"
+           "<dict><key>IOEFIDevicePathType</key><string>MediaFilePath</string>"
+           "<key>Path</key><string>%s</string></dict></array>"
+           % (teil_uuid.upper(), teil_nr, datei_name)).encode() + b"\0"
+    daten = bytes(hd) + bytes(datei) + b"\x7f\xff\x04\x00"
+    if ZEIGEN:
+        raus(f"würde setzen: {teil_uuid} {datei_name} (alt: {alt_uuid}, gibt es nicht mehr)")
+
+    os.makedirs(VORHER, exist_ok=True)
+    for name in ("efi-boot-device", "efi-boot-device-data"):
+        ziel = f"{VORHER}/{name}"
+        if not os.path.exists(ziel):
+            w = lesen(name, APPLE)
+            if w is not None:
+                with open(ziel, "wb") as f:
+                    f.write(w)
+    try:
+        schreiben("efi-boot-device-data", APPLE, daten)
+        schreiben("efi-boot-device", APPLE, xml)
+    except OSError as e:
+        raus(f"konnte die Firmware-Einstellung nicht setzen: {e}")
+    if os.path.exists(f"/dev/disk/by-partuuid/{alt_uuid}"):
+        raus(f"Startplatte jetzt {datei_name} auf {teil_uuid} (vorher {alt_uuid})")
+    raus(f"Startplatte jetzt {datei_name} auf {teil_uuid} (vorher {alt_uuid}, gab es nicht mehr)")
+
+
+main()
