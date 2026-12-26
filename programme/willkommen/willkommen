@@ -587,9 +587,19 @@ def set_profil(p):
     xfconf("xfwm4", "/general/use_compositing", "true", "bool")
     for k in ("show_frame_shadow", "show_popup_shadow", "show_dock_shadow"):
         xfconf("xfwm4", "/general/" + k, "false" if spar else ("true" if k == "show_frame_shadow" else "false"), "bool")
-    xfconf("xsettings", "/Gtk/EnableAnimations", "false" if spar else "true", "bool")
     xfconf("xfwm4", "/general/box_move", "true" if spar else "false", "bool")
     st = load_state()
+    vorher = st.get("_profil")
+    # Animationen wie "Bewegung reduzieren" (boskoop-hilfen): so zeigen Bedienungshilfen, Leistung und Dock in den
+    # Systemeinstellungen dasselbe, und auch Genie und weiches Oeffnen sind aus. "Voll" nimmt nur zurueck, was der
+    # Sparmodus abgeschaltet hat, nicht ein selbst eingeschaltetes "Bewegung reduzieren".
+    if shutil.which("boskoop-hilfen"):
+        if spar:
+            run("boskoop-hilfen", "setzen", "bewegung", "1")
+        elif vorher == "sparsam":
+            run("boskoop-hilfen", "setzen", "bewegung", "0")
+    else:
+        xfconf("xsettings", "/Gtk/EnableAnimations", "false" if spar else "true", "bool")
     st["_profil"] = p
     save_state(st)
     return True

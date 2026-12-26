@@ -40,3 +40,23 @@ Bedienungshilfen (Bewegung, Transparenz), xfconf (Fensterschatten), Plank-Thema 
 eingeschaltete gleich gestartet. Je Helfer steht der gemessene Arbeitsspeicher (PSS) dabei.
 „Alles sparen“ und „Standard“ merken vorher den Stand in `~/.config/boskoop/leistung-vorher.json`,
 „Wie vorher“ stellt ihn wieder her.
+
+## Schalter, die ein anderer aufhebt
+
+Wie am Mac zeigt ein Schalter immer, was wirklich gilt. Hebt eine übergeordnete Einstellung ihn auf, ist er
+gesperrt, zeigt den Wert, der gerade gilt, und sagt darunter warum; ein Klick auf die Zeile führt zur
+übergeordneten Einstellung. Die eigene Wahl bleibt gespeichert und gilt wieder, sobald die übergeordnete aus ist
+(`abhaengig()`, gespeichert wird beim Anzeigen nichts).
+
+| Übergeordnet | hebt auf |
+|---|---|
+| „Bewegung reduzieren“ (Bedienungshilfen, auch Leistung › Animationen und Sparmodus) | Dock: „Öffnen von Programmen animieren“, „Effekt beim Ablegen“ (Genie); Leistung: „Hüpfendes Symbol“ |
+| „Transparenz reduzieren“ | Menüleiste: „Menüleistenhintergrund anzeigen“ (Leiste wird deckend, `boskoop-hilfen` merkt sich die Leisten) |
+| „Objekte auf dem Schreibtisch einblenden“ aus | „Zum Anzeigen des Schreibtischs auf Hintergrundbild klicken“ |
+
+„Bewegung reduzieren“ ist dabei der eine Schalter für alle Animationen: Er schaltet die GTK-Animationen ab (das
+Dock hüpft dann nicht) und legt `~/.config/boskoop/kein-genie` an (kein Genie, kein weiches Öffnen und Schließen,
+kein Gleiten der Schreibtische). Der Sparmodus der Willkommenstour geht über denselben Weg. „Effekt beim Ablegen:
+Linear“ im Dock legt dagegen nur `ablegen-ohne-genie` an (xfwm4 `ablegen.patch`, +genie27): ohne Genie, die
+Fenster blenden weiter weich. Bestehende Konten gleicht `nachruesten/schritte/99-bewegung-einheitlich.sh` an.
+Prüfen: `python3 -I programme/systemeinstellungen/pruefen-abhaengig.py` (Xvfb).

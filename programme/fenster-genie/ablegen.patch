@@ -1,0 +1,42 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -2720,6 +2720,21 @@
+     return aus;
+ }
+ 
++/* boskoop: nur der Genie-Effekt beim Ablegen ins Dock ist aus (Systemeinstellungen > Schreibtisch & Dock >
++ * Effekt beim Ablegen: Linear), Fenster blenden weiter weich ein und aus.  kein-genie ("Bewegung reduzieren")
++ * schaltet dagegen alle Fenster-Bewegungen ab. */
++static gboolean
++genie_ablegen_aus (void)
++{
++    gchar *f;
++    gboolean aus;
++    if (genie_aus ()) return TRUE;
++    f = g_build_filename (g_get_user_config_dir (), "boskoop", "ablegen-ohne-genie", NULL);
++    aus = g_file_test (f, G_FILE_TEST_EXISTS);
++    g_free (f);
++    return aus;
++}
++
+ static void
+ genie_free (GenieAnim *a)
+ {
+@@ -2987,7 +3002,7 @@
+     if (w < 8 || h < 8) return;
+     /* Vorschau fuer das Symbol im Dock, auch ohne Genie-Effekt */
+     genie_vorschau (screen_info, cw->saved_picture, cw->c->window, w, h);
+-    if (screen_info->zoomed || genie_aus ()) return;
++    if (screen_info->zoomed || genie_ablegen_aus ()) return;
+     if ((a = genie_find (cw->id))) genie_free (a);
+ 
+     a = g_new0 (GenieAnim, 1);
+@@ -3026,7 +3041,7 @@
+     cw->genie_hidden = FALSE;       /* boskoop: nur die Rueckwaerts-Animation unten versteckt es (wieder) */
+     if (cw->c) genie_vorschau_weg (cw->c->window);
+     if (!a || a->running) return;
+-    if (genie_aus () || cw->screen_info->zoomed || cw->attr.width + 2 * cw->attr.border_width != a->w
++    if (genie_ablegen_aus () || cw->screen_info->zoomed || cw->attr.width + 2 * cw->attr.border_width != a->w
+         || cw->attr.height + 2 * cw->attr.border_width != a->h)
+     {
+         genie_free (a);      /* Groesse geaendert: alte Kopie passt nicht mehr */
