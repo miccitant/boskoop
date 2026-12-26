@@ -35,7 +35,8 @@ HIER = os.path.dirname(os.path.realpath(__file__))
 FARBKREIS = 96.0                # Sekunden fuer einmal rundherum
 TIEFE = 1.9                     # Brennweite in Bildbreiten: lang, darum ruhige Perspektive
 STAND_DAUER, STAND_BLENDE = 36.0, 2.5
-NACHBARN = 4                    # Fenster um das gerade gezeigte herum
+NACHBARN = 0                    # Fenster um das gerade gezeigte herum (Michael: immer nur eines sichtbar)
+ABBAU = 2.2                     # Sekunden, in denen sich ein Fenster Pixel fuer Pixel auf- oder abbaut
 ERSTES_SCHMANKERL = (150.0, 240.0)      # Sekunden bis zur ersten Ueberraschung (von, bis), nur mit --schmankerl
 NAECHSTES_SCHMANKERL = (420.0, 720.0)   # und dann jeweils
 
@@ -2510,11 +2511,12 @@ BIT_BYTES = bytes(255 if i == 49 else 0 for i in range(256))
 # ==================================================================== die Welt
 class Blatt:
     """Ein Fenster, irgendwo in den Raum gestellt. x, y: Mitte; z: Tiefe (kleiner = weiter hinten)."""
-    __slots__ = ("fe", "x", "y", "z", "skala", "da", "soll", "warten", "farbe", "gruppe", "zelle")
+    __slots__ = ("fe", "x", "y", "z", "skala", "da", "soll", "warten", "farbe", "gruppe", "zelle", "weg")
 
     def __init__(self, fe, x, y, z, skala=1.0, warten=0.0, farbe=None, gruppe=0):
         self.fe, self.x, self.y, self.z, self.skala = fe, x, y, z, skala
         self.da, self.soll, self.warten, self.farbe, self.gruppe, self.zelle = 0.0, 1.0, warten, farbe, gruppe, None
+        self.weg = 0.0          # Richtung (Winkel), in der das Auf- und Abbauen ueber das Fenster laeuft
 
     @property
     def breite(self):
@@ -2585,8 +2587,7 @@ class Welt:
         return [f for f in self.a.fenster.values() if f.name not in benutzt]
 
     def gruppe_stellen(self, x, y, held=None, alle_da=False):
-        """Ein Fenster in den Mittelpunkt, bis zu vier andere locker darum herum, in verschiedener Tiefe. Wenige, damit
-        es ruhig bleibt und auch alte Grafik mitkommt."""
+        """Ein Fenster in den Mittelpunkt, NACHBARN andere locker darum herum (zur Zeit keine: immer nur eines)."""
         r = self.r
         self.gruppe += 1
         if held is None:
@@ -2669,10 +2670,20 @@ class Welt:
                 self.naechstes_schmankerl = self.t + r.uniform(*NAECHSTES_SCHMANKERL)
             # weiter zum naechsten Fenster: nie zurueck, aber in weiten Boegen
             self.richtung += r.gauss(0, 0.75)
+            if NACHBARN == 0:
+                # wie in der Vorlage: das Fenster baut sich Pixel fuer Pixel in Fahrtrichtung ab, die Kamera gleitet
+                # weiter, kurz ist nur der leere Raum zu sehen, dann baut sich das naechste auf
+                self.held.soll, self.held.warten, self.held.weg = 0.0, 0.0, self.richtung + math.pi
+                ende = jetzt.ort(jetzt.dauer)
+                jetzt = Verweilen(ende, [a + v * ABBAU for a, v in zip(ende, jetzt.v)], ABBAU)
+                yield jetzt
             weit = r.uniform(430, 560)
             self.held = self.gruppe_stellen(self.held.x + math.cos(self.richtung) * weit, self.held.y + math.sin(self.richtung) * weit * 0.8)
             alt, jetzt = jetzt, self.verweilen(self.held)
-            yield self.hinflug(alt, jetzt, r.uniform(8.5, 10.5), r.uniform(0.12, 0.3))
+            dauer = r.uniform(5.0, 6.5) if NACHBARN == 0 else r.uniform(8.5, 10.5)
+            if NACHBARN == 0:
+                self.held.warten, self.held.weg = dauer - ABBAU - 0.3, self.richtung
+            yield self.hinflug(alt, jetzt, dauer, r.uniform(0.12, 0.3))
 
     # ------------------------------------------------------------ das boskoop-Schmankerl
     def schmankerl(self, alt):
@@ -2765,7 +2776,7 @@ class Welt:
             if b.warten > 0:
                 b.warten -= dt
             elif b.da != b.soll:
-                b.da = min(1.0, b.da + dt / 2.2) if b.soll else max(0.0, b.da - dt / 2.2)
+                b.da = min(1.0, b.da + dt / ABBAU) if b.soll else max(0.0, b.da - dt / ABBAU)
         for f in self.flocken:
             f[2] += f[4] * dt * 1.6
             f[5] += dt * 0.7
@@ -2783,12 +2794,14 @@ class Welt:
             k = (a[0] + a[2] * 0.82, a[1] + a[3] * 0.86)
         ziel = (h.x + (k[0] - a[0] - a[2] / 2.0) * h.skala, h.y + (k[1] - a[1] - a[3] / 2.0) * h.skala)
         w = 6.5
+        if self.zeiger_da < 0.02:               # unsichtbar: gleich dort sein, nicht durch den leeren Raum fahren
+            self.zeiger[:2], self.zeiger_v[:] = list(ziel), [0.0, 0.0]
         for i in (0, 1):
             self.zeiger_v[i] += (w * w * (ziel[i] - self.zeiger[i]) - 2 * w * self.zeiger_v[i]) * dt
             self.zeiger[i] += self.zeiger_v[i] * dt
         self.zeiger[2] += (h.z + 2.0 - self.zeiger[2]) * min(1.0, dt * 3)
-        soll = 0.0 if self.kamera[3] > 6.6 else 1.0
-        self.zeiger_da += (soll - self.zeiger_da) * min(1.0, dt * 2)
+        soll = 0.0 if self.kamera[3] > 6.6 or h.da < 0.999 or h.soll <= 0 else 1.0
+        self.zeiger_da += (soll - self.zeiger_da) * min(1.0, dt * (6 if soll == 0 else 2))
         for b in self.blaetter:
             if b.fe.name == "augen":
                 self.a.blick = ((self.zeiger[0] - b.x) / b.skala, (self.zeiger[1] - b.y) / b.skala)
@@ -2944,7 +2957,7 @@ GL_FRAG = """
 uniform sampler2D blatt;
 uniform vec2 blattgross, gross, schirm, ort;
 uniform vec4 stelle;                    // Ausschnitt auf dem Blatt (x, y, Breite, Hoehe)
-uniform vec4 art;                       // 0 Hintergrund, 1 Fenster, 2 Zeiger, 3 Flocke | da | unscharf | schwarz
+uniform vec4 art;                       // 0 Hintergrund, 1 Fenster, 2 Zeiger, 3 Flocke | da | Richtung des Aufbaus | schwarz
 uniform vec3 rechts, unten, vorn, mass;
 uniform vec3 papier, tinte;
 uniform vec2 zweite;                    // zweiter Ausschnitt (Fuellung des Zeigers) | Hoehe der Kamera, fein
@@ -2996,7 +3009,11 @@ void main() {
     vec2 qp = floor(q) + 0.5;                   // Rand und Ecken auf dem Pixelraster des Fensters: treppig wie damals
     float innen = step(abstand(qp, gross, 3.0), 0.0);
     float da = art.y;
-    if (da < 1.0) da = step(0.2, da * 1.4 - raster(floor(q / 3.0)));            // Ein- und Ausblenden in Pixelbloecken
+    if (da < 1.0) {                             // Auf- und Abbau in Pixelbloecken, quer ueber das Fenster in Fahrtrichtung
+        vec2 b = floor(q / 4.0) * 4.0 + 2.0;
+        float g = dot(b / gross - 0.5, vec2(cos(art.z), sin(art.z))) / (abs(cos(art.z)) + abs(sin(art.z))) + 0.5;
+        da = step(clamp(g, 0.0, 1.0) * 0.65 + raster(floor(q / 4.0)) * (0.35 / 1.3125), da);
+    }
     float schatten = 0.24 * step(abstand(qp - vec2(6.0, 7.0), gross, 0.0), 0.0) * art.y;     // harter Schatten
     vec3 f = papier;
     if (innen > 0.0) f = mix(papier * (1.012 - 0.03 * q.y / gross.y), tinte, linie(q, stelle, px));
@@ -3199,7 +3216,7 @@ class GLZeichner:
             if fern > 0:                        # was weiter hinten steht, verblasst im Dunst
                 p, t = mische(p, grund, 0.55 * fern), mische(t, grund, 0.6 * fern)
             au = b.fe.aussen
-            gl.Uniform4f(o["art"], 1.0, b.da * s.blende, 0.10 * fern if tiefe < 0 else min(0.12, tiefe * 0.003), schwarz)
+            gl.Uniform4f(o["art"], 1.0, b.da * s.blende, b.weg, schwarz)
             gl.Uniform3f(o["mitte"], b.x - ort[0], b.y - ort[1], b.z - ort[2])
             gl.Uniform2f(o["gross"], au[2], au[3])
             gl.Uniform3f(o["mass"], b.skala, 40.0, f)
