@@ -2098,7 +2098,8 @@ def su_groesse(b):
 def su_erklaerung(erg):
     """Die Zeilen in "Updates verfuegbar": was kommt, in Worten statt Paketnamen."""
     zeilen = []
-    rest = [g for g in erg.get("apt", []) if g["art"] != "boskoop"]
+    rest = [g for g in erg.get("apt", []) if g["art"] not in ("boskoop", "angepasst")]
+    angepasst = [g for g in erg.get("apt", []) if g["art"] == "angepasst"]
     neu = erg.get("boskoop")
     if neu:
         # Paketbeschreibung: Kopfzeilen ("Neu in dieser Version (…):", "Version …:"), Punkte ("• …"),
@@ -2109,6 +2110,17 @@ def su_erklaerung(erg):
         grund, _p, bau = neu["version"].partition("+")
         zeilen.append(("boskoop", _("Neues von boskoop %s") % ("%s (%s)" % (grund, bau) if bau else grund),
                        (punkte, alle)))
+    if angepasst:
+        # Mint-Programme mit boskoops eigenen Aenderungen: sie kommen von boskoop, nicht von Linux Mint
+        teile = [anz(len(angepasst), "{n} von boskoop verbessertes Programm",
+                     "{n} von boskoop verbesserte Programme")]
+        g = sum(x.get("groesse", 0) for x in angepasst)
+        if g:
+            teile.append(su_groesse(g))
+        zeilen.append(("angepasst", " · ".join(teile),
+                       ["%s (%s %s)" % (SU_ANGEPASST_NAME[x["name"]], x["name"], x["version"])
+                        if x["name"] in SU_ANGEPASST_NAME else "%s %s" % (x["name"], x["version"])
+                        for x in angepasst]))
     if rest:
         sicher = sum(1 for g in rest if g["art"] in ("sicherheit", "kernel"))
         kern = any(g["art"] == "kernel" for g in rest)
@@ -2132,7 +2144,16 @@ def su_erklaerung(erg):
     return zeilen
 
 
+# Quellpaket -> was es fuer den Menschen ist (die von boskoop angepassten Pakete, programme/updatefest/boskoop-wache)
+SU_ANGEPASST_NAME = {"plank": _("Dock"), "xfwm4": _("Fenster"), "xfdesktop4": _("Schreibtisch"),
+                     "thunar": _("Spürnase"), "xfce4-appfinder": _("Obstkorb"), "libinput": _("Trackpad"),
+                     "xserver-xorg-input-libinput": _("Trackpad"), "vala-panel-appmenu": _("Menü oben"),
+                     "xfce4-appmenu-plugin": _("Menü oben"),
+                     "tuxsitter": _("Bildschirmzeit")}
+
+
 SU_KACHEL = {"boskoop": ("rot", "software-update-available-symbolic"),
+             "angepasst": ("rot", "applications-system-symbolic"),
              "system": ("blau", "computer-symbolic"),
              "flatpak": ("lila", "application-x-executable-symbolic"),
              "firmware": ("grau", "drive-harddisk-system-symbolic")}

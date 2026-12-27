@@ -135,6 +135,10 @@ def gesperrt(liste, ver):
 def art_von(ver):
     if ver.source_name == "boskoop":
         return "boskoop"
+    # Mint/Ubuntu-Pakete mit boskoops eigenen Patches (Dock, Fenster, Schreibtisch …) kommen aus der
+    # boskoop-Paketquelle (Origin boskoop, paket/quelle-bauen.sh): eigene Gruppe, nicht "Linux Mint"
+    if any((o.origin or "") == "boskoop" for o in ver.origins):
+        return "angepasst"
     n = ver.package.name
     if ver.source_name.startswith(("linux", "linux-meta", "linux-signed", "linux-hwe")) and \
             n.startswith(("linux-", )):
@@ -190,7 +194,7 @@ def apt_updates(cache, liste):
         elif art == "sicherheit" and g["art"] == "paket":
             g["art"] = "sicherheit"
     cache.clear()
-    return sorted(gruppen.values(), key=lambda g: ({"boskoop": 0, "sicherheit": 1, "kernel": 2}.get(g["art"], 3),
+    return sorted(gruppen.values(), key=lambda g: ({"boskoop": 0, "angepasst": 1, "sicherheit": 2, "kernel": 3}.get(g["art"], 4),
                                                    g["name"]))
 
 

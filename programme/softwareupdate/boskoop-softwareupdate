@@ -119,7 +119,10 @@ def zusammenfassung(erg):
     teile = []
     if erg.get("boskoop"):
         teile.append(_("Neues von boskoop"))
-    rest = [g for g in erg.get("apt", []) if g["art"] != "boskoop"]
+    angepasst = sum(1 for g in erg.get("apt", []) if g["art"] == "angepasst")
+    if angepasst:
+        teile.append(anz(angepasst, "{n} von boskoop verbessertes Programm", "{n} von boskoop verbesserte Programme"))
+    rest = [g for g in erg.get("apt", []) if g["art"] not in ("boskoop", "angepasst")]
     sicher = sum(1 for g in rest if g["art"] in ("sicherheit", "kernel"))
     if rest:
         if sicher:
