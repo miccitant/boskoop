@@ -78,6 +78,24 @@ def xset(kanal, eig, typ, wert):
     return ok("xfconf-query", "-c", kanal, "-p", eig, "-n", "-t", typ, "-s", str(wert))
 
 
+def xsetzen(kanal, liste):
+    """Viele Eigenschaften [(Name, Art, Wert)] ueber eine Verbindung: ein Programmstart je Wert dauerte auf alten Macs
+    zusammen ueber eine Sekunde."""
+    try:
+        import gi
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio, GLib
+        art = {"string": "s", "bool": "b", "int": "i", "uint": "u", "double": "d"}
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        for eig, typ, wert in liste:
+            wert = {"string": str, "bool": bool, "double": float}.get(typ, int)(wert)
+            bus.call_sync("org.xfce.Xfconf", "/org/xfce/Xfconf", "org.xfce.Xfconf", "SetProperty",
+                          GLib.Variant("(ssv)", (kanal, eig, GLib.Variant(art[typ], wert))), None, 0, 5000, None)
+        return True
+    except Exception:  # noqa: BLE001 - ohne GObject oder bei einem Fehler auf dem Bus der langsame Weg
+        return all([xset(kanal, *e) for e in liste])
+
+
 def xget(kanal, eig):
     return run("xfconf-query", "-c", kanal, "-p", eig).strip()
 
@@ -457,7 +475,7 @@ def profil_waehlen(kanal, schirme):
 
 
 def schreiben(kennung, schirme):
-    gut = True
+    alles = []
     for s in schirme:
         p = "/%s/%s" % (kennung, s.name)
         w = [("", "string", s.titel), ("/Active", "bool", s.aktiv), ("/EDID", "string", s.pruefsumme)]
@@ -467,9 +485,8 @@ def schreiben(kennung, schirme):
                   ("/Reflection", "string", "0"), ("/Primary", "bool", s.haupt),
                   ("/Scale/X", "double", s.skala), ("/Scale/Y", "double", s.skala),
                   ("/Position/X", "int", s.x), ("/Position/Y", "int", s.y)]
-        for eig, typ, wert in w:
-            gut = xset("displays", p + eig, typ, wert) and gut
-    return gut
+        alles += [(p + eig, typ, wert) for eig, typ, wert in w]
+    return xsetzen("displays", alles)
 
 
 def merken(schirme, kanal=None):
@@ -488,7 +505,7 @@ def merken(schirme, kanal=None):
 
 
 def anwenden(kennung):
-    return xset("displays", "/Schemes/Apply", "string", kennung)
+    return xsetzen("displays", [("/Schemes/Apply", "string", kennung)])
 
 
 def aus_profil(kanal, kennung, schirme):
@@ -639,6 +656,13 @@ def _klar(v):
     return v.print_(True) if hasattr(v, "print_") else repr(v)
 
 
+def umstellen(schirme):
+    """Merken, anwenden und gleich die Menueleisten dazu: alles in einem Rutsch, ohne auf das Ergebnis zu warten."""
+    gut = merken(schirme)
+    leisten(schirme)
+    return gut
+
+
 def leisten(schirme):
     """Jeder weitere Bildschirm bekommt oben dieselbe Menueleiste (Xfce kann mehrere Leisten, je mit festem Ausgang).
     Ist der Bildschirm nicht da, blendet Xfce seine Leiste selbst aus; angelegt wird sie also nur einmal."""
@@ -783,7 +807,7 @@ def main():
             hintergruende(schirme)
     elif was in ("erweitern", "synchron"):
         schirme, grenze = schirme_lesen()
-        merken(erweitern(schirme, gdk_faktor(), grenze) if was == "erweitern" else synchron(schirme))
+        umstellen(erweitern(schirme, gdk_faktor(), grenze) if was == "erweitern" else synchron(schirme))
     elif was == "leisten":
         leisten(schirme_lesen()[0])
     elif was == "lage":

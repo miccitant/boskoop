@@ -65,7 +65,7 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
   1,5 wurde der X-Bildschirm 4320x4030 groß). 1,5 s nach jedem Umstecken schaltet der Helfer solche Ausgänge ab.
   Danach ruft er `boskoop-bildschirme stand` auf (`../bildschirme`): Anordnung, Menüleisten und Deckel wie am Mac.
 - `bildschirme.patch`: rückt ein Bildschirm nur an eine andere Stelle, geht das Dock mit. Vorher blieb es mit
-  gleicher Größe an der alten Stelle stehen, als schwarzer Balken quer über den Bildschirm.
+  gleicher Größe an der alten Stelle stehen, mitten im Bild oder halb außerhalb.
 
 ## Hüpfen, bis das Programm da ist (`startet.patch`)
 

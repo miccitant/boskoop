@@ -4654,9 +4654,8 @@ def bereich_displays(fenster):
         zust["eigen"] = time.monotonic()
 
         def arbeit():
-            B.merken(schirme)
-            time.sleep(0.6)
-            B.leisten(B.schirme_lesen()[0])
+            B.umstellen(schirme)
+            time.sleep(0.6)               # die Seite zeigt danach, was wirklich gilt
 
         def fertig(_e):
             zust["eigen"] = time.monotonic()
