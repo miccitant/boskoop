@@ -1,0 +1,343 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -57,6 +57,7 @@
+ #include "display.h"
+ #include "screen.h"
+ #include "client.h"
++#include "placement.h"
+ #include "frame.h"
+ #include "hints.h"
+ #include "compositor.h"
+@@ -3354,6 +3355,7 @@
+     Window id;
+     gint w, h;
+     gdouble fx, fy, zx, zy;     /* von, nach */
++    GdkRectangle mon;           /* Bildschirm des Fensters: nur dort wird gemalt */
+     gint64 start;
+     gint ms;
+     gboolean zurueck;           /* gleitet an den echten Platz zurueck */
+@@ -3404,7 +3406,7 @@
+     return 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+ }
+ 
+-/* alles, was die Bewegung beruehrt: Start, Ziel und Saum */
++/* alles, was die Bewegung auf dem Bildschirm des Fensters beruehrt: Start, Ziel und Saum */
+ static void
+ rand_box (RandAnim *a, XRectangle *r)
+ {
+@@ -3420,6 +3422,11 @@
+ {
+     XRectangle r;
+     rand_box (a, &r);
++    {
++        GdkRectangle b = { r.x, r.y, r.width, r.height };
++        if (!gdk_rectangle_intersect (&b, &a->mon, &b)) return;
++        r.x = b.x; r.y = b.y; r.width = b.width; r.height = b.height;
++    }
+     add_damage (a->screen_info, XFixesCreateRegion (a->screen_info->display_info->dpy, &r, 1));
+ }
+ 
+@@ -3442,14 +3449,22 @@
+ static gint64 rahmen_start = 0;
+ static gdouble rahmen_von = 0.0, rahmen_nach = 0.0;
+ static gint rahmen_ms = 1;
+-static Pixmap rahmen_pixmap = None;
+-static Picture rahmen_maske = None;
+-static gint rahmen_mw = 0, rahmen_mh = 0, rahmen_mx = 0, rahmen_my = 0, rahmen_mf = 0;
++
++/* Rahmen eines Bildschirms: freie Flaeche (ohne Leisten), Breite und fertige Maske */
++#define RAHMEN_MAX 8
++typedef struct
++{
++    Pixmap pixmap;
++    Picture maske;
++    GdkRectangle r;
++    gint f;
++} Rahmen;
++static Rahmen rahmen[RAHMEN_MAX];
+ 
+ static gint
+-rahmen_breite (ScreenInfo *screen_info)
++rahmen_breite (GdkRectangle *r)
+ {
+-    return MAX (10, (gint) (MIN (screen_info->width, screen_info->height) * 0.011 + 0.5));
++    return MAX (10, (gint) (MIN (r->width, r->height) * 0.011 + 0.5));
+ }
+ 
+ static gdouble
+@@ -3466,23 +3481,34 @@
+     return now - rahmen_start < rahmen_ms * 1000;
+ }
+ 
+-/* freie Flaeche ohne Leisten: dort liegt der Rahmen */
+-static void
+-rahmen_flaeche (ScreenInfo *screen_info, gint *x, gint *y, gint *w, gint *h)
++/* freie Flaechen ohne Leisten, eine je Bildschirm: dort liegt der Rahmen. Synchrone Bildschirme zaehlen einmal. */
++static gint
++rahmen_flaechen (ScreenInfo *screen_info, GdkRectangle *flaeche)
+ {
+-    *x = screen_info->margins[STRUTS_LEFT];
+-    *y = screen_info->margins[STRUTS_TOP];
+-    *w = MAX (1, screen_info->width - screen_info->margins[STRUTS_LEFT] - screen_info->margins[STRUTS_RIGHT]);
+-    *h = MAX (1, screen_info->height - screen_info->margins[STRUTS_TOP] - screen_info->margins[STRUTS_BOTTOM]);
++    GdkRectangle monitor[RAHMEN_MAX];
++    gint i, k, n = 0, anzahl = xfwm_get_n_monitors (screen_info->gscr);
++
++    for (i = 0; i < anzahl && n < RAHMEN_MAX; i++)
++    {
++        xfwm_get_monitor_geometry (screen_info->gscr, i, &monitor[n], TRUE);
++        for (k = 0; k < n && !gdk_rectangle_equal (&monitor[k], &monitor[n]); k++);
++        if (k < n) continue;
++        myScreenFreieFlaeche (screen_info, &monitor[n], &flaeche[n]);
++        n++;
++    }
++    return n;
+ }
+ 
+ static void
+ rahmen_damage (ScreenInfo *screen_info)
+ {
+-    gint x, y, w, h, b;
+-    rahmen_flaeche (screen_info, &x, &y, &w, &h);
+-    b = rahmen_breite (screen_info) * 4 + 2;      /* Rahmen samt runder Ecken */
++    GdkRectangle flaeche[RAHMEN_MAX];
++    gint i, n = rahmen_flaechen (screen_info, flaeche);
++
++    for (i = 0; i < n; i++)
+     {
++        gint x = flaeche[i].x, y = flaeche[i].y, w = flaeche[i].width, h = flaeche[i].height;
++        gint b = rahmen_breite (&flaeche[i]) * 4 + 2;      /* Rahmen samt runder Ecken */
+         XRectangle r[4] = {
+             { x, y, w, b }, { x, y + h - b, w, b }, { x, y, b, h }, { x + w - b, y, b, h },
+         };
+@@ -3511,34 +3537,35 @@
+ 
+ /* Maske (A8): 255 im Rahmen, an den runden Innenecken weich auslaufend */
+ static gboolean
+-rahmen_maske_bauen (ScreenInfo *screen_info)
++rahmen_maske_bauen (ScreenInfo *screen_info, Rahmen *ra, GdkRectangle *flaeche)
+ {
+     Display *dpy = screen_info->display_info->dpy;
+-    gint x, y, w, h, f, r, i, j, ecke;
++    gint w = flaeche->width, h = flaeche->height, f = rahmen_breite (flaeche), r, i, j, ecke;
+     XRenderPictFormat *a8;
+     GC gc;
+     XGCValues gv;
+     XImage *bild;
+     gchar *daten;
+ 
+-    rahmen_flaeche (screen_info, &x, &y, &w, &h);
+-    f = rahmen_breite (screen_info);
+-    if (rahmen_maske && rahmen_mw == w && rahmen_mh == h && rahmen_mx == x && rahmen_my == y && rahmen_mf == f)
++    if (ra->maske && ra->r.width == w && ra->r.height == h && ra->f == f)
++    {
++        ra->r = *flaeche;
+         return TRUE;
+-    if (rahmen_maske) XRenderFreePicture (dpy, rahmen_maske);
+-    if (rahmen_pixmap) XFreePixmap (dpy, rahmen_pixmap);
+-    rahmen_maske = None; rahmen_pixmap = None;
++    }
++    if (ra->maske) XRenderFreePicture (dpy, ra->maske);
++    if (ra->pixmap) XFreePixmap (dpy, ra->pixmap);
++    ra->maske = None; ra->pixmap = None;
+     a8 = XRenderFindStandardFormat (dpy, PictStandardA8);
+     if (!a8 || w <= 4 * f || h <= 4 * f) return FALSE;
+-    rahmen_pixmap = XCreatePixmap (dpy, screen_info->output, w, h, 8);
++    ra->pixmap = XCreatePixmap (dpy, screen_info->output, w, h, 8);
+     gv.foreground = 0;
+-    gc = XCreateGC (dpy, rahmen_pixmap, GCForeground, &gv);
+-    XFillRectangle (dpy, rahmen_pixmap, gc, 0, 0, w, h);
++    gc = XCreateGC (dpy, ra->pixmap, GCForeground, &gv);
++    XFillRectangle (dpy, ra->pixmap, gc, 0, 0, w, h);
+     XSetForeground (dpy, gc, 255);
+-    XFillRectangle (dpy, rahmen_pixmap, gc, 0, 0, w, f);
+-    XFillRectangle (dpy, rahmen_pixmap, gc, 0, h - f, w, f);
+-    XFillRectangle (dpy, rahmen_pixmap, gc, 0, 0, f, h);
+-    XFillRectangle (dpy, rahmen_pixmap, gc, w - f, 0, f, h);
++    XFillRectangle (dpy, ra->pixmap, gc, 0, 0, w, f);
++    XFillRectangle (dpy, ra->pixmap, gc, 0, h - f, w, f);
++    XFillRectangle (dpy, ra->pixmap, gc, 0, 0, f, h);
++    XFillRectangle (dpy, ra->pixmap, gc, w - f, 0, f, h);
+     /* runde Innenecken: Bedeckung ausserhalb des Viertelkreises, 4x4 abgetastet */
+     r = (gint) (f * 2.2 + 0.5);
+     ecke = r;
+@@ -3566,16 +3593,16 @@
+         /* oben links, dann gespiegelt fuer die anderen drei Ecken */
+         gchar *gespiegelt = g_malloc0 (ecke * ecke);
+         XImage *b2;
+-        XPutImage (dpy, rahmen_pixmap, gc, bild, 0, 0, f, f, ecke, ecke);
++        XPutImage (dpy, ra->pixmap, gc, bild, 0, 0, f, f, ecke, ecke);
+         for (j = 0; j < ecke; j++) for (i = 0; i < ecke; i++) gespiegelt[j * ecke + i] = daten[j * ecke + (ecke - 1 - i)];
+         b2 = XCreateImage (dpy, DefaultVisual (dpy, screen_info->screen), 8, ZPixmap, 0, gespiegelt, ecke, ecke, 8, ecke);
+         if (b2)
+         {
+-            XPutImage (dpy, rahmen_pixmap, gc, b2, 0, 0, w - f - ecke, f, ecke, ecke);
++            XPutImage (dpy, ra->pixmap, gc, b2, 0, 0, w - f - ecke, f, ecke, ecke);
+             for (j = 0; j < ecke; j++) for (i = 0; i < ecke; i++) gespiegelt[j * ecke + i] = daten[(ecke - 1 - j) * ecke + i];
+-            XPutImage (dpy, rahmen_pixmap, gc, b2, 0, 0, f, h - f - ecke, ecke, ecke);
++            XPutImage (dpy, ra->pixmap, gc, b2, 0, 0, f, h - f - ecke, ecke, ecke);
+             for (j = 0; j < ecke; j++) for (i = 0; i < ecke; i++) gespiegelt[j * ecke + i] = daten[(ecke - 1 - j) * ecke + (ecke - 1 - i)];
+-            XPutImage (dpy, rahmen_pixmap, gc, b2, 0, 0, w - f - ecke, h - f - ecke, ecke, ecke);
++            XPutImage (dpy, ra->pixmap, gc, b2, 0, 0, w - f - ecke, h - f - ecke, ecke, ecke);
+             XDestroyImage (b2);     /* gibt auch "gespiegelt" frei */
+         }
+         else g_free (gespiegelt);
+@@ -3583,9 +3610,9 @@
+     }
+     else g_free (daten);
+     XFreeGC (dpy, gc);
+-    rahmen_maske = XRenderCreatePicture (dpy, rahmen_pixmap, a8, 0, NULL);
+-    rahmen_mw = w; rahmen_mh = h; rahmen_mx = x; rahmen_my = y; rahmen_mf = f;
+-    return rahmen_maske != None;
++    ra->maske = XRenderCreatePicture (dpy, ra->pixmap, a8, 0, NULL);
++    ra->r = *flaeche; ra->f = f;
++    return ra->maske != None;
+ }
+ 
+ static gboolean
+@@ -3601,17 +3628,24 @@
+     gdouble wert = rahmen_wert (g_get_monotonic_time ());
+     XRenderColor farbe;
+     Picture fuellung;
++    GdkRectangle flaeche[RAHMEN_MAX];
++    gint i, n;
+     gdouble a;
+ 
+-    if (wert <= 0.001 || !rahmen_maske_bauen (screen_info)) return;
++    if (wert <= 0.001) return;
+     a = 0.86 * wert;
+     /* vormultipliert: dunkles Grau wie am Mac */
+     farbe.red = farbe.green = (unsigned short) (0x1e1e * a);
+     farbe.blue = (unsigned short) (0x2020 * a);
+     farbe.alpha = (unsigned short) (0xffff * a);
+     fuellung = XRenderCreateSolidFill (dpy, &farbe);
+-    XRenderComposite (dpy, PictOpOver, fuellung, rahmen_maske, dst, 0, 0, 0, 0,
+-                      rahmen_mx, rahmen_my, rahmen_mw, rahmen_mh);
++    n = rahmen_flaechen (screen_info, flaeche);
++    for (i = 0; i < n; i++)
++    {
++        if (!rahmen_maske_bauen (screen_info, &rahmen[i], &flaeche[i])) continue;
++        XRenderComposite (dpy, PictOpOver, fuellung, rahmen[i].maske, dst, 0, 0, 0, 0,
++                          rahmen[i].r.x, rahmen[i].r.y, rahmen[i].r.width, rahmen[i].r.height);
++    }
+     XRenderFreePicture (dpy, fuellung);
+ }
+ 
+@@ -3622,31 +3656,35 @@
+     rahmen_ziel (screen_info, TRUE, RAND_WEG_MS);
+ }
+ 
+-/* Ziel am Rand: in die Richtung, in der das Fenster schon vom Bildschirm-Mittelpunkt weg liegt,
+- * so weit hinaus, dass nur noch ein Streifen innerhalb der freien Flaeche (ohne Leisten) bleibt */
++/* Ziel am Rand des Bildschirms, auf dem das Fenster liegt: in die Richtung, in der es schon von dessen Mitte weg liegt,
++ * so weit hinaus, dass nur noch ein Streifen innerhalb der freien Flaeche (ohne Leisten) bleibt. Was dabei ueber einen
++ * benachbarten Bildschirm reicht, wird dort nicht gemalt (a->mon). */
+ static void
+ rand_ziel (ScreenInfo *screen_info, RandAnim *a)
+ {
+-    gdouble W = screen_info->width, H = screen_info->height;
+-    gdouble l = screen_info->margins[STRUTS_LEFT], r = screen_info->margins[STRUTS_RIGHT];
+-    gdouble o = screen_info->margins[STRUTS_TOP], u = screen_info->margins[STRUTS_BOTTOM];
+-    gdouble streifen = rahmen_breite (screen_info) * 0.8;   /* liegt im dunklen Rahmen */
+-    gdouble cx = a->fx + a->w / 2.0 - (l + (W - r - l) / 2.0);
+-    gdouble cy = a->fy + a->h / 2.0 - (o + (H - u - o) / 2.0);
+-    gdouble nx = cx / MAX (1.0, (W - l - r) / 2.0), ny = cy / MAX (1.0, (H - o - u) / 2.0);
++    GdkRectangle f;
++    gdouble streifen, cx, cy, nx, ny;
++
++    myScreenFindMonitorAtPoint (screen_info, (gint) (a->fx + a->w / 2.0), (gint) (a->fy + a->h / 2.0), &a->mon);
++    myScreenFreieFlaeche (screen_info, &a->mon, &f);
++    streifen = rahmen_breite (&f) * 0.8;   /* liegt im dunklen Rahmen */
++    cx = a->fx + a->w / 2.0 - (f.x + f.width / 2.0);
++    cy = a->fy + a->h / 2.0 - (f.y + f.height / 2.0);
++    nx = cx / MAX (1.0, f.width / 2.0);
++    ny = cy / MAX (1.0, f.height / 2.0);
+ 
+     a->zx = a->fx;
+     a->zy = a->fy;
+     if (fabs (nx) >= fabs (ny))
+     {
+-        a->zx = (nx >= 0) ? W - r - streifen : l + streifen - a->w;
++        a->zx = (nx >= 0) ? f.x + f.width - streifen : f.x + streifen - a->w;
+         /* wie am Mac auch etwas in die andere Richtung auseinander */
+-        a->zy = a->fy + ny * MIN (a->h, H) * 0.12;
++        a->zy = a->fy + ny * MIN (a->h, a->mon.height) * 0.12;
+     }
+     else
+     {
+-        a->zy = (ny >= 0) ? H - u - streifen : o + streifen - a->h;
+-        a->zx = a->fx + nx * MIN (a->w, W) * 0.12;
++        a->zy = (ny >= 0) ? f.y + f.height - streifen : f.y + streifen - a->h;
++        a->zx = a->fx + nx * MIN (a->w, a->mon.width) * 0.12;
+     }
+ }
+ 
+@@ -3759,6 +3797,7 @@
+     rand_pos (a, g_get_monotonic_time (), &x, &y);
+     a->fx = x; a->fy = y;
+     a->zx = cw->attr.x; a->zy = cw->attr.y;
++    myScreenFindMonitorAtPoint (cw->screen_info, cw->attr.x + a->w / 2, cw->attr.y + a->h / 2, &a->mon);
+     a->zurueck = TRUE;
+     cw->rand_hidden = TRUE;
+     rand_run (a, RAND_HER_MS);
+@@ -3823,11 +3862,17 @@
+             gdouble deck = a->zurueck ? 0.55 + 0.45 * e : 1.0 - 0.45 * e;
+             XRenderColor mc = { 0, 0, 0, (unsigned short) (deck * 0xffff) };
+             Picture maske = deck < 0.999 ? XRenderCreateSolidFill (dpy, &mc) : None;
++            XRectangle m = { a->mon.x, a->mon.y, a->mon.width, a->mon.height };
++            XserverRegion nur_hier = XFixesCreateRegion (dpy, &m, 1);
++            XFixesIntersectRegion (dpy, nur_hier, nur_hier, clip);
++            XFixesSetPictureClipRegion (dpy, dst, 0, 0, nur_hier);
++            XFixesDestroyRegion (dpy, nur_hier);
+             XRenderComposite (dpy, (cw->argb || maske) ? PictOpOver : PictOpSrc, cw->saved_picture, maske, dst,
+                               0, 0, 0, 0, ix, iy, a->w, a->h);
+             if (maske) XRenderFreePicture (dpy, maske);
+         }
+     }
++    XFixesSetPictureClipRegion (dpy, dst, 0, 0, clip);
+ }
+ 
+ static void
+--- src/placement.c
++++ src/placement.c
+@@ -1154,3 +1154,29 @@
+         clientConfigure(c, &wc, mask, NO_CFG_FLAG);
+     }
+ }
++
++/* boskoop: freie Flaeche eines Bildschirms, nur ohne die Leisten, die auf ihm selbst liegen */
++void
++myScreenFreieFlaeche (ScreenInfo *screen_info, GdkRectangle *monitor, GdkRectangle *area)
++{
++    Client *c;
++    guint i;
++
++    g_return_if_fail (screen_info != NULL);
++    g_return_if_fail (monitor != NULL);
++    g_return_if_fail (area != NULL);
++
++    if (!myScreenMaxSpaceForGeometry (screen_info, monitor, area)) *area = *monitor;
++    for (c = screen_info->clients, i = 0; i < screen_info->client_count; c = c->next, i++)
++    {
++        gint x, y;
++        if (!USE_CLIENT_STRUTS (c)) continue;
++        x = frameExtentX (c) + frameExtentWidth (c) / 2;
++        y = frameExtentY (c) + frameExtentHeight (c) / 2;
++        if (x < monitor->x || x >= monitor->x + monitor->width || y < monitor->y || y >= monitor->y + monitor->height)
++        {
++            continue;
++        }
++        applyClientStrutstoArea (c, area);
++    }
++}
+--- src/placement.h
++++ src/placement.h
+@@ -55,4 +55,8 @@
+ void                     clientFill                             (Client *,
+                                                                  int);
+ 
++void                     myScreenFreieFlaeche                   (ScreenInfo *,
++                                                                 GdkRectangle *,
++                                                                 GdkRectangle *);
++
+ #endif /* INC_PLACEMENT_H */
