@@ -1,0 +1,778 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-bildschirme: mehrere Bildschirme wie am Mac.
+
+Xfce kann das meiste schon: xfsettingsd merkt sich je Kombination von Bildschirmen ein Profil und wendet es beim
+Anstecken an (Kanal displays, AutoEnableProfiles). Nur legt niemand diese Profile an, und ein neuer Bildschirm bekommt
+die Pixel eins zu eins: neben einem Retina-Display ist dort alles doppelt so gross. Dieses Programm schreibt die Profile
+und laesst xfsettingsd sie anwenden (/Schemes/Apply), es stellt selbst nichts am X-Server um.
+
+  boskoop-bildschirme stand [GRUND]   nach dem Umstecken aufraeumen (ruft boskoop-dock-folgt auf):
+                                      unbekannter Bildschirm: rechts daneben, passende Groesse, merken;
+                                      Deckel zu: mit Netzteil und Bildschirm weiterlaufen, sonst schlafen
+                                      GRUND "aufgeklappt": Anordnung nach dem Oeffnen des Deckels wiederherstellen
+  boskoop-bildschirme erweitern       erweiterter Schreibtisch
+  boskoop-bildschirme synchron        alle Bildschirme zeigen dasselbe
+  boskoop-bildschirme leisten         Menueleiste auf jedem Bildschirm einrichten oder angleichen
+  boskoop-bildschirme lage            erkannte Bildschirme als JSON (zum Pruefen)
+
+Die Seite "Displays" der Systemeinstellungen benutzt dieselben Funktionen.
+"Groesse" heisst hier wie am Mac "sieht aus wie 1920 x 1080": Xfce hat nur einen Faktor fuer alle Bildschirme
+(Gdk/WindowScalingFactor), der Unterschied je Bildschirm kommt aus der xrandr-Skalierung des Profils.
+"""
+import glob
+import hashlib
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+KONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "boskoop")
+LAUF = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+DECKEL_DATEI = os.path.join(KONF, "deckel-vorher")       # eigene Wahl, solange ein Bildschirm angesteckt ist
+DECKEL_AUS = os.path.join(KONF, "deckel-immer-schlafen")  # gibt es die Datei: auch mit Bildschirm schlafen
+MARKE = os.path.join(LAUF, "boskoop-bildschirme-extern")  # es war gerade ein externer Bildschirm da
+DECKEL_AC = "/xfce4-power-manager/lid-action-on-ac"
+RATE_MIN = 48.0          # darunter ruckelt der Mauszeiger (4K ueber HDMI 1.4: 30 Hz)
+GROESSE_MAX = 8192       # groesser nimmt die Grafik alter Macs nicht
+
+
+# ---------------------------------------------------------------- Befehle
+def _env():
+    return dict(os.environ, LC_ALL="C.UTF-8", LANG="C.UTF-8")
+
+
+def run(*cmd):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=10,
+                              env=_env()).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def ok(*cmd):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+                              env=_env()).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def lesen(pfad):
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def xset(kanal, eig, typ, wert):
+    if typ == "bool":
+        wert = "true" if wert else "false"
+    elif typ == "double":
+        wert = repr(float(wert))
+    return ok("xfconf-query", "-c", kanal, "-p", eig, "-n", "-t", typ, "-s", str(wert))
+
+
+def xget(kanal, eig):
+    return run("xfconf-query", "-c", kanal, "-p", eig).strip()
+
+
+def kanal_lesen():
+    """Alle Eigenschaften des Kanals displays: {"/Profil/Ausgang/Position/X": "0", ...}"""
+    aus = {}
+    for z in run("xfconf-query", "-c", "displays", "-l", "-v").splitlines():
+        t = z.split(None, 1)
+        if t and t[0].startswith("/"):
+            aus[t[0]] = t[1].strip() if len(t) > 1 else ""
+    return aus
+
+
+# ---------------------------------------------------------------- Bildschirme lesen
+class Modus:
+    def __init__(self, b, h, rate, bevorzugt=False, aktuell=False):
+        self.b, self.h, self.rate, self.bevorzugt, self.aktuell = b, h, rate, bevorzugt, aktuell
+
+
+class Schirm:
+    """Ein angesteckter Bildschirm. x, y, b, h: Platz auf dem gemeinsamen Schreibtisch (nach Skalierung und Drehung)."""
+
+    def __init__(self, name):
+        self.name = name
+        self.modi, self.modus = [], None
+        self.x = self.y = self.b = self.h = 0
+        self.drehung, self.skala, self.haupt = 0, 1.0, False
+        self.mm, self.edid = (0, 0), b""
+
+    @property
+    def aktiv(self):
+        return self.modus is not None
+
+    @property
+    def eingebaut(self):
+        return self.name.startswith(("eDP", "LVDS")) or self.name == "PANEL"
+
+    @property
+    def pruefsumme(self):
+        """Wie Xfce: SHA-1 der ersten 128 Byte der Kennung, ohne Kennung leer."""
+        return hashlib.sha1(self.edid[:128]).hexdigest() if len(self.edid) >= 128 else ""
+
+    @property
+    def nativ(self):
+        for m in self.modi:
+            if m.bevorzugt:
+                return m
+        return max(self.modi, key=lambda m: (m.b * m.h, m.rate), default=None)
+
+    @property
+    def titel(self):
+        """Name aus der Kennung ("LG ULTRAFINE"), sonst der Anschluss."""
+        e = self.edid
+        for i in range(54, min(len(e), 126) - 17, 18):
+            if e[i:i + 5] == b"\0\0\0\xfc\0":
+                n = e[i + 5:i + 18].split(b"\n")[0].decode("ascii", "replace").strip()
+                if n:
+                    return n
+        return self.name
+
+    def platz(self):
+        """b und h aus Modus, Skalierung und Drehung neu rechnen (wie der X-Server: aufgerundet)."""
+        if not self.modus:
+            self.b = self.h = 0
+            return
+        b = math.ceil(round(self.modus.b * self.skala, 3))
+        h = math.ceil(round(self.modus.h * self.skala, 3))
+        self.b, self.h = (h, b) if self.drehung in (90, 270) else (b, h)
+
+
+DREHUNGEN = {"normal": 0, "left": 90, "inverted": 180, "right": 270}
+
+
+def xrandr_lesen(text):
+    """Ausgabe von "xrandr --verbose" -> ([Schirm der angesteckten Ausgaenge], groesster Schreibtisch)."""
+    liste, s, m, edid, matrix, grenze = [], None, None, False, 0, GROESSE_MAX
+    for z in text.splitlines():
+        t = re.match(r"^Screen \d+:.*maximum (\d+) x (\d+)", z)
+        if t:
+            grenze = min(GROESSE_MAX, int(t.group(1)), int(t.group(2)))
+            continue
+        t = re.match(r"^(\S+) (connected|disconnected|unknown connection)\b(.*)", z)
+        if t:
+            edid, matrix, m = False, 0, None
+            s = None
+            if t.group(2) != "connected":
+                continue
+            s = Schirm(t.group(1))
+            liste.append(s)
+            rest = t.group(3)
+            s.haupt = " primary" in rest.split("(")[0]
+            g = re.search(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", rest)
+            if g:
+                s.b, s.h, s.x, s.y = (int(v) for v in g.groups())
+            d = re.search(r"\+-?\d+ (?:\(0x[0-9a-f]+\) )?(normal|left|inverted|right)", rest)
+            s.drehung = DREHUNGEN[d.group(1)] if d else 0
+            g = re.search(r"(\d+)mm x (\d+)mm", rest)
+            if g:
+                s.mm = (int(g.group(1)), int(g.group(2)))
+            continue
+        if s is None:
+            continue
+        if re.match(r"^\tEDID:", z):
+            edid = True
+            continue
+        if edid:
+            t = re.match(r"^\t\t([0-9a-f]+)$", z)
+            if t:
+                s.edid += bytes.fromhex(t.group(1))
+                continue
+            edid = False
+        t = re.match(r"^\tTransform:\s+(\S+)", z)
+        if t:
+            s.skala = float(t.group(1)) or 1.0
+            continue
+        t = re.match(r"^  (\d+)x(\d+)\S*\s+\(0x[0-9a-f]+\)\s+([\d.]+)MHz(.*)", z)
+        if t:
+            m = Modus(int(t.group(1)), int(t.group(2)), 0.0, "+preferred" in t.group(4), "*current" in t.group(4))
+            m.takt, m.gesamt = float(t.group(3)) * 1e6, 1
+            s.modi.append(m)
+            if m.aktuell:
+                s.modus = m
+            continue
+        t = re.match(r"^\s+[hv]: (?:width|height)\s+(\d+).*\btotal\s+(\d+)", z)
+        if t and m is not None:
+            m.gesamt *= int(t.group(2))
+            m.rate = m.takt / m.gesamt      # so rechnet auch Xfce, nur damit findet es den Modus wieder
+    return liste, grenze
+
+
+def schirme_lesen():
+    return xrandr_lesen(run("xrandr", "--current", "--verbose"))
+
+
+def gdk_faktor():
+    t = xget("xsettings", "/Gdk/WindowScalingFactor")
+    return int(t) if t.isdigit() and int(t) > 0 else 1
+
+
+# ---------------------------------------------------------------- Groesse je Bildschirm
+def bester_modus(s):
+    """Volle Aufloesung, ausser sie ruckelt (30 Hz): dann die groesste fluessige im gleichen Seitenverhaeltnis."""
+    n = s.nativ
+    if n is None:
+        return None
+    gleich = [m for m in s.modi if (m.b, m.h) == (n.b, n.h)]
+    schnell = [m for m in gleich if m.rate >= RATE_MIN]
+    if schnell:
+        return n if n.rate >= RATE_MIN else max(schnell, key=lambda m: m.rate)
+    andere = [m for m in s.modi if m.rate >= RATE_MIN and m.b >= 1920 and abs(m.b / m.h - n.b / n.h) < 0.02]
+    return max(andere, key=lambda m: (m.b * m.h, min(m.rate, 60.5)), default=n)
+
+
+def standard_breite(s, gdk):
+    """Breite, wie der Bildschirm von Haus aus "aussieht": sehr feine Bildschirme halbiert (Retina), sonst nativ."""
+    n = s.nativ
+    if s.eingebaut:
+        return n.b / gdk
+    return n.b / 2 if n.b >= 3000 else n.b
+
+
+# eingebaute Retina-Displays: die Stufen, die macOS auf diesen Geraeten anbietet
+RETINA = {2560: (1024, 1280, 1440, 1680), 2880: (1024, 1280, 1440, 1680, 1920), 2304: (1024, 1152, 1280, 1440)}
+
+
+def groessen(s, gdk, grenze=GROESSE_MAX):
+    """[(Breite, Hoehe)] "sieht aus wie", von groesserem Text zu mehr Platz. Standard ist immer dabei."""
+    n = s.nativ
+    if n is None:
+        return []
+    std = standard_breite(s, gdk)
+    if s.eingebaut and gdk > 1 and n.b in RETINA:
+        breiten = RETINA[n.b]
+    else:
+        breiten = [std * f for f in (2 / 3, 5 / 6, 1, 4 / 3, 1.5667)]
+    aus = []
+    for b in breiten:
+        b = int(round(b / 2)) * 2 if b != std else int(b)
+        h = int(round(b * n.h / n.b))
+        if b != int(std) and (b < 1000 or h < 600 or b > n.b or b * gdk > grenze):
+            continue
+        if (b, h) not in aus:
+            aus.append((b, h))
+    return aus
+
+
+def groesse_jetzt(s, gdk):
+    return (int(round(s.modus.b * s.skala / gdk)), int(round(s.modus.h * s.skala / gdk))) if s.modus else (0, 0)
+
+
+def groesse_setzen(s, breite, gdk):
+    s.skala = breite * gdk / s.modus.b
+    s.platz()
+
+
+# ---------------------------------------------------------------- Anordnung
+def ueberlappt(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def beruehrt(a, b):
+    """Gemeinsame Kante (nicht nur eine Ecke): nur dort kommt der Mauszeiger hinueber."""
+    waag = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    senk = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    return (waag == 0 and senk > 0) or (senk == 0 and waag > 0)
+
+
+def einrasten(r, andere, fang=0):
+    """Rechteck r = (x, y, b, h) an die naechste freie Kante der anderen legen, ohne Luecke und ohne Ueberlappung.
+    fang: so nah rasten gleiche Ober-, Unterkanten und Mitten ein."""
+    x, y, b, h = r
+    if not andere:
+        return (0, 0, b, h)
+    moeglich = []
+
+    def laengs(p, l, ap, al):
+        """Lage entlang der Kante: mindestens ein Fuenftel gemeinsame Kante, dann ausrichten."""
+        mini = max(1, min(l, al) // 5)
+        p = max(ap - l + mini, min(ap + al - mini, p))
+        ziel = min((ap, ap + al - l, ap + (al - l) // 2), key=lambda z: abs(z - p))
+        return ziel if abs(ziel - p) <= fang else p
+
+    for ax, ay, ab, ah in andere:
+        for nx in (ax - b, ax + ab):
+            moeglich.append((nx, laengs(y, h, ay, ah), b, h))
+        for ny in (ay - h, ay + ah):
+            moeglich.append((laengs(x, b, ax, ab), ny, b, h))
+        # Ecken zwischen zwei Bildschirmen
+        for bx, by, bb, bh in andere:
+            for nx in (ax - b, ax + ab):
+                for ny in (by, by + bh - h, by + bh, by - h):
+                    moeglich.append((nx, ny, b, h))
+            for ny in (ay - h, ay + ah):
+                for nx in (bx, bx + bb - b, bx + bb, bx - b):
+                    moeglich.append((nx, ny, b, h))
+    frei = [k for k in moeglich if not any(ueberlappt(k, a) for a in andere) and any(beruehrt(k, a) for a in andere)]
+    return min(frei, key=lambda k: (k[0] - x) ** 2 + (k[1] - y) ** 2)
+
+
+def rechteck(s):
+    return (s.x, s.y, s.b, s.h)
+
+
+def ordnen(schirme, zuletzt=None):
+    """Alle aktiven Bildschirme lueckenlos und ohne Ueberlappung, linke obere Ecke bei 0/0.
+    zuletzt: dieser Bildschirm wurde bewegt oder vergroessert, die anderen bleiben moeglichst liegen."""
+    aktive = [s for s in schirme if s.aktiv]
+    reihe = sorted(aktive, key=lambda s: (s is zuletzt, not s.haupt))
+    fest = []
+    for s in reihe:
+        r = rechteck(s)
+        if fest and (any(ueberlappt(r, f) for f in fest) or not any(beruehrt(r, f) for f in fest)):
+            r = einrasten(r, fest)
+        s.x, s.y = r[0], r[1]
+        fest.append((s.x, s.y, s.b, s.h))
+    if aktive:
+        lx, oy = min(s.x for s in aktive), min(s.y for s in aktive)
+        for s in aktive:
+            s.x, s.y = s.x - lx, s.y - oy
+    return schirme
+
+
+def neue_groesse(schirme, s, breite, gdk):
+    """Groesse aendern; Nachbarn ruecken mit (wer rechts oder unten anlag, liegt danach wieder dort an)."""
+    alt = rechteck(s)
+    groesse_setzen(s, breite, gdk)
+    nachruecken(schirme, s, alt)
+
+
+def nachruecken(schirme, s, alt):
+    db, dh = s.b - alt[2], s.h - alt[3]
+    for a in schirme:
+        if a is s or not a.aktiv:
+            continue
+        if a.x >= alt[0] + alt[2]:
+            a.x += db
+        elif a.y >= alt[1] + alt[3]:
+            a.y += dh
+    ordnen(schirme, None if s.haupt else s)
+
+
+def ist_synchron(schirme):
+    a = [s for s in schirme if s.aktiv]
+    return len(a) > 1 and all((s.x, s.y) == (a[0].x, a[0].y) for s in a)
+
+
+def erweitern(schirme, gdk, grenze=GROESSE_MAX, neu=None):
+    """Erweiterter Schreibtisch. neu: nur diese Bildschirme frisch einrichten, sonst alle.
+    Der eingebaute Bildschirm ist das Hauptdisplay, die anderen kommen rechts daneben."""
+    if neu is None:
+        neu = list(schirme)
+    for s in neu:
+        s.modus, s.drehung, s.skala = bester_modus(s), 0, 1.0
+        if s.modus:
+            groesse_setzen(s, standard_breite(s, gdk), gdk)
+    fest = [s for s in schirme if s not in neu and s.aktiv]
+    rechts = max((s.x + s.b for s in fest), default=0)
+    for s in sorted(neu, key=lambda s: (not s.eingebaut, s.name)):
+        if not s.modus:
+            continue
+        if rechts + s.b > grenze:                      # passt nicht mehr: ohne Vergroesserung versuchen
+            s.skala = min(1.0, s.skala)
+            s.platz()
+        s.x, s.y = rechts, 0
+        rechts += s.b
+    if not any(s.haupt and s.aktiv for s in schirme) or len(neu) == len(schirme):
+        haupt = next((s for s in schirme if s.eingebaut and s.aktiv), None) or next((s for s in schirme if s.aktiv), None)
+        for s in schirme:
+            s.haupt = s is haupt
+    return ordnen(schirme)
+
+
+def synchron(schirme):
+    """Alle zeigen dasselbe: Modi mit gleichem Seitenverhaeltnis, damit nichts verzerrt ist, sonst je der beste."""
+    aktive = [s for s in schirme if s.modi]
+    if len(aktive) < 2:
+        return schirme
+    basis = next((s for s in aktive if s.eingebaut), aktive[0])
+    bester = None
+    for m in basis.modi:
+        wahl = [m]
+        for s in aktive:
+            if s is basis:
+                continue
+            passt = [n for n in s.modi if abs(n.b / n.h - m.b / m.h) < 0.01 and n.rate >= RATE_MIN]
+            if not passt:
+                break
+            wahl.append(max(passt, key=lambda n: (n.b * n.h <= m.b * m.h, n.b * n.h if n.b * n.h <= m.b * m.h
+                                                  else -n.b * n.h, min(n.rate, 60.5))))
+        else:
+            # der Bildschirm, der am meisten Aufloesung verliert, entscheidet (nicht 1280 x 800 auf einem 4K-Schirm)
+            nat = [t.nativ.b * t.nativ.h for t in [basis] + [t for t in aktive if t is not basis]]
+            guete = (m.rate >= RATE_MIN, min(w.b * w.h / n for w, n in zip(wahl, nat)), m.b * m.h)
+            if bester is None or guete > bester[0]:
+                bester = (guete, wahl)
+    reihe = [basis] + [s for s in aktive if s is not basis]
+    wahl = bester[1] if bester else [bester_modus(s) for s in reihe]
+    for s, m in zip(reihe, wahl):
+        s.modus, s.drehung = m, 0
+        s.skala = wahl[0].b / m.b
+        s.platz()
+        s.x = s.y = 0
+        s.haupt = s is basis
+    return schirme
+
+
+# ---------------------------------------------------------------- Profile von Xfce
+def profil_name(schirme):
+    ein = [s for s in schirme if s.eingebaut]
+    rest = [s.titel for s in schirme if not s.eingebaut]
+    return " + ".join((["MacBook"] if ein else []) + rest)
+
+
+def profile(kanal):
+    """{Kennung: {Ausgang: Pruefsumme}} aller Profile ausser Default und Fallback."""
+    aus = {}
+    for p in kanal:
+        t = p.split("/")
+        if len(t) == 3 and t[1] not in ("Default", "Fallback", "Schemes"):
+            aus.setdefault(t[1], {})[t[2]] = kanal.get(p + "/EDID", "")
+    return aus
+
+
+def passende(kanal, schirme):
+    """Profile genau fuer diese Bildschirme (gleiche Regel wie xfsettingsd)."""
+    da = sorted(s.pruefsumme for s in schirme)
+    return [k for k, v in profile(kanal).items() if sorted(v.values()) == da]
+
+
+def profil_waehlen(kanal, schirme):
+    p = passende(kanal, schirme)
+    aktiv = kanal.get("/ActiveProfile", "")
+    if aktiv in p:
+        return aktiv
+    return sorted(p)[0] if p else None
+
+
+def schreiben(kennung, schirme):
+    gut = True
+    for s in schirme:
+        p = "/%s/%s" % (kennung, s.name)
+        w = [("", "string", s.titel), ("/Active", "bool", s.aktiv), ("/EDID", "string", s.pruefsumme)]
+        if s.aktiv:
+            w += [("/Resolution", "string", "%dx%d" % (s.modus.b, s.modus.h)),
+                  ("/RefreshRate", "double", s.modus.rate), ("/Rotation", "int", s.drehung),
+                  ("/Reflection", "string", "0"), ("/Primary", "bool", s.haupt),
+                  ("/Scale/X", "double", s.skala), ("/Scale/Y", "double", s.skala),
+                  ("/Position/X", "int", s.x), ("/Position/Y", "int", s.y)]
+        for eig, typ, wert in w:
+            gut = xset("displays", p + eig, typ, wert) and gut
+    return gut
+
+
+def merken(schirme, kanal=None):
+    """Anordnung fuer genau diese Bildschirme merken und anwenden."""
+    kanal = kanal_lesen() if kanal is None else kanal
+    kennung = profil_waehlen(kanal, schirme)
+    if not kennung:
+        name = profil_name(schirme)
+        # zwei gleiche Bildschirme heissen gleich: die Kennungen gehoeren mit in den Schluessel
+        kennung = hashlib.sha1((name + "".join(sorted(s.pruefsumme for s in schirme))).encode()).hexdigest()
+        xset("displays", "/" + kennung, "string", name)
+    gut = schreiben(kennung, schirme)
+    # beim Aufklappen des Deckels und ohne passendes Profil liest Xfce nur "Default"
+    schreiben("Default", schirme)
+    return anwenden(kennung) and gut
+
+
+def anwenden(kennung):
+    return xset("displays", "/Schemes/Apply", "string", kennung)
+
+
+def aus_profil(kanal, kennung, schirme):
+    """Gemerkte Werte in die Schirme eintragen. False, wenn etwas nicht (mehr) passt."""
+    for s in schirme:
+        p = "/%s/%s" % (kennung, s.name)
+        if kanal.get(p + "/Active") == "false":
+            s.modus = None
+            continue
+        m = re.match(r"^(\d+)x(\d+)$", kanal.get(p + "/Resolution", ""))
+        try:
+            rate = float(kanal.get(p + "/RefreshRate", "").replace(",", "."))
+            s.skala = float(kanal.get(p + "/Scale/X", "1").replace(",", ".")) or 1.0
+            s.x, s.y = int(kanal.get(p + "/Position/X", "0")), int(kanal.get(p + "/Position/Y", "0"))
+            s.drehung = int(kanal.get(p + "/Rotation", "0"))
+        except ValueError:
+            return False
+        if not m:
+            return False
+        s.modus = next((o for o in s.modi if (o.b, o.h) == (int(m.group(1)), int(m.group(2)))
+                        and abs(o.rate - rate) < 0.02), None)
+        if s.modus is None:
+            return False
+        s.haupt = kanal.get(p + "/Primary") == "true"
+        s.platz()
+    return True
+
+
+# ---------------------------------------------------------------- Deckel
+def deckel_zu():
+    return any("closed" in lesen(p) for p in glob.glob("/proc/acpi/button/lid/*/state"))
+
+
+def am_netz():
+    netz = [lesen(os.path.join(os.path.dirname(p), "online")) for p in glob.glob("/sys/class/power_supply/*/type")
+            if lesen(p) == "Mains"]
+    return "1" in netz or not netz
+
+
+def deckel_einstellen(extern):
+    """Mit externem Bildschirm am Netzteil laeuft der Mac zugeklappt weiter. Xfce schlaeft sonst immer ein, nur bei
+    "sperren" (3) laesst es ihn mit zweitem Bildschirm in Ruhe. Die eigene Wahl steht solange in DECKEL_DATEI."""
+    vorher = lesen(DECKEL_DATEI)
+    if extern and not os.path.exists(DECKEL_AUS):
+        jetzt = xget("xfce4-power-manager", DECKEL_AC)
+        if jetzt == "1":
+            os.makedirs(KONF, exist_ok=True)
+            with open(DECKEL_DATEI, "w", encoding="utf-8") as f:
+                f.write(jetzt + "\n")
+            xset("xfce4-power-manager", DECKEL_AC, "uint", 3)
+    elif vorher:
+        if vorher.isdigit():
+            xset("xfce4-power-manager", DECKEL_AC, "uint", int(vorher))
+        try:
+            os.unlink(DECKEL_DATEI)
+        except OSError:
+            pass
+
+
+def deckel_pruefen(extern):
+    """Zugeklappt und Bildschirm oder Netzteil abgezogen: schlafen, wie am Mac."""
+    war = os.path.exists(MARKE)
+    if extern:
+        open(MARKE, "w").close()
+    elif war:
+        os.unlink(MARKE)
+    if not war or not deckel_zu() or (extern and am_netz()):
+        return False
+    vorher = lesen(DECKEL_DATEI) or xget("xfce4-power-manager", DECKEL_AC)
+    if am_netz() and vorher != "1":          # "laeuft zugeklappt weiter" ist ausdruecklich gewaehlt
+        return False
+    return ok("systemctl", "suspend")
+
+
+# ---------------------------------------------------------------- Menueleiste auf jedem Bildschirm
+LEISTE_AUS = os.path.join(KONF, "leiste-nur-hauptdisplay")   # gibt es die Datei: nur eine Menueleiste
+XFCE_LEISTE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "xfce4/panel")
+LEISTE_AB = 101         # Nummern der Leisten fuer weitere Bildschirme (die eigenen der Benutzer beginnen bei 1)
+PLUGIN_AB = 1000        # Plugin 7 der Menueleiste heisst auf der ersten Kopie 1007, auf der zweiten 2007
+# Der Statusbereich (systray, xapp) kann nur einmal da sein, er bleibt auf dem Hauptdisplay
+LEISTE_TEILE = ("launcher", "separator", "appmenu", "genmon", "clock", "datetime", "boskoop-leiste",
+                "boskoop-leiste-wlan", "boskoop-leiste-bluetooth", "boskoop-leiste-akku")
+
+
+def leiste_xfconf():
+    """Einstellungen der Xfce-Leisten mit Typen, direkt von xfconfd: {Eigenschaft: GLib.Variant}"""
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+
+    def ruf(was, sig, *werte):
+        return bus.call_sync("org.xfce.Xfconf", "/org/xfce/Xfconf", "org.xfce.Xfconf", was,
+                             GLib.Variant(sig, werte), None, 0, 5000, None)
+    v = ruf("GetAllProperties", "(ss)", "xfce4-panel", "/").get_child_value(0)
+    alle = {}
+    for i in range(v.n_children()):
+        e = v.get_child_value(i)
+        alle[e.get_child_value(0).get_string()] = e.get_child_value(1).get_variant()
+    return alle, ruf
+
+
+def leisten_soll(alle, ausgaenge):
+    """Was in xfconf stehen soll: die Menueleiste noch einmal je weiterem Bildschirm.
+    -> ({Eigenschaft: (Signatur, Wert)}, [(altes Plugin, neues Plugin, Art)], Nummer der Menueleiste)"""
+    haupt = None
+    for p in sorted(alle, key=lambda p: (len(p), p)):
+        m = re.match(r"^/panels/panel-(\d+)/position$", p)
+        if m and int(m.group(1)) < LEISTE_AB and re.match(r"p=(6|7|8);", alle[p].get_string()):
+            haupt = int(m.group(1))
+            break
+    if haupt is None or "/panels/panel-%d/plugin-ids" % haupt not in alle:
+        return {}, [], None
+    quelle = "/panels/panel-%d/" % haupt
+    ids = [w.get_int32() if w.get_type_string() == "i" else int(w.unpack()) for w in _feld(alle[quelle + "plugin-ids"])]
+    soll, kopien = {}, []
+    for nr, ausgang in enumerate(ausgaenge):
+        ziel = "/panels/panel-%d/" % (LEISTE_AB + nr)
+        for p, w in alle.items():
+            if p.startswith(quelle) and p != quelle + "plugin-ids":
+                soll[ziel + p[len(quelle):]] = w
+        neue = []
+        for i in ids:
+            art = alle.get("/plugins/plugin-%d" % i)
+            art = art.get_string() if art is not None and art.get_type_string() == "s" else ""
+            if art not in LEISTE_TEILE:
+                continue
+            n = PLUGIN_AB * (nr + 1) + i
+            neue.append(n)
+            kopien.append((i, n, art))
+            for p, w in alle.items():
+                if p == "/plugins/plugin-%d" % i or p.startswith("/plugins/plugin-%d/" % i):
+                    soll["/plugins/plugin-%d" % n + p[len("/plugins/plugin-%d" % i):]] = w
+        soll[ziel + "plugin-ids"] = neue
+        soll[ziel + "output-name"] = ausgang
+    return soll, kopien, haupt
+
+
+def _feld(v):
+    aus = []
+    for i in range(v.n_children()):
+        k = v.get_child_value(i)
+        aus.append(k.get_variant() if k.get_type_string() == "v" else k)
+    return aus
+
+
+def _klar(v):
+    return v.print_(True) if hasattr(v, "print_") else repr(v)
+
+
+def leisten(schirme):
+    """Jeder weitere Bildschirm bekommt oben dieselbe Menueleiste (Xfce kann mehrere Leisten, je mit festem Ausgang).
+    Ist der Bildschirm nicht da, blendet Xfce seine Leiste selbst aus; angelegt wird sie also nur einmal."""
+    from gi.repository import GLib
+    alle, ruf = leiste_xfconf()
+    aktive = [s for s in schirme if s.aktiv]
+    weitere = [] if ist_synchron(schirme) or os.path.exists(LEISTE_AUS) else [s.name for s in aktive if not s.haupt]
+    if aktive and not any(s.haupt for s in aktive):
+        weitere = weitere[1:]
+    liste = [w.unpack() for w in _feld(alle["/panels"])] if "/panels" in alle and alle["/panels"].is_container() else []
+    if not liste:
+        return False
+    da = [n for n in liste if n >= LEISTE_AB]
+    # vorhandene Kopien behalten, auch wenn gerade kein Bildschirm da ist ("-" gibt es nie: Xfce blendet sie aus)
+    ziele = weitere + ["-"] * max(0, len(da) - len(weitere))
+    if not ziele:
+        return False
+    soll, kopien, haupt = leisten_soll(alle, ziele)
+    if haupt is None:
+        return False
+    # auf dem Hauptdisplay bleibt die eigentliche Menueleiste, egal wo es liegt
+    if weitere and "/panels/panel-%d/output-name" % haupt not in alle:
+        ruf("SetProperty", "(ssv)", "xfce4-panel", "/panels/panel-%d/output-name" % haupt, GLib.Variant("s", "Primary"))
+    neu_laden = len(ziele) > len(da)
+    ist = {p: w for p, w in alle.items() if re.match(r"^/panels/panel-1\d\d/", p) or re.match(r"^/plugins/plugin-\d{4,}(/|$)", p)}
+
+    def wert(w):
+        if isinstance(w, list):
+            return GLib.Variant("av", [GLib.Variant("i", i) for i in w])
+        return GLib.Variant("s", w) if isinstance(w, str) else w
+    soll = {p: wert(w) for p, w in soll.items()}
+    for p in sorted(ist, reverse=True):
+        if p not in soll:
+            ruf("ResetProperty", "(ssb)", "xfce4-panel", p, False)
+            neu_laden = True
+    for p in sorted(soll):
+        if p not in ist or _klar(ist[p]) != _klar(soll[p]):
+            ruf("SetProperty", "(ssv)", "xfce4-panel", p, soll[p])
+            neu_laden = neu_laden or p.endswith("/plugin-ids") or p.startswith("/plugins/")
+    for alt, neu, art in kopien:                 # Starter haben einen Ordner, genmon eine Datei je Plugin
+        for a, n in ((("%s-%d" % (art, alt)), "%s-%d" % (art, neu)), ("%s-%d.rc" % (art, alt), "%s-%d.rc" % (art, neu))):
+            neu_laden = _kopieren(os.path.join(XFCE_LEISTE, a), os.path.join(XFCE_LEISTE, n)) or neu_laden
+    neue_liste = [n for n in liste if n < LEISTE_AB] + [LEISTE_AB + i for i in range(len(ziele))]
+    if neue_liste != liste:
+        ruf("SetProperty", "(ssv)", "xfce4-panel", "/panels", wert(neue_liste))
+    if neu_laden and run("pgrep", "-u", str(os.getuid()), "-x", "xfce4-panel").strip():
+        ok("xfce4-panel", "-r")
+    return neu_laden
+
+
+def _kopieren(von, nach):
+    """Datei oder flachen Ordner kopieren; True, wenn sich etwas geaendert hat."""
+    if os.path.isfile(von):
+        with open(von, "rb") as f:
+            neu = f.read()
+        try:
+            with open(nach, "rb") as f:
+                if f.read() == neu:
+                    return False
+        except OSError:
+            pass
+        os.makedirs(os.path.dirname(nach), exist_ok=True)
+        with open(nach, "wb") as f:
+            f.write(neu)
+        return True
+    anders = False
+    if os.path.isdir(von):
+        da = set(os.listdir(von))
+        for n in da:
+            anders = _kopieren(os.path.join(von, n), os.path.join(nach, n)) or anders
+        for n in set(os.listdir(nach)) - da if os.path.isdir(nach) else ():
+            os.unlink(os.path.join(nach, n))
+            anders = True
+    return anders
+
+
+# ---------------------------------------------------------------- nach dem Umstecken
+def stand(grund=""):
+    schirme, grenze = schirme_lesen()
+    if not schirme:
+        return
+    extern = any(not s.eingebaut for s in schirme)
+    if deckel_pruefen(extern):
+        deckel_einstellen(extern)
+        return
+    deckel_einstellen(extern)
+    if xget("displays", "/Notify") == "0":       # "Beim Anstecken: nichts tun" ist ausdruecklich gewaehlt
+        return
+    if any(not s.pruefsumme for s in schirme):
+        return                                    # ohne Kennung (virtuelle Maschine) kann Xfce nichts wiederfinden
+    kanal = kanal_lesen()
+    treffer = passende(kanal, schirme)
+    if len(treffer) == 1 and grund != "aufgeklappt":
+        return                                    # hat xfsettingsd schon angewendet
+    if treffer:
+        if not deckel_zu():
+            anwenden(profil_waehlen(kanal, schirme))
+        return
+    if deckel_zu() or (not extern and grund not in ("abgesteckt", "aufgeklappt")):
+        return
+    # der eingebaute Bildschirm behaelt seine Groesse; nur nach dem Synchronisieren wieder volle Aufloesung
+    fest = [s for s in schirme if s.eingebaut and s.modus and (s.modus.b, s.modus.h) == (s.nativ.b, s.nativ.h)]
+    for s in fest:
+        s.x = s.y = 0
+        s.haupt = True
+    for s in schirme:
+        s.haupt = s in fest
+    merken(erweitern(schirme, gdk_faktor(), grenze, neu=[s for s in schirme if s not in fest]), kanal)
+
+
+def main():
+    was = sys.argv[1] if len(sys.argv) > 1 else ""
+    if was == "stand":
+        stand(sys.argv[2] if len(sys.argv) > 2 else "")
+        if not deckel_zu():
+            time.sleep(0.5)          # xfsettingsd stellt die Bildschirme gerade um
+            leisten(schirme_lesen()[0])
+    elif was in ("erweitern", "synchron"):
+        schirme, grenze = schirme_lesen()
+        merken(erweitern(schirme, gdk_faktor(), grenze) if was == "erweitern" else synchron(schirme))
+    elif was == "leisten":
+        leisten(schirme_lesen()[0])
+    elif was == "lage":
+        schirme, grenze = schirme_lesen()
+        gdk = gdk_faktor()
+        print(json.dumps([dict(name=s.name, titel=s.titel, kennung=s.pruefsumme, haupt=s.haupt, aktiv=s.aktiv,
+                               platz=rechteck(s), skala=round(s.skala, 4), drehung=s.drehung,
+                               rate=round(s.modus.rate, 2) if s.modus else 0, sieht_aus_wie=groesse_jetzt(s, gdk),
+                               groessen=groessen(s, gdk, grenze)) for s in schirme], indent=1, ensure_ascii=False))
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
