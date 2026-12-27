@@ -10,6 +10,9 @@
   nur auf dem Hauptdisplay (Xfce kann den Systembereich nur einmal zeigen). Aus: `~/.config/boskoop/leiste-nur-hauptdisplay`.
 - **Zugeklappt weiterlaufen:** mit Netzteil und externem Bildschirm schläft der Mac beim Zuklappen nicht. Die eigene Wahl für
   den Deckel kommt zurück, wenn der Bildschirm ab ist. Aus: `~/.config/boskoop/deckel-immer-schlafen`.
+- **Anmeldeschirm:** `boskoop-anmelde-bildschirme` (lightdm `display-setup-script`) stellt die Anordnung schon vor der
+  Anmeldung her. Sonst wählt der X-Server oft für alle eine kleine gemeinsame Auflösung (1024 × 768, verzerrt) und Xfce
+  stellt nach dem Passwort noch einmal um. Gemerkt wird beim Abmelden in `/var/lib/boskoop/anmelde-bildschirme.json`.
 - **Hintergrundbild:** ein neuer Bildschirm bekommt das Bild des Hauptdisplays.
 
 Einstellen: Systemeinstellungen › Displays (nutzt dieselbe Datei als Modul). `boskoop-dock-folgt` (`../plank-stapel`) merkt das

@@ -350,6 +350,10 @@ put $BAU/boskoop-dock-folgt                   usr/local/bin/boskoop-dock-folgt 7
 put $C/programme/plank-stapel/boskoop-dock-folgt.desktop etc/xdg/autostart/boskoop-dock-folgt.desktop 644
 # mehrere Bildschirme wie am Mac: Anordnung merken, Menueleiste ueberall, Deckel zu mit Bildschirm (ruft boskoop-dock-folgt auf)
 put $C/programme/bildschirme/boskoop-bildschirme usr/local/bin/boskoop-bildschirme 755
+# ... und schon am Anmeldeschirm so angeordnet
+put $C/programme/bildschirme/boskoop-anmelde-bildschirme    usr/local/sbin/boskoop-anmelde-bildschirme 755
+put $C/programme/bildschirme/boskoop-anmelde-bildschirme.py usr/lib/boskoop/anmelde-bildschirme.py 644
+put $C/programme/bildschirme/lightdm-bildschirme.conf       usr/share/lightdm/lightdm.conf.d/62-boskoop-bildschirme.conf 644
 # Mauszeiger zuckt nicht mehr, wenn ein Bildschirm skaliert ist (Modul fuer den X-Server)
 sh $C/programme/zeiger/bauen.sh "$BAU/libboskoopzeiger.so"
 put $BAU/libboskoopzeiger.so                      usr/lib/xorg/modules/extensions/libboskoopzeiger.so 644

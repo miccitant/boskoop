@@ -7,6 +7,8 @@ D=/usr/share/backgrounds/boskoop
 CONF=/etc/lightdm/slick-greeter.conf
 U=${USER:-}
 [ -n "$U" ] && [ "$U" != lightdm ] || exit 0
+# Anordnung der Bildschirme fuer den Anmeldeschirm aufheben (lightdm gibt DISPLAY und XAUTHORITY mit)
+[ -z "$DISPLAY" ] || [ ! -x /usr/local/sbin/boskoop-anmelde-bildschirme ] || /usr/local/sbin/boskoop-anmelde-bildschirme merken
 # AccountsService speichert BackgroundFile im Abschnitt [User] unter dem Schluessel "Background" (manche Fassungen
 # auch als BackgroundFile, teils in einfachen Anfuehrungszeichen)
 bild=$(sed -n "s/^Background\(File\)\{0,1\}=//p" "/var/lib/AccountsService/users/$U" 2>/dev/null | head -1)
