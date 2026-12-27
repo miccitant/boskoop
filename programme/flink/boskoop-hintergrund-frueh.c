@@ -3,8 +3,9 @@
  * Nach dem Passwort startet zuerst der Fenstermanager mit seinem Compositor. Der malt alles, was noch kein Fenster
  * ist, mit dem Hintergrund aus _XROOTPMAP_ID, und den gibt es erst, wenn xfdesktop sein Bild geladen hat
  * (gemessen: 4,5 s spaeter). Bis dahin war der Bildschirm schwarz: das Flackern nach dem Anmelden.
- * Dieses Programm legt das Bild (oder die Farbe) des Hauptbildschirms aus xfce4-desktop.xml sofort als Hintergrund des Bildschirms an (gefuellt und
- * mittig beschnitten wie "Vergroessert") und raeumt sich weg, sobald xfdesktop seinen eigenen Hintergrund setzt.
+ * Dieses Programm legt das Bild (oder die Farbe) jedes Bildschirms aus xfce4-desktop.xml sofort als Hintergrund an (gefuellt
+ * und mittig beschnitten wie "Vergroessert"). Stellt Xfce die Bildschirme danach noch um, malt es neu, sonst stuende das
+ * Bild gekachelt da. Es raeumt sich weg, sobald xfdesktop seinen eigenen Hintergrund setzt.
  * Gestartet aus /etc/X11/Xsession.d (im Hintergrund, vor der Xfce-Sitzung).
  *
  *   boskoop-hintergrund-frueh [BILD]
@@ -159,48 +160,73 @@ static void einstellungen_lesen(void)
     fclose(f);
 }
 
-/* Den Eintrag, den xfdesktop gleich zeigen wird: Hauptbildschirm (sonst der erste angeschlossene), Schreibtisch 1.
- * Frueher nahm dieses Programm einfach das erste Bild in der Datei. Stand dort noch ein Eintrag fuer einen anderen
- * Bildschirmnamen (z.B. eDP-1 aus der Vorlage, der Mac heisst aber LVDS-1), kam kurz ein altes Bild. */
-static Eintrag *eintrag_waehlen(Display *d, Window wurzel)
+/* Ein laufender Bildschirm: Name des Ausgangs und Platz auf dem gemeinsamen Schreibtisch */
+typedef struct
 {
-    char namen[8][128];
-    int n = 0, i, k;
+    char name[128];
+    int x, y, b, h;
+} Schirm;
+
+/* Laufende Bildschirme, Hauptbildschirm zuerst */
+static int schirme_lesen(Display *d, Window wurzel, Schirm *s, int max)
+{
+    int n = 0, i;
     XRRScreenResources *res = XRRGetScreenResourcesCurrent(d, wurzel);
     RROutput haupt = XRRGetOutputPrimary(d, wurzel);
 
-    if (res)
+    if (!res)
+        return 0;
+    for (i = 0; i < res->noutput && n < max; i++)
     {
-        for (i = 0; i < res->noutput && n < 8; i++)
+        XRROutputInfo *o = XRRGetOutputInfo(d, res, res->outputs[i]);
+        XRRCrtcInfo *c = o && o->connection == RR_Connected && o->crtc ? XRRGetCrtcInfo(d, res, o->crtc) : NULL;
+        if (c && c->width && c->height)
         {
-            XRROutputInfo *o = XRRGetOutputInfo(d, res, res->outputs[i]);
-            if (!o)
-                continue;
-            if (o->connection == RR_Connected && o->crtc)
+            Schirm neu;
+            snprintf(neu.name, sizeof neu.name, "%s", o->name);
+            neu.x = c->x;
+            neu.y = c->y;
+            neu.b = (int) c->width;
+            neu.h = (int) c->height;
+            if (res->outputs[i] == haupt && n > 0)
             {
-                /* Hauptbildschirm nach vorne */
-                if (res->outputs[i] == haupt && n > 0)
-                {
-                    memmove(namen[1], namen[0], sizeof namen[0] * (size_t) n);
-                    snprintf(namen[0], sizeof namen[0], "%s", o->name);
-                }
-                else
-                    snprintf(namen[n], sizeof namen[0], "%s", o->name);
-                n++;
+                memmove(&s[1], &s[0], sizeof *s * (size_t) n);
+                s[0] = neu;
             }
-            XRRFreeOutputInfo(o);
+            else
+                s[n] = neu;
+            n++;
         }
-        XRRFreeScreenResources(res);
+        if (c)
+            XRRFreeCrtcInfo(c);
+        if (o)
+            XRRFreeOutputInfo(o);
     }
+    XRRFreeScreenResources(res);
+    return n;
+}
+
+static Eintrag *eintrag_fuer(const char *monitor)
+{
+    Eintrag *beste = NULL;
+    int i;
+    for (i = 0; i < anzahl; i++)
+        if (!strcmp(eintraege[i].monitor, monitor) && (!beste || eintraege[i].arbeitsflaeche < beste->arbeitsflaeche))
+            beste = &eintraege[i];
+    return beste;
+}
+
+/* Der Eintrag, den xfdesktop gleich zeigen wird: Hauptbildschirm (sonst der erste angeschlossene), Schreibtisch 1.
+ * Frueher nahm dieses Programm einfach das erste Bild in der Datei. Stand dort noch ein Eintrag fuer einen anderen
+ * Bildschirmnamen (z.B. eDP-1 aus der Vorlage, der Mac heisst aber LVDS-1), kam kurz ein altes Bild. */
+static Eintrag *eintrag_waehlen(const Schirm *s, int n)
+{
+    int i, k;
     for (k = 0; k < n; k++)
     {
-        Eintrag *beste = NULL;
-        for (i = 0; i < anzahl; i++)
-            if (!strcmp(eintraege[i].monitor, namen[k])
-                && (!beste || eintraege[i].arbeitsflaeche < beste->arbeitsflaeche))
-                beste = &eintraege[i];
-        if (beste)
-            return beste;
+        Eintrag *e = eintrag_fuer(s[k].name);
+        if (e)
+            return e;
     }
     /* kein Eintrag fuer diesen Bildschirm: nur zeigen, wenn alle Eintraege dasselbe Bild haben, sonst lieber nichts
      * als ein falsches Bild */
@@ -215,80 +241,56 @@ static Eintrag *eintrag_waehlen(Display *d, Window wurzel)
     return &eintraege[i];
 }
 
-int main(int argc, char **argv)
+/* Bild oder Farbe eines Eintrags laden; NULL: lieber nichts zeigen */
+static GdkPixbuf *laden(const Eintrag *e)
 {
-    Display *d;
-    Window wurzel;
-    int b, h, tiefe, x, y;
-    char *datei;
-    GdkPixbuf *quelle, *bild;
-    double s;
-    Pixmap pm;
+    GdkPixbuf *p;
+    guint32 farbe = 0;
+    int i;
+
+    /* "Bild zufaellig wechseln" waehlt xfdesktop beim Start ein neues Bild: das gemerkte waere das alte */
+    if (!e || e->wechsel)
+        return NULL;
+    if (e->stil != 0)
+        return e->bild && *e->bild ? gdk_pixbuf_new_from_file(e->bild, NULL) : NULL;
+    /* nur eine Farbe: die zeigen (ohne gemerkte Farbe lieber nichts) */
+    if (e->farben < 3)
+        return NULL;
+    for (i = 0; i < 3; i++)
+    {
+        double f = e->farbe[i] < 0 ? 0 : e->farbe[i] > 1 ? 1 : e->farbe[i];
+        farbe = farbe << 8 | (guint32) (f * 255 + .5);
+    }
+    p = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, 1, 1);
+    gdk_pixbuf_fill(p, farbe << 8 | 0xff);
+    return p;
+}
+
+/* quelle auf einen Bildschirm malen: fuellen und mittig beschneiden (wie xfdesktop "Vergroessert") */
+static void malen(Display *d, Pixmap pm, GC gc, int tiefe, GdkPixbuf *quelle, const Schirm *s)
+{
+    int b = s->b, h = s->h, x, y, zs, kanaele;
+    double f = (double) b / gdk_pixbuf_get_width(quelle);
+    GdkPixbuf *bild;
     XImage *xi;
-    GC gc;
-    Atom xroot, esetroot;
     unsigned char *pix;
-    int zs, kanaele;
-    time_t ende;
+    char *speicher;
 
-    Eintrag *e = NULL;
-    double farbe[3] = {0, 0, 0};
-
-    if (!(d = XOpenDisplay(NULL)))
-        return 0;
-    wurzel = DefaultRootWindow(d);
-    b = DisplayWidth(d, DefaultScreen(d));
-    h = DisplayHeight(d, DefaultScreen(d));
-    tiefe = DefaultDepth(d, DefaultScreen(d));
-    if (tiefe != 24 && tiefe != 32)
-        return 0;
-
-    if (argc > 1)
-        datei = strdup(argv[1]);
-    else
-    {
-        einstellungen_lesen();
-        if (!(e = eintrag_waehlen(d, wurzel)))
-            return 0;
-        /* "Bild zufaellig wechseln" waehlt xfdesktop beim Start ein neues Bild: das gemerkte waere das alte */
-        if (e->wechsel)
-            return 0;
-        datei = e->stil == 0 ? NULL : e->bild;
-        if (e->stil == 0)
-        {
-            /* nur eine Farbe: die zeigen (ohne gemerkte Farbe lieber nichts) */
-            if (e->farben < 3)
-                return 0;
-            for (x = 0; x < 3; x++)
-                farbe[x] = e->farbe[x] < 0 ? 0 : e->farbe[x] > 1 ? 1 : e->farbe[x];
-        }
-        else if (!datei || !*datei)
-            return 0;
-    }
-
-    if (datei)
-    {
-        quelle = gdk_pixbuf_new_from_file(datei, NULL);
-        if (!quelle)
-            return 0;
-    }
-    else
-    {
-        quelle = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, 1, 1);
-        gdk_pixbuf_fill(quelle, ((guint32) (farbe[0] * 255 + .5) << 24) | ((guint32) (farbe[1] * 255 + .5) << 16)
-                                    | ((guint32) (farbe[2] * 255 + .5) << 8) | 0xff);
-    }
-    /* fuellen und mittig beschneiden (wie xfdesktop "Vergroessert") */
-    s = (double) b / gdk_pixbuf_get_width(quelle);
-    if ((double) h / gdk_pixbuf_get_height(quelle) > s)
-        s = (double) h / gdk_pixbuf_get_height(quelle);
-    bild = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, b, h);
+    if ((double) h / gdk_pixbuf_get_height(quelle) > f)
+        f = (double) h / gdk_pixbuf_get_height(quelle);
+    if (!(bild = gdk_pixbuf_new(GDK_COLORSPACE_RGB, FALSE, 8, b, h)))
+        return;
     gdk_pixbuf_scale(quelle, bild, 0, 0, b, h,
-                     -(gdk_pixbuf_get_width(quelle) * s - b) / 2, -(gdk_pixbuf_get_height(quelle) * s - h) / 2,
-                     s, s, GDK_INTERP_BILINEAR);
-    g_object_unref(quelle);
-
-    xi = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), tiefe, ZPixmap, 0, malloc((size_t) b * h * 4), b, h, 32, 0);
+                     -(gdk_pixbuf_get_width(quelle) * f - b) / 2, -(gdk_pixbuf_get_height(quelle) * f - h) / 2,
+                     f, f, GDK_INTERP_BILINEAR);
+    speicher = malloc((size_t) b * h * 4);
+    xi = speicher ? XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), tiefe, ZPixmap, 0, speicher, b, h, 32, 0) : NULL;
+    if (!xi)
+    {
+        free(speicher);
+        g_object_unref(bild);
+        return;
+    }
     pix = gdk_pixbuf_get_pixels(bild);
     zs = gdk_pixbuf_get_rowstride(bild);
     kanaele = gdk_pixbuf_get_n_channels(bild);
@@ -310,46 +312,149 @@ int main(int argc, char **argv)
             for (x = 0; x < b; x++, p += kanaele)
                 XPutPixel(xi, x, y, ((unsigned long) p[0] << 16) | (p[1] << 8) | p[2]);
     }
-    g_object_unref(bild);
-
-    pm = XCreatePixmap(d, wurzel, b, h, tiefe);
-    gc = XCreateGC(d, pm, 0, NULL);
-    XPutImage(d, pm, gc, xi, 0, 0, 0, 0, b, h);
+    XPutImage(d, pm, gc, xi, 0, 0, s->x, s->y, b, h);
     XDestroyImage(xi);
-    XFreeGC(d, gc);
+    g_object_unref(bild);
+}
 
-    /* nur setzen, wenn noch niemand (xfdesktop) einen Hintergrund gesetzt hat */
-    xroot = XInternAtom(d, "_XROOTPMAP_ID", False);
-    esetroot = XInternAtom(d, "ESETROOT_PMAP_ID", False);
-    XGrabServer(d);
+/* Bild fuer alle Bildschirme in der jetzigen Anordnung; None: nichts zu zeigen */
+static Pixmap hintergrund(Display *d, Window wurzel, GdkPixbuf *vorgabe)
+{
+    Schirm s[8];
+    int nr = DefaultScreen(d), tiefe = DefaultDepth(d, nr), n, i, k;
+    int b = 1, h = 1;
+    GdkPixbuf *haupt;
+    Pixmap pm;
+    GC gc;
+
+    /* nicht DisplayWidth(): das kennt eine Umstellung erst, wenn ihr Ereignis gelesen ist */
+    n = schirme_lesen(d, wurzel, s, 8);
+    if (n == 0)
     {
-        Atom typ;
-        int fmt;
-        unsigned long n, rest;
-        unsigned char *daten = NULL;
-        int schon = XGetWindowProperty(d, wurzel, xroot, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success
-                    && n == 1;
-        if (daten)
-            XFree(daten);
-        if (schon)
+        s[0] = (Schirm) {"", 0, 0, DisplayWidth(d, nr), DisplayHeight(d, nr)};
+        n = 1;
+    }
+    haupt = vorgabe ? g_object_ref(vorgabe) : laden(eintrag_waehlen(s, n));
+    if (!haupt)
+        return None;
+    {
+        Window w;
+        int x, y;
+        unsigned rand, t, wb, wh;
+        if (XGetGeometry(d, wurzel, &w, &x, &y, &wb, &wh, &rand, &t))
         {
-            XUngrabServer(d);
-            XCloseDisplay(d);
-            return 0;
+            b = (int) wb;
+            h = (int) wh;
         }
     }
-    XChangeProperty(d, wurzel, xroot, XA_PIXMAP, 32, PropModeReplace, (unsigned char *) &pm, 1);
-    XChangeProperty(d, wurzel, esetroot, XA_PIXMAP, 32, PropModeReplace, (unsigned char *) &pm, 1);
-    XSetWindowBackgroundPixmap(d, wurzel, pm);
-    XClearWindow(d, wurzel);
+    pm = XCreatePixmap(d, wurzel, b, h, tiefe);
+    gc = XCreateGC(d, pm, 0, NULL);
+    XSetForeground(d, gc, BlackPixel(d, nr));
+    XFillRectangle(d, pm, gc, 0, 0, b, h);
+    for (i = 0; i < n; i++)
+    {
+        GdkPixbuf *eigenes;
+        for (k = 0; k < i; k++)
+            if (s[k].x == s[i].x && s[k].y == s[i].y && s[k].b == s[i].b && s[k].h == s[i].h)
+                break;
+        if (k < i)
+            continue;                /* synchron: schon gemalt */
+        /* ohne eigenen Eintrag bekommt ein Bildschirm das Bild des Hauptbildschirms (wie boskoop-bildschirme) */
+        eigenes = i > 0 && !vorgabe ? laden(eintrag_fuer(s[i].name)) : NULL;
+        malen(d, pm, gc, tiefe, eigenes ? eigenes : haupt, &s[i]);
+        if (eigenes)
+            g_object_unref(eigenes);
+    }
+    XFreeGC(d, gc);
+    g_object_unref(haupt);
+    return pm;
+}
+
+/* Bild, auf das eine Eigenschaft des Wurzelfensters zeigt */
+static Pixmap gesetzt(Display *d, Window wurzel, Atom was)
+{
+    Atom typ;
+    int fmt;
+    unsigned long n, rest;
+    unsigned char *daten = NULL;
+    Pixmap pm = None;
+    if (XGetWindowProperty(d, wurzel, was, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success && n == 1)
+        pm = *(Pixmap *) daten;
+    if (daten)
+        XFree(daten);
+    return pm;
+}
+
+/* neu anzeigen, aber nur, solange noch niemand anders (xfdesktop) einen Hintergrund gesetzt hat; alt: unser voriger */
+static int anzeigen(Display *d, Window wurzel, Pixmap neu, Pixmap alt)
+{
+    Atom xroot = XInternAtom(d, "_XROOTPMAP_ID", False), esetroot = XInternAtom(d, "ESETROOT_PMAP_ID", False);
+    int frei;
+    XGrabServer(d);
+    frei = gesetzt(d, wurzel, xroot) == alt;
+    if (frei)
+    {
+        XChangeProperty(d, wurzel, xroot, XA_PIXMAP, 32, PropModeReplace, (unsigned char *) &neu, 1);
+        XChangeProperty(d, wurzel, esetroot, XA_PIXMAP, 32, PropModeReplace, (unsigned char *) &neu, 1);
+        XSetWindowBackgroundPixmap(d, wurzel, neu);
+        XClearWindow(d, wurzel);
+    }
     XUngrabServer(d);
+    XSync(d, False);
+    return frei;
+}
+
+static long long jetzt_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long) t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+int main(int argc, char **argv)
+{
+    Display *d;
+    Window wurzel;
+    GdkPixbuf *vorgabe = NULL;
+    Pixmap pm, alt = None;
+    Atom xroot, esetroot;
+    int tiefe, rr = 0, rr_fehler;
+    long long ende, umgestellt = 0;
+
+    if (!(d = XOpenDisplay(NULL)))
+        return 0;
+    wurzel = DefaultRootWindow(d);
+    tiefe = DefaultDepth(d, DefaultScreen(d));
+    if (tiefe != 24 && tiefe != 32)
+        return 0;
+    if (argc > 1)
+    {
+        if (!(vorgabe = gdk_pixbuf_new_from_file(argv[1], NULL)))
+            return 0;
+    }
+    else
+        einstellungen_lesen();
+
+    xroot = XInternAtom(d, "_XROOTPMAP_ID", False);
+    esetroot = XInternAtom(d, "ESETROOT_PMAP_ID", False);
     XSelectInput(d, wurzel, PropertyChangeMask);
-    XFlush(d);
+    if (XRRQueryExtension(d, &rr, &rr_fehler))
+        XRRSelectInput(d, wurzel, RRScreenChangeNotifyMask | RRCrtcChangeNotifyMask);
+    else
+        rr = -1000;
+
+    if (!(pm = hintergrund(d, wurzel, vorgabe)))
+        return 0;
+    if (!anzeigen(d, wurzel, pm, None))
+    {
+        XCloseDisplay(d);
+        return 0;
+    }
 
     /* warten, bis xfdesktop seinen Hintergrund setzt (hoechstens 60 s), dann aufraeumen: das Bild gehoert diesem
      * Programm und verschwindet mit ihm aus dem Speicher des X-Servers */
-    ende = time(NULL) + 60;
-    while (time(NULL) < ende)
+    ende = jetzt_ms() + 60000;
+    while (jetzt_ms() < ende)
     {
         while (XPending(d))
         {
@@ -357,57 +462,56 @@ int main(int argc, char **argv)
             XNextEvent(d, &ev);
             if (ev.type == PropertyNotify && ev.xproperty.atom == xroot)
             {
-                Atom typ;
-                int fmt;
-                unsigned long n, rest;
-                unsigned char *daten = NULL;
-                Pixmap jetzt = None;
-                if (XGetWindowProperty(d, wurzel, xroot, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success
-                    && n == 1)
-                    jetzt = *(Pixmap *) daten;
-                if (daten)
-                    XFree(daten);
-                if (jetzt != pm)
+                if (gesetzt(d, wurzel, xroot) != pm)
                     goto fertig;
             }
+            else if (ev.type == rr + RRScreenChangeNotify || ev.type == rr + RRNotify)
+            {
+                XRRUpdateConfiguration(&ev);
+                umgestellt = jetzt_ms();
+            }
+        }
+        /* Bildschirme umgestellt: kurz sammeln, dann in der neuen Anordnung malen */
+        if (umgestellt && jetzt_ms() - umgestellt >= 60)
+        {
+            Pixmap neu = hintergrund(d, wurzel, vorgabe);
+            umgestellt = 0;
+            if (neu)
+            {
+                if (!anzeigen(d, wurzel, neu, pm))
+                {
+                    XFreePixmap(d, neu);
+                    goto fertig;
+                }
+                /* das vorige Bild erst beim naechsten Mal wegnehmen: der Fenstermanager liest es vielleicht noch */
+                if (alt)
+                    XFreePixmap(d, alt);
+                alt = pm;
+                pm = neu;
+            }
+            continue;
         }
         {
             fd_set fds;
-            struct timeval tv = {1, 0};
+            struct timeval tv = {umgestellt ? 0 : 1, umgestellt ? 20000 : 0};
             FD_ZERO(&fds);
             FD_SET(ConnectionNumber(d), &fds);
             select(ConnectionNumber(d) + 1, &fds, NULL, NULL, &tv);
         }
     }
-    /* niemand hat uebernommen: Eigenschaften wegnehmen, damit nichts auf ein geloeschtes Bild zeigt */
+    /* niemand hat uebernommen: Eigenschaft wegnehmen, damit nichts auf ein geloeschtes Bild zeigt */
     XGrabServer(d);
-    {
-        Atom typ;
-        int fmt;
-        unsigned long n, rest;
-        unsigned char *daten = NULL;
-        if (XGetWindowProperty(d, wurzel, xroot, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success
-            && n == 1 && *(Pixmap *) daten == pm)
-            XDeleteProperty(d, wurzel, xroot);
-        if (daten)
-            XFree(daten);
-    }
+    if (gesetzt(d, wurzel, xroot) == pm)
+        XDeleteProperty(d, wurzel, xroot);
     XUngrabServer(d);
 fertig:
     /* ESETROOT nur entfernen, wenn es noch auf unser Bild zeigt */
-    {
-        Atom typ;
-        int fmt;
-        unsigned long n, rest;
-        unsigned char *daten = NULL;
-        if (XGetWindowProperty(d, wurzel, esetroot, 0, 1, False, XA_PIXMAP, &typ, &fmt, &n, &rest, &daten) == Success
-            && n == 1 && *(Pixmap *) daten == pm)
-            XDeleteProperty(d, wurzel, esetroot);
-        if (daten)
-            XFree(daten);
-    }
+    if (gesetzt(d, wurzel, esetroot) == pm)
+        XDeleteProperty(d, wurzel, esetroot);
     XSetWindowBackground(d, wurzel, BlackPixel(d, DefaultScreen(d)));
     XFreePixmap(d, pm);
+    if (alt)
+        XFreePixmap(d, alt);
     XCloseDisplay(d);
     return 0;
 }

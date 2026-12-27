@@ -1,0 +1,5 @@
+#!/bin/sh
+# boskoop: Bildschirme am Anmeldeschirm anordnen (Naeheres in boskoop-anmelde-bildschirme.py).
+# lightdm startet kein Anmeldefenster, wenn dieses Skript scheitert oder haengt: deshalb begrenzt und immer "0".
+timeout -k 1 8 /usr/bin/python3 -I /usr/lib/boskoop/anmelde-bildschirme.py "${1:-anwenden}" >&2
+exit 0
