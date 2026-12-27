@@ -1,0 +1,102 @@
+--- lib/PositionManager.vala
++++ lib/PositionManager.vala
+@@ -60,8 +60,8 @@
+ 			unowned Gdk.Screen screen = controller.window.get_screen ();
+ 			
+ 			controller.prefs.notify.connect (prefs_changed);
+-			screen.monitors_changed.connect (screen_changed);
+-			screen.size_changed.connect (screen_changed);
++			screen.monitors_changed.connect (screens_rearranged);
++			screen.size_changed.connect (screens_rearranged);
+ 			screen.composited_changed.connect (screen_composited_changed);
+ 			
+ 			// NOTE don't call update_monitor_geo to avoid a double-call of dockwindow.set_size on startup
+@@ -80,8 +80,10 @@
+ 		{
+ 			unowned Gdk.Screen screen = controller.window.get_screen ();
+ 			
+-			screen.monitors_changed.disconnect (screen_changed);
+-			screen.size_changed.disconnect (screen_changed);
++			screen.monitors_changed.disconnect (screens_rearranged);
++			screen.size_changed.disconnect (screens_rearranged);
++			if (rearranged_timer_id > 0U)
++				Source.remove (rearranged_timer_id);
+ 			screen.composited_changed.disconnect (screen_composited_changed);
+ 			controller.prefs.notify.disconnect (prefs_changed);
+ 			
+@@ -136,6 +138,32 @@
+ 			screen_changed (controller.window.get_screen ());
+ 		}
+ 
++		uint rearranged_timer_id = 0U;
++		int rearranged_checks = 0;
++		
++		/**
++		 * boskoop: right after displays were plugged in or rearranged the window manager still reports the
++		 * old work area (the menu bar moves later), so look again after one and after four seconds.
++		 */
++		void screens_rearranged (Gdk.Screen screen)
++		{
++			screen_changed (screen);
++			
++			rearranged_checks = 0;
++			if (rearranged_timer_id > 0U)
++				return;
++			
++			rearranged_timer_id = Gdk.threads_add_timeout (1000, () => {
++				rearranged_checks++;
++				if (rearranged_checks == 1 || rearranged_checks == 4)
++					screen_changed (controller.window.get_screen ());
++				if (rearranged_checks < 4)
++					return true;
++				rearranged_timer_id = 0U;
++				return false;
++			});
++		}
++		
+ 		void screen_changed (Gdk.Screen screen)
+ 		{
+ 			var old_monitor_geo = monitor_geo;
+@@ -152,8 +180,11 @@
+ 			if (old_monitor_geo.x == monitor_geo.x
+ 				&& old_monitor_geo.y == monitor_geo.y
+ 				&& old_monitor_geo.width == monitor_geo.width
+-				&& old_monitor_geo.height == monitor_geo.height)
++				&& old_monitor_geo.height == monitor_geo.height) {
++				// the struts count from the edge of the whole screen, which may have changed with another display
++				controller.window.update_struts ();
+ 				return;
++			}
+ 			
+ 			Logger.verbose ("PositionManager.monitor_geo_changed (%i,%i-%ix%i)",
+ 				monitor_geo.x, monitor_geo.y, monitor_geo.width, monitor_geo.height);
+@@ -164,6 +195,12 @@
+ 			update_regions ();
+ 			
+ 			thaw_notify ();
++			
++			// boskoop: a display that only moved keeps the size of the dock, so nothing above moves the window
++			controller.window.update_size_and_position ();
++#if HAVE_BARRIERS
++			controller.hide_manager.update_barrier ();
++#endif
+ 		}
+ 		
+ 		void screen_composited_changed (Gdk.Screen screen)
+--- lib/Widgets/DockWindow.vala
++++ lib/Widgets/DockWindow.vala
+@@ -943,6 +943,14 @@
+ 		}
+ 		
+ 		/**
++		 * Sets the struts again if they are used, e.g. after the size of the whole screen changed.
++		 */
++		public void update_struts ()
++		{
++			set_struts ();
++		}
++		
++		/**
+ 		 * Positions the popup menu.
+ 		 *
+ 		 * @param menu the popup menu to show

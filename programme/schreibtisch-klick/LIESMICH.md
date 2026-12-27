@@ -46,3 +46,9 @@ Gebaut wird `xfdesktop4` von der boskoop-Wache auf jedem Rechner (Kennung `+klic
 xfdesktop 4.18 übernimmt die eigenen Aktionen der Spürnase (Thunar-Erweiterungen, z. B. „Tags“) nur als flache
 Einträge: ein Eintrag mit Untermenü klappte am Schreibtisch nicht auf. Der Patch baut das Untermenü wie in der
 Spürnase nach, so dass Rechtsklick › Tags › Rot usw. auch auf dem Schreibtisch geht.
+
+## Ruhiges Hintergrundbild mit mehreren Bildschirmen (`bildschirme.patch`)
+
+xfdesktop warf bei jedem Umstellen der Bildschirme alle Hintergrundbilder weg und lud sie aus den Dateien neu; solange
+war der Schreibtisch leer. Jetzt wird ein passendes Bild weiterbenutzt, sonst steht es vergrößert da, bis das scharfe
+fertig ist. Die alten Bilder bleiben dafür höchstens 8 Sekunden im Speicher.
