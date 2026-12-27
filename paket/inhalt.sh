@@ -6,6 +6,7 @@
 #   gcc pkg-config rsync python3 libgtk-3-dev libx11-dev libxi-dev libxrandr-dev libxcomposite-dev
 #   libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev
 #   libxfixes-dev libxext-dev libcairo2-dev libpulse-dev libnm-dev libxfce4panel-2.0-dev
+#   xserver-xorg-dev
 # Regeln: keine Datei, die einem anderen Paket gehoert (dpkg wuerde abbrechen); nichts, was Benutzer
 # selbst einstellen (das bleibt in ihren Konten); Einstellungen in /etc, die man aendern darf
 # (leise.conf, wache.conf), kommen als Vorgabe nach /usr/share/boskoop/vorgaben (postinst ergaenzt sie).
@@ -349,6 +350,10 @@ put $BAU/boskoop-dock-folgt                   usr/local/bin/boskoop-dock-folgt 7
 put $C/programme/plank-stapel/boskoop-dock-folgt.desktop etc/xdg/autostart/boskoop-dock-folgt.desktop 644
 # mehrere Bildschirme wie am Mac: Anordnung merken, Menueleiste ueberall, Deckel zu mit Bildschirm (ruft boskoop-dock-folgt auf)
 put $C/programme/bildschirme/boskoop-bildschirme usr/local/bin/boskoop-bildschirme 755
+# Mauszeiger zuckt nicht mehr, wenn ein Bildschirm skaliert ist (Modul fuer den X-Server)
+sh $C/programme/zeiger/bauen.sh "$BAU/libboskoopzeiger.so"
+put $BAU/libboskoopzeiger.so                      usr/lib/xorg/modules/extensions/libboskoopzeiger.so 644
+put $C/programme/zeiger/20-boskoop-zeiger.conf    usr/share/X11/xorg.conf.d/20-boskoop-zeiger.conf 644
 # alle Aenderungen am Fenstermanager (vorher fehlten kacheln.patch und einblenden.patch, dann scheiterte der Neubau)
 for f in deb-bauen.sh $(cd $C/programme/fenster-genie && ls *.patch); do
     put $C/programme/fenster-genie/$f $W/fenster-genie/$f 644; done
