@@ -108,6 +108,7 @@ def xset(k, eig, typ, wert):
 
 
 b.xset = xset
+b.xsetzen = lambda k, liste: all([xset(k, *e) for e in liste])   # nie ins echte xfconf
 b.merken(b.erweitern(frisch(), 2), kanal)
 neu = {e: (("true" if w else "false") if isinstance(w, bool) else str(w)) for (k, e), w in geschrieben.items() if k == "displays"}
 kennung = neu["/Schemes/Apply"]
