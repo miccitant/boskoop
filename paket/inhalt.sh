@@ -347,6 +347,8 @@ put $C/programme/plank-stapel/boskoop-dock    usr/local/bin/boskoop-dock 755
 cc -O2 -o "$BAU/boskoop-dock-folgt" "$C/programme/plank-stapel/boskoop-dock-folgt.c" $(pkg-config --cflags --libs gio-2.0) -lX11 -lXi -lXrandr -lXfixes
 put $BAU/boskoop-dock-folgt                   usr/local/bin/boskoop-dock-folgt 755
 put $C/programme/plank-stapel/boskoop-dock-folgt.desktop etc/xdg/autostart/boskoop-dock-folgt.desktop 644
+# mehrere Bildschirme wie am Mac: Anordnung merken, Menueleiste ueberall, Deckel zu mit Bildschirm (ruft boskoop-dock-folgt auf)
+put $C/programme/bildschirme/boskoop-bildschirme usr/local/bin/boskoop-bildschirme 755
 # alle Aenderungen am Fenstermanager (vorher fehlten kacheln.patch und einblenden.patch, dann scheiterte der Neubau)
 for f in deb-bauen.sh $(cd $C/programme/fenster-genie && ls *.patch); do
     put $C/programme/fenster-genie/$f $W/fenster-genie/$f 644; done

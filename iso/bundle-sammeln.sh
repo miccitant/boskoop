@@ -57,6 +57,7 @@ fi
 rm -f  "$K/.config/xfce4/desktop/"icons.screen*.rc "$K/.config/gtk-3.0/bookmarks"
 X=$K/.config/xfce4/xfconf/xfce-perchannel-xml
 rm -f "$X/displays.xml" "$X/keyboard-layout.xml" "$X/xfce4-screenshooter.xml"   # Bildschirm/Tastatur waehlt jeder selbst
+cp "$C/config/skel/.config/xfce4/xfconf/xfce-perchannel-xml/displays.xml" "$X/displays.xml"   # nur: neuer Bildschirm erweitert ohne Nachfrage
 rm -f  "$K/.config/autostart/tastatur-auto.desktop" "$K/.config/systemd/user/tastatur-auto.service" \
        "$K/.config/systemd/user/default.target.wants/tastatur-auto.service"
 rm -f  "$K/.config/autostart/trackpad-richtung.desktop"

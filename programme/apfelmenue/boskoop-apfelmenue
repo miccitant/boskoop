@@ -197,8 +197,8 @@ class ApfelMenue:
             return True
         anzeige = Gdk.Display.get_default()
         seat = anzeige.get_default_seat()
-        _s, x, _y = seat.get_pointer().get_position()
-        monitor = anzeige.get_monitor_at_point(x, 0).get_geometry()
+        _s, x, y = seat.get_pointer().get_position()
+        monitor = anzeige.get_monitor_at_point(x, y).get_geometry()
         hoehe = leistenhoehe()
         rect = Gdk.Rectangle()
         rect.x, rect.y, rect.width, rect.height = monitor.x, monitor.y, 1, hoehe

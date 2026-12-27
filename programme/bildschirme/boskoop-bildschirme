@@ -716,6 +716,29 @@ def _kopieren(von, nach):
 
 
 # ---------------------------------------------------------------- nach dem Umstecken
+def hintergruende(schirme):
+    """Ein neuer Bildschirm bekommt dasselbe Hintergrundbild wie der Hauptbildschirm. xfdesktop traegt dort sonst das
+    Vorgabebild von Xfce ein; ein selbst gewaehltes Bild bleibt."""
+    aus = {}
+    for z in run("xfconf-query", "-c", "xfce4-desktop", "-l", "-v").splitlines():
+        t = z.split(None, 1)
+        m = re.match(r"/backdrop/screen0/monitor(.+)/workspace(\d+)/last-image$", t[0]) if t else None
+        if m:
+            aus[(m.group(1), int(m.group(2)))] = t[1].strip() if len(t) > 1 else ""
+    haupt = next((s.name for s in schirme if s.haupt), None)
+    vorbild = {n: bild for (mon, n), bild in aus.items() if mon == haupt and bild}
+    for s in schirme:
+        if s.name == haupt or not vorbild:
+            continue
+        for n, bild in vorbild.items():
+            jetzt = aus.get((s.name, n), "")
+            if jetzt != bild and (not jetzt or not os.path.exists(jetzt) or
+                                  jetzt.startswith(("/usr/share/backgrounds/xfce/", "/usr/share/xfce4/backdrops/"))):
+                w = "/backdrop/screen0/monitor%s/workspace%d" % (s.name, n)
+                xset("xfce4-desktop", w + "/last-image", "string", bild)
+                xset("xfce4-desktop", w + "/image-style", "int", 5)
+
+
 def stand(grund=""):
     schirme, grenze = schirme_lesen()
     if not schirme:
@@ -755,7 +778,9 @@ def main():
         stand(sys.argv[2] if len(sys.argv) > 2 else "")
         if not deckel_zu():
             time.sleep(0.5)          # xfsettingsd stellt die Bildschirme gerade um
-            leisten(schirme_lesen()[0])
+            schirme = schirme_lesen()[0]
+            leisten(schirme)
+            hintergruende(schirme)
     elif was in ("erweitern", "synchron"):
         schirme, grenze = schirme_lesen()
         merken(erweitern(schirme, gdk_faktor(), grenze) if was == "erweitern" else synchron(schirme))
