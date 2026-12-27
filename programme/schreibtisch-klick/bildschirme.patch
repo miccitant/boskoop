@@ -1,0 +1,374 @@
+--- src/xfce-backdrop.c
++++ src/xfce-backdrop.c
+@@ -133,6 +133,11 @@
+     GCancellable *cancellable;
+ 
+     guchar *image_buffer;
++
++    /* boskoop: wofuer geladen wird */
++    gchar *path;
++    gint width, height;
++    XfceBackdropImageStyle style;
+ };
+ 
+ enum
+@@ -1599,6 +1604,9 @@
+     if(image_data->image_buffer)
+         g_free(image_data->image_buffer);
+ 
++    g_free(image_data->path);
++    image_data->path = NULL;
++
+     if(image_data->loader)
+         g_object_unref(image_data->loader);
+ 
+@@ -1630,6 +1638,54 @@
+     return NULL;
+ }
+ 
++/* boskoop: laedt schon genau das richtige Bild? Dann nicht abbrechen und von vorne anfangen. */
++gboolean
++xfce_backdrop_is_loading(XfceBackdrop *backdrop)
++{
++    XfceBackdropImageData *image_data;
++
++    g_return_val_if_fail(XFCE_IS_BACKDROP(backdrop), FALSE);
++
++    image_data = backdrop->priv->image_data;
++    return image_data != NULL
++           && image_data->width == backdrop->priv->width
++           && image_data->height == backdrop->priv->height
++           && image_data->style == backdrop->priv->image_style
++           && g_strcmp0(image_data->path, backdrop->priv->image_path != NULL
++                                          ? backdrop->priv->image_path : DEFAULT_BACKDROP) == 0;
++}
++
++/* boskoop: dasselbe Bild, das den Bildschirm ganz fuellt (nur die Groesse darf anders sein) */
++gboolean
++xfce_backdrop_same_image(XfceBackdrop *backdrop,
++                         XfceBackdrop *old)
++{
++    g_return_val_if_fail(XFCE_IS_BACKDROP(backdrop) && XFCE_IS_BACKDROP(old), FALSE);
++
++    return old->priv->pix != NULL
++           && backdrop->priv->image_style == XFCE_BACKDROP_IMAGE_ZOOMED
++           && old->priv->image_style == XFCE_BACKDROP_IMAGE_ZOOMED
++           && g_strcmp0(backdrop->priv->image_path, old->priv->image_path) == 0;
++}
++
++/* boskoop: das fertige Bild eines frueheren Hintergrunds uebernehmen, wenn es genau passt */
++gboolean
++xfce_backdrop_adopt(XfceBackdrop *backdrop,
++                    XfceBackdrop *old)
++{
++    if(!xfce_backdrop_same_image(backdrop, old)
++       || backdrop->priv->pix != NULL
++       || old->priv->width != backdrop->priv->width
++       || old->priv->height != backdrop->priv->height
++       || backdrop->priv->color_style != old->priv->color_style
++       || !gdk_rgba_equal(&backdrop->priv->color1, &old->priv->color1)
++       || !gdk_rgba_equal(&backdrop->priv->color2, &old->priv->color2))
++        return FALSE;
++
++    backdrop->priv->pix = g_object_ref(old->priv->pix);
++    return TRUE;
++}
++
+ /**
+  * xfce_backdrop_generate_async:
+  * @backdrop: An #XfceBackdrop.
+@@ -1677,6 +1733,10 @@
+     image_data = g_new0(XfceBackdropImageData, 1);
+     backdrop->priv->image_data = image_data;
+ 
++    image_data->path = g_strdup(image_path);
++    image_data->width = backdrop->priv->width;
++    image_data->height = backdrop->priv->height;
++    image_data->style = backdrop->priv->image_style;
+     image_data->backdrop = backdrop;
+     g_object_ref(backdrop);
+     image_data->loader = gdk_pixbuf_loader_new();
+@@ -1859,7 +1919,8 @@
+ 
+         g_signal_emit(G_OBJECT(backdrop), backdrop_signals[BACKDROP_READY], 0);
+ 
+-        backdrop->priv->image_data = NULL;
++        if(backdrop->priv->image_data == image_data)
++            backdrop->priv->image_data = NULL;
+         xfce_backdrop_image_data_release(image_data);
+         g_free(image_data);
+         return;
+@@ -1974,7 +2035,8 @@
+     if(image)
+         g_object_unref(image);
+ 
+-    backdrop->priv->image_data = NULL;
++    if(backdrop->priv->image_data == image_data)
++        backdrop->priv->image_data = NULL;
+     xfce_backdrop_image_data_release(image_data);
+     g_free(image_data);
+ }
+--- src/xfce-backdrop.h
++++ src/xfce-backdrop.h
+@@ -148,6 +148,13 @@
+ 
+ GdkPixbuf *xfce_backdrop_get_pixbuf      (XfceBackdrop *backdrop);
+ 
++/* boskoop: Bilder ueber das Umstellen der Bildschirme retten */
++gboolean xfce_backdrop_is_loading        (XfceBackdrop *backdrop);
++gboolean xfce_backdrop_adopt             (XfceBackdrop *backdrop,
++                                          XfceBackdrop *old);
++gboolean xfce_backdrop_same_image        (XfceBackdrop *backdrop,
++                                          XfceBackdrop *old);
++
+ void xfce_backdrop_generate_async        (XfceBackdrop *backdrop);
+ 
+ void xfce_backdrop_clear_cached_image    (XfceBackdrop *backdrop);
+--- src/xfce-desktop.c
++++ src/xfce-desktop.c
+@@ -132,6 +132,11 @@
+ #endif
+ 
+     gchar *last_filename;
++
++    /* boskoop: Hintergruende von vor dem Umstellen der Bildschirme, bis die neuen fertig sind */
++    GList *alte_bilder;
++    guint alte_bilder_id;
++    guint scharf_id;
+ };
+ 
+ enum
+@@ -444,6 +449,153 @@
+     g_object_unref (bus);
+ }
+ 
++/* boskoop: Beim An- und Abstecken, Synchronisieren und Anordnen warf xfdesktop alle Hintergrundbilder weg und lud sie
++ * aus den Dateien neu, bei mehreren Meldungen des X-Servers auch mehrmals: der Schreibtisch wurde leer und das Bild
++ * sprang. Jetzt bleiben die alten Bilder kurz aufgehoben. Passt eins genau, wird es weiterbenutzt; sonst steht es
++ * passend vergroessert da, bis das scharfe fertig ist. */
++#define ALTE_BILDER_S 8
++
++/* Das Laden rechnet je nach Mac eine Weile und haelt solange das Zeichnen auf: erst das vergroesserte Bild zeigen,
++ * und erst wenn Ruhe ist, einmal die scharfen laden */
++#define SCHARF_MS 250
++
++static gboolean
++scharf_laden(gpointer user_data)
++{
++    XfceDesktop *desktop = XFCE_DESKTOP(user_data);
++    gint workspace = xfce_desktop_get_current_workspace(desktop);
++    guint i;
++
++    desktop->priv->scharf_id = 0;
++    if(desktop->priv->workspaces == NULL || workspace < 0 || workspace >= desktop->priv->nworkspaces)
++        return FALSE;
++
++    for(i = 0; i < xfce_workspace_get_n_backdrops(desktop->priv->workspaces[workspace]); i++) {
++        XfceBackdrop *backdrop = xfce_workspace_get_backdrop(desktop->priv->workspaces[workspace], i);
++        GdkPixbuf *pix = xfce_backdrop_get_pixbuf(backdrop);
++
++        if(pix != NULL)
++            g_object_unref(pix);
++        else if(!xfce_backdrop_is_loading(backdrop))
++            xfce_backdrop_generate_async(backdrop);
++    }
++    return FALSE;
++}
++
++static void
++alte_bilder_leeren(XfceDesktop *desktop)
++{
++    if(desktop->priv->alte_bilder_id != 0) {
++        g_source_remove(desktop->priv->alte_bilder_id);
++        desktop->priv->alte_bilder_id = 0;
++    }
++    g_list_free_full(desktop->priv->alte_bilder, g_object_unref);
++    desktop->priv->alte_bilder = NULL;
++}
++
++static gboolean
++alte_bilder_vorbei(gpointer user_data)
++{
++    XfceDesktop *desktop = XFCE_DESKTOP(user_data);
++
++    desktop->priv->alte_bilder_id = 0;
++    alte_bilder_leeren(desktop);
++    return FALSE;
++}
++
++static void
++alte_bilder_merken(XfceDesktop *desktop)
++{
++    gint workspace = xfce_desktop_get_current_workspace(desktop);
++    guint i, n;
++
++    if(workspace < 0 || workspace >= desktop->priv->nworkspaces)
++        return;
++
++    n = xfce_workspace_get_n_backdrops(desktop->priv->workspaces[workspace]);
++    for(i = 0; i < n; i++) {
++        XfceBackdrop *backdrop = xfce_workspace_get_backdrop(desktop->priv->workspaces[workspace], i);
++        GdkPixbuf *pix = backdrop != NULL ? xfce_backdrop_get_pixbuf(backdrop) : NULL;
++
++        if(pix != NULL) {
++            desktop->priv->alte_bilder = g_list_prepend(desktop->priv->alte_bilder, g_object_ref(backdrop));
++            g_object_unref(pix);
++        }
++    }
++    /* hoechstens vier aufheben (zwei Bildschirme vorher und nachher), jedes sind viele Megabyte */
++    while(g_list_length(desktop->priv->alte_bilder) > 4) {
++        GList *letztes = g_list_last(desktop->priv->alte_bilder);
++        g_object_unref(letztes->data);
++        desktop->priv->alte_bilder = g_list_delete_link(desktop->priv->alte_bilder, letztes);
++    }
++    if(desktop->priv->alte_bilder_id != 0)
++        g_source_remove(desktop->priv->alte_bilder_id);
++    desktop->priv->alte_bilder_id = g_timeout_add_seconds(ALTE_BILDER_S, alte_bilder_vorbei, desktop);
++}
++
++/* passendes fertiges Bild uebernehmen */
++static void
++altes_bild_uebernehmen(XfceDesktop *desktop,
++                       XfceBackdrop *backdrop)
++{
++    GList *l;
++
++    for(l = desktop->priv->alte_bilder; l != NULL; l = l->next) {
++        if(l->data != backdrop && xfce_backdrop_adopt(backdrop, XFCE_BACKDROP(l->data)))
++            return;
++    }
++}
++
++/* solange das scharfe Bild laedt: dasselbe Bild in anderer Groesse, gleich beschnitten */
++static gboolean
++altes_bild_zeigen(XfceDesktop *desktop,
++                  XfceBackdrop *backdrop,
++                  const GdkRectangle *monitor,
++                  cairo_region_t *clip_region)
++{
++    GdkPixbuf *pix = NULL;
++    cairo_t *cr;
++    GList *l;
++    gdouble faktor, b, h;
++
++    for(l = desktop->priv->alte_bilder; l != NULL && pix == NULL; l = l->next) {
++        if(l->data != backdrop && xfce_backdrop_same_image(backdrop, XFCE_BACKDROP(l->data)))
++            pix = xfce_backdrop_get_pixbuf(XFCE_BACKDROP(l->data));
++    }
++    if(pix == NULL)
++        return FALSE;
++
++    if(!desktop->priv->bg_surface && !create_bg_surface(desktop->priv->gscreen, desktop)) {
++        g_object_unref(pix);
++        return FALSE;
++    }
++
++    b = gdk_pixbuf_get_width(pix);
++    h = gdk_pixbuf_get_height(pix);
++    faktor = MAX(monitor->width / b, monitor->height / h);
++
++    cr = cairo_create(desktop->priv->bg_surface);
++    if(clip_region != NULL) {
++        gdk_cairo_region(cr, clip_region);
++        cairo_clip(cr);
++    }
++    gdk_cairo_rectangle(cr, monitor);
++    cairo_clip(cr);
++    cairo_translate(cr, monitor->x + (monitor->width - b * faktor) / 2,
++                    monitor->y + (monitor->height - h * faktor) / 2);
++    cairo_scale(cr, faktor, faktor);
++    gdk_cairo_set_source_pixbuf(cr, pix, 0, 0);
++    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
++    cairo_paint(cr);
++    cairo_destroy(cr);
++    g_object_unref(pix);
++
++    gtk_widget_queue_draw_area(GTK_WIDGET(desktop), monitor->x, monitor->y, monitor->width, monitor->height);
++    set_real_root_window_surface(desktop->priv->gscreen, desktop->priv->bg_surface);
++    gtk_widget_show(GTK_WIDGET(desktop));
++    return TRUE;
++}
++
+ static void
+ backdrop_changed_cb(XfceBackdrop *backdrop, gpointer user_data)
+ {
+@@ -453,7 +605,7 @@
+     GdkScreen *gscreen = desktop->priv->gscreen;
+     GdkDisplay *display;
+     gchar *new_filename = NULL;
+-    GdkRectangle rect;
++    GdkRectangle rect, ganz;
+     cairo_region_t *clip_region = NULL;
+     gint i, monitor = -1, current_workspace;
+     gint scale_factor;
+@@ -534,6 +686,8 @@
+ 
+     scale_factor = gtk_widget_get_scale_factor(GTK_WIDGET(desktop));
+     xfce_backdrop_set_size(backdrop, rect.width * scale_factor, rect.height * scale_factor);
++    ganz = rect;
++    altes_bild_uebernehmen(desktop, backdrop);
+ 
+     if(monitor > 0
+        && !xfce_workspace_get_xinerama_stretch(desktop->priv->workspaces[current_workspace])) {
+@@ -579,7 +733,13 @@
+ 
+         /* create the backdrop if needed */
+         if(!pix) {
+-            xfce_backdrop_generate_async(backdrop);
++            if(altes_bild_zeigen(desktop, backdrop, &ganz, clip_region)) {
++                if(desktop->priv->scharf_id != 0)
++                    g_source_remove(desktop->priv->scharf_id);
++                desktop->priv->scharf_id = g_timeout_add(SCHARF_MS, scharf_laden, desktop);
++            } else if(!xfce_backdrop_is_loading(backdrop)) {
++                xfce_backdrop_generate_async(backdrop);
++            }
+ 
+             if(clip_region != NULL)
+                 cairo_region_destroy(clip_region);
+@@ -690,6 +850,8 @@
+ 
+     TRACE("entering");
+ 
++    alte_bilder_merken(desktop);
++
+     /* Update the workspaces */
+     for(i = 0; i < desktop->priv->nworkspaces; i++) {
+         xfce_workspace_monitors_changed(desktop->priv->workspaces[i],
+@@ -1275,6 +1437,12 @@
+     gdk_display_flush(display);
+     gdk_x11_display_error_trap_pop_ignored(display);
+ 
++    alte_bilder_leeren(desktop);
++    if(desktop->priv->scharf_id != 0) {
++        g_source_remove(desktop->priv->scharf_id);
++        desktop->priv->scharf_id = 0;
++    }
++
+     if(desktop->priv->bg_surface) {
+         cairo_surface_destroy(desktop->priv->bg_surface);
+         desktop->priv->bg_surface = NULL;
+--- src/xfce-workspace.c
++++ src/xfce-workspace.c
+@@ -798,3 +798,12 @@
+ 
+     return workspace->priv->backdrops[monitor];
+ }
++
++/* boskoop: so viele Hintergruende gibt es gerade (vor dem Umstellen andere als Bildschirme da sind) */
++guint
++xfce_workspace_get_n_backdrops(XfceWorkspace *workspace)
++{
++    g_return_val_if_fail(XFCE_IS_WORKSPACE(workspace), 0);
++
++    return workspace->priv->nbackdrops;
++}
+--- src/xfce-workspace.h
++++ src/xfce-workspace.h
+@@ -73,6 +73,7 @@
+ 
+ XfceBackdrop *xfce_workspace_get_backdrop(XfceWorkspace *workspace,
+                                           guint monitor);
++guint        xfce_workspace_get_n_backdrops(XfceWorkspace *workspace);
+ 
+ G_END_DECLS
+ 

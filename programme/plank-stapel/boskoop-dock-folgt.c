@@ -20,6 +20,9 @@
  * Wischen sehen falsch aus.  Kurz nach jedem Um-/Abstecken schaltet dieses Programm solche Ausgaenge ab
  * (xrandr --output NAME --off, das verkleinert auch den Bildschirm wieder).
  *
+ * Danach raeumt "boskoop-bildschirme stand" auf (nur wenn sich etwas geaendert hat): neuer Bildschirm rechts daneben in
+ * passender Groesse, Menueleiste auf jedem Bildschirm, Deckel zu mit Netzteil und Bildschirm = weiterlaufen.
+ *
  * Bauen: cc -O2 -o boskoop-dock-folgt boskoop-dock-folgt.c $(pkg-config --cflags --libs gio-2.0) -lX11 -lXi -lXrandr -lXfixes
  */
 #include <X11/Xlib.h>
@@ -34,6 +37,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <signal.h>
+#include <glob.h>
 
 #define RAND 3                 /* so viele Pixel ueber dem unteren Rand zaehlen als "unten" */
 #define WARTEN_MS 250          /* echter Rand: so lange dagegen druecken */
@@ -88,6 +92,77 @@ static void geister_weg (Display *d, Window root)
       XRRFreeOutputInfo (o);
     }
   XRRFreeScreenResources (res);
+}
+
+/* ---- Anordnung, Menueleisten und Deckel: das macht boskoop-bildschirme, hier wird es nur gerufen ---- */
+#define DECKEL_MS 5000        /* zugeklappt am Bildschirm: so oft nachsehen, ob das Netzteil noch steckt */
+static unsigned long stand_da = 0;     /* angesteckte Ausgaenge (Bit je Ausgang) beim letzten Mal */
+static int stand_innen = 0, stand_erst = 1, deckel_wach = 0;
+
+static void bildschirme_stand (const char *grund)
+{
+  pid_t p = fork ();
+  if (p == 0)
+    {
+      signal (SIGCHLD, SIG_DFL);       /* geerbtes SIG_IGN: Python bekaeme von seinen Befehlen keinen Rueckgabewert */
+      setsid ();
+      execlp ("boskoop-bildschirme", "boskoop-bildschirme", "stand", grund, (char *) NULL);
+      _exit (127);
+    }
+}
+
+static int datei_hat (const char *muster, const char *text)
+{
+  glob_t g;
+  size_t i;
+  int ja = 0;
+  if (glob (muster, 0, NULL, &g) == 0)
+    for (i = 0; i < g.gl_pathc && !ja; i++)
+      {
+        char z[128] = "";
+        FILE *f = fopen (g.gl_pathv[i], "r");
+        if (!f) continue;
+        if (fgets (z, sizeof z, f) && strstr (z, text)) ja = 1;
+        fclose (f);
+      }
+  globfree (&g);
+  return ja;
+}
+
+static int deckel_zu (void) { return datei_hat ("/proc/acpi/button/lid/*/state", "closed"); }
+static int am_akku (void) { return datei_hat ("/sys/class/power_supply/A[DC]*/online", "0"); }
+
+/* Was hat sich seit dem letzten Mal geaendert?  (Umstellungen von boskoop-bildschirme selbst aendern hier nichts.) */
+static void umgesteckt (Display *d, Window root)
+{
+  XRRScreenResources *res = XRRGetScreenResourcesCurrent (d, root);
+  unsigned long da = 0;
+  int i, innen = 0, aussen = 0;
+  const char *grund = NULL;
+  char p[4096];
+  const char *h = getenv ("HOME");
+  if (!res) return;
+  for (i = 0; i < res->noutput && i < (int) (8 * sizeof da); i++)
+    {
+      XRROutputInfo *o = XRRGetOutputInfo (d, res, res->outputs[i]);
+      if (!o) continue;
+      if (o->connection == RR_Connected)
+        {
+          da |= 1UL << i;
+          if (!strncmp (o->name, "eDP", 3) || !strncmp (o->name, "LVDS", 4)) innen = o->crtc != None;
+          else aussen = 1;
+        }
+      XRRFreeOutputInfo (o);
+    }
+  XRRFreeScreenResources (res);
+  snprintf (p, sizeof p, "%s/.config/boskoop/deckel-vorher", h ? h : "");
+  if (stand_erst)      { if (aussen || access (p, F_OK) == 0) grund = "anmelden"; }
+  else if (da & ~stand_da) grund = "angesteckt";
+  else if (stand_da & ~da) grund = "abgesteckt";
+  else if (innen && !stand_innen) grund = "aufgeklappt";
+  stand_erst = 0; stand_da = da; stand_innen = innen;
+  deckel_wach = aussen && deckel_zu ();
+  if (grund) bildschirme_stand (grund);
 }
 
 static int ausgeschaltet (void)
@@ -306,8 +381,14 @@ int main (void)
       if (geister_ab)
         {
           long g = GEISTER_MS - (jetzt_ms () - geister_ab);
-          if (g <= 0) { geister_weg (d, root); geister_ab = 0; }
+          if (g <= 0) { geister_weg (d, root); geister_ab = 0; umgesteckt (d, root); }
           else if (warte < 0 || g < warte) warte = (int) g;
+        }
+      if (deckel_wach && !geister_ab)
+        {
+          if (!deckel_zu ()) deckel_wach = 0;
+          else if (am_akku ()) { deckel_wach = 0; bildschirme_stand ("netzteil"); }   /* wie am Mac: jetzt schlafen */
+          else if (warte < 0 || warte > DECKEL_MS) warte = DECKEL_MS;
         }
       if (!XPending (d) && poll (&pf, 1, warte) < 0)
         continue;

@@ -63,6 +63,9 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
   (XFixes-Barriere) den Zeiger am Dock fest. Erst kräftiges Weiterschieben (220 px in 0,7 s) lässt ihn durch.
   Abstecken: Xfce lässt einen abgesteckten Ausgang manchmal eingeschaltet (Geister-Bildschirm, mit Skalierung
   1,5 wurde der X-Bildschirm 4320x4030 groß). 1,5 s nach jedem Umstecken schaltet der Helfer solche Ausgänge ab.
+  Danach ruft er `boskoop-bildschirme stand` auf (`../bildschirme`): Anordnung, Menüleisten und Deckel wie am Mac.
+- `bildschirme.patch`: rückt ein Bildschirm nur an eine andere Stelle, geht das Dock mit. Vorher blieb es mit
+  gleicher Größe an der alten Stelle stehen, mitten im Bild oder halb außerhalb.
 
 ## Hüpfen, bis das Programm da ist (`startet.patch`)
 

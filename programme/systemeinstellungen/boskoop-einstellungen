@@ -17,6 +17,7 @@ import configparser
 import contextlib
 import gettext
 import glob
+import importlib.machinery
 import json
 import math
 import os
@@ -1557,13 +1558,21 @@ def bereich_batterie(fenster):
     pm = "xfce4-power-manager"
     s.pack_start(gruppe(*bildschirm_aus_zeilen(), titel=_("Bei Inaktivität")), False, False, 0)
     if bat:
-        # Deckel zu = Ruhezustand, wie am Mac (1 = Ruhezustand, 3 = nur sperren; ohne Einstellung sperrt Xfce nur)
+        # Deckel zu = Ruhezustand, wie am Mac (1 = Ruhezustand, 3 = nur sperren; ohne Einstellung sperrt Xfce nur).
+        # Solange ein externer Bildschirm steckt, steht die eigene Wahl in deckel-vorher (boskoop-bildschirme).
+        merker = os.path.join(HOME, ".config/boskoop/deckel-vorher")
+
+        def deckel(w):
+            if os.path.exists(merker):
+                datei_schalten(merker, False)
+            xset(pm, "/xfce4-power-manager/lid-action-on-ac", "uint", 1 if w else 3)
+            if w and bildschirme() is not None:
+                bildschirme().deckel_einstellen(any(not m.eingebaut for m in bildschirme().schirme_lesen()[0]))
         s.pack_start(gruppe(
             schalter(_("Beim Zuklappen am Netzteil in den Ruhezustand"),
-                     xint(pm, "/xfce4-power-manager/lid-action-on-ac", 3) == 1,
-                     lambda w: xset(pm, "/xfce4-power-manager/lid-action-on-ac", "uint", 1 if w else 3),
+                     lies(merker) == "1" or xint(pm, "/xfce4-power-manager/lid-action-on-ac", 3) == 1, deckel,
                      unter=_("Wie am Mac. Ausgeschaltet sperrt der Mac nur den Bildschirm und läuft zugeklappt "
-                             "weiter, zum Beispiel an einem externen Bildschirm.")),
+                             "weiter. Mit externem Bildschirm läuft er immer weiter (Displays).")),
             titel=_("Deckel")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce4-power-manager-settings",
                                             befehle=["xfce4-power-manager-settings"])), False, False, 0)
@@ -3785,8 +3794,9 @@ def bereich_erscheinungsbild(fenster):
 
 # ---------------------------------------------------------------- Menueleiste
 def obere_leiste():
-    """Nummer der Xfce-Leiste am oberen Bildschirmrand (Menueleiste)."""
-    for p in xliste("xfce4-panel"):
+    """Nummer der Xfce-Leiste am oberen Bildschirmrand (Menueleiste). Die Kopien fuer weitere Bildschirme (ab 101,
+    boskoop-bildschirme) kommen danach."""
+    for p in sorted(xliste("xfce4-panel"), key=lambda p: (len(p), p)):
         m = re.match(r"^/panels/panel-(\d+)/position$", p)
         if m:
             pos = xget("xfce4-panel", p, "")
@@ -3876,7 +3886,7 @@ def bereich_menueleiste(fenster):
             fuss=_("Alles bleibt im Kontrollzentrum erreichbar, auch wenn das Symbol fehlt.")), False, False, 0)
     # Uhr in der Leiste
     uhr = None
-    for p in xliste("xfce4-panel"):
+    for p in sorted(xliste("xfce4-panel"), key=lambda p: (len(p), p)):
         if re.match(r"^/plugins/plugin-\d+$", p) and xget("xfce4-panel", p) == "clock":
             uhr = p
             break
@@ -4358,106 +4368,441 @@ def helligkeit():
         return None
 
 
-DREHUNG_GRAD = {"normal": 0, "left": 90, "inverted": 180, "right": 270}
+_BILDSCHIRME = []
 
 
-def bildschirm_modi():
-    """[(Ausgang, [Raten bei der aktuellen Aufloesung], aktuelle Rate, Drehung)] aus xrandr."""
-    erg, akt = [], None
-    for z in run("xrandr", "--current").splitlines():
-        m = re.match(r"^(\S+) connected(?: primary)? (\d+x\d+)\+\d+\+\d+ (normal|left|inverted|right)?", z)
-        if m:
-            akt = [m.group(1), [], None, m.group(3) or "normal", m.group(2)]
-            erg.append(akt)
+def bildschirme():
+    """Modul boskoop-bildschirme (Anordnung, Groessen, Profile von Xfce), einmal geladen; None, wenn es fehlt."""
+    if not _BILDSCHIRME:
+        _BILDSCHIRME.append(None)
+        hier = os.path.dirname(os.path.realpath(__file__))
+        for p in (os.path.join(hier, "../bildschirme/boskoop-bildschirme"), "/usr/local/bin/boskoop-bildschirme"):
+            if os.path.exists(p):
+                try:
+                    _BILDSCHIRME[0] = importlib.machinery.SourceFileLoader("boskoop_bildschirme", p).load_module()
+                except Exception:  # noqa: BLE001 - die Seite zeigt dann nur Helligkeit und Kerzenlicht
+                    continue
+                break
+    return _BILDSCHIRME[0]
+
+
+class Anordnung(Gtk.DrawingArea):
+    """Die Bildschirme, wie sie nebeneinander stehen (Displays > Anordnen am Mac): Bildschirm ziehen verschiebt ihn,
+    der helle Streifen ist die Menueleiste und laesst sich auf den Bildschirm ziehen, der das Hauptdisplay sein soll."""
+    HOEHE = 210
+
+    def __init__(self, B, schirme, gewaehlt, waehlen, fertig):
+        super().__init__()
+        self.B, self.schirme, self.gewaehlt, self.waehlen, self.fertig = B, schirme, gewaehlt, waehlen, fertig
+        self.zieh = None
+        self.bild = {}
+        self.set_size_request(-1, self.HOEHE)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.connect("draw", self.malen)
+        self.connect("button-press-event", self.druecken)
+        self.connect("motion-notify-event", self.bewegen)
+        self.connect("button-release-event", self.loslassen)
+        self.get_accessible().set_name(_("Anordnung der Bildschirme"))
+        self.rechnen()
+
+    def liste(self):
+        """Gespiegelt liegen alle uebereinander: dann nur einen zeigen."""
+        aktive = [s for s in self.schirme if s.aktiv]
+        return aktive[:1] if self.B.ist_synchron(self.schirme) else aktive
+
+    def rechnen(self):
+        """Massstab und Rand; bleibt beim Ziehen gleich, damit nichts springt."""
+        r = [self.B.rechteck(s) for s in self.liste()]
+        breite = max(self.get_allocated_width(), 420)
+        x0, y0 = min(a[0] for a in r), min(a[1] for a in r)
+        x1, y1 = max(a[0] + a[2] for a in r), max(a[1] + a[3] for a in r)
+        spiel = 0.72 if len(r) > 1 else 0.6
+        self.f = min(breite * spiel / (x1 - x0), self.HOEHE * spiel / (y1 - y0), 0.075)
+        self.ox = (breite - (x1 - x0) * self.f) / 2 - x0 * self.f
+        self.oy = (self.HOEHE - (y1 - y0) * self.f) / 2 - y0 * self.f
+
+    def kasten(self, s):
+        x, y, b, h = self.B.rechteck(s)
+        return x * self.f + self.ox, y * self.f + self.oy, b * self.f, h * self.f
+
+    def flaeche(self, b, h):
+        sk = self.get_scale_factor()
+        k = (int(b * sk), int(h * sk))
+        if k not in self.bild:
+            self.bild[k] = None
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(hintergrund_jetzt(), max(k[0], 2), max(k[1], 2), False)
+                self.bild[k] = Gdk.cairo_surface_create_from_pixbuf(pb, sk, self.get_window())
+            except (GLib.Error, TypeError):
+                pass
+        return self.bild[k]
+
+    def malen(self, _w, cr):
+        if not self.zieh:
+            self.rechnen()
+        akzent = hex_rgb(akzentfarbe(self))
+        liste = self.liste()
+        liste.sort(key=lambda s: bool(self.zieh and self.zieh["s"] is s))
+        for s in liste:
+            x, y, b, h = self.kasten(s)
+            cr.save()
+            self.rund(cr, x + 1, y + 1, b - 2, h - 2, 6)
+            cr.clip()
+            cr.set_source_rgb(*akzent)
+            cr.paint()
+            fl = self.flaeche(b, h)
+            if fl:
+                cr.set_source_surface(fl, x, y)
+                cr.paint()
+            if s.haupt and not (self.zieh and self.zieh["art"] == "leiste"):
+                cr.set_source_rgba(1, 1, 1, 0.85)
+                cr.rectangle(x, y, b, 7)
+                cr.fill()
+            # Name unten im Bild, wie ihn der Bildschirm selbst nennt
+            lay = self.create_pango_layout(self.name(s) if len(liste) > 1 or len(self.schirme) == 1 else _("Synchronisiert"))
+            fd = Pango.FontDescription("Inter")
+            fd.set_absolute_size(11 * Pango.SCALE)
+            lay.set_font_description(fd)
+            lay.set_width(int(max(b - 16, 10)) * Pango.SCALE)
+            lay.set_ellipsize(Pango.EllipsizeMode.END)
+            tb, th = lay.get_pixel_size()
+            if h > th + 16:
+                cr.set_source_rgba(0, 0, 0, 0.45)
+                self.rund(cr, x + (b - tb) / 2 - 6, y + h - th - 9, tb + 12, th + 4, 5)
+                cr.fill()
+                cr.set_source_rgb(1, 1, 1)
+                cr.move_to(x + (b - tb) / 2, y + h - th - 7)
+                PangoCairo.show_layout(cr, lay)
+            cr.restore()
+            if len(liste) > 1 and s is self.gewaehlt:
+                cr.set_source_rgb(*akzent)
+                cr.set_line_width(3)
+                self.rund(cr, x + 0.5, y + 0.5, b - 1, h - 1, 7)
+                cr.stroke()
+        if self.zieh and self.zieh["art"] == "leiste":
+            b = self.kasten(self.zieh["s"])[2]
+            cr.set_source_rgba(1, 1, 1, 0.95)
+            cr.rectangle(self.zieh["x"] - b / 2, self.zieh["y"] - 4, b, 8)
+            cr.fill()
+
+    @staticmethod
+    def rund(cr, x, y, b, h, r):
+        cr.new_sub_path()
+        cr.arc(x + b - r, y + r, r, -math.pi / 2, 0)
+        cr.arc(x + b - r, y + h - r, r, 0, math.pi / 2)
+        cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+        cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+
+    @staticmethod
+    def name(s):
+        return _("Integriertes Display") if s.eingebaut else s.titel
+
+    def bei(self, x, y):
+        for s in self.liste():
+            kx, ky, b, h = self.kasten(s)
+            if kx <= x < kx + b and ky <= y < ky + h:
+                return s
+        return None
+
+    def druecken(self, _w, ev):
+        s = self.bei(ev.x, ev.y)
+        if s is None or ev.button != 1 or len(self.liste()) < 2:
+            return False
+        ky = self.kasten(s)[1]
+        self.zieh = {"s": s, "art": "leiste" if s.haupt and ev.y < ky + 12 else "schirm", "x": ev.x, "y": ev.y,
+                     "x0": ev.x, "y0": ev.y, "lage": (s.x, s.y), "los": False}
+        self.gewaehlt = s
+        self.queue_draw()
+        return True
+
+    def bewegen(self, _w, ev):
+        z = self.zieh
+        if not z:
+            return False
+        z["x"], z["y"] = ev.x, ev.y
+        if not z["los"] and math.hypot(ev.x - z["x0"], ev.y - z["y0"]) < 4:
+            return True
+        z["los"] = True
+        if z["art"] == "schirm":
+            z["s"].x = z["lage"][0] + int((ev.x - z["x0"]) / self.f)
+            z["s"].y = z["lage"][1] + int((ev.y - z["y0"]) / self.f)
+        self.queue_draw()
+        return True
+
+    def loslassen(self, _w, ev):
+        z, self.zieh = self.zieh, None
+        if not z:
+            return False
+        if not z["los"]:
+            self.waehlen(z["s"])
+            return True
+        if z["art"] == "leiste":
+            ziel = self.bei(ev.x, ev.y)
+            if ziel is not None and ziel is not z["s"]:
+                for s in self.schirme:
+                    s.haupt = s is ziel
+                self.fertig(ziel)
+        else:
+            s = z["s"]
+            andere = [self.B.rechteck(a) for a in self.liste() if a is not s]
+            s.x, s.y = self.B.einrasten(self.B.rechteck(s), andere, fang=int(8 / self.f))[:2]
+            self.B.ordnen(self.schirme, s)
+            self.fertig(s)
+        self.queue_draw()
+        return True
+
+
+def groessen_wahl(B, s, gdk, grenze, waehlen):
+    """Kacheln von "Groesserer Text" bis "Mehr Platz" wie am Mac."""
+    stufen = B.groessen(s, gdk, grenze)
+    jetzt = B.groesse_jetzt(s, gdk)
+    std = int(B.standard_breite(s, gdk))
+    if jetzt not in stufen:
+        stufen = sorted(stufen + [jetzt])
+    reihe = Gtk.Box(spacing=10, homogeneous=True)
+    reihe.set_margin_top(6)
+    reihe.set_margin_bottom(6)
+    erster = None
+    for i, (b, h) in enumerate(stufen):
+        k = Gtk.RadioButton.new_from_widget(erster)
+        erster = erster or k
+        k.set_mode(False)
+        k.get_style_context().add_class("displaygroesse")
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        da = Gtk.DrawingArea()
+        da.set_size_request(74, 46)
+        da.connect("draw", _groesse_malen, 34 * stufen[0][0] / b)
+        da.set_halign(Gtk.Align.CENTER)
+        v.pack_start(da, False, False, 0)
+        name = (_("Größerer Text") if i == 0 and b < std else _("Standard") if b == std else
+                _("Mehr Platz") if i == len(stufen) - 1 else "")
+        v.pack_start(label(name or " ", "klein", xalign=0.5), False, False, 0)
+        v.pack_start(label("%d × %d" % (b, h), "dim klein", xalign=0.5), False, False, 0)
+        k.add(v)
+        k.set_active((b, h) == jetzt)
+        k.get_accessible().set_name("%d × %d %s" % (b, h, name))
+        k.connect("toggled", lambda w, b=b: w.get_active() and waehlen(b))
+        reihe.pack_start(k, True, True, 0)
+    row = Gtk.ListBoxRow()
+    row.set_activatable(False)
+    row.add(reihe)
+    return row
+
+
+def _groesse_malen(w, cr, schrift):
+    b, h = w.get_allocated_width(), w.get_allocated_height()
+    Anordnung.rund(cr, 0.5, 0.5, b - 1, h - 1, 5)
+    cr.set_source_rgb(0.97, 0.97, 0.98)
+    cr.fill_preserve()
+    cr.set_source_rgba(0, 0, 0, 0.25)
+    cr.set_line_width(1)
+    cr.stroke_preserve()
+    cr.clip()
+    lay = w.create_pango_layout("Aa")
+    fd = Pango.FontDescription("Inter Bold")
+    fd.set_absolute_size(max(7.0, schrift * 0.8) * Pango.SCALE)
+    lay.set_font_description(fd)
+    tb, th = lay.get_pixel_size()
+    cr.set_source_rgb(0.15, 0.15, 0.17)
+    cr.move_to((b - tb) / 2, (h - th) / 2)
+    PangoCairo.show_layout(cr, lay)
+
+
+def raten_wahl(B, s):
+    """[(Schluessel, Text, Modus)]: Bildraten der jetzigen Aufloesung, dazu die volle und die fluessige."""
+    n, aus, da = s.nativ, [], set()
+    fluessig = B.bester_modus(s)
+    for m in sorted(s.modi, key=lambda m: (-m.b * m.h, -m.rate)):
+        if (m.b, m.h) not in ((s.modus.b, s.modus.h), (n.b, n.h), (fluessig.b, fluessig.h)):
             continue
-        if not z.startswith(" "):
-            akt = None
+        k = "%dx%d@%d" % (m.b, m.h, round(m.rate))
+        if k in da and m is not s.modus:
             continue
-        if akt is not None:
-            teile = z.split()
-            if teile and teile[0] in (akt[4], "x".join(reversed(akt[4].split("x")))):
-                for t in teile[1:]:
-                    r = re.match(r"^(\d+\.\d+)", t)
-                    if r:
-                        wert = r.group(1)
-                        if wert not in akt[1]:
-                            akt[1].append(wert)
-                        if "*" in t:
-                            akt[2] = wert
-    return [(a[0], a[1], a[2], a[3]) for a in erg]
+        aus = [a for a in aus if a[0] != k]
+        da.add(k)
+        aus.append((k, m))
+    mehrere = len({(m.b, m.h) for _k, m in aus}) > 1
+    return [(k, ("%d Hz (%d × %d)" % (round(m.rate), m.b, m.h)) if mehrere else "%d Hz" % round(m.rate), m)
+            for k, m in aus]
 
 
-def bildschirm_setzen(name, rate=None, drehung=None):
-    cmd = ["xrandr", "--output", name]
-    if rate:
-        cmd += ["--rate", rate]
-    if drehung:
-        cmd += ["--rotate", drehung]
-    if ok(*cmd):
-        profil = xget("displays", "/ActiveProfile", "Default") or "Default"
-        if drehung:
-            xset("displays", "/%s/%s/Rotation" % (profil, name), "int", DREHUNG_GRAD[drehung])
-        if rate:
-            xset("displays", "/%s/%s/RefreshRate" % (profil, name), "double", rate)
+def behalten_fragen(eltern, sekunden=15):
+    """Nach einer neuen Bildrate: ohne Antwort zurueck, falls der Bildschirm sie nicht zeigen kann."""
+    d = Gtk.MessageDialog(transient_for=eltern, modal=True, message_type=Gtk.MessageType.QUESTION,
+                          buttons=Gtk.ButtonsType.NONE, text=_("Diese Einstellung behalten?"))
+    d.add_button(_("Zurücksetzen"), Gtk.ResponseType.CANCEL)
+    d.add_button(_("Behalten"), Gtk.ResponseType.OK)
+    d.set_default_response(Gtk.ResponseType.OK)
+    rest = {"n": sekunden}
+
+    def tick():
+        if rest["n"] <= 0:
+            d.response(Gtk.ResponseType.CANCEL)
+            rest["id"] = 0
+            return False
+        d.format_secondary_text(_("Ohne Antwort gilt in {n} Sekunden wieder die alte.").format(n=rest["n"]))
+        rest["n"] -= 1
+        return True
+    tick()
+    rest["id"] = GLib.timeout_add_seconds(1, tick)
+    antwort = d.run()
+    if rest["id"]:
+        GLib.source_remove(rest["id"])
+    d.destroy()
+    return antwort == Gtk.ResponseType.OK
 
 
 def bereich_displays(fenster):
     s = seite()
-    # Bildschirme (xrandr)
-    mons = []
-    for z in run("xrandr", "--current").splitlines():
-        m = re.match(r"^(\S+) connected( primary)? (\d+)x(\d+)", z)
-        if m:
-            mons.append((m.group(1), int(m.group(3)), int(m.group(4)), bool(m.group(2))))
-    if mons:
-        bild = Gtk.Box(spacing=14)
-        bild.set_halign(Gtk.Align.CENTER)
-        for name, w, h, prim in mons:
-            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            da = Gtk.DrawingArea()
-            bw = 120
-            bh = int(bw * h / w) if w else 75
-            da.set_size_request(bw, bh)
+    kasten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    s.pack_start(kasten, False, False, 0)
+    B = bildschirme()
+    zust = {"name": None, "uhr": 0, "eigen": 0.0}
 
-            zust = {}
+    def aufbau():
+        for c in kasten.get_children():
+            c.destroy()
+        if B is not None:
+            schirme, grenze = B.schirme_lesen()
+            if any(m.aktiv for m in schirme):
+                bildschirm_zeilen(schirme, grenze)
+        kasten.show_all()
 
-            def malen(wid, cr, bw=bw, bh=bh, zust=zust):
-                r = 6
-                cr.new_sub_path()
-                cr.arc(bw - r, r, r, -math.pi / 2, 0)
-                cr.arc(bw - r, bh - r, r, 0, math.pi / 2)
-                cr.arc(r, bh - r, r, math.pi / 2, math.pi)
-                cr.arc(r, r, r, math.pi, 3 * math.pi / 2)
-                cr.close_path()
-                cr.clip()
-                cr.set_source_rgb(*hex_rgb(akzentfarbe(wid)))
-                cr.paint()
-                sk = wid.get_scale_factor()
-                if "fl" not in zust:
-                    zust["fl"] = None
-                    try:
-                        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(hintergrund_jetzt(), bw * sk * 2, bh * sk * 2, False)
-                        pb = pb.scale_simple(bw * sk, bh * sk, GdkPixbuf.InterpType.BILINEAR)
-                        zust["fl"] = Gdk.cairo_surface_create_from_pixbuf(pb, sk, wid.get_window())
-                    except (GLib.Error, TypeError):
-                        pass
-                if zust["fl"]:
-                    cr.set_source_surface(zust["fl"], 0, 0)
-                    cr.paint()
-                cr.set_source_rgba(1, 1, 1, 0.55)
-                cr.rectangle(0, 0, bw, 4)
-                cr.fill()
-            da.connect("draw", malen)
-            v.pack_start(da, False, False, 0)
-            eingebaut = name.startswith(("eDP", "LVDS"))
-            v.pack_start(label(_("Integriertes Display") if eingebaut else name, "klein", xalign=0.5),
-                         False, False, 0)
-            bild.pack_start(v, False, False, 0)
+    def speichern(schirme, danach=None):
+        """Anwenden und merken im Hintergrund, dann die Seite nach dem richten, was wirklich gilt."""
+        zust["eigen"] = time.monotonic()
+
+        def arbeit():
+            B.umstellen(schirme)
+            time.sleep(0.6)               # die Seite zeigt danach, was wirklich gilt
+
+        def fertig(_e):
+            zust["eigen"] = time.monotonic()
+            aufbau()
+            if danach:
+                danach()
+        nacheinander("displays", "anordnung", arbeit, fertig)
+
+    def bildschirm_zeilen(schirme, grenze):
+        gdk = B.gdk_faktor()
+        aktive = [m for m in schirme if m.aktiv]
+        gleich = B.ist_synchron(schirme)
+        wahl = next((m for m in aktive if m.name == zust["name"]), None) or next(
+            (m for m in aktive if m.haupt), aktive[0])
+
+        def waehlen(m):
+            zust["name"] = m.name
+            GLib.idle_add(aufbau)
+
+        def bewegt(m):
+            zust["name"] = m.name
+            speichern(schirme)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.get_style_context().add_class("gruppe")
         box.get_style_context().add_class("kopfkasten")
-        box.pack_start(bild, False, False, 0)
-        s.pack_start(box, False, False, 0)
+        box.pack_start(Anordnung(B, schirme, wahl, waehlen, bewegt), False, False, 0)
+        kasten.pack_start(box, False, False, 0)
+        if len(aktive) > 1 and not gleich:
+            kasten.pack_start(hinweis(_("Ziehe die Bildschirme so, wie sie auf dem Tisch stehen. Der helle Streifen "
+                                        "ist die Menüleiste. Ziehe ihn auf den Bildschirm, der das Hauptdisplay "
+                                        "sein soll.")), False, False, 0)
+        if len(schirme) > 1:
+            def art(v):
+                speichern(B.synchron(schirme) if v == "synchron" else B.erweitern(schirme, gdk, grenze))
+
+            def leiste(w):
+                datei_schalten(B.LEISTE_AUS, not w)
+                nacheinander("displays", "leiste", lambda: B.leisten(B.schirme_lesen()[0]), lambda _e: None)
+
+            def deckel(w):
+                datei_schalten(B.DECKEL_AUS, not w)
+                nacheinander("displays", "deckel", lambda: B.deckel_einstellen(True), lambda _e: None)
+            innen = any(m.eingebaut for m in schirme) and glob.glob("/proc/acpi/button/lid/*/state")
+            kasten.pack_start(gruppe(
+                auswahl(_("Bildschirme verwenden als"), [("erweitert", _("Erweiterter Schreibtisch")),
+                                                         ("synchron", _("Synchronisieren (alle zeigen dasselbe)"))],
+                        "synchron" if gleich else "erweitert", art),
+                None if gleich else schalter(_("Menüleiste auf jedem Bildschirm"), not os.path.exists(B.LEISTE_AUS),
+                                             leiste),
+                schalter(_("Zugeklappt weiterlaufen"), not os.path.exists(B.DECKEL_AUS), deckel,
+                         unter=_("Mit Netzteil und externem Bildschirm schläft der Mac beim Zuklappen nicht ein."))
+                if innen else None), False, False, 0)
+        if gleich:
+            return
+        z = []
+        if len(aktive) > 1:
+            def haupt(w):
+                if w:
+                    for m in schirme:
+                        m.haupt = m is wahl
+                    speichern(schirme)
+            h = schalter(_("Hauptdisplay"), wahl.haupt, haupt,
+                         unter=_("Hier sind das Dock und die Statussymbole zu Hause."))
+            if wahl.haupt:
+                h.schalter.set_sensitive(False)
+            z.append(h)
+
+        def groesse(b):
+            B.neue_groesse(schirme, wahl, b, gdk)
+            speichern(schirme)
+        if len(B.groessen(wahl, gdk, grenze)) > 1:
+            z.append(groessen_wahl(B, wahl, gdk, grenze, groesse))
+        raten = raten_wahl(B, wahl)
+        if len(raten) > 1:
+            jetzt = next((k for k, _t, m in raten if m is wahl.modus), None)
+
+            def rate(v):
+                alt_modus, alt_skala, alt = wahl.modus, wahl.skala, B.rechteck(wahl)
+                breite = B.groesse_jetzt(wahl, gdk)[0]
+                wahl.modus = next(m for k, _t, m in raten if k == v)
+                B.groesse_setzen(wahl, breite, gdk)
+                B.nachruecken(schirme, wahl, alt)
+
+                def fragen():
+                    if not behalten_fragen(fenster if isinstance(fenster, Gtk.Window) else None):
+                        davor = B.rechteck(wahl)
+                        wahl.modus, wahl.skala = alt_modus, alt_skala
+                        wahl.platz()
+                        B.nachruecken(schirme, wahl, davor)
+                        speichern(schirme)
+                speichern(schirme, fragen)
+            z.append(auswahl(_("Wiederholrate"), [(k, t) for k, t, _m in raten], jetzt, rate))
+
+        def drehen(v):
+            alt = B.rechteck(wahl)
+            wahl.drehung = int(v)
+            wahl.platz()
+            B.nachruecken(schirme, wahl, alt)
+            speichern(schirme)
+        z.append(auswahl(_("Rotation"), [(0, _("Standard")), (90, "90°"), (180, "180°"), (270, "270°")],
+                         wahl.drehung, drehen))
+        kasten.pack_start(gruppe(*z, titel=Anordnung.name(wahl) if len(aktive) > 1 else None), False, False, 0)
+
+    aufbau()
+    # Bildschirm an- oder abgesteckt, waehrend die Seite offen ist: neu zeichnen (eigene Aenderungen tun das selbst)
+    schirm = Gdk.Screen.get_default()
+
+    def geaendert(_s):
+        if zust["uhr"]:
+            GLib.source_remove(zust["uhr"])
+
+        def los():
+            zust["uhr"] = 0
+            if time.monotonic() - zust["eigen"] > 2.5:
+                aufbau()
+            return False
+        zust["uhr"] = GLib.timeout_add(1500, los)
+    hid = schirm.connect("monitors-changed", geaendert)
+
+    def ende(_w):
+        schirm.disconnect(hid)
+        if zust["uhr"]:
+            GLib.source_remove(zust["uhr"])
+            zust["uhr"] = 0
+    s.connect("destroy", ende)
+
     hb = helligkeit()
     zeilen = []
     if hb:
@@ -4467,12 +4812,13 @@ def bereich_displays(fenster):
                                                        lambda e: None),
                              links="☼", rechts="☀", verzoegert=True))
     skala = xint("xsettings", "/Gdk/WindowScalingFactor", 1)
-    zeilen.append(auswahl(_("Auflösung"), [(1, _("Mehr Platz (1-fach)")), (2, _("Größerer Text (2-fach, Retina)"))],
+    zeilen.append(auswahl(_("Darstellung"), [(1, _("Mehr Platz (1-fach)")), (2, _("Größerer Text (2-fach, Retina)"))],
                           skala, lambda v: (xset("xsettings", "/Gdk/WindowScalingFactor", "int", int(v)),
                                             os.makedirs(os.path.join(HOME, ".config/boskoop"), exist_ok=True),
                                             open(os.path.join(HOME, ".config/boskoop/skalierung"), "w").write(
                                                 "%s\n" % v)),
-                          unter=_("Gilt für neu geöffnete Programme, für manche erst nach dem nächsten Anmelden.")))
+                          unter=_("Gilt für alle Bildschirme und neu geöffnete Programme, für manche erst nach dem "
+                                  "nächsten Anmelden.")))
     if have("boskoop-nachtschicht"):
         st = run("boskoop-nachtschicht", "status").lower()
         an = st.startswith(("an", "on", "ein")) or " an" in st.split("\n")[0] or "aktiv" in st
@@ -4480,19 +4826,8 @@ def bereich_displays(fenster):
                                lambda w: ok("boskoop-nachtschicht", "an" if w else "aus"),
                                unter=_("Wärmere Farben am Abend, schont die Augen.")))
     s.pack_start(gruppe(*zeilen), False, False, 0)
-    # je Bildschirm: Wiederholrate und Rotation wie am Mac (xrandr, gemerkt im Xfce-Profil)
-    for name, raten, rate, drehung in bildschirm_modi():
-        z = []
-        if len(raten) > 1:
-            z.append(auswahl(_("Wiederholrate"), [(r, "%.0f Hz" % float(r)) for r in raten], rate,
-                             lambda v, n=name: bildschirm_setzen(n, rate=v)))
-        z.append(auswahl(_("Rotation"), [("normal", _("Standard")), ("left", "90°"), ("inverted", "180°"),
-                                         ("right", "270°")], drehung,
-                         lambda v, n=name: bildschirm_setzen(n, drehung=v)))
-        titel = _("Integriertes Display") if name.startswith(("eDP", "LVDS")) else name
-        s.pack_start(gruppe(*z, titel=titel if len(mons) > 1 else None), False, False, 0)
     nacht = programm_knopf(_("Kerzenlicht …"), "boskoop-nachtmodus", "redshift-gtk", befehle=["redshift-gtk"])
-    s.pack_start(knopfleiste(nacht, programm_knopf(_("Anordnen und weitere Optionen …"), "xfce-display-settings",
+    s.pack_start(knopfleiste(nacht, programm_knopf(_("Weitere Optionen …"), "xfce-display-settings",
                                                    befehle=["xfce4-display-settings"])), False, False, 0)
     return s
 
@@ -8352,7 +8687,7 @@ BEREICHE = [
      ("dock", _("Schreibtisch & Dock"), "dunkel", "user-desktop-symbolic",
       _("dock schreibtisch aktive ecken mission control fenster"), bereich_dock),
      ("displays", _("Displays"), "blau", "video-display-symbolic",
-      _("display bildschirm helligkeit auflösung night shift monitor"), bereich_displays),
+      _("display bildschirm helligkeit auflösung night shift monitor fernseher anordnen spiegeln synchronisieren hauptdisplay"), bereich_displays),
      ("bildschirmschoner", _("Bildschirmschoner"), "petrol", "preferences-desktop-screensaver-symbolic",
       _("bildschirmschoner"), bereich_bildschirmschoner),
      ("hintergrundbild", _("Hintergrundbild"), "himmel", "preferences-desktop-wallpaper-symbolic",
@@ -8436,6 +8771,9 @@ def css(dunkel, akzent):
     .karte-benutzer { padding: 8px 6px; }
     .karte-benutzer .name { font-weight: 600; font-size: 10.5pt; }
     .inhalt, .inhalt viewport { background-color: %(fenster)s; }
+    .displaygroesse, .displaygroesse:hover { background: none; border: none; box-shadow: none; padding: 5px 2px; border-radius: 8px; }
+    .displaygroesse:hover { background-color: alpha(currentColor, 0.06); }
+    .displaygroesse:checked { background-color: alpha(@theme_selected_bg_color, 0.22); }
     .gruppe { background-color: %(kasten)s; border: 1px solid %(rand)s; border-radius: 10px; }
     list.gruppe row { background-color: transparent; padding: 0; min-height: 0; }
     list.gruppe row:first-child { border-top-left-radius: 10px; border-top-right-radius: 10px; }

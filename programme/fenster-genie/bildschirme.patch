@@ -1,0 +1,341 @@
+--- src/client.c
++++ src/client.c
+@@ -4415,6 +4415,204 @@
+ }
+ 
+ /* Xrandr stuff: on screen size change, make sure all clients are still visible */
++/* boskoop: Fenster bleiben beim Umstecken auf ihrem Bildschirm, wie am Mac.  xfwm4 kennt nur Koordinaten auf der
++ * gemeinsamen Flaeche: wird ein Bildschirm links angesteckt oder abgezogen, rutscht die ganze Flaeche, und die Fenster
++ * stehen auf dem falschen Bildschirm oder ausserhalb.  Hier merkt sich jedes Fenster seinen Bildschirm (Name des
++ * Ausgangs) und die Lage darauf.  Fehlt der Bildschirm, kommt es auf den Hauptbildschirm; steckt er wieder, geht es
++ * dorthin zurueck, ausser man hat es inzwischen selbst verschoben. */
++typedef struct
++{
++    const gchar *name;
++    GdkRectangle r;
++} HeimMonitor;
++
++static GArray *heim_monitore = NULL;
++
++static GArray *
++heimMonitoreHolen (ScreenInfo *screen_info)
++{
++    GArray *a = g_array_new (FALSE, TRUE, sizeof (HeimMonitor));
++    GdkMonitor *haupt = gdk_display_get_primary_monitor (gdk_screen_get_display (screen_info->gscr));
++    gint i, n = xfwm_get_n_monitors (screen_info->gscr);
++
++    for (i = 0; i < n; i++)
++    {
++        HeimMonitor m;
++        GdkMonitor *g = gdk_display_get_monitor (gdk_screen_get_display (screen_info->gscr), i);
++        gchar *name;
++
++        G_GNUC_BEGIN_IGNORE_DEPRECATIONS
++        name = gdk_screen_get_monitor_plug_name (screen_info->gscr, i);
++        G_GNUC_END_IGNORE_DEPRECATIONS
++        if (!name || !xfwm_get_monitor_geometry (screen_info->gscr, i, &m.r, TRUE))
++        {
++            g_free (name);
++            continue;
++        }
++        m.name = g_intern_string (name);
++        g_free (name);
++        /* der Hauptbildschirm steht vorne */
++        if (g == haupt)
++        {
++            g_array_prepend_val (a, m);
++        }
++        else
++        {
++            g_array_append_val (a, m);
++        }
++    }
++    return a;
++}
++
++static void
++heimMonitoreSetzen (GArray *neu)
++{
++    if (neu == NULL)
++    {
++        return;
++    }
++    if (heim_monitore)
++    {
++        g_array_free (heim_monitore, TRUE);
++    }
++    heim_monitore = neu;
++}
++
++/* Beim Start einmal, damit schon das erste Umstecken weiss, wie es vorher war */
++void
++clientMonitoreMerken (ScreenInfo *screen_info)
++{
++    heimMonitoreSetzen (heimMonitoreHolen (screen_info));
++}
++
++static HeimMonitor *
++heimMonitor (GArray *a, const gchar *name)
++{
++    guint i;
++
++    for (i = 0; a && name && i < a->len; i++)
++    {
++        if (g_array_index (a, HeimMonitor, i).name == name)
++        {
++            return &g_array_index (a, HeimMonitor, i);
++        }
++    }
++    return NULL;
++}
++
++static gboolean
++heimGleich (GArray *a, GArray *b)
++{
++    guint i;
++
++    if (a->len != b->len)
++    {
++        return FALSE;
++    }
++    for (i = 0; i < a->len; i++)
++    {
++        HeimMonitor *m = &g_array_index (a, HeimMonitor, i);
++        HeimMonitor *n = heimMonitor (b, m->name);
++        if (!n || !gdk_rectangle_equal (&m->r, &n->r))
++        {
++            return FALSE;
++        }
++    }
++    return TRUE;
++}
++
++/* Hat sich das Fenster seit dem letzten Mal bewegt (oder ist es neu), gehoert es auf den Bildschirm, wo es jetzt ist */
++static void
++heimMerken (Client *c, GArray *alt)
++{
++    GdkRectangle f, s;
++    guint i;
++    gint beste = 0;
++
++    if (c->heim_name && c->x == c->heim_da_x && c->y == c->heim_da_y)
++    {
++        return;
++    }
++    f.x = frameX (c);
++    f.y = frameY (c);
++    f.width = MAX (1, frameWidth (c));
++    f.height = MAX (1, frameHeight (c));
++    for (i = 0; i < alt->len; i++)
++    {
++        HeimMonitor *m = &g_array_index (alt, HeimMonitor, i);
++        if (gdk_rectangle_intersect (&f, &m->r, &s) && s.width * s.height > beste)
++        {
++            beste = s.width * s.height;
++            c->heim_name = m->name;
++            c->heim_x = c->x - m->r.x;
++            c->heim_y = c->y - m->r.y;
++        }
++    }
++}
++
++/* Die Lage, die ein Fenster nach dem Maximieren oder Vollbild wieder einnimmt, zieht mit um */
++static void
++heimGemerkt (GdkRectangle *g, GArray *alt, GdkRectangle *ziel)
++{
++    guint i;
++
++    for (i = 0; i < alt->len; i++)
++    {
++        GdkRectangle *r = &g_array_index (alt, HeimMonitor, i).r;
++        if (g->x + g->width / 2 >= r->x && g->x + g->width / 2 < r->x + r->width &&
++            g->y + g->height / 2 >= r->y && g->y + g->height / 2 < r->y + r->height)
++        {
++            g->x = ziel->x + MIN (g->x - r->x, MAX (0, ziel->width - g->width));
++            g->y = ziel->y + MIN (g->y - r->y, MAX (0, ziel->height - g->height));
++            return;
++        }
++    }
++}
++
++/* Neue Lage; maximierte, gekachelte und Vollbild-Fenster muessen nur mit der Mitte auf dem richtigen Bildschirm
++ * liegen, ihre Groesse rechnet xfwm4 danach selbst aus. */
++static void
++heimLage (Client *c, GArray *alt, GArray *neu, gboolean fest, gint *x, gint *y)
++{
++    HeimMonitor *m = heimMonitor (neu, c->heim_name);
++    gint nx, ny;
++
++    *x = c->x;
++    *y = c->y;
++    if (!c->heim_name || neu->len == 0)
++    {
++        return;
++    }
++    if (!m)
++    {
++        m = &g_array_index (neu, HeimMonitor, 0);
++    }
++    if (fest)
++    {
++        nx = m->r.x + (m->r.width - c->width) / 2;
++        ny = m->r.y + (m->r.height - c->height) / 2;
++        heimGemerkt (&c->saved_geometry, alt, &m->r);
++        heimGemerkt (&c->pre_fullscreen_geometry, alt, &m->r);
++        *x = nx;
++        *y = ny;
++        return;
++    }
++    /* ganz auf dem Bildschirm halten, wenn es passt; wer halb hinausgeschoben war, darf das bleiben */
++    nx = c->heim_x;
++    ny = c->heim_y;
++    if (nx > m->r.width - MIN (frameWidth (c), 80) || nx + c->width < 80 || m->name != c->heim_name)
++    {
++        nx = CLAMP (nx, frameExtentLeft (c), MAX (frameExtentLeft (c), m->r.width - c->width - frameExtentRight (c)));
++    }
++    if (ny > m->r.height - MIN (frameHeight (c), 80) || m->name != c->heim_name)
++    {
++        ny = MIN (ny, m->r.height - c->height - frameExtentBottom (c));
++    }
++    ny = MAX (ny, frameExtentTop (c));
++    *x = m->r.x + nx;
++    *y = m->r.y + ny;
++}
++
+ void
+ clientScreenResize(ScreenInfo *screen_info, gboolean fully_visible, gboolean relayout)
+ {
+@@ -4422,11 +4620,19 @@
+     GList *list, *list_of_windows;
+     XWindowChanges wc;
+     unsigned short configure_flags;
++    GArray *alt, *neu;
++    gboolean umgesteckt, fest, daheim;
++
++    /* beim Wechsel des Schreibtischs (relayout FALSE) hat sich an den Bildschirmen nichts geaendert */
++    alt = heim_monitore;
++    neu = relayout ? heimMonitoreHolen (screen_info) : NULL;
++    umgesteckt = (alt != NULL && neu != NULL && neu->len > 0 && !heimGleich (alt, neu));
+ 
+     list_of_windows = clientGetStackList (screen_info);
+ 
+     if (!list_of_windows)
+     {
++        heimMonitoreSetzen (neu);
+         return;
+     }
+ 
+@@ -4448,6 +4654,23 @@
+             continue;
+         }
+ 
++        fest = FLAG_TEST (c->flags, CLIENT_FLAG_FULLSCREEN) || FLAG_TEST_ALL (c->flags, CLIENT_FLAG_MAXIMIZED) ||
++               c->tile_mode != TILE_NONE;
++        /* rueckt xfwm4 das Fenster gleich selbst zurecht (Leiste neu da), gilt das nicht als "vom Menschen bewegt" */
++        daheim = (c->heim_name != NULL && c->x == c->heim_da_x && c->y == c->heim_da_y);
++        wc.x = c->x;
++        wc.y = c->y;
++        if (umgesteckt)
++        {
++            heimMerken (c, alt);
++            heimLage (c, alt, neu, fest, &wc.x, &wc.y);
++            if (fest)
++            {
++                c->x = wc.x;
++                c->y = wc.y;
++            }
++        }
++
+         if (FLAG_TEST (c->flags, CLIENT_FLAG_FULLSCREEN))
+         {
+             clientUpdateFullscreenSize (c);
+@@ -4467,27 +4690,17 @@
+             {
+                 configure_flags |= CFG_KEEP_VISIBLE;
+             }
+-            if (FLAG_TEST (c->xfwm_flags, XFWM_FLAG_SAVED_POS))
+-            {
+-                wc.x = c->pre_relayout_x;
+-                wc.y = c->pre_relayout_y;
+-            }
+-            else
+-            {
+-                FLAG_SET (c->xfwm_flags, XFWM_FLAG_SAVED_POS);
+-
+-                c->pre_relayout_x = c->x;
+-                c->pre_relayout_y = c->y;
+-
+-                wc.x = c->x;
+-                wc.y = c->y;
+-            }
+-
+             clientConfigure (c, &wc, CWX | CWY, configure_flags);
+         }
++        if (umgesteckt || daheim)
++        {
++            c->heim_da_x = c->x;
++            c->heim_da_y = c->y;
++        }
+     }
+ 
+     g_list_free (list_of_windows);
++    heimMonitoreSetzen (neu);
+ }
+ 
+ void
+--- src/client.h
++++ src/client.h
+@@ -316,6 +316,9 @@
+     gint pre_fullscreen_layer;
+     gint pre_relayout_x;    /* to restore original location with XRandR */
+     gint pre_relayout_y;
++    /* boskoop: Bildschirm, auf den das Fenster gehoert, und Lage darauf; heim_da: dorthin haben wir es zuletzt gesetzt */
++    const gchar *heim_name;
++    gint heim_x, heim_y, heim_da_x, heim_da_y;
+     gint frame_cache_width; /* to optimize frame rendering */
+     gint frame_cache_height;
+     gint blink_iterations;
+@@ -492,6 +495,7 @@
+ void                     clientDecOpacity                       (Client *);
+ void                     clientUpdateCursor                     (Client *);
+ void                     clientUpdateAllCursor                  (ScreenInfo *);
++void                     clientMonitoreMerken                   (ScreenInfo *);
+ void                     clientScreenResize                     (ScreenInfo *,
+                                                                  gboolean,
+                                                                  gboolean);
+--- src/events.c
++++ src/events.c
+@@ -1364,6 +1364,7 @@
+ {
+     Client *c;
+     XWindowChanges wc;
++    gint alt_x, alt_y;
+ 
+     TRACE ("window (0x%lx)", ev->window);
+ 
+@@ -1414,7 +1415,15 @@
+             return EVENT_FILTER_REMOVE;
+         }
+         clientAdjustCoordGravity (c, c->gravity, &wc, &ev->value_mask);
++        alt_x = c->x;
++        alt_y = c->y;
+         clientMoveResizeWindow (c, &wc, ev->value_mask);
++        /* boskoop: die Menueleiste zieht erst nach ihrem Platzbedarf (Strut) auf den anderen Bildschirm um; ohne neue
++         * Rechnung laegen maximierte Fenster nach dem Umstecken unter ihr */
++        if (FLAG_TEST (c->flags, CLIENT_FLAG_HAS_STRUT) && (c->x != alt_x || c->y != alt_y))
++        {
++            workspaceUpdateArea (c->screen_info);
++        }
+     }
+     else
+     {
+--- src/main.c
++++ src/main.c
+@@ -603,6 +603,7 @@
+         workspaceUpdateArea (screen_info);
+         XSetInputFocus (display_info->dpy, screen_info->xfwm4_win, RevertToPointerRoot, CurrentTime);
+ 
++        clientMonitoreMerken (screen_info);
+         clientFrameAll (screen_info);
+ 
+         initPerScreenCallbacks (screen_info);
