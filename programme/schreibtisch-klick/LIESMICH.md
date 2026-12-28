@@ -23,7 +23,7 @@ Spürnase-Menü statt einer Ordnerliste, aufgebaut wie im Spürnase-Fenster und 
 - Programm-Menü: Einstellungen ⌘,, Schreibtisch-Einstellungen, Papierkorb leeren ⇧⌘⌫
 - Datei: Neues Fenster ⌘N · Öffnen ⌘O, In neuem Fenster öffnen ⇧⌘O, Mit anderer Anwendung öffnen · Ordner erstellen ⇧⌘N,
   Dokument erstellen (Vorlagen + Leere Datei) · Eigenschaften ⌘I · Fenster schließen (grau)
-- Bearbeiten: Rückgängig/Wiederholen (grau) · Ausschneiden, Kopieren, Einfügen, In Ordner einfügen, In den Papierkorb ⌘⌫,
+- Bearbeiten: Rückgängig ⌘Z/Wiederholen ⇧⌘Z (Verlauf der Spürnase, `rueckgaengig.patch`) · Ausschneiden, Kopieren, Einfügen, In Ordner einfügen, In den Papierkorb ⌘⌫,
   Löschen · Alles auswählen ⌘A, Muster auswählen ⌘S, Auswahl umkehren, Auswahl aufheben · Verdoppeln, Verknüpfung
   erstellen, Umbenennen F2 · Einstellungen
 - Ansicht: Neu laden ⌘R · Verborgene Dateien anzeigen ⌘H · Symbole aufräumen · Vergrößern/Verkleinern/Normale Größe

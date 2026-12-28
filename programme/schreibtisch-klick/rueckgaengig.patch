@@ -1,0 +1,171 @@
+diff --git src/xfdesktop-file-icon-manager.c src/xfdesktop-file-icon-manager.c
+index e3d4c1f..56be923 100644
+--- src/xfdesktop-file-icon-manager.c
++++ src/xfdesktop-file-icon-manager.c
+@@ -665,15 +665,36 @@ typedef struct {
+     gboolean fertig;
+ } BoskoopUmbenennen;
+ 
++/* boskoop: Umbenennen und Verknüpfen macht der Schreibtisch selbst. Der Spürnase melden, damit „Widerrufen“ es kennt. */
++static void
++boskoop_verlauf_melden(const gchar *art, GFile *alt, GFile *neu)
++{
++    GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++    gchar *a = g_file_get_uri(alt), *n = g_file_get_uri(neu);
++    GVariantBuilder werte;
++
++    if(bus) {
++        g_variant_builder_init(&werte, G_VARIANT_TYPE("av"));
++        g_variant_builder_add(&werte, "v", g_variant_new("(sss)", art, a, n));
++        g_dbus_connection_call(bus, "org.xfce.Thunar", "/org/xfce/Thunar", "org.gtk.Actions", "Activate",
++                               g_variant_new("(sava{sv})", "boskoop-done", &werte, NULL), NULL,
++                               G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, NULL, NULL, NULL);
++        g_object_unref(bus);
++    }
++    g_free(a);
++    g_free(n);
++}
++
+ static void
+ boskoop_umbenennen_ergebnis(GObject *quelle, GAsyncResult *res, gpointer user_data)
+ {
+     XfdesktopFileIconManager *fmanager = user_data;
+     GError *fehler = NULL;
+     GFile *neu = g_file_set_display_name_finish(G_FILE(quelle), res, &fehler);
+-    if(neu)
++    if(neu) {
++        boskoop_verlauf_melden("rename", G_FILE(quelle), neu);
+         g_object_unref(neu);
+-    else if(fehler) {
++    } else if(fehler) {
+         if(!g_error_matches(fehler, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+             gchar *titel = boskoop_wie_spuernase("_Rename...");
+             xfce_message_dialog(NULL, titel, "dialog-error", fehler->message, NULL,
+@@ -2972,6 +2993,8 @@ boskoop_menue_taste(XfdesktopFileIconManager *fmanager, GdkEventKey *evt)
+         { GDK_CONTROL_MASK | GDK_SHIFT_MASK, GDK_KEY_o, "oeffnen-fenster", NULL },
+         { GDK_CONTROL_MASK, GDK_KEY_i, "informationen", NULL },
+         { GDK_MOD1_MASK, GDK_KEY_Return, "informationen", NULL },
++        { GDK_CONTROL_MASK, GDK_KEY_z, "widerrufen", NULL },
++        { GDK_CONTROL_MASK | GDK_SHIFT_MASK, GDK_KEY_z, "wiederholen", NULL },
+         { GDK_CONTROL_MASK, GDK_KEY_BackSpace, "papierkorb", NULL },
+         { GDK_CONTROL_MASK | GDK_SHIFT_MASK, GDK_KEY_BackSpace, "papierkorb-leeren", NULL },
+         { GDK_CONTROL_MASK, GDK_KEY_comma, "einstellungen", NULL },
+@@ -3761,7 +3784,8 @@ boskoop_verknuepfung(XfdesktopFileIconManager *fmanager)
+             xfce_message_dialog(boskoop_fenster(fmanager), NULL, "dialog-error", fehler->message, NULL,
+                                 XFCE_BUTTON_TYPE_MIXED, "window-close", _("_Close"), GTK_RESPONSE_ACCEPT, NULL);
+             g_clear_error(&fehler);
+-        }
++        } else if(ziel)
++            boskoop_verlauf_melden("link", f, link);
+         g_object_unref(link);
+         g_free(ziel); g_free(neu); g_free(wunsch); g_free(name);
+     }
+@@ -3896,6 +3920,9 @@ boskoop_symbolgroesse(XfdesktopFileIconManager *fmanager, gint schritt)
+     g_object_set(G_OBJECT(fmanager->priv->desktop), "icon-size", groesse, NULL);
+ }
+ 
++/* Verlauf der Spürnase, siehe boskoop_verlauf_einrichten */
++typedef struct { GActionMap *gruppe; GDBusActionGroup *spuernase; guint wache; } BoskoopVerlauf;
++
+ static void
+ boskoop_menue_befehl(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+ {
+@@ -3923,6 +3950,11 @@ boskoop_menue_befehl(GSimpleAction *action, GVariant *parameter, gpointer user_d
+     } else if(g_str_equal(name, "oeffnen-mit")) {
+         if(g_list_length(auswahl) == 1)
+             xfdesktop_file_icon_menu_other_app(view, fmanager);
++    } else if(g_str_equal(name, "widerrufen") || g_str_equal(name, "wiederholen")) {
++        BoskoopVerlauf *v = g_object_get_data(G_OBJECT(fmanager), "boskoop-verlauf");
++        if(v && v->spuernase)
++            g_action_group_activate_action(G_ACTION_GROUP(v->spuernase),
++                                           g_str_equal(name, "widerrufen") ? "boskoop-undo" : "boskoop-redo", NULL);
+     } else if(g_str_equal(name, "neuer-ordner"))
+         xfdesktop_file_icon_menu_create_folder(NULL, fmanager);
+     else if(g_str_equal(name, "neues-dokument")) {
+@@ -4278,6 +4310,68 @@ boskoop_menue_abbauen(gpointer data, GObject *weg)
+     g_free(e);
+ }
+ 
++/* „Widerrufen“ und „Wiederholen“ wie im Finder: der Verlauf gehört der Spürnase und gilt für ihre Fenster, den
++ * Schreibtisch und den Papierkorb im Dock. Ihre Aktionen "boskoop-undo"/"boskoop-redo" sagen auch, ob es etwas gibt. */
++static void
++boskoop_verlauf_stand(BoskoopVerlauf *v)
++{
++    GActionGroup *s = v->spuernase ? G_ACTION_GROUP(v->spuernase) : NULL;
++    boskoop_an(v->gruppe, "widerrufen", s && g_action_group_has_action(s, "boskoop-undo")
++                                        && g_action_group_get_action_enabled(s, "boskoop-undo"));
++    boskoop_an(v->gruppe, "wiederholen", s && g_action_group_has_action(s, "boskoop-redo")
++                                         && g_action_group_get_action_enabled(s, "boskoop-redo"));
++}
++
++static void
++boskoop_verlauf_loslassen(BoskoopVerlauf *v)
++{
++    if(v->spuernase)
++        g_signal_handlers_disconnect_by_data(v->spuernase, v);
++    g_clear_object(&v->spuernase);
++}
++
++static void
++boskoop_verlauf_da(GDBusConnection *bus, const gchar *name, const gchar *besitzer, gpointer data)
++{
++    BoskoopVerlauf *v = data;
++    boskoop_verlauf_loslassen(v);
++    v->spuernase = g_dbus_action_group_get(bus, name, "/org/xfce/Thunar");
++    g_signal_connect_swapped(v->spuernase, "action-added", G_CALLBACK(boskoop_verlauf_stand), v);
++    g_signal_connect_swapped(v->spuernase, "action-removed", G_CALLBACK(boskoop_verlauf_stand), v);
++    g_signal_connect_swapped(v->spuernase, "action-enabled-changed", G_CALLBACK(boskoop_verlauf_stand), v);
++    /* erste Abfrage stößt das Holen der Aktionen an, sie kommen dann über "action-added" */
++    g_strfreev(g_action_group_list_actions(G_ACTION_GROUP(v->spuernase)));
++    boskoop_verlauf_stand(v);
++}
++
++static void
++boskoop_verlauf_fort(GDBusConnection *bus, const gchar *name, gpointer data)
++{
++    boskoop_verlauf_loslassen(data);
++    boskoop_verlauf_stand(data);
++}
++
++static void
++boskoop_verlauf_ende(gpointer data)
++{
++    BoskoopVerlauf *v = data;
++    g_bus_unwatch_name(v->wache);
++    boskoop_verlauf_loslassen(v);
++    g_free(v);
++}
++
++static void
++boskoop_verlauf_einrichten(XfdesktopFileIconManager *fmanager, GDBusConnection *bus, GActionMap *gruppe)
++{
++    BoskoopVerlauf *v = g_new0(BoskoopVerlauf, 1);
++    v->gruppe = gruppe;
++    v->wache = g_bus_watch_name_on_connection(bus, "org.xfce.Thunar", G_BUS_NAME_WATCHER_FLAGS_NONE,
++                                              boskoop_verlauf_da, boskoop_verlauf_fort, v, NULL);
++    /* an der Gruppe selbst: endet genau mit ihr */
++    g_object_set_data_full(G_OBJECT(gruppe), "boskoop-verlauf", v, boskoop_verlauf_ende);
++    g_object_set_data(G_OBJECT(fmanager), "boskoop-verlauf", v);
++}
++
+ static void
+ boskoop_menue_einrichten(XfdesktopFileIconManager *fmanager)
+ {
+@@ -4322,7 +4416,8 @@ boskoop_menue_einrichten(XfdesktopFileIconManager *fmanager)
+     g_signal_connect(a, "activate", G_CALLBACK(boskoop_menue_befehl), fmanager);
+     g_action_map_add_action(G_ACTION_MAP(gruppe), G_ACTION(a));
+     g_object_unref(a);
+-    /* am Schreibtisch gibt es kein Fenster zu schließen und keinen Verlauf: grau wie am Mac */
++    /* am Schreibtisch gibt es kein Fenster zu schließen: grau wie am Mac. Widerrufen und Wiederholen schaltet der
++     * Verlauf der Spürnase frei (boskoop_verlauf_einrichten) */
+     boskoop_an(G_ACTION_MAP(gruppe), "fenster-schliessen", FALSE);
+     boskoop_an(G_ACTION_MAP(gruppe), "widerrufen", FALSE);
+     boskoop_an(G_ACTION_MAP(gruppe), "wiederholen", FALSE);
+@@ -4472,6 +4567,7 @@ boskoop_menue_einrichten(XfdesktopFileIconManager *fmanager)
+     g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-vorlagen", vorlagen, g_object_unref);
+     g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-lesezeichen", lesezeichen, g_object_unref);
+     g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-befehle", gruppe, g_object_unref);
++    boskoop_verlauf_einrichten(fmanager, bus, G_ACTION_MAP(gruppe));
+ 
+     /* _object: die Verbindungen enden mit dem Verwalter (Symbolansicht und Zwischenablage koennen ihn ueberleben) */
+     g_signal_connect_object(fmanager->priv->icon_view, "icon-selection-changed",
