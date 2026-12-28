@@ -8,6 +8,8 @@
   Xfce (Kanal `displays`, `AutoEnableProfiles`), Xfce wendet sie beim Anstecken selbst an.
 - **Menüleiste auf jedem Bildschirm:** zusätzliche Leisten ab `panel-101`. Die Statussymbole fremder Programme gibt es
   nur auf dem Hauptdisplay (Xfce kann den Systembereich nur einmal zeigen). Aus: `~/.config/boskoop/leiste-nur-hauptdisplay`.
+  Fehlt der Bildschirm, behält seine Leiste den Namen des Ausgangs: Xfce zeigt sie von selbst, sobald er kommt. Schaltet
+  Xfce ihn erst später ein, ruft `boskoop-dock-folgt` noch einmal `stand umgestellt` auf.
 - **Zugeklappt weiterlaufen:** mit Netzteil und externem Bildschirm schläft der Mac beim Zuklappen nicht. Die eigene Wahl für
   den Deckel kommt zurück, wenn der Bildschirm ab ist. Aus: `~/.config/boskoop/deckel-immer-schlafen`.
 - **Anmeldeschirm:** `boskoop-anmelde-bildschirme` (lightdm `display-setup-script`) stellt die Anordnung schon vor der

@@ -137,6 +137,10 @@ def main():
         return 2
     B = modul()
     schirme, grenze = B.schirme_lesen()
+    if was == "anwenden" and any(not s.pruefsumme for s in schirme):
+        # Gleich nach dem Einschalten kennt der X-Server die Bildschirme noch nicht richtig (gesehen: eingebauter ohne
+        # Kennung, der externe fehlte ganz). Ohne --current sieht xrandr noch einmal selbst nach.
+        schirme, grenze = B.xrandr_lesen(B.run("xrandr", "--verbose"))
     if was == "merken":
         merken(schirme)
     elif schirme:

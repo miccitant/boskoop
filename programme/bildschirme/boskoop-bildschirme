@@ -676,8 +676,21 @@ def leisten(schirme):
     if not liste:
         return False
     da = [n for n in liste if n >= LEISTE_AB]
-    # vorhandene Kopien behalten, auch wenn gerade kein Bildschirm da ist ("-" gibt es nie: Xfce blendet sie aus)
-    ziele = weitere + ["-"] * max(0, len(da) - len(weitere))
+    # Vorhandene Kopien behalten, auch wenn ihr Bildschirm gerade nicht da ist: Xfce blendet sie aus und zeigt sie von
+    # selbst wieder, sobald er kommt (nach dem Einschalten oft erst lange nach dem Anmelden). Nur wo sie doppelt oder
+    # ausgeschaltet waere, bekommt sie den Namen "-", den es nie gibt.
+    ziele = weitere[:]
+    if len(da) > len(weitere):
+        frueher = []
+        if not ist_synchron(schirme) and not os.path.exists(LEISTE_AUS):
+            weg = set(weitere) | {s.name for s in aktive}
+            for n in da:
+                w = alle.get("/panels/panel-%d/output-name" % n)
+                name = w.get_string() if w is not None and w.get_type_string() == "s" else "-"
+                if name not in weg and name not in frueher and name not in ("-", "Primary", "Automatic", ""):
+                    frueher.append(name)
+        ziele = (ziele + frueher)[:len(da)]
+        ziele += ["-"] * (len(da) - len(ziele))
     if not ziele:
         return False
     soll, kopien, haupt = leisten_soll(alle, ziele)
@@ -764,6 +777,8 @@ def hintergruende(schirme):
 
 
 def stand(grund=""):
+    if grund == "umgestellt":                    # nur Leisten und Hintergrund nachziehen (main), nichts anordnen
+        return
     schirme, grenze = schirme_lesen()
     if not schirme:
         return
