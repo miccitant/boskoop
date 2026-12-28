@@ -1,0 +1,486 @@
+diff --git thunar/thunar-column-view.c thunar/thunar-column-view.c
+index a815b06..d9341fe 100644
+--- thunar/thunar-column-view.c
++++ thunar/thunar-column-view.c
+@@ -31,6 +31,7 @@
+ #include <thunar/thunar-list-model.h>
+ #include <thunar/thunar-private.h>
+ #include <thunar/thunar-preferences.h>
++#include <thunar/thunar-shortcuts-model.h>
+ #include <thunar/thunar-text-renderer.h>
+ #include <thunar/thunar-window.h>
+ 
+@@ -995,8 +996,10 @@ thunar_column_view_directory_changed (ThunarColumnView *view)
+       return;
+     }
+ 
+-  /* the leftmost column stays while we move below it, like the Finder */
+-  if (view->wurzel == NULL || (view->wurzel != current && !thunar_file_is_ancestor (current, view->wurzel)))
++  /* the leftmost column stays while we move below it, like the Finder;
++   * boskoop: a colour tag starts its own row of columns, the folders it lives in stay out of sight */
++  if (view->wurzel == NULL || (view->wurzel != current && !thunar_file_is_ancestor (current, view->wurzel))
++      || thunar_shortcuts_model_boskoop_farbe (thunar_file_get_file (current)) != NULL)
+     {
+       g_clear_object (&view->wurzel);
+       view->wurzel = g_object_ref (current);
+diff --git thunar/thunar-file.c thunar/thunar-file.c
+index a30a570..f61753d 100644
+--- thunar/thunar-file.c
++++ thunar/thunar-file.c
+@@ -3607,6 +3607,30 @@ thunar_file_set_file_count (ThunarFile  *file,
+ }
+ 
+ 
++/* boskoop: files listed in a colour tag (~/.local/share/boskoop/tags/<Farbe>/...) */
++static gboolean
++thunar_file_boskoop_im_tag (ThunarFile *file)
++{
++  static gchar *tags = NULL;
++  gchar        *pfad, *ordner, *oben;
++  gboolean      ja;
++
++  if (G_UNLIKELY (tags == NULL))
++    tags = g_build_filename (g_get_user_data_dir (), "boskoop", "tags", NULL);
++  pfad = g_file_get_path (file->gfile);
++  if (pfad == NULL)
++    return FALSE;
++  ordner = g_path_get_dirname (pfad);
++  oben = g_path_get_dirname (ordner);
++  ja = strcmp (oben, tags) == 0;
++  g_free (oben);
++  g_free (ordner);
++  g_free (pfad);
++  return ja;
++}
++
++
++
+ /**
+  * thunar_file_get_emblem_names:
+  * @file : a #ThunarFile instance.
+@@ -3644,7 +3668,7 @@ thunar_file_get_emblem_names (ThunarFile *file)
+         emblems = g_list_append (emblems, *emblem_names);
+     }
+ 
+-  if (thunar_file_is_symlink (file))
++  if (thunar_file_is_symlink (file) && !thunar_file_boskoop_im_tag (file))
+     emblems = g_list_prepend (emblems, THUNAR_FILE_EMBLEM_NAME_SYMBOLIC_LINK);
+ 
+   /* determine the user ID of the file owner */
+diff --git thunar/thunar-shortcuts-model.c thunar/thunar-shortcuts-model.c
+index 5626b91..25737e0 100644
+--- thunar/thunar-shortcuts-model.c
++++ thunar/thunar-shortcuts-model.c
+@@ -124,6 +124,8 @@ static gboolean           thunar_shortcuts_model_get_hidden         (ThunarShort
+                                                                      ThunarShortcut            *shortcut);
+ static void               thunar_shortcuts_model_add_shortcut       (ThunarShortcutsModel      *model,
+                                                                      ThunarShortcut            *shortcut);
++static void               thunar_shortcuts_model_shortcut_tags      (ThunarShortcutsModel      *model);
++static void               boskoop_tags_waechter_beenden             (ThunarShortcutsModel      *model);
+ static void               thunar_shortcuts_model_remove_shortcut    (ThunarShortcutsModel      *model,
+                                                                      ThunarShortcut            *shortcut);
+ static gboolean           thunar_shortcuts_model_load               (gpointer                   data);
+@@ -185,6 +187,10 @@ struct _ThunarShortcutsModel
+   guint                 bookmarks_idle_id;
+ 
+   guint                 busy_timeout_id;
++
++  /* boskoop: colour tags */
++  GList                *tags_waechter;
++  guint                 tags_idle_id;
+ };
+ 
+ struct _ThunarShortcut
+@@ -304,6 +310,9 @@ thunar_shortcuts_model_init (ThunarShortcutsModel *model)
+   /* add bookmarks */
+   thunar_shortcuts_model_shortcut_places (model);
+ 
++  /* boskoop: colour tags below Network */
++  thunar_shortcuts_model_shortcut_tags (model);
++
+   /* connect to the file monitor */
+   model->file_monitor = thunar_file_monitor_get_default ();
+   g_signal_connect (G_OBJECT (model->file_monitor), "file-changed", G_CALLBACK (thunar_shortcuts_model_file_changed), model);
+@@ -327,6 +336,11 @@ thunar_shortcuts_model_finalize (GObject *object)
+   if (model->bookmarks_idle_id != 0)
+     g_source_remove (model->bookmarks_idle_id);
+ 
++  /* boskoop: stop watching the colour tags */
++  if (model->tags_idle_id != 0)
++    g_source_remove (model->tags_idle_id);
++  boskoop_tags_waechter_beenden (model);
++
+   /* free all shortcuts */
+   g_list_foreach (model->shortcuts, (GFunc) (void (*)(void)) thunar_shortcut_free, model);
+   g_list_free (model->shortcuts);
+@@ -1340,34 +1354,233 @@ thunar_shortcuts_model_local_file (GFile *gfile)
+ 
+ 
+ 
+-/* boskoop: ~/.local/share/boskoop/tags/<Farbe> -> icon boskoop-tag-<farbe> */
+-static GIcon *
+-thunar_shortcuts_model_boskoop_tag (GFile *file_path)
++/* boskoop: colour tags of boskoop-tags live as folders ~/.local/share/boskoop/tags/<Farbe> */
++static const gchar *boskoop_farben[][2] = { { "rot", "Rot" }, { "orange", "Orange" }, { "gelb", "Gelb" }, { "gruen", "Grün" },
++                                            { "blau", "Blau" }, { "lila", "Lila" }, { "grau", "Grau" } };
++
++static gint
++boskoop_farbe_nummer (GFile *file_path)
+ {
+-  static const gchar *farben[][2] = { { "rot", "Rot" }, { "orange", "Orange" }, { "gelb", "Gelb" }, { "gruen", "Grün" },
+-                                      { "blau", "Blau" }, { "lila", "Lila" }, { "grau", "Grau" } };
+   gchar *ordner = g_build_filename (g_get_user_data_dir (), "boskoop", "tags", NULL);
+   GFile *tags = g_file_new_for_path (ordner);
+   GFile *eltern = g_file_get_parent (file_path);
+-  GIcon *icon = NULL;
++  gint   nummer = -1;
+ 
+   if (eltern != NULL && g_file_equal (eltern, tags))
+     {
+       gchar *name = g_file_get_basename (file_path);
+-      for (guint i = 0; i < G_N_ELEMENTS (farben) && icon == NULL; i++)
+-        if (g_strcmp0 (name, farben[i][1]) == 0 || g_strcmp0 (name, g_dgettext ("boskoop", farben[i][1])) == 0)
+-          {
+-            gchar *icon_name = g_strdup_printf ("boskoop-tag-%s", farben[i][0]);
+-            icon = g_themed_icon_new (icon_name);
+-            g_free (icon_name);
+-          }
++      for (guint i = 0; i < G_N_ELEMENTS (boskoop_farben) && nummer < 0; i++)
++        if (g_strcmp0 (name, boskoop_farben[i][1]) == 0 || g_strcmp0 (name, g_dgettext ("boskoop", boskoop_farben[i][1])) == 0)
++          nummer = i;
+       g_free (name);
+     }
+   if (eltern != NULL)
+     g_object_unref (eltern);
+   g_object_unref (tags);
+   g_free (ordner);
+-  return icon;
++  return nummer;
++}
++
++
++
++const gchar *
++thunar_shortcuts_model_boskoop_farbe (GFile *file_path)
++{
++  gint nummer;
++
++  if (file_path == NULL)
++    return NULL;
++  nummer = boskoop_farbe_nummer (file_path);
++  return nummer >= 0 ? boskoop_farben[nummer][0] : NULL;
++}
++
++
++
++/* a tag counts as used while its folder holds at least one link to a file that still exists */
++static gboolean
++boskoop_tag_belegt (const gchar *ordner)
++{
++  GDir        *dir = g_dir_open (ordner, 0, NULL);
++  const gchar *name;
++  gboolean     belegt = FALSE;
++
++  if (dir == NULL)
++    return FALSE;
++  while (!belegt && (name = g_dir_read_name (dir)) != NULL)
++    {
++      gchar *pfad = g_build_filename (ordner, name, NULL);
++      belegt = g_file_test (pfad, G_FILE_TEST_EXISTS);
++      g_free (pfad);
++    }
++  g_dir_close (dir);
++  return belegt;
++}
++
++
++
++static void     thunar_shortcuts_model_boskoop_tags_laden (ThunarShortcutsModel *model);
++
++static gboolean
++boskoop_tags_spaeter (gpointer data)
++{
++  ThunarShortcutsModel *model = THUNAR_SHORTCUTS_MODEL (data);
++
++  model->tags_idle_id = 0;
++  thunar_shortcuts_model_boskoop_tags_laden (model);
++  return FALSE;
++}
++
++
++
++static void
++boskoop_tags_geaendert (GFileMonitor         *monitor,
++                        GFile                *file,
++                        GFile                *other_file,
++                        GFileMonitorEvent     event_type,
++                        ThunarShortcutsModel *model)
++{
++  if (event_type == G_FILE_MONITOR_EVENT_ATTRIBUTE_CHANGED)
++    return;
++  /* several files change at once when tagging many: look once, a moment later */
++  if (model->tags_idle_id == 0)
++    model->tags_idle_id = g_timeout_add (250, boskoop_tags_spaeter, model);
++}
++
++
++
++static void
++boskoop_tags_waechter_beenden (ThunarShortcutsModel *model)
++{
++  for (GList *lp = model->tags_waechter; lp != NULL; lp = lp->next)
++    {
++      g_signal_handlers_disconnect_by_data (lp->data, model);
++      g_file_monitor_cancel (lp->data);
++      g_object_unref (lp->data);
++    }
++  g_list_free (model->tags_waechter);
++  model->tags_waechter = NULL;
++}
++
++
++
++static void
++boskoop_tags_bewachen (ThunarShortcutsModel *model,
++                       GFile                *ordner)
++{
++  GFileMonitor *monitor = g_file_monitor_directory (ordner, G_FILE_MONITOR_WATCH_MOVES, NULL, NULL);
++
++  if (monitor == NULL)
++    return;
++  g_signal_connect (monitor, "changed", G_CALLBACK (boskoop_tags_geaendert), model);
++  model->tags_waechter = g_list_prepend (model->tags_waechter, monitor);
++}
++
++
++
++/* the "Tags" list below Network shows only the colours that are given to files right now,
++ * opened it lists just the tagged files (the folder above stays out of sight) */
++static void
++thunar_shortcuts_model_boskoop_tags_laden (ThunarShortcutsModel *model)
++{
++  gchar          *ordner = g_build_filename (g_get_user_data_dir (), "boskoop", "tags", NULL);
++  GFile          *tags;
++  GFile          *belegt[G_N_ELEMENTS (boskoop_farben)] = { NULL, };
++  GDir           *dir;
++  const gchar    *name;
++  GList          *lp, *weg = NULL;
++  ThunarShortcut *shortcut;
++  guint           i;
++
++  boskoop_tags_waechter_beenden (model);
++
++  /* watch the folder even before the first tag is given */
++  g_mkdir_with_parents (ordner, 0700);
++  tags = g_file_new_for_path (ordner);
++  boskoop_tags_bewachen (model, tags);
++
++  /* which colours are given to files right now */
++  dir = g_dir_open (ordner, 0, NULL);
++  while (dir != NULL && (name = g_dir_read_name (dir)) != NULL)
++    {
++      GFile *farbe = g_file_get_child (tags, name);
++      gchar *pfad = g_file_get_path (farbe);
++      gint   nummer = boskoop_farbe_nummer (farbe);
++
++      if (nummer >= 0 && g_file_test (pfad, G_FILE_TEST_IS_DIR))
++        {
++          boskoop_tags_bewachen (model, farbe);
++          if (belegt[nummer] == NULL && boskoop_tag_belegt (pfad))
++            belegt[nummer] = g_object_ref (farbe);
++        }
++      g_free (pfad);
++      g_object_unref (farbe);
++    }
++  if (dir != NULL)
++    g_dir_close (dir);
++
++  /* keep the rows that stay (a selected row must not jump), drop the others */
++  for (lp = model->shortcuts; lp != NULL; lp = lp->next)
++    {
++      shortcut = THUNAR_SHORTCUT (lp->data);
++      if (shortcut->group != THUNAR_SHORTCUT_GROUP_TAGS_ITEMS)
++        continue;
++      i = shortcut->sort_id;
++      if (i < G_N_ELEMENTS (boskoop_farben) && belegt[i] != NULL && shortcut->file != NULL
++          && g_file_equal (thunar_file_get_file (shortcut->file), belegt[i]))
++        g_clear_object (&belegt[i]);
++      else
++        weg = g_list_prepend (weg, shortcut);
++    }
++  for (lp = weg; lp != NULL; lp = lp->next)
++    thunar_shortcuts_model_remove_shortcut (model, lp->data);
++  g_list_free (weg);
++
++  /* add the new ones, in the Finder's colour order */
++  for (i = 0; i < G_N_ELEMENTS (boskoop_farben); i++)
++    {
++      ThunarFile *file;
++
++      if (belegt[i] == NULL)
++        continue;
++      file = thunar_file_get (belegt[i], NULL);
++      if (file != NULL)
++        {
++          gchar *icon_name = g_strdup_printf ("boskoop-tag-%s", boskoop_farben[i][0]);
++          const gchar *anzeige = g_dgettext ("boskoop", boskoop_farben[i][1]);
++
++          shortcut = g_slice_new0 (ThunarShortcut);
++          shortcut->group = THUNAR_SHORTCUT_GROUP_TAGS_ITEMS;
++          shortcut->file = file;
++          shortcut->name = g_strdup (anzeige);
++          shortcut->tooltip = g_strdup_printf (g_dgettext ("boskoop", "Alle Objekte mit dem Tag „%s“"), anzeige);
++          shortcut->gicon = g_themed_icon_new (icon_name);
++          shortcut->sort_id = i;
++          shortcut->hidden = thunar_shortcuts_model_get_hidden (model, shortcut);
++          thunar_shortcuts_model_add_shortcut (model, shortcut);
++          g_free (icon_name);
++        }
++      g_object_unref (belegt[i]);
++    }
++
++  g_object_unref (tags);
++  g_free (ordner);
++  thunar_shortcuts_model_header_visibility (model);
++}
++
++
++
++static void
++thunar_shortcuts_model_shortcut_tags (ThunarShortcutsModel *model)
++{
++  ThunarShortcut *shortcut;
++
++  /* add the tags heading (hidden while no tag is given) */
++  shortcut = g_slice_new0 (ThunarShortcut);
++  shortcut->group = THUNAR_SHORTCUT_GROUP_TAGS_HEADER;
++  shortcut->name = g_strdup ("Tags");
++  thunar_shortcuts_model_add_shortcut (model, shortcut);
++
++  thunar_shortcuts_model_boskoop_tags_laden (model);
+ }
+ 
+ 
+@@ -1386,6 +1599,10 @@ thunar_shortcuts_model_load_line (GFile       *file_path,
+   _thunar_return_if_fail (THUNAR_IS_SHORTCUTS_MODEL (model));
+   _thunar_return_if_fail (name == NULL || g_utf8_validate (name, -1, NULL));
+ 
++  /* boskoop: colour tags have their own list below Network (older boskoop-tags put them here) */
++  if (boskoop_farbe_nummer (file_path) >= 0)
++    return;
++
+   shortcut = g_slice_new0 (ThunarShortcut);
+   shortcut->group = THUNAR_SHORTCUT_GROUP_PLACES_BOOKMARKS;
+   shortcut->location = g_object_ref (file_path);
+@@ -1399,11 +1616,7 @@ thunar_shortcuts_model_load_line (GFile       *file_path,
+       if (G_UNLIKELY (file == NULL))
+           shortcut->gicon = g_themed_icon_new ("folder");
+       else
+-        {
+           shortcut->file = file;
+-          /* boskoop: the colour tags (folders made by boskoop-tags) show their coloured dot */
+-          shortcut->gicon = thunar_shortcuts_model_boskoop_tag (file_path);
+-        }
+     }
+   else
+     {
+diff --git thunar/thunar-shortcuts-model.h thunar/thunar-shortcuts-model.h
+index 179d346..1d10fa1 100644
+--- thunar/thunar-shortcuts-model.h
++++ thunar/thunar-shortcuts-model.h
+@@ -69,9 +69,13 @@ typedef enum
+ #define THUNAR_SHORTCUT_GROUP_NETWORK (THUNAR_SHORTCUT_GROUP_NETWORK_HEADER \
+                                        | THUNAR_SHORTCUT_GROUP_NETWORK_DEFAULT \
+                                        | THUNAR_SHORTCUT_GROUP_NETWORK_MOUNTS)
++/* boskoop: colour tags in their own list below Network, like the Finder */
++#define THUNAR_SHORTCUT_GROUP_TAGS    (THUNAR_SHORTCUT_GROUP_TAGS_HEADER \
++                                       | THUNAR_SHORTCUT_GROUP_TAGS_ITEMS)
+ #define THUNAR_SHORTCUT_GROUP_HEADER  (THUNAR_SHORTCUT_GROUP_DEVICES_HEADER \
+                                        | THUNAR_SHORTCUT_GROUP_PLACES_HEADER \
+-                                       | THUNAR_SHORTCUT_GROUP_NETWORK_HEADER)
++                                       | THUNAR_SHORTCUT_GROUP_NETWORK_HEADER \
++                                       | THUNAR_SHORTCUT_GROUP_TAGS_HEADER)
+ 
+ enum _ThunarShortcutGroup
+ {
+@@ -93,12 +97,19 @@ enum _ThunarShortcutGroup
+   THUNAR_SHORTCUT_GROUP_NETWORK_HEADER     = (1 << 10),  /* network header */
+   THUNAR_SHORTCUT_GROUP_NETWORK_DEFAULT    = (1 << 11), /* browse network */
+   THUNAR_SHORTCUT_GROUP_NETWORK_MOUNTS     = (1 << 12), /* remote ThunarDevices */
++
++  /* THUNAR_SHORTCUT_GROUP_TAGS (boskoop) */
++  THUNAR_SHORTCUT_GROUP_TAGS_HEADER        = (1 << 13), /* tags header */
++  THUNAR_SHORTCUT_GROUP_TAGS_ITEMS         = (1 << 14), /* colour tags that are in use */
+ };
+ 
+ 
+ 
+ GType                  thunar_shortcuts_model_get_type      (void) G_GNUC_CONST;
+ 
++/* boskoop: "rot", "orange", ... when file_path is a colour tag folder of boskoop-tags, else NULL */
++const gchar           *thunar_shortcuts_model_boskoop_farbe (GFile *file_path);
++
+ ThunarShortcutsModel  *thunar_shortcuts_model_get_default   (void);
+ 
+ gboolean               thunar_shortcuts_model_has_bookmark  (ThunarShortcutsModel *model,
+diff --git thunar/thunar-shortcuts-view.c thunar/thunar-shortcuts-view.c
+index e14a899..429c304 100644
+--- thunar/thunar-shortcuts-view.c
++++ thunar/thunar-shortcuts-view.c
+@@ -708,6 +708,31 @@ thunar_shortcuts_view_drag_begin (GtkWidget      *widget,
+ 
+ 
+ 
++/* boskoop: boskoop-tags dazu FARBE DATEI... adds the tag (it never takes it away) */
++static gboolean
++thunar_shortcuts_view_boskoop_tag_geben (const gchar *farbe,
++                                         GList       *dateien)
++{
++  GPtrArray *argv = g_ptr_array_new_with_free_func (g_free);
++  gboolean   ok;
++
++  g_ptr_array_add (argv, g_strdup ("boskoop-tags"));
++  g_ptr_array_add (argv, g_strdup ("dazu"));
++  g_ptr_array_add (argv, g_strdup (farbe));
++  for (GList *lp = dateien; lp != NULL; lp = lp->next)
++    {
++      gchar *pfad = g_file_get_path (lp->data);
++      if (pfad != NULL)
++        g_ptr_array_add (argv, pfad);
++    }
++  g_ptr_array_add (argv, NULL);
++  ok = argv->len > 4 && g_spawn_async (NULL, (gchar **) argv->pdata, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
++  g_ptr_array_free (argv, TRUE);
++  return ok;
++}
++
++
++
+ static void
+ thunar_shortcuts_view_drag_data_received (GtkWidget        *widget,
+                                           GdkDragContext   *context,
+@@ -775,7 +800,14 @@ thunar_shortcuts_view_drag_data_received (GtkWidget        *widget,
+                     {
+                       /* determine the file for the iter */
+                       gtk_tree_model_get (model, &iter, THUNAR_SHORTCUTS_MODEL_COLUMN_FILE, &file, -1);
+-                      if (G_LIKELY (file != NULL))
++                      /* boskoop: dropping files on a colour tag gives them that tag, like the Finder */
++                      if (G_LIKELY (file != NULL) && thunar_shortcuts_model_boskoop_farbe (thunar_file_get_file (file)) != NULL)
++                        {
++                          succeed = thunar_shortcuts_view_boskoop_tag_geben (thunar_shortcuts_model_boskoop_farbe (thunar_file_get_file (file)),
++                                                                             view->drop_file_list);
++                          g_object_unref (G_OBJECT (file));
++                        }
++                      else if (G_LIKELY (file != NULL))
+                         {
+                           /* ask the user what to do with the drop data */
+                           if (G_UNLIKELY (action == GDK_ACTION_ASK))
+@@ -1151,6 +1183,8 @@ thunar_shortcuts_view_context_menu_visibility (ThunarShortcutsView *view,
+             mask = THUNAR_SHORTCUT_GROUP_PLACES;
+           else if ((group & THUNAR_SHORTCUT_GROUP_NETWORK) != 0)
+             mask = THUNAR_SHORTCUT_GROUP_NETWORK;
++          else if ((group & THUNAR_SHORTCUT_GROUP_TAGS) != 0)
++            mask = THUNAR_SHORTCUT_GROUP_TAGS;
+           else
+             _thunar_assert_not_reached ();
+ 

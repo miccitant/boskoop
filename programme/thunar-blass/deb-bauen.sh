@@ -9,6 +9,8 @@
 # Uebersicht, Pfad, Auswerfen, Mit Server verbinden, Brieftaube, Abstaende) und "Symbol und Text".
 # ⌘-Klick auf den Ordnernamen im Fenstertitel zeigt alle uebergeordneten Ordner wie im Finder (pfadmenue.patch,
 # braucht den boskoop-Fenstermanager ab +genie28, der den Klick weiterreicht).
+# Farbige Tags stehen in einer eigenen Liste "Tags" unter "Netzwerk", nur die gerade vergebenen; ein Klick zeigt nur die
+# markierten Dateien, ohne Ueberordner, und Dateien auf einen Tag ziehen gibt ihnen den Tag (tags-liste.patch).
 # Start:  sh deb-bauen.sh ZIELORDNER [MINT-VERSION]
 # Ohne Version wird die bekannte 4.18.8+mint1 gebaut (Pruefsumme fest eingetragen).
 # Mit Version (so ruft es die boskoop-Wache nach einem Mint-Update auf) kommt die Quelle
@@ -19,7 +21,7 @@ ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass12
+NEU=$V+blass13
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -36,7 +38,7 @@ else
     dpkg-source -x "$D" quelle >/dev/null
 fi
 cd quelle
-for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue; do
+for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue tags-liste; do
     patch -p0 --no-backup-if-mismatch --forward < "$P/$p.patch" || { echo "Aenderung $p passt nicht auf Thunar $V"; exit 1; }
 done
 { printf 'thunar (%s) noble; urgency=medium\n\n' "$NEU"
@@ -49,7 +51,8 @@ done
   printf '  * Toolbar menus (sort, share, tags, path): choosing an entry works again (boskoop).\n'
   printf '  * Inline rename renames the file being edited, even if a new file appears above it meanwhile (boskoop).\n'
   printf '  * Cmd-click on the folder name in the window title lists all enclosing folders, like the Finder; choosing one opens it in the same window (boskoop).\n'
-  printf '  * Cmd-click folder menu opens under the title also on Retina screens (scale 2), not beside the window (boskoop).\n\n'
+  printf '  * Cmd-click folder menu opens under the title also on Retina screens (scale 2), not beside the window (boskoop).\n'
+  printf '  * Colour tags get their own list below Network with only the tags in use; a tag shows just its files (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
