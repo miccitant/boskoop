@@ -2,12 +2,14 @@
 """boskoop-tags: farbige Tags wie im Mac-Finder (Rechtsklick > Tags).
 Der Tag erscheint als farbiger Punkt am Symbol (Emblem) und steht zusaetzlich im erweiterten
 Attribut user.xdg.tags (Freedesktop-Konvention, wandert beim Verschieben mit).  In der Seitenleiste
-des Finders erscheint je Farbe ein Eintrag, der alle Dateien mit diesem Tag zeigt.
+des Finders steht unter "Netzwerk" die Liste "Tags" mit jeder Farbe, die gerade vergeben ist; ein Klick zeigt
+alle Dateien mit diesem Tag (die Spuernase baut die Liste selbst aus den Ordnern unten).
   boskoop-tags FARBE DATEI...     Tag setzen; haben ihn schon alle Dateien, wird er entfernt (wie am Mac)
+  boskoop-tags dazu FARBE DATEI... Tag nur setzen (Dateien auf den Tag in der Seitenleiste gezogen)
   boskoop-tags keine DATEI...     alle Farb-Tags entfernen
   boskoop-tags aufraeumen         Seitenleisten-Ordner pruefen (verschobene Dateien wiederfinden)
 FARBE: rot orange gelb gruen blau lila grau"""
-import gettext, os, subprocess, sys, urllib.parse
+import gettext, os, re, subprocess, sys, urllib.parse
 import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
@@ -77,31 +79,46 @@ def verknuepfung(farbe, pfad, an):
             b, e = os.path.splitext(name)
             ziel, i = os.path.join(d, "%s %d%s" % (b, i, e)), i + 1
         os.symlink(pfad, ziel)
-        lesezeichen(farbe)
 
 
-def lesezeichen(farbe):
-    uri = Gio.File.new_for_path(os.path.join(ORDNER, NAMEN[farbe])).get_uri()
+def eigene_liste():
+    """Die boskoop-Spuernase ab +blass13 zeigt die Tags selbst unter "Netzwerk"."""
+    try:
+        v = subprocess.run(["dpkg-query", "-W", "-f", "${Version}", "thunar"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    m = re.search(r"\+blass(\d+)", v)
+    return bool(m) and int(m.group(1)) >= 13
+
+
+def belegt(farbe):
+    d = os.path.join(ORDNER, NAMEN[farbe])
+    try:
+        return any(os.path.exists(os.path.join(d, n)) for n in os.listdir(d))
+    except OSError:
+        return False
+
+
+def lesezeichen_abgleichen():
+    """Mit eigener Liste: alte Tag-Lesezeichen unter "Orte" entfernen.  Sonst: je vergebener Farbe ein
+    Lesezeichen (in Mac-Reihenfolge), nicht mehr vergebene verschwinden."""
     try:
         alt = open(LESEZEICHEN, encoding="utf-8").read().splitlines()
     except OSError:
         alt = []
-    if any(z.split(" ")[0] == uri for z in alt):
-        return
-    # in Mac-Reihenfolge einsortieren (nach den anderen Tags)
-    os.makedirs(os.path.dirname(LESEZEICHEN), exist_ok=True)
-    alt.append("%s %s" % (uri, NAMEN[farbe]))
-    tags = [z for z in alt if urllib.parse.unquote(z.split(" ")[0]).startswith("file://" + ORDNER)]
-    rest = [z for z in alt if z not in tags]
-    rang = {Gio.File.new_for_path(os.path.join(ORDNER, NAMEN[c])).get_uri(): i for i, c in enumerate(FARBEN)}
-    tags.sort(key=lambda z: rang.get(z.split(" ")[0], 99))
-    open(LESEZEICHEN, "w", encoding="utf-8").write("\n".join(rest + tags) + "\n")
+    tags = lambda z: urllib.parse.unquote(z.split(" ")[0]).startswith("file://" + ORDNER + "/")
+    rest = [z for z in alt if not tags(z)]
+    neu = [] if eigene_liste() else \
+        ["%s %s" % (Gio.File.new_for_path(os.path.join(ORDNER, NAMEN[c])).get_uri(), NAMEN[c]) for c in FARBEN if belegt(c)]
+    if rest + neu != alt:
+        os.makedirs(os.path.dirname(LESEZEICHEN), exist_ok=True)
+        open(LESEZEICHEN, "w", encoding="utf-8").write("".join(z + "\n" for z in rest + neu))
 
 
-def setzen(farbe, pfade):
+def setzen(farbe, pfade, nur_dazu=False):
     dateien = [Gio.File.new_for_commandline_arg(p) for p in pfade]
     emblem = "boskoop-tag-" + farbe
-    weg = farbe == "keine" or all(emblem in embleme(f) for f in dateien)
+    weg = not nur_dazu and (farbe == "keine" or all(emblem in embleme(f) for f in dateien))
     for f in dateien:
         pfad = f.get_path()
         if not pfad:
@@ -120,6 +137,7 @@ def setzen(farbe, pfade):
             verknuepfung(farbe, pfad, True)
         embleme_setzen(f, e)
         xattr_setzen(pfad, [c for c in FARBEN if "boskoop-tag-" + c in e])
+    lesezeichen_abgleichen()
 
 
 def aufraeumen():
@@ -143,11 +161,14 @@ def aufraeumen():
                 if t and "boskoop-tag-" + c in embleme(Gio.File.new_for_path(t)):
                     os.symlink(t, p)
                     break
+    lesezeichen_abgleichen()
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "aufraeumen":
         aufraeumen()
+    elif len(sys.argv) >= 4 and sys.argv[1] == "dazu" and sys.argv[2] in FARBEN:
+        setzen(sys.argv[2], sys.argv[3:], nur_dazu=True)
     elif len(sys.argv) >= 3 and (sys.argv[1] in FARBEN or sys.argv[1] == "keine"):
         setzen(sys.argv[1], sys.argv[2:])
     else:
