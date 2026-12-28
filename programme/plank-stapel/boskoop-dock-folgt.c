@@ -1,9 +1,8 @@
 /* boskoop-dock-folgt: das Dock kommt zu dir, wie am Mac mit mehreren Bildschirmen.
  *
  * Es gibt nur ein Dock.  Schiebst du den Mauszeiger auf einem anderen Bildschirm unten an den Rand und
- * laesst ihn kurz dort, wandert das Dock auf diesen Bildschirm.  Liegt unter dem Rand noch ein Bildschirm
- * (z.B. ein Fernseher unter dem MacBook), rutscht der Zeiger dort einfach weiter; dann genuegt es, den Zeiger
- * etwas laenger ganz unten stehen zu lassen.  Wird ein Bildschirm abgesteckt, ist das Dock sofort wieder am
+ * laesst ihn kurz dort, wandert das Dock auf diesen Bildschirm.  Das geht auch, wenn unter dem Rand noch ein
+ * Bildschirm liegt (siehe Bremse).  Wird ein Bildschirm abgesteckt, ist das Dock sofort wieder am
  * Hauptbildschirm.  Mit nur einem Bildschirm tut das Programm nichts.
  *
  * Plank kann das Dock auf einen Bildschirm setzen (Einstellung "monitor", leer = Hauptbildschirm) und
@@ -11,9 +10,11 @@
  * Wartet nur auf Mausbewegungen (XInput2), braucht im Ruhezustand keine Rechenzeit.
  * Ausschalten: Datei ~/.config/boskoop/dock-folgt-aus anlegen (wird bei jedem Ausloesen geprueft).
  *
- * Bremse: Steht das Dock unten an einem Bildschirm, unter dem noch einer liegt, wuerde der Zeiger ueber das
- * Dock hinweg nach unten rutschen.  Dort liegt deshalb eine unsichtbare Kante (XFixes-Barriere): der Zeiger
- * bleibt am Dock stehen und geht erst weiter, wenn man kraeftig nachschiebt (DRUCK Pixel in DRUCK_MS).
+ * Bremse: Liegt unter einem Bildschirm noch einer, wuerde der Zeiger am unteren Rand einfach weiterrutschen, und
+ * das Dock waere dort nicht zu holen.  An jedem solchen Uebergang liegt deshalb eine unsichtbare Kante
+ * (XFixes-Barriere): der Zeiger bleibt kurz stehen und geht weiter, wenn man nachschiebt (DRUCK Pixel in DRUCK_MS,
+ * ohne Dock DRUCK_OHNE_DOCK, damit genug Zeit bleibt, es zu holen).  Mit gedrueckter Maustaste (Fenster oder
+ * Dateien ziehen) bremst sie nicht.
  *
  * Abstecken: Xfce laesst einen abgesteckten Ausgang manchmal eingeschaltet (Geister-Bildschirm, mit Skalierung
  * sogar riesig).  Dann bleibt der X-Bildschirm groesser als das MacBook: schwarze Raender, Vogelperspektive und
@@ -41,8 +42,9 @@
 
 #define RAND 3                 /* so viele Pixel ueber dem unteren Rand zaehlen als "unten" */
 #define WARTEN_MS 250          /* echter Rand: so lange dagegen druecken */
-#define WARTEN_UEBERGANG_MS 600 /* Rand mit Bildschirm darunter: so lange ganz unten stehen bleiben */
+#define WARTEN_UEBERGANG_MS 600 /* ... ohne Bremse mit Bildschirm darunter: so lange ganz unten stehen bleiben */
 #define DRUCK 220              /* so weit gegen die Bremse schieben, dann darf der Zeiger durch */
+#define DRUCK_OHNE_DOCK 400    /* ... auf einem Bildschirm, auf dem das Dock gerade nicht steht */
 #define DRUCK_MS 700           /* ... innerhalb dieser Zeit */
 #define BREMSEN_MAX 8
 
@@ -54,8 +56,9 @@ static int anz_mon = 0;
 static char **namen = NULL;
 static GSettings *plank = NULL;
 
-/* Bremse unter dem Dock */
+/* Bremsen an den Uebergaengen nach unten */
 static PointerBarrier bremsen[BREMSEN_MAX];
+static int bremse_von[BREMSEN_MAX];     /* Bildschirm ueber der Bremse */
 static int anz_bremsen = 0, bremse_mon = -2, bremse_ok = 0;
 static double druck = 0;
 static long druck_seit = 0;
@@ -245,34 +248,50 @@ static void bremsen_weg (Display *d)
   anz_bremsen = 0;
 }
 
-/* Unter dem Bildschirm des Docks: ueberall dort eine Bremse, wo darunter ein anderer Bildschirm anschliesst */
+/* Ueberall dort eine Bremse, wo unter einem Bildschirm ein anderer anschliesst (dm = Bildschirm mit dem Dock) */
 static void bremsen_setzen (Display *d, Window root, int dm)
 {
-  int k;
+  int i, k;
   bremsen_weg (d);
   bremse_mon = dm;
   druck = 0;
   if (!bremse_ok || dm < 0 || anz_mon < 2 || ausgeschaltet ())
     return;
-  for (k = 0; k < anz_mon && anz_bremsen < BREMSEN_MAX; k++)
-    {
-      XRRMonitorInfo *m = &mon[dm], *n = &mon[k];
-      int u = m->y + m->height, l, r;
-      if (k == dm || n->y != u)
-        continue;
-      l = m->x > n->x ? m->x : n->x;
-      r = (m->x + m->width < n->x + n->width ? m->x + m->width : n->x + n->width) - 1;
-      if (l >= r)
-        continue;
-      /* nur nach oben durchlaessig: nach unten haelt sie den Zeiger */
-      bremsen[anz_bremsen++] = XFixesCreatePointerBarrier (d, root, l, u, r, u, BarrierNegativeY, 0, NULL);
-    }
+  for (i = 0; i < anz_mon; i++)
+    for (k = 0; k < anz_mon && anz_bremsen < BREMSEN_MAX; k++)
+      {
+        XRRMonitorInfo *m = &mon[i], *n = &mon[k];
+        int u = m->y + m->height, l, r;
+        if (k == i || n->y != u)
+          continue;
+        l = m->x > n->x ? m->x : n->x;
+        r = (m->x + m->width < n->x + n->width ? m->x + m->width : n->x + n->width) - 1;
+        if (l >= r)
+          continue;
+        /* nur nach oben durchlaessig: nach unten haelt sie den Zeiger */
+        bremse_von[anz_bremsen] = i;
+        bremsen[anz_bremsen++] = XFixesCreatePointerBarrier (d, root, l, u, r, u, BarrierNegativeY, 0, NULL);
+      }
+}
+
+/* Ist gerade eine Maustaste gedrueckt? */
+static int taste_gedrueckt (Display *d)
+{
+  Window r, c;
+  int x, y, wx, wy;
+  unsigned int knoepfe = 0;
+  return XQueryPointer (d, DefaultRootWindow (d), &r, &c, &x, &y, &wx, &wy, &knoepfe)
+         && (knoepfe & (Button1Mask | Button2Mask | Button3Mask));
 }
 
 /* Zeiger drueckt gegen die Bremse: kraeftig genug, dann durchlassen */
 static void bremse_druck (Display *d, XIBarrierEvent *b)
 {
   long t = jetzt_ms ();
+  int i, grenze = DRUCK;
+  for (i = 0; i < anz_bremsen; i++)
+    if (bremsen[i] == b->barrier && bremse_von[i] != bremse_mon)
+      grenze = DRUCK_OHNE_DOCK;
   if (b->evtype == XI_BarrierLeave || t - druck_seit > DRUCK_MS)
     druck = 0;
   if (druck == 0)
@@ -281,7 +300,7 @@ static void bremse_druck (Display *d, XIBarrierEvent *b)
     return;
   if (b->dy > 0)
     druck += b->dy;
-  if (druck >= DRUCK)
+  if (druck >= grenze || taste_gedrueckt (d))
     {
       XIBarrierReleasePointer (d, b->deviceid, b->barrier, b->eventid);
       XFlush (d);
@@ -289,7 +308,7 @@ static void bremse_druck (Display *d, XIBarrierEvent *b)
     }
 }
 
-/* Steht der Zeiger unten an einem Bildschirm?  Rueckgabe: Bildschirm oder -1; *uebergang = darunter liegt noch einer */
+/* Steht der Zeiger unten an einem Bildschirm?  Rueckgabe: Bildschirm oder -1; *uebergang = darunter liegt noch einer, ungebremst */
 static int unten_bei (int x, int y, int *uebergang)
 {
   int i, k;
@@ -304,7 +323,7 @@ static int unten_bei (int x, int y, int *uebergang)
       *uebergang = 0;
       for (k = 0; k < anz_mon; k++)
         if (k != i && x >= mon[k].x && x < mon[k].x + mon[k].width && mon[k].y == u + 1)
-          *uebergang = 1;
+          *uebergang = anz_bremsen == 0;     /* mit Bremse steht der Zeiger sicher, dann reicht die kurze Zeit */
       return i;
     }
   return -1;

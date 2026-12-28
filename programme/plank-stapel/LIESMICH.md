@@ -55,12 +55,12 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
   5 Mal in 2 Minuten. Der Autostart des ISOs nutzt ihn; `pkill plank` beendet beides.
 - `boskoop-dock-folgt` (C, Autostart): wie am Mac mit mehreren Bildschirmen gibt es ein Dock, und es kommt
   zu dir. Zeiger unten an den Rand eines anderen Bildschirms schieben (0,25 s), dann wandert es dorthin.
-  Liegt unter dem Rand ein weiterer Bildschirm (Fernseher unter dem MacBook), rutscht der Zeiger weiter;
-  dort genügt es, ihn 0,6 s ganz unten stehen zu lassen. Abgesteckt: Dock sofort am Hauptbildschirm.
+  Das geht auch, wenn darunter ein weiterer Bildschirm liegt (siehe Bremse). Abgesteckt: Dock sofort am Hauptbildschirm.
   Ändert nur Planks Einstellung `monitor` (leer = Hauptbildschirm). Nicht beim Ziehen mit gedrückter Taste.
   Aus: `~/.config/boskoop/dock-folgt-aus` anlegen. Plank kann nicht gleiten, das Dock springt.
-  Bremse: steht das Dock unten an einem Bildschirm, unter dem noch einer liegt, hält eine unsichtbare Kante
-  (XFixes-Barriere) den Zeiger am Dock fest. Erst kräftiges Weiterschieben (220 px in 0,7 s) lässt ihn durch.
+  Bremse: liegt unter einem Bildschirm noch einer, hält eine unsichtbare Kante (XFixes-Barriere) den Zeiger am
+  unteren Rand kurz fest, damit man das Dock holen kann. Weiterschieben lässt ihn durch (in 0,7 s 220 px am Dock,
+  400 px, wo das Dock gerade nicht steht). Mit gedrückter Maustaste bremst sie nicht.
   Abstecken: Xfce lässt einen abgesteckten Ausgang manchmal eingeschaltet (Geister-Bildschirm, mit Skalierung
   1,5 wurde der X-Bildschirm 4320x4030 groß). 1,5 s nach jedem Umstecken schaltet der Helfer solche Ausgänge ab.
   Danach ruft er `boskoop-bildschirme stand` auf (`../bildschirme`): Anordnung, Menüleisten und Deckel wie am Mac.

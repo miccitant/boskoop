@@ -13,6 +13,7 @@
 - **Anmeldeschirm:** `boskoop-anmelde-bildschirme` (lightdm `display-setup-script`) stellt die Anordnung schon vor der
   Anmeldung her. Sonst wählt der X-Server oft für alle eine kleine gemeinsame Auflösung (1024 × 768, verzerrt) und Xfce
   stellt nach dem Passwort noch einmal um. Gemerkt wird beim Abmelden in `/var/lib/boskoop/anmelde-bildschirme.json`.
+  Was zuletzt entschieden wurde, steht daneben in `anmelde-bildschirme.log`.
 - **Hintergrundbild:** ein neuer Bildschirm bekommt das Bild des Hauptdisplays.
 
 Einstellen: Systemeinstellungen › Displays (nutzt dieselbe Datei als Modul). `boskoop-dock-folgt` (`../plank-stapel`) merkt das

@@ -1,0 +1,175 @@
+--- src/moveresize.c
++++ src/moveresize.c
+@@ -91,6 +91,7 @@
+     gint oldw, oldh;
+     gint handle;
+     Poswin *poswin;
++    gboolean frei; /* boskoop: gerade ueber die Kante zwischen zwei Bildschirmen gezogen */
+ };
+ 
+ static int
+@@ -795,12 +796,28 @@
+     return !aus;
+ }
+ 
++/* boskoop: Liegen zwei Bildschirme uebereinander, gleitet ein Fenster beim Ziehen mit der Maus wie am Mac frei durch
++ * die Menueleiste des unteren.  Ohne das haelt sie es fest, bis die Fenstermitte drueben ist, dann springt es. */
++static gboolean
++clientZwischenBildschirmen (Client *c, gint x, gint y)
++{
++    ScreenInfo *screen_info = c->screen_info;
++    GdkRectangle mitte, zeiger, oben;
++
++    myScreenFindMonitorAtPoint (screen_info, frameExtentX (c) + frameExtentWidth (c) / 2,
++                                frameExtentY (c) + frameExtentHeight (c) / 2, &mitte);
++    myScreenFindMonitorAtPoint (screen_info, x, y, &zeiger);
++    return (myScreenMonitorDarueber (screen_info, x, &mitte, &oben)
++            || myScreenMonitorDarueber (screen_info, x, &zeiger, &oben));
++}
++
+ static gboolean
+ clientMoveTile (Client *c, XfwmEventMotion *event)
+ {
+     ScreenInfo *screen_info;
+     GdkRectangle rect;
+     int x, y, disp_x, disp_y, disp_max_x, disp_max_y, dist, dist_corner;
++    GdkRectangle nachbar, darunter;
+ 
+     screen_info = c->screen_info;
+     boskoop_oben = FALSE;
+@@ -823,6 +840,20 @@
+     dist = MIN (TILE_DISTANCE, frameDecorationTop (screen_info) / 2);
+     dist_corner = (MIN (disp_max_x, disp_max_y)) / BORDER_TILE_LENGTH_RELATIVE;
+ 
++    /* boskoop: an der Kante zum Bildschirm darueber oder darunter nicht kacheln, da will man nur hinueber */
++    if (y < disp_y + dist && myScreenMonitorDarueber (screen_info, x, &rect, &nachbar))
++    {
++        return FALSE;
++    }
++    if (y >= disp_max_y - dist)
++    {
++        myScreenFindMonitorAtPoint (screen_info, x, disp_max_y, &darunter);
++        if (darunter.y == disp_max_y && x >= darunter.x && x < darunter.x + darunter.width)
++        {
++            return FALSE;
++        }
++    }
++
+     /* make sure the mouse position is inside the screen edges */
+     if ((x >= disp_x - 1) && (x < disp_max_x + 1) &&
+         (y >= disp_y - 1) && (y < disp_max_y + 1))
+@@ -1083,7 +1114,15 @@
+         }
+         else
+         {
++            gint frei_y = c->y;
++
++            passdata->frei = (!passdata->use_keys &&
++                              clientZwischenBildschirmen (c, event->motion.x_root, event->motion.y_root));
+             clientConstrainPos(c, FALSE);
++            if (passdata->frei)
++            {
++                c->y = frei_y;
++            }
+         }
+ 
+ #ifdef SHOW_POSITION
+@@ -1200,6 +1239,7 @@
+     passdata.is_transient = clientIsValidTransientOrModal (c);
+     passdata.move_resized = FALSE;
+     passdata.wireframe = NULL;
++    passdata.frei = FALSE;
+ 
+     clientSaveSizePos (c);
+ 
+@@ -1284,6 +1324,13 @@
+ 
+     clientSetNetState (c);
+ 
++    /* boskoop: genau unter der Menueleiste oder auf der Kante losgelassen: Titelleiste wieder ganz sichtbar machen */
++    if (passdata.frei && c->tile_mode == TILE_NONE && !FLAG_TEST (c->flags, CLIENT_FLAG_MAXIMIZED))
++    {
++        clientConstrainPos (c, FALSE);
++        clientSaveSizePos (c);
++    }
++
+     wc.x = c->x;
+     wc.y = c->y;
+     if (passdata.move_resized)
+--- src/placement.c
++++ src/placement.c
+@@ -335,6 +335,24 @@
+     }
+ }
+ 
++/* boskoop: Liegt an dieser Stelle direkt ueber dem Bildschirm "unten" noch einer?  Dann steht er in "oben". */
++gboolean
++myScreenMonitorDarueber (ScreenInfo *screen_info, gint x, GdkRectangle *unten, GdkRectangle *oben)
++{
++    gint i, n;
++
++    n = xfwm_get_n_monitors (screen_info->gscr);
++    for (i = 0; i < n; i++)
++    {
++        xfwm_get_monitor_geometry (screen_info->gscr, i, oben, TRUE);
++        if (oben->y + oben->height == unten->y && x >= oben->x && x < oben->x + oben->width)
++        {
++            return TRUE;
++        }
++    }
++    return FALSE;
++}
++
+ /* clientConstrainPos() is used when moving windows
+    to ensure that the window stays accessible to the user
+ 
+@@ -358,6 +376,7 @@
+     guint ret;
+     GdkRectangle top, left, right, bottom, win, monitor;
+     gint min_visible;
++    GdkRectangle darueber, leiste;
+ 
+     g_return_val_if_fail (c != NULL, 0);
+ 
+@@ -480,6 +499,14 @@
+     }
+     else
+     {
++        /* boskoop: Bildschirme uebereinander, Fenster ueber beide: es zaehlt der Bildschirm mit der Titelleiste.
++         * Sonst schoebe die Menueleiste des unteren das Fenster von oben herunter. */
++        if (win.y + title_visible / 2 < monitor.y && myScreenMonitorDarueber (screen_info, cx, &monitor, &darueber)
++            && win.y + title_visible / 2 >= darueber.y)
++        {
++            monitor = darueber;
++        }
++
+         if (win.x + win.width <= monitor.x + min_visible)
+         {
+             c->x = monitor.x + min_visible - win.width + frame_left;
+@@ -523,6 +550,13 @@
+             {
+                 continue;
+             }
++
++            set_rectangle (&leiste, frameExtentX (c2), frameExtentY (c2), frameExtentWidth (c2), frameExtentHeight (c2));
++            /* boskoop: Leisten eines anderen Bildschirms zaehlen nicht, sonst hielte die des unteren schon hier fest */
++            if (!gdk_rectangle_intersect (&leiste, &monitor, NULL))
++            {
++                continue;
++            }
+ 
+             /* Right */
+             if (gdk_rectangle_intersect (&right, &win, NULL))
+--- src/placement.h
++++ src/placement.h
+@@ -55,6 +55,10 @@
+ void                     clientFill                             (Client *,
+                                                                  int);
+ 
++gboolean                 myScreenMonitorDarueber                (ScreenInfo *,
++                                                                 gint,
++                                                                 GdkRectangle *,
++                                                                 GdkRectangle *);
+ void                     myScreenFreieFlaeche                   (ScreenInfo *,
+                                                                  GdkRectangle *,
+                                                                  GdkRectangle *);

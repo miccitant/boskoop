@@ -1,0 +1,26 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -933,6 +933,9 @@
+     XRenderPictFormat *format;
+     gint p;
+     Atom backgroundProps[2];
++    Window wurzel;
++    int px, py;
++    unsigned int breite, hoehe, rand, tiefe;
+ #endif
+ 
+     g_return_val_if_fail (screen_info != NULL, None);
+@@ -964,7 +967,12 @@
+         {
+             memcpy (&pixmap, prop, 4);
+             XFree (prop);
+-            pa.repeat = TRUE;
++            /* boskoop: ein ganzes Hintergrundbild nie kacheln. Kommt ein Bildschirm dazu, passt es einen Moment
++             * nicht zur neuen Flaeche; dort lieber kurz schwarz. Kleine Muster und Farben (1x1) werden wiederholt. */
++            myDisplayErrorTrapPush (display_info);
++            pa.repeat = !(XGetGeometry (dpy, pixmap, &wurzel, &px, &py, &breite, &hoehe, &rand, &tiefe)
++                          && breite >= 640 && hoehe >= 480);
++            myDisplayErrorTrapPopIgnored (display_info);
+             format = XRenderFindVisualFormat (dpy, screen_info->visual);
+             g_return_val_if_fail (format != NULL, None);
+             picture = XRenderCreatePicture (dpy, pixmap, format, CPRepeat, &pa);
