@@ -12,11 +12,14 @@
  *
  * Bremse: Liegt unter einem Bildschirm noch einer, wuerde der Zeiger am unteren Rand einfach weiterrutschen, und
  * das Dock waere dort nicht zu holen.  An jedem solchen Uebergang liegt deshalb eine unsichtbare Kante
- * (XFixes-Barriere): der Zeiger bleibt kurz stehen und geht weiter, wenn man nachschiebt (DRUCK Pixel in DRUCK_MS,
- * ohne Dock DRUCK_OHNE_DOCK, damit genug Zeit bleibt, es zu holen).  Wird ein Fenster gezogen, bremst sie nicht:
- * es soll auf den unteren Bildschirm wandern koennen.
+ * (XFixes-Barriere).  Spueren soll man sie nur, wenn man dort wirklich anhalten will, wie am Mac:
+ *  - wer zuegig nach unten faehrt (ab SCHNELL), geht ohne Halt durch
+ *  - wer gerade erst von unten gekommen ist (ZURUECK_MS), geht ohne Halt wieder zurueck
+ *  - wer langsam an den Rand kommt, bleibt dort stehen (und holt so das Dock); ein kleiner Schubs (NACHSCHIEBEN)
+ *    geht weiter.
+ * Wird ein Fenster gezogen, bremst sie nicht: es soll auf den unteren Bildschirm wandern koennen.
  *
- * Dateien und Ordner ziehen (wie am Mac): dann haelt die Bremse wie ohne Maustaste, und bleibt der Zeiger unten am
+ * Dateien und Ordner ziehen (wie am Mac): dann haelt die Bremse fester (DRUCK Pixel in DRUCK_MS), und bleibt der Zeiger unten am
  * Rand, kommt das Dock auf diesen Bildschirm; so kann man auch auf dem oberen Bildschirm etwas ins Dock oder auf den
  * Papierkorb ziehen.  Nachschieben geht weiter auf den unteren Bildschirm.  Ein Datei-Ziehen erkennt das Programm
  * daran, dass seit dem Druecken der Maustaste jemand die Ablage "XdndSelection" uebernommen hat (das tut jedes
@@ -49,7 +52,12 @@
 #define RAND 3                 /* so viele Pixel ueber dem unteren Rand zaehlen als "unten" */
 #define WARTEN_MS 250          /* echter Rand: so lange dagegen druecken */
 #define WARTEN_UEBERGANG_MS 600 /* ... ohne Bremse mit Bildschirm darunter: so lange ganz unten stehen bleiben */
-#define DRUCK 220              /* so weit gegen die Bremse schieben, dann darf der Zeiger durch */
+#define SCHNELL 0.8            /* Pixel je ms: so schnell faehrt man durch, nicht an den Rand */
+#define TEMPO_MS 60            /* ... gemessen ueber die letzte Strecke vor dem Rand */
+#define ZURUECK_MS 1500        /* so kurz nach dem Hochfahren geht es ungebremst wieder hinunter */
+#define NACHSCHIEBEN 100       /* langsam am Rand: so weit weiterschieben, dann darf der Zeiger durch */
+#define PAUSE_MS 300           /* ... nach so langer Ruhe zaehlt das Schieben von vorn */
+#define DRUCK 220              /* beim Ziehen von Dateien: so weit gegen die Bremse schieben */
 #define DRUCK_OHNE_DOCK 400    /* ... auf einem Bildschirm, auf dem das Dock gerade nicht steht */
 #define DRUCK_MS 700           /* ... innerhalb dieser Zeit */
 #define BREMSEN_MAX 8
@@ -67,7 +75,13 @@ static PointerBarrier bremsen[BREMSEN_MAX];
 static int bremse_von[BREMSEN_MAX];     /* Bildschirm ueber der Bremse */
 static int anz_bremsen = 0, bremse_mon = -2, bremse_ok = 0;
 static double druck = 0;
-static long druck_seit = 0;
+static long druck_seit = 0, druck_zuletzt = 0;
+
+/* Weg des Zeigers kurz vor dem Rand (fuer das Tempo) */
+#define WEG_MAX 32
+static struct { long t; int y; } weg[WEG_MAX];
+static int weg_n = 0, zeiger_mon = -1, hoch_auf = -1;
+static long hoch_seit = 0;
 static long taste_ab = 0;     /* wann die Maustaste zuletzt gedrueckt wurde */
 static long dnd_ab = 0;       /* wann zuletzt ein Ziehen von Dateien (XdndSelection) begann */
 
@@ -302,23 +316,76 @@ static int datei_zug (void)
   return taste_ab > 0 && dnd_ab >= taste_ab;
 }
 
-/* Zeiger drueckt gegen die Bremse: kraeftig genug, dann durchlassen */
+/* Zeiger ist jetzt bei x, y: merken, woher er kommt */
+static void weg_merken (int x, int y)
+{
+  int i;
+  long t = jetzt_ms ();
+  weg[weg_n % WEG_MAX].t = t;
+  weg[weg_n % WEG_MAX].y = y;
+  weg_n++;
+  for (i = 0; i < anz_mon; i++)
+    if (x >= mon[i].x && x < mon[i].x + mon[i].width && y >= mon[i].y && y < mon[i].y + mon[i].height)
+      {
+        if (i != zeiger_mon)
+          {
+            hoch_auf = -1;
+            if (zeiger_mon >= 0 && zeiger_mon < anz_mon && mon[zeiger_mon].y == mon[i].y + mon[i].height)
+              { hoch_auf = i; hoch_seit = t; }
+          }
+        zeiger_mon = i;
+        break;
+      }
+}
+
+/* Wie schnell (Pixel je ms nach unten) kam der Zeiger an die Kante bei "rand"?  ueber = was darueber hinaus ging */
+static double tempo (int rand, double ueber)
+{
+  long t = jetzt_ms (), alt = t;
+  int i, y = rand;
+  for (i = weg_n - 1; i >= 0 && i > weg_n - WEG_MAX; i--)
+    {
+      if (t - weg[i % WEG_MAX].t > TEMPO_MS)
+        break;
+      alt = weg[i % WEG_MAX].t;
+      y = weg[i % WEG_MAX].y;
+    }
+  return (rand - y + ueber) / (double) (t - alt < 8 ? 8 : t - alt);
+}
+
+/* Zeiger stoesst an die Bremse: durchlassen, ausser er will wirklich dort stehen bleiben */
 static void bremse_druck (Display *d, XIBarrierEvent *b)
 {
   long t = jetzt_ms ();
-  int i, grenze = DRUCK;
+  int i, von = -1, durch, erster;
   for (i = 0; i < anz_bremsen; i++)
-    if (bremsen[i] == b->barrier && bremse_von[i] != bremse_mon)
-      grenze = DRUCK_OHNE_DOCK;
-  if (b->evtype == XI_BarrierLeave || t - druck_seit > DRUCK_MS)
-    druck = 0;
-  if (druck == 0)
-    druck_seit = t;
-  if (b->evtype != XI_BarrierHit)
+    if (bremsen[i] == b->barrier) von = bremse_von[i];
+  if (von < 0 || von >= anz_mon)
     return;
-  if (b->dy > 0)
-    druck += b->dy;
-  if (druck >= grenze || (taste_gedrueckt (d) && !datei_zug ()))
+  if (b->evtype != XI_BarrierHit)
+    {
+      druck = 0;
+      return;
+    }
+  if (datei_zug () && taste_gedrueckt (d))
+    {
+      if (t - druck_seit > DRUCK_MS) druck = 0;
+      if (druck == 0) druck_seit = t;
+      if (b->dy > 0) druck += b->dy;
+      durch = druck >= (von == bremse_mon ? DRUCK : DRUCK_OHNE_DOCK);
+    }
+  else
+    {
+      erster = druck == 0 || t - druck_zuletzt > PAUSE_MS;
+      if (erster) druck = 0;
+      if (b->dy > 0) druck += b->dy;
+      durch = druck >= NACHSCHIEBEN
+              || (erster && tempo (mon[von].y + mon[von].height - 1, b->dy) >= SCHNELL)
+              || (hoch_auf == von && t - hoch_seit < ZURUECK_MS)
+              || taste_gedrueckt (d);
+    }
+  druck_zuletzt = t;
+  if (durch)
     {
       XIBarrierReleasePointer (d, b->deviceid, b->barrier, b->eventid);
       XFlush (d);
@@ -454,6 +521,7 @@ int main (void)
               geister_ab = jetzt_ms ();
               XRRUpdateConfiguration (&e);
               monitore_holen (d, root);
+              zeiger_mon = hoch_auf = -1;
               aufraeumen ();
               bremse_mon = -2;          /* Bremsen neu setzen */
               kandidat = -1;
@@ -484,6 +552,7 @@ int main (void)
         unsigned int knoepfe;
         if (!XQueryPointer (d, root, &r, &c, &x, &y, &wx, &wy, &knoepfe))
           continue;
+        weg_merken (x, y);
         /* beim Fenster-Ziehen nicht: das Fenster soll weiter, nicht das Dock kommen (Dateien duerfen das Dock holen) */
         if ((knoepfe & (Button1Mask | Button2Mask | Button3Mask)) && !datei_zug ())
           {

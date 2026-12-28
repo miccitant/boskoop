@@ -60,12 +60,15 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
   von Dateien und Ordnern schon (dann kann man auch auf dem oberen Bildschirm etwas ins Dock ziehen).
   Aus: `~/.config/boskoop/dock-folgt-aus` anlegen. Plank kann nicht gleiten, das Dock springt.
   Bremse: liegt unter einem Bildschirm noch einer, hält eine unsichtbare Kante (XFixes-Barriere) den Zeiger am
-  unteren Rand kurz fest, damit man das Dock holen kann. Weiterschieben lässt ihn durch (in 0,7 s 220 px am Dock,
-  400 px, wo das Dock gerade nicht steht). Wird ein Fenster gezogen, bremst sie nicht (es soll nach unten wandern),
-  beim Ziehen von Dateien hält sie. Unterschied: wer Dateien zieht, übernimmt die X-Ablage `XdndSelection`.
+  unteren Rand fest, aber nur, wenn man dort wirklich anhalten will: wer zügig durchfährt (ab 0,8 px/ms) oder in den
+  letzten 1,5 s von unten kam, spürt nichts; wer langsam ankommt, bleibt stehen (und holt so das Dock), 100 px
+  weiterschieben lässt durch. Wird ein Fenster gezogen, bremst sie nicht (es soll nach unten wandern),
+  beim Ziehen von Dateien hält sie fester (in 0,7 s 220 px am Dock, 400 px ohne Dock). Unterschied: wer Dateien zieht, übernimmt die X-Ablage `XdndSelection`.
   Abstecken: Xfce lässt einen abgesteckten Ausgang manchmal eingeschaltet (Geister-Bildschirm, mit Skalierung
   1,5 wurde der X-Bildschirm 4320x4030 groß). 1,5 s nach jedem Umstecken schaltet der Helfer solche Ausgänge ab.
   Danach ruft er `boskoop-bildschirme stand` auf (`../bildschirme`): Anordnung, Menüleisten und Deckel wie am Mac.
+- `gerade-hoch.patch`: Das ausgeblendete Dock kommt gerade hoch, die Lupe beginnt erst, wenn es oben ist. Vorher schob
+  sie die Symbole schon beim Hochfahren zur Seite, das Dock schien schräg hereinzurutschen.
 - `bildschirme.patch`: rückt ein Bildschirm nur an eine andere Stelle, geht das Dock mit. Vorher blieb es mit
   gleicher Größe an der alten Stelle stehen, mitten im Bild oder halb außerhalb.
 
