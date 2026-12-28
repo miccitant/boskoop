@@ -1354,6 +1354,84 @@ class GeraetPage(Gtk.Box):
             set_profil(key)
 
 
+# Symbolsaetze wie in den Systemeinstellungen (Erscheinungsbild): (Satz) -> Thema fuer hell und dunkel
+SYMBOLTHEMEN = {"pixel": ("WhiteSur", "WhiteSur-dark"), "feinschliff": ("boskoop-feinschliff", "boskoop-feinschliff-dark")}
+
+
+def symbolthema_jetzt():
+    r = run("xfconf-query", "-c", "xsettings", "-p", "/Net/IconThemeName")
+    return r.stdout.strip() if r else ""
+
+
+def symbole_da(thema):
+    return any(os.path.isdir(os.path.join(d, thema)) for d in
+               (os.path.join(HOME, ".icons"), os.path.join(HOME, ".local/share/icons"), "/usr/share/icons"))
+
+
+class SymbolePage(Gtk.Box):
+    """Pixel (ab Werk) oder Feinschliff: gleiche Motive, zwei Zeichenstile. Spaeter in den Systemeinstellungen."""
+    PROBE = ("system-file-manager", "boskoop-programme", "firefox", "thunderbird",
+             "org.gnome.Shotwell", "org.gnome.Rhythmbox3", "folder", "user-trash")
+    BILD = 64
+
+    def __init__(self, live=True):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.live = live
+        jetzt = symbolthema_jetzt()
+        self.dunkel = jetzt.endswith("-dark") or not jetzt
+        satz = "feinschliff" if jetzt in SYMBOLTHEMEN["feinschliff"] else "pixel"
+        self.pack_start(lab(_("Welche Symbole gefallen dir?"), "titel"), False, False, 0)
+        self.pack_start(lab(_("Klick einen Satz an: Dock, Programme und Ordner wechseln sofort."), "untertitel"),
+                        False, False, 6)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16, homogeneous=True)
+        gruppe = None
+        self.knopf = {}
+        for k, name, text in (("pixel", _("Pixel"), _("Das Original von boskoop, im Stil des Pixel-Apfels.")),
+                              ("feinschliff", _("Feinschliff"), _("Dieselben Motive, glatt gezeichnet und in frischen Farben."))):
+            rb = Gtk.RadioButton.new_from_widget(gruppe)
+            gruppe = gruppe or rb
+            rb.set_mode(False)
+            rb.get_style_context().add_class("wahl")
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            v.pack_start(self.vorschau(self.thema(k)), False, False, 8)
+            v.pack_start(lab(name, "kartentitel", xalign=0.5), False, False, 0)
+            v.pack_start(lab(text, "klein", xalign=0.5), False, False, 0)
+            rb.add(v)
+            self.knopf[k] = rb
+            row.pack_start(rb, True, True, 0)
+        self.knopf[satz].set_active(True)
+        for k, rb in self.knopf.items():
+            rb.connect("toggled", self.gewaehlt, k)
+        self.pack_start(row, False, False, 8)
+        self.pack_start(lab(_("Später änderst du das jederzeit in den Systemeinstellungen unter „Erscheinungsbild“."),
+                            "klein"), False, False, 0)
+
+    def thema(self, satz):
+        return SYMBOLTHEMEN[satz][1 if self.dunkel else 0]
+
+    def vorschau(self, thema):
+        t = Gtk.IconTheme()
+        t.set_custom_theme(thema)
+        g = Gtk.Grid(column_spacing=16, row_spacing=14)
+        g.set_halign(Gtk.Align.CENTER)
+        scr = Gdk.Screen.get_default()
+        skala = scr.get_monitor_scale_factor(scr.get_primary_monitor()) if scr else 1      # scharf auf Retina
+        for i, name in enumerate(self.PROBE):
+            b = Gtk.Image()
+            b.set_size_request(self.BILD, self.BILD)
+            try:
+                pb = t.load_icon_for_scale(name, self.BILD, skala, Gtk.IconLookupFlags.FORCE_SIZE)
+                b.set_from_surface(Gdk.cairo_surface_create_from_pixbuf(pb, skala, None))
+            except GLib.Error:
+                pass                        # Symbol fehlt: Platz bleibt frei
+            g.attach(b, i % 4, i // 4, 1, 1)
+        return g
+
+    def gewaehlt(self, rb, satz):
+        if rb.get_active() and self.live:
+            xfconf("xsettings", "/Net/IconThemeName", self.thema(satz))
+
+
 # Jahr, in dem Apple die letzten Sicherheitsupdates fuer das neueste macOS dieses Modells lieferte
 APPLE_ENDE = {"MacBook4,1": 2013, "MacBook5,1": 2018, "MacBook5,2": 2018, "MacBook6,1": 2020, "MacBook7,1": 2020,
               "MacBookAir3,2": 2020, "MacBookAir4,2": 2020, "MacBookAir5,2": 2022, "MacBookAir6,2": 2023,
@@ -1546,7 +1624,9 @@ class Tour(Gtk.Window):
         self.stack.set_transition_duration(350)
         # Schreibtisch-Macs (iMac, Mac mini, Mac Pro): Akku-Seite nur mit Akku, Trackpad-Seite nur mit Trackpad
         laptop = hat_akku() or bool(os.environ.get("BOSKOOP_GERAET"))
-        self.pages = [p for p in (page_hallo(), page_hilfen(), GeraetPage(live), page_tastatur(),
+        self.pages = [p for p in (page_hallo(), page_hilfen(), GeraetPage(live),
+                                  SymbolePage(live) if symbole_da("boskoop-feinschliff") and symbole_da("WhiteSur") else None,
+                                  page_tastatur(),
                                   page_trackpad() if laptop or hat_trackpad() else None, page_desktop(), page_finder(),
                                   page_akku() if laptop else None, page_umzug(), ExtrasPage(live), page_fertig(live)) if p]
         for i, p in enumerate(self.pages):
