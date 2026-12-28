@@ -33,6 +33,7 @@ Viele Download-Seiten bieten dasselbe Programm drei- oder viermal an (Flatpak, A
 | `.AppImage` | kommt nach `~/Programme`, Eintrag mit Name und Symbol (wie bisher `boskoop-appimage`) |
 | `.deb` | `pkexec apt-get install` (holt fehlende Abhängigkeiten), Name und Symbol aus dem Paket |
 | `.tar.gz`, `.tar.xz`, `.zip` … mit Programm | ausgepackt nach `~/.local/share/boskoop/pfluecker/apps/`, Programm und Symbol gesucht; steckt nur eine AppImage/.deb/.flatpak drin, wird die installiert |
+| Tor Browser (`tor-browser-linux-….tar.xz` von torproject.org) | wie jedes Archiv; gestartet wird das Skript, das der mitgelieferte `.desktop`-Eintrag nennt. Er aktualisiert sich selbst, ein zweites Installieren lässt den Ordner mit den Lesezeichen in Ruhe. Prüfung: `python3 -I programme/pfluecker/pruefen-archiv.py` |
 | Archiv ohne Programm (Fotos.zip) | wird wie gewohnt daneben ausgepackt (`boskoop-auspacken` fragt vorher `boskoop-installieren --ist-programm`; geprüft werden nur Archive mit „linux/x64/amd64“ im Namen) |
 | `.rpm` | erklärt, dass auf der Seite meist auch .flatpak/.AppImage/.deb liegt |
 
