@@ -108,6 +108,7 @@ static void geister_weg (Display *d, Window root)
 /* ---- Anordnung, Menueleisten und Deckel: das macht boskoop-bildschirme, hier wird es nur gerufen ---- */
 #define DECKEL_MS 5000        /* zugeklappt am Bildschirm: so oft nachsehen, ob das Netzteil noch steckt */
 static unsigned long stand_da = 0;     /* angesteckte Ausgaenge (Bit je Ausgang) beim letzten Mal */
+static unsigned long stand_an = 0;     /* davon eingeschaltet */
 static int stand_innen = 0, stand_erst = 1, deckel_wach = 0;
 
 static void bildschirme_stand (const char *grund)
@@ -147,7 +148,7 @@ static int am_akku (void) { return datei_hat ("/sys/class/power_supply/A[DC]*/on
 static void umgesteckt (Display *d, Window root)
 {
   XRRScreenResources *res = XRRGetScreenResourcesCurrent (d, root);
-  unsigned long da = 0;
+  unsigned long da = 0, an = 0;
   int i, innen = 0, aussen = 0;
   const char *grund = NULL;
   char p[4096];
@@ -160,6 +161,7 @@ static void umgesteckt (Display *d, Window root)
       if (o->connection == RR_Connected)
         {
           da |= 1UL << i;
+          if (o->crtc != None) an |= 1UL << i;
           if (!strncmp (o->name, "eDP", 3) || !strncmp (o->name, "LVDS", 4)) innen = o->crtc != None;
           else aussen = 1;
         }
@@ -171,7 +173,9 @@ static void umgesteckt (Display *d, Window root)
   else if (da & ~stand_da) grund = "angesteckt";
   else if (stand_da & ~da) grund = "abgesteckt";
   else if (innen && !stand_innen) grund = "aufgeklappt";
-  stand_erst = 0; stand_da = da; stand_innen = innen;
+  /* Xfce hat einen angesteckten Bildschirm erst jetzt eingeschaltet: Menueleiste und Hintergrund nachziehen */
+  else if (an != stand_an) grund = "umgestellt";
+  stand_erst = 0; stand_da = da; stand_an = an; stand_innen = innen;
   deckel_wach = aussen && deckel_zu ();
   if (grund) bildschirme_stand (grund);
 }

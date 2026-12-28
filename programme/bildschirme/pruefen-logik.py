@@ -175,6 +175,18 @@ pruef("Anmeldeschirm: Bildschirm weist sich noch nicht aus -> trotzdem gemerkte 
       a.gemerkt(anders)[1] == "gleiche Anschluesse" and "%dx%d" % (l[-1].x, l[-1].y) in befehle[-1], befehle[-1])
 anders[-1].modi = anders[-1].modi[:0]
 pruef("Anmeldeschirm: ein Bildschirm kann die gemerkte Groesse nicht -> nicht nehmen", a.gemerkt(anders)[0] is None)
+# kurz nach dem Einschalten: eingebauter ohne Kennung, der externe fehlt -> noch einmal richtig nachsehen
+class Frueh:
+    aufrufe = []
+    schirme_lesen = staticmethod(lambda: ([k for k in b.synchron(frisch())[:1] if not setattr(k, "edid", b"")], b.GROESSE_MAX))
+    run = staticmethod(lambda *c: Frueh.aufrufe.append(c) or "")
+    xrandr_lesen = staticmethod(lambda t: (b.synchron(frisch()), b.GROESSE_MAX))
+    DREHUNGEN = b.DREHUNGEN
+modul, a.modul, sys.argv = a.modul, lambda: Frueh, ["x", "anwenden"]
+a.main()
+a.modul = modul
+pruef("Anmeldeschirm: Bildschirme noch nicht erkannt -> nachsehen, dann gemerkte Anordnung",
+      Frueh.aufrufe == [("xrandr", "--verbose")] and "%dx%d" % (l[-1].x, l[-1].y) in befehle[-1], (Frueh.aufrufe, befehle[-1]))
 vorher = a.lesen()
 l[-1].modus = None
 a.merken(l)
