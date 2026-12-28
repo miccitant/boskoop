@@ -1,0 +1,21 @@
+--- lib/appmenu-bamf.vala
++++ lib/appmenu-bamf.vala
+@@ -81,6 +81,10 @@
+     {
+         private HashTable<uint,unowned Bamf.Window> desktop_menus;
+         private Bamf.Matcher matcher;
++        /* boskoop: libbamf vergisst beim Freigeben des Matchers seine schwachen Zeiger auf Fenster und Programme.
++         * Wurden diese danach freigegeben, schrieb das in schon freien Speicher, und das Modul stuerzte beim Beenden
++         * (Leiste neu laden, Bildschirm anstecken) manchmal ab. Er bleibt deshalb bis zum Prozessende bestehen. */
++        private static Bamf.Matcher? boskoop_matcher_behalten = null;
+         private Helper helper;
+         private Bamf.Application active_application;
+         private Bamf.Window active_window;
+@@ -90,6 +94,7 @@
+         {
+             desktop_menus = new HashTable<uint,unowned Bamf.Window>(direct_hash,direct_equal);
+             matcher = Bamf.Matcher.get_default();
++            boskoop_matcher_behalten = matcher;
+             proxy.window_registered.connect(register_menu_window);
+             proxy.window_unregistered.connect(unregister_menu_window);
+             proxy.registrar_changed.connect((h)=>{
