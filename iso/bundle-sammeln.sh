@@ -41,6 +41,19 @@ done
 
 # Persoenliches / Geraeteabhaengiges raus
 rm -rf "$K/.config/toshy/"*.bak* "$K/.config/xfce4/xfce4-screenshooter" "$K/.config/toshy/keymapper-temp"
+# Toshy: Das ⌘-Symbol oben rechts gehoert ab Werk dazu, auch wenn es im Referenz-Konto ausgeschaltet ist;
+# die Liste zuletzt benutzter Tastaturbelegungen und persoenliche Bemerkungen nicht
+ln -sfn "$S/.local/share/applications/Toshy_Tray.desktop" "$K/.config/autostart/Toshy_Tray.desktop"
+[ -f "$K/.config/toshy/toshy_config.py" ] && sed -i 's/(Michael: /(/' "$K/.config/toshy/toshy_config.py"
+if [ -f "$K/.config/toshy/toshy_user_preferences.sqlite" ]; then
+    python3 -I - "$K/.config/toshy/toshy_user_preferences.sqlite" <<'PY'
+import sqlite3, sys
+d = sqlite3.connect(sys.argv[1])
+d.execute("UPDATE config_preferences SET value='True' WHERE name='autoload_tray_icon'")
+d.execute("DELETE FROM mru_layouts")
+d.commit(); d.execute("VACUUM"); d.close()
+PY
+fi
 # Toshy-Leistensymbol: Einstellungen nur alle 3 s statt jede Sekunde neu lesen, Dienste alle 5 s statt 2 s
 # pruefen (spart im Leerlauf ~1 % CPU; frueher meldete es Aenderungen nur schneller)
 TM=$K/.config/toshy/toshy_common/monitoring.py
@@ -63,6 +76,11 @@ rm -f  "$K/.config/autostart/tastatur-auto.desktop" "$K/.config/systemd/user/tas
 rm -f  "$K/.config/autostart/trackpad-richtung.desktop"
 # Nur echte Autostart-Eintraege mitnehmen: Sicherungskopien (*.alt, *.bak, *~ ...) des Referenz-Kontos nicht
 find "$K/.config/autostart" -maxdepth 1 -type f ! -name "*.desktop" -delete 2>/dev/null || true
+# Aus dem Referenz-Konto nur Toshy. Alles andere startet systemweit aus /etc/xdg/autostart: eine Kopie hier
+# wuerde neuere Fassungen aus dem Paket fuer immer verdecken, und eigene Programme gehoeren nicht ins ISO.
+find "$K/.config/autostart" -mindepth 1 -maxdepth 1 ! -name 'Toshy_*' -delete
+# Mints Systemberichte-Symbol "(i)" startet in neuen Konten nicht
+printf '[Desktop Entry]\nType=Application\nName=System Reports\nExec=mintreport-tray\nHidden=true\n' > "$K/.config/autostart/mintreport.desktop"
 # Persoenliche Autostarts aus dem Referenz-Konto (Leise/Power startet systemweit aus /etc/xdg/autostart;
 # eine gleichnamige Datei im Benutzerordner wuerde sie verdecken)
 rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-nach-strom.desktop"
@@ -85,7 +103,14 @@ rm -f  "$K/.config/autostart/schwung.desktop" "$K/.config/autostart/org.keepassx
        "$K/.config/autostart/light-locker.desktop"
 # Blasses Thunar kommt im ISO als Paket; der Umweg ueber ~/.local/bin gilt nur fuer das Referenz-Konto
 rm -rf "$K/.config/systemd/user/thunar.service.d"
-rm -f  "$K/.config/plank/dock1/launchers/"*.dockitem
+rm -rf "$K/.config/plank/"*/launchers*; mkdir -p "$K/.config/plank/dock1/launchers"
+# Probe-Einstellungen fuer Dienste: die gueltigen Fassungen kommen mit dem Paket nach /etc/systemd/user
+find "$K/.config/systemd/user" -name '*.conf' -path '*.service.d/*' -delete
+find "$K/.config/systemd/user" -type d -name '*.service.d' -empty -delete
+rm -f  "$K/.config/touchegg/".touchegg*.lock "$K/.config/Thunar/spaltenbreiten"
+# Menueleiste am zweiten Bildschirm (boskoop-bildschirme, Nummern ab 1000): nur im Referenz-Konto
+rm -rf "$K/.config/xfce4/panel/"*-1[0-9][0-9][0-9] "$K/.config/xfce4/panel/"*-1[0-9][0-9][0-9].rc
+python3 -I "$C/iso/konto-saeubern.py" "$X"
 find "$K" -name '__pycache__' -prune -exec rm -rf {} +
 
 # Dock: die Eintraege baut im-chroot.sh, wenn alle Programme installiert sind (nur was es wirklich gibt,
@@ -126,7 +151,8 @@ put $C/config/root/etc/mbpfan.conf etc/mbpfan.conf 644
 put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
 mkdir -p "$R/usr/share/themes" "$R/usr/share/icons"
 rsync -a "$S/.themes/" "$R/usr/share/themes/"
-rsync -a --exclude eigene --exclude hicolor "$S/.local/share/icons/" "$R/usr/share/icons/"
+# nur die Themen des Setups, keine Symbole selbst installierter Programme
+for t in "$S"/.local/share/icons/WhiteSur*; do [ -d "$t" ] && rsync -a "$t" "$R/usr/share/icons/"; done
 
 echo "--- Kontrolle ---"
 echo "Hinweise auf Referenz-Konto/Rechnername: $(grep -rIlE "$S|$(hostname)" "$B" | wc -l)  (soll 0 sein)"
@@ -275,3 +301,21 @@ open(p, "w", encoding="utf-8").write(s2)
 PY
 sed -i -E 's#value="/usr/share/(xfce4/backdrops|backgrounds)/[^"]*\.(jpg|png)"#value="/usr/share/backgrounds/boskoop/boskoop.jpg"#g' "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
 echo "Hintergrund: $(grep -c boskoop/boskoop.jpg "$K/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml") Eintraege"
+
+# ---------- Endkontrolle: nichts Persoenliches im Bundle, sonst bricht der ISO-Bau ab ----------
+schlecht=0
+pruefe() {   # pruefe BESCHREIBUNG LISTE
+    n=$(printf '%s' "$2" | grep -c .) || true
+    echo "$1: $n  (soll 0 sein)"
+    [ "$n" = 0 ] || { printf '%s\n' "$2" | head -10 | sed 's/^/    /'; schlecht=1; }
+}
+echo "--- Endkontrolle ---"
+# -a: auch in Binaerdateien und Datenbanken; Verweise (Symlinks) extra
+pruefe "Pfade ins Referenz-Konto, Rechnername" "$(grep -rlaE "$S(/|\"|'|$)|$(hostname)" "$B" || true; find "$B" -type l -lname "$S/*")"
+pruefe "Programme des Referenz-Kontos" "$(grep -rIliE 'photocraft|storyteller|brave-browser|google-chrome|anthropic|spotify|org\.signal|minecraft-urs' \
+    "$B" --exclude-dir=toshy --exclude-dir=icons || true; find "$B" -iname '*photocraft*')"
+pruefe "Geheimes" "$(grep -rlaE 'PRIVATE KEY-----|PrivateKey=' "$B" --exclude-dir=.venv || true
+    find "$B" \( -name '*.kdbx' -o -name hosts.yml -o -name accounts.json -o -name 'Login Data' -o -name '*.keyring' -o -name 'key*.db' -o -name '.bash_history' \))"
+pruefe "Angeheftete Dock-Programme" "$(find "$K/.config/plank" -name '*.dockitem')"
+[ $schlecht = 0 ] || { echo "ABBRUCH: Persoenliches im Bundle"; exit 1; }
+echo "Bundle fertig."

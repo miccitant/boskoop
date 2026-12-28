@@ -17,7 +17,7 @@ BENUTZER=${SUDO_USER:?Bitte mit sudo oder pkexec als normaler Benutzer starten}
 W=${BAUORDNER:-/var/tmp/boskoop-bau}
 mkdir -p "$D"; chown "$BENUTZER": "$D"
 ISO=${MINT_ISO:-$(ls "$D"/linuxmint-*-xfce-64bit.iso 2>/dev/null | head -1)}
-VERSION=${VERSION:-22.3.4}   # 22.3.4: Einstellungen wie am Mac, auf externe Platte installieren, Bildschirmfoto-Vorschau, schneller Start ohne Flackern, Kontrollzentrum, Alte Sorten
+VERSION=${VERSION:-22.3.5}   # 22.3.5: Softwareupdate mit einem Klick, Schaukasten, Knipskiste, iPhone-Fotos, zweiter Bildschirm wie am Mac, ein Installierfenster fuer alles
 OUT=$D/boskoop-$VERSION.iso
 NAME="boskoop $VERSION"
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten."; exit 1; }
@@ -28,7 +28,9 @@ SCHRITT="Start"
 SCHRITT="== 0/6 Einstellungen frisch einsammeln (ohne Persoenliches)"; echo "$SCHRITT"
 # aktive Ecken (boskoop-ecken) und Mission Control (boskoop-mission) werden beim Einsammeln gebaut
 apt-get $WARTEN install -y --no-install-recommends gcc libc6-dev pkg-config libx11-dev libxi-dev libxrandr-dev libxcomposite-dev libxrender-dev libxft-dev libxdamage-dev libxfixes-dev libglib2.0-dev libxext-dev libxtst-dev libgdk-pixbuf-2.0-dev >/dev/null
-sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" | tail -6
+sudo -u "$BENUTZER" sh "$C/iso/bundle-sammeln.sh" > "$D/bundle-protokoll.txt" 2>&1 || true
+chown "$BENUTZER": "$D/bundle-protokoll.txt"; sed -n '/^--- /,$p' "$D/bundle-protokoll.txt"
+[ "$(tail -1 "$D/bundle-protokoll.txt")" = "Bundle fertig." ] || { echo "Einstellungen einsammeln fehlgeschlagen, siehe bundle-protokoll.txt"; exit 1; }
 [ -d "$D/bundle/skel" ] || { echo "bundle fehlt"; exit 1; }
 mkdir -p "$D/bundle/root/etc/boskoop"; printf "%s\n" "$VERSION" > "$D/bundle/root/etc/boskoop/version"   # fuer "Ueber diesen Mac"
 chown -R "$BENUTZER": "$D/bundle/root/etc"   # sonst scheitert der naechste Bau beim Aufraeumen des Bundles (laeuft als Benutzer); im ISO gehoert es per rsync --chown root
