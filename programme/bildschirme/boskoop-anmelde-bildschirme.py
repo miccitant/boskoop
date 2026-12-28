@@ -19,9 +19,11 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 ABLAGE = os.environ.get("BOSKOOP_ABLAGE") or "/var/lib/boskoop/anmelde-bildschirme.json"
 MODUL = os.environ.get("BOSKOOP_MODUL") or "/usr/local/bin/boskoop-bildschirme"
+PROTOKOLL = ABLAGE[:-5] + ".log"      # was am Anmeldeschirm zuletzt entschieden wurde (nur Anschluesse und Groessen)
 HOECHSTENS = 12          # so viele Kombinationen von Bildschirmen aufheben
 WERTE = ("b", "h", "rate", "x", "y", "skala", "drehung", "haupt")
 
@@ -75,9 +77,38 @@ def passt(soll, schirme):
         any((m.b, m.h) == (soll[s.name]["b"], soll[s.name]["h"]) for m in s.modi) for s in schirme)
 
 
+def gemerkt(schirme):
+    """Gemerkte Anordnung dieser Bildschirme und woher sie kommt. Kurz nach dem Einschalten kann sich ein Bildschirm noch
+    anders ausweisen als spaeter in der Sitzung: dann gilt die zuletzt gemerkte fuer dieselben Anschluesse, wenn jeder
+    Bildschirm sie kann. Sonst stuende der Anmeldeschirm anders als die Sitzung, und Xfce muesste gleich umstellen."""
+    alles = lesen()
+    soll = alles.get(kombination(schirme))
+    if passt(soll, schirme):
+        return soll, "genau"
+    for alt in reversed(list(alles.values())):
+        if passt(alt, schirme):
+            return alt, "gleiche Anschluesse"
+    return None, "nichts Passendes gemerkt"
+
+
+def protokoll(schirme, grund):
+    """Fuer die Fehlersuche: lightdms eigene Protokolle darf nur root lesen."""
+    try:
+        with open(PROTOKOLL, "w", encoding="utf-8") as f:
+            f.write("%s %s\njetzt:   %s\n" % (time.strftime("%F %T"), grund, kombination(schirme)))
+            for k in lesen():
+                f.write("gemerkt: %s\n" % k)
+            for s in schirme:
+                f.write("%s kann: %s\n" % (s.name, " ".join(sorted({"%dx%d" % (m.b, m.h) for m in s.modi}))))
+        os.chmod(PROTOKOLL, 0o644)
+    except OSError:
+        pass
+
+
 def anwenden(B, schirme, grenze):
-    soll = lesen().get(kombination(schirme))
-    if not passt(soll, schirme):
+    soll, grund = gemerkt(schirme)
+    protokoll(schirme, grund)
+    if soll is None:
         if len(schirme) < 2:
             return                       # ein Bildschirm: da waehlt der X-Server schon die volle Aufloesung
         # wie Xfce rechnen: neben einem Retina-Display gilt alles doppelt

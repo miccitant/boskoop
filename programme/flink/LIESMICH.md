@@ -90,7 +90,8 @@ weg, sobald xfdesktop seinen eigenen setzt (spätestens nach 60 s). Getestet mit
 bei Übernahme.
 
 Bei mehreren Bildschirmen wird jeder einzeln bemalt, und nach einer Umstellung (Xfce wendet sein Profil erst einige
-Sekunden nach der Anmeldung an) noch einmal. Vorher stand das Bild bis zum Start von xfdesktop gekachelt da.
+Sekunden nach der Anmeldung an) noch einmal: sofort durch Umlegen der fertigen Bilder im X-Server, dann bei neuer
+Größe noch einmal scharf aus der Datei. Vorher stand das Bild gekachelt da.
 
 Welches Bild: das des Hauptbildschirms (Name über XRandR, z. B. `LVDS-1` oder `eDP-1`), Schreibtisch 1. Bis
 22.3.4 nahm das Programm einfach das erste Bild in der Datei; stand dort noch ein Eintrag für einen anderen

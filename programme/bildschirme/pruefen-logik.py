@@ -155,6 +155,7 @@ probe(kanal, extern=False)
 # --- Anmeldeschirm: Anordnung merken und vor der Anmeldung herstellen
 a = importlib.machinery.SourceFileLoader("anmelde", os.path.join(H, "boskoop-anmelde-bildschirme.py")).load_module()
 a.ABLAGE = os.path.join(T, "anmelde", "b.json")
+a.PROTOKOLL = os.path.join(T, "b.log")
 befehle = []
 a.subprocess = type("S", (), {"run": staticmethod(lambda c, **k: befehle.append(c)), "DEVNULL": None})
 l = b.erweitern(frisch(), 2)
@@ -167,6 +168,13 @@ a.anwenden(b, l, b.GROESSE_MAX)
 pruef("Anmeldeschirm: steht es schon so, wird nichts umgestellt", len(befehle) == 1, befehle)
 a.anwenden(b, b.synchron(frisch()), b.GROESSE_MAX)
 pruef("Anmeldeschirm: gemerkte Anordnung kommt", "%dx%d" % (l[-1].x, l[-1].y) in befehle[-1], befehle[-1])
+anders = b.synchron(frisch())
+anders[-1].edid = b""
+a.anwenden(b, anders, b.GROESSE_MAX)
+pruef("Anmeldeschirm: Bildschirm weist sich noch nicht aus -> trotzdem gemerkte Anordnung",
+      a.gemerkt(anders)[1] == "gleiche Anschluesse" and "%dx%d" % (l[-1].x, l[-1].y) in befehle[-1], befehle[-1])
+anders[-1].modi = anders[-1].modi[:0]
+pruef("Anmeldeschirm: ein Bildschirm kann die gemerkte Groesse nicht -> nicht nehmen", a.gemerkt(anders)[0] is None)
 vorher = a.lesen()
 l[-1].modus = None
 a.merken(l)
@@ -174,5 +182,8 @@ pruef("Anmeldeschirm: dunkler Bildschirm wird nicht gemerkt", a.lesen() == vorhe
 befehle.clear()
 a.anwenden(b, frisch()[:1], b.GROESSE_MAX)
 pruef("Anmeldeschirm: ein Bildschirm bleibt, wie er ist", not befehle, befehle)
+with open(a.PROTOKOLL, encoding="utf-8") as f:
+    t = f.read()
+pruef("Anmeldeschirm: Protokoll nennt Grund und Groessen", "nichts Passendes" in t and " kann: " in t, t)
 print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
 sys.exit(FEHLER)

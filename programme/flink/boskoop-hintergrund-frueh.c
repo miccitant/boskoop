@@ -5,7 +5,8 @@
  * (gemessen: 4,5 s spaeter). Bis dahin war der Bildschirm schwarz: das Flackern nach dem Anmelden.
  * Dieses Programm legt das Bild (oder die Farbe) jedes Bildschirms aus xfce4-desktop.xml sofort als Hintergrund an (gefuellt
  * und mittig beschnitten wie "Vergroessert"). Stellt Xfce die Bildschirme danach noch um, malt es neu, sonst stuende das
- * Bild gekachelt da. Es raeumt sich weg, sobald xfdesktop seinen eigenen Hintergrund setzt.
+ * Bild gekachelt da: sofort aus den schon fertigen Bildern im X-Server (umlegen), und nur wenn ein Bildschirm neu ist
+ * oder eine andere Groesse hat, danach noch einmal scharf aus der Datei. Es raeumt sich weg, sobald xfdesktop seinen eigenen Hintergrund setzt.
  * Gestartet aus /etc/X11/Xsession.d (im Hintergrund, vor der Xfce-Sitzung).
  *
  *   boskoop-hintergrund-frueh [BILD]
@@ -14,6 +15,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/extensions/Xrender.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -317,17 +319,96 @@ static void malen(Display *d, Pixmap pm, GC gc, int tiefe, GdkPixbuf *quelle, co
     g_object_unref(bild);
 }
 
+/* Wofuer das angezeigte Bild gemalt wurde: daraus legt umlegen() es um */
+static Schirm gemalt[8];
+static int gemalt_n;
+
+/* Groesse des Wurzelfensters; nicht DisplayWidth(): das kennt eine Umstellung erst, wenn ihr Ereignis gelesen ist */
+static void wurzel_groesse(Display *d, Window wurzel, int *b, int *h)
+{
+    Window w;
+    int x, y;
+    unsigned rand, t, wb, wh;
+    if (XGetGeometry(d, wurzel, &w, &x, &y, &wb, &wh, &rand, &t))
+    {
+        *b = (int) wb;
+        *h = (int) wh;
+    }
+}
+
+/* Leere (schwarze) Flaeche fuer alle Bildschirme */
+static Pixmap flaeche(Display *d, Window wurzel, GC *gc)
+{
+    int b = 1, h = 1, nr = DefaultScreen(d);
+    Pixmap pm;
+    wurzel_groesse(d, wurzel, &b, &h);
+    pm = XCreatePixmap(d, wurzel, b, h, DefaultDepth(d, nr));
+    *gc = XCreateGC(d, pm, 0, NULL);
+    XSetForeground(d, *gc, BlackPixel(d, nr));
+    XFillRectangle(d, pm, *gc, 0, 0, b, h);
+    return pm;
+}
+
+/* Die Bildschirme stehen anders: die Bilder aus dem jetzigen Hintergrund sofort an ihre neuen Plaetze legen (macht der
+ * X-Server, wenige Millisekunden). *genau = 0: ein Bildschirm ist neu oder hat eine andere Groesse, also danach
+ * noch einmal richtig malen. None: geht nicht. */
+static Pixmap umlegen(Display *d, Window wurzel, Pixmap von, int *genau)
+{
+    Schirm s[8];
+    XRenderPictFormat *format = XRenderFindVisualFormat(d, DefaultVisual(d, DefaultScreen(d)));
+    int n = schirme_lesen(d, wurzel, s, 8), i, k;
+    Picture q, z;
+    Pixmap pm;
+    GC gc;
+
+    *genau = 0;
+    if (!format || n == 0 || gemalt_n == 0)
+        return None;
+    *genau = 1;
+    pm = flaeche(d, wurzel, &gc);
+    XFreeGC(d, gc);
+    q = XRenderCreatePicture(d, von, format, 0, NULL);
+    z = XRenderCreatePicture(d, pm, format, 0, NULL);
+    XRenderSetPictureFilter(d, q, FilterBilinear, NULL, 0);
+    for (i = 0; i < n; i++)
+    {
+        const Schirm *a = NULL;
+        double f;
+        for (k = 0; k < gemalt_n; k++)
+            if (!strcmp(gemalt[k].name, s[i].name))
+                a = &gemalt[k];
+        if (!a || a->b != s[i].b || a->h != s[i].h)
+            *genau = 0;
+        if (!a)
+            a = &gemalt[0];
+        /* fuellen und mittig beschneiden: f = Quellpunkte je Bildpunkt */
+        f = (double) a->b / s[i].b;
+        if ((double) a->h / s[i].h < f)
+            f = (double) a->h / s[i].h;
+        {
+            XTransform t = {{{XDoubleToFixed(f), 0, XDoubleToFixed(a->x + (a->b - s[i].b * f) / 2)},
+                             {0, XDoubleToFixed(f), XDoubleToFixed(a->y + (a->h - s[i].h * f) / 2)},
+                             {0, 0, XDoubleToFixed(1)}}};
+            XRenderSetPictureTransform(d, q, &t);
+        }
+        XRenderComposite(d, PictOpSrc, q, None, z, 0, 0, 0, 0, s[i].x, s[i].y, (unsigned) s[i].b, (unsigned) s[i].h);
+    }
+    XRenderFreePicture(d, q);
+    XRenderFreePicture(d, z);
+    memcpy(gemalt, s, sizeof gemalt);
+    gemalt_n = n;
+    return pm;
+}
+
 /* Bild fuer alle Bildschirme in der jetzigen Anordnung; None: nichts zu zeigen */
 static Pixmap hintergrund(Display *d, Window wurzel, GdkPixbuf *vorgabe)
 {
     Schirm s[8];
     int nr = DefaultScreen(d), tiefe = DefaultDepth(d, nr), n, i, k;
-    int b = 1, h = 1;
     GdkPixbuf *haupt;
     Pixmap pm;
     GC gc;
 
-    /* nicht DisplayWidth(): das kennt eine Umstellung erst, wenn ihr Ereignis gelesen ist */
     n = schirme_lesen(d, wurzel, s, 8);
     if (n == 0)
     {
@@ -337,20 +418,7 @@ static Pixmap hintergrund(Display *d, Window wurzel, GdkPixbuf *vorgabe)
     haupt = vorgabe ? g_object_ref(vorgabe) : laden(eintrag_waehlen(s, n));
     if (!haupt)
         return None;
-    {
-        Window w;
-        int x, y;
-        unsigned rand, t, wb, wh;
-        if (XGetGeometry(d, wurzel, &w, &x, &y, &wb, &wh, &rand, &t))
-        {
-            b = (int) wb;
-            h = (int) wh;
-        }
-    }
-    pm = XCreatePixmap(d, wurzel, b, h, tiefe);
-    gc = XCreateGC(d, pm, 0, NULL);
-    XSetForeground(d, gc, BlackPixel(d, nr));
-    XFillRectangle(d, pm, gc, 0, 0, b, h);
+    pm = flaeche(d, wurzel, &gc);
     for (i = 0; i < n; i++)
     {
         GdkPixbuf *eigenes;
@@ -367,6 +435,8 @@ static Pixmap hintergrund(Display *d, Window wurzel, GdkPixbuf *vorgabe)
     }
     XFreeGC(d, gc);
     g_object_unref(haupt);
+    memcpy(gemalt, s, sizeof gemalt);
+    gemalt_n = n;
     return pm;
 }
 
@@ -418,8 +488,9 @@ int main(int argc, char **argv)
     GdkPixbuf *vorgabe = NULL;
     Pixmap pm, alt = None;
     Atom xroot, esetroot;
-    int tiefe, rr = 0, rr_fehler;
+    int tiefe, rr = 0, rr_fehler, sofort = 0;
     long long ende, umgestellt = 0;
+    int scharf = 0;          /* noch einmal aus der Datei malen */
 
     if (!(d = XOpenDisplay(NULL)))
         return 0;
@@ -469,13 +540,26 @@ int main(int argc, char **argv)
             {
                 XRRUpdateConfiguration(&ev);
                 umgestellt = jetzt_ms();
+                sofort = 1;
             }
         }
-        /* Bildschirme umgestellt: kurz sammeln, dann in der neuen Anordnung malen */
-        if (umgestellt && jetzt_ms() - umgestellt >= 60)
+        /* Bildschirme umgestellt: sofort umlegen; danach, wenn noetig und wenn Ruhe ist, richtig malen */
+        if (sofort || (umgestellt && jetzt_ms() - umgestellt >= 60))
         {
-            Pixmap neu = hintergrund(d, wurzel, vorgabe);
-            umgestellt = 0;
+            Pixmap neu;
+            if (sofort)
+            {
+                int genau;
+                neu = umlegen(d, wurzel, pm, &genau);
+                scharf = scharf || !genau;
+                sofort = 0;
+            }
+            else
+            {
+                neu = scharf ? hintergrund(d, wurzel, vorgabe) : None;
+                umgestellt = 0;
+                scharf = 0;
+            }
             if (neu)
             {
                 if (!anzeigen(d, wurzel, neu, pm))
