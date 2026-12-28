@@ -56,11 +56,13 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
 - `boskoop-dock-folgt` (C, Autostart): wie am Mac mit mehreren Bildschirmen gibt es ein Dock, und es kommt
   zu dir. Zeiger unten an den Rand eines anderen Bildschirms schieben (0,25 s), dann wandert es dorthin.
   Das geht auch, wenn darunter ein weiterer Bildschirm liegt (siehe Bremse). Abgesteckt: Dock sofort am Hauptbildschirm.
-  Ändert nur Planks Einstellung `monitor` (leer = Hauptbildschirm). Nicht beim Ziehen mit gedrückter Taste.
+  Ändert nur Planks Einstellung `monitor` (leer = Hauptbildschirm). Nicht beim Ziehen eines Fensters; beim Ziehen
+  von Dateien und Ordnern schon (dann kann man auch auf dem oberen Bildschirm etwas ins Dock ziehen).
   Aus: `~/.config/boskoop/dock-folgt-aus` anlegen. Plank kann nicht gleiten, das Dock springt.
   Bremse: liegt unter einem Bildschirm noch einer, hält eine unsichtbare Kante (XFixes-Barriere) den Zeiger am
   unteren Rand kurz fest, damit man das Dock holen kann. Weiterschieben lässt ihn durch (in 0,7 s 220 px am Dock,
-  400 px, wo das Dock gerade nicht steht). Mit gedrückter Maustaste bremst sie nicht.
+  400 px, wo das Dock gerade nicht steht). Wird ein Fenster gezogen, bremst sie nicht (es soll nach unten wandern),
+  beim Ziehen von Dateien hält sie. Unterschied: wer Dateien zieht, übernimmt die X-Ablage `XdndSelection`.
   Abstecken: Xfce lässt einen abgesteckten Ausgang manchmal eingeschaltet (Geister-Bildschirm, mit Skalierung
   1,5 wurde der X-Bildschirm 4320x4030 groß). 1,5 s nach jedem Umstecken schaltet der Helfer solche Ausgänge ab.
   Danach ruft er `boskoop-bildschirme stand` auf (`../bildschirme`): Anordnung, Menüleisten und Deckel wie am Mac.
@@ -75,6 +77,17 @@ Kommt das Fenster, springt der laufende Hüpfer noch zu Ende, damit nichts abrup
 Meldungen. Das Symbol ist dann ruhig abgedunkelt, bis das Fenster da ist: sichtbar, ohne Bewegung und ohne
 Blinken. In diesem Modus wird auch nicht ständig neu gezeichnet. Gemessen mit Brave am MacBook Pro 2013: das Fenster
 kommt nach 5,5 s, das Hüpfen endet 0,8 s später.
+
+## Ordner und Dateien ins Dock ziehen (`ablegen.patch`)
+
+Wie am Mac: zieht man Ordner oder Dateien rechts vom Strich übers Dock, geht zwischen den Ordnern eine Lücke auf,
+auch zwischen dem letzten Ordner und dem Papierkorb (vorher ging das nicht: der Papierkorb steht in einer eigenen
+Gruppe, die nichts annimmt). Dort landet der neue Stapel. Liegt der Zeiger mitten auf einem Symbol, das die Dateien
+nimmt (Stapel, Papierkorb, Programm), kommen sie dorthin, mit Hinweis („Loslassen, um es in „Downloads“
+abzulegen“, vorher ein leeres Feld); die Lücke bleibt dabei stehen, damit nichts unter dem Zeiger wegspringt. Am
+Rand eines Symbols geht die Lücke auf. Links vom Strich (Programme) gibt es keine Lücke für Ordner, wie am Mac.
+Der Papierkorb sagt beim Darüberziehen gleich „„Schreibtisch“ kann nicht gelöscht werden“ (statt „Loslassen, um es
+im Dock abzulegen“), Loslassen tut dann nichts. Bei „Bewegung reduzieren“ springt die Lücke ohne Gleiten.
 
 ## Lücke beim Hineinziehen (`luecke.patch`)
 

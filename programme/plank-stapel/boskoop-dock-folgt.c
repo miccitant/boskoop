@@ -13,8 +13,14 @@
  * Bremse: Liegt unter einem Bildschirm noch einer, wuerde der Zeiger am unteren Rand einfach weiterrutschen, und
  * das Dock waere dort nicht zu holen.  An jedem solchen Uebergang liegt deshalb eine unsichtbare Kante
  * (XFixes-Barriere): der Zeiger bleibt kurz stehen und geht weiter, wenn man nachschiebt (DRUCK Pixel in DRUCK_MS,
- * ohne Dock DRUCK_OHNE_DOCK, damit genug Zeit bleibt, es zu holen).  Mit gedrueckter Maustaste (Fenster oder
- * Dateien ziehen) bremst sie nicht.
+ * ohne Dock DRUCK_OHNE_DOCK, damit genug Zeit bleibt, es zu holen).  Wird ein Fenster gezogen, bremst sie nicht:
+ * es soll auf den unteren Bildschirm wandern koennen.
+ *
+ * Dateien und Ordner ziehen (wie am Mac): dann haelt die Bremse wie ohne Maustaste, und bleibt der Zeiger unten am
+ * Rand, kommt das Dock auf diesen Bildschirm; so kann man auch auf dem oberen Bildschirm etwas ins Dock oder auf den
+ * Papierkorb ziehen.  Nachschieben geht weiter auf den unteren Bildschirm.  Ein Datei-Ziehen erkennt das Programm
+ * daran, dass seit dem Druecken der Maustaste jemand die Ablage "XdndSelection" uebernommen hat (das tut jedes
+ * Programm, das Dateien zieht, ein Fenster-Ziehen nie).
  *
  * Abstecken: Xfce laesst einen abgesteckten Ausgang manchmal eingeschaltet (Geister-Bildschirm, mit Skalierung
  * sogar riesig).  Dann bleibt der X-Bildschirm groesser als das MacBook: schwarze Raender, Vogelperspektive und
@@ -62,6 +68,8 @@ static int bremse_von[BREMSEN_MAX];     /* Bildschirm ueber der Bremse */
 static int anz_bremsen = 0, bremse_mon = -2, bremse_ok = 0;
 static double druck = 0;
 static long druck_seit = 0;
+static long taste_ab = 0;     /* wann die Maustaste zuletzt gedrueckt wurde */
+static long dnd_ab = 0;       /* wann zuletzt ein Ziehen von Dateien (XdndSelection) begann */
 
 static long jetzt_ms (void)
 {
@@ -284,6 +292,12 @@ static int taste_gedrueckt (Display *d)
          && (knoepfe & (Button1Mask | Button2Mask | Button3Mask));
 }
 
+/* Werden gerade Dateien oder Ordner gezogen (nicht ein Fenster)? */
+static int datei_zug (void)
+{
+  return taste_ab > 0 && dnd_ab >= taste_ab;
+}
+
 /* Zeiger drueckt gegen die Bremse: kraeftig genug, dann durchlassen */
 static void bremse_druck (Display *d, XIBarrierEvent *b)
 {
@@ -300,7 +314,7 @@ static void bremse_druck (Display *d, XIBarrierEvent *b)
     return;
   if (b->dy > 0)
     druck += b->dy;
-  if (druck >= grenze || taste_gedrueckt (d))
+  if (druck >= grenze || (taste_gedrueckt (d) && !datei_zug ()))
     {
       XIBarrierReleasePointer (d, b->deviceid, b->barrier, b->eventid);
       XFlush (d);
@@ -336,7 +350,7 @@ static int fehler_still (Display *dd, XErrorEvent *e) { (void) dd; (void) e; ret
 int main (void)
 {
   Display *d;
-  int opcode, ev, err, rr_ev = -1, rr_err, kandidat = -1, uebergang = 0;
+  int opcode, ev, err, rr_ev = -1, rr_err, fx_ev = -1, kandidat = -1, uebergang = 0;
   long seit = 0, geister_ab = 0;
   Window root;
   XIEventMask maske;
@@ -359,11 +373,12 @@ int main (void)
   }
   root = DefaultRootWindow (d);
   XISetMask (bits, XI_RawMotion);
+  XISetMask (bits, XI_RawButtonPress);
   maske.deviceid = XIAllMasterDevices;
   maske.mask_len = sizeof bits;
   maske.mask = bits;
   {
-    int fx_ev, fx_err, xi_major = 2, xi_minor = 3;
+    int fx_err, xi_major = 2, xi_minor = 3;
     /* Bremse braucht XFixes 5 und XInput 2.3 */
     if (XFixesQueryExtension (d, &fx_ev, &fx_err) && XIQueryVersion (d, &xi_major, &xi_minor) == Success
         && (xi_major > 2 || xi_minor >= 3))
@@ -379,6 +394,11 @@ int main (void)
       }
   }
   XISelectEvents (d, root, &maske, 1);
+  /* Beginn eines Datei-Ziehens mitbekommen (siehe datei_zug) */
+  if (fx_ev >= 0 || XFixesQueryExtension (d, &fx_ev, &err))
+    XFixesSelectSelectionInput (d, root, XInternAtom (d, "XdndSelection", False), XFixesSetSelectionOwnerNotifyMask);
+  else
+    fx_ev = -1;
   if (XRRQueryExtension (d, &rr_ev, &rr_err))
     XRRSelectInput (d, root, RRScreenChangeNotifyMask | RROutputChangeNotifyMask);
   signal (SIGCHLD, SIG_IGN);
@@ -415,6 +435,11 @@ int main (void)
         {
           XEvent e;
           XNextEvent (d, &e);
+          if (fx_ev >= 0 && e.type == fx_ev + XFixesSelectionNotify)
+            {
+              dnd_ab = jetzt_ms ();
+              continue;
+            }
           if (rr_ev >= 0 && e.type == rr_ev + RRNotify)
             {
               geister_ab = jetzt_ms ();
@@ -434,6 +459,8 @@ int main (void)
             {
               if (e.xcookie.evtype == XI_BarrierHit || e.xcookie.evtype == XI_BarrierLeave)
                 bremse_druck (d, (XIBarrierEvent *) e.xcookie.data);
+              else if (e.xcookie.evtype == XI_RawButtonPress && ((XIRawEvent *) e.xcookie.data)->detail <= 3)
+                taste_ab = jetzt_ms ();
               XFreeEventData (d, &e.xcookie);
             }
         }
@@ -453,8 +480,8 @@ int main (void)
         unsigned int knoepfe;
         if (!XQueryPointer (d, root, &r, &c, &x, &y, &wx, &wy, &knoepfe))
           continue;
-        /* beim Ziehen (Maustaste gedrueckt) nicht: man will etwas ablegen, nicht das Dock holen */
-        if (knoepfe & (Button1Mask | Button2Mask | Button3Mask))
+        /* beim Fenster-Ziehen nicht: das Fenster soll weiter, nicht das Dock kommen (Dateien duerfen das Dock holen) */
+        if ((knoepfe & (Button1Mask | Button2Mask | Button3Mask)) && !datei_zug ())
           {
             kandidat = -1;
             continue;

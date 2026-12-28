@@ -45,6 +45,8 @@ STAPEL = {
     "%u more in Finder": "%u weitere in der Spürnase",
     "Back": "Zurück",
     "Folder is empty": "Ordner ist leer",
+    "Drop to put into \u201c%s\u201d": "Loslassen, um es in \u201e%s\u201c abzulegen",
+    "\u201c%s\u201d can\u2019t be deleted": "\u201e%s\u201c kann nicht gelöscht werden",
 }
 PAPIERKORB.update(STAPEL)
 

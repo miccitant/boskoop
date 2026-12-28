@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel35
+NEU=$V+stapel36
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -74,6 +74,9 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/minimiert-ohne-bild.patch" || 
 patch -p0 --no-backup-if-mismatch --forward < "$P/bildschirme.patch" || { echo "Bildschirm-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Benutzerordner, Schreibtisch, Dokumente, Downloads ... nimmt der Papierkorb nicht an (wie am Mac und in der Spuernase)
 patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-schutz.patch" || { echo "Papierkorb-Schutz-Aenderung passt nicht auf Plank $V"; exit 1; }
+# Ordner und Dateien ins Dock ziehen wie am Mac: Luecke zwischen den Ordnern (auch vor dem Papierkorb), mitten auf einem
+# Stapel in den Ordner (mit Hinweis), der Papierkorb sagt, dass der Schreibtisch & Co. nicht geloescht werden koennen
+patch -p0 --no-backup-if-mismatch --forward < "$P/ablegen.patch" || { echo "Ablege-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
@@ -103,7 +106,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-schutz.patch" || { 
   printf '  * A running app always joins its pinned item, also when bamf names the system desktop file instead of the user copy with the same ID; no second icon (boskoop).\n'
   printf '  * A minimized window without a picture from the window manager shows a small window with the app icon, not a second app icon (boskoop).\n'
   printf '  * Several displays: the dock follows when its display only moves to another place instead of staying behind (boskoop).\n'
-  printf '  * Trash: the home folder and Desktop, Documents, Downloads, Music, Pictures, Public and Videos are not accepted, like on the Mac (boskoop).\n\n'
+  printf '  * Trash: the home folder and Desktop, Documents, Downloads, Music, Pictures, Public and Videos are not accepted, like on the Mac (boskoop).\n'
+  printf '  * Dragging folders and files onto the dock works like on the Mac: a gap opens between the folders (also right before the trash) and the item lands there; on the middle of a stack it goes into the folder with a hint; the trash says right away that Desktop and co. cannot be deleted (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)

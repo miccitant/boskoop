@@ -1,0 +1,449 @@
+diff --git docklets/Trash/TrashDockItem.vala docklets/Trash/TrashDockItem.vala
+index f4ce13c..30c78e7 100644
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -173,6 +173,15 @@ namespace Docky
+ 			return _("Drop to move to Trash");
+ 		}
+ 		
++		// boskoop: sagt beim Ziehen gleich, dass der Schreibtisch & Co. nicht geloescht werden koennen
++		public override string get_drop_refusal (Gee.ArrayList<string> uris)
++		{
++			foreach (string uri in uris)
++				if (geschuetzt (uri))
++					return _("\u201c%s\u201d can\u2019t be deleted").printf (File.new_for_uri (uri).get_basename ());
++			return "";
++		}
++		
+ 		protected override bool can_accept_drop (Gee.ArrayList<string> uris)
+ 		{
+ 			bool accepted = false;
+diff --git lib/DragManager.vala lib/DragManager.vala
+index 1ca1e32..5fa7c32 100644
+--- lib/DragManager.vala
++++ lib/DragManager.vala
+@@ -19,6 +19,17 @@
+ 
+ namespace Plank
+ {
++	/**
++	 * boskoop: where dragged files and folders go when dropped
++	 */
++	enum Ablage
++	{
++		NICHTS,
++		SYMBOL,
++		LUECKE,
++		ABGELEHNT
++	}
++	
+ 	/**
+ 	 * Handles all of the drag'n'drop events for a dock.
+ 	 */
+@@ -290,12 +301,40 @@ namespace Plank
+ 				return true;
+ 			
+ 			unowned DockWindow window = controller.window;
++			// boskoop: genau dort ablegen, wo losgelassen wurde
++			if (DragNeedsCheck) {
++				controller.renderer.update_local_cursor (x, y);
++				window.update_hovered (x, y);
++			}
+ 			unowned DockItem? item = window.HoveredItem;
+ 			unowned DockItemProvider? provider = window.HoveredItemProvider;
+ 			
+-			if (DragNeedsCheck && item != null && item.can_accept_drop (drag_data))
+-				item.accept_drop (drag_data);
+-			else if (!controller.prefs.LockItems && provider != null && provider.can_accept_drop (drag_data)) {
++			if (DragNeedsCheck) {
++				// boskoop: Dateien und Ordner kommen dorthin, wo es beim Ziehen zu sehen war (ablage_bestimmen)
++				string text;
++				switch (ablage_bestimmen (out text)) {
++				case Ablage.SYMBOL:
++					item.accept_drop (drag_data);
++					break;
++				case Ablage.LUECKE:
++					unowned ApplicationDockItemProvider? p = (controller.default_provider as ApplicationDockItemProvider);
++					unowned DockItem? vor = controller.position_manager.datei_ziel ();
++					if (p == null)
++						break;
++					foreach (var uri in drag_data) {
++						if (p.item_exists_for_uri (uri) || !p.add_item_with_uri (uri, vor))
++							continue;
++						// das neue Symbol steht sofort in der Luecke
++						unowned DockItem? neu = p.item_for_uri (uri);
++						if (neu != null)
++							neu.AddTime = GLib.get_monotonic_time () - 10000000;
++					}
++					break;
++				default:
++					break;
++				}
++				controller.position_manager.DateiLuecke = DropGap.NONE;
++			} else if (!controller.prefs.LockItems && provider != null && provider.can_accept_drop (drag_data)) {
+ 				provider.accept_drop (drag_data);
+ 				// boskoop: das neue Symbol steht sofort in der Luecke, ohne Herunterfallen und ohne dass die
+ 				// Nachbarn erst zusammen- und wieder auseinanderruecken
+@@ -393,6 +432,7 @@ namespace Plank
+ 				// Delay it to preserve functionality in drag_drop.
+ 				Gdk.threads_add_idle (() => {
+ 					ExternalDragActive = false;
++					controller.position_manager.DateiLuecke = DropGap.NONE;
+ 					
+ 					controller.hover.hide ();
+ 					
+@@ -461,35 +501,82 @@ namespace Plank
+ 				Gdk.drag_status (context, Gdk.DragAction.COPY, time_);
+ 			}
+ 			
++			controller.renderer.update_local_cursor (x, y);
++			hide_manager.update_hovered_with_coords (x, y);
++			window.update_hovered (x, y);
++			
+ 			if (ExternalDragActive) {
+ 				unowned PositionManager position_manager = controller.position_manager;
+ 				unowned DockItem hovered_item = window.HoveredItem;
+ 				unowned HoverWindow hover = controller.hover;
+-				if (DragNeedsCheck && hovered_item != null && hovered_item.can_accept_drop (drag_data)) {
+-					int hx, hy;
+-					position_manager.get_hover_position (hovered_item, out hx, out hy);
+-					hover.set_text (hovered_item.get_drop_text ());
+-					hover.show_at (hx, hy, position_manager.Position);
+-				} else if (!DragNeedsCheck) {
++				if (!DragNeedsCheck || drag_data == null) {
+ 					// boskoop: die Luecke zeigt, wo es hinkommt (wie am Mac), kein Hinweis-Schild
+ 					hover.hide ();
+-				} else if (hide_manager.Hovered && !controller.prefs.LockItems) {
+-					int hx = x, hy = y;
+-					position_manager.get_hover_position_at (ref hx, ref hy);
+-					hover.set_text (_("Drop to add to dock"));
+-					hover.show_at (hx, hy, position_manager.Position);
+ 				} else {
+-					hover.hide ();
++					// boskoop: Dateien und Ordner: Luecke zwischen den Ordnern, oder das Symbol darunter nimmt sie
++					// (mit Hinweis), oder der Papierkorb sagt, warum er sie nicht nimmt
++					var vorher = position_manager.DateiLuecke;
++					string text;
++					var ablage = ablage_bestimmen (out text);
++					if ((ablage == Ablage.SYMBOL || ablage == Ablage.ABGELEHNT) && text != "" && hide_manager.Hovered) {
++						int hx, hy;
++						position_manager.get_hover_position (hovered_item, out hx, out hy);
++						hover.set_text (text);
++						hover.show_at (hx, hy, position_manager.Position);
++					} else {
++						hover.hide ();
++					}
++					if (position_manager.DateiLuecke != vorher || ablage == Ablage.LUECKE)
++						controller.renderer.animated_draw ();
+ 				}
+ 			}
+ 			
+-			controller.renderer.update_local_cursor (x, y);
+-			hide_manager.update_hovered_with_coords (x, y);
+-			window.update_hovered (x, y);
+-			
+ 			return true;
+ 		}
+ 		
++		/**
++		 * boskoop: what happens when dragged files or folders are dropped right now (like on the Mac):
++		 * on the middle of an icon that takes them (stack, trash, app) they go there; elsewhere right of the divider
++		 * a gap opens and they are added to the dock there; the trash refuses the folders boskoop needs and says so.
++		 * Also tells the position manager what the gap does.
++		 */
++		Ablage ablage_bestimmen (out string text)
++		{
++			text = "";
++			unowned PositionManager pm = controller.position_manager;
++			unowned DockItem? h = controller.window.HoveredItem;
++			unowned DockItemProvider? p = controller.default_provider;
++			if (drag_data == null || !controller.hide_manager.Hovered) {
++				pm.DateiLuecke = DropGap.NONE;
++				return Ablage.NICHTS;
++			}
++			
++			var hinzu = (!controller.prefs.LockItems && p != null && p.can_accept_drop (drag_data)
++				&& pm.zeiger_im_dateibereich ());
++			
++			if (h != null && (!hinzu || pm.zeiger_in_mitte (h))) {
++				if (h.can_accept_drop (drag_data)) {
++					text = h.get_drop_text ();
++					pm.DateiLuecke = (hinzu ? DropGap.STAY : DropGap.NONE);
++					return Ablage.SYMBOL;
++				}
++				var nein = h.get_drop_refusal (drag_data);
++				if (nein != "") {
++					text = nein;
++					pm.DateiLuecke = (hinzu ? DropGap.STAY : DropGap.NONE);
++					return Ablage.ABGELEHNT;
++				}
++			}
++			
++			if (hinzu) {
++				pm.DateiLuecke = DropGap.FOLLOW;
++				return Ablage.LUECKE;
++			}
++			
++			pm.DateiLuecke = DropGap.NONE;
++			return Ablage.NICHTS;
++		}
++		
+ 		void hovered_item_changed ()
+ 		{
+ 			unowned DockItem hovered_item = controller.window.HoveredItem;
+diff --git lib/Items/DockElement.vala lib/Items/DockElement.vala
+index 4b9f2ba..3b1fd43 100644
+--- lib/Items/DockElement.vala
++++ lib/Items/DockElement.vala
+@@ -228,6 +228,17 @@ namespace Plank
+ 			return "";
+ 		}
+ 		
++		/**
++		 * boskoop: why this item refuses a drop of the given URIs, or "" (e.g. the trash and the Desktop folder).
++		 *
++		 * @param uris the URIs to check
++		 * @return the text shown while dragging over the item
++		 */
++		public virtual string get_drop_refusal (Gee.ArrayList<string> uris)
++		{
++			return "";
++		}
++		
+ 		/**
+ 		 * Returns if this item can be removed from the dock.
+ 		 *
+diff --git lib/Items/FileDockItem.vala lib/Items/FileDockItem.vala
+index a4c8afe..cf80b68 100644
+--- lib/Items/FileDockItem.vala
++++ lib/Items/FileDockItem.vala
+@@ -433,6 +433,14 @@ namespace Plank
+ 			return menu;
+ 		}
+ 		
++		/**
++		 * boskoop: tells where dropped files go (the hint was empty)
++		 */
++		public override string get_drop_text ()
++		{
++			return _("Drop to put into \u201c%s\u201d").printf (Text);
++		}
++		
+ 		/**
+ 		 * boskoop: files dropped on a stack go into its folder (like on the Mac).
+ 		 */
+diff --git lib/PositionManager.vala lib/PositionManager.vala
+index 43f93b8..98fa5bb 100644
+--- lib/PositionManager.vala
++++ lib/PositionManager.vala
+@@ -19,6 +19,16 @@
+ 
+ namespace Plank
+ {
++	/**
++	 * boskoop: what the gap does while files or folders are dragged over the dock
++	 */
++	public enum DropGap
++	{
++		NONE,     // no gap (closes softly)
++		STAY,     // the pointer is on an icon that takes the drop: the gap stays where it is
++		FOLLOW    // the gap goes where the pointer is (only between folders and files)
++	}
++	
+ 	/**
+ 	 * Handles computing any size/position information for the dock.
+ 	 */
+@@ -853,7 +863,9 @@ namespace Plank
+ 			bool expand_for_drop = (controller.drag_manager.ExternalDragActive && !prefs.LockItems);
+ 			// boskoop: ein Programm (.desktop) wird ins Dock gezogen: echte Luecke statt Spreizen (siehe luecke_setzen)
+ 			bool luecke = expand_for_drop && !controller.drag_manager.DragNeedsCheck;
+-			if (luecke)
++			// boskoop: Dateien und Ordner ebenso: das Dock spreizt sich nicht, eine Luecke geht auf (datei_luecke_setzen)
++			bool datei = expand_for_drop && controller.drag_manager.DragNeedsCheck;
++			if (luecke || datei)
+ 				expand_for_drop = false;
+ 			bool zoom_enabled = prefs.ZoomEnabled;
+ 			double zoom_in_progress = (zoom_enabled || expand_for_drop ? renderer.zoom_in_progress : 0.0);
+@@ -985,10 +997,17 @@ namespace Plank
+ 					center.x += icon_size + ItemPadding;
+ 			}
+ 			
+-			if (luecke)
++			if (luecke) {
++				luecke_datei = false;
+ 				luecke_setzen (items, renderer.zoom_in_progress);
+-			else
++			} else if (!datei || !datei_luecke_setzen (items)) {
+ 				luecke_pos = -1.0;
++				luecke_datei = false;
++				luecke_auf = 0.0;
++				luecke_vor = null;
++				if (!datei)
++					datei_von = -1;
++			}
+ 			
+ 			if (post_func != null)
+ 				post_func (draw_values);
+@@ -1222,9 +1241,162 @@ namespace Plank
+ 		
+ 		public bool luecke_laeuft ()
+ 		{
++			if (luecke_pos >= 0.0 && luecke_datei && Math.fabs (luecke_auf - luecke_auf_ziel) > 0.002)
++				return true;
+ 			return luecke_pos >= 0.0 && Math.fabs (luecke_pos - luecke_ziel) > 0.002;
+ 		}
+ 		
++		// boskoop: Dateien und Ordner ins Dock ziehen wie am Mac. Der DragManager sagt mit DateiLuecke, was die Luecke tun
++		// soll. Sie geht nur zwischen den Ordnern und Dateien auf (rechts vom Strich, vor den minimierten Fenstern und dem
++		// Papierkorb): dort kommt der neue Stapel hin. Liegt der Zeiger mitten auf einem Symbol, das die Dateien nimmt
++		// (Stapel, Papierkorb, Programm), bleibt sie stehen, so springt nichts unter dem Zeiger weg. Auf- und Zugehen
++		// laufen weich (luecke_auf), bei "Bewegung reduzieren" sofort.
++		public DropGap DateiLuecke = DropGap.NONE;
++		bool luecke_datei = false;
++		double luecke_auf = 0.0;
++		double luecke_auf_ziel = 0.0;
++		unowned DockItem? luecke_vor = null;
++		int datei_von = -1;
++		int datei_bis = -1;
++		double datei_grenze = 0.0;
++		
++		/**
++		 * boskoop: where in the dock folders and files go: von = index of the first folder or file (or where the
++		 * first would go), bis = index after the last item of the default provider (minimized windows and trash follow)
++		 */
++		void datei_bereich (Gee.ArrayList<unowned DockItem> items, out int von, out int bis)
++		{
++			von = -1;
++			bis = -1;
++			unowned DockItemProvider? p = controller.default_provider;
++			var grouped = DockOrder.get_default ().Grouped;
++			for (var i = 0; i < items.size; i++) {
++				unowned DockItem item = items[i];
++				if (item.Container != p)
++					continue;
++				if (von < 0 && !item.is_fixed_finder () && (!grouped || !DockOrder.is_app (item)))
++					von = i;
++				bis = i + 1;
++			}
++			if (von < 0)
++				von = bis;
++		}
++		
++		/**
++		 * boskoop: number of items whose resting place lies before the pointer
++		 */
++		int vor_zeiger ()
++		{
++			var z = zeiger_haupt ();
++			var k = 0;
++			var it = draw_values.map_iterator ();
++			while (it.next ())
++				if (haupt (it.get_value ().static_center) < z)
++					k++;
++			return k;
++		}
++		
++		/**
++		 * boskoop: may a dragged folder or file be added at the pointer (right of the divider, or anywhere when the
++		 * dock is not grouped)?
++		 */
++		public bool zeiger_im_dateibereich ()
++		{
++			return datei_von >= 0 && zeiger_haupt () >= datei_grenze;
++		}
++		
++		/**
++		 * boskoop: is the pointer on the middle part of the icon (not on its edge, where the gap opens)?
++		 */
++		public bool zeiger_in_mitte (DockItem item)
++		{
++			var v = draw_values[item];
++			if (v == null)
++				return false;
++			var r = v.hover_region;
++			var breite = (is_horizontal_dock () ? r.width : r.height);
++			return Math.fabs (zeiger_haupt () - haupt (v.center)) <= breite * 0.3;
++		}
++		
++		/**
++		 * boskoop: the item the dropped folder or file is put before (null = after the last folder)
++		 */
++		public unowned DockItem? datei_ziel ()
++		{
++			return (luecke_datei && luecke_pos >= 0.0 ? luecke_vor : null);
++		}
++		
++		bool datei_luecke_setzen (Gee.ArrayList<unowned DockItem> items)
++		{
++			datei_bereich (items, out datei_von, out datei_bis);
++			if (datei_von < 0)
++				return false;
++			// Grenze zwischen dem letzten Programm und dem ersten Ordner: mitten im Strich
++			datei_grenze = -double.MAX;
++			if (datei_von > 0) {
++				var links = draw_values[items[datei_von - 1]];
++				var rechts = (datei_von < items.size ? draw_values[items[datei_von]] : null);
++				if (links != null)
++					datei_grenze = (rechts != null ? (haupt (links.static_center) + haupt (rechts.static_center)) / 2.0
++						: haupt (links.static_center) + (IconSize + ItemPadding) / 2.0);
++			}
++			
++			var jetzt = GLib.get_monotonic_time ();
++			if (!luecke_datei) {
++				luecke_datei = true;
++				luecke_pos = -1.0;
++				luecke_auf = 0.0;
++			}
++			// aus der Ruhe weich anfangen, nicht mit einem Sprung
++			if (luecke_pos < 0.0)
++				luecke_zeit = jetzt;
++			
++			if (DateiLuecke == DropGap.FOLLOW) {
++				var k = int.max (datei_von, int.min (datei_bis, vor_zeiger ()));
++				luecke_ziel = k - 0.5;
++				if (luecke_pos < 0.0)
++					luecke_pos = luecke_ziel;
++			}
++			var offen = (DateiLuecke != DropGap.NONE && luecke_pos >= 0.0);
++			luecke_auf_ziel = (offen ? 1.0 : 0.0);
++			
++			var schritt = 1.0;
++			if (luecke_animiert () && luecke_zeit > 0)
++				schritt = 1.0 - Math.exp (-(double) (jetzt - luecke_zeit) / LUECKE_TAU);
++			luecke_zeit = jetzt;
++			
++			luecke_auf += (luecke_auf_ziel - luecke_auf) * schritt;
++			if (Math.fabs (luecke_auf - luecke_auf_ziel) <= 0.002)
++				luecke_auf = luecke_auf_ziel;
++			if (luecke_pos < 0.0 || (!offen && luecke_auf <= 0.0)) {
++				luecke_pos = -1.0;
++				luecke_vor = null;
++				return true;
++			}
++			
++			luecke_pos += (luecke_ziel - luecke_pos) * schritt;
++			if (Math.fabs (luecke_pos - luecke_ziel) <= 0.002)
++				luecke_pos = luecke_ziel;
++			
++			var g = (int) Math.round (luecke_ziel + 0.5);
++			luecke_vor = (g >= 0 && g < datei_bis && g < items.size ? items[g] : null);
++			
++			var platz = (IconSize + ItemPadding) * luecke_auf;
++			var i = 0;
++			foreach (unowned DockItem item in items) {
++				var v = draw_values[item];
++				var d = (i++) - luecke_pos;
++				if (v == null)
++					continue;
++				var s = platz * double.max (-0.5, double.min (0.5, d));
++				if (is_horizontal_dock ())
++					v.center = { v.center.x + s, v.center.y };
++				else
++					v.center = { v.center.x, v.center.y + s };
++			}
++			return true;
++		}
++		
+ 		void luecke_setzen (Gee.ArrayList<unowned DockItem> items, double auf)
+ 		{
+ 			var z = zeiger_haupt ();
