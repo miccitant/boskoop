@@ -47,6 +47,8 @@ Viele Download-Seiten bieten dasselbe Programm drei- oder viermal an (Flatpak, A
 
 - Mints Anwendungsverwaltung (`mintinstall-fp-handler`) blieb bei `.flatpakref` auf der Startseite stehen und installierte nichts; für `.flatpak` war gar kein Programm eingetragen, Thunar fragte „Öffnen mit …“ (gefunden 2026-12-18 am MacBook Pro 2012).
 - Installiert systemweit (`flatpak install --system --from` bzw. `--bundle`; ein Bundle fragt nach dem Passwort). Konten ohne Admin-Rechte installieren nur für sich (`--user`).
+- **Fortschritt:** flatpak zeigt ihn nur in einem Terminal, darum läuft es in einem unsichtbaren (pty). Das Fenster zeigt „150 von 400 MB“ über alle Teile zusammen; „Abbrechen“ geht auch während des Ladens.
+- **Nur ein Fenster:** Die Downloads-Wache und ein Doppelklick öffneten beide eins. Jetzt holt der zweite Aufruf das vorhandene nach vorn (`nur_einmal` in `boskoop_hinweis.py`). Prüfung: `python3 -I programme/fremde-programme/pruefen-flatpak.py`.
 - Test ohne Fenster: `boskoop-flatpak --test Datei.flatpakref` Die Zuordnung `.deb` → `captain.desktop` trägt boskoop selbst ein: Mint verweist in `/usr/share/applications/mimeapps.list` auf das nicht installierte gdebi, sonst öffnete die Archivverwaltung die Pakete (gefunden 2026-12-17 mit Setzling-Linux.deb).
 
 ## Technik

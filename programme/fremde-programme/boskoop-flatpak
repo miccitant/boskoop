@@ -10,13 +10,17 @@ konnte .flatpak gar nicht oeffnen (gefunden 2026-12-18).
 Laeuft nur, solange das Fenster offen ist.
 """
 import configparser
+import fcntl
 import gettext
 import grp
 import os
+import pty
 import re
 import shutil
+import struct
 import subprocess
 import sys
+import termios
 import threading
 import urllib.parse
 
@@ -248,9 +252,9 @@ def schoener_name(kennung, rueckfall):
 
 def befehl(pfad, d, ort):
     if d["art"] == "ref":
-        return ["flatpak", "install", ort, "-y", "--noninteractive", "--from", pfad]
+        return ["flatpak", "install", ort, "-y", "--from", pfad]
     if d["art"] == "bundle":
-        return ["flatpak", "install", ort, "-y", "--noninteractive", "--bundle", pfad]
+        return ["flatpak", "install", ort, "-y", "--bundle", pfad]
     return ["flatpak", "remote-add", ort, "--if-not-exists", "--from", d["quelle_name"], pfad]
 
 
@@ -276,7 +280,83 @@ def fehlerzeile(ausgabe):
     return zeilen[-1][:200] if zeilen else ""
 
 
-def ausfuehren(pfad, d):
+EINHEIT = {"bytes": 1e-6, "kB": 1e-3, "MB": 1, "GB": 1e3}
+STEUERZEICHEN = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+class Fortschritt:
+    """Liest mit, was flatpak im Terminal zeigt: erst eine Liste der Teile mit ihrer Groesse, dann
+    "Installing 2/5… 45%". Daraus wird ein Anteil ueber alles, nach Groesse gewichtet."""
+
+    def __init__(self):
+        self.groessen = {}
+        self.anteil = None
+
+    def zeile(self, z):
+        """-> True, wenn sich der Anteil geaendert hat"""
+        m = re.match(r"\s*(\d+)\.\s.*?([\d.,]+)\s(bytes|kB|MB|GB)", z)
+        if m:
+            self.groessen[int(m.group(1))] = float(m.group(2).replace(",", ".")) * EINHEIT[m.group(3)]
+            return False
+        m = re.match(r"\s*(?:Installing|Updating)(?: (\d+)/(\d+))?…\D*(\d+)%", z)
+        if not m:
+            return False
+        teil, teile, prozent = int(m.group(1) or 1), int(m.group(2) or 1), int(m.group(3))
+        g = [self.groessen.get(i, 0) for i in range(1, teile + 1)]
+        if not all(g):
+            g = [1] * teile
+        a = (sum(g[:teil - 1]) + g[teil - 1] * prozent / 100) / sum(g)
+        neu = min(1.0, max(a, self.anteil or 0))           # nie rueckwaerts
+        if neu == self.anteil:
+            return False
+        self.anteil = neu
+        return True
+
+    def text(self):
+        gesamt = sum(self.groessen.values())
+        if gesamt < 1:
+            return ""
+        return _("Wird geladen … {a} von {b} MB").format(a=round(gesamt * (self.anteil or 0)), b=round(gesamt))
+
+
+def laufen(bef, melden=None, prozess=None):
+    """flatpak laufen lassen -> (rueckgabewert, ausgabe). Fortschritt zeigt es nur in einem Terminal, darum bekommt
+    es ein unsichtbares. melden(text, anteil); prozess: Liste, in der der laufende Prozess steht (zum Abbrechen)."""
+    haupt, neben = pty.openpty()
+    fcntl.ioctl(neben, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 200, 0, 0))     # breit: nichts umbrechen
+    try:
+        p = subprocess.Popen(bef, stdin=neben, stdout=neben, stderr=neben, start_new_session=True,
+                             env=dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="", TERM="xterm"))
+    except OSError:
+        os.close(haupt)
+        raise
+    finally:
+        os.close(neben)
+    if prozess is not None:
+        prozess.append(p)
+    f = Fortschritt()
+    zeilen, rest = [], b""
+    while True:
+        try:
+            block = os.read(haupt, 65536)
+        except OSError:                                    # Terminal zu: flatpak ist fertig
+            break
+        if not block:
+            break
+        *voll, rest = re.split(rb"[\r\n]+", rest + block)
+        for roh in voll + [rest]:                          # die letzte Zeile steht ohne Zeilenende da
+            z = STEUERZEICHEN.sub("", roh.decode("utf-8", "replace")).replace("\xa0", " ")
+            if roh is not rest and z.strip() and "%" not in z:
+                zeilen.append(z.rstrip())
+            if f.zeile(z) and melden:
+                melden(f.text(), f.anteil)
+    os.close(haupt)
+    if rest.strip():
+        zeilen.append(STEUERZEICHEN.sub("", rest.decode("utf-8", "replace")).strip())
+    return p.wait(), "\n".join(zeilen)
+
+
+def ausfuehren(pfad, d, melden=None, prozess=None):
     """Installiert systemweit (Passwortabfrage kommt vom System); klappt das nicht (keine Admin-Rechte,
     Passwortfenster kam nicht), fuers eigene Konto. -> (erfolg, grund, fehlerzeile)
     grund: netz|abgebrochen|baustein|arch|kaputt|anders"""
@@ -286,11 +366,10 @@ def ausfuehren(pfad, d):
     for ort in orte:
         if ort == "--user" and d["art"] != "repo":
             flathub_fuers_konto()
-        r = subprocess.run(befehl(pfad, d, ort), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        ausgabe = r.stdout or ""
+        rc, ausgabe = laufen(befehl(pfad, d, ort), melden, prozess)
         protokoll.append("$ %s\n%s" % (" ".join(befehl(pfad, d, ort)), ausgabe))
         klein = ausgabe.lower()
-        if r.returncode == 0 or "already installed" in klein or (d["kennung"] and installiert(d["kennung"])):
+        if rc == 0 or "already installed" in klein or (d["kennung"] and installiert(d["kennung"])):
             return True, "", ""
         if "dismissed" in klein or "cancelled" in klein or "canceled" in klein:
             return False, "abgebrochen", ""
@@ -340,10 +419,12 @@ def symbol_fuer(kennung, datei=""):
 
 def dialog(pfad):
     sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), "/usr/share/boskoop/lib"]
-    from boskoop_hinweis import Hinweis
+    from boskoop_hinweis import Hinweis, nur_einmal
     from gi.repository import GLib
 
     d = lesen(pfad)
+    if not nur_einmal("flatpak-" + (d["kennung"] or os.path.basename(pfad))):
+        return
     titel_name = d["titel"]
     fehlt_flatpak = not shutil.which("flatpak")
     falsche_arch = d["arch"] and d["arch"] != maschine()
@@ -364,6 +445,7 @@ def dialog(pfad):
         text = d["text"] + "\n\n" + text
 
     zustand = {"fertig": False}
+    prozess = []
     if d["art"] != "repo" and not d["laufzeit"] and installiert(d["kennung"]):
         titel_name = schoener_name(d["kennung"], titel_name)
         titel = _("%s ist schon installiert.") % titel_name
@@ -393,10 +475,19 @@ def dialog(pfad):
                  if d["art"] != "repo" else _("Quelle wird hinzugefügt …"))
         h.balken(True)
         h.gesperrt(True)
+        abbrechen.set_sensitive(True)          # grosse Programme brauchen lange: man darf es sich anders ueberlegen
+
+        def zeigen(text, anteil):
+            if zustand["fertig"]:
+                return False
+            h.balken(True, anteil)
+            if text:
+                h.status(text)
+            return False
 
         def arbeit():
             vorher = programme_jetzt()
-            erfolg, grund, zeile = ausfuehren(pfad, d)
+            erfolg, grund, zeile = ausfuehren(pfad, d, lambda t, a: GLib.idle_add(zeigen, t, a), prozess)
             if erfolg and not d["kennung"] and d["art"] == "bundle":
                 neu = sorted(programme_jetzt() - vorher)
                 if neu:
@@ -447,8 +538,11 @@ def dialog(pfad):
     haupt = h.knopf(knopf, ok, haupt=True)
     if fehlt_flatpak or falsche_arch or (d["art"] == "ref" and not d["kennung"]):
         haupt.set_sensitive(False)
-    h.knopf(_("Abbrechen") if not zustand["fertig"] else _("Schließen"), lambda h: h.schliessen(), abbrechen=True)
+    abbrechen = h.knopf(_("Abbrechen") if not zustand["fertig"] else _("Schließen"), lambda h: h.schliessen(), abbrechen=True)
     h.zeigen()
+    for p in prozess:                          # Fenster zu, waehrend es noch laeuft: aufhoeren
+        if p.poll() is None:
+            p.terminate()
 
 
 def programme_jetzt():
