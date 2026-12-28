@@ -338,7 +338,8 @@ put $C/paket/boskoop.pref     etc/apt/preferences.d/boskoop.pref 644
 put $U/wache.conf             usr/share/boskoop/vorgaben/etc/boskoop/wache.conf 644
 put $U/quelle-holen.sh        $W/quelle-holen.sh 644
 put $C/programme/trackpad-treiber/deb-bauen.sh $W/trackpad-treiber/deb-bauen.sh 644
-for f in deb-bauen.sh versteckt-blass.patch uebersicht.patch umbenennen.patch info-folgt.patch finder-ausbau.patch; do
+# alle Aenderungen (vorher fehlten die neueren, dann scheiterte der Neubau der Wache)
+for f in deb-bauen.sh $(cd $C/programme/thunar-blass && ls *.patch); do
     put $C/programme/thunar-blass/$f $W/thunar-blass/$f 644; done
 # alle Aenderungen am Dock (deb-bauen.sh wendet sie an), damit der Wache keine fehlt
 for f in deb-bauen.sh $(cd $C/programme/plank-stapel && ls *.patch); do

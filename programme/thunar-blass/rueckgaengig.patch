@@ -1,0 +1,337 @@
+diff --git thunar/thunar-application.c thunar/thunar-application.c
+index 0781674..9f65ce8 100644
+--- thunar/thunar-application.c
++++ thunar/thunar-application.c
+@@ -51,6 +51,7 @@
+ #include <thunar/thunar-gdk-extensions.h>
+ #include <thunar/thunar-gobject-extensions.h>
+ #include <thunar/thunar-io-jobs.h>
++#include <thunar/thunar-job-operation-history.h>
+ #include <thunar/thunar-preferences.h>
+ #include <thunar/thunar-private.h>
+ #include <thunar/thunar-progress-dialog.h>
+@@ -198,6 +199,11 @@ struct _ThunarApplication
+ 
+   ThunarDBusService              *dbus_service;
+ 
++  /* boskoop: undo history of the whole file manager */
++  ThunarJobOperationHistory      *verlauf;
++  guint                           verlauf_id;
++  gboolean                        verlauf_gehalten;
++
+   gboolean                        daemon;
+ 
+   guint                           accel_map_load_id;
+@@ -350,6 +356,110 @@ thunar_application_dbus_init (ThunarApplication *application)
+ 
+ 
+ 
++/* boskoop: The undo history belongs to the whole file manager, not to a window: it exists from the start and survives the
++ * last window. What the dock and the desktop move to the trash (or copy, move, rename ...) lands in the same history, and
++ * the desktop menu reaches it through the application actions "boskoop-undo" and "boskoop-redo" on the session bus. */
++static gboolean
++boskoop_verlauf_melden (gpointer data)
++{
++  ThunarApplication *application = THUNAR_APPLICATION (data);
++
++  application->verlauf_id = 0;
++  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (application), "boskoop-undo")),
++                               thunar_job_operation_history_can_undo ());
++  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (application), "boskoop-redo")),
++                               thunar_job_operation_history_can_redo ());
++
++  /* started only for one request (dock, desktop)? Then stay, otherwise the history would be gone right away */
++  if (!application->verlauf_gehalten && (thunar_job_operation_history_can_undo () || thunar_job_operation_history_can_redo ()))
++    {
++      application->verlauf_gehalten = TRUE;
++      g_application_hold (G_APPLICATION (application));
++    }
++
++  return G_SOURCE_REMOVE;
++}
++
++
++
++/* called from the thread of the finished job, so only wake up the main loop here */
++static void
++boskoop_verlauf_geaendert (ThunarApplication *application)
++{
++  static GMutex mutex;
++
++  g_mutex_lock (&mutex);
++  if (application->verlauf_id == 0)
++    application->verlauf_id = g_idle_add (boskoop_verlauf_melden, application);
++  g_mutex_unlock (&mutex);
++}
++
++
++
++static void
++boskoop_verlauf_aktion (GSimpleAction *action,
++                        GVariant      *parameter,
++                        gpointer       data)
++{
++  if (g_str_equal (g_action_get_name (G_ACTION (action)), "boskoop-undo"))
++    thunar_job_operation_history_undo ();
++  else
++    thunar_job_operation_history_redo ();
++}
++
++
++
++/* the desktop renames and links files itself; it reports that here: (kind, URI before / of the original, new URI) */
++static void
++boskoop_verlauf_eintragen (GSimpleAction *action,
++                           GVariant      *parameter,
++                           gpointer       data)
++{
++  ThunarJobOperation *operation;
++  const gchar        *art, *alt, *neu;
++  GFile              *quelle, *ziel;
++
++  g_variant_get (parameter, "(&s&s&s)", &art, &alt, &neu);
++  if (g_str_equal (art, "rename"))
++    operation = thunar_job_operation_new (THUNAR_JOB_OPERATION_KIND_RENAME);
++  else if (g_str_equal (art, "link"))
++    operation = thunar_job_operation_new (THUNAR_JOB_OPERATION_KIND_LINK);
++  else
++    return;
++
++  quelle = g_file_new_for_uri (alt);
++  ziel = g_file_new_for_uri (neu);
++  thunar_job_operation_add (operation, quelle, ziel);
++  thunar_job_operation_history_commit (operation);
++  g_object_unref (quelle);
++  g_object_unref (ziel);
++  g_object_unref (operation);
++}
++
++
++
++static void
++boskoop_verlauf_einrichten (ThunarApplication *application)
++{
++  static const GActionEntry aktionen[] =
++  {
++    { "boskoop-undo", boskoop_verlauf_aktion, NULL, NULL, NULL, { 0 } },
++    { "boskoop-redo", boskoop_verlauf_aktion, NULL, NULL, NULL, { 0 } },
++    { "boskoop-done", boskoop_verlauf_eintragen, "(sss)", NULL, NULL, { 0 } },
++  };
++
++  application->verlauf = thunar_job_operation_history_get_default ();
++
++  /* a finished job reports to the history a moment later: do not quit before boskoop_verlauf_melden() had its turn */
++  g_application_set_inactivity_timeout (G_APPLICATION (application), 2000);
++  g_action_map_add_action_entries (G_ACTION_MAP (application), aktionen, G_N_ELEMENTS (aktionen), application);
++  boskoop_verlauf_melden (application);
++  g_signal_connect_swapped (application->verlauf, "notify::can-undo", G_CALLBACK (boskoop_verlauf_geaendert), application);
++  g_signal_connect_swapped (application->verlauf, "notify::can-redo", G_CALLBACK (boskoop_verlauf_geaendert), application);
++}
++
++
++
+ static void
+ thunar_application_startup (GApplication *gapp)
+ {
+@@ -359,6 +469,10 @@ thunar_application_startup (GApplication *gapp)
+   static const gchar *subsystems[] = { "block", "input", "usb", NULL };
+ #endif
+ 
++  /* boskoop: set up GVfs before the preferences do it from within their class initializer. There GLib's type lock is held,
++   * and a D-Bus call arriving in that very moment (the desktop or the dock asking while we start) blocks forever */
++  g_vfs_get_default ();
++
+   /* initialize the application */
+   application->preferences = thunar_preferences_get ();
+ 
+@@ -383,6 +497,9 @@ thunar_application_startup (GApplication *gapp)
+   application->accel_map_load_id = gdk_threads_add_idle_full (G_PRIORITY_LOW, thunar_application_accel_map_load, application, NULL);
+ 
+   thunar_application_load_css ();
++
++  /* boskoop: undo and redo also for the desktop and the dock */
++  boskoop_verlauf_einrichten (application);
+ }
+ 
+ 
+@@ -436,6 +553,15 @@ thunar_application_shutdown (GApplication *gapp)
+   if (application->thumbnail_cache != NULL)
+     g_object_unref (G_OBJECT (application->thumbnail_cache));
+ 
++  /* boskoop: release the undo history */
++  if (application->verlauf != NULL)
++    {
++      g_signal_handlers_disconnect_by_data (application->verlauf, application);
++      g_clear_object (&application->verlauf);
++    }
++  if (application->verlauf_id != 0)
++    g_source_remove (application->verlauf_id);
++
+   /* disconnect from the preferences */
+   g_object_unref (G_OBJECT (application->preferences));
+ 
+diff --git thunar/thunar-dbus-service.c thunar/thunar-dbus-service.c
+index d579fa1..5cf8cd0 100644
+--- thunar/thunar-dbus-service.c
++++ thunar/thunar-dbus-service.c
+@@ -905,7 +905,7 @@ thunar_dbus_service_move_to_trash (ThunarDBusTrash        *object,
+         {
+           /* tell the application to move the specified files to the trash */
+           application = thunar_application_get ();
+-          thunar_application_trash (application, screen, file_list, THUNAR_OPERATION_LOG_NO_OPERATIONS);
++          thunar_application_trash (application, screen, file_list, THUNAR_OPERATION_LOG_OPERATIONS);
+           g_object_unref (application);
+         }
+ 
+@@ -1068,7 +1068,7 @@ thunar_dbus_service_rename_file (ThunarDBusFileManager  *object,
+ 
+   /* popup a new window for the folder */
+   application = thunar_application_get ();
+-  thunar_application_rename_file (application, file, screen, startup_id, THUNAR_OPERATION_LOG_NO_OPERATIONS);
++  thunar_application_rename_file (application, file, screen, startup_id, THUNAR_OPERATION_LOG_OPERATIONS);
+   g_object_unref (G_OBJECT (application));
+ 
+   /* cleanup */
+@@ -1110,7 +1110,7 @@ thunar_dbus_service_create_file (ThunarDBusFileManager  *object,
+ 
+   /* popup a new window for the folder */
+   application = thunar_application_get ();
+-  thunar_application_create_file (application, file, content_type, screen, startup_id, THUNAR_OPERATION_LOG_NO_OPERATIONS);
++  thunar_application_create_file (application, file, content_type, screen, startup_id, THUNAR_OPERATION_LOG_OPERATIONS);
+   g_object_unref (G_OBJECT (application));
+ 
+   /* cleanup */
+@@ -1154,7 +1154,7 @@ thunar_dbus_service_create_file_from_template (ThunarDBusFileManager  *object,
+ 
+   /* popup a new window for the folder */
+   application = thunar_application_get ();
+-  thunar_application_create_file_from_template (application, file, template_file, screen, startup_id, THUNAR_OPERATION_LOG_NO_OPERATIONS);
++  thunar_application_create_file_from_template (application, file, template_file, screen, startup_id, THUNAR_OPERATION_LOG_OPERATIONS);
+   g_object_unref (G_OBJECT (application));
+ 
+   /* cleanup */
+@@ -1271,25 +1271,25 @@ thunar_dbus_service_transfer_files (ThunarDBusTransferMode transfer_mode,
+             case THUNAR_DBUS_TRANSFER_MODE_COPY_TO:
+               thunar_application_copy_to (application, screen,
+                                           source_file_list, target_file_list,
+-                                          THUNAR_OPERATION_LOG_NO_OPERATIONS,
++                                          THUNAR_OPERATION_LOG_OPERATIONS,
+                                           NULL);
+               break;
+             case THUNAR_DBUS_TRANSFER_MODE_COPY_INTO:
+               thunar_application_copy_into (application, screen,
+                                             source_file_list, target_file_list->data,
+-                                            THUNAR_OPERATION_LOG_NO_OPERATIONS,
++                                            THUNAR_OPERATION_LOG_OPERATIONS,
+                                             NULL);
+               break;
+             case THUNAR_DBUS_TRANSFER_MODE_MOVE_INTO:
+               thunar_application_move_into (application, screen,
+                                             source_file_list, target_file_list->data,
+-                                            THUNAR_OPERATION_LOG_NO_OPERATIONS,
++                                            THUNAR_OPERATION_LOG_OPERATIONS,
+                                             NULL);
+               break;
+             case THUNAR_DBUS_TRANSFER_MODE_LINK_INTO:
+               thunar_application_link_into (application, screen,
+                                             source_file_list, target_file_list->data,
+-                                            THUNAR_OPERATION_LOG_NO_OPERATIONS,
++                                            THUNAR_OPERATION_LOG_OPERATIONS,
+                                             NULL);
+               break;
+             }
+diff --git thunar/thunar-job-operation-history.c thunar/thunar-job-operation-history.c
+index bb33428..3e33ad3 100644
+--- thunar/thunar-job-operation-history.c
++++ thunar/thunar-job-operation-history.c
+@@ -314,21 +314,25 @@ thunar_job_operation_history_undo (void)
+   /* Show a warning in case there is no operation to undo */
+   if (job_operation_history->lp_undo == NULL)
+     {
++      g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
+       xfce_dialog_show_warning (NULL,
+                                 _("No operation which can be undone has been performed yet.\n"
+                                   "(For some operations undo is not supported)"),
+                                 _("There is no operation to undo"));
+-      g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
+       return;
+     }
+ 
+   /* the 'marked' operation */
+-  operation_marker = job_operation_history->lp_undo->data;
++  operation_marker = g_object_ref (job_operation_history->lp_undo->data);
+ 
+   /* fix position undo/redo pointers */
+   job_operation_history->lp_redo = job_operation_history->lp_undo;
+   job_operation_history->lp_undo = g_list_previous (job_operation_history->lp_undo);
+ 
++  /* boskoop: from here on the list is not touched any more. Release it before any dialog or operation runs its own
++   * main loop, otherwise a second undo (e.g. from the desktop, via D-Bus) would wait for ourselves forever */
++  g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
++
+   /* warn the user if the previous operation is empty, since then there is nothing to undo */
+   if (thunar_job_operation_empty (operation_marker))
+     {
+@@ -337,7 +341,7 @@ thunar_job_operation_history_undo (void)
+                                 _("The operation you are trying to undo does not have any files "
+                                   "associated with it, and thus cannot be undone. "),
+                                 _("%s operation cannot be undone"), thunar_job_operation_get_kind_nick (operation_marker));
+-      g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
++      g_object_unref (operation_marker);
+       return;
+     }
+ 
+@@ -382,7 +386,7 @@ thunar_job_operation_history_undo (void)
+         g_clear_error (&err);
+       }
+ 
+-    g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
++    g_object_unref (operation_marker);
+ 
+     /* Notify all subscribers of our properties */
+     g_object_notify (G_OBJECT (job_operation_history), "can-undo");
+@@ -411,20 +415,24 @@ thunar_job_operation_history_redo (void)
+   /* Show a warning in case there is no operation to undo */
+   if (job_operation_history->lp_redo == NULL)
+     {
++      g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
+       xfce_dialog_show_warning (NULL,
+                                 _("No operation which can be redone available.\n"),
+                                 _("There is no operation to redo"));
+-      g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
+       return;
+     }
+ 
+   /* the 'marked' operation */
+-  operation_marker = job_operation_history->lp_redo->data;
++  operation_marker = g_object_ref (job_operation_history->lp_redo->data);
+ 
+   /* fix position undo/redo pointers */
+   job_operation_history->lp_undo = job_operation_history->lp_redo;
+   job_operation_history->lp_redo = g_list_next (job_operation_history->lp_redo);
+ 
++  /* boskoop: from here on the list is not touched any more. Release it before any dialog or operation runs its own
++   * main loop, otherwise a second undo (e.g. from the desktop, via D-Bus) would wait for ourselves forever */
++  g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
++
+   /* warn the user if the previous operation is empty, since then there is nothing to undo */
+   if (thunar_job_operation_empty (operation_marker))
+     {
+@@ -433,7 +441,7 @@ thunar_job_operation_history_redo (void)
+                                 _("The operation you are trying to redo does not have any files "
+                                   "associated with it, and thus cannot be redone. "),
+                                 _("%s operation cannot be redone"), thunar_job_operation_get_kind_nick (operation_marker));
+-      g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
++      g_object_unref (operation_marker);
+       return;
+     }
+ 
+@@ -476,7 +484,7 @@ thunar_job_operation_history_redo (void)
+         g_clear_error (&err);
+       }
+ 
+-    g_mutex_unlock (&job_operation_history->job_operation_list_mutex);
++    g_object_unref (operation_marker);
+ 
+     /* Notify all subscribers of our properties */
+     g_object_notify (G_OBJECT (job_operation_history), "can-undo");

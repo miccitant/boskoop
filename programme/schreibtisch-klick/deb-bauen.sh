@@ -14,7 +14,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.1-1build3}
-NEU=$V+klick8
+NEU=$V+klick9
 ls "$ZIEL"/xfdesktop4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Schreibtisch-Programm schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -35,6 +35,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/untermenue.patch" || { echo "U
 patch -p0 --no-backup-if-mismatch --forward < "$P/loeschen-wie-spuernase.patch" || { echo "Loeschen-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
 # mehrere Bildschirme: das Hintergrundbild bleibt beim Umstellen stehen, statt zu verschwinden und neu zu laden
 patch -p0 --no-backup-if-mismatch --forward < "$P/bildschirme.patch" || { echo "Bildschirm-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
+# Rueckgaengig und Wiederholen (Cmd+Z, Cmd+Shift+Z) auch am Schreibtisch, mit dem Verlauf der Spuernase (ab +blass16)
+patch -p0 --no-backup-if-mismatch --forward < "$P/rueckgaengig.patch" || { echo "Rueckgaengig-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
 # Thunar-Erweiterungen: libthunarx-3-dev verlangt genau Mints libthunarx-3-0, boskoop hat aber seinen eigenen
 # Thunar (+blass). Statt das Paket zu installieren (apt wuerde den boskoop-Thunar zurueckstufen wollen), nur seine
 # Kopfdateien auspacken und gegen die installierte Bibliothek bauen.
@@ -54,7 +56,8 @@ fi
   printf '  * Space bar on desktop icons shows Quick Look via boskoop-uebersicht, like in the file manager (boskoop).\n'
   printf '  * Submenus of file manager actions (e.g. Tags) open in the desktop context menu (boskoop).\n'
   printf '  * Delete (without trash) in the desktop menu bar follows the context menu setting (boskoop).\n'
-  printf '  * Several displays: the wallpaper stays in place while displays are rearranged instead of going blank and loading again (boskoop).\n\n'
+  printf '  * Several displays: the wallpaper stays in place while displays are rearranged instead of going blank and loading again (boskoop).\n'
+  printf '  * Undo and Redo on the desktop use the history of the file manager (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

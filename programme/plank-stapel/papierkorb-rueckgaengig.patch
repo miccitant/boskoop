@@ -1,0 +1,84 @@
+diff --git docklets/Trash/TrashDockItem.vala docklets/Trash/TrashDockItem.vala
+index 30c78e7..fc7e94c 100644
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -197,8 +197,20 @@ namespace Docky
+ 		{
+ 			bool accepted = false;
+ 			
+-			foreach (string uri in uris)
+-				accepted |= receive_item (uri);
++			string[] dateien = {};
++			
++			foreach (string uri in uris) {
++				if (geschuetzt (uri))
++					continue;
++				if (ist_programm (uri))
++					accepted |= receive_item (uri);
++				else if (!uri.has_prefix ("trash:"))
++					dateien += uri;
++			}
++			if (dateien.length > 0) {
++				in_papierkorb_legen (dateien);
++				accepted = true;
++			}
+ 			
+ 			if (accepted)
+ 				update ();
+@@ -227,6 +239,46 @@ namespace Docky
+ 			return false;
+ 		}
+ 		
++		// boskoop: ein Programm (Eintrag .../applications/*.desktop, z. B. aus dem Obstkorb gezogen)
++		static bool ist_programm (string uri)
++		{
++			return uri.has_suffix (".desktop") && uri.contains ("/applications/")
++				&& Environment.find_program_in_path ("boskoop-programm-entfernen") != null;
++		}
++		
++		// boskoop: die Spuernase legt die Dateien in den Papierkorb, alle in einem Schritt. Damit stehen sie in
++		// ihrem Verlauf, und "Rueckgaengig" (Menue oder Cmd+Z) holt sie zurueck wie am Mac. Antwortet sie nicht,
++		// macht es das Dock selbst.
++		void in_papierkorb_legen (string[] uris)
++		{
++			string[] dateien = uris;
++			Bus.@get.begin (BusType.SESSION, null, (obj, res) => {
++				try {
++					var bus = Bus.@get.end (res);
++					bus.call.begin ("org.xfce.FileManager", "/org/xfce/FileManager", "org.xfce.Trash", "MoveToTrash",
++						new Variant.tuple ({ new Variant.strv (dateien), new Variant.string (""), new Variant.string ("") }),
++						null, DBusCallFlags.NONE, -1, null, (obj2, res2) => {
++						try {
++							bus.call.end (res2);
++						} catch (Error e) {
++							selbst_weglegen (dateien, e.message);
++						}
++					});
++				} catch (Error e) {
++					selbst_weglegen (dateien, e.message);
++				}
++			});
++		}
++		
++		void selbst_weglegen (string[] uris, string grund)
++		{
++			warning ("File manager did not take the files (%s), moving them to the trash directly", grund);
++			foreach (unowned string uri in uris)
++				if (File.new_for_uri (uri).query_exists ())
++					receive_item (uri);
++			update ();
++		}
++		
+ 		static inline bool receive_item (string uri)
+ 		{
+ 			if (geschuetzt (uri))
+@@ -234,8 +286,7 @@ namespace Docky
+ 			
+ 			// boskoop: ein Programm (Eintrag .../applications/*.desktop, z. B. aus dem Obstkorb gezogen) wird
+ 			// wie am Mac geloescht (mit Rueckfrage), statt nur seine Verknuepfung wegzuwerfen
+-			if (uri.has_suffix (".desktop") && uri.contains ("/applications/")
+-				&& Environment.find_program_in_path ("boskoop-programm-entfernen") != null) {
++			if (ist_programm (uri)) {
+ 				try {
+ 					Process.spawn_async (null, { "boskoop-programm-entfernen", uri }, null,
+ 						SpawnFlags.SEARCH_PATH, null, null);

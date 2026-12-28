@@ -112,3 +112,11 @@ Schließt der rote Knopf nur das Fenster und das Programm läuft weiter (Fenster
 markiert der Fenstermanager das Fenster mit `_BOSKOOP_NUR_ZU`. Solche Fenster bekommen kein Minimiert-Symbol rechts
 im Dock. Ein Klick auf das Programmsymbol holt das Fenster zurück (Plank stellt minimierte Fenster eines Programms
 wieder her).
+
+## Papierkorb rückgängig machen (`papierkorb-rueckgaengig.patch`)
+
+Was auf den Papierkorb im Dock gezogen wird, legt die Spürnase hinein (`org.xfce.Trash.MoveToTrash`), alles in einem
+Schritt. Damit steht es in ihrem Verlauf, und **Bearbeiten › Rückgängig** (⌘Z) holt es zurück wie am Mac, in jedem
+Spürnase-Fenster und am Schreibtisch. Vorher räumte das Dock die Dateien selbst weg, davon wusste die Spürnase nichts.
+Antwortet sie nicht, macht es weiterhin das Dock selbst. Dazu gehören `../thunar-blass/rueckgaengig.patch` und
+`../schreibtisch-klick/rueckgaengig.patch`.
