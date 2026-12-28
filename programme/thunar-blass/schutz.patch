@@ -1,0 +1,433 @@
+diff --git thunar/thunar-action-manager.c thunar/thunar-action-manager.c
+index 33bb9df..18af851 100644
+--- thunar/thunar-action-manager.c
++++ thunar/thunar-action-manager.c
+@@ -227,6 +227,7 @@ struct _ThunarActionManager
+   gint                    n_directories_to_process;
+   gint                    n_regulars_to_process;
+   gboolean                files_to_process_trashable;
++  gboolean                files_to_process_protected;
+   gboolean                files_are_selected;
+   gboolean                files_are_all_executable;
+   gboolean                single_directory_to_process;
+@@ -320,6 +321,21 @@ G_DEFINE_TYPE_WITH_CODE (ThunarActionManager, thunar_action_manager, G_TYPE_OBJE
+ 
+ 
+ 
++/* boskoop: the first folder in a list of ThunarFiles that the system needs */
++static GFile *
++boskoop_erster_geschuetzter (GList *files)
++{
++  GList *lp;
++
++  for (lp = files; lp != NULL; lp = lp->next)
++    if (thunar_g_file_is_protected (thunar_file_get_file (lp->data)))
++      return thunar_file_get_file (lp->data);
++
++  return NULL;
++}
++
++
++
+ static void
+ thunar_action_manager_class_init (ThunarActionManagerClass *klass)
+ {
+@@ -650,6 +666,7 @@ thunar_action_manager_set_selected_files (ThunarComponent *component,
+     action_mgr->files_are_selected = FALSE;
+ 
+   action_mgr->files_to_process_trashable  = TRUE;
++  action_mgr->files_to_process_protected  = FALSE;
+   action_mgr->n_files_to_process          = 0;
+   action_mgr->n_directories_to_process    = 0;
+   action_mgr->n_regulars_to_process       = 0;
+@@ -682,6 +699,10 @@ thunar_action_manager_set_selected_files (ThunarComponent *component,
+ 
+       if (!thunar_file_can_be_trashed (lp->data))
+         action_mgr->files_to_process_trashable = FALSE;
++
++      /* boskoop: Desktop, Documents, ... (see thunar_g_file_is_protected) */
++      if (action_mgr->files_are_selected && thunar_g_file_is_protected (thunar_file_get_file (lp->data)))
++        action_mgr->files_to_process_protected = TRUE;
+     }
+ 
+   action_mgr->single_directory_to_process = (action_mgr->n_directories_to_process == 1 && action_mgr->n_files_to_process == 1);
+@@ -1647,7 +1668,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+                                  "Rename the selected files", action_mgr->n_files_to_process);
+         item = xfce_gtk_menu_item_new (action_entry->menu_item_label_text, tooltip_text, action_entry->accel_path,
+                                        action_entry->callback, G_OBJECT (action_mgr), menu);
+-        gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder));
++        gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder)
++                                        && !action_mgr->files_to_process_protected);
+         return item;
+ 
+       case THUNAR_ACTION_MANAGER_ACTION_RESTORE:
+@@ -1686,7 +1708,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+                                  "Move the selected files to the Trash", action_mgr->n_files_to_process);
+         item = xfce_gtk_image_menu_item_new_from_icon_name (action_entry->menu_item_label_text, tooltip_text, action_entry->accel_path,
+                                                             action_entry->callback, G_OBJECT (action_mgr), action_entry->menu_item_icon_name, menu);
+-        gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder));
++        gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder)
++                                        && !action_mgr->files_to_process_protected);
+         return item;
+ 
+ 
+@@ -1703,7 +1726,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+                                  "Permanently delete the selected files", action_mgr->n_files_to_process);
+         item = xfce_gtk_image_menu_item_new_from_icon_name (action_entry->menu_item_label_text, tooltip_text, action_entry->accel_path,
+                                                             action_entry->callback, G_OBJECT (action_mgr), action_entry->menu_item_icon_name, menu);
+-        gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder));
++        gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder)
++                                        && !action_mgr->files_to_process_protected);
+         return item;
+ 
+       case THUNAR_ACTION_MANAGER_ACTION_EMPTY_TRASH:
+@@ -1772,7 +1796,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+                                      "Prepare the selected files to be moved with a Paste command", action_mgr->n_files_to_process);
+             item = xfce_gtk_image_menu_item_new_from_icon_name (action_entry->menu_item_label_text, tooltip_text, action_entry->accel_path,
+                                                                 action_entry->callback, G_OBJECT (action_mgr), action_entry->menu_item_icon_name, menu);
+-            gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder));
++            gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder)
++                                            && !action_mgr->files_to_process_protected);
+           }
+         return item;
+ 
+@@ -2455,6 +2480,13 @@ thunar_action_manager_action_rename (ThunarActionManager *action_mgr)
+ 
+   _thunar_return_val_if_fail (THUNAR_IS_ACTION_MANAGER (action_mgr), FALSE);
+ 
++  /* boskoop: folders the system needs cannot be renamed, trashed, deleted or cut */
++  if (action_mgr->files_to_process_protected)
++    {
++      thunar_dialogs_show_protected (action_mgr->widget, boskoop_erster_geschuetzter (action_mgr->files_to_process));
++      return TRUE;
++    }
++
+   if (action_mgr->files_to_process == NULL || g_list_length (action_mgr->files_to_process) == 0)
+     return TRUE;
+   if (action_mgr->files_are_selected == FALSE || thunar_file_is_trash (action_mgr->current_directory))
+@@ -2541,6 +2573,13 @@ thunar_action_manager_action_move_to_trash (ThunarActionManager *action_mgr)
+ 
+   _thunar_return_if_fail (THUNAR_IS_ACTION_MANAGER (action_mgr));
+ 
++  /* boskoop: folders the system needs cannot be renamed, trashed, deleted or cut */
++  if (action_mgr->files_to_process_protected)
++    {
++      thunar_dialogs_show_protected (action_mgr->widget, boskoop_erster_geschuetzter (action_mgr->files_to_process));
++      return;
++    }
++
+   if (action_mgr->parent_folder == NULL || action_mgr->files_are_selected == FALSE)
+     return;
+ 
+@@ -2558,6 +2597,13 @@ thunar_action_manager_action_delete (ThunarActionManager *action_mgr)
+ 
+   _thunar_return_val_if_fail (THUNAR_IS_ACTION_MANAGER (action_mgr), FALSE);
+ 
++  /* boskoop: folders the system needs cannot be renamed, trashed, deleted or cut */
++  if (action_mgr->files_to_process_protected)
++    {
++      thunar_dialogs_show_protected (action_mgr->widget, boskoop_erster_geschuetzter (action_mgr->files_to_process));
++      return TRUE;
++    }
++
+   if (action_mgr->parent_folder == NULL || action_mgr->files_are_selected == FALSE)
+     return TRUE;
+ 
+@@ -2971,6 +3017,13 @@ thunar_action_manager_action_cut (ThunarActionManager *action_mgr)
+ 
+   _thunar_return_val_if_fail (THUNAR_IS_ACTION_MANAGER (action_mgr), FALSE);
+ 
++  /* boskoop: folders the system needs cannot be renamed, trashed, deleted or cut */
++  if (action_mgr->files_to_process_protected)
++    {
++      thunar_dialogs_show_protected (action_mgr->widget, boskoop_erster_geschuetzter (action_mgr->files_to_process));
++      return TRUE;
++    }
++
+   if (action_mgr->files_are_selected == FALSE || action_mgr->parent_folder == NULL)
+     return TRUE;
+ 
+diff --git thunar/thunar-application.c thunar/thunar-application.c
+index a907ef9..0781674 100644
+--- thunar/thunar-application.c
++++ thunar/thunar-application.c
+@@ -2253,6 +2253,25 @@ thunar_application_move_into (ThunarApplication      *application,
+   _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
+   _thunar_return_if_fail (target_file != NULL);
+ 
++  /* boskoop: folders the system needs stay where they are (a drop onto their own parent changes nothing) */
++  for (GList* lp = source_file_list; lp != NULL; lp = lp->next)
++    {
++      GFile    *source_parent;
++      gboolean  same_parent;
++
++      if (!G_IS_FILE (lp->data) || !thunar_g_file_is_protected (lp->data))
++        continue;
++      source_parent = g_file_get_parent (lp->data);
++      same_parent = source_parent != NULL && g_file_equal (source_parent, target_file);
++      if (source_parent != NULL)
++        g_object_unref (source_parent);
++      if (!same_parent)
++        {
++          thunar_dialogs_show_protected (parent, lp->data);
++          return;
++        }
++    }
++
+   /* Source folder cannot be moved into its subdirectory */
+   for (GList* lp = source_file_list; lp != NULL; lp = lp->next)
+     {
+@@ -2317,6 +2336,13 @@ thunar_application_move_files (ThunarApplication       *application,
+ {
+   _thunar_return_if_fail (parent == NULL || GDK_IS_SCREEN (parent) || GTK_IS_WIDGET (parent));
+   _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
++
++  /* boskoop: folders the system needs cannot be moved */
++  if (thunar_g_file_list_get_protected (source_file_list) != NULL)
++    {
++      thunar_dialogs_show_protected (parent, thunar_g_file_list_get_protected (source_file_list));
++      return;
++    }
+  
+   thunar_application_launch (application, parent,
+                              "stock_folder-move", _("Moving files ..."),
+@@ -2374,6 +2400,14 @@ thunar_application_unlink_files (ThunarApplication *application,
+   _thunar_return_val_if_fail (parent == NULL || GDK_IS_SCREEN (parent) || GTK_IS_WIDGET (parent), TRUE);
+   _thunar_return_val_if_fail (THUNAR_IS_APPLICATION (application), TRUE);
+ 
++  /* boskoop: folders the system needs can be neither trashed nor deleted, like on macOS */
++  for (lp = file_list; lp != NULL; lp = lp->next)
++    if (THUNAR_IS_FILE (lp->data) && thunar_g_file_is_protected (thunar_file_get_file (lp->data)))
++      {
++        thunar_dialogs_show_protected (parent, thunar_file_get_file (lp->data));
++        return TRUE;
++      }
++
+   /* determine the paths for the files */
+   for (lp = g_list_last (file_list); lp != NULL; lp = lp->prev, ++n_path_list)
+     {
+@@ -2488,6 +2522,13 @@ thunar_application_trash (ThunarApplication     *application,
+   _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
+   _thunar_return_if_fail (file_list != NULL);
+ 
++  /* boskoop: folders the system needs stay out of the trash */
++  if (thunar_g_file_list_get_protected (file_list) != NULL)
++    {
++      thunar_dialogs_show_protected (parent, thunar_g_file_list_get_protected (file_list));
++      return;
++    }
++
+   thunar_application_launch (application, parent, "user-trash-full",
+                              _("Moving files into the trash..."), trash_stub,
+                              file_list, NULL, TRUE, FALSE, log_mode, NULL);
+diff --git thunar/thunar-dialogs.c thunar/thunar-dialogs.c
+index 727a38c..8ee2cec 100644
+--- thunar/thunar-dialogs.c
++++ thunar/thunar-dialogs.c
+@@ -35,6 +35,7 @@
+ #include <libxfce4ui/libxfce4ui.h>
+ 
+ #include <thunar/thunar-dialogs.h>
++#include <thunar/thunar-gio-extensions.h>
+ #include <thunar/thunar-gtk-extensions.h>
+ #include <thunar/thunar-icon-factory.h>
+ #include <thunar/thunar-io-jobs.h>
+@@ -244,6 +245,13 @@ thunar_dialogs_show_rename_file (gpointer               parent,
+   _thunar_return_val_if_fail (parent == NULL || GDK_IS_SCREEN (parent) || GTK_IS_WINDOW (parent), FALSE);
+   _thunar_return_val_if_fail (THUNAR_IS_FILE (file), FALSE);
+ 
++  /* boskoop: folders the system needs keep their name */
++  if (thunar_g_file_is_protected (thunar_file_get_file (file)))
++    {
++      thunar_dialogs_show_protected (parent, thunar_file_get_file (file));
++      return NULL;
++    }
++
+   /* parse the parent window and screen */
+   screen = thunar_util_parse_parent (parent, &window);
+ 
+@@ -453,6 +461,49 @@ thunar_dialogs_show_about (GtkWindow   *parent,
+ 
+ 
+ 
++/**
++ * thunar_dialogs_show_protected:
++ * @parent : a #GtkWidget on which the dialog should be shown, or a #GdkScreen
++ *           if no #GtkWidget is known. May also be %NULL.
++ * @file   : the protected folder.
++ *
++ * boskoop: tells the user, like macOS does, that a folder the system needs
++ * cannot be trashed, deleted, moved or renamed.
++ **/
++void
++thunar_dialogs_show_protected (gpointer  parent,
++                               GFile    *file)
++{
++  GtkWidget *dialog;
++  GtkWindow *window;
++  GdkScreen *screen;
++  gchar     *name;
++
++  _thunar_return_if_fail (parent == NULL || GDK_IS_SCREEN (parent) || GTK_IS_WIDGET (parent));
++  _thunar_return_if_fail (G_IS_FILE (file));
++
++  screen = thunar_util_parse_parent (parent, &window);
++  name = thunar_file_cached_display_name (file);
++
++  dialog = gtk_message_dialog_new (window,
++                                   GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
++                                   GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
++                                   g_dgettext ("boskoop", "„%s“ wird von boskoop gebraucht."), name);
++  if (window == NULL && screen != NULL)
++    gtk_window_set_screen (GTK_WINDOW (dialog), screen);
++  gtk_window_set_title (GTK_WINDOW (dialog), "");
++  gtk_message_dialog_format_secondary_text (GTK_MESSAGE_DIALOG (dialog), "%s",
++                                            g_dgettext ("boskoop", "Dieser Ordner lässt sich nicht in den Papierkorb legen, verschieben oder umbenennen."));
++  gtk_dialog_add_button (GTK_DIALOG (dialog), _("_OK"), GTK_RESPONSE_OK);
++  gtk_dialog_set_default_response (GTK_DIALOG (dialog), GTK_RESPONSE_OK);
++  gtk_widget_error_bell (GTK_WIDGET (dialog));
++  gtk_dialog_run (GTK_DIALOG (dialog));
++  gtk_widget_destroy (dialog);
++  g_free (name);
++}
++
++
++
+ /**
+  * thunar_dialogs_show_error:
+  * @parent : a #GtkWidget on which the error dialog should be shown, or a #GdkScreen
+diff --git thunar/thunar-dialogs.h thunar/thunar-dialogs.h
+index cf0f6c6..af62a20 100644
+--- thunar/thunar-dialogs.h
++++ thunar/thunar-dialogs.h
+@@ -37,6 +37,8 @@ void               thunar_dialogs_show_about            (GtkWindow            *p
+                                                          const gchar          *title,
+                                                          const gchar          *format,
+                                                          ...) G_GNUC_PRINTF (3, 4);
++void               thunar_dialogs_show_protected        (gpointer              parent,
++                                                         GFile                *file);
+ void               thunar_dialogs_show_error            (gpointer              parent,
+                                                          const GError         *error,
+                                                          const gchar          *format,
+diff --git thunar/thunar-file.c thunar/thunar-file.c
+index f61753d..85f8c70 100644
+--- thunar/thunar-file.c
++++ thunar/thunar-file.c
+@@ -1945,6 +1945,16 @@ thunar_file_rename (ThunarFile   *file,
+   _thunar_return_val_if_fail (cancellable == NULL || G_IS_CANCELLABLE (cancellable), FALSE);
+   _thunar_return_val_if_fail (error == NULL || *error == NULL, FALSE);
+ 
++  /* boskoop: folders the system needs keep their name, like on macOS */
++  if (thunar_g_file_is_protected (file->gfile))
++    {
++      gchar *display_name = thunar_file_cached_display_name (file->gfile);
++      g_set_error (error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
++                   g_dgettext ("boskoop", "„%s“ wird von boskoop gebraucht."), display_name);
++      g_free (display_name);
++      return FALSE;
++    }
++
+   G_LOCK (file_rename_mutex);
+   /* try to rename the file */
+   renamed_file = g_file_set_display_name (file->gfile, name, cancellable, error);
+@@ -3494,6 +3504,10 @@ thunar_file_is_renameable (const ThunarFile *file)
+   if (file->info == NULL)
+     return FALSE;
+ 
++  /* boskoop: folders the system needs keep their name */
++  if (thunar_g_file_is_protected (file->gfile))
++    return FALSE;
++
+   return g_file_info_get_attribute_boolean (file->info,
+                                             G_FILE_ATTRIBUTE_ACCESS_CAN_RENAME);
+ }
+diff --git thunar/thunar-gio-extensions.c thunar/thunar-gio-extensions.c
+index e62461b..6b5da64 100644
+--- thunar/thunar-gio-extensions.c
++++ thunar/thunar-gio-extensions.c
+@@ -264,6 +264,72 @@ thunar_g_file_is_home (GFile *file)
+ 
+ 
+ 
++/**
++ * thunar_g_file_is_protected:
++ * @file : a #GFile.
++ *
++ * boskoop: like macOS, the home folder and the folders the system needs
++ * (Desktop, Documents, Downloads, Music, Pictures, Public, Videos, as named
++ * in ~/.config/user-dirs.dirs) cannot be trashed, deleted, moved or renamed.
++ *
++ * Return value: %TRUE if @file is one of these folders.
++ **/
++gboolean
++thunar_g_file_is_protected (GFile *file)
++{
++  static const GUserDirectory dirs[] = { G_USER_DIRECTORY_DESKTOP, G_USER_DIRECTORY_DOCUMENTS,
++                                         G_USER_DIRECTORY_DOWNLOAD, G_USER_DIRECTORY_MUSIC,
++                                         G_USER_DIRECTORY_PICTURES, G_USER_DIRECTORY_PUBLIC_SHARE,
++                                         G_USER_DIRECTORY_VIDEOS };
++  const gchar *path;
++  GFile       *dir;
++  gboolean     equal;
++  guint        n;
++
++  if (file == NULL || !g_file_is_native (file))
++    return FALSE;
++
++  if (thunar_g_file_is_home (file))
++    return TRUE;
++
++  for (n = 0; n < G_N_ELEMENTS (dirs); ++n)
++    {
++      path = g_get_user_special_dir (dirs[n]);
++      /* GLib falls back to the home folder for unset entries */
++      if (path == NULL || g_strcmp0 (path, g_get_home_dir ()) == 0)
++        continue;
++      dir = g_file_new_for_path (path);
++      equal = g_file_equal (dir, file);
++      g_object_unref (dir);
++      if (equal)
++        return TRUE;
++    }
++
++  return FALSE;
++}
++
++
++
++/**
++ * thunar_g_file_list_get_protected:
++ * @file_list : a #GList of #GFile<!---->s.
++ *
++ * Return value: (transfer none): the first protected folder in @file_list or %NULL.
++ **/
++GFile *
++thunar_g_file_list_get_protected (GList *file_list)
++{
++  GList *lp;
++
++  for (lp = file_list; lp != NULL; lp = lp->next)
++    if (G_IS_FILE (lp->data) && thunar_g_file_is_protected (lp->data))
++      return lp->data;
++
++  return NULL;
++}
++
++
++
+ gboolean
+ thunar_g_file_is_trash (GFile *file)
+ {
+diff --git thunar/thunar-gio-extensions.h thunar/thunar-gio-extensions.h
+index 03715ae..0f9ba3c 100644
+--- thunar/thunar-gio-extensions.h
++++ thunar/thunar-gio-extensions.h
+@@ -40,6 +40,8 @@ gboolean     thunar_g_file_is_root                  (GFile                *file)
+ gboolean     thunar_g_file_is_trashed               (GFile                *file);
+ gboolean     thunar_g_file_is_in_recent             (GFile                *file);
+ gboolean     thunar_g_file_is_home                  (GFile                *file);
++gboolean     thunar_g_file_is_protected             (GFile                *file);
++GFile       *thunar_g_file_list_get_protected       (GList                *file_list);
+ gboolean     thunar_g_file_is_trash                 (GFile                *file);
+ gboolean     thunar_g_file_is_recent                (GFile                *file);
+ gboolean     thunar_g_file_is_computer              (GFile                *file);
