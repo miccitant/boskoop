@@ -2255,14 +2255,17 @@ def bereich_softwareupdate(fenster):
                                    suchzeile()))
             for art, titel, punkte in teile:
                 h = Gtk.Box(spacing=10)
-                h.pack_start(Kachel(*SU_KACHEL[art], 24), False, False, 0)
+                k = Kachel(*SU_KACHEL[art], 24)
+                k.set_valign(Gtk.Align.START)          # neben der Ueberschrift, nicht mitten im Text
+                h.pack_start(k, False, False, 0)
                 v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
                 v.pack_start(label(titel, wrap=True), False, False, 0)
                 if art == "boskoop":
                     kurz, alle = punkte
                     for p in kurz[:4]:
                         v.pack_start(label("• " + p, "dim klein", wrap=True), False, False, 0)
-                    punkte = alle if len(kurz) > 4 or len(alle) > len(kurz) else []
+                    # "Mehr anzeigen" nur fuer das, was oben noch nicht steht (sonst stand alles zweimal da)
+                    punkte = ["• " + p for p in kurz[4:]]
                 if punkte:
                     ex = Gtk.Expander(label=_("Mehr anzeigen") if art == "boskoop" else _("Details"))
                     ex.get_style_context().add_class("klein")
