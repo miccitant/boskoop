@@ -363,11 +363,9 @@ put $C/programme/zeiger/20-boskoop-zeiger.conf    usr/share/X11/xorg.conf.d/20-b
 for f in deb-bauen.sh $(cd $C/programme/fenster-genie && ls *.patch); do
     put $C/programme/fenster-genie/$f $W/fenster-genie/$f 644; done
 put $C/programme/appmenu-fest/deb-bauen.sh    $W/appmenu-fest/deb-bauen.sh 644
-put $C/programme/appmenu-fest/absturz-fix.patch $W/appmenu-fest/absturz-fix.patch 644
-put $C/programme/appmenu-fest/schreibtisch-menue.patch $W/appmenu-fest/schreibtisch-menue.patch 644
-put $C/programme/appmenu-fest/menue-halten.patch $W/appmenu-fest/menue-halten.patch 644
-put $C/programme/appmenu-fest/menue-nurzu.patch $W/appmenu-fest/menue-nurzu.patch 644
-put $C/programme/appmenu-fest/schreibtisch-spaeter.patch $W/appmenu-fest/schreibtisch-spaeter.patch 644
+for f in $(cd $C/programme/appmenu-fest && ls *.patch); do
+  put $C/programme/appmenu-fest/$f $W/appmenu-fest/$f 644
+done
 put $C/programme/schreibtisch-klick/deb-bauen.sh $W/schreibtisch-klick/deb-bauen.sh 644
 # alle Aenderungen (eine vergessene liess die Wache am Schreibtisch-Programm scheitern)
 for f in $(cd $C/programme/schreibtisch-klick && ls *.patch); do
