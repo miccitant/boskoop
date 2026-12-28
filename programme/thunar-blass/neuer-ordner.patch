@@ -1,0 +1,300 @@
+--- thunar/thunar-action-manager.c
++++ thunar/thunar-action-manager.c
+@@ -53,6 +53,7 @@
+ #include <thunar/thunar-util.h>
+ #include <thunar/thunar-window.h>
+ #include <thunar/thunar-standard-view.h>
++#include <thunar/thunar-column-view.h>
+ 
+ #include <libxfce4ui/libxfce4ui.h>
+ #include <libxfce4util/libxfce4util.h>
+@@ -2681,6 +2682,106 @@
+ 
+ 
+ 
++/* boskoop: "New Folder" like the macOS Finder */
++typedef struct
++{
++  GtkWidget *view;      /* weak */
++  GFile     *ordner;    /* where the new folder goes */
++} BoskoopNeuerOrdner;
++
++
++
++static void
++boskoop_neuer_ordner_frei (gpointer  data,
++                           GClosure *closure)
++{
++  BoskoopNeuerOrdner *no = data;
++
++  (void) closure;
++  if (no->view != NULL)
++    g_object_remove_weak_pointer (G_OBJECT (no->view), (gpointer *) &no->view);
++  g_object_unref (no->ordner);
++  g_slice_free (BoskoopNeuerOrdner, no);
++}
++
++
++
++static void
++boskoop_neuer_ordner_fertig (BoskoopNeuerOrdner *no,
++                             GList              *neue,
++                             gpointer            job)
++{
++  ThunarFile *aktuell, *ordner;
++
++  (void) job;
++  if (no->view == NULL || neue == NULL || !G_IS_FILE (neue->data))
++    return;
++
++  /* column view: the new folder went into the selected folder, so move there, like the Finder */
++  aktuell = thunar_navigator_get_current_directory (THUNAR_NAVIGATOR (no->view));
++  if (aktuell == NULL || !g_file_equal (thunar_file_get_file (aktuell), no->ordner))
++    {
++      ordner = thunar_file_get (no->ordner, NULL);
++      if (ordner != NULL)
++        {
++          thunar_navigator_change_directory (THUNAR_NAVIGATOR (no->view), ordner);
++          g_object_unref (ordner);
++        }
++    }
++
++  thunar_standard_view_boskoop_neu_benennen (THUNAR_STANDARD_VIEW (no->view), neue->data);
++}
++
++
++
++static gboolean
++boskoop_neuer_ordner (ThunarActionManager *action_mgr)
++{
++  ThunarApplication  *application;
++  BoskoopNeuerOrdner *no;
++  GtkWidget          *window, *view;
++  ThunarFile         *ziel;
++  GClosure           *fertig;
++  GList               path_list;
++  gchar              *name;
++
++  window = gtk_widget_get_toplevel (action_mgr->widget);
++  view = THUNAR_IS_WINDOW (window) ? thunar_window_boskoop_view (THUNAR_WINDOW (window)) : NULL;
++  if (!THUNAR_IS_STANDARD_VIEW (view))
++    return FALSE;
++
++  /* in the column view the selected folder is the one open on the right: the new folder goes in there,
++   * like the Finder.  The other views make it in the folder they show, also like the Finder. */
++  ziel = action_mgr->current_directory;
++  if (THUNAR_IS_COLUMN_VIEW (view) && action_mgr->files_are_selected && action_mgr->single_directory_to_process
++      && action_mgr->single_folder != NULL && thunar_file_is_directory (action_mgr->single_folder)
++      && thunar_file_is_writable (action_mgr->single_folder))
++    ziel = action_mgr->single_folder;
++
++  name = thunar_util_next_new_file_name (ziel, _("New Folder"), THUNAR_NEXT_FILE_NAME_MODE_NEW);
++  path_list.data = g_file_resolve_relative_path (thunar_file_get_file (ziel), name);
++  path_list.next = path_list.prev = NULL;
++  g_free (name);
++
++  no = g_slice_new0 (BoskoopNeuerOrdner);
++  no->view = view;
++  no->ordner = g_object_ref (thunar_file_get_file (ziel));
++  g_object_add_weak_pointer (G_OBJECT (view), (gpointer *) &no->view);
++  fertig = g_cclosure_new_swap (G_CALLBACK (boskoop_neuer_ordner_fertig), no, boskoop_neuer_ordner_frei);
++  g_closure_ref (fertig);
++  g_closure_sink (fertig);
++
++  application = thunar_application_get ();
++  thunar_application_mkdir (application, action_mgr->widget, &path_list, fertig, THUNAR_OPERATION_LOG_OPERATIONS);
++  g_object_unref (G_OBJECT (application));
++
++  g_closure_unref (fertig);
++  g_object_unref (path_list.data);
++  return TRUE;
++}
++
++
++
+ static gboolean
+ thunar_action_manager_action_create_folder (ThunarActionManager *action_mgr)
+ {
+@@ -2694,6 +2795,10 @@
+   if (thunar_file_is_trash (action_mgr->current_directory) || action_mgr->is_searching)
+     return TRUE;
+ 
++  /* boskoop: like the Finder, no dialog: the folder is made at once as "New Folder" and its name field opens */
++  if (!THUNAR_IS_TREE_VIEW (action_mgr->widget) && boskoop_neuer_ordner (action_mgr))
++    return TRUE;
++
+   /* ask the user to enter a name for the new folder */
+   generated_name = thunar_util_next_new_file_name (action_mgr->current_directory, _("New Folder"), THUNAR_NEXT_FILE_NAME_MODE_NEW);
+   name = thunar_dialogs_show_create (action_mgr->widget,
+--- thunar/thunar-standard-view.c
++++ thunar/thunar-standard-view.c
+@@ -5063,6 +5063,129 @@
+ 
+ 
+ 
++/* boskoop: a new folder waits for its name, like in the Finder.  The folder shows up in the view a moment
++ * after it was made (and the view may still be loading the folder it just moved into), so look again
++ * every 50 ms for up to 3 seconds; then select it and open the name field. */
++typedef struct
++{
++  ThunarStandardView *view;
++  GFile              *datei;
++  guint               versuche;
++  gboolean            neu_geladen;
++  gboolean            gefunden;
++} BoskoopNeuBenennen;
++
++
++
++static void
++thunar_standard_view_boskoop_neu_benennen_frei (gpointer data)
++{
++  BoskoopNeuBenennen *nb = data;
++
++  if (nb->view != NULL)
++    g_object_remove_weak_pointer (G_OBJECT (nb->view), (gpointer *) &nb->view);
++  g_object_unref (nb->datei);
++  g_slice_free (BoskoopNeuBenennen, nb);
++}
++
++
++
++static gboolean
++thunar_standard_view_boskoop_neu_benennen_versuch (gpointer data)
++{
++  BoskoopNeuBenennen *nb = data;
++  ThunarStandardView *standard_view = nb->view;
++  ThunarFolder       *folder;
++  ThunarFile         *file;
++  GList               liste = { NULL, NULL, NULL };
++  GList              *paths;
++
++  if (standard_view == NULL || standard_view->model == NULL)
++    return G_SOURCE_REMOVE;
++
++  /* gave up: the folder is there, only the name field did not open */
++  if (++nb->versuche > 60)
++    return G_SOURCE_REMOVE;
++
++  if (thunar_view_get_loading (THUNAR_VIEW (standard_view)))
++    return G_SOURCE_CONTINUE;
++
++  file = thunar_file_get (nb->datei, NULL);
++  if (file == NULL)
++    return G_SOURCE_CONTINUE;
++
++  liste.data = file;
++  paths = thunar_list_model_get_paths_for_files (standard_view->model, &liste);
++  if (paths == NULL)
++    {
++      /* not in the list yet: read the folder again once, the file monitor can be slow */
++      if (!nb->neu_geladen && nb->versuche > 4 && standard_view->priv->current_directory != NULL)
++        {
++          nb->neu_geladen = TRUE;
++          folder = thunar_folder_get_for_file (standard_view->priv->current_directory);
++          if (folder != NULL)
++            {
++              thunar_folder_reload (folder, FALSE);
++              g_object_unref (folder);
++            }
++        }
++      g_object_unref (file);
++      return G_SOURCE_CONTINUE;
++    }
++  g_list_free_full (paths, (GDestroyNotify) gtk_tree_path_free);
++
++  /* first select it; the name field opens on the next round, when the icon view has given the
++   * new item its place (opening it before that crashes the icon view) */
++  if (!nb->gefunden)
++    {
++      nb->gefunden = TRUE;
++      thunar_component_set_selected_files (THUNAR_COMPONENT (standard_view), &liste);
++      gtk_widget_grab_focus (gtk_bin_get_child (GTK_BIN (standard_view)));
++      g_object_unref (file);
++      return G_SOURCE_CONTINUE;
++    }
++
++  thunar_standard_view_rename_inline (standard_view, file);
++  g_object_unref (file);
++  return G_SOURCE_REMOVE;
++}
++
++
++
++/**
++ * thunar_standard_view_boskoop_neu_benennen:
++ * @standard_view : a #ThunarStandardView.
++ * @datei         : the new file, in the folder the view shows (or is about to show).
++ *
++ * boskoop: selects @datei as soon as it is in the view and opens its name field.
++ * Leaving the field empty or pressing Esc keeps the name it was made with.
++ **/
++void
++thunar_standard_view_boskoop_neu_benennen (ThunarStandardView *standard_view,
++                                           GFile              *datei)
++{
++  BoskoopNeuBenennen *nb;
++
++  _thunar_return_if_fail (THUNAR_IS_STANDARD_VIEW (standard_view));
++  _thunar_return_if_fail (G_IS_FILE (datei));
++
++  nb = g_slice_new0 (BoskoopNeuBenennen);
++  nb->view = standard_view;
++  nb->datei = g_object_ref (datei);
++  g_object_add_weak_pointer (G_OBJECT (standard_view), (gpointer *) &nb->view);
++
++  /* first try right away (selects it), so the field is there without a visible wait */
++  if (thunar_standard_view_boskoop_neu_benennen_versuch (nb) == G_SOURCE_REMOVE)
++    {
++      thunar_standard_view_boskoop_neu_benennen_frei (nb);
++      return;
++    }
++  g_timeout_add_full (G_PRIORITY_DEFAULT, 50, thunar_standard_view_boskoop_neu_benennen_versuch,
++                      nb, thunar_standard_view_boskoop_neu_benennen_frei);
++}
++
++
++
+ /**
+  * thunar_standard_view_rename_inline:
+  * @standard_view : a #ThunarStandardView.
+--- thunar/thunar-standard-view.h
++++ thunar/thunar-standard-view.h
+@@ -177,6 +177,8 @@
+ void                thunar_standard_view_queue_popup           (ThunarStandardView       *standard_view,
+                                                                 GdkEventButton           *event);
+ void                thunar_standard_view_selection_changed     (ThunarStandardView       *standard_view);
++void                thunar_standard_view_boskoop_neu_benennen  (ThunarStandardView       *standard_view,
++                                                                GFile                    *datei);
+ gboolean            thunar_standard_view_rename_inline         (ThunarStandardView       *standard_view,
+                                                                 ThunarFile               *file);
+ void                thunar_standard_view_set_history           (ThunarStandardView       *standard_view,
+--- thunar/thunar-window.c
++++ thunar/thunar-window.c
+@@ -2756,6 +2756,16 @@
+ 
+ 
+ 
++/* boskoop: the view that has the files (the active one in split view) */
++GtkWidget*
++thunar_window_boskoop_view (ThunarWindow *window)
++{
++  _thunar_return_val_if_fail (THUNAR_IS_WINDOW (window), NULL);
++  return window->view;
++}
++
++
++
+ void
+ thunar_window_focus_view (ThunarWindow *window,
+                           GtkWidget    *view)
+--- thunar/thunar-window.h
++++ thunar/thunar-window.h
+@@ -159,6 +159,7 @@
+ XfceGtkActionEntry*       thunar_window_get_action_entries                  (void);
+ 
+ void                      thunar_window_reconnect_accelerators              (ThunarWindow        *window);
++GtkWidget*                thunar_window_boskoop_view                        (ThunarWindow        *window);
+ void                      thunar_window_focus_view                          (ThunarWindow        *window,
+                                                                              GtkWidget           *view);
+ 
