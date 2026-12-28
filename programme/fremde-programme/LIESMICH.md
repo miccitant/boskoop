@@ -33,6 +33,7 @@ Viele Download-Seiten bieten dasselbe Programm drei- oder viermal an (Flatpak, A
 | `.AppImage` | kommt nach `~/Programme`, Eintrag mit Name und Symbol (wie bisher `boskoop-appimage`) |
 | `.deb` | `pkexec apt-get install` (holt fehlende Abhängigkeiten), Name und Symbol aus dem Paket |
 | `.tar.gz`, `.tar.xz`, `.zip` … mit Programm | ausgepackt nach `~/.local/share/boskoop/pfluecker/apps/`, Programm und Symbol gesucht; steckt nur eine AppImage/.deb/.flatpak drin, wird die installiert |
+| Tor Browser (`tor-browser-linux-….tar.xz` von torproject.org) | wie jedes Archiv; gestartet wird das Skript, das der mitgelieferte `.desktop`-Eintrag nennt. Er aktualisiert sich selbst, ein zweites Installieren lässt den Ordner mit den Lesezeichen in Ruhe. Prüfung: `python3 -I programme/pfluecker/pruefen-archiv.py` |
 | Archiv ohne Programm (Fotos.zip) | wird wie gewohnt daneben ausgepackt (`boskoop-auspacken` fragt vorher `boskoop-installieren --ist-programm`; geprüft werden nur Archive mit „linux/x64/amd64“ im Namen) |
 | `.rpm` | erklärt, dass auf der Seite meist auch .flatpak/.AppImage/.deb liegt |
 
@@ -46,6 +47,8 @@ Viele Download-Seiten bieten dasselbe Programm drei- oder viermal an (Flatpak, A
 
 - Mints Anwendungsverwaltung (`mintinstall-fp-handler`) blieb bei `.flatpakref` auf der Startseite stehen und installierte nichts; für `.flatpak` war gar kein Programm eingetragen, Thunar fragte „Öffnen mit …“ (gefunden 2026-12-18 am MacBook Pro 2012).
 - Installiert systemweit (`flatpak install --system --from` bzw. `--bundle`; ein Bundle fragt nach dem Passwort). Konten ohne Admin-Rechte installieren nur für sich (`--user`).
+- **Fortschritt:** flatpak zeigt ihn nur in einem Terminal, darum läuft es in einem unsichtbaren (pty). Das Fenster zeigt „150 von 400 MB“ über alle Teile zusammen; „Abbrechen“ geht auch während des Ladens.
+- **Nur ein Fenster:** Die Downloads-Wache und ein Doppelklick öffneten beide eins. Jetzt holt der zweite Aufruf das vorhandene nach vorn (`nur_einmal` in `boskoop_hinweis.py`). Prüfung: `python3 -I programme/fremde-programme/pruefen-flatpak.py`.
 - Test ohne Fenster: `boskoop-flatpak --test Datei.flatpakref` Die Zuordnung `.deb` → `captain.desktop` trägt boskoop selbst ein: Mint verweist in `/usr/share/applications/mimeapps.list` auf das nicht installierte gdebi, sonst öffnete die Archivverwaltung die Pakete (gefunden 2026-12-17 mit Setzling-Linux.deb).
 
 ## Technik

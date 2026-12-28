@@ -13,6 +13,7 @@ import gettext
 import importlib.machinery
 import importlib.util
 import json
+import lzma
 import os
 import re
 import shutil
@@ -99,7 +100,8 @@ def schoener_name(datei):
                 break
             continue
         gut.append(t)
-    return " ".join(gut) or n
+    name = " ".join(gut) or n
+    return name.title() if name.islower() else name       # tor-browser-linux-… -> „Tor Browser“
 
 
 # ----------------------------------------------------------------------------------- erkennen
@@ -118,6 +120,8 @@ def archiv_pruefen(pfad, schnell=False, symbol_holen=False):
 
     def rang(n, groesse):
         b = os.path.basename(n).lower()
+        if n.endswith("/chrome/icons/default/default128.png"):      # Firefox und Verwandte (Tor Browser)
+            return 0
         if not b.endswith((".png", ".svg")) or n.count("/") > 4 or groesse < 200:
             return 99
         if b.startswith(name):
@@ -133,7 +137,8 @@ def archiv_pruefen(pfad, schnell=False, symbol_holen=False):
                          for i in z.infolist()]
         else:
             z = tarfile.open(pfad)
-            eintraege = [(m.name, m.mode & 0o111, m.isfile(), m.size, m) for m in z.getmembers()]
+            # Stueck fuer Stueck: grosse Archive (Tor Browser: 375 MB) nicht ganz entpacken, nur um hineinzusehen
+            eintraege = ((m.name, m.mode & 0o111, m.isfile(), m.size, m) for m in z)
         for n, x, datei, groesse, ref in eintraege:
             n = n.lstrip("./")
             tiefe = n.count("/")
@@ -145,6 +150,8 @@ def archiv_pruefen(pfad, schnell=False, symbol_holen=False):
             r = rang(n, groesse) if datei else 99
             if r < bild_rang:
                 bild, bild_rang = ref, r
+            if gefunden and (not symbol_holen or bild_rang == 0):
+                break
         symbol = ""
         if gefunden and symbol_holen and bild is not None:
             os.makedirs(CACHE, exist_ok=True)
@@ -155,7 +162,7 @@ def archiv_pruefen(pfad, schnell=False, symbol_holen=False):
                 shutil.copyfileobj(q, f)
         z.close()
         return gefunden, symbol
-    except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError, KeyError):
+    except (tarfile.TarError, zipfile.BadZipFile, lzma.LZMAError, OSError, EOFError, KeyError):
         return False, ""
 
 
@@ -252,7 +259,7 @@ def installieren(d, melden, abbruch):
     if d["art"] == "flatpak":                         # z. B. ein .flatpak in einem Zip
         fm = flatpak_modul()
         fd = fm.lesen(d["datei"])
-        erfolg, grund, zeile = fm.ausfuehren(d["datei"], fd)
+        erfolg, grund, zeile = fm.ausfuehren(d["datei"], fd, melden)
         if not erfolg:
             raise kern.Fehler(grund, zeile)
         return {"art": "flatpak-datei", "kennung": fd["kennung"], "titel": fd["titel"], "desktop": ""}
@@ -333,13 +340,15 @@ def symbol_fuer(d):
 
 def fenster(pfad, nach_download=False):
     sys.path[:0] = [HIER, "/usr/share/boskoop/lib"]
-    from boskoop_hinweis import Hinweis
+    from boskoop_hinweis import Hinweis, nur_einmal
     from gi.repository import GLib
 
     d = lesen(pfad)
     name = d["name"]
     if d["art"] == "archiv" and not d.get("programm"):
         archiv_normal_oeffnen(pfad)
+        return
+    if not nur_einmal("installieren-" + name):
         return
     if d["art"] == "rpm":
         h = Hinweis(_("„%s“ ist für ein anderes Linux gebaut.") % os.path.basename(pfad),

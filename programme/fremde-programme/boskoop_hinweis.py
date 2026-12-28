@@ -8,6 +8,11 @@ Folgt dem hellen/dunklen Erscheinungsbild des Themas. Selbst gezeichnet, keine A
     h.knopf("Abbrechen", lambda h: h.schliessen(), abbrechen=True)
     h.zeigen()                    # blockiert bis zum Schliessen (Gtk.main)
 """
+import fcntl
+import os
+import re
+import signal
+
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib  # noqa: E402
@@ -40,6 +45,35 @@ window.boskoop-hinweis { background-color: transparent; }
 .boskoop-hinweis button.haupt:active { background-color: shade(@theme_selected_bg_color, 0.92); }
 .boskoop-hinweis button.haupt:disabled { background-color: alpha(@theme_selected_bg_color, 0.45); }
 """
+
+_sperren = []          # offene Sperrdateien, bis das Programm endet
+
+
+def nur_einmal(schluessel):
+    """Ist zu dieser Sache schon ein Fenster offen (z. B. von der Downloads-Wache, waehrend jemand die Datei
+    doppelklickt)? Dann kommt das vorhandene nach vorn und es gibt False. Sonst True, bis das Programm endet."""
+    signal.signal(signal.SIGUSR1, signal.SIG_IGN)      # bis das Fenster steht, darf der Ruf es nicht beenden
+    ordner = os.environ.get("XDG_RUNTIME_DIR") or os.path.expanduser("~/.cache/boskoop")
+    name = re.sub(r"[^a-z0-9.]+", "-", schluessel.lower()).strip("-")
+    try:
+        os.makedirs(ordner, exist_ok=True)
+        f = open(os.path.join(ordner, "boskoop-fenster-%s.lock" % name), "a+")
+    except OSError:
+        return True
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.seek(0)
+        try:
+            os.kill(int(f.read()), signal.SIGUSR1)
+        except (ValueError, OSError):
+            pass
+        return False
+    f.truncate(0)
+    f.write(str(os.getpid()))
+    f.flush()
+    _sperren.append(f)
+    return True
 
 
 class Hinweis:
@@ -204,7 +238,13 @@ class Hinweis:
     def schliessen(self):
         self.win.destroy()
 
+    def _nach_vorn(self):
+        self.win.present_with_time(Gdk.CURRENT_TIME)
+        return True
+
     def zeigen(self):
+        if _sperren:                   # ein zweiter Doppelklick holt dieses Fenster nach vorn (nur_einmal)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self._nach_vorn)
         # wichtigster Knopf oben, Abbrechen ganz unten (wie macOS bei untereinander stehenden Knoepfen)
         reihe = [b for b, h in self.knoepfe if h] + [b for b, h in self.knoepfe if not h and b is not self._abbrechen]
         if self._abbrechen:

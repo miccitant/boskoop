@@ -7,6 +7,7 @@ boskoops eigenem Passwortfenster; Flatpak fragt selbst über Polkit.
 import glob
 import importlib.machinery
 import importlib.util
+import lzma
 import os
 import re
 import shutil
@@ -377,34 +378,78 @@ def _ist_programm(pfad):
         return False
 
 
+def _ist_startbar(pfad):
+    """Wie _ist_programm, aber auch ein Startskript (#!) zaehlt: nur fuer Dateien, die der Eintrag selbst nennt."""
+    try:
+        with open(pfad, "rb") as f:
+            return os.path.isfile(pfad) and os.access(pfad, os.X_OK) and f.read(4)[:2] in (b"\x7fE", b"#!")
+    except OSError:
+        return False
+
+
+def _programm_aus_eintrag(text, desktop, wurzel):
+    """Welche Datei im Archiv startet dieser .desktop-Eintrag? Meist steht sie gleich hinter Exec=. Der Tor Browser
+    schreibt stattdessen sh -c '"$(dirname "$*")"/Browser/start-tor-browser ...': dann zaehlt der erste Pfad in der
+    Zeile, den es im Archiv wirklich gibt."""
+    m = re.search(r"^Exec=(.+)$", text, re.M)
+    if not m:
+        return None
+    ordner = os.path.dirname(desktop)
+    erstes = m.group(1).split()[0].strip("\"'") if m.group(1).split() else ""
+    if erstes:
+        for p in (os.path.join(ordner, erstes), os.path.join(wurzel, erstes),
+                  os.path.join(wurzel, "bin", os.path.basename(erstes))):
+            if _ist_programm(p):
+                return p
+    grenze = os.path.realpath(wurzel) + os.sep
+    for stueck in re.findall(r"[\w.+/-]+", m.group(1)):
+        stueck = stueck.lstrip("/")
+        if not stueck:
+            continue
+        for p in (os.path.join(ordner, stueck), os.path.join(wurzel, stueck)):
+            if _ist_startbar(p) and os.path.realpath(p).startswith(grenze):
+                return os.path.normpath(p)
+    return None
+
+
+def _pflegt_sich_selbst(ziel):
+    """Liegt hier schon ein Tor Browser? Er aktualisiert sich selbst und hat Lesezeichen und Einstellungen in seinem
+    eigenen Ordner: die waeren weg, wenn ein zweites Installieren den Ordner ersetzt."""
+    return any(_ist_startbar(p) for p in glob.glob(os.path.join(ziel, "*", "Browser", "start-tor-browser")))
+
+
 def archiv(weg, melden, abbruch, schluessel, titel, ohne_fenster_ok=False):
     """Archiv auspacken nach ~/.local/share/boskoop/pfluecker/apps/<projekt>, Programm darin finden, eintragen."""
     datei = _holen(weg, melden, abbruch)
     melden(_("Wird ausgepackt …"), 0.75 if not weg.get("datei") else None)
     kurz = re.sub(r"[^a-z0-9]+", "-", schluessel.lower()).strip("-")
     ziel = os.path.join(APPS, kurz)
-    neu = ziel + ".neu"
-    shutil.rmtree(neu, ignore_errors=True)
-    os.makedirs(neu)
-    try:
-        if datei.lower().endswith(".zip"):
-            with zipfile.ZipFile(datei) as z:
-                for info in z.infolist():
-                    pfad = os.path.realpath(os.path.join(neu, info.filename))
-                    if not pfad.startswith(os.path.realpath(neu) + os.sep):
-                        raise kern.Fehler("kaputt")
-                    z.extract(info, neu)
-                    modus = info.external_attr >> 16
-                    if modus & 0o111:
-                        os.chmod(pfad, os.stat(pfad).st_mode | 0o755)
-        else:
-            with tarfile.open(datei) as t:
-                t.extractall(neu, filter="data")
-    except (tarfile.TarError, zipfile.BadZipFile, OSError) as e:
-        shutil.rmtree(neu, ignore_errors=True)
-        raise kern.Fehler("kaputt", str(e)) from e
-    finally:
+    behalten = _pflegt_sich_selbst(ziel)
+    neu = ziel if behalten else ziel + ".neu"
+    if behalten:
         _weg_damit(weg, datei)
+    else:
+        shutil.rmtree(neu, ignore_errors=True)
+        os.makedirs(neu)
+        try:
+            if datei.lower().endswith(".zip"):
+                with zipfile.ZipFile(datei) as z:
+                    for info in z.infolist():
+                        pfad = os.path.realpath(os.path.join(neu, info.filename))
+                        if not pfad.startswith(os.path.realpath(neu) + os.sep):
+                            raise kern.Fehler("kaputt")
+                        z.extract(info, neu)
+                        modus = info.external_attr >> 16
+                        if modus & 0o111:
+                            os.chmod(pfad, os.stat(pfad).st_mode | 0o755)
+            else:
+                with tarfile.open(datei) as t:
+                    t.extractall(neu, filter="data")
+        except (tarfile.TarError, zipfile.BadZipFile, lzma.LZMAError, EOFError, OSError) as e:
+            shutil.rmtree(neu, ignore_errors=True)
+            raise kern.Fehler("kaputt", str(e)) from e
+        finally:
+            _weg_damit(weg, datei)
     # nur ein Ordner drin? dann der ist die Wurzel
     wurzel = neu
     inhalt = os.listdir(wurzel)
@@ -416,15 +461,9 @@ def archiv(weg, melden, abbruch, schluessel, titel, ohne_fenster_ok=False):
     fertiger_eintrag = None
     for d in glob.glob(os.path.join(wurzel, "**", "*.desktop"), recursive=True):
         text = open(d, encoding="utf-8", errors="replace").read()
-        m = re.search(r"^Exec=(\S+)", text, re.M)
-        if m:
-            kandidat = m.group(1)
-            for p in (os.path.join(os.path.dirname(d), kandidat), os.path.join(wurzel, kandidat),
-                      os.path.join(wurzel, "bin", os.path.basename(kandidat))):
-                if _ist_programm(p):
-                    programm, fertiger_eintrag = p, text
-                    break
+        programm = _programm_aus_eintrag(text, d, wurzel)
         if programm:
+            fertiger_eintrag = text
             break
     if not programm:
         name = schluessel.split("/")[-1].lower()
@@ -456,17 +495,24 @@ def archiv(weg, melden, abbruch, schluessel, titel, ohne_fenster_ok=False):
     if fertiger_eintrag:
         m = re.search(r"^Name=(.+)$", fertiger_eintrag, re.M)
         if m:
-            titel = m.group(1).strip()
+            # der Tor Browser heisst bis zum ersten Start "Tor Browser Setup"
+            titel = re.sub(r"\s+Setup$", "", m.group(1).strip())
     # fertig: alte Fassung ersetzen
-    shutil.rmtree(ziel, ignore_errors=True)
-    os.replace(neu, ziel)
+    if not behalten:
+        shutil.rmtree(ziel, ignore_errors=True)
+        os.replace(neu, ziel)
     programm = programm.replace(neu, ziel, 1)
     symbol = symbol.replace(neu, ziel, 1) if symbol else "application-x-executable"
     os.makedirs(EINTRAEGE, exist_ok=True)
     desktop = os.path.join(EINTRAEGE, "boskoop-pfluecker-%s.desktop" % kurz)
+    def feld(name, sonst=""):
+        m = re.search(r"^%s=(.+)$" % name, fertiger_eintrag or "", re.M)
+        return m.group(1).strip() if m else sonst
+    klasse = feld("StartupWMClass")          # daran erkennt das Dock, zu welchem Symbol ein Fenster gehoert
     zeilen = ["[Desktop Entry]", "Type=Application", "Name=%s" % titel,
               "Exec=\"%s\" %%U" % programm, "Path=%s" % os.path.dirname(programm), "Icon=%s" % symbol,
-              "Terminal=false", "Categories=Utility;", "X-Boskoop-Pfluecker=%s" % schluessel,
+              "Terminal=false", "Categories=%s" % feld("Categories", "Utility;"),
+              *(["StartupWMClass=%s" % klasse] if klasse else []), "X-Boskoop-Pfluecker=%s" % schluessel,
               "Actions=Entfernen;", "", "[Desktop Action Entfernen]", "Name=%s" % _("Entfernen …"),
               "Exec=boskoop-pfluecker --entfernen %s" % schluessel]
     with open(desktop, "w", encoding="utf-8") as f:
