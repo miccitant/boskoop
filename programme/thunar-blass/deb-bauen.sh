@@ -15,13 +15,15 @@
 # Ohne Version wird die bekannte 4.18.8+mint1 gebaut (Pruefsumme fest eingetragen).
 # Mit Version (so ruft es die boskoop-Wache nach einem Mint-Update auf) kommt die Quelle
 # von Linux Mint, geprueft wie bei apt (quelle-holen.sh: signierte Paketliste). Passt die Aenderung nicht mehr, bricht es ab und Thunar bleibt normal.
+# Der Benutzerordner und Schreibtisch, Dokumente, Downloads, Musik, Bilder, Oeffentlich und Videos lassen sich wie am Mac
+# nicht in den Papierkorb legen, loeschen, verschieben oder umbenennen (schutz.patch, Hinweis statt Fehler).
 # Bauabhaengigkeiten: siehe debian/control der Quelle (iso-bauen.sh installiert sie).
 set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass13
+NEU=$V+blass14
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -38,7 +40,7 @@ else
     dpkg-source -x "$D" quelle >/dev/null
 fi
 cd quelle
-for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue tags-liste; do
+for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue tags-liste schutz; do
     patch -p0 --no-backup-if-mismatch --forward < "$P/$p.patch" || { echo "Aenderung $p passt nicht auf Thunar $V"; exit 1; }
 done
 { printf 'thunar (%s) noble; urgency=medium\n\n' "$NEU"
@@ -52,7 +54,8 @@ done
   printf '  * Inline rename renames the file being edited, even if a new file appears above it meanwhile (boskoop).\n'
   printf '  * Cmd-click on the folder name in the window title lists all enclosing folders, like the Finder; choosing one opens it in the same window (boskoop).\n'
   printf '  * Cmd-click folder menu opens under the title also on Retina screens (scale 2), not beside the window (boskoop).\n'
-  printf '  * Colour tags get their own list below Network with only the tags in use; a tag shows just its files (boskoop).\n\n'
+  printf '  * Colour tags get their own list below Network with only the tags in use; a tag shows just its files (boskoop).\n'
+  printf '  * Like on the Mac, the home folder and Desktop, Documents, Downloads, Music, Pictures, Public and Videos cannot be trashed, deleted, moved or renamed; a short notice says why (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

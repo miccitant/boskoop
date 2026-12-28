@@ -1,0 +1,48 @@
+diff --git docklets/Trash/TrashDockItem.vala docklets/Trash/TrashDockItem.vala
+index 2ec1aba..f4ce13c 100644
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -177,8 +177,9 @@ namespace Docky
+ 		{
+ 			bool accepted = false;
+ 			
++			// boskoop: Schreibtisch, Dokumente, Downloads ... nimmt der Papierkorb nicht an (wie am Mac)
+ 			foreach (string uri in uris)
+-				accepted |= File.new_for_uri (uri).query_exists ();
++				accepted |= File.new_for_uri (uri).query_exists () && !geschuetzt (uri);
+ 			
+ 			return accepted;
+ 		}
+@@ -196,8 +197,32 @@ namespace Docky
+ 			return accepted;
+ 		}
+ 		
++		// boskoop: der Benutzerordner und die Ordner, die das System braucht (wie in der Spuernase,
++		// siehe thunar_g_file_is_protected), kommen nicht in den Papierkorb
++		static bool geschuetzt (string uri)
++		{
++			var file = File.new_for_uri (uri);
++			if (!file.is_native ())
++				return false;
++			if (file.equal (File.new_for_path (Environment.get_home_dir ())))
++				return true;
++			UserDirectory[] dirs = { UserDirectory.DESKTOP, UserDirectory.DOCUMENTS, UserDirectory.DOWNLOAD,
++				UserDirectory.MUSIC, UserDirectory.PICTURES, UserDirectory.PUBLIC_SHARE, UserDirectory.VIDEOS };
++			foreach (var dir in dirs) {
++				unowned string? path = Environment.get_user_special_dir (dir);
++				if (path == null || path == Environment.get_home_dir ())
++					continue;
++				if (file.equal (File.new_for_path (path)))
++					return true;
++			}
++			return false;
++		}
++		
+ 		static inline bool receive_item (string uri)
+ 		{
++			if (geschuetzt (uri))
++				return false;
++			
+ 			// boskoop: ein Programm (Eintrag .../applications/*.desktop, z. B. aus dem Obstkorb gezogen) wird
+ 			// wie am Mac geloescht (mit Rueckfrage), statt nur seine Verknuepfung wegzuwerfen
+ 			if (uri.has_suffix (".desktop") && uri.contains ("/applications/")
