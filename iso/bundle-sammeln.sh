@@ -193,6 +193,8 @@ plugin-list=['!StatusIcon', '!ShowConnected']
 # in den Systemeinstellungen). Mints eigene Einstellung; das Symbol kommt nur noch bei Updates oder Fehlern.
 [com/linuxmint/updates]
 hide-systray=true
+# Ihr Willkommensfenster ginge in jedem neuen Konto nach ein paar Minuten von selbst auf
+show-welcome-page=false
 
 [apps/light-locker]
 late-locking=false

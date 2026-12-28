@@ -302,7 +302,9 @@ bt_neu (void)
   b->teil.da = bt_teil_da;
   b->teil.aktiv = bt_teil_aktiv;
   b->warten = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
-  b->om = g_dbus_object_manager_client_new_for_bus_sync (G_BUS_TYPE_SYSTEM, G_DBUS_OBJECT_MANAGER_CLIENT_FLAGS_NONE,
+  /* bluetoothd nicht selbst starten: ohne Bluetooth-Adapter geht er nicht an, und die ganze Leiste stuende hier
+   * 25 Sekunden still. Kommt ein Adapter, startet ihn das System, dann meldet sich "name-owner" */
+  b->om = g_dbus_object_manager_client_new_for_bus_sync (G_BUS_TYPE_SYSTEM, G_DBUS_OBJECT_MANAGER_CLIENT_FLAGS_DO_NOT_AUTO_START,
                                                          "org.bluez", "/", NULL, NULL, NULL, NULL, NULL);
   if (b->om)
     {

@@ -17,6 +17,7 @@
 #  - Bildschirme uebereinander: Fenster gleiten beim Ziehen frei durch die Menueleiste (ziehen-bildschirme.patch)
 #  - Hintergrundbild steht beim Umstellen der Bildschirme nie gekachelt da (nicht-kacheln.patch)
 #  - minimierte Fenster gehen nach dem Anmelden sichtbar auf, nicht nur als Symbol im Dock (anmelden-sichtbar.patch)
+#  - Klick auf den leeren Schreibtisch ohne Fenster: Tasten wie Cmd+Z gehen weiter dorthin (schreibtisch-fokus.patch)
 #  - roter Knopf schliesst nur das Fenster, das Programm laeuft weiter wie am Mac (nur-zu.patch)
 # Start:  sh deb-bauen.sh ZIELORDNER [UBUNTU-VERSION]
 # Ohne Version wird die bekannte 4.18.0-1build3 gebaut. Die Quelle kommt immer von Ubuntu,
@@ -26,7 +27,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie32
+NEU=$V+genie33
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -84,6 +85,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/ziehen-bildschirme.patch" || {
 patch -p0 --no-backup-if-mismatch --forward < "$P/nicht-kacheln.patch" || { echo "Kachel-frei-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Nach dem Anmelden: war ein Fenster beim Abmelden minimiert, ging das Programm beim ersten Oeffnen nur als Symbol im Dock auf
 patch -p0 --no-backup-if-mismatch --forward < "$P/anmelden-sichtbar.patch" || { echo "Anmelde-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# Klick auf den leeren Schreibtisch ohne offenes Fenster: der Schreibtisch behaelt die Tastatur (Cmd+Z, Leertaste ...)
+patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-fokus.patch" || { echo "Schreibtisch-Fokus-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
@@ -111,7 +114,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/anmelden-sichtbar.patch" || { 
   printf '  * Show desktop with several displays: windows slide to the edge of their own display, never onto the next one, and every display gets its own frame (boskoop).\n'
   printf '  * Displays above each other: a dragged window moves freely through the menu bar between them instead of sticking and jumping (boskoop).\n'
   printf '  * A full-size wallpaper is never tiled while displays are being rearranged (boskoop).\n'
-  printf '  * After login, windows that were minimized at logout open visibly (place and size are still restored) instead of only as an item in the dock (boskoop).\n\n'
+  printf '  * After login, windows that were minimized at logout open visibly (place and size are still restored) instead of only as an item in the dock (boskoop).\n'
+  printf '  * Show desktop without a visible window gives the keyboard focus back, so shortcuts on the desktop keep working after a click on it (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
