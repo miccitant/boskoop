@@ -67,6 +67,8 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
   Abstecken: Xfce lässt einen abgesteckten Ausgang manchmal eingeschaltet (Geister-Bildschirm, mit Skalierung
   1,5 wurde der X-Bildschirm 4320x4030 groß). 1,5 s nach jedem Umstecken schaltet der Helfer solche Ausgänge ab.
   Danach ruft er `boskoop-bildschirme stand` auf (`../bildschirme`): Anordnung, Menüleisten und Deckel wie am Mac.
+- `gerade-hoch.patch`: Das ausgeblendete Dock kommt gerade hoch, die Lupe beginnt erst, wenn es oben ist. Vorher schob
+  sie die Symbole schon beim Hochfahren zur Seite, das Dock schien schräg hereinzurutschen.
 - `bildschirme.patch`: rückt ein Bildschirm nur an eine andere Stelle, geht das Dock mit. Vorher blieb es mit
   gleicher Größe an der alten Stelle stehen, mitten im Bild oder halb außerhalb.
 

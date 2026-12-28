@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel37
+NEU=$V+stapel38
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -72,6 +72,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/gleiche-id.patch" || { echo "Z
 patch -p0 --no-backup-if-mismatch --forward < "$P/minimiert-ohne-bild.patch" || { echo "Minimiert-Bild-Aenderung passt nicht auf Plank $V"; exit 1; }
 # zweiter Bildschirm: rueckt ein Bildschirm nur an eine andere Stelle, geht das Dock mit
 patch -p0 --no-backup-if-mismatch --forward < "$P/bildschirme.patch" || { echo "Bildschirm-Aenderung passt nicht auf Plank $V"; exit 1; }
+# Dock kommt gerade hoch, die Lupe erst danach (beides zugleich sah aus, als rutsche es schraeg herein)
+patch -p0 --no-backup-if-mismatch --forward < "$P/gerade-hoch.patch" || { echo "Gerade-hoch-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Benutzerordner, Schreibtisch, Dokumente, Downloads ... nimmt der Papierkorb nicht an (wie am Mac und in der Spuernase)
 patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-schutz.patch" || { echo "Papierkorb-Schutz-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Ordner und Dateien ins Dock ziehen wie am Mac: Luecke zwischen den Ordnern (auch vor dem Papierkorb), mitten auf einem
@@ -110,7 +112,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-rueckgaengig.patch"
   printf '  * Several displays: the dock follows when its display only moves to another place instead of staying behind (boskoop).\n'
   printf '  * Trash: the home folder and Desktop, Documents, Downloads, Music, Pictures, Public and Videos are not accepted, like on the Mac (boskoop).\n'
   printf '  * Dragging folders and files onto the dock works like on the Mac: a gap opens between the folders (also right before the trash) and the item lands there; on the middle of a stack it goes into the folder with a hint; the trash says right away that Desktop and co. cannot be deleted (boskoop).\n'
-  printf '  * Files dropped on the trash go through the file manager, so Undo brings them back, like on the Mac (boskoop).\n\n'
+  printf '  * Files dropped on the trash go through the file manager, so Undo brings them back, like on the Mac (boskoop).\n'
+  printf '  * Dock rises straight up, magnification starts afterwards (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 # ohne Dokumentation und Tests bauen (spart auf alten Macs viel Zeit)

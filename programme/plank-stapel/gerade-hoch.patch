@@ -1,0 +1,15 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -268,6 +268,12 @@
+ 				// boskoop: Lupe in beide Richtungen mit Ease-out (schnell reagieren, weich ankommen) und vom aktuellen Stand
+ 				// aus umkehrbar: wer die Maus kurz rein und wieder raus bewegt, sieht keinen Sprung und kein zaehes Anlaufen.
+ 				var zoom_duration = DOCK_ZOOM_DURATION * 1000;
++				// boskoop: Kommt das ausgeblendete Dock hoch, waehrend der Zeiger schon darauf steht, schob die Lupe die Symbole
++				// zugleich zur Seite: es sah aus, als rutsche das Dock schraeg herein. Deshalb erst gerade hoch, dann die Lupe.
++				if (controller.hide_manager.Hovered && !controller.hide_manager.Hidden && hide_progress > 0.03) {
++					zoom_von = zoom_stand;
++					last_hovered_changed = frame_time;
++				}
+ 				var zoom_time = int64.max (0LL, frame_time - last_hovered_changed);
+ 				double zoom_progress;
+ 				var zoom_ziel = (controller.hide_manager.Hovered ? 1.0 : 0.0);
