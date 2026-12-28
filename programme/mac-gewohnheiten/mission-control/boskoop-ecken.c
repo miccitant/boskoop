@@ -141,7 +141,7 @@ static int ecke_bei (int x, int y, int *weit)
 #define LEISTE_BLENDE_MS 140   /* Ein- und Ausblenden */
 #define LEISTE_MAX 8
 
-static Atom a_aktiv, a_zustand, a_vollbild, a_oben, a_liste, a_typ, a_dock, a_deckkraft,
+static Atom a_stapel, a_schreibtisch, a_zustand, a_vollbild, a_oben, a_liste, a_typ, a_dock, a_deckkraft,
             a_menue[4];
 static Window leiste[LEISTE_MAX];
 static int anz_leiste = 0;
@@ -150,6 +150,8 @@ static long leiste_rand_seit = 0;  /* seit wann stoesst der Zeiger oben an (0 = 
 static long leiste_weg_seit = 0;   /* seit wann ist der Zeiger unter der Leiste (0 = nicht) */
 static long blende_start = 0;      /* laufendes Ein- (blende_rein=1) oder Ausblenden */
 static int blende_rein = 0;
+static XRRMonitorInfo leiste_m;    /* Bildschirm, auf dem sie steht */
+static long leiste_da_seit = 0;
 static int leiste_unten = 0;       /* Unterkante der hochgeholten Leiste (Bildschirm-Pixel) */
 static Window titel = None;         /* Titelleiste mit den drei Knoepfen (eigenes Fenster, ueber allem) */
 static Visual *titel_vis = NULL;
@@ -174,7 +176,8 @@ static int datei_da (const char *name)
 
 static void leiste_atome (Display *d)
 {
-  a_aktiv = XInternAtom (d, "_NET_ACTIVE_WINDOW", False);
+  a_stapel = XInternAtom (d, "_NET_CLIENT_LIST_STACKING", False);
+  a_schreibtisch = XInternAtom (d, "_NET_WM_WINDOW_TYPE_DESKTOP", False);
   a_zustand = XInternAtom (d, "_NET_WM_STATE", False);
   a_vollbild = XInternAtom (d, "_NET_WM_STATE_FULLSCREEN", False);
   a_oben = XInternAtom (d, "_NET_WM_STATE_ABOVE", False);
@@ -212,17 +215,27 @@ static int hat_atom (Display *d, Window w, Atom name, Atom gesucht)
   return ja;
 }
 
-/* Fenster vorne im Vollbild und auf diesem Bildschirm (m)? */
+/* Ist auf diesem Bildschirm (m) das oberste Fenster im Vollbild?  Es muss nicht das aktive sein: wie am Mac kommt
+ * die Leiste auch, waehrend auf dem anderen Bildschirm gearbeitet wird. */
 static int vollbild_vorne (Display *d, Window root, XRRMonitorInfo *m)
 {
-  unsigned long *a; Window w, kind; int x, y; XWindowAttributes at;
-  if (!eigenschaft (d, root, a_aktiv, XA_WINDOW, &a)) return 0;
-  w = a[0]; XFree (a);
-  if (!w || !hat_atom (d, w, a_zustand, a_vollbild)) return 0;
-  if (!XGetWindowAttributes (d, w, &at) || !XTranslateCoordinates (d, w, root, 0, 0, &x, &y, &kind)) return 0;
-  if (!(x <= m->x && y <= m->y && x + at.width >= m->x + m->width)) return 0;
-  vollbild_fenster = w;
-  return 1;
+  unsigned long *a, n;
+  int da = 0, fertig = 0;
+  n = eigenschaft (d, root, a_stapel, XA_WINDOW, &a);
+  while (n > 0 && !fertig)
+    {
+      Window w = a[--n], kind; int x, y, mx, my; XWindowAttributes at;
+      if (!XGetWindowAttributes (d, w, &at) || at.map_state != IsViewable
+          || !XTranslateCoordinates (d, w, root, 0, 0, &x, &y, &kind)) continue;
+      mx = x + at.width / 2; my = y + at.height / 2;
+      if (mx < m->x || mx >= m->x + m->width || my < m->y || my >= m->y + m->height) continue;
+      if (hat_atom (d, w, a_typ, a_dock) || hat_atom (d, w, a_typ, a_schreibtisch)) continue;
+      fertig = 1;
+      if (hat_atom (d, w, a_zustand, a_vollbild) && x <= m->x && y <= m->y && x + at.width >= m->x + m->width)
+        { vollbild_fenster = w; da = 1; }
+    }
+  if (a) XFree (a);
+  return da;
 }
 
 /* die Xfce-Leisten oben an diesem Bildschirm finden */
@@ -518,6 +531,7 @@ static void leiste_zeigen (Display *d, Window root, XRRMonitorInfo *m)
   if (!anz_leiste) leiste_leihen (d, root, m);
   if (!anz_leiste) return;
   leiste_da = 1; leiste_weg_seit = 0; anz_menues = 0;
+  leiste_m = *m; leiste_da_seit = jetzt_ms ();
   XSelectInput (d, root, SubstructureNotifyMask);   /* Menues der Leiste mitbekommen */
   if (datei_da ("kein-genie"))
     blende_start = 0;
@@ -624,16 +638,17 @@ static void leiste_ereignis (Display *d, Window root, XEvent *e)
 }
 
 /* Bremse oben: liegt ueber dem Bildschirm mit dem Vollbild noch ein anderer (Fernseher unter dem MacBook), wuerde
- * der Zeiger oben einfach hinueber rutschen und die Leiste nie holen.  Kommt er dem oberen Rand nahe, haelt ihn
- * deshalb eine unsichtbare Kante (XFixes-Barriere) fest wie an einem echten Rand; kraeftig weiterschieben laesst
- * ihn durch. */
-#define OBEN_ZONE 120          /* ab so nah am oberen Rand liegt die Bremse */
-#define OBEN_DRUCK 220         /* so weit dagegen schieben, dann durch */
-#define OBEN_DRUCK_MS 700
+ * der Zeiger oben einfach hinueber rutschen und die Leiste nie holen.  Deshalb haelt ihn dort eine unsichtbare
+ * Kante (XFixes-Barriere) fest wie an einem echten Rand, und die Leiste kommt sofort.  Wer weiter nach oben will,
+ * schiebt einfach weiter: nach OBEN_HALT_MS geht es durch.  Zeit statt Strecke, sonst rutscht ein schneller Schwung
+ * durch, bevor die Leiste da ist. */
+#define OBEN_HALT_MS 350       /* so lange haelt sie sicher (ein Schwung ist dann vorbei) */
+#define OBEN_DRUCK 120         /* ... danach so weit schieben, dann durch */
+#define OBEN_PAUSE_MS 300      /* nach so langer Ruhe zaehlt das Schieben von vorn */
 static int bremse_ok = 0, anz_oben = 0, oben_mon = -1;
 static PointerBarrier oben[4];
 static double oben_druck = 0;
-static long oben_druck_seit = 0, oben_geprueft = 0;
+static long oben_druck_seit = 0, oben_druck_zuletzt = 0, oben_geprueft = 0;
 
 static void oben_weg (Display *d)
 {
@@ -654,7 +669,7 @@ static void oben_pruefen (Display *d, Window root, int x, int y)
       if (k != mi && mon[k].y + mon[k].height == mon[mi].y
           && mon[k].x < mon[mi].x + mon[mi].width && mon[k].x + mon[k].width > mon[mi].x)
         darueber = 1;
-  if (mi < 0 || !darueber || y >= mon[mi].y + OBEN_ZONE || datei_da ("keine-vollbild-leiste"))
+  if (mi < 0 || !darueber || datei_da ("keine-vollbild-leiste"))
     {
       if (anz_oben) { oben_weg (d); XFlush (d); }
       return;
@@ -686,18 +701,24 @@ static void oben_pruefen (Display *d, Window root, int x, int y)
 static void oben_druck_ereignis (Display *d, XIBarrierEvent *b)
 {
   long t = jetzt_ms ();
-  int i, unsere = 0;
+  int i, unsere = 0, gezogen, x, y, wx, wy;
+  unsigned int knoepfe = 0;
+  Window r, c;
   for (i = 0; i < anz_oben; i++) if (oben[i] == b->barrier) unsere = 1;
   if (!unsere) return;
-  if (b->evtype == XI_BarrierLeave || t - oben_druck_seit > OBEN_DRUCK_MS) oben_druck = 0;
-  if (oben_druck == 0) oben_druck_seit = t;
-  if (b->evtype != XI_BarrierHit) return;
-  if (b->dy < 0) oben_druck -= b->dy;
-  if (oben_druck >= OBEN_DRUCK)
+  if (b->evtype != XI_BarrierHit)
+    { oben_druck = 0; oben_druck_seit = 0; return; }
+  if (!oben_druck_seit || t - oben_druck_zuletzt > OBEN_PAUSE_MS) { oben_druck_seit = t; oben_druck = 0; }
+  oben_druck_zuletzt = t;
+  leiste_rand_seit = t - LEISTE_WARTEN_MS;      /* angestossen: Leiste gleich zeigen */
+  XQueryPointer (d, DefaultRootWindow (d), &r, &c, &x, &y, &wx, &wy, &knoepfe);
+  gezogen = (knoepfe & (Button1Mask | Button2Mask | Button3Mask)) != 0;
+  if (t - (leiste_da ? leiste_da_seit : oben_druck_seit) >= OBEN_HALT_MS && b->dy < 0) oben_druck -= b->dy;
+  if (oben_druck >= OBEN_DRUCK || gezogen)
     {
       XIBarrierReleasePointer (d, b->deviceid, b->barrier, b->eventid);
       XFlush (d);
-      oben_druck = 0;
+      oben_druck = 0; oben_druck_seit = 0; leiste_rand_seit = 0;
     }
 }
 
@@ -705,7 +726,7 @@ static void oben_druck_ereignis (Display *d, XIBarrierEvent *b)
 static int leiste_pruefen (Display *d, Window root, int x, int y, unsigned int knoepfe)
 {
   long t = jetzt_ms ();
-  int i;
+  int i, hier;
   XRRMonitorInfo *m = NULL;
   for (i = 0; i < anz_mon; i++)
     if (x >= mon[i].x && x < mon[i].x + mon[i].width && y >= mon[i].y && y < mon[i].y + mon[i].height)
@@ -725,19 +746,21 @@ static int leiste_pruefen (Display *d, Window root, int x, int y, unsigned int k
       return leiste_da ? 100 : -1;
     }
 
+  /* Zeiger auf einem anderen Bildschirm (z.B. nach oben durchgeschoben) heisst: weg von der Leiste */
+  hier = x >= leiste_m.x && x < leiste_m.x + leiste_m.width && y >= leiste_m.y;
   /* Leiste ist da: bleibt, solange der Zeiger auf ihr ist, ein Menue offen ist oder eine Taste gedrueckt */
   if (blende_start && !blende_rein)
     {
-      if (y < leiste_unten) { blende_rein = 1; blende_start = t - (LEISTE_BLENDE_MS - (t - blende_start)); }
+      if (hier && y < leiste_unten) { blende_rein = 1; blende_start = t - (LEISTE_BLENDE_MS - (t - blende_start)); }
       return 16;
     }
-  if (y < leiste_unten + LEISTE_RAND || anz_menues > 0 || (knoepfe & (Button1Mask | Button2Mask | Button3Mask)))
+  if ((hier && y < leiste_unten + LEISTE_RAND) || anz_menues > 0 || (knoepfe & (Button1Mask | Button2Mask | Button3Mask)))
     { leiste_weg_seit = 0; return 100; }
   if (!leiste_weg_seit) leiste_weg_seit = t;
   if (t - leiste_weg_seit >= LEISTE_WEG_MS)
     {
       /* nicht mehr im Vollbild (z.B. anderes Fenster vorne)?  dann gleich weg, sonst weich */
-      leiste_verstecken (d, root, !vollbild_vorne (d, root, m));
+      leiste_verstecken (d, root, !vollbild_vorne (d, root, &leiste_m));
       return blende_start ? 16 : -1;
     }
   return (int) (LEISTE_WEG_MS - (t - leiste_weg_seit));

@@ -1,0 +1,124 @@
+--- src/stacking.c
++++ src/stacking.c
+@@ -29,6 +29,7 @@
+ #include <X11/Xatom.h>
+ #include <glib.h>
+ #include <libxfce4util/libxfce4util.h>
++#include <common/xfwm-common.h>
+ 
+ #include "display.h"
+ #include "screen.h"
+@@ -554,6 +555,60 @@
+     }
+ }
+ 
++/* boskoop: mehrere Bildschirme wie am Mac. xfwm4 stellt ein Vollbild-Fenster unter Leiste und Dock, sobald ein
++ * anderes Fenster den Fokus bekommt, auch wenn das auf einem anderen Bildschirm liegt: dann stand die Menueleiste ueber dem
++ * Film. Jetzt bleibt das Vollbild oben, bis auf SEINEM Bildschirm ein anderes Fenster nach vorne kommt. */
++static void
++boskoopSchirmVon (Client *c, GdkRectangle *r)
++{
++    myScreenFindMonitorAtPoint (c->screen_info, frameX (c) + frameWidth (c) / 2, frameY (c) + frameHeight (c) / 2, r);
++}
++
++/* Vollbild nur auf einem von mehreren Bildschirmen? */
++static gboolean
++boskoopVollbildAufEinem (Client *c, GdkRectangle *r)
++{
++    if (!FLAG_TEST (c->flags, CLIENT_FLAG_FULLSCREEN) || (c->win_layer != WIN_LAYER_FULLSCREEN)
++        || (xfwm_get_n_monitors (c->screen_info->gscr) < 2))
++    {
++        return FALSE;
++    }
++    boskoopSchirmVon (c, r);
++    return (frameWidth (c) <= r->width) && (frameHeight (c) <= r->height);
++}
++
++/* c ist jetzt vorne: Vollbild-Fenster auf demselben Bildschirm machen Platz */
++void
++clientVollbildPlatzMachen (Client *c)
++{
++    ScreenInfo *screen_info = c->screen_info;
++    GdkRectangle hier, dort;
++    GList *liste, *l;
++    gboolean geaendert = FALSE;
++
++    if (!(c->type & WINDOW_REGULAR_FOCUSABLE) || (xfwm_get_n_monitors (screen_info->gscr) < 2))
++    {
++        return;
++    }
++    boskoopSchirmVon (c, &hier);
++    liste = g_list_copy (screen_info->windows_stack);
++    for (l = liste; l; l = g_list_next (l))
++    {
++        Client *c2 = (Client *) l->data;
++        if ((c2 != c) && (c2->win_workspace == c->win_workspace) && boskoopVollbildAufEinem (c2, &dort)
++            && gdk_rectangle_equal (&hier, &dort))
++        {
++            clientSetLayer (c2, c2->pre_fullscreen_layer);
++            geaendert = TRUE;
++        }
++    }
++    g_list_free (liste);
++    if (geaendert)
++    {
++        clientRaise (c, None);
++    }
++}
++
+ gboolean
+ clientAdjustFullscreenLayer (Client *c, gboolean set)
+ {
+@@ -563,6 +618,7 @@
+ 
+     if (set)
+     {
++        clientVollbildPlatzMachen (c);
+         if (FLAG_TEST(c->flags, CLIENT_FLAG_FULLSCREEN))
+         {
+             clientSetLayer (c, WIN_LAYER_FULLSCREEN);
+@@ -571,6 +627,11 @@
+     }
+     else if (c->win_layer == WIN_LAYER_FULLSCREEN)
+     {
++        GdkRectangle r;
++        if (boskoopVollbildAufEinem (c, &r))
++        {
++            return FALSE;       /* entscheidet clientVollbildPlatzMachen, sobald das neue Fenster vorne ist */
++        }
+         if (FLAG_TEST(c->flags, CLIENT_FLAG_FULLSCREEN))
+         {
+             TRACE ("Moving \"%s\" (0x%lx) to initial layer %d", c->name, c->window, c->pre_fullscreen_layer);
+--- src/stacking.h
++++ src/stacking.h
+@@ -50,6 +50,7 @@
+                                                                  Window);
+ void                     clientLower                            (Client *,
+                                                                  Window);
++void                     clientVollbildPlatzMachen              (Client *);
+ gboolean                 clientAdjustFullscreenLayer            (Client *,
+                                                                  gboolean);
+ void                     clientAddToList                        (Client *);
+--- src/moveresize.c
++++ src/moveresize.c
+@@ -38,6 +38,7 @@
+ #include <gtk/gtk.h>
+ 
+ #include "client.h"
++#include "stacking.h"
+ #include "compositor.h"
+ #include "focus.h"
+ #include "frame.h"
+@@ -1361,6 +1362,12 @@
+         clientToggleFullscreen (c);
+     }
+ 
++    /* boskoop: Fenster auf einen Bildschirm mit Vollbild gezogen: davor statt dahinter */
++    if (clientGetFocus () == c)
++    {
++        clientVollbildPlatzMachen (c);
++    }
++
+ move_cleanup:
+     /* Put back the sidewalks as they ought to be */
+     placeSidewalks (screen_info, screen_info->params->wrap_workspaces);
