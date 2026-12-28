@@ -1,0 +1,29 @@
+--- src/client.c
++++ src/client.c
+@@ -2619,6 +2619,8 @@
+ clientToggleShowDesktop (ScreenInfo *screen_info)
+ {
+     GList *list;
++    /* boskoop: wer die Tastatur hatte (siehe unten) */
++    Client *vorher = clientGetFocus ();
+ 
+     TRACE ("entering");
+ 
+@@ -2644,6 +2646,17 @@
+         if (!etwas)
+         {
+             screen_info->show_desktop = FALSE;
++            /* oben wurde der Fokus schon weggenommen: zurueckgeben, sonst gingen Tasten am Schreibtisch
++             * (Cmd+Z, Leertaste ...) nach einem Klick auf die leere Flaeche ins Leere */
++            if (vorher)
++            {
++                clientSetFocus (screen_info, vorher, myDisplayGetCurrentTime (screen_info->display_info),
++                                FOCUS_IGNORE_MODAL);
++            }
++            else
++            {
++                clientFocusTop (screen_info, WIN_LAYER_DESKTOP, myDisplayGetCurrentTime (screen_info->display_info));
++            }
+             return;
+         }
+         compositorSchreibtischZeigen (screen_info);

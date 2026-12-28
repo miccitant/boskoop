@@ -205,6 +205,12 @@ efi32_einbauen
 
 SCHRITT="== 5/6 System wieder einpacken (dauert am laengsten)"; echo "$SCHRITT"
 mkdir -p "$W/neu/casper" "$W/neu/.disk"
+# Geraetekennung (machine-id): Pakete legen beim Bau eine an, dann haette jeder installierte Mac dieselbe.
+# Leer lassen (nicht loeschen: das hiesse "erster Start"), dann wuerfelt jeder Mac beim Start seine eigene.
+rm -f "$R/etc/machine-id" "$R/var/lib/dbus/machine-id" "$R/var/lib/systemd/random-seed" "$R/var/lib/NetworkManager/secret_key"
+install -m 444 /dev/null "$R/etc/machine-id"
+if [ -d "$R/var/lib/dbus" ]; then ln -s /etc/machine-id "$R/var/lib/dbus/machine-id"; fi
+[ -f "$R/etc/machine-id" ] && [ ! -s "$R/etc/machine-id" ] || { echo "machine-id im ISO ist nicht leer"; exit 1; }
 chroot "$R" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$W/neu/casper/filesystem.manifest"
 du -sx --block-size=1 "$R" | cut -f1 > "$W/neu/casper/filesystem.size"
 mksquashfs "$R" "$W/neu/casper/filesystem.squashfs" -noappend -comp xz -b 1M -mem 1G
