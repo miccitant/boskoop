@@ -4,32 +4,42 @@
 Window.SetBackgroundTopColor(0.047, 0.039, 0.055);     # #0c0a0e
 Window.SetBackgroundBottomColor(0.047, 0.039, 0.055);
 
+# Mehrere Bildschirme: Plymouth legt alle mittig uebereinander auf eine Flaeche so gross wie der groesste (GetWidth und
+# GetHeight). Die Mitte der Flaeche ist also die Mitte jedes Bildschirms. GetX/GetY waeren der Abstand des kleinsten vom
+# Rand: zur Mitte dazugezaehlt, sass der Apfel rechts unten.
 breite = Window.GetWidth();
 hoehe = Window.GetHeight();
-links = Window.GetX();
-oben = Window.GetY();
 if (hoehe >= 1200) gr = "@2x"; else gr = "";
 if (hoehe >= 1200) f = 2; else f = 1;
 
 apfel.bild = Image("apfel" + gr + ".png");
 gesamt = apfel.bild.GetHeight();
-y0 = oben + Math.Int(hoehe / 2 - gesamt / 2 - 30 * f);
 apfel.sprite = Sprite(apfel.bild);
-apfel.sprite.SetPosition(links + Math.Int(breite / 2 - apfel.bild.GetWidth() / 2), y0, 1);
 
 # Drei Ladepunkte unter dem Apfel
-punkt_y = y0 + gesamt + 70 * f;
 for (i = 0; i < 3; i++) {
     punkt[i].bild = Image("punkt" + i + gr + ".png");
     punkt[i].sprite = Sprite(punkt[i].bild);
-    punkt[i].sprite.SetPosition(links + Math.Int(breite / 2 + (i - 1) * 22 * f - punkt[i].bild.GetWidth() / 2), punkt_y, 1);
     punkt[i].sprite.SetOpacity(0.25);
 }
+
+fun hinstellen() {
+    global.breite = Window.GetWidth();
+    global.hoehe = Window.GetHeight();
+    y0 = Math.Int(hoehe / 2 - gesamt / 2 - 30 * f);
+    global.punkt_y = y0 + gesamt + 70 * f;
+    apfel.sprite.SetPosition(Math.Int(breite / 2 - apfel.bild.GetWidth() / 2), y0, 1);
+    for (i = 0; i < 3; i++)
+        punkt[i].sprite.SetPosition(Math.Int(breite / 2 + (i - 1) * 22 * f - punkt[i].bild.GetWidth() / 2), punkt_y, 1);
+}
+hinstellen();
 
 takt = 0;
 modus = "normal";
 fun auffrischen() {
     global.takt++;
+    # ein Bildschirm kam erst spaeter dazu oder ging weg: die gemeinsame Flaeche ist eine andere
+    if (Window.GetWidth() != breite || Window.GetHeight() != hoehe) hinstellen();
     if (global.modus != "normal") return;
     for (i = 0; i < 3; i++) {
         # jeder Punkt leuchtet nacheinander auf (ca. 1,2 s pro Runde bei 50 Bildern/s)
@@ -59,14 +69,14 @@ fun passwort_anzeigen(prompt, anzahl) {
     if (prompt == "") prompt = "Passwort";
     b = text_bild(prompt);
     frage.sprite.SetImage(b);
-    frage.sprite.SetPosition(links + Math.Int(breite / 2 - b.GetWidth() / 2), punkt_y - 6 * f, 2);
+    frage.sprite.SetPosition(Math.Int(breite / 2 - b.GetWidth() / 2), punkt_y - 6 * f, 2);
     frage.sprite.SetOpacity(1);
     s = "";
     for (i = 0; i < anzahl; i++) s += "● ";
     if (s == "") s = " ";
     k = text_bild(s);
     kuller.sprite.SetImage(k);
-    kuller.sprite.SetPosition(links + Math.Int(breite / 2 - k.GetWidth() / 2), punkt_y + 26 * f, 2);
+    kuller.sprite.SetPosition(Math.Int(breite / 2 - k.GetWidth() / 2), punkt_y + 26 * f, 2);
     kuller.sprite.SetOpacity(1);
     for (i = 0; i < 3; i++) punkt[i].sprite.SetOpacity(0);
 }
@@ -74,7 +84,7 @@ fun frage_anzeigen(prompt, eingabe) { passwort_anzeigen(prompt + " " + eingabe, 
 fun meldung_anzeigen(t) {
     b = text_bild(t);
     meldung.sprite.SetImage(b);
-    meldung.sprite.SetPosition(links + Math.Int(breite / 2 - b.GetWidth() / 2), oben + hoehe - 60 * f, 2);
+    meldung.sprite.SetPosition(Math.Int(breite / 2 - b.GetWidth() / 2), hoehe - Window.GetY() - 60 * f, 2);
 }
 Plymouth.SetDisplayNormalFunction(normal_anzeigen);
 Plymouth.SetDisplayPasswordFunction(passwort_anzeigen);

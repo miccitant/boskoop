@@ -31,12 +31,14 @@ if [ -f "$Z" ] && [ -f "$ZN" ] && [ "$(md5sum < "$Z" | cut -c1-32)" = e88bb16100
     install -m 644 "$ZN" "$Z" || true
 fi
 
-# Grafiktreiber frueh laden (modules.d/boskoop-grafik): Startdatei nur neu bauen, wenn sich die Liste geaendert hat
+# Grafiktreiber frueh laden (modules.d/boskoop-grafik) und Startbild (Plymouth-Thema): beides steckt in der Startdatei.
+# Nur neu bauen, wenn sich davon etwas geaendert hat.
 G=/usr/share/initramfs-tools/modules.d/boskoop-grafik; GS=/var/lib/boskoop/initramfs-grafik
-if [ -f "$G" ] && command -v update-initramfs >/dev/null 2>&1 && [ "$(md5sum < "$G")" != "$(cat "$GS" 2>/dev/null)" ]; then
+startdatei_summe() { cat "$G" /usr/share/plymouth/themes/boskoop/* 2>/dev/null | md5sum; }
+if [ -f "$G" ] && command -v update-initramfs >/dev/null 2>&1 && [ "$(startdatei_summe)" != "$(cat "$GS" 2>/dev/null)" ]; then
     mkdir -p /var/lib/boskoop
-    echo "boskoop: Startdatei wird neu gebaut (Grafik frueher, weniger Flackern) ..."
-    update-initramfs -u >/dev/null 2>&1 && md5sum < "$G" > "$GS" || true
+    echo "boskoop: Startdatei wird neu gebaut (Grafik und Startbild) ..."
+    update-initramfs -u >/dev/null 2>&1 && startdatei_summe > "$GS" || true
 fi
 
 # 32-Bit-Paketlisten nur laden, wenn auch 32-Bit-Pakete installiert sind (Mint schaltet i386 immer ein; das
