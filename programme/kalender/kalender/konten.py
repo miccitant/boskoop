@@ -181,7 +181,7 @@ class Kontofenster(Gtk.Window):
         self.connect("destroy", self._weg)
         self.connect("key-press-event", lambda _w, ev: ev.keyval == Gdk.KEY_Escape and (self.destroy() or True))
         self.connect("focus-in-event", lambda *_a: self._ablage() and False)
-        self._ablage_wohin = None
+        self._ablage_wohin = self._lauf = None
         wert = None
         if isinstance(art, tuple):
             art, wert = art
@@ -264,8 +264,11 @@ class Kontofenster(Gtk.Window):
         """arbeit() im Nebenfaden; das Fenster bleibt bedienbar und sagt, worauf es wartet"""
         self._meldung(None)
         self._warten(wort)
+        lauf = self._lauf = object()
+        self._uhr(10_000, lambda: lauf is self._lauf and self.wartewort.set_text(wort + " " + _("Der Server lässt sich Zeit.")))
 
         def da(erg, f):
+            self._lauf = None
             if self.zu:
                 return
             self._warten(None)
