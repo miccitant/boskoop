@@ -1,0 +1,83 @@
+--- lib/HideManager.vala
++++ lib/HideManager.vala
+@@ -363,6 +363,8 @@ namespace Plank
+ 			wnck_screen.active_workspace_changed.disconnect (handle_workspace_changed);
+ 			
+ 			stop_timers ();
++			if (follow_id != 0U)
++				Source.remove (follow_id);
+ 			if (edge_poll_id != 0U)
+ 				Source.remove (edge_poll_id);
+ 			if (edge_watch_id != 0U)
+@@ -404,6 +406,60 @@ namespace Plank
+ 			update_hovered_with_coords (x, y);
+ 		}
+ 		
++		// boskoop: while a window is being moved (four-arrow pointer) the window manager holds the pointer and
++		// the dock gets no motion events. A hidden dock still comes up (edge watch), but the magnification stayed
++		// where it was. So while the pointer is over the dock, look now and then whether it moved without
++		// telling us, and follow it. Resting pointer: only about 3 looks a second.
++		uint follow_id = 0U;
++		uint follow_still = 0U;
++		bool follow_led = false;
++		const uint FOLLOW_MOVING = 16U;
++		const uint FOLLOW_WAITING = 100U;
++		const uint FOLLOW_RESTING = 300U;
++		const uint FOLLOW_STILL_LOOKS = 10U;
++		
++		bool follow_tick ()
++		{
++			follow_id = 0U;
++			if (!Hovered)
++				return false;
++			
++			unowned DragManager drag_manager = controller.drag_manager;
++			if (controller.window.menu_is_visible () || drag_manager.InternalDragActive || drag_manager.ExternalDragActive) {
++				follow_id = Timeout.add (FOLLOW_RESTING, follow_tick);
++				return false;
++			}
++			
++			int x, y;
++			controller.window.get_display ().get_default_seat ().get_pointer ().get_position (null, out x, out y);
++			var win_rect = controller.position_manager.get_dock_window_region ();
++			x -= win_rect.x;
++			y -= win_rect.y;
++			
++			var known = controller.renderer.local_cursor;
++			if (x != known.x || y != known.y) {
++				follow_still = 0U;
++				update_hovered_with_coords (x, y);
++				if (!Hovered)
++					return false;
++				controller.renderer.update_local_cursor (x, y);
++				controller.window.update_hovered (x, y);
++				follow_led = true;
++			} else if (follow_still < FOLLOW_STILL_LOOKS) {
++				follow_still++;
++				// the icons have settled now: name and highlight of the one really under the pointer
++				if (follow_led)
++					controller.window.update_hovered (x, y);
++			} else {
++				follow_led = false;
++			}
++			
++			if (follow_id == 0U)
++				follow_id = Timeout.add (follow_still == 0U ? FOLLOW_MOVING
++					: (follow_still < FOLLOW_STILL_LOOKS ? FOLLOW_WAITING : FOLLOW_RESTING), follow_tick);
++			return false;
++		}
++		
+ 		/**
+ 		 * Checks to see if the dock is being hovered by the mouse cursor.
+ 		 *
+@@ -445,6 +501,10 @@ namespace Plank
+ 			if (Hovered != hovered) {
+ 				Hovered = hovered;
+ 				update_needed = true;
++				if (hovered && follow_id == 0U) {
++					follow_still = 0U;
++					follow_id = Timeout.add (FOLLOW_MOVING, follow_tick);
++				}
+ 			}
+ 			
+ 			// disable hiding if menu is visible or drags are active
