@@ -1,0 +1,108 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-wecken: den Mac nach Zeitplan aufwachen lassen (Systemeinstellungen > Batterie > Zeitplan).
+
+  boskoop-wecken an HH:MM TAGE   jeden Tag / an diesen Tagen aufwachen; TAGE = alle, werktags oder wochenende
+  boskoop-wecken aus             kein Aufwachen mehr
+  boskoop-wecken stellen         (beim Ausschalten) die Uhr im Mac auf den naechsten Termin stellen
+  boskoop-wecken status          eine Zeile JSON, geht ohne Systemrechte
+
+Aus dem Ruhezustand weckt systemd selbst (boskoop-wecken.timer mit WakeSystem). Ganz ausgeschaltet kennt den Termin
+nur die Uhr im Mac (rtcwake); ob sie den Mac dann einschaltet, haengt vom Modell ab.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+WURZEL = os.environ.get("BOSKOOP_WURZEL", "") if os.geteuid() != 0 or os.environ.get("BOSKOOP_PROBE") else ""
+PLAN = WURZEL + "/etc/systemd/system/boskoop-wecken.timer.d/plan.conf"
+TAGE = {"alle": ("*-*-*", range(7)), "werktags": ("Mon..Fri *-*-*", range(5)), "wochenende": ("Sat,Sun *-*-*", (5, 6))}
+EINHEITEN = ("boskoop-wecken.timer", "boskoop-wecken-aus.service")
+
+
+def lauf(*cmd):
+    if os.environ.get("BOSKOOP_PROBE"):
+        print(" ".join(cmd))
+        return True
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def lesen():
+    """(HH:MM, TAGE) oder None"""
+    try:
+        with open(PLAN, encoding="utf-8") as f:
+            m = re.search(r"^# plan (\d\d:\d\d) (\w+)$", f.read(), re.M)
+    except OSError:
+        return None
+    return (m.group(1), m.group(2)) if m and m.group(2) in TAGE else None
+
+
+def naechster(plan, jetzt=None):
+    """Naechster Termin als Sekunden seit 1970 (Ortszeit, Sommerzeit rechnet mktime)."""
+    jetzt = time.time() if jetzt is None else jetzt
+    um, tage = plan
+    heute = time.localtime(jetzt)
+    for d in range(9):
+        t = time.mktime((heute.tm_year, heute.tm_mon, heute.tm_mday + d, int(um[:2]), int(um[3:]), 0, 0, 0, -1))
+        if t > jetzt + 60 and time.localtime(t).tm_wday in TAGE[tage][1]:
+            return int(t)
+    return None
+
+
+def an(um, tage):
+    if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", um) or tage not in TAGE:
+        return False
+    os.makedirs(os.path.dirname(PLAN), exist_ok=True)
+    neu = PLAN + ".neu"
+    with open(neu, "w", encoding="utf-8") as f:
+        f.write("# von boskoop-wecken (Systemeinstellungen > Batterie > Zeitplan)\n# plan %s %s\n"
+                "[Timer]\nOnCalendar=%s %s:00\n" % (um, tage, TAGE[tage][0], um))
+    os.chmod(neu, 0o644)
+    os.replace(neu, PLAN)
+    lauf("systemctl", "daemon-reload")
+    return lauf("systemctl", "enable", *EINHEITEN) and lauf("systemctl", "restart", *EINHEITEN)
+
+
+def aus():
+    # erst den Plan weg, dann anhalten: der Aus-Dienst stellt beim Anhalten sonst noch einmal die Uhr
+    if os.path.exists(PLAN):
+        os.remove(PLAN)
+    gut = lauf("systemctl", "disable", "--now", *EINHEITEN)
+    lauf("systemctl", "daemon-reload")
+    lauf("rtcwake", "-m", "disable")
+    return gut
+
+
+def stellen():
+    plan = lesen()
+    t = naechster(plan) if plan else None
+    return lauf("rtcwake", "-m", "no", "-t", str(t)) if t else True
+
+
+def main():
+    a = sys.argv[1:]
+    if a == ["status"]:
+        p = lesen()
+        print(json.dumps({"um": p[0], "tage": p[1]} if p else {}))
+        return 0
+    if os.geteuid() != 0 and not os.environ.get("BOSKOOP_PROBE"):
+        print("Braucht Systemrechte.", file=sys.stderr)
+        return 1
+    if len(a) == 3 and a[0] == "an":
+        return 0 if an(a[1], a[2]) else 1
+    if a == ["aus"]:
+        return 0 if aus() else 1
+    if a == ["stellen"]:
+        return 0 if stellen() else 1
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

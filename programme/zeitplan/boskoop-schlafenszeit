@@ -1,0 +1,168 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""boskoop-schlafenszeit: den Mac nach Zeitplan in den Ruhezustand schicken oder ausschalten.
+
+Der Timer boskoop-schlafenszeit.timer (Systemeinstellungen > Batterie > Zeitplan) startet es zur eingestellten Zeit.
+Ein Fenster zaehlt 2 Minuten herunter und laesst sich abbrechen; ist niemand da, passiert es von selbst.
+  boskoop-schlafenszeit [--spaeter SEKUNDEN_SEIT_1970]     --spaeter: um diese Zeit noch einmal (30 Minuten spaeter)
+"""
+import gettext
+import os
+import re
+import subprocess
+import sys
+import time
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+_ = (gettext.NullTranslations() if _sprache() == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [_sprache(), "en"], fallback=True)).gettext
+
+PLAN = os.path.join(os.path.expanduser("~"), ".config/boskoop/schlafenszeit")
+SEKUNDEN = int(os.environ.get("BOSKOOP_SEKUNDEN", "120"))
+PROBE = bool(os.environ.get("BOSKOOP_PROBE"))
+TAGE = {"alle": range(7), "werktags": range(5), "wochenende": (5, 6)}
+
+
+def plan_lesen(pfad=PLAN):
+    """(HH:MM, TAGE, ruhe|aus) oder None"""
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            w = dict(z.split("=", 1) for z in f.read().split() if "=" in z)
+    except OSError:
+        return None
+    if re.match(r"^\d\d:\d\d$", w.get("um", "")) and w.get("tage") in TAGE:
+        return w["um"], w["tage"], "aus" if w.get("was") == "aus" else "ruhe"
+    return None
+
+
+def faellig(plan, jetzt=None, spaeter=None):
+    """Nur kurz nach der eingestellten Zeit. Hat der Mac sie verschlafen, holt systemd den Termin beim Aufwachen nach;
+    dann waere es falsch, ihn gleich wieder schlafen zu legen."""
+    jetzt = time.time() if jetzt is None else jetzt
+    if spaeter is not None:
+        return 0 <= jetzt - spaeter + 5 < 600
+    lt = time.localtime(jetzt)
+    t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, int(plan[0][:2]), int(plan[0][3:]), 0, 0, 0, -1))
+    if t > jetzt + 5:                                              # kurz nach Mitternacht: der Termin von gestern
+        t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday - 1, int(plan[0][:2]), int(plan[0][3:]), 0, 0, 0, -1))
+    return jetzt - t < 600 and time.localtime(t).tm_wday in TAGE[plan[1]]
+
+
+def vorne():
+    """Ist gerade dieses Konto am Bildschirm? (bei schnellem Benutzerwechsel laeuft der Timer in jedem Konto)"""
+    def frage(*a):
+        try:
+            return subprocess.run(a, capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    sitzung = frage("loginctl", "show-user", str(os.getuid()), "-p", "Display", "--value")
+    return not sitzung or frage("loginctl", "show-session", sitzung, "-p", "Active", "--value") != "no"
+
+
+def ausfuehren(was):
+    if was == "aus":
+        cmd = ["xfce4-session-logout", "--halt", "--fast"]
+    else:
+        cmd = ["systemctl", "suspend"]
+    if PROBE:
+        print(" ".join(cmd), flush=True)
+    else:
+        subprocess.Popen(cmd, start_new_session=True)
+
+
+def restzeit(s):
+    if s >= 60:
+        return _("in {min}:{sek} Minuten").format(min=s // 60, sek="%02d" % (s % 60))
+    return _("in {sek} Sekunden").format(sek=s)
+
+
+class Fenster(Gtk.Window):
+    def __init__(self, was):
+        Gtk.Window.__init__(self, title=_("Schlafenszeit"), type_hint=Gdk.WindowTypeHint.DIALOG, resizable=False,
+                            window_position=Gtk.WindowPosition.CENTER, icon_name="weather-clear-night")
+        self.was, self.ende = was, time.monotonic() + SEKUNDEN
+        self.set_keep_above(True)
+        self.stick()
+        kasten = Gtk.Box(spacing=18, border_width=22)
+        kasten.pack_start(Gtk.Image(icon_name="weather-clear-night", pixel_size=64, valign=Gtk.Align.START),
+                          False, False, 0)
+        rechts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        titel = Gtk.Label(xalign=0)
+        titel.set_markup("<b><big>%s</big></b>" % GLib.markup_escape_text(
+            _("Dein Mac schaltet sich gleich aus") if was == "aus" else _("Dein Mac geht gleich schlafen")))
+        self.text = Gtk.Label(xalign=0, wrap=True, max_width_chars=44, width_chars=44)
+        rechts.pack_start(titel, False, False, 0)
+        rechts.pack_start(self.text, False, False, 0)
+        knoepfe = Gtk.Box(spacing=8, halign=Gtk.Align.END, margin_top=10)
+        for t, f in ((_("30 Minuten später"), self.spaeter), (_("Heute nicht"), self.nicht),
+                     (_("Jetzt"), self.jetzt)):
+            k = Gtk.Button(label=t)
+            k.connect("clicked", lambda _b, f=f: f())
+            knoepfe.pack_start(k, False, False, 0)
+        k.get_style_context().add_class("suggested-action")
+        rechts.pack_start(knoepfe, False, False, 0)
+        kasten.pack_start(rechts, True, True, 0)
+        self.add(kasten)
+        self.connect("delete-event", lambda *_a: self.nicht())
+        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.nicht() or True))
+        self.zaehlen()
+        GLib.timeout_add(500, self.zaehlen)
+        self.show_all()
+
+    def zaehlen(self):
+        rest = int(self.ende - time.monotonic() + 0.5)
+        if rest <= 0:
+            self.jetzt()
+            return False
+        t = _("Ausschalten {zeit}. Sichere vorher, woran du arbeitest.") if self.was == "aus" else \
+            _("Ruhezustand {zeit}. Offene Programme bleiben, wie sie sind.")
+        self.text.set_text(t.format(zeit=restzeit(rest)))
+        return True
+
+    def jetzt(self):
+        ausfuehren(self.was)
+        Gtk.main_quit()
+
+    def nicht(self):
+        Gtk.main_quit()
+
+    def spaeter(self):
+        t = int(time.time()) + 1800
+        cmd = ["systemd-run", "--user", "--on-active=30min", "--timer-property=AccuracySec=5s", "--collect",
+               "/usr/local/bin/boskoop-schlafenszeit", "--spaeter", str(t)]
+        if PROBE:
+            print(" ".join(cmd), flush=True)
+        else:
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+        Gtk.main_quit()
+
+
+def main():
+    a = sys.argv[1:]
+    spaeter = int(a[1]) if len(a) == 2 and a[0] == "--spaeter" and a[1].isdigit() else None
+    plan = plan_lesen()
+    if not plan or not (PROBE or (faellig(plan, spaeter=spaeter) and vorne())):
+        return 0
+    if not Gtk.init_check([])[0]:
+        return 1
+    GLib.set_prgname("boskoop-schlafenszeit")
+    Fenster(plan[2])
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

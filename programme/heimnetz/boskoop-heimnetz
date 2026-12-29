@@ -1,0 +1,256 @@
+#!/usr/bin/python3 -I
+"""boskoop-heimnetz: Ordner und Drucker im Zuhause-Netz teilen, wie "Freigaben" am Mac.
+
+Ordner: Samba (SMB), das der Finder, die Dateien-App am iPhone und Windows ohne Zusatz verstehen. Samba kommt erst
+beim ersten geteilten Ordner auf den Mac und laeuft mit einer eigenen, knappen Konfiguration
+(/etc/samba/boskoop.conf ueber ein systemd-Drop-in); /etc/samba/smb.conf bleibt, wie sie ist. Kein Zugriff ohne
+Name und Passwort, jeder sieht nur die Ordner, die sein eigenes Konto geteilt hat, und nur mit dessen Rechten.
+Drucker: CUPS kann das selbst (cupsctl --share-printers), auch fuer iPhone und iPad (AirPrint).
+Die Firewall oeffnet boskoop-firewall: nur im Zuhause-Netz, nie aus dem Internet. Ist sie aus, wird nichts geteilt.
+
+  boskoop-heimnetz status                      JSON (geht ohne root)
+  boskoop-heimnetz drucker an|aus
+  boskoop-heimnetz teilen PFAD lesen|schreiben  Ordner des aufrufenden Kontos teilen
+  boskoop-heimnetz beenden PFAD                 nicht mehr teilen; beim letzten Ordner geht der Dienst aus
+  boskoop-heimnetz passwort                     Passwort fuer die Freigabe (eine Zeile auf der Standardeingabe)
+
+Rueckgabe: 0 gut, 2 falsche Angabe, 3 Firewall aus, 4 Samba ist schon von Hand eingerichtet,
+5 Samba liess sich nicht laden, 6 noch kein Passwort gesetzt, 1 sonst etwas
+"""
+import fcntl
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+
+LISTE = "/etc/boskoop/heimnetz.json"
+SMB_CONF = "/etc/samba/boskoop.conf"
+DROPIN = "/etc/systemd/system/smbd.service.d/boskoop.conf"
+FIREWALL = "/usr/local/sbin/boskoop-firewall"
+UMGEBUNG = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8",
+            "DEBIAN_FRONTEND": "noninteractive"}
+NAME = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
+# Drucker, die selbst am Netz haengen, braucht dieser Mac nicht noch einmal zu teilen
+NETZDRUCKER = re.compile(r"(implicitclass|ipps?|https?|dnssd|socket|lpd|smb|cups-pdf|file):|hp:/net/", re.I)
+
+
+def fehler(text, code=2):
+    print("FEHLER: " + text, file=sys.stderr)
+    sys.exit(code)
+
+
+def run(*cmd, eingabe=None, timeout=120):
+    try:
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, input=eingabe, text=True,
+                           env=UMGEBUNG, timeout=timeout)
+        return r.returncode, r.stdout
+    except (OSError, subprocess.SubprocessError):
+        return 127, ""
+
+
+def ok(*cmd, **kw):
+    return run(*cmd, **kw)[0] == 0
+
+
+def pfad_gueltig(p):
+    """Was in smb.conf eine eigene Bedeutung haette (%-Kuerzel, Zeilenende, Anfuehrungszeichen), geht nicht."""
+    return (isinstance(p, str) and p.startswith("/") and len(p) < 1000 and p == p.strip()
+            and not re.search(r'[%\\"\x00-\x1f\x7f]', p))
+
+
+def laden():
+    try:
+        with open(LISTE, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    ordner = []
+    for o in d.get("ordner") if isinstance(d.get("ordner"), list) else []:
+        if (isinstance(o, dict) and pfad_gueltig(o.get("pfad")) and isinstance(o.get("nutzer"), str)
+                and NAME.fullmatch(o["nutzer"])):
+            ordner.append({"pfad": o["pfad"], "nutzer": o["nutzer"], "schreiben": o.get("schreiben") is True})
+    return {"ordner": ordner, "konten": [k for k in d.get("konten") or [] if isinstance(k, str) and NAME.fullmatch(k)],
+            "drucker": d.get("drucker") is True}
+
+
+def schreiben(pfad, text, modus=0o644):
+    os.makedirs(os.path.dirname(pfad), exist_ok=True)
+    neu = pfad + ".neu"
+    with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, modus), "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(neu, pfad)
+
+
+def speichern(d):
+    schreiben(LISTE, json.dumps(d, ensure_ascii=False, indent=1) + "\n")
+
+
+def konto():
+    """Das Konto, das den Helfer ueber pkexec gerufen hat"""
+    uid = os.environ.get("PKEXEC_UID", "")
+    if not uid.isdigit() or int(uid) == 0:
+        fehler("nur ueber pkexec")
+    try:
+        k = pwd.getpwuid(int(uid))
+    except KeyError:
+        fehler("unbekanntes Konto")
+    if not NAME.fullmatch(k.pw_name):
+        fehler("Kontoname geht nicht")
+    return k
+
+
+def freigabe_namen(ordner):
+    """Je Ordner ein eindeutiger Name, so wie er am anderen Geraet erscheint"""
+    namen = {}
+    for o in ordner:
+        grund = re.sub(r"[^\w .()+&-]", "", os.path.basename(o["pfad"])).strip(" .")[:60] or "Ordner"
+        if grund.lower() in ("global", "homes", "printers", "print$", "ipc$"):
+            grund += " " + o["nutzer"]
+        name, n = grund, 2
+        while name.lower() in (x.lower() for x in namen):
+            name, n = "%s %d" % (grund, n), n + 1
+        namen[name] = o
+    return namen
+
+
+def smb_conf(d):
+    z = ["# Von boskoop-heimnetz geschrieben (Systemeinstellungen > Allgemein > Teilen). Aenderungen gehen verloren.",
+         "[global]",
+         "server role = standalone server", "workgroup = WORKGROUP", "server string = %h",
+         "server min protocol = SMB2_10", "smb ports = 445", "disable netbios = yes",
+         "map to guest = never", "restrict anonymous = 2", "unix password sync = no", "pam password change = no",
+         "hosts allow = 127.0.0.1 192.168.0.0/16 172.16.0.0/12 10.0.0.0/8", "hosts deny = ALL",
+         "load printers = no", "printing = bsd", "printcap name = /dev/null", "disable spoolss = yes",
+         "usershare max shares = 0", "wide links = no", "access based share enum = yes",
+         "log file = /var/log/samba/log.boskoop", "max log size = 500", "logging = file",
+         # Finder: Tags und Zusatzdaten als Datei-Eigenschaften statt als ._-Dateien
+         "vfs objects = catia fruit streams_xattr", "ea support = yes", "fruit:metadata = stream",
+         "fruit:model = MacSamba", "fruit:veto_appledouble = no", "fruit:nfs_aces = no",
+         "fruit:wipe_intentionally_left_blank_rfork = yes", "fruit:delete_empty_adfiles = yes"]
+    for name, o in freigabe_namen(d["ordner"]).items():
+        z += ["", "[%s]" % name, "path = " + o["pfad"], "valid users = " + o["nutzer"], "guest ok = no",
+              "read only = " + ("no" if o["schreiben"] else "yes"), "create mask = 0644", "directory mask = 0755"]
+    return "\n".join(z) + "\n"
+
+
+def samba_fremd():
+    """Hat jemand Samba schon selbst eingerichtet? Dann nichts anfassen."""
+    if os.path.exists(DROPIN) or not os.path.exists("/usr/sbin/smbd"):
+        return False
+    _rc, aus = run("testparm", "-s", "/etc/samba/smb.conf")
+    abschnitte = {a.lower() for a in re.findall(r"^\[(.+)\]$", aus, re.M)}
+    try:
+        eigene = os.listdir("/var/lib/samba/usershares")
+    except OSError:
+        eigene = []
+    return bool(eigene or abschnitte - {"global", "printers", "print$"})
+
+
+def samba_bereit(d):
+    if samba_fremd():
+        fehler("Samba ist schon eingerichtet", 4)
+    # Erst die Konfiguration, dann das Paket: so laeuft Samba keinen Moment mit den Vorgaben der Distribution
+    schreiben(SMB_CONF, smb_conf(d))
+    schreiben(DROPIN, "# boskoop-heimnetz\n[Service]\nExecCondition=\nExecStart=\n"
+                      "ExecStart=/usr/sbin/smbd --foreground --no-process-group --configfile=%s\n" % SMB_CONF)
+    if not os.path.exists("/usr/sbin/smbd") or not os.path.exists("/usr/bin/smbpasswd"):
+        ok("systemctl", "mask", "nmbd.service", "samba-ad-dc.service")
+        pakete = ("samba", "samba-vfs-modules")
+        basis = ("apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=180", "-o", "Dpkg::Options::=--force-confold")
+        if not ok(*basis, "install", "--no-install-recommends", *pakete, timeout=900):
+            ok(*basis, "update", timeout=300)
+            if not ok(*basis, "install", "--no-install-recommends", *pakete, timeout=900):
+                os.remove(DROPIN)
+                fehler("Samba liess sich nicht installieren", 5)
+    ok("systemctl", "daemon-reload")
+
+
+def samba_anwenden(d):
+    schreiben(SMB_CONF, smb_conf(d))
+    if d["ordner"]:
+        g = ok("systemctl", "enable", "smbd.service") and ok("systemctl", "restart", "smbd.service")
+        return ok(FIREWALL, "erlauben", "ordner-teilen", "Ordner teilen", "smbd", "445/tcp") and g
+    g = ok(FIREWALL, "entfernen", "ordner-teilen")
+    return ok("systemctl", "disable", "--now", "smbd.service") and g
+
+
+def firewall_pruefen():
+    if "Status: active" not in run("ufw", "status")[1] or not os.path.exists(FIREWALL):
+        fehler("Die Firewall ist aus", 3)
+
+
+def drucker(an):
+    if an:
+        firewall_pruefen()
+        for z in run("lpstat", "-v")[1].splitlines():
+            m = re.match(r"device for (\S+): (.+)", z)
+            if m:
+                ok("lpadmin", "-p", m.group(1), "-o",
+                   "printer-is-shared=" + ("false" if NETZDRUCKER.match(m.group(2)) else "true"))
+        return (ok("cupsctl", "--share-printers", "--no-remote-any", "--no-remote-admin")
+                and ok(FIREWALL, "erlauben", "drucker-teilen", "Drucker teilen", "cupsd", "631/tcp"))
+    g = ok(FIREWALL, "entfernen", "drucker-teilen")
+    return ok("cupsctl", "--no-share-printers") and g
+
+
+def main(a):
+    if a == ["status"]:
+        print(json.dumps(laden(), ensure_ascii=False))
+        return 0
+    if os.geteuid() != 0:
+        fehler("braucht root (pkexec)")
+    os.makedirs("/etc/boskoop", exist_ok=True)
+    sperre = open(os.open("/run/boskoop-heimnetz.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w")
+    fcntl.flock(sperre, fcntl.LOCK_EX)
+    d = laden()
+    if len(a) == 2 and a[0] == "drucker" and a[1] in ("an", "aus"):
+        g = drucker(a[1] == "an")
+        d["drucker"] = a[1] == "an" and g
+        speichern(d)
+        return 0 if g else 1
+    if a == ["passwort"]:
+        k = konto()
+        wort = sys.stdin.readline().rstrip("\n")
+        if len(wort) < 8 or len(wort) > 120 or not wort.isprintable():
+            fehler("Passwort zu kurz oder mit Steuerzeichen")
+        firewall_pruefen()
+        samba_bereit(d)
+        if not ok("smbpasswd", "-c", SMB_CONF, "-a", "-s", k.pw_name, eingabe="%s\n%s\n" % (wort, wort)):
+            return 1
+        if k.pw_name not in d["konten"]:
+            d["konten"].append(k.pw_name)
+        speichern(d)
+        return 0
+    if len(a) == 3 and a[0] == "teilen" and a[2] in ("lesen", "schreiben"):
+        k = konto()
+        firewall_pruefen()
+        p = os.path.realpath(a[1])
+        heim = os.path.realpath(k.pw_dir)
+        if (not pfad_gueltig(p) or not os.path.isdir(p) or not p.startswith(heim + "/")
+                or any(t.startswith(".") for t in os.path.relpath(p, heim).split("/"))):
+            fehler("nur sichtbare Ordner im eigenen Benutzerordner")
+        if k.pw_name not in d["konten"]:
+            fehler("noch kein Passwort", 6)
+        samba_bereit(d)
+        d["ordner"] = [o for o in d["ordner"] if o["pfad"] != p] + [
+            {"pfad": p, "nutzer": k.pw_name, "schreiben": a[2] == "schreiben"}]
+        speichern(d)
+        return 0 if samba_anwenden(d) else 1
+    if len(a) == 2 and a[0] == "beenden":
+        k = konto()
+        rest = [o for o in d["ordner"] if not (o["pfad"] == a[1] and o["nutzer"] == k.pw_name)]
+        if len(rest) == len(d["ordner"]):
+            fehler("dieser Ordner ist nicht geteilt")
+        d["ordner"] = rest
+        speichern(d)
+        return 0 if samba_anwenden(d) else 1
+    fehler("unbekannter Befehl")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

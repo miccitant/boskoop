@@ -43,6 +43,11 @@ KATALOG = [
      _("Passwörter sicher aufbewahren, ohne Cloud. Statt Schlüsselbund/Passwörter.")),
     ("arbeiten", "Xournal++", "apt", "xournalpp", "com.github.xournalpp.xournalpp.desktop",
      _("PDFs unterschreiben und mit dem Stift notieren.")),
+    # aus der Paketquelle statt von Flathub: kleinerer Download
+    ("arbeiten", "GNOME Clocks", "apt", "gnome-clocks", "org.gnome.clocks.desktop",
+     _("Wecker, Timer, Stoppuhr und Weltuhr. Statt Uhr.")),
+    ("arbeiten", "GNOME Sound Recorder", "apt", "gnome-sound-recorder", "org.gnome.SoundRecorder.desktop",
+     _("Mit einem Klick aufnehmen, umbenennen und wieder anhören. Statt Sprachmemos.")),
     ("arbeiten", "PDF Arranger", "apt", "pdfarranger", "com.github.jeromerobert.pdfarranger.desktop",
      _("PDF-Seiten ziehen, drehen, löschen und zusammenfügen, wie in der Vorschau.")),
     ("arbeiten", "Obsidian", "flatpak", "md.obsidian.Obsidian", "", _("Notizen und Wissen ordnen. Statt Notizen.")),

@@ -1,0 +1,393 @@
+--- thunar/thunar-details-view.c
++++ thunar/thunar-details-view.c
+@@ -1201,7 +1201,7 @@ thunar_details_view_highlight_option_changed (ThunarDetailsView *details_view)
+         continue;
+       gtk_tree_view_column_set_cell_data_func (GTK_TREE_VIEW_COLUMN (details_view->columns[column]),
+                                                GTK_CELL_RENDERER (details_view->renderers[column]),
+-                                               function, NULL, NULL);
++                                               function, details_view, NULL);
+     }
+ }
+ 
+--- thunar/thunar-preferences.c
++++ thunar/thunar-preferences.c
+@@ -105,6 +105,8 @@ enum
+   PROP_MISC_SINGLE_CLICK_TIMEOUT,
+   PROP_MISC_SMALL_TOOLBAR_ICONS,
+   PROP_MISC_TOOLBAR_STYLE,
++  PROP_MISC_SPRING_FOLDERS,
++  PROP_MISC_TAG_ROW_COLOR,
+   PROP_MISC_TOOLBAR_FILES,
+   PROP_LAST_GALLERY_VIEW_ZOOM_LEVEL,
+   PROP_LAST_COLUMN_VIEW_WIDTH,
+@@ -893,6 +895,30 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
+                             FALSE,
+                             EXO_PARAM_READWRITE);
+ 
++  /**
++   * ThunarPreferences:misc-spring-folders:
++   *
++   * boskoop: folders open by themselves when files are held over them while dragging.
++   **/
++  preferences_props[PROP_MISC_SPRING_FOLDERS] =
++      g_param_spec_boolean ("misc-spring-folders",
++                            NULL,
++                            NULL,
++                            TRUE,
++                            EXO_PARAM_READWRITE);
++
++  /**
++   * ThunarPreferences:misc-tag-row-color:
++   *
++   * boskoop: tint the whole row (or name) of a file in the colour of its tag.
++   **/
++  preferences_props[PROP_MISC_TAG_ROW_COLOR] =
++      g_param_spec_boolean ("misc-tag-row-color",
++                            NULL,
++                            NULL,
++                            FALSE,
++                            EXO_PARAM_READWRITE);
++
+   /**
+    * ThunarPreferences:misc-toolbar-style:
+    *
+--- thunar/thunar-standard-view.c
++++ thunar/thunar-standard-view.c
+@@ -322,6 +322,14 @@ static void                 thunar_standard_view_cell_layout_data_func
+                                                                                     GtkTreeIter              *iter,
+                                                                                     gpointer                  data);
+ 
++static void                 thunar_standard_view_spring_ziel                       (ThunarStandardView       *standard_view,
++                                                                                    ThunarFile               *file);
++static void                 thunar_standard_view_spring_verlassen                  (ThunarStandardView       *standard_view);
++static void                 thunar_standard_view_tag_farbe_changed                 (ThunarStandardView       *standard_view);
++
++/* boskoop: files are being dragged from one of our views right now */
++static gboolean boskoop_zieht = FALSE;
++
+ struct _ThunarStandardViewPrivate
+ {
+   /* current directory of the view */
+@@ -357,6 +365,16 @@ struct _ThunarStandardViewPrivate
+   guint                   drop_occurred : 1;   /* whether the data was dropped */
+   GList                  *drop_file_list;      /* the list of URIs that are contained in the drop data */
+ 
++  /* boskoop: folders spring open while dragging (like the Finder since Mac OS 8) */
++  ThunarFile             *spring_file;         /* the folder the files are held over */
++  ThunarFile             *spring_zurueck;      /* where the drag came in: back there if nothing is dropped */
++  guint                   spring_timer_id;
++  guint                   spring_zurueck_id;
++  gboolean                spring_eigen;        /* the files come from one of our own windows */
++
++  /* boskoop: tint files in the colour of their tag */
++  gboolean                tag_farbe;
++
+   /* the "new-files" closure, which is used to select files whenever
+    * new files are created by a ThunarJob associated with this view
+    */
+@@ -1082,6 +1100,14 @@ thunar_standard_view_finalize (GObject *object)
+   /* release the drag path list (just in case the drag-end wasn't fired before) */
+   thunar_g_list_free_full (standard_view->priv->drag_g_file_list);
+ 
++  /* boskoop: spring-loaded folders */
++  if (standard_view->priv->spring_timer_id != 0)
++    g_source_remove (standard_view->priv->spring_timer_id);
++  if (standard_view->priv->spring_zurueck_id != 0)
++    g_source_remove (standard_view->priv->spring_zurueck_id);
++  g_clear_object (&standard_view->priv->spring_file);
++  g_clear_object (&standard_view->priv->spring_zurueck);
++
+   /* release the drop path list (just in case the drag-leave wasn't fired before) */
+   thunar_g_list_free_full (standard_view->priv->drop_file_list);
+ 
+@@ -1312,6 +1338,9 @@ thunar_standard_view_realize (GtkWidget *widget)
+   g_object_bind_property (G_OBJECT (standard_view->preferences), "misc-thumbnail-draw-frames", G_OBJECT (standard_view), "thumbnail-draw-frames", G_BINDING_SYNC_CREATE);
+ 
+   /* apply/unapply the highlights to name & icon renderers whenever the property changes */
++  g_signal_connect_object (standard_view->preferences, "notify::misc-tag-row-color",
++                           G_CALLBACK (thunar_standard_view_tag_farbe_changed), standard_view, G_CONNECT_SWAPPED);
++  thunar_standard_view_tag_farbe_changed (standard_view);
+   g_signal_connect_swapped (standard_view->preferences, "notify::misc-highlighting-enabled",
+                             G_CALLBACK (thunar_standard_view_highlight_option_changed), standard_view);
+   thunar_standard_view_highlight_option_changed (standard_view);
+@@ -2200,6 +2229,10 @@ thunar_standard_view_get_dest_actions (ThunarStandardView *standard_view,
+   /* do the item highlighting */
+   (*THUNAR_STANDARD_VIEW_GET_CLASS (standard_view)->highlight_path) (standard_view, path);
+ 
++  /* boskoop: hold the files over a folder and it opens (@file_return is set when they have been dropped) */
++  if (file_return == NULL)
++    thunar_standard_view_spring_ziel (standard_view, path != NULL ? file : NULL);
++
+   /* tell Gdk whether we can drop here */
+   gdk_drag_status (context, action, timestamp);
+ 
+@@ -3077,6 +3110,12 @@ thunar_standard_view_drag_drop (GtkWidget          *view,
+    */
+   standard_view->priv->drop_occurred = TRUE;
+ 
++  /* boskoop: dropped, so the window stays where it is */
++  if (standard_view->priv->spring_zurueck_id != 0)
++    g_source_remove (standard_view->priv->spring_zurueck_id);
++  standard_view->priv->spring_zurueck_id = 0;
++  g_clear_object (&standard_view->priv->spring_zurueck);
++
+   /* request the drag data from the source (initiates
+    * saving in case of XdndDirectSave).
+    */
+@@ -3477,6 +3516,145 @@ thunar_standard_view_drag_leave (GtkWidget          *widget,
+ 
+   /* disable the highlighting of the items in the view */
+   (*THUNAR_STANDARD_VIEW_GET_CLASS (standard_view)->highlight_path) (standard_view, NULL);
++
++  /* boskoop: back to the first folder unless the files are dropped or come back */
++  thunar_standard_view_spring_verlassen (standard_view);
++}
++
++
++
++/* ---- boskoop: spring-loaded folders ----
++ * Files held over a folder for a moment open it in the same window, again and again, until they are dropped.
++ * If the drag leaves the window or is cancelled, the window returns to the folder it showed before. */
++
++static gboolean
++thunar_standard_view_spring_oeffnen (gpointer user_data)
++{
++  ThunarStandardView *standard_view = THUNAR_STANDARD_VIEW (user_data);
++  ThunarFile         *file = standard_view->priv->spring_file;
++  ThunarFile         *hier = thunar_navigator_get_current_directory (THUNAR_NAVIGATOR (standard_view));
++
++  standard_view->priv->spring_timer_id = 0;
++  standard_view->priv->spring_file = NULL;
++
++  if (file != NULL && hier != NULL && file != hier)
++    {
++      if (standard_view->priv->spring_zurueck == NULL)
++        standard_view->priv->spring_zurueck = g_object_ref (hier);
++      standard_view->priv->spring_eigen = boskoop_zieht;
++      (*THUNAR_STANDARD_VIEW_GET_CLASS (standard_view)->highlight_path) (standard_view, NULL);
++      g_object_set (G_OBJECT (standard_view->icon_renderer), "drop-file", NULL, NULL);
++      thunar_navigator_change_directory (THUNAR_NAVIGATOR (standard_view), file);
++    }
++  if (file != NULL)
++    g_object_unref (file);
++
++  return G_SOURCE_REMOVE;
++}
++
++
++
++/* the files are held over @file now (a folder that takes them), or over nothing that could open (%NULL) */
++static void
++thunar_standard_view_spring_ziel (ThunarStandardView *standard_view,
++                                  ThunarFile         *file)
++{
++  gboolean an;
++
++  /* the drag is (back) inside */
++  if (standard_view->priv->spring_zurueck_id != 0)
++    {
++      g_source_remove (standard_view->priv->spring_zurueck_id);
++      standard_view->priv->spring_zurueck_id = 0;
++    }
++
++  if (file != NULL && (standard_view->priv->drop_occurred || !thunar_file_is_directory (file)))
++    file = NULL;
++  if (file == standard_view->priv->spring_file)
++    return;
++
++  if (standard_view->priv->spring_timer_id != 0)
++    {
++      g_source_remove (standard_view->priv->spring_timer_id);
++      standard_view->priv->spring_timer_id = 0;
++    }
++  g_clear_object (&standard_view->priv->spring_file);
++
++  if (file == NULL)
++    return;
++  g_object_get (G_OBJECT (standard_view->preferences), "misc-spring-folders", &an, NULL);
++  if (!an)
++    return;
++  standard_view->priv->spring_file = g_object_ref (file);
++  standard_view->priv->spring_timer_id = g_timeout_add (800, thunar_standard_view_spring_oeffnen, standard_view);
++}
++
++
++
++/* is the mouse button still held and the pointer inside of the view? (a drag of ours can also be cancelled with Esc) */
++static gboolean
++thunar_standard_view_spring_noch_da (ThunarStandardView *standard_view)
++{
++  GtkWidget       *widget = GTK_WIDGET (standard_view);
++  GdkWindow       *window = gtk_widget_get_window (widget);
++  GdkModifierType  tasten = 0;
++  GtkAllocation    a;
++  gint             x, y;
++
++  if (window == NULL || (standard_view->priv->spring_eigen && !boskoop_zieht))
++    return FALSE;
++  gdk_window_get_device_position (window, gdk_seat_get_pointer (gdk_display_get_default_seat (gtk_widget_get_display (widget))),
++                                  &x, &y, &tasten);
++  gtk_widget_get_allocation (widget, &a);
++  if (!gtk_widget_get_has_window (widget))
++    {
++      x -= a.x;
++      y -= a.y;
++    }
++
++  return (tasten & (GDK_BUTTON1_MASK | GDK_BUTTON2_MASK | GDK_BUTTON3_MASK)) != 0
++         && x >= 0 && y >= 0 && x < a.width && y < a.height;
++}
++
++
++
++static gboolean
++thunar_standard_view_spring_heim (gpointer user_data)
++{
++  ThunarStandardView *standard_view = THUNAR_STANDARD_VIEW (user_data);
++  ThunarFile         *heim = standard_view->priv->spring_zurueck;
++
++  /* only between two columns of the column view: wait, the files are still held over this view */
++  if (thunar_standard_view_spring_noch_da (standard_view))
++    return G_SOURCE_CONTINUE;
++
++  standard_view->priv->spring_zurueck_id = 0;
++  standard_view->priv->spring_zurueck = NULL;
++  if (heim != NULL)
++    {
++      thunar_navigator_change_directory (THUNAR_NAVIGATOR (standard_view), heim);
++      g_object_unref (heim);
++    }
++
++  return G_SOURCE_REMOVE;
++}
++
++
++
++static void
++thunar_standard_view_spring_verlassen (ThunarStandardView *standard_view)
++{
++  thunar_standard_view_spring_ziel (standard_view, NULL);
++  if (standard_view->priv->spring_zurueck != NULL)
++    standard_view->priv->spring_zurueck_id = g_timeout_add (700, thunar_standard_view_spring_heim, standard_view);
++}
++
++
++
++gboolean
++thunar_standard_view_boskoop_zieht (void)
++{
++  return boskoop_zieht;
+ }
+ 
+ 
+@@ -3536,6 +3714,9 @@ thunar_standard_view_drag_motion (GtkWidget          *view,
+           /* do the item highlighting */
+           (*THUNAR_STANDARD_VIEW_GET_CLASS (standard_view)->highlight_path) (standard_view, path);
+ 
++          /* boskoop: hold the file over a folder and it opens */
++          thunar_standard_view_spring_ziel (standard_view, path != NULL ? file : NULL);
++
+           /* cleanup */
+           if (G_LIKELY (file != NULL))
+             g_object_unref (G_OBJECT (file));
+@@ -3582,6 +3763,8 @@ thunar_standard_view_drag_begin (GtkWidget          *view,
+   gint             size;
+   gint             scale_factor;
+ 
++  boskoop_zieht = TRUE;
++
+   /* release the drag path list (just in case the drag-end wasn't fired before) */
+   thunar_g_list_free_full (standard_view->priv->drag_g_file_list);
+ 
+@@ -3650,6 +3833,8 @@ thunar_standard_view_drag_end (GtkWidget          *view,
+                                GdkDragContext     *context,
+                                ThunarStandardView *standard_view)
+ {
++  boskoop_zieht = FALSE;
++
+   /* stop any running drag autoscroll timer */
+   if (G_UNLIKELY (standard_view->priv->drag_scroll_timer_id != 0))
+     g_source_remove (standard_view->priv->drag_scroll_timer_id);
+@@ -4805,10 +4990,46 @@ thunar_standard_view_highlight_option_changed (ThunarStandardView *standard_view
+ 
+   gtk_cell_layout_set_cell_data_func (layout,
+                                       standard_view->icon_renderer,
+-                                      function, NULL, NULL);
++                                      function, standard_view, NULL);
+   gtk_cell_layout_set_cell_data_func (layout,
+                                       standard_view->name_renderer,
+-                                      function, NULL, NULL);
++                                      function, standard_view, NULL);
++}
++
++
++
++static void
++thunar_standard_view_tag_farbe_changed (ThunarStandardView *standard_view)
++{
++  g_object_get (G_OBJECT (standard_view->preferences), "misc-tag-row-color", &standard_view->priv->tag_farbe, NULL);
++  if (gtk_bin_get_child (GTK_BIN (standard_view)) != NULL)
++    gtk_widget_queue_draw (gtk_bin_get_child (GTK_BIN (standard_view)));
++}
++
++
++
++/* boskoop: the colour of the tag set last (like the labels in the Finder until 2013), %NULL without a tag */
++static const gchar*
++thunar_standard_view_tag_farbe (ThunarFile *file)
++{
++  static const gchar *farben[][2] = {
++    { "boskoop-tag-rot", "rgba(255,69,58,0.30)" },    { "boskoop-tag-orange", "rgba(255,149,0,0.30)" },
++    { "boskoop-tag-gelb", "rgba(255,204,0,0.34)" },   { "boskoop-tag-gruen", "rgba(48,193,88,0.28)" },
++    { "boskoop-tag-blau", "rgba(10,122,255,0.24)" },  { "boskoop-tag-lila", "rgba(175,82,222,0.26)" },
++    { "boskoop-tag-grau", "rgba(142,142,147,0.30)" },
++  };
++  const gchar *farbe = NULL;
++  GList       *embleme = thunar_file_get_emblem_names (file);
++  GList       *lp;
++  guint        i;
++
++  for (lp = embleme; lp != NULL; lp = lp->next)
++    for (i = 0; i < G_N_ELEMENTS (farben); i++)
++      if (g_strcmp0 (lp->data, farben[i][0]) == 0)
++        farbe = farben[i][1];
++  g_list_free (embleme);
++
++  return farbe;
+ }
+ 
+ 
+@@ -4827,6 +5048,10 @@ thunar_standard_view_cell_layout_data_func (GtkCellLayout   *layout,
+   background = thunar_file_get_metadata_setting (file, "highlight-color-background");
+   foreground = thunar_file_get_metadata_setting (file, "highlight-color-foreground");
+ 
++  /* boskoop: the whole row in the colour of the tag */
++  if (background == NULL && data != NULL && THUNAR_STANDARD_VIEW (data)->priv->tag_farbe)
++    background = thunar_standard_view_tag_farbe (file);
++
+   /* boskoop: versteckte Dateien wie am Mac blass/grau darstellen */
+   if (foreground == NULL && thunar_file_is_hidden (file))
+     foreground = "rgba(140,140,140,0.95)";
+--- thunar/thunar-standard-view.h
++++ thunar/thunar-standard-view.h
+@@ -173,6 +173,8 @@ struct _ThunarStandardView
+ 
+ GType               thunar_standard_view_get_type              (void) G_GNUC_CONST;
+ 
++gboolean            thunar_standard_view_boskoop_zieht         (void);
++
+ void                thunar_standard_view_context_menu          (ThunarStandardView       *standard_view);
+ void                thunar_standard_view_queue_popup           (ThunarStandardView       *standard_view,
+                                                                 GdkEventButton           *event);
+--- thunar/thunar-window.c
++++ thunar/thunar-window.c
+@@ -5370,7 +5370,8 @@ thunar_window_set_current_directory (ThunarWindow *window,
+         }
+       else /* change the view type if necessary, and set the current directory */
+         {
+-          if (window->view != NULL && window->view_type != type)
++          /* boskoop: not while files are dragged from here (spring-loaded folders), the drag needs its view */
++          if (window->view != NULL && window->view_type != type && !thunar_standard_view_boskoop_zieht ())
+             thunar_window_replace_view (window, window->view, type);
+ 
+           window->current_directory = current_directory;

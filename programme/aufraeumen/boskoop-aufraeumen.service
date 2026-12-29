@@ -1,0 +1,8 @@
+[Unit]
+Description=boskoop: Ordner aufräumen und alten Papierkorb leeren
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/boskoop-aufraeumen
+Nice=15
+IOSchedulingClass=idle

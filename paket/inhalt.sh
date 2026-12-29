@@ -657,6 +657,32 @@ ln -sf ../50-boskoop-firewall "$R/etc/NetworkManager/dispatcher.d/pre-down.d/50-
 # Tempo und Datenschutz (Systemarbeiten fuer die Systemeinstellungen, per pkexec)
 put $C/programme/besser/boskoop-pflege usr/local/sbin/boskoop-pflege 755
 put $C/programme/besser/at.macfixer.boskoop-pflege.policy usr/share/polkit-1/actions/at.macfixer.boskoop-pflege.policy 644
+# Zeitplan: zu festen Zeiten aufwachen (Systemdienst) und schlafen gehen (Timer im Konto); beides erst nach dem
+# Einschalten unter Systemeinstellungen > Batterie > Zeitplan
+ZP=$C/programme/zeitplan
+put $ZP/boskoop-wecken usr/local/sbin/boskoop-wecken 755
+put $ZP/boskoop-wecken.timer etc/systemd/system/boskoop-wecken.timer 644
+put $ZP/boskoop-wecken.service etc/systemd/system/boskoop-wecken.service 644
+put $ZP/boskoop-wecken-aus.service etc/systemd/system/boskoop-wecken-aus.service 644
+put $ZP/at.macfixer.boskoop-wecken.policy usr/share/polkit-1/actions/at.macfixer.boskoop-wecken.policy 644
+put $ZP/boskoop-schlafenszeit usr/local/bin/boskoop-schlafenszeit 755
+put $ZP/boskoop-schlafenszeit.timer usr/lib/systemd/user/boskoop-schlafenszeit.timer 644
+put $ZP/boskoop-schlafenszeit.service usr/lib/systemd/user/boskoop-schlafenszeit.service 644
+# Ordner, die sich selbst aufraeumen (Timer im Konto, erst nach dem Einschalten unter Allgemein > Speicher)
+AR=$C/programme/aufraeumen
+put $AR/boskoop-aufraeumen usr/local/bin/boskoop-aufraeumen 755
+put $AR/boskoop-aufraeumen.timer usr/lib/systemd/user/boskoop-aufraeumen.timer 644
+put $AR/boskoop-aufraeumen.service usr/lib/systemd/user/boskoop-aufraeumen.service 644
+# Ordner und Drucker im Zuhause-Netz teilen (erst nach dem Einschalten unter Allgemein > Teilen)
+put $C/programme/heimnetz/boskoop-heimnetz usr/local/sbin/boskoop-heimnetz 755
+put $C/programme/heimnetz/at.macfixer.boskoop-heimnetz.policy usr/share/polkit-1/actions/at.macfixer.boskoop-heimnetz.policy 644
+# Streuobstwiese: alte Mac-Systeme im Browser besuchen (nur ein Verweis auf infinitemac.org)
+put $C/programme/streuobstwiese/boskoop-streuobstwiese.desktop usr/share/applications/boskoop-streuobstwiese.desktop 644
+put $C/programme/pixel-symbole/symbole/streuobstwiese.svg usr/share/icons/hicolor/scalable/apps/boskoop-streuobstwiese.svg 644
+# Fensterbrett (kleine Helfer ueber dem Schreibtisch, wie das Dashboard)
+put $C/programme/fensterbrett/boskoop-fensterbrett usr/local/bin/boskoop-fensterbrett 755
+put $C/programme/fensterbrett/boskoop-fensterbrett.desktop usr/share/applications/boskoop-fensterbrett.desktop 644
+put $C/programme/pixel-symbole/symbole/fensterbrett.svg usr/share/icons/hicolor/scalable/apps/boskoop-fensterbrett.svg 644
 # Mac retten (Dateien retten, Start reparieren, Rettungs-Stick); Symbol auf dem Schreibtisch nur in der Live-Sitzung
 put $C/programme/besser/boskoop-rettung usr/local/bin/boskoop-rettung 755
 put $C/programme/besser/boskoop-rettung.desktop usr/share/applications/boskoop-rettung.desktop 644
