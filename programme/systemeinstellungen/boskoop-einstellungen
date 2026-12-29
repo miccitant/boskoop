@@ -15,6 +15,7 @@ Aufruf:
 import colorsys
 import configparser
 import contextlib
+import datetime
 import gettext
 import glob
 import importlib.machinery
@@ -2177,6 +2178,143 @@ def su_schritt_text(su):
     return _("Updates werden vorbereitet …")
 
 
+def su_teil(art, titel, punkte):
+    """Eine Zeile "was kommt" / "was kam": Symbol, Ueberschrift, Neues und Einzelheiten zum Aufklappen."""
+    h = Gtk.Box(spacing=10)
+    k = Kachel(*SU_KACHEL[art], 24)
+    k.set_valign(Gtk.Align.START)          # neben der Ueberschrift, nicht mitten im Text
+    h.pack_start(k, False, False, 0)
+    v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    v.pack_start(label(titel, wrap=True), False, False, 0)
+    if art == "boskoop":
+        kurz, _alle = punkte
+        for p in kurz[:4]:
+            v.pack_start(label("• " + p, "dim klein", wrap=True), False, False, 0)
+        # "Mehr anzeigen" nur fuer das, was oben noch nicht steht (sonst stand alles zweimal da)
+        punkte = ["• " + p for p in kurz[4:]]
+    if punkte:
+        ex = Gtk.Expander(label=_("Mehr anzeigen") if art == "boskoop" else _("Details"))
+        ex.get_style_context().add_class("klein")
+        t = label("\n".join(punkte[:200]), "dim klein", wrap=True)
+        t.set_selectable(True)
+        ex.add(t)
+        v.pack_start(ex, False, False, 0)
+    h.pack_start(v, True, True, 0)
+    return h
+
+
+# ---------------------------------------------------------------- Update-Verlauf (was wurde wann aktualisiert)
+SV_TAGE = 20            # so viele Tage auf einmal zeigen
+
+
+def sv_modul():
+    """updateverlauf.py: im Paket unter /usr/share/boskoop/lib, im Repo neben boskoop-aktualisieren."""
+    for o in ("/usr/share/boskoop/lib",
+              os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "softwareupdate")):
+        if os.path.exists(os.path.join(o, "updateverlauf.py")):
+            if o not in sys.path:
+                sys.path.append(o)
+            break
+    import updateverlauf
+    return updateverlauf
+
+
+def sv_datum(tag):
+    """(2026, 12, 28) -> Heute, Gestern, 28. Dezember, mit Jahr nur bei frueheren Jahren."""
+    d, heute = datetime.date(*tag), datetime.date.today()
+    if d == heute:
+        return _("Heute")
+    if d == heute - datetime.timedelta(days=1):
+        return _("Gestern")
+    monat = MONATE[d.month - 1]
+    text = "%d. %s" % (d.day, monat) if DEUTSCH else "%s %d" % (monat, d.day)
+    if d.year != heute.year:
+        text += (" %d" if DEUTSCH else ", %d") % d.year
+    return text
+
+
+def sv_zeilen(e):
+    """Ein Tag aus updateverlauf.lesen() als Zeilen fuer su_teil(): (art, titel, punkte)."""
+    def wechsel(g, name=None):
+        return "%s: %s → %s" % (name or g["name"], g["alt"], g["neu"])
+
+    zeilen = []
+    b = e["boskoop"]
+    if b:
+        grund, _p, bau = b["neu"].partition("+")
+        zeilen.append(("boskoop", _("boskoop %s") % ("%s (%s)" % (grund, bau) if bau else grund), (b["punkte"], [])))
+    if e["angepasst"]:
+        zeilen.append(("angepasst", anz(len(e["angepasst"]), "{n} von boskoop verbessertes Programm",
+                                        "{n} von boskoop verbesserte Programme"),
+                       [wechsel(g, "%s (%s)" % (SU_ANGEPASST_NAME[g["name"]], g["name"])
+                                if g["name"] in SU_ANGEPASST_NAME else None) for g in e["angepasst"]]))
+    rest = e["kernel"] + e["paket"]
+    if rest:
+        titel = anz(len(rest), "{n} Update für Linux Mint und Programme", "{n} Updates für Linux Mint und Programme")
+        if e["kernel"]:
+            titel += " · " + _("mit neuem Systemkern")
+        zeilen.append(("system", titel, [wechsel(g) for g in rest]))
+    if e["apps"]:
+        zeilen.append(("flatpak", anz(len(e["apps"]), "{n} Programm aus Flathub", "{n} Programme aus Flathub"),
+                       e["apps"] + e["grundlagen"]))
+    elif e["grundlagen"]:
+        zeilen.append(("flatpak", _("Bausteine für Programme aus Flathub"), e["grundlagen"]))
+    return zeilen
+
+
+def bereich_updateverlauf(_fenster):
+    s = seite()
+    warten = Gtk.Box(spacing=10)
+    warten.set_halign(Gtk.Align.CENTER)
+    warten.set_margin_top(40)
+    rad = Gtk.Spinner()
+    rad.start()
+    warten.pack_start(rad, False, False, 0)
+    warten.pack_start(label(_("Verlauf wird geladen …"), "dim"), False, False, 0)
+    s.pack_start(warten, False, False, 0)
+
+    def tag_kasten(e):
+        aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        aussen.pack_start(label(sv_datum(e["tag"]), "gruppentitel"), False, False, 0)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.get_style_context().add_class("gruppe")
+        box.get_style_context().add_class("kopfkasten")
+        for z in sv_zeilen(e):
+            box.pack_start(su_teil(*z), False, False, 0)
+        aussen.pack_start(box, False, False, 0)
+        return aussen
+
+    def zeigen(tage):
+        if s.get_parent() is None:
+            return False                # Seite schon verlassen
+        s.remove(warten)
+        if not tage:
+            s.pack_start(gruppe(zeile(_("Verlauf ließ sich nicht laden") if tage is None
+                                      else _("Noch keine Updates installiert"))), False, False, 0)
+            s.show_all()
+            return False
+        liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        s.pack_start(liste, False, False, 0)
+        offen = list(tage)
+        mehr = knopf(_("Ältere anzeigen"), lambda: weiter())
+        leiste = knopfleiste(mehr)
+
+        def weiter():
+            for e in offen[:SV_TAGE]:
+                liste.pack_start(tag_kasten(e), False, False, 0)
+            del offen[:SV_TAGE]
+            liste.show_all()
+            leiste.set_visible(bool(offen))
+        s.pack_start(leiste, False, False, 0)
+        s.pack_start(hinweis(_("Zeigt alle Updates etwa der letzten zwölf Monate, auch die automatischen.")),
+                     False, False, 0)
+        s.show_all()
+        weiter()
+        return False
+    im_hintergrund(lambda: sv_modul().lesen(DEUTSCH), zeigen)
+    return s
+
+
 def bereich_softwareupdate(fenster):
     su = SOFTWAREUPDATE
     s = seite()
@@ -2254,27 +2392,7 @@ def bereich_softwareupdate(fenster):
             box = kasten(kopfzeile(("blau", "software-update-available-symbolic"), _("Updates verfügbar"),
                                    suchzeile()))
             for art, titel, punkte in teile:
-                h = Gtk.Box(spacing=10)
-                k = Kachel(*SU_KACHEL[art], 24)
-                k.set_valign(Gtk.Align.START)          # neben der Ueberschrift, nicht mitten im Text
-                h.pack_start(k, False, False, 0)
-                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-                v.pack_start(label(titel, wrap=True), False, False, 0)
-                if art == "boskoop":
-                    kurz, alle = punkte
-                    for p in kurz[:4]:
-                        v.pack_start(label("• " + p, "dim klein", wrap=True), False, False, 0)
-                    # "Mehr anzeigen" nur fuer das, was oben noch nicht steht (sonst stand alles zweimal da)
-                    punkte = ["• " + p for p in kurz[4:]]
-                if punkte:
-                    ex = Gtk.Expander(label=_("Mehr anzeigen") if art == "boskoop" else _("Details"))
-                    ex.get_style_context().add_class("klein")
-                    t = label("\n".join(punkte[:200]), "dim klein", wrap=True)
-                    t.set_selectable(True)
-                    ex.add(t)
-                    v.pack_start(ex, False, False, 0)
-                h.pack_start(v, True, True, 0)
-                box.pack_start(h, False, False, 0)
+                box.pack_start(su_teil(art, titel, punkte), False, False, 0)
             hinweise = []
             if any(g["art"] == "kernel" for g in erg.get("apt", [])):
                 hinweise.append(_("Danach ist ein Neustart nötig."))
@@ -2356,6 +2474,9 @@ def bereich_softwareupdate(fenster):
     s.connect("destroy", lambda *_a: geaendert in su.beobachter and su.beobachter.remove(geaendert))
     bauen()
     merk["gebaut"] = su.zustand
+
+    s.pack_start(gruppe(zeile(_("Update-Verlauf"), unter=_("Was wann aktualisiert wurde und was neu war."), pfeil=True,
+                              bei_klick=lambda: fenster.zeige("allgemein/softwareupdate/verlauf"))), False, False, 0)
 
     # Automatisch aktualisieren (Mints Zeitplan: einmal am Tag, nur am Strom oder mit vollem Akku)
     meldung = label("", "dim fuss", wrap=True)
@@ -8672,7 +8793,7 @@ BEREICHE = [
      ("batterie", _("Batterie"), "gruen", "battery-full-symbolic",
       _("batterie akku laden limit leise ausgewogen power energie energiemodus strom lüfter bericht zustand restlaufzeit"), bereich_batterie)],
     [("allgemein", _("Allgemein"), "grau", "emblem-system-symbolic",
-      _("allgemein info über update speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart "
+      _("allgemein info über update verlauf speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart "
         "tempo schnell langsam aufräumen"),
       bereich_allgemein),
      ("leistung", _("Leistung"), "rot", "power-profile-performance-symbolic",
@@ -8723,6 +8844,7 @@ BEREICHE = [
 UNTERSEITEN = {
     "allgemein/info": (_("Info"), bereich_info),
     "allgemein/softwareupdate": (_("Softwareupdate"), bereich_softwareupdate),
+    "allgemein/softwareupdate/verlauf": (_("Update-Verlauf"), bereich_updateverlauf),
     "allgemein/speicher": (C_("Festplatte", "Speicher"), bereich_speicher),
     "allgemein/anmeldeobjekte": (_("Anmeldeobjekte"), bereich_anmeldeobjekte),
     "allgemein/sprache": (_("Sprache & Region"), bereich_sprache),

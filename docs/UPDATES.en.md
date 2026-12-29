@@ -33,6 +33,7 @@ Every now and then Linux Mint ships its own updates for exactly these programs. 
 ## What does this mean for you?
 
 - Install updates with one click via Apple menu > Software Update, no password. That's all. If you like, switch on "Update automatically" there.
+- What was updated when, and what was new, is listed there under "Update History".
 - Your Mac tweaks stay, even after big Mint updates.
 - You keep getting security updates until 2029.
 - Installed boskoop 22.3, 22.3.1 or 22.3.2? Then switch on boskoop updates once, otherwise you won't get any of this: [here's how](../README.en.md#switch-on-updates). From 22.3.3 on it is built in.

@@ -33,6 +33,7 @@ Linux Mint bringt für genau diese Programme ab und zu selbst Updates. Ohne Vork
 ## Was heißt das für dich?
 
 - Du installierst Updates mit einem Klick über Apfelmenü > Softwareupdate, ohne Passwort. Mehr nicht. Wer mag, schaltet dort „Automatisch aktualisieren“ ein.
+- Was wann aktualisiert wurde und was dabei neu war, steht dort unter „Update-Verlauf“.
 - Deine Mac-Anpassungen bleiben, auch nach großen Mint-Updates.
 - Sicherheitsupdates bekommst du weiter, bis 2029.
 - Du hast boskoop 22.3, 22.3.1 oder 22.3.2 installiert? Dann schalte die boskoop-Updates einmal ein, sonst bekommst du das alles nicht: [so geht's](../README.md#updates-einschalten). Ab 22.3.3 ist es eingebaut.

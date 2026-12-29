@@ -22,6 +22,12 @@ Teile:
   Administrator-Passwort gefragt.
 - Seite in `programme/systemeinstellungen/boskoop-einstellungen` (`bereich_softwareupdate`, Zustand bleibt beim
   Seitenwechsel erhalten; Flatpaks im eigenen Konto aktualisiert sie selbst).
+- `updateverlauf.py` (`/usr/share/boskoop/lib`) + Unterseite **Update-Verlauf** (`bereich_updateverlauf`): was wann
+  aktualisiert wurde, je Tag, bei boskoop mit den Neuigkeiten. Schreibt nichts mit, sondern liest `/var/log/dpkg.log*`
+  (alle Pakete, auch automatische Updates und Mints Aktualisierungsverwaltung; logrotate hebt 12 Monate auf), die
+  Meldungen von Flatpak im Journal und `/usr/share/boskoop/neuigkeiten.json` (beim Paketbau aus `paket/neu`). Mints
+  eigener Verlauf (Aktualisierungsverwaltung > Ansicht) ist eine Paketliste und kennt nur Flatpaks, die Mint selbst
+  aktualisiert hat. Firmware steht nicht im Verlauf. Prüfen: `pruefen-verlauf.py`.
 - `boskoop-softwareupdate`: öffnet die Seite (`--jetzt` installiert gleich). Mit `--melder` (Autostart, nur für
   Administratoren, nicht auf dem Live-Stick) sieht es 15 Minuten nach der Anmeldung und dann alle 6 Stunden nach
   und meldet neue Updates mit „Jetzt aktualisieren“; nach einem Update, das einen Neustart braucht, erinnert es
@@ -31,7 +37,8 @@ Teile:
 Mints Aktualisierungsverwaltung bleibt für Fortgeschrittene da („Erweitert …“ auf der Seite).
 
 Prüfbilder ohne echte Updates: `BOSKOOP_SU_PROBE=datei.json boskoop-einstellungen --bild bild.png allgemein/softwareupdate`
-(Format wie die letzte Zeile von `boskoop-aktualisieren suchen`, optional `"_zustand": {...}`).
+(Format wie die letzte Zeile von `boskoop-aktualisieren suchen`, optional `"_zustand": {...}`). Für den Verlauf: `BOSKOOP_SU_VERLAUF=ordner` und Seite
+`allgemein/softwareupdate/verlauf` (Ordner mit `dpkg.log`, `flatpak.json`, `quellen.json`, `namen.json`, `neuigkeiten.json`).
 
 English: one-click Software Update like on a Mac (Apple menu > Software Update). Searches by itself, explains what
 comes, installs apt + Flatpak + firmware with one button and a progress bar, no password for admins in their own

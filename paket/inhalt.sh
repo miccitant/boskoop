@@ -613,6 +613,7 @@ put $C/programme/systemeinstellungen/boskoop-fokus.timer usr/lib/systemd/user/bo
 # Administratoren brauchen in ihrer eigenen Sitzung kein Passwort dafuer (polkit-Regel)
 SU=$C/programme/softwareupdate
 put $SU/boskoop-aktualisieren usr/local/sbin/boskoop-aktualisieren 755
+put $SU/updateverlauf.py usr/share/boskoop/lib/updateverlauf.py 644
 put $SU/boskoop-softwareupdate usr/local/bin/boskoop-softwareupdate 755
 put $SU/boskoop-softwareupdate.desktop usr/share/applications/boskoop-softwareupdate.desktop 644
 put $SU/autostart-boskoop-softwareupdate.desktop etc/xdg/autostart/boskoop-softwareupdate.desktop 644
