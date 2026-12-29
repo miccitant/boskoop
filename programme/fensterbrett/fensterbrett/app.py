@@ -7,6 +7,7 @@ import time
 from .lager import Lager
 
 HILFE = """boskoop-fensterbrett                 Fensterbrett auf oder zu
+  --taste=MILLISEKUNDEN               dasselbe für ein Tastenkürzel: Halten zählt nur einmal
   --bibliothek                       Widgets aussuchen
   --dazu ART[:GROESSE] [--brett]     Widget dazulegen (am Schreibtisch oder am Fensterbrett)
   --setze NAME=WERT ...              stil=auto|hell|dunkel|glas  zoom=0.85|1|1.2  tisch=1|0
@@ -77,11 +78,13 @@ def _programm(argv):
     from gi.repository import Gdk, Gio, GLib, Gtk
     from . import bilder, quellen, raster
     from .kern import _
+    from .taste import Taste
 
     class Programm(Gtk.Application):
         def __init__(self):
             super().__init__(application_id="at.macfixer.boskoop.fensterbrett", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
             self.lager = self.tisch = self.brett = self.bib = None
+            self.taste = Taste()
             self.gehalten = False
 
         def do_startup(self):
@@ -126,6 +129,9 @@ def _programm(argv):
                 self._dazu_text(a)
             elif not a:
                 self.brett.umschalten()
+            elif a[0].startswith("--taste="):
+                if self.taste.neu(int(a[0][8:]) if a[0][8:].isdecimal() else int(time.time() * 1000)):
+                    self.brett.umschalten()
             else:
                 zeile.printerr(HILFE + "\n")
                 return 1

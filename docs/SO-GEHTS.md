@@ -121,7 +121,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | AirDrop | Brieftaube (LocalSend), ohne App am iPhone: „Mit dem iPhone teilen“ (QR-Code) |
 | Teilen im Rechtsklick | Rechtsklick auf Dateien, „Teilen“: Mail, Brieftaube oder iPhone |
 | Dateifreigabe, Druckerfreigabe | Einstellungen › Allgemein › Teilen (nur im Heimnetz) |
-| Dashboard (bis 2019) | Fensterbrett (im Menü oder als Aktive Ecke) |
+| Dashboard (bis 2019) | Fensterbrett (⌥ und die Vogelperspektive-Taste F3, im Menü oder als Aktive Ecke) |
 | Schreibtisch-Widgets | Rechtsklick auf den Schreibtisch, „Widgets bearbeiten …“: 43 Widgets in bis zu vier Größen |
 | Fenster einrollen (bis Mac OS 9) | ⌥-Doppelklick auf die Titelleiste, oder als normaler Doppelklick: Einstellungen › Schreibtisch & Dock |
 | Zeitplan zum Ein- und Ausschalten (bis 2022) | Einstellungen › Batterie › Zeitplan |

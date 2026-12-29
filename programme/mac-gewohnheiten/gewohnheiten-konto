@@ -2,7 +2,7 @@
 # Mac-Gewohnheiten fuer EIN Konto (laeuft als dieser Benutzer, von einrichten.sh aufgerufen).
 #   gewohnheiten-konto an|aus
 # Tasten: ⌘ Leertaste Spotlight, ⇧⌘3/4/5 Bildschirmfotos, F3 und ⌃↑ Mission Control, F4 Programme,
-# ⌘F3 Schreibtisch zeigen.
+# ⌘F3 Schreibtisch zeigen, ⌥F3 Fensterbrett.
 # Gesten: drei Finger nach oben Mission Control usw. (~/.config/touchegg/touchegg.conf).
 S=/usr/share/boskoop/mac-gewohnheiten
 K=xfce4-keyboard-shortcuts
@@ -24,6 +24,13 @@ if [ "${1:-an}" = an ]; then
     if ! xfconf-query -c $K -p "$SD" >/dev/null 2>&1; then
         xfconf-query -c $K -p "$SD" -n -t string -s show_desktop_key
         mkdir -p "$HOME/.config/boskoop"; touch "$HOME/.config/boskoop/cmd-f3-schreibtisch"
+    fi
+    # ⌥F3 oeffnet und schliesst das Fensterbrett. Nur einmal vorgeben: in den Systemeinstellungen laesst sich
+    # eine andere Taste oder keine waehlen
+    FB=$HOME/.config/boskoop/fensterbrett-taste
+    if [ ! -e "$FB" ] && ! xfconf-query -c $K -p "/commands/custom/<Alt>XF86LaunchA" >/dev/null 2>&1; then
+        setz "<Alt>XF86LaunchA" "boskoop-mission-control fensterbrett"
+        mkdir -p "$HOME/.config/boskoop"; touch "$FB"
     fi
     # Super allein (Mac-Ctrl) darf nichts oeffnen: Xfce loest es sonst auch beim
     # Loslassen von ⌘ Leertaste (Toshy schickt Super+Leertaste) aus. Alten Wert merken.
@@ -70,6 +77,9 @@ else
     for k in "<Super>space" "<Primary>Print" "XF86LaunchA" "<Super>Up" "XF86LaunchB"; do weg "$k"; done
     if [ -e "$HOME/.config/boskoop/cmd-f3-schreibtisch" ]; then
         xfconf-query -c $K -p "/xfwm4/custom/<Primary>XF86LaunchA" -r 2>/dev/null; rm -f "$HOME/.config/boskoop/cmd-f3-schreibtisch"
+    fi
+    if [ "$(xfconf-query -c $K -p "/commands/custom/<Alt>XF86LaunchA" 2>/dev/null)" = "boskoop-mission-control fensterbrett" ]; then
+        weg "<Alt>XF86LaunchA"; rm -f "$HOME/.config/boskoop/fensterbrett-taste"
     fi
     setz "Print" "xfce4-screenshooter"
     setz "<Shift>Print" "xfce4-screenshooter -r"
