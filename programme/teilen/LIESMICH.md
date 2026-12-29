@@ -10,7 +10,7 @@ Rechtsklick auf Dateien oder Ordner in der Spürnase oder auf dem Schreibtisch, 
 
 Kein Umbau an Thunar: Es sind „Benutzerdefinierte Aktionen“ mit Untermenü (Bearbeiten › Benutzerdefinierte Aktionen), eingetragen von `mac-gewohnheiten/localsend-aktion.py`. Bestehende Konten: Nachrüst-Schritt `99-teilen-menue.sh`; Konten ohne Brieftaube im Rechtsklick (Kinder) bleiben unverändert.
 
-Thunars eigenes „Senden an“ bleibt für USB-Sticks, Schreibtisch und Bluetooth. Sein „E-Mail-Empfänger“ ruft `thunderbird -remote` auf, das Thunderbird nicht mehr kennt: es geht nur das Hauptfenster auf, ohne neue Mail (mit Thunderbird 140 geprüft); `thunar-sendto-email.desktop` ersetzt ihn (auch im Knopf „Teilen“ der Symbolleiste).
+Thunars eigenes „Senden an“ bleibt für USB-Sticks, Schreibtisch und Bluetooth. Sein „E-Mail-Empfänger“ fragt bei Dateien über 200 KB jedes Mal, ob er komprimieren soll, und scheitert an Dateinamen mit Komma („existiert nicht“, mit Thunderbird 140 geprüft); `thunar-sendto-email.desktop` ersetzt ihn durch denselben Weg wie oben (auch im Knopf „Teilen“ der Symbolleiste).
 
 Prüfen: `python3 programme/teilen/pruefen.py`
 

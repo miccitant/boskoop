@@ -1,6 +1,6 @@
 [Desktop Entry]
 # Ersetzt Thunars "E-Mail-Empfänger" im Menue "Senden an" (gleicher Dateiname, /usr/local/share geht vor):
-# der ruft "thunderbird -remote" auf, das Thunderbird nicht mehr kennt.
+# der fragt ab 200 KB jedes Mal nach dem Komprimieren und scheitert an Dateinamen mit Komma.
 Type=Application
 Version=1.0
 Name=Mail
