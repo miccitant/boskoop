@@ -489,6 +489,8 @@ MAC_BEGRIFFE = [
      ["io.github.celluloid_player.Celluloid.desktop", "org.videolan.VLC.desktop", "vlc.desktop", "~VLC"], None, None),
     ("Photo Booth;PhotoBooth", "Knipskiste;Snap Box;Webcam;Selfie;Kamera;Camera;Fotostreifen",
      ["boskoop-fotobox.desktop", "org.gnome.Cheese.desktop"], ("Snap Box", "Knipskiste"), None),
+    ("Sammelalbum;Scrapbook", "Schnipsel;Snippets;Clipping;Textbausteine;Ablage;Shelf",
+     ["boskoop-sammelalbum.desktop"], None, None),
     ("Nachrichten;Messages", "", ["org.signal.Signal.desktop", "~Signal"], None, None),
     ("Bücher;Books;iBooks", "E-Books", ["com.calibre_ebook.calibre.desktop", "~calibre"], None, None),
     ("Schriftsammlung;Font Book", "Schriften;Fonts", ["org.gnome.font-viewer.desktop"], None, None),
@@ -1041,6 +1043,9 @@ class Spotlight(Gtk.Application):
         if k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             self.oeffnen(self.liste.get_selected_row(), bool(strg))
             return True
+        if strg and k in (Gdk.KEY_s, Gdk.KEY_S) and self.ablage:
+            self.ins_album(self.liste.get_selected_row())
+            return True
         if strg and k in (Gdk.KEY_c, Gdk.KEY_C) and not self.eingabe.get_selection_bounds():
             z = self.liste.get_selected_row()
             if z and z.art in ("rechnung", "umrechnung"):
@@ -1212,7 +1217,7 @@ class Spotlight(Gtk.Application):
             unter = vor_wann(extra)
             if len(zeilen) > 1:
                 unter += " · " + _("%d Zeilen") % len(zeilen)
-            unter += " · " + _("⏎ einsetzen")
+            unter += " · " + _("⏎ einsetzen") + " · " + _("⌘S ins Sammelalbum")
         elif art == "ablage-modus":
             bild = Gtk.Image.new_from_icon_name("edit-paste", Gtk.IconSize.DND)
             text = _("Zwischenablage-Verlauf")
@@ -1236,11 +1241,22 @@ class Spotlight(Gtk.Application):
             u = Gtk.Label(label=unter, xalign=0, ellipsize=Pango.EllipsizeMode.END)
             u.get_style_context().add_class("art")
             tb.pack_start(u, False, False, 0)
+            z.unter = u
         box.pack_start(tb, True, True, 0)
         z.add(box)
         return z
 
     # ---- Oeffnen
+    def ins_album(self, z):
+        """⌘S im Verlauf: den Text dauerhaft ins Sammelalbum legen (der Verlauf vergisst nach 8 Stunden)"""
+        if z is None or z.art != "ablage":
+            return
+        try:
+            r = subprocess.run(["boskoop-sammelalbum", "--text"], input=z.wert.encode("utf-8"), timeout=10).returncode
+        except (OSError, subprocess.SubprocessError):
+            r = 1
+        z.unter.set_text(_("Konnte nicht abgelegt werden.") if r else _("✓ Im Sammelalbum"))
+
     def kopieren(self, text):
         cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         cb.set_text(text.replace(" ", ""), -1)

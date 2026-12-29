@@ -316,6 +316,22 @@ neu('fotobox', BEERE, [
     "#######...",
 ], {'#': CREME, 'o': GOLD})
 
+# ---------- Sammelalbum: Album mit Ringen, darin ein eingeklebtes Bild (Berg und Sonne) ----------
+neu('sammelalbum', PETROL, [
+    "..#########.",
+    "############",
+    "..##......##",
+    "..#.....o.##",
+    "####..o...##",
+    "..#..ooo..##",
+    "..#.oooooo##",
+    "####......##",
+    "..##########",
+    "..##########",
+    "############",
+    "..########..",
+], {'#': CREME, 'o': ORANGE})
+
 # ---------- Text: Blatt und Stift ----------
 neu('text', STEIN, [
     ".#######...",
