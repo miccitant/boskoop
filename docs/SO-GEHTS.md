@@ -119,6 +119,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Night Shift | Kerzenlicht (im Kontrollzentrum) |
 | Time Machine | Einmachglas (Datensicherung) |
 | AirDrop | Brieftaube (LocalSend), ohne App am iPhone: „Mit dem iPhone teilen“ (QR-Code) |
+| Teilen im Rechtsklick | Rechtsklick auf Dateien, „Teilen“: Mail, Brieftaube oder iPhone |
 | VoiceOver (⌘F5) | Vorleser (⌘F5) |
 | Vorschau | Schaukasten (öffnet PDFs und Bilder per Doppelklick) |
 | App Store | App Store (im Menü), dazu der Pflücker für Programme von GitHub |

@@ -44,6 +44,7 @@ install -Dm644 "$D/mission-control/boskoop-vollbild-raum.desktop" /etc/xdg/autos
 install -Dm644 "$D/bildschirmfoto/boskoop-miniatur.desktop" /etc/xdg/autostart/boskoop-miniatur.desktop
 install -Dm644 -t /usr/share/applications "$D/mission-control/boskoop-ecken-einstellen.desktop" "$D/mission-control/mission-control.desktop" \
     "$D/spotlight/boskoop-spotlight.desktop"
+install -Dm755 "$D/../teilen/boskoop-teilen" /usr/local/bin/boskoop-teilen
 install -Dm755 -t $S "$D/gewohnheiten-konto" "$D/toshy-bildschirmfoto.py" "$D/localsend-aktion.py"
 install -Dm644 "$D/touchegg.conf" $S/touchegg.conf
 

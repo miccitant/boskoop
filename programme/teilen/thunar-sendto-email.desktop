@@ -1,0 +1,8 @@
+[Desktop Entry]
+# Ersetzt Thunars "E-Mail-Empfänger" im Menue "Senden an" (gleicher Dateiname, /usr/local/share geht vor):
+# der ruft "thunderbird -remote" auf, das Thunderbird nicht mehr kennt.
+Type=Application
+Version=1.0
+Name=Mail
+Icon=thunderbird
+Exec=boskoop-teilen mail %F

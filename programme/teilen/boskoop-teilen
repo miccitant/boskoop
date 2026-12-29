@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""boskoop-teilen: die Eintraege im Rechtsklick-Menue "Teilen" der Spuernase und des Schreibtischs.
+  boskoop-teilen mail DATEI…        neue E-Mail mit den Dateien als Anhang (Thunderbird oder das gewaehlte Mailprogramm)
+  boskoop-teilen brieftaube DATEI…  an ein Geraet in der Naehe (LocalSend)
+  boskoop-teilen iphone DATEI…      ans iPhone per QR-Code, ohne App
+Ordner gehen per Mail und ans iPhone als .zip, wie am Mac. Nichts wird ohne Zutun verschickt: es oeffnet sich
+immer erst das Fenster, in dem man Empfaenger oder Geraet waehlt."""
+import gettext
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+SPRACHE = _sprache()
+_T = gettext.NullTranslations() if SPRACHE == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [SPRACHE, "en"], fallback=True)
+_ = _T.gettext
+
+LOCALSEND = "org.localsend.localsend_app"
+ABLAGE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "boskoop", "teilen")
+AUFHEBEN = 2 * 86400        # so lange bleiben die .zip liegen (eine Mail kann bis zum Senden offen bleiben)
+
+
+def melden(text, symbol="dialog-warning"):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-i", symbol, _("Teilen"), text], check=False)
+    print(text, file=sys.stderr)
+
+
+def aufraeumen():
+    try:
+        for n in os.listdir(ABLAGE):
+            p = os.path.join(ABLAGE, n)
+            if time.time() - os.lstat(p).st_mtime > AUFHEBEN:
+                shutil.rmtree(p, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def ordner_packen(dateien):
+    """Ordner durch eine .zip ersetzen (Mail und Browser koennen keine Ordner). None, wenn es nicht klappt."""
+    aufraeumen()
+    aus = []
+    for p in dateien:
+        if not os.path.isdir(p):
+            aus.append(p)
+            continue
+        os.makedirs(ABLAGE, mode=0o700, exist_ok=True)
+        name = os.path.basename(p.rstrip("/")) or "Ordner"
+        ziel = os.path.join(tempfile.mkdtemp(dir=ABLAGE), name + ".zip")
+        packer = ["zip", "-r", "-q", "-y", ziel, "./" + name, "-x", "*/.DS_Store"] if shutil.which("zip") else \
+            ["7z", "a", "-tzip", "-bd", ziel, "./" + name]
+        try:
+            lauf = subprocess.Popen(packer, cwd=os.path.dirname(p.rstrip("/")) or "/", stdout=subprocess.DEVNULL)
+            try:
+                lauf.wait(1.5)
+            except subprocess.TimeoutExpired:       # grosser Ordner: zeigen, dass etwas geschieht
+                melden(_("„%s“ wird komprimiert …") % name, "package-x-generic")
+                lauf.wait()
+            fehler = lauf.returncode
+        except OSError:
+            fehler = 1
+        if fehler:
+            shutil.rmtree(os.path.dirname(ziel), ignore_errors=True)
+            melden(_("„%s“ ließ sich nicht komprimieren.") % name)
+            return None
+        aus.append(ziel)
+    return aus
+
+
+def uri(pfad):
+    # Komma und ' muessen kodiert sein: Thunderbird trennt damit die Anhaenge
+    return "file://" + urllib.parse.quote(os.fsencode(pfad), safe="/")
+
+
+def mailprogramm():
+    """Startdatei des gewaehlten Mailprogramms, z. B. "thunderbird.desktop" ("" = keins gewaehlt)."""
+    try:
+        return subprocess.run(["xdg-mime", "query", "default", "x-scheme-handler/mailto"], capture_output=True,
+                              text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def mail(dateien):
+    dateien = ordner_packen(dateien)
+    if not dateien:
+        return 1
+    adressen = [uri(p) for p in dateien]
+    wahl = mailprogramm().lower()
+    if shutil.which("thunderbird") and (not wahl or "thunderbird" in wahl or
+                                        wahl.startswith(("firefox", "google-chrome", "brave", "chromium"))):
+        # Browser als Mailprogramm koennen keine Anhaenge uebernehmen, dann lieber Thunderbird
+        return starten(["thunderbird", "-compose", "attachment='%s'" % ",".join(adressen)])
+    return starten(["xdg-open", "mailto:?" + "&".join("attach=" + a for a in adressen)])
+
+
+def brieftaube(dateien):
+    if not any(os.path.isdir(os.path.join(b, "app", LOCALSEND)) for b in
+               ("/var/lib/flatpak", os.path.expanduser("~/.local/share/flatpak"))):
+        return starten(["boskoop-brieftaube-iphone", "--app"])      # erklaert, wie man sie holt
+    befehl = ["flatpak", "run", LOCALSEND] + dateien
+    if shutil.which("boskoop-nach-vorn"):
+        befehl = ["boskoop-nach-vorn", "-k", LOCALSEND] + befehl
+    return starten(befehl)
+
+
+def iphone(dateien):
+    dateien = ordner_packen(dateien)
+    return starten(["boskoop-brieftaube-iphone", "--senden"] + dateien) if dateien else 1
+
+
+def starten(befehl):
+    try:
+        os.execvp(befehl[0], befehl)
+    except OSError:
+        melden(_("Das Programm zum Teilen ließ sich nicht öffnen."))
+        return 1
+
+
+WEGE = {"mail": mail, "brieftaube": brieftaube, "iphone": iphone}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3 or sys.argv[1] not in WEGE:
+        sys.exit(__doc__)
+    da = [os.path.abspath(p) for p in sys.argv[2:] if os.path.exists(p)]
+    if not da:
+        melden(_("Die Datei gibt es nicht mehr."))
+        sys.exit(1)
+    sys.exit(WEGE[sys.argv[1]](da))
