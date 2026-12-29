@@ -644,6 +644,17 @@ ln -sf ../50-boskoop-firewall "$R/etc/NetworkManager/dispatcher.d/pre-down.d/50-
 # Tempo und Datenschutz (Systemarbeiten fuer die Systemeinstellungen, per pkexec)
 put $C/programme/besser/boskoop-pflege usr/local/sbin/boskoop-pflege 755
 put $C/programme/besser/at.macfixer.boskoop-pflege.policy usr/share/polkit-1/actions/at.macfixer.boskoop-pflege.policy 644
+# Zeitplan: zu festen Zeiten aufwachen (Systemdienst) und schlafen gehen (Timer im Konto); beides erst nach dem
+# Einschalten unter Systemeinstellungen > Batterie > Zeitplan
+ZP=$C/programme/zeitplan
+put $ZP/boskoop-wecken usr/local/sbin/boskoop-wecken 755
+put $ZP/boskoop-wecken.timer etc/systemd/system/boskoop-wecken.timer 644
+put $ZP/boskoop-wecken.service etc/systemd/system/boskoop-wecken.service 644
+put $ZP/boskoop-wecken-aus.service etc/systemd/system/boskoop-wecken-aus.service 644
+put $ZP/at.macfixer.boskoop-wecken.policy usr/share/polkit-1/actions/at.macfixer.boskoop-wecken.policy 644
+put $ZP/boskoop-schlafenszeit usr/local/bin/boskoop-schlafenszeit 755
+put $ZP/boskoop-schlafenszeit.timer usr/lib/systemd/user/boskoop-schlafenszeit.timer 644
+put $ZP/boskoop-schlafenszeit.service usr/lib/systemd/user/boskoop-schlafenszeit.service 644
 # Mac retten (Dateien retten, Start reparieren, Rettungs-Stick); Symbol auf dem Schreibtisch nur in der Live-Sitzung
 put $C/programme/besser/boskoop-rettung usr/local/bin/boskoop-rettung 755
 put $C/programme/besser/boskoop-rettung.desktop usr/share/applications/boskoop-rettung.desktop 644

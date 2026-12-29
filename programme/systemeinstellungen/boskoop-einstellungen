@@ -1794,6 +1794,10 @@ def bereich_batterie(fenster):
                    marken=[60, 70, 80, 90])
         s.pack_start(gruppe(r, titel=_("Akku schonen")), False, False, 0)
         s.pack_start(meldung, False, False, 0)
+    if os.path.exists(WECKEN):
+        s.pack_start(gruppe(zeile(_("Zeitplan"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie/zeitplan"),
+                                  unter=_("Zu festen Zeiten aufwachen und schlafen gehen"),
+                                  kachel=Kachel("indigo", "preferences-system-time-symbolic", 24))), False, False, 0)
     # Bildschirm aus
     pm = "xfce4-power-manager"
     s.pack_start(gruppe(*bildschirm_aus_zeilen(), titel=_("Bei Inaktivität")), False, False, 0)
@@ -1816,6 +1820,104 @@ def bereich_batterie(fenster):
             titel=_("Deckel")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce4-power-manager-settings",
                                             befehle=["xfce4-power-manager-settings"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Batterie > Zeitplan
+# wie "Zeitplan" unter "Energie sparen" am Mac bis macOS 12. Aufwachen: Systemdienst (boskoop-wecken, Passwort),
+# Schlafen gehen: Timer im Konto (boskoop-schlafenszeit), Muster wie beim Fokus-Zeitplan
+WECKEN = os.environ.get("BOSKOOP_WECKEN", "/usr/local/sbin/boskoop-wecken")
+SCHLAF_PLAN = os.path.join(HOME, ".config/boskoop/schlafenszeit")
+SCHLAF_TIMER_DIR = os.path.join(HOME, ".config/systemd/user/boskoop-schlafenszeit.timer.d")
+SCHLAF_TAGE = {"alle": "*-*-*", "werktags": "Mon..Fri *-*-*", "wochenende": "Sat,Sun *-*-*"}
+
+
+def schlaf_plan_lesen():
+    """(um, tage, was) oder None"""
+    w = dict(z.split("=", 1) for z in lies(SCHLAF_PLAN).split() if "=" in z)
+    if re.match(r"^\d\d:\d\d$", w.get("um", "")) and w.get("tage") in SCHLAF_TAGE:
+        return w["um"], w["tage"], "aus" if w.get("was") == "aus" else "ruhe"
+    return None
+
+
+def schlaf_plan_setzen(plan):
+    conf = os.path.join(SCHLAF_TIMER_DIR, "plan.conf")
+    if plan is None:
+        for p in (SCHLAF_PLAN, conf):
+            if os.path.exists(p):
+                os.remove(p)
+        ok("systemctl", "--user", "disable", "--now", "boskoop-schlafenszeit.timer")
+        ok("systemctl", "--user", "daemon-reload")
+        return
+    um, tage, was = plan
+    os.makedirs(os.path.dirname(SCHLAF_PLAN), exist_ok=True)
+    with sicher_schreiben(SCHLAF_PLAN) as f:
+        f.write("um=%s\ntage=%s\nwas=%s\n" % (um, tage, was))
+    os.makedirs(SCHLAF_TIMER_DIR, exist_ok=True)
+    with sicher_schreiben(conf) as f:
+        f.write("# von boskoop-einstellungen (Batterie > Zeitplan)\n[Timer]\nOnCalendar=%s %s:00\n" % (SCHLAF_TAGE[tage], um))
+    ok("systemctl", "--user", "daemon-reload")
+    ok("systemctl", "--user", "enable", "boskoop-schlafenszeit.timer")
+    ok("systemctl", "--user", "restart", "boskoop-schlafenszeit.timer")
+
+
+def bereich_zeitplan(fenster):
+    s = seite()
+    s.pack_start(kopf("indigo", "preferences-system-time-symbolic", _("Zeitplan"),
+                      _("Dein Mac wacht zu einer festen Zeit auf und geht zu einer festen Zeit schlafen.")), False, False, 0)
+    tage = [("alle", _("Jeden Tag")), ("werktags", _("Montag bis Freitag")), ("wochenende", _("Am Wochenende"))]
+
+    def uhrzeiten(jetzt):
+        z = sorted(set("%02d:%02d" % (h, m) for h in range(24) for m in (0, 15, 30, 45)) | {jetzt})
+        return [(x, x) for x in z]
+
+    # Aufwachen (braucht das Passwort, darum springt der Schalter zurueck, wenn es nicht klappt)
+    try:
+        st = json.loads(run(WECKEN, "status") or "{}")
+    except ValueError:
+        st = {}
+    meldung = label("", "dim fuss", wrap=True)
+
+    def wecken(an, fertig=None):
+        arg = ("an", w_um.auswahl.get_active_id(), w_tage.auswahl.get_active_id()) if an else ("aus",)
+
+        def danach(e):
+            meldung.set_text("" if e else _("Der Zeitplan wurde nicht geändert."))
+            for z in (w_um, w_tage):
+                z.set_sensitive(an if e else not an if fertig else True)
+            if fertig:
+                fertig(e)
+        nacheinander("wecken", "plan", lambda: ok("pkexec", WECKEN, *arg, timeout=120), danach)
+    w_um = auswahl(_("Uhrzeit"), uhrzeiten(st.get("um", "07:00")), st.get("um", "07:00"), lambda _v: wecken(True))
+    w_tage = auswahl(_("Tage"), tage, st.get("tage", "alle"), lambda _v: wecken(True))
+    w_an = schalter_zurueck(_("Aufwachen"), bool(st), wecken,
+                            unter=_("Aus dem Ruhezustand. War der Mac ganz ausgeschaltet, schalten sich nicht alle "
+                                    "Modelle von selbst ein. Ein MacBook muss offen sein."))
+    for z in (w_um, w_tage):
+        z.set_sensitive(bool(st))
+    s.pack_start(gruppe(w_an, w_um, w_tage, titel=_("Morgens")), False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+
+    # Schlafen gehen (gehoert zum Konto)
+    plan = schlaf_plan_lesen()
+
+    def schlafen(an=None):
+        an = z_an.schalter.get_active() if an is None else an
+        for z in (z_was, z_um, z_tage):
+            z.set_sensitive(an)
+        p = (z_um.auswahl.get_active_id(), z_tage.auswahl.get_active_id(), z_was.auswahl.get_active_id()) if an else None
+        im_hintergrund(lambda: schlaf_plan_setzen(p), lambda _e: None)
+    um, tg, was = plan or ("23:00", "alle", "ruhe")
+    z_was = auswahl(_("Aktion"), [("ruhe", _("Ruhezustand")), ("aus", _("Ausschalten"))], was, lambda _v: schlafen())
+    z_um = auswahl(_("Uhrzeit"), uhrzeiten(um), um, lambda _v: schlafen())
+    z_tage = auswahl(_("Tage"), tage, tg, lambda _v: schlafen())
+    z_an = schalter(_("Schlafen gehen"), plan is not None, lambda an: schlafen(an),
+                    unter=_("Zur eingestellten Zeit fragt erst ein Fenster nach. Du hast zwei Minuten, um es zu "
+                            "verschieben oder abzusagen."))
+    for z in (z_was, z_um, z_tage):
+        z.set_sensitive(plan is not None)
+    s.pack_start(gruppe(z_an, z_was, z_um, z_tage, titel=_("Abends"),
+                        fuss=_("Gilt, solange du angemeldet bist.")), False, False, 0)
     return s
 
 
@@ -9083,7 +9185,8 @@ BEREICHE = [
      ("netzwerk", _("Netzwerk"), "blau", "preferences-system-network-symbolic",
       _("netzwerk ethernet kabel ip firewall vpn"), bereich_netzwerk),
      ("batterie", _("Batterie"), "gruen", "battery-full-symbolic",
-      _("batterie akku laden limit leise ausgewogen power energie energiemodus strom lüfter bericht zustand restlaufzeit"), bereich_batterie)],
+      _("batterie akku laden limit leise ausgewogen power energie energiemodus strom lüfter bericht zustand restlaufzeit "
+        "zeitplan aufwachen wecken einschalten ausschalten schlafen"), bereich_batterie)],
     [("allgemein", _("Allgemein"), "grau", "emblem-system-symbolic",
       _("allgemein info über update verlauf speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart "
         "tempo schnell langsam aufräumen"),
@@ -9147,6 +9250,7 @@ UNTERSEITEN = {
     "allgemein/timemachine": (_("Einmachglas"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),
     "batterie/bericht": (_("Akku-Bericht"), bereich_akkubericht),
+    "batterie/zeitplan": (_("Zeitplan"), bereich_zeitplan),
     "batterie/sparen": (_("Strom sparen & Lüfter"), bereich_sparen),
     "bedienungshilfen/voiceover": (_("Vorleser"), bereich_hilfen_voiceover),
     "bedienungshilfen/zoom": (_("Zoom"), bereich_hilfen_zoom),
