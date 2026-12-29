@@ -3,6 +3,8 @@
 
     python3 paket/neuigkeiten.py VERSION [REPO]      gibt die Description-Felder fuer DEBIAN/control aus
     python3 paket/neuigkeiten.py --text VERSION [de|en]   zeigt, was die Aktualisierungsverwaltung zeigt
+    python3 paket/neuigkeiten.py --alle [REPO]            alle Eintraege als JSON (Update-Verlauf in den
+                                                          Systemeinstellungen, /usr/share/boskoop/neuigkeiten.json)
     python3 paket/neuigkeiten.py --pruefen                prueft, ob alle Eintraege kurz genug sind
 
 Die Aktualisierungsverwaltung (mintupdate) zeigt von einem Paket aus fremder Quelle nur zwei Dinge:
@@ -26,6 +28,7 @@ Nutzer nicht merken, gehoert nicht in die Aktualisierungsverwaltung.
 """
 import glob
 import hashlib
+import json
 import os
 import re
 import signal
@@ -82,6 +85,34 @@ def lesen(pfad):
     return aus
 
 
+def nach_nummer(repo, kopf):
+    """{Baunummer: [eintrag, ...]} ueber alle Dateien in paket/neu."""
+    # ein git-Aufruf fuer alle Dateien: der aelteste Commit, der sie angelegt hat, steht zuletzt und bleibt stehen
+    angelegt_in, h = {}, ""
+    for z in git(repo, "log", "--diff-filter=A", "--no-renames", "--format=commit %H", "--name-only", "--",
+                 "paket/neu").splitlines():
+        if z.startswith("commit "):
+            h = z[7:]
+        elif z:
+            angelegt_in[z] = h
+    nummern = {h: git(repo, "rev-list", "--count", h).strip() for h in set(angelegt_in.values())}
+    eintraege = {}
+    for pfad in sorted(glob.glob(os.path.join(repo, "paket", "neu", "*.txt"))):
+        n = nummern.get(angelegt_in.get(os.path.relpath(pfad, repo).replace(os.sep, "/")), "")
+        angelegt = int(n) if n.isdigit() else kopf      # noch nicht im Repo: gehoert zu dieser Version
+        for nummer, e in lesen(pfad):
+            eintraege.setdefault(nummer if nummer is not None else angelegt, []).append(e)
+    return eintraege
+
+
+def alle_json(repo):
+    """[[Baunummer, deutsch, englisch], ...], neueste zuerst, je Zeile ein Eintrag."""
+    kopf = git(repo, "rev-list", "--count", "HEAD").strip()
+    e = nach_nummer(repo, int(kopf) if kopf.isdigit() else 0)
+    return "[\n" + ",\n".join(json.dumps([n, x["de"], x.get("en", "")], ensure_ascii=False)
+                              for n in sorted(e, reverse=True) for x in e[n]) + "\n]"
+
+
 def sammeln(repo, version):
     """[(anzeige, [eintrag, ...]), ...], neueste Version zuerst. eintrag = {"de":..., "en":...}"""
     kopf = git(repo, "rev-list", "--count", "HEAD").strip()
@@ -96,14 +127,7 @@ def sammeln(repo, version):
             continue
         alt = git(repo, "show", f"{h}:paket/version").strip() or basis
         commits[int(n)] = (h, re.sub(r"\s*\(#\d+\)\s*$", "", betreff).strip(), alt)
-    eintraege = {}
-    for pfad in sorted(glob.glob(os.path.join(repo, "paket", "neu", "*.txt"))):
-        rel = os.path.relpath(pfad, repo)
-        h = git(repo, "log", "--diff-filter=A", "--format=%H", "--", rel).split()
-        n = git(repo, "rev-list", "--count", h[-1]).strip() if h else ""
-        angelegt = int(n) if n.isdigit() else kopf      # noch nicht im Repo: gehoert zu dieser Version
-        for nummer, e in lesen(pfad):
-            eintraege.setdefault(nummer if nummer is not None else angelegt, []).append(e)
+    eintraege = nach_nummer(repo, kopf)
     aus, punkte = [], 0
     nummern = sorted(n for n in eintraege if n > kopf - ZURUECK)
     for n in sorted(nummern, reverse=True)[:WIE_VIELE]:
@@ -163,6 +187,9 @@ def main():
     hier = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if arg[:1] == ["--pruefen"]:
         sys.exit(1 if pruefen(hier) else 0)
+    if arg[:1] == ["--alle"]:
+        print(alle_json(arg[1] if len(arg) > 1 else hier))
+        return
     text = arg[:1] == ["--text"]
     if text:
         arg = arg[1:]

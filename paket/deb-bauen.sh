@@ -11,6 +11,11 @@ mkdir -p "$A"; A=$(cd "$A" && pwd)
 V=${PAKET_VERSION:-$(cat "$C/paket/version")+$(git -C "$C" rev-list --count HEAD 2>/dev/null || echo 0)}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 sh "$C/paket/inhalt.sh" "$T/root"
+# Was in welcher Fassung neu war, fuer den Update-Verlauf (Systemeinstellungen > Softwareupdate). Fehlt es, zeigt
+# der Verlauf nur die Versionen.
+mkdir -p "$T/root/usr/share/boskoop"
+python3 "$C/paket/neuigkeiten.py" --alle "$C" > "$T/neuigkeiten.json" &&
+    install -m 644 "$T/neuigkeiten.json" "$T/root/usr/share/boskoop/neuigkeiten.json"
 D=$T/root/DEBIAN
 mkdir -p "$D"
 install -m 755 "$C/paket/postinst" "$D/postinst"
