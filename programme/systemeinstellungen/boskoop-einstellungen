@@ -5119,7 +5119,7 @@ def bereich_bildschirmschoner(fenster):
             xwerte_setzen(SS, "/saver/themes/list", [m])
             xset(SS, "/saver/mode", "int", 2)
     s.pack_start(gruppe(auswahl(_("Motiv"), motive, jetzt, motiv,
-                                unter=_("„Alte Sorten“ gleitet langsam über einen Linux-Schreibtisch von früher. "
+                                unter=_("„Alte Sorten“ zeigt Linux-Fenster von früher, Pixel für Pixel. "
                                         "Mit „Bewegung reduzieren“ zeigt es ruhige Standbilder."))),
                  False, False, 0)
     s.pack_start(knopfleiste(knopf(_("Vorschau"), lambda: start("xfce4-screensaver-command", "-a"))
