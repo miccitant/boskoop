@@ -365,6 +365,24 @@ def pruefe_daten():
        "Serie in einen anderen Kalender", f)
     tun(d.widerrufen)
     ok(len(d.vorkommen(a, D(2027, 5, 1), D(2027, 6, 1))) == 3 and not d.vorkommen(s, D(2027, 5, 1), D(2027, 6, 1)), "und zurück")
+    # ein Kalender, der beim Öffnen hängt, darf die anderen nicht aufhalten
+    import threading
+    from kalender import daten
+    auf, echt, daten.GEDULD = threading.Event(), daten.Daten._verbinden, 1
+    daten.Daten._verbinden = lambda self, uid, halt: (auf.wait(60) if uid == s else None) and None or echt(self, uid, halt)
+    h = neue_daten()
+    t0 = time.time()
+    h.termine(D(2027, 1, 1), D(2028, 1, 1))
+    ganzes = lambda: [t for t in h.termine(D(2027, 1, 1), D(2028, 1, 1)) if t.kal == a and t.titel == "Umzug"]     # noqa: E731
+    ok(warten(lambda: len(ganzes()) == 3, 8), "ein Kalender hängt: das ganze Jahr der anderen ist trotzdem da", len(ganzes()))
+    ok(warten(lambda: h.geladen(D(2027, 1, 1), D(2028, 1, 1)), 8) and s in h.nicht_erreichbar and not h._laeuft, "er gilt als nicht erreichbar, das Laden endet")
+    _e, f = tun(h.neu, Entwurf(titel="Geht nicht", beginn=Z_(2027, 5, 4, 9), ende=Z_(2027, 5, 4, 10), kal=s))
+    ok(f and "antwortet nicht" in f.message, "Schreiben dorthin meldet es", f)
+    auf.set()
+    ok(warten(lambda: s not in h.nicht_erreichbar and s in h.clients, 8), "geht er doch noch auf, ist er wieder da")
+    daten.Daten._verbinden, daten.GEDULD = echt, 12
+    ok(time.time() - t0 < 20, "alles ohne langes Warten", time.time() - t0)
+    h.ende()
     d.sichtbar_setzen(a, False)
     ok(not [t for t in d.termine(D(2027, 5, 1), D(2027, 6, 1)) if t.kal == a], "ausgeblendeter Kalender")
     d.sichtbar_setzen(a, True)
@@ -929,6 +947,19 @@ def pruefe_fenster():
     # ---- Karte, Doppelklick, Löschen mit der Taste
     klick(v, *bei(fund("Zahnarzt")[0]))
     ok(warten(lambda: type(h.blase).__name__ == "Karte"), "Klick zeigt die Karte", h.blase)
+
+    def knopf_mit(w, text):
+        if isinstance(w, Gtk.Button) and w.get_label() == text:
+            return w
+        return next((k for c in (w.get_children() if isinstance(w, Gtk.Container) else ()) for k in [knopf_mit(c, text)] if k), None)
+    warte(400)
+    b = knopf_mit(h.blase, "Bearbeiten")
+    al, (_da, bx, by) = b.get_allocation(), b.get_window().get_origin()
+    _da, wx, wy = h.get_window().get_origin()
+    klick(h, bx + al.x + al.width / 2 - wx, by + al.y + al.height / 2 - wy)
+    ok(warten(lambda: type(h.blase).__name__ == "Editor" and h.blase.get_mapped()), "„Bearbeiten“ auf der Karte öffnet den Editor", h.blase)
+    warte(300)
+    ok(type(h.blase).__name__ == "Editor" and h.blase.get_mapped() and h.blase.get_allocated_height() > 200, "und er bleibt offen", h.blase)
     h.karten_zu()
     warte(100)
     h.auswaehlen(fund("Zahnarzt"))

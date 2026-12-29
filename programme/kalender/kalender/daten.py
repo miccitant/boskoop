@@ -3,7 +3,6 @@
 Der Dienst kümmert sich um Abgleich, Zwischenspeicher (auch ohne Internet) und Zugangsdaten im Schlüsselbund. Hier wird
 nichts blockiert: Lesen und Schreiben laufen in Nebenfäden, das Ergebnis kommt als Signal zurück. Jede Änderung ist ein
 Schritt mit Vorher und Nachher; so kann alles widerrufen werden."""
-import collections
 import concurrent.futures
 import datetime
 import threading
@@ -12,7 +11,7 @@ import time
 import gi
 for _n, _v in (("EDataServer", "1.2"), ("ECal", "2.0"), ("ICalGLib", "3.0")):
     gi.require_version(_n, _v)
-from gi.repository import ECal, EDataServer as E, GLib, GObject, ICalGLib as I  # noqa: E402
+from gi.repository import ECal, EDataServer as E, Gio, GLib, GObject, ICalGLib as I  # noqa: E402
 
 from . import ical  # noqa: E402
 from .ical import EIN_TAG, P, Termin  # noqa: E402
@@ -20,6 +19,8 @@ from .text import C_, _  # noqa: E402
 
 TERMINE, AUFGABEN = "Calendar", "Task List"
 ART = {TERMINE: ECal.ClientSourceType.EVENTS, AUFGABEN: ECal.ClientSourceType.TASKS}
+GEDULD = 12                         # Sekunden, dann gilt ein Kalender als nicht erreichbar (er darf später noch aufgehen)
+AUFGEBEN = 150                      # Sekunden, dann wird das Öffnen abgebrochen und beim nächsten Mal neu versucht
 OHNE_WARTEN = 0xFFFFFFFF            # beim Öffnen nicht auf den Server warten: der Zwischenspeicher reicht
 FEIERTAGE = "feiertage"             # eigener, eingebauter Kalender (siehe feiertage.py)
 THIS, ALLE = ECal.ObjModType.THIS, ECal.ObjModType.ALL
@@ -92,7 +93,8 @@ class Daten(GObject.Object):
         self.kalender = {}                  # uid -> Kalender
         self.clients = {}                   # uid -> ECalClient
         self._ansichten = {}                # uid -> ECalClientView (hält die Benachrichtigung am Leben)
-        self._sperren = collections.defaultdict(threading.Lock)
+        self._sperre = threading.Lock()
+        self._geht_auf = {}                 # uid -> Future mit dem Client, solange er sich öffnet
         self.cache = {}                     # uid -> {monat: [Termin]}
         self._holt = set()                  # (uid, monat), gerade unterwegs
         self.liste_aufgaben = {}            # uid -> [Termin]
@@ -103,13 +105,14 @@ class Daten(GObject.Object):
         self._neu = {}                      # uid -> Zeitgeber für das Nachladen
         self._laeuft = 0
         self._pool = concurrent.futures.ThreadPoolExecutor(4, "kalender")
+        self._klick = concurrent.futures.ThreadPoolExecutor(2, "kalender-klick")
         self.zu = False
         self._neue_konten = set()
         self.feiertage = None               # setzt app/dienst: Objekt mit termine(monat) und kalender()
 
     # ================================================================ Nebenfäden
-    def _los(self, arbeit, fertig=None, still=False):
-        """arbeit() im Nebenfaden, danach fertig(ergebnis, fehler) im Hauptfaden"""
+    def _los(self, arbeit, fertig=None, still=False, sofort=False):
+        """arbeit() im Nebenfaden, danach fertig(ergebnis, fehler) im Hauptfaden; sofort: jemand hat geklickt, nicht hinten anstellen"""
         if self.zu:
             return
         if not still:
@@ -133,7 +136,7 @@ class Daten(GObject.Object):
             except Exception as f:      # noqa: BLE001 - jeder Fehler gehört dem Aufrufer, nicht dem Faden
                 fehler = f
             GLib.idle_add(ende, erg, fehler, priority=GLib.PRIORITY_DEFAULT)
-        self._pool.submit(lauf)
+        (self._klick if sofort else self._pool).submit(lauf)
 
     def start(self):
         self._los(lambda: E.SourceRegistry.new_sync(None), self._registry_da)
@@ -152,7 +155,8 @@ class Daten(GObject.Object):
 
     def ende(self):
         self.zu = True
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        for p in (self._pool, self._klick):
+            p.shutdown(wait=False, cancel_futures=True)
 
     # ================================================================ Konten und Kalender
     def _liste_spaeter(self):
@@ -460,23 +464,69 @@ class Daten(GObject.Object):
 
     # ================================================================ Verbindungen
     def client(self, uid):
-        """Offener Kalender; nur aus Nebenfäden rufen"""
-        with self._sperren[uid]:
-            c = self.clients.get(uid)
-            if c:
-                return c
-            k = self.kalender.get(uid)
-            if not k:
-                raise KeyError(uid)
-            c = ECal.Client.connect_sync(k.quelle, ART[k.art], OHNE_WARTEN, None)
-            z = I.Timezone.get_builtin_timezone(ical.ortszone().key)
-            if z:
-                c.set_default_timezone(z)
-            self._zusehen(uid, c)
-            self.clients[uid] = c
-            k.schreibbar = not c.is_readonly()
-            GLib.idle_add(self._beobachten, uid, c)
+        """Offener Kalender; nur aus Nebenfäden rufen. Geht er nicht rechtzeitig auf: GLib.Error"""
+        c = self.clients.get(uid)
+        if c:
             return c
+        try:
+            return self._oeffnen(uid).result(GEDULD)
+        except concurrent.futures.TimeoutError:
+            raise GLib.Error(_("Der Server antwortet nicht."), "boskoop-kalender", 1) from None
+
+    def _oeffnen(self, uid):
+        """Öffnet jeden Kalender einmal und in einem eigenen Faden: einer, der hängt, hält so keinen anderen auf"""
+        with self._sperre:
+            z = self._geht_auf.get(uid)
+            if z:
+                return z
+            z = self._geht_auf[uid] = concurrent.futures.Future()
+        halt = Gio.Cancellable()
+
+        def lauf():
+            uhr = threading.Timer(AUFGEBEN, halt.cancel)
+            uhr.daemon = True
+            uhr.start()
+            c = fehler = None
+            try:
+                c = self.clients.get(uid) or self._verbinden(uid, halt)
+            except Exception as f:      # noqa: BLE001 - jeder Fehler gehört dem, der wartet
+                fehler = f
+            uhr.cancel()
+            with self._sperre:
+                self._geht_auf.pop(uid, None)
+            z.set_exception(fehler) if fehler else z.set_result(c)
+        threading.Thread(target=lauf, name="kalender-auf", daemon=True).start()
+        return z
+
+    def _verbinden(self, uid, halt):
+        k = self.kalender.get(uid)
+        if not k:
+            raise KeyError(uid)
+        c = ECal.Client.connect_sync(k.quelle, ART[k.art], OHNE_WARTEN, halt)
+        z = I.Timezone.get_builtin_timezone(ical.ortszone().key)
+        if z:
+            c.set_default_timezone(z)
+        self._zusehen(uid, c)
+        self.clients[uid] = c
+        k.schreibbar = not c.is_readonly()
+        GLib.idle_add(self._beobachten, uid, c)
+        return c
+
+    def _wenn_offen(self, uid, dann):
+        """dann(fehler) im Hauptfaden, sobald der Kalender offen ist. Dauert es zu lange, gilt er inzwischen als nicht erreichbar."""
+        if uid in self.clients:
+            dann(None)
+            return
+        z = self._oeffnen(uid)
+
+        def zu_lang():
+            if not z.done() and uid in self.kalender and not self.zu and uid not in self.nicht_erreichbar:
+                self.nicht_erreichbar[uid] = (_("Der Server antwortet nicht."), time.time())
+                self.emit("kalender")
+                self._melden("aufgaben" if self.kalender[uid].aufgaben else "termine")
+            return False
+        GLib.timeout_add(int(GEDULD * 1000), zu_lang)
+        z.add_done_callback(lambda z: GLib.idle_add(lambda: (None if self.zu else dann(z.exception())) and False))
 
     def _zusehen(self, uid, c):
         """Änderungen melden lassen, und zwar bevor zum ersten Mal gelesen wird: sonst fällt dazwischen etwas durch"""
@@ -538,8 +588,8 @@ class Daten(GObject.Object):
         def arbeit():
             for u in uids:
                 try:
-                    c = self.client(u)
-                    if c.check_refresh_supported():
+                    c = self.clients.get(u)     # einer, der noch hängt, hält die anderen nicht auf
+                    if c and c.check_refresh_supported():
                         c.refresh_sync(None)
                 except (GLib.Error, KeyError):
                     pass
@@ -599,12 +649,13 @@ class Daten(GObject.Object):
                 self.nicht_erreichbar[uid] = (getattr(fehler, "message", str(fehler)), time.time())
                 if neu:
                     self.emit("kalender")
+                    self._melden("termine")
                 return
             if self.nicht_erreichbar.pop(uid, None):
                 self.emit("kalender")
             self.cache.setdefault(uid, {})[m] = liste
             self._melden("termine")
-        self._los(lambda: self.vorkommen(uid, a, b), fertig, still=nochmal)
+        self._wenn_offen(uid, lambda f: fertig(None, f) if f else self._los(lambda: self.vorkommen(uid, a, b), fertig, still=nochmal))
 
     def _melden(self, signal):
         """mehrere Antworten kurz hintereinander: einmal neu zeichnen"""
@@ -707,7 +758,7 @@ class Daten(GObject.Object):
                 self.nicht_erreichbar.pop(uid, None)
                 self.liste_aufgaben[uid] = liste
                 self._melden("aufgaben")
-        self._los(arbeit, fertig, still=True)
+        self._wenn_offen(uid, lambda f: fertig(None, f) if f else self._los(arbeit, fertig, still=True))
 
     def aufgaben(self, erledigte=False):
         aus = [t for k in self.kalender.values() if k.aufgaben and k.sichtbar
@@ -763,6 +814,8 @@ class Daten(GObject.Object):
         def arbeit():
             aus = []
             for u in kals:
+                if u in self.nicht_erreichbar and u not in self.clients:
+                    continue
                 try:
                     aus += einer(u)
                 except (GLib.Error, KeyError):
@@ -788,7 +841,7 @@ class Daten(GObject.Object):
                 e.regel = ical.lesen(comps[0]).regel
             e.kal = termin.kal
             return e
-        self._los(arbeit, fertig, still=True)
+        self._los(arbeit, fertig, still=True, sofort=True)
 
     def finden(self, kennung, fertig):
         """Termin zu „Kalender|uid|Vorkommen“ (aus Widgets und Erinnerungen): fertig(termin, fehler)"""

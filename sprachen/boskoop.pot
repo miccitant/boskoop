@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 21:40+0000\n"
+"POT-Creation-Date: 2026-12-29 22:14+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -5948,20 +5948,20 @@ msgid "Fehlende nochmal versuchen"
 msgstr ""
 
 #: programme/iphone-fotos/boskoop-iphone-fotos:785
-#: programme/kalender/kalender/daten.py:924
+#: programme/kalender/kalender/daten.py:977
 #: programme/notizen/notizen/fenster.py:1136
 msgid "Importieren"
 msgstr ""
 
 #: programme/kalender/kalender/app.py:109
-#: programme/kalender/kalender/daten.py:913
+#: programme/kalender/kalender/daten.py:966
 #: programme/kalender/kalender/editor.py:29
 #: programme/kalender/kalender/fenster.py:658
 msgid "Neue Aufgabe"
 msgstr ""
 
 #: programme/kalender/kalender/app.py:109
-#: programme/kalender/kalender/daten.py:913
+#: programme/kalender/kalender/daten.py:966
 #: programme/kalender/kalender/editor.py:29
 #: programme/kalender/kalender/editor.py:363
 #: programme/kalender/kalender/fenster.py:96
@@ -6161,8 +6161,8 @@ msgid "Fenster schließen"
 msgstr ""
 
 #: programme/kalender/kalender/app.py:252
-#: programme/kalender/kalender/daten.py:784
-#: programme/kalender/kalender/daten.py:936
+#: programme/kalender/kalender/daten.py:837
+#: programme/kalender/kalender/daten.py:989
 msgid "Diesen Termin gibt es nicht mehr."
 msgstr ""
 
@@ -6243,7 +6243,7 @@ msgid "Bearbeiten"
 msgstr ""
 
 #: programme/kalender/kalender/app.py:335
-#: programme/kalender/kalender/daten.py:965
+#: programme/kalender/kalender/daten.py:1018
 #: programme/kalender/kalender/editor.py:54
 #: programme/kalender/kalender/fenster.py:715
 #: programme/kalender/kalender/fenster.py:916
@@ -6354,7 +6354,7 @@ msgstr ""
 msgid "⌥ beim Ziehen"
 msgstr ""
 
-#: programme/kalender/kalender/daten.py:38
+#: programme/kalender/kalender/daten.py:39
 #: programme/kalender/kalender/dienst.py:287
 #: programme/kalender/kalender/drucken.py:78
 #: programme/kalender/kalender/drucken.py:79
@@ -6366,36 +6366,44 @@ msgctxt "einer"
 msgid "Kalender"
 msgstr ""
 
-#: programme/kalender/kalender/daten.py:211
+#: programme/kalender/kalender/daten.py:215
 #: programme/kalender/kalender/einstellfenster.py:336
 #: programme/kalender/kalender/einstellfenster.py:369
 #: programme/kalender/kalender/konten.py:101
 msgid "Auf diesem Mac"
 msgstr ""
 
-#: programme/kalender/kalender/daten.py:213
+#: programme/kalender/kalender/daten.py:217
 #: programme/kalender/kalender/konten.py:694
 msgid "Abonniert"
 msgstr ""
 
-#: programme/kalender/kalender/daten.py:215
+#: programme/kalender/kalender/daten.py:219
 #: programme/obstkorb/boskoop-obstkorb:335
 msgid "Andere"
 msgstr ""
 
-#: programme/kalender/kalender/daten.py:939
+#: programme/kalender/kalender/daten.py:474
+#: programme/kalender/kalender/daten.py:524
+#: programme/kalender/kalender/konten.py:830
+#: programme/kalender/kalender/zugang.py:149
+#: programme/kalender/kalender/zugang.py:183
+msgid "Der Server antwortet nicht."
+msgstr ""
+
+#: programme/kalender/kalender/daten.py:992
 msgid "Termin bewegen"
 msgstr ""
 
-#: programme/kalender/kalender/daten.py:941
+#: programme/kalender/kalender/daten.py:994
 msgid "Termin ändern"
 msgstr ""
 
-#: programme/kalender/kalender/daten.py:981
+#: programme/kalender/kalender/daten.py:1034
 msgid "Antwort"
 msgstr ""
 
-#: programme/kalender/kalender/daten.py:1005
+#: programme/kalender/kalender/daten.py:1058
 msgid "Aufgabe abhaken"
 msgstr ""
 
@@ -8166,12 +8174,6 @@ msgstr ""
 msgid ""
 "„%s“ ist über die Online-Konten des Systems verbunden. Dort lässt sich die "
 "Anmeldung erneuern."
-msgstr ""
-
-#: programme/kalender/kalender/konten.py:830
-#: programme/kalender/kalender/zugang.py:149
-#: programme/kalender/kalender/zugang.py:183
-msgid "Der Server antwortet nicht."
 msgstr ""
 
 #: programme/kalender/kalender/konten.py:830
