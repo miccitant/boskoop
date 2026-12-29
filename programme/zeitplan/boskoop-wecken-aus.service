@@ -1,0 +1,11 @@
+[Unit]
+Description=boskoop: vor dem Ausschalten den nächsten Wecktermin in die Uhr des Mac schreiben
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/sbin/boskoop-wecken stellen
+
+[Install]
+WantedBy=multi-user.target

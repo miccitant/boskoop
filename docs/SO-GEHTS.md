@@ -120,6 +120,12 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Time Machine | Einmachglas (Datensicherung) |
 | AirDrop | Brieftaube (LocalSend), ohne App am iPhone: „Mit dem iPhone teilen“ (QR-Code) |
 | Teilen im Rechtsklick | Rechtsklick auf Dateien, „Teilen“: Mail, Brieftaube oder iPhone |
+| Dateifreigabe, Druckerfreigabe | Einstellungen › Allgemein › Teilen (nur im Heimnetz) |
+| Dashboard (bis 2019) | Fensterbrett (im Menü oder als Aktive Ecke) |
+| Fenster einrollen (bis Mac OS 9) | Einstellungen › Schreibtisch & Dock › Doppelklick auf die Titelleiste |
+| Zeitplan zum Ein- und Ausschalten (bis 2022) | Einstellungen › Batterie › Zeitplan |
+| Papierkorb nach 30 Tagen leeren | Einstellungen › Allgemein › Speicher, dort räumen sich auch Ordner selbst auf |
+| System 1 bis Mac OS 9 | Streuobstwiese (im Menü): alte Macs im Browser |
 | VoiceOver (⌘F5) | Vorleser (⌘F5) |
 | Vorschau | Schaukasten (öffnet PDFs und Bilder per Doppelklick) |
 | Front Row (bis 2011) | Sofakino: Filme, Musik und Fotos im Vollbild, auch mit der alten Apple-Fernbedienung |

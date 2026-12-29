@@ -1794,6 +1794,10 @@ def bereich_batterie(fenster):
                    marken=[60, 70, 80, 90])
         s.pack_start(gruppe(r, titel=_("Akku schonen")), False, False, 0)
         s.pack_start(meldung, False, False, 0)
+    if os.path.exists(WECKEN):
+        s.pack_start(gruppe(zeile(_("Zeitplan"), pfeil=True, bei_klick=lambda: fenster.zeige("batterie/zeitplan"),
+                                  unter=_("Zu festen Zeiten aufwachen und schlafen gehen"),
+                                  kachel=Kachel("indigo", "preferences-system-time-symbolic", 24))), False, False, 0)
     # Bildschirm aus
     pm = "xfce4-power-manager"
     s.pack_start(gruppe(*bildschirm_aus_zeilen(), titel=_("Bei Inaktivität")), False, False, 0)
@@ -1816,6 +1820,104 @@ def bereich_batterie(fenster):
             titel=_("Deckel")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Weitere Optionen …"), "xfce4-power-manager-settings",
                                             befehle=["xfce4-power-manager-settings"])), False, False, 0)
+    return s
+
+
+# ---------------------------------------------------------------- Batterie > Zeitplan
+# wie "Zeitplan" unter "Energie sparen" am Mac bis macOS 12. Aufwachen: Systemdienst (boskoop-wecken, Passwort),
+# Schlafen gehen: Timer im Konto (boskoop-schlafenszeit), Muster wie beim Fokus-Zeitplan
+WECKEN = os.environ.get("BOSKOOP_WECKEN", "/usr/local/sbin/boskoop-wecken")
+SCHLAF_PLAN = os.path.join(HOME, ".config/boskoop/schlafenszeit")
+SCHLAF_TIMER_DIR = os.path.join(HOME, ".config/systemd/user/boskoop-schlafenszeit.timer.d")
+SCHLAF_TAGE = {"alle": "*-*-*", "werktags": "Mon..Fri *-*-*", "wochenende": "Sat,Sun *-*-*"}
+
+
+def schlaf_plan_lesen():
+    """(um, tage, was) oder None"""
+    w = dict(z.split("=", 1) for z in lies(SCHLAF_PLAN).split() if "=" in z)
+    if re.match(r"^\d\d:\d\d$", w.get("um", "")) and w.get("tage") in SCHLAF_TAGE:
+        return w["um"], w["tage"], "aus" if w.get("was") == "aus" else "ruhe"
+    return None
+
+
+def schlaf_plan_setzen(plan):
+    conf = os.path.join(SCHLAF_TIMER_DIR, "plan.conf")
+    if plan is None:
+        for p in (SCHLAF_PLAN, conf):
+            if os.path.exists(p):
+                os.remove(p)
+        ok("systemctl", "--user", "disable", "--now", "boskoop-schlafenszeit.timer")
+        ok("systemctl", "--user", "daemon-reload")
+        return
+    um, tage, was = plan
+    os.makedirs(os.path.dirname(SCHLAF_PLAN), exist_ok=True)
+    with sicher_schreiben(SCHLAF_PLAN) as f:
+        f.write("um=%s\ntage=%s\nwas=%s\n" % (um, tage, was))
+    os.makedirs(SCHLAF_TIMER_DIR, exist_ok=True)
+    with sicher_schreiben(conf) as f:
+        f.write("# von boskoop-einstellungen (Batterie > Zeitplan)\n[Timer]\nOnCalendar=%s %s:00\n" % (SCHLAF_TAGE[tage], um))
+    ok("systemctl", "--user", "daemon-reload")
+    ok("systemctl", "--user", "enable", "boskoop-schlafenszeit.timer")
+    ok("systemctl", "--user", "restart", "boskoop-schlafenszeit.timer")
+
+
+def bereich_zeitplan(fenster):
+    s = seite()
+    s.pack_start(kopf("indigo", "preferences-system-time-symbolic", _("Zeitplan"),
+                      _("Dein Mac wacht zu einer festen Zeit auf und geht zu einer festen Zeit schlafen.")), False, False, 0)
+    tage = [("alle", _("Jeden Tag")), ("werktags", _("Montag bis Freitag")), ("wochenende", _("Am Wochenende"))]
+
+    def uhrzeiten(jetzt):
+        z = sorted(set("%02d:%02d" % (h, m) for h in range(24) for m in (0, 15, 30, 45)) | {jetzt})
+        return [(x, x) for x in z]
+
+    # Aufwachen (braucht das Passwort, darum springt der Schalter zurueck, wenn es nicht klappt)
+    try:
+        st = json.loads(run(WECKEN, "status") or "{}")
+    except ValueError:
+        st = {}
+    meldung = label("", "dim fuss", wrap=True)
+
+    def wecken(an, fertig=None):
+        arg = ("an", w_um.auswahl.get_active_id(), w_tage.auswahl.get_active_id()) if an else ("aus",)
+
+        def danach(e):
+            meldung.set_text("" if e else _("Der Zeitplan wurde nicht geändert."))
+            for z in (w_um, w_tage):
+                z.set_sensitive(an if e else not an if fertig else True)
+            if fertig:
+                fertig(e)
+        nacheinander("wecken", "plan", lambda: ok("pkexec", WECKEN, *arg, timeout=120), danach)
+    w_um = auswahl(_("Uhrzeit"), uhrzeiten(st.get("um", "07:00")), st.get("um", "07:00"), lambda _v: wecken(True))
+    w_tage = auswahl(_("Tage"), tage, st.get("tage", "alle"), lambda _v: wecken(True))
+    w_an = schalter_zurueck(_("Aufwachen"), bool(st), wecken,
+                            unter=_("Aus dem Ruhezustand. War der Mac ganz ausgeschaltet, schalten sich nicht alle "
+                                    "Modelle von selbst ein. Ein MacBook muss offen sein."))
+    for z in (w_um, w_tage):
+        z.set_sensitive(bool(st))
+    s.pack_start(gruppe(w_an, w_um, w_tage, titel=_("Morgens")), False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+
+    # Schlafen gehen (gehoert zum Konto)
+    plan = schlaf_plan_lesen()
+
+    def schlafen(an=None):
+        an = z_an.schalter.get_active() if an is None else an
+        for z in (z_was, z_um, z_tage):
+            z.set_sensitive(an)
+        p = (z_um.auswahl.get_active_id(), z_tage.auswahl.get_active_id(), z_was.auswahl.get_active_id()) if an else None
+        im_hintergrund(lambda: schlaf_plan_setzen(p), lambda _e: None)
+    um, tg, was = plan or ("23:00", "alle", "ruhe")
+    z_was = auswahl(_("Aktion"), [("ruhe", _("Ruhezustand")), ("aus", _("Ausschalten"))], was, lambda _v: schlafen())
+    z_um = auswahl(_("Uhrzeit"), uhrzeiten(um), um, lambda _v: schlafen())
+    z_tage = auswahl(_("Tage"), tage, tg, lambda _v: schlafen())
+    z_an = schalter(_("Schlafen gehen"), plan is not None, lambda an: schlafen(an),
+                    unter=_("Zur eingestellten Zeit fragt erst ein Fenster nach. Du hast zwei Minuten, um es zu "
+                            "verschieben oder abzusagen."))
+    for z in (z_was, z_um, z_tage):
+        z.set_sensitive(plan is not None)
+    s.pack_start(gruppe(z_an, z_was, z_um, z_tage, titel=_("Abends"),
+                        fuss=_("Gilt, solange du angemeldet bist.")), False, False, 0)
     return s
 
 
@@ -2789,6 +2891,113 @@ def groesse_text(b):
     return str(b)
 
 
+AUFRAEUMEN = os.path.join(HOME, ".config/boskoop/aufraeumen.json")
+
+
+def aufraeumen_lesen():
+    try:
+        with open(AUFRAEUMEN, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    o = d.get("ordner")
+    return {"papierkorb": d.get("papierkorb") is True, "tage": d["tage"] if type(d.get("tage")) is int else 60,
+            "ordner": {k: v for k, v in (o if isinstance(o, dict) else {}).items() if v in ("sortieren", "alte")}}
+
+
+def aufraeumen_setzen(k):
+    os.makedirs(os.path.dirname(AUFRAEUMEN), exist_ok=True)
+    with sicher_schreiben(AUFRAEUMEN) as f:
+        json.dump(dict(k, sprache=SPRACHE), f, ensure_ascii=False, indent=1)
+    return ok("systemctl", "--user", "enable" if k["papierkorb"] or k["ordner"] else "disable", "--now",
+              "boskoop-aufraeumen.timer")
+
+
+def aufraeumen_gruppen(s, fenster):
+    """Papierkorb nach 30 Tagen leeren, Ordner sortieren oder Altes weglegen (boskoop-aufraeumen, einmal am Tag)"""
+    k = aufraeumen_lesen()
+
+    def sichern():
+        kopie = json.loads(json.dumps(k))
+        nacheinander("aufraeumen", "setzen", lambda: aufraeumen_setzen(kopie), lambda _e: None)
+
+    def papierkorb(an):
+        k["papierkorb"] = an
+        sichern()
+    s.pack_start(gruppe(schalter(_("Papierkorb nach 30 Tagen leeren"), k["papierkorb"], papierkorb,
+                                 unter=_("Löscht endgültig, was länger als 30 Tage im Papierkorb liegt."))),
+                 False, False, 0)
+
+    arten = [("", _("Nichts tun")), ("sortieren", _("Nach Art sortieren")), ("alte", _("Altes in den Papierkorb"))]
+
+    def ordner(schluessel, neu):
+        if neu:
+            k["ordner"][schluessel] = neu
+        else:
+            k["ordner"].pop(schluessel, None)
+        w_tage.set_sensitive("alte" in k["ordner"].values())
+        w_jetzt.set_sensitive(bool(k["ordner"]))
+        sichern()
+
+    def tage(v):
+        k["tage"] = int(v)
+        sichern()
+    reihen = [auswahl(name, arten, k["ordner"].get(x, ""), lambda v, x=x: ordner(x, v))
+              for x, name in (("DOWNLOAD", _("Downloads")), ("DESKTOP", _("Schreibtisch")))]
+    for x in sorted(k["ordner"]):
+        if os.path.isabs(x):
+            reihen.append(auswahl(os.path.basename(x), arten, k["ordner"][x], lambda v, x=x: ordner(x, v),
+                                  unter=x.replace(HOME, "~", 1)))
+    w_tage = auswahl(_("Als alt gilt, was unberührt ist seit"),
+                     [(n, _("{n} Tagen").format(n=n)) for n in sorted({14, 30, 60, 90, 180, 365} | {k["tage"]})],
+                     k["tage"], tage)
+    w_tage.set_sensitive("alte" in k["ordner"].values())
+    meldung = label("", "dim fuss", wrap=True)
+
+    def weiterer():
+        d = Gtk.FileChooserNative.new(_("Ordner wählen"), fenster, Gtk.FileChooserAction.SELECT_FOLDER, None, None)
+        d.set_current_folder(HOME)
+
+        def antwort(dlg, a):
+            p = dlg.get_filename() if a == Gtk.ResponseType.ACCEPT else None
+            dlg.destroy()
+            if not p:
+                return
+            p = os.path.realpath(p)
+            if not p.startswith(HOME + "/") or any(t.startswith(".") for t in os.path.relpath(p, HOME).split("/")):
+                meldung.set_text(_("Das geht nur mit Ordnern in deinem Benutzerordner."))
+                return
+            k["ordner"].setdefault(p, "sortieren")
+            aufraeumen_setzen(k)
+            fenster.zeige("allgemein/speicher", neu=True)
+        d.connect("response", antwort)
+        d.show()
+        fenster._ordnerwahl = d         # sonst raeumt Python den Dialog gleich wieder weg
+
+    def jetzt():
+        w_jetzt.set_sensitive(False)
+        meldung.set_text(_("Wird aufgeräumt …"))
+
+        def fertig(e):
+            w_jetzt.set_sensitive(True)
+            z = (e or "").split()
+            if len(z) != 3:
+                meldung.set_text(_("Das Aufräumen hat nicht geklappt."))
+            elif z[:2] == ["0", "0"]:
+                meldung.set_text(_("Alles schon aufgeräumt."))
+            else:
+                meldung.set_text(_("{a} einsortiert, {b} in den Papierkorb gelegt.").format(a=z[0], b=z[1]))
+        nacheinander("aufraeumen", "jetzt", lambda: run("boskoop-aufraeumen", "--jetzt", timeout=600), fertig)
+    w_jetzt = knopf(_("Jetzt aufräumen"), jetzt)
+    w_jetzt.set_sensitive(bool(k["ordner"]))
+    s.pack_start(gruppe(*reihen, w_tage, titel=_("Ordner, die sich selbst aufräumen"),
+                        fuss=_("Einmal am Tag. Beim Sortieren kommen Dateien in Unterordner wie Bilder, Dokumente oder "
+                               "Musik. Offene Dateien und laufende Downloads bleiben liegen.")), False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Ordner hinzufügen …"), weiterer), w_jetzt), False, False, 0)
+
+
 def bereich_speicher(fenster):
     s = seite()
     gesehen = set()
@@ -2831,6 +3040,8 @@ def bereich_speicher(fenster):
                               knopf(_("Leeren …"), leeren) if n else wert_label(_("Leer")),
                               unter=(_("{n} Objekte").format(n=n) if n else None),
                               kachel=Kachel("grau", "user-trash-symbolic", 24))), False, False, 0)
+    if have("boskoop-aufraeumen"):
+        aufraeumen_gruppen(s, fenster)
     s.pack_start(knopfleiste(programm_knopf(_("Festplattenbelegung …"), "org.gnome.baobab", "baobab",
                                             befehle=["baobab"])), False, False, 0)
     return s
@@ -2940,6 +3151,155 @@ def bereich_datum(fenster):
     return s
 
 
+HEIMNETZ = os.environ.get("BOSKOOP_HEIMNETZ", "/usr/local/sbin/boskoop-heimnetz")
+
+
+def heimnetz_tun(*args, eingabe=None):
+    """boskoop-heimnetz mit Passwortabfrage. None, wenn es geklappt hat, sonst die Meldung."""
+    try:
+        rc = subprocess.run(("pkexec", HEIMNETZ) + args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            input=eingabe, text=True, timeout=2400).returncode
+    except (OSError, subprocess.SubprocessError):
+        rc = 1
+    return {0: None, 126: _("Nichts geändert."), 127: _("Nichts geändert."),
+            3: _("Die Firewall ist aus. Schalte sie zuerst unter Datenschutz & Sicherheit ein."),
+            4: _("Auf diesem Mac ist schon eine eigene Dateifreigabe (Samba) eingerichtet. boskoop lässt sie, wie sie ist."),
+            5: _("Das nötige Paket ließ sich nicht laden. Bist du mit dem Internet verbunden?"),
+            }.get(rc, _("Das hat nicht geklappt."))
+
+
+def heimnetz_dialog(fenster, pfad, danach):
+    """Einen Ordner teilen (pfad) oder nur das Passwort fuer die Freigabe neu setzen (pfad None)"""
+    try:
+        hat_passwort = os.environ.get("USER") in json.loads(run(HEIMNETZ, "status") or "{}").get("konten", [])
+    except ValueError:
+        hat_passwort = False
+    d, felder = frage_fenster(
+        fenster, _("„{name}“ im Heimnetz teilen").format(name=os.path.basename(pfad)) if pfad else
+        _("Passwort für die Freigabe"),
+        None if pfad and hat_passwort else
+        _("Denk dir ein Passwort aus, das du an den anderen Geräten eingibst. Nimm nicht dein Anmeldepasswort."),
+        _("Teilen") if pfad else _("Sichern"), symbol="folder-remote")
+    eingaben = []
+    duerfen = None
+    if pfad:
+        duerfen = Gtk.ComboBoxText()
+        duerfen.append("lesen", _("Andere Geräte dürfen nur lesen"))
+        duerfen.append("schreiben", _("Andere Geräte dürfen auch ändern und löschen"))
+        duerfen.set_active_id("lesen")
+        felder.pack_start(duerfen, False, False, 0)
+    pw = noch = None
+    if not (pfad and hat_passwort):
+        pw, noch = passwort_feld(_("Passwort (mindestens 8 Zeichen)")), passwort_feld(_("Bestätigen"))
+        eingaben += [pw, noch]
+        for e in eingaben:
+            felder.pack_start(e, False, False, 0)
+    if duerfen:
+        eingaben.append(duerfen)
+    warten = label("", "dim fuss", wrap=True)
+    felder.pack_start(warten, False, False, 0)
+
+    def arbeit():
+        wort = pw.get_text() if pw else None
+        if pw and len(wort) < 8:
+            return _("Das Passwort braucht mindestens 8 Zeichen.")
+        if pw and wort != noch.get_text():
+            return _("Die Passwörter stimmen nicht überein.")
+        art = duerfen.get_active_id() if duerfen else None
+        warten.set_text(_("Wird eingerichtet … Beim ersten Mal lädt boskoop ein Paket, das dauert einen Moment."))
+
+        def tun():
+            f = heimnetz_tun("passwort", eingabe=wort + "\n") if pw else None
+            if f is None and pfad:
+                f = heimnetz_tun("teilen", pfad, art)
+            GLib.idle_add(warten.set_text, "")
+            return f
+        return tun
+    _fenster_mit_pruefung(d, felder, eingaben, arbeit, danach)
+
+
+def heimnetz_gruppen(s, fenster):
+    """Ordner (Samba) und Drucker (CUPS) im Zuhause-Netz teilen, siehe programme/heimnetz"""
+    try:
+        st = json.loads(run(HEIMNETZ, "status") or "{}")
+    except ValueError:
+        st = {}
+    ich = os.environ.get("USER") or os.path.basename(HOME)
+    meldung = label("", "dim fuss", wrap=True)
+
+    def neu():
+        fenster.zeige("allgemein/freigaben", neu=True)
+
+    # Ordner
+    reihen = []
+    for o in st.get("ordner", []):
+        if o.get("nutzer") != ich:
+            continue
+
+        def beenden(p=o["pfad"]):
+            meldung.set_text("")
+            nacheinander("heimnetz", p, lambda: heimnetz_tun("beenden", p),
+                         lambda f: neu() if f is None else meldung.set_text(f))
+        reihen.append(zeile(os.path.basename(o["pfad"]), knopf(_("Nicht mehr teilen"), beenden),
+                            unter="%s · %s" % (o["pfad"].replace(HOME, "~", 1),
+                                               _("lesen und ändern") if o.get("schreiben") else _("nur lesen")),
+                            kachel=Kachel("blau", "folder-remote-symbolic", 24)))
+    geteilt = bool(reihen)
+    if geteilt:
+        adresse = "smb://%s.local" % platform.node()
+        w = wert_label(adresse)
+        w.set_selectable(True)
+        reihen += [zeile(_("Adresse"), w), zeile(_("Name"), wert_label(ich))]
+        reihen.append(zeile(_("Passwort"), knopf(_("Ändern …"), lambda: heimnetz_dialog(fenster, None, neu))))
+
+    def waehlen():
+        d = Gtk.FileChooserNative.new(_("Ordner zum Teilen wählen"), fenster, Gtk.FileChooserAction.SELECT_FOLDER,
+                                      None, None)
+        d.set_current_folder(HOME)
+
+        def antwort(dlg, a):
+            p = dlg.get_filename() if a == Gtk.ResponseType.ACCEPT else None
+            dlg.destroy()
+            if not p:
+                return
+            p = os.path.realpath(p)
+            if not p.startswith(HOME + "/") or any(t.startswith(".") for t in os.path.relpath(p, HOME).split("/")):
+                meldung.set_text(_("Das geht nur mit Ordnern in deinem Benutzerordner."))
+                return
+            meldung.set_text("")
+            heimnetz_dialog(fenster, p, neu)
+        d.connect("response", antwort)
+        d.show()
+        fenster._ordnerwahl = d         # sonst raeumt Python den Dialog gleich wieder weg
+    reihen.append(zeile(_("Anderen Ordner teilen") if geteilt else _("Ordner teilen"),
+                        knopf(_("Ordner wählen …"), waehlen),
+                        unter=None if geteilt else _("Mac, iPhone, iPad und Windows öffnen ihn ohne Zusatzprogramm.")))
+
+    # Drucker, die direkt an diesem Mac haengen (Drucker am Netz finden andere Geraete selbst)
+    drucker = re.findall(r"^device for \S+: (?:usb|parallel|serial|hp:/usb|hp:/par)", run("lpstat", "-v"), re.M | re.I)
+    if drucker or st.get("drucker"):
+        def drucken(an, fertig):
+            def danach(f):
+                meldung.set_text(f or "")
+                fertig(f is None)
+            nacheinander("heimnetz", "drucker", lambda: heimnetz_tun("drucker", "an" if an else "aus"), danach)
+        reihen.append(schalter_zurueck(_("Drucker teilen"), st.get("drucker"), drucken,
+                                       unter=_("Andere Computer drucken über diesen Mac, meist auch iPhone und iPad.")))
+    s.pack_start(gruppe(*reihen, titel=_("Im Heimnetz"),
+                        fuss=_("Am Mac: Finder › Gehe zu › Mit Server verbinden. Am iPhone: Dateien › … › Mit Server "
+                               "verbinden. Dort Adresse, Name und Passwort eingeben.") if geteilt else None),
+                 False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+    if geteilt or st.get("drucker"):
+        firewall_freigaben()
+        netze = FIREWALL_STAND.get("netze", [])
+        if netze and not any(n.get("zuhause") for n in netze):
+            s.pack_start(gruppe(zeile(
+                _("Dieses Netz ist nicht als Zuhause gemerkt"), pfeil=True, bei_klick=lambda: fenster.zeige("datenschutz"),
+                unter=_("Darum sieht hier niemand deine Freigaben. Unter Eingehende Verbindungen kannst du das ändern."),
+                kachel=Kachel("orange", "dialog-warning-symbolic", 24))), False, False, 0)
+
+
 def bereich_freigaben(fenster):
     s = seite()
     s.pack_start(gruppe(zeile(_("Gerätename"), wert_label(platform.node()),
@@ -2961,6 +3321,8 @@ def bereich_freigaben(fenster):
                               unter=_("iPhone mit dem Kabel anstecken: neue Fotos kommen in Bilder/iPhone."),
                               kachel=Kachel("orange", "camera-photo-symbolic", 24)),
                         titel=_("Dateien teilen")), False, False, 0)
+    if os.path.exists(HEIMNETZ):
+        heimnetz_gruppen(s, fenster)
     return s
 
 
@@ -4070,6 +4432,18 @@ def gtk_ini_setzen(schluessel, wert):
         cp.write(f, space_around_delimiters=False)
 
 
+def schrift_setzen(art):
+    """Schriftglaettung: "scharf" nutzt die drei Farbstreifen jedes Bildpunkts, "weich" ist die Vorgabe von boskoop."""
+    scharf = art == "scharf"
+    xset("xsettings", "/Xft/Antialias", "int", 1)
+    xset("xsettings", "/Xft/Hinting", "int", 1 if scharf else 0)
+    xset("xsettings", "/Xft/HintStyle", "string", "hintslight" if scharf else "hintnone")
+    xset("xsettings", "/Xft/RGBA", "string", "rgb" if scharf else "none")
+    # Flatpak-Programme fragen hier nach
+    gset("org.gnome.desktop.interface", "font-antialiasing", "'rgba'" if scharf else "'grayscale'")
+    gset("org.gnome.desktop.interface", "font-hinting", "'slight'" if scharf else "'none'")
+
+
 class FarbPunkt(Gtk.Button):
     """Runder Farbknopf fuer die Akzentfarbe."""
 
@@ -4149,7 +4523,20 @@ def bereich_erscheinungsbild(fenster):
         s.pack_start(gruppe(zeile(_("Symbole"), saetze),
                             fuss=_("Gilt sofort für Dock, Programme und Ordner. Pixel ist das Original von boskoop.")),
                      False, False, 0)
-    s.pack_start(gruppe(auswahl(_("Klicken auf den Rollbalken bewirkt"),
+    # normaler Bildschirm: farbige Kantenglaettung wie am Mac bis 2018 (Mojave hat sie abgeschafft); auf Retina unnoetig
+    if xint("xsettings", "/Gdk/WindowScalingFactor", 1) == 1:
+        s.pack_start(gruppe(auswahl(_("Schriftglättung"), [("weich", _("Weich")), ("scharf", _("Schärfer"))],
+                                    "weich" if xget("xsettings", "/Xft/RGBA", "none") in ("none", "") else "scharf",
+                                    schrift_setzen,
+                                    unter=_("Schärfer: klarere Buchstaben auf Displays ohne Retina, wie am Mac bis "
+                                            "2018. Manche Programme übernehmen es erst nach dem nächsten Öffnen.")),
+                            titel=_("Schrift")), False, False, 0)
+    s.pack_start(gruppe(auswahl(_("Rollbalken einblenden"),
+                                [("scrollen", _("Beim Scrollen")), ("immer", _("Immer"))],
+                                "scrollen" if xbool("xsettings", "/Gtk/OverlayScrolling", True) else "immer",
+                                lambda v: xset("xsettings", "/Gtk/OverlayScrolling", "bool", v == "scrollen"),
+                                unter=_("Gilt für neu geöffnete Fenster.")),
+                        auswahl(_("Klicken auf den Rollbalken bewirkt"),
                                 [("seite", _("Blättern um eine Seite")), ("stelle", _("Anzeigen dieser Stelle"))],
                                 "stelle" if warp else "seite",
                                 lambda v: gtk_ini_setzen("gtk-primary-button-warps-slider",
@@ -4363,7 +4750,7 @@ PLANK = "net.launchpad.plank.dock.settings"
 PLANK_PFAD = "/net/launchpad/plank/docks/dock1/"
 ECKEN = ["oben-links", "oben-rechts", "unten-links", "unten-rechts"]
 ECKEN_AKTIONEN = [("nichts", "–"), ("fenster", _("Vogelperspektive")), ("schreibtisch", _("Schreibtisch")),
-                  ("programme", _("Programme")), ("spotlight", _("Lupe")),
+                  ("programme", _("Programme")), ("spotlight", _("Lupe")), ("fensterbrett", _("Fensterbrett")),
                   ("bildschirmschoner", _("Bildschirmschoner starten")), ("sperren", _("Bildschirm sperren"))]
 
 
@@ -4607,8 +4994,11 @@ def bereich_dock(fenster):
             zeilen.append(ablegen_zeile)
         zeilen.append(auswahl(_("Doppelklick auf die Titelleiste"),
                               [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
-                               ("none", _("Keine Aktion"))],
-                              doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v)))
+                               # wie "WindowShade" in Mac OS 7.5 bis 9; kann xfwm4 von Haus aus
+                               ("shade", _("Einrollen")), ("none", _("Keine Aktion"))],
+                              doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v),
+                              unter=_("Einrollen: Vom Fenster bleibt nur die Titelleiste, noch ein Doppelklick rollt "
+                                      "es wieder aus. Geht bei Programmen mit normaler Titelleiste.")))
         if ins_symbol_da():
             zeilen.append(schalter(_("Fenster hinter Programmsymbol im Dock ablegen"), os.path.exists(INS_SYMBOL),
                                    lambda an: datei_schalten(INS_SYMBOL, an)))
@@ -4686,6 +5076,23 @@ def bereich_dock(fenster):
                                        "zurück, ⌘Q beendet es. Wird der Speicher knapp, beendet boskoop solche "
                                        "Programme von selbst.")))
     s.pack_start(gruppe(*zeilen, titel=_("Fenster")), False, False, 0)
+    if have("thunar"):
+        # wie im Finder bis Mac OS 9; kann Thunar von Haus aus (misc-directory-specific-settings), dort versteckt
+        neu_da = programm_kann("thunar", b"misc-spring-folders")        # aufspringen.patch, ab +blass19
+        s.pack_start(gruppe(
+            schalter(_("Ordner springen beim Ziehen auf"), xbool("thunar", "/misc-spring-folders", True),
+                     lambda an: xset("thunar", "/misc-spring-folders", "bool", an),
+                     unter=_("Halte Dateien beim Ziehen kurz über einen Ordner, dann öffnet er sich und du kannst "
+                             "weiter hinein.")) if neu_da else None,
+            schalter(_("Tags färben die ganze Zeile"), xbool("thunar", "/misc-tag-row-color"),
+                     lambda an: xset("thunar", "/misc-tag-row-color", "bool", an),
+                     unter=_("Statt nur eines Punktes, wie die Etiketten am Mac bis 2013.")) if neu_da else None,
+            schalter(_("Jeder Ordner merkt sich seine Ansicht"),
+                     xbool("thunar", "/misc-directory-specific-settings"),
+                     lambda an: xset("thunar", "/misc-directory-specific-settings", "bool", an),
+                     unter=_("Einmal als Liste oder nach Datum sortiert, immer so: Jeder Ordner öffnet sich, wie du "
+                             "ihn verlassen hast. Aus: alle Ordner sehen gleich aus.")),
+            titel=_("Spürnase")), False, False, 0)
     # Vogelperspektive (wie Mission Control)
     zeilen = [zeile(_("Vogelperspektive"), wert_label(_("3 Finger nach oben")),
                     unter=_("Alle Fenster und Schreibtische im Überblick.")),
@@ -6283,6 +6690,7 @@ def _fenster_mit_pruefung(d, felder, eingaben, arbeit, fertig):
         if isinstance(tun, str):
             ergebnis(tun)
             return
+        meldung.hide()
         frei(False)
 
         def sicher():
@@ -8717,7 +9125,7 @@ def recht_dialog(fenster, recht, liste):
 FIREWALL = os.environ.get("BOSKOOP_FIREWALL", "/usr/local/sbin/boskoop-firewall")
 FIREWALL_FRAGE_CONF = os.path.join(HOME, ".config/boskoop/firewall-frage.conf")
 FIREWALL_SYMBOL = {"kdeconnect": "kdeconnect", "brieftaube": "localsend", "brieftaube-iphone": "localsend",
-                   "airplay": "audio-speakers"}
+                   "airplay": "audio-speakers", "ordner-teilen": "folder-remote", "drucker-teilen": "printer"}
 
 
 FIREWALL_STAND = {}      # zuletzt gelesen: Zuhause-Netze und gerade verbundene Netze (boskoop-firewall liste)
@@ -9046,10 +9454,11 @@ BEREICHE = [
      ("netzwerk", _("Netzwerk"), "blau", "preferences-system-network-symbolic",
       _("netzwerk ethernet kabel ip firewall vpn"), bereich_netzwerk),
      ("batterie", _("Batterie"), "gruen", "battery-full-symbolic",
-      _("batterie akku laden limit leise ausgewogen power energie energiemodus strom lüfter bericht zustand restlaufzeit"), bereich_batterie)],
+      _("batterie akku laden limit leise ausgewogen power energie energiemodus strom lüfter bericht zustand restlaufzeit "
+        "zeitplan aufwachen wecken einschalten ausschalten schlafen"), bereich_batterie)],
     [("allgemein", _("Allgemein"), "grau", "emblem-system-symbolic",
       _("allgemein info über update verlauf speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart "
-        "tempo schnell langsam aufräumen"),
+        "tempo schnell langsam aufräumen papierkorb leeren downloads sortieren teilen freigabe heimnetz"),
       bereich_allgemein),
      ("leistung", _("Leistung"), "rot", "power-profile-performance-symbolic",
       _("leistung performance schnell langsam arbeitsspeicher ram speicher prozessor cpu sparen effekte animationen "
@@ -9059,12 +9468,13 @@ BEREICHE = [
         "farbfilter farbenblind graustufen zeiger schütteln größe text bewegung transparenz mono untertitel "
         "einfingerbedienung tastenverzögerung bildschirmtastatur"), bereich_bedienungshilfen),
      ("erscheinungsbild", _("Erscheinungsbild"), "dunkel", "preferences-desktop-appearance-symbolic",
-      _("erscheinungsbild hell dunkel dark mode design thema symbole icons pixel feinschliff akzentfarbe"), bereich_erscheinungsbild),
+      _("erscheinungsbild hell dunkel dark mode design thema symbole icons pixel feinschliff akzentfarbe "
+        "schrift glättung schärfer rollbalken scrollbalken"), bereich_erscheinungsbild),
      ("menueleiste", _("Menüleiste"), "dunkel", "view-app-grid-symbolic", _("menüleiste leiste uhr panel"),
       bereich_menueleiste),
      ("spotlight", _("Lupe"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
      ("dock", _("Schreibtisch & Dock"), "dunkel", "user-desktop-symbolic",
-      _("dock schreibtisch aktive ecken mission control fenster"), bereich_dock),
+      _("dock schreibtisch aktive ecken mission control fenster einrollen spürnase ordner ansicht tags farbe ziehen"), bereich_dock),
      ("displays", _("Displays"), "blau", "video-display-symbolic",
       _("display bildschirm helligkeit auflösung night shift monitor fernseher anordnen spiegeln synchronisieren hauptdisplay"), bereich_displays),
      ("bildschirmschoner", _("Bildschirmschoner"), "petrol", "preferences-desktop-screensaver-symbolic",
@@ -9109,6 +9519,7 @@ UNTERSEITEN = {
     "allgemein/timemachine": (_("Einmachglas"), bereich_timemachine),
     "allgemein/tempo": (_("Tempo"), bereich_tempo),
     "batterie/bericht": (_("Akku-Bericht"), bereich_akkubericht),
+    "batterie/zeitplan": (_("Zeitplan"), bereich_zeitplan),
     "batterie/sparen": (_("Strom sparen & Lüfter"), bereich_sparen),
     "bedienungshilfen/voiceover": (_("Vorleser"), bereich_hilfen_voiceover),
     "bedienungshilfen/zoom": (_("Zoom"), bereich_hilfen_zoom),

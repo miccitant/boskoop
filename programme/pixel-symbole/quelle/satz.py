@@ -540,6 +540,38 @@ neu('computer', None, [
     ".######.#####.",
 ], {'#': DUNKEL, 'o': HIMMEL})
 
+# ---------- Streuobstwiese (alte Macs im Browser): alter Rechner, auf dem Schirm ein Apfelbaum ----------
+neu('streuobstwiese', PETROL, [
+    ".#########.",
+    "###########",
+    "##.......##",
+    "##..ooo..##",
+    "##.ooooo.##",
+    "##.ooooo.##",
+    "##...o...##",
+    "##.......##",
+    "###########",
+    "###########",
+    "######...##",
+    "###########",
+    ".#########.",
+], {'#': CREME, 'o': ORANGE})
+
+# ---------- Fensterbrett: Blumentopf und Klebezettel auf dem Brett ----------
+neu('fensterbrett', NACHT, [
+    "..o........",
+    ".ooo.......",
+    "..o........",
+    "..#...####.",
+    ".##...####.",
+    "..##..####.",
+    "ooooo.####.",
+    ".ooo.......",
+    ".ooo.......",
+    "###########",
+    "###########",
+], {'#': CREME, 'o': ORANGE})
+
 # ---------- Zuletzt benutzt (Uhr, ohne Kachel) ----------
 neu('zuletzt', None, [
     "...#####...",
