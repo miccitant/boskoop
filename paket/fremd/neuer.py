@@ -15,6 +15,8 @@ Wo es nachsieht, je Zeile der Liste:
   - Zeile mit eigener Quelle (5. Spalte, eine PPA): Paketliste dieser Quelle für noble
   - Zeile aus dem Ubuntu-Archiv: der Ordner der Datei im Pool (dort liegen die Fassungen aller Ubuntu-Versionen)
   - eigene Builds (paket/fremd/debs): Zeile "#upstream PAKET github BESITZER/REPO" in der Liste: neuestes Release
+  - eigene Builds aus einem Ubuntu-Paket: Zeile "#upstream PAKET pool ORDNER VORLAGE FASSUNG REIHE": neueste Fassung der
+    VORLAGE im Pool, die mit REIHE beginnt (nur sie passt zu Mint), verglichen mit der FASSUNG, aus der gebaut wurde
   - Studio 1810: programme/studio1810/auffrischen.py --pruefen
   - Mint-Abbild für den Bau: worauf der Name bei Docker Hub gerade zeigt, verglichen mit paket/angepasst/bild
 Lässt sich etwas gerade nicht erreichen, gibt es dafür nur eine Warnung: kein Issue, kein roter Lauf.
@@ -78,13 +80,15 @@ def hoechste(versionen):
 
 
 def liste_lesen():
-    """-> (Zeilen [{paket, version, pfad, quelle}], {paket: "BESITZER/REPO"})"""
+    """-> (Zeilen [{paket, version, pfad, quelle}], {paket: "BESITZER/REPO" oder (Ordner, Vorlage, Fassung, Reihe)})"""
     zeilen, upstream = [], {}
     with open(LISTE, encoding="utf-8") as d:
         for z in d:
             f = z.split()
             if len(f) == 4 and f[0] == "#upstream" and f[2] == "github" and re.fullmatch(r"[\w.-]+/[\w.-]+", f[3]):
                 upstream[f[1]] = f[3]
+            elif len(f) == 7 and f[0] == "#upstream" and f[2] == "pool" and re.fullmatch(r"pool(/[\w.+-]+)+", f[3]):
+                upstream[f[1]] = tuple(f[3:])
             elif len(f) >= 4 and not z.lstrip().startswith("#"):
                 zeilen.append({"paket": f[0], "version": f[1], "pfad": f[3], "quelle": f[4] if len(f) > 4 else ""})
     return zeilen, upstream
@@ -110,8 +114,9 @@ def aus_paketliste(quelle, paket):
 _ordner = {}
 
 
-def aus_pool(pfad, paket):
-    """Neueste Fassung von PAKET im Ordner der Datei im Ubuntu-Pool (gleiche Architektur wie unsere Datei)."""
+def aus_pool(pfad, paket, reihe=""):
+    """Neueste Fassung von PAKET im Ordner der Datei im Ubuntu-Pool (gleiche Architektur wie unsere Datei),
+    mit reihe nur Fassungen, die so beginnen."""
     ordner = pfad.rsplit("/", 1)[0]
     endung = pfad.rsplit("_", 1)[-1]                    # all.deb / amd64.deb
     if ordner not in _ordner:
@@ -120,7 +125,7 @@ def aus_pool(pfad, paket):
     fassungen = []
     for name in _ordner[ordner]:
         teile = name.split("_")
-        if len(teile) == 3 and teile[0] == paket and teile[2] == endung:
+        if len(teile) == 3 and teile[0] == paket and teile[2] == endung and teile[1].startswith(reihe):
             fassungen.append(teile[1])
     return hoechste(fassungen)
 
@@ -183,6 +188,10 @@ def nachsehen():
                     neu, woher = aus_paketliste(z["quelle"], z["paket"]), z["quelle"]
                 elif "/" in z["pfad"]:
                     neu, woher = aus_pool(z["pfad"], z["paket"]), "%s/%s/" % (ARCHIV, z["pfad"].rsplit("/", 1)[0])
+                elif isinstance(upstream.get(z["paket"]), tuple):
+                    ordner, vorlage, z["version"], reihe = upstream[z["paket"]]     # verglichen wird die Vorlage
+                    z["paket"] = vorlage
+                    neu, woher = aus_pool("%s/%s_0_amd64.deb" % (ordner, vorlage), vorlage, reihe), "%s/%s/" % (ARCHIV, ordner)
                 elif z["paket"] in upstream:
                     neu = aus_github(upstream[z["paket"]])
                     woher = "https://github.com/%s/releases" % upstream[z["paket"]]

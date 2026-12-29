@@ -1,14 +1,14 @@
 #!/bin/sh
 # iCloud-Dienste (Notizen, Erinnerungen, Fotos, iCloud Drive ...) im eigenen Fenster wie eine App.
 #   boskoop-icloud notes|reminders|photos|iclouddrive|mail|calendar|contacts|pages|numbers|keynote
-#   boskoop-icloud einrichten     Anleitung: Mail, Kalender und Kontakte vom iPhone in Thunderbird
+#   boskoop-icloud einrichten     Anleitung: Mail und Kontakte (Thunderbird) und Kalender mit dem iPhone gleich halten
 # Ist Chrome/Chromium/Brave der Standard-Browser, oeffnet es ohne Adressleiste (--app), sonst normal.
 case "$LANG" in de*) DE=1 ;; *) DE= ;; esac
 
 if [ "$1" = einrichten ]; then
     if [ -n "$DE" ]; then
         T="Mit dem iPhone abgleichen (iCloud)"
-        X="<b>Mail, Kalender und Kontakte</b> laufen über das Programm Mail (Thunderbird) und bleiben mit dem iPhone gleich.
+        X="<b>Mail, Kalender und Kontakte</b> bleiben mit dem iPhone gleich. Für alles reicht ein einziges App-Passwort.
 
 <b>1. App-Passwort holen</b>
 Auf account.apple.com anmelden → Anmelden und Sicherheit → App-spezifische Passwörter → neues Passwort, Name z. B. „boskoop“. Das Passwort notieren.
@@ -17,7 +17,7 @@ Auf account.apple.com anmelden → Anmelden und Sicherheit → App-spezifische P
 Mail öffnen → Name, iCloud-Adresse (…@icloud.com) und das App-Passwort eingeben → Fertig.
 
 <b>3. Kalender</b>
-Kalender öffnen → links „Neuer Kalender…“ → Im Netzwerk → Benutzername: Apple-Account, Adresse: <tt>https://caldav.icloud.com</tt> → Kalender suchen → App-Passwort.
+Kalender öffnen → unten links „Hinzufügen“ → iCloud → Apple-Account und das App-Passwort eingeben → Weiter. Alle Kalender und Listen erscheinen von selbst.
 
 <b>4. Kontakte</b>
 Kontakte öffnen → Neues Adressbuch → CardDAV-Adressbuch hinzufügen → Benutzername: Apple-Account, Adresse: <tt>https://contacts.icloud.com</tt> → App-Passwort.
@@ -28,7 +28,7 @@ Soll jetzt die Apple-Seite für das App-Passwort aufgehen?"
         J="Seite öffnen"; N="Später"
     else
         T="Sync with your iPhone (iCloud)"
-        X="<b>Mail, calendar and contacts</b> run in Mail (Thunderbird) and stay in sync with your iPhone.
+        X="<b>Mail, calendar and contacts</b> stay in sync with your iPhone. One app password is enough for everything.
 
 <b>1. Get an app password</b>
 Sign in at account.apple.com → Sign-In and Security → App-Specific Passwords → new password, name it e.g. “boskoop”. Write it down.
@@ -37,7 +37,7 @@ Sign in at account.apple.com → Sign-In and Security → App-Specific Passwords
 Open Mail → enter your name, iCloud address (…@icloud.com) and the app password → Done.
 
 <b>3. Calendar</b>
-Open Calendar → “New Calendar…” on the left → On the Network → user name: your Apple Account, location: <tt>https://caldav.icloud.com</tt> → Find Calendars → app password.
+Open Calendar → “Add” at the bottom left → iCloud → enter your Apple Account and the app password → Continue. All calendars and lists appear by themselves.
 
 <b>4. Contacts</b>
 Open Contacts → New Address Book → Add CardDAV Address Book → user name: your Apple Account, location: <tt>https://contacts.icloud.com</tt> → app password.

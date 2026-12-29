@@ -177,6 +177,15 @@ if [ -f "$SKL" ] && [ -f $M ]; then
     done
 fi
 
+# Kalender-Dateien und Kalender-Abos gehoeren seit boskoops eigener Kalender-App nicht mehr Thunderbird
+KAL=/usr/share/boskoop/mimeapps/kalender.list
+if [ -f "$KAL" ] && [ -f $M ]; then
+    grep '=' "$KAL" | while IFS= read -r z; do
+        k=${z%%=*}
+        if grep -Eq "^$k=(thunderbird|org\.gnome\.Calendar)\.desktop;?$" $M; then sed -i "s|^$k=.*|$z|" $M; fi
+    done
+fi
+
 # Hintergrundbilder: Xfce-Auswahl zeigt die boskoop-Bilder (auch neu dazugekommene)
 if [ -d /usr/share/xfce4/backdrops ]; then
     for f in /usr/share/backgrounds/boskoop/*.jpg; do

@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Kalender (EN: Calendar): boskoops eigener Kalender für iCloud, Google, Microsoft, Nextcloud, Abos und .ics-Dateien.
+  boskoop-kalender                              öffnen
+  boskoop-kalender --tag JJJJ-MM-TT             diesen Tag zeigen
+  boskoop-kalender --neu [JJJJ-MM-TT[THH:MM]]   neuer Termin
+  boskoop-kalender --schnell "Kino morgen 20 Uhr"
+  boskoop-kalender --termin KENNUNG             einen Termin zeigen (Kennung aus der Datei für die Widgets)
+  boskoop-kalender --erledigt KENNUNG           eine Aufgabe abhaken, ohne Fenster
+  boskoop-kalender DATEI.ics                    Datei hineinladen
+Der Code liegt in /usr/lib/boskoop/kalender (im Repo: programme/kalender/kalender)."""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isdir(os.path.join(ort, "kalender")):
+        sys.path.insert(0, ort)
+        break
+
+from kalender.app import main  # noqa: E402
+
+sys.exit(main())

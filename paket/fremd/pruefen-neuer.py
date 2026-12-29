@@ -157,6 +157,21 @@ def main():
         r = lauf("--melden")
         ok(r.returncode == 0 and not Welt.issues, "nichts Neueres: kein Issue")
 
+        # eigener Build aus einem Ubuntu-Paket: nur Fassungen seiner Reihe zählen
+        with open(liste) as d:
+            vorher = d.read()
+        with open(liste, "a") as d:
+            d.write("#upstream eigenes pool pool/universe/l/linux-apfs-rw vorlage 3.52.0-1build1 3.52.\n"
+                    "eigenes 3.52.0+boskoop1 %s eigenes_3.52.0+boskoop1_amd64.deb\n" % ("0" * 64))
+        Welt.pool += ["vorlage_3.52.0-1build1_amd64.deb", "vorlage_3.62.2-1_amd64.deb"]
+        gleich = [z for z in lauf().stdout.splitlines() if z.startswith("eigenes")]
+        Welt.pool.append("vorlage_3.52.4-0ubuntu1_amd64.deb")
+        neuer = [z for z in lauf().stdout.splitlines() if z.startswith("eigenes")]
+        ok(gleich and "aktuell" in gleich[0] and neuer and "3.52.4-0ubuntu1" in neuer[0],
+           "eigener Build aus einem Ubuntu-Paket: 3.62 zählt nicht, 3.52.4 schon")
+        with open(liste, "w") as d:
+            d.write(vorher)
+
         print("Neueres erscheint:")
         Welt.ppa["flatpak"].append("1.18.7-1~flatpak1~24.04.1")
         Welt.ppa["libflatpak0"].append("1.18.7-1~flatpak1~24.04.1")

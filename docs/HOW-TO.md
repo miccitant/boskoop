@@ -135,7 +135,8 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | App Store | App Store (in the menu), plus Picker for programs from GitHub |
 | System Preferences | Settings (in the menu) |
 | Safari | Firefox |
-| Mail | Thunderbird |
+| Calendar | Calendar: events and tasks from iCloud, Google, Microsoft, Nextcloud, subscriptions and files |
+| Mail, Contacts | Thunderbird |
 | Pages, Numbers, Keynote | LibreOffice Writer, Calc, Impress |
 | Software Update | Software Update (Apple menu, one click on “Update Now”) |
 

@@ -182,6 +182,18 @@ put $ZK/boskoop-notizen.desktop usr/local/share/applications/boskoop-notizen.des
 for f in "$ZK"/notizen/*.py; do put "$f" "usr/lib/boskoop/notizen/$(basename "$f")" 644; done
 put $C/programme/pixel-symbole/symbole/zettel.svg usr/share/icons/hicolor/scalable/apps/boskoop-notizen.svg 644
 
+# Kalender: eigene App fuer iCloud, Google, Microsoft, Nextcloud, Abos und .ics (loest den Kalender von Thunderbird ab)
+KD=$C/programme/kalender
+put $KD/boskoop-kalender usr/local/bin/boskoop-kalender 755
+put $KD/boskoop-kalender-dienst usr/local/bin/boskoop-kalender-dienst 755
+put $KD/boskoop-kalender.desktop usr/share/applications/boskoop-kalender.desktop 644
+for f in "$KD"/kalender/*.py; do put "$f" "usr/lib/boskoop/kalender/$(basename "$f")" 644; done
+put $KD/daten/feiertage.zip usr/lib/boskoop/kalender/feiertage.zip 644
+put $KD/mimeapps.list usr/share/boskoop/mimeapps/kalender.list 644
+put $KD/autostart-boskoop-kalender-dienst.desktop etc/xdg/autostart/boskoop-kalender-dienst.desktop 644
+# Erinnerungen kommen von boskoops Dienst: der von Evolution wuerde jeden Termin ein zweites Mal melden
+put $KD/autostart-evolution-alarm-aus.desktop etc/xdg/xdg-xfce/autostart/org.gnome.Evolution-alarm-notify.desktop 644
+
 # Sammelalbum: Texte, Bilder und Links ablegen und wieder herausziehen (wie das Scrapbook von 1984)
 SA=$C/programme/sammelalbum
 put $SA/boskoop-sammelalbum usr/local/bin/boskoop-sammelalbum 755
@@ -760,6 +772,9 @@ compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/kino",
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/notizen",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/notizen"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/kalender",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/kalender"
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/sammelalbum",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/sammelalbum"

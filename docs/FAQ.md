@@ -44,7 +44,7 @@ Etwa eine Stunde, plus Zeit fürs Herunterladen (3,8 GB). Die [Anleitung Schritt
 ## Im Alltag
 
 ### Welche Programme sind dabei?
-Firefox, Thunderbird für Mail, Kalender und Kontakte (auch mit iCloud), LibreOffice für Texte, Tabellen und Präsentationen (öffnet auch Pages-, Numbers- und Keynote-Dateien), eine Vorschau für PDFs und Bilder, Fotos, Musik, KeePassXC für Passwörter und LocalSend statt AirDrop. Tausende weitere gibt es kostenlos im App Store von boskoop.
+Firefox, Thunderbird für Mail und Kontakte, ein eigener Kalender für iCloud, Google, Microsoft und Nextcloud, LibreOffice für Texte, Tabellen und Präsentationen (öffnet auch Pages-, Numbers- und Keynote-Dateien), eine Vorschau für PDFs und Bilder, Fotos, Musik, KeePassXC für Passwörter und LocalSend statt AirDrop. Tausende weitere gibt es kostenlos im App Store von boskoop.
 
 ### Ich habe auf GitHub ein Programm entdeckt. Wie installiere ich es?
 Mit dem **Pflücker** (Apfel-Symbol, im Obstkorb oder im App Store unter „Von GitHub laden …“): Adresse im Browser kopieren, Pflücker öffnen, auf „Laden“ klicken. Er sucht selbst die passende Version, legt das Programm in den Obstkorb und ins Dock und hält es aktuell. Gibt es das Programm nur für Mac, Windows oder nur als Quelltext, sagt er das ehrlich. Ein Terminal brauchst du dafür nie.
