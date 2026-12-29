@@ -175,6 +175,13 @@ put $KI/boskoop-fernbedienung usr/local/bin/boskoop-fernbedienung 755
 put $KI/boskoop-fernbedienung.desktop etc/xdg/autostart/boskoop-fernbedienung.desktop 644
 put $KI/70-boskoop-fernbedienung.rules etc/udev/rules.d/70-boskoop-fernbedienung.rules 644
 
+# Zettelkasten: Notizen mit Ordnern, Bildern und Checklisten (wie Notizen am Mac), gespeichert als Markdown-Dateien
+ZK=$C/programme/notizen
+put $ZK/boskoop-notizen usr/local/bin/boskoop-notizen 755
+put $ZK/boskoop-notizen.desktop usr/local/share/applications/boskoop-notizen.desktop 644
+for f in "$ZK"/notizen/*.py; do put "$f" "usr/lib/boskoop/notizen/$(basename "$f")" 644; done
+put $C/programme/pixel-symbole/symbole/zettel.svg usr/share/icons/hicolor/scalable/apps/boskoop-notizen.svg 644
+
 # Sammelalbum: Texte, Bilder und Links ablegen und wieder herausziehen (wie das Scrapbook von 1984)
 SA=$C/programme/sammelalbum
 put $SA/boskoop-sammelalbum usr/local/bin/boskoop-sammelalbum 755
@@ -745,6 +752,9 @@ compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/knipskiste",
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/kino",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/kino"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/notizen",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/notizen"
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/sammelalbum",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/sammelalbum"

@@ -96,6 +96,8 @@ ERWARTET = [
     ("kontakte", "boskoop-kontakte.desktop"), ("contacts", "boskoop-kontakte.desktop"),
     ("adressbuch", "boskoop-kontakte.desktop"), ("address book", "boskoop-kontakte.desktop"),
     ("erinnerungen", "boskoop-icloud-erinnerungen.desktop"), ("reminders", "boskoop-icloud-erinnerungen.desktop"),
+    ("notizen", "boskoop-notizen.desktop"), ("notes", "boskoop-notizen.desktop"), ("zettelkasten", "boskoop-notizen.desktop"),
+    ("slip box", "boskoop-notizen.desktop"), ("icloud notizen", "boskoop-icloud-notizen.desktop"),
     ("notizzettel", "sticky.desktop"), ("stickies", "sticky.desktop"),
     ("fotos", "org.gnome.Shotwell.desktop"), ("photos", "org.gnome.Shotwell.desktop"), ("iphoto", "org.gnome.Shotwell.desktop"),
     ("musik", "org.gnome.Rhythmbox3.desktop"), ("music", "org.gnome.Rhythmbox3.desktop"),

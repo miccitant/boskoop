@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Zettelkasten (EN: Slip Box): boskoops eigene Notizen mit Ordnern, Bildern und Checklisten (wie Notizen am Mac).
+  boskoop-notizen            öffnen
+  boskoop-notizen --neu      gleich eine neue Notiz
+  boskoop-notizen DATEI ...  diese Notiz zeigen (liegt sie woanders, wird eine Kopie übernommen)
+Der Code liegt in /usr/lib/boskoop/notizen (im Repo: programme/notizen/notizen)."""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isdir(os.path.join(ort, "notizen")):
+        sys.path.insert(0, ort)
+        break
+
+from notizen.app import main  # noqa: E402
+
+sys.exit(main())

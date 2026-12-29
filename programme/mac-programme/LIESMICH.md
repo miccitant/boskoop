@@ -7,7 +7,7 @@ Ersatz für die Apple-Programme, die Mac-Umsteiger jeden Tag benutzen. Sparsam (
 | Vorschau | **Vorschau** (Xreader): PDFs ansehen, markieren, Formulare ausfüllen. Bilder öffnet der Bildbetrachter (Xviewer). Dazu **PDF-Seiten** (PDF Arranger): Seiten ziehen, drehen, löschen, PDFs zusammenfügen. **Unterschreiben**: Xournal++ (Rechtsklick auf ein PDF im Finder) |
 | Fotos | **Fotos** (Shotwell): Mediathek nach Datum, Alben, Import vom iPhone |
 | Mail, Kalender, Kontakte | **Mail**, **Kalender**, **Kontakte**: alle drei in Thunderbird, auch mit dem iCloud-Konto. Anleitung: Programm **Mit iPhone abgleichen (iCloud)** |
-| Notizen, Erinnerungen, Fotos, iCloud Drive | **iCloud Notizen**, **iCloud Erinnerungen**, **iCloud Fotos**, **iCloud Drive**: iCloud im eigenen Fenster (bei Chrome ohne Adressleiste). Für Notizen nur auf diesem Rechner: **Notizen** (Sticky) |
+| Notizen, Erinnerungen, Fotos, iCloud Drive | **iCloud Notizen**, **iCloud Erinnerungen**, **iCloud Fotos**, **iCloud Drive**: iCloud im eigenen Fenster (bei Chrome ohne Adressleiste). Für Notizen nur auf diesem Rechner: **Zettelkasten** (`../notizen`), kurze Klebezettel: **Notizen** (Sticky) |
 | Pages, Numbers, Keynote | LibreOffice Writer, Calc, Impress mit Mac-Symbolen (Sukapura). Öffnet auch .pages-, .numbers- und .key-Dateien |
 | Aktivitätsanzeige | Taskmanager (auch unter „Aktivitätsanzeige“ und „Sofort beenden“ zu finden) |
 | Festplattendienstprogramm | Laufwerke (GNOME Disks) |
