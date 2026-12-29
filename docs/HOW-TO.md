@@ -122,6 +122,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Share in the right-click menu | Right-click files, “Share”: Mail, Carrier Pigeon or iPhone |
 | VoiceOver (⌘F5) | Screen Reader (⌘F5) |
 | Preview | Showcase (opens PDFs and pictures on double-click) |
+| Notes | Slip Box (folders, pictures, checklists; your iCloud notes stay under “iCloud Notes”) |
 | App Store | App Store (in the menu), plus Picker for programs from GitHub |
 | System Preferences | Settings (in the menu) |
 | Safari | Firefox |

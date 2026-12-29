@@ -11,6 +11,7 @@ Tasten: ↑ ↓ waehlen, ⏎ oeffnen, ⌘⏎ im Finder zeigen, ⌘C Ergebnis kop
 """
 import ast
 import gettext
+import json
 import math
 import operator
 import os
@@ -480,7 +481,9 @@ MAC_BEGRIFFE = [
     ("Mail", "E-Mail;Email", ["thunderbird.desktop"], None, None),
     ("Kalender;Calendar;iCal", "Termine", ["boskoop-kalender.desktop"], None, None),
     ("Kontakte;Contacts;Adressbuch;Address Book", "", ["boskoop-kontakte.desktop"], None, None),
-    ("Notizen;Notes", "", ["boskoop-icloud-notizen.desktop"], None, None),
+    ("Notizen;Notes;Schnellnotiz;Quick Note", "Zettelkasten;Slip Box;Notiz;Checkliste;Checklist;Einkaufsliste",
+     ["boskoop-notizen.desktop"], ("Slip Box", "Zettelkasten"), None),
+    ("iCloud Notizen;iCloud Notes", "Notizen;Notes", ["boskoop-icloud-notizen.desktop"], None, None),
     ("Notizzettel;Stickies", "Notizen;Notes", ["sticky.desktop"], None, None),
     ("Erinnerungen;Reminders", "Aufgaben;To-do", ["boskoop-icloud-erinnerungen.desktop"], None, None),
     ("Fotos;Photos;iPhoto", "Bilder;Mediathek", ["org.gnome.Shotwell.desktop", "shotwell.desktop", "pix.desktop"], None, None),
@@ -738,6 +741,18 @@ def live_suchen(ordner, woerter, grenze=200):
             except OSError:
                 continue
     return gefunden
+
+
+def ist_notiz(pfad):
+    """Eine Notiz aus dem Zettelkasten? Die geht dort auf, nicht im Texteditor."""
+    if not pfad.lower().endswith((".md", ".markdown")) or not GLib.find_program_in_path("boskoop-notizen"):
+        return False
+    try:
+        with open(os.path.join(GLib.get_user_config_dir(), "boskoop", "notizen.json"), encoding="utf-8") as d:
+            ordner = json.load(d).get("ordner")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(ordner, str) and os.path.realpath(pfad).startswith(ordner + os.sep)
 
 
 def datei_rang(pfad, woerter):
@@ -1279,6 +1294,8 @@ class Spotlight(Gtk.Application):
             elif z.art == "datei":
                 if im_finder:
                     self.im_finder(z.wert)
+                elif ist_notiz(z.wert):
+                    subprocess.Popen(["boskoop-notizen", z.wert], start_new_session=True)
                 else:
                     Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(z.wert).get_uri(), ctx)
             elif z.art == "web":

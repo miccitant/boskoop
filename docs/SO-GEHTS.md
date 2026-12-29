@@ -122,6 +122,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Teilen im Rechtsklick | Rechtsklick auf Dateien, „Teilen“: Mail, Brieftaube oder iPhone |
 | VoiceOver (⌘F5) | Vorleser (⌘F5) |
 | Vorschau | Schaukasten (öffnet PDFs und Bilder per Doppelklick) |
+| Notizen | Zettelkasten (Ordner, Bilder, Checklisten; die iCloud-Notizen bleiben unter „iCloud Notizen“) |
 | App Store | App Store (im Menü), dazu der Pflücker für Programme von GitHub |
 | Systemeinstellungen | Einstellungen (im Menü) |
 | Safari | Firefox |

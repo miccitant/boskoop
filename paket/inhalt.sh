@@ -165,6 +165,12 @@ put $KK/boskoop-fotobox usr/local/bin/boskoop-fotobox 755
 put $KK/boskoop-fotobox.desktop usr/local/share/applications/boskoop-fotobox.desktop 644
 for f in "$KK"/knipskiste/*.py; do put "$f" "usr/lib/boskoop/knipskiste/$(basename "$f")" 644; done
 put $C/programme/pixel-symbole/symbole/fotobox.svg usr/share/icons/hicolor/scalable/apps/boskoop-fotobox.svg 644
+# Zettelkasten: Notizen mit Ordnern, Bildern und Checklisten (wie Notizen am Mac), gespeichert als Markdown-Dateien
+ZK=$C/programme/notizen
+put $ZK/boskoop-notizen usr/local/bin/boskoop-notizen 755
+put $ZK/boskoop-notizen.desktop usr/local/share/applications/boskoop-notizen.desktop 644
+for f in "$ZK"/notizen/*.py; do put "$f" "usr/lib/boskoop/notizen/$(basename "$f")" 644; done
+put $C/programme/pixel-symbole/symbole/zettel.svg usr/share/icons/hicolor/scalable/apps/boskoop-notizen.svg 644
 put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
@@ -700,6 +706,9 @@ compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/schaukasten"
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/knipskiste",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/knipskiste"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/notizen",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/notizen"
 # grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
 sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
     willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore \
