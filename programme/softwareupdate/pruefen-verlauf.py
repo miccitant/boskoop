@@ -76,6 +76,18 @@ pruef("Kernel ein Eintrag", len(a["kernel"]) == 1 and a["kernel"][0]["name"] == 
 pruef("Kernel nennt die Version des Kernels, nicht eines Teilpakets", a["kernel"][0]["neu"] == "6.14.0-37")
 pruef("Flathub: Programm mit Namen, Bausteine getrennt, ohne Sprachpakete",
       e[1]["apps"] == ["GIMP"] and e[1]["grundlagen"] == ["Platform"])
+q2 = dict.fromkeys(["libldb2", "libwbclient0", "samba-libs"], "samba")
+t = time.mktime((2026, 12, 4, 9, 0, 0, 0, 0, -1))
+samba = [(t, "libldb2", "2:2.8.0+samba4.19.4", "2:2.8.0+samba4.19.5"), (t, "libwbclient0", "2:4.19.4", "2:4.19.5"),
+         (t, "samba-libs", "2:4.19.4", "2:4.19.5")]
+pruef("kein Paket heisst wie die Quelle: haeufigste Version",
+      v.zusammenstellen(samba, [], q2, {}, [])[0]["paket"] == [{"name": "samba", "alt": "4.19.4", "neu": "4.19.5"}])
+pruef("nur ein Paket der Quelle: sein eigener Name",
+      v.zusammenstellen(samba[:1], [], q2, {}, [])[0]["paket"][0]["name"] == "libldb2")
+pruef("linux-libc-dev aus der Quelle linux heisst nicht wie der Kern",
+      v.zusammenstellen([(t, "linux-libc-dev", "1", "2"), (t, "linux-tools-common", "1", "2")], [],
+                        {"linux-libc-dev": "linux", "linux-tools-common": "linux"}, {}, [])[0]["paket"][0]["name"]
+      == "linux-libc-dev")
 pruef("alte Protokolle (.gz)", e[2]["paket"][0]["name"] == "firefox")
 pruef("nichts da: leere Liste", v.zusammenstellen([], [], {}, {}, []) == [])
 

@@ -168,13 +168,24 @@ def zusammenstellen(dpkg, flatpak, quellen, namen, neuigkeiten, deutsch=True, se
                 e["boskoop"] = {"alt": alt, "neu": neu, "punkte": neu_zwischen(neuigkeiten, alt, neu, deutsch)}
                 continue
             art = "angepasst" if ANGEPASST.search(neu) else "kernel" if KERNEL.match(paket) else "paket"
-            name = "linux" if art == "kernel" else quellen.get(paket, paket)
-            g = gruppen.setdefault((art, name), {"name": name, "alt": kurz(alt), "neu": kurz(neu)})
-            # das Paket, das wie die Quelle heisst, nennt die Version, die man kennt; beim Kern das Sammelpaket
-            if paket == name or (art == "kernel" and paket.startswith(("linux-generic", "linux-image-generic"))):
-                g.update(alt=kurz(alt), neu=kurz(neu))
-        for (art, _n), g in sorted(gruppen.items()):
-            e[art].append(g)
+            name = quellen.get(paket, paket)
+            if art == "kernel":
+                name = "linux"
+            elif name.startswith("linux"):      # linux-libc-dev, linux-tools ...: hiesse sonst wie der Systemkern
+                name = paket
+            gruppen.setdefault((art, name), []).append((paket, kurz(alt), kurz(neu)))
+        for (art, name), teile in sorted(gruppen.items()):
+            # Welche Version nennt man? Die des Pakets, das wie die Quelle heisst (beim Kern: des Sammelpakets), sonst
+            # die haeufigste (libldb2 aus samba hat eine eigene). Ist es nur ein Paket, heisst die Zeile wie dieses.
+            haupt = [x for x in teile if x[0] == name or
+                     (art == "kernel" and x[0].startswith(("linux-generic", "linux-image-generic")))]
+            if not haupt:
+                versionen = [x[1:] for x in teile]
+                haeufig = max(versionen, key=versionen.count)
+                haupt = [x for x in teile if x[1:] == haeufig]
+                if len(teile) == 1 and art == "paket":
+                    name = teile[0][0]
+            e[art].append({"name": name, "alt": haupt[0][1], "neu": haupt[0][2]})
         if e["boskoop"] or gruppen or e["apps"] or e["grundlagen"]:
             aus.append(e)
     return aus

@@ -2178,8 +2178,9 @@ def su_schritt_text(su):
     return _("Updates werden vorbereitet …")
 
 
-def su_teil(art, titel, punkte):
-    """Eine Zeile "was kommt" / "was kam": Symbol, Ueberschrift, Neues und Einzelheiten zum Aufklappen."""
+def su_teil(art, titel, punkte, offen=0):
+    """Eine Zeile "was kommt" / "was kam": Symbol, Ueberschrift, Neues und Einzelheiten zum Aufklappen
+    (bis zu "offen" Einzelheiten stehen gleich da)."""
     h = Gtk.Box(spacing=10)
     k = Kachel(*SU_KACHEL[art], 24)
     k.set_valign(Gtk.Align.START)          # neben der Ueberschrift, nicht mitten im Text
@@ -2192,7 +2193,10 @@ def su_teil(art, titel, punkte):
             v.pack_start(label("• " + p, "dim klein", wrap=True), False, False, 0)
         # "Mehr anzeigen" nur fuer das, was oben noch nicht steht (sonst stand alles zweimal da)
         punkte = ["• " + p for p in kurz[4:]]
-    if punkte:
+    if 0 < len(punkte) <= offen and art != "boskoop":
+        for p in punkte:
+            v.pack_start(label(p, "dim klein", wrap=True), False, False, 0)
+    elif punkte:
         ex = Gtk.Expander(label=_("Mehr anzeigen") if art == "boskoop" else _("Details"))
         ex.get_style_context().add_class("klein")
         t = label("\n".join(punkte[:200]), "dim klein", wrap=True)
@@ -2280,7 +2284,7 @@ def bereich_updateverlauf(_fenster):
         box.get_style_context().add_class("gruppe")
         box.get_style_context().add_class("kopfkasten")
         for z in sv_zeilen(e):
-            box.pack_start(su_teil(*z), False, False, 0)
+            box.pack_start(su_teil(*z, offen=3), False, False, 0)
         aussen.pack_start(box, False, False, 0)
         return aussen
 
@@ -2306,7 +2310,8 @@ def bereich_updateverlauf(_fenster):
             liste.show_all()
             leiste.set_visible(bool(offen))
         s.pack_start(leiste, False, False, 0)
-        s.pack_start(hinweis(_("Zeigt alle Updates etwa der letzten zwölf Monate, auch die automatischen.")),
+        s.pack_start(hinweis(_("Reicht etwa zwölf Monate zurück, bei Programmen aus Flathub oft kürzer. "
+                             "Automatische Updates sind mit dabei.")),
                      False, False, 0)
         s.show_all()
         weiter()
