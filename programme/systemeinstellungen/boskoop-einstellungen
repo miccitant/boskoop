@@ -2891,6 +2891,113 @@ def groesse_text(b):
     return str(b)
 
 
+AUFRAEUMEN = os.path.join(HOME, ".config/boskoop/aufraeumen.json")
+
+
+def aufraeumen_lesen():
+    try:
+        with open(AUFRAEUMEN, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    o = d.get("ordner")
+    return {"papierkorb": d.get("papierkorb") is True, "tage": d["tage"] if type(d.get("tage")) is int else 60,
+            "ordner": {k: v for k, v in (o if isinstance(o, dict) else {}).items() if v in ("sortieren", "alte")}}
+
+
+def aufraeumen_setzen(k):
+    os.makedirs(os.path.dirname(AUFRAEUMEN), exist_ok=True)
+    with sicher_schreiben(AUFRAEUMEN) as f:
+        json.dump(dict(k, sprache=SPRACHE), f, ensure_ascii=False, indent=1)
+    return ok("systemctl", "--user", "enable" if k["papierkorb"] or k["ordner"] else "disable", "--now",
+              "boskoop-aufraeumen.timer")
+
+
+def aufraeumen_gruppen(s, fenster):
+    """Papierkorb nach 30 Tagen leeren, Ordner sortieren oder Altes weglegen (boskoop-aufraeumen, einmal am Tag)"""
+    k = aufraeumen_lesen()
+
+    def sichern():
+        kopie = json.loads(json.dumps(k))
+        nacheinander("aufraeumen", "setzen", lambda: aufraeumen_setzen(kopie), lambda _e: None)
+
+    def papierkorb(an):
+        k["papierkorb"] = an
+        sichern()
+    s.pack_start(gruppe(schalter(_("Papierkorb nach 30 Tagen leeren"), k["papierkorb"], papierkorb,
+                                 unter=_("Löscht endgültig, was länger als 30 Tage im Papierkorb liegt."))),
+                 False, False, 0)
+
+    arten = [("", _("Nichts tun")), ("sortieren", _("Nach Art sortieren")), ("alte", _("Altes in den Papierkorb"))]
+
+    def ordner(schluessel, neu):
+        if neu:
+            k["ordner"][schluessel] = neu
+        else:
+            k["ordner"].pop(schluessel, None)
+        w_tage.set_sensitive("alte" in k["ordner"].values())
+        w_jetzt.set_sensitive(bool(k["ordner"]))
+        sichern()
+
+    def tage(v):
+        k["tage"] = int(v)
+        sichern()
+    reihen = [auswahl(name, arten, k["ordner"].get(x, ""), lambda v, x=x: ordner(x, v))
+              for x, name in (("DOWNLOAD", _("Downloads")), ("DESKTOP", _("Schreibtisch")))]
+    for x in sorted(k["ordner"]):
+        if os.path.isabs(x):
+            reihen.append(auswahl(os.path.basename(x), arten, k["ordner"][x], lambda v, x=x: ordner(x, v),
+                                  unter=x.replace(HOME, "~", 1)))
+    w_tage = auswahl(_("Als alt gilt, was unberührt ist seit"),
+                     [(n, _("{n} Tagen").format(n=n)) for n in sorted({14, 30, 60, 90, 180, 365} | {k["tage"]})],
+                     k["tage"], tage)
+    w_tage.set_sensitive("alte" in k["ordner"].values())
+    meldung = label("", "dim fuss", wrap=True)
+
+    def weiterer():
+        d = Gtk.FileChooserNative.new(_("Ordner wählen"), fenster, Gtk.FileChooserAction.SELECT_FOLDER, None, None)
+        d.set_current_folder(HOME)
+
+        def antwort(dlg, a):
+            p = dlg.get_filename() if a == Gtk.ResponseType.ACCEPT else None
+            dlg.destroy()
+            if not p:
+                return
+            p = os.path.realpath(p)
+            if not p.startswith(HOME + "/") or any(t.startswith(".") for t in os.path.relpath(p, HOME).split("/")):
+                meldung.set_text(_("Das geht nur mit Ordnern in deinem Benutzerordner."))
+                return
+            k["ordner"].setdefault(p, "sortieren")
+            aufraeumen_setzen(k)
+            fenster.zeige("allgemein/speicher", neu=True)
+        d.connect("response", antwort)
+        d.show()
+        fenster._ordnerwahl = d         # sonst raeumt Python den Dialog gleich wieder weg
+
+    def jetzt():
+        w_jetzt.set_sensitive(False)
+        meldung.set_text(_("Wird aufgeräumt …"))
+
+        def fertig(e):
+            w_jetzt.set_sensitive(True)
+            z = (e or "").split()
+            if len(z) != 3:
+                meldung.set_text(_("Das Aufräumen hat nicht geklappt."))
+            elif z[:2] == ["0", "0"]:
+                meldung.set_text(_("Alles schon aufgeräumt."))
+            else:
+                meldung.set_text(_("{a} einsortiert, {b} in den Papierkorb gelegt.").format(a=z[0], b=z[1]))
+        nacheinander("aufraeumen", "jetzt", lambda: run("boskoop-aufraeumen", "--jetzt", timeout=600), fertig)
+    w_jetzt = knopf(_("Jetzt aufräumen"), jetzt)
+    w_jetzt.set_sensitive(bool(k["ordner"]))
+    s.pack_start(gruppe(*reihen, w_tage, titel=_("Ordner, die sich selbst aufräumen"),
+                        fuss=_("Einmal am Tag. Beim Sortieren kommen Dateien in Unterordner wie Bilder, Dokumente oder "
+                               "Musik. Offene Dateien und laufende Downloads bleiben liegen.")), False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+    s.pack_start(knopfleiste(knopf(_("Ordner hinzufügen …"), weiterer), w_jetzt), False, False, 0)
+
+
 def bereich_speicher(fenster):
     s = seite()
     gesehen = set()
@@ -2933,6 +3040,8 @@ def bereich_speicher(fenster):
                               knopf(_("Leeren …"), leeren) if n else wert_label(_("Leer")),
                               unter=(_("{n} Objekte").format(n=n) if n else None),
                               kachel=Kachel("grau", "user-trash-symbolic", 24))), False, False, 0)
+    if have("boskoop-aufraeumen"):
+        aufraeumen_gruppen(s, fenster)
     s.pack_start(knopfleiste(programm_knopf(_("Festplattenbelegung …"), "org.gnome.baobab", "baobab",
                                             befehle=["baobab"])), False, False, 0)
     return s
@@ -3042,6 +3151,155 @@ def bereich_datum(fenster):
     return s
 
 
+HEIMNETZ = os.environ.get("BOSKOOP_HEIMNETZ", "/usr/local/sbin/boskoop-heimnetz")
+
+
+def heimnetz_tun(*args, eingabe=None):
+    """boskoop-heimnetz mit Passwortabfrage. None, wenn es geklappt hat, sonst die Meldung."""
+    try:
+        rc = subprocess.run(("pkexec", HEIMNETZ) + args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            input=eingabe, text=True, timeout=2400).returncode
+    except (OSError, subprocess.SubprocessError):
+        rc = 1
+    return {0: None, 126: _("Nichts geändert."), 127: _("Nichts geändert."),
+            3: _("Die Firewall ist aus. Schalte sie zuerst unter Datenschutz & Sicherheit ein."),
+            4: _("Auf diesem Mac ist schon eine eigene Dateifreigabe (Samba) eingerichtet. boskoop lässt sie, wie sie ist."),
+            5: _("Das nötige Paket ließ sich nicht laden. Bist du mit dem Internet verbunden?"),
+            }.get(rc, _("Das hat nicht geklappt."))
+
+
+def heimnetz_dialog(fenster, pfad, danach):
+    """Einen Ordner teilen (pfad) oder nur das Passwort fuer die Freigabe neu setzen (pfad None)"""
+    try:
+        hat_passwort = os.environ.get("USER") in json.loads(run(HEIMNETZ, "status") or "{}").get("konten", [])
+    except ValueError:
+        hat_passwort = False
+    d, felder = frage_fenster(
+        fenster, _("„{name}“ im Heimnetz teilen").format(name=os.path.basename(pfad)) if pfad else
+        _("Passwort für die Freigabe"),
+        None if pfad and hat_passwort else
+        _("Denk dir ein Passwort aus, das du an den anderen Geräten eingibst. Nimm nicht dein Anmeldepasswort."),
+        _("Teilen") if pfad else _("Sichern"), symbol="folder-remote")
+    eingaben = []
+    duerfen = None
+    if pfad:
+        duerfen = Gtk.ComboBoxText()
+        duerfen.append("lesen", _("Andere Geräte dürfen nur lesen"))
+        duerfen.append("schreiben", _("Andere Geräte dürfen auch ändern und löschen"))
+        duerfen.set_active_id("lesen")
+        felder.pack_start(duerfen, False, False, 0)
+    pw = noch = None
+    if not (pfad and hat_passwort):
+        pw, noch = passwort_feld(_("Passwort (mindestens 8 Zeichen)")), passwort_feld(_("Bestätigen"))
+        eingaben += [pw, noch]
+        for e in eingaben:
+            felder.pack_start(e, False, False, 0)
+    if duerfen:
+        eingaben.append(duerfen)
+    warten = label("", "dim fuss", wrap=True)
+    felder.pack_start(warten, False, False, 0)
+
+    def arbeit():
+        wort = pw.get_text() if pw else None
+        if pw and len(wort) < 8:
+            return _("Das Passwort braucht mindestens 8 Zeichen.")
+        if pw and wort != noch.get_text():
+            return _("Die Passwörter stimmen nicht überein.")
+        art = duerfen.get_active_id() if duerfen else None
+        warten.set_text(_("Wird eingerichtet … Beim ersten Mal lädt boskoop ein Paket, das dauert einen Moment."))
+
+        def tun():
+            f = heimnetz_tun("passwort", eingabe=wort + "\n") if pw else None
+            if f is None and pfad:
+                f = heimnetz_tun("teilen", pfad, art)
+            GLib.idle_add(warten.set_text, "")
+            return f
+        return tun
+    _fenster_mit_pruefung(d, felder, eingaben, arbeit, danach)
+
+
+def heimnetz_gruppen(s, fenster):
+    """Ordner (Samba) und Drucker (CUPS) im Zuhause-Netz teilen, siehe programme/heimnetz"""
+    try:
+        st = json.loads(run(HEIMNETZ, "status") or "{}")
+    except ValueError:
+        st = {}
+    ich = os.environ.get("USER") or os.path.basename(HOME)
+    meldung = label("", "dim fuss", wrap=True)
+
+    def neu():
+        fenster.zeige("allgemein/freigaben", neu=True)
+
+    # Ordner
+    reihen = []
+    for o in st.get("ordner", []):
+        if o.get("nutzer") != ich:
+            continue
+
+        def beenden(p=o["pfad"]):
+            meldung.set_text("")
+            nacheinander("heimnetz", p, lambda: heimnetz_tun("beenden", p),
+                         lambda f: neu() if f is None else meldung.set_text(f))
+        reihen.append(zeile(os.path.basename(o["pfad"]), knopf(_("Nicht mehr teilen"), beenden),
+                            unter="%s · %s" % (o["pfad"].replace(HOME, "~", 1),
+                                               _("lesen und ändern") if o.get("schreiben") else _("nur lesen")),
+                            kachel=Kachel("blau", "folder-remote-symbolic", 24)))
+    geteilt = bool(reihen)
+    if geteilt:
+        adresse = "smb://%s.local" % platform.node()
+        w = wert_label(adresse)
+        w.set_selectable(True)
+        reihen += [zeile(_("Adresse"), w), zeile(_("Name"), wert_label(ich))]
+        reihen.append(zeile(_("Passwort"), knopf(_("Ändern …"), lambda: heimnetz_dialog(fenster, None, neu))))
+
+    def waehlen():
+        d = Gtk.FileChooserNative.new(_("Ordner zum Teilen wählen"), fenster, Gtk.FileChooserAction.SELECT_FOLDER,
+                                      None, None)
+        d.set_current_folder(HOME)
+
+        def antwort(dlg, a):
+            p = dlg.get_filename() if a == Gtk.ResponseType.ACCEPT else None
+            dlg.destroy()
+            if not p:
+                return
+            p = os.path.realpath(p)
+            if not p.startswith(HOME + "/") or any(t.startswith(".") for t in os.path.relpath(p, HOME).split("/")):
+                meldung.set_text(_("Das geht nur mit Ordnern in deinem Benutzerordner."))
+                return
+            meldung.set_text("")
+            heimnetz_dialog(fenster, p, neu)
+        d.connect("response", antwort)
+        d.show()
+        fenster._ordnerwahl = d         # sonst raeumt Python den Dialog gleich wieder weg
+    reihen.append(zeile(_("Anderen Ordner teilen") if geteilt else _("Ordner teilen"),
+                        knopf(_("Ordner wählen …"), waehlen),
+                        unter=None if geteilt else _("Mac, iPhone, iPad und Windows öffnen ihn ohne Zusatzprogramm.")))
+
+    # Drucker, die direkt an diesem Mac haengen (Drucker am Netz finden andere Geraete selbst)
+    drucker = re.findall(r"^device for \S+: (?:usb|parallel|serial|hp:/usb|hp:/par)", run("lpstat", "-v"), re.M | re.I)
+    if drucker or st.get("drucker"):
+        def drucken(an, fertig):
+            def danach(f):
+                meldung.set_text(f or "")
+                fertig(f is None)
+            nacheinander("heimnetz", "drucker", lambda: heimnetz_tun("drucker", "an" if an else "aus"), danach)
+        reihen.append(schalter_zurueck(_("Drucker teilen"), st.get("drucker"), drucken,
+                                       unter=_("Andere Computer drucken über diesen Mac, meist auch iPhone und iPad.")))
+    s.pack_start(gruppe(*reihen, titel=_("Im Heimnetz"),
+                        fuss=_("Am Mac: Finder › Gehe zu › Mit Server verbinden. Am iPhone: Dateien › … › Mit Server "
+                               "verbinden. Dort Adresse, Name und Passwort eingeben.") if geteilt else None),
+                 False, False, 0)
+    s.pack_start(meldung, False, False, 0)
+    if geteilt or st.get("drucker"):
+        firewall_freigaben()
+        netze = FIREWALL_STAND.get("netze", [])
+        if netze and not any(n.get("zuhause") for n in netze):
+            s.pack_start(gruppe(zeile(
+                _("Dieses Netz ist nicht als Zuhause gemerkt"), pfeil=True, bei_klick=lambda: fenster.zeige("datenschutz"),
+                unter=_("Darum sieht hier niemand deine Freigaben. Unter Eingehende Verbindungen kannst du das ändern."),
+                kachel=Kachel("orange", "dialog-warning-symbolic", 24))), False, False, 0)
+
+
 def bereich_freigaben(fenster):
     s = seite()
     s.pack_start(gruppe(zeile(_("Gerätename"), wert_label(platform.node()),
@@ -3063,6 +3321,8 @@ def bereich_freigaben(fenster):
                               unter=_("iPhone mit dem Kabel anstecken: neue Fotos kommen in Bilder/iPhone."),
                               kachel=Kachel("orange", "camera-photo-symbolic", 24)),
                         titel=_("Dateien teilen")), False, False, 0)
+    if os.path.exists(HEIMNETZ):
+        heimnetz_gruppen(s, fenster)
     return s
 
 
@@ -6430,6 +6690,7 @@ def _fenster_mit_pruefung(d, felder, eingaben, arbeit, fertig):
         if isinstance(tun, str):
             ergebnis(tun)
             return
+        meldung.hide()
         frei(False)
 
         def sicher():
@@ -8856,7 +9117,7 @@ def recht_dialog(fenster, recht, liste):
 FIREWALL = os.environ.get("BOSKOOP_FIREWALL", "/usr/local/sbin/boskoop-firewall")
 FIREWALL_FRAGE_CONF = os.path.join(HOME, ".config/boskoop/firewall-frage.conf")
 FIREWALL_SYMBOL = {"kdeconnect": "kdeconnect", "brieftaube": "localsend", "brieftaube-iphone": "localsend",
-                   "airplay": "audio-speakers"}
+                   "airplay": "audio-speakers", "ordner-teilen": "folder-remote", "drucker-teilen": "printer"}
 
 
 FIREWALL_STAND = {}      # zuletzt gelesen: Zuhause-Netze und gerade verbundene Netze (boskoop-firewall liste)
@@ -9189,7 +9450,7 @@ BEREICHE = [
         "zeitplan aufwachen wecken einschalten ausschalten schlafen"), bereich_batterie)],
     [("allgemein", _("Allgemein"), "grau", "emblem-system-symbolic",
       _("allgemein info über update verlauf speicher sprache datum uhrzeit time machine backup anmeldeobjekte autostart "
-        "tempo schnell langsam aufräumen"),
+        "tempo schnell langsam aufräumen papierkorb leeren downloads sortieren teilen freigabe heimnetz"),
       bereich_allgemein),
      ("leistung", _("Leistung"), "rot", "power-profile-performance-symbolic",
       _("leistung performance schnell langsam arbeitsspeicher ram speicher prozessor cpu sparen effekte animationen "

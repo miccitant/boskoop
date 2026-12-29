@@ -1,0 +1,289 @@
+#!/usr/bin/python3 -I
+"""boskoop-aufraeumen: Ordner, die sich selbst aufraeumen, und der Papierkorb, der sich nach 30 Tagen leert.
+
+Laeuft einmal am Tag (boskoop-aufraeumen.timer im Konto), aber nur, wenn unter Systemeinstellungen > Allgemein >
+Speicher etwas eingeschaltet ist. Je Ordner gibt es zwei Arten:
+  sortieren   Dateien, die seit einem Tag ruhig liegen, kommen in Unterordner nach Art (Bilder, Dokumente ...)
+  alte        Was seit TAGE Tagen niemand angefasst hat, kommt in den Papierkorb (dort laesst es sich zuruecklegen)
+Endgueltig geloescht wird nur im Papierkorb, und nur mit eingeschaltetem "papierkorb".
+
+  boskoop-aufraeumen           nach Plan aufraeumen
+  boskoop-aufraeumen --jetzt   gleich, auch ganz frische Dateien sortieren; schreibt "SORTIERT WEGGELEGT GELOESCHT"
+
+Einstellungen: ~/.config/boskoop/aufraeumen.json
+  {"papierkorb": true, "tage": 60, "ordner": {"DOWNLOAD": "sortieren", "/home/ich/Scans": "alte"}, "sprache": "de"}
+"""
+import datetime
+import fcntl
+import gettext
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+HOME = os.path.realpath(os.path.expanduser("~"))
+KONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "boskoop/aufraeumen.json")
+TRASH = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "Trash")
+TAG = 86400
+PAPIERKORB_TAGE = 30
+# Leere Pufferbatterie: Die Uhr alter Macs steht dann auf 1970 oder 2001. Solchen Zeiten nicht glauben.
+GLAUBHAFT = datetime.datetime(2024, 1, 1).timestamp()
+
+
+def _sprache():
+    # Die Einstellungen merken sich die Sprache: Timer und "Jetzt aufraeumen" laufen ohne die Sprache des Kontos,
+    # und mal "Bilder", mal "Pictures" waere Unordnung statt Ordnung.
+    try:
+        with open(KONF, encoding="utf-8") as f:
+            w = json.load(f).get("sprache")
+        if isinstance(w, str) and re.fullmatch("[a-z]{2,3}", w):
+            return w
+    except (OSError, ValueError, AttributeError):
+        pass
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+_T = gettext.NullTranslations() if _sprache() == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [_sprache(), "en"], fallback=True)
+_ = _T.gettext
+
+ARTEN = [
+    (_("Bilder"), "jpg jpeg png gif webp heic heif avif tif tiff bmp svg raw cr2 cr3 nef arw dng psd xcf ico"),
+    (_("Filme"), "mp4 m4v mov mkv avi webm mpg mpeg wmv flv 3gp ogv srt"),
+    (_("Musik"), "mp3 m4a aac flac wav aif aiff ogg opus wma mid midi m4b"),
+    (_("Dokumente"), "pdf txt md rtf doc docx odt pages xls xlsx ods numbers csv ppt pptx odp key epub mobi ics vcf "
+                     "html htm eml webarchive"),
+    (_("Archive"), "zip rar 7z tar gz tgz bz2 xz zst sit sitx"),
+    (_("Programme"), "deb appimage flatpak flatpakref rpm dmg pkg iso img exe msi run"),
+]
+ORDNER_ZU = {e: name for name, liste in ARTEN for e in liste.split()}
+UNFERTIG = {"part", "crdownload", "download", "opdownload", "partial", "tmp", "aria2", "filepart", "lock"}
+
+
+def lesen():
+    try:
+        with open(KONF, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    o = d.get("ordner")
+    t = d.get("tage")
+    return {"papierkorb": d.get("papierkorb") is True,
+            "tage": t if type(t) is int and 7 <= t <= 3650 else 60,
+            "ordner": {k: v for k, v in (o if isinstance(o, dict) else {}).items() if v in ("sortieren", "alte")}}
+
+
+def benutzerordner(name):
+    """Pfad von DOWNLOAD oder DESKTOP (~/.config/user-dirs.dirs)"""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(KONF)), "user-dirs.dirs"), encoding="utf-8") as f:
+            m = re.search(r'^XDG_%s_DIR="(.*)"\s*$' % name, f.read(), re.M)
+        if m:
+            return m.group(1).replace("$HOME", HOME)
+    except (OSError, UnicodeDecodeError):
+        pass
+    return os.path.join(HOME, {"DOWNLOAD": "Downloads", "DESKTOP": "Desktop"}[name])
+
+
+def erlaubt(pfad):
+    """Nur sichtbare Ordner im eigenen Benutzerordner, nie der Benutzerordner selbst."""
+    p = os.path.realpath(pfad)
+    rest = os.path.relpath(p, HOME)
+    return (os.path.isdir(p) and p != HOME and p.startswith(HOME + "/")
+            and not any(t.startswith(".") for t in rest.split("/")))
+
+
+def ordner_pfad(k):
+    p = benutzerordner(k) if k in ("DOWNLOAD", "DESKTOP") else k
+    return os.path.realpath(p) if os.path.isabs(p) and erlaubt(p) else None
+
+
+def offene_dateien():
+    """Dateien, die ein eigenes Programm gerade offen hat"""
+    offen = set()
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            try:
+                for fd in os.scandir("/proc/%s/fd" % pid):
+                    try:
+                        offen.add(os.readlink(fd.path))
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+    return offen
+
+
+def letzte_nutzung(pfad, grenze):
+    """Wann zuletzt geaendert, hergelegt oder geoeffnet; bei Ordnern zaehlt alles darin.
+    Sobald etwas neuer als grenze ist (oder zu viel darin liegt), steht fest: nicht alt."""
+    def zeit(st, datei):
+        t = max(st.st_mtime, st.st_ctime, st.st_atime if datei else 0)
+        return t if t >= GLAUBHAFT else time.time()
+    st = os.lstat(pfad)
+    ordner = stat.S_ISDIR(st.st_mode)
+    neu = zeit(st, not ordner)
+    if not ordner:
+        return neu
+    n = 0
+    fehler = []
+    for wurzel, dirs, dateien in os.walk(pfad, onerror=fehler.append):
+        if os.path.ismount(wurzel):
+            return time.time()
+        for x in dirs + dateien:
+            n += 1
+            neu = max(neu, zeit(os.lstat(os.path.join(wurzel, x)), x not in dirs))
+            if neu > grenze or n > 20000:
+                return time.time()
+    return time.time() if fehler else neu
+
+
+def freier_name(ziel):
+    if not os.path.lexists(ziel):
+        return ziel
+    stamm, endung = os.path.splitext(ziel)
+    n = 2
+    while os.path.lexists("%s %d%s" % (stamm, n, endung)):
+        n += 1
+    return "%s %d%s" % (stamm, n, endung)
+
+
+def kandidaten(ordner, offen):
+    namen = sorted(os.listdir(ordner))
+    da = set(namen)
+    for name in namen:
+        pfad = os.path.join(ordner, name)
+        endung = os.path.splitext(name)[1][1:].lower()
+        if (name.startswith(".") or endung in UNFERTIG or endung == "desktop" or os.path.islink(pfad)
+                or os.path.ismount(pfad) or any("%s.%s" % (name, u) in da for u in UNFERTIG)
+                or any(o == pfad or o.startswith(pfad + "/") for o in offen)):
+            continue
+        yield name, pfad, endung
+
+
+def sortieren(ordner, offen, frisch=False):
+    n = 0
+    grenze = time.time() - (0 if frisch else TAG)
+    for name, pfad, endung in kandidaten(ordner, offen):
+        ziel = ORDNER_ZU.get(endung)
+        if not ziel:
+            continue
+        try:
+            st = os.lstat(pfad)
+            if not stat.S_ISREG(st.st_mode) or (not frisch and max(st.st_mtime, st.st_ctime) > grenze):
+                continue
+            zielordner = os.path.join(ordner, ziel)
+            os.makedirs(zielordner, exist_ok=True)
+            if os.path.islink(zielordner):
+                continue
+            os.rename(pfad, freier_name(os.path.join(zielordner, name)))
+            n += 1
+        except OSError:
+            continue
+    return n
+
+
+def alte_weglegen(ordner, tage, offen):
+    n = 0
+    grenze = time.time() - tage * TAG
+    arten = {name for name, _liste in ARTEN}
+    for name, pfad, _endung in kandidaten(ordner, offen):
+        try:
+            # Unterordner vom Sortieren bleiben stehen, nur ihr Inhalt altert
+            if name in arten and os.path.isdir(pfad):
+                n += alte_weglegen(pfad, tage, offen)
+            elif letzte_nutzung(pfad, grenze) <= grenze:
+                n += subprocess.run(["gio", "trash", "--", pfad], stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=300).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return n
+
+
+def papierkorb_leeren():
+    """Loescht endgueltig, was laenger als PAPIERKORB_TAGE im eigenen Papierkorb liegt (Laufwerke bleiben unberuehrt)."""
+    n = 0
+    grenze = time.time() - PAPIERKORB_TAGE * TAG
+    infos = os.path.join(TRASH, "info")
+    try:
+        namen = os.listdir(infos)
+    except OSError:
+        return 0
+    for name in namen:
+        if not name.endswith(".trashinfo"):
+            continue
+        info = os.path.join(infos, name)
+        try:
+            with open(info, encoding="utf-8", errors="replace") as f:
+                m = re.search(r"^DeletionDate=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", f.read(), re.M)
+            t = datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S").timestamp() if m else None
+        except (OSError, ValueError):
+            continue
+        if t is None or t < GLAUBHAFT or t > grenze:
+            continue
+        ding = os.path.join(TRASH, "files", name[:-len(".trashinfo")])
+        try:
+            if os.path.isdir(ding) and not os.path.islink(ding):
+                for wurzel, _dirs, _dateien in os.walk(ding):    # schreibgeschuetzte Ordner lassen sich sonst nicht leeren
+                    os.chmod(wurzel, 0o700)
+                shutil.rmtree(ding)
+            elif os.path.lexists(ding):
+                os.remove(ding)
+            os.remove(info)
+            n += 1
+        except OSError:
+            continue
+    return n
+
+
+def text(sortiert, weg):
+    t = []
+    if sortiert:
+        t.append(_("1 Datei einsortiert.") if sortiert == 1 else _("{n} Dateien einsortiert.").format(n=sortiert))
+    if weg:
+        t.append(_("1 altes Objekt in den Papierkorb gelegt.") if weg == 1 else
+                 _("{n} alte Objekte in den Papierkorb gelegt.").format(n=weg))
+    return " ".join(t)
+
+
+def main():
+    jetzt = "--jetzt" in sys.argv
+    k = lesen()
+    os.makedirs(os.path.dirname(KONF), exist_ok=True)
+    sperre = open(os.path.join(os.path.dirname(KONF), ".aufraeumen.lock"), "w")
+    fcntl.flock(sperre, fcntl.LOCK_EX)
+    sortiert = weg = 0
+    offen = offene_dateien() if k["ordner"] else set()
+    for schluessel, art in k["ordner"].items():
+        p = ordner_pfad(schluessel)
+        if not p:
+            continue
+        try:
+            if art == "sortieren":
+                sortiert += sortieren(p, offen, jetzt)
+            else:
+                weg += alte_weglegen(p, k["tage"], offen)
+        except OSError:
+            continue
+    weg_endgueltig = papierkorb_leeren() if k["papierkorb"] else 0
+    if jetzt:
+        print(sortiert, weg, weg_endgueltig)
+    elif sortiert or weg:
+        try:
+            subprocess.run(["notify-send", "-a", _("Aufräumen"), "-i", "user-trash", "-u", "low",
+                            _("Deine Ordner sind aufgeräumt"), text(sortiert, weg)], timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+if __name__ == "__main__":
+    main()

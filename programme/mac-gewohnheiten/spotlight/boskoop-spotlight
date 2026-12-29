@@ -519,6 +519,8 @@ MAC_BEGRIFFE = [
      ["org.gnome.SoundRecorder.desktop", "~GNOME Sound Recorder"], None, None),
     ("Classic;Classic Mac OS;Mac OS 9;System 7", "Alte Macs;Old Macs;HyperCard;Infinite Mac", ["boskoop-streuobstwiese.desktop"],
      ("Old Orchard", "Streuobstwiese"), None),
+    ("Selbst aufräumen;Hazel;Downloads sortieren", "Sort downloads;Ordner aufräumen;Tidy folders;Papierkorb automatisch leeren",
+     [_E_ + "allgemein/speicher"], ("Storage", "Speicher"), None),
     ("Energie sparen;Energy Saver;Zeitplan", "Aufwecken;Wake up;Schlafenszeit;Bedtime;Automatisch einschalten",
      [_E_ + "batterie/zeitplan"], ("Schedule", "Zeitplan"), None),
     ("GarageBand;Logic Pro", "Tonaufnahme", ["org.audacityteam.Audacity.desktop", "~Audacity"], None, None),
@@ -570,7 +572,7 @@ MAC_BEGRIFFE = [
     ("Datum & Uhrzeit;Date & Time", "", [_E_ + "allgemein/datum"], ("Date & Time", "Datum & Uhrzeit"), None),
     ("Startvolume;Startup Disk;Startlaufwerk", "Neustart in macOS;Boot Camp;Restart in macOS", [_E_ + "allgemein/startvolume"],
      ("Startup Disk", "Startvolume"), None),
-    ("Teilen;Sharing;Freigaben", "", [_E_ + "allgemein/freigaben"], ("Sharing", "Teilen"), None),
+    ("Teilen;Sharing;Freigaben;Dateifreigabe;File Sharing;Druckerfreigabe;Printer Sharing", "Ordner teilen;Share folder;Netzwerkordner;Samba;SMB;Drucker teilen", [_E_ + "allgemein/freigaben"], ("Sharing", "Teilen"), None),
 ]
 # Texte unter dem Treffer (englisch, deutsch)
 _WIE = ("like %s on the Mac", "wie %s am Mac")

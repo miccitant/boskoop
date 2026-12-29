@@ -655,6 +655,14 @@ put $ZP/at.macfixer.boskoop-wecken.policy usr/share/polkit-1/actions/at.macfixer
 put $ZP/boskoop-schlafenszeit usr/local/bin/boskoop-schlafenszeit 755
 put $ZP/boskoop-schlafenszeit.timer usr/lib/systemd/user/boskoop-schlafenszeit.timer 644
 put $ZP/boskoop-schlafenszeit.service usr/lib/systemd/user/boskoop-schlafenszeit.service 644
+# Ordner, die sich selbst aufraeumen (Timer im Konto, erst nach dem Einschalten unter Allgemein > Speicher)
+AR=$C/programme/aufraeumen
+put $AR/boskoop-aufraeumen usr/local/bin/boskoop-aufraeumen 755
+put $AR/boskoop-aufraeumen.timer usr/lib/systemd/user/boskoop-aufraeumen.timer 644
+put $AR/boskoop-aufraeumen.service usr/lib/systemd/user/boskoop-aufraeumen.service 644
+# Ordner und Drucker im Zuhause-Netz teilen (erst nach dem Einschalten unter Allgemein > Teilen)
+put $C/programme/heimnetz/boskoop-heimnetz usr/local/sbin/boskoop-heimnetz 755
+put $C/programme/heimnetz/at.macfixer.boskoop-heimnetz.policy usr/share/polkit-1/actions/at.macfixer.boskoop-heimnetz.policy 644
 # Streuobstwiese: alte Mac-Systeme im Browser besuchen (nur ein Verweis auf infinitemac.org)
 put $C/programme/streuobstwiese/boskoop-streuobstwiese.desktop usr/share/applications/boskoop-streuobstwiese.desktop 644
 put $C/programme/pixel-symbole/symbole/streuobstwiese.svg usr/share/icons/hicolor/scalable/apps/boskoop-streuobstwiese.svg 644
