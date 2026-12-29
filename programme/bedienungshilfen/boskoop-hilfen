@@ -5,6 +5,8 @@
   boskoop-hilfen anwenden              bei der Anmeldung: gespeicherte Einstellungen wieder herstellen
   boskoop-hilfen setzen SCHLUESSEL WERT  Einstellung speichern und sofort anwenden
   boskoop-hilfen zeigen                alle Einstellungen ausgeben
+  boskoop-hilfen kontrast-thema NAME   Name des GTK-Themas, das bei „Kontrast erhöhen“ statt NAME gelten soll
+                                       (legt es an); ohne „Kontrast erhöhen“ einfach NAME
   boskoop-hilfen voiceover [an|aus|umschalten]   Bildschirmleser (Orca), am Mac ⌘F5
   boskoop-hilfen zoom rein|raus|umschalten        am Mac ⌥⌘= / ⌥⌘- / ⌥⌘8
   boskoop-hilfen umkehren              Farben umkehren an/aus, am Mac ⌃⌥⌘8
@@ -24,6 +26,7 @@ die Wurzel-Eigenschaften _BOSKOOP_FARBFILTER und _BOSKOOP_ZOOM.
 import gettext
 import json
 import os
+import pathlib
 import re
 import shutil
 import signal
@@ -43,6 +46,7 @@ CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".co
 LAUFZEIT = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 STIMMEN = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "boskoop", "stimmen")
 GENIE_AUS = os.path.join(HOME, ".config/boskoop/kein-genie")
+THEMEN_KONTO = os.path.join(HOME, ".local/share/themes")
 GTK_CSS = os.path.join(HOME, ".config/gtk-3.0/gtk.css")
 ORCA_CONF = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "orca",
                          "user-settings.conf")
@@ -261,31 +265,133 @@ def zoom(befehl):
 # ---------------------------------------------------------------- Kontrast, Transparenz, Bewegung
 KONTRAST_ANFANG = "/* boskoop-kontrast: Anfang (Bedienungshilfen -> Kontrast erhöhen) */"
 KONTRAST_ENDE = "/* boskoop-kontrast: Ende */"
+KONTRAST_ENDUNG = "-kontrast"
+KONTRAST_DATEI = "boskoop-kontrast.css"
+# Gilt ueber das Thema sofort in allen offenen GTK-3-Programmen. Das Modul mac-kuerzel laedt dieselbe Datei noch
+# einmal mit Vorrang vor den eigenen Farben der Programme (Systemeinstellungen, App Store ...).
 KONTRAST_CSS = """
-button, entry, spinbutton, combobox > box > button, switch, scale trough, progressbar trough,
-check, radio, notebook > header > tabs > tab:checked, .view, list, treeview.view, menu, .menu, popover,
-frame > border, scrolledwindow.frame {
-    border: 1px solid alpha(currentColor, 0.85);
+/* Knoepfe, Felder, Schalter: deutlicher Rand (Schatten nach innen, damit nichts verrutscht) */
+button:not(.titlebutton):not(.flat), headerbar button:not(.titlebutton), toolbar button, entry,
+spinbutton:not(.vertical), switch, notebook > header > tabs > tab:checked, .displaygroesse:checked {
+    box-shadow: inset 0 0 0 1px alpha(currentColor, 0.75);
 }
-.dim-label, label.dim-label, .dim, .dim-label label { opacity: 1; }
-*:focus { outline: 2px solid @theme_selected_bg_color; outline-offset: 1px; }
+button:disabled:not(.titlebutton):not(.flat), headerbar button:disabled:not(.titlebutton), entry:disabled {
+    box-shadow: inset 0 0 0 1px alpha(currentColor, 0.45);
+}
+button.suggested-action, button.destructive-action { box-shadow: inset 0 0 0 1px @theme_fg_color; }
+spinbutton entry, spinbutton button, treeview.view header button, calendar button, scrollbar button,
+.seitenleiste button.flat { box-shadow: none; }
+switch, switch:checked { box-shadow: inset 0 0 0 1px @theme_fg_color; }
+switch slider { box-shadow: 0 0 0 1px @theme_fg_color; }
+check, radio { box-shadow: inset 0 0 0 1px @theme_fg_color; }
+scale trough, progressbar trough, levelbar trough { box-shadow: 0 0 0 1px alpha(currentColor, 0.75); }
+scale slider { box-shadow: 0 0 0 1px @theme_fg_color; }
+scale.marks-before slider, scale.marks-after slider { box-shadow: none; }   /* Spitze zur Marke: eigenes Bild */
+scrollbar slider { background-color: alpha(currentColor, 0.65); }
+/* Kaesten, Listen, Menues, Trennlinien */
+frame > border, scrolledwindow.frame, .gruppe, .karte, notebook, popover.background, menu, .menu, .context-menu {
+    border-color: alpha(currentColor, 0.65);
+}
+separator, .trenner, paned > separator { background-color: alpha(currentColor, 0.5); }
+treeview.view header button { border-color: alpha(currentColor, 0.5); }
+/* graue Nebentexte in voller Schriftfarbe */
+.dim-label, .dim, label.dim, .subtitle, .untertitel, .erklaerung, scale value, scale marks,
+notebook > header > tabs > tab, placessidebar .sidebar-placeholder-row, treeview.view header button {
+    opacity: 1; color: inherit;
+}
+/* Tastaturfokus */
+button:focus, entry:focus, switch:focus, check:focus, radio:focus, combobox button:focus {
+    outline: 2px solid @theme_selected_bg_color; outline-offset: 0; }
+entry:focus { box-shadow: inset 0 0 0 2px @theme_selected_bg_color; }
+/* Menueleiste und Fensterumschalter bleiben ruhig: keine Kaesten um jedes Symbol */
+#XfcePanelWindow button, .xfce4-panel button, #xfwm-tabwin button { box-shadow: none; }
 """
 
 
-def kontrast_anwenden(ein):
+def thema_ordner(name):
+    for d in (os.path.join(HOME, ".themes"), THEMEN_KONTO, "/usr/share/themes"):
+        if os.path.isdir(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return None
+
+
+def kontrast_grund(name):
+    return name[:-len(KONTRAST_ENDUNG)] if name.endswith(KONTRAST_ENDUNG) else name
+
+
+def kontrast_thema(name):
+    """Kleines Zusatz-Thema <name>-kontrast: alles vom laufenden Thema, dazu KONTRAST_CSS. Weil sich der Name des
+    Themas aendert, zeichnen sich offene Programme sofort neu (~/.config/gtk-3.0/gtk.css lesen sie nur beim Start).
+    Gibt den Namen zurueck, den das Konto setzen soll."""
+    name = kontrast_grund(name)
+    quelle = thema_ordner(name)
+    if not quelle or not os.path.isfile(os.path.join(quelle, "gtk-3.0", "gtk.css")):
+        return name
+    ziel = os.path.join(THEMEN_KONTO, name + KONTRAST_ENDUNG)
     try:
-        alt = open(GTK_CSS, encoding="utf-8").read()
+        g3 = os.path.join(ziel, "gtk-3.0")
+        os.makedirs(g3, exist_ok=True)
+        for e in os.listdir(quelle):
+            z = os.path.join(ziel, e)
+            if e in ("gtk-3.0", "index.theme"):
+                continue
+            if os.path.islink(z):
+                if os.readlink(z) == os.path.join(quelle, e):
+                    continue
+                os.remove(z)
+            os.symlink(os.path.join(quelle, e), z)
+        dateien = {KONTRAST_DATEI: KONTRAST_CSS}
+        for e in ("gtk.css", "gtk-dark.css"):
+            q = os.path.join(quelle, "gtk-3.0", e)
+            if os.path.isfile(q):
+                dateien[e] = '@import url("%s");\n@import url("%s");\n' % (pathlib.Path(q).as_uri(), KONTRAST_DATEI)
+        for e, t in dateien.items():
+            with open(os.path.join(g3, e + ".neu"), "w", encoding="utf-8") as f:
+                f.write(t)
+            os.replace(os.path.join(g3, e + ".neu"), os.path.join(g3, e))
+        with open(os.path.join(ziel, "index.theme"), "w", encoding="utf-8") as f:
+            f.write("[Desktop Entry]\nType=X-GNOME-Metatheme\nName=%s\n" % (name + KONTRAST_ENDUNG))
     except OSError:
-        alt = ""
+        return name
+    return name + KONTRAST_ENDUNG
+
+
+def kontrast_aufraeumen(behalten):
+    try:
+        namen = os.listdir(THEMEN_KONTO)
+    except OSError:
+        return
+    for n in namen:
+        d = os.path.join(THEMEN_KONTO, n)
+        if n.endswith(KONTRAST_ENDUNG) and n != behalten and os.path.isfile(os.path.join(d, "gtk-3.0", KONTRAST_DATEI)):
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def alten_kontrast_entfernen():
+    """Frueher stand die Regel in ~/.config/gtk-3.0/gtk.css und wirkte erst in neu geoeffneten Fenstern."""
+    try:
+        with open(GTK_CSS, encoding="utf-8") as f:
+            alt = f.read()
+    except (OSError, UnicodeDecodeError):
+        return
     neu = re.sub(re.escape(KONTRAST_ANFANG) + r".*?" + re.escape(KONTRAST_ENDE) + r"\n?", "", alt, flags=re.S)
-    if ein:
-        neu = neu.rstrip("\n") + ("\n\n" if neu.strip() else "") + KONTRAST_ANFANG + KONTRAST_CSS + KONTRAST_ENDE + "\n"
     if neu != alt:
-        os.makedirs(os.path.dirname(GTK_CSS), exist_ok=True)
         with open(GTK_CSS, "w", encoding="utf-8") as f:
             f.write(neu)
-    # Fensterrahmen: Titel auch in inaktiven Fenstern gut lesbar
-    xset("xfwm4", "/general/title_shadow_inactive", "string", "false")
+
+
+def kontrast_anwenden(ein):
+    alten_kontrast_entfernen()
+    jetzt = xget("xsettings", "/Net/ThemeName") or ""
+    if jetzt:
+        neu = kontrast_thema(jetzt) if ein else kontrast_grund(jetzt)
+        if neu != jetzt:
+            xset("xsettings", "/Net/ThemeName", "string", neu)
+            ok("gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", neu)
+        kontrast_aufraeumen(neu)
+    # Firefox, Chrome und neue GNOME-Programme fragen das xdg-Portal
+    for schema in ("org.x.apps.portal", "org.gnome.desktop.a11y.interface"):
+        ok("gsettings", "set", schema, "high-contrast", "true" if ein else "false")
 
 
 DURCHSICHTIG = [("xfwm4", "/general/frame_opacity"), ("xfwm4", "/general/inactive_opacity"),
@@ -700,6 +806,8 @@ def anwenden():
             break
         time.sleep(0.5)
     filter_anwenden(w)
+    if an(w, "kontrast"):
+        kontrast_anwenden(True)
     if an(w, "mono"):
         mono_anwenden(True)
     dienst_anwenden(w)
@@ -839,6 +947,8 @@ def main(a):
         for k in TASTEN:
             print("%s=%s" % (k, "1" if tasten_an(k) else "0"))
         print("filter_hinweis=%s" % filter_moeglich())
+    elif b == "kontrast-thema" and len(a) == 2:
+        print(kontrast_thema(a[1]) if an(lesen(), "kontrast") else kontrast_grund(a[1]))
     elif b == "voiceover":
         return 0 if voiceover(a[1] if len(a) > 1 else "umschalten") else 1
     elif b == "zoom" and len(a) > 1:

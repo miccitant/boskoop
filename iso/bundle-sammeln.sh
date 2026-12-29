@@ -122,6 +122,8 @@ grep -rIl "$S/.local/share/icons" "$K" | while read -r f; do
 grep -rIl "$S/.themes" "$K" | while read -r f; do sed -i "s#$S/.themes#/usr/share/themes#g" "$f"; done
 # Akzentfarbe des Referenz-Kontos (z. B. WhiteSur-Dark-solid-graphit, Rahmen WhiteSur-Dark-solid-xhdpi-blau) gibt es nur in dessen ~/.local/share/themes:
 # neue Konten bekommen das Grundthema (Akzent Blau), sonst faellt GTK auf ein helles Standardthema zurueck
+# "Kontrast erhöhen" (Zusatz-Thema <Thema>-kontrast) gibt es ebenso nur im Referenz-Konto
+grep -rIlE 'WhiteSur-[A-Za-z-]*-kontrast\b' "$K" | while read -r f; do sed -i -E 's#(WhiteSur-[A-Za-z-]*)-kontrast\b#\1#g' "$f"; done
 grep -rIlE 'WhiteSur-[A-Za-z-]*-(blau|lila|rosa|rot|orange|gelb|gruen|graphit)\b' "$K" | while read -r f; do
     sed -i -E 's#(WhiteSur-[A-Za-z-]*)-(blau|lila|rosa|rot|orange|gelb|gruen|graphit)\b#\1#g' "$f"; done
 rm -f "$K/.config/boskoop/akzent"

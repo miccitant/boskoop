@@ -9,7 +9,7 @@ Allgemein) und schaltet echte Funktionen, alles ohne Administrator-Rechte und oh
 | Bedienungshilfen-Kurzbefehle | kleines Fenster zum schnellen Ein-/Ausschalten, auch im Kontrollzentrum | ⌥⌘F5 |
 | Zoom | Vollbild-Zoom des Fenstermanagers, folgt dem Zeiger; zusätzlich ⌃ + Scrollen | ⌥⌘8, ⌥⌘=, ⌥⌘- |
 | Farben umkehren, Farbfilter (Graustufen, Rot/Grün, Grün/Rot, Blau/Gelb, Farbton, Intensität) | Farbmatrix im Fenstermanager (Grafikkarte, kostet fast nichts) | ⌃⌥⌘8 |
-| Kontrast erhöhen, Transparenz reduzieren, Bewegung reduzieren | GTK-CSS-Block, deckende Fenster/Leiste, keine Animationen und kein Genie | |
+| Kontrast erhöhen, Transparenz reduzieren, Bewegung reduzieren | Zusatz-Thema `<Thema>-kontrast` (wirkt sofort in offenen Fenstern; mac-kuerzel gibt ihm Vorrang vor den Farben der Programme) und Portal-Schlüssel `high-contrast`, deckende Fenster/Leiste, keine Animationen und kein Genie | |
 | Zeiger zum Finden schütteln | `boskoop-hilfen-dienst` (C, ~2 MB) | |
 | Gesprochene Inhalte (Auswahl sprechen) | markierten Text vorlesen; Stimmen: Pico, eSpeak oder natürliche Piper-Stimmen (einmal ca. 60 MB laden) | ⌥Esc |
 | Audio: Bildschirm blinken, Mono, Balance | Blinken bei X-Glocke (Dienst), Mono über PipeWire (Remap-Sink) | |
