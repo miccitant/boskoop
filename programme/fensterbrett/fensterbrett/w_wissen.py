@@ -5,7 +5,7 @@ from datetime import date
 
 from . import bilder
 from .basis import Option, Widget, dabei
-from .kern import _, BLAU, BRAUN, GRUEN, KOMMA, LILA, ORANGE, ROT, SPRACHE, mischen, oeffnen, rgb
+from .kern import _, BRAUN, GRUEN, KOMMA, LILA, ORANGE, ROT, SPRACHE, mischen, oeffnen
 from .quellen import BildDesTages, HeuteVor, Kurse, KursVerlauf, Nachrichten
 
 

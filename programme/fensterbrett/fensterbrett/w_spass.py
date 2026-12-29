@@ -8,7 +8,7 @@ import cairo
 
 from . import bilder, himmel
 from .basis import Option, Widget, dabei
-from .kern import _, GRUEN, LILA, ROT, SPRACHE, mischen, rgb, ruhig
+from .kern import _, GRUEN, LILA, ROT, mischen, rgb
 from .quellen import vorgabe_ort
 from .w_wissen import apfel, wiese
 

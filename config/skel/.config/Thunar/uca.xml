@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <actions>
 <action>
+	<icon>boskoop-fensterbrett</icon>
+	<name>Edit Widgets …</name>
+	<name xml:lang="de">Widgets bearbeiten …</name>
+	<submenu></submenu>
+	<unique-id>boskoop-widgets-1</unique-id>
+	<command>boskoop-fensterbrett --bibliothek</command>
+	<description>Add clocks, weather, photos and more to the desktop</description>
+	<description xml:lang="de">Uhren, Wetter, Fotos und mehr auf den Schreibtisch legen</description>
+	<range></range>
+	<patterns>Schreibtisch;Desktop</patterns>
+	<directories/>
+</action>
+<action>
 	<icon>Terminal</icon>
 	<name>Open Terminal Here</name>
 	<name xml:lang="de">Im Terminal öffnen</name>

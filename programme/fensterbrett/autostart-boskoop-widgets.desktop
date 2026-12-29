@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop widgets
+Name[de]=Widgets am Schreibtisch
+Comment=Ends right away if there are no widgets on the desktop
+Comment[de]=Beendet sich sofort, wenn keine Widgets am Schreibtisch liegen
+Exec=/usr/local/bin/boskoop-fensterbrett --dienst
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

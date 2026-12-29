@@ -114,8 +114,9 @@ class Maler:
             attr.insert(Pango.attr_font_features_new("tnum=1"))
         if eng:
             attr.insert(Pango.attr_letter_spacing_new(int(eng * Pango.SCALE)))
-        if ziffern or eng:
-            lay.set_attributes(attr)
+        if breite is not None and " " not in str(text):
+            attr.insert(Pango.attr_insert_hyphens_new(False))  # Dateinamen ohne falschen Trennstrich umbrechen
+        lay.set_attributes(attr)
         if breite is not None:
             lay.set_width(int(max(1, breite) * Pango.SCALE))
             lay.set_ellipsize(Pango.EllipsizeMode.END)

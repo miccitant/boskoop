@@ -1,12 +1,12 @@
 """Uhren und Zeit"""
 import math
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import cairo
 
 from .basis import Option, Widget, dabei
-from .kern import (_, AUSWAHLFARBEN, BLAU, DEUTSCH, GELB, GRUEN, INDIGO, LILA, MONATE, ORANGE, PINK, ROT, TAGE, TAGE_KURZ, dauer,
+from .kern import (_, AUSWAHLFARBEN, DEUTSCH, GRUEN, INDIGO, MONATE, ORANGE, PINK, ROT, TAGE, TAGE_KURZ, dauer,
                    datum_kurz, mischen, rgb, starten, uhr24, uhrzeit)
 from . import himmel, quellen
 from .takt import TAKT
@@ -227,7 +227,7 @@ class Weltuhr(Widget):
             m.symbol("sun" if tag else "moon", x, y + 6, 14, "#ffcf4a" if tag else "#8fb4ff", 2.2)
             m.text(x + 20, y, uhrzeit(t.timetuple()), 21, "#ffffff", "halbfett", ziffern=True)
             std = (t.utcoffset().total_seconds() - (hier.astimezone().utcoffset().total_seconds())) / 3600
-            ab = "" if not std else (" %+g" % std).replace(".", ",") + _(" Std.")
+            ab = "" if not std else (" %+g" % std).replace(".", _(",")) + _(" Std.")
             m.text(x + 20, y + 26, o["name"] + ab, 11.5, (1, 1, 1, .62), breite=b - 26)
 
     @staticmethod
@@ -425,7 +425,7 @@ class Stoppuhr(Widget):
                 y = 16 + i * 22
                 f = GRUEN if len(einzeln) > 1 and r_ == min(einzeln) else ROT if len(einzeln) > 1 and r_ == max(einzeln) else m.f.text
                 m.text(182, y, _("Runde {n}").format(n=len(runden) - i), 12.5, m.f.text2)
-                m.text(328, y, dauer(r_) + ",%02d" % (r_ * 100 % 100), 12.5, f, "mittel", ausrichtung="r", ziffern=True)
+                m.text(328, y, dauer(r_) + _(",") + "%02d" % (r_ * 100 % 100), 12.5, f, "mittel", ausrichtung="r", ziffern=True)
 
 
 @dabei

@@ -8,8 +8,8 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from .basis import Option, Widget, dabei
 from .bilder import symbolbild
-from .kern import (_, AUSWAHLFARBEN, BLAU, GRUEN, KOMMA, MINT, ORANGE, ROT, TAGE_KURZ, app_info, dauer, hat, mischen, oeffnen, rgb, starten)
-from .quellen import Erinnerungen, Kurse, Notizen, Ordnerinhalt, Zuletzt
+from .kern import (_, BLAU, GRUEN, KOMMA, MINT, ORANGE, ROT, TAGE_KURZ, app_info, dauer, hat, mischen, oeffnen, rgb, starten)
+from .quellen import Kurse, Notizen, Ordnerinhalt, Zuletzt
 from .rechnen import EINHEITEN, Rechenwerk, umrechnen, zahl_text
 from .takt import TAKT
 
@@ -88,7 +88,6 @@ class ZettelkastenWidget(Widget):
 
     def malen(self, m):
         d = self.quelle(Notizen).daten if self.probe else getattr(self, "q", None) and self.q.daten
-        gelb = "#f0a51c"
         if not d:
             return m.leer("notebook-pen", _("Noch keine Notizen"), None, _("Neue Notiz"), lambda: starten("boskoop-notizen", "--neu"))
         m.cr.rectangle(0, 0, m.b, 38)
@@ -118,7 +117,7 @@ class ZettelkastenWidget(Widget):
                 m.kasten(8, y, m.b - 16, h - 4, 10, m.f.flaeche)
             m.text(18, y + 8, n["titel"], 13.5, None, "halbfett", m.b - 110)
             t = time.localtime(n["zeit"])
-            m.text(m.b - 18, y + 9, "%d. %d." % (t.tm_mday, t.tm_mon) if TAGE_KURZ[0] == "Mo" and _("Mo") == "Mo" else time.strftime("%b %d", t), 11,
+            m.text(m.b - 18, y + 9, _("{t}. {n}.").format(t=t.tm_mday, n=t.tm_mon), 11,
                    m.f.text3, ausrichtung="r", ziffern=True)
             m.text(18, y + 27, " ".join(n["text"][:4]), 12, m.f.text2, breite=m.b - 36, zeilen=2)
             if i < min(3, len(d) - 1):

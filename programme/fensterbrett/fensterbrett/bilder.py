@@ -3,7 +3,6 @@ import hashlib
 import os
 import threading
 
-import cairo
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from .kern import CACHE, ausgabe

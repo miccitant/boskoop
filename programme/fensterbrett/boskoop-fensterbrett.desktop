@@ -4,10 +4,16 @@ Name=Windowsill
 Name[de]=Fensterbrett
 GenericName=Little helpers
 GenericName[de]=Kleine Helfer
-Comment=Clock, calendar, calculator, converter and sticky notes over the desktop (like Dashboard on the Mac)
-Comment[de]=Uhr, Kalender, Rechner, Umrechner und Klebezettel über dem Schreibtisch (wie Dashboard am Mac)
+Comment=Widgets over the desktop: clock, weather, calendar, calculator, sticky notes and more (like Dashboard on the Mac)
+Comment[de]=Widgets über dem Schreibtisch: Uhr, Wetter, Kalender, Rechner, Klebezettel und mehr (wie Dashboard am Mac)
 Keywords=Dashboard;Widgets;Zettel;Klebezettel;Sticky Notes;Stickies;Umrechner;Converter;Units;Einheiten;Uhr;Clock;Fensterbrett;Windowsill;
 Exec=/usr/local/bin/boskoop-fensterbrett
 Icon=boskoop-fensterbrett
 Terminal=false
 Categories=Utility;
+Actions=widgets;
+
+[Desktop Action widgets]
+Name=Edit widgets
+Name[de]=Widgets bearbeiten
+Exec=/usr/local/bin/boskoop-fensterbrett --bibliothek

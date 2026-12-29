@@ -127,6 +127,15 @@ static int hat_atom (Window w, const char *eig, const char *wert)
   return ja;
 }
 
+/* Widgets am Schreibtisch (programme/fensterbrett: auf allen Schreibtischen, unter allen Fenstern) gehoeren zum
+ * Hintergrund und gleiten mit ihm mit */
+static int ist_widget (Window w)
+{
+  long desk = karte (w, "_NET_WM_DESKTOP", -1);
+  return (desk == 0xFFFFFFFFL || desk == -1) && hat_atom (w, "_NET_WM_STATE", "_NET_WM_STATE_BELOW") &&
+         !hat_atom (w, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK");
+}
+
 static Window rahmen_von (Window w)
 {
   Window r, eltern, *kinder; unsigned int nk;
@@ -212,11 +221,12 @@ static void sammeln (Ebene *e, long welcher, Ebene *alt)
       long desk = karte (c, "_NET_WM_DESKTOP", -1);
       int ueberall = desk == 0xFFFFFFFFL || desk == -1;
       int dock = hat_atom (c, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK");
+      int widget = ueberall && ist_widget (c);
       XWindowAttributes at;
       int k, gefunden = -1;
       if (c == win) continue;
       if (hat_atom (c, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DESKTOP")) continue;
-      if (welcher >= 0 ? (dock || ueberall || desk != welcher) : !(dock || ueberall)) continue;
+      if (welcher >= 0 ? (dock || (!widget && (ueberall || desk != welcher))) : (widget || !(dock || ueberall))) continue;
       if (hat_atom (c, "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN")) continue;
       r = rahmen_von (c);
       if (!r || !XGetWindowAttributes (d, r, &at) || at.map_state != IsViewable) continue;
@@ -408,7 +418,7 @@ static uint64_t kennung (long welcher)
     {
       Window c = liste[i], r;
       XWindowAttributes at;
-      if (karte (c, "_NET_WM_DESKTOP", -1) != welcher) continue;
+      if (karte (c, "_NET_WM_DESKTOP", -1) != welcher && !ist_widget (c)) continue;
       if (hat_atom (c, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK") ||
           hat_atom (c, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DESKTOP") ||
           hat_atom (c, "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN")) continue;

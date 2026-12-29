@@ -6,12 +6,11 @@ import signal
 import threading
 import time
 
-import cairo
 from gi.repository import Gio, GLib
 
 from . import bilder
 from .basis import Option, Widget, dabei
-from .kern import _, BLAU, HEIM, MINT, ORANGE, PINK, app_info, dauer, hat, helligkeit, mischen, oeffnen, rgb
+from .kern import _, HEIM, MINT, ORANGE, PINK, app_info, dauer, helligkeit, mischen, oeffnen
 from .quellen import Musik
 
 

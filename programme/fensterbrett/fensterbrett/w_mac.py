@@ -1,14 +1,12 @@
 """Dein Mac: Batterien, Auslastung, Speicherplatz, Netz, Schalter"""
-import math
 import os
 import time
 
-import cairo
-from gi.repository import Gio, GLib
+from gi.repository import GLib
 
-from .basis import Option, Widget, dabei
-from .kern import (_, BLAU, GELB, GRUEN, INDIGO, LILA, MINT, ORANGE, PINK, ROT, TAGE_KURZ, ausgabe, bytes_text, dauer_wort, hat, mischen,
-                   oeffnen, starten, uhrzeit, zahl)
+from .basis import Widget, dabei
+from .kern import (_, BLAU, GELB, GRUEN, INDIGO, LILA, ORANGE, PINK, ROT, TAGE_KURZ, ausgabe, bytes_text, dauer_wort, mischen,
+                   oeffnen, starten)
 from .quellen import Batterien, Bildschirmzeit, Platten, Prozesse, System, WlanName
 
 

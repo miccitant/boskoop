@@ -339,8 +339,8 @@ class Regen(_Wetter):
         m.grund(*(("#33506d", "#5b7e9c") if wird else ("#2b7bd0", "#6fb7f0")))
         if wird:
             erst = next(i for i, x in enumerate(s) if x["regen"] >= 40)
-            satz = _("Regen wahrscheinlich") if erst == 0 else _("Regen ab etwa {z}").format(z=self.stunde(d, s[erst]["zeit"]) + (
-                _(" Uhr") if uhr24() else ""))
+            satz = _("Regen wahrscheinlich") if erst == 0 else (
+                _("Regen ab etwa {z} Uhr") if uhr24() else _("Regen ab etwa {z}")).format(z=self.stunde(d, s[erst]["zeit"]))
         else:
             satz = _("Kein Regen in Sicht")
         m.symbol("umbrella" if wird else "sun", 16, 14, 18, W, 2.1)
