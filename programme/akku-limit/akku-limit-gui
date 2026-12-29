@@ -5,7 +5,7 @@ import os
 import subprocess
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib
+from gi.repository import Gio, Gtk, GLib
 
 BAT = "/sys/class/power_supply/BAT0/"
 CONF = "/etc/akku-limit.conf"
@@ -36,6 +36,20 @@ def read(path, default=""):
             return f.read().strip()
     except OSError:
         return default
+
+
+def ladestand():
+    """wie im Akku-Menü oben rechts (upower); manche Akkus melden selbst ein paar Prozent anders"""
+    try:
+        v = Gio.DBusProxy.new_for_bus_sync(
+            Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_CONNECT_SIGNALS, None, "org.freedesktop.UPower",
+            "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device",
+            None).get_cached_property("Percentage")
+        if v is not None and v.unpack() > 0:
+            return str(int(round(v.unpack())))
+    except GLib.Error:
+        pass
+    return read(BAT + "capacity", "?")
 
 
 def saved_limit():
@@ -102,7 +116,7 @@ class Win(Gtk.Window):
             self.adj.set_value(v)
 
     def refresh(self):
-        cap = read(BAT + "capacity", "?")
+        cap = ladestand()
         st = STATUS.get(read(BAT + "status"), read(BAT + "status"))
         cyc = read(BAT + "cycle_count", "?")
         try:
