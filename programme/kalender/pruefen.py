@@ -352,6 +352,9 @@ def faelle(d, kal, art):
 def pruefe_daten():
     print("Daten (Kalender auf diesem Mac):")
     d = neue_daten()
+    from kalender.daten import leere_huelle
+    ok([leere_huelle(*x) for x in (("Reminders ⚠️", "icloud"), ("Liste ⚠", "icloud"), ("Einkauf", "icloud"), ("Achtung ⚠️", "nextcloud"), (None, "icloud"))]
+       == [True, True, False, False, False], "Apples leere Erinnerungslisten erkannt")
     ok(any(k.konto_art == "local" and not k.aufgaben for k in d.kalender.values()), "lokaler Kalender ist da")
     faelle(d, d.standard().uid, "")
     s, f = tun(d.kalender_neu, "Zweiter", "#ff9500")

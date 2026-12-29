@@ -101,6 +101,12 @@ class Schritt:
         return Schritt(self.text, [(k, u, n, v) for k, u, v, n in reversed(self.teile)])
 
 
+def leere_huelle(name, konto_art):
+    """Apple gibt Erinnerungen seit iOS 13 nicht mehr an andere Programme weiter. Übrig bleibt je Liste eine Hülle mit einem
+    Hinweis darin und einem Warnzeichen am Ende des Namens („Reminders ⚠️“)."""
+    return konto_art == "icloud" and (name or "").rstrip(" \ufe0f").endswith("\u26a0")
+
+
 def monat_von(tag):
     return (tag.year, tag.month)
 
@@ -230,6 +236,8 @@ class Daten(GObject.Object):
                 if b == "weather":
                     continue
                 konto, konto_art = self._konto(q)
+                if art == AUFGABEN and leere_huelle(q.get_display_name(), konto_art):
+                    continue
                 k = self.kalender.get(q.get_uid())
                 if k and k.quelle == q and k.art == art:
                     schreibbar = k.schreibbar
