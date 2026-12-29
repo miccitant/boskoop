@@ -50,6 +50,13 @@ ABMELDEN = re.compile(r"^(xfwm4|xfce4-panel|xfce4-session|xfdesktop4|xfce4-setti
 # gesperrt (ein haengendes Flatpak hielte den Mac sonst z.B. in der Tasche wach). Abbrechen schadet nicht,
 # Flatpak tauscht jede App erst aus, wenn sie ganz geladen ist.
 FLATPAK_ZEIT = 3600
+# dpkg schreibt sonst jede einzelne Datei fest auf die Platte, bevor es sie austauscht. Bei grossen Paketen (boskoop:
+# 1400 Dateien) steht die SSD alter Macs dabei immer wieder ueber eine halbe Sekunde still, und mit ihr jedes Programm,
+# das gerade etwas lesen will. Stattdessen einmal nach jedem dpkg-Lauf, also immer noch bevor Pakete eingerichtet
+# werden (neuer Kern: Dateien sind sicher auf der Platte, bevor das Startmenue sie nennt).
+DPKG_SANFT = ["--force-unsafe-io", "--post-invoke=sync -f / /boot || true"]
+# Ohne Bindestrich im Namen: "boskoop-update.slice" laege fuer systemd in "boskoop.slice", das Gewicht zaehlte dort nicht
+SCHEIBE = "boskoopupdate.slice"
 FIRMWARE_NIE = {"uefi_dbx", "uefi_capsule", "uefi_pk", "uefi_kek", "uefi_db", "flashrom", "intel_me", "msr"}
 
 
@@ -305,6 +312,32 @@ def nebenbei():
                        stderr=subprocess.DEVNULL, check=False)
 
 
+def sanft_starten(rest):
+    """Startet das Installieren neu in einer eigenen Gruppe mit wenig Vorrang (boskoopupdate.slice) und gesperrtem
+    Ausschalten, Ruhezustand und Deckel. nice allein wirkte nur gegen Programme derselben Gruppe: Bildschirm (Xorg),
+    Fenster und Tastatur (Toshy) stecken jeweils in einer anderen."""
+    os.environ["BOSKOOP_GEHEMMT"] = "1"
+    cmd = [sys.executable, os.path.abspath(__file__), "installieren"] + rest
+    if shutil.which("systemd-inhibit"):
+        cmd = ["systemd-inhibit", "--what=shutdown:sleep:handle-lid-switch", "--who=Softwareupdate",
+               "--why=Updates werden installiert", "--mode=block"] + cmd
+    if os.path.isdir("/run/systemd/system") and shutil.which("systemd-run"):
+        gruppe = ["systemd-run", "--scope", "--quiet", "--collect", "--slice=" + SCHEIBE]
+        try:
+            # erst ausprobieren: scheiterte es beim echten Aufruf, gaebe es gar kein Update
+            geht = subprocess.run(gruppe + ["true"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=20, check=False).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            geht = False
+        if geht:
+            cmd = gruppe + cmd
+    try:
+        os.nice(10)
+    except OSError:
+        pass
+    os.execvp(cmd[0], cmd)
+
+
 def suchen(a):
     if a["nebenbei"]:
         nebenbei()
@@ -331,7 +364,17 @@ def suchen(a):
     melde(json.dumps(erg, ensure_ascii=False))
 
 
-def apt_installieren(pakete):
+def unfertige():
+    """Pakete, bei denen der Mac mitten im Auspacken ausging (Strom weg): Mit --force-unsafe-io koennten einzelne
+    Dateien leer sein. dpkg merkt sich den Zustand fest auf der Platte; fertig eingerichtete Pakete sind sicher,
+    weil vor dem Einrichten alles festgeschrieben wird."""
+    r = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status} ${db:Status-Want} ${binary:Package}\n"],
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
+    zeilen = [z.split() for z in r.stdout.splitlines()]
+    return [z[2] for z in zeilen if len(z) == 3 and z[0] in ("unpacked", "half-installed") and z[1] == "install"]
+
+
+def apt_installieren(pakete, nochmal=()):
     """apt-get mit Fortschritt (APT::Status-Fd). Gibt (ok, letzte Zeilen) zurueck."""
     env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C.UTF-8", LANG="C.UTF-8",
                APT_LISTCHANGES_FRONTEND="none", NEEDRESTART_MODE="l")
@@ -345,8 +388,15 @@ def apt_installieren(pakete):
     cmd = ["apt-get", "install", "--assume-yes", "--quiet",
            "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
            "-o", "DPkg::Lock::Timeout=600", "-o", "APT::Status-Fd=%d" % schreiben,
-           "-o", "Dpkg::Use-Pty=0"] + pakete
-    log("apt-get install " + " ".join(pakete))
+           "-o", "Dpkg::Use-Pty=0"]
+    for o in DPKG_SANFT:
+        cmd += ["-o", "Dpkg::Options::=" + o]
+    if nochmal:
+        log("letztes Update wurde unterbrochen, noch einmal: " + " ".join(nochmal))
+        cmd.append("--reinstall")
+    alle = list(pakete) + [n for n in nochmal if n not in pakete]
+    cmd += alle
+    log("apt-get install " + " ".join(alle))
     ausgabe = open(LOG, "a")
     p = subprocess.Popen(cmd, env=env, stdout=ausgabe, stderr=subprocess.STDOUT, pass_fds=(schreiben,))
     os.close(schreiben)
@@ -393,9 +443,10 @@ def installieren(a):
     del cache
     neustart = abmelden = False
     fehler = []
-    if pakete:
+    nochmal = unfertige()
+    if pakete or nochmal:
         melde("SCHRITT apt")
-        if not apt_installieren(pakete):
+        if not apt_installieren(pakete, nochmal):
             fehler.append("apt")
         neustart = any(NEUSTART.match(p) for p in pakete)
         abmelden = any(ABMELDEN.match(p) for p in pakete)
@@ -511,13 +562,8 @@ def main():
         if os.getuid() != 0:
             raise SystemExit("nur als root (pkexec)")
         a = argumente(rest)
-        # Ausschalten, Ruhezustand und Deckel warten, bis alles fertig ist
-        if not os.environ.get("BOSKOOP_GEHEMMT") and shutil.which("systemd-inhibit"):
-            os.environ["BOSKOOP_GEHEMMT"] = "1"
-            os.execvp("systemd-inhibit", ["systemd-inhibit", "--what=shutdown:sleep:handle-lid-switch",
-                                          "--who=Softwareupdate", "--why=Updates werden installiert",
-                                          "--mode=block", sys.executable, os.path.abspath(__file__),
-                                          "installieren"] + rest)
+        if not os.environ.get("BOSKOOP_GEHEMMT"):
+            sanft_starten(rest)
         return installieren(a)
     if befehl == "automatisch" and rest and rest[0] in ("an", "aus", "status"):
         return automatisch(rest[0])

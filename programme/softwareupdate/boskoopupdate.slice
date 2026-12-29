@@ -1,0 +1,7 @@
+# Updates installieren (boskoop-aktualisieren): bekommt nur Rechenzeit, die Bildschirm, Fenster, Tastatur und
+# Programme gerade nicht brauchen. Ist sonst nichts los, laeuft es mit voller Geschwindigkeit.
+[Unit]
+Description=boskoop: Updates mit wenig Vorrang
+
+[Slice]
+CPUWeight=10
