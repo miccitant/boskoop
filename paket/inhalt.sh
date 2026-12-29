@@ -608,6 +608,9 @@ done
 for n in boskoop-spalten-symbolic boskoop-galerie-symbolic boskoop-tags-symbolic; do
     put $C/programme/thunar-blass/$n.svg usr/share/icons/hicolor/scalable/actions/$n.svg 644
 done
+for f in $C/programme/thunar-blass/leiste-symbole/*.svg; do
+    put $f usr/share/icons/hicolor/scalable/actions/$(basename $f) 644
+done
 put $C/programme/systemeinstellungen/boskoop-einstellungen usr/local/bin/boskoop-einstellungen 755
 put $C/programme/systemeinstellungen/boskoop-einstellungen.desktop usr/share/applications/boskoop-einstellungen.desktop 644
 put $C/programme/systemeinstellungen/boskoop-einstellungen.svg usr/share/icons/hicolor/scalable/apps/boskoop-einstellungen.svg 644
