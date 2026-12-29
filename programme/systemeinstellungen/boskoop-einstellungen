@@ -4716,7 +4716,15 @@ def bereich_dock(fenster):
     s.pack_start(gruppe(*zeilen, titel=_("Fenster")), False, False, 0)
     if have("thunar"):
         # wie im Finder bis Mac OS 9; kann Thunar von Haus aus (misc-directory-specific-settings), dort versteckt
+        neu_da = programm_kann("thunar", b"misc-spring-folders")        # aufspringen.patch, ab +blass19
         s.pack_start(gruppe(
+            schalter(_("Ordner springen beim Ziehen auf"), xbool("thunar", "/misc-spring-folders", True),
+                     lambda an: xset("thunar", "/misc-spring-folders", "bool", an),
+                     unter=_("Halte Dateien beim Ziehen kurz über einen Ordner, dann öffnet er sich und du kannst "
+                             "weiter hinein.")) if neu_da else None,
+            schalter(_("Tags färben die ganze Zeile"), xbool("thunar", "/misc-tag-row-color"),
+                     lambda an: xset("thunar", "/misc-tag-row-color", "bool", an),
+                     unter=_("Statt nur eines Punktes, wie die Etiketten am Mac bis 2013.")) if neu_da else None,
             schalter(_("Jeder Ordner merkt sich seine Ansicht"),
                      xbool("thunar", "/misc-directory-specific-settings"),
                      lambda an: xset("thunar", "/misc-directory-specific-settings", "bool", an),
@@ -9094,7 +9102,7 @@ BEREICHE = [
       bereich_menueleiste),
      ("spotlight", _("Lupe"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
      ("dock", _("Schreibtisch & Dock"), "dunkel", "user-desktop-symbolic",
-      _("dock schreibtisch aktive ecken mission control fenster einrollen spürnase ordner ansicht"), bereich_dock),
+      _("dock schreibtisch aktive ecken mission control fenster einrollen spürnase ordner ansicht tags farbe ziehen"), bereich_dock),
      ("displays", _("Displays"), "blau", "video-display-symbolic",
       _("display bildschirm helligkeit auflösung night shift monitor fernseher anordnen spiegeln synchronisieren hauptdisplay"), bereich_displays),
      ("bildschirmschoner", _("Bildschirmschoner"), "petrol", "preferences-desktop-screensaver-symbolic",
