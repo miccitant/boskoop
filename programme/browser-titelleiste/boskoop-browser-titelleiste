@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """boskoop: Chrome, Chromium und Brave bekommen die boskoop-Titelleiste (Ampel vom Fenstermanager),
-Thunderbird seine Menueleiste im Fenster.
+Thunderbird seine Menueleiste im Fenster, Firefox keine leere Zeile ueber den Tabs.
 
 Diese Browser zeichnen unter Linux sonst eigene Fensterknoepfe. Dann sieht der Fenstermanager den Klick auf
 den roten Knopf nicht und kann das Programm nicht wie am Mac weiterlaufen lassen (fenster-genie/nur-zu.patch).
@@ -111,27 +111,62 @@ def tb_laeuft(profil):
     return True
 
 
-def thunderbird(fertig):
-    """Thunderbird zeigt kein globales Menue oben (Mozilla meldet es hier nicht an). Damit es ueberhaupt ein Menue
-    gibt, die Menueleiste im Fenster (Datei, Bearbeiten, Ansicht, ...) einmal pro Profil einschalten.
-    Die Titelleiste stellt /usr/lib/thunderbird/defaults/pref/boskoop.js um (mail.tabs.drawInTitlebar)."""
-    basis = os.path.join(HOME, ".thunderbird")
+def mozilla_profile(basis):
+    """Profilordner aus profiles.ini (Firefox und Thunderbird)."""
     try:
         with open(os.path.join(basis, "profiles.ini"), encoding="utf-8") as f:
             zeilen = f.read().splitlines()
-    except OSError:
-        return
+    except (OSError, ValueError):
+        return []
     relativ, pfade = True, []
     for z in zeilen:
-        if z.startswith("[") :
+        if z.startswith("["):
             relativ = True
         elif z.startswith("IsRelative="):
             relativ = z.split("=", 1)[1].strip() == "1"
         elif z.startswith("Path="):
             p = z.split("=", 1)[1].strip()
             pfade.append(os.path.join(basis, p) if relativ else p)
+    return sorted(set(pfade))
+
+
+FIREFOX_REGEL = """/* boskoop: Steht das Menue oben in der Leiste, bleibt die leere Menuezeile ueber den Tabs zu.
+   Loeschen genuegt, um das zu aendern; boskoop schreibt sie nicht noch einmal. */
+#toolbar-menubar:has(#main-menubar[native]) { visibility: collapse !important; }
+"""
+
+
+def firefox(fertig):
+    """Firefox blendet beim Oeffnen eines Menues oben in der Leiste seine eigene, dann leere Menuezeile im Fenster
+    ein und nicht wieder aus. Dagegen hilft keine Einstellung, nur eine Regel in chrome/userChrome.css (einmal pro
+    Profil; vorhandener Inhalt bleibt). Firefox liest sie beim Start, darf also gerade laufen."""
+    for basis in (os.path.join(CONF, "mozilla", "firefox"), os.path.join(HOME, ".mozilla", "firefox")):
+        for p in mozilla_profile(basis):
+            datei = os.path.join(p, "chrome", "userChrome.css")
+            if datei in fertig or not os.path.isdir(p):
+                continue
+            try:
+                os.makedirs(os.path.dirname(datei), exist_ok=True)
+                try:
+                    with open(datei, encoding="utf-8") as f:
+                        da = f.read()
+                except FileNotFoundError:
+                    da = ""
+                if FIREFOX_REGEL not in da:
+                    with open(datei, "a", encoding="utf-8") as f:
+                        f.write(("\n" if da else "") + FIREFOX_REGEL)
+                    sag("Leere Menuezeile zu:", datei)
+            except (OSError, ValueError):
+                continue
+            merken(datei)
+
+
+def thunderbird(fertig):
+    """Thunderbird zeigt kein globales Menue oben (Mozilla meldet es hier nicht an). Damit es ueberhaupt ein Menue
+    gibt, die Menueleiste im Fenster (Datei, Bearbeiten, Ansicht, ...) einmal pro Profil einschalten.
+    Die Titelleiste stellt /usr/lib/thunderbird/defaults/pref/boskoop.js um (mail.tabs.drawInTitlebar)."""
     seite = "chrome://messenger/content/messenger.xhtml"
-    for p in sorted(set(pfade)):
+    for p in mozilla_profile(os.path.join(HOME, ".thunderbird")):
         if p in fertig or not os.path.isdir(p):
             continue
         if tb_laeuft(p):
@@ -183,6 +218,7 @@ def main():
             if profil(os.path.join(p, "Preferences")):
                 merken(p)
     thunderbird(fertig)
+    firefox(fertig)
     return 0
 
 
