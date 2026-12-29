@@ -63,13 +63,12 @@ def main():
         return 3
     try:
         import apt_pkg
-        from programme_entfernen import GRUNDPAKETE
+        from programme_entfernen import geschuetzt
         apt_pkg.init()
         c = apt_pkg.Cache(None)
         for n in weg:
             p = c[n.split(":")[0]]
-            v = p.current_ver
-            if GRUNDPAKETE.match(p.name) or p.essential or (v is not None and v.priority <= 2):
+            if geschuetzt(p):
                 print("geschützt:", p.name, file=sys.stderr)
                 return 3
     except Exception as e:   # ohne Prüfung wird nichts gelöscht

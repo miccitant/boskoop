@@ -58,13 +58,22 @@ pruef("zu viel faellt mit weg", ["foo"], "".join("Remv p%d [1]\n" % i for i in r
 
 # Grundpakete: was den Mac schuetzt oder zusammenhaelt, bietet "Programme entfernen" nicht zum Loeschen an
 sys.path.insert(0, H)
-from programme_entfernen import GRUNDPAKETE  # noqa: E402
+from programme_entfernen import GRUNDPAKETE, geschuetzt  # noqa: E402
 for paket, soll in (("ufw", True), ("apparmor", True), ("tuxsitter", True), ("boskoop", True), ("flatpak", True),
                     ("linux-image-7.0.0-56-generic", True), ("gufw", False), ("ufw-extras", False), ("sl", False)):
     if bool(GRUNDPAKETE.fullmatch(paket)) == soll:
         print("  ok      %s ist %sgeschuetzt" % (paket, "" if soll else "nicht "))
     else:
         print("  FEHLER  %s: geschuetzt sollte %s sein" % (paket, soll))
+        FEHLER = 1
+# Prioritaet: fremde .deb-Dateien geben oft gar keine an (0) und muessen sich trotzdem loeschen lassen
+for prio, essential, soll in ((0, False, False), (1, False, True), (2, False, True), (3, False, False),
+                              (4, False, False), (0, True, True)):
+    paket = types.SimpleNamespace(name="fremd", essential=essential, current_ver=types.SimpleNamespace(priority=prio))
+    if geschuetzt(paket) == soll:
+        print("  ok      Prioritaet %d%s ist %sgeschuetzt" % (prio, " essential" if essential else "", "" if soll else "nicht "))
+    else:
+        print("  FEHLER  Prioritaet %d: geschuetzt sollte %s sein" % (prio, soll))
         FEHLER = 1
 print("Alles in Ordnung." if not FEHLER else "Es gab Fehler.")
 sys.exit(FEHLER)
