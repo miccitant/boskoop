@@ -93,6 +93,7 @@ ERWARTET = [
     ("umzug", "daten-uebernehmen.desktop"),
     ("safari", "firefox.desktop"), ("mail", "thunderbird.desktop"),
     ("kalender", "boskoop-kalender.desktop"), ("calendar", "boskoop-kalender.desktop"), ("ical", "boskoop-kalender.desktop"),
+    ("fantastical", "boskoop-kalender.desktop"), ("google kalender", "boskoop-kalender.desktop"),
     ("kontakte", "boskoop-kontakte.desktop"), ("contacts", "boskoop-kontakte.desktop"),
     ("adressbuch", "boskoop-kontakte.desktop"), ("address book", "boskoop-kontakte.desktop"),
     ("erinnerungen", "boskoop-icloud-erinnerungen.desktop"), ("reminders", "boskoop-icloud-erinnerungen.desktop"),

@@ -844,9 +844,8 @@ def kalender_kopieren(kop, H):
     return (_("{termine} aus {kalender} → {ordner}").format(
                 termine=anz(termine, "%s Termin", "%s Termine"),
                 kalender=anz(kals, "%s Kalender", "%s Kalendern"), ordner=wo),
-            [_("Kalender: In Thunderbird Termine > Kalender > Neuer Kalender anlegen, dann Datei > Öffnen > "
-               "Kalenderdatei und die .ics-Datei aus {ordner} wählen. "
-               "iCloud- und Google-Kalender erscheinen von selbst, sobald du das Konto einrichtest.").format(ordner=wo)])
+            [_("Kalender: Die Dateien in {ordner} doppelklicken, dann landen die Termine im Kalender. "
+               "iCloud- und Google-Kalender erscheinen von selbst, sobald du dort das Konto hinzufügst.").format(ordner=wo)])
 
 
 # ---- Lesezeichen & Firefox ---------------------------------------------------

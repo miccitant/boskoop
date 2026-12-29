@@ -1,0 +1,27 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Name[de]=Kalender
+GenericName=Calendar
+GenericName[de]=Kalender
+Comment=Events and tasks from iCloud, Google, Microsoft, Nextcloud and this Mac
+Comment[de]=Termine und Aufgaben aus iCloud, Google, Microsoft, Nextcloud und von diesem Mac
+Icon=boskoop-kalender
+Exec=/usr/local/bin/boskoop-kalender %U
+Keywords=Kalender;Calendar;iCal;Termine;Events;Appointments;Aufgaben;Tasks;Geburtstage;Birthdays;Feiertage;Holidays;iCloud;Google;Outlook;Nextcloud;CalDAV;
+Categories=Office;Calendar;
+MimeType=text/calendar;application/ics;text/x-vcalendar;x-scheme-handler/webcal;x-scheme-handler/webcals;
+Terminal=false
+StartupNotify=true
+StartupWMClass=boskoop-kalender
+Actions=neu;heute;
+
+[Desktop Action neu]
+Name=New Event
+Name[de]=Neuer Termin
+Exec=/usr/local/bin/boskoop-kalender --neu
+
+[Desktop Action heute]
+Name=Show Today
+Name[de]=Heute zeigen
+Exec=/usr/local/bin/boskoop-kalender --tag heute

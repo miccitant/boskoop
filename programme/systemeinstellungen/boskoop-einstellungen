@@ -7079,12 +7079,14 @@ def bereich_passwoerter(fenster):
 def bereich_internetaccounts(fenster):
     s = seite()
     s.pack_start(gruppe(
-        zeile(_("Mail, Kalender und Kontakte"), programm_knopf(_("Öffnen"), "thunderbird",
-                                                                 befehle=["thunderbird"]) or wert_label("–"),
+        zeile(_("Kalender"), programm_knopf(_("Konto hinzufügen …"), "boskoop-kalender",
+                                            befehle=[["boskoop-kalender", "--konto"]]) or wert_label("–"),
+              unter=_("iCloud, Google, Microsoft, Nextcloud und andere"), kachel=Kachel("rot", "x-office-calendar-symbolic", 24)),
+        zeile(_("Mail und Kontakte"), programm_knopf(_("Öffnen"), "thunderbird", befehle=["thunderbird"]) or wert_label("–"),
               unter="Thunderbird", kachel=Kachel("blau", "mail-unread-symbolic", 24)),
         zeile("iCloud", programm_knopf(_("Einrichten …"), "boskoop-icloud-einrichten",
                                        befehle=[["boskoop-icloud", "einrichten"]]) or wert_label("–"),
-              unter=_("Kalender und Kontakte mit dem iPhone abgleichen"), kachel=Kachel("himmel", "text:☁", 24)),
+              unter=_("Mail, Kalender und Kontakte mit dem iPhone abgleichen"), kachel=Kachel("himmel", "text:☁", 24)),
     ), False, False, 0)
     return s
 

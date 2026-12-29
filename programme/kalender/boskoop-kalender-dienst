@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Erinnert an Termine und schreibt ~/.cache/boskoop/kalender/termine.json für die Widgets (siehe kalender/dienst.py).
+  boskoop-kalender-dienst               läuft, bis die Sitzung endet
+  boskoop-kalender-dienst --anmeldung   dasselbe, wartet aber und endet gleich, wenn niemand den Kalender benutzt"""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isdir(os.path.join(ort, "kalender")):
+        sys.path.insert(0, ort)
+        break
+
+from kalender.dienst import main  # noqa: E402
+
+sys.exit(main())

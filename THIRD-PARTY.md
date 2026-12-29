@@ -27,6 +27,9 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | Emoji-Namen und -Liste (Unicode emoji-test.txt, CLDR annotations) | Unicode License v3 | https://www.unicode.org/license.txt |
 | Wetterdaten Open-Meteo (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com |
 | Luftqualität und Pollen: Open-Meteo mit Daten von CAMS/Copernicus (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com/en/docs/air-quality-api |
+| Python „holidays“ 0.111 (Feiertage von 246 Ländern und Gebieten), Ergebnisse für 2024 bis 2040 ausgerechnet | MIT | https://github.com/vacanza/holidays, in `programme/kalender/daten/feiertage.zip`, erzeugt mit `quelle/feiertage-machen.py` |
+| evolution-ews, nur die Abgleich-Module für Microsoft-Konten im Kalender, unverändert aus Ubuntus Paket | LGPL-2.1+ | Ubuntu-Paket 3.52.0-1build1, https://gitlab.gnome.org/GNOME/evolution-ews, zusammengestellt mit `paket/fremd/microsoft-konten-bauen.sh` |
+| Schulferien von OpenHolidays (zur Laufzeit abgerufen, nur wenn eingeschaltet) | frei verwendbar mit Quellenangabe (ODbL) | https://www.openholidaysapi.org |
 | Lucide (Liniensymbole der Widgets, Auswahl), Pfade umgerechnet | ISC | https://lucide.dev, in `programme/fensterbrett/fensterbrett/symbole.py`, erzeugt mit `quelle/symbole-bauen.py` |
 | Natural Earth (Umrisse der Kontinente), zu einem Punktraster umgerechnet | gemeinfrei | https://www.naturalearthdata.com, in `programme/fensterbrett/fensterbrett/weltkarte.py` |
 | Wechselkurse der Europäischen Zentralbank über Frankfurter (zur Laufzeit abgerufen) | frei verwendbar mit Quellenangabe | https://frankfurter.dev |

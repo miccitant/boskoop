@@ -135,7 +135,8 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | App Store | App Store (im Menü), dazu der Pflücker für Programme von GitHub |
 | Systemeinstellungen | Einstellungen (im Menü) |
 | Safari | Firefox |
-| Mail | Thunderbird |
+| Kalender | Kalender: Termine und Aufgaben aus iCloud, Google, Microsoft, Nextcloud, Abos und Dateien |
+| Mail, Kontakte | Thunderbird |
 | Pages, Numbers, Keynote | LibreOffice Writer, Calc, Impress |
 | Softwareupdate | Softwareupdate (Apfelmenü, ein Klick auf „Jetzt aktualisieren“) |
 

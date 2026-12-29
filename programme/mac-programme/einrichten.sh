@@ -2,7 +2,7 @@
 # Ersatz fuer die Apple-Programme, die Mac-Umsteiger taeglich nutzen (alle Konten, duerfen angemeldet sein):
 #   Vorschau  -> Xreader heisst "Vorschau"; dazu "PDF-Seiten" (PDF Arranger) und Unterschreiben (Xournal++)
 #   Fotos     -> Shotwell heisst "Fotos" (Mediathek, Import vom iPhone)
-#   Mail, Kalender, Kontakte -> Thunderbird (auch mit iCloud), je ein eigener Eintrag
+#   Mail, Kontakte -> Thunderbird (auch mit iCloud), je ein eigener Eintrag; Kalender -> eigene App (programme/kalender)
 #   Notizen, Erinnerungen, Fotos, iCloud Drive -> iCloud im eigenen Fenster
 #   Pages, Numbers, Keynote -> LibreOffice mit Mac-Symbolen; Spotlight findet es unter den Apple-Namen
 #   Aktivitaetsanzeige, Festplattendienstprogramm, Systemeinstellungen, App Store -> vorhandene Programme,
@@ -31,13 +31,6 @@ if [ -d $R ]; then
     STIL=sukapura; ls /usr/lib/libreoffice/share/config/images_sukapura_dark* >/dev/null 2>&1 && STIL=sukapura_dark
     sed "s/@@STIL@@/$STIL/" "$D/libreoffice-boskoop.xcd" > $R/boskoop.xcd; chmod 644 $R/boskoop.xcd
 fi
-# Kalender-Einladungen (.ics) oeffnen im Kalender von Thunderbird
-M=/etc/xdg/mimeapps.list
-[ -f $M ] || printf '[Default Applications]\n' > $M
-grep -q '^\[Default Applications\]' $M || printf '[Default Applications]\n' >> $M
-for z in $(grep '=' "$D/mimeapps.list"); do
-    grep -q "^${z%%=*}=" $M || sed -i "/^\[Default Applications\]/a $z" $M
-done
 
 echo "3/5 Mac-Namen ..."
 /usr/local/sbin/boskoop-mac-namen

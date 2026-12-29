@@ -38,7 +38,7 @@ TABELLE = [
     (["thunderbird.desktop"], dict(
         name=("Mail", "Mail"), generic=("E-mail (Thunderbird)", "E-Mail (Thunderbird)"),
         such="Thunderbird;Mail;E-Mail;Email;iCloud;Postfach;")),
-    (["org.gnome.Calendar.desktop"], dict(versteckt=True)),   # ersetzt durch "Kalender" (Thunderbird, mit iCloud)
+    (["org.gnome.Calendar.desktop"], dict(versteckt=True)),   # ersetzt durch boskoops eigenen Kalender (programme/kalender)
     (["sticky.desktop"], dict(
         such="Notizen;Notes;Notizzettel;Stickies;")),
     (["libreoffice-writer.desktop"], dict(
