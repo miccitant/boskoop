@@ -1,0 +1,16 @@
+--- src/events.c
++++ src/events.c
+@@ -733,6 +733,13 @@
+     }
+     else if (tclick == XFWM_BUTTON_DOUBLE_CLICK)
+     {
++        /* boskoop: ⌥-Doppelklick auf den Titel rollt immer ein und aus, egal was der einfache Doppelklick tut.
++         * Die rechte ⌥-Taste kommt als ISO_Level3_Shift (Mod5) an. */
++        if ((event->state & (AltMask | Mod5Mask)) && (event->subwindow == MYWINDOW_XWINDOW (c->title)))
++        {
++            clientToggleShaded (c);
++            return;
++        }
+         switch (screen_info->params->double_click_action)
+         {
+             case DOUBLE_CLICK_ACTION_MAXIMIZE:

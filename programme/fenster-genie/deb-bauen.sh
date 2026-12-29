@@ -20,6 +20,7 @@
 #  - Vollbild bleibt Vollbild, waehrend am anderen Bildschirm gearbeitet wird (vollbild-bildschirm.patch)
 #  - Klick auf den leeren Schreibtisch ohne Fenster: Tasten wie Cmd+Z gehen weiter dorthin (schreibtisch-fokus.patch)
 #  - roter Knopf schliesst nur das Fenster, das Programm laeuft weiter wie am Mac (nur-zu.patch)
+#  - ⌥-Doppelklick auf die Titelleiste rollt ein Fenster ein und aus (einrollen.patch)
 # Start:  sh deb-bauen.sh ZIELORDNER [UBUNTU-VERSION]
 # Ohne Version wird die bekannte 4.18.0-1build3 gebaut. Die Quelle kommt immer von Ubuntu,
 # geprueft wie bei apt (quelle-holen.sh: signierte Paketliste). Passt die Aenderung nicht mehr,
@@ -28,7 +29,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie34
+NEU=$V+genie35
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -90,6 +91,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/anmelden-sichtbar.patch" || { 
 patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-fokus.patch" || { echo "Schreibtisch-Fokus-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Vollbild auf einem von mehreren Bildschirmen bleibt vor Leiste und Dock, wenn auf einem anderen gearbeitet wird
 patch -p0 --no-backup-if-mismatch --forward < "$P/vollbild-bildschirm.patch" || { echo "Vollbild-Bildschirm-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# ⌥-Doppelklick auf die Titelleiste rollt ein und aus, der einfache Doppelklick behaelt seine eingestellte Aktion
+patch -p0 --no-backup-if-mismatch --forward < "$P/einrollen.patch" || { echo "Einroll-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
@@ -119,7 +122,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/vollbild-bildschirm.patch" || 
   printf '  * A full-size wallpaper is never tiled while displays are being rearranged (boskoop).\n'
   printf '  * After login, windows that were minimized at logout open visibly (place and size are still restored) instead of only as an item in the dock (boskoop).\n'
   printf '  * Show desktop without a visible window gives the keyboard focus back, so shortcuts on the desktop keep working after a click on it (boskoop).\n'
-  printf '  * Several displays: a full-screen window stays above panel and dock while a window on another display has the focus (boskoop).\n\n'
+  printf '  * Several displays: a full-screen window stays above panel and dock while a window on another display has the focus (boskoop).\n'
+  printf '  * Option (Alt) double-click on the title bar always shades and unshades the window; the plain double-click keeps its configured action (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

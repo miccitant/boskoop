@@ -122,7 +122,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Share in the right-click menu | Right-click files, “Share”: Mail, Carrier Pigeon or iPhone |
 | File Sharing, Printer Sharing | Settings › General › Sharing (home network only) |
 | Dashboard (until 2019) | Windowsill (in the menu or as a hot corner) |
-| WindowShade (until Mac OS 9) | Settings › Desktop & Dock › Double-click a window’s title bar |
+| WindowShade (until Mac OS 9) | ⌥-double-click the title bar, or as the plain double-click: Settings › Desktop & Dock |
 | Schedule to turn on and off (until 2022) | Settings › Battery › Schedule |
 | Empty the Trash after 30 days | Settings › General › Storage, where folders can also tidy themselves up |
 | System 1 to Mac OS 9 | Old Orchard (in the menu): old Macs in the browser |
