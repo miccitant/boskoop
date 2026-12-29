@@ -14,6 +14,7 @@ Startet sich selbst mit eigenem D-Bus, Schlüsselbund, Heimordner und Xvfb.
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -450,6 +451,50 @@ def radicale():
     return p, basis
 
 
+def wie_icloud(ziel):
+    """Zwei Rechner auf dem üblichen Anschluss 80, wie bei Apple: der erste meldet an und schickt für die Kalender mit voller
+    Adresse zum zweiten. Dahinter arbeitet Radicale. Ohne Recht auf Anschluss 80: None"""
+    import http.server
+    import threading
+    import urllib.request
+    auf = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    class Weiter(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def _tun(self):
+            leib = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            kopf = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection", "accept-encoding", "content-length")}
+            try:
+                a = auf.open(urllib.request.Request(ziel + self.path.lstrip("/"), data=leib or None, headers=kopf, method=self.command), timeout=10)
+            except OSError as f:
+                if not hasattr(f, "code"):
+                    raise
+                a = f
+            aus = a.read()
+            aus = re.sub(rb"(calendar-home-set>\s*<(?:\w+:)?href>)/", rb"\1http://127.0.0.3/", aus)
+            Weiter.wege.append((self.server.server_address[0], self.command))
+            self.send_response(a.status)
+            for k, v in a.headers.items():
+                if k.lower() not in ("content-length", "transfer-encoding", "connection", "server", "date"):
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(aus)))
+            self.end_headers()
+            self.wfile.write(aus)
+        do_GET = do_PUT = do_DELETE = do_PROPFIND = do_REPORT = do_OPTIONS = do_HEAD = do_PROPPATCH = _tun
+
+        def log_message(self, *_a):
+            pass
+    Weiter.wege = []
+    try:
+        sr = [http.server.ThreadingHTTPServer((h, 80), Weiter) for h in ("127.0.0.2", "127.0.0.3")]
+    except OSError:
+        return None
+    for s in sr:
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    return Weiter.wege
+
+
 def im_faden(d, fn):
     """fn() im Nebenfaden, (Ergebnis, Fehler)"""
     aus = []
@@ -488,6 +533,30 @@ def pruefe_server():
         ok(zugang.vorhanden(d.registry, "Anna", basis) is not None, "doppeltes Konto wird erkannt")
         ok(warten(lambda: ks["Familie"].quelle.get_extension("Refresh").get_interval_minutes() == 15), "Abgleich im eingestellten Takt")
         faelle(d, ks["Familie"].uid, "auf dem Server: ")
+        # ohne Anschluss in der Adresse und mit den Kalendern auf einem zweiten Rechner, wie bei iCloud
+        wege = wie_icloud(basis)
+        if wege is None:
+            print("  (Anschluss 80 ist hier nicht frei: die Probe wie bei iCloud entfällt)")
+        else:
+            t0 = time.time()
+            w, f = im_faden(d, lambda: zugang.pruefen("http://127.0.0.2/", "anna", "falsch"))
+            ok(getattr(f, "art", "") == "passwort" and time.time() - t0 < 5, "wie iCloud: falsches Passwort sofort erkannt", f)
+            w, f = im_faden(d, lambda: zugang.pruefen("http://127.0.0.2/", "anna", "geheim"))
+            ok(f is None and w["termine"] == 2, "wie iCloud: Kalender gefunden", (w, f))
+            im_faden(d, lambda: zugang.konto_anlegen(d.registry, "Wolke", "anna", "geheim", "http://127.0.0.2/"))
+            da = warten(lambda: len([k for k in d.kalender.values() if k.konto == "Wolke"]) == 3, 20)
+            ok(da, "wie iCloud: Konto angelegt, Kalender da", [k.name for k in d.kalender.values()])
+            kal = next((k for k in d.kalender.values() if k.konto == "Wolke" and k.name == "Familie"), None)
+            if kal:
+                tun(d.neu, Entwurf(titel="In die Wolke", beginn=Z_(2027, 10, 6, 9), ende=Z_(2027, 10, 6, 10), kal=kal.uid))
+            ok(warten(lambda: ("127.0.0.3", "PUT") in wege, 20), "wie iCloud: Termin geht an den zweiten Rechner")
+        zeit, zugang.GEDULD = zugang.GEDULD, 1
+        import socket
+        with socket.create_server(("127.0.0.4", 0)) as stumm:
+            t0 = time.time()
+            w, f = im_faden(d, lambda: zugang.pruefen("http://127.0.0.4:%d/dav/" % stumm.getsockname()[1], "anna", "geheim"))
+            ok(getattr(f, "art", "") == "netz" and time.time() - t0 < 5, "stummer Server: Anmeldung gibt auf", f)
+        zugang.GEDULD = zeit
         # am Server von anderswo ändern
         tun(d.neu, Entwurf(titel="Vom Mac", beginn=Z_(2027, 9, 6, 9), ende=Z_(2027, 9, 6, 10), kal=ks["Arbeit"].uid))
         ordner = os.path.join(os.environ["HOME"], "radicale", "daten", "collection-root", "anna", "arbeit")

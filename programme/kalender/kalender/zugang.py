@@ -3,6 +3,7 @@ import json
 import os
 import re
 import ssl
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -17,6 +18,7 @@ from .text import _  # noqa: E402
 ICLOUD = ("https://caldav.icloud.com/", "https://contacts.icloud.com/")
 APPLE_SEITE = "https://account.apple.com/account/manage"
 MICROSOFT_MODUL = "/usr/lib/evolution-data-server/registry-modules/module-microsoft365-backend.so"
+GEDULD = 45             # Sekunden, bis eine Anmeldung ohne Antwort aufgegeben wird
 WER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Kalender"}
 
 # Mailadresse -> (Kalender, Kontakte). Bei allen anderen fragt server_raten() das Netz.
@@ -86,10 +88,16 @@ def server_raten(mail):
 
 
 # ==================================================================== CalDAV
+def _uri(url):
+    """SCHEME_NORMALIZE setzt den üblichen Anschluss ein. Ohne ihn macht EDS aus „https://caldav.icloud.com/“ den
+    Anschluss 0, und die Anmeldung wartet, bis das Netz aufgibt."""
+    return GLib.Uri.parse(url, GLib.UriFlags.PARSE_RELAXED | GLib.UriFlags.ENCODED | GLib.UriFlags.SCHEME_NORMALIZE)
+
+
 def _probe(url, nutzer, quelle=None):
     q = quelle or E.Source.new(None, None)
     w = q.get_extension("WebDAV Backend")
-    w.set_uri(GLib.Uri.parse(url, GLib.UriFlags.PARSE_RELAXED | GLib.UriFlags.ENCODED))
+    w.set_uri(_uri(url))
     a = q.get_extension("Authentication")
     a.set_user(nutzer)
     a.set_host(urllib.parse.urlsplit(url).hostname or "")
@@ -130,15 +138,21 @@ def _pruefen(url, nutzer, wort, vertrauen):
         c = E.NamedParameters.new()
         c.set("username", nutzer)
         c.set("password", wort)
+        halt = Gio.Cancellable()
+        uhr = threading.Timer(GEDULD, halt.cancel)
+        uhr.daemon = True
+        uhr.start()
         try:
             _ok, _pem, _fl, funde, adressen = E.webdav_discover_sources_sync(
-                q, None, E.WebDAVDiscoverSupports.EVENTS | E.WebDAVDiscoverSupports.TASKS, c, None)
+                q, None, E.WebDAVDiscoverSupports.EVENTS | E.WebDAVDiscoverSupports.TASKS, c, halt)
         except GLib.Error as f:
-            z = _deuten(f)
+            z = Zugangsfehler("netz", _("Der Server antwortet nicht.")) if halt.is_cancelled() else _deuten(f)
             if z.art in ("passwort", "zertifikat", "netz"):
                 raise z from None
             letzter = letzter or z
             continue
+        finally:
+            uhr.cancel()
         n = {"termine": 0, "aufgaben": 0, "url": u, "adressen": list(adressen or [])}
         for x in funde or []:
             n["termine"] += bool(x.supports & E.WebDAVDiscoverSupports.EVENTS)
@@ -350,7 +364,7 @@ def abo_anlegen(registry, url, name, farbe, minuten=60, nutzer="", wort=""):
         a.set_method("plain/password")
     else:
         a.set_method("none")
-    q.get_extension("WebDAV Backend").set_uri(GLib.Uri.parse(url, GLib.UriFlags.PARSE_RELAXED | GLib.UriFlags.ENCODED))
+    q.get_extension("WebDAV Backend").set_uri(_uri(url))
     r = q.get_extension("Refresh")
     r.set_enabled(True)
     r.set_interval_minutes(minuten)
