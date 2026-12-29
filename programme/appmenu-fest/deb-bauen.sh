@@ -14,7 +14,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.7.6+dfsg1-4build4}
-NEU=$V+fest7
+NEU=$V+fest8
 ls "$ZIEL"/xfce4-appmenu-plugin_${NEU}_*.deb >/dev/null 2>&1 && { echo "Menue-Modul schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -33,6 +33,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/menue-nurzu.patch" || { echo "
 patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-spaeter.patch" || { echo "Schreibtisch-Spaeter passt nicht auf vala-panel-appmenu $V"; exit 1; }
 # kein Absturz mehr beim Beenden des Moduls (Leiste neu laden, Bildschirm anstecken)
 patch -p0 --no-backup-if-mismatch --forward < "$P/beenden-fest.patch" || { echo "Beenden-Korrektur passt nicht auf vala-panel-appmenu $V"; exit 1; }
+# "Beenden" im Programm-Menue: Fenster hoeflich schliessen wie am Mac statt SIGQUIT an den D-Bus-Prozess
+patch -p0 --no-backup-if-mismatch --forward < "$P/beenden-wie-am-mac.patch" || { echo "Beenden-wie-am-Mac passt nicht auf vala-panel-appmenu $V"; exit 1; }
 # nur Xfce bauen: andere Fassungen aus rules und control nehmen
 sed -i -e 's/-Dvalapanel=enabled/-Dvalapanel=disabled/' -e 's/-Dmate=enabled/-Dmate=disabled/' \
        -e 's/-Dbudgie=enabled/-Dbudgie=disabled/' -e 's/dh_missing --fail-missing/dh_missing/' \
@@ -61,6 +63,7 @@ grep -q '^Package: xfce4-appmenu-plugin' debian/control || { echo "debian/contro
   printf '  * After the red button the app stays in front without a window: its menu stays, like on the Mac (boskoop).\n'
   printf '  * Until the desktop exports its menu after login show its name, not the folder list (boskoop).\n'
   printf '  * Keep the BAMF matcher until the process ends: fixes heap corruption when the plugin quits (boskoop).\n'
+  printf '  * Quit closes the windows of the app and ends it politely instead of sending SIGQUIT (boskoop).\n'
   printf '  * Build only the Xfce plugin.\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
