@@ -1339,6 +1339,19 @@ static void schreibtisch_zoomen (int i)
   exit (0);
 }
 
+/* Ist ⌥ gerade gedrueckt?  Beide ⌥ kommen bei uns als dritte Ebene (AltGr, Mod5) an, damit Umlaute und
+ * Sonderzeichen wie am Mac gehen (Toshy macht auch aus der linken AltGr).  Xfce uebersieht Mod5 bei Tastenkuerzeln
+ * und ruft fuer ⌥F3 den Befehl von F3 auf, deshalb fragt boskoop-mission-control hier nach. */
+static int option_gedrueckt (void)
+{
+  Window w1, w2; int x, y, u, v; unsigned int m = 0;
+  Display *a = XOpenDisplay (NULL);
+  if (!a) return 0;
+  XQueryPointer (a, DefaultRootWindow (a), &w1, &w2, &x, &y, &u, &v, &m);
+  XCloseDisplay (a);
+  return (m & (Mod1Mask | Mod5Mask)) != 0;
+}
+
 int main (int argc, char **argv)
 {
   int ev, er, i, geste = 0, nur_pruefen = 0;
@@ -1347,6 +1360,7 @@ int main (int argc, char **argv)
     {
       if (strcmp (argv[i], "--geste") == 0) geste = 1;
       else if (strcmp (argv[i], "--offen") == 0) nur_pruefen = 1;
+      else if (strcmp (argv[i], "--option") == 0) return option_gedrueckt () ? 0 : 3;
     }
   umask (077);
   if (!(d = XOpenDisplay (NULL))) { fprintf (stderr, "boskoop-mission: kein Bildschirm\n"); return 1; }
@@ -1597,7 +1611,7 @@ int main (int argc, char **argv)
             if (ueber_weg >= 0 && anz_desk > 1 && in (weg_knopf (ueber_weg), e.xbutton.x, e.xbutton.y))
               { schreibtisch_weg (ueber_weg); ueber_weg = -1; ueber_desk = -1; break; }
             /* ⌥-Klick: wechseln, aber in Mission Control bleiben */
-            if (ud >= 0 && (e.xbutton.state & Mod1Mask))
+            if (ud >= 0 && (e.xbutton.state & (Mod1Mask | Mod5Mask)))
               { if (ud != akt_desk) nachricht (root, "_NET_CURRENT_DESKTOP", ud, CurrentTime, 0); break; }
             /* Klick auf einen Schreibtisch: wie am Mac wird er gross und Mission Control geht zu */
             if (ud == akt_desk) beenden (-1);
@@ -1625,7 +1639,7 @@ int main (int argc, char **argv)
                 beenden (-1);
                 break;
               }
-            if (k == XK_Alt_L || k == XK_Alt_R || k == XK_Meta_L || k == XK_Meta_R)
+            if (k == XK_Alt_L || k == XK_Alt_R || k == XK_ISO_Level3_Shift || k == XK_Meta_L || k == XK_Meta_R)
               { alle_x = 1; malen (1, -1); break; }
             /* ⌃ am Mac = Super hier (Toshy): ⌃← ⌃→ wechselt den Schreibtisch, ⌃↑ ⌃↓ schliesst, ⌃1..9 springt */
             if (e.xkey.state & Mod4Mask)
@@ -1663,7 +1677,7 @@ int main (int argc, char **argv)
         case KeyRelease:
           {
             KeySym k = XLookupKeysym (&e.xkey, 0);
-            if (k == XK_Alt_L || k == XK_Alt_R || k == XK_Meta_L || k == XK_Meta_R)
+            if (k == XK_Alt_L || k == XK_Alt_R || k == XK_ISO_Level3_Shift || k == XK_Meta_L || k == XK_Meta_R)
               { alle_x = 0; ueber_weg = -1; malen (1, -1); }
           }
           break;

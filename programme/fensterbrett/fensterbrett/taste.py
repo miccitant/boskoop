@@ -37,8 +37,11 @@ class Tastatur:
 
 
 class Taste:
-    def __init__(self, tasten=None, takt=40):
-        self.tasten, self.takt = tasten, takt
+    def __init__(self, fertig=None, tasten=None, takt=40):
+        """fertig(): die Taste ist losgelassen und verspätete Aufrufe sind durch; bis dahin ist wach True und das
+        Programm muss laufen, sonst öffnete die Wiederholung nach dem Schließen ein neues Fensterbrett"""
+        self.fertig, self.tasten, self.takt = fertig, tasten, takt
+        self.wach, self.nachlauf = False, 0
         self.uhr, self.losgelassen = 0, 0
 
     def neu(self, ms):
@@ -54,7 +57,18 @@ class Taste:
             if unten and unten <= self.tasten() and time.monotonic() < ende:
                 return True
             self.uhr, self.losgelassen = 0, int(time.time() * 1000)
+            self.nachlauf = GLib.timeout_add(1500, ruhe)
             return False
+
+        def ruhe():
+            self.wach, self.nachlauf = False, 0
+            if self.fertig:
+                self.fertig()
+            return False
+        if self.nachlauf:
+            GLib.source_remove(self.nachlauf)
+            self.nachlauf = 0
+        self.wach = True
         if schauen():
             self.uhr = GLib.timeout_add(self.takt, schauen)
         return True

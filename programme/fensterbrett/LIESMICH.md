@@ -19,7 +19,7 @@ nur Notizen, Conky wird über Textdateien eingerichtet.
 | `bibliothek`, `einstellen` | Bibliothek mit echten Vorschauen, Rückseite mit den Einstellungen eines Widgets |
 | `basis`, `maler`, `symbole`, `hintergrund` | Grundklasse, Zeichnen, Liniensymbole, Milchglas aus dem Hintergrundbild |
 | `takt`, `quellen` | ein gemeinsamer Zeitgeber, Datenquellen (Netz nur über `curl` und https, mit Zwischenspeicher) |
-| `taste` | ein Tastenkürzel öffnet und schließt, eine gehaltene Taste zählt nur einmal |
+| `taste` | ein Tastenkürzel öffnet und schließt, eine gehaltene Taste zählt nur einmal. ⌥ kommt als AltGr an, das Xfce übersieht: siehe `mit_option` in `boskoop-mission-control` |
 | `w_*.py` | die Widgets, nach Gruppen |
 
 ## Ein neues Widget

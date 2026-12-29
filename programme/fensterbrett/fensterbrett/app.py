@@ -84,7 +84,7 @@ def _programm(argv):
         def __init__(self):
             super().__init__(application_id="at.macfixer.boskoop.fensterbrett", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
             self.lager = self.tisch = self.brett = self.bib = None
-            self.taste = Taste()
+            self.taste = Taste(self.ende_pruefen)
             self.gehalten = False
 
         def do_startup(self):
@@ -148,7 +148,7 @@ def _programm(argv):
 
         def ende_pruefen(self):
             """Gibt es nichts mehr zu zeigen, beendet sich das Programm"""
-            braucht = bool(self.tisch.kacheln or self.brett.offen or self.brett.kacheln)
+            braucht = bool(self.tisch.kacheln or self.brett.offen or self.brett.kacheln or self.taste.wach)
             if braucht != self.gehalten:
                 self.gehalten = braucht
                 if braucht:

@@ -1,5 +1,5 @@
 """Das Fensterbrett: Widgets, die sich über den Schreibtisch legen und mit Esc oder einem Klick daneben wieder gehen"""
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, GdkX11, GLib, Gtk  # noqa: F401  (GdkX11: Fensternummern)
 
 from . import raster
 from .kern import _, ABSTAND, animieren, ruhig
@@ -118,7 +118,19 @@ class Brett(Wirt):
             self.war_vorne = True
         elif self.war_vorne:
             # ein fremdes Fenster ist vorne (⌘Tab, Dock); Bibliothek und Einstellungen zählen nicht
-            GLib.timeout_add(120, lambda: (self.offen and not eigenes_vorne() and self.schliessen(), False)[1])
+            GLib.timeout_add(120, self._fokus_pruefen)
+
+    def _fokus_pruefen(self):
+        """Eine Kurzbefehl-Taste nimmt den Fokus weg, solange sie gedrückt ist; für die Fensterverwaltung bleibt das
+        Fensterbrett vorne. Ginge es da schon zu, machte der Befehl der Taste es gleich wieder auf (wie beim Obstkorb)."""
+        if not self.offen or eigenes_vorne():
+            return False
+        vorne, eigenes = self.fenster.get_screen().get_active_window(), self.fenster.get_window()
+        if vorne and eigenes and vorne.get_xid() == eigenes.get_xid():
+            GLib.timeout_add(100, self._fokus_pruefen)
+        else:
+            self.schliessen()
+        return False
 
     # ---- Kacheln
     def fuellen(self):
