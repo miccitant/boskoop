@@ -3199,7 +3199,7 @@ def bereich_hilfen_anzeige(fenster):
         dpi = 96
     s.pack_start(gruppe(
         hilfen_schalter(w, _("Kontrast erhöhen"), "kontrast",
-                        unter=_("Deutlichere Ränder um Knöpfe und Felder. Wirkt in neu geöffneten Fenstern.")),
+                        unter=_("Deutlichere Ränder um Knöpfe und Felder, kräftigere Nebentexte.")),
         hilfen_schalter(w, _("Transparenz reduzieren"), "transparenz",
                         unter=_("Fenster, Menüs und Leiste ganz deckend.")),
         hilfen_schalter(dict(w, bewegung="1" if bewegung_reduziert(w) else "0"), _("Bewegung reduzieren"), "bewegung",
@@ -3814,7 +3814,10 @@ def modus_setzen(m):
     symbole = symbolthema(m, symbolsatz_jetzt())
     akzent = akzent_jetzt()
     thema = akzent_thema(basis, akzent)
-    alt = xget("xsettings", "/Net/ThemeName", "") or ""
+    akzentname = thema
+    if have("boskoop-hilfen"):      # Bedienungshilfen > Kontrast erhöhen: gleiches Thema mit Endung -kontrast
+        if run("boskoop-hilfen", "kontrast-thema", thema).strip() == thema + "-kontrast":
+            thema += "-kontrast"
     # Groesse (-hdpi/-xhdpi) des bisherigen Themas fuer die Fensterrahmen beibehalten
     xset("xsettings", "/Net/ThemeName", "string", thema)
     if symbole_da(symbole):
@@ -3826,7 +3829,7 @@ def modus_setzen(m):
         neu = rahmen_thema(neu, akzent)
         if neu != rahmen:
             xset("xfwm4", "/general/theme", "string", neu)
-    akzent_aufraeumen(set() if thema == basis else
+    akzent_aufraeumen(set() if akzentname == basis else
                       {"%s%s-%s" % (t, z, akzent) for t, _s in THEMEN.values() for z in ("", "-hdpi", "-xhdpi")})
     gset("org.gnome.desktop.interface", "color-scheme", "'prefer-dark'" if m == "dunkel" else "'default'")
     # Programme wie Chrome, Claude, Brave oder Firefox fragen nicht GTK, sondern das xdg-Portal.
@@ -9188,6 +9191,10 @@ class Fenster(Gtk.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.design_neu()
+        # auch wenn der Wechsel von aussen kommt (Zeitgeber fuer Hell/Dunkel, Kontrast erhöhen)
+        einst = Gtk.Settings.get_default()
+        griff = einst.connect("notify::gtk-theme-name", lambda *_a: self.design_neu())
+        self.connect("destroy", lambda _w: einst.disconnect(griff))
 
         # Titelleiste in zwei Teilen: links ueber der Seitenleiste, rechts mit Zurueck/Vor und Titel
         kopf = Gtk.Box()

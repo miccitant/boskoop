@@ -237,10 +237,53 @@ schalter_flach (GdkScreen *bildschirm)
   g_object_unref (p);
 }
 
+/* Bedienungshilfen > Kontrast erhoehen: das Thema heisst dann "<Thema>-kontrast" und bringt die Datei
+ * boskoop-kontrast.css mit (schreibt boskoop-hilfen). Als Teil des Themas verlieren ihre Regeln gegen die eigenen
+ * Farben eines Programms, darum hier noch einmal mit Vorrang (USER). Folgt dem Thema, also sofort an und aus.
+ * Increase contrast: load the theme's extra rules above each program's own CSS, following the theme name. */
+static void
+kontrast_folgen (GtkSettings *einst, GParamSpec *ps, gpointer bildschirm)
+{
+  static GtkCssProvider *p;
+  gchar *thema = NULL;
+
+  if (p)
+    {
+      gtk_style_context_remove_provider_for_screen (GDK_SCREEN (bildschirm), GTK_STYLE_PROVIDER (p));
+      g_clear_object (&p);
+    }
+  g_object_get (einst, "gtk-theme-name", &thema, NULL);
+  if (thema && g_str_has_suffix (thema, "-kontrast"))
+    {
+      gchar *pfad = g_build_filename (g_get_home_dir (), ".local", "share", "themes", thema, "gtk-3.0",
+                                      "boskoop-kontrast.css", NULL);
+
+      if (g_file_test (pfad, G_FILE_TEST_IS_REGULAR))
+        {
+          p = gtk_css_provider_new ();
+          gtk_css_provider_load_from_path (p, pfad, NULL);
+          gtk_style_context_add_provider_for_screen (GDK_SCREEN (bildschirm), GTK_STYLE_PROVIDER (p),
+                                                     GTK_STYLE_PROVIDER_PRIORITY_USER);
+        }
+      g_free (pfad);
+    }
+  g_free (thema);
+}
+
+static void
+kontrast_einrichten (GdkScreen *bildschirm)
+{
+  GtkSettings *einst = gtk_settings_get_for_screen (bildschirm);
+
+  g_signal_connect (einst, "notify::gtk-theme-name", G_CALLBACK (kontrast_folgen), bildschirm);
+  kontrast_folgen (einst, NULL, bildschirm);
+}
+
 static void
 anzeige_offen (GdkDisplayManager *m, GdkDisplay *anzeige, gpointer daten)
 {
   schalter_flach (gdk_display_get_default_screen (anzeige));
+  kontrast_einrichten (gdk_display_get_default_screen (anzeige));
 }
 
 G_MODULE_EXPORT void
@@ -275,7 +318,10 @@ gtk_module_init (gint *argc, gchar ***argv)
   merkhilfe_bleibt ();
 
   if (gdk_screen_get_default ())
-    schalter_flach (gdk_screen_get_default ());
+    {
+      schalter_flach (gdk_screen_get_default ());
+      kontrast_einrichten (gdk_screen_get_default ());
+    }
   else
     g_signal_connect (gdk_display_manager_get (), "display-opened", G_CALLBACK (anzeige_offen), NULL);
 }
