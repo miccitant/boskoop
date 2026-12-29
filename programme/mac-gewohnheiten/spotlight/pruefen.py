@@ -64,6 +64,7 @@ ERWARTET = [
     ("finder", "thunar.desktop"), ("spotlight", E + "spotlight"),
     ("mission control", "mission-control.desktop"), ("exposé", "mission-control.desktop"),
     ("launchpad", "boskoop-programme.desktop"), ("night shift", "boskoop-nachtmodus.desktop"),
+    ("windowshade", E + "dock"),
     ("time machine", "timeshift-gtk.desktop"), ("voiceover", E + "bedienungshilfen/voiceover"),
     ("systemeinstellungen", "boskoop-einstellungen.desktop"), ("system settings", "boskoop-einstellungen.desktop"),
     ("system preferences", "boskoop-einstellungen.desktop"),

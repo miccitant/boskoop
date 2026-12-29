@@ -4070,6 +4070,18 @@ def gtk_ini_setzen(schluessel, wert):
         cp.write(f, space_around_delimiters=False)
 
 
+def schrift_setzen(art):
+    """Schriftglaettung: "scharf" nutzt die drei Farbstreifen jedes Bildpunkts, "weich" ist die Vorgabe von boskoop."""
+    scharf = art == "scharf"
+    xset("xsettings", "/Xft/Antialias", "int", 1)
+    xset("xsettings", "/Xft/Hinting", "int", 1 if scharf else 0)
+    xset("xsettings", "/Xft/HintStyle", "string", "hintslight" if scharf else "hintnone")
+    xset("xsettings", "/Xft/RGBA", "string", "rgb" if scharf else "none")
+    # Flatpak-Programme fragen hier nach
+    gset("org.gnome.desktop.interface", "font-antialiasing", "'rgba'" if scharf else "'grayscale'")
+    gset("org.gnome.desktop.interface", "font-hinting", "'slight'" if scharf else "'none'")
+
+
 class FarbPunkt(Gtk.Button):
     """Runder Farbknopf fuer die Akzentfarbe."""
 
@@ -4149,7 +4161,20 @@ def bereich_erscheinungsbild(fenster):
         s.pack_start(gruppe(zeile(_("Symbole"), saetze),
                             fuss=_("Gilt sofort für Dock, Programme und Ordner. Pixel ist das Original von boskoop.")),
                      False, False, 0)
-    s.pack_start(gruppe(auswahl(_("Klicken auf den Rollbalken bewirkt"),
+    # normaler Bildschirm: farbige Kantenglaettung wie am Mac bis 2018 (Mojave hat sie abgeschafft); auf Retina unnoetig
+    if xint("xsettings", "/Gdk/WindowScalingFactor", 1) == 1:
+        s.pack_start(gruppe(auswahl(_("Schriftglättung"), [("weich", _("Weich")), ("scharf", _("Schärfer"))],
+                                    "weich" if xget("xsettings", "/Xft/RGBA", "none") in ("none", "") else "scharf",
+                                    schrift_setzen,
+                                    unter=_("Schärfer: klarere Buchstaben auf Displays ohne Retina, wie am Mac bis "
+                                            "2018. Manche Programme übernehmen es erst nach dem nächsten Öffnen.")),
+                            titel=_("Schrift")), False, False, 0)
+    s.pack_start(gruppe(auswahl(_("Rollbalken einblenden"),
+                                [("scrollen", _("Beim Scrollen")), ("immer", _("Immer"))],
+                                "scrollen" if xbool("xsettings", "/Gtk/OverlayScrolling", True) else "immer",
+                                lambda v: xset("xsettings", "/Gtk/OverlayScrolling", "bool", v == "scrollen"),
+                                unter=_("Gilt für neu geöffnete Fenster.")),
+                        auswahl(_("Klicken auf den Rollbalken bewirkt"),
                                 [("seite", _("Blättern um eine Seite")), ("stelle", _("Anzeigen dieser Stelle"))],
                                 "stelle" if warp else "seite",
                                 lambda v: gtk_ini_setzen("gtk-primary-button-warps-slider",
@@ -4607,8 +4632,11 @@ def bereich_dock(fenster):
             zeilen.append(ablegen_zeile)
         zeilen.append(auswahl(_("Doppelklick auf die Titelleiste"),
                               [("maximize", _("Zoomen")), ("fill", _("Füllen")), ("hide", _("Minimieren")),
-                               ("none", _("Keine Aktion"))],
-                              doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v)))
+                               # wie "WindowShade" in Mac OS 7.5 bis 9; kann xfwm4 von Haus aus
+                               ("shade", _("Einrollen")), ("none", _("Keine Aktion"))],
+                              doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v),
+                              unter=_("Einrollen: Vom Fenster bleibt nur die Titelleiste, noch ein Doppelklick rollt "
+                                      "es wieder aus. Geht bei Programmen mit normaler Titelleiste.")))
         if ins_symbol_da():
             zeilen.append(schalter(_("Fenster hinter Programmsymbol im Dock ablegen"), os.path.exists(INS_SYMBOL),
                                    lambda an: datei_schalten(INS_SYMBOL, an)))
@@ -4686,6 +4714,15 @@ def bereich_dock(fenster):
                                        "zurück, ⌘Q beendet es. Wird der Speicher knapp, beendet boskoop solche "
                                        "Programme von selbst.")))
     s.pack_start(gruppe(*zeilen, titel=_("Fenster")), False, False, 0)
+    if have("thunar"):
+        # wie im Finder bis Mac OS 9; kann Thunar von Haus aus (misc-directory-specific-settings), dort versteckt
+        s.pack_start(gruppe(
+            schalter(_("Jeder Ordner merkt sich seine Ansicht"),
+                     xbool("thunar", "/misc-directory-specific-settings"),
+                     lambda an: xset("thunar", "/misc-directory-specific-settings", "bool", an),
+                     unter=_("Einmal als Liste oder nach Datum sortiert, immer so: Jeder Ordner öffnet sich, wie du "
+                             "ihn verlassen hast. Aus: alle Ordner sehen gleich aus.")),
+            titel=_("Spürnase")), False, False, 0)
     # Vogelperspektive (wie Mission Control)
     zeilen = [zeile(_("Vogelperspektive"), wert_label(_("3 Finger nach oben")),
                     unter=_("Alle Fenster und Schreibtische im Überblick.")),
@@ -9051,12 +9088,13 @@ BEREICHE = [
         "farbfilter farbenblind graustufen zeiger schütteln größe text bewegung transparenz mono untertitel "
         "einfingerbedienung tastenverzögerung bildschirmtastatur"), bereich_bedienungshilfen),
      ("erscheinungsbild", _("Erscheinungsbild"), "dunkel", "preferences-desktop-appearance-symbolic",
-      _("erscheinungsbild hell dunkel dark mode design thema symbole icons pixel feinschliff akzentfarbe"), bereich_erscheinungsbild),
+      _("erscheinungsbild hell dunkel dark mode design thema symbole icons pixel feinschliff akzentfarbe "
+        "schrift glättung schärfer rollbalken scrollbalken"), bereich_erscheinungsbild),
      ("menueleiste", _("Menüleiste"), "dunkel", "view-app-grid-symbolic", _("menüleiste leiste uhr panel"),
       bereich_menueleiste),
      ("spotlight", _("Lupe"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
      ("dock", _("Schreibtisch & Dock"), "dunkel", "user-desktop-symbolic",
-      _("dock schreibtisch aktive ecken mission control fenster"), bereich_dock),
+      _("dock schreibtisch aktive ecken mission control fenster einrollen spürnase ordner ansicht"), bereich_dock),
      ("displays", _("Displays"), "blau", "video-display-symbolic",
       _("display bildschirm helligkeit auflösung night shift monitor fernseher anordnen spiegeln synchronisieren hauptdisplay"), bereich_displays),
      ("bildschirmschoner", _("Bildschirmschoner"), "petrol", "preferences-desktop-screensaver-symbolic",

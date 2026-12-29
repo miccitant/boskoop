@@ -436,6 +436,8 @@ MAC_BEGRIFFE = [
     ("Finder", "Spürnase;Sniffer;Dateien;Files;Dateimanager;File Manager",
      ["thunar.desktop", "org.xfce.thunar.desktop", "finder.desktop"], ("Sniffer", "Spürnase"), None),
     ("Mission Control;Exposé;Spaces", "Vogelperspektive;Bird's Eye;Fensterübersicht", ["mission-control.desktop"], None, None),
+    ("WindowShade;Fensterschatten", "Fenster einrollen;Roll up windows;Einrollen", [_E_ + "dock"],
+     ("Roll up windows", "Fenster einrollen"), None),
     ("Launchpad", "Obstkorb;Fruit Basket;Alle Programme;All Applications",
      ["boskoop-programme.desktop", "xfce4-appfinder.desktop"], ("Fruit Basket", "Obstkorb"), None),
     ("Night Shift;True Tone", "Kerzenlicht;Candlelight;Nachtmodus", ["boskoop-nachtmodus.desktop"], None, None),
