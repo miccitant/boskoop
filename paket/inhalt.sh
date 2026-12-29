@@ -69,6 +69,9 @@ put $C/programme/firefox-scrollen/boskoop-scrollen.js usr/lib/firefox/defaults/p
 put $C/programme/firefox-scrollen/boskoop-titelleiste.js usr/lib/firefox/defaults/pref/boskoop-titelleiste.js 644
 # Firefox-Menue oben in der Leiste (siehe programme/firefox-menue/LIESMICH.md)
 put $C/programme/firefox-menue/boskoop-globales-menue.js usr/lib/firefox/defaults/pref/boskoop-globales-menue.js 644
+# Links aus allen Programmen gehen an den eingestellten Browser (nicht immer an Firefox)
+put $C/programme/standardbrowser/boskoop-standardbrowser.js usr/lib/firefox/defaults/pref/boskoop-standardbrowser.js 644
+put $C/programme/standardbrowser/mimeapps.list usr/share/boskoop/mimeapps/standardbrowser.list 644
 put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/policies.json 644
 # Ohne Flackern vom Startbild zum Anmeldefenster (siehe programme/flink/LIESMICH.md)
 put $C/programme/flink/grafik-frueh.conf usr/share/initramfs-tools/modules.d/boskoop-grafik 644

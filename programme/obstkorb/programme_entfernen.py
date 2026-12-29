@@ -269,9 +269,22 @@ def _standard_browser():
         gi.require_version("Gio", "2.0")
         from gi.repository import Gio
         a = Gio.AppInfo.get_default_for_uri_scheme("https")
-        return (a.get_id() or "") if a else ""
+        ident = (a.get_id() or "") if a else ""
     except Exception:
         return ""
+    if ident != "xfce4-web-browser.desktop":
+        return ident
+    # Xfces "Webbrowser" startet den aus helpers.rc (programme/standardbrowser)
+    for ort in [os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")] + \
+            (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":"):
+        try:
+            with open(os.path.join(ort, "xfce4", "helpers.rc"), encoding="utf-8") as f:
+                m = re.search(r"^WebBrowser=(.+)$", f.read(), re.M)
+            if m:
+                return m.group(1).strip() + ".desktop"
+        except (OSError, ValueError):
+            pass
+    return ""
 
 
 def _lager_lesen(schluessel):

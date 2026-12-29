@@ -186,6 +186,11 @@ if [ -f "$KAL" ] && [ -f $M ]; then
     done
 fi
 
+# Links: ein fest eingetragenes Firefox weicht Xfces "Webbrowser", der den eingestellten Browser startet
+if [ -f $M ] && [ -f /usr/share/boskoop/mimeapps/standardbrowser.list ]; then
+    sed -i -E 's#^(x-scheme-handler/https?)=firefox\.desktop;?$#\1=xfce4-web-browser.desktop#' $M
+fi
+
 # Hintergrundbilder: Xfce-Auswahl zeigt die boskoop-Bilder (auch neu dazugekommene)
 if [ -d /usr/share/xfce4/backdrops ]; then
     for f in /usr/share/backgrounds/boskoop/*.jpg; do
