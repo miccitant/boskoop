@@ -4,7 +4,7 @@ import html
 import html.parser
 import re
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from .felder import gast_zeile, knopf, wecker_worte, zonen_name
 from .ical import NETZ, lokal
@@ -193,8 +193,9 @@ class Karte(Blase):
             if darf:
                 b = knopf(_("Bearbeiten"), tun=lambda: h.bearbeiten(t, widget, rect))
                 u.pack_start(b, True, True, 0)
-                b.set_can_default(True)
-                self.set_default_widget(b)
+                # Kein set_default_widget: Geht der Editor auf, während die Karte noch ausblendet, merkt sich GTK diesen Knopf als
+                # vorigen Standardknopf des Fensters und stürzt später ab, weil es ihn nicht mehr gibt.
+                self.connect("key-press-event", self._taste, b)
             else:
                 u.pack_start(etikett(_("Dieser Kalender lässt sich nur lesen."), "klein", brechen=True, breite=24), True, True, 0)
             mehr = knopf(symbol="view-more-symbolic", tipp=_("Mehr"))
@@ -206,6 +207,14 @@ class Karte(Blase):
         self.box.show_all()
         if t.art != "feiertag" and (t.serie or t.wecker or not t.ganztags):
             h.daten.eintrag(t, self._mehr)
+
+    def _taste(self, _w, ev, b):
+        """Eingabetaste: bearbeiten, außer ein anderer Knopf ist gerade dran"""
+        dran = self.h.get_focus()
+        if ev.keyval not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) or isinstance(dran, Gtk.Button) and dran is not b and dran.is_ancestor(self):
+            return False
+        b.clicked()
+        return True
 
     def _zeile(self, symbol, w):
         r = Gtk.Box(spacing=10)

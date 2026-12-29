@@ -118,7 +118,7 @@ class Tage(Flaeche):
     # ================================================================ Maße
     @property
     def stunde(self):
-        return self.h.einst["stunde"]
+        return self._hoehe or self.h.einst["stunde"]
 
     def oben(self):
         """Oberkante des Rasters"""
@@ -644,6 +644,27 @@ class Tage(Flaeche):
         y = self.oben() + 60 if y is None or y < self.oben() else y
         m = self._minute(y)
         self.h.einst["stunde"] = neu
+        self._einrasten(m, y)
+
+    def _einrasten(self, m, y):
+        """Minute m bleibt genau unter y stehen"""
         self._tag = {}
-        self.rolle = self._begrenzt(m / 60 * neu - (y - self.oben()))
+        self.rolle = self._begrenzt(m / 60 * self.stunde - (y - self.oben()))
         self.queue_draw()
+
+    def kneifen(self, faktor, y=None):
+        if self._griff is None:
+            y = self.oben() + 60 if y is None or y < self.oben() else y
+            if self._lauf:
+                self._lauf.halt()
+            self._griff = (self.stunde, self._minute(y), y)
+        alt, m, y = self._griff
+        self._hoehe = max(24, min(200, alt * faktor))       # gesichert wird erst am Ende
+        self._einrasten(m, y)
+
+    def gekniffen(self):
+        if self._griff:
+            _alt, m, y = self._griff
+            neu, self._griff, self._hoehe = round(self._hoehe), None, None
+            self.h.einst["stunde"] = neu
+            self._einrasten(m, y)

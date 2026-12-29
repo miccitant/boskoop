@@ -237,6 +237,11 @@ class Fenster(Gtk.ApplicationWindow):
         self.set_title("%s – %s" % (NAME, t))
         self.seite.tag_setzen(a.tag)
 
+    def _zoomen(self, faktor):
+        a = self.ansicht
+        if not (isinstance(a, Flaeche) and a.kneift()):
+            a.zoomen(faktor)
+
     def alles_neu(self):
         """nach geänderten Einstellungen"""
         self._cache.clear()
@@ -390,6 +395,16 @@ class Fenster(Gtk.ApplicationWindow):
             self.blase.popdown()
         self.blase = b
         b.popup()
+
+        def sehen():
+            """Zeigt die Blase auf etwas, das gerade weggerollt ist, blendet GTK sie aus: dann in die Mitte damit"""
+            if self.blase is b and not b.get_mapped() and self.get_mapped():
+                b.set_relative_to(self.stapel)
+                b.set_pointing_to(self._mitte(self.stapel))
+                b.set_position(Gtk.PositionType.BOTTOM)
+                b.popup()
+            return False
+        GLib.idle_add(sehen)
 
     def karte_zeigen(self, t, widget, rect):
         self._blase(Karte(self, t, widget, rect))
@@ -1193,7 +1208,7 @@ class Fenster(Gtk.ApplicationWindow):
                          ("zurueck", lambda: self.ansicht.blaettern(-1)), ("gehe-zu", self._gehe_zu), ("abgleichen", self.abgleichen),
                          ("drucken", self.drucken), ("importieren", self.importieren_fragen), ("exportieren", self.exportieren),
                          ("abo", lambda: self.konto_neu("abo")), ("konto", self.konto_neu), ("schliessen", self.schliessen),
-                         ("groesser", lambda: self.ansicht.zoomen(1.15)), ("kleiner", lambda: self.ansicht.zoomen(1 / 1.15)),
+                         ("groesser", lambda: self._zoomen(1.15)), ("kleiner", lambda: self._zoomen(1 / 1.15)),
                          ("suchen", self.suche.grab_focus), ("seitenleiste", self._seitenleiste), ("tasten", self._tasten_zeigen),
                          ("bearbeiten", lambda: self.gewaehlt and self.bearbeiten(self.gewaehlt[0])),
                          ("loeschen", lambda: self.loeschen(self.gewaehlt)), ("duplizieren", self.duplizieren)):

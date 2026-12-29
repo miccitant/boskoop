@@ -3,7 +3,9 @@
 Für die Erinnerungen ist der Wächter des Abgleichdienstes zuständig (ECalReminderWatcher): er kennt Serien, Zeitzonen, Schlaf
 des Rechners und „Später“, und er merkt sich alles über Neustarts. Hier entsteht daraus eine Mitteilung mit Knöpfen.
 Gibt es keinen einzigen Kalendereintrag und kein Konto, beendet sich der Dienst sofort und kostet nichts."""
+import ctypes
 import datetime as dt
+import gc
 import fcntl
 import glob
 import html
@@ -110,7 +112,7 @@ class Dienst:
         self.waechter = None
         self.offen = {}                 # Kennung -> (Nummer der Mitteilung, [ReminderData])
         self.erledigt = set()           # was schon gezeigt wurde
-        self._uhr = 0
+        self._uhr = self._raeumt = 0
         self._zuletzt = None
         self._heute = dt.date.today()
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -133,8 +135,21 @@ class Dienst:
         if not self._uhr:
             self._uhr = self.GLib.timeout_add(700, self._schreiben)
 
+    def _aufraeumen(self):
+        """Der erste Abgleich großer Kalender braucht viel Speicher; danach geht er ans System zurück (4 GB sind schnell voll)"""
+        self._raeumt = 0
+        gc.collect()
+        try:
+            ctypes.CDLL(None).malloc_trim(0)
+        except (OSError, AttributeError):
+            pass
+        return False
+
     def _schreiben(self):
         self._uhr = 0
+        if self._raeumt:
+            self.GLib.source_remove(self._raeumt)
+        self._raeumt = self.GLib.timeout_add_seconds(10, self._aufraeumen)
         if self.daten.registry is None:
             return False
         d = fuer_widgets(self.daten, self.einst, self._heute)

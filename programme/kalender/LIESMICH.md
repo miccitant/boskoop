@@ -27,7 +27,7 @@ Alles, was hier eingetragen wird, sehen auch andere Programme, die EDS benutzen.
 
 | Anbieter | Weg |
 |---|---|
-| iCloud | CalDAV mit App-Passwort, Anleitung im Assistenten, Passwort wird aus der Zwischenablage eingesetzt |
+| iCloud | CalDAV mit App-Passwort, Anleitung im Assistenten, Passwort wird aus der Zwischenablage eingesetzt. Erinnerungen gibt Apple nicht heraus; die leeren Listen mit ⚠️ blendet die App aus |
 | Google | Online-Konten des Systems (`gnome-online-accounts-gtk`), Anmeldung im Browser |
 | Microsoft 365, Outlook.com | EWS über das kleine Paket `boskoop-microsoft-konten` (Abgleichteile aus Ubuntus `evolution-ews`, ohne Evolution selbst); sonst „Nur ansehen“ mit dem veröffentlichten ICS-Link |
 | Nextcloud | Anmeldung im Browser (Login Flow v2) oder Benutzername und Passwort |

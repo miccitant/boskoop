@@ -2,7 +2,7 @@
 import datetime as dt
 import math
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from . import malen
 from .flaeche import Flaeche, Treffer, rechteck
@@ -172,7 +172,7 @@ class Jahr(Flaeche):
 
 
 class MiniMonat(Gtk.DrawingArea):
-    """Kleiner Monat: klicken springt hin, ziehen und rollen blättert. Auch für die Datumsauswahl im Editor."""
+    """Kleiner Monat: klicken springt hin, beim Rollen laufen die Wochen mit den Fingern mit. Auch für die Datumsauswahl im Editor."""
 
     def __init__(self, thema, einst, gewaehlt, *, punkte=None, spanne=None, feiertag=None):
         super().__init__()
@@ -181,7 +181,9 @@ class MiniMonat(Gtk.DrawingArea):
         self.monat = dt.date.today().replace(day=1)
         self.tag = dt.date.today()
         self.unter = None
-        self._weg = 0
+        self.leitet = None              # stehen mehrere untereinander, führt der oberste
+        self._lauf, self._uhr, self._quer = None, 0, 0
+        self.pos = self._woche_von(self.monat)      # oberste Woche, mit Bruchteil
         self.set_size_request(196, -1)
         self.set_can_focus(True)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK
@@ -199,13 +201,39 @@ class MiniMonat(Gtk.DrawingArea):
     def setzen(self, tag, monat=True):
         self.tag = tag
         if monat:
-            self.monat = tag.replace(day=1)
+            self.zeigen(tag.replace(day=1))
         self.queue_draw()
 
+    # ---- Wochen laufen durch, von der ersten bis zur letzten
+    def _woche_von(self, tag):
+        return (tag.toordinal() - 1 - self.einst["wochenbeginn"] % 7) // 7
+
+    def _tag_der(self, woche, i=0):
+        return dt.date.fromordinal(max(1, min(dt.date.max.toordinal(), woche * 7 + 1 + self.einst["wochenbeginn"] % 7 + i)))
+
+    def zeigen(self, monat):
+        """Zu diesem Monat gleiten; weit entfernte Monate kommen aus der Nähe herein"""
+        self.monat = monat
+        ziel = self._woche_von(monat)
+        if abs(ziel - self.pos) > 12:
+            self.pos = ziel - (6 if ziel > self.pos else -6)
+        self._gleiten(ziel, 240)
+
+    def _gleiten(self, ziel, ms):
+        if self._lauf:
+            self._lauf.halt()
+
+        def setzen(p):
+            self.pos = p
+            self.queue_draw()
+        self._lauf = malen.Lauf(self, self.pos, ziel, setzen, ms)
+
     def blaettern(self, r):
+        if self.leitet:
+            self.leitet.blaettern(r)
+            return
         m = self.monat.year * 12 + self.monat.month - 1 + r
-        self.monat = dt.date(max(1, m // 12), m % 12 + 1, 1)
-        self.queue_draw()
+        self.zeigen(dt.date(max(1, m // 12), m % 12 + 1, 1))
 
     def _raster(self):
         b = self.get_allocated_width()
@@ -213,10 +241,10 @@ class MiniMonat(Gtk.DrawingArea):
 
     def _tag_bei(self, x, y):
         zb, oben, zh = self._raster()
-        i, r = int(x // zb), int((y - oben - 17) // zh)
-        if y < oben + 17 or not 0 <= i < 7 or not 0 <= r < 6:
+        i, r = int(x // zb), (y - oben - 17) / zh
+        if not 0 <= i < 7 or not 0 <= r < 6:
             return None
-        return wochen(self.monat.year, self.monat.month, self.einst["wochenbeginn"]) + dt.timedelta(days=r * 7 + i)
+        return self._tag_der(math.floor(self.pos + r), i)
 
     def _malen(self, cr):
         th = self.thema()
@@ -238,13 +266,17 @@ class MiniMonat(Gtk.DrawingArea):
         wb = self.einst["wochenbeginn"]
         for i in range(7):
             text(cr, th, TG[(wb + i) % 7][0], (i + 0.5) * zb, oben, fw, th.leise, mitte=True)
-        a = wochen(self.monat.year, self.monat.month, wb)
-        volle = self.punkte(a, a + dt.timedelta(days=42)) if self.punkte else ()
+        w0 = math.floor(self.pos)
+        reihen = 6 if self.pos == w0 else 7
+        volle = self.punkte(self._tag_der(w0), self._tag_der(w0 + reihen)) if self.punkte else ()
         s0, s1 = self.spanne() if self.spanne else (self.tag, self.tag)
         fh = zeilenhoehe(self, f)
-        for i in range(42):
-            d = a + dt.timedelta(days=i)
-            x, y = i % 7 * zb, oben + 17 + i // 7 * zh
+        cr.save()
+        cr.rectangle(0, oben + 17, b, 6 * zh)
+        cr.clip()
+        for i in range(reihen * 7):
+            d = self._tag_der(w0, i)
+            x, y = i % 7 * zb, oben + 17 + (i // 7 - (self.pos - w0)) * zh
             cx, cy = x + zb / 2, y + zh / 2
             if s0 <= d <= s1 and s0 != s1:
                 cr.set_source_rgba(*th.text, 0.09)
@@ -274,6 +306,7 @@ class MiniMonat(Gtk.DrawingArea):
                 cr.set_source_rgba(*th.leise, 0.9 if drin else 0.4)
                 cr.arc(cx, cy + 9, 1.3, 0, 6.3)
                 cr.fill()
+        cr.restore()
         if self.has_visible_focus():
             Gtk.render_focus(self.get_style_context(), cr, 0, 0, b, self.get_allocated_height())
         return False
@@ -287,7 +320,7 @@ class MiniMonat(Gtk.DrawingArea):
                 if ev.x < b - 39:
                     self.blaettern(-1)
                 elif ev.x < b - 23:
-                    self.monat = dt.date.today().replace(day=1)
+                    self.zeigen(dt.date.today().replace(day=1))
                     self.gewaehlt(dt.date.today(), False)
                 else:
                     self.blaettern(1)
@@ -307,19 +340,39 @@ class MiniMonat(Gtk.DrawingArea):
             self.queue_draw()
         return False
 
-    def _rollen(self, _w, ev):
+    def _rollen(self, w, ev):
+        if self.leitet:
+            return self.leitet._rollen(w, ev)
         ok, dx, dy = ev.get_scroll_deltas()
-        if not ok:
-            r = ev.get_scroll_direction()[1]
-            self.blaettern(-1 if r in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.LEFT) else 1)
-            return True
-        self._weg += dx + dy
-        if abs(self._weg) > 2:
-            self.blaettern(1 if self._weg > 0 else -1)
-            self._weg = 0
+        if not ok:                      # Mausrad: je Raste eine Woche
+            dy = {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(ev.get_scroll_direction()[1], 0)
+        if abs(dx) > abs(dy):           # quer gewischt: je Wisch ein Monat
+            davor, self._quer = self._quer, self._quer + dx
+            if abs(davor) <= 2 < abs(self._quer):
+                self.blaettern(1 if dx > 0 else -1)
+        elif dy and abs(self._quer) < 0.5:
+            if self._lauf:
+                self._lauf.halt()
+            self.pos += dy * (self.get_allocated_height() ** (2 / 3) / self._raster()[2] if ok else 1)
+            self.pos = max(1.0, min(self._woche_von(dt.date.max) - 8.0, self.pos))
+            self.monat = self._tag_der(math.floor(self.pos + 2.5), 3).replace(day=1)
+            self.unter = None
+            self.queue_draw()
+        if self._uhr:
+            GLib.source_remove(self._uhr)
+            self._uhr = 0
         if ev.is_scroll_stop_event():
-            self._weg = 0
+            self._ausgerollt()
+        else:
+            self._uhr = GLib.timeout_add(140, self._ausgerollt)
         return True
+
+    def _ausgerollt(self):
+        self._uhr = 0
+        if self.pos != round(self.pos) and not (self._lauf and self._lauf.uhr):
+            self._gleiten(round(self.pos), 180)
+        self._quer = 0
+        return False
 
     def _taste(self, _w, ev):
         d = {Gdk.KEY_Left: -1, Gdk.KEY_Right: 1, Gdk.KEY_Up: -7, Gdk.KEY_Down: 7}.get(ev.keyval)

@@ -50,17 +50,26 @@ class Flaeche(Gtk.DrawingArea):
         self._achse = None
         self.set_can_focus(True)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK
-                        | Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+                        | Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
+                        | Gdk.EventMask.TOUCHPAD_GESTURE_MASK)
         self.connect("draw", lambda _w, cr: self._malen(cr))
         self.connect("button-press-event", self._druecken)
         self.connect("button-release-event", self._loslassen)
         self.connect("motion-notify-event", self._bewegt)
         self.connect("leave-notify-event", lambda *_a: zeiger(self, None))
         self.connect("scroll-event", self._gerollt)
+        # zwei Finger spreizen oder zusammenziehen (Trackpad oder Bildschirm)
+        self._kneif = Gtk.GestureZoom(widget=self)
+        self._kneif.connect("begin", self._kneif_an)
+        self._kneif.connect("scale-changed", lambda _g, f: self.kneifen(f, self._kneif_y))
+        self._kneif.connect("end", lambda *_a: self._kneif_aus())
+        self._kneif.connect("cancel", lambda *_a: self._kneif_aus())
+        self._kneif_y, self._kneif_seit = None, 0
         self.connect("query-tooltip", self._tipp)
         self.set_has_tooltip(True)
 
     # ---------------------------------------------------------------- was die Ansichten liefern
+    _griff = _hoehe = None          # Stand zu Beginn der Zwei-Finger-Geste, Höhe einer Stunde währenddessen
     druck = False                   # auf Papier gibt es kein „Jetzt“
 
     def heute(self):
@@ -282,6 +291,26 @@ class Flaeche(Gtk.DrawingArea):
         pass
 
     def zoomen(self, faktor, y=None):
+        pass
+
+    def _kneif_an(self, g, _folge):
+        ok, _x, y = g.get_bounding_box_center()
+        self._kneif_y = y if ok else None
+        self._kneif_seit = GLib.get_monotonic_time()
+        self.h.karten_zu()
+
+    def _kneif_aus(self):
+        self._kneif_seit = GLib.get_monotonic_time()
+        self.gekniffen()
+
+    def kneift(self):
+        """Läuft die Geste gerade (oder eben noch)? Touchégg schickt dazu Tasten für „Größer“, die dann doppelt wären."""
+        return self._kneif.is_active() or GLib.get_monotonic_time() - self._kneif_seit < 400000
+
+    def kneifen(self, faktor, y=None):
+        """faktor: seit Beginn der Geste"""
+
+    def gekniffen(self):
         pass
 
 

@@ -101,6 +101,12 @@ class Schritt:
         return Schritt(self.text, [(k, u, n, v) for k, u, v, n in reversed(self.teile)])
 
 
+def leere_huelle(name, konto_art):
+    """Apple gibt Erinnerungen seit iOS 13 nicht mehr an andere Programme weiter. Übrig bleibt je Liste eine Hülle mit einem
+    Hinweis darin und einem Warnzeichen am Ende des Namens („Reminders ⚠️“)."""
+    return konto_art == "icloud" and (name or "").rstrip(" \ufe0f").endswith("\u26a0")
+
+
 def monat_von(tag):
     return (tag.year, tag.month)
 
@@ -152,6 +158,7 @@ class Daten(GObject.Object):
         self._fertig = []                   # Schritte zum Widerrufen
         self._zurueck = []                  # zum Wiederholen
         self._neu = {}                      # uid -> Zeitgeber für das Nachladen
+        self._takt = {}                     # uid -> (wann zuletzt, nach wie vielen ms)
         self._laeuft = 0
         self._pool = Faeden(4)
         self.zu = False
@@ -230,6 +237,8 @@ class Daten(GObject.Object):
                 if b == "weather":
                     continue
                 konto, konto_art = self._konto(q)
+                if art == AUFGABEN and leere_huelle(q.get_display_name(), konto_art):
+                    continue
                 k = self.kalender.get(q.get_uid())
                 if k and k.quelle == q and k.art == art:
                     schreibbar = k.schreibbar
@@ -651,7 +660,11 @@ class Daten(GObject.Object):
     def _geaendert(self, uid, gleich=False):
         if uid in self._neu:
             return
-        self._neu[uid] = GLib.timeout_add(20 if gleich else 180, self._nachladen, uid)
+        # beim ersten Abgleich kommen minutenlang Änderungen: dann immer seltener nachladen, höchstens alle 5 Sekunden
+        davor, takt = self._takt.get(uid, (0, 180))
+        takt = min(5000, takt * 2) if time.monotonic() - davor < takt / 1000 + 1 else 180
+        self._neu[uid] = GLib.timeout_add(20 if gleich else takt, self._nachladen, uid)
+        self._takt[uid] = (time.monotonic(), 180 if gleich else takt)
 
     def _nachladen(self, uid):
         self._neu.pop(uid, None)

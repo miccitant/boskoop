@@ -352,6 +352,9 @@ def faelle(d, kal, art):
 def pruefe_daten():
     print("Daten (Kalender auf diesem Mac):")
     d = neue_daten()
+    from kalender.daten import leere_huelle
+    ok([leere_huelle(*x) for x in (("Reminders ⚠️", "icloud"), ("Liste ⚠", "icloud"), ("Einkauf", "icloud"), ("Achtung ⚠️", "nextcloud"), (None, "icloud"))]
+       == [True, True, False, False, False], "Apples leere Erinnerungslisten erkannt")
     ok(any(k.konto_art == "local" and not k.aufgaben for k in d.kalender.values()), "lokaler Kalender ist da")
     faelle(d, d.standard().uid, "")
     s, f = tun(d.kalender_neu, "Zweiter", "#ff9500")
@@ -1045,6 +1048,83 @@ def pruefe_fenster():
         h.ansicht.zoomen(1.15) if hasattr(h.ansicht, "zoomen") else None
         warte(50)
         ok(h.art == art and h.stapel.get_visible_child_name() == art, "Ansicht %s" % art)
+    # ---- Karte, Bearbeiten, Abbrechen, immer wieder: hier stürzte GTK ab (Standardknopf einer Blase, die es nicht mehr gab)
+    Gtk.Settings.get_default().set_property("gtk-enable-animations", True)
+    n = 0
+    for i in range(10):
+        t = fund("Zahnarzt")[0]
+        h.karte_zeigen(t, h.karten_ort, h.ansicht.rect_von(t) or h._mitte(h.karten_ort))
+        warte(30 if i % 2 else 300)
+        if i % 3 == 2:
+            ev = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+            ev.window, ev.keyval, ev.time = h.get_window(), Gdk.KEY_Return, Gdk.CURRENT_TIME
+            ev.set_device(Gdk.Display.get_default().get_default_seat().get_keyboard())
+            h.blase.event(ev)
+        else:
+            knopf_mit(h.blase, "Bearbeiten").clicked()
+        n += bool(warten(lambda: type(h.blase).__name__ == "Editor" and h.blase.get_mapped(), 5))
+        warte(30 if i % 2 else 300)
+        h.blase.verwerfen()
+        warte(300 if i % 2 else 30)
+    warte(300)
+    Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
+    ok(n == 10 and h.get_default_widget() is None, "zehnmal Karte und Bearbeiten, mit Klick und Eingabetaste", n)
+    # ---- zwei Finger spreizen
+    def kneif(w, x, y, faktoren):
+        for phase, f in [(Gdk.TouchpadGesturePhase.BEGIN, 1.0)] + [(Gdk.TouchpadGesturePhase.UPDATE, f) for f in faktoren] + [
+                (Gdk.TouchpadGesturePhase.END, faktoren[-1])]:
+            ev = Gdk.Event.new(Gdk.EventType.TOUCHPAD_PINCH)
+            p = ev.touchpad_pinch
+            p.window, p.phase, p.n_fingers, p.x, p.y, p.scale, p.time = w.get_window(), phase, 2, x, y, f, Gdk.CURRENT_TIME
+            ev.set_device(Gdk.Display.get_default().get_default_seat().get_pointer())
+            w.event(ev)
+            if phase == Gdk.TouchpadGesturePhase.UPDATE:
+                warte(20)
+    v = h.ansicht
+    h.einst["stunde"] = 52
+    warte(400)
+    m0 = v._minute(300)
+    kneif(v, 200, 300, [1.1, 1.3, 1.5])
+    ok(h.einst["stunde"] == 78 and abs(v._minute(300) - m0) < 2 and v._hoehe is None, "zwei Finger spreizen: Stunden werden höher, die Stelle bleibt",
+       (h.einst["stunde"], v._minute(300) - m0))
+    h.activate_action("groesser", None)
+    ok(h.einst["stunde"] == 78, "die Tasten, die Touchégg dazu schickt, zählen nicht doppelt", h.einst["stunde"])
+    warte(450)
+    h.activate_action("groesser", None)
+    ok(h.einst["stunde"] == 90, "⌘+ geht weiter", h.einst["stunde"])
+    kneif(v, 200, 300, [0.8, 0.1])
+    ok(h.einst["stunde"] == 24, "zusammenziehen bis zur kleinsten Höhe", h.einst["stunde"])
+    h.einst["stunde"] = 52
+    h.wechseln("monat", montag)
+    warte(100)
+    g0 = h.einst["groesse"]
+    kneif(h.ansicht, 200, 300, [1.05, 1.2])
+    ok(h.einst["groesse"] > g0, "im Monat wird die Schrift größer", h.einst["groesse"])
+    h.einst["groesse"] = g0
+    h.alles_neu()
+    # ---- Mini-Monat links oben: die Wochen laufen mit den Fingern mit
+    def rollt(w, dy, halt=False):
+        ev = Gdk.Event.new(Gdk.EventType.SCROLL)
+        s = ev.scroll
+        s.window, s.direction, s.delta_y, s.is_stop, s.x, s.y, s.time = w.get_window(), Gdk.ScrollDirection.SMOOTH, dy, halt, 80, 100, Gdk.CURRENT_TIME
+        ev.set_device(Gdk.Display.get_default().get_default_seat().get_pointer())
+        w.event(ev)
+    h.wechseln("woche", montag)
+    mini = h.seite.monate[0]
+    warte(400)
+    p0, tag0 = mini.pos, h.ansicht.tag
+    ok(p0 == mini._woche_von(D(2027, 3, 1)) and mini.monat == D(2027, 3, 1), "Mini-Monat zeigt den März", (p0, mini.monat))
+    rollt(mini, 0.3)
+    ok(p0 < mini.pos < p0 + 1, "er folgt den Fingern stufenlos", mini.pos - p0)
+    for _i in range(6):
+        rollt(mini, 0.3)
+    rollt(mini, 0, True)
+    ok(warten(lambda: mini.pos == round(mini.pos), 2) and mini.pos > p0 + 1, "und rastet an einer Woche ein", mini.pos - p0)
+    ok(mini.monat > D(2027, 3, 1) and h.ansicht.tag == tag0, "der Monatsname geht mit, die Ansicht bleibt", mini.monat)
+    zb, oben, zh = mini._raster()
+    ok(mini._tag_bei(zb / 2, oben + 17 + zh / 2) == mini._tag_der(int(mini.pos)), "ein Klick trifft den gezeigten Tag")
+    mini.blaettern(-1)
+    ok(warten(lambda: mini.pos == mini._woche_von(mini.monat), 2), "die Pfeile gleiten zum Monat")
     # ---- Suche
     h.zeigen(montag, "woche")
     h.suche.set_text("zahn")
