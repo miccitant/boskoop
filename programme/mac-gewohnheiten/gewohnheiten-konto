@@ -60,9 +60,9 @@ if [ "${1:-an}" = an ]; then
     # Gesten: eine eigene, fremde Datei vorher sichern
     if [ -f "$T" ] && ! grep -q 'boskoop: Mac-Gesten' "$T"; then cp -p "$T" "$T.vor-boskoop"; fi
     install -D -m 644 $S/touchegg.conf "$T"
-    # Finder-Rechtsklick "Mit LocalSend senden" (AirDrop-Ersatz), nur wenn LocalSend da ist
+    # Spürnase-Rechtsklick "Teilen" (Mail, Brieftaube, iPhone), nur wenn LocalSend da ist
     U=$HOME/.config/Thunar/uca.xml
-    if flatpak info org.localsend.localsend_app >/dev/null 2>&1 && [ -f "$U" ] && ! grep -q 'boskoop-brieftaube-iphone-1' "$U"; then
+    if flatpak info org.localsend.localsend_app >/dev/null 2>&1 && [ -f "$U" ] && ! grep -q 'boskoop-teilen-mail-1' "$U"; then
         python3 -I $S/localsend-aktion.py "$U"
     fi
     rm -f "$HOME/.config/Thunar/keine-uebersicht"

@@ -545,6 +545,10 @@ put $BT/boskoop-brieftaube-iphone          usr/local/bin/boskoop-brieftaube-ipho
 put $BT/boskoop-brieftaube-iphone.desktop  usr/local/share/applications/boskoop-brieftaube-iphone.desktop 644
 put $BT/qrcodegen.py                       usr/share/boskoop/lib/qrcodegen.py 644
 
+# ---------- Rechtsklick "Teilen": Mail, Brieftaube, iPhone ----------
+put $C/programme/teilen/boskoop-teilen               usr/local/bin/boskoop-teilen 755
+put $C/programme/teilen/thunar-sendto-email.desktop  usr/local/share/Thunar/sendto/thunar-sendto-email.desktop 644
+
 # ---------- Papierkorb im Dock (deutsche Plank-Texte) ----------
 PK=$C/programme/papierkorb
 mkdir -p "$R/usr/share/boskoop/papierkorb"; rsync -a --exclude LIESMICH.md "$PK/" "$R/usr/share/boskoop/papierkorb/quelle/"

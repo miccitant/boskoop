@@ -1,0 +1,8 @@
+[Desktop Entry]
+# Ersetzt Thunars "E-Mail-Empfänger" im Menue "Senden an" (gleicher Dateiname, /usr/local/share geht vor):
+# der fragt ab 200 KB jedes Mal nach dem Komprimieren und scheitert an Dateinamen mit Komma.
+Type=Application
+Version=1.0
+Name=Mail
+Icon=thunderbird
+Exec=boskoop-teilen mail %F
