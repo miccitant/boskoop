@@ -34,6 +34,7 @@ FLATPAK_KONTO = os.path.join(DATEN_HOME, "flatpak/exports/share/applications")
 DOCK = os.path.join(HOME, ".config/plank/dock1/launchers")
 LAGER = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "boskoop",
                      "programme-entfernen.json")
+REGELN = "2"       # erhöhen, wenn sich die Schutzregeln ändern: alte Antworten im Lager gelten dann nicht mehr
 HELFER = "/usr/local/sbin/boskoop-programm-entfernen-helfer"
 ERSTINSTALLATION = "/var/log/installer/initial-status.gz"
 PFLUECKER_REGISTER = os.path.join(DATEN_HOME, "boskoop/pfluecker/programme.json")
@@ -177,6 +178,13 @@ def _erstinstallation():
         return set()
 
 
+def geschuetzt(p):
+    """Paket (apt_pkg), das nie weg darf? Auch der Helfer (root) prüft damit."""
+    v = p.current_ver
+    # 1 = required, 2 = important; 0 = gar keine Angabe, das ist bei fremden .deb-Dateien normal und kein Schutz
+    return bool(GRUNDPAKETE.match(p.name) or p.essential or (v is not None and v.priority in (1, 2)))
+
+
 class Pakete:
     """Was fiele beim Löschen eines Pakets mit weg? (wie apt, nur ohne Rechte und viel schneller als
     apt.Cache.mark_delete, das auf alten Macs 2 s je Paket braucht)"""
@@ -194,10 +202,6 @@ class Pakete:
         except KeyError:
             return None
         return p if p.current_ver else None
-
-    def geschuetzt(self, p):
-        v = p.current_ver
-        return bool(GRUNDPAKETE.match(p.name) or p.essential or v.priority <= 2)   # 1 required, 2 important
 
     def mit_weg(self, name):
         """Pakete, die beim Löschen von name ohne harte Abhängigkeit dastünden (name selbst eingeschlossen)"""
@@ -251,7 +255,7 @@ class Pakete:
             return False, "unbekannt", []
         weg = self.mit_weg(name)
         for q in weg:
-            if self.geschuetzt(q):
+            if geschuetzt(q):
                 return False, "system", [x.name for x in weg]
         if len(weg) > 12:
             return False, "system", [x.name for x in weg]
@@ -295,7 +299,7 @@ def _lager_schreiben(schluessel, pakete, besitzer):
 
 def _dpkg_stand():
     try:
-        return "%d" % os.stat("/var/lib/dpkg/status").st_mtime_ns
+        return "%d %s" % (os.stat("/var/lib/dpkg/status").st_mtime_ns, REGELN)
     except OSError:
         return ""
 
