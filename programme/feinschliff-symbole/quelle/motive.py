@@ -202,6 +202,19 @@ def fotobox(b):
     b += pixel(384, 98, PGELB)
 
 
+@motiv(TANNE)
+def sammelalbum(b):
+    b.d(verlauf('hi', (0, '#74bdf5'), (1, '#d8efff')), '<clipPath id="sc"><rect x="184" y="152" width="196" height="152"/></clipPath>')
+    b.hoch(rund(108, 92, 316, 328, 26, 'url(#c)'))
+    b += g(rund(184, 152, 196, 152, 0, 'url(#hi)') + pfad('M170 304L244 216L296 276L328 244L396 312V320H170Z', '#3aa655'), clip_path='url(#sc)')
+    for x, y, sx, sy in ((176, 144, 1, 1), (388, 144, -1, 1), (176, 312, 1, -1), (388, 312, -1, -1)):
+        b += pfad('M%d %dh%dL%d %dZ' % (x, y, 38 * sx, x, y + 38 * sy), TINTE)
+    b += zeilen(184, 346, (196, 120), 32, HELLGRAU, 14)
+    for y in (150, 256, 362):
+        b += strich('M92 %dH136' % y, '#8a8a93', 16)
+    b += pixel(318, 172, PGELB, 36)
+
+
 @motiv(TUERKIS)
 def fotos(b):
     b += strich('M256 250V470', '#ffffff', 18, opacity='.9')
