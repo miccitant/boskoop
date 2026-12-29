@@ -104,6 +104,7 @@ LANG_MS, WACKEL_GRAD, WACKEL_HZ, WEG_MS, FRAGE_MS = 520, 1.4, 3.6, 260, 140
 WACKEL_STUFEN = 3    # je Richtung: 7 Drehbilder je Symbol, damit es weich pendelt statt zu springen
 DREH_RAND = 4   # Rand um gedrehte Symbole (die Ecken ragen beim Drehen etwas heraus)
 FRISCH = 0.5           # so lange (Sekunden) schliesst ein Klick oder Fokuswechsel den Obstkorb nach dem Oeffnen nicht
+TASTE_PAUSE = 0.7      # s: gehaltene Taste wiederholt sich fruehestens nach rund 0,5 s, bis dahin zaehlt nichts
 OFFEN_DATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-obstkorb-offen")
 LOESCHEN_DATEI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "boskoop-obstkorb-loeschen")
 # Wahltaste (⌥): je nach Tastatur-Einstellung Alt oder AltGr (mit Toshy ist die linke Wahltaste AltGr)
@@ -1495,9 +1496,25 @@ class Fenster(Gtk.Window):
         if self.frisch():
             return False
         if self.offen and self.hatte_fokus and self.anim is None and self.zieh is None and self.dock_k is None:
-            GLib.timeout_add(60, lambda: (self.offen and not self.is_active() and not self.bleibt_offen()
-                                          and self.schliessen()) and False)
+            GLib.timeout_add(60, self.fokus_pruefen)
         return False
+
+    def fokus_pruefen(self):
+        """kurz nach dem Fokusverlust: wirklich ein anderes Fenster vorne? Eine Kurzbefehl-Taste (F4) nimmt den Fokus
+        nur weg, solange sie gedrueckt ist, vorne bleibt der Obstkorb. Ginge er da schon zu, kaeme der Befehl der Taste
+        erst danach an und machte ihn gleich wieder auf. Darum warten, bis die Taste los ist."""
+        if not self.offen or self.is_active() or self.bleibt_offen():
+            return False
+        if self.selbst_vorne():
+            GLib.timeout_add(100, self.fokus_pruefen)
+            return False
+        self.schliessen()
+        return False
+
+    def selbst_vorne(self):
+        """fuer die Fensterverwaltung ist der Obstkorb das aktive Fenster (_NET_ACTIVE_WINDOW)"""
+        vorne, eigenes = self.get_screen().get_active_window(), self.get_window()
+        return bool(GdkX11 and vorne and eigenes) and vorne.get_xid() == eigenes.get_xid()
 
     def bleibt_offen(self):
         """Passwortfenster beim Loeschen, Rueckfrage oder Menue: der Obstkorb bleibt offen (wie am Mac)"""
@@ -2418,13 +2435,17 @@ class Obstkorb:
     def __init__(self):
         self.fenster = Fenster(self.beenden)
         self.schleife = GLib.MainLoop()
-        if DIENST:
-            with open(PIDDATEI, "w") as f:
-                f.write(str(os.getpid()))
+        self.signal_zuletzt = self.umgeschaltet = 0.0
+        if "--bild" not in sys.argv:
+            # auch ohne Dienst (wenig Arbeitsspeicher): sonst startet der zweite Druck auf F4 einen zweiten
+            # Obstkorb, statt den offenen zu schliessen
             GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.signal)
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.signal_ende)
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2,
                                  lambda: (self.fenster.loeschen_von_aussen(), True)[1])
+            with open(PIDDATEI, "w") as f:
+                f.write(str(os.getpid()))
+        if DIENST:
             monitor = Gio.AppInfoMonitor.get()
             monitor.connect("changed", self.programme_geaendert)
             self.monitor = monitor
@@ -2457,8 +2478,13 @@ class Obstkorb:
 
     def signal(self):
         protokoll("Signal vom Dock, offen: %s" % self.fenster.offen)
-        if self.fenster.offen and self.fenster.frisch():
-            return True       # doppelt geklickt: offen lassen
+        jetzt = time.monotonic()
+        # Taste (F4) gehalten: Xfce startet den Befehl alle paar Hundertstel neu, umschalten nur einmal je Druck
+        gehalten = jetzt - self.signal_zuletzt < 0.25 or jetzt - self.umgeschaltet < TASTE_PAUSE
+        self.signal_zuletzt = jetzt
+        if gehalten or (self.fenster.offen and self.fenster.frisch()):
+            return True       # auch doppelt geklickt: offen lassen
+        self.umgeschaltet = jetzt
         if self.fenster.offen and not (self.fenster.anim and self.fenster.anim[0] == "zu"):
             self.fenster.schliessen()
         else:
@@ -2529,9 +2555,8 @@ if __name__ == "__main__":
         bildschirmfoto(sys.argv[sys.argv.index("--bild") + 1])
         sys.exit(0)
     Obstkorb().lauf()
-    if DIENST:
-        try:
-            if open(PIDDATEI).read().strip() == str(os.getpid()):
-                os.unlink(PIDDATEI)
-        except OSError:
-            pass
+    try:
+        if open(PIDDATEI).read().strip() == str(os.getpid()):
+            os.unlink(PIDDATEI)
+    except OSError:
+        pass
