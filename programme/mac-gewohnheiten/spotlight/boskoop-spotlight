@@ -643,7 +643,7 @@ def _mac_ziel_finden(ziele, titel, symbol):
             return MacZiel(app, z, titel, bild or (Gio.ThemedIcon.new("boskoop-einstellungen") if einst else None),
                            bereich=einst, befehl=True, beschreibung=beschreibung)
         if z.startswith("@"):
-            app = Gio.AppInfo.get_default_for_type("x-scheme-handler/" + z[1:], False)
+            app = standardprogramm("x-scheme-handler/" + z[1:])
             if app:
                 return MacZiel(app, app.get_id() or z)
             continue
@@ -656,6 +656,21 @@ def _mac_ziel_finden(ziele, titel, symbol):
         if app:
             return MacZiel(app, app.get_id() or z, titel, None, app.get_display_name())
     return None
+
+
+def standardprogramm(typ):
+    """Das Standardprogramm; steht dort Xfces „Webbrowser“, dann der Browser dahinter (programme/standardbrowser)"""
+    app = Gio.AppInfo.get_default_for_type(typ, False)
+    if app and app.get_id() == "xfce4-web-browser.desktop":
+        for ort in [GLib.get_user_config_dir()] + list(GLib.get_system_config_dirs()):
+            try:
+                with open(os.path.join(ort, "xfce4", "helpers.rc"), encoding="utf-8") as f:
+                    name = next((z[11:].strip() for z in f if z.startswith("WebBrowser=")), "")
+            except (OSError, ValueError):
+                continue
+            if name:
+                return _desktop(name + ".desktop") or app
+    return app
 
 
 def mac_laden():

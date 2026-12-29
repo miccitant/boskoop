@@ -4917,12 +4917,46 @@ def datei_schalten(pfad, an):
         os.remove(pfad)
 
 
+WEB_ARTEN = ("x-scheme-handler/http", "x-scheme-handler/https")
+XFCE_WEB = "xfce4-web-browser.desktop"
+
+
+def browser_eigen(weg=False):
+    """Eigener Eintrag für https in ~/.config/mimeapps.list (z. B. von Firefox selbst gesetzt): GTK-Programme richten
+    sich danach und nicht nach Xfces Einstellung. weg=True nimmt ihn heraus, dann gilt wieder Xfces „Webbrowser“."""
+    pfad = os.path.join(GLib.get_user_config_dir(), "mimeapps.list")
+    d, wert, neu = GLib.KeyFile(), "", False
+    try:
+        d.load_from_file(pfad, GLib.KeyFileFlags.KEEP_COMMENTS | GLib.KeyFileFlags.KEEP_TRANSLATIONS)
+    except GLib.Error:
+        return ""
+    for art in WEB_ARTEN:
+        try:
+            wert = d.get_string("Default Applications", art).split(";")[0].strip()
+            if weg:
+                d.remove_key("Default Applications", art)
+                neu = True
+        except GLib.Error:
+            pass
+    if neu:
+        try:
+            d.save_to_file(pfad)
+        except GLib.Error:
+            pass
+    return "" if wert == XFCE_WEB else wert
+
+
+def browser_setzen(v):
+    if ok("xdg-settings", "set", "default-web-browser", v):
+        browser_eigen(weg=True)
+
+
 def browser_liste():
-    jetzt = run("xdg-settings", "get", "default-web-browser").strip()
+    jetzt = browser_eigen() or run("xdg-settings", "get", "default-web-browser").strip()
     gesehen, liste = set(), []
     for a in Gio.AppInfo.get_all_for_type("x-scheme-handler/https"):
         i = a.get_id() or ""
-        if i and i not in gesehen and a.should_show():
+        if i and i != XFCE_WEB and i not in gesehen and a.should_show():
             gesehen.add(i)
             liste.append((i, a.get_display_name()))
     if jetzt and jetzt not in gesehen:
@@ -5063,8 +5097,7 @@ def bereich_dock(fenster):
     if have("xdg-settings"):
         browser, jetzt = browser_liste()
         if browser:
-            zeilen.append(auswahl(_("Standard-Webbrowser"), browser, jetzt,
-                                  lambda v: ok("xdg-settings", "set", "default-web-browser", v)))
+            zeilen.append(auswahl(_("Standard-Webbrowser"), browser, jetzt, browser_setzen))
     s.pack_start(gruppe(*zeilen, titel=_("Schreibtisch")), False, False, 0)
     if have("boskoop-fensterbrett"):
         w = widgets_werte()
