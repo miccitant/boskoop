@@ -200,6 +200,58 @@ ap_ordnen (gconstpointer x, gconstpointer y, gpointer u)
   return (int) nm_access_point_get_strength (b) - (int) nm_access_point_get_strength (a);
 }
 
+/* ---------- ⌥: Einzelheiten zur Verbindung wie am Mac ---------- */
+static char *
+ap_schutz (NMAccessPoint *ap)
+{
+  NM80211ApSecurityFlags f = nm_access_point_get_wpa_flags (ap) | nm_access_point_get_rsn_flags (ap);
+  if (!ap_gesichert (ap)) return g_strdup (_("Keine"));
+  if (ap_firma (ap)) return g_strdup ("WPA2/WPA3 Enterprise");
+  if (f & NM_802_11_AP_SEC_KEY_MGMT_SAE)
+    return g_strdup (f & NM_802_11_AP_SEC_KEY_MGMT_PSK ? "WPA2/WPA3 Personal" : "WPA3 Personal");
+  if (nm_access_point_get_rsn_flags (ap)) return g_strdup ("WPA2 Personal");
+  return g_strdup (f ? "WPA" : "WEP");
+}
+
+static char *
+ap_kanal (NMAccessPoint *ap)
+{
+  guint32 mhz = nm_access_point_get_frequency (ap);
+  return g_strdup_printf ("%u (%s GHz)", nm_utils_wifi_freq_to_channel (mhz), mhz < 3000 ? _("2,4") : mhz < 5925 ? "5" : "6");
+}
+
+static char *
+wlan_erste_adresse (NMIPConfig *c)
+{
+  GPtrArray *a = c ? nm_ip_config_get_addresses (c) : NULL;
+  return a && a->len ? g_strdup (nm_ip_address_get_address (a->pdata[0])) : NULL;
+}
+
+static void
+wlan_einzelheiten (Wlan *w, NMAccessPoint *ap)
+{
+  NMDevice *d = NM_DEVICE (w->wifi);
+  NMIPConfig *ip4 = nm_device_get_ip4_config (d);
+  GtkWidget *g = menue_einzelheiten (w->liste);
+  const char * const *dns = ip4 ? nm_ip_config_get_nameservers (ip4) : NULL;
+  char *ip = wlan_erste_adresse (ip4), *ip6 = wlan_erste_adresse (nm_device_get_ip6_config (d));
+  char *server = dns ? g_strjoinv (", ", (char **) dns) : NULL;
+  char *schutz = ap_schutz (ap), *kanal = ap_kanal (ap);
+  char *tempo = g_strdup_printf ("%u Mbit/s", nm_device_wifi_get_bitrate (w->wifi) / 1000);
+  char *empfang = g_strdup_printf ("%d %%", nm_access_point_get_strength (ap));
+  menue_einzelheit (g, _("IP-Adresse"), ip ? ip : ip6);
+  menue_einzelheit (g, _("Router"), ip4 ? nm_ip_config_get_gateway (ip4) : NULL);
+  menue_einzelheit (g, "DNS", server);
+  menue_einzelheit (g, _("Sicherheit"), schutz);
+  menue_einzelheit (g, _("Kanal"), kanal);
+  menue_einzelheit (g, _("Empfang"), empfang);
+  menue_einzelheit (g, _("Geschwindigkeit"), tempo);
+  menue_einzelheit (g, "BSSID", nm_access_point_get_bssid (ap));
+  menue_einzelheit (g, _("Anschluss"), nm_device_get_iface (d));
+  menue_einzelheit (g, _("Eigene Adresse"), nm_device_get_hw_address (d));
+  g_free (ip); g_free (ip6); g_free (server); g_free (schutz); g_free (kanal); g_free (tempo); g_free (empfang);
+}
+
 static void
 wlan_liste_bauen (Wlan *w)
 {
@@ -227,6 +279,7 @@ wlan_liste_bauen (Wlan *w)
           g_object_set_data_full (G_OBJECT (z), "ap", g_strdup (nm_object_get_path (NM_OBJECT (aktiv))), g_free);
           zeile_rechts (z, aktiv);
           gtk_box_pack_start (GTK_BOX (w->liste), z, FALSE, FALSE, 0);
+          if (menue_alt (w->liste)) wlan_einzelheiten (w, aktiv);
         }
       /* je Name nur das staerkste, ohne versteckte Netze */
       GHashTable *beste = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
@@ -254,7 +307,15 @@ wlan_liste_bauen (Wlan *w)
           NMAccessPoint *ap = liste->pdata[i];
           char *n = ap_name (ap);
           gboolean telefon = n && (strstr (n, "iPhone") || strstr (n, "Android") || strstr (n, "Galaxy"));
-          GtkWidget *z = menue_zeile (telefon ? "handy" : "wlan", n, NULL, FALSE);
+          char *mehr = NULL;
+          if (menue_alt (w->liste))
+            {
+              char *kanal = ap_kanal (ap), *schutz = ap_schutz (ap);
+              mehr = g_strdup_printf (_("Kanal %s · %s · %d %%"), kanal, schutz, nm_access_point_get_strength (ap));
+              g_free (kanal); g_free (schutz);
+            }
+          GtkWidget *z = menue_zeile (telefon ? "handy" : "wlan", n, mehr, FALSE);
+          g_free (mehr);
           g_object_set_data_full (G_OBJECT (z), "ap", g_strdup (nm_object_get_path (NM_OBJECT (ap))), g_free);
           zeile_rechts (z, ap);
           g_signal_connect (z, "clicked", G_CALLBACK (wlan_netz_klick), w);
@@ -294,6 +355,7 @@ wlan_menue_oeffnen (Wlan *w, GtkWidget *anker)
   w->liste = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   gtk_box_pack_start (GTK_BOX (m->inhalt), w->liste, FALSE, FALSE, 0);
   wlan_liste_bauen (w);
+  menue_alt_folgen (m, (void (*) (gpointer)) (void (*) (void)) wlan_liste_bauen, w);
   menue_trenner (m->inhalt);
   if (w->wifi)
     {

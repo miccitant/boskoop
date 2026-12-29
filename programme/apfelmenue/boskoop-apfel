@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """boskoop-apfel: die Fenster hinter dem Apfel-Menue oben links.
   boskoop-apfel ueber        "Ueber diesen Mac"
+  boskoop-apfel bericht      "Systembericht" (Apfelmenue mit gedrueckter ⌥)
   boskoop-apfel beenden      "Sofort beenden" (Programme hart beenden)
   boskoop-apfel neustart     Nachfrage, dann Neustart (nach 60 s automatisch)
   boskoop-apfel ausschalten  Nachfrage, dann Ausschalten (nach 60 s automatisch)
@@ -353,6 +354,10 @@ def bericht(eltern):
             grid.attach(rechts, 1, r, 1, 1)
             r += 1
     w.show_all()
+    if eltern is None:   # direkt aus dem Apfelmenue (⌥)
+        w.set_position(Gtk.WindowPosition.CENTER)
+        w.connect("destroy", Gtk.main_quit)
+        Gtk.main()
 
 
 def start(befehl):
@@ -654,6 +659,8 @@ def main():
         return
     if was == "ueber":
         ueber()
+    elif was == "bericht":
+        bericht(None)
     elif was == "beenden":
         beenden()
     elif was in ("neustart", "ausschalten", "abmelden"):

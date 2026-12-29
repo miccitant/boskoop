@@ -737,10 +737,71 @@ aufbauen (GtkApplication *app)
   g_timeout_add (15, hereingleiten, NULL);
 }
 
+/* ---------- ⌥-Klick auf die Uhr: "Nicht stören" umschalten wie am Mac ---------- */
+static GtkWidget *hinweis;
+static guint hinweis_uhr;
+
+static gboolean
+hinweis_weg (gpointer u)
+{
+  (void) u;
+  hinweis_uhr = 0;
+  gtk_widget_destroy (hinweis);
+  hinweis = NULL;
+  return G_SOURCE_REMOVE;
+}
+
+static void
+nicht_stoeren_umschalten (GtkApplication *app)
+{
+  GVariant *r = mz.sitzung ? g_dbus_connection_call_sync (mz.sitzung, "org.xfce.Xfconf", "/org/xfce/Xfconf", "org.xfce.Xfconf",
+                                                          "GetProperty", g_variant_new ("(ss)", "xfce4-notifyd", "/do-not-disturb"),
+                                                          G_VARIANT_TYPE ("(v)"), 0, 800, NULL, NULL) : NULL;
+  gboolean an = TRUE;
+  if (r)
+    {
+      GVariant *v;
+      g_variant_get (r, "(v)", &v);
+      if (g_variant_is_of_type (v, G_VARIANT_TYPE_BOOLEAN)) an = !g_variant_get_boolean (v);
+      g_variant_unref (v); g_variant_unref (r);
+    }
+  if (!mz.sitzung) return;
+  g_dbus_connection_call (mz.sitzung, "org.xfce.Xfconf", "/org/xfce/Xfconf", "org.xfce.Xfconf", "SetProperty",
+                          g_variant_new ("(ssv)", "xfce4-notifyd", "/do-not-disturb", g_variant_new_boolean (an)),
+                          NULL, 0, 2000, NULL, NULL, NULL);
+
+  /* kurz sagen, was jetzt gilt: Mitteilungen selbst kaemen ja nicht mehr durch */
+  if (hinweis_uhr) { g_source_remove (hinweis_uhr); hinweis_weg (NULL); }
+  hinweis = gtk_window_new (GTK_WINDOW_POPUP);
+  gtk_window_set_application (GTK_WINDOW (hinweis), app);
+  gtk_window_set_type_hint (GTK_WINDOW (hinweis), GDK_WINDOW_TYPE_HINT_NOTIFICATION);
+  zentrale_stil (hinweis);
+  GtkWidget *rahmen = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  gtk_style_context_add_class (gtk_widget_get_style_context (rahmen), "rahmen");
+  GtkWidget *l = gtk_label_new (an ? _("Nicht stören ist jetzt ein") : _("Nicht stören ist jetzt aus"));
+  g_object_set (l, "margin", 14, NULL);
+  gtk_container_add (GTK_CONTAINER (rahmen), l);
+  gtk_container_add (GTK_CONTAINER (hinweis), rahmen);
+  gtk_widget_show_all (rahmen);
+  GdkRectangle f;
+  GtkRequisition g;
+  zentrale_flaeche (&f, NULL);
+  gtk_widget_get_preferred_size (hinweis, NULL, &g);
+  gtk_window_move (GTK_WINDOW (hinweis), f.x + f.width - g.width - 10, f.y + 8);
+  gtk_widget_show (hinweis);
+  hinweis_uhr = g_timeout_add (1600, hinweis_weg, NULL);
+}
+
 static void
 aktivieren (GtkApplication *app, gpointer u)
 {
   (void) u;
+  /* am Zeiger nachfragen: die Tastatur-Auskunft von GTK ist gleich nach dem Start noch leer */
+  GdkDisplay *d = gdk_display_get_default ();
+  GdkModifierType gehalten = 0;
+  gdk_window_get_device_position (gdk_screen_get_root_window (gdk_screen_get_default ()),
+                                  gdk_seat_get_pointer (gdk_display_get_default_seat (d)), NULL, NULL, &gehalten);
+  if (gehalten & (GDK_MOD1_MASK | GDK_MOD5_MASK)) { nicht_stoeren_umschalten (app); return; }
   if (mz.fenster) { gtk_widget_destroy (mz.fenster); return; }
   if (overlay_gerade_zu ()) { overlay_leiste_zu = 0; return; }   /* Klick aufs Symbol hat es eben schon geschlossen */
   aufbauen (app);

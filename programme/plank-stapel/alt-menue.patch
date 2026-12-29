@@ -1,0 +1,172 @@
+diff --git docklets/Trash/TrashDockItem.vala docklets/Trash/TrashDockItem.vala
+index fc7e94c..1b2d26f 100644
+--- docklets/Trash/TrashDockItem.vala
++++ docklets/Trash/TrashDockItem.vala
+@@ -359,6 +359,19 @@ namespace Docky
+ 				item.set_sensitive (false);
+ 			items.add (item);
+ 			
++			var alt = create_alt_menu_item ("Papierkorb ohne Rückfrage entleeren", "Empty Trash Without Asking");
++			if (alt != null) {
++				alt.set_sensitive (item.sensitive);
++				alt.activate.connect (() => {
++					try {
++						Process.spawn_command_line_async ("boskoop-papierkorb-leeren --gleich");
++					} catch (Error e) {
++						perform_empty_trash ();
++					}
++				});
++				items.add (alt);
++			}
++			
+ 			return items;
+ 		}
+ 		
+diff --git lib/Items/ApplicationDockItem.vala lib/Items/ApplicationDockItem.vala
+index a3558dc..e0e12da 100644
+--- lib/Items/ApplicationDockItem.vala
++++ lib/Items/ApplicationDockItem.vala
+@@ -484,6 +484,11 @@ namespace Plank
+ 			return window_name;
+ 		}
+ 		
++		bool is_file_manager ()
++		{
++			return Prefs.Launcher.down ().has_suffix ("/thunar.desktop") || Prefs.Launcher.down ().has_suffix ("/org.xfce.thunar.desktop");
++		}
++		
+ 		/**
+ 		 * {@inheritDoc}
+ 		 */
+@@ -514,7 +519,41 @@ namespace Plank
+ 			if (is_running () && window_count > 0) {
+ 				var item = create_menu_item ((window_count > 1 ? _("_Close All") : _("_Close")), "window-close-symbolic;;window-close");
+ 				item.activate.connect (() => WindowControl.close_all (App, event_time));
++				
++				// boskoop: wie am Mac "Ausblenden" und, solange ⌥ gedrueckt ist, "Andere ausblenden" und "Sofort beenden"
++				var de = GLib.Intl.get_language_names ()[0].has_prefix ("de");
++				var hide = new Gtk.MenuItem.with_label (de ? "Ausblenden" : "Hide");
++				hide.activate.connect (() => WindowControl.minimize (App));
++				items.add (hide);
++				var alt = create_alt_menu_item ("Andere ausblenden", "Hide Others");
++				if (alt != null) {
++					alt.activate.connect (() => WindowControl.minimize_others (App));
++					items.add (alt);
++				}
++				
+ 				items.add (item);
++				if (!is_file_manager ()
++					&& (alt = create_alt_menu_item ("Sofort beenden", "Force Quit")) != null) {
++					alt.activate.connect (() => WindowControl.kill_app (App));
++					items.add (alt);
++				}
++			}
++			
++			// boskoop: der Finder laesst sich mit ⌥ neu starten, statt ihn sofort zu beenden
++			if (is_file_manager () && !is_window ()) {
++				var alt = create_alt_menu_item ("Neu starten", "Relaunch", true);
++				if (alt != null) {
++					alt.activate.connect (() => {
++						try {
++							Process.spawn_async (Environment.get_home_dir (), { "sh", "-c", "thunar -q; sleep 1; thunar --daemon & [ $0 = 0 ] || { sleep 1; exec thunar; }",
++								App != null && App.get_windows ().length () > 0U ? "1" : "0" }, null,
++								SpawnFlags.SEARCH_PATH, null, null);
++						} catch (Error e) {
++							warning (e.message);
++						}
++					});
++					items.add (alt);
++				}
+ 			}
+ 			
+ #if HAVE_DBUSMENU
+diff --git lib/Items/DockElement.vala lib/Items/DockElement.vala
+index 3b1fd43..bca000f 100644
+--- lib/Items/DockElement.vala
++++ lib/Items/DockElement.vala
+@@ -317,6 +317,25 @@ namespace Plank
+ 			return create_menu_item_iternal (title, DrawingService.load_icon (icon, width, height), force_show_icon, true);
+ 		}
+ 		
++		/**
++		 * boskoop: menu item which is shown only while the Option key is held in the open menu, like on the Mac.
++		 * It replaces the item right before it, or is an extra one.
++		 *
++		 * @return the new menu item, or null if nothing here can swap items (mac-kuerzel/alt.h)
++		 */
++		protected static Gtk.MenuItem? create_alt_menu_item (string german, string english, bool extra = false)
++		{
++			Gdk.Atom actual_type;
++			int actual_format;
++			uint8[] data;
++			if (!Gdk.property_get (Gdk.get_default_root_window (), Gdk.Atom.intern_static_string ("_BOSKOOP_ALT_MENUE"),
++				Gdk.Atom.intern_static_string ("CARDINAL"), 0, 4, 0, out actual_type, out actual_format, out data))
++				return null;
++			
++			var text = GLib.Intl.get_language_names ()[0].has_prefix ("de") ? german : english;
++			return new Gtk.MenuItem.with_label ("\xe2\x81\xa3" + (extra ? "\xe2\x81\xa3" : "") + text);
++		}
++		
+ 		/**
+ 		 * Creates a new menu item with mnemonics enabled.
+ 		 *
+diff --git lib/Services/WindowControl.vala lib/Services/WindowControl.vala
+index e387612..d4aa96c 100644
+--- lib/Services/WindowControl.vala
++++ lib/Services/WindowControl.vala
+@@ -225,6 +225,55 @@ namespace Plank
+ 			}
+ 		}
+ 		
++		/**
++		 * boskoop: "Andere ausblenden": alle Fenster anderer Programme legen
++		 */
++		public static void minimize_others (Bamf.Application app)
++		{
++			Array<uint32>? xids = app.get_xids ();
++			if (xids == null)
++				return;
++			
++			unowned Wnck.Screen screen = Wnck.Screen.get_default ();
++			foreach (unowned Wnck.Window window in screen.get_windows ()) {
++				if (window.is_skip_tasklist () || window.is_minimized ()
++					|| window.get_window_type () == Wnck.WindowType.DESKTOP || window.get_window_type () == Wnck.WindowType.DOCK)
++					continue;
++				
++				var own = false;
++				for (var i = 0; i < xids.length && !own; i++)
++					own = (xids.index (i) == window.get_xid ());
++				if (!own)
++					window.minimize ();
++			}
++		}
++		
++		/**
++		 * boskoop: "Sofort beenden": wie im Fenster "Programme sofort beenden", ohne Rueckfrage. Wer nach zwei Sekunden
++		 * noch laeuft, haengt und wird hart beendet.
++		 */
++		public static void kill_app (Bamf.Application app)
++		{
++			Wnck.Screen.get_default ();
++			Array<uint32>? xids = app.get_xids ();
++			int[] pids = {};
++			
++			for (var i = 0; xids != null && i < xids.length; i++) {
++				unowned Wnck.Window window = Wnck.Window.@get (xids.index (i));
++				var pid = (window == null ? 0 : window.get_pid ());
++				if (pid > 1 && pid != Posix.getpid () && !(pid in pids))
++					pids += pid;
++			}
++			
++			foreach (var pid in pids)
++				Posix.kill (pid, Posix.Signal.TERM);
++			Timeout.add_seconds (2, () => {
++				foreach (var pid in pids)
++					Posix.kill (pid, Posix.Signal.KILL);
++				return Source.REMOVE;
++			});
++		}
++		
+ 		public static void focus_window (Bamf.Window window, uint32 event_time)
+ 		{
+ 			Wnck.Screen.get_default ();

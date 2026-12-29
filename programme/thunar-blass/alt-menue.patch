@@ -1,0 +1,575 @@
+diff --git thunar/thunar-action-manager.c thunar/thunar-action-manager.c
+index 1de87d2..2ea161d 100644
+--- thunar/thunar-action-manager.c
++++ thunar/thunar-action-manager.c
+@@ -189,6 +189,9 @@ static gboolean                thunar_action_manager_action_trash_delete
+ static gboolean                thunar_action_manager_action_remove_from_recent  (ThunarActionManager            *action_mgr);
+ static gboolean                thunar_action_manager_action_cut                 (ThunarActionManager            *action_mgr);
+ static gboolean                thunar_action_manager_action_copy                (ThunarActionManager            *action_mgr);
++static gboolean                boskoop_papierkorb_sofort                        (ThunarActionManager            *action_mgr);
++static gboolean                boskoop_hierher_bewegen                          (ThunarActionManager            *action_mgr);
++static gboolean                boskoop_pfadname_kopieren                        (ThunarActionManager            *action_mgr);
+ static gboolean                thunar_action_manager_action_paste               (ThunarActionManager            *action_mgr);
+ static gboolean                thunar_action_manager_action_paste_into_folder   (ThunarActionManager            *action_mgr);
+ static void                    thunar_action_manager_action_edit_launcher       (ThunarActionManager            *action_mgr);
+@@ -1711,6 +1714,10 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+                                                             action_entry->callback, G_OBJECT (action_mgr), action_entry->menu_item_icon_name, menu);
+         gtk_widget_set_sensitive (item, show_item && action_mgr->parent_folder != NULL && thunar_file_is_writable (action_mgr->parent_folder)
+                                         && !action_mgr->files_to_process_protected);
++        g_object_get (G_OBJECT (action_mgr->preferences), "misc-show-delete-action", &show_delete_item, NULL);
++        if (!show_delete_item)
++          boskoop_alt_punkt (menu, item, g_dgettext ("boskoop", "Sofort löschen …"),
++                             G_CALLBACK (thunar_action_manager_action_delete), action_mgr);
+         return item;
+ 
+ 
+@@ -1739,6 +1746,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+                 item = xfce_gtk_image_menu_item_new_from_icon_name (action_entry->menu_item_label_text, action_entry->menu_item_tooltip_text, action_entry->accel_path,
+                                                                     action_entry->callback, G_OBJECT (action_mgr), action_entry->menu_item_icon_name, menu);
+                 gtk_widget_set_sensitive (item, thunar_file_get_item_count (action_mgr->single_folder) > 0);
++                boskoop_alt_punkt (menu, item, g_dgettext ("boskoop", "Papierkorb ohne Rückfrage leeren"),
++                                   G_CALLBACK (boskoop_papierkorb_sofort), action_mgr);
+                 return item;
+               }
+           }
+@@ -1823,6 +1832,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+             item = xfce_gtk_image_menu_item_new_from_icon_name (action_entry->menu_item_label_text, tooltip_text, action_entry->accel_path,
+                                                                 action_entry->callback, G_OBJECT (action_mgr), action_entry->menu_item_icon_name, menu);
+             gtk_widget_set_sensitive (item, show_item);
++            boskoop_alt_punkt (menu, item, g_dgettext ("boskoop", "Als Pfadname kopieren"),
++                               G_CALLBACK (boskoop_pfadname_kopieren), action_mgr);
+           }
+         return item;
+ 
+@@ -1833,6 +1844,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+         item = xfce_gtk_menu_item_new_from_action_entry (action_entry, G_OBJECT (action_mgr), GTK_MENU_SHELL (menu));
+         gtk_widget_set_sensitive (item, thunar_clipboard_manager_get_can_paste (clipboard) && thunar_file_is_writable (action_mgr->single_folder));
+         g_object_unref (clipboard);
++        boskoop_alt_punkt (menu, item, g_dgettext ("boskoop", "In den Ordner bewegen"),
++                           G_CALLBACK (boskoop_hierher_bewegen), action_mgr);
+         return item;
+ 
+       case THUNAR_ACTION_MANAGER_ACTION_PASTE:
+@@ -1856,6 +1869,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+                                          && thunar_file_is_writable (action_mgr->current_directory)
+                                          && !action_mgr->is_searching);
+             g_object_unref (clipboard);
++            boskoop_alt_punkt (menu, item, g_dgettext ("boskoop", "Hierher bewegen"),
++                               G_CALLBACK (boskoop_hierher_bewegen), action_mgr);
+           }
+         return item;
+ 
+@@ -2682,6 +2697,19 @@ thunar_action_manager_action_empty_trash (ThunarActionManager *action_mgr)
+ 
+ 
+ 
++/* boskoop: Option key in the menu */
++static gboolean
++boskoop_papierkorb_sofort (ThunarActionManager *action_mgr)
++{
++  ThunarApplication *application = thunar_application_get ();
++
++  boskoop_papierkorb_sofort_leeren (application, action_mgr->widget);
++  g_object_unref (G_OBJECT (application));
++  return TRUE;
++}
++
++
++
+ /* boskoop: "New Folder" like the macOS Finder */
+ typedef struct
+ {
+@@ -3202,6 +3230,69 @@ thunar_action_manager_action_paste_into_folder (ThunarActionManager *action_mgr)
+ 
+ 
+ 
++/* boskoop: "Move Item Here": into the selected folder, else into the one shown, just like Paste */
++static gboolean
++boskoop_hierher_bewegen (ThunarActionManager *action_mgr)
++{
++  ThunarClipboardManager *clipboard;
++  ThunarFile             *ziel = action_mgr->current_directory;
++
++  if (action_mgr->single_directory_to_process && action_mgr->files_are_selected)
++    ziel = action_mgr->single_folder;
++  if (action_mgr->is_searching && ziel == action_mgr->current_directory)
++    return TRUE;
++
++  clipboard = thunar_clipboard_manager_get_for_display (gtk_widget_get_display (action_mgr->widget));
++  thunar_clipboard_manager_move_files (clipboard, thunar_file_get_file (ziel), action_mgr->widget, action_mgr->new_files_created_closure);
++  g_object_unref (G_OBJECT (clipboard));
++  return TRUE;
++}
++
++
++
++/* boskoop: "Copy as Pathname", one line per file */
++static gboolean
++boskoop_pfadname_kopieren (ThunarActionManager *action_mgr)
++{
++  GString *text = g_string_new (NULL);
++
++  for (GList *lp = action_mgr->files_to_process; lp != NULL; lp = lp->next)
++    {
++      gchar *pfad = g_file_get_path (thunar_file_get_file (lp->data));
++      if (pfad == NULL)
++        pfad = thunar_file_dup_uri (lp->data);
++      g_string_append_printf (text, "%s%s", text->len > 0 ? "\n" : "", pfad);
++      g_free (pfad);
++    }
++  gtk_clipboard_set_text (gtk_widget_get_clipboard (action_mgr->widget, GDK_SELECTION_CLIPBOARD), text->str, text->len);
++  g_string_free (text, TRUE);
++  return TRUE;
++}
++
++
++
++/* boskoop: "Always Open With": remember the program for this kind of file, then open */
++static gboolean
++boskoop_immer_oeffnen_mit (ThunarActionManager *action_mgr,
++                           GtkWidget           *menu_item)
++{
++  GAppInfo *app_info = g_object_get_qdata (G_OBJECT (menu_item), thunar_action_manager_appinfo_quark);
++
++  for (GList *lp = action_mgr->files_to_process; app_info != NULL && lp != NULL; lp = lp->next)
++    {
++      const gchar *typ = thunar_file_get_content_type (lp->data);
++      GError      *error = NULL;
++      if (typ != NULL && !g_app_info_set_as_default_for_type (app_info, typ, &error))
++        {
++          g_warning ("%s", error->message);
++          g_clear_error (&error);
++        }
++    }
++  return thunar_action_manager_menu_item_activated (action_mgr, menu_item);
++}
++
++
++
+ static void
+ thunar_action_manager_action_edit_launcher (ThunarActionManager *action_mgr)
+ {
+@@ -3495,6 +3586,21 @@ thunar_action_manager_append_open_section (ThunarActionManager *action_mgr,
+                                           NULL, NULL, NULL, menu);
+       submenu = thunar_action_manager_build_application_submenu (action_mgr, applications);
+       gtk_menu_item_set_submenu (GTK_MENU_ITEM (menu_item), submenu);
++
++      menu_item = boskoop_alt_punkt (menu, menu_item, g_dgettext ("boskoop", "Immer öffnen mit"), NULL, NULL);
++      if (menu_item != NULL)
++        {
++          submenu = gtk_menu_new ();
++          for (GList *lp = applications; lp != NULL; lp = lp->next)
++            {
++              image = gtk_image_new_from_gicon (g_app_info_get_icon (lp->data), GTK_ICON_SIZE_MENU);
++              g_object_set_qdata_full (G_OBJECT (xfce_gtk_image_menu_item_new (g_app_info_get_name (lp->data), NULL, NULL,
++                                                                               G_CALLBACK (boskoop_immer_oeffnen_mit),
++                                                                               G_OBJECT (action_mgr), image, GTK_MENU_SHELL (submenu))),
++                                       thunar_action_manager_appinfo_quark, g_object_ref (lp->data), g_object_unref);
++            }
++          gtk_menu_item_set_submenu (GTK_MENU_ITEM (menu_item), submenu);
++        }
+     }
+   else
+     {
+diff --git thunar/thunar-application.c thunar/thunar-application.c
+index 9f65ce8..9c29f03 100644
+--- thunar/thunar-application.c
++++ thunar/thunar-application.c
+@@ -2751,6 +2751,33 @@ thunar_application_mkdir (ThunarApplication      *application,
+ 
+ 
+ 
++/* boskoop: empty the trash right away (Option key in the menu, like the Finder) */
++void
++boskoop_papierkorb_sofort_leeren (ThunarApplication *application,
++                                  gpointer           parent)
++{
++  GList file_list;
++
++  _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
++
++  /* fake a path list with only the trash root (the root
++   * folder itself will never be unlinked, so this is safe)
++   */
++  file_list.data = thunar_g_file_new_for_trash ();
++  file_list.next = NULL;
++  file_list.prev = NULL;
++
++  /* launch the operation */
++  thunar_application_launch (application, parent, "user-trash",
++                             _("Emptying the Trash..."),
++                             unlink_stub, &file_list, NULL, TRUE, FALSE, THUNAR_OPERATION_LOG_OPERATIONS, NULL);
++
++  /* cleanup */
++  g_object_unref (file_list.data);
++}
++
++
++
+ /**
+  * thunar_application_empty_trash:
+  * @application : a #ThunarApplication.
+@@ -2769,7 +2796,6 @@ thunar_application_empty_trash (ThunarApplication *application,
+   GtkWidget *dialog;
+   GtkWindow *window;
+   GdkScreen *screen;
+-  GList      file_list;
+   gint       response;
+ 
+   _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
+@@ -2803,20 +2829,7 @@ thunar_application_empty_trash (ThunarApplication *application,
+   /* check if the user confirmed */
+   if (G_LIKELY (response == GTK_RESPONSE_YES))
+     {
+-      /* fake a path list with only the trash root (the root
+-       * folder itself will never be unlinked, so this is safe)
+-       */
+-      file_list.data = thunar_g_file_new_for_trash ();
+-      file_list.next = NULL;
+-      file_list.prev = NULL;
+-
+-      /* launch the operation */
+-      thunar_application_launch (application, parent, "user-trash",
+-                                 _("Emptying the Trash..."),
+-                                 unlink_stub, &file_list, NULL, TRUE, FALSE, THUNAR_OPERATION_LOG_OPERATIONS, NULL);
+-
+-      /* cleanup */
+-      g_object_unref (file_list.data);
++      boskoop_papierkorb_sofort_leeren (application, parent);
+     }
+ }
+ 
+diff --git thunar/thunar-application.h thunar/thunar-application.h
+index febdce8..9aab684 100644
+--- thunar/thunar-application.h
++++ thunar/thunar-application.h
+@@ -164,6 +164,9 @@ void                  thunar_application_mkdir                     (ThunarApplic
+                                                                     GClosure                 *new_files_closure,
+                                                                     ThunarOperationLogMode    log_mode);
+ 
++void                  boskoop_papierkorb_sofort_leeren             (ThunarApplication *application,
++                                                                    gpointer           parent);
++
+ void                  thunar_application_empty_trash               (ThunarApplication *application,
+                                                                     gpointer           parent,
+                                                                     const gchar       *startup_id);
+diff --git thunar/thunar-clipboard-manager.c thunar/thunar-clipboard-manager.c
+index c0a1bba..faba3c9 100644
+--- thunar/thunar-clipboard-manager.c
++++ thunar/thunar-clipboard-manager.c
+@@ -115,6 +115,7 @@ typedef struct
+   GFile                  *target_file;
+   GtkWidget              *widget;
+   GClosure               *new_files_closure;
++  gboolean                bewegen;
+ } ThunarClipboardPasteRequest;
+ 
+ 
+@@ -321,6 +322,9 @@ thunar_clipboard_manager_contents_received (GtkClipboard     *clipboard,
+           data += 4;
+         }
+ 
++      if (request->bewegen)
++        path_copy = FALSE;
++
+       /* determine the path list stored with the selection */
+       file_list = thunar_g_file_list_new_from_string (data);
+     }
+@@ -689,26 +693,12 @@ thunar_clipboard_manager_cut_files (ThunarClipboardManager *manager,
+ 
+ 
+ 
+-/**
+- * thunar_clipboard_manager_paste_files:
+- * @manager           : a #ThunarClipboardManager.
+- * @target_file       : the #GFile of the folder to which the contents on the clipboard
+- *                      should be pasted.
+- * @widget            : a #GtkWidget, on which to perform the paste or %NULL if no widget is
+- *                      known.
+- * @new_files_closure : a #GClosure to connect to the job's "new-files" signal,
+- *                      which will be emitted when the job finishes with the
+- *                      list of #GFile<!---->s created by the job, or
+- *                      %NULL if you're not interested in the signal.
+- *
+- * Pastes the contents from the clipboard associated with @manager to the directory
+- * referenced by @target_file.
+- **/
+-void
+-thunar_clipboard_manager_paste_files (ThunarClipboardManager *manager,
+-                                      GFile                  *target_file,
+-                                      GtkWidget              *widget,
+-                                      GClosure               *new_files_closure)
++static void
++boskoop_einsetzen (ThunarClipboardManager *manager,
++                   GFile                  *target_file,
++                   GtkWidget              *widget,
++                   GClosure               *new_files_closure,
++                   gboolean                bewegen)
+ {
+   ThunarClipboardPasteRequest *request;
+ 
+@@ -720,6 +710,7 @@ thunar_clipboard_manager_paste_files (ThunarClipboardManager *manager,
+   request->manager = THUNAR_CLIPBOARD_MANAGER (g_object_ref (G_OBJECT (manager)));
+   request->target_file = g_object_ref (target_file);
+   request->widget = widget;
++  request->bewegen = bewegen;
+ 
+   /* take a reference on the closure (if any) */
+   if (G_LIKELY (new_files_closure != NULL))
+@@ -740,3 +731,40 @@ thunar_clipboard_manager_paste_files (ThunarClipboardManager *manager,
+                                   thunar_clipboard_manager_contents_received, request);
+ }
+ 
++
++
++/**
++ * thunar_clipboard_manager_paste_files:
++ * @manager           : a #ThunarClipboardManager.
++ * @target_file       : the #GFile of the folder to which the contents on the clipboard
++ *                      should be pasted.
++ * @widget            : a #GtkWidget, on which to perform the paste or %NULL if no widget is
++ *                      known.
++ * @new_files_closure : a #GClosure to connect to the job's "new-files" signal,
++ *                      which will be emitted when the job finishes with the
++ *                      list of #GFile<!---->s created by the job, or
++ *                      %NULL if you're not interested in the signal.
++ *
++ * Pastes the contents from the clipboard associated with @manager to the directory
++ * referenced by @target_file.
++ **/
++void
++thunar_clipboard_manager_paste_files (ThunarClipboardManager *manager,
++                                      GFile                  *target_file,
++                                      GtkWidget              *widget,
++                                      GClosure               *new_files_closure)
++{
++  boskoop_einsetzen (manager, target_file, widget, new_files_closure, FALSE);
++}
++
++
++
++/* boskoop: "Move Item Here" of the Finder: copied files are moved instead of duplicated */
++void
++thunar_clipboard_manager_move_files (ThunarClipboardManager *manager,
++                                     GFile                  *target_file,
++                                     GtkWidget              *widget,
++                                     GClosure               *new_files_closure)
++{
++  boskoop_einsetzen (manager, target_file, widget, new_files_closure, TRUE);
++}
+diff --git thunar/thunar-clipboard-manager.h thunar/thunar-clipboard-manager.h
+index 4796348..cdbc016 100644
+--- thunar/thunar-clipboard-manager.h
++++ thunar/thunar-clipboard-manager.h
+@@ -52,6 +52,10 @@ void                    thunar_clipboard_manager_paste_files     (ThunarClipboar
+                                                                   GFile                  *target_file,
+                                                                   GtkWidget              *widget,
+                                                                   GClosure               *new_files_closure);
++void                    thunar_clipboard_manager_move_files      (ThunarClipboardManager *manager,
++                                                                  GFile                  *target_file,
++                                                                  GtkWidget              *widget,
++                                                                  GClosure               *new_files_closure);
+ 
+ G_END_DECLS;
+ 
+diff --git thunar/thunar-gtk-extensions.c thunar/thunar-gtk-extensions.c
+index ce752e0..3c96926 100644
+--- thunar/thunar-gtk-extensions.c
++++ thunar/thunar-gtk-extensions.c
+@@ -34,6 +34,9 @@
+ #include <thunarx/thunarx.h>
+ 
+ #include <libxfce4ui/libxfce4ui.h>
++#ifdef GDK_WINDOWING_X11
++#include <gdk/gdkx.h>
++#endif
+ 
+ 
+ 
+@@ -364,3 +367,59 @@ thunar_gtk_editable_can_paste (GtkEditable *editable)
+ {
+   return gtk_editable_get_editable (editable);
+ }
++
++
++
++/* boskoop: whoever draws the menu (this process or the panel) swaps the items while Option is held. The panel says so
++ * with _BOSKOOP_ALT_MENUE on the root window; without it both items would show, so there are none then. */
++gboolean
++boskoop_alt_moeglich (GtkMenuShell *menu)
++{
++#ifdef GDK_WINDOWING_X11
++  GdkWindow *wurzel = gdk_screen_get_root_window (gtk_widget_get_screen (GTK_WIDGET (menu)));
++  guchar    *wert = NULL;
++  gint       laenge = 0;
++  gboolean   ja;
++
++  if (!GDK_IS_X11_WINDOW (wurzel))
++    return FALSE;
++  ja = gdk_property_get (wurzel, gdk_atom_intern_static_string ("_BOSKOOP_ALT_MENUE"),
++                         gdk_atom_intern_static_string ("CARDINAL"), 0, 4, FALSE, NULL, NULL, &laenge, &wert)
++       && laenge > 0;
++  g_free (wert);
++  return ja;
++#else
++  (void) menu;
++  return FALSE;
++#endif
++}
++
++
++
++/**
++ * boskoop_alt_punkt:
++ * @normal : the item which was just appended to @menu and is replaced while Option is held,
++ *           or %NULL if the new one is an extra item
++ *
++ * Return value: (transfer none) (allow-none): the new item
++ **/
++GtkWidget*
++boskoop_alt_punkt (GtkMenuShell *menu,
++                   GtkWidget    *normal,
++                   const gchar  *text,
++                   GCallback     callback,
++                   gpointer      object)
++{
++  GtkWidget *item;
++  gchar     *label;
++
++  if (!boskoop_alt_moeglich (menu))
++    return NULL;
++
++  label = g_strconcat ("\xe2\x81\xa3", normal == NULL ? "\xe2\x81\xa3" : "", text, NULL);
++  item = xfce_gtk_menu_item_new (label, NULL, NULL, callback, object, menu);
++  g_free (label);
++  if (normal != NULL)
++    gtk_widget_set_sensitive (item, gtk_widget_get_sensitive (normal));
++  return item;
++}
+diff --git thunar/thunar-gtk-extensions.h thunar/thunar-gtk-extensions.h
+index 9d00bf1..0ca933a 100644
+--- thunar/thunar-gtk-extensions.h
++++ thunar/thunar-gtk-extensions.h
+@@ -44,6 +44,14 @@ GMountOperation *thunar_gtk_mount_operation_new               (gpointer
+ 
+ GtkWidget       *thunar_gtk_get_focused_widget                (void);
+ 
++/* boskoop: items shown only while the Option key is held in an open menu, like on the Mac */
++gboolean         boskoop_alt_moeglich                         (GtkMenuShell       *menu);
++GtkWidget       *boskoop_alt_punkt                            (GtkMenuShell       *menu,
++                                                               GtkWidget          *normal,
++                                                               const gchar        *text,
++                                                               GCallback           callback,
++                                                               gpointer            object);
++
+ gboolean         thunar_gtk_editable_can_cut                  (GtkEditable        *editable);
+ gboolean         thunar_gtk_editable_can_copy                 (GtkEditable        *editable);
+ gboolean         thunar_gtk_editable_can_paste                (GtkEditable        *editable);
+diff --git thunar/thunar-window.c thunar/thunar-window.c
+index 3e7e058..f50028d 100644
+--- thunar/thunar-window.c
++++ thunar/thunar-window.c
+@@ -1303,11 +1303,51 @@ thunar_window_create_menu (ThunarWindow       *window,
+ 
+ 
+ 
++/* boskoop: items shown while Option is held */
++static void
++boskoop_andere_tabs_schliessen (ThunarWindow *window)
++{
++  GtkNotebook *notebook = GTK_NOTEBOOK (window->notebook_selected);
++  GtkWidget   *bleibt = gtk_notebook_get_nth_page (notebook, gtk_notebook_get_current_page (notebook));
++
++  for (gint n = gtk_notebook_get_n_pages (notebook) - 1; n >= 0; n--)
++    {
++      GtkWidget *seite = gtk_notebook_get_nth_page (notebook, n);
++      if (seite != bleibt)
++        gtk_widget_destroy (seite);
++    }
++}
++
++static void
++boskoop_auswahl_aufheben (ThunarWindow *window)
++{
++  if (window->view != NULL)
++    thunar_view_set_selected_files (THUNAR_VIEW (window->view), NULL);
++}
++
++/* the place of "Library" in the Finder's Go menu */
++static void
++boskoop_gehe_zu_einstellungen (ThunarWindow *window)
++{
++  GFile      *gfile = g_file_new_for_path (g_get_user_config_dir ());
++  ThunarFile *ordner = thunar_file_get (gfile, NULL);
++
++  if (ordner != NULL)
++    {
++      thunar_window_set_current_directory (window, ordner);
++      g_object_unref (ordner);
++    }
++  g_object_unref (gfile);
++}
++
++
++
+ static void
+ thunar_window_update_file_menu (ThunarWindow *window,
+                                 GtkWidget    *menu)
+ {
+   GtkWidget  *item;
++  gboolean    alt;
+ 
+   _thunar_return_if_fail (THUNAR_IS_WINDOW (window));
+ 
+@@ -1325,9 +1365,17 @@ thunar_window_update_file_menu (ThunarWindow *window,
+   xfce_gtk_menu_append_separator (GTK_MENU_SHELL (menu));
+   item = xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_DETACH_TAB), G_OBJECT (window), GTK_MENU_SHELL (menu));
+   gtk_widget_set_sensitive (item, gtk_notebook_get_n_pages (GTK_NOTEBOOK (window->notebook_selected)) > 1);
+-  xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_CLOSE_ALL_WINDOWS), G_OBJECT (window), GTK_MENU_SHELL (menu));
+-  xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_CLOSE_TAB), G_OBJECT (window), GTK_MENU_SHELL (menu));
+-  xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_CLOSE_WINDOW), G_OBJECT (window), GTK_MENU_SHELL (menu));
++  /* boskoop: like in the Finder, Option turns the Close items into their "all" versions */
++  alt = boskoop_alt_moeglich (GTK_MENU_SHELL (menu));
++  if (!alt)
++    xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_CLOSE_ALL_WINDOWS), G_OBJECT (window), GTK_MENU_SHELL (menu));
++  item = xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_CLOSE_TAB), G_OBJECT (window), GTK_MENU_SHELL (menu));
++  if (gtk_notebook_get_n_pages (GTK_NOTEBOOK (window->notebook_selected)) > 1)
++    boskoop_alt_punkt (GTK_MENU_SHELL (menu), item, g_dgettext ("boskoop", "Andere Tabs schließen"),
++                       G_CALLBACK (boskoop_andere_tabs_schliessen), window);
++  item = xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_CLOSE_WINDOW), G_OBJECT (window), GTK_MENU_SHELL (menu));
++  if (alt)
++    boskoop_alt_punkt (GTK_MENU_SHELL (menu), item, _("Close _All Windows"), G_CALLBACK (thunar_window_action_close_all_windows), window);
+ 
+   gtk_widget_show_all (GTK_WIDGET (menu));
+   thunar_window_redirect_menu_tooltips_to_statusbar (window, GTK_MENU (menu));
+@@ -1358,14 +1406,17 @@ thunar_window_update_edit_menu (ThunarWindow *window,
+                                               | THUNAR_MENU_SECTION_TRASH_DELETE);
+   if (window->view != NULL)
+     {
+-      thunar_standard_view_append_menu_item (THUNAR_STANDARD_VIEW (window->view),
+-                                             GTK_MENU (menu), THUNAR_STANDARD_VIEW_ACTION_SELECT_ALL_FILES);
++      gtk_menu_item = thunar_standard_view_append_menu_item (THUNAR_STANDARD_VIEW (window->view),
++                                                             GTK_MENU (menu), THUNAR_STANDARD_VIEW_ACTION_SELECT_ALL_FILES);
++      boskoop_alt_punkt (GTK_MENU_SHELL (menu), gtk_menu_item, g_dgettext ("boskoop", "Auswahl aufheben"),
++                         G_CALLBACK (boskoop_auswahl_aufheben), window);
+       thunar_standard_view_append_menu_item (THUNAR_STANDARD_VIEW (window->view),
+                                              GTK_MENU (menu), THUNAR_STANDARD_VIEW_ACTION_SELECT_BY_PATTERN);
+       thunar_standard_view_append_menu_item (THUNAR_STANDARD_VIEW (window->view),
+                                              GTK_MENU (menu), THUNAR_STANDARD_VIEW_ACTION_INVERT_SELECTION);
+-      thunar_standard_view_append_menu_item (THUNAR_STANDARD_VIEW (window->view),
+-                                             GTK_MENU (menu), THUNAR_STANDARD_VIEW_ACTION_UNSELECT_ALL_FILES);
++      if (!boskoop_alt_moeglich (GTK_MENU_SHELL (menu)))
++        thunar_standard_view_append_menu_item (THUNAR_STANDARD_VIEW (window->view),
++                                               GTK_MENU (menu), THUNAR_STANDARD_VIEW_ACTION_UNSELECT_ALL_FILES);
+     }
+   xfce_gtk_menu_append_separator (GTK_MENU_SHELL (menu));
+   thunar_menu_add_sections (THUNAR_MENU (menu), THUNAR_MENU_SECTION_DUPLICATE
+@@ -1521,6 +1572,8 @@ thunar_window_update_go_menu (ThunarWindow *window,
+   xfce_gtk_menu_append_separator (GTK_MENU_SHELL (menu));
+   xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_OPEN_COMPUTER), G_OBJECT (window), GTK_MENU_SHELL (menu));
+   xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_OPEN_HOME), G_OBJECT (window), GTK_MENU_SHELL (menu));
++  boskoop_alt_punkt (GTK_MENU_SHELL (menu), NULL, g_dgettext ("boskoop", "Programmeinstellungen (.config)"),
++                     G_CALLBACK (boskoop_gehe_zu_einstellungen), window);
+   xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_OPEN_DESKTOP), G_OBJECT (window), GTK_MENU_SHELL (menu));
+   if (thunar_g_vfs_is_uri_scheme_supported ("recent"))
+     xfce_gtk_menu_item_new_from_action_entry (get_action_entry (THUNAR_WINDOW_ACTION_OPEN_RECENT), G_OBJECT (window), GTK_MENU_SHELL (menu));
