@@ -102,6 +102,31 @@ pruefe("RSS mit eigenen Kürzeln wird abgelehnt", n.lesen('<!DOCTYPE a [<!ENTITY
 pruefe("Atom lesen", n.lesen('<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title><entry><title>E</title><link href="https://y.at"/>'
                              '<updated>2026-12-29T09:00:00Z</updated></entry></feed>')["meldungen"][0]["link"], "https://y.at")
 pruefe("Kurse lesen", quellen.Kurse().lesen({"date": "2026-12-29", "rates": {"USD": 1.1, "x": 3}})["kurse"], {"USD": 1.1, "EUR": 1.0})
+
+
+def wetterantwort(t0, versatz=3600):
+    """wie api.open-meteo.com antwortet (timeformat=unixtime): ein Wintertag in Wien; t0 = Mitternacht vor Ort"""
+    import math
+    st = range(8 * 24)
+    warm = [round(2.5 - 3.4 * math.cos((i % 24 - 3) / 24 * 2 * math.pi) - (i // 24) * .5, 1) for i in st]
+    nass = [max(0, min(95, round(70 * math.sin((i - 20) / 26 * math.pi)))) for i in st]
+    code = [3 if n < 30 else 61 if w > 1.5 else 73 for n, w in zip(nass, warm)]
+    tage = range(8)
+    return {"utc_offset_seconds": versatz,
+            "current": {"time": t0 + 21 * 3600, "interval": 900, "temperature_2m": 1.4, "apparent_temperature": -2.1, "weather_code": 2,
+                        "is_day": 0, "relative_humidity_2m": 78, "wind_speed_10m": 13.7, "wind_direction_10m": 292, "wind_gusts_10m": 31.3,
+                        "pressure_msl": 1018.4},
+            "hourly": {"time": [t0 + i * 3600 for i in st], "temperature_2m": warm, "weather_code": code, "precipitation_probability": nass,
+                       "precipitation": [n / 80 if n > 40 else 0 for n in nass], "is_day": [int(8 <= i % 24 < 16) for i in st],
+                       "uv_index": [None if i > 160 else .4 for i in st]},
+            "daily": {"time": [t0 + i * 86400 for i in tage], "weather_code": [2, 61, 73, 71, 3, 1, 0, None],
+                      "temperature_2m_max": [6.1, 5.2, 3.0, .8, 1.9, 3.3, 4.1, None], "temperature_2m_min": [-1.0, .4, -1.2, -4.4, -5.0, -3.1, -2.2, None],
+                      "precipitation_probability_max": [18, 88, 70, 45, 10, 0, 0, None], "sunrise": [t0 + i * 86400 + 27900 for i in tage],
+                      "sunset": [t0 + i * 86400 + 58080 for i in tage], "uv_index_max": [.8] * 7 + [None]}}
+
+
+d = quellen.Wetter(48.208, 16.372).lesen(wetterantwort(T - 3600))
+pruefe("Wetter lesen, auch mit Lücken", (d["jetzt"]["temp"], d["jetzt"]["tag"], len(d["stunden"]), len(d["tage"]), d["tage"][7]["hoch"]), (1.4, False, 192, 8, 0))
 pruefe("Städte ohne Internet", quellen.zonen_suchen("wien")[0]["zone"], "Europe/Vienna")
 
 # ================================================================ 2. alle Widgets

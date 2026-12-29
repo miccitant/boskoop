@@ -82,7 +82,7 @@ class NetzQuelle(Quelle):
         super().__init__(*k)
         name = hashlib.sha256(repr((type(self).__name__, *k)).encode()).hexdigest()[:20]
         self.datei = os.path.join(CACHE, "widgets", name + ".json")
-        self.fehler = False
+        self.fehler, self.versuche = False, 0
         alt = json_lesen(self.datei)
         if isinstance(alt, dict) and "daten" in alt:
             self.daten = alt["daten"]
@@ -110,12 +110,13 @@ class NetzQuelle(Quelle):
             except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
                 print("fensterbrett: %s: %r" % (type(self).__name__, e), file=sys.stderr)
         self.fehler = daten is None
-        if daten is None:                                  # bald noch einmal versuchen, alte Daten bleiben stehen
-            self.zeit = time.time() - self.TAKT + self.FEHLER_TAKT
+        if daten is None:                                  # bald noch einmal versuchen, immer seltener; alte Daten bleiben
+            self.zeit = time.time() - self.TAKT + min(self.TAKT, self.FEHLER_TAKT * 2 ** min(self.versuche, 5))
+            self.versuche += 1
             if self.hoerer:
                 self.wach()
         else:
-            self.daten = daten
+            self.daten, self.versuche = daten, 0
             json_schreiben(self.datei, {"zeit": time.time(), "daten": daten})
         self.melden()
 
@@ -222,7 +223,7 @@ class Wetter(NetzQuelle):
     def url(self):
         return ("https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&timezone=auto&timeformat=unixtime"
                 "&forecast_days=8&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,"
-                "wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure"
+                "wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl"
                 "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,is_day,uv_index"
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,"
                 "uv_index_max" % self.wo)
@@ -234,7 +235,7 @@ class Wetter(NetzQuelle):
             "abstand": d.get("utc_offset_seconds", 0),
             "jetzt": {"temp": z(j["temperature_2m"]), "gefuehlt": z(j["apparent_temperature"]), "code": int(z(j["weather_code"])),
                       "tag": bool(j["is_day"]), "feuchte": z(j["relative_humidity_2m"]), "wind": z(j["wind_speed_10m"]),
-                      "richtung": z(j["wind_direction_10m"]), "boeen": z(j["wind_gusts_10m"]), "druck": z(j["surface_pressure"])},
+                      "richtung": z(j["wind_direction_10m"]), "boeen": z(j["wind_gusts_10m"]), "druck": z(j["pressure_msl"])},
             "stunden": [{"zeit": st["time"][i], "temp": z(st["temperature_2m"][i]), "code": int(z(st["weather_code"][i])),
                          "regen": z(st["precipitation_probability"][i]), "menge": z(st["precipitation"][i]),
                          "tag": bool(st["is_day"][i]), "uv": z(st["uv_index"][i])} for i in range(len(st["time"]))],
@@ -336,9 +337,11 @@ class BildDesTages(NetzQuelle):
     def _da(self, roh):
         b = (roh or {}).get("image") or {}
         adresse = b.get("thumbnail", {}).get("source", "") if isinstance(b, dict) else ""
-        if not re.match(r"https://upload\.wikimedia\.org/", adresse):
+        if not re.match(r"https://[a-z]+\.wikimedia\.org/", adresse):         # upload. oder thumb.
             return super()._da(None)
-        text = b.get("description", {}).get("text", "") or b.get("title", "")
+        worte = b.get("structured", {}).get("captions", {})
+        text = isinstance(worte, dict) and worte.get(SPRACHE) or b.get("description", {}).get("text", "") or b.get("title", "")
+        von = " · ".join(str(x) for x in (b.get("artist", {}).get("text", ""), b.get("license", {}).get("type", "")) if x)
         ziel = os.path.join(CACHE, "widgets", "bild-des-tages.jpg")
         os.makedirs(os.path.dirname(ziel), exist_ok=True)
 
@@ -350,7 +353,7 @@ class BildDesTages(NetzQuelle):
             except OSError:
                 return super(BildDesTages, self)._da(None)
             super(BildDesTages, self)._da({"tag": time.strftime("%Y-%m-%d"), "datei": ziel, "text": str(text)[:300],
-                                           "von": str(b.get("artist", {}).get("text", ""))[:80],
+                                           "von": von[:80],
                                            "link": b.get("file_page", "")})
         ausgabe(["curl", "-sfL", "-m", "60", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", "12000000", "-A",
                  "boskoop-widgets/1 (https://github.com/miccitant/boskoop)", "-o", ziel + ".neu", "--", adresse], geladen)

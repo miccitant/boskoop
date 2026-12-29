@@ -161,6 +161,7 @@ class Kachel(Gtk.EventBox):
             r = self.rand()
             o = round(10 * self.zoom) if self.wirt.bearbeiten else 0
             w.input_shape_combine_region(cairo.Region(cairo.RectangleInt(r - o, r - o, b + o, h + o)), 0, 0)
+            self.wirt.umriss(self)
 
     # ---- Eingabefelder
     def _kinder(self):

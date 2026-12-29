@@ -89,7 +89,29 @@ class Tisch(Wirt):
 
     def _effekte_neu(self, s):
         self.effekte = s.is_composited()
+        for k in self.kacheln:
+            self.umriss(k)
         self._bild_neu()
+
+    def umriss(self, k):
+        """Ohne Fenstereffekte ist ein Fenster immer deckend: dann auf die runde Karte zuschneiden, ohne Schatten"""
+        w = getattr(k, "fenster", None) and k.fenster.get_window()
+        if not w:
+            return
+        if self.effekte:
+            return w.shape_combine_region(None, 0, 0)
+        (b, h), r, e = k.masse(), k.rand(), round(RADIUS * k.zoom)
+        form = cairo.Region(cairo.RectangleInt(r, r + e, b, h - 2 * e))
+        for i in range(e):
+            z = round(e - (e * e - (e - i - .5) ** 2) ** .5)
+            for y in (r + i, r + h - 1 - i):
+                form.union(cairo.RectangleInt(r + z, y, b - 2 * z, 1))
+        if self.bearbeiten:                             # der Knopf zum Wegnehmen ragt über die Ecke
+            m = r + round(3 * k.zoom)
+            for i in range(-11, 12):
+                z = int((132 - i * i) ** .5)
+                form.union(cairo.RectangleInt(m - z, m - 1 + i, 2 * z, 1))
+        w.shape_combine_region(form, 0, 0)
 
     def hintergrund(self, k):
         if k.w.eigener_grund:

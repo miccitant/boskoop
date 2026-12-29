@@ -188,7 +188,7 @@ class _Wetter(MitOrt):
         m.grund("#5d7a99", "#95abc0")
         m.f.text, m.f.text2, m.f.text3 = W, W2, (1, 1, 1, .6)
         if getattr(self, "q", None) is not None and self.q.fehler:
-            m.leer("wifi-off", _("Kein Wetter"), _("Keine Verbindung ins Internet"))
+            m.leer("wifi-off", _("Kein Wetter"), _("Der Wetterdienst ist gerade nicht erreichbar."))
         else:
             m.leer("cloud-sun", self.ort()["name"], _("Lädt …"))
 

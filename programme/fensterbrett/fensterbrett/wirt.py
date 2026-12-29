@@ -159,6 +159,9 @@ class Wirt:
             x0, y0 = x0 + g0.x - g1.x, y0 + g0.y - g1.y
         animieren(k, .16, lambda t: self.hinlegen(k, round(x0 + (x - x0) * t), round(y0 + (y - y0) * t), schirm), danach)
 
+    def umriss(self, k):
+        """Form des Fensters einer Kachel, wenn es keine durchsichtigen Fenster gibt"""
+
     def bearbeiten_an(self, an):
         self.bearbeiten = an
         for k in self.kacheln:
