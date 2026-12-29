@@ -1,0 +1,512 @@
+--- lib/meson.build
++++ lib/meson.build
+@@ -10,7 +10,10 @@
+     'launcher.vapi',
+     'dbus-menu-importer.vapi',
+     'launcher.c',
+-    'launcher.h'
++    'launcher.h',
++    'boskoop-beenden.vapi',
++    'boskoop-beenden.c',
++    'boskoop-beenden.h'
+ )
+ 
+ bamf_src = files(
+@@ -47,7 +50,7 @@
+     endif
+ endforeach
+ 
+-appmenu_deps = [giounix, gtk, importer_dep, posix_dep]
++appmenu_deps = [giounix, gtk, importer_dep, posix_dep, dependency('x11')]
+ appmenu_cflags = []
+ if backend_bamf
+     sources += bamf_src
+--- lib/helper-dbus.vala
++++ lib/helper-dbus.vala
+@@ -31,6 +31,8 @@
+         public abstract int start_service_by_name(string service, int flags) throws Error;
+         public abstract string[] list_activatable_names() throws Error;
+     }
++    /* boskoop: beendet das Programm, dessen Menue gerade gezeigt wird (appmenu-bamf.vala, boskoop-beenden.c) */
++    internal delegate void BoskoopBeenden();
+     internal class DBusAppMenu : Helper
+     {
+         private const string UNITY_QUICKLISTS_KEY = "X-Ayatana-Desktop-Shortcuts";
+@@ -43,6 +45,8 @@
+         private DesktopAppInfo? info = null;
+         private string? connection = null;
+         private unowned MenuWidget widget;
++        private SimpleActionGroup configurator;
++        private BoskoopBeenden? boskoop_beenden_fn = null;
+         private GLib.Menu all_menu = new GLib.Menu();
+ 
+         private const GLib.ActionEntry[] entries =
+@@ -63,15 +67,15 @@
+         public DBusAppMenu(MenuWidget w, string? name, string? connection, DesktopAppInfo? info)
+         {
+             this.widget = w;
+-            var configurator = new SimpleActionGroup();
++            configurator = new SimpleActionGroup();
+             configurator.add_action_entries(entries,this);
+             var builder = new Builder.from_resource("/org/vala-panel/appmenu/desktop-menus.ui");
+             builder.set_translation_domain(Config.GETTEXT_PACKAGE);
+             unowned GLib.Menu menu = builder.get_object("appmenu-stub") as GLib.Menu;
+             if(connection != null)
+                 this.connection = connection;
+-            else
+-                (configurator.lookup_action("quit") as SimpleAction).set_enabled(false);
++            /* boskoop: geht erst, wenn bekannt ist, was zu beenden ist (boskoop_beenden_mit) */
++            (configurator.lookup_action("quit") as SimpleAction).set_enabled(false);
+             if (info != null)
+             {
+                 this.info = info;
+@@ -127,11 +131,13 @@
+         }
+         private void activate_quit(GLib.SimpleAction action, Variant? param)
+         {
+-            try {
+-                Posix.kill((Posix.pid_t)dbus.get_connection_unix_process_id(this.connection), Posix.SIGQUIT);
+-            } catch (Error e) {
+-                stderr.printf("%s\n",e.message);
+-            }
++            if (boskoop_beenden_fn != null)
++                boskoop_beenden_fn();
++        }
++        public void boskoop_beenden_mit(owned BoskoopBeenden fn)
++        {
++            boskoop_beenden_fn = (owned) fn;
++            (configurator.lookup_action("quit") as SimpleAction).set_enabled(true);
+         }
+         private void activate_action(GLib.SimpleAction action, Variant? param)
+         {
+--- lib/helper-dbusmenu.vala
++++ lib/helper-dbusmenu.vala
+@@ -24,7 +24,7 @@
+     internal class DBusMenuHelper: Helper
+     {
+         private DBusMenu.Importer importer = null;
+-        private Helper dbus_helper = null;
++        public DBusAppMenu? dbus_helper = null;
+         private ulong connect_handler = 0;
+         public DBusMenuHelper(MenuWidget w, string name, ObjectPath path, string? title, DesktopAppInfo? info)
+         {
+--- lib/helper-menumodel.vala
++++ lib/helper-menumodel.vala
+@@ -23,7 +23,7 @@
+ {
+     internal class MenuModelHelper: Helper
+     {
+-        private Helper dbus_helper = null;
++        public DBusAppMenu? dbus_helper = null;
+         public MenuModelHelper(MenuWidget w,
+                                string? gtk_unique_bus_name,
+                                string? app_menu_path,
+--- lib/appmenu-bamf.vala
++++ lib/appmenu-bamf.vala
+@@ -21,6 +21,25 @@
+ 
+ namespace Appmenu
+ {
++    /* boskoop: "Beenden" schliesst alle Fenster des Programms wie am Mac, statt SIGQUIT an den Prozess hinter der
++     * D-Bus-Verbindung zu schicken (bei Flatpaks nur der Vermittler). Die Fenster werden erst beim Klick geholt. */
++    private void boskoop_beenden_einrichten(DBusAppMenu? menue, Bamf.Application? app, DesktopAppInfo? info, string? bus, string? pfad)
++    {
++        if (menue == null || app == null)
++            return;
++        bool ganz = info != null && !info.get_nodisplay();
++        menue.boskoop_beenden_mit(() => {
++            uint32[] fenster = {};
++            uint32[] pids = {};
++            foreach (unowned Bamf.Window w in app.get_windows())
++            {
++                fenster += w.get_xid();
++                if (w.get_window_type() != Bamf.WindowType.DESKTOP)
++                    pids += w.get_pid();
++            }
++            boskoop_beenden(fenster, pids, bus, pfad, ganz);
++        });
++    }
+     DBusMenuHelper get_dbus_menu_helper_with_bamf(MenuWidget w, string name, ObjectPath path, Bamf.Application? app)
+     {
+         string? title = null;
+@@ -36,7 +55,9 @@
+         }
+         if (title == null && app != null)
+             title = app.get_name();
+-        return new DBusMenuHelper(w,name,path,title,info);
++        var h = new DBusMenuHelper(w,name,path,title,info);
++        boskoop_beenden_einrichten(h.dbus_helper,app,info,null,null);
++        return h;
+     }
+     MenuModelHelper get_menu_model_helper_with_bamf(MenuWidget w, Bamf.Window window, Bamf.Application? app)
+     {
+@@ -61,7 +82,9 @@
+             title = app.get_name();
+         if (title == null)
+             title = window.get_name();
+-        return new MenuModelHelper(w,gtk_unique_bus_name,app_menu_path,menubar_path,application_path,window_path,unity_path,title,info);
++        var h = new MenuModelHelper(w,gtk_unique_bus_name,app_menu_path,menubar_path,application_path,window_path,unity_path,title,info);
++        boskoop_beenden_einrichten(h.dbus_helper,app,info,gtk_unique_bus_name,application_path);
++        return h;
+     }
+     DBusAppMenu get_stub_helper_with_bamf(MenuWidget w, Bamf.Application app)
+     {
+@@ -75,7 +98,9 @@
+         }
+         if (title == null)
+             title = app.get_name();
+-        return new DBusAppMenu(w,title,null,info);
++        var h = new DBusAppMenu(w,title,null,info);
++        boskoop_beenden_einrichten(h,app,info,null,null);
++        return h;
+     }
+     internal class BackendImpl : Backend
+     {
+--- lib/boskoop-beenden.h
++++ lib/boskoop-beenden.h
+@@ -0,0 +1,6 @@
++#ifndef BOSKOOP_BEENDEN_H
++#define BOSKOOP_BEENDEN_H
++#include <glib.h>
++void boskoop_beenden(const guint32 *fenster, int n_fenster, const guint32 *pids, int n_pids,
++                     const char *bus, const char *pfad, gboolean ganz);
++#endif
+--- lib/boskoop-beenden.vapi
++++ lib/boskoop-beenden.vapi
+@@ -0,0 +1,2 @@
++[CCode (cheader_filename="boskoop-beenden.h", cname="boskoop_beenden")]
++internal extern void boskoop_beenden([CCode (array_length_type="int")] uint32[] fenster, [CCode (array_length_type="int")] uint32[] pids, string? bus, string? pfad, bool ganz);
+--- lib/boskoop-beenden.c
++++ lib/boskoop-beenden.c
+@@ -0,0 +1,331 @@
++/* boskoop: "Beenden" im Programm-Menue wie am Mac.
++ *
++ * Frueher schickte das Modul SIGQUIT an den Prozess hinter der D-Bus-Verbindung. Das ging bei vielen Programmen
++ * schief: bei Flatpaks steckt dahinter nur der Vermittler xdg-dbus-proxy (das Programm lief weiter), manche
++ * Programme uebergehen das Signal, ohne eigenes Menue war der Eintrag grau, und wo es wirkte, stuerzte das
++ * Programm ab, ohne nach nicht gesicherten Aenderungen zu fragen.
++ *
++ * Jetzt: 1. bietet das Programm selbst "app.quit" an, wird das benutzt; 2. sonst werden alle seine Fenster
++ * hoeflich geschlossen (auch minimierte und mit dem roten Knopf versteckte); 3. ist danach kein Fenster mehr da und
++ * der Prozess laeuft im Hintergrund weiter, bekommt er SIGTERM. Fragt das Programm nach (Sichern?), bleibt ein
++ * Fenster offen: das kommt nach vorne, beendet wird dann nichts. */
++#include "boskoop-beenden.h"
++#include <gio/gio.h>
++#include <gdk/gdkx.h>
++#include <X11/Xatom.h>
++#include <signal.h>
++#include <string.h>
++#include <unistd.h>
++
++#define TAKT_MS 500
++#define NACHFRAGE_TAKTE 5       /* so lange darf ein Programm zum Schliessen brauchen, dann nach vorne holen */
++#define ENDE_TAKTE 10           /* so lange ohne Fenster, dann SIGTERM */
++#define AUFGEBEN_TAKTE 240
++
++typedef struct {
++    guint32 *fenster;
++    gboolean *klein;            /* war beim Klick schon minimiert */
++    int n_fenster;
++    guint32 *pids;
++    guint64 *starts;
++    int n_pids;
++    gboolean ganz, geholt;
++    int takte, ohne_fenster;
++} Auftrag;
++
++static Display *dpy(void) { return GDK_DISPLAY_XDISPLAY(gdk_display_get_default()); }
++
++static gulong *eigenschaft(Window w, const char *name, Atom typ, gulong *anzahl)
++{
++    Atom t;
++    int format;
++    gulong rest;
++    guchar *daten = NULL;
++    *anzahl = 0;
++    gdk_x11_display_error_trap_push(gdk_display_get_default());
++    if (XGetWindowProperty(dpy(), w, XInternAtom(dpy(), name, False), 0, 4096, False, typ, &t, &format, anzahl, &rest,
++                           &daten) != Success)
++        daten = NULL;
++    gdk_x11_display_error_trap_pop_ignored(gdk_display_get_default());
++    if (daten && (format != 32 || *anzahl == 0)) {
++        XFree(daten);
++        daten = NULL;
++    }
++    if (!daten)
++        *anzahl = 0;
++    return (gulong *)daten;
++}
++
++static gboolean in_liste(const guint32 *liste, int n, gulong wert)
++{
++    for (int i = 0; i < n; i++)
++        if (liste[i] == wert)
++            return TRUE;
++    return FALSE;
++}
++
++static gboolean minimiert(Window w)
++{
++    gulong n;
++    gulong *zustand = eigenschaft(w, "WM_STATE", XInternAtom(dpy(), "WM_STATE", False), &n);
++    gboolean ja = zustand && zustand[0] == IconicState;
++    if (zustand)
++        XFree(zustand);
++    return ja;
++}
++
++/* Manche Programme (KeePassXC, Chat-Programme) legen ihr Fenster beim Schliessen nur ab: das zaehlt als zu */
++static gboolean nur_abgelegt(const Auftrag *a, gulong w)
++{
++    for (int i = 0; i < a->n_fenster; i++)
++        if (a->fenster[i] == w)
++            return !a->klein[i] && minimiert(w);
++    return FALSE;
++}
++
++/* Schreibtisch und Leisten gehoeren nie dazu */
++static gboolean normales_fenster(Window w)
++{
++    gulong n;
++    gulong *typ = eigenschaft(w, "_NET_WM_WINDOW_TYPE", XA_ATOM, &n);
++    gboolean ja = !typ || (typ[0] != XInternAtom(dpy(), "_NET_WM_WINDOW_TYPE_DESKTOP", False)
++                           && typ[0] != XInternAtom(dpy(), "_NET_WM_WINDOW_TYPE_DOCK", False));
++    if (typ)
++        XFree(typ);
++    return ja;
++}
++
++static void botschaft(Window w, const char *name, long l0, long l1)
++{
++    XEvent e;
++    memset(&e, 0, sizeof e);
++    e.xclient.type = ClientMessage;
++    e.xclient.window = w;
++    e.xclient.message_type = XInternAtom(dpy(), name, False);
++    e.xclient.format = 32;
++    e.xclient.data.l[0] = l0;
++    e.xclient.data.l[1] = l1;
++    gdk_x11_display_error_trap_push(gdk_display_get_default());
++    XSendEvent(dpy(), DefaultRootWindow(dpy()), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
++    XFlush(dpy());
++    gdk_x11_display_error_trap_pop_ignored(gdk_display_get_default());
++}
++
++static void fenster_schliessen(Auftrag *a)
++{
++    for (int i = 0; i < a->n_fenster; i++) {
++        gulong n;
++        gulong *eltern = eigenschaft(a->fenster[i], "WM_TRANSIENT_FOR", XA_WINDOW, &n);
++        /* Dialoge gehen mit ihrem Hauptfenster zu */
++        if (!eltern || !in_liste(a->fenster, a->n_fenster, eltern[0]))
++            botschaft(a->fenster[i], "_NET_CLOSE_WINDOW", CurrentTime, 2);
++        if (eltern)
++            XFree(eltern);
++    }
++}
++
++/* Startzeit des Prozesses: dieselbe PID kann inzwischen einem anderen gehoeren. 0 = laeuft nicht mehr */
++static guint64 startzeit(guint32 pid)
++{
++    char *pfad = g_strdup_printf("/proc/%u/stat", pid), *inhalt = NULL, *p;
++    guint64 start = 0;
++    if (g_file_get_contents(pfad, &inhalt, NULL, NULL) && (p = strrchr(inhalt, ')')) && p[1] == ' ' && p[2] != 'Z') {
++        char **teile = g_strsplit(p + 2, " ", 21);
++        if (g_strv_length(teile) > 19)
++            start = g_ascii_strtoull(teile[19], NULL, 10);
++        g_strfreev(teile);
++    }
++    g_free(inhalt);
++    g_free(pfad);
++    return start;
++}
++
++/* Zeigt der Prozess irgendein Fenster? In Flatpaks steht in _NET_WM_PID die Nummer von innen: alle aus NSpid zaehlen */
++static gboolean hat_fenster(const Auftrag *a, guint32 pid)
++{
++    char *pfad = g_strdup_printf("/proc/%u/status", pid), *inhalt = NULL, *p;
++    char **nummern = NULL;
++    gboolean ja = FALSE;
++    gulong n;
++    gulong *liste = eigenschaft(DefaultRootWindow(dpy()), "_NET_CLIENT_LIST", XA_WINDOW, &n);
++    if (g_file_get_contents(pfad, &inhalt, NULL, NULL) && (p = strstr(inhalt, "\nNSpid:"))) {
++        char *ende = strchr(p + 1, '\n');
++        if (ende)
++            *ende = '\0';
++        nummern = g_strsplit_set(p + 7, " \t", -1);
++    }
++    for (gulong i = 0; i < n && !ja; i++) {
++        gulong m;
++        if (nur_abgelegt(a, liste[i]))
++            continue;
++        gulong *wert = eigenschaft(liste[i], "_NET_WM_PID", XA_CARDINAL, &m);
++        if (!wert)
++            continue;
++        ja = wert[0] == pid;
++        for (char **z = nummern; z && *z && !ja; z++)
++            ja = **z && g_ascii_strtoull(*z, NULL, 10) == wert[0];
++        XFree(wert);
++    }
++    if (liste)
++        XFree(liste);
++    g_strfreev(nummern);
++    g_free(inhalt);
++    g_free(pfad);
++    return ja;
++}
++
++/* Teile des Systems laufen auch ohne Fenster weiter. Firefox, Thunderbird und LibreOffice beenden sich nach dem
++ * letzten Fenster selbst und sichern dabei noch, auf alten Macs dauert das: nicht dazwischenfunken. */
++static gboolean bleibt(guint32 pid)
++{
++    static const char *namen[] = { "boskoop", "xfce4-", "xfce-", "xfdesktop", "xfwm4", "xfsettingsd", "thunar", "plank",
++        "nm-applet", "blueman", "tuxsitter", "toshy", "gnome-keyring", "polkit", "firefox", "thunderbird", "betterbird",
++        "soffice", "libreoffice", NULL };
++    char *pfad = g_strdup_printf("/proc/%u/cmdline", pid), *inhalt = NULL;
++    gsize laenge = 0;
++    gboolean ja = pid <= 1 || pid == (guint32)getpid();
++    if (!g_file_get_contents(pfad, &inhalt, &laenge, NULL) || laenge == 0)
++        ja = TRUE;
++    /* nur das Programm und, bei Skripten (python3 /usr/bin/xyz), das erste Argument ansehen */
++    for (gsize i = 0, teil = 0; !ja && i < laenge && teil < 2; i += strlen(inhalt + i) + 1, teil++) {
++        char *name = g_path_get_basename(inhalt + i), *klein = g_ascii_strdown(name, -1);
++        for (const char **n = namen; *n && !ja; n++)
++            ja = g_str_has_prefix(klein, *n);
++        g_free(klein);
++        g_free(name);
++    }
++    g_free(inhalt);
++    g_free(pfad);
++    return ja;
++}
++
++static void auftrag_weg(gpointer daten)
++{
++    Auftrag *a = daten;
++    g_free(a->fenster);
++    g_free(a->klein);
++    g_free(a->pids);
++    g_free(a->starts);
++    g_free(a);
++}
++
++static gboolean nachsehen(gpointer daten)
++{
++    Auftrag *a = daten;
++    gulong n;
++    gulong *liste = eigenschaft(DefaultRootWindow(dpy()), "_NET_CLIENT_LIST", XA_WINDOW, &n);
++    Window offen = None;
++    if (!liste)
++        return G_SOURCE_REMOVE;
++    /* der neueste Eintrag zuletzt: ein Dialog, der nachfragt, steht hinter seinem Fenster */
++    for (gulong i = 0; i < n; i++) {
++        gulong m;
++        gulong *eltern = eigenschaft(liste[i], "WM_TRANSIENT_FOR", XA_WINDOW, &m);
++        if ((in_liste(a->fenster, a->n_fenster, liste[i]) && !nur_abgelegt(a, liste[i]))
++            || (eltern && in_liste(a->fenster, a->n_fenster, eltern[0])))
++            offen = liste[i];
++        if (eltern)
++            XFree(eltern);
++    }
++    XFree(liste);
++    a->takte++;
++    if (offen != None) {
++        a->ohne_fenster = 0;
++        if (!a->geholt && a->takte >= NACHFRAGE_TAKTE) {
++            a->geholt = TRUE;
++            botschaft(offen, "_NET_ACTIVE_WINDOW", 2, CurrentTime);
++        }
++        return a->takte < AUFGEBEN_TAKTE ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
++    }
++    if (!a->ganz)
++        return G_SOURCE_REMOVE;
++    if (++a->ohne_fenster < ENDE_TAKTE)
++        return G_SOURCE_CONTINUE;
++    for (int i = 0; i < a->n_pids; i++)
++        if (a->starts[i] && startzeit(a->pids[i]) == a->starts[i] && !bleibt(a->pids[i]) && !hat_fenster(a, a->pids[i]))
++            kill((pid_t)a->pids[i], SIGTERM);
++    return G_SOURCE_REMOVE;
++}
++
++static void quit_fertig(GObject *quelle, GAsyncResult *res, gpointer daten)
++{
++    GVariant *antwort = g_dbus_connection_call_finish(G_DBUS_CONNECTION(quelle), res, NULL);
++    /* Fehler heisst auch: das Programm war schon weg, bevor es antworten konnte. Schliessen schadet dann nicht. */
++    if (antwort)
++        g_variant_unref(antwort);
++    else
++        fenster_schliessen(daten);
++    g_timeout_add_full(G_PRIORITY_DEFAULT, TAKT_MS, nachsehen, daten, auftrag_weg);
++}
++
++typedef struct { Auftrag *a; char *bus, *pfad; } Frage;
++
++static void quit_gefragt(GObject *quelle, GAsyncResult *res, gpointer daten)
++{
++    Frage *f = daten;
++    GVariant *antwort = g_dbus_connection_call_finish(G_DBUS_CONNECTION(quelle), res, NULL);
++    gboolean kann = FALSE;
++    if (antwort) {
++        gboolean an = FALSE;
++        const char *typ = NULL;
++        GVariant *zustand = NULL;
++        g_variant_get(antwort, "((b&g@av))", &an, &typ, &zustand);
++        kann = an && typ && !*typ;
++        g_variant_unref(zustand);
++    }
++    if (kann) {
++        GVariantBuilder leer, daten2;
++        g_variant_builder_init(&leer, G_VARIANT_TYPE("av"));
++        g_variant_builder_init(&daten2, G_VARIANT_TYPE("a{sv}"));
++        g_variant_builder_add(&daten2, "{sv}", "desktop-startup-id", g_variant_new_string(""));
++        g_dbus_connection_call(G_DBUS_CONNECTION(quelle), f->bus, f->pfad, "org.gtk.Actions", "Activate",
++                               g_variant_new("(sava{sv})", "quit", &leer, &daten2), NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START,
++                               2000, NULL, quit_fertig, f->a);
++    } else {
++        fenster_schliessen(f->a);
++        g_timeout_add_full(G_PRIORITY_DEFAULT, TAKT_MS, nachsehen, f->a, auftrag_weg);
++    }
++    if (antwort)
++        g_variant_unref(antwort);
++    g_free(f->bus);
++    g_free(f->pfad);
++    g_free(f);
++}
++
++void boskoop_beenden(const guint32 *fenster, int n_fenster, const guint32 *pids, int n_pids, const char *bus,
++                     const char *pfad, gboolean ganz)
++{
++    GDBusConnection *verbindung;
++    Auftrag *a;
++    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default()))
++        return;
++    a = g_new0(Auftrag, 1);
++    a->fenster = g_new0(guint32, n_fenster + 1);
++    a->klein = g_new0(gboolean, n_fenster + 1);
++    for (int i = 0; i < n_fenster; i++)
++        if (normales_fenster(fenster[i])) {
++            a->klein[a->n_fenster] = minimiert(fenster[i]);
++            a->fenster[a->n_fenster++] = fenster[i];
++        }
++    a->pids = g_new0(guint32, n_pids + 1);
++    a->starts = g_new0(guint64, n_pids + 1);
++    for (int i = 0; i < n_pids; i++)
++        if (pids[i] > 1 && !in_liste(a->pids, a->n_pids, pids[i])) {
++            a->starts[a->n_pids] = startzeit(pids[i]);
++            a->pids[a->n_pids++] = pids[i];
++        }
++    a->ganz = ganz;
++    verbindung = bus && pfad ? g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL) : NULL;
++    if (verbindung) {
++        Frage *f = g_new0(Frage, 1);
++        f->a = a;
++        f->bus = g_strdup(bus);
++        f->pfad = g_strdup(pfad);
++        g_dbus_connection_call(verbindung, bus, pfad, "org.gtk.Actions", "Describe", g_variant_new("(s)", "quit"),
++                               G_VARIANT_TYPE("((bgav))"), G_DBUS_CALL_FLAGS_NO_AUTO_START, 1000, NULL, quit_gefragt, f);
++        g_object_unref(verbindung);
++        return;
++    }
++    fenster_schliessen(a);
++    g_timeout_add_full(G_PRIORITY_DEFAULT, TAKT_MS, nachsehen, a, auftrag_weg);
++}
