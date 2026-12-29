@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Sofakino (EN: Couch Cinema): Filme, Musik und Fotos im Vollbild, bedient vom Sofa aus (wie früher Front Row am Mac).
+  boskoop-kino                    öffnen
+  boskoop-kino --fernbedienung    dasselbe von der Menü-Taste der Apple-Fernbedienung aus (Schalter beachten)
+Der Code liegt in /usr/lib/boskoop/kino (im Repo: programme/kino/kino)."""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isfile(os.path.join(ort, "kino", "app.py")):
+        sys.path.insert(0, ort)
+        break
+
+from kino.app import main  # noqa: E402
+
+sys.exit(main())

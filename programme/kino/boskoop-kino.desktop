@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Couch Cinema
+Name[de]=Sofakino
+GenericName=Movies, music and photos in full screen
+GenericName[de]=Filme, Musik und Fotos im Vollbild
+Comment=Watch movies, listen to music and browse photos from the couch, with the old Apple Remote (like Front Row on the Mac)
+Comment[de]=Filme, Musik und Fotos vom Sofa aus, auch mit der alten Apple-Fernbedienung (wie Front Row am Mac)
+Keywords=Front Row;FrontRow;Apple Remote;Remote;Fernbedienung;Infrarot;Kino;Cinema;TV;Fernseher;Film;Filme;Movie;Movies;Mediacenter;Media Center;Diashow;Slideshow;Sofakino;Couch Cinema;
+Exec=/usr/local/bin/boskoop-kino
+Icon=boskoop-kino
+Terminal=false
+StartupNotify=true
+StartupWMClass=boskoop-kino
+Categories=AudioVideo;Video;Audio;Player;

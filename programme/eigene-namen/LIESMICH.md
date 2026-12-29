@@ -13,6 +13,7 @@ boskoop benutzt für seine eigenen Funktionen keine Markennamen von Apple, sonde
 | AirDrop (LocalSend) | Brieftaube | Carrier Pigeon |
 | VoiceOver | Vorleser | Screen Reader |
 | Vorschau (Preview) | Schaukasten | Showcase |
+| Front Row (bis 2011) | Sofakino | Couch Cinema |
 | Notizen (Notes) | Zettelkasten | Slip Box |
 | Scrapbook (System 1 bis Mac OS 9) | Sammelalbum | Scrapbook |
 

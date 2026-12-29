@@ -120,6 +120,16 @@ if [ -x /usr/local/sbin/boskoop-isight ] && [ "$(/usr/local/sbin/boskoop-isight 
     udevadm control --reload >/dev/null 2>&1 || true
     systemctl --no-block start boskoop-isight.service >/dev/null 2>&1 || true
 fi
+# Alte Apple-Fernbedienung: Regel fuer den Infrarot-Empfaenger gleich anwenden (sonst erst nach dem naechsten Start)
+if [ -d /run/systemd/system ]; then
+    for e in /sys/class/input/event*; do
+        [ "$(cat "$e/device/id/vendor" 2>/dev/null)" = 05ac ] || continue
+        case "$(cat "$e/device/id/product" 2>/dev/null)" in 8240|1440|8241|8242|8243)
+            udevadm control --reload >/dev/null 2>&1 || true
+            udevadm trigger --action=change "$e" >/dev/null 2>&1 || true ;;
+        esac
+    done
+fi
 # Studio 1810: ist es gerade angesteckt oder war der Treiber schon eingerichtet, gleich die aktuelle Fassung bauen
 # (im Hintergrund, rund 2 Minuten)
 if [ -d /run/systemd/system ]; then

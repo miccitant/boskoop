@@ -165,6 +165,16 @@ put $KK/boskoop-fotobox usr/local/bin/boskoop-fotobox 755
 put $KK/boskoop-fotobox.desktop usr/local/share/applications/boskoop-fotobox.desktop 644
 for f in "$KK"/knipskiste/*.py; do put "$f" "usr/lib/boskoop/knipskiste/$(basename "$f")" 644; done
 put $C/programme/pixel-symbole/symbole/fotobox.svg usr/share/icons/hicolor/scalable/apps/boskoop-fotobox.svg 644
+# Sofakino: Filme, Musik und Fotos im Vollbild (wie Front Row), libmpv kommt mit Celluloid; alte Apple-Fernbedienung
+KI=$C/programme/kino
+put $KI/boskoop-kino usr/local/bin/boskoop-kino 755
+put $KI/boskoop-kino.desktop usr/local/share/applications/boskoop-kino.desktop 644
+for f in "$KI"/kino/*.py; do put "$f" "usr/lib/boskoop/kino/$(basename "$f")" 644; done
+put $C/programme/pixel-symbole/symbole/kino.svg usr/share/icons/hicolor/scalable/apps/boskoop-kino.svg 644
+put $KI/boskoop-fernbedienung usr/local/bin/boskoop-fernbedienung 755
+put $KI/boskoop-fernbedienung.desktop etc/xdg/autostart/boskoop-fernbedienung.desktop 644
+put $KI/70-boskoop-fernbedienung.rules etc/udev/rules.d/70-boskoop-fernbedienung.rules 644
+
 # Zettelkasten: Notizen mit Ordnern, Bildern und Checklisten (wie Notizen am Mac), gespeichert als Markdown-Dateien
 ZK=$C/programme/notizen
 put $ZK/boskoop-notizen usr/local/bin/boskoop-notizen 755
@@ -739,6 +749,9 @@ compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/schaukasten"
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/knipskiste",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/knipskiste"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/kino",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/kino"
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/notizen",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/notizen"

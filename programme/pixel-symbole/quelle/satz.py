@@ -330,6 +330,21 @@ neu('fotobox', BEERE, [
     "#######...",
 ], {'#': CREME, 'o': GOLD})
 
+# ---------- Sofakino: das Sofa, von vorn, mit einem Kissen ----------
+neu('kino', PETROL, [
+    "..########..",
+    ".##########.",
+    ".#####.####.",
+    "..####.####.",
+    "##.######.##",
+    "##.###oo#.##",
+    "##.###oo#.##",
+    "##........##",
+    "############",
+    "############",
+    ".##.......#.",
+], {'#': CREME, 'o': ORANGE})
+
 # ---------- Sammelalbum: Album mit Ringen, darin ein eingeklebtes Bild (Berg und Sonne) ----------
 neu('sammelalbum', PETROL, [
     "..#########.",

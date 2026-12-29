@@ -203,6 +203,17 @@ def fotobox(b):
 
 
 @motiv(TANNE)
+def kino(b):
+    # Sofa von vorn: Lehne, Sitz, Armlehnen, Beine; das Pixel ist das Kissen
+    b.d(verlauf('sl', (0, '#ffffff'), (1, '#dfeae4')), verlauf('sa', (0, '#ffffff'), (1, '#c9dad1')))
+    b.hoch(rund(142, 364, 26, 40, 10, '#1d3b30') + rund(344, 364, 26, 40, 10, '#1d3b30')
+           + rund(116, 134, 280, 200, 54, 'url(#sl)'))
+    b += strich('M256 152V262', '#b7cdc1', 7)
+    b.hoch(rund(120, 262, 272, 112, 26, 'url(#sa)') + rund(74, 214, 82, 164, 38, '#ffffff') + rund(356, 214, 82, 164, 38, '#ffffff'))
+    b += pixel(292, 210, PORANGE, 56)
+
+
+@motiv(TANNE)
 def sammelalbum(b):
     b.d(verlauf('hi', (0, '#74bdf5'), (1, '#d8efff')), '<clipPath id="sc"><rect x="184" y="152" width="196" height="152"/></clipPath>')
     b.hoch(rund(108, 92, 316, 328, 26, 'url(#c)'))

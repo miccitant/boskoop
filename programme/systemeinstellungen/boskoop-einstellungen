@@ -7240,6 +7240,14 @@ def bereich_tastatur(fenster):
                                  "zusätzlich die fn-Taste."))
         s.pack_start(gruppe(fn_sw, titel=_("Funktionstasten")), False, False, 0)
         s.pack_start(fn_meldung, False, False, 0)
+    fern = run("boskoop-fernbedienung", "status").strip() if have("boskoop-fernbedienung") else ""
+    if fern in ("an", "aus"):          # nur Macs mit Infrarot-Empfaenger
+        s.pack_start(gruppe(schalter(
+            _("Apple-Fernbedienung verwenden"), fern == "an",
+            lambda v: start("boskoop-fernbedienung", "an" if v else "aus"),
+            unter=_("Die Menü-Taste öffnet das Sofakino, die anderen steuern Musik und Lautstärke. Ausschalten hilft, "
+                    "wenn die Fernbedienung eines Apple TV auch den Mac steuert.")),
+            titel=_("Fernbedienung")), False, False, 0)
     s.pack_start(knopfleiste(programm_knopf(_("Tastaturkurzbefehle …"), "xfce-keyboard-settings",
                                             befehle=["xfce4-keyboard-settings"])), False, False, 0)
     return s
@@ -9490,7 +9498,7 @@ BEREICHE = [
       bereich_internetaccounts),
      ("passwoerter", _("Passwörter"), "grau", "dialog-password-symbolic", _("passwörter keepass schlüssel"),
       bereich_passwoerter)],
-    [("tastatur", _("Tastatur"), "grau", "input-keyboard-symbolic", _("tastatur tasten kurzbefehle umlaute"),
+    [("tastatur", _("Tastatur"), "grau", "input-keyboard-symbolic", _("tastatur tasten kurzbefehle umlaute fernbedienung"),
       bereich_tastatur),
      ("trackpad", _("Trackpad"), "grau", "input-touchpad-symbolic",
       _("trackpad scrollen tippen gesten schwung regler"), bereich_trackpad),
