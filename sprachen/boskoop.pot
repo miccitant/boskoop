@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 18:13+0000\n"
+"POT-Creation-Date: 2026-12-29 18:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -292,6 +292,11 @@ msgstr ""
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2314
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2358
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:209
+#: programme/notizen/notizen/fenster.py:521
+#: programme/notizen/notizen/fenster.py:540
+#: programme/notizen/notizen/fenster.py:1041
+#: programme/notizen/notizen/fenster.py:1054
+#: programme/notizen/notizen/fenster.py:1136
 #: programme/obstkorb/boskoop-obstkorb:2249
 #: programme/obstkorb/boskoop-programm-entfernen:184
 #: programme/papierkorb/boskoop-papierkorb-leeren:66
@@ -407,7 +412,7 @@ msgstr ""
 #: programme/aufraeumen/boskoop-aufraeumen:65
 #: programme/fremde-programme/boskoop-appimage:38
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1194
 #: programme/systemeinstellungen/boskoop-einstellungen:4683
 #: programme/systemeinstellungen/boskoop-einstellungen:4753
 msgid "Programme"
@@ -694,9 +699,10 @@ msgid "App Store"
 msgstr ""
 
 #: programme/appstore/boskoop-appstore:220
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:963
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1154
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:978
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1169
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:625
+#: programme/notizen/notizen/fenster.py:220
 #: programme/obstkorb/boskoop-obstkorb:489
 #: programme/sammelalbum/sammelalbum/app.py:842
 #: programme/schaukasten/schaukasten/app.py:207
@@ -730,6 +736,7 @@ msgstr ""
 #: programme/knipskiste/knipskiste/app.py:898
 #: programme/knipskiste/knipskiste/app.py:1083
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:408
+#: programme/notizen/notizen/fenster.py:1122
 #: programme/obstkorb/boskoop-obstkorb:2123
 #: programme/pfluecker/boskoop-pfluecker:396
 #: programme/pfluecker/boskoop-pfluecker:542
@@ -2010,6 +2017,7 @@ msgstr ""
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1667
 #: programme/fremde-programme/boskoop-flatpak:541
+#: programme/notizen/notizen/app.py:156
 #: programme/schaukasten/schaukasten/app.py:192
 msgid "Schließen"
 msgstr ""
@@ -2237,7 +2245,7 @@ msgid "Weitere Daten übernehmen"
 msgstr ""
 
 #: programme/fensterbrett/boskoop-fensterbrett:41
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1194
 #: programme/systemeinstellungen/boskoop-einstellungen:4684
 msgid "Rechner"
 msgstr ""
@@ -2437,6 +2445,7 @@ msgid "Lege es in Programme …"
 msgstr ""
 
 #: programme/fremde-programme/boskoop-appimage:342
+#: programme/notizen/notizen/fenster.py:598
 #, python-format
 msgid "Das hat nicht geklappt: %s"
 msgstr ""
@@ -2472,6 +2481,7 @@ msgid ""
 msgstr ""
 
 #: programme/fremde-programme/boskoop-flatpak:435
+#: programme/notizen/notizen/fenster.py:1085
 msgid "Hinzufügen"
 msgstr ""
 
@@ -2714,6 +2724,7 @@ msgid ""
 msgstr ""
 
 #: programme/fremde-programme/boskoop-installieren:358
+#: programme/notizen/notizen/fenster.py:1171
 #: programme/obstkorb/boskoop-obstkorb:2247
 #: programme/obstkorb/boskoop-programm-entfernen:134
 #: programme/passwort/boskoop-passwort.c:472
@@ -2961,6 +2972,7 @@ msgid "In der Spürnase zeigen"
 msgstr ""
 
 #: programme/iphone-fotos/boskoop-iphone-fotos:785
+#: programme/notizen/notizen/fenster.py:1136
 msgid "Importieren"
 msgstr ""
 
@@ -2980,6 +2992,10 @@ msgstr ""
 #: programme/knipskiste/knipskiste/app.py:206
 #: programme/knipskiste/knipskiste/app.py:898
 #: programme/knipskiste/knipskiste/app.py:1084
+#: programme/notizen/notizen/app.py:153
+#: programme/notizen/notizen/fenster.py:491
+#: programme/notizen/notizen/fenster.py:728
+#: programme/notizen/notizen/fenster.py:1124
 #: programme/sammelalbum/sammelalbum/app.py:827
 #: programme/sammelalbum/sammelalbum/app.py:836
 msgid "In Spürnase zeigen"
@@ -3192,6 +3208,7 @@ msgid "Ordner mit allen Aufnahmen"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1090
+#: programme/notizen/notizen/app.py:150
 #: programme/sammelalbum/sammelalbum/app.py:835
 #: programme/schaukasten/schaukasten/app.py:189
 msgid "Ablage"
@@ -3210,6 +3227,7 @@ msgid "Fotostreifen (4 Fotos)"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1099
+#: programme/notizen/notizen/app.py:172
 #: programme/sammelalbum/sammelalbum/app.py:843
 #: programme/schaukasten/schaukasten/app.py:208
 #: programme/systemeinstellungen/boskoop-einstellungen:5593
@@ -3234,6 +3252,7 @@ msgid "Kamera"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1109
+#: programme/notizen/notizen/app.py:173
 #: programme/sammelalbum/sammelalbum/app.py:847
 #: programme/schaukasten/schaukasten/app.py:226
 #: programme/systemeinstellungen/boskoop-einstellungen:9909
@@ -3248,6 +3267,7 @@ msgid "Fenster schließen"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1111
+#: programme/notizen/notizen/app.py:173
 #: programme/sammelalbum/sammelalbum/app.py:845
 #: programme/schaukasten/schaukasten/app.py:229
 #: programme/systemeinstellungen/boskoop-einstellungen:2490
@@ -3928,7 +3948,7 @@ msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:53
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:937
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:952
 #: programme/systemeinstellungen/boskoop-einstellungen:4705
 #: programme/systemeinstellungen/boskoop-einstellungen:4753
 #: programme/systemeinstellungen/boskoop-einstellungen:9467
@@ -3974,6 +3994,8 @@ msgid "Hervorheben"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1094
+#: programme/notizen/notizen/app.py:165
+#: programme/notizen/notizen/fenster.py:353
 #: programme/sammelalbum/sammelalbum/ablage.py:132
 #: programme/sammelalbum/sammelalbum/ablage.py:177
 #: programme/sammelalbum/sammelalbum/app.py:409
@@ -4003,6 +4025,8 @@ msgid "Schrift"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1153
+#: programme/notizen/notizen/app.py:158
+#: programme/notizen/notizen/fenster.py:998
 #: programme/sammelalbum/sammelalbum/app.py:174
 #: programme/schaukasten/schaukasten/app.py:200
 #: programme/thunar-blass/texte.h:37 programme/willkommen/willkommen:949
@@ -4010,6 +4034,7 @@ msgid "Widerrufen"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1158
+#: programme/notizen/notizen/app.py:158
 #: programme/schaukasten/schaukasten/app.py:200
 #: programme/thunar-blass/texte.h:38
 msgid "Wiederholen"
@@ -4073,26 +4098,32 @@ msgid "Größe"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1631
+#: programme/notizen/notizen/fenster.py:337
 msgid "F"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1631
+#: programme/notizen/notizen/app.py:169
 msgid "Fett"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1632
+#: programme/notizen/notizen/fenster.py:338
 msgid "K"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1632
+#: programme/notizen/notizen/app.py:169
 msgid "Kursiv"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1633
+#: programme/notizen/notizen/fenster.py:339
 msgid "U"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1633
+#: programme/notizen/notizen/app.py:170
 msgid "Unterstrichen"
 msgstr ""
 
@@ -4127,6 +4158,7 @@ msgid "Text bearbeiten"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1993
+#: programme/notizen/notizen/app.py:159
 #: programme/sammelalbum/sammelalbum/app.py:828
 #: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/systemeinstellungen/boskoop-einstellungen:9896
@@ -4134,6 +4166,7 @@ msgid "Ausschneiden"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1994
+#: programme/notizen/notizen/app.py:159
 #: programme/sammelalbum/sammelalbum/app.py:828
 #: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/schaukasten/schaukasten/app.py:201
@@ -4145,6 +4178,7 @@ msgid "Kopieren"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1995
+#: programme/notizen/notizen/app.py:159
 #: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/schaukasten/schaukasten/app.py:202
 #: programme/systemeinstellungen/boskoop-einstellungen:9897
@@ -4184,6 +4218,7 @@ msgstr ""
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2244
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2314
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:2358
+#: programme/notizen/notizen/fenster.py:1041
 #: programme/schaukasten/schaukasten/app.py:192
 #: programme/schaukasten/schaukasten/fenster.py:1526
 #: programme/schaukasten/schaukasten/fenster.py:1547
@@ -4262,118 +4297,118 @@ msgid ""
 "Fahr mit dem Mauszeiger in eine Bildschirmecke, um die Aktion zu starten."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:318
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:319
 #, python-format
 msgid "%s %s, EZB-Kurs vom %s"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:327
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:328
 #: programme/systemeinstellungen/boskoop-einstellungen:1892
 #: programme/systemeinstellungen/boskoop-einstellungen:1913
 msgid "Tage"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:327
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:328
 msgid "Wochen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:809
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:824
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:816
 msgid "gerade eben"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:811
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:826
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:816
 #: programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c:85
 #, c-format, python-format
 msgid "vor %d Min."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:812
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:827
 #, python-format
 msgid "vor %d Std."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1154
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1169
 msgid "Zwischenablage durchsuchen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1164
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
 msgid "Der Zwischenablage-Verlauf ist ausgeschaltet."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1165
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1180
 msgid "Einschalten in Systemeinstellungen › Lupe"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1173
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1188
 #: programme/sammelalbum/sammelalbum/app.py:336
 msgid "Nichts gefunden."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1173
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1188
 msgid "Noch nichts kopiert."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1174
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1189
 msgid "Kopierte Texte der letzten 8 Stunden erscheinen hier."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1194
 #: programme/systemeinstellungen/boskoop-einstellungen:4683
 msgid "Dateien"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1194
 msgid "Umrechnung"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1180
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1195
 msgid "Im Internet"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1180
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1181
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1195
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1196
 msgid "Zwischenablage"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1210
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1214
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1225
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1229
 msgid "⏎ kopiert das Ergebnis"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1233
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1248
 #, python-format
 msgid "%d Zeilen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1234
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1249
 msgid "⌘S ins Sammelalbum"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1234
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1249
 msgid "⏎ einsetzen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1237
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1252
 #: programme/systemeinstellungen/boskoop-einstellungen:4726
 msgid "Zwischenablage-Verlauf"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1238
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1253
 msgid "Zuletzt kopierte Texte (⌘4)"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1244
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1259
 #, python-format
 msgid "„%s“ im Internet suchen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1272
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1287
 msgid "Konnte nicht abgelegt werden."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1272
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1287
 msgid "✓ Im Sammelalbum"
 msgstr ""
 
@@ -4898,6 +4933,520 @@ msgstr ""
 
 #: programme/nachschlagen/boskoop-nachschlagen:308
 msgid "Weiterlesen in der Wikipedia"
+msgstr ""
+
+#: programme/notizen/notizen/ablage.py:78
+msgid "Die Datei ist zu groß für eine Notiz."
+msgstr ""
+
+#: programme/notizen/notizen/ablage.py:90 programme/notizen/notizen/app.py:151
+#: programme/notizen/notizen/fenster.py:304
+#: programme/notizen/notizen/fenster.py:753
+#: programme/notizen/notizen/fenster.py:796
+msgid "Neue Notiz"
+msgstr ""
+
+#: programme/notizen/notizen/ablage.py:335
+msgid "Anhänge"
+msgstr ""
+
+#: programme/notizen/notizen/ablage.py:359
+#: programme/notizen/notizen/editor.py:45
+#: programme/sammelalbum/sammelalbum/ablage.py:177
+#: programme/sammelalbum/sammelalbum/app.py:409
+#: programme/systemeinstellungen/boskoop-einstellungen:6827
+msgid "Bild"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:132
+#: programme/schaukasten/schaukasten/app.py:173
+#, python-format
+msgid "Über %s"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:133
+#: programme/schaukasten/schaukasten/app.py:174
+#, python-format
+msgid "%s ausblenden"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:134
+#: programme/schaukasten/schaukasten/app.py:175
+#, python-format
+msgid "%s beenden"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:138
+#: programme/notizen/notizen/fenster.py:726
+msgid "Mit der Brieftaube"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:138
+#: programme/notizen/notizen/fenster.py:725
+msgid "Per Mail"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:139
+msgid "Als PDF sichern …"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:139
+#: programme/notizen/notizen/fenster.py:727
+msgid "Aufs iPhone"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:151
+msgid "Neuer Ordner …"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:152
+#: programme/notizen/notizen/fenster.py:1131
+msgid "Bild oder Datei anhängen …"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:152
+msgid "Notizen importieren …"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:153
+#: programme/notizen/notizen/fenster.py:723
+msgid "Notiz anheften"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:154
+#: programme/notizen/notizen/fenster.py:213
+#: programme/notizen/notizen/fenster.py:725
+#: programme/schaukasten/schaukasten/fenster.py:209
+#: programme/systemeinstellungen/boskoop-einstellungen:1963
+#: programme/systemeinstellungen/boskoop-einstellungen:3182
+#: programme/systemeinstellungen/boskoop-einstellungen:9510
+#: programme/teilen/boskoop-teilen:38 programme/thunar-blass/texte.h:5
+msgid "Teilen"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:155
+#: programme/notizen/notizen/fenster.py:218
+#: programme/notizen/notizen/fenster.py:728
+msgid "Notiz löschen"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:156
+#: programme/schaukasten/schaukasten/app.py:198
+msgid "Drucken …"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:157
+#: programme/sammelalbum/sammelalbum/app.py:839
+#: programme/schaukasten/schaukasten/app.py:199
+#: programme/systemeinstellungen/boskoop-einstellungen:9898
+msgid "Bearbeiten"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:160
+#: programme/schaukasten/schaukasten/app.py:203
+#: programme/systemeinstellungen/boskoop-einstellungen:9897
+#: programme/willkommen/willkommen:952
+msgid "Alles auswählen"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:160
+msgid "Ohne Formatierung einsetzen"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:161
+#: programme/notizen/notizen/fenster.py:1130
+msgid "Link hinzufügen …"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:162
+msgid "In allen Notizen suchen"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:163
+#: programme/notizen/notizen/fenster.py:202
+#: programme/schaukasten/schaukasten/fenster.py:1939
+msgid "Format"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:164
+#: programme/notizen/notizen/fenster.py:352
+#: programme/schaukasten/schaukasten/fenster.py:1921
+msgid "Titel"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:164
+#: programme/notizen/notizen/fenster.py:352
+msgid "Überschrift"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:165
+#: programme/notizen/notizen/fenster.py:353
+msgid "Zwischenüberschrift"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:166
+#: programme/notizen/notizen/fenster.py:354
+msgid "Feste Zeichenbreite"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:166
+#: programme/notizen/notizen/fenster.py:354
+msgid "Zitat"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:167
+msgid "Als erledigt markieren"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:167
+#: programme/notizen/notizen/fenster.py:356
+#: programme/notizen/notizen/fenster.py:1129
+msgid "Checkliste"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:168
+#: programme/notizen/notizen/fenster.py:357
+msgid "Nummerierte Liste"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:168
+#: programme/notizen/notizen/fenster.py:356
+msgid "Punkteliste"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:170
+#: programme/notizen/notizen/fenster.py:340
+msgid "Durchgestrichen"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:171
+msgid "Weiter einrücken"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:171
+msgid "Weniger einrücken"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:172
+msgid "Ordner zeigen"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:173
+#: programme/schaukasten/schaukasten/app.py:226
+#: programme/systemeinstellungen/boskoop-einstellungen:4996
+#: programme/systemeinstellungen/boskoop-einstellungen:9909
+#: programme/willkommen/willkommen:1105
+msgid "Zoomen"
+msgstr ""
+
+#: programme/notizen/notizen/app.py:200
+msgid "Notizen mit Ordnern, Bildern und Checklisten. Teil von boskoop."
+msgstr ""
+
+#: programme/notizen/notizen/druck.py:156
+#: programme/notizen/notizen/fenster.py:291
+msgid "Notiz"
+msgstr ""
+
+#: programme/notizen/notizen/editor.py:59
+#, python-format
+msgid "Bild nicht gefunden: %s"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:17
+#: programme/systemeinstellungen/boskoop-einstellungen:7618
+msgid "April"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:17
+#: programme/systemeinstellungen/boskoop-einstellungen:7618
+msgid "August"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:17
+#: programme/systemeinstellungen/boskoop-einstellungen:7618
+msgid "Februar"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:17
+#: programme/systemeinstellungen/boskoop-einstellungen:7618
+msgid "Januar"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:17
+#: programme/systemeinstellungen/boskoop-einstellungen:7618
+msgid "Juli"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:17
+#: programme/systemeinstellungen/boskoop-einstellungen:7618
+msgid "Juni"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:17
+#: programme/systemeinstellungen/boskoop-einstellungen:7618
+msgid "Mai"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:17
+#: programme/systemeinstellungen/boskoop-einstellungen:7618
+msgid "März"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:18
+#: programme/systemeinstellungen/boskoop-einstellungen:7619
+msgid "Dezember"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:18
+#: programme/systemeinstellungen/boskoop-einstellungen:7619
+msgid "November"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:18
+#: programme/systemeinstellungen/boskoop-einstellungen:7619
+msgid "Oktober"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:18
+#: programme/systemeinstellungen/boskoop-einstellungen:7619
+msgid "September"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:35
+#: programme/notizen/notizen/fenster.py:50
+#: programme/systemeinstellungen/boskoop-einstellungen:2573
+msgid "Gestern"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:48
+#: programme/systemeinstellungen/boskoop-einstellungen:2571
+#: programme/systemeinstellungen/boskoop-einstellungen:6537
+msgid "Heute"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:52
+msgid "Letzte 7 Tage"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:54
+msgid "Letzte 30 Tage"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:99
+msgid "Kein weiterer Text"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:168
+#, python-format
+msgid "Der Ordner für die Notizen lässt sich nicht anlegen: %s"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:197
+msgid "Ordner zeigen (⌥⌘S)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:198
+msgid "Neue Notiz (⌘N)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:207
+msgid "Checkliste (⇧⌘L)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:208
+msgid "Bild oder Datei anhängen (⇧⌘A)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:249
+#: programme/notizen/notizen/fenster.py:547 programme/thunar-blass/texte.h:6
+msgid "Neuer Ordner"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:300
+msgid ""
+"Klick auf „Neue Notiz“ und schreib los.\n"
+"Gesichert wird von selbst."
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:337
+msgid "Fett (⌘B)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:338
+msgid "Kursiv (⌘I)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:339
+msgid "Unterstrichen (⌘U)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:340
+msgid "D"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:444
+msgid "Alle Notizen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:444
+#: programme/notizen/notizen/fenster.py:720
+msgid "Ohne Ordner"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:489
+msgid "Umbenennen …"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:490
+msgid "Neuer Unterordner …"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:492
+msgid "Ordner löschen …"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:547
+msgid "Anlegen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:547
+msgid "Name des Ordners"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:559
+msgid "Ordner umbenennen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:559
+msgid "Umbenennen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:579
+#, python-format
+msgid "Ordner „%s“ löschen?"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:580
+#, python-format
+msgid "%d Notiz kommt mit in den Papierkorb."
+msgid_plural "%d Notizen kommen mit in den Papierkorb."
+msgstr[0] ""
+msgstr[1] ""
+
+#: programme/notizen/notizen/fenster.py:581 programme/thunar-blass/texte.h:6
+#: programme/willkommen/willkommen:953
+msgid "In den Papierkorb"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:614
+msgid "Angeheftet"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:673
+msgid "Nichts gefunden"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:673
+msgid "Noch keine Notizen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:723
+msgid "Notiz lösen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:724
+msgid "Bewegen nach"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:768
+#, python-format
+msgid "Die Notiz lässt sich nicht öffnen: %s"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:806
+#, python-format
+msgid ""
+"Die Notiz konnte nicht gesichert werden (%s). Sie bleibt offen, und boskoop "
+"versucht es gleich noch einmal."
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:842
+msgid "(andere Fassung)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:847
+msgid "Ein anderes Programm hat diese Notiz geändert. Beide Fassungen sind da."
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:920
+msgid "Die Notiz ist nicht gesichert."
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:921
+msgid ""
+"Der Text lässt sich gerade nicht schreiben, zum Beispiel weil der Speicher "
+"voll ist. Beim Schließen gehen die letzten Änderungen verloren."
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:922
+msgid "Trotzdem schließen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:998
+msgid "Notiz liegt im Papierkorb."
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1028
+msgid "Teilen geht nur mit boskoop."
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1041
+msgid "Als PDF sichern"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1053
+msgid "Bild oder Datei anhängen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1054
+msgid "Anhängen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1085
+msgid "Link hinzufügen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1100
+msgid "Dieser Link führt nirgendwohin."
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1123
+#: programme/schaukasten/schaukasten/fenster.py:958
+msgid "Bild kopieren"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1125
+msgid "Bild entfernen"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1135
+msgid "Notizen importieren (Markdown oder Text)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1139
+msgid "Notizen (Markdown, Text)"
+msgstr ""
+
+#: programme/notizen/notizen/fenster.py:1157
+#, python-format
+msgid "%d Notiz übernommen."
+msgid_plural "%d Notizen übernommen."
+msgstr[0] ""
+msgstr[1] ""
+
+#: programme/notizen/notizen/text.py:25
+msgid "Zettelkasten"
 msgstr ""
 
 #: programme/obstkorb/boskoop-obstkorb:334
@@ -5446,12 +5995,6 @@ msgstr ""
 msgid "Bild %Y-%m-%d um %H.%M.%S"
 msgstr ""
 
-#: programme/sammelalbum/sammelalbum/ablage.py:177
-#: programme/sammelalbum/sammelalbum/app.py:409
-#: programme/systemeinstellungen/boskoop-einstellungen:6827
-msgid "Bild"
-msgstr ""
-
 #: programme/sammelalbum/sammelalbum/app.py:152
 msgid "Im Album suchen"
 msgstr ""
@@ -5543,12 +6086,6 @@ msgstr ""
 msgid "Ordner des Albums zeigen"
 msgstr ""
 
-#: programme/sammelalbum/sammelalbum/app.py:839
-#: programme/schaukasten/schaukasten/app.py:199
-#: programme/systemeinstellungen/boskoop-einstellungen:9898
-msgid "Bearbeiten"
-msgstr ""
-
 #: programme/sammelalbum/sammelalbum/app.py:840
 msgid "Löschen widerrufen"
 msgstr ""
@@ -5571,21 +6108,6 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:616
 #: programme/systemeinstellungen/boskoop-einstellungen:909
 msgid "Dieses Bild lässt sich nicht öffnen."
-msgstr ""
-
-#: programme/schaukasten/schaukasten/app.py:173
-#, python-format
-msgid "Über %s"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/app.py:174
-#, python-format
-msgid "%s ausblenden"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/app.py:175
-#, python-format
-msgid "%s beenden"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:187
@@ -5648,19 +6170,9 @@ msgstr ""
 msgid "Im Ordner zeigen"
 msgstr ""
 
-#: programme/schaukasten/schaukasten/app.py:198
-msgid "Drucken …"
-msgstr ""
-
 #: programme/schaukasten/schaukasten/app.py:201
 #: programme/schaukasten/schaukasten/fenster.py:960
 msgid "Ganzen Text kopieren"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/app.py:203
-#: programme/systemeinstellungen/boskoop-einstellungen:9897
-#: programme/willkommen/willkommen:952
-msgid "Alles auswählen"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:204
@@ -5791,13 +6303,6 @@ msgstr ""
 msgid "Informationen"
 msgstr ""
 
-#: programme/schaukasten/schaukasten/app.py:226
-#: programme/systemeinstellungen/boskoop-einstellungen:4996
-#: programme/systemeinstellungen/boskoop-einstellungen:9909
-#: programme/willkommen/willkommen:1105
-msgid "Zoomen"
-msgstr ""
-
 #: programme/schaukasten/schaukasten/app.py:303
 msgid ""
 "Bilder und PDFs ansehen, markieren, unterschreiben und bearbeiten. Teil von "
@@ -5850,14 +6355,6 @@ msgstr ""
 
 #: programme/schaukasten/schaukasten/fenster.py:201
 msgid "Markieren (⇧⌘A)"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/fenster.py:209
-#: programme/systemeinstellungen/boskoop-einstellungen:1963
-#: programme/systemeinstellungen/boskoop-einstellungen:3182
-#: programme/systemeinstellungen/boskoop-einstellungen:9510
-#: programme/teilen/boskoop-teilen:38 programme/thunar-blass/texte.h:5
-msgid "Teilen"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/fenster.py:223
@@ -5960,10 +6457,6 @@ msgstr ""
 #: programme/schaukasten/schaukasten/fenster.py:799
 #, python-format
 msgid "Treffer %d von %d"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/fenster.py:958
-msgid "Bild kopieren"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/fenster.py:1025
@@ -6198,10 +6691,6 @@ msgstr ""
 msgid "Autor"
 msgstr ""
 
-#: programme/schaukasten/schaukasten/fenster.py:1921
-msgid "Titel"
-msgstr ""
-
 #: programme/schaukasten/schaukasten/fenster.py:1922
 msgid "Stichwörter"
 msgstr ""
@@ -6243,10 +6732,6 @@ msgstr ""
 
 #: programme/schaukasten/schaukasten/fenster.py:1937
 msgid "Abmessungen"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/fenster.py:1939
-msgid "Format"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/fenster.py:1978
@@ -7336,15 +7821,6 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2541
 msgid "Mehr anzeigen"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:2571
-#: programme/systemeinstellungen/boskoop-einstellungen:6537
-msgid "Heute"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:2573
-msgid "Gestern"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:2590
@@ -10250,54 +10726,6 @@ msgstr ""
 msgid "Scanner …"
 msgstr ""
 
-#: programme/systemeinstellungen/boskoop-einstellungen:7618
-msgid "April"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7618
-msgid "August"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7618
-msgid "Februar"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7618
-msgid "Januar"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7618
-msgid "Juli"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7618
-msgid "Juni"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7618
-msgid "Mai"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7618
-msgid "März"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7619
-msgid "Dezember"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7619
-msgid "November"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7619
-msgid "Oktober"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:7619
-msgid "September"
-msgstr ""
-
 #: programme/systemeinstellungen/boskoop-einstellungen:7650
 #, python-brace-format
 msgid "{datum} · 1 Tag"
@@ -11601,14 +12029,6 @@ msgstr ""
 
 #: programme/thunar-blass/texte.h:6
 msgid "Auswerfen"
-msgstr ""
-
-#: programme/thunar-blass/texte.h:6 programme/willkommen/willkommen:953
-msgid "In den Papierkorb"
-msgstr ""
-
-#: programme/thunar-blass/texte.h:6
-msgid "Neuer Ordner"
 msgstr ""
 
 #: programme/thunar-blass/texte.h:6

@@ -20,7 +20,7 @@ xgettext --language=Python --from-code=UTF-8 --keyword=_ --keyword=N_:1,2 --keyw
     programme/pfluecker/boskoop-pfluecker programme/pfluecker/pfluecker_laden.py \
     programme/obstkorb/boskoop-programm-entfernen programme/obstkorb/programme_entfernen.py \
     programme/mac-skalierung/keepassxc-schluessel programme/schaukasten/schaukasten/*.py \
-    programme/knipskiste/knipskiste/*.py programme/softwareupdate/boskoop-softwareupdate \
+    programme/knipskiste/knipskiste/*.py programme/notizen/notizen/*.py programme/softwareupdate/boskoop-softwareupdate \
     programme/firewall-frage/boskoop-firewall-frage programme/teilen/boskoop-teilen programme/sammelalbum/sammelalbum/*.py
 # C-Programme (Kontrollzentrum, Mitteilungszentrale, Emoji) dazu
 xgettext --language=C --from-code=UTF-8 --keyword=_ --keyword=N_ --join-existing --sort-by-file \

@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Slip Box
+Name[de]=Zettelkasten
+GenericName=Notes
+GenericName[de]=Notizen
+Comment=Write notes with folders, pictures and checklists (like Notes on the Mac)
+Comment[de]=Notizen mit Ordnern, Bildern und Checklisten schreiben (wie Notizen am Mac)
+Keywords=Notizen;Notes;Notiz;Note;Zettel;Zettelkasten;Slip Box;Checkliste;Checklist;Einkaufsliste;To-do;Markdown;Merken;
+Exec=/usr/local/bin/boskoop-notizen %F
+Icon=boskoop-notizen
+Terminal=false
+StartupNotify=true
+StartupWMClass=boskoop-notizen
+Categories=Office;Utility;
+Actions=neu;
+
+[Desktop Action neu]
+Name=New Note
+Name[de]=Neue Notiz
+Exec=/usr/local/bin/boskoop-notizen --neu

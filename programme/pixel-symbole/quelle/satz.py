@@ -229,6 +229,20 @@ neu('notizen', GOLD, [
     ".########.",
 ], {'#': CREME})
 
+# ---------- Zettelkasten: Karteikasten, eine Karte schaut heraus ----------
+neu('zettel', PETROL, [
+    "..######...",
+    "..#...###..",
+    "..#######..",
+    "..#...###..",
+    "ooo#######.",
+    "ooooooooooo",
+    "oooo..ooooo",
+    ".oooooooooo",
+    ".oooooooooo",
+    ".ooooooooo.",
+], {'#': CREME, 'o': ORANGE})
+
 # ---------- Passwoerter: Schluessel ----------
 neu('passwoerter', SCHIEFER, [
     ".####.......",

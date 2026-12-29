@@ -128,6 +128,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | System 1 to Mac OS 9 | Old Orchard (in the menu): old Macs in the browser |
 | VoiceOver (⌘F5) | Screen Reader (⌘F5) |
 | Preview | Showcase (opens PDFs and pictures on double-click) |
+| Notes | Slip Box (folders, pictures, checklists; your iCloud notes stay under “iCloud Notes”) |
 | Scrapbook (1984 to Mac OS 9) | Scrapbook: drag texts, pictures and links in or press ⌘V, and drag them out again when needed |
 | App Store | App Store (in the menu), plus Picker for programs from GitHub |
 | System Preferences | Settings (in the menu) |
