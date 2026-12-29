@@ -318,3 +318,14 @@ class Monat(Flaeche):
     def zoomen(self, faktor, y=None):
         self.h.einst["groesse"] = max(0.8, min(1.6, round(self.h.einst["groesse"] + (0.05 if faktor > 1 else -0.05), 2)))
         self.h.alles_neu()
+
+    def kneifen(self, faktor, y=None):
+        if self._griff is None:
+            self._griff = self.h.einst["groesse"]
+        ziel = max(0.8, min(1.6, round(self._griff * faktor * 20) / 20))
+        if ziel != self.h.einst["groesse"]:
+            self.h.einst["groesse"] = ziel
+            self.h.alles_neu()
+
+    def gekniffen(self):
+        self._griff = None

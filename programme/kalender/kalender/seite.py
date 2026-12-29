@@ -84,6 +84,7 @@ class Seite(Gtk.Box):
             m = MiniMonat(lambda: self.h.thema, self.h.einst, lambda d, _dop: self.h.gehe(d), punkte=self._punkte,
                           spanne=self._spanne, feiertag=self.h.feiertag)
             m.i = i
+            m.leitet = self.monate[0] if i else None
             if i:                       # die weiteren Monate folgen dem ersten
                 self.monate[0].connect("draw", lambda _w, _cr, m=m: self._folgen(m) and False)
             self.monate.append(m)
@@ -96,8 +97,7 @@ class Seite(Gtk.Box):
         k = e.year * 12 + e.month - 1 + m.i
         soll = dt.date(k // 12, k % 12 + 1, 1)
         if m.monat != soll:
-            m.monat = soll
-            m.queue_draw()
+            m.zeigen(soll)
         return False
 
     def _punkte(self, von, bis):

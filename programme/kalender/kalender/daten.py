@@ -158,6 +158,7 @@ class Daten(GObject.Object):
         self._fertig = []                   # Schritte zum Widerrufen
         self._zurueck = []                  # zum Wiederholen
         self._neu = {}                      # uid -> Zeitgeber für das Nachladen
+        self._takt = {}                     # uid -> (wann zuletzt, nach wie vielen ms)
         self._laeuft = 0
         self._pool = Faeden(4)
         self.zu = False
@@ -659,7 +660,11 @@ class Daten(GObject.Object):
     def _geaendert(self, uid, gleich=False):
         if uid in self._neu:
             return
-        self._neu[uid] = GLib.timeout_add(20 if gleich else 180, self._nachladen, uid)
+        # beim ersten Abgleich kommen minutenlang Änderungen: dann immer seltener nachladen, höchstens alle 5 Sekunden
+        davor, takt = self._takt.get(uid, (0, 180))
+        takt = min(5000, takt * 2) if time.monotonic() - davor < takt / 1000 + 1 else 180
+        self._neu[uid] = GLib.timeout_add(20 if gleich else takt, self._nachladen, uid)
+        self._takt[uid] = (time.monotonic(), 180 if gleich else takt)
 
     def _nachladen(self, uid):
         self._neu.pop(uid, None)
