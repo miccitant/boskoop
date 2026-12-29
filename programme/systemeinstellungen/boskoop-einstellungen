@@ -4998,7 +4998,8 @@ def bereich_dock(fenster):
                                ("shade", _("Einrollen")), ("none", _("Keine Aktion"))],
                               doppel, lambda v: xset("xfwm4", "/general/double_click_action", "string", v),
                               unter=_("Einrollen: Vom Fenster bleibt nur die Titelleiste, noch ein Doppelklick rollt "
-                                      "es wieder aus. Geht bei Programmen mit normaler Titelleiste.")))
+                                      "es wieder aus. Mit gedrückter ⌥-Taste (Option) geht das immer. Klappt bei "
+                                      "Programmen mit normaler Titelleiste.")))
         if ins_symbol_da():
             zeilen.append(schalter(_("Fenster hinter Programmsymbol im Dock ablegen"), os.path.exists(INS_SYMBOL),
                                    lambda an: datei_schalten(INS_SYMBOL, an)))
