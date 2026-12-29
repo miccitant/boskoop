@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Scrapbook
+Name[de]=Sammelalbum
+GenericName=Keep texts, pictures and links
+GenericName[de]=Texte, Bilder und Links aufheben
+Comment=Drag texts, pictures and links in, and drag them out again whenever you need them (like the Scrapbook on the first Mac)
+Comment[de]=Texte, Bilder und Links hineinziehen und bei Bedarf wieder herausziehen (wie das Sammelalbum am ersten Mac)
+Keywords=Scrapbook;Sammelalbum;Album;Ablage;Shelf;Clipboard;Zwischenablage;Clipping;Schnipsel;Snippets;Textbausteine;Links;
+Exec=/usr/local/bin/boskoop-sammelalbum %U
+Icon=boskoop-sammelalbum
+Terminal=false
+StartupNotify=true
+StartupWMClass=boskoop-sammelalbum
+Categories=Utility;

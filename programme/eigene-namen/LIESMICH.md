@@ -13,6 +13,7 @@ boskoop benutzt für seine eigenen Funktionen keine Markennamen von Apple, sonde
 | AirDrop (LocalSend) | Brieftaube | Carrier Pigeon |
 | VoiceOver | Vorleser | Screen Reader |
 | Vorschau (Preview) | Schaukasten | Showcase |
+| Scrapbook (System 1 bis Mac OS 9) | Sammelalbum | Scrapbook |
 
 Wo boskoop echte Apple-Dinge nur benennt, bleibt der Name: „Über diesen Mac“ (das Gerät ist ein Mac), Daten aus einem Time-Machine-Backup oder aus Safari übernehmen, iCloud-Notizen, FaceTime-HD-Kamera, Retina-Display, AirPlay-Empfang vom iPhone.
 

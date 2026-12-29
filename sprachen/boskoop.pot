@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 18:04+0000\n"
+"POT-Creation-Date: 2026-12-29 18:13+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -407,7 +407,7 @@ msgstr ""
 #: programme/aufraeumen/boskoop-aufraeumen:65
 #: programme/fremde-programme/boskoop-appimage:38
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1174
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
 #: programme/systemeinstellungen/boskoop-einstellungen:4683
 #: programme/systemeinstellungen/boskoop-einstellungen:4753
 msgid "Programme"
@@ -694,10 +694,11 @@ msgid "App Store"
 msgstr ""
 
 #: programme/appstore/boskoop-appstore:220
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:961
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1149
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:963
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1154
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:625
 #: programme/obstkorb/boskoop-obstkorb:489
+#: programme/sammelalbum/sammelalbum/app.py:842
 #: programme/schaukasten/schaukasten/app.py:207
 #: programme/schaukasten/schaukasten/fenster.py:213
 #: programme/systemeinstellungen/boskoop-einstellungen:9643
@@ -733,6 +734,8 @@ msgstr ""
 #: programme/pfluecker/boskoop-pfluecker:396
 #: programme/pfluecker/boskoop-pfluecker:542
 #: programme/pfluecker/boskoop-pfluecker:666
+#: programme/sammelalbum/sammelalbum/app.py:827
+#: programme/sammelalbum/sammelalbum/app.py:836
 #: programme/schaukasten/schaukasten/fenster.py:472
 #: programme/schaukasten/schaukasten/fenster.py:489
 #: programme/systemeinstellungen/boskoop-einstellungen:3308
@@ -2234,7 +2237,7 @@ msgid "Weitere Daten übernehmen"
 msgstr ""
 
 #: programme/fensterbrett/boskoop-fensterbrett:41
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1174
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
 #: programme/systemeinstellungen/boskoop-einstellungen:4684
 msgid "Rechner"
 msgstr ""
@@ -2977,6 +2980,8 @@ msgstr ""
 #: programme/knipskiste/knipskiste/app.py:206
 #: programme/knipskiste/knipskiste/app.py:898
 #: programme/knipskiste/knipskiste/app.py:1084
+#: programme/sammelalbum/sammelalbum/app.py:827
+#: programme/sammelalbum/sammelalbum/app.py:836
 msgid "In Spürnase zeigen"
 msgstr ""
 
@@ -3163,6 +3168,8 @@ msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:899
 #: programme/knipskiste/knipskiste/app.py:1088
+#: programme/sammelalbum/sammelalbum/app.py:829
+#: programme/sammelalbum/sammelalbum/app.py:838
 msgid "In den Papierkorb legen"
 msgstr ""
 
@@ -3185,6 +3192,7 @@ msgid "Ordner mit allen Aufnahmen"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1090
+#: programme/sammelalbum/sammelalbum/app.py:835
 #: programme/schaukasten/schaukasten/app.py:189
 msgid "Ablage"
 msgstr ""
@@ -3202,6 +3210,7 @@ msgid "Fotostreifen (4 Fotos)"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1099
+#: programme/sammelalbum/sammelalbum/app.py:843
 #: programme/schaukasten/schaukasten/app.py:208
 #: programme/systemeinstellungen/boskoop-einstellungen:5593
 #: programme/systemeinstellungen/boskoop-einstellungen:9907
@@ -3225,18 +3234,21 @@ msgid "Kamera"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1109
+#: programme/sammelalbum/sammelalbum/app.py:847
 #: programme/schaukasten/schaukasten/app.py:226
 #: programme/systemeinstellungen/boskoop-einstellungen:9909
 msgid "Im Dock ablegen"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1110
+#: programme/sammelalbum/sammelalbum/app.py:847
 #: programme/systemeinstellungen/boskoop-einstellungen:9910
 #: programme/willkommen/willkommen:950
 msgid "Fenster schließen"
 msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:1111
+#: programme/sammelalbum/sammelalbum/app.py:845
 #: programme/schaukasten/schaukasten/app.py:229
 #: programme/systemeinstellungen/boskoop-einstellungen:2490
 #: programme/systemeinstellungen/boskoop-einstellungen:4545
@@ -3916,7 +3928,7 @@ msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:53
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:935
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:937
 #: programme/systemeinstellungen/boskoop-einstellungen:4705
 #: programme/systemeinstellungen/boskoop-einstellungen:4753
 #: programme/systemeinstellungen/boskoop-einstellungen:9467
@@ -3962,6 +3974,9 @@ msgid "Hervorheben"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1094
+#: programme/sammelalbum/sammelalbum/ablage.py:132
+#: programme/sammelalbum/sammelalbum/ablage.py:177
+#: programme/sammelalbum/sammelalbum/app.py:409
 msgid "Text"
 msgstr ""
 
@@ -3988,6 +4003,7 @@ msgid "Schrift"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1153
+#: programme/sammelalbum/sammelalbum/app.py:174
 #: programme/schaukasten/schaukasten/app.py:200
 #: programme/thunar-blass/texte.h:37 programme/willkommen/willkommen:949
 msgid "Widerrufen"
@@ -4111,11 +4127,15 @@ msgid "Text bearbeiten"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1993
+#: programme/sammelalbum/sammelalbum/app.py:828
+#: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/systemeinstellungen/boskoop-einstellungen:9896
 msgid "Ausschneiden"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1994
+#: programme/sammelalbum/sammelalbum/app.py:828
+#: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/schaukasten/schaukasten/app.py:201
 #: programme/schaukasten/schaukasten/fenster.py:955
 #: programme/systemeinstellungen/boskoop-einstellungen:7972
@@ -4125,6 +4145,7 @@ msgid "Kopieren"
 msgstr ""
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1995
+#: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/schaukasten/schaukasten/app.py:202
 #: programme/systemeinstellungen/boskoop-einstellungen:9897
 #: programme/willkommen/willkommen:948
@@ -4256,91 +4277,104 @@ msgstr ""
 msgid "Wochen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:807
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:809
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:816
 msgid "gerade eben"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:809
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:811
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:816
 #: programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c:85
 #, c-format, python-format
 msgid "vor %d Min."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:810
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:812
 #, python-format
 msgid "vor %d Std."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1149
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1154
 msgid "Zwischenablage durchsuchen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1159
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1164
 msgid "Der Zwischenablage-Verlauf ist ausgeschaltet."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1160
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1165
 msgid "Einschalten in Systemeinstellungen › Lupe"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1168
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1173
+#: programme/sammelalbum/sammelalbum/app.py:336
 msgid "Nichts gefunden."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1168
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1173
 msgid "Noch nichts kopiert."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1169
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1174
 msgid "Kopierte Texte der letzten 8 Stunden erscheinen hier."
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1174
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
 #: programme/systemeinstellungen/boskoop-einstellungen:4683
 msgid "Dateien"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1174
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1179
 msgid "Umrechnung"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1175
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1180
 msgid "Im Internet"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1175
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1176
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1180
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1181
 msgid "Zwischenablage"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1205
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1209
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1210
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1214
 msgid "⏎ kopiert das Ergebnis"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1228
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1233
 #, python-format
 msgid "%d Zeilen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1229
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1234
+msgid "⌘S ins Sammelalbum"
+msgstr ""
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1234
 msgid "⏎ einsetzen"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1232
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1237
 #: programme/systemeinstellungen/boskoop-einstellungen:4726
 msgid "Zwischenablage-Verlauf"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1233
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1238
 msgid "Zuletzt kopierte Texte (⌘4)"
 msgstr ""
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1239
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1244
 #, python-format
 msgid "„%s“ im Internet suchen"
+msgstr ""
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1272
+msgid "Konnte nicht abgelegt werden."
+msgstr ""
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1272
+msgid "✓ Im Sammelalbum"
 msgstr ""
 
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:101
@@ -4353,6 +4387,7 @@ msgid "%d.%m.%Y, %H:%M"
 msgstr ""
 
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:313
+#: programme/sammelalbum/sammelalbum/app.py:844
 #: programme/thunar-blass/texte.h:6 programme/willkommen/willkommen:1146
 msgid "Übersicht"
 msgstr ""
@@ -5397,6 +5432,141 @@ msgstr ""
 msgid "Entfernt"
 msgstr ""
 
+#: programme/sammelalbum/sammelalbum/ablage.py:63
+#: programme/sammelalbum/sammelalbum/text.py:19
+msgid "Sammelalbum"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/ablage.py:148
+#: programme/sammelalbum/sammelalbum/app.py:409
+msgid "Link"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/ablage.py:152
+msgid "Bild %Y-%m-%d um %H.%M.%S"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/ablage.py:177
+#: programme/sammelalbum/sammelalbum/app.py:409
+#: programme/systemeinstellungen/boskoop-einstellungen:6827
+msgid "Bild"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:152
+msgid "Im Album suchen"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:197
+msgid "Seite für Seite (⌘1)"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:198
+msgid "Übersicht (⌘2)"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:212
+#: programme/schaukasten/schaukasten/fenster.py:1150
+msgid "Seite"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:336
+msgid "Noch ist das Album leer"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:338
+msgid ""
+"Zieh Texte, Bilder oder Links hier herein, oder kopiere etwas und drücke ⌘V. "
+"Alles bleibt, bis du es löschst, und lässt sich jederzeit wieder "
+"herausziehen."
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:412
+#, python-format
+msgid "%d Zeichen"
+msgid_plural "%d Zeichen"
+msgstr[0] ""
+msgstr[1] ""
+
+#: programme/sammelalbum/sammelalbum/app.py:546
+#: programme/sammelalbum/sammelalbum/app.py:564
+msgid "Hier gehen nur Texte, Bilder und Links."
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:551
+msgid "Das ist ein Passwort. Es bleibt besser in KeePassXC."
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:558
+#, python-format
+msgid "Konnte nicht abgelegt werden: %s"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:568
+#: programme/systemeinstellungen/boskoop-einstellungen:766
+#: programme/systemeinstellungen/boskoop-einstellungen:901
+msgid "Bild wird geladen …"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:583
+msgid "Das Bild ließ sich nicht laden."
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:585
+msgid "Das Bild ließ sich nicht laden, der Link ist abgelegt."
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:597
+msgid "In der Zwischenablage ist nichts zum Ablegen."
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:602
+msgid "Kopiert"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:644
+msgid "Im Papierkorb"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:660
+msgid "Die Seite ist nicht mehr im Papierkorb."
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:833
+msgid "Über das Sammelalbum"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:834
+msgid "Sammelalbum beenden"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:837
+msgid "Ordner des Albums zeigen"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:839
+#: programme/schaukasten/schaukasten/app.py:199
+#: programme/systemeinstellungen/boskoop-einstellungen:9898
+msgid "Bearbeiten"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:840
+msgid "Löschen widerrufen"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:844
+msgid "Seite für Seite"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:846
+msgid "Immer im Vordergrund"
+msgstr ""
+
+#: programme/sammelalbum/sammelalbum/app.py:857
+msgid ""
+"Texte, Bilder und Links aufheben und wieder herausziehen, wie im Sammelalbum "
+"am ersten Mac von 1984. Teil von boskoop."
+msgstr ""
+
 #: programme/schaukasten/schaukasten/ansicht.py:439
 #: programme/systemeinstellungen/boskoop-einstellungen:616
 #: programme/systemeinstellungen/boskoop-einstellungen:909
@@ -5480,11 +5650,6 @@ msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:198
 msgid "Drucken …"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/app.py:199
-#: programme/systemeinstellungen/boskoop-einstellungen:9898
-msgid "Bearbeiten"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/app.py:201
@@ -5829,10 +5994,6 @@ msgstr ""
 
 #: programme/schaukasten/schaukasten/fenster.py:1122
 msgid "Einfügen"
-msgstr ""
-
-#: programme/schaukasten/schaukasten/fenster.py:1150
-msgid "Seite"
 msgstr ""
 
 #: programme/schaukasten/schaukasten/fenster.py:1223
@@ -6555,11 +6716,6 @@ msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:747
 msgid "Ziehe das Bild an die richtige Stelle und vergrößere es mit dem Regler."
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:766
-#: programme/systemeinstellungen/boskoop-einstellungen:901
-msgid "Bild wird geladen …"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:786
@@ -9606,10 +9762,6 @@ msgstr ""
 #: programme/systemeinstellungen/boskoop-einstellungen:6827
 #: programme/systemeinstellungen/boskoop-einstellungen:7202
 msgid "Bearbeiten …"
-msgstr ""
-
-#: programme/systemeinstellungen/boskoop-einstellungen:6827
-msgid "Bild"
 msgstr ""
 
 #: programme/systemeinstellungen/boskoop-einstellungen:6828

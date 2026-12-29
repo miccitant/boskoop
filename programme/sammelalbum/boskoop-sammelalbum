@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Sammelalbum (EN: Scrapbook): Texte, Bilder und Links dauerhaft ablegen und wieder herausziehen, wie 1984 am Mac.
+  boskoop-sammelalbum               Fenster öffnen
+  boskoop-sammelalbum DATEI …       Bilder, Textdateien oder Links ins Album kopieren und zeigen
+  boskoop-sammelalbum --ablegen     den Inhalt der Zwischenablage ablegen, ohne Fenster
+  boskoop-sammelalbum --text        Text von der Standardeingabe ablegen, ohne Fenster (benutzt die Lupe)
+Der Code liegt in /usr/lib/boskoop/sammelalbum (im Repo: programme/sammelalbum/sammelalbum)."""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isdir(os.path.join(ort, "sammelalbum")):
+        sys.path.insert(0, ort)
+        break
+
+if sys.argv[1:] == ["--text"]:
+    from sammelalbum import ablage
+    try:
+        text = sys.stdin.buffer.read().decode("utf-8", "replace")
+        sys.exit(0 if ablage.text_ablegen(text) else 1)
+    except OSError as e:
+        sys.exit(str(e))
+
+from sammelalbum.app import main  # noqa: E402
+
+sys.exit(main())
