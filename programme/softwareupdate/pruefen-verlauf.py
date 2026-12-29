@@ -82,8 +82,8 @@ samba = [(t, "libldb2", "2:2.8.0+samba4.19.4", "2:2.8.0+samba4.19.5"), (t, "libw
          (t, "samba-libs", "2:4.19.4", "2:4.19.5")]
 pruef("kein Paket heisst wie die Quelle: haeufigste Version",
       v.zusammenstellen(samba, [], q2, {}, [])[0]["paket"] == [{"name": "samba", "alt": "4.19.4", "neu": "4.19.5"}])
-pruef("nur ein Paket der Quelle: sein eigener Name",
-      v.zusammenstellen(samba[:1], [], q2, {}, [])[0]["paket"][0]["name"] == "libldb2")
+pruef("nur ein Paket der Quelle: Name der Quelle (wpa, nicht wpasupplicant)",
+      v.zusammenstellen(samba[:1], [], q2, {}, [])[0]["paket"][0]["name"] == "samba")
 pruef("linux-libc-dev aus der Quelle linux heisst nicht wie der Kern",
       v.zusammenstellen([(t, "linux-libc-dev", "1", "2"), (t, "linux-tools-common", "1", "2")], [],
                         {"linux-libc-dev": "linux", "linux-tools-common": "linux"}, {}, [])[0]["paket"][0]["name"]

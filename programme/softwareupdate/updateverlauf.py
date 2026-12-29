@@ -176,15 +176,13 @@ def zusammenstellen(dpkg, flatpak, quellen, namen, neuigkeiten, deutsch=True, se
             gruppen.setdefault((art, name), []).append((paket, kurz(alt), kurz(neu)))
         for (art, name), teile in sorted(gruppen.items()):
             # Welche Version nennt man? Die des Pakets, das wie die Quelle heisst (beim Kern: des Sammelpakets), sonst
-            # die haeufigste (libldb2 aus samba hat eine eigene). Ist es nur ein Paket, heisst die Zeile wie dieses.
+            # die haeufigste (libldb2 aus samba hat eine eigene).
             haupt = [x for x in teile if x[0] == name or
                      (art == "kernel" and x[0].startswith(("linux-generic", "linux-image-generic")))]
             if not haupt:
                 versionen = [x[1:] for x in teile]
                 haeufig = max(versionen, key=versionen.count)
                 haupt = [x for x in teile if x[1:] == haeufig]
-                if len(teile) == 1 and art == "paket":
-                    name = teile[0][0]
             e[art].append({"name": name, "alt": haupt[0][1], "neu": haupt[0][2]})
         if e["boskoop"] or gruppen or e["apps"] or e["grundlagen"]:
             aus.append(e)
