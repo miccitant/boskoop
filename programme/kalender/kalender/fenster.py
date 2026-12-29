@@ -8,6 +8,7 @@ import urllib.parse
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from . import ical
+from .daten import GEDULD
 from .editor import Editor
 from .felder import eintrag, knopf, menue_zeigen
 from .flaeche import Flaeche, an_uhr, geschoben, nach, neuer_geist, rechteck
@@ -62,6 +63,8 @@ class Fenster(Gtk.ApplicationWindow):
         self._bauen()
         self._aktionen()
         d = self.daten
+        self._gesagt = set()                # von diesen Kalendern wissen wir schon, dass sie noch laden
+        self._oeffnet = None
         d.connect("kalender", lambda *_a: self._kalender_neu())
         d.connect("termine", lambda *_a: self._termine_neu())
         d.connect("aufgaben", lambda *_a: self._termine_neu())
@@ -268,6 +271,11 @@ class Fenster(Gtk.ApplicationWindow):
         self.seite.queue_draw()
         if self.empfang.get_visible():
             self._empfang_zeigen()
+        neu = self.daten.laedt - self._gesagt
+        if neu:
+            self._gesagt |= neu
+            self.melden(_("„%s“ wird noch geladen. Das erste Mal kann bei vielen Terminen länger dauern.")
+                        % self.daten.kalender[min(neu)].name)
 
     def _termine_neu(self):
         self._cache.clear()
@@ -399,7 +407,25 @@ class Fenster(Gtk.ApplicationWindow):
         widget = widget or self.karten_ort
         rect = rect or self.ansicht.rect_von(t) or self._mitte(widget)
 
+        self._oeffnet = kennung = object()
+
+        def warten():
+            if self._oeffnet is kennung:
+                self.melden(_("Termin wird geöffnet …"))
+            return False
+
+        def zu_lang():
+            if self._oeffnet is kennung:
+                self._oeffnet = None        # viel später soll nichts mehr aufspringen
+                self.melden(_("Der Kalender wird gerade abgeglichen. Bitte gleich noch einmal versuchen."))
+            return False
+        GLib.timeout_add(500, warten)
+        GLib.timeout_add(int(GEDULD * 1000), zu_lang)
+
         def da(e, fehler):
+            if self._oeffnet is not kennung:
+                return
+            self._oeffnet = None
             if fehler or e is None:
                 self.fehler(_("Der Termin lässt sich nicht öffnen."), fehler)
                 return

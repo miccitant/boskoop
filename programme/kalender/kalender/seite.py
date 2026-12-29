@@ -133,7 +133,7 @@ class Seite(Gtk.Box):
         for (_r, konto), ks in sorted(gruppen.items()):
             ks.sort(key=lambda k: (k.aufgaben, reihe.get(k.uid, 999), k.name.casefold()))
             plan.append((konto, ks))
-        stand = [(k_, [(k.uid, k.schreibbar, k.uid in d.nicht_erreichbar) for k in ks]) for k_, ks in plan] + [
+        stand = [(k_, [(k.uid, k.schreibbar, k.uid in d.nicht_erreichbar, k.uid in d.laedt) for k in ks]) for k_, ks in plan] + [
             list(d.braucht_anmeldung), list(e["zu"]), e["feiertage"], e["ferien"]]
         if stand != self.stand:
             self.stand = stand
@@ -184,7 +184,7 @@ class Seite(Gtk.Box):
                 continue
             for k in ks:
                 self._zeile(k.uid, k.name, k.farbe, k.sichtbar, lambda k=k: d.sichtbar_setzen(k.uid, not d.kalender[k.uid].sichtbar),
-                            k, not k.schreibbar, k.uid in d.nicht_erreichbar)
+                            k, not k.schreibbar, k.uid in d.nicht_erreichbar, k.uid in d.laedt)
         if e["feiertage"] or e["ferien"] or weitere:
             self.box.pack_start(etikett(_("Weitere"), "kontokopf-fest"), False, False, 0)
             for k in weitere:
@@ -195,7 +195,7 @@ class Seite(Gtk.Box):
                     self._zeile(art, name, e[art + "_farbe"], e[art + "_an"], lambda a=art: self.h.feiertage_um(a), None, False, False)
         self.box.show_all()
 
-    def _zeile(self, uid, name, farbe, an, um, k, nur_lesen, weg):
+    def _zeile(self, uid, name, farbe, an, um, k, nur_lesen, weg, laedt=False):
         ev = Gtk.EventBox()
         ev.get_style_context().add_class("kalenderzeile")
         r = Gtk.Box(spacing=7, margin_start=7, margin_end=7, margin_top=4, margin_bottom=4)      # EventBox kennt kein padding
@@ -204,7 +204,12 @@ class Seite(Gtk.Box):
         n = etikett(name)
         r.pack_start(h, False, False, 0)
         r.pack_start(n, True, True, 0)
-        if weg:
+        if laedt:
+            b = Gtk.Image.new_from_icon_name("content-loading-symbolic", Gtk.IconSize.MENU)
+            b.set_tooltip_text(_("Wird noch geladen. Das erste Mal kann bei vielen Terminen länger dauern."))
+            b.get_style_context().add_class("leise")
+            r.pack_end(b, False, False, 0)
+        elif weg:
             b = Gtk.Image.new_from_icon_name("network-offline-symbolic", Gtk.IconSize.MENU)
             b.set_tooltip_text(_("Gerade nicht erreichbar. Gezeigt wird der letzte Stand."))
             b.get_style_context().add_class("leise")

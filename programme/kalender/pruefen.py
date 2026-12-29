@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -234,7 +235,9 @@ def faelle(d, kal, art):
         liste = lambda: d.termine(D(j, m, 1), D(j + m // 12, m % 12 + 1, 1))    # noqa: E731
         liste()
         warten(lambda: d.geladen(D(j, m, 1), D(j, m, 28)))
-        d._pool.submit(lambda: None).result()
+        ruht = threading.Event()
+        d._reihen[kal].submit(ruht.set)
+        ruht.wait(15)
         time.sleep(0.03)
         warten(lambda: not d._neu and not d._holt and not d._laeuft)
         return [t for t in liste() if t.kal == kal]
@@ -365,24 +368,34 @@ def pruefe_daten():
        "Serie in einen anderen Kalender", f)
     tun(d.widerrufen)
     ok(len(d.vorkommen(a, D(2027, 5, 1), D(2027, 6, 1))) == 3 and not d.vorkommen(s, D(2027, 5, 1), D(2027, 6, 1)), "und zurück")
-    # ein Kalender, der beim Öffnen hängt, darf die anderen nicht aufhalten
-    import threading
+    # ein Kalender, der hängt (iCloud beim ersten Abgleich), darf die anderen nicht aufhalten
     from kalender import daten
-    auf, echt, daten.GEDULD = threading.Event(), daten.Daten._verbinden, 1
-    daten.Daten._verbinden = lambda self, uid, halt: (auf.wait(60) if uid == s else None) and None or echt(self, uid, halt)
-    h = neue_daten()
-    t0 = time.time()
-    h.termine(D(2027, 1, 1), D(2028, 1, 1))
+    auf, echt, echt_lesen, daten.GEDULD = threading.Event(), daten.Daten._verbinden, daten.Daten.vorkommen, 1
     ganzes = lambda: [t for t in h.termine(D(2027, 1, 1), D(2028, 1, 1)) if t.kal == a and t.titel == "Umzug"]     # noqa: E731
-    ok(warten(lambda: len(ganzes()) == 3, 8), "ein Kalender hängt: das ganze Jahr der anderen ist trotzdem da", len(ganzes()))
-    ok(warten(lambda: h.geladen(D(2027, 1, 1), D(2028, 1, 1)), 8) and s in h.nicht_erreichbar and not h._laeuft, "er gilt als nicht erreichbar, das Laden endet")
-    _e, f = tun(h.neu, Entwurf(titel="Geht nicht", beginn=Z_(2027, 5, 4, 9), ende=Z_(2027, 5, 4, 10), kal=s))
-    ok(f and "antwortet nicht" in f.message, "Schreiben dorthin meldet es", f)
-    auf.set()
-    ok(warten(lambda: s not in h.nicht_erreichbar and s in h.clients, 8), "geht er doch noch auf, ist er wieder da")
-    daten.Daten._verbinden, daten.GEDULD = echt, 12
-    ok(time.time() - t0 < 20, "alles ohne langes Warten", time.time() - t0)
-    h.ende()
+    da = lambda: h.geladen(D(2027, 1, 1), D(2028, 1, 1)) and s in h.laedt     # noqa: E731
+    t0 = time.time()
+    for wo in ("beim Öffnen", "beim Lesen"):
+        auf.clear()
+        haengt = lambda uid: uid == s and auf.wait(60)      # noqa: E731
+        if wo == "beim Öffnen":
+            daten.Daten._verbinden = lambda self, uid: (haengt(uid), echt(self, uid))[1]
+        else:
+            daten.Daten._verbinden = echt
+            daten.Daten.vorkommen = lambda self, uid, *r: (haengt(uid), echt_lesen(self, uid, *r))[1]
+        h = neue_daten()
+        h.termine(D(2027, 1, 1), D(2028, 1, 1))
+        ok(warten(lambda: len(ganzes()) == 3, 8), "ein Kalender hängt %s: das ganze Jahr der anderen ist trotzdem da" % wo, len(ganzes()))
+        ok(warten(da, 8) and s not in h.nicht_erreichbar, "er heißt „wird noch geladen“")
+        if wo == "beim Öffnen":
+            _e, f = tun(h.neu, Entwurf(titel="Geht nicht", beginn=Z_(2027, 5, 4, 9), ende=Z_(2027, 5, 4, 10), kal=s))
+            ok(f and "noch geladen" in f.message, "Schreiben dorthin meldet es", f)
+        e, f = tun(h.eintrag, ganzes()[0])
+        ok(e and not f, "ein Termin aus einem anderen Kalender geht zum Bearbeiten auf", f)
+        auf.set()
+        ok(warten(lambda: not h.laedt and s in h.clients and (2027, 5) in h.cache.get(s, {}), 8), "antwortet er doch noch, ist er da")
+        h.ende()
+    daten.Daten._verbinden, daten.Daten.vorkommen, daten.GEDULD = echt, echt_lesen, 12
+    ok(time.time() - t0 < 25, "alles ohne langes Warten", time.time() - t0)
     d.sichtbar_setzen(a, False)
     ok(not [t for t in d.termine(D(2027, 5, 1), D(2027, 6, 1)) if t.kal == a], "ausgeblendeter Kalender")
     d.sichtbar_setzen(a, True)
@@ -473,7 +486,6 @@ def wie_icloud(ziel):
     """Zwei Rechner auf dem üblichen Anschluss 80, wie bei Apple: der erste meldet an und schickt für die Kalender mit voller
     Adresse zum zweiten. Dahinter arbeitet Radicale. Ohne Recht auf Anschluss 80: None"""
     import http.server
-    import threading
     import urllib.request
     auf = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -606,7 +618,6 @@ def pruefe_server():
         p.poll() is None and p.terminate()
     # ---- Abos
     import http.server
-    import threading
 
     class Netz(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
