@@ -4,6 +4,7 @@
  *   ziehen           Bild woandershin ziehen (Finder, Mail, Browser, Chat ...), es wird dorthin kopiert
  *   klicken          im Markieren-Fenster oeffnen (boskoop-markieren); sonst oeffnet sich nichts
  *   wegwischen       mit zwei Fingern zur Seite wischen
+ *   Rechtsklick      Text kopieren (boskoop-vorschau erkennt ihn), Markieren
  * Wenn es verschwindet (Zeit um, weggewischt, gezogen oder angeklickt), liegt das Bild als PNG im Ziel
  * (normalerweise auf dem Schreibtisch).  Ein neues Foto legt ein noch sichtbares altes sofort ab.
  * Mit "ziehen=verschieben" landet ein weggezogenes Bild nur dort (wie am Mac), sonst auch im Ziel.
@@ -56,7 +57,7 @@ typedef struct {
   guint uhr, anim;
   double versatz, anim_von, anim_nach;
   gint64 anim_start;
-  gboolean anim_raus, gezogen, drag_fehl, gedrueckt;
+  gboolean anim_raus, gezogen, drag_fehl, gedrueckt, menue_offen;
   double druck_x, druck_y, wisch_x;
   guint32 wisch_zeit;
 } Foto;
@@ -318,12 +319,69 @@ static gboolean malen (GtkWidget *w, cairo_t *cr, Foto *f)
   return TRUE;
 }
 
+/* ------------------------------------------------------------------ Rechtsklick */
+static gboolean deutsch (void)
+{
+  const char *namen[] = { "LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG" };
+  guint i;
+  for (i = 0; i < G_N_ELEMENTS (namen); i++)
+    {
+      const char *w = g_getenv (namen[i]);
+      if (w && *w) return g_str_has_prefix (w, "de");
+    }
+  return FALSE;
+}
+
+/* Text im Bild erkennen und in die Zwischenablage legen: macht boskoop-vorschau im Hintergrund, mit Mitteilung */
+static void text_kopieren (GtkMenuItem *m, Foto *f)
+{
+  char *argv[] = { "boskoop-vorschau", "--text-kopieren", f->zwischen, NULL };
+  (void) m;
+  warten (f);
+  if (!f->speicher_ok) f->speicher_ok = gdk_pixbuf_save (f->bild, f->zwischen, "png", NULL, NULL);
+  g_spawn_async (NULL, argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
+                 NULL, NULL, NULL, NULL);
+}
+
+static void menue_markieren (GtkMenuItem *m, Foto *f)
+{
+  (void) m;
+  if (!geht_raus (f)) fertig (f, TRUE);
+}
+
+static void menue_zu (GtkWidget *m, Foto *f)
+{
+  (void) m;
+  f->menue_offen = FALSE;
+  if (!geht_raus (f)) uhr_stellen (f, NACH_MAUS_MS);
+}
+
+static void menue (Foto *f, GdkEventButton *e)
+{
+  GtkWidget *m = gtk_menu_new (), *p;
+  gboolean de = deutsch ();
+  p = gtk_menu_item_new_with_label (de ? "Text kopieren" : "Copy Text");
+  g_signal_connect (p, "activate", G_CALLBACK (text_kopieren), f);
+  gtk_menu_shell_append (GTK_MENU_SHELL (m), p);
+  p = gtk_menu_item_new_with_label (de ? "Markieren" : "Markup");
+  g_signal_connect (p, "activate", G_CALLBACK (menue_markieren), f);
+  gtk_menu_shell_append (GTK_MENU_SHELL (m), p);
+  g_signal_connect (m, "deactivate", G_CALLBACK (menue_zu), f);
+  gtk_menu_attach_to_widget (GTK_MENU (m), f->flaeche, NULL);    /* verschwindet mit der Miniatur */
+  gtk_widget_show_all (m);
+  f->menue_offen = TRUE;
+  uhr_stellen (f, 0);
+  gtk_menu_popup_at_pointer (GTK_MENU (m), (GdkEvent *) e);
+}
+
 /* ------------------------------------------------------------------ Maus und Trackpad */
 static gboolean druck (GtkWidget *w, GdkEventButton *e, Foto *f)
 {
   (void) w;
   if (e->type == GDK_BUTTON_PRESS && e->button == 1)
     { f->gedrueckt = TRUE; f->druck_x = e->x_root; f->druck_y = e->y_root; }
+  else if (e->type == GDK_BUTTON_PRESS && e->button == 3 && !f->gezogen && !geht_raus (f))
+    { menue (f, e); return TRUE; }
   return FALSE;
 }
 
@@ -365,7 +423,7 @@ static gboolean rein_maus (GtkWidget *w, GdkEventCrossing *e, Foto *f)
 static gboolean raus_maus (GtkWidget *w, GdkEventCrossing *e, Foto *f)
 {
   (void) w;
-  if (e->detail == GDK_NOTIFY_INFERIOR) return FALSE;
+  if (e->detail == GDK_NOTIFY_INFERIOR || f->menue_offen) return FALSE;
   if (!f->gezogen && !geht_raus (f)) uhr_stellen (f, NACH_MAUS_MS);
   return FALSE;
 }

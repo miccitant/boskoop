@@ -262,6 +262,98 @@ with Image.open(r) as im:
     pruefe("einzelnes Bild wird wie bisher gesichert", ok == [True] and im.size == (40, 60) and not f.dok.geaendert,
            (ok, im.size))
 
+# 9. Text im Bild: von selbst finden, mit der Maus markieren, kopieren; sonst bleibt alles wie vorher
+if shutil.which("tesseract"):
+    from gi.repository import Gdk
+
+    def textbild(name, zeilen, b=900, h=300):
+        fl_ = cairo.ImageSurface(cairo.FORMAT_RGB24, b, h)
+        c_ = cairo.Context(fl_)
+        c_.set_source_rgb(1, 1, 1)
+        c_.paint()
+        c_.set_source_rgb(0, 0, 0)
+        c_.select_font_face("DejaVu Sans")
+        c_.set_font_size(30)
+        for n_, z_ in enumerate(zeilen):
+            c_.move_to(40, 60 + 50 * n_)
+            c_.show_text(z_)
+        p_ = os.path.join(ORT, name)
+        fl_.write_to_png(p_)
+        return p_
+
+    def maus(f, art, x, y):
+        """x, y in Bildpixeln"""
+        lx, ly, _b, _h = f.ansicht.lagen[0]
+        ox, oy = f.ansicht.versatz()
+        e = Gdk.Event.new(art)
+        teil = e.motion if art == Gdk.EventType.MOTION_NOTIFY else e.button
+        teil.window, teil.x, teil.y = f.ansicht.get_window(), lx - ox + x * f.ansicht.zoom, ly - oy + y * f.ansicht.zoom
+        if art != Gdk.EventType.MOTION_NOTIFY:
+            teil.button = 1
+        {Gdk.EventType.MOTION_NOTIFY: f.ansicht._bewegung, Gdk.EventType.BUTTON_RELEASE: f.ansicht._los}.get(
+            art, f.ansicht._druck)(f.ansicht, teil)
+
+    def ziehen(f, x0, y0, x1, y1):
+        maus(f, Gdk.EventType.BUTTON_PRESS, x0, y0)
+        maus(f, Gdk.EventType.MOTION_NOTIFY, x1, y1)
+        maus(f, Gdk.EventType.BUTTON_RELEASE, x1, y1)
+
+    def ablage():
+        return Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
+
+    def erkannt(f):
+        bt = f.dok.bildtext_jetzt()
+        return bt is not None and bt.text
+
+    f = fenster(textbild("text.png", ["Rechnung Nummer 4711", "Danke für die Bestellung"]))
+    pruefe("Text im Bild wird von selbst gefunden", warte(lambda: erkannt(f), 20) and
+           erkannt(f) == "Rechnung Nummer 4711\nDanke für die Bestellung", erkannt(f))
+    pruefe("Knopf unten rechts erscheint", f.text_rahmen.get_reveal_child())
+    bt = f.dok.bildtext_jetzt()
+    n = bt.text.index("Nummer")
+    a_, z_ = bt.rects[n], bt.rects[n + 5]
+    ziehen(f, a_.x1 + 1, (a_.y1 + a_.y2) / 2, z_.x2 - 1, (a_.y1 + a_.y2) / 2)
+    f.kopieren()
+    pruefe("ein Wort mit der Maus markieren und kopieren", ablage() == "Nummer" and not f.ansicht.rechteck, ablage())
+    maus(f, Gdk.EventType._2BUTTON_PRESS, bt.rects[1].x1 + 2, bt.rects[1].y1 + 5)
+    pruefe("Doppelklick nimmt das Wort", f.ansicht.ausgewaehlter_text() == "Rechnung", f.ansicht.ausgewaehlter_text())
+    ziehen(f, 500, 200, 700, 280)
+    pruefe("neben dem Text: Rechteck wie bisher", f.ansicht.rechteck and not f.ansicht.textauswahl, f.ansicht.rechteck)
+    f.alles_auswaehlen()
+    pruefe("⌘A nimmt das ganze Bild", f.ansicht.rechteck == (0, 0, 900, 300), f.ansicht.rechteck)
+    f.k_text.set_active(True)
+    f.alles_auswaehlen()
+    f.kopieren()
+    pruefe("mit hervorgehobenem Text nimmt ⌘A den Text", ablage() == bt.text, ablage())
+    warte(sek=0.3)
+    f.drehen(90)
+    pruefe("nach dem Drehen gilt der alte Text nicht mehr", not erkannt(f) and not f.ansicht.textauswahl and
+           not f.k_text.get_active())
+    f.widerrufen()
+    pruefe("nach dem Widerrufen wieder da", warte(lambda: erkannt(f), 20))
+    f.ansicht.rechteck = (0, 0, 900, 75)
+    f.zuschneiden()
+    pruefe("zugeschnitten: nur noch der sichtbare Text", warte(lambda: erkannt(f), 20) and
+           erkannt(f) == "Rechnung Nummer 4711", erkannt(f))
+    f.win.destroy()
+
+    f = fenster(textbild("leer.png", []))
+    warte(lambda: f.dok.bildtext_jetzt() is not None, 20)
+    pruefe("ohne Text kein Knopf", f.dok.bildtext_jetzt() is not None and not f.text_rahmen.get_reveal_child())
+    f.text_erkennen()
+    pruefe("„Text erkennen“ sagt, dass keiner da ist", f.hinweis.get_reveal_child())
+    f.win.destroy()
+
+    f = fenster(textbild("eins.png", ["Erstes Bild"]), textbild("zwei.png", ["Zweites Bild"]))
+    warte(lambda: f._text_lauf, 5)
+    lauf = f._text_lauf and f._text_lauf[0]
+    f.dokument_zeigen(f.dokumente[1])
+    pruefe("Weiterblättern bricht die Erkennung ab", lauf and lauf.weg)
+    pruefe("und liest dann das neue Bild", warte(lambda: erkannt(f), 20) and erkannt(f) == "Zweites Bild", erkannt(f))
+    f.win.destroy()
+else:
+    print("übersprungen: Text im Bild (tesseract fehlt)")
+
 print("%d Fehler" % len(schlecht))
 sys.stdout.flush()
 os._exit(1 if schlecht else 0)
