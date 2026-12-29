@@ -84,6 +84,17 @@ case "$1" in
         exec xset dpms force off ;;
     sperren)    exec xflock4 ;;
     spotlight)  exec boskoop-spotlight ;;
-    fensterbrett) exec boskoop-fensterbrett ;;
+    fensterbrett)
+        # Haelt man die Taste, ruft Xfce den Befehl bis zu 20 Mal in der Sekunde auf: nur den ersten Aufruf
+        # durchlassen. Mit der Uhrzeit erkennt das Fensterbrett auch die erste Wiederholung (taste.py).
+        jetzt=$(date +%s%3N); vor=0
+        if [ -n "$XDG_RUNTIME_DIR" ]; then
+            Z=$XDG_RUNTIME_DIR/boskoop-fensterbrett-taste
+            [ -r "$Z" ] && read -r vor < "$Z"
+            case $vor in ""|*[!0-9]*) vor=0 ;; esac
+            echo "$jetzt" > "$Z"
+        fi
+        [ $((jetzt - vor)) -ge 0 ] && [ $((jetzt - vor)) -lt 300 ] && exit 0
+        exec boskoop-fensterbrett --taste="$jetzt" ;;
     *) echo "Aufruf: boskoop-mission-control fenster|schreibtisch|wischen links|wischen rechts|spreizen|zusammen|programme|bildschirmschoner|sperren|spotlight|fensterbrett"; exit 1 ;;
 esac

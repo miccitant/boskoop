@@ -4950,6 +4950,42 @@ def widgets_werte():
         return {"tisch": True, "stil": "auto", "zoom": "1.0", "liegen": False}
 
 
+FENSTERBRETT_BEFEHL = "boskoop-mission-control fensterbrett"
+FENSTERBRETT_TASTEN = [("<Alt>XF86LaunchA", _("⌥ + Vogelperspektive-Taste (F3)")),
+                       ("<Alt>XF86LaunchB", _("⌥ + Obstkorb-Taste (F4)")), ("F12", "F12")]
+
+
+def fensterbrett_tasten():
+    """Tasten, die das Fensterbrett öffnen -> (Auswahl [(Taste, Text)], gewählte Taste oder "keine")"""
+    belegt, eigene = set(), []
+    for z in run("xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-lv").splitlines():
+        m = re.match(r"/(commands|xfwm4)/custom/(\S+)\s+(\S.*)$", z)
+        if m and m.group(3).strip() in (FENSTERBRETT_BEFEHL, "boskoop-fensterbrett"):
+            eigene.append(m.group(2))
+        elif m:
+            belegt.add(m.group(2))
+    liste = [(t, n) for t, n in FENSTERBRETT_TASTEN if t in eigene or t not in belegt]
+    for t in eigene[:1]:                # selbst unter „Tastaturkurzbefehle …“ festgelegt
+        if t not in dict(liste):
+            liste.insert(0, (t, Gtk.accelerator_get_label(*Gtk.accelerator_parse(t)) or t))
+    return liste + [("keine", _("Keine"))], eigene[0] if eigene else "keine"
+
+
+def fensterbrett_taste_setzen(taste):
+    kanal = "xfce4-keyboard-shortcuts"
+    for z in run("xfconf-query", "-c", kanal, "-lv").splitlines():
+        m = re.match(r"(/commands/custom/\S+)\s+(\S.*)$", z)
+        if m and m.group(2).strip() in (FENSTERBRETT_BEFEHL, "boskoop-fensterbrett") and m.group(1) != "/commands/custom/" + taste:
+            ok("xfconf-query", "-c", kanal, "-p", m.group(1), "-r")
+    if taste != "keine":
+        xset(kanal, "/commands/custom/" + taste, "string", FENSTERBRETT_BEFEHL)
+    # Merker: die Wahl steht, die Vorgabe (⌥F3) kommt nicht wieder
+    p = os.path.join(GLib.get_user_config_dir(), "boskoop", "fensterbrett-taste")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "a"):
+        pass
+
+
 def bereich_dock(fenster):
     s = seite()
     if have("plank") and gget(PLANK, "icon-size", PLANK_PFAD):
@@ -5079,6 +5115,45 @@ def bereich_dock(fenster):
             auswahl(_("Größe der Widgets"), [("0.85", _("Klein")), ("1.0", _("Normal")), ("1.2", _("Groß"))], w["zoom"], setze("zoom")),
             titel=_("Widgets")), False, False, 0)
         s.pack_start(knopfleiste(knopf(_("Widgets bearbeiten …"), lambda: start("boskoop-fensterbrett", "--bibliothek"))), False, False, 0)
+    # Aktive Ecken (stehen unten auf der Seite; das Fensterbrett lässt sich auch gleich hier in eine Ecke legen)
+    ecken = ecken_lesen()
+    ecken_vorher = dict(ecken)
+    ecken_namen = {"oben-links": _("Oben links"), "oben-rechts": _("Oben rechts"),
+                   "unten-links": _("Unten links"), "unten-rechts": _("Unten rechts")}
+    ecken_zeilen = {}
+
+    def ecken_anzeigen():
+        for e in ECKEN:
+            anzeigen_still(ecken_zeilen[e], ecken[e])
+        if "fensterbrett" in ecken_zeilen:
+            anzeigen_still(ecken_zeilen["fensterbrett"], next((e for e in ECKEN if ecken[e] == "fensterbrett"), "keine"))
+
+    def ecke_setzen(e, v):
+        ecken[e] = ecken_vorher[e] = v
+        ecken_schreiben(ecken)
+        ecken_anzeigen()
+
+    def fensterbrett_ecke(v):
+        for e in ECKEN:
+            if ecken[e] == "fensterbrett":      # was vorher in der Ecke lag, kommt wieder
+                ecken[e] = ecken_vorher[e] if ecken_vorher[e] != "fensterbrett" else "nichts"
+        if v != "keine":
+            ecken[v] = "fensterbrett"
+        ecken_schreiben(ecken)
+        ecken_anzeigen()
+    if have("boskoop-fensterbrett") and have("boskoop-mission-control"):
+        tasten, taste = fensterbrett_tasten()
+        ecken_zeilen["fensterbrett"] = auswahl(
+            _("Bildschirmecke"), [("keine", _("Keine"))] + [(e, ecken_namen[e]) for e in ECKEN],
+            next((e for e in ECKEN if ecken[e] == "fensterbrett"), "keine"), fensterbrett_ecke,
+            unter=_("Den Zeiger in die Ecke fahren. Das ersetzt, was dort bisher eingestellt ist."))
+        s.pack_start(gruppe(
+            auswahl(_("Taste"), tasten, taste, fensterbrett_taste_setzen,
+                    unter=_("Einmal drücken öffnet, noch einmal schließt. Für ⌥ die linke Taste nehmen.")),
+            ecken_zeilen["fensterbrett"],
+            titel=_("Fensterbrett öffnen"),
+            fuss=_("Über die Lupe und den Obstkorb geht es immer: einfach „Fensterbrett“ tippen.")), False, False, 0)
+        s.pack_start(knopfleiste(knopf(_("Fensterbrett öffnen"), lambda: start("boskoop-fensterbrett"))), False, False, 0)
     # Fenster
     zeilen = [schalter(_("Fenster zum Anordnen an Bildschirmrand ziehen"),
                        xbool("xfwm4", "/general/tile_on_move", True),
@@ -5141,14 +5216,9 @@ def bereich_dock(fenster):
                         fuss=_("Die Vogelperspektive zeigt alle offenen Fenster und deine Schreibtische "
                                "auf einen Blick.")), False, False, 0)
     # Aktive Ecken
-    werte = ecken_lesen()
-
-    def ecke(e, v):
-        werte[e] = v
-        ecken_schreiben(werte)
-    namen = {"oben-links": _("Oben links"), "oben-rechts": _("Oben rechts"),
-             "unten-links": _("Unten links"), "unten-rechts": _("Unten rechts")}
-    s.pack_start(gruppe(*[auswahl(namen[e], ECKEN_AKTIONEN, werte[e], lambda v, e=e: ecke(e, v)) for e in ECKEN],
+    for e in ECKEN:
+        ecken_zeilen[e] = auswahl(ecken_namen[e], ECKEN_AKTIONEN, ecken[e], lambda v, e=e: ecke_setzen(e, v))
+    s.pack_start(gruppe(*[ecken_zeilen[e] for e in ECKEN],
                         titel=_("Aktive Ecken"),
                         fuss=_("Was passiert, wenn der Zeiger in eine Bildschirmecke fährt.")), False, False, 0)
     s.pack_start(knopfleiste(knopf(_("Kurzbefehle …"), lambda: fenster.zeige("tastatur")),
@@ -9506,7 +9576,7 @@ BEREICHE = [
       bereich_menueleiste),
      ("spotlight", _("Lupe"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
      ("dock", _("Schreibtisch & Dock"), "dunkel", "user-desktop-symbolic",
-      _("dock schreibtisch aktive ecken mission control fenster einrollen spürnase ordner ansicht tags farbe ziehen widgets fensterbrett"), bereich_dock),
+      _("dock schreibtisch aktive ecken mission control fenster einrollen spürnase ordner ansicht tags farbe ziehen widgets fensterbrett dashboard taste"), bereich_dock),
      ("displays", _("Displays"), "blau", "video-display-symbolic",
       _("display bildschirm helligkeit auflösung night shift monitor fernseher anordnen spiegeln synchronisieren hauptdisplay"), bereich_displays),
      ("bildschirmschoner", _("Bildschirmschoner"), "petrol", "preferences-desktop-screensaver-symbolic",
