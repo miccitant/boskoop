@@ -72,6 +72,8 @@ ERWARTET = [
     ("schaukasten", "boskoop-vorschau.desktop"), ("showcase", "boskoop-vorschau.desktop"),
     ("photo booth", "boskoop-fotobox.desktop"), ("photobooth", "boskoop-fotobox.desktop"),
     ("knipskiste", "boskoop-fotobox.desktop"), ("snap box", "boskoop-fotobox.desktop"),
+    ("front row", "boskoop-kino.desktop"), ("sofakino", "boskoop-kino.desktop"),
+    ("couch cinema", "boskoop-kino.desktop"), ("fernbedienung", "boskoop-kino.desktop"),
     ("pages", "libreoffice-writer.desktop"), ("numbers", "libreoffice-calc.desktop"),
     ("keynote", "libreoffice-impress.desktop"), ("textedit", "org.x.editor.desktop"),
     ("rechner", "org.gnome.Calculator.desktop"), ("calculator", "org.gnome.Calculator.desktop"),

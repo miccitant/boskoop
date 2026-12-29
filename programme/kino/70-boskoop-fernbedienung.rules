@@ -1,0 +1,11 @@
+# boskoop: Infrarot-Empfaenger der Apple-Fernbedienung (Macs 2005 bis 2014, Kern-Treiber hid-appleir).
+# Das angemeldete Konto darf genau dieses Geraet lesen, damit das Sofakino die Tasten fuer sich haben kann (+ und -
+# blaettern dann, statt die Lautstaerke zu aendern). Am Empfaenger haengt nur die Fernbedienung, keine Tastatur:
+# Passwoerter gehen da nie durch.
+ACTION=="remove", GOTO="boskoop_fernbedienung_ende"
+SUBSYSTEM!="input", GOTO="boskoop_fernbedienung_ende"
+KERNEL!="event*", GOTO="boskoop_fernbedienung_ende"
+ATTRS{id/vendor}!="05ac", GOTO="boskoop_fernbedienung_ende"
+ATTRS{id/product}!="8240|1440|8241|8242|8243", GOTO="boskoop_fernbedienung_ende"
+TAG+="uaccess"
+LABEL="boskoop_fernbedienung_ende"

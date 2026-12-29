@@ -12,6 +12,8 @@
  * wiederholung startet boskoop-hud dabei immer wieder: solange eines spult (Sperrdatei), und kurz
  * danach, tun die weiteren nichts, sonst ginge es nach dem Loslassen doch noch Lieder weiter.
  *
+ * Vorne eine Praesentation im Vollbild (Impress, Schaukasten): vor/zurueck blaettern darin.
+ *
  * "fein" = Viertelschritte (am Mac ⇧⌥ + Taste). Laeuft nur kurz: das erste Aufrufen zeigt das Fenster,
  * weitere Tastendruecke gehen ueber einen Unix-Socket an dieses Fenster; 1,5 s nach dem letzten
  * Druck blendet es aus und beendet sich (kein Speicher im Hintergrund).
@@ -19,12 +21,14 @@
  * Beim Aendern der Lautstaerke spielt boskoop-ton den Plopp (abschaltbar).
  * Zeichnet alles selbst (cairo), keine Apple-Grafiken.
  *
- * Bauen: cc -O2 -o boskoop-hud boskoop-hud.c $(pkg-config --cflags --libs x11 xrandr cairo cairo-xlib gio-2.0) -lm
+ * Bauen: cc -O2 -o boskoop-hud boskoop-hud.c $(pkg-config --cflags --libs x11 xrandr cairo cairo-xlib gio-2.0) -lXtst -lm
  */
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/Xrandr.h>
+#include <X11/extensions/XTest.h>
+#include <X11/keysym.h>
 #include <X11/XF86keysym.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -37,6 +41,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/un.h>
@@ -228,13 +233,56 @@ status_lesen (GDBusConnection *c, const char *name)
   return s;
 }
 
-/* ist die Taste gerade unten? (auch waehrend der Tastenwiederholung) */
+/* ist die Taste gerade unten? (auch waehrend der Tastenwiederholung)  k2: dieselbe Taste der Apple-Fernbedienung,
+ * die der Kern als "Browser vor/zurueck" meldet */
 static int
-taste_unten (Display *d, KeyCode k)
+taste_unten (Display *d, KeyCode k, KeyCode k2)
 {
   char m[32];
   XQueryKeymap (d, m);
-  return (m[k / 8] >> (k % 8)) & 1;
+  return ((k && (m[k / 8] >> (k % 8)) & 1) || (k2 && (m[k2 / 8] >> (k2 % 8)) & 1));
+}
+
+/* Laeuft vorne eine Praesentation oder Diashow im Vollbild (Impress, Schaukasten, Dokumentenbetrachter)? Dann blaettern
+ * vor/zurueck darin, wie am Mac, statt die Musik im Hintergrund zu wechseln (auch von der Apple-Fernbedienung). */
+static int
+praesentation_blaettern (int richtung)
+{
+  static const char *klassen[] = { "soffice", "libreoffice-impress", "boskoop-vorschau", "xreader", "evince", NULL };
+  Display *d = XOpenDisplay (NULL);
+  if (!d) return 0;
+  Atom t; int f, ja = 0; unsigned long n = 0, rest; unsigned char *p = NULL;
+  Window w = None;
+  if (XGetWindowProperty (d, DefaultRootWindow (d), XInternAtom (d, "_NET_ACTIVE_WINDOW", False), 0, 1, False, XA_WINDOW,
+                          &t, &f, &n, &rest, &p) == Success && p)
+    { if (n && f == 32) w = (Window) *(unsigned long *) p; XFree (p); }
+  if (w)
+    {
+      Atom voll = XInternAtom (d, "_NET_WM_STATE_FULLSCREEN", False);
+      int vollbild = 0;
+      p = NULL; n = 0;
+      if (XGetWindowProperty (d, w, XInternAtom (d, "_NET_WM_STATE", False), 0, 32, False, XA_ATOM, &t, &f, &n, &rest, &p)
+          == Success && p)
+        { for (unsigned long i = 0; f == 32 && i < n; i++) if (((unsigned long *) p)[i] == voll) vollbild = 1; XFree (p); }
+      XClassHint k = { NULL, NULL };
+      if (vollbild && XGetClassHint (d, w, &k))
+        {
+          for (int i = 0; klassen[i]; i++)
+            if ((k.res_name && !strcasecmp (k.res_name, klassen[i])) || (k.res_class && !strcasecmp (k.res_class, klassen[i])))
+              ja = 1;
+          if (k.res_name) XFree (k.res_name);
+          if (k.res_class) XFree (k.res_class);
+        }
+    }
+  KeyCode kc = XKeysymToKeycode (d, richtung > 0 ? XK_Right : XK_Left);
+  if (ja && kc)
+    {
+      XTestFakeKeyEvent (d, kc, True, 0);
+      XTestFakeKeyEvent (d, kc, False, 0);
+      XSync (d, False);
+    }
+  XCloseDisplay (d);
+  return ja && kc;
 }
 
 #define HALTEN_MS 350      /* laenger gedrueckt = spulen */
@@ -262,6 +310,7 @@ medien (const char *was)
       if (!stat (gespult, &st) && jetzt_ms () - (st.st_mtim.tv_sec * 1000L + st.st_mtim.tv_nsec / 1000000) < NACH_SPULEN_MS)
         { g_free (gespult); return 0; }
       /* die Sperre bleibt bis zum Ende des Prozesses (f wird nicht geschlossen) */
+      if (praesentation_blaettern (richtung)) { g_free (gespult); return 0; }
     }
   GDBusConnection *c = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
   if (!c) return 1;
@@ -305,15 +354,16 @@ medien (const char *was)
       /* kurz oder lang? Waehrend HALTEN_MS nachsehen, ob die Taste noch unten ist. */
       Display *d = XOpenDisplay (NULL);
       KeyCode k = d ? XKeysymToKeycode (d, richtung > 0 ? XF86XK_AudioNext : XF86XK_AudioPrev) : 0;
+      KeyCode k2 = d ? XKeysymToKeycode (d, richtung > 0 ? XF86XK_Forward : XF86XK_Back) : 0;
       long anfang = jetzt_ms ();
-      int lang = k != 0;
+      int lang = k || k2;
       while (lang && jetzt_ms () - anfang < HALTEN_MS)
         {
-          if (!taste_unten (d, k)) lang = 0;
+          if (!taste_unten (d, k, k2)) lang = 0;
           else usleep (15000);
         }
       /* lang: spulen, solange gehalten; je laenger, desto schneller (2 s, dann 5 s, dann 10 s je Takt) */
-      while (lang && taste_unten (d, k))
+      while (lang && taste_unten (d, k, k2))
         {
           long t = jetzt_ms () - anfang;
           gint64 us = (gint64) (t < 2000 ? 2 : t < 5000 ? 5 : 10) * 1000000 * richtung;

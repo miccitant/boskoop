@@ -24,4 +24,4 @@ cc -O2 -o "$Z/boskoop-nach-vorn" "$D/vorne/boskoop-nach-vorn.c" -lX11
 # Uhr in der Menueleiste: nur C-Bibliothek, die Leiste ruft sie alle 2 s auf
 cc -O2 -o "$Z/boskoop-uhr" "$D/uhr/boskoop-uhr.c"
 cc -O2 -o "$Z/boskoop-emoji" "$D/emoji/boskoop-emoji.c" $G $(pkg-config --cflags --libs x11 xtst atspi-2)
-cc -O2 -o "$Z/boskoop-hud" "$D/hud/boskoop-hud.c" $(pkg-config --cflags --libs x11 xrandr cairo cairo-xlib gio-2.0) -lm
+cc -O2 -o "$Z/boskoop-hud" "$D/hud/boskoop-hud.c" $(pkg-config --cflags --libs x11 xrandr cairo cairo-xlib gio-2.0) -lXtst -lm

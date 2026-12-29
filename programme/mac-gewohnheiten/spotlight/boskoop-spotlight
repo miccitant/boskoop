@@ -489,6 +489,8 @@ MAC_BEGRIFFE = [
      ["io.github.celluloid_player.Celluloid.desktop", "org.videolan.VLC.desktop", "vlc.desktop", "~VLC"], None, None),
     ("Photo Booth;PhotoBooth", "Knipskiste;Snap Box;Webcam;Selfie;Kamera;Camera;Fotostreifen",
      ["boskoop-fotobox.desktop", "org.gnome.Cheese.desktop"], ("Snap Box", "Knipskiste"), None),
+    ("Front Row;FrontRow", "Sofakino;Couch Cinema;Kino;Cinema;Fernbedienung;Apple Remote;Mediacenter;Media Center",
+     ["boskoop-kino.desktop"], ("Couch Cinema", "Sofakino"), None),
     ("Nachrichten;Messages", "", ["org.signal.Signal.desktop", "~Signal"], None, None),
     ("Bücher;Books;iBooks", "E-Books", ["com.calibre_ebook.calibre.desktop", "~calibre"], None, None),
     ("Schriftsammlung;Font Book", "Schriften;Fonts", ["org.gnome.font-viewer.desktop"], None, None),

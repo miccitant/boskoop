@@ -1,0 +1,25 @@
+#!/bin/sh
+# boskoop-fernbedienung: die alte Apple-Fernbedienung (Infrarot) in diesem Konto ein- oder ausschalten.
+#   boskoop-fernbedienung status      an, aus oder fehlt (kein Empfaenger in diesem Mac)
+#   boskoop-fernbedienung an|aus      umschalten (Systemeinstellungen > Tastatur)
+#   boskoop-fernbedienung anwenden    beim Anmelden: aus bleibt aus
+# Aus ist praktisch, wenn im selben Zimmer ein Apple TV steht: dessen Fernbedienung steuert sonst auch den Mac.
+F=$HOME/.config/boskoop/fernbedienung-aus
+S=${BOSKOOP_SYS_INPUT:-/sys/class/input}
+
+empfaenger() { # Geraetename wie bei X, leer = keiner da
+    for e in "$S"/event*; do
+        [ "$(cat "$e/device/id/vendor" 2>/dev/null)" = 05ac ] || continue
+        case "$(cat "$e/device/id/product" 2>/dev/null)" in 8240|1440|8241|8242|8243) cat "$e/device/name"; return ;; esac
+    done
+    return 1
+}
+
+n=$(empfaenger) || { [ "$1" = status ] && echo fehlt; exit 0; }
+case "$1" in
+    status) if [ -e "$F" ]; then echo aus; else echo an; fi ;;
+    an) rm -f "$F"; xinput enable "keyboard:$n" 2>/dev/null || xinput enable "$n" ;;
+    aus) mkdir -p "${F%/*}"; : > "$F"; xinput disable "keyboard:$n" 2>/dev/null || xinput disable "$n" ;;
+    anwenden) [ -e "$F" ] || exit 0; exec "$0" aus ;;
+    *) echo "boskoop-fernbedienung status|an|aus|anwenden" >&2; exit 2 ;;
+esac
