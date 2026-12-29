@@ -18,9 +18,17 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-gettext.bindtextdomain("boskoop", os.environ.get("BOSKOOP_LOCALEDIR") or "/usr/share/locale")
-gettext.textdomain("boskoop")
-_ = gettext.gettext
+
+def _sprache():
+    for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        w = os.environ.get(v, "")
+        if w:
+            return w.split(":")[0].split(".")[0].split("@")[0].split("_")[0] or "en"
+    return "en"
+
+
+_ = (gettext.NullTranslations() if _sprache() == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [_sprache(), "en"], fallback=True)).gettext
 
 PLAN = os.path.join(os.path.expanduser("~"), ".config/boskoop/schlafenszeit")
 SEKUNDEN = int(os.environ.get("BOSKOOP_SEKUNDEN", "120"))

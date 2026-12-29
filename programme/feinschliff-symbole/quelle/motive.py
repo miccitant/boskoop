@@ -439,3 +439,14 @@ def streuobstwiese(b):
     b += strich('M256 254V214', '#c98a55', 18) + kreis(256, 176, 46, '#8fdc7a') + kreis(222, 194, 28, '#8fdc7a') + kreis(290, 194, 28, '#8fdc7a')
     b += kreis(236, 168, 9, '#ff5b50') + kreis(280, 190, 9, '#ff5b50')
     b += rund(270, 330, 92, 14, 7, '#aab2b8') + pixel(150, 322, PGELB)
+
+
+@motiv(INDIGO)
+def fensterbrett(b):
+    # Blumentopf und Klebezettel auf dem Brett
+    b += rund(96, 84, 320, 260, 26, '#cfe0ff', opacity='.35') + strich('M256 84V344', '#ffffff', 10, opacity='.4')
+    b.hoch(strich('M178 270V196', '#54c06a', 14) + kreis(178, 158, 34, '#ff8fb8') + kreis(178, 158, 13, '#ffe27a')
+           + pfad('M126 262H230L216 344H140Z', '#f0703a'))
+    b.hoch(g(rund(268, 206, 122, 122, 8, '#ffe978') + zeilen(286, 232, (84, 84, 52), 28, '#d9b93c', 10), transform='rotate(5 330 268)'))
+    b.hoch(rund(66, 342, 380, 46, 16, 'url(#c)'))
+    b += pixel(396, 262, PROT)

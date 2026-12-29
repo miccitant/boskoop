@@ -658,6 +658,10 @@ put $ZP/boskoop-schlafenszeit.service usr/lib/systemd/user/boskoop-schlafenszeit
 # Streuobstwiese: alte Mac-Systeme im Browser besuchen (nur ein Verweis auf infinitemac.org)
 put $C/programme/streuobstwiese/boskoop-streuobstwiese.desktop usr/share/applications/boskoop-streuobstwiese.desktop 644
 put $C/programme/pixel-symbole/symbole/streuobstwiese.svg usr/share/icons/hicolor/scalable/apps/boskoop-streuobstwiese.svg 644
+# Fensterbrett (kleine Helfer ueber dem Schreibtisch, wie das Dashboard)
+put $C/programme/fensterbrett/boskoop-fensterbrett usr/local/bin/boskoop-fensterbrett 755
+put $C/programme/fensterbrett/boskoop-fensterbrett.desktop usr/share/applications/boskoop-fensterbrett.desktop 644
+put $C/programme/pixel-symbole/symbole/fensterbrett.svg usr/share/icons/hicolor/scalable/apps/boskoop-fensterbrett.svg 644
 # Mac retten (Dateien retten, Start reparieren, Rettungs-Stick); Symbol auf dem Schreibtisch nur in der Live-Sitzung
 put $C/programme/besser/boskoop-rettung usr/local/bin/boskoop-rettung 755
 put $C/programme/besser/boskoop-rettung.desktop usr/share/applications/boskoop-rettung.desktop 644

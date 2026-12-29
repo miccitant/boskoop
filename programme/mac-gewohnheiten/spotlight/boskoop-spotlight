@@ -438,6 +438,8 @@ MAC_BEGRIFFE = [
     ("Mission Control;Exposé;Spaces", "Vogelperspektive;Bird's Eye;Fensterübersicht", ["mission-control.desktop"], None, None),
     ("WindowShade;Fensterschatten", "Fenster einrollen;Roll up windows;Einrollen", [_E_ + "dock"],
      ("Roll up windows", "Fenster einrollen"), None),
+    ("Dashboard", "Fensterbrett;Windowsill;Widgets;Umrechner;Converter;Einheiten;Units", ["boskoop-fensterbrett.desktop"],
+     ("Windowsill", "Fensterbrett"), None),
     ("Launchpad", "Obstkorb;Fruit Basket;Alle Programme;All Applications",
      ["boskoop-programme.desktop", "xfce4-appfinder.desktop"], ("Fruit Basket", "Obstkorb"), None),
     ("Night Shift;True Tone", "Kerzenlicht;Candlelight;Nachtmodus", ["boskoop-nachtmodus.desktop"], None, None),

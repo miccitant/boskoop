@@ -526,6 +526,21 @@ neu('streuobstwiese', PETROL, [
     ".#########.",
 ], {'#': CREME, 'o': ORANGE})
 
+# ---------- Fensterbrett: Blumentopf und Klebezettel auf dem Brett ----------
+neu('fensterbrett', NACHT, [
+    "..o........",
+    ".ooo.......",
+    "..o........",
+    "..#...####.",
+    ".##...####.",
+    "..##..####.",
+    "ooooo.####.",
+    ".ooo.......",
+    ".ooo.......",
+    "###########",
+    "###########",
+], {'#': CREME, 'o': ORANGE})
+
 # ---------- Zuletzt benutzt (Uhr, ohne Kachel) ----------
 neu('zuletzt', None, [
     "...#####...",

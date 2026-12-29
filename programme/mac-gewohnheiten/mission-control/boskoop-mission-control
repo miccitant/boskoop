@@ -84,5 +84,6 @@ case "$1" in
         exec xset dpms force off ;;
     sperren)    exec xflock4 ;;
     spotlight)  exec boskoop-spotlight ;;
-    *) echo "Aufruf: boskoop-mission-control fenster|schreibtisch|wischen links|wischen rechts|spreizen|zusammen|programme|bildschirmschoner|sperren|spotlight"; exit 1 ;;
+    fensterbrett) exec boskoop-fensterbrett ;;
+    *) echo "Aufruf: boskoop-mission-control fenster|schreibtisch|wischen links|wischen rechts|spreizen|zusammen|programme|bildschirmschoner|sperren|spotlight|fensterbrett"; exit 1 ;;
 esac
