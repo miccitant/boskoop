@@ -1039,8 +1039,21 @@ class Spotlight(Gtk.Application):
 
     def fokus_weg(self, *_a):
         # kurz warten: beim Oeffnen eines Programms schliesst das Fenster ohnehin
-        GLib.timeout_add(150, lambda: (self.fenster and self.fenster.get_visible() and not self.fenster.is_active()
-                                       and self.schliessen()) and False)
+        GLib.timeout_add(150, self.fokus_pruefen)
+        return False
+
+    def fokus_pruefen(self):
+        """Eine Kurzbefehl-Taste (⌘ Leertaste) nimmt den Fokus nur weg, solange sie gedrueckt ist. Ginge die Lupe da
+        schon zu, machte der Befehl der Taste sie gleich wieder auf. Darum: ist sie fuer die Fensterverwaltung noch
+        das aktive Fenster, warten, bis die Taste los ist (wie im Obstkorb)."""
+        f = self.fenster
+        if not f or not f.get_visible() or f.is_active():
+            return False
+        vorne, eigenes = f.get_screen().get_active_window(), f.get_window()
+        if GdkX11 and vorne and eigenes and vorne.get_xid() == eigenes.get_xid():
+            GLib.timeout_add(100, self.fokus_pruefen)
+            return False
+        self.schliessen()
         return False
 
     def taste(self, _w, ev):

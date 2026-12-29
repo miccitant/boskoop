@@ -49,6 +49,9 @@ Programm, das aussieht und sich anfühlt wie Launchpad:
   gerechnet.
 - **Flüssig blättern:** Symbole und Namen stehen immer auf ganzen Bildpunkten (an krummen Stellen müsste cairo jedes
   Bild umrechnen, rund fünfmal langsamer), und beim Blättern wird nur der Symbolbereich neu gemalt.
+- **Taste F4 öffnet und schließt:** Solange eine Kurzbefehl-Taste gedrückt ist, nimmt sie dem Fenster den Fokus weg.
+  Der Obstkorb geht nur zu, wenn wirklich ein anderes Fenster vorne ist (`_NET_ACTIVE_WINDOW`), sonst machte ihn der
+  Befehl der Taste gleich wieder auf. Eine gehaltene Taste zählt als ein Druck. Die Lupe macht es genauso.
 
 Abschalten für ein Konto: `touch ~/.config/boskoop/obstkorb-nicht-bereithalten` (dann startet er bei jedem Öffnen neu,
 knapp eine Sekunde). Das alte Xfce-Fenster statt des Obstkorbs: `touch ~/.config/boskoop/obstkorb-klassisch`.
