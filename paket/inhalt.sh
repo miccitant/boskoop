@@ -689,9 +689,14 @@ put $C/programme/heimnetz/at.macfixer.boskoop-heimnetz.policy usr/share/polkit-1
 # Streuobstwiese: alte Mac-Systeme im Browser besuchen (nur ein Verweis auf infinitemac.org)
 put $C/programme/streuobstwiese/boskoop-streuobstwiese.desktop usr/share/applications/boskoop-streuobstwiese.desktop 644
 put $C/programme/pixel-symbole/symbole/streuobstwiese.svg usr/share/icons/hicolor/scalable/apps/boskoop-streuobstwiese.svg 644
-# Fensterbrett (kleine Helfer ueber dem Schreibtisch, wie das Dashboard)
-put $C/programme/fensterbrett/boskoop-fensterbrett usr/local/bin/boskoop-fensterbrett 755
-put $C/programme/fensterbrett/boskoop-fensterbrett.desktop usr/share/applications/boskoop-fensterbrett.desktop 644
+# Fensterbrett und Widgets am Schreibtisch (wie Dashboard und die Schreibtisch-Widgets am Mac)
+FB=$C/programme/fensterbrett
+put $FB/boskoop-fensterbrett usr/local/bin/boskoop-fensterbrett 755
+for f in "$FB"/fensterbrett/*.py; do put "$f" "usr/lib/boskoop/fensterbrett/$(basename "$f")" 644; done
+put $FB/boskoop-fensterbrett.desktop usr/share/applications/boskoop-fensterbrett.desktop 644
+put $FB/boskoop-widgets.desktop usr/share/applications/boskoop-widgets.desktop 644
+put $FB/autostart-boskoop-widgets.desktop etc/xdg/autostart/boskoop-widgets.desktop 644
+put $FB/rechtsklick.py usr/share/boskoop/fensterbrett/rechtsklick.py 755
 put $C/programme/pixel-symbole/symbole/fensterbrett.svg usr/share/icons/hicolor/scalable/apps/boskoop-fensterbrett.svg 644
 # Mac retten (Dateien retten, Start reparieren, Rettungs-Stick); Symbol auf dem Schreibtisch nur in der Live-Sitzung
 put $C/programme/besser/boskoop-rettung usr/local/bin/boskoop-rettung 755
@@ -758,6 +763,9 @@ compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/notizen",
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/sammelalbum",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/sammelalbum"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/fensterbrett",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/fensterbrett"
 # grosse Python-Programme mit fertig uebersetztem Code ausliefern (schnellerer Start, siehe programme/flink)
 sh "$C/programme/flink/vorab-uebersetzen.sh" "$R" boskoop-einstellungen boskoop-markieren daten-uebernehmen \
     willkommen boskoop-hilfen boskoop-spotlight-fenster boskoop-aufnahme boskoop-apfel boskoop-appstore \

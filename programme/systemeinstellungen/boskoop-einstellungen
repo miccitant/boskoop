@@ -4938,6 +4938,18 @@ def browser_liste():
     return liste, jetzt
 
 
+def widgets_werte():
+    """Einstellungen der Widgets (programme/fensterbrett); geändert wird mit boskoop-fensterbrett --setze"""
+    try:
+        with open(os.path.join(HOME, ".config/boskoop/fensterbrett.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        zoom = min((.85, 1.0, 1.2), key=lambda z: abs(z - float(d.get("zoom", 1))))
+        return {"tisch": d.get("tisch") is not False, "stil": d.get("stil", "auto"), "zoom": str(zoom),
+                "liegen": any(isinstance(t, dict) and t.get("ort") == "tisch" for t in d.get("teile", []))}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"tisch": True, "stil": "auto", "zoom": "1.0", "liegen": False}
+
+
 def bereich_dock(fenster):
     s = seite()
     if have("plank") and gget(PLANK, "icon-size", PLANK_PFAD):
@@ -5054,6 +5066,19 @@ def bereich_dock(fenster):
             zeilen.append(auswahl(_("Standard-Webbrowser"), browser, jetzt,
                                   lambda v: ok("xdg-settings", "set", "default-web-browser", v)))
     s.pack_start(gruppe(*zeilen, titel=_("Schreibtisch")), False, False, 0)
+    if have("boskoop-fensterbrett"):
+        w = widgets_werte()
+
+        def setze(was):
+            return lambda v: start("boskoop-fensterbrett", "--setze", "%s=%s" % (was, int(v) if isinstance(v, bool) else v))
+        s.pack_start(gruppe(
+            schalter(_("Widgets auf dem Schreibtisch zeigen"), w["tisch"], setze("tisch"),
+                     unter=_("Uhr, Wetter, Kalender, Musik, Fotos und mehr liegen unter deinen Fenstern. Verdeckte Widgets ruhen und kosten nichts.")),
+            auswahl(_("Widget-Stil"), [("auto", _("Wie das System")), ("hell", _("Hell")), ("dunkel", _("Dunkel")), ("glas", _("Glas"))], w["stil"],
+                    setze("stil")),
+            auswahl(_("Größe der Widgets"), [("0.85", _("Klein")), ("1.0", _("Normal")), ("1.2", _("Groß"))], w["zoom"], setze("zoom")),
+            titel=_("Widgets")), False, False, 0)
+        s.pack_start(knopfleiste(knopf(_("Widgets bearbeiten …"), lambda: start("boskoop-fensterbrett", "--bibliothek"))), False, False, 0)
     # Fenster
     zeilen = [schalter(_("Fenster zum Anordnen an Bildschirmrand ziehen"),
                        xbool("xfwm4", "/general/tile_on_move", True),
@@ -8760,6 +8785,10 @@ def leistung_eintraege(fenster):
     helfer("ecken", "boskoop-ecken.desktop", _("Aktive Ecken"),
            _("Mit dem Zeiger in eine Bildschirmecke etwas auslösen. Holt im Vollbild auch Menüleiste und Dock hervor."),
            ["boskoop-ecken"], ["boskoop-ecken"])
+    if have("boskoop-fensterbrett") and widgets_werte()["liegen"]:
+        neu("helfer", "widgets", _("Widgets auf dem Schreibtisch"),
+            _("Uhr, Wetter und Co. unter deinen Fenstern. Was verdeckt ist, ruht. Aus: sie bleiben gemerkt, aber unsichtbar."),
+            lambda: widgets_werte()["tisch"], lambda an: start("boskoop-fensterbrett", "--setze", "tisch=%d" % bool(an)))
     helfer("miniatur", "boskoop-miniatur.desktop", _("Vorschau nach dem Bildschirmfoto"),
            _("Das kleine Bild unten rechts nach ⌘ ⇧ 3 und ⌘ ⇧ 4. Aus: das Foto landet gleich auf dem Schreibtisch."),
            [("boskoop-miniatur", "--dienst")], ["boskoop-miniatur", "--dienst"])
@@ -9475,7 +9504,7 @@ BEREICHE = [
       bereich_menueleiste),
      ("spotlight", _("Lupe"), "grau", "system-search-symbolic", _("spotlight suche finden"), bereich_spotlight),
      ("dock", _("Schreibtisch & Dock"), "dunkel", "user-desktop-symbolic",
-      _("dock schreibtisch aktive ecken mission control fenster einrollen spürnase ordner ansicht tags farbe ziehen"), bereich_dock),
+      _("dock schreibtisch aktive ecken mission control fenster einrollen spürnase ordner ansicht tags farbe ziehen widgets fensterbrett"), bereich_dock),
      ("displays", _("Displays"), "blau", "video-display-symbolic",
       _("display bildschirm helligkeit auflösung night shift monitor fernseher anordnen spiegeln synchronisieren hauptdisplay"), bereich_displays),
      ("bildschirmschoner", _("Bildschirmschoner"), "petrol", "preferences-desktop-screensaver-symbolic",

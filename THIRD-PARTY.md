@@ -26,6 +26,11 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | Vosk (Offline-Spracherkennung) mit kleinen Modellen de/en | Apache-2.0 | https://alphacephei.com/vosk |
 | Emoji-Namen und -Liste (Unicode emoji-test.txt, CLDR annotations) | Unicode License v3 | https://www.unicode.org/license.txt |
 | Wetterdaten Open-Meteo (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com |
+| Luftqualität und Pollen: Open-Meteo mit Daten von CAMS/Copernicus (zur Laufzeit abgerufen) | CC BY 4.0 | https://open-meteo.com/en/docs/air-quality-api |
+| Lucide (Liniensymbole der Widgets, Auswahl), Pfade umgerechnet | ISC | https://lucide.dev, in `programme/fensterbrett/fensterbrett/symbole.py`, erzeugt mit `quelle/symbole-bauen.py` |
+| Natural Earth (Umrisse der Kontinente), zu einem Punktraster umgerechnet | gemeinfrei | https://www.naturalearthdata.com, in `programme/fensterbrett/fensterbrett/weltkarte.py` |
+| Wechselkurse der Europäischen Zentralbank über Frankfurter (zur Laufzeit abgerufen) | frei verwendbar mit Quellenangabe | https://frankfurter.dev |
+| Wikipedia „An diesem Tag“ und Bild des Tages aus Wikimedia Commons (zur Laufzeit abgerufen, mit Link zur Quelle) | CC BY-SA 4.0, Bilder je nach Urheber | https://www.wikimedia.org |
 | facetimehd (Treiber für die FaceTime-HD-Kamera), Quelltext Version 0.7.2 liegt bei, geändert: nur `dkms.conf` (Version, Bauzeile) | GPL-2.0 | https://github.com/patjak/facetimehd, in `programme/kamera/facetimehd` |
 | facetimehd-firmware-install.sh (holt die Kamera-Firmware beim Nutzer von Apple), unverändert, Stand 961774d | GPL-2.0 | https://github.com/patjak/facetimehd-firmware, in `programme/kamera/firmware` |
 | sbshc (Linux-Kernel 7.0, `drivers/acpi/sbshc.c` und `sbshc.h`: Akku-Bus der MacBooks 2006 bis 2008), geändert: Alarme außerhalb der EC-Abfragen, höchstens alle 2 s neu lesen, baut auch für 6.14 | GPL-2.0 | https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git, in `programme/akku-sbs` |
