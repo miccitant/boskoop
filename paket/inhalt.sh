@@ -568,6 +568,10 @@ mkdir -p "$R/usr/share/boskoop/feinschliff-symbole" "$R/usr/share/icons"
 cp -r "$FS/symbole" "$R/usr/share/boskoop/feinschliff-symbole/"
 sh "$FS/thema-bauen.sh" "$R/usr/share/icons"
 
+# ---------- Profilbilder zur Auswahl (Systemeinstellungen, Konto) ----------
+mkdir -p "$R/usr/share/boskoop/profilbilder"
+install -m644 "$C"/programme/profilbilder/bilder/*.svg "$R/usr/share/boskoop/profilbilder/"
+
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
 # Menueleiste oben: deutsche Texte fuer das Ersatzmenue (Ubuntu liefert sie leer), im Sprachpaket-Pfad (wird zuerst gelesen)
