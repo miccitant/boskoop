@@ -91,6 +91,7 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
         self._ziehen = None
         self.treffer = []              # Suche: [(seite, (x0, y0, x1, y1) Grundlage)]
         self.treffer_jetzt = -1
+        self.text_zeigen = False       # Bilder: allen erkannten Text hervorheben (Knopf unten rechts)
         self.rechteck = None           # Bilder: Rechteckauswahl (x, y, b, h) in Bildpixeln
         self.werkzeug = "text"
         self.ueberschreiben = {}       # Seite -> Fläche (Live-Vorschau beim Farbe anpassen)
@@ -144,6 +145,7 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
     def zeigen(self, dok, seite=0):
         self.dok = dok
         self.textauswahl = None
+        self.text_zeigen = False
         self.treffer, self.treffer_jetzt = [], -1
         self.rechteck = None
         self.werkzeug = "text" if dok and dok.art == "pdf" else "rechteck"
@@ -454,10 +456,49 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
         m = cairo.Matrix(self.zoom, 0, 0, self.zoom, x, y)
         return dreh_matrix(s.drehung, w0, h0).multiply(m)
 
+    def _bildtext_malen(self, cr, x, y):
+        """Text im Bild: alles andere abdunkeln (Knopf „Text“) und die Auswahl darüber"""
+        bt = self.dok.bildtext_jetzt()
+        if bt is None:
+            return
+        z = self.zoom
+        if self.text_zeigen:
+            b, h = self.lagen[0][2:]
+            cr.save()
+            cr.rectangle(x, y, b, h)
+            cr.clip()
+            cr.push_group()
+            cr.set_source_rgba(0, 0, 0, 0.42)
+            cr.paint()
+            cr.set_operator(cairo.OPERATOR_CLEAR)
+            for k in bt.flaechen:
+                luft = min(5, (k.y2 - k.y1) * z * 0.15)
+                kx, ky = x + k.x1 * z - luft, y + k.y1 * z - luft
+                kb, kh = (k.x2 - k.x1) * z + 2 * luft, (k.y2 - k.y1) * z + 2 * luft
+                e = min(4, kh / 3, kb / 3)
+                cr.new_sub_path()
+                cr.arc(kx + kb - e, ky + e, e, -math.pi / 2, 0)
+                cr.arc(kx + kb - e, ky + kh - e, e, 0, math.pi / 2)
+                cr.arc(kx + e, ky + kh - e, e, math.pi / 2, math.pi)
+                cr.arc(kx + e, ky + e, e, math.pi, 1.5 * math.pi)
+                cr.close_path()
+            cr.fill()
+            cr.pop_group_to_source()
+            cr.paint()
+            cr.restore()
+        if self.textauswahl and 0 in self.textauswahl:
+            farbe = self.get_style_context().lookup_color("theme_selected_bg_color")
+            f = farbe[1] if farbe[0] else Gdk.RGBA(0.2, 0.5, 1, 1)
+            cr.set_source_rgba(f.red, f.green, f.blue, 0.38)
+            for x0, y0, x1, y1 in self._auswahl_kaesten(0):
+                cr.rectangle(x + x0 * z, y + y0 * z, (x1 - x0) * z, (y1 - y0) * z)
+            cr.fill()
+
     def _obendrauf(self, cr, i, x, y):
         """Suchtreffer und Textauswahl über der Seite"""
         s = self.dok.seiten[i]
         if not s.ist_pdf:
+            self._bildtext_malen(cr, x, y)
             return
         hat_treffer = any(t[0] == i for t in self.treffer)
         hat_auswahl = self.textauswahl and i in self.textauswahl
@@ -589,25 +630,35 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
         self.queue_draw()
 
     # ---------------------------------------------------------------- Text auswählen
+    def _text(self, i):
+        """(Text, Kasten je Zeichen): PDF-Seite in Grundlage-Koordinaten, Bild (erkannter Text) wie gezeigt"""
+        s = self.dok.seiten[i]
+        if s.ist_pdf:
+            return s.quelle.text(s.index)
+        bt = self.dok.bildtext_jetzt() if self.dok.art == "bild" else None
+        return (bt.text, bt.rects) if bt else ("", [])
+
+    def _auf_bildtext(self, i, px, py):
+        bt = self.dok.bildtext_jetzt() if i is not None and self.dok.art == "bild" else None
+        return bt is not None and bt.treffer(px, py)
+
     def _zeichen_bei(self, i, px, py):
         """Index des Zeichens bei Seitenpunkt (gedrehte Seitenkoordinaten), sonst das nächste"""
-        s = self.dok.seiten[i]
-        if not s.ist_pdf:
-            return None
-        gx, gy = self._in_grundlage(i, px, py)
-        _t, rects = s.quelle.text(s.index)
+        gx, gy = self._in_grundlage(i, px, py) if self.dok.seiten[i].ist_pdf else (px, py)
+        _t, rects = self._text(i)
         if not rects:
             return None
         beste, abst = 0, 1e18
         for n, r in enumerate(rects):
             if r.x1 <= gx <= r.x2 and r.y1 <= gy <= r.y2:
-                return n
+                beste = n
+                break
             dy = 0 if r.y1 <= gy <= r.y2 else min(abs(gy - r.y1), abs(gy - r.y2))
             dx = 0 if r.x1 <= gx <= r.x2 else min(abs(gx - r.x1), abs(gx - r.x2))
             d = dy * 6 + dx
             if d < abst:
                 beste, abst = n, d
-        # rechts vom Zeichen: das nächste gehört nicht mehr dazu
+        # rechte Hälfte des Zeichens: die Grenze liegt dahinter
         r = rects[beste]
         if gx > (r.x1 + r.x2) / 2 and abs(gy - (r.y1 + r.y2) / 2) < (r.y2 - r.y1):
             beste += 1
@@ -621,9 +672,8 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
         return m.transform_point(px, py)
 
     def _auswahl_kaesten(self, i):
-        s = self.dok.seiten[i]
         von, bis = self.textauswahl[i]
-        t, rects = s.quelle.text(s.index)
+        t, rects = self._text(i)
         kaesten = []
         for n in range(max(0, von), min(bis, len(rects))):
             if t[n] == "\n":
@@ -641,31 +691,30 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
             return ""
         teile = []
         for i in sorted(self.textauswahl):
-            s = self.dok.seiten[i]
             von, bis = self.textauswahl[i]
-            t, _r = s.quelle.text(s.index)
+            t, _r = self._text(i)
             teile.append(t[von:bis])
         return "\n".join(teile).strip()
 
     def alles_auswaehlen(self):
         if not self.dok:
             return
-        if self.dok.art == "bild":
+        if self.dok.art == "bild" and not ((self.text_zeigen or self.textauswahl) and self._text(0)[0]):
             s = self.dok.seiten[0]
             w, h = s.groesse()
             self.rechteck = (0, 0, w, h)
         else:
+            self.rechteck = None
             self.textauswahl = {}
-            for i, s in enumerate(self.dok.seiten):
-                t, _r = s.quelle.text(s.index)
+            for i in range(len(self.dok.seiten)):
+                t, _r = self._text(i)
                 if t:
                     self.textauswahl[i] = (0, len(t))
         self.emit("auswahl-gewechselt")
         self.queue_draw()
 
     def _wortgrenzen(self, i, n, zeile=False):
-        s = self.dok.seiten[i]
-        t, _r = s.quelle.text(s.index)
+        t, _r = self._text(i)
         if not t or n is None:
             return None
         n = min(n, len(t) - 1)
@@ -702,17 +751,20 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
                 self._ziehen = ("link", ziel, e.x, e.y)
                 return True
         if self.dok.art == "bild":
-            if i is None:
-                self.rechteck = None
+            im_rechteck = i is not None and self.rechteck and self._im_rechteck(px, py)
+            if im_rechteck or not self._auf_bildtext(i, px, py):
+                self.textauswahl = None
+                if i is None:
+                    self.rechteck = None
+                elif im_rechteck:
+                    self._ziehen = ("rechteck-schieben", px, py, self.rechteck)
+                else:
+                    self._ziehen = ("rechteck", px, py)
+                    self.rechteck = None
+                self.emit("auswahl-gewechselt")
                 self.queue_draw()
                 return True
-            if self.rechteck and self._im_rechteck(px, py):
-                self._ziehen = ("rechteck-schieben", px, py, self.rechteck)
-            else:
-                self._ziehen = ("rechteck", px, py)
-                self.rechteck = None
-            self.emit("auswahl-gewechselt")
-            return True
+            self.rechteck = None        # auf Text: Text markieren statt eines Rechtecks, wie am Mac
         i2, px2, py2 = self.punkt_auf_seite(e.x, e.y, naechste=True)
         n = self._zeichen_bei(i2, px2, py2) if i2 is not None else None
         if e.type == Gdk.EventType._3BUTTON_PRESS and n is not None:
@@ -758,10 +810,7 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
                 (i1, n1), (i2, n2) = (i2, n2), (i1, n1)
             aus = {}
             for i in range(i1, i2 + 1):
-                s = self.dok.seiten[i]
-                if not s.ist_pdf:
-                    continue
-                t, _r = s.quelle.text(s.index)
+                t, _r = self._text(i)
                 von = n1 if i == i1 else 0
                 bis = n2 if i == i2 else len(t)
                 if bis > von:
@@ -850,7 +899,8 @@ class Flaeche(Gtk.DrawingArea, Gtk.Scrollable):
                     t, _r = s.quelle.text(s.index)
                     name = "text" if t else None
             else:
-                name = "move" if self.rechteck and self._im_rechteck(px, py) else "crosshair"
+                name = "move" if self.rechteck and self._im_rechteck(px, py) else \
+                    "text" if self._auf_bildtext(i, px, py) else "crosshair"
         self._zeiger(name)
 
     def _zeiger(self, name):

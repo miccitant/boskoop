@@ -9,7 +9,8 @@ boskoops eigene App zum Ansehen und Bearbeiten von PDFs und Bildern, wie Vorscha
 - **Markieren (⇧⌘A):** der Markieren-Editor von boskoop (Stift, Formen, Text, Pfeile, Lupe, Verpixeln, Unterschrift). In PDFs bleibt das Markierte Vektor und lässt sich nach dem Öffnen wieder bearbeiten.
 - **Unterschriften:** mit dem Trackpad zeichnen oder aus einem Foto; liegen in `~/.config/boskoop/unterschriften.json` (nur für dich lesbar).
 - **Bilder:** Rechteck auswählen, zuschneiden (⌘K), drehen, spiegeln, Größe anpassen, Farbe anpassen (Belichtung, Kontrast, Lichter, Tiefen, Sättigung, Farbtemperatur, Sepia, Schärfe) mit Live-Vorschau, Hintergrund entfernen, exportieren als PNG, JPEG, HEIC, WebP, AVIF, TIFF, PDF.
-- **Text erkennen:** macht Scans durchsuchbar (tesseract, wird beim ersten Mal nachgeladen, etwa 15 MB).
+- **Text im Bild:** in Fotos und Bildschirmfotos Text direkt mit der Maus markieren und mit ⌘C kopieren (Doppelklick: Wort, Dreifachklick: Zeile). Der Schaukasten liest das Bild kurz nach dem Öffnen von selbst, im Hintergrund mit niedrigster Priorität, auf einem Kern und nur auf diesem Computer. Gefunden: Knopf unten rechts, er hebt allen Text hervor; ⌘A nimmt ihn dann ganz. Neben dem Text zieht die Maus wie bisher ein Rechteck auf.
+- **Text erkennen:** macht gescannte PDFs durchsuchbar (tesseract, Deutsch und Englisch).
 - **Informationen (⌘I):** PDF-Eigenschaften, EXIF mit Kamera, Belichtung, Ort.
 - ⌘Z/⇧⌘Z für alles, Fragen vor dem Schließen ohne Sichern, Bewegung aus bei „Bewegung reduzieren“.
 
@@ -25,9 +26,10 @@ boskoops eigene App zum Ansehen und Bearbeiten von PDFs und Bildern, wie Vorscha
 | `schaukasten/modell.py` | Dokument, Seiten, Ebenen, Rückgängig |
 | `schaukasten/sichern.py` | PDF sichern (pikepdf: Seiten, Markierungen als Vektor-Overlay, Passwort), Bilder sichern |
 | `schaukasten/werkzeuge.py` | Farbe, Größe, Hintergrund, Unterschriften, Texterkennung |
+| `schaukasten/bildtext.py` | Text im Bild: wo steht welcher Buchstabe; auch `boskoop-vorschau --text-kopieren BILD` ohne Fenster (Rechtsklick auf das Vorschaubild eines Bildschirmfotos) |
 | `schaukasten/diashow.py` | Diashow |
 
-Braucht: `gir1.2-poppler-0.18`, `python3-pikepdf`, `python3-pil` (im Paket als Abhängigkeit), für HEIC `libheif-examples` (heif-enc), für „Dateigröße reduzieren“ `ghostscript`.
+Braucht: `gir1.2-poppler-0.18`, `python3-pikepdf`, `python3-pil`, `tesseract-ocr` mit `-deu` und `-eng` (im Paket als Abhängigkeit), für HEIC `libheif-examples` (heif-enc), für „Dateigröße reduzieren“ `ghostscript`.
 
 Das Paket legt Schaukasten als Standard für PDFs und Bilder fest (`/etc/xdg/mimeapps.list`), aber nur wo noch Xreader, Xviewer, Pix, Eye of GNOME, Atril oder Evince eingetragen war. Was jemand selbst gewählt hat, bleibt. Für bestehende Konten macht das der Nachrüsten-Schritt `41-schaukasten.sh`.
 

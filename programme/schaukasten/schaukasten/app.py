@@ -38,6 +38,11 @@ CSS = b"""
 .schaukasten .seitenleiste treeview { background-color: transparent; }
 .schaukasten .pille { background-color: alpha(@theme_bg_color, 0.94); border-radius: 99px; padding: 6px 16px;
     border: 1px solid alpha(@theme_fg_color, 0.14); box-shadow: 0 2px 8px alpha(black, 0.15); }
+.schaukasten .textknopf { padding: 7px; min-height: 0; min-width: 0; border-radius: 99px; background-image: none;
+    background-color: alpha(@theme_bg_color, 0.94); color: @theme_fg_color; box-shadow: 0 1px 5px alpha(black, 0.25);
+    border: 1px solid alpha(@theme_fg_color, 0.14); }
+.schaukasten .textknopf:hover { background-color: @theme_bg_color; }
+.schaukasten .textknopf:checked { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }
 .schaukasten .gross { font-size: 1.3em; font-weight: 600; }
 """
 
@@ -193,7 +198,8 @@ class App(Gtk.Application):
             abschnitt((_("Drucken …"), "win.drucken"))))
         leiste.append_submenu(_("Bearbeiten"), menue(
             abschnitt((_("Widerrufen"), "win.widerrufen"), (_("Wiederholen"), "win.wiederholen")),
-            abschnitt((_("Kopieren"), "win.kopieren"), (_("Einsetzen"), "win.einsetzen"),
+            abschnitt((_("Kopieren"), "win.kopieren"), (_("Ganzen Text kopieren"), "win.text-kopieren"),
+                      (_("Einsetzen"), "win.einsetzen"),
                       (_("Alles auswählen"), "win.alles")),
             abschnitt((_("Seite duplizieren"), "win.duplizieren"), (_("Leere Seite einfügen"), "win.leere-seite"),
                       (_("Seiten aus Datei einfügen …"), "win.seiten-einfuegen"),
@@ -302,8 +308,11 @@ class App(Gtk.Application):
 
 
 def main():
-    app = App()
     argv = list(sys.argv)
+    if len(argv) == 3 and argv[1] == "--text-kopieren":      # vom Vorschaubild eines Bildschirmfotos
+        from .bildtext import kopieren_befehl
+        return kopieren_befehl(os.path.abspath(argv[2]))
+    app = App()
     if "--markieren" in argv:
         argv.remove("--markieren")
         pfade = [os.path.abspath(p) for p in argv[1:] if not p.startswith("-")]

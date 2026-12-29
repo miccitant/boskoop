@@ -368,11 +368,21 @@ class Dokument:
         self.stelle = 0
         self.gesichert = 0            # Stelle im Verlauf, die der Datei entspricht
         self.formular = False         # Formularfelder geändert (zählt als ungesichert)
+        self.bildtext = None          # Bilder: (Stand der Seite, Bildtext, Fläche und Ebenen dazu)
         self.ocr = {}                 # Seite.nummer -> Textschicht (PDF-Bytes) aus der Texterkennung
 
     @property
     def geaendert(self):
         return self.stelle != self.gesichert or self.formular or self.passwort_neu is not None
+
+    def bildtext_jetzt(self):
+        """erkannter Text eines Bildes, wenn er zum jetzigen Stand gehört (sonst None)"""
+        bt = self.bildtext
+        return bt[1] if bt and self.seiten and bt[0] == self.seiten[0].schluessel() else None
+
+    def bildtext_setzen(self, seite, text):
+        # Fläche und Ebenen festhalten: der Schlüssel besteht aus ihren Adressen, die sonst neu vergeben werden
+        self.bildtext = (seite.schluessel(), text, seite.quelle, seite.arbeit, list(seite.ebenen))
 
     def _stand(self):
         return [s.kopie() for s in self.seiten]

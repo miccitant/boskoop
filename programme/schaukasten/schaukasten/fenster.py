@@ -12,7 +12,7 @@ gi.require_version("Poppler", "0.18")
 from gi.repository import Gtk, Gdk, GLib, Gio, Pango, Poppler  # noqa: E402
 import cairo  # noqa: E402
 
-from . import modell, sichern, werkzeuge  # noqa: E402
+from . import bildtext, modell, sichern, werkzeuge  # noqa: E402
 from .ansicht import Flaeche  # noqa: E402
 from .seitenleiste import Seitenleiste  # noqa: E402
 from .markieren_modul import mk  # noqa: E402
@@ -32,6 +32,29 @@ def symbol_knopf(namen, hinweis, klasse=None):
     return k
 
 
+def text_symbol():
+    """Textzeilen in Suchwinkeln, in der Schriftfarbe gezeichnet"""
+    f = Gtk.DrawingArea()
+    f.set_size_request(18, 18)
+
+    def malen(w, cr):
+        c = w.get_style_context().get_color(w.get_state_flags())
+        cr.set_source_rgba(c.red, c.green, c.blue, c.alpha)
+        cr.set_line_width(1.5)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        for x, y, dx, dy in ((1.5, 1.5, 1, 1), (16.5, 1.5, -1, 1), (16.5, 16.5, -1, -1), (1.5, 16.5, 1, -1)):
+            cr.move_to(x + 3.5 * dx, y)
+            cr.line_to(x, y)
+            cr.line_to(x, y + 3.5 * dy)
+        for y, bis in ((6, 13), (9, 13), (12, 10)):
+            cr.move_to(5, y)
+            cr.line_to(bis, y)
+        cr.stroke()
+    f.connect("draw", malen)
+    return f
+
+
 class Fenster:
     def __init__(self, app):
         self.app = app
@@ -39,6 +62,8 @@ class Fenster:
         self.dok = None
         self.markieren = None
         self._suche_lauf = None
+        self._text_lauf = None         # laufende Texterkennung im Bild: (Lauf, Dokument, Stand)
+        self._text_uhr = None
         w = self.win = Gtk.ApplicationWindow(application=app)
         w.get_style_context().add_class("schaukasten")
         w.set_icon_name("boskoop-vorschau")
@@ -50,6 +75,7 @@ class Fenster:
         if app.einstellung("maximiert", False):
             w.maximize()
         w.connect("configure-event", self._groesse_merken)
+        w.connect("destroy", self._bildtext_ende)
 
         aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         w.add(aussen)
@@ -78,7 +104,23 @@ class Fenster:
         rollen = Gtk.ScrolledWindow()
         rollen.add(self.ansicht)
         self.rollen = rollen
-        self.teiler.pack2(rollen, True, False)
+        # unten rechts, sobald in einem Bild Text gefunden ist: allen Text hervorheben (wie am Mac)
+        self.k_text = Gtk.ToggleButton()
+        self.k_text.add(text_symbol())
+        self.k_text.set_tooltip_text(_("Text im Bild zeigen"))
+        self.k_text.get_accessible().set_name(_("Text im Bild zeigen"))
+        self.k_text.get_style_context().add_class("textknopf")
+        self.k_text.connect("toggled", self._text_zeigen)
+        self.text_rahmen = Gtk.Revealer(halign=Gtk.Align.END, valign=Gtk.Align.END)
+        self.text_rahmen.set_transition_type(Gtk.RevealerTransitionType.CROSSFADE)
+        self.text_rahmen.set_transition_duration(200)
+        self.text_rahmen.set_margin_end(18)
+        self.text_rahmen.set_margin_bottom(18)
+        self.text_rahmen.add(self.k_text)
+        mit_text = Gtk.Overlay()
+        mit_text.add(rollen)
+        mit_text.add_overlay(self.text_rahmen)
+        self.teiler.pack2(mit_text, True, False)
         self.stapel.add_named(self.teiler, "dokument")
         self.stapel.add_named(self._leer_seite(), "leer")
         self.stapel.add_named(Gtk.Box(), "markieren")
@@ -216,7 +258,8 @@ class Fenster:
             ("schliessen", self.schliessen), ("sichern", self.sichern), ("sichern-unter", self.sichern_unter),
             ("exportieren", self.exportieren), ("als-pdf", self.als_pdf_exportieren), ("passwort", self.passwort),
             ("drucken", self.drucken), ("widerrufen", self.widerrufen), ("wiederholen", self.wiederholen),
-            ("kopieren", self.kopieren), ("einsetzen", self.einsetzen), ("alles", self.alles_auswaehlen),
+            ("kopieren", self.kopieren), ("bild-kopieren", self.bild_kopieren),
+            ("text-kopieren", self.ganzen_text_kopieren), ("einsetzen", self.einsetzen), ("alles", self.alles_auswaehlen),
             ("loeschen", self.seiten_loeschen), ("seiten-einfuegen", self.seiten_aus_datei),
             ("leere-seite", self.leere_seite), ("duplizieren", self.seiten_duplizieren),
             ("suchen", lambda: self.suche.grab_focus()),
@@ -244,6 +287,7 @@ class Fenster:
 
     # ---------------------------------------------------------------- Zustand anzeigen
     def _knoepfe(self):
+        self._bildtext_planen()
         d = self.dok
         pdf = d is not None and d.art == "pdf"
         bild = d is not None and d.art == "bild"
@@ -251,7 +295,8 @@ class Fenster:
             "schliessen": True, "sichern": d is not None, "sichern-unter": d is not None,
             "exportieren": d is not None, "als-pdf": d is not None, "passwort": pdf, "drucken": d is not None,
             "widerrufen": d is not None and d.kann_widerrufen(), "wiederholen": d is not None and d.kann_wiederholen(),
-            "kopieren": d is not None, "alles": d is not None, "loeschen": pdf, "seiten-einfuegen": pdf,
+            "kopieren": d is not None, "bild-kopieren": bild,
+            "text-kopieren": bild and bool(d.bildtext_jetzt() and d.bildtext_jetzt().text), "alles": d is not None, "loeschen": pdf, "seiten-einfuegen": pdf,
             "leere-seite": pdf, "duplizieren": pdf, "suchen": pdf, "zoom-rein": d is not None,
             "zoom-raus": d is not None, "originalgroesse": d is not None, "passend": d is not None,
             "diashow": d is not None, "vorige": d is not None, "naechste": d is not None, "erste": pdf,
@@ -327,6 +372,7 @@ class Fenster:
             self.arbeit_pille.set_reveal_child(False)
 
     def bild_geladen(self):
+        self._bildtext_planen()
         self._titel()
         self.seitenleiste.auffrischen()
 
@@ -530,6 +576,8 @@ class Fenster:
         farbe = getattr(self, "_farbe", None)
         if dok is not self.dok and farbe and farbe.get_window() and farbe.get_visible():
             farbe.destroy()                 # die Regler gehören zum vorigen Bild
+        if dok is not self.dok:
+            self.k_text.set_active(False)
         self.dok = dok
         self.stapel.set_visible_child_name("dokument" if dok else "leer")
         self.ansicht.zeigen(dok, seite)
@@ -659,6 +707,9 @@ class Fenster:
                 self.ansicht.textauswahl = None
                 self.ansicht.queue_draw()
                 self._knoepfe()
+                return True
+            if self.k_text.get_active():
+                self.k_text.set_active(False)
                 return True
         if k in (Gdk.KEY_Delete, Gdk.KEY_BackSpace) and self.dok and self.dok.art == "pdf" and \
                 isinstance(fokus, Gtk.ListBoxRow):
@@ -902,6 +953,11 @@ class Fenster:
         m = Gio.Menu()
         if self.ansicht.textauswahl or (self.dok and self.dok.art == "bild"):
             m.append(_("Kopieren"), "win.kopieren")
+        if self.dok and self.dok.art == "bild":
+            if self.ansicht.textauswahl:
+                m.append(_("Bild kopieren"), "win.bild-kopieren")
+            if self.dok.bildtext_jetzt() and self.dok.bildtext_jetzt().text:
+                m.append(_("Ganzen Text kopieren"), "win.text-kopieren")
         m.append(_("Markieren"), "win.markieren")
         if self.dok and self.dok.art == "bild" and self.ansicht.rechteck:
             m.append(_("Auf Auswahl zuschneiden"), "win.zuschneiden")
@@ -1269,6 +1325,17 @@ class Fenster:
         self.ansicht.alles_auswaehlen()
         self._knoepfe()
 
+    def ganzen_text_kopieren(self):
+        bt = self.dok.bildtext_jetzt() if self.dok else None
+        if bt and bt.text:
+            self._text_ablegen(bt.text)
+
+    def _text_ablegen(self, text):
+        cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        cb.set_text(text, -1)
+        cb.store()
+        self.melden(_("Text kopiert"), 1.6)
+
     def kopieren(self):
         cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         if not self.dok:
@@ -1283,8 +1350,16 @@ class Fenster:
                 cb.set_text(t, -1)
                 cb.store()
             return
-        s = self.dok.seiten[0]
-        if not s.bereit():
+        t = self.ansicht.ausgewaehlter_text()       # im Bild markierter Text
+        if t:
+            self._text_ablegen(t)
+            return
+        self.bild_kopieren()
+
+    def bild_kopieren(self):
+        cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        s = self.dok.seiten[0] if self.dok and self.dok.art == "bild" else None
+        if s is None or not s.bereit():
             return
         fl = s.rendern(1.0)
         r = self.ansicht.rechteck
@@ -1691,23 +1766,7 @@ class Fenster:
             return
         d = self.dok
         if d.art == "bild":
-            s = d.seiten[0]
-            if not s.bereit():
-                return
-            fl = s.rendern(1.0)
-            self.arbeitet(_("Text wird erkannt …"))
-
-            def zeigen(text):
-                self.arbeitet(None)
-                if not text:
-                    self.melden(_("Kein Text gefunden."))
-                    return
-                cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-                cb.set_text(text, -1)
-                cb.store()
-                self._text_fenster(text)
-            werkzeuge.im_hintergrund(lambda: werkzeuge.ocr_bild_text(fl), zeigen,
-                                     lambda e: (self.arbeitet(None), self._fehler(str(e))))
+            self._bildtext_suchen(gefragt=True)
             return
         # PDF: nur Seiten ohne eigenen Text, je Quelle
         auftraege = {}
@@ -1742,21 +1801,104 @@ class Fenster:
             self.melden(_("Text erkannt. Du kannst ihn jetzt auswählen und durchsuchen; ⌘S sichert ihn mit."), 6)
         werkzeuge.im_hintergrund(arbeit, fertig, lambda e: (self.arbeitet(None), self._fehler(str(e))))
 
-    def _text_fenster(self, text):
-        d = Gtk.Dialog(title=_("Erkannter Text"), transient_for=self.win)
-        d.set_default_size(480, 360)
-        tv = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=8, right_margin=8, top_margin=8)
-        tv.get_buffer().set_text(text)
-        r = Gtk.ScrolledWindow()
-        r.add(tv)
-        d.get_content_area().pack_start(r, True, True, 0)
-        lab = Gtk.Label(label=_("Der Text ist schon in der Zwischenablage."), xalign=0)
-        lab.get_style_context().add_class("dim-label")
-        lab.set_margin_start(8)
-        d.get_content_area().pack_start(lab, False, False, 4)
-        d.add_button(_("Fertig"), Gtk.ResponseType.OK)
-        d.connect("response", lambda *_: d.destroy())
-        d.show_all()
+    # ---------------------------------------------------------------- Text im Bild markieren
+    def _bildtext_planen(self):
+        """nach jedem Wechsel und jeder Änderung: Knopf passend zeigen, Erkennung gleich im Leerlauf beginnen"""
+        d = self.dok if self.dok and self.dok.art == "bild" and self.dok.seiten else None
+        stand = d.seiten[0].schluessel() if d else None
+        bt = d.bildtext_jetzt() if d else None
+        da = bool(bt and bt.text)
+        if self._text_lauf and (self._text_lauf[1] is not d or self._text_lauf[2] != stand):
+            self._bildtext_abbrechen()
+        if not da:
+            if self.k_text.get_active():
+                self.k_text.set_active(False)
+            if d and self.ansicht.textauswahl:
+                self.ansicht.textauswahl = None     # gehört zum vorigen Stand des Bildes
+        self.text_rahmen.set_reveal_child(da)
+        self.text_rahmen.set_sensitive(da)
+        if self._text_uhr:
+            GLib.source_remove(self._text_uhr)
+            self._text_uhr = None
+        if d and bt is None and not self._text_lauf and d.seiten[0].bereit() and self.markieren is None and \
+                werkzeuge.tesseract_da():
+            # kurz warten: wer durch Bilder blättert, soll nichts davon merken
+            self._text_uhr = GLib.timeout_add(500, self._bildtext_suchen)
+
+    def _bildtext_abbrechen(self):
+        if self._text_lauf:
+            self._text_lauf[0].abbrechen()
+            if self._text_lauf[3]:
+                self.arbeitet(None)
+            self._text_lauf = None
+
+    def _bildtext_ende(self, *_a):
+        self._bildtext_abbrechen()
+        if self._text_uhr:
+            GLib.source_remove(self._text_uhr)
+            self._text_uhr = None
+
+    def _bildtext_suchen(self, gefragt=False):
+        """gefragt: über das Menü „Text erkennen“, dann zeigen, dass gerechnet wird, und das Ergebnis hervorheben"""
+        if self._text_uhr:
+            GLib.source_remove(self._text_uhr)
+            self._text_uhr = None
+        d = self.dok
+        if not d or d.art != "bild" or not d.seiten[0].bereit():
+            return False
+        s = d.seiten[0].kopie()
+        bt = d.bildtext_jetzt()
+        if bt is not None:
+            if gefragt:
+                self._bildtext_antwort(bt)
+            return False
+        if gefragt:
+            self.arbeitet(_("Text wird erkannt …"))
+        if self._text_lauf:              # läuft schon im Hintergrund
+            self._text_lauf[3] = self._text_lauf[3] or gefragt
+            return False
+        lauf = bildtext.Lauf()
+        m = 1.0
+        fl = s.bildflaeche()
+        if s.drehung or s.ebenen:        # so lesen, wie es zu sehen ist: gedreht, Verpixeltes bleibt verpixelt
+            m = min(1.0, bildtext.massstab(*s.groesse()))
+            fl = s.rendern(m)
+        fl.flush()
+        hier = self._text_lauf = [lauf, d, s.schluessel(), gefragt]
+
+        def ende(text, fehler=None):
+            if text is not None:
+                d.bildtext_setzen(s, text)
+            if self._text_lauf is not hier:
+                return
+            self._text_lauf = None
+            if hier[3]:
+                self.arbeitet(None)
+            if text is None:
+                # nicht immer wieder versuchen, bis sich das Bild ändert
+                d.bildtext_setzen(s, bildtext.Bildtext())
+                if hier[3]:
+                    self._fehler(_("Der Text ließ sich nicht lesen."), str(fehler or ""))
+                return
+            self._knoepfe()
+            self.ansicht.queue_draw()
+            if hier[3]:
+                self._bildtext_antwort(text)
+        werkzeuge.im_hintergrund(lambda: lauf.rechnen(fl, werkzeuge.ocr_sprachen(), m), ende,
+                                 lambda e: ende(None, e))
+        return False
+
+    def _bildtext_antwort(self, bt):
+        if not bt.text:
+            self.melden(_("Kein Text gefunden."))
+            return
+        self.k_text.set_active(True)
+        self.melden(_("Markiere Text mit der Maus, ⌘C kopiert ihn."), 5)
+
+    def _text_zeigen(self, k):
+        self.ansicht.text_zeigen = k.get_active()
+        self.ansicht.queue_draw()
+        self.ansicht.grab_focus()
 
     # ---------------------------------------------------------------- Informationen
     def informationen(self):

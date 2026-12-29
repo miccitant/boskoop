@@ -607,20 +607,6 @@ def ocr_sprachen():
     return "+".join(wahl or ["eng"])
 
 
-def ocr_bild_text(fl):
-    """Text eines Bildes (Bildschirmfoto, Foto eines Zettels)"""
-    with tempfile.TemporaryDirectory(prefix="schaukasten-ocr-") as t:
-        png = os.path.join(t, "s.png")
-        im = flaeche_zu_pil(fl)
-        if im.mode == "RGBA":
-            from .sichern import _weiss
-            im = _weiss(im)
-        im.convert("RGB").save(png)
-        r = subprocess.run(["tesseract", png, "stdout", "-l", ocr_sprachen()], capture_output=True, text=True,
-                           timeout=600)
-        return r.stdout.strip()
-
-
 def ocr_pdf_quelle(q, indizes, fortschritt=None):
     """Textschicht (unsichtbar) für die Seiten indizes einer PdfQuelle; gibt neue PDF-Bytes zurück.
     Wie bei OCRmyPDF: Seite mit 300 dpi rechnen, tesseract macht ein reines Text-PDF, das kommt unter die Seite."""
