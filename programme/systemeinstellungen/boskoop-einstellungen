@@ -435,6 +435,8 @@ PROFILBILD_ORDNER = os.path.join(HOME, ".local", "share", "boskoop", "profilbild
 
 def _profilbild_quelle_laden(pfad):
     """Bild drehen wie die Kamera es sagt und auf hoechstens 2048 px (kurze Seite) bringen."""
+    if pfad.endswith(".svg"):       # Zeichnung: gross genug, um auch einen Ausschnitt scharf zu zeigen
+        return GdkPixbuf.Pixbuf.new_from_file_at_scale(pfad, 1024, 1024, True)
     pb = GdkPixbuf.Pixbuf.new_from_file(pfad)
     pb = pb.apply_embedded_orientation() or pb
     w, h = pb.get_width(), pb.get_height()
@@ -443,6 +445,266 @@ def _profilbild_quelle_laden(pfad):
         f = 2048 / k
         pb = pb.scale_simple(max(1, round(w * f)), max(1, round(h * f)), GdkPixbuf.InterpType.HYPER)
     return pb
+
+
+def profilbild_sichern(pb, zoom=1.0, cx=0.5, cy=0.5, original=True, vorlage=""):
+    """Quadratischen Ausschnitt von pb als ~/.face (512x512) sichern. original=True merkt sich auch das ganze Bild
+    (schon gedreht, hoechstens 2048 px), damit man den Ausschnitt spaeter aendern kann; vorlage = Name des
+    mitgelieferten Bildes. Wirft GLib.Error oder OSError."""
+    import json
+    w, h = pb.get_width(), pb.get_height()
+    k = min(w, h) / zoom
+    x = int(round(cx * w - k / 2))
+    y = int(round(cy * h - k / 2))
+    ki = max(1, int(round(k)))
+    x, y = min(max(0, x), w - ki), min(max(0, y), h - ki)
+    aus = pb.new_subpixbuf(x, y, ki, ki).scale_simple(512, 512, GdkPixbuf.InterpType.HYPER)
+    os.makedirs(PROFILBILD_ORDNER, exist_ok=True)
+    if original:
+        orig = os.path.join(PROFILBILD_ORDNER, "original")
+        pb.savev(orig + ".neu", "png", [], [])
+        os.replace(orig + ".neu", orig)
+    with open(os.path.join(PROFILBILD_ORDNER, "ausschnitt.json"), "w", encoding="utf-8") as f:
+        json.dump(dict({"zoom": round(zoom, 4), "cx": round(cx, 5), "cy": round(cy, 5)},
+                       **({"vorlage": vorlage} if vorlage else {})), f)
+    face = os.path.join(HOME, ".face")
+    aus.savev(face + ".neu", "png", [], [])
+    os.replace(face + ".neu", face)
+
+
+def bild_datei_waehlen(eltern):
+    """Eigenes Bild aussuchen (beginnt im Ordner Bilder). Gibt den Pfad zurueck oder None."""
+    fc = Gtk.FileChooserNative.new(_("Bild wählen"), eltern, Gtk.FileChooserAction.OPEN, None, None)
+    f = Gtk.FileFilter()
+    f.add_pixbuf_formats()
+    fc.set_filter(f)
+    bilder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+    if bilder and os.path.isdir(bilder):
+        fc.set_current_folder(bilder)
+    pfad = fc.get_filename() if fc.run() == Gtk.ResponseType.ACCEPT else None
+    fc.destroy()
+    return pfad
+
+
+# Mitgelieferte Bilder (programme/profilbilder); Name = Datei. "@name" = Hintergrundbild von boskoop.
+PROFILBILDER_ORDNER = os.environ.get("BOSKOOP_PROFILBILDER", "/usr/share/boskoop/profilbilder")
+HINTERGRUND_KLEIN = "/usr/share/backgrounds/boskoop/groessen/1280x800"
+PROFILBILDER = (
+    (_("Tiere"), (
+        ("katze", _("Katze")), ("hund", _("Hund")), ("fuchs", _("Fuchs")), ("panda", _("Panda")),
+        ("eule", _("Eule")), ("pinguin", _("Pinguin")), ("hase", _("Hase")), ("igel", _("Igel")),
+        ("loewe", _("Löwe")), ("frosch", _("Frosch")), ("koala", _("Koala")), ("waschbaer", _("Waschbär")),
+        ("oktopus", _("Oktopus")), ("wal", _("Wal")), ("dino", _("Dino")), ("biene", _("Biene")))),
+    (_("Natur"), (
+        ("apfel", _("Apfel")), ("sonnenblume", _("Sonnenblume")), ("kaktus", _("Kaktus")), ("pilz", _("Pilz")),
+        ("berge", _("Berge")), ("welle", _("Welle")), ("mond", _("Mond")), ("obstbaum", _("Obstbaum")))),
+    (_("Freizeit"), (
+        ("rakete", _("Rakete")), ("schallplatte", _("Schallplatte")), ("gitarre", _("Gitarre")),
+        ("fahrrad", _("Fahrrad")), ("kaffee", _("Kaffee")), ("heissluftballon", _("Heißluftballon")),
+        ("segelboot", _("Segelboot")), ("astronaut", _("Astronaut")))),
+    (_("Pixel"), (
+        ("pixel-apfel-rot", _("Pixel-Apfel, rot")), ("pixel-apfel-blau", _("Pixel-Apfel, blau")),
+        ("pixel-herz", _("Pixel-Herz")), ("pixel-geist", _("Pixel-Geist")), ("pixel-katze", _("Pixel-Katze")),
+        ("pixel-roboter", _("Pixel-Roboter")), ("pixel-monster", _("Pixel-Monster")),
+        ("pixel-schwert", _("Pixel-Schwert")))),
+    (_("Farben"), (
+        ("@kaleidoskop", _("Kaleidoskop")), ("@farbstrom", _("Farbstrom")), ("@strahlenkranz", _("Strahlenkranz")),
+        ("@glut", _("Glut")), ("@sand", _("Sand")), ("@tinte", _("Tinte")), ("@abendhuegel", _("Abendhügel")),
+        ("@bergsee", _("Bergsee")))),
+)
+
+
+def profilbild_pfad(name):
+    if name.startswith("@"):
+        return os.path.join(HINTERGRUND_KLEIN, name[1:] + ".jpg")
+    return os.path.join(PROFILBILDER_ORDNER, name + ".svg")
+
+
+def profilbild_vorlage():
+    """Name des mitgelieferten Bildes, das gerade gesichert ist, sonst ''."""
+    import json
+    try:
+        with open(os.path.join(PROFILBILD_ORDNER, "ausschnitt.json"), encoding="utf-8") as f:
+            return str(json.load(f).get("vorlage", ""))
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def profilbild_waehlen(fenster):
+    """Fenster mit den mitgelieferten Profilbildern (wie am Mac): Bild anklicken, Vorschau oben, Sichern.
+    Von hier geht es auch zum eigenen Bild und zum Ausschnitt. Gibt True zurueck, wenn gesichert."""
+    KLEIN, VORSCHAU = 64, 104
+    z = {"wahl": profilbild_vorlage(), "neu": False, "zu": False, "pb": None}
+    d = Gtk.Dialog(title=_("Profilbild"), transient_for=fenster, modal=True)
+    d.add_button(_("Abbrechen"), Gtk.ResponseType.CANCEL)
+    sichern = d.add_button(_("Sichern"), Gtk.ResponseType.OK)
+    sichern.get_style_context().add_class("suggested-action")
+    sichern.set_sensitive(False)
+    d.set_default_response(Gtk.ResponseType.OK)
+    d.set_resizable(False)
+    skala = fenster.get_scale_factor() if fenster else 1
+    box = d.get_content_area()
+    box.set_spacing(12)
+    box.set_border_width(16)
+
+    def rund_malen(w, cr, bild, s, rand=0):
+        """Bild als Kreis mit Durchmesser s; solange es noch laedt, ein ruhiger grauer Kreis."""
+        m = s / 2 + rand
+        cr.arc(m, m, s / 2, 0, 2 * math.pi)
+        if bild:
+            cr.set_source_surface(bild, rand, rand)
+        else:
+            cr.set_source_rgba(0.5, 0.5, 0.55, 0.25)
+        cr.fill()
+
+    # oben: Vorschau und die Wege zum eigenen Bild
+    kopf = Gtk.Box(spacing=18)
+    kopf.set_halign(Gtk.Align.CENTER)
+    vorschau = Gtk.Stack()
+    vorschau.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+    vorschau.set_transition_duration(150)
+    vorschau.set_valign(Gtk.Align.CENTER)
+    vorschau.add_named(profilbild(BENUTZER, VORSCHAU, voller_name(BENUTZER)), "jetzt")
+    neu_da = Gtk.DrawingArea()
+    neu_da.set_size_request(VORSCHAU, VORSCHAU)
+    neu_da.connect("draw", lambda w, cr: rund_malen(w, cr, z.get("vorschau"), VORSCHAU))
+    vorschau.add_named(neu_da, "neu")
+    kopf.pack_start(vorschau, False, False, 0)
+    wege = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    wege.set_valign(Gtk.Align.CENTER)
+    eigenes = Gtk.Button(label=_("Eigenes Bild wählen …"))
+    schnitt = Gtk.Button(label=_("Ausschnitt anpassen …"))
+    schnitt.set_sensitive(os.path.isfile(os.path.join(HOME, ".face")))
+    wege.pack_start(eigenes, False, False, 0)
+    wege.pack_start(schnitt, False, False, 0)
+    kopf.pack_start(wege, False, False, 0)
+    box.pack_start(kopf, False, False, 0)
+    fehler = label("", "dim", xalign=0.5, wrap=True)
+    fehler.set_no_show_all(True)
+    box.pack_start(fehler, False, False, 0)
+
+    # darunter: alle Bilder, nach Gruppen
+    liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    liste.set_border_width(4)
+    felder = {}
+    RAND = 5                    # Platz fuer den Auswahlring
+
+    def feld_malen(w, cr, name):
+        rund_malen(w, cr, felder[name]["bild"], KLEIN, RAND)
+        if z["wahl"] == name:
+            gefunden, farbe = w.get_style_context().lookup_color("theme_selected_bg_color")
+            if gefunden:
+                Gdk.cairo_set_source_rgba(cr, farbe)
+            else:
+                cr.set_source_rgb(0.0, 0.48, 1.0)
+            cr.set_line_width(3)
+            cr.arc(KLEIN / 2 + RAND, KLEIN / 2 + RAND, KLEIN / 2 + RAND - 1.5, 0, 2 * math.pi)
+            cr.stroke()
+
+    def gewaehlt(_box, kind):
+        name = kind.boskoop_name
+        z["wahl"], z["neu"] = name, True
+        for f in felder.values():
+            f["da"].queue_draw()
+        fehler.hide()
+        sichern.set_sensitive(False)
+
+        def fertig(pb):
+            if z["zu"] or z["wahl"] != name:
+                return False
+            if pb is None:
+                fehler.set_text(_("Dieses Bild lässt sich nicht öffnen."))
+                fehler.show()
+                return False
+            z["pb"] = pb
+            k = min(pb.get_width(), pb.get_height())
+            klein = pb.new_subpixbuf((pb.get_width() - k) // 2, (pb.get_height() - k) // 2, k, k).scale_simple(
+                VORSCHAU * skala, VORSCHAU * skala, GdkPixbuf.InterpType.BILINEAR)
+            z["vorschau"] = Gdk.cairo_surface_create_from_pixbuf(klein, skala, None)
+            neu_da.queue_draw()
+            vorschau.set_visible_child_name("neu")
+            sichern.set_sensitive(True)
+            schnitt.set_sensitive(True)
+            return False
+        im_hintergrund(lambda: _profilbild_quelle_laden(profilbild_pfad(name)), fertig)
+
+    for titel, bilder in PROFILBILDER:
+        da_sind = [(n, t) for n, t in bilder if os.path.isfile(profilbild_pfad(n))]
+        if not da_sind:
+            continue
+        liste.pack_start(label(titel, "gruppentitel"), False, False, 2)
+        raster = Gtk.FlowBox()
+        raster.set_selection_mode(Gtk.SelectionMode.NONE)
+        raster.set_min_children_per_line(8)
+        raster.set_max_children_per_line(8)
+        raster.set_homogeneous(True)
+        raster.connect("child-activated", gewaehlt)
+        for name, text in da_sind:
+            da = Gtk.DrawingArea()
+            da.set_size_request(KLEIN + 2 * RAND, KLEIN + 2 * RAND)
+            da.set_halign(Gtk.Align.CENTER)
+            felder[name] = {"da": da, "bild": None}
+            da.connect("draw", feld_malen, name)
+            kind = Gtk.FlowBoxChild()
+            kind.boskoop_name = name
+            kind.add(da)
+            kind.set_tooltip_text(text)
+            kind.get_accessible().set_name(text)      # VoiceOver sagt, was auf dem Bild ist
+            raster.add(kind)
+        liste.pack_start(raster, False, False, 0)
+    rolle = Gtk.ScrolledWindow()
+    rolle.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    rolle.set_size_request(-1, 372)
+    rolle.add(liste)
+    if felder:
+        box.pack_start(rolle, True, True, 0)
+
+    def bild_da(name, pb):
+        if not z["zu"]:
+            felder[name]["bild"] = Gdk.cairo_surface_create_from_pixbuf(pb, skala, None)
+            felder[name]["da"].queue_draw()
+        return False
+
+    def alle_laden():
+        # nacheinander in einem Faden: das Fenster ist sofort da und die Bilder erscheinen der Reihe nach
+        for name in list(felder):
+            if z["zu"]:
+                return
+            try:
+                GLib.idle_add(bild_da, name, quadrat_bild(profilbild_pfad(name), KLEIN * skala))
+            except GLib.Error:
+                pass
+    threading.Thread(target=alle_laden, daemon=True).start()
+
+    WEITER = 1
+
+    def zum_ausschnitt(pfad):
+        if profilbild_ausschnitt(d, pfad):
+            z["fertig"] = True
+            d.response(WEITER)
+
+    def eigenes_bild(_b):
+        pfad = bild_datei_waehlen(d)
+        if pfad:
+            zum_ausschnitt(pfad)
+    eigenes.connect("clicked", eigenes_bild)
+    schnitt.connect("clicked", lambda _b: zum_ausschnitt(profilbild_pfad(z["wahl"]) if z["neu"] else None))
+
+    d.show_all()
+    while True:
+        antwort = d.run()
+        if antwort != Gtk.ResponseType.OK or not z["pb"]:
+            break
+        try:
+            profilbild_sichern(z["pb"], vorlage=z["wahl"])
+            z["fertig"] = True
+            break
+        except (GLib.Error, OSError):
+            fehler.set_text(_("Das Bild konnte nicht gesichert werden."))
+            fehler.show()
+    z["zu"] = True
+    d.destroy()
+    return bool(z.get("fertig"))
 
 
 def profilbild_ausschnitt(fenster, pfad=None):
@@ -662,21 +924,14 @@ def profilbild_ausschnitt(fenster, pfad=None):
         im_hintergrund(lambda: _profilbild_quelle_laden(pfad_neu), fertig)
 
     def anderes_bild():
-        fc = Gtk.FileChooserNative.new(_("Bild wählen"), d, Gtk.FileChooserAction.OPEN, None, None)
-        f = Gtk.FileFilter()
-        f.add_pixbuf_formats()
-        fc.set_filter(f)
-        bilder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
-        if bilder and os.path.isdir(bilder):
-            fc.set_current_folder(bilder)
-        if fc.run() == Gtk.ResponseType.ACCEPT and fc.get_filename():
-            laden(fc.get_filename())
-        fc.destroy()
+        neu = bild_datei_waehlen(d)
+        if neu:
+            laden(neu)
     anderes.connect("clicked", lambda _b: anderes_bild())
 
     d.show_all()
     if z["pfad"]:
-        laden(z["pfad"], behalten=True)
+        laden(z["pfad"], behalten=pfad is None)
     else:
         GLib.idle_add(lambda: (anderes_bild(), False)[1])
     gesichert = False
@@ -684,25 +939,9 @@ def profilbild_ausschnitt(fenster, pfad=None):
         antwort = d.run()
         if antwort != Gtk.ResponseType.OK or not z["pb"]:
             break
-        pb = z["pb"]
-        w, h = pb.get_width(), pb.get_height()
-        k = min(w, h) / z["zoom"]
-        x = int(round(z["cx"] * w - k / 2))
-        y = int(round(z["cy"] * h - k / 2))
-        ki = max(1, int(round(k)))
-        x, y = min(max(0, x), w - ki), min(max(0, y), h - ki)
         try:
-            aus = pb.new_subpixbuf(x, y, ki, ki).scale_simple(512, 512, GdkPixbuf.InterpType.HYPER)
-            os.makedirs(PROFILBILD_ORDNER, exist_ok=True)
-            if os.path.realpath(z["pfad"]) != os.path.realpath(orig):
-                # Original (schon gedreht, hoechstens 2048 px) merken, damit "Bearbeiten" spaeter geht
-                pb.savev(orig + ".neu", "png", [], [])
-                os.replace(orig + ".neu", orig)
-            with open(merk, "w", encoding="utf-8") as f:
-                json.dump({"zoom": round(z["zoom"], 4), "cx": round(z["cx"], 5), "cy": round(z["cy"], 5)}, f)
-            face = os.path.join(HOME, ".face")
-            aus.savev(face + ".neu", "png", [], [])
-            os.replace(face + ".neu", face)
+            profilbild_sichern(z["pb"], z["zoom"], z["cx"], z["cy"],
+                               original=os.path.realpath(z["pfad"]) != os.path.realpath(orig))
             gesichert = True
             break
         except (GLib.Error, OSError):
@@ -5006,7 +5245,7 @@ def bereich_bildschirmschoner(fenster):
             xwerte_setzen(SS, "/saver/themes/list", [m])
             xset(SS, "/saver/mode", "int", 2)
     s.pack_start(gruppe(auswahl(_("Motiv"), motive, jetzt, motiv,
-                                unter=_("„Alte Sorten“ gleitet langsam über einen Linux-Schreibtisch von früher. "
+                                unter=_("„Alte Sorten“ zeigt Linux-Fenster von früher, Pixel für Pixel. "
                                         "Mit „Bewegung reduzieren“ zeigt es ruhige Standbilder."))),
                  False, False, 0)
     s.pack_start(knopfleiste(knopf(_("Vorschau"), lambda: start("xfce4-screensaver-command", "-a"))
@@ -6156,7 +6395,7 @@ def bereich_konto(fenster):
     vn = voller_name(BENUTZER)
     oben = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     pb = profilbild(BENUTZER, 84, vn)
-    # wie am Mac: ein Klick aufs Bild oeffnet den Ausschnitt-Waehler
+    # wie am Mac: ein Klick aufs Bild oeffnet die Auswahl
     pb_knopf = Gtk.EventBox()
     pb_knopf.set_halign(Gtk.Align.CENTER)
     pb_knopf.add(pb)
@@ -6170,7 +6409,7 @@ def bereich_konto(fenster):
     s.pack_start(oben, False, False, 0)
 
     def bild_waehlen():
-        if profilbild_ausschnitt(fenster):
+        if profilbild_waehlen(fenster):
             fenster.benutzerkarte_neu()
             fenster.zeige("konto", neu=True)
     s.pack_start(gruppe(

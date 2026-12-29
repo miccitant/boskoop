@@ -5,7 +5,7 @@
 # Benutzt von paket/deb-bauen.sh (Paketquelle und ISO). Braucht zum Bauen:
 #   gcc pkg-config rsync python3 libgtk-3-dev libx11-dev libxi-dev libxrandr-dev libxcomposite-dev
 #   libxrender-dev libxft-dev libxdamage-dev libglib2.0-dev libxtst-dev libatspi2.0-dev libpolkit-agent-1-dev
-#   libxfixes-dev libxext-dev libcairo2-dev libpulse-dev libnm-dev libxfce4panel-2.0-dev
+#   libxfixes-dev libxext-dev libxpresent-dev libcairo2-dev libpulse-dev libnm-dev libxfce4panel-2.0-dev
 #   xserver-xorg-dev
 # Regeln: keine Datei, die einem anderen Paket gehoert (dpkg wuerde abbrechen); nichts, was Benutzer
 # selbst einstellen (das bleibt in ihren Konten); Einstellungen in /etc, die man aendern darf
@@ -401,10 +401,8 @@ put $TO/boskoop-stromton.desktop  etc/xdg/autostart/boskoop-stromton.desktop 644
 
 # ---------- Bildschirmschoner "Alte Sorten" (alte Linux-Oberflaechen, siehe programme/alte-sorten/LIESMICH.md) ----------
 AS=$C/programme/alte-sorten
-put $AS/boskoop-alte-sorten          usr/libexec/xfce4-screensaver/boskoop-alte-sorten 755
-put $AS/alte-sorten.png              usr/share/boskoop/alte-sorten/alte-sorten.png 644
-put $AS/alte-sorten.json             usr/share/boskoop/alte-sorten/alte-sorten.json 644
-put $AS/alte-sorten-teile.png        usr/share/boskoop/alte-sorten/alte-sorten-teile.png 644
+cc -O2 -o "$BAU/boskoop-alte-sorten" "$AS/boskoop-alte-sorten.c" -lX11 -lXext -lXpresent -lXrandr -lm
+put "$BAU/boskoop-alte-sorten"       usr/libexec/xfce4-screensaver/boskoop-alte-sorten 755
 put $AS/boskoop-alte-sorten.desktop  usr/share/applications/screensavers/boskoop-alte-sorten.desktop 644
 
 # ---------- Bedienungshilfen wie am Mac (VoiceOver, Zoom, Farbfilter, Vorlesen, Untertitel ...) ----------
@@ -567,6 +565,10 @@ FS=$C/programme/feinschliff-symbole
 mkdir -p "$R/usr/share/boskoop/feinschliff-symbole" "$R/usr/share/icons"
 cp -r "$FS/symbole" "$R/usr/share/boskoop/feinschliff-symbole/"
 sh "$FS/thema-bauen.sh" "$R/usr/share/icons"
+
+# ---------- Profilbilder zur Auswahl (Systemeinstellungen, Konto) ----------
+mkdir -p "$R/usr/share/boskoop/profilbilder"
+install -m644 "$C"/programme/profilbilder/bilder/*.svg "$R/usr/share/boskoop/profilbilder/"
 
 # ---------- Sprachen: Uebersetzungen der eigenen Programme (Deutsch ist eingebaut) ----------
 python3 -I "$C/sprachen/mo-bauen.py" "$R/usr/share/locale"
