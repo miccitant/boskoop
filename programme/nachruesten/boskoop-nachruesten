@@ -6,8 +6,12 @@
 # Ein Schritt entscheidet selbst, ob er passt (z. B. nur, wenn die Mac-Lieblinge an sind).
 #   boskoop-nachruesten            alle noch offenen Schritte
 #   boskoop-nachruesten --liste    zeigen, was erledigt ist
+#   boskoop-nachruesten --frueh    nur die Schritte mit der Zeile "# frueh", noch vor dem Schreibtisch (aus Xsession.d):
+#                                  den Rechtsklick (uca.xml) liest der Schreibtisch nur beim Start
 S=/usr/share/boskoop/nachruesten
 M=$HOME/.config/boskoop/nachgeruestet
+FRUEH=; [ "$1" = --frueh ] && FRUEH=1
+[ -n "$FRUEH" ] && [ ! -d "$M" ] && exit 0      # neues Konto: das richtet mac-erster-start ein
 mkdir -p "$M"
 if [ "$1" = --liste ]; then
     for f in "$S"/*.sh; do [ -f "$f" ] || continue; n=$(basename "$f" .sh)
@@ -16,12 +20,13 @@ if [ "$1" = --liste ]; then
 fi
 # beim allerersten Anmelden richtet mac-erster-start alles ein: abwarten, bis es fertig ist
 E=${XDG_RUNTIME_DIR:-/tmp}/boskoop-erster-start
-i=0; while [ -e "$E" ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
-[ "$1" = --gleich ] || sleep 5
+i=0; while [ -z "$FRUEH" ] && [ -e "$E" ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
+[ "$1" = --gleich ] || [ -n "$FRUEH" ] || sleep 5
 for f in "$S"/*.sh; do
     [ -f "$f" ] || continue
     n=$(basename "$f" .sh)
     [ -e "$M/$n" ] && continue
+    [ -n "$FRUEH" ] && ! grep -q '^# frueh$' "$f" && continue
     if sh "$f" >"$M/$n.log" 2>&1; then mv -f "$M/$n.log" "$M/$n"; fi
 done
 exit 0

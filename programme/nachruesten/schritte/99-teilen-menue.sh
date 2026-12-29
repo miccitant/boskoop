@@ -1,5 +1,6 @@
 # "Teilen" im Rechtsklick (Mail, Brieftaube, iPhone) statt der zwei einzelnen Eintraege, nur wo die Brieftaube schon
 # im Rechtsklick ist (also nicht bei Kinderkonten, in denen sie bewusst fehlt)
+# frueh
 U=$HOME/.config/Thunar/uca.xml
 command -v boskoop-teilen >/dev/null || exit 1
 [ -f "$U" ] && grep -q 'boskoop-localsend-1' "$U" || exit 0
