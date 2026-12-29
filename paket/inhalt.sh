@@ -655,6 +655,9 @@ put $ZP/at.macfixer.boskoop-wecken.policy usr/share/polkit-1/actions/at.macfixer
 put $ZP/boskoop-schlafenszeit usr/local/bin/boskoop-schlafenszeit 755
 put $ZP/boskoop-schlafenszeit.timer usr/lib/systemd/user/boskoop-schlafenszeit.timer 644
 put $ZP/boskoop-schlafenszeit.service usr/lib/systemd/user/boskoop-schlafenszeit.service 644
+# Streuobstwiese: alte Mac-Systeme im Browser besuchen (nur ein Verweis auf infinitemac.org)
+put $C/programme/streuobstwiese/boskoop-streuobstwiese.desktop usr/share/applications/boskoop-streuobstwiese.desktop 644
+put $C/programme/pixel-symbole/symbole/streuobstwiese.svg usr/share/icons/hicolor/scalable/apps/boskoop-streuobstwiese.svg 644
 # Mac retten (Dateien retten, Start reparieren, Rettungs-Stick); Symbol auf dem Schreibtisch nur in der Live-Sitzung
 put $C/programme/besser/boskoop-rettung usr/local/bin/boskoop-rettung 755
 put $C/programme/besser/boskoop-rettung.desktop usr/share/applications/boskoop-rettung.desktop 644

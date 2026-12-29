@@ -429,3 +429,13 @@ for _name, _z in ORDNER.items():
         _ordner(b, z)
     _f.__name__ = _name.replace('-', '__')
     motiv()(_f)
+
+
+@motiv(TUERKIS)
+def streuobstwiese(b):
+    # alter Rechner mit einem Apfelbaum auf dem Schirm
+    b.hoch(rund(118, 74, 276, 330, 34, 'url(#c)') + rund(142, 398, 228, 40, 14, '#dfe3e6'))
+    b += rund(150, 108, 212, 168, 20, TINTE)
+    b += strich('M256 254V214', '#c98a55', 18) + kreis(256, 176, 46, '#8fdc7a') + kreis(222, 194, 28, '#8fdc7a') + kreis(290, 194, 28, '#8fdc7a')
+    b += kreis(236, 168, 9, '#ff5b50') + kreis(280, 190, 9, '#ff5b50')
+    b += rund(270, 330, 92, 14, 7, '#aab2b8') + pixel(150, 322, PGELB)
