@@ -35,11 +35,21 @@ def umgebung():
             del env[k]
     os.mkdir(t + "/run", 0o700)
     befehl = ["dbus-run-session", "--", sys.executable, os.path.abspath(__file__)]
-    if shutil.which("xvfb-run"):
-        befehl = ["xvfb-run", "-a", "-s", "-screen 0 960x600x24"] + befehl
+    xvfb = None
+    if shutil.which("Xvfb"):
+        # Nummer vom Server selbst vergeben lassen: "xvfb-run -a" teilt bei gleichzeitigen Läufen manchmal einen Bildschirm
+        lesen, schreiben = os.pipe()
+        xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(schreiben), "-screen", "0", "960x600x24", "-nolisten", "tcp",
+                                 "-noreset"], pass_fds=[schreiben], stderr=subprocess.DEVNULL)
+        os.close(schreiben)
+        with os.fdopen(lesen) as f:
+            env["DISPLAY"] = ":" + f.readline().strip()
     try:
         return subprocess.call(befehl, env=env, timeout=170)
     finally:
+        if xvfb:
+            xvfb.terminate()
+            xvfb.wait()
         shutil.rmtree(t, ignore_errors=True)
 
 

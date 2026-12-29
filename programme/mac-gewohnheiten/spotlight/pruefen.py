@@ -71,6 +71,7 @@ ERWARTET = [
     ("app store", "boskoop-appstore.desktop"), ("vorschau", "boskoop-vorschau.desktop"), ("preview", "boskoop-vorschau.desktop"),
     ("schaukasten", "boskoop-vorschau.desktop"), ("showcase", "boskoop-vorschau.desktop"),
     ("photo booth", "boskoop-fotobox.desktop"), ("photobooth", "boskoop-fotobox.desktop"),
+    ("sammelalbum", "boskoop-sammelalbum.desktop"), ("scrapbook", "boskoop-sammelalbum.desktop"),
     ("knipskiste", "boskoop-fotobox.desktop"), ("snap box", "boskoop-fotobox.desktop"),
     ("front row", "boskoop-kino.desktop"), ("sofakino", "boskoop-kino.desktop"),
     ("couch cinema", "boskoop-kino.desktop"), ("fernbedienung", "boskoop-kino.desktop"),

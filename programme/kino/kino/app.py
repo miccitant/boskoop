@@ -413,6 +413,7 @@ class Kino(Gtk.ApplicationWindow):
     def spieler(self):
         if self.mpv is None:
             self.schirm.realize()
+            self.get_display().sync()          # mpv spricht selbst mit dem X-Server: der muss das Fenster schon kennen
             spr = sprache()
             lang = {"de": "de,deu,ger", "en": "en,eng"}.get(spr, spr)
             try:
@@ -438,6 +439,9 @@ class Kino(Gtk.ApplicationWindow):
         self.art, self.film, self.pausiert = "film", pfad, False
         self.lw.spieler = None
         self.stapel.set_visible_child_name("film")
+        # Das Bildfenster von mpv bleibt ab dem ersten Film offen. Beim Schließen setzt mpv die X-Fehlerbehandlung von GTK
+        # zurück, danach beendet jeder harmlose X-Fehler das ganze Kino.
+        self.mpv.setzen("force-window", True)
         self.mpv.setzen("vid", "auto")
         self.mpv.setzen("sid", "auto")
         self.mpv.setzen("aid", "auto")

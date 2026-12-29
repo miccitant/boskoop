@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: boskoop\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 18:09+0000\n"
+"POT-Creation-Date: 2026-12-29 18:19+0000\n"
 "PO-Revision-Date: 2026-12-06 23:43+0000\n"
 "Last-Translator: boskoop\n"
 "Language-Team: boskoop\n"
@@ -409,7 +409,7 @@ msgstr "Software Update …"
 #: programme/apfelmenue/boskoop-apfelmenue:120
 #: programme/fremde-programme/boskoop-appimage:38
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1162
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1167
 #: programme/systemeinstellungen/boskoop-einstellungen:4296
 #: programme/systemeinstellungen/boskoop-einstellungen:4366
 msgid "Programme"
@@ -698,10 +698,11 @@ msgid "App Store"
 msgstr "App Store"
 
 #: programme/appstore/boskoop-appstore:215
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:949
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1137
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:951
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1142
 #: programme/mac-lieblinge/emoji/boskoop-emoji.c:625
 #: programme/obstkorb/boskoop-obstkorb:489
+#: programme/sammelalbum/sammelalbum/app.py:842
 #: programme/schaukasten/schaukasten/app.py:207
 #: programme/schaukasten/schaukasten/fenster.py:213
 #: programme/systemeinstellungen/boskoop-einstellungen:9240
@@ -737,6 +738,8 @@ msgstr "Loading …"
 #: programme/pfluecker/boskoop-pfluecker:396
 #: programme/pfluecker/boskoop-pfluecker:542
 #: programme/pfluecker/boskoop-pfluecker:666
+#: programme/sammelalbum/sammelalbum/app.py:827
+#: programme/sammelalbum/sammelalbum/app.py:836
 #: programme/schaukasten/schaukasten/fenster.py:472
 #: programme/schaukasten/schaukasten/fenster.py:489
 #: programme/systemeinstellungen/boskoop-einstellungen:2948
@@ -2127,7 +2130,7 @@ msgid "Neuester: %s"
 msgstr "Latest: %s"
 
 #: programme/daten-uebernehmen/daten-uebernehmen:1792
-#: programme/kino/kino/app.py:486 programme/willkommen/willkommen:1672
+#: programme/kino/kino/app.py:490 programme/willkommen/willkommen:1672
 #: programme/willkommen/willkommen:1716
 msgid "Weiter"
 msgstr "Continue"
@@ -3030,7 +3033,7 @@ msgstr "This folder is empty."
 msgid "Weiter ab %s"
 msgstr "Resume at %s"
 
-#: programme/kino/kino/app.py:224 programme/kino/kino/app.py:487
+#: programme/kino/kino/app.py:224 programme/kino/kino/app.py:491
 msgid "Von vorn"
 msgstr "Start Over"
 
@@ -3102,7 +3105,7 @@ msgstr "Slideshow"
 msgid "Pause  ·  %d von %d"
 msgstr "Paused  ·  %d of %d"
 
-#: programme/kino/kino/app.py:429
+#: programme/kino/kino/app.py:430
 msgid ""
 "Der Filmspieler (libmpv) lässt sich nicht starten. Meist hilft ein "
 "Softwareupdate."
@@ -3110,26 +3113,26 @@ msgstr ""
 "The movie player (libmpv) could not start. A software update usually fixes "
 "this."
 
-#: programme/kino/kino/app.py:492
+#: programme/kino/kino/app.py:496
 #, python-format
 msgid "Spur %s"
 msgstr "Track %s"
 
-#: programme/kino/kino/app.py:495
+#: programme/kino/kino/app.py:499
 #, python-format
 msgid "Ton: %s"
 msgstr "Audio: %s"
 
-#: programme/kino/kino/app.py:499
+#: programme/kino/kino/app.py:503
 msgid "Untertitel: aus"
 msgstr "Subtitles: Off"
 
-#: programme/kino/kino/app.py:501
+#: programme/kino/kino/app.py:505
 #, python-format
 msgid "Untertitel: %s"
 msgstr "Subtitles: %s"
 
-#: programme/kino/kino/app.py:641
+#: programme/kino/kino/app.py:645
 msgid ""
 "Dieser Film lässt sich nicht abspielen. Vielleicht ist die Datei beschädigt "
 "oder noch nicht fertig geladen."
@@ -3137,31 +3140,31 @@ msgstr ""
 "This movie can’t be played. The file may be damaged or not fully downloaded "
 "yet."
 
-#: programme/kino/kino/app.py:729
+#: programme/kino/kino/app.py:733
 msgid "Film oder Diashow läuft"
 msgstr "A movie or slideshow is playing"
 
-#: programme/kino/kino/app.py:987
+#: programme/kino/kino/app.py:991
 msgid "Deutsch"
 msgstr "German"
 
-#: programme/kino/kino/app.py:987
+#: programme/kino/kino/app.py:991
 msgid "Englisch"
 msgstr "English"
 
-#: programme/kino/kino/app.py:988
+#: programme/kino/kino/app.py:992
 msgid "Französisch"
 msgstr "French"
 
-#: programme/kino/kino/app.py:988 programme/kino/kino/app.py:989
+#: programme/kino/kino/app.py:992 programme/kino/kino/app.py:993
 msgid "Italienisch"
 msgstr "Italian"
 
-#: programme/kino/kino/app.py:989
+#: programme/kino/kino/app.py:993
 msgid "Japanisch"
 msgstr "Japanese"
 
-#: programme/kino/kino/app.py:989
+#: programme/kino/kino/app.py:993
 msgid "Spanisch"
 msgstr "Spanish"
 
@@ -3203,6 +3206,8 @@ msgstr "Back to the camera (Esc)"
 #: programme/knipskiste/knipskiste/app.py:206
 #: programme/knipskiste/knipskiste/app.py:898
 #: programme/knipskiste/knipskiste/app.py:1084
+#: programme/sammelalbum/sammelalbum/app.py:827
+#: programme/sammelalbum/sammelalbum/app.py:836
 msgid "In Spürnase zeigen"
 msgstr "Show in Sniffer"
 
@@ -3398,6 +3403,8 @@ msgstr ""
 
 #: programme/knipskiste/knipskiste/app.py:899
 #: programme/knipskiste/knipskiste/app.py:1088
+#: programme/sammelalbum/sammelalbum/app.py:829
+#: programme/sammelalbum/sammelalbum/app.py:838
 msgid "In den Papierkorb legen"
 msgstr "Move to Trash"
 
@@ -3420,6 +3427,7 @@ msgid "Ordner mit allen Aufnahmen"
 msgstr "Folder with all shots"
 
 #: programme/knipskiste/knipskiste/app.py:1090
+#: programme/sammelalbum/sammelalbum/app.py:835
 #: programme/schaukasten/schaukasten/app.py:189
 msgid "Ablage"
 msgstr "File"
@@ -3437,6 +3445,7 @@ msgid "Fotostreifen (4 Fotos)"
 msgstr "Photo Strip (4 Photos)"
 
 #: programme/knipskiste/knipskiste/app.py:1099
+#: programme/sammelalbum/sammelalbum/app.py:843
 #: programme/schaukasten/schaukasten/app.py:208
 #: programme/systemeinstellungen/boskoop-einstellungen:5186
 #: programme/systemeinstellungen/boskoop-einstellungen:9504
@@ -3460,18 +3469,21 @@ msgid "Kamera"
 msgstr "Camera"
 
 #: programme/knipskiste/knipskiste/app.py:1109
+#: programme/sammelalbum/sammelalbum/app.py:847
 #: programme/schaukasten/schaukasten/app.py:226
 #: programme/systemeinstellungen/boskoop-einstellungen:9506
 msgid "Im Dock ablegen"
 msgstr "Minimize"
 
 #: programme/knipskiste/knipskiste/app.py:1110
+#: programme/sammelalbum/sammelalbum/app.py:847
 #: programme/systemeinstellungen/boskoop-einstellungen:9507
 #: programme/willkommen/willkommen:950
 msgid "Fenster schließen"
 msgstr "Close window"
 
 #: programme/knipskiste/knipskiste/app.py:1111
+#: programme/sammelalbum/sammelalbum/app.py:845
 #: programme/schaukasten/schaukasten/app.py:229
 #: programme/systemeinstellungen/boskoop-einstellungen:2388
 #: programme/systemeinstellungen/boskoop-einstellungen:4158
@@ -4161,7 +4173,7 @@ msgstr "Speech Bubble"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:53
 #: programme/mac-gewohnheiten/mission-control/boskoop-ecken-einstellen:29
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:923
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:925
 #: programme/systemeinstellungen/boskoop-einstellungen:4318
 #: programme/systemeinstellungen/boskoop-einstellungen:4366
 #: programme/systemeinstellungen/boskoop-einstellungen:9065
@@ -4207,6 +4219,9 @@ msgid "Hervorheben"
 msgstr "Highlight"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1094
+#: programme/sammelalbum/sammelalbum/ablage.py:132
+#: programme/sammelalbum/sammelalbum/ablage.py:177
+#: programme/sammelalbum/sammelalbum/app.py:409
 msgid "Text"
 msgstr "Text"
 
@@ -4232,6 +4247,7 @@ msgid "Schrift"
 msgstr "Font"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1153
+#: programme/sammelalbum/sammelalbum/app.py:174
 #: programme/schaukasten/schaukasten/app.py:200
 #: programme/thunar-blass/texte.h:37 programme/willkommen/willkommen:949
 msgid "Widerrufen"
@@ -4355,11 +4371,15 @@ msgid "Text bearbeiten"
 msgstr "Edit Text"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1993
+#: programme/sammelalbum/sammelalbum/app.py:828
+#: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/systemeinstellungen/boskoop-einstellungen:9493
 msgid "Ausschneiden"
 msgstr "Cut"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1994
+#: programme/sammelalbum/sammelalbum/app.py:828
+#: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/schaukasten/schaukasten/app.py:201
 #: programme/schaukasten/schaukasten/fenster.py:955
 #: programme/systemeinstellungen/boskoop-einstellungen:7572
@@ -4369,6 +4389,7 @@ msgid "Kopieren"
 msgstr "Copy"
 
 #: programme/mac-gewohnheiten/bildschirmfoto/boskoop-markieren:1995
+#: programme/sammelalbum/sammelalbum/app.py:841
 #: programme/schaukasten/schaukasten/app.py:202
 #: programme/systemeinstellungen/boskoop-einstellungen:9494
 #: programme/willkommen/willkommen:948
@@ -4497,97 +4518,110 @@ msgstr "days"
 msgid "Wochen"
 msgstr "weeks"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:795
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:797
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:816
 msgid "gerade eben"
 msgstr "just now"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:797
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:799
 #: programme/mac-lieblinge/zentrale/boskoop-kontrollzentrum.c:816
 #: programme/mac-lieblinge/zentrale/boskoop-mitteilungen.c:85
 #, c-format, python-format
 msgid "vor %d Min."
 msgstr "%d min ago"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:798
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:800
 #, python-format
 msgid "vor %d Std."
 msgstr "%d h ago"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1137
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1142
 msgid "Zwischenablage durchsuchen"
 msgstr "Search clipboard"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1147
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1152
 msgid "Der Zwischenablage-Verlauf ist ausgeschaltet."
 msgstr "Clipboard history is turned off."
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1148
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1153
 msgid "Einschalten in Systemeinstellungen › Lupe"
 msgstr "Turn it on in System Settings › Loupe"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1156
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1161
+#: programme/sammelalbum/sammelalbum/app.py:336
 msgid "Nichts gefunden."
 msgstr "Nothing found."
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1156
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1161
 msgid "Noch nichts kopiert."
 msgstr "Nothing copied yet."
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1157
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1162
 msgid "Kopierte Texte der letzten 8 Stunden erscheinen hier."
 msgstr "Text you copied in the last 8 hours shows up here."
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1162
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1167
 #: programme/systemeinstellungen/boskoop-einstellungen:4296
 msgid "Dateien"
 msgstr "Files"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1162
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1167
 #: programme/systemeinstellungen/boskoop-einstellungen:4297
 msgid "Rechner"
 msgstr "Calculator"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1162
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1167
 msgid "Umrechnung"
 msgstr "Conversion"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1163
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1168
 msgid "Im Internet"
 msgstr "Web"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1163
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1164
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1168
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1169
 msgid "Zwischenablage"
 msgstr "Clipboard"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1193
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1197
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1198
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1202
 msgid "⏎ kopiert das Ergebnis"
 msgstr "⏎ copies the result"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1216
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1221
 #, python-format
 msgid "%d Zeilen"
 msgstr "%d lines"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1217
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1222
+msgid "⌘S ins Sammelalbum"
+msgstr "⌘S to the Scrapbook"
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1222
 msgid "⏎ einsetzen"
 msgstr "⏎ paste"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1220
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1225
 #: programme/systemeinstellungen/boskoop-einstellungen:4339
 msgid "Zwischenablage-Verlauf"
 msgstr "Clipboard history"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1221
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1226
 msgid "Zuletzt kopierte Texte (⌘4)"
 msgstr "Recently copied text (⌘4)"
 
-#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1227
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1232
 #, python-format
 msgid "„%s“ im Internet suchen"
 msgstr "Search the web for “%s”"
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1260
+msgid "Konnte nicht abgelegt werden."
+msgstr "Couldn't be added."
+
+#: programme/mac-gewohnheiten/spotlight/boskoop-spotlight:1260
+msgid "✓ Im Sammelalbum"
+msgstr "✓ In the Scrapbook"
 
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:101
 #, python-format
@@ -4599,6 +4633,7 @@ msgid "%d.%m.%Y, %H:%M"
 msgstr "%m/%d/%Y, %H:%M"
 
 #: programme/mac-gewohnheiten/uebersicht/boskoop-uebersicht:313
+#: programme/sammelalbum/sammelalbum/app.py:844
 #: programme/thunar-blass/texte.h:6 programme/willkommen/willkommen:1146
 msgid "Übersicht"
 msgstr "Quick Look"
@@ -5678,6 +5713,146 @@ msgstr "Removing …"
 msgid "Entfernt"
 msgstr "Removed"
 
+#: programme/sammelalbum/sammelalbum/ablage.py:63
+#: programme/sammelalbum/sammelalbum/text.py:19
+msgid "Sammelalbum"
+msgstr "Scrapbook"
+
+#: programme/sammelalbum/sammelalbum/ablage.py:148
+#: programme/sammelalbum/sammelalbum/app.py:409
+msgid "Link"
+msgstr "Link"
+
+#: programme/sammelalbum/sammelalbum/ablage.py:152
+msgid "Bild %Y-%m-%d um %H.%M.%S"
+msgstr "Picture %Y-%m-%d at %H.%M.%S"
+
+#: programme/sammelalbum/sammelalbum/ablage.py:177
+#: programme/sammelalbum/sammelalbum/app.py:409
+#: programme/systemeinstellungen/boskoop-einstellungen:6419
+msgid "Bild"
+msgstr "Picture"
+
+#: programme/sammelalbum/sammelalbum/app.py:152
+msgid "Im Album suchen"
+msgstr "Search the Scrapbook"
+
+#: programme/sammelalbum/sammelalbum/app.py:197
+msgid "Seite für Seite (⌘1)"
+msgstr "Page by page (⌘1)"
+
+#: programme/sammelalbum/sammelalbum/app.py:198
+msgid "Übersicht (⌘2)"
+msgstr "Overview (⌘2)"
+
+#: programme/sammelalbum/sammelalbum/app.py:212
+#: programme/schaukasten/schaukasten/fenster.py:1150
+msgid "Seite"
+msgstr "Page"
+
+#: programme/sammelalbum/sammelalbum/app.py:336
+msgid "Noch ist das Album leer"
+msgstr "The Scrapbook is still empty"
+
+#: programme/sammelalbum/sammelalbum/app.py:338
+msgid ""
+"Zieh Texte, Bilder oder Links hier herein, oder kopiere etwas und drücke ⌘V. "
+"Alles bleibt, bis du es löschst, und lässt sich jederzeit wieder "
+"herausziehen."
+msgstr ""
+"Drag texts, pictures or links in here, or copy something and press ⌘V. "
+"Everything stays until you delete it, and you can drag it out again at any "
+"time."
+
+#: programme/sammelalbum/sammelalbum/app.py:412
+#, python-format
+msgid "%d Zeichen"
+msgid_plural "%d Zeichen"
+msgstr[0] "%d character"
+msgstr[1] "%d characters"
+
+#: programme/sammelalbum/sammelalbum/app.py:546
+#: programme/sammelalbum/sammelalbum/app.py:564
+msgid "Hier gehen nur Texte, Bilder und Links."
+msgstr "Only texts, pictures and links work here."
+
+#: programme/sammelalbum/sammelalbum/app.py:551
+msgid "Das ist ein Passwort. Es bleibt besser in KeePassXC."
+msgstr "This is a password. It's better kept in KeePassXC."
+
+#: programme/sammelalbum/sammelalbum/app.py:558
+#, python-format
+msgid "Konnte nicht abgelegt werden: %s"
+msgstr "Couldn't be added: %s"
+
+#: programme/sammelalbum/sammelalbum/app.py:568
+#: programme/systemeinstellungen/boskoop-einstellungen:766
+#: programme/systemeinstellungen/boskoop-einstellungen:901
+msgid "Bild wird geladen …"
+msgstr "Loading picture …"
+
+#: programme/sammelalbum/sammelalbum/app.py:583
+msgid "Das Bild ließ sich nicht laden."
+msgstr "The picture couldn't be loaded."
+
+#: programme/sammelalbum/sammelalbum/app.py:585
+msgid "Das Bild ließ sich nicht laden, der Link ist abgelegt."
+msgstr "The picture couldn't be loaded, so the link was added."
+
+#: programme/sammelalbum/sammelalbum/app.py:597
+msgid "In der Zwischenablage ist nichts zum Ablegen."
+msgstr "There is nothing to add on the clipboard."
+
+#: programme/sammelalbum/sammelalbum/app.py:602
+msgid "Kopiert"
+msgstr "Copied"
+
+#: programme/sammelalbum/sammelalbum/app.py:644
+msgid "Im Papierkorb"
+msgstr "In the Trash"
+
+#: programme/sammelalbum/sammelalbum/app.py:660
+msgid "Die Seite ist nicht mehr im Papierkorb."
+msgstr "The page is no longer in the Trash."
+
+#: programme/sammelalbum/sammelalbum/app.py:833
+msgid "Über das Sammelalbum"
+msgstr "About Scrapbook"
+
+#: programme/sammelalbum/sammelalbum/app.py:834
+msgid "Sammelalbum beenden"
+msgstr "Quit Scrapbook"
+
+#: programme/sammelalbum/sammelalbum/app.py:837
+msgid "Ordner des Albums zeigen"
+msgstr "Show Scrapbook Folder"
+
+#: programme/sammelalbum/sammelalbum/app.py:839
+#: programme/schaukasten/schaukasten/app.py:199
+#: programme/systemeinstellungen/boskoop-einstellungen:9495
+msgid "Bearbeiten"
+msgstr "Edit"
+
+#: programme/sammelalbum/sammelalbum/app.py:840
+msgid "Löschen widerrufen"
+msgstr "Undo Delete"
+
+#: programme/sammelalbum/sammelalbum/app.py:844
+msgid "Seite für Seite"
+msgstr "Page by Page"
+
+#: programme/sammelalbum/sammelalbum/app.py:846
+msgid "Immer im Vordergrund"
+msgstr "Always on Top"
+
+#: programme/sammelalbum/sammelalbum/app.py:857
+msgid ""
+"Texte, Bilder und Links aufheben und wieder herausziehen, wie im Sammelalbum "
+"am ersten Mac von 1984. Teil von boskoop."
+msgstr ""
+"Keep texts, pictures and links and drag them out again, like the Scrapbook "
+"on the first Mac in 1984. Part of boskoop."
+
 #: programme/schaukasten/schaukasten/ansicht.py:439
 #: programme/systemeinstellungen/boskoop-einstellungen:616
 #: programme/systemeinstellungen/boskoop-einstellungen:909
@@ -5762,11 +5937,6 @@ msgstr "Show in Folder"
 #: programme/schaukasten/schaukasten/app.py:198
 msgid "Drucken …"
 msgstr "Print …"
-
-#: programme/schaukasten/schaukasten/app.py:199
-#: programme/systemeinstellungen/boskoop-einstellungen:9495
-msgid "Bearbeiten"
-msgstr "Edit"
 
 #: programme/schaukasten/schaukasten/app.py:201
 #: programme/schaukasten/schaukasten/fenster.py:960
@@ -6106,10 +6276,6 @@ msgstr "Insert pages from file"
 #: programme/schaukasten/schaukasten/fenster.py:1122
 msgid "Einfügen"
 msgstr "Insert"
-
-#: programme/schaukasten/schaukasten/fenster.py:1150
-msgid "Seite"
-msgstr "Page"
 
 #: programme/schaukasten/schaukasten/fenster.py:1223
 msgid "Hintergrund wird entfernt …"
@@ -6837,11 +7003,6 @@ msgstr "Adjust Crop …"
 #: programme/systemeinstellungen/boskoop-einstellungen:747
 msgid "Ziehe das Bild an die richtige Stelle und vergrößere es mit dem Regler."
 msgstr "Drag the picture into place and enlarge it with the slider."
-
-#: programme/systemeinstellungen/boskoop-einstellungen:766
-#: programme/systemeinstellungen/boskoop-einstellungen:901
-msgid "Bild wird geladen …"
-msgstr "Loading picture …"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:786
 msgid "Anderes Bild wählen …"
@@ -9698,10 +9859,6 @@ msgstr "Edit Picture"
 #: programme/systemeinstellungen/boskoop-einstellungen:6794
 msgid "Bearbeiten …"
 msgstr "Edit …"
-
-#: programme/systemeinstellungen/boskoop-einstellungen:6419
-msgid "Bild"
-msgstr "Picture"
 
 #: programme/systemeinstellungen/boskoop-einstellungen:6420
 msgid "Administrator"
@@ -12563,51 +12720,88 @@ msgstr "Let's go"
 msgid "Starten"
 msgstr "Start"
 
-#~ msgid "tastatur tasten kurzbefehle umlaute"
-#~ msgstr "keyboard keys shortcuts umlauts"
+#, python-format
+#~ msgid "%s ist installiert. Du findest es unter Programme und mit Spotlight."
+#~ msgstr "%s is installed. You find it in Applications and with Spotlight."
 
-#~ msgid "Erkannter Text"
-#~ msgstr "Recognised text"
-
-#~ msgid "Der Text ist schon in der Zwischenablage."
-#~ msgstr "The text is already on the clipboard."
-
+#, python-format
 #~ msgid ""
-#~ "Wie am Mac. Ausgeschaltet sperrt der Mac nur den Bildschirm und läuft "
-#~ "zugeklappt weiter, zum Beispiel an einem externen Bildschirm."
+#~ "%s ist installiert. Du findest es unter Programme und mit der Suche (⌘ "
+#~ "Leertaste)."
 #~ msgstr ""
-#~ "Like on a Mac. When off, the Mac only locks the screen and keeps running "
-#~ "with the lid closed, for example on an external display."
+#~ "%s is installed. You find it in Applications and with Search (⌘ Space)."
 
-#~ msgid "Auflösung"
-#~ msgstr "Resolution"
-
-#~ msgid ""
-#~ "Gilt für neu geöffnete Programme, für manche erst nach dem nächsten "
-#~ "Anmelden."
-#~ msgstr "Applies to newly opened apps, to some only after you log in again."
+#~ msgid "Alle Farben"
+#~ msgstr "All Colors"
 
 #~ msgid "Anordnen und weitere Optionen …"
 #~ msgstr "Arrange and More Options …"
 
-#~ msgid "display bildschirm helligkeit auflösung night shift monitor"
-#~ msgstr "display screen brightness resolution night shift monitor"
+#~ msgid "Auflösung"
+#~ msgstr "Resolution"
+
+#~ msgid "Automatische Updates"
+#~ msgstr "Automatic Updates"
+
+#~ msgid "Bildschirm ausschalten"
+#~ msgstr "Turn display off"
+
+#~ msgid "Bildschirmzeit verwalten …"
+#~ msgstr "Manage Screen Time …"
 
 #~ msgid ""
-#~ "Nur wenn ein Programm auf diesem Mac wirklich auf eine Verbindung wartet. "
-#~ "Fremde Zugriffsversuche stören dich nicht."
+#~ "Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts "
+#~ "wählst du „Leise“ oder „Power“ für volle Leistung."
 #~ msgstr ""
-#~ "Only when an app on this Mac is really waiting for a connection. Unknown "
-#~ "access attempts won't bother you."
+#~ "The fan is controlled like on a Mac. With the speedometer icon at the top "
+#~ "right you choose \"Quiet\" or \"Power\" for full performance."
+
+#~ msgid "Der Text ist schon in der Zwischenablage."
+#~ msgstr "The text is already on the clipboard."
+
+#~ msgid "Dick"
+#~ msgstr "Thick"
 
 #~ msgid ""
-#~ "Erlaubt heißt: Geräte im selben Netz (zum Beispiel dein iPhone im WLAN) "
-#~ "kommen durch, zu Hause genauso wie in einem fremden WLAN. Aus dem "
-#~ "Internet bleibt alles gesperrt."
+#~ "Die Firewall ist eingeschaltet. Updates kommen über die "
+#~ "Aktualisierungsverwaltung (Schild-Symbol oben rechts)."
 #~ msgstr ""
-#~ "Allowed means: devices on the same network (your iPhone on the Wi-Fi, for "
-#~ "example) get through, at home as well as on someone else's Wi-Fi. "
-#~ "Everything stays blocked from the internet."
+#~ "The firewall is on. Updates come through the Update Manager (shield icon "
+#~ "at the top right)."
+
+#~ msgid ""
+#~ "Die natürlichen Stimmen (Piper) werden einmal aus dem Internet geladen "
+#~ "und sprechen danach ohne Internet. Pico und eSpeak sind schon an Bord."
+#~ msgstr ""
+#~ "The natural voices (Piper) are downloaded once and then speak without "
+#~ "internet. Pico and eSpeak are already on board."
+
+#~ msgid "Diese Programme dürfen Verbindungen aus deinem Heimnetz annehmen:"
+#~ msgstr "These apps may accept connections from your home network:"
+
+#~ msgid "Doppelklick auf die Titelleiste eines Fensters"
+#~ msgstr "Double-click a window's title bar to"
+
+#~ msgid "Drucker hinzufügen …"
+#~ msgstr "Add Printer …"
+
+#~ msgid ""
+#~ "Durch Klicken auf das Hintergrundbild flitzen alle Fenster an den Rand, "
+#~ "damit du an deine Schreibtischobjekte kommst. Geht nur, wenn Objekte "
+#~ "eingeblendet sind."
+#~ msgstr ""
+#~ "Clicking the wallpaper moves all windows out of the way so you can reach "
+#~ "your desktop items. Only works when items are shown."
+
+#, python-brace-format
+#~ msgid "Durchschnittlicher Verbrauch im Akkubetrieb: {watt} W"
+#~ msgstr "Average use on battery: {watt} W"
+
+#~ msgid "Durchsucht"
+#~ msgstr "Searches"
+
+#~ msgid "Dünn"
+#~ msgstr "Thin"
 
 #~ msgid ""
 #~ "Ein Gerät in deinem Heimnetz (zum Beispiel ein iPhone) möchte sich mit "
@@ -12619,70 +12813,6 @@ msgstr "Start"
 #~ "to this app. It stays blocked from the internet. You can change this at "
 #~ "any time in System Settings under Privacy & Security."
 
-#~ msgid "Diese Programme dürfen Verbindungen aus deinem Heimnetz annehmen:"
-#~ msgstr "These apps may accept connections from your home network:"
-
-#~ msgid ""
-#~ "Erlaubt heißt: nur Geräte in deinem Heimnetz (zum Beispiel dein iPhone) "
-#~ "kommen durch. Aus dem Internet bleibt alles gesperrt."
-#~ msgstr ""
-#~ "Allowed means: only devices on your home network (your iPhone, for "
-#~ "example) get through. Everything stays blocked from the internet."
-
-#~ msgid "Name:"
-#~ msgstr "Name:"
-
-#~ msgid "Passwort:"
-#~ msgstr "Password:"
-
-#~ msgid "Passwort ändern …"
-#~ msgstr "Change Password …"
-
-#~ msgid "benutzer gruppen konto account passwort"
-#~ msgstr "users groups account password"
-
-#~ msgid ""
-#~ "Durch Klicken auf das Hintergrundbild flitzen alle Fenster an den Rand, "
-#~ "damit du an deine Schreibtischobjekte kommst. Geht nur, wenn Objekte "
-#~ "eingeblendet sind."
-#~ msgstr ""
-#~ "Clicking the wallpaper moves all windows out of the way so you can reach "
-#~ "your desktop items. Only works when items are shown."
-
-#~ msgid ""
-#~ "boskoop wird von Menschen wie dir besser. Sag uns, was dir fehlt, und "
-#~ "zeig uns deinen Mac. Alles findest du jederzeit im Apfelmenü unter „Hilfe "
-#~ "& Feedback“."
-#~ msgstr ""
-#~ "boskoop gets better thanks to people like you. Tell us what you miss and "
-#~ "show us your Mac. You can always find all of this in the apple menu under "
-#~ "“Help & Feedback”."
-
-#~ msgid ""
-#~ "Die Firewall ist eingeschaltet. Updates kommen über die "
-#~ "Aktualisierungsverwaltung (Schild-Symbol oben rechts)."
-#~ msgstr ""
-#~ "The firewall is on. Updates come through the Update Manager (shield icon "
-#~ "at the top right)."
-
-#~ msgid "Softwareaktualisierung …"
-#~ msgstr "Software Update…"
-
-#~ msgid "Hält das System, die Programme und die boskoop-Anpassungen aktuell."
-#~ msgstr "Keeps the system, the apps and the boskoop tweaks up to date."
-
-#~ msgid "Automatische Updates"
-#~ msgstr "Automatic Updates"
-
-#~ msgid "Sicherheitsupdates werden im Hintergrund installiert."
-#~ msgstr "Security updates are installed in the background."
-
-#~ msgid "Nach Updates suchen …"
-#~ msgstr "Check for Updates …"
-
-#~ msgid "Fertig. Die Programme der Quelle findest du jetzt im App Store."
-#~ msgstr "Done. You will now find the source's apps in the App Store."
-
 #~ msgid "Einen Moment, die Fotos werden gezählt."
 #~ msgstr "One moment, counting the photos."
 
@@ -12691,148 +12821,54 @@ msgstr "Start"
 #~ "selbst weiter."
 #~ msgstr "Unlock your iPhone and tap “Trust”. It will continue on its own."
 
-#~ msgid "Fotos öffnen"
-#~ msgstr "Open Photos"
-
-#, python-format
-#~ msgid "Import unterbrochen: %s. Nochmal versuchen holt nur, was fehlt."
-#~ msgstr "Import interrupted: %s. Trying again only copies what is missing."
-
-#, python-format
-#~ msgid "… und %d weitere Seiten"
-#~ msgstr "… and %d more pages"
-
-#~ msgid "Freigaben"
-#~ msgstr "Sharing"
-
-#~ msgid "Motorik"
-#~ msgstr "Motor"
+#~ msgid "Erkannter Text"
+#~ msgstr "Recognised text"
 
 #~ msgid ""
-#~ "Programme, Dateien und Einstellungen schnell finden, wie Spotlight am "
-#~ "Mac. Drücke ⌘ + Leertaste."
+#~ "Erlaubt heißt: Geräte im selben Netz (zum Beispiel dein iPhone im WLAN) "
+#~ "kommen durch, zu Hause genauso wie in einem fremden WLAN. Aus dem "
+#~ "Internet bleibt alles gesperrt."
 #~ msgstr ""
-#~ "Quickly find apps, files and settings, like Spotlight on the Mac. Press ⌘ "
-#~ "+ Space."
+#~ "Allowed means: devices on the same network (your iPhone on the Wi-Fi, for "
+#~ "example) get through, at home as well as on someone else's Wi-Fi. "
+#~ "Everything stays blocked from the internet."
 
-#~ msgid "Durchsucht"
-#~ msgstr "Searches"
-
-#~ msgid "Programme, Dateien, Einstellungen"
-#~ msgstr "Apps, files, settings"
-
-#~ msgid "Fenster minimieren mit"
-#~ msgstr "Minimize windows using"
-
-#~ msgid "Fenster hinter Programmsymbol minimieren"
-#~ msgstr "Minimize windows into application icon"
-
-#~ msgid "Doppelklick auf die Titelleiste eines Fensters"
-#~ msgstr "Double-click a window's title bar to"
-
-#~ msgid "Objekte auf dem Schreibtisch anzeigen"
-#~ msgstr "Show items on desktop"
+#~ msgid ""
+#~ "Erlaubt heißt: nur Geräte in deinem Heimnetz (zum Beispiel dein iPhone) "
+#~ "kommen durch. Aus dem Internet bleibt alles gesperrt."
+#~ msgstr ""
+#~ "Allowed means: only devices on your home network (your iPhone, for "
+#~ "example) get through. Everything stays blocked from the internet."
 
 #~ msgid "Fenster durch Ziehen an Bildschirmränder anordnen"
 #~ msgstr "Drag windows to screen edges to tile"
 
+#~ msgid "Fenster hinter Programmsymbol minimieren"
+#~ msgstr "Minimize windows into application icon"
+
+#~ msgid "Fenster minimieren mit"
+#~ msgstr "Minimize windows using"
+
 #~ msgid "Fenster und Schreibtische"
 #~ msgstr "Windows and Desktops"
 
-#~ msgid "Bildschirm ausschalten"
-#~ msgstr "Turn display off"
+#~ msgid "Fertig. Die Programme der Quelle findest du jetzt im App Store."
+#~ msgstr "Done. You will now find the source's apps in the App Store."
 
-#~ msgid "Mit 4 Fingern nach oben streichen"
-#~ msgstr "Swipe up with four fingers"
+#~ msgid "Firmware wird gesucht und kopiert …"
+#~ msgstr "Looking for the firmware and copying it …"
 
-#~ msgid "Mit 3 Fingern nach oben streichen"
-#~ msgstr "Swipe up with 3 fingers"
+#~ msgid "Fotos öffnen"
+#~ msgstr "Open Photos"
 
-#~ msgid "Mit 4 Fingern seitlich streichen"
-#~ msgstr "Swipe left or right with four fingers"
-
-#~ msgid "Mit 3 Fingern seitlich streichen"
-#~ msgstr "Swipe sideways with 3 fingers"
-
-#~ msgid "Mit 2 Fingern klicken"
-#~ msgstr "Click with 2 fingers"
-
-#~ msgid "Drucker hinzufügen …"
-#~ msgstr "Add Printer …"
-
-#~ msgid ""
-#~ "Programme aus dem App Store (Flatpak) laufen abgeschottet. Klick auf ein "
-#~ "Programm, um ihm Rechte zu nehmen oder zu geben."
-#~ msgstr ""
-#~ "Programs from the App Store (Flatpak) run sandboxed. Click a program to "
-#~ "take away or grant permissions."
-
-#, python-format
-#~ msgid ""
-#~ "%s ist installiert. Du findest es unter Programme und mit der Suche (⌘ "
-#~ "Leertaste)."
-#~ msgstr ""
-#~ "%s is installed. You find it in Applications and with Search (⌘ Space)."
-
-#, python-format
-#~ msgid "%s ist installiert. Du findest es unter Programme und mit Spotlight."
-#~ msgstr "%s is installed. You find it in Applications and with Spotlight."
-
-#~ msgid "Systemstimme"
-#~ msgstr "System voice"
-
-#~ msgid ""
-#~ "Die natürlichen Stimmen (Piper) werden einmal aus dem Internet geladen "
-#~ "und sprechen danach ohne Internet. Pico und eSpeak sind schon an Bord."
-#~ msgstr ""
-#~ "The natural voices (Piper) are downloaded once and then speak without "
-#~ "internet. Pico and eSpeak are already on board."
-
-#~ msgid "Mit Scrollen und Sondertaste zoomen"
-#~ msgstr "Use scroll gesture with modifier keys to zoom"
-
-#~ msgid ""
-#~ "⌃ (Control) gedrückt halten und mit zwei Fingern scrollen vergrößert den "
-#~ "Bildschirm."
-#~ msgstr "Hold ⌃ (Control) and scroll with two fingers to zoom the screen."
-
-#~ msgid "Weitere Bedienungshilfen …"
-#~ msgstr "More Accessibility Options …"
-
-#~ msgid "bedienungshilfen zeiger größe text zoom"
-#~ msgstr "accessibility pointer cursor size text zoom"
-
-#~ msgid "Leise / Power"
-#~ msgstr "Quiet / Power"
-
-#~ msgid ""
-#~ "Leise: weniger Wärme, längere Laufzeit. Power: für Spiele und große "
-#~ "Aufgaben."
-#~ msgstr ""
-#~ "Quiet: less heat, longer battery life. Power: for games and big tasks."
-
-#~ msgid ""
-#~ "batterie akku laden limit leise power energie strom lüfter bericht "
-#~ "zustand restlaufzeit"
-#~ msgstr ""
-#~ "battery charge limit quiet power energy fan report health time remaining"
-
-#~ msgid ""
-#~ "Der Lüfter wird wie am Mac gesteuert. Mit dem Tacho-Symbol oben rechts "
-#~ "wählst du „Leise“ oder „Power“ für volle Leistung."
-#~ msgstr ""
-#~ "The fan is controlled like on a Mac. With the speedometer icon at the top "
-#~ "right you choose \"Quiet\" or \"Power\" for full performance."
+#~ msgid "Freigaben"
+#~ msgstr "Sharing"
 
 #, python-brace-format
 #~ msgid ""
 #~ "Gerechnet mit deinem Durchschnittsverbrauch von {watt} W, nicht mit dem "
 #~ "Augenblickswert."
 #~ msgstr "Based on your average use of {watt} W, not on the momentary value."
-
-#, python-brace-format
-#~ msgid "Durchschnittlicher Verbrauch im Akkubetrieb: {watt} W"
-#~ msgstr "Average use on battery: {watt} W"
 
 #~ msgid ""
 #~ "Gespeicherte Passwörter aus dem Schlüsselbund sind vom Mac verschlüsselt "
@@ -12861,39 +12897,95 @@ msgstr "Start"
 #~ "By the way, Firefox from the Mac brings its passwords along automatically "
 #~ "(item \"Bookmarks & Firefox\")."
 
-#~ msgid "Zeitlimits, Auszeiten und Inhaltsfilter für Kinder-Accounts."
-#~ msgstr "Time limits, downtime and content filters for child accounts."
+#~ msgid ""
+#~ "Gilt für neu geöffnete Programme, für manche erst nach dem nächsten "
+#~ "Anmelden."
+#~ msgstr "Applies to newly opened apps, to some only after you log in again."
+
+#~ msgid "Hält das System, die Programme und die boskoop-Anpassungen aktuell."
+#~ msgstr "Keeps the system, the apps and the boskoop tweaks up to date."
+
+#, python-format
+#~ msgid "Import unterbrochen: %s. Nochmal versuchen holt nur, was fehlt."
+#~ msgstr "Import interrupted: %s. Trying again only copies what is missing."
 
 #~ msgid "Kind"
 #~ msgstr "Child"
 
-#~ msgid "Bildschirmzeit verwalten …"
-#~ msgstr "Manage Screen Time …"
-
-#~ msgid "batterie akku laden limit leise power energie strom lüfter"
-#~ msgstr "battery charge limit quiet power energy fan"
+#~ msgid "Leise / Power"
+#~ msgstr "Quiet / Power"
 
 #~ msgid ""
-#~ "allgemein info über update speicher sprache datum uhrzeit time machine "
-#~ "backup anmeldeobjekte autostart"
+#~ "Leise: weniger Wärme, längere Laufzeit. Power: für Spiele und große "
+#~ "Aufgaben."
 #~ msgstr ""
-#~ "general about update storage language date time machine backup login "
-#~ "items startup"
+#~ "Quiet: less heat, longer battery life. Power: for games and big tasks."
 
-#~ msgid "datenschutz sicherheit firewall"
-#~ msgstr "privacy security firewall"
+#~ msgid "Mit 2 Fingern klicken"
+#~ msgstr "Click with 2 fingers"
 
-#~ msgid "Dick"
-#~ msgstr "Thick"
+#~ msgid "Mit 3 Fingern nach oben streichen"
+#~ msgstr "Swipe up with 3 fingers"
 
-#~ msgid "Dünn"
-#~ msgstr "Thin"
+#~ msgid "Mit 3 Fingern seitlich streichen"
+#~ msgstr "Swipe sideways with 3 fingers"
+
+#~ msgid "Mit 4 Fingern nach oben streichen"
+#~ msgstr "Swipe up with four fingers"
+
+#~ msgid "Mit 4 Fingern seitlich streichen"
+#~ msgstr "Swipe left or right with four fingers"
+
+#~ msgid "Mit Scrollen und Sondertaste zoomen"
+#~ msgstr "Use scroll gesture with modifier keys to zoom"
 
 #~ msgid "Mittel"
 #~ msgstr "Medium"
 
-#~ msgid "Alle Farben"
-#~ msgstr "All Colors"
+#~ msgid "Motorik"
+#~ msgstr "Motor"
+
+#~ msgid "Nach Updates suchen …"
+#~ msgstr "Check for Updates …"
+
+#~ msgid "Name:"
+#~ msgstr "Name:"
+
+#~ msgid ""
+#~ "Nur wenn ein Programm auf diesem Mac wirklich auf eine Verbindung wartet. "
+#~ "Fremde Zugriffsversuche stören dich nicht."
+#~ msgstr ""
+#~ "Only when an app on this Mac is really waiting for a connection. Unknown "
+#~ "access attempts won't bother you."
+
+#~ msgid "Objekte auf dem Schreibtisch anzeigen"
+#~ msgstr "Show items on desktop"
+
+#~ msgid "Passwort ändern …"
+#~ msgstr "Change Password …"
+
+#~ msgid "Passwort:"
+#~ msgstr "Password:"
+
+#~ msgid ""
+#~ "Programme aus dem App Store (Flatpak) laufen abgeschottet. Klick auf ein "
+#~ "Programm, um ihm Rechte zu nehmen oder zu geben."
+#~ msgstr ""
+#~ "Programs from the App Store (Flatpak) run sandboxed. Click a program to "
+#~ "take away or grant permissions."
+
+#~ msgid ""
+#~ "Programme, Dateien und Einstellungen schnell finden, wie Spotlight am "
+#~ "Mac. Drücke ⌘ + Leertaste."
+#~ msgstr ""
+#~ "Quickly find apps, files and settings, like Spotlight on the Mac. Press ⌘ "
+#~ "+ Space."
+
+#~ msgid "Programme, Dateien, Einstellungen"
+#~ msgstr "Apps, files, settings"
+
+#~ msgid "Sicherheitsupdates werden im Hintergrund installiert."
+#~ msgstr "Security updates are installed in the background."
 
 #~ msgid ""
 #~ "Sie steckt im Mac OS X, das noch auf diesem Mac liegt, und wird von dort "
@@ -12902,5 +12994,70 @@ msgstr "Start"
 #~ "It is inside the Mac OS X still on this Mac and gets copied from there. "
 #~ "Your password is needed once."
 
-#~ msgid "Firmware wird gesucht und kopiert …"
-#~ msgstr "Looking for the firmware and copying it …"
+#~ msgid "Softwareaktualisierung …"
+#~ msgstr "Software Update…"
+
+#~ msgid "Systemstimme"
+#~ msgstr "System voice"
+
+#~ msgid "Weitere Bedienungshilfen …"
+#~ msgstr "More Accessibility Options …"
+
+#~ msgid ""
+#~ "Wie am Mac. Ausgeschaltet sperrt der Mac nur den Bildschirm und läuft "
+#~ "zugeklappt weiter, zum Beispiel an einem externen Bildschirm."
+#~ msgstr ""
+#~ "Like on a Mac. When off, the Mac only locks the screen and keeps running "
+#~ "with the lid closed, for example on an external display."
+
+#~ msgid "Zeitlimits, Auszeiten und Inhaltsfilter für Kinder-Accounts."
+#~ msgstr "Time limits, downtime and content filters for child accounts."
+
+#~ msgid ""
+#~ "allgemein info über update speicher sprache datum uhrzeit time machine "
+#~ "backup anmeldeobjekte autostart"
+#~ msgstr ""
+#~ "general about update storage language date time machine backup login "
+#~ "items startup"
+
+#~ msgid "batterie akku laden limit leise power energie strom lüfter"
+#~ msgstr "battery charge limit quiet power energy fan"
+
+#~ msgid ""
+#~ "batterie akku laden limit leise power energie strom lüfter bericht "
+#~ "zustand restlaufzeit"
+#~ msgstr ""
+#~ "battery charge limit quiet power energy fan report health time remaining"
+
+#~ msgid "bedienungshilfen zeiger größe text zoom"
+#~ msgstr "accessibility pointer cursor size text zoom"
+
+#~ msgid "benutzer gruppen konto account passwort"
+#~ msgstr "users groups account password"
+
+#~ msgid ""
+#~ "boskoop wird von Menschen wie dir besser. Sag uns, was dir fehlt, und "
+#~ "zeig uns deinen Mac. Alles findest du jederzeit im Apfelmenü unter „Hilfe "
+#~ "& Feedback“."
+#~ msgstr ""
+#~ "boskoop gets better thanks to people like you. Tell us what you miss and "
+#~ "show us your Mac. You can always find all of this in the apple menu under "
+#~ "“Help & Feedback”."
+
+#~ msgid "datenschutz sicherheit firewall"
+#~ msgstr "privacy security firewall"
+
+#~ msgid "display bildschirm helligkeit auflösung night shift monitor"
+#~ msgstr "display screen brightness resolution night shift monitor"
+
+#~ msgid "tastatur tasten kurzbefehle umlaute"
+#~ msgstr "keyboard keys shortcuts umlauts"
+
+#, python-format
+#~ msgid "… und %d weitere Seiten"
+#~ msgstr "… and %d more pages"
+
+#~ msgid ""
+#~ "⌃ (Control) gedrückt halten und mit zwei Fingern scrollen vergrößert den "
+#~ "Bildschirm."
+#~ msgstr "Hold ⌃ (Control) and scroll with two fingers to zoom the screen."
