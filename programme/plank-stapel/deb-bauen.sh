@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel38
+NEU=$V+stapel39
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -81,8 +81,12 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-schutz.patch" || { 
 patch -p0 --no-backup-if-mismatch --forward < "$P/ablegen.patch" || { echo "Ablege-Aenderung passt nicht auf Plank $V"; exit 1; }
 # was in den Papierkorb gezogen wird, legt die Spuernase hinein: damit holt "Rueckgaengig" (Cmd+Z) es zurueck wie am Mac
 patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-rueckgaengig.patch" || { echo "Papierkorb-Rueckgaengig-Aenderung passt nicht auf Plank $V"; exit 1; }
+# Rechtsklick: "Ausblenden"; ⌥ (alt) im offenen Menue zeigt wie am Mac "Andere ausblenden", "Sofort beenden", bei der
+# Spuernase "Neu starten" und beim Papierkorb das Entleeren ohne Rueckfrage (Umschalten: mac-kuerzel/alt.h)
+patch -p0 --no-backup-if-mismatch --forward < "$P/alt-menue.patch" || { echo "Alt-Menue-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
+  printf '  * Dock menus have Hide; holding Option (Alt) shows Hide Others, Force Quit, Relaunch (file manager) and emptying the trash without asking, like on the Mac (boskoop).\n'
   printf '  * Trash icon also watches the local trash folder, so it shows "full" after gvfsd-trash restarts (boskoop).\n'
   printf '  * Smooth magnification: zoomed icon sizes are scaled from one cached surface (boskoop).\n'
   printf '  * Minimized windows get their own item at the right end of the dock (boskoop).\n'

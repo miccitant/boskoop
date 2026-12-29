@@ -74,6 +74,7 @@ class ApfelMenue:
         self.menue.get_style_context().add_class("boskoop-apfelmenue")
         self.menue.set_reserve_toggle_size(False)
         self.programme = Gtk.Menu(reserve_toggle_size=False)
+        self.alts = []
         self.bauen()
         self.programme_fuellen()
         # bei Installationen kommen viele Meldungen kurz hintereinander: einmal nach Ruhe neu fuellen
@@ -97,6 +98,10 @@ class ApfelMenue:
         (menue or self.menue).append(item)
         return item
 
+    def alt(self, text, aktion):
+        """Steht statt des Punkts davor da, solange ⌥ gedrueckt ist (Umschalten macht mac-kuerzel/alt.h)."""
+        self.alts.append(self.eintrag("\u2063" + text, aktion))
+
     def trenner(self):
         self.menue.append(Gtk.SeparatorMenuItem())
 
@@ -104,6 +109,7 @@ class ApfelMenue:
         p = pwd.getpwuid(os.getuid())
         name = p.pw_gecos.split(",")[0] or p.pw_name
         self.eintrag(_("Über diesen Mac"), lambda: starten("boskoop-apfel", "ueber"))
+        self.alt(_("Systembericht …"), lambda: starten("boskoop-apfel", "bericht"))
         self.trenner()
         self.eintrag(_("Systemeinstellungen …"), lambda: starten(
             "boskoop-einstellungen" if GLib.find_program_in_path("boskoop-einstellungen") else "xfce4-settings-manager"))
@@ -122,10 +128,13 @@ class ApfelMenue:
         self.trenner()
         self.eintrag(_("Ruhezustand"), lambda: starten("xfce4-session-logout", "--suspend"))
         self.eintrag(_("Neustart …"), lambda: starten("boskoop-apfel", "neustart"))
+        self.alt(_("Neustart"), lambda: starten("xfce4-session-logout", "--reboot", "--fast"))
         self.eintrag(_("Ausschalten …"), lambda: starten("boskoop-apfel", "ausschalten"))
+        self.alt(_("Ausschalten"), lambda: starten("xfce4-session-logout", "--halt", "--fast"))
         self.trenner()
         self.eintrag(_("Bildschirm sperren"), lambda: starten("xflock4"), "⌃⌘Q")
         self.eintrag(_("„%s“ abmelden …") % name, lambda: starten("boskoop-apfel", "abmelden"), "⇧⌘Q")
+        self.alt(_("„%s“ abmelden") % name, lambda: starten("xfce4-session-logout", "--logout", "--fast"))
         self.menue.show_all()
 
     def hilfemenue(self):
@@ -195,6 +204,9 @@ class ApfelMenue:
         if self.menue.get_visible():
             self.menue.popdown()
             return True
+        if "mac-kuerzel" not in (Gtk.Settings.get_default().get_property("gtk-modules") or ""):
+            for item in self.alts:   # ohne das Modul schaltet niemand um
+                item.hide()
         anzeige = Gdk.Display.get_default()
         seat = anzeige.get_default_seat()
         _s, x, y = seat.get_pointer().get_position()

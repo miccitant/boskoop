@@ -17,6 +17,7 @@ static const char *MENUE_CSS =
   "window.bm label { color: #f3efe7; }\n"
   "window.bm label.titel { font-weight: bold; font-size: 115%; }\n"
   "window.bm label.klein, window.bm label.wert { font-size: 82%; color: rgba(243,239,231,0.58); }\n"
+  "window.bm label.einzelheit { font-size: 82%; }\n"
   "window.bm label.abschnitt { font-size: 82%; font-weight: bold; color: rgba(243,239,231,0.55); margin: 8px 8px 2px 8px; }\n"
   "window.bm label.haken { color: shade(@theme_selected_bg_color, 1.25); font-weight: bold; }\n"
   "window.bm button.zeile { background: none; border: none; box-shadow: none; border-radius: 9px; padding: 5px 8px; min-height: 0; }\n"
@@ -347,6 +348,59 @@ menue_neu (Menue *m)
   gtk_container_add (GTK_CONTAINER (w), m->tafel);
   m->inhalt = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   gtk_box_pack_start (GTK_BOX (m->tafel), m->inhalt, TRUE, TRUE, 0);
+}
+
+/* ---------- ⌥ (alt): Einzelheiten wie am Mac, auch bei schon offenem Menue ---------- */
+static gboolean
+menue_alt (GtkWidget *w)
+{
+  GdkKeymap *k = gdk_keymap_get_for_display (gtk_widget_get_display (w));
+  /* links Mod1, rechts die dritte Ebene (Mod5) wie in mac-kuerzel/alt.h */
+  return (gdk_keymap_get_modifier_state (k) & (GDK_MOD1_MASK | GDK_MOD5_MASK)) != 0;
+}
+
+static void
+menue_alt_taste (GtkWidget *w, GdkKeymap *k)
+{
+  (void) k;
+  gboolean an = menue_alt (w);
+  if (an == GPOINTER_TO_INT (g_object_get_data (G_OBJECT (w), "alt"))) return;
+  g_object_set_data (G_OBJECT (w), "alt", GINT_TO_POINTER (an));
+  ((void (*) (gpointer)) g_object_get_data (G_OBJECT (w), "alt-neu")) (g_object_get_data (G_OBJECT (w), "alt-daten"));
+}
+
+/* neu (daten) wird bei jedem Druecken und Loslassen gerufen, solange das Menue offen ist */
+static void
+menue_alt_folgen (Menue *m, void (*neu) (gpointer), gpointer daten)
+{
+  g_object_set_data (G_OBJECT (m->fenster), "alt", GINT_TO_POINTER (menue_alt (m->fenster)));
+  g_object_set_data (G_OBJECT (m->fenster), "alt-neu", neu);
+  g_object_set_data (G_OBJECT (m->fenster), "alt-daten", daten);
+  g_signal_connect_object (gdk_keymap_get_for_display (gtk_widget_get_display (m->fenster)), "state-changed",
+                           G_CALLBACK (menue_alt_taste), m->fenster, G_CONNECT_SWAPPED);
+}
+
+/* Zeilen "Name   Wert"; ein fehlender Wert laesst die Zeile weg */
+static GtkWidget *
+menue_einzelheiten (GtkWidget *box)
+{
+  GtkWidget *g = gtk_grid_new ();
+  gtk_grid_set_column_spacing (GTK_GRID (g), 12);
+  gtk_widget_set_margin_start (g, 48);
+  gtk_widget_set_margin_end (g, 8);
+  gtk_widget_set_margin_bottom (g, 6);
+  gtk_box_pack_start (GTK_BOX (box), g, FALSE, FALSE, 0);
+  return g;
+}
+
+static void
+menue_einzelheit (GtkWidget *g, const char *name, const char *wert)
+{
+  if (!wert || !*wert) return;
+  int n = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (g), "zeilen"));
+  gtk_grid_attach (GTK_GRID (g), menue_label (name, "klein"), 0, n, 1, 1);
+  gtk_grid_attach (GTK_GRID (g), menue_label (wert, "einzelheit"), 1, n, 1, 1);
+  g_object_set_data (G_OBJECT (g), "zeilen", GINT_TO_POINTER (n + 1));
 }
 
 /* Kopf: Titel links, rechts ein kleiner Text (z. B. "62 %"); darunter das Zickzack */

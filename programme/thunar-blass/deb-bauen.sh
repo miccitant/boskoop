@@ -22,13 +22,15 @@
 # Rueckgaengig (Cmd+Z) gilt wie am Mac auch fuer das, was Dock und Schreibtisch in den Papierkorb legen, kopieren oder
 # umbenennen: ein Verlauf fuer alles, auch ohne offenes Fenster (rueckgaengig.patch). Dazu kein Haenger mehr, wenn beim
 # Start der Spuernase gerade jemand nach ihr fragt.
+# ⌥ (alt) in offenen Menues zeigt wie am Mac den verwandten Befehl: Sofort loeschen, Als Pfadname kopieren, Hierher
+# bewegen, Immer oeffnen mit ... (alt-menue.patch; das Umschalten selbst macht mac-kuerzel/alt.h).
 # Bauabhaengigkeiten: siehe debian/control der Quelle (iso-bauen.sh installiert sie).
 set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass16
+NEU=$V+blass17
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -45,11 +47,12 @@ else
     dpkg-source -x "$D" quelle >/dev/null
 fi
 cd quelle
-for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue tags-liste schutz neuer-ordner rueckgaengig; do
+for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue tags-liste schutz neuer-ordner rueckgaengig alt-menue; do
     patch -p0 --no-backup-if-mismatch --forward < "$P/$p.patch" || { echo "Aenderung $p passt nicht auf Thunar $V"; exit 1; }
 done
 { printf 'thunar (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Show hidden files dimmed like the macOS Finder (boskoop).\n'
+  printf '  * Holding Option (Alt) in an open menu shows the related command, like on the Mac: delete immediately, copy as pathname, move item here, always open with (boskoop).\n'
   printf '  * Space bar shows Quick Look via boskoop-uebersicht; it follows the selection, Space or Esc closes it (boskoop).\n'
   printf '  * Rename files in place like the macOS Finder, with a solid field wide enough for the name (boskoop).\n'
   printf '  * Properties window follows the selection like the Finder inspector (boskoop).\n'

@@ -13,3 +13,7 @@ N_("_Galerie") N_("Galerie") N_("Ordner als Galerie zeigen, wie im Finder") N_("
 N_("Symbolleiste _anpassen …") N_("Aus der Symbolleiste entfernen") N_("„%s“ lässt sich nicht öffnen")
 N_("Alle Objekte mit dem Tag „%s“")
 N_("„%s“ wird von boskoop gebraucht.") N_("Dieser Ordner lässt sich nicht in den Papierkorb legen, verschieben oder umbenennen.")
+/* alt-menue.patch (Spuernase und Schreibtisch) */
+N_("Sofort löschen …") N_("Papierkorb ohne Rückfrage leeren") N_("Als Pfadname kopieren") N_("In den Ordner bewegen")
+N_("Hierher bewegen") N_("Immer öffnen mit") N_("Andere Tabs schließen") N_("Auswahl aufheben")
+N_("Programmeinstellungen (.config)")

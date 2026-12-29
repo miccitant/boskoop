@@ -22,6 +22,7 @@
 #include <sys/stat.h>
 #include "dock-frei.h"
 #include "tab-frei.h"
+#include "alt.h"
 #include "dialog.h"
 #include "sperre-merkhilfe.h"
 
@@ -283,6 +284,7 @@ static void
 anzeige_offen (GdkDisplayManager *m, GdkDisplay *anzeige, gpointer daten)
 {
   schalter_flach (gdk_display_get_default_screen (anzeige));
+  menue_alt_anzeige (anzeige);
   kontrast_einrichten (gdk_display_get_default_screen (anzeige));
 }
 
@@ -313,6 +315,7 @@ gtk_module_init (gint *argc, gchar ***argv)
   umleiten (GTK_TYPE_SCROLLED_WINDOW, seite_scroll, &alt_seite);
   menue_dock_frei ();
   menue_tab_frei ();
+  menue_alt ();
   drehrad_dreht_immer ();
   hinweise_wie_am_mac ();
   merkhilfe_bleibt ();
@@ -320,6 +323,7 @@ gtk_module_init (gint *argc, gchar ***argv)
   if (gdk_screen_get_default ())
     {
       schalter_flach (gdk_screen_get_default ());
+      menue_alt_anzeige (gdk_display_get_default ());
       kontrast_einrichten (gdk_screen_get_default ());
     }
   else

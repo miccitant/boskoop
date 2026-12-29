@@ -1,0 +1,500 @@
+diff --git src/xfdesktop-clipboard-manager.c src/xfdesktop-clipboard-manager.c
+index 2833af9..2db7237 100644
+--- src/xfdesktop-clipboard-manager.c
++++ src/xfdesktop-clipboard-manager.c
+@@ -127,6 +127,7 @@ typedef struct
+   GtkWidget                 *widget;
+   GClosure                  *new_files_closure;
+   XfdesktopFileIconManager *fmanager;
++  gboolean                  bewegen;
+ } XfdesktopClipboardPasteRequest;
+ 
+ 
+@@ -352,6 +353,9 @@ xfdesktop_clipboard_manager_contents_received (GtkClipboard     *clipboard,
+           data += 4;
+         }
+ 
++      if (request->bewegen)
++        path_copy = FALSE;
++
+       /* determine the path list stored with the selection */
+       path_list = xfdesktop_file_utils_file_list_from_string (data);
+     }
+@@ -705,29 +709,12 @@ xfdesktop_clipboard_manager_get_can_paste (XfdesktopClipboardManager *manager)
+ }
+ 
+ 
+-/**
+- * thunar_clipboard_manager_paste_files:
+- * @manager           : a #XfdesktopClipboardManager.
+- * @target_file       : the #GFile of the folder to which the contents on the clipboard
+- *                      should be pasted.
+- * @widget            : a #GtkWidget, on which to perform the paste or %NULL if no widget is
+- *                      known.
+- * @new_files_closure : a #GClosure to connect to the job's "new-files" signal,
+- *                      which will be emitted when the job finishes with the
+- *                      list of #GFile<!---->s created by the job, or
+- *                      %NULL if you're not interested in the signal.
+- *
+- * Pastes the contents from the clipboard associated with @manager to the directory
+- * referenced by @target_file.
+- * Code copied and adapted from thunar-clipboard-manager.c
+- * Copyright (c) 2005-2006 Benedikt Meurer <benny@xfce.org>
+- * Copyright (c) 2009-2011 Jannis Pohlmann <jannis@xfce.org>
+- **/
+-void
+-xfdesktop_clipboard_manager_paste_files (XfdesktopClipboardManager *manager,
+-                                      GFile                  *target_file,
+-                                      GtkWidget              *widget,
+-                                      GClosure               *new_files_closure)
++static void
++boskoop_einsetzen (XfdesktopClipboardManager *manager,
++                   GFile                     *target_file,
++                   GtkWidget                 *widget,
++                   GClosure                  *new_files_closure,
++                   gboolean                   bewegen)
+ {
+   XfdesktopClipboardPasteRequest *request;
+ 
+@@ -739,6 +726,7 @@ xfdesktop_clipboard_manager_paste_files (XfdesktopClipboardManager *manager,
+   request->manager = XFDESKTOP_CLIPBOARD_MANAGER (g_object_ref (G_OBJECT (manager)));
+   request->target_file = g_object_ref (target_file);
+   request->widget = widget;
++  request->bewegen = bewegen;
+ 
+   /* take a reference on the closure (if any) */
+   if (G_LIKELY (new_files_closure != NULL))
+@@ -758,3 +746,43 @@ xfdesktop_clipboard_manager_paste_files (XfdesktopClipboardManager *manager,
+   gtk_clipboard_request_contents (manager->clipboard, manager->x_special_gnome_copied_files,
+                                   xfdesktop_clipboard_manager_contents_received, request);
+ }
++
++
++
++/**
++ * thunar_clipboard_manager_paste_files:
++ * @manager           : a #XfdesktopClipboardManager.
++ * @target_file       : the #GFile of the folder to which the contents on the clipboard
++ *                      should be pasted.
++ * @widget            : a #GtkWidget, on which to perform the paste or %NULL if no widget is
++ *                      known.
++ * @new_files_closure : a #GClosure to connect to the job's "new-files" signal,
++ *                      which will be emitted when the job finishes with the
++ *                      list of #GFile<!---->s created by the job, or
++ *                      %NULL if you're not interested in the signal.
++ *
++ * Pastes the contents from the clipboard associated with @manager to the directory
++ * referenced by @target_file.
++ * Code copied and adapted from thunar-clipboard-manager.c
++ * Copyright (c) 2005-2006 Benedikt Meurer <benny@xfce.org>
++ * Copyright (c) 2009-2011 Jannis Pohlmann <jannis@xfce.org>
++ **/
++void
++xfdesktop_clipboard_manager_paste_files (XfdesktopClipboardManager *manager,
++                                      GFile                  *target_file,
++                                      GtkWidget              *widget,
++                                      GClosure               *new_files_closure)
++{
++  boskoop_einsetzen (manager, target_file, widget, new_files_closure, FALSE);
++}
++
++
++
++/* boskoop: kopierte Dateien hierher bewegen statt verdoppeln, wie im Finder mit der Wahltaste */
++void
++xfdesktop_clipboard_manager_move_files (XfdesktopClipboardManager *manager,
++                                        GFile                     *target_file,
++                                        GtkWidget                 *widget)
++{
++  boskoop_einsetzen (manager, target_file, widget, NULL, TRUE);
++}
+diff --git src/xfdesktop-clipboard-manager.h src/xfdesktop-clipboard-manager.h
+index 0a04254..aaf0c00 100644
+--- src/xfdesktop-clipboard-manager.h
++++ src/xfdesktop-clipboard-manager.h
+@@ -57,6 +57,9 @@ void                       xfdesktop_clipboard_manager_paste_files     (Xfdeskto
+                                                                         GFile                           *target_file,
+                                                                         GtkWidget                       *widget,
+                                                                         GClosure                        *new_files_closure);
++void                       xfdesktop_clipboard_manager_move_files      (XfdesktopClipboardManager       *manager,
++                                                                        GFile                           *target_file,
++                                                                        GtkWidget                       *widget);
+ 
+ G_END_DECLS;
+ 
+diff --git src/xfdesktop-file-icon-manager.c src/xfdesktop-file-icon-manager.c
+index 56be923..d43c4f9 100644
+--- src/xfdesktop-file-icon-manager.c
++++ src/xfdesktop-file-icon-manager.c
+@@ -1376,6 +1376,69 @@ xfdesktop_menu_item_from_app_info(XfdesktopFileIconManager *fmanager,
+     return mi;
+ }
+ 
++/* boskoop: Punkte, die im Rechtsklickmenue bei gedrueckter ⌥ dastehen, wie im Finder */
++static void
++boskoop_pfadname_kopieren(GtkWidget *widget, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = XFDESKTOP_FILE_ICON_MANAGER(user_data);
++    GList *auswahl = xfdesktop_icon_view_get_selected_items(fmanager->priv->icon_view);
++    GString *text = g_string_new(NULL);
++
++    for(GList *l = auswahl; l; l = l->next) {
++        GFile *datei = xfdesktop_file_icon_peek_file(XFDESKTOP_FILE_ICON(l->data));
++        gchar *pfad = datei ? g_file_get_path(datei) : NULL;
++        if(datei && !pfad)
++            pfad = g_file_get_uri(datei);
++        if(pfad)
++            g_string_append_printf(text, "%s%s", text->len ? "\n" : "", pfad);
++        g_free(pfad);
++    }
++    gtk_clipboard_set_text(gtk_widget_get_clipboard(GTK_WIDGET(fmanager->priv->icon_view), GDK_SELECTION_CLIPBOARD),
++                           text->str, text->len);
++    g_string_free(text, TRUE);
++    g_list_free(auswahl);
++}
++
++/* auf den Schreibtisch; ist genau ein Ordner ausgewaehlt und "In den Ordner bewegen" gemeint, dorthin */
++static void
++boskoop_hierher_bewegen(GtkWidget *widget, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = XFDESKTOP_FILE_ICON_MANAGER(user_data);
++    if(clipboard_manager)
++        xfdesktop_clipboard_manager_move_files(clipboard_manager, fmanager->priv->folder,
++                                               GTK_WIDGET(fmanager->priv->icon_view));
++}
++
++static void
++boskoop_in_ordner_bewegen(GtkWidget *widget, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = XFDESKTOP_FILE_ICON_MANAGER(user_data);
++    GList *auswahl = xfdesktop_icon_view_get_selected_items(fmanager->priv->icon_view);
++    GFileInfo *info = auswahl && !auswahl->next ? xfdesktop_file_icon_peek_file_info(XFDESKTOP_FILE_ICON(auswahl->data)) : NULL;
++
++    if(clipboard_manager && info && g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY)
++        xfdesktop_clipboard_manager_move_files(clipboard_manager,
++                                               xfdesktop_file_icon_peek_file(XFDESKTOP_FILE_ICON(auswahl->data)),
++                                               GTK_WIDGET(fmanager->priv->icon_view));
++    g_list_free(auswahl);
++}
++
++/* "Immer öffnen mit": Programm fuer diese Dateiart merken; das Oeffnen macht der gewohnte Befehl desselben Punkts */
++static void
++boskoop_immer_oeffnen_mit(GtkWidget *widget, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = XFDESKTOP_FILE_ICON_MANAGER(user_data);
++    GAppInfo *programm = g_object_get_qdata(G_OBJECT(widget), xfdesktop_app_info_quark);
++    GList *auswahl = xfdesktop_icon_view_get_selected_items(fmanager->priv->icon_view);
++
++    for(GList *l = auswahl; l && programm; l = l->next) {
++        GFileInfo *info = xfdesktop_file_icon_peek_file_info(XFDESKTOP_FILE_ICON(l->data));
++        if(info && g_file_info_get_content_type(info))
++            g_app_info_set_as_default_for_type(programm, g_file_info_get_content_type(info), NULL);
++    }
++    g_list_free(auswahl);
++}
++
+ static gboolean
+ xfdesktop_file_icon_menu_free_icon_list_idled(gpointer user_data)
+ {
+@@ -1971,7 +2034,7 @@ xfdesktop_file_icon_manager_populate_context_menu(XfdesktopIconViewManager *mana
+                 if(app_infos) {
+                     GAppInfo *app_info, *default_application;
+                     GtkWidget *app_infos_menu;
+-                    GList *ap;
++                    GList *ap, *immer_liste = NULL;
+                     gint list_len = 0;
+ 
+                     /* move any default application in front of the list */
+@@ -2021,6 +2084,7 @@ xfdesktop_file_icon_manager_populate_context_menu(XfdesktopIconViewManager *mana
+                         } else
+                             app_infos_menu = (GtkWidget *)menu;
+ 
++                        immer_liste = list_len >= 3 ? g_list_copy_deep(app_infos->next, (GCopyFunc)(void (*)(void))g_object_ref, NULL) : NULL;
+                         for(GList *l = app_infos->next; l; l = l->next) {
+                             app_info = G_APP_INFO(l->data);
+                             mi = xfdesktop_menu_item_from_app_info(fmanager,
+@@ -2034,7 +2098,22 @@ xfdesktop_file_icon_manager_populate_context_menu(XfdesktopIconViewManager *mana
+                             mi = gtk_separator_menu_item_new();
+                             gtk_widget_show(mi);
+                             gtk_menu_shell_append(GTK_MENU_SHELL(app_infos_menu), mi);
++
++                            mi = boskoop_alt_punkt(GTK_WIDGET(menu), gtk_menu_get_attach_widget(GTK_MENU(app_infos_menu)),
++                                                   "Immer öffnen mit", "Always Open With", NULL, NULL);
++                            if(mi) {
++                                GtkWidget *immer = gtk_menu_new();
++                                gtk_menu_set_reserve_toggle_size(GTK_MENU(immer), FALSE);
++                                for(GList *l = immer_liste; l; l = l->next) {
++                                    GtkWidget *p = xfdesktop_menu_item_from_app_info(fmanager, file_icon, l->data, FALSE, FALSE);
++                                    /* oeffnen ist schon angeschlossen */
++                                    g_signal_connect(p, "activate", G_CALLBACK(boskoop_immer_oeffnen_mit), fmanager);
++                                    gtk_menu_shell_append(GTK_MENU_SHELL(immer), p);
++                                }
++                                gtk_menu_item_set_submenu(GTK_MENU_ITEM(mi), immer);
++                            }
+                         }
++                        g_list_free_full(immer_liste, g_object_unref);
+                     }
+ 
+                     img = gtk_image_new_from_icon_name("", GTK_ICON_SIZE_MENU);
+@@ -2090,6 +2169,7 @@ xfdesktop_file_icon_manager_populate_context_menu(XfdesktopIconViewManager *mana
+                                  fmanager);
+             } else
+                 gtk_widget_set_sensitive(mi, FALSE);
++            boskoop_alt_punkt(GTK_WIDGET(menu), mi, "Hierher bewegen", "Move Here", G_CALLBACK(boskoop_hierher_bewegen), fmanager);
+ 
+             /* Separator */
+             mi = gtk_separator_menu_item_new();
+@@ -2117,6 +2197,8 @@ xfdesktop_file_icon_manager_populate_context_menu(XfdesktopIconViewManager *mana
+             g_signal_connect(G_OBJECT(mi), "activate",
+                              G_CALLBACK(xfdesktop_file_icon_menu_copy),
+                              fmanager);
++            boskoop_alt_punkt(GTK_WIDGET(menu), mi, "Als Pfadname kopieren", "Copy as Pathname",
++                              G_CALLBACK(boskoop_pfadname_kopieren), fmanager);
+ 
+             /* Paste Into Folder */
+             if(!multi_sel && info) {
+@@ -2132,6 +2214,8 @@ xfdesktop_file_icon_manager_populate_context_menu(XfdesktopIconViewManager *mana
+                                          fmanager);
+                     } else
+                         gtk_widget_set_sensitive(mi, FALSE);
++                    boskoop_alt_punkt(GTK_WIDGET(menu), mi, "In den Ordner bewegen", "Move Into Folder",
++                                      G_CALLBACK(boskoop_in_ordner_bewegen), fmanager);
+                 }
+             }
+ 
+@@ -2151,6 +2235,9 @@ xfdesktop_file_icon_manager_populate_context_menu(XfdesktopIconViewManager *mana
+                                  fmanager);
+             } else
+                 gtk_widget_set_sensitive(mi, FALSE);
++            if(!fmanager->priv->show_delete_menu)
++                boskoop_alt_punkt(GTK_WIDGET(menu), mi, "Sofort löschen …", "Delete Immediately…",
++                                  G_CALLBACK(xfdesktop_file_icon_menu_delete), fmanager);
+ 
+             /* Delete */
+             if(fmanager->priv->show_delete_menu) {
+@@ -3995,7 +4082,15 @@ boskoop_menue_befehl(GSimpleAction *action, GVariant *parameter, gpointer user_d
+         if(g_list_length(auswahl) == 1 && boskoop_ist_ordner(XFDESKTOP_FILE_ICON(auswahl->data))
+            && clipboard_manager && xfdesktop_clipboard_manager_get_can_paste(clipboard_manager))
+             xfdesktop_file_icon_menu_paste_into_folder(view, fmanager);
+-    } else if(g_str_equal(name, "alles-auswaehlen"))
++    } else if(g_str_equal(name, "pfadname"))
++        boskoop_pfadname_kopieren(view, fmanager);
++    else if(g_str_equal(name, "hierher-bewegen"))
++        boskoop_hierher_bewegen(view, fmanager);
++    else if(g_str_equal(name, "in-ordner-bewegen"))
++        boskoop_in_ordner_bewegen(view, fmanager);
++    else if(g_str_equal(name, "papierkorb-sofort"))
++        g_spawn_command_line_async("boskoop-papierkorb-leeren --gleich", NULL);
++    else if(g_str_equal(name, "alles-auswaehlen"))
+         xfdesktop_icon_view_select_all(fmanager->priv->icon_view);
+     else if(g_str_equal(name, "nichts-auswaehlen"))
+         xfdesktop_icon_view_unselect_all(fmanager->priv->icon_view);
+@@ -4091,6 +4186,9 @@ boskoop_menue_auffrischen(XfdesktopFileIconManager *fmanager)
+     boskoop_an(gruppe, "loeschen", loeschbar);
+     boskoop_an(gruppe, "ausschneiden", loeschbar);
+     boskoop_an(gruppe, "kopieren", n > 0);
++    boskoop_an(gruppe, "pfadname", n > 0);
++    boskoop_an(gruppe, "hierher-bewegen", einsetzbar);
++    boskoop_an(gruppe, "in-ordner-bewegen", einsetzbar && n == 1 && ordner);
+     boskoop_an(gruppe, "duplizieren", normal);
+     boskoop_an(gruppe, "verknuepfung", normal);
+     boskoop_an(gruppe, "einsetzen", einsetzbar);
+@@ -4296,11 +4394,13 @@ boskoop_fenster_angaben(GtkWidget *desktop, gpointer user_data)
+  * Klick im Menue oben), und der neue Verwalter konnte sich unter demselben Pfad nicht mehr anmelden. */
+ typedef struct { GDBusConnection *bus; guint gruppe, app, leiste; } BoskoopExport;
+ 
++static GdkFilterReturn boskoop_alt_warten(GdkXEvent *xevent, GdkEvent *event, gpointer user_data);
++
+ static void
+ boskoop_menue_abbauen(gpointer data, GObject *weg)
+ {
+     BoskoopExport *e = data;
+-    (void)weg;
++    gdk_window_remove_filter(gdk_get_default_root_window(), boskoop_alt_warten, weg);
+     if(e->gruppe)
+         g_dbus_connection_unexport_action_group(e->bus, e->gruppe);
+     if(e->app)
+@@ -4372,6 +4472,76 @@ boskoop_verlauf_einrichten(XfdesktopFileIconManager *fmanager, GDBusConnection *
+     g_object_set_data(G_OBJECT(fmanager), "boskoop-verlauf", v);
+ }
+ 
++/* Punkte, die im Menue oben bei gedrueckter ⌥ statt des Punkts davor dastehen */
++static void
++boskoop_alt_eintragen(XfdesktopFileIconManager *fmanager, GMenuModel *modell)
++{
++    static const struct { const gchar *davor, *de, *en, *aktion; } ALT[] = {
++        { "win.papierkorb", "Sofort löschen …", "Delete Immediately…", "win.loeschen" },
++        { "app.papierkorb-leeren", "Papierkorb ohne Rückfrage leeren", "Empty Trash Without Asking", "app.papierkorb-sofort" },
++        { "win.kopieren", "Als Pfadname kopieren", "Copy as Pathname", "win.pfadname" },
++        { "win.einsetzen", "Hierher bewegen", "Move Here", "win.hierher-bewegen" },
++        { "win.einsetzen-ordner", "In den Ordner bewegen", "Move Into Folder", "win.in-ordner-bewegen" },
++        { "win.alles-auswaehlen", "Auswahl aufheben", "Deselect All", "win.nichts-auswaehlen" },
++    };
++
++    for(gint i = 0; i < g_menu_model_get_n_items(modell); i++) {
++        static const gchar *zweige[] = { G_MENU_LINK_SECTION, G_MENU_LINK_SUBMENU };
++        gchar *aktion = NULL, *ziel = NULL;
++
++        for(guint j = 0; j < G_N_ELEMENTS(zweige); j++) {
++            GMenuModel *zweig = g_menu_model_get_item_link(modell, i, zweige[j]);
++            if(zweig) {
++                boskoop_alt_eintragen(fmanager, zweig);
++                g_object_unref(zweig);
++            }
++        }
++        g_menu_model_get_item_attribute(modell, i, G_MENU_ATTRIBUTE_ACTION, "s", &aktion);
++        if(aktion && g_str_equal(aktion, "win.nichts-auswaehlen")) {
++            g_menu_remove(G_MENU(modell), i--);   /* steht jetzt bei "Alles auswählen" */
++            g_free(aktion);
++            continue;
++        }
++        for(guint j = 0; aktion && j < G_N_ELEMENTS(ALT); j++)
++            if(g_str_equal(aktion, ALT[j].davor) && !(j == 0 && fmanager->priv->show_delete_menu)) {
++                gchar *text = g_strconcat("\xe2\x81\xa3", boskoop_t(ALT[j].de, ALT[j].en), NULL);
++                g_menu_insert(G_MENU(modell), ++i, text, ALT[j].aktion);
++                g_free(text);
++                break;
++            }
++        /* wie "Library" im Finder: zusaetzlich nach dem Benutzerordner */
++        if(aktion && g_str_equal(aktion, "win.gehe-zu")
++           && g_menu_model_get_item_attribute(modell, i, G_MENU_ATTRIBUTE_TARGET, "s", &ziel) && g_str_equal(ziel, "home")
++           && i > 0) {
++            GMenuItem *e = g_menu_item_new(boskoop_t("\xe2\x81\xa3\xe2\x81\xa3" "Programmeinstellungen (.config)",
++                                                     "\xe2\x81\xa3\xe2\x81\xa3" "App Settings (.config)"), NULL);
++            g_menu_item_set_action_and_target_value(e, "win.gehe-zu", g_variant_new_string(g_get_user_config_dir()));
++            g_menu_insert_item(G_MENU(modell), ++i, e);
++            g_object_unref(e);
++        }
++        g_free(ziel);
++        g_free(aktion);
++    }
++}
++
++/* Beim Anmelden ist der Schreibtisch oft vor der Leiste da: warten, bis sie meldet, dass sie umschalten kann */
++static GdkFilterReturn
++boskoop_alt_warten(GdkXEvent *xevent, GdkEvent *event, gpointer user_data)
++{
++    XfdesktopFileIconManager *fmanager = XFDESKTOP_FILE_ICON_MANAGER(user_data);
++    XEvent *e = xevent;
++
++    if(e && (e->type != PropertyNotify
++             || e->xproperty.atom != gdk_x11_get_xatom_by_name("_BOSKOOP_ALT_MENUE")))
++        return GDK_FILTER_CONTINUE;
++    if(!boskoop_alt_moeglich(fmanager->priv->gscreen))
++        return GDK_FILTER_CONTINUE;
++    gdk_window_remove_filter(gdk_screen_get_root_window(fmanager->priv->gscreen), boskoop_alt_warten, fmanager);
++    boskoop_alt_eintragen(fmanager, g_object_get_data(G_OBJECT(fmanager), "boskoop-menue-app"));
++    boskoop_alt_eintragen(fmanager, g_object_get_data(G_OBJECT(fmanager), "boskoop-menue-leiste"));
++    return GDK_FILTER_CONTINUE;
++}
++
+ static void
+ boskoop_menue_einrichten(XfdesktopFileIconManager *fmanager)
+ {
+@@ -4383,7 +4553,8 @@ boskoop_menue_einrichten(XfdesktopFileIconManager *fmanager)
+                                     "verknuepfung", "umbenennen", "einstellungen", "neu-laden",
+                                     "groesser", "kleiner", "normalgroesse", "anordnen",
+                                     "naechster-hintergrund", "schreibtisch-einstellungen",
+-                                    "papierkorb-leeren", "lesezeichen-hinzu", "ort-oeffnen", "suchen", NULL };
++                                    "papierkorb-leeren", "lesezeichen-hinzu", "ort-oeffnen", "suchen",
++                                    "pfadname", "hierher-bewegen", "in-ordner-bewegen", "papierkorb-sofort", NULL };
+     static const gchar *mit_text[] = { "gehe-zu", "hilfe", "neues-dokument", NULL };
+     GSimpleActionGroup *gruppe;
+     GDBusConnection *bus;
+@@ -4568,6 +4739,12 @@ boskoop_menue_einrichten(XfdesktopFileIconManager *fmanager)
+     g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-lesezeichen", lesezeichen, g_object_unref);
+     g_object_set_data_full(G_OBJECT(fmanager), "boskoop-menue-befehle", gruppe, g_object_unref);
+     boskoop_verlauf_einrichten(fmanager, bus, G_ACTION_MAP(gruppe));
++    {
++        GdkWindow *wurzel = gdk_screen_get_root_window(fmanager->priv->gscreen);
++        gdk_window_set_events(wurzel, gdk_window_get_events(wurzel) | GDK_PROPERTY_CHANGE_MASK);
++        gdk_window_add_filter(wurzel, boskoop_alt_warten, fmanager);
++        boskoop_alt_warten(NULL, NULL, fmanager);
++    }
+ 
+     /* _object: die Verbindungen enden mit dem Verwalter (Symbolansicht und Zwischenablage koennen ihn ueberleben) */
+     g_signal_connect_object(fmanager->priv->icon_view, "icon-selection-changed",
+diff --git src/xfdesktop-file-utils.c src/xfdesktop-file-utils.c
+index cca5087..1d61e91 100644
+--- src/xfdesktop-file-utils.c
++++ src/xfdesktop-file-utils.c
+@@ -1914,3 +1914,39 @@ xfdesktop_thunarx_file_info_get_location(ThunarxFileInfo *file_info)
+ }
+ 
+ #endif  /* HAVE_THUNARX */
++
++/* boskoop: Kann das, was die Menues zeichnet (dieses Programm und die Leiste oben), bei gedrueckter ⌥ umschalten?
++ * Die Leiste meldet es mit _BOSKOOP_ALT_MENUE am Wurzelfenster (mac-kuerzel/alt.h); sonst staenden beide Punkte da. */
++gboolean
++boskoop_alt_moeglich(GdkScreen *schirm)
++{
++    guchar *wert = NULL;
++    gint laenge = 0;
++    gboolean ja = gdk_property_get(gdk_screen_get_root_window(schirm), gdk_atom_intern_static_string("_BOSKOOP_ALT_MENUE"),
++                                   gdk_atom_intern_static_string("CARDINAL"), 0, 4, FALSE, NULL, NULL, &laenge, &wert)
++                  && laenge > 0;
++    g_free(wert);
++    return ja;
++}
++
++/* haengt den Punkt an, der statt "normal" (dem letzten Punkt) dasteht, solange ⌥ gedrueckt ist */
++GtkWidget *
++boskoop_alt_punkt(GtkWidget *menue, GtkWidget *normal, const gchar *de, const gchar *en,
++                  GCallback befehl, gpointer daten)
++{
++    const gchar * const *namen = g_get_language_names();
++    gchar *text;
++    GtkWidget *mi;
++
++    if(!boskoop_alt_moeglich(gtk_widget_get_screen(menue)))
++        return NULL;
++    text = g_strconcat("\xe2\x81\xa3", namen && namen[0] && g_str_has_prefix(namen[0], "de") ? de : en, NULL);
++    mi = xfdesktop_menu_create_menu_item_with_markup(text, gtk_image_new_from_icon_name("", GTK_ICON_SIZE_MENU));
++    g_free(text);
++    gtk_widget_show(mi);
++    gtk_widget_set_sensitive(mi, gtk_widget_get_sensitive(normal));
++    gtk_menu_shell_append(GTK_MENU_SHELL(menue), mi);
++    if(befehl)
++        g_signal_connect(mi, "activate", befehl, daten);
++    return mi;
++}
+diff --git src/xfdesktop-file-utils.h src/xfdesktop-file-utils.h
+index 41d79f2..b705798 100644
+--- src/xfdesktop-file-utils.h
++++ src/xfdesktop-file-utils.h
+@@ -136,4 +136,9 @@ GFileInfo *xfdesktop_thunarx_file_info_get_file_info(ThunarxFileInfo *file_info)
+ GFileInfo *xfdesktop_thunarx_file_info_get_filesystem_info(ThunarxFileInfo *file_info);
+ #endif
+ 
++/* boskoop: Punkte, die nur bei gedrueckter ⌥ dastehen */
++gboolean boskoop_alt_moeglich(GdkScreen *schirm);
++GtkWidget *boskoop_alt_punkt(GtkWidget *menue, GtkWidget *normal, const gchar *de, const gchar *en,
++                             GCallback befehl, gpointer daten);
++
+ #endif
+diff --git src/xfdesktop-special-file-icon.c src/xfdesktop-special-file-icon.c
+index 3919f52..60fe90a 100644
+--- src/xfdesktop-special-file-icon.c
++++ src/xfdesktop-special-file-icon.c
+@@ -509,6 +509,12 @@ xfdesktop_special_file_icon_trash_empty(GtkWidget *w,
+                                      GTK_WINDOW(toplevel));
+ }
+ 
++static void
++boskoop_papierkorb_sofort(GtkWidget *w, gpointer user_data)
++{
++    g_spawn_command_line_async("boskoop-papierkorb-leeren --gleich", NULL);
++}
++
+ static gboolean
+ xfdesktop_special_file_icon_populate_context_menu(XfdesktopIcon *icon,
+                                                   GtkWidget *menu)
+@@ -545,6 +551,8 @@ xfdesktop_special_file_icon_populate_context_menu(XfdesktopIcon *icon,
+                          icon);
+     } else
+         gtk_widget_set_sensitive(mi, FALSE);
++    boskoop_alt_punkt(menu, mi, "Papierkorb ohne Rückfrage leeren", "Empty Trash Without Asking",
++                      G_CALLBACK(boskoop_papierkorb_sofort), NULL);
+ 
+     return TRUE;
+ }

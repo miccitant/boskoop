@@ -180,6 +180,19 @@ bt_liste_bauen (Bt *b)
     {
       GPtrArray *g = g_ptr_array_new ();
       GList *objs = g_dbus_object_manager_get_objects (b->om);
+      gboolean mehr = menue_alt (b->liste);      /* ⌥: Einzelheiten wie am Mac */
+      GDBusObject *ad = mehr ? g_dbus_object_manager_get_object (b->om, b->adapter) : NULL;
+      if (ad)
+        {
+          GtkWidget *e = menue_einzelheiten (b->liste);
+          char *name = bt_text (ad, "org.bluez.Adapter1", "Alias"), *adr = bt_text (ad, "org.bluez.Adapter1", "Address");
+          gtk_widget_set_margin_start (e, 8);
+          menue_einzelheit (e, _("Name"), name);
+          menue_einzelheit (e, _("Eigene Adresse"), adr);
+          menue_einzelheit (e, _("Für andere sichtbar"), bt_bool (ad, "org.bluez.Adapter1", "Discoverable") ? _("Ja") : _("Nein"));
+          g_free (name); g_free (adr);
+          g_object_unref (ad);
+        }
       for (GList *l = objs; l; l = l->next)
         if (bt_bool (l->data, "org.bluez.Device1", "Paired")) g_ptr_array_add (g, l->data);
       g_ptr_array_sort (g, bt_ordnen);
@@ -203,6 +216,18 @@ bt_liste_bauen (Bt *b)
           g_object_set_data_full (G_OBJECT (z), "pfad", g_strdup (pfad), g_free);
           g_signal_connect (z, "clicked", G_CALLBACK (bt_geraet_klick), b);
           gtk_box_pack_start (GTK_BOX (b->liste), z, FALSE, FALSE, 0);
+          if (mehr)
+            {
+              GtkWidget *e = menue_einzelheiten (b->liste);
+              char *adr = bt_text (o, "org.bluez.Device1", "Address");
+              GVariant *staerke = bt_wert (o, "org.bluez.Device1", "RSSI");
+              char *dbm = staerke ? g_strdup_printf ("%d dBm", g_variant_get_int16 (staerke)) : NULL;
+              menue_einzelheit (e, _("Adresse"), adr);
+              menue_einzelheit (e, _("Empfang"), dbm);
+              menue_einzelheit (e, _("Verbindet von selbst"), bt_bool (o, "org.bluez.Device1", "Trusted") ? _("Ja") : _("Nein"));
+              g_free (adr); g_free (dbm);
+              if (staerke) g_variant_unref (staerke);
+            }
           g_free (name); g_free (icon); g_free (unter);
           if (akku) g_variant_unref (akku);
           if (di) g_object_unref (di);
@@ -239,6 +264,7 @@ bt_menue_oeffnen (Bt *b, GtkWidget *anker)
   b->liste = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
   gtk_box_pack_start (GTK_BOX (m->inhalt), b->liste, FALSE, FALSE, 0);
   bt_liste_bauen (b);
+  menue_alt_folgen (m, (void (*) (gpointer)) (void (*) (void)) bt_liste_bauen, b);
   menue_trenner (m->inhalt);
   GtkWidget *e = menue_textzeile (_("Neues Gerät koppeln …"));
   g_signal_connect (e, "clicked", G_CALLBACK (bt_koppeln), b);

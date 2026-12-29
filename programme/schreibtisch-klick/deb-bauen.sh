@@ -14,7 +14,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.1-1build3}
-NEU=$V+klick9
+NEU=$V+klick10
 ls "$ZIEL"/xfdesktop4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Schreibtisch-Programm schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -37,6 +37,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/loeschen-wie-spuernase.patch" 
 patch -p0 --no-backup-if-mismatch --forward < "$P/bildschirme.patch" || { echo "Bildschirm-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
 # Rueckgaengig und Wiederholen (Cmd+Z, Cmd+Shift+Z) auch am Schreibtisch, mit dem Verlauf der Spuernase (ab +blass16)
 patch -p0 --no-backup-if-mismatch --forward < "$P/rueckgaengig.patch" || { echo "Rueckgaengig-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
+# ⌥ (alt) im offenen Menue zeigt wie in der Spuernase den verwandten Befehl (Umschalten: mac-kuerzel/alt.h)
+patch -p0 --no-backup-if-mismatch --forward < "$P/alt-menue.patch" || { echo "Alt-Menue-Aenderung passt nicht auf xfdesktop4 $V"; exit 1; }
 # Thunar-Erweiterungen: libthunarx-3-dev verlangt genau Mints libthunarx-3-0, boskoop hat aber seinen eigenen
 # Thunar (+blass). Statt das Paket zu installieren (apt wuerde den boskoop-Thunar zurueckstufen wollen), nur seine
 # Kopfdateien auspacken und gegen die installierte Bibliothek bauen.
@@ -57,6 +59,7 @@ fi
   printf '  * Submenus of file manager actions (e.g. Tags) open in the desktop context menu (boskoop).\n'
   printf '  * Delete (without trash) in the desktop menu bar follows the context menu setting (boskoop).\n'
   printf '  * Several displays: the wallpaper stays in place while displays are rearranged instead of going blank and loading again (boskoop).\n'
+  printf '  * Holding Option (Alt) in an open menu shows the related command, like in the file manager (boskoop).\n'
   printf '  * Undo and Redo on the desktop use the history of the file manager (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
