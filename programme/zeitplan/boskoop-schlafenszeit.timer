@@ -1,0 +1,8 @@
+[Unit]
+Description=boskoop: Mac nach Zeitplan schlafen legen (Uhrzeit in ~/.config/systemd/user/boskoop-schlafenszeit.timer.d/plan.conf)
+
+[Timer]
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

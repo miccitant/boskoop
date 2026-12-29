@@ -1,0 +1,6 @@
+[Unit]
+Description=boskoop: Mac ist nach Zeitplan aufgewacht
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true

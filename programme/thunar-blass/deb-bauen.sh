@@ -26,13 +26,15 @@
 # bewegen, Immer oeffnen mit ... (alt-menue.patch; das Umschalten selbst macht mac-kuerzel/alt.h).
 # Symbolleiste (symbolleiste.patch): ruhige Leiste in der Farbe der Titelleiste, eigene Symbole (leiste-symbole/, je ein Pixel in
 # der Akzentfarbe) und "Symbolleiste anpassen" als Blatt unter der Leiste, aus dem man Symbole hinauf- und herauszieht.
+# Ordner springen auf, wenn man beim Ziehen kurz darueber wartet, und auf Wunsch faerbt ein Tag die ganze Zeile
+# (aufspringen.patch; Schalter misc-spring-folders und misc-tag-row-color, Systemeinstellungen > Schreibtisch & Dock).
 # Bauabhaengigkeiten: siehe debian/control der Quelle (iso-bauen.sh installiert sie).
 set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 FEST=4.18.8+mint1
 V=${2:-$FEST}
-NEU=$V+blass18
+NEU=$V+blass19
 ls "$ZIEL"/thunar_${NEU}_*.deb >/dev/null 2>&1 && { echo "Thunar schon gebaut."; exit 0; }
 Q=$(cd "$(dirname "$0")" && pwd); Q=$(ls "$Q/../quelle-holen.sh" "$Q/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -49,7 +51,7 @@ else
     dpkg-source -x "$D" quelle >/dev/null
 fi
 cd quelle
-for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue tags-liste schutz neuer-ordner rueckgaengig alt-menue symbolleiste; do
+for p in versteckt-blass uebersicht umbenennen info-folgt finder-ausbau pfadmenue tags-liste schutz neuer-ordner rueckgaengig alt-menue symbolleiste aufspringen; do
     patch -p0 --no-backup-if-mismatch --forward < "$P/$p.patch" || { echo "Aenderung $p passt nicht auf Thunar $V"; exit 1; }
 done
 { printf 'thunar (%s) noble; urgency=medium\n\n' "$NEU"
@@ -68,7 +70,8 @@ done
   printf '  * Like on the Mac, the home folder and Desktop, Documents, Downloads, Music, Pictures, Public and Videos cannot be trashed, deleted, moved or renamed; a short notice says why (boskoop).\n'
   printf '  * New Folder works like the Finder: no dialog, the folder is made at once and its name field opens in place; in the column view it goes into the selected folder (boskoop).\n'
   printf '  * Undo also covers what the dock and the desktop move to the trash, copy, move or rename; the history survives the last window; no more hang when a D-Bus call arrives during startup (boskoop).\n'
-  printf '  * New look of the toolbar with its own set of symbols, and a sheet to customise it by dragging, like the Finder (boskoop).\n\n'
+  printf '  * New look of the toolbar with its own set of symbols, and a sheet to customise it by dragging, like the Finder (boskoop).\n'
+  printf '  * Folders spring open when files are held over them while dragging; optionally a tag tints the whole row (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

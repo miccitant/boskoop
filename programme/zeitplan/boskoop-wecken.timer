@@ -1,0 +1,10 @@
+[Unit]
+Description=boskoop: Mac nach Zeitplan aufwecken (Uhrzeit in /etc/systemd/system/boskoop-wecken.timer.d/plan.conf)
+ConditionPathExists=/etc/systemd/system/boskoop-wecken.timer.d/plan.conf
+
+[Timer]
+WakeSystem=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
