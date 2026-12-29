@@ -13,7 +13,11 @@ Teile:
   und `installieren` (apt-get mit Fortschritt, eigene Einstellungsdateien bleiben, `flatpak update --system`,
   Firmware außer Startsystem/UEFI). Nimmt **keine Paketnamen** von außen an, nur was ausgelassen werden soll
   (Mints Sperrliste und „ignorieren“ gelten weiter). Läuft unter `systemd-inhibit`: kein Ausschalten, Ruhezustand
-  oder Deckel-Schlaf mitten im Update. Protokoll: `/var/log/boskoop-softwareupdate.log`.
+  oder Deckel-Schlaf mitten im Update. **Der Mac bleibt dabei bedienbar:** Es läuft in `boskoopupdate.slice`
+  (`CPUWeight=10`), und dpkg schreibt nicht jede Datei einzeln fest (`--force-unsafe-io`), sondern einmal nach
+  jedem Durchgang, vor dem Einrichten. Vorher stand die SSD eines MacBook Pro 2013 beim Auspacken von boskoop
+  100-mal rund 0,6 s still. Geht der Mac mitten im Auspacken aus, kennt dpkg die halb ausgepackten Pakete;
+  das nächste Update installiert sie noch einmal ganz. Protokoll: `/var/log/boskoop-softwareupdate.log`.
   `automatisch an|aus` schaltet Mints automatische Updates (einmal am Tag, nur am Strom oder mit vollem Akku).
   `vorab an|aus|status` schaltet die Vorab-Updates (Suite `boskoop-vorab`, siehe `paket/LIESMICH.md`): legt
   `/etc/apt/sources.list.d/boskoop-vorab.list` an oder löscht sie samt geladener Vorab-Paketliste.

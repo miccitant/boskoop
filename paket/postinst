@@ -48,7 +48,8 @@ if dpkg --print-foreign-architectures 2>/dev/null | grep -qx i386 \
     dpkg --remove-architecture i386 2>/dev/null || true
 fi
 
-# Systemdienste neu einlesen (geaenderte .service/.timer-Dateien)
+# Systemdienste neu einlesen (geaenderte .service/.timer-Dateien). Einmal reicht: "enable" setzt danach nur noch
+# Verweise fuer den naechsten Start (--no-reload), sonst liest systemd alles ein Dutzend Mal neu.
 if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
 
 # Seriennummer fuer "Ueber diesen Mac" sofort lesbar (sonst erst nach dem naechsten Start)
@@ -56,7 +57,7 @@ if [ -d /run/systemd/system ]; then systemd-tmpfiles --create /etc/tmpfiles.d/bo
 
 # Energiemodus: neue Teile einschalten, wenn es den Energiemodus auf diesem Mac gibt (nicht entfernt wurde)
 if systemctl is-enabled leise.service >/dev/null 2>&1; then
-    systemctl enable leise-spiel.path >/dev/null 2>&1 || true
+    systemctl --no-reload enable leise-spiel.path >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ]; then
         systemd-tmpfiles --create /etc/tmpfiles.d/leise.conf >/dev/null 2>&1 || true
         udevadm control --reload >/dev/null 2>&1 || true
@@ -70,33 +71,33 @@ fi
 # "anpassen" auch Dienste ab, die auf einem Mac nichts tun). mbpfan: auf Schreibtisch-Macs anhalten,
 # dort regelt der Mac die Luefter selbst.
 rm -f /var/lib/boskoop/angepasst
-systemctl enable boskoop-anpassen.service >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-anpassen.service >/dev/null 2>&1 || true
 # Stromspar-Schalter: der Dienst setzt, was jemand eingeschaltet hat (/etc/boskoop/sparsam.conf) und was fuer
 # dieses Modell gemessen ist (sparsam-modelle.conf); auf allen anderen Macs tut er nichts
-systemctl enable boskoop-sparsam.service >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-sparsam.service >/dev/null 2>&1 || true
 # MacBooks 2006-2008 (Smart-Battery-Akku): upower wartet auf die Meldungen des Akkus statt ihn staendig abzufragen;
 # beim Start und gleich jetzt; auf allen anderen Macs tut es nichts
-systemctl enable boskoop-akku-sbs.service >/dev/null 2>&1 || true
-systemctl enable boskoop-akku-sbs-auffrischen.timer >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-akku-sbs.service >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-akku-sbs-auffrischen.timer >/dev/null 2>&1 || true
 [ -d /run/systemd/system ] && systemctl --no-block start boskoop-akku-sbs-auffrischen.timer >/dev/null 2>&1 || true
 [ -d /run/systemd/system ] && systemctl --no-block start boskoop-akku-sbs.service >/dev/null 2>&1 || true
-systemctl enable boskoop-akku-sbs-treiber.service >/dev/null 2>&1 || true
-systemctl enable akku-limit-sbs.service >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-akku-sbs-treiber.service >/dev/null 2>&1 || true
+systemctl --no-reload enable akku-limit-sbs.service >/dev/null 2>&1 || true
 [ -d /run/systemd/system ] && systemctl --no-block try-restart akku-limit-sbs.service >/dev/null 2>&1 || true
 [ -x /usr/local/sbin/boskoop-akku-sbs ] && /usr/local/sbin/boskoop-akku-sbs treiber --ohne-apt >/dev/null 2>&1 || true
 # Live-Stick: Uhrzeit passend zur Sprache (tut im installierten System nichts, ConditionKernelCommandLine=boot=casper)
-systemctl enable boskoop-live-zeitzone.service >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-live-zeitzone.service >/dev/null 2>&1 || true
 # Startbildschirm der Apple-Firmware schwarz statt hellgrau (nur echte Macs mit 64-Bit-EFI, nur wenn noch nicht
 # gesetzt); gleich jetzt und bei jedem Start (nach einem PRAM-Reset wieder), nicht im Live-Stick
-systemctl enable boskoop-startfarbe.service >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-startfarbe.service >/dev/null 2>&1 || true
 if [ -d /run/systemd/system ] && ! grep -qw 'boot=casper' /proc/cmdline 2>/dev/null && [ "$(stat -f -c %T / 2>/dev/null)" != overlayfs ] && ! ischroot 2>/dev/null; then
     /usr/local/sbin/boskoop-startfarbe >/dev/null 2>&1 || true
 fi
 # Pixel-Apfel schon im Startprogramm (GRUB) statt schwarzem Bildschirm: bestehende Systeme gleich jetzt,
 # frisch installierte beim ersten Start (Dienst laeuft nur, solange das Bild fehlt)
 # Apple-Firmware: gemerkte Startplatte (efi-boot-device) auf boskoop, wenn sie auf eine geloeschte Partition zeigt
-systemctl enable boskoop-startplatte.service >/dev/null 2>&1 || true
-systemctl enable boskoop-startbild-grub.service >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-startplatte.service >/dev/null 2>&1 || true
+systemctl --no-reload enable boskoop-startbild-grub.service >/dev/null 2>&1 || true
 if [ -d /run/systemd/system ] && ! grep -qw 'boot=casper' /proc/cmdline 2>/dev/null && [ "$(stat -f -c %T / 2>/dev/null)" != overlayfs ] && ! ischroot 2>/dev/null; then
     /usr/local/sbin/boskoop-startplatte >/dev/null 2>&1 || true
     /usr/local/sbin/boskoop-startbild-grub >/dev/null 2>&1 || true
