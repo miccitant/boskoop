@@ -1,0 +1,1046 @@
+diff --git thunar/thunar-finder-leiste.c thunar/thunar-finder-leiste.c
+index 39e4dcc..e83e629 100644
+--- thunar/thunar-finder-leiste.c
++++ thunar/thunar-finder-leiste.c
+@@ -24,6 +24,158 @@
+ 
+ #define BL_(s) g_dgettext ("boskoop", s)
+ 
++static void boskoop_leiste_lesen (ThunarWindow *window, GArray **ord, GArray **vis);
++
++
++
++/* boskoop's own toolbar symbols are drawn on a 20 pixel grid */
++#define BOSKOOP_SYMBOL 20
++
++static GtkWidget *
++boskoop_leiste_bild (const gchar *icon,
++                     gint         groesse)
++{
++  GtkWidget *bild = gtk_image_new_from_icon_name (icon, GTK_ICON_SIZE_LARGE_TOOLBAR);
++
++  gtk_image_set_pixel_size (GTK_IMAGE (bild), groesse);
++  gtk_widget_show (bild);
++  return bild;
++}
++
++
++
++/* the symbol of a button; buttons that open a menu get a small angle beside it */
++static void
++boskoop_leiste_symbol (GtkToolItem *item,
++                       const gchar *icon,
++                       gboolean     winkel)
++{
++  GtkWidget *bild = boskoop_leiste_bild (icon, BOSKOOP_SYMBOL);
++
++  if (winkel)
++    {
++      GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
++      GtkWidget *pfeil = boskoop_leiste_bild ("boskoop-leiste-winkel-symbolic", 9);
++
++      gtk_style_context_add_class (gtk_widget_get_style_context (pfeil), "boskoop-winkel");
++      gtk_widget_set_halign (box, GTK_ALIGN_CENTER);
++      gtk_box_pack_start (GTK_BOX (box), bild, FALSE, FALSE, 0);
++      gtk_box_pack_start (GTK_BOX (box), pfeil, FALSE, FALSE, 0);
++      gtk_widget_show (box);
++      bild = box;
++    }
++  gtk_tool_button_set_icon_widget (GTK_TOOL_BUTTON (item), bild);
++}
++
++
++
++/* ---- the look: one calm surface with the title bar, and the same in light and dark ---- */
++
++/* default-order of the items the code below names */
++enum { BOSKOOP_ID_ORT = 14, BOSKOOP_ID_SUCHEN = 16, BOSKOOP_ID_ABSTAND = 30, BOSKOOP_ID_FLEXIBEL = 31 };
++
++static const struct { const gchar *icon; const gchar *label; } boskoop_thunar_eintraege[] =
++{
++  { "menue",         "Menü" },
++  { "zurueck",       "Zurück" },
++  { "vor",           "Vor" },
++  { "hoch",          "Ordner darüber" },
++  { "zuhause",       "Benutzerordner" },
++  { "widerrufen",    "Widerrufen" },
++  { "wiederholen",   "Wiederholen" },
++  { "kleiner",       "Kleiner" },
++  { "groesser",      "Größer" },
++  { "normalgroesse", "Normale Größe" },
++  { "symbole",       "Symbole" },
++  { "liste",         "Liste" },
++  { "kompakt",       "Kompakt" },
++  { "geteilt",       "Zwei Ordner" },
++  { "",              "Adresszeile" },
++  { "neu-laden",     "Neu laden" },
++  { "suchen",        "Suchen" },
++};
++
++static const gchar boskoop_leiste_css[] =
++  "toolbar.boskoop-leiste { background-color: @wm_bg; background-image: none; border: none; box-shadow: none;"
++  "  border-bottom: 1px solid alpha(@theme_fg_color, .12); padding: 3px 8px 7px 8px; color: mix(@wm_bg, @theme_fg_color, .74); }"
++  "toolbar.boskoop-leiste button, .boskoop-blatt .boskoop-kachel, .boskoop-blatt .boskoop-standard { -gtk-icon-palette: success mix(@theme_selected_bg_color, @theme_fg_color, .16); }"
++  "toolbar.boskoop-leiste button { color: mix(@wm_bg, @theme_fg_color, .74); background: none; border: none; box-shadow: none; text-shadow: none;"
++  "  min-height: 28px; min-width: 20px; padding: 0 8px; margin: 0 1px; border-radius: 7px; transition: background-color 120ms ease-out; }"
++  "toolbar.boskoop-leiste button:hover { background-color: alpha(@theme_fg_color, .08); color: mix(@wm_bg, @theme_fg_color, .9); }"
++  "toolbar.boskoop-leiste button:active, toolbar.boskoop-leiste button:checked { background-color: alpha(@theme_fg_color, .15); color: mix(@wm_bg, @theme_fg_color, .9); }"
++  "toolbar.boskoop-leiste button:disabled { background: none; color: mix(@wm_bg, @theme_fg_color, .27); -gtk-icon-palette: success mix(@wm_bg, @theme_fg_color, .27); }"
++  "toolbar.boskoop-leiste button:backdrop:not(:disabled) { color: mix(@wm_bg, @theme_fg_color, .5); }"
++  "toolbar.boskoop-leiste.anpassen button:backdrop:not(:disabled) { color: mix(@wm_bg, @theme_fg_color, .74); }"
++  "toolbar.boskoop-leiste label { font-size: 0.82em; font-weight: normal; padding: 0; }"
++  "toolbar.boskoop-leiste entry, toolbar.boskoop-leiste entry label { font-size: 1em; }"
++  "toolbar.boskoop-leiste entry { min-height: 28px; border-radius: 7px; border: none; box-shadow: none; background-image: none; background-color: alpha(@theme_fg_color, .07); }"
++  "toolbar.boskoop-leiste entry:focus { box-shadow: 0 0 0 2px alpha(@theme_selected_bg_color, .5) inset; }"
++  /* the views: one pill with the chosen one raised */
++  "toolbar.boskoop-leiste .boskoop-wahl { background-color: alpha(@theme_fg_color, .07); border-radius: 8px; padding: 2px; margin: 0 6px; }"
++  "toolbar.boskoop-leiste .boskoop-wahl button { min-height: 24px; padding: 0 9px; margin: 0; border-radius: 6px; }"
++  "toolbar.boskoop-leiste .boskoop-wahl button:checked { background-color: mix(@wm_bg, #ffffff, .24); color: @theme_fg_color;"
++  "  box-shadow: 0 1px 2px alpha(black, .22), 0 0 0 .5px alpha(black, .08); }"
++  ".boskoop-winkel { opacity: .6; }"
++  /* customizing */
++  "toolbar.boskoop-leiste.anpassen .boskoop-abstand { border: 1px dashed alpha(@theme_fg_color, .35); border-radius: 6px; }"
++  ".boskoop-blatt-fenster, .boskoop-blatt-fenster decoration { background: none; border: none; box-shadow: none; }"
++  ".boskoop-blatt { background-color: @theme_bg_color; color: @theme_fg_color; border: 1px solid alpha(@theme_fg_color, .16); border-top: none;"
++  "  border-radius: 0 0 14px 14px; padding: 18px 22px 16px 22px; margin: 0 24px 34px 24px; box-shadow: 0 4px 14px alpha(black, .26); }"
++  ".boskoop-blatt .boskoop-satz { color: alpha(@theme_fg_color, .7); }"
++  ".boskoop-blatt .boskoop-kachel { color: mix(@wm_bg, @theme_fg_color, .8); border-radius: 9px; transition: background-color 120ms ease-out; }"
++  ".boskoop-blatt .boskoop-kachel:hover { background-color: alpha(@theme_fg_color, .07); }"
++  ".boskoop-blatt .boskoop-kachel:focus { background-color: alpha(@theme_selected_bg_color, .16); }"
++  ".boskoop-blatt .boskoop-kachel label { font-size: 0.86em; }"
++  ".boskoop-blatt .boskoop-muster { border: 1px solid alpha(@theme_fg_color, .35); border-radius: 5px; }"
++  ".boskoop-blatt .boskoop-muster.flexibel { border-style: dashed; }"
++  ".boskoop-blatt .boskoop-muster.ort { background-color: alpha(@theme_fg_color, .1); border: none; }"
++  ".boskoop-blatt .boskoop-standard { background-color: @wm_bg; border: 1px solid alpha(@theme_fg_color, .12); border-radius: 10px; }"
++  ".boskoop-blatt .boskoop-standard:hover { background-color: mix(@wm_bg, @theme_fg_color, .05); }";
++
++
++
++static void
++boskoop_leiste_aussehen (GtkWidget *widget)
++{
++  static GtkCssProvider *css = NULL;
++
++  if (css == NULL)
++    {
++      css = gtk_css_provider_new ();
++      gtk_css_provider_load_from_data (css, boskoop_leiste_css, -1, NULL);
++      gtk_style_context_add_provider_for_screen (gtk_widget_get_screen (widget), GTK_STYLE_PROVIDER (css),
++                                                 GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
++    }
++  if (GTK_IS_TOOLBAR (widget))
++    gtk_style_context_add_class (gtk_widget_get_style_context (widget), "boskoop-leiste");
++}
++
++
++
++/* the address field: normally not in the toolbar, like in the Finder.  Searching (⌘F) and "Öffne Ort" open it
++ * for as long as it is needed, narrow beside the search button. */
++static void
++boskoop_leiste_ort (ThunarWindow *window,
++                    gint          breite)
++{
++  GtkWidget *item = gtk_widget_get_ancestor (window->location_bar, GTK_TYPE_TOOL_ITEM);
++  GArray    *ord, *vis;
++  gboolean   fest = TRUE;
++
++  if (item == NULL || window->location_toolbar == NULL)
++    return;
++  boskoop_leiste_lesen (window, &ord, &vis);
++  for (guint i = 0; i < ord->len; i++)
++    if (g_array_index (ord, guint, i) == BOSKOOP_ID_ORT)
++      fest = g_array_index (vis, guint, i) != 0;
++  g_array_free (ord, TRUE);
++  g_array_free (vis, TRUE);
++
++  gtk_tool_item_set_expand (GTK_TOOL_ITEM (item), fest);
++  gtk_widget_set_size_request (window->location_bar, fest || breite == 0 ? -1 : breite, -1);
++  gtk_widget_set_visible (item, fest || breite != 0);
++}
++
+ 
+ 
+ static GList *
+@@ -95,7 +247,7 @@ boskoop_leiste_knopf (ThunarWindow *window,
+ {
+   GtkToolItem *item = gtk_tool_button_new (NULL, label);
+ 
+-  gtk_tool_button_set_icon_name (GTK_TOOL_BUTTON (item), icon);
++  boskoop_leiste_symbol (item, icon, FALSE);
+   g_signal_connect_swapped (item, "clicked", callback, window);
+   /* right-click on the inner button: the toolbar menu, like on the Thunar items */
+   g_signal_connect_after (gtk_bin_get_child (GTK_BIN (item)), "button-press-event", G_CALLBACK (boskoop_leiste_rechtsklick), G_OBJECT (window));
+@@ -160,10 +312,10 @@ boskoop_leiste_menuepunkt (GtkWidget   *menu,
+ 
+ static const struct { gint action; const gchar *icon; const gchar *label; } boskoop_darstellungen[] =
+ {
+-  { THUNAR_WINDOW_ACTION_VIEW_AS_ICONS,         "view-grid-symbolic",   "Symbole" },
+-  { THUNAR_WINDOW_ACTION_VIEW_AS_DETAILED_LIST, "view-list-symbolic",   "Liste"   },
+-  { THUNAR_WINDOW_ACTION_VIEW_AS_COLUMNS,       "boskoop-spalten-symbolic", "Spalten" },
+-  { THUNAR_WINDOW_ACTION_VIEW_AS_GALLERY,       "boskoop-galerie-symbolic", "Galerie" },
++  { THUNAR_WINDOW_ACTION_VIEW_AS_ICONS,         "boskoop-leiste-symbole-symbolic",   "Symbole" },
++  { THUNAR_WINDOW_ACTION_VIEW_AS_DETAILED_LIST, "boskoop-leiste-liste-symbolic",   "Liste"   },
++  { THUNAR_WINDOW_ACTION_VIEW_AS_COLUMNS,       "boskoop-leiste-spalten-symbolic", "Spalten" },
++  { THUNAR_WINDOW_ACTION_VIEW_AS_GALLERY,       "boskoop-leiste-galerie-symbolic", "Galerie" },
+ };
+ 
+ 
+@@ -250,11 +402,11 @@ boskoop_darstellung_neu (ThunarWindow *window,
+   guint        i;
+ 
+   box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+-  gtk_style_context_add_class (gtk_widget_get_style_context (box), "linked");
++  gtk_style_context_add_class (gtk_widget_get_style_context (box), "boskoop-wahl");
+   for (i = 0; i < G_N_ELEMENTS (boskoop_darstellungen); i++)
+     {
+       knopf = gtk_toggle_button_new ();
+-      gtk_button_set_image (GTK_BUTTON (knopf), gtk_image_new_from_icon_name (boskoop_darstellungen[i].icon, GTK_ICON_SIZE_BUTTON));
++      gtk_container_add (GTK_CONTAINER (knopf), boskoop_leiste_bild (boskoop_darstellungen[i].icon, 18));
+       gtk_widget_set_tooltip_text (knopf, BL_(boskoop_darstellungen[i].label));
+       gtk_widget_set_focus_on_click (knopf, FALSE);
+       g_object_set_data (G_OBJECT (knopf), "boskoop-aktion", GINT_TO_POINTER (boskoop_darstellungen[i].action));
+@@ -265,7 +417,7 @@ boskoop_darstellung_neu (ThunarWindow *window,
+     }
+ 
+   item = boskoop_leiste_mit_name (box, BL_("Darstellung"));
+-  boskoop_leiste_eintrag (window, item, BL_("Darstellung"), "view-grid-symbolic", order);
++  boskoop_leiste_eintrag (window, item, BL_("Darstellung"), "boskoop-leiste-symbole-symbolic", order);
+   boskoop_darstellung_sync (window);
+ }
+ 
+@@ -694,13 +846,14 @@ boskoop_abstand_neu (ThunarWindow *window,
+                      gboolean      flexibel,
+                      guint        *order)
+ {
+-  GtkToolItem *item = gtk_separator_tool_item_new ();
++  GtkToolItem *item = gtk_tool_item_new ();
++  GtkWidget   *flaeche = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+ 
+-  gtk_separator_tool_item_set_draw (GTK_SEPARATOR_TOOL_ITEM (item), FALSE);
+-  if (flexibel)
+-    gtk_tool_item_set_expand (item, TRUE);
+-  else
+-    gtk_widget_set_size_request (GTK_WIDGET (item), 24, -1);
++  gtk_style_context_add_class (gtk_widget_get_style_context (flaeche), "boskoop-abstand");
++  gtk_widget_set_size_request (flaeche, flexibel ? 12 : 24, 24);
++  gtk_widget_set_valign (flaeche, GTK_ALIGN_CENTER);
++  gtk_container_add (GTK_CONTAINER (item), flaeche);
++  gtk_tool_item_set_expand (item, flexibel);
+   boskoop_leiste_eintrag (window, item, flexibel ? BL_("Flexibler Abstand") : BL_("Abstand"), "", order);
+   gtk_tool_item_set_tooltip_text (item, NULL);
+ }
+@@ -759,11 +912,9 @@ boskoop_leiste_stil_anwenden (ThunarWindow *window)
+     {
+       gtk_tool_item_set_homogeneous (lp->data, FALSE);
+       if (GTK_IS_TOOL_BUTTON (lp->data))
+-        gtk_tool_button_set_use_underline (lp->data, TRUE);
++        gtk_tool_button_set_use_underline (lp->data, FALSE);
+     }
+   g_list_free (kinder);
+-  if (window->location_toolbar_item_search != NULL)
+-    gtk_tool_button_set_label (GTK_TOOL_BUTTON (window->location_toolbar_item_search), BL_("Suchen"));
+ }
+ 
+ 
+@@ -812,7 +963,13 @@ boskoop_leiste_menue_ergaenzen (ThunarWindow *window,
+  * rebuilds its toolbar, like Thunar does when custom actions change.
+  */
+ 
+-enum { BOSKOOP_ZIEL_ELEMENT = 1, BOSKOOP_ZIEL_URIS };
++enum { BOSKOOP_ZIEL_ELEMENT = 1, BOSKOOP_ZIEL_URIS, BOSKOOP_ZIEL_NEU };
++
++/* more than one space: the extra ones are kept in the list of files under these names */
++#define BOSKOOP_ABSTAND  "boskoop:abstand"
++#define BOSKOOP_FLEXIBEL "boskoop:flexibel"
++
++static void boskoop_blatt_vorn (ThunarWindow *window);
+ 
+ static void boskoop_luecke_setzen (GtkWidget *toolbar, gint idx, gint breite, gboolean weich);
+ static void boskoop_luecke_weg    (GtkWidget *toolbar);
+@@ -821,6 +978,7 @@ static const GtkTargetEntry boskoop_ziel_element[] = { { "boskoop/leiste-element
+ static const GtkTargetEntry boskoop_ziel_alle[] =
+ {
+   { "boskoop/leiste-element", GTK_TARGET_SAME_APP, BOSKOOP_ZIEL_ELEMENT },
++  { "boskoop/leiste-neu", GTK_TARGET_SAME_APP, BOSKOOP_ZIEL_NEU },
+   { "text/uri-list", 0, BOSKOOP_ZIEL_URIS },
+ };
+ 
+@@ -844,6 +1002,7 @@ boskoop_leiste_neu_bauen (gpointer data)
+       thunar_window_location_toolbar_create (window);
+       thunar_window_history_changed (window);
+       boskoop_darstellung_sync (window);
++      boskoop_blatt_vorn (window);
+     }
+   g_list_free (windows);
+   g_object_unref (application);
+@@ -1046,7 +1205,7 @@ boskoop_leiste_dateien_dazu (ThunarWindow *window,
+       guint id = erste + liste->len, eins = 1;
+       gboolean schon = FALSE;
+ 
+-      for (guint i = 0; i < liste->len; i++)
++      for (guint i = 0; i < liste->len && !g_str_has_prefix (uris[u], "boskoop:"); i++)
+         schon |= g_strcmp0 (g_ptr_array_index (liste, i), uris[u]) == 0;
+       if (schon || liste->len >= 24)
+         continue;
+@@ -1077,6 +1236,74 @@ boskoop_leiste_dateien_dazu (ThunarWindow *window,
+ 
+ 
+ 
++/* back to the standard set, like dragging the default set in the Finder */
++static void
++boskoop_leiste_standard (ThunarWindow *window)
++{
++  static const gchar *namen[] = { "last-toolbar-item-order", "last-toolbar-visible-buttons", "misc-toolbar-files" };
++  GObjectClass       *klasse = G_OBJECT_GET_CLASS (window->preferences);
++
++  for (guint i = 0; i < G_N_ELEMENTS (namen); i++)
++    g_object_set_property (G_OBJECT (window->preferences), namen[i],
++                           g_param_spec_get_default_value (g_object_class_find_property (klasse, namen[i])));
++  if (boskoop_neubau_id == 0)
++    boskoop_neubau_id = g_idle_add (boskoop_leiste_neu_bauen, NULL);
++}
++
++
++
++/* an item from the customize sheet: show it at position nach (-1: before the search button or at the end).
++ * An item can be in the toolbar once, it then moves; spaces as often as wanted. */
++static void
++boskoop_leiste_einfuegen (ThunarWindow *window,
++                          guint         id,
++                          gint          nach)
++{
++  GArray      *ord, *vis;
++  GtkWidget   *item = NULL;
++  const gchar *art = NULL;
++  guint        eins = 1;
++  gint         von = -1;
++
++  boskoop_leiste_lesen (window, &ord, &vis);
++  for (guint i = 0; i < ord->len; i++)
++    if (g_array_index (ord, guint, i) == id)
++      von = i;
++  if (nach < 0 || nach > (gint) ord->len)
++    {
++      nach = ord->len;
++      for (guint i = 0; i < ord->len; i++)
++        if (g_array_index (ord, guint, i) == BOSKOOP_ID_SUCHEN && g_array_index (vis, guint, i) != 0 && id != BOSKOOP_ID_SUCHEN)
++          nach = i;
++    }
++  if (von >= 0)
++    item = GTK_WIDGET (gtk_toolbar_get_nth_item (GTK_TOOLBAR (window->location_toolbar), von));
++  if (item != NULL && g_array_index (vis, guint, von) != 0)
++    art = id == BOSKOOP_ID_ABSTAND ? BOSKOOP_ABSTAND : id == BOSKOOP_ID_FLEXIBEL ? BOSKOOP_FLEXIBEL : NULL;
++
++  if (von < 0 || art != NULL)
++    {
++      g_array_free (ord, TRUE);
++      g_array_free (vis, TRUE);
++      if (art != NULL)
++        {
++          gchar *neu[] = { (gchar *) art, NULL };
++          boskoop_leiste_dateien_dazu (window, neu, nach);
++        }
++      return;
++    }
++
++  g_array_remove_index (ord, von);
++  g_array_remove_index (vis, von);
++  if (nach > von)
++    nach--;
++  g_array_insert_val (ord, nach, id);
++  g_array_insert_val (vis, nach, eins);
++  boskoop_leiste_schreiben (window, ord, vis);
++}
++
++
++
+ /* the item under a point of the toolbar */
+ static GtkWidget *
+ boskoop_leiste_element_bei (ThunarWindow *window,
+@@ -1117,14 +1344,16 @@ boskoop_ziehen_beginn (GtkGestureDrag *geste,
+   GtkWidget        *item;
+ 
+   g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-zieh-element", NULL);
+-  if (event == NULL || !gdk_event_get_state (event, &mods) || (mods & GDK_CONTROL_MASK) == 0
++  /* while the customize sheet is open, no ⌘ is needed */
++  if (event == NULL || !gdk_event_get_state (event, &mods)
++      || ((mods & GDK_CONTROL_MASK) == 0 && g_object_get_data (G_OBJECT (window), "boskoop-blatt") == NULL)
+       || (item = boskoop_leiste_element_bei (window, x, y)) == NULL)
+     {
+       gtk_gesture_set_state (GTK_GESTURE (geste), GTK_EVENT_SEQUENCE_DENIED);
+       return;
+     }
+ 
+-  /* ⌘ held: the item is picked up, the button underneath does not react */
++  /* the item is picked up, the button underneath does not react */
+   g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-zieh-element", item);
+   gtk_gesture_set_state (GTK_GESTURE (geste), GTK_EVENT_SEQUENCE_CLAIMED);
+ }
+@@ -1229,6 +1458,8 @@ boskoop_ziehen_ins_leere (GtkWidget      *toolbar,
+ 
+   if (item == NULL || ergebnis != GTK_DRAG_RESULT_NO_TARGET)
+     return FALSE;
++  /* the gap is not an item: left in, it would end up in the saved order */
++  boskoop_luecke_weg (toolbar);
+   boskoop_leiste_entfernen (window, boskoop_leiste_position (window, item));
+   return TRUE;
+ }
+@@ -1423,7 +1654,17 @@ boskoop_abgelegt (GtkWidget        *toolbar,
+   gint     nach = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (toolbar), "boskoop-ablage"));
+   gboolean ok = FALSE;
+ 
+-  if (info == BOSKOOP_ZIEL_ELEMENT && gtk_selection_data_get_length (daten) > 0)
++  if (info == BOSKOOP_ZIEL_NEU && gtk_selection_data_get_length (daten) > 0)
++    {
++      gchar *text = g_strndup ((const gchar *) gtk_selection_data_get_data (daten), gtk_selection_data_get_length (daten));
++      if (g_strcmp0 (text, "standard") == 0)
++        boskoop_leiste_standard (window);
++      else
++        boskoop_leiste_einfuegen (window, (guint) atoi (text), nach);
++      g_free (text);
++      ok = TRUE;
++    }
++  else if (info == BOSKOOP_ZIEL_ELEMENT && gtk_selection_data_get_length (daten) > 0)
+     {
+       gchar *text = g_strndup ((const gchar *) gtk_selection_data_get_data (daten), gtk_selection_data_get_length (daten));
+       boskoop_leiste_verschieben (window, atoi (text), nach);
+@@ -1654,7 +1895,8 @@ boskoop_datei_knopf (ThunarWindow *window,
+   if (G_IS_THEMED_ICON (gicon))
+     icon_name = g_strdup (g_themed_icon_get_names (G_THEMED_ICON (gicon))[0]);
+ 
+-  bild = gtk_image_new_from_gicon (gicon, gtk_toolbar_get_icon_size (GTK_TOOLBAR (window->location_toolbar)));
++  bild = gtk_image_new_from_gicon (gicon, GTK_ICON_SIZE_LARGE_TOOLBAR);
++  gtk_image_set_pixel_size (GTK_IMAGE (bild), 22);
+   gtk_widget_show (bild);
+   item = gtk_tool_button_new (bild, name);
+   g_object_set_data_full (G_OBJECT (item), "boskoop-datei-uri", g_strdup (uri), g_free);
+@@ -1728,42 +1970,78 @@ boskoop_leiste_dateien_neu (ThunarWindow *window,
+ 
+   g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-erste-datei", GUINT_TO_POINTER (*order));
+   for (guint i = 0; i < liste->len; i++)
+-    boskoop_datei_knopf (window, g_ptr_array_index (liste, i), order);
++    {
++      const gchar *uri = g_ptr_array_index (liste, i);
++      if (g_str_has_prefix (uri, "boskoop:"))
++        boskoop_abstand_neu (window, g_strcmp0 (uri, BOSKOOP_FLEXIBEL) == 0, order);
++      else
++        boskoop_datei_knopf (window, uri, order);
++    }
+   g_ptr_array_unref (liste);
+ }
+ 
+ 
+ 
++/* Thunar's own items get symbols and short names of the same set */
++static void
++boskoop_leiste_thunar_eintraege (ThunarWindow *window)
++{
++  GList *kinder = gtk_container_get_children (GTK_CONTAINER (window->location_toolbar));
++  guint  i = 0;
++
++  for (GList *lp = kinder; lp != NULL && i < G_N_ELEMENTS (boskoop_thunar_eintraege); lp = lp->next, i++)
++    {
++      const gchar *name = BL_(boskoop_thunar_eintraege[i].label);
++      gchar       *icon;
++
++      g_object_set_data_full (G_OBJECT (lp->data), "label", g_strdup (name), g_free);
++      if (!GTK_IS_TOOL_BUTTON (lp->data))
++        continue;
++      icon = g_strdup_printf ("boskoop-leiste-%s-symbolic", boskoop_thunar_eintraege[i].icon);
++      boskoop_leiste_symbol (lp->data, icon, FALSE);
++      gtk_tool_button_set_label (lp->data, name);
++      gtk_tool_item_set_tooltip_text (lp->data, name);
++      g_object_set_data_full (G_OBJECT (lp->data), "icon", icon, g_free);
++    }
++  g_list_free (kinder);
++}
++
++
++
+ static void
+ boskoop_leiste_neu (ThunarWindow *window,
+                     guint        *order)
+ {
+   GtkToolItem *item;
+ 
++  boskoop_leiste_aussehen (window->location_toolbar);
++  boskoop_leiste_thunar_eintraege (window);
++
+   /* menu buttons need to know where to open: they get the item as second argument */
+-#define BOSKOOP_MENUEKNOPF(label, icon, fn) \
++#define BOSKOOP_MENUEKNOPF(label, icon, fn, winkel) \
+   item = gtk_tool_button_new (NULL, label); \
+-  gtk_tool_button_set_icon_name (GTK_TOOL_BUTTON (item), icon); \
++  boskoop_leiste_symbol (item, icon, winkel); \
+   g_signal_connect_swapped (item, "clicked", G_CALLBACK (fn), window); \
+   g_signal_connect_after (gtk_bin_get_child (GTK_BIN (item)), "button-press-event", G_CALLBACK (boskoop_leiste_rechtsklick), G_OBJECT (window)); \
+   boskoop_leiste_eintrag (window, item, label, icon, order)
+ 
+   boskoop_darstellung_neu (window, order);
+-  BOSKOOP_MENUEKNOPF (BL_("Sortieren"), "view-sort-ascending-symbolic", boskoop_sortieren);
+-  BOSKOOP_MENUEKNOPF (BL_("Teilen"), "send-to-symbolic", boskoop_teilen);
+-  BOSKOOP_MENUEKNOPF (BL_("Tags"), "boskoop-tags-symbolic", boskoop_tags);
+-  boskoop_leiste_knopf (window, BL_("Aktion"), "view-more-horizontal-symbolic", G_CALLBACK (boskoop_aktion), order);
+-  boskoop_leiste_knopf (window, BL_("Neuer Ordner"), "folder-new-symbolic", G_CALLBACK (boskoop_neuer_ordner), order);
+-  item = boskoop_leiste_knopf (window, BL_("In den Papierkorb"), "user-trash-symbolic", G_CALLBACK (boskoop_papierkorb), order);
++  BOSKOOP_MENUEKNOPF (BL_("Sortieren"), "boskoop-leiste-sortieren-symbolic", boskoop_sortieren, TRUE);
++  BOSKOOP_MENUEKNOPF (BL_("Teilen"), "boskoop-leiste-teilen-symbolic", boskoop_teilen, FALSE);
++  BOSKOOP_MENUEKNOPF (BL_("Tags"), "boskoop-leiste-tags-symbolic", boskoop_tags, FALSE);
++  item = boskoop_leiste_knopf (window, BL_("Aktion"), "boskoop-leiste-aktion-symbolic", G_CALLBACK (boskoop_aktion), order);
++  boskoop_leiste_symbol (item, "boskoop-leiste-aktion-symbolic", TRUE);
++  boskoop_leiste_knopf (window, BL_("Neuer Ordner"), "boskoop-leiste-neuer-ordner-symbolic", G_CALLBACK (boskoop_neuer_ordner), order);
++  item = boskoop_leiste_knopf (window, BL_("In den Papierkorb"), "boskoop-leiste-papierkorb-symbolic", G_CALLBACK (boskoop_papierkorb), order);
+   g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-papierkorb", item);
+-  boskoop_leiste_knopf (window, BL_("Informationen"), "dialog-information-symbolic", G_CALLBACK (boskoop_informationen), order);
+-  item = boskoop_leiste_knopf (window, BL_("Übersicht"), "view-reveal-symbolic", G_CALLBACK (boskoop_uebersicht_knopf), order);
++  boskoop_leiste_knopf (window, BL_("Informationen"), "boskoop-leiste-informationen-symbolic", G_CALLBACK (boskoop_informationen), order);
++  item = boskoop_leiste_knopf (window, BL_("Übersicht"), "boskoop-leiste-uebersicht-symbolic", G_CALLBACK (boskoop_uebersicht_knopf), order);
+   g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-uebersicht", item);
+-  BOSKOOP_MENUEKNOPF (BL_("Pfad"), "folder-open-symbolic", boskoop_pfad);
+-  item = boskoop_leiste_knopf (window, BL_("Auswerfen"), "media-eject-symbolic", G_CALLBACK (boskoop_auswerfen), order);
++  BOSKOOP_MENUEKNOPF (BL_("Pfad"), "boskoop-leiste-pfad-symbolic", boskoop_pfad, TRUE);
++  item = boskoop_leiste_knopf (window, BL_("Auswerfen"), "boskoop-leiste-auswerfen-symbolic", G_CALLBACK (boskoop_auswerfen), order);
+   g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-auswerfen", item);
+-  boskoop_leiste_knopf (window, BL_("Mit Server verbinden"), "network-server-symbolic", G_CALLBACK (boskoop_verbinden), order);
+-  item = boskoop_leiste_knopf (window, BL_("Brieftaube"), "localsend", G_CALLBACK (boskoop_brieftaube), order);
++  boskoop_leiste_knopf (window, BL_("Mit Server verbinden"), "boskoop-leiste-server-symbolic", G_CALLBACK (boskoop_verbinden), order);
++  item = boskoop_leiste_knopf (window, BL_("Brieftaube"), "boskoop-leiste-brieftaube-symbolic", G_CALLBACK (boskoop_brieftaube), order);
+   g_object_set_data (G_OBJECT (window->location_toolbar), "boskoop-brieftaube", item);
+   boskoop_abstand_neu (window, FALSE, order);
+   boskoop_abstand_neu (window, TRUE, order);
+@@ -1776,3 +2054,452 @@ boskoop_leiste_neu (ThunarWindow *window,
+   boskoop_leiste_stil_anwenden (window);
+   boskoop_leiste_zustand (window);
+ }
++
++
++
++/* ---- "Symbolleiste anpassen": a sheet under the toolbar, like the Finder ----
++ *
++ * Every item with its name.  Drag one up into the toolbar (or double-click it), drag items in the toolbar around
++ * or out of it, or drag the standard set.  Everything works at once, "Fertig" or Esc closes the sheet.
++ */
++
++static const gint boskoop_blatt_eintraege[] =
++  { 1, 2, 3, 4, 17, 18, 21, 19, 20, 22, 23, 24, 25, 26, 14, 16, 29, 28, 27, 13, 5, 6, 8, 7, 9, 15, 30, 31 };
++
++#define BOSKOOP_BLATT_SPALTEN 9
++#define BOSKOOP_BLATT_RAND    24
++
++
++
++static GtkWidget *
++boskoop_leiste_eintrag_mit (ThunarWindow *window,
++                            guint         id)
++{
++  GList     *kinder = gtk_container_get_children (GTK_CONTAINER (window->location_toolbar));
++  GtkWidget *treffer = NULL;
++
++  for (GList *lp = kinder; lp != NULL && treffer == NULL; lp = lp->next)
++    {
++      guint *op = g_object_get_data (G_OBJECT (lp->data), "default-order");
++      if (op != NULL && *op == id)
++        treffer = lp->data;
++    }
++  g_list_free (kinder);
++  return treffer;
++}
++
++
++
++/* the picture of an item in the sheet */
++static GtkWidget *
++boskoop_blatt_bild (GtkWidget *item,
++                    guint      id)
++{
++  const gchar *icon = item != NULL ? g_object_get_data (G_OBJECT (item), "icon") : NULL;
++  GtkWidget   *bild;
++
++  if (id == BOSKOOP_ID_ABSTAND || id == BOSKOOP_ID_FLEXIBEL || id == BOSKOOP_ID_ORT)
++    {
++      bild = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
++      gtk_style_context_add_class (gtk_widget_get_style_context (bild), "boskoop-muster");
++      if (id != BOSKOOP_ID_ABSTAND)
++        gtk_style_context_add_class (gtk_widget_get_style_context (bild), id == BOSKOOP_ID_ORT ? "ort" : "flexibel");
++      gtk_widget_set_size_request (bild, id == BOSKOOP_ID_ABSTAND ? 22 : 54, 20);
++    }
++  else if (id == 17)
++    {
++      bild = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
++      for (guint i = 0; i < 3; i++)
++        gtk_box_pack_start (GTK_BOX (bild), boskoop_leiste_bild (boskoop_darstellungen[i].icon, 18), FALSE, FALSE, 0);
++    }
++  else
++    bild = boskoop_leiste_bild (icon != NULL && *icon != '\0' ? icon : "system-run-symbolic", 22);
++
++  gtk_widget_set_halign (bild, GTK_ALIGN_CENTER);
++  gtk_widget_set_valign (bild, GTK_ALIGN_CENTER);
++  return bild;
++}
++
++
++
++static void
++boskoop_blatt_daten (GtkWidget        *kachel,
++                     GdkDragContext   *context,
++                     GtkSelectionData *daten,
++                     guint             info,
++                     guint             zeit,
++                     ThunarWindow     *window)
++{
++  const gchar *was = g_object_get_data (G_OBJECT (kachel), "boskoop-was");
++
++  gtk_selection_data_set (daten, gtk_selection_data_get_target (daten), 8, (const guchar *) was, strlen (was));
++}
++
++
++
++/* only the symbol sticks to the pointer, not the whole tile */
++static void
++boskoop_blatt_zieh_bild (GtkWidget      *kachel,
++                         GdkDragContext *context,
++                         ThunarWindow   *window)
++{
++  GtkWidget       *bild = g_object_get_data (G_OBJECT (kachel), "boskoop-bild");
++  gint             faktor = gtk_widget_get_scale_factor (bild);
++  GtkAllocation    a;
++  cairo_surface_t *flaeche;
++  cairo_t         *cr;
++
++  gtk_widget_get_allocation (bild, &a);
++  flaeche = gdk_window_create_similar_image_surface (gtk_widget_get_window (kachel), CAIRO_FORMAT_ARGB32,
++                                                     a.width * faktor, a.height * faktor, faktor);
++  cr = cairo_create (flaeche);
++  gtk_widget_draw (bild, cr);
++  cairo_destroy (cr);
++  cairo_surface_set_device_offset (flaeche, -a.width * faktor / 2.0, -a.height * faktor / 2.0);
++  gtk_drag_set_icon_surface (context, flaeche);
++  cairo_surface_destroy (flaeche);
++}
++
++
++
++static void
++boskoop_blatt_nehmen (GtkWidget    *kachel,
++                      ThunarWindow *window)
++{
++  const gchar *was = g_object_get_data (G_OBJECT (kachel), "boskoop-was");
++
++  if (g_strcmp0 (was, "standard") == 0)
++    boskoop_leiste_standard (window);
++  else
++    boskoop_leiste_einfuegen (window, (guint) atoi (was), -1);
++}
++
++
++
++static gboolean
++boskoop_blatt_klick (GtkWidget      *kachel,
++                     GdkEventButton *event,
++                     ThunarWindow   *window)
++{
++  if (event->button == 1 && event->type == GDK_BUTTON_PRESS)
++    gtk_widget_grab_focus (kachel);
++  if (event->button == 1 && event->type == GDK_2BUTTON_PRESS)
++    boskoop_blatt_nehmen (kachel, window);
++  return FALSE;
++}
++
++
++
++static gboolean
++boskoop_blatt_taste (GtkWidget    *kachel,
++                     GdkEventKey  *event,
++                     ThunarWindow *window)
++{
++  if (event->keyval != GDK_KEY_Return && event->keyval != GDK_KEY_KP_Enter && event->keyval != GDK_KEY_space)
++    return FALSE;
++  boskoop_blatt_nehmen (kachel, window);
++  return TRUE;
++}
++
++
++
++static gboolean
++boskoop_blatt_zeiger (GtkWidget        *kachel,
++                      GdkEventCrossing *event,
++                      gpointer          data)
++{
++  if (event->type == GDK_ENTER_NOTIFY)
++    gtk_widget_set_state_flags (kachel, GTK_STATE_FLAG_PRELIGHT, FALSE);
++  else if (event->detail != GDK_NOTIFY_INFERIOR)
++    gtk_widget_unset_state_flags (kachel, GTK_STATE_FLAG_PRELIGHT);
++  return FALSE;
++}
++
++
++
++/* something in the sheet that can be dragged into the toolbar */
++static GtkWidget *
++boskoop_blatt_kachel (ThunarWindow *window,
++                      GtkWidget    *inhalt,
++                      GtkWidget    *bild,
++                      const gchar  *name,
++                      const gchar  *was,
++                      const gchar  *klasse)
++{
++  static const GtkTargetEntry ziel[] = { { "boskoop/leiste-neu", GTK_TARGET_SAME_APP, BOSKOOP_ZIEL_NEU } };
++  GtkWidget *kachel = gtk_event_box_new ();
++
++  gtk_style_context_add_class (gtk_widget_get_style_context (kachel), klasse);
++  gtk_container_add (GTK_CONTAINER (kachel), inhalt);
++  gtk_widget_set_margin_top (inhalt, g_strcmp0 (was, "standard") == 0 ? 8 : 5);
++  gtk_widget_set_margin_bottom (inhalt, g_strcmp0 (was, "standard") == 0 ? 8 : 4);
++  gtk_widget_set_margin_start (inhalt, g_strcmp0 (was, "standard") == 0 ? 14 : 2);
++  gtk_widget_set_margin_end (inhalt, g_strcmp0 (was, "standard") == 0 ? 14 : 2);
++  gtk_widget_set_can_focus (kachel, TRUE);
++  atk_object_set_name (gtk_widget_get_accessible (kachel), name);
++  g_object_set_data (G_OBJECT (kachel), "boskoop-bild", bild);
++  g_object_set_data_full (G_OBJECT (kachel), "boskoop-was", g_strdup (was), g_free);
++  gtk_widget_add_events (kachel, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK | GDK_KEY_PRESS_MASK);
++  gtk_drag_source_set (kachel, GDK_BUTTON1_MASK, ziel, G_N_ELEMENTS (ziel), GDK_ACTION_COPY);
++  g_signal_connect (kachel, "drag-data-get", G_CALLBACK (boskoop_blatt_daten), window);
++  g_signal_connect_after (kachel, "drag-begin", G_CALLBACK (boskoop_blatt_zieh_bild), window);
++  g_signal_connect (kachel, "button-press-event", G_CALLBACK (boskoop_blatt_klick), window);
++  g_signal_connect (kachel, "key-press-event", G_CALLBACK (boskoop_blatt_taste), window);
++  g_signal_connect (kachel, "enter-notify-event", G_CALLBACK (boskoop_blatt_zeiger), NULL);
++  g_signal_connect (kachel, "leave-notify-event", G_CALLBACK (boskoop_blatt_zeiger), NULL);
++  return kachel;
++}
++
++
++
++static void
++boskoop_blatt_dazu (ThunarWindow *window,
++                    GtkGrid      *gitter,
++                    guint         id,
++                    guint        *n)
++{
++  GtkWidget   *item = boskoop_leiste_eintrag_mit (window, id);
++  GtkWidget   *box, *platz, *bild, *label, *kachel;
++  const gchar *name;
++  gchar       *was;
++
++  if (item == NULL)
++    return;
++  name = g_object_get_data (G_OBJECT (item), "label");
++  was = g_strdup_printf ("%u", id);
++  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
++  bild = boskoop_blatt_bild (item, id);
++  platz = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
++  gtk_widget_set_size_request (platz, -1, 26);
++  gtk_box_set_center_widget (GTK_BOX (platz), bild);
++  label = gtk_label_new (name);
++  gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
++  gtk_label_set_justify (GTK_LABEL (label), GTK_JUSTIFY_CENTER);
++  gtk_label_set_max_width_chars (GTK_LABEL (label), 11);
++  gtk_label_set_lines (GTK_LABEL (label), 2);
++  gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_END);
++  gtk_widget_set_valign (label, GTK_ALIGN_START);
++  gtk_box_pack_start (GTK_BOX (box), platz, FALSE, FALSE, 0);
++  gtk_box_pack_start (GTK_BOX (box), label, FALSE, FALSE, 0);
++  kachel = boskoop_blatt_kachel (window, box, bild, name, was, "boskoop-kachel");
++  gtk_widget_set_size_request (kachel, 82, -1);
++  gtk_grid_attach (gitter, kachel, *n % BOSKOOP_BLATT_SPALTEN, *n / BOSKOOP_BLATT_SPALTEN, 1, 1);
++  (*n)++;
++  g_free (was);
++}
++
++
++
++/* the standard set in one row, as it will look in the toolbar */
++static GtkWidget *
++boskoop_blatt_standardsatz (ThunarWindow *window)
++{
++  static const gint satz[] = { 1, 2, 17, -1, 18, 19, 20, 21, 16 };
++  GtkWidget        *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 22);
++
++  for (guint i = 0; i < G_N_ELEMENTS (satz); i++)
++    {
++      if (satz[i] < 0)
++        gtk_box_pack_start (GTK_BOX (box), gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0), TRUE, TRUE, 0);
++      else
++        gtk_box_pack_start (GTK_BOX (box), boskoop_blatt_bild (boskoop_leiste_eintrag_mit (window, satz[i]), satz[i]), FALSE, FALSE, 0);
++    }
++  return boskoop_blatt_kachel (window, box, box, BL_("Standardsatz"), "standard", "boskoop-standard");
++}
++
++
++
++/* keep the sheet under the toolbar, also when the window is moved or resized */
++static void
++boskoop_blatt_platz (ThunarWindow *window,
++                     gboolean      hoch)
++{
++  GtkWidget   *blatt = g_object_get_data (G_OBJECT (window), "boskoop-blatt");
++  GdkMonitor  *monitor;
++  GdkRectangle flaeche;
++  gint         x, y, tx = 0, ty = 0, breite;
++
++  if (blatt == NULL || window->location_toolbar == NULL || !gtk_widget_get_realized (GTK_WIDGET (window)))
++    return;
++  gdk_window_get_origin (gtk_widget_get_window (GTK_WIDGET (window)), &x, &y);
++  gtk_widget_translate_coordinates (window->location_toolbar, GTK_WIDGET (window), 0, gtk_widget_get_allocated_height (window->location_toolbar), &tx, &ty);
++  gtk_widget_get_preferred_width (blatt, NULL, &breite);
++  x += (gtk_widget_get_allocated_width (GTK_WIDGET (window)) - breite) / 2;
++  monitor = gdk_display_get_monitor_at_window (gtk_widget_get_display (blatt), gtk_widget_get_window (GTK_WIDGET (window)));
++  gdk_monitor_get_workarea (monitor, &flaeche);
++  x = CLAMP (x, flaeche.x - BOSKOOP_BLATT_RAND, MAX (flaeche.x - BOSKOOP_BLATT_RAND, flaeche.x + flaeche.width + BOSKOOP_BLATT_RAND - breite));
++  /* too low on the screen: the window makes room and moves up once, or the sheet would cover the toolbar */
++  if (hoch)
++    {
++      gint hoehe, zuviel, fx, fy;
++
++      gtk_widget_get_preferred_height (blatt, NULL, &hoehe);
++      gtk_window_get_position (GTK_WINDOW (window), &fx, &fy);
++      zuviel = MIN (y + ty + hoehe - (flaeche.y + flaeche.height), fy - flaeche.y);
++      if (zuviel > 0 && !gtk_window_is_maximized (GTK_WINDOW (window)))
++        {
++          gtk_window_move (GTK_WINDOW (window), fx, fy - zuviel);
++          y -= zuviel;
++        }
++    }
++  gtk_window_move (GTK_WINDOW (blatt), x, y + ty);
++}
++
++
++
++static gboolean
++boskoop_blatt_mit (GtkWidget    *widget,
++                   GdkEvent     *event,
++                   ThunarWindow *window)
++{
++  boskoop_blatt_platz (window, FALSE);
++  return FALSE;
++}
++
++
++
++/* the toolbar was built anew, or the sheet opened or closed */
++static void
++boskoop_blatt_vorn (ThunarWindow *window)
++{
++  GtkStyleContext *stil = gtk_widget_get_style_context (window->location_toolbar);
++
++  if (g_object_get_data (G_OBJECT (window), "boskoop-blatt") != NULL)
++    gtk_style_context_add_class (stil, "anpassen");
++  else
++    gtk_style_context_remove_class (stil, "anpassen");
++}
++
++
++
++static void
++boskoop_blatt_weg (GtkWidget    *blatt,
++                   ThunarWindow *window)
++{
++  g_object_set_data (G_OBJECT (window), "boskoop-blatt", NULL);
++  g_signal_handlers_disconnect_by_func (window, boskoop_blatt_mit, window);
++  if (window->location_toolbar != NULL && !gtk_widget_in_destruction (GTK_WIDGET (window)))
++    boskoop_blatt_vorn (window);
++}
++
++
++
++static gboolean
++boskoop_blatt_esc (GtkWidget   *blatt,
++                   GdkEventKey *event,
++                   gpointer     data)
++{
++  if (event->keyval != GDK_KEY_Escape)
++    return FALSE;
++  gtk_widget_destroy (blatt);
++  return TRUE;
++}
++
++
++
++static GtkWidget *
++boskoop_blatt_satz (const gchar *text)
++{
++  GtkWidget *label = gtk_label_new (text);
++
++  gtk_style_context_add_class (gtk_widget_get_style_context (label), "boskoop-satz");
++  gtk_label_set_xalign (GTK_LABEL (label), 0);
++  return label;
++}
++
++
++
++static void
++boskoop_blatt_zeigen (ThunarWindow *window)
++{
++  GtkWidget     *blatt = g_object_get_data (G_OBJECT (window), "boskoop-blatt");
++  GtkWidget     *rolle, *box, *gitter, *zeile, *auswahl, *fertig;
++  GdkVisual     *visual;
++  GtkRequisition groesse;
++  guint          n = 0, erste, ende;
++  GPtrArray     *dateien;
++
++  if (blatt != NULL)
++    {
++      gtk_window_present (GTK_WINDOW (blatt));
++      return;
++    }
++  /* the toolbar may be switched off; it is needed now */
++  gtk_widget_show (window->location_toolbar);
++
++  blatt = gtk_window_new (GTK_WINDOW_TOPLEVEL);
++  boskoop_leiste_aussehen (blatt);
++  gtk_window_set_title (GTK_WINDOW (blatt), BL_("Symbolleiste anpassen"));
++  gtk_window_set_transient_for (GTK_WINDOW (blatt), GTK_WINDOW (window));
++  gtk_window_set_destroy_with_parent (GTK_WINDOW (blatt), TRUE);
++  gtk_window_set_decorated (GTK_WINDOW (blatt), FALSE);
++  gtk_window_set_type_hint (GTK_WINDOW (blatt), GDK_WINDOW_TYPE_HINT_DIALOG);
++  gtk_window_set_skip_taskbar_hint (GTK_WINDOW (blatt), TRUE);
++  gtk_window_set_skip_pager_hint (GTK_WINDOW (blatt), TRUE);
++  gtk_window_set_resizable (GTK_WINDOW (blatt), FALSE);
++  gtk_style_context_add_class (gtk_widget_get_style_context (blatt), "boskoop-blatt-fenster");
++  visual = gdk_screen_get_rgba_visual (gtk_widget_get_screen (blatt));
++  if (visual != NULL)
++    gtk_widget_set_visual (blatt, visual);
++
++  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
++  gtk_style_context_add_class (gtk_widget_get_style_context (box), "boskoop-blatt");
++  gtk_box_pack_start (GTK_BOX (box), boskoop_blatt_satz (BL_("Ziehe nach oben in die Symbolleiste, was du oft brauchst. Was du nicht brauchst, ziehst du aus ihr heraus.")), FALSE, FALSE, 0);
++
++  gitter = gtk_grid_new ();
++  gtk_grid_set_column_homogeneous (GTK_GRID (gitter), TRUE);
++  gtk_grid_set_row_homogeneous (GTK_GRID (gitter), TRUE);
++  gtk_grid_set_column_spacing (GTK_GRID (gitter), 2);
++  gtk_grid_set_row_spacing (GTK_GRID (gitter), 2);
++  for (guint i = 0; i < G_N_ELEMENTS (boskoop_blatt_eintraege); i++)
++    boskoop_blatt_dazu (window, GTK_GRID (gitter), boskoop_blatt_eintraege[i], &n);
++  /* the custom actions of the context menu */
++  dateien = boskoop_dateien (window);
++  erste = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (window->location_toolbar), "boskoop-erste-datei")) + dateien->len;
++  g_ptr_array_unref (dateien);
++  ende = thunar_window_toolbar_item_count (window);
++  for (guint i = erste; i < ende && n < 5 * BOSKOOP_BLATT_SPALTEN; i++)
++    boskoop_blatt_dazu (window, GTK_GRID (gitter), i, &n);
++  gtk_box_pack_start (GTK_BOX (box), gitter, FALSE, FALSE, 0);
++
++  gtk_box_pack_start (GTK_BOX (box), boskoop_blatt_satz (BL_("Oder ziehe den Standardsatz nach oben:")), FALSE, FALSE, 0);
++  gtk_box_pack_start (GTK_BOX (box), boskoop_blatt_standardsatz (window), FALSE, FALSE, 0);
++
++  zeile = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
++  auswahl = gtk_combo_box_text_new ();
++  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (auswahl), BL_("Nur Symbol"));
++  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (auswahl), BL_("Symbol und Text"));
++  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (auswahl), BL_("Nur Text"));
++  g_object_bind_property (G_OBJECT (window->preferences), "misc-toolbar-style", G_OBJECT (auswahl), "active",
++                          G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
++  fertig = gtk_button_new_with_label (BL_("Fertig"));
++  gtk_style_context_add_class (gtk_widget_get_style_context (fertig), "suggested-action");
++  g_signal_connect_swapped (fertig, "clicked", G_CALLBACK (gtk_widget_destroy), blatt);
++  gtk_box_pack_start (GTK_BOX (zeile), gtk_label_new (BL_("Zeigen:")), FALSE, FALSE, 0);
++  gtk_box_pack_start (GTK_BOX (zeile), auswahl, FALSE, FALSE, 0);
++  gtk_box_pack_end (GTK_BOX (zeile), fertig, FALSE, FALSE, 0);
++  gtk_box_pack_start (GTK_BOX (box), zeile, FALSE, FALSE, 0);
++
++  /* rolls out from under the toolbar (at once when animations are off) */
++  rolle = gtk_revealer_new ();
++  gtk_revealer_set_transition_type (GTK_REVEALER (rolle), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
++  gtk_revealer_set_transition_duration (GTK_REVEALER (rolle), 200);
++  gtk_widget_set_valign (rolle, GTK_ALIGN_START);
++  gtk_container_add (GTK_CONTAINER (rolle), box);
++  gtk_container_add (GTK_CONTAINER (blatt), rolle);
++  gtk_widget_show_all (rolle);
++  gtk_widget_get_preferred_size (box, NULL, &groesse);
++  gtk_widget_set_size_request (blatt, groesse.width, groesse.height);
++
++  g_object_set_data (G_OBJECT (window), "boskoop-blatt", blatt);
++  g_signal_connect (blatt, "destroy", G_CALLBACK (boskoop_blatt_weg), window);
++  g_signal_connect (blatt, "key-press-event", G_CALLBACK (boskoop_blatt_esc), NULL);
++  /* the window has the keyboard after something in its toolbar was dragged */
++  g_signal_connect_object (window, "key-press-event", G_CALLBACK (boskoop_blatt_esc), blatt, G_CONNECT_SWAPPED);
++  g_signal_connect_after (window, "configure-event", G_CALLBACK (boskoop_blatt_mit), window);
++  boskoop_blatt_vorn (window);
++  boskoop_blatt_platz (window, TRUE);
++  gtk_widget_show (blatt);
++  gtk_revealer_set_reveal_child (GTK_REVEALER (rolle), TRUE);
++  gtk_widget_grab_focus (fertig);
++}
+diff --git thunar/thunar-preferences.c thunar/thunar-preferences.c
+index 680d60b..37e533a 100644
+--- thunar/thunar-preferences.c
++++ thunar/thunar-preferences.c
+@@ -462,7 +462,7 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
+         g_param_spec_string ("last-toolbar-visible-buttons",
+                              "LastToolbarVisibleButtons",
+                              NULL,
+-                             "0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
++                             "0,1,1,1,1,1,1,1,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+                              EXO_PARAM_READWRITE);
+ 
+   /**
+@@ -474,7 +474,7 @@ thunar_preferences_class_init (ThunarPreferencesClass *klass)
+         g_param_spec_string ("last-toolbar-item-order",
+                              "LastToolbarButtonOrder",
+                              NULL,
+-                             "0,1,2,14,17,18,19,20,21,16,3,4,5,6,7,8,9,10,11,12,13,15,22,23,24,25,26,27,28,29,30,31",
++                             "0,1,2,17,31,18,19,20,21,14,16,3,4,5,6,7,8,9,10,11,12,13,15,22,23,24,25,26,27,28,29,30",
+                              EXO_PARAM_READWRITE);
+ 
+   /**
+diff --git thunar/thunar-window.c thunar/thunar-window.c
+index f50028d..94408a3 100644
+--- thunar/thunar-window.c
++++ thunar/thunar-window.c
+@@ -350,6 +350,9 @@ static void       boskoop_leiste_neu                                     (Thunar
+ static void       boskoop_darstellung_sync                               (ThunarWindow           *window);
+ static void       boskoop_leiste_zustand                                 (ThunarWindow           *window);
+ static void       boskoop_leiste_stil_anwenden                           (ThunarWindow           *window);
++static void       boskoop_leiste_ort                                     (ThunarWindow           *window,
++                                                                          gint                    breite);
++static void       boskoop_blatt_zeigen                                   (ThunarWindow           *window);
+ static void       boskoop_leiste_element_menue                           (ThunarWindow           *window,
+                                                                           GtkWidget              *menu,
+                                                                           GtkWidget              *widget);
+@@ -3053,6 +3056,9 @@ thunar_window_update_location_bar_visible (ThunarWindow *window)
+   else
+     gtk_widget_show (window->location_toolbar);
+ 
++  /* boskoop: the address field goes away again when it is not part of the toolbar */
++  boskoop_leiste_ort (window, window->is_searching ? 260 : 0);
++
+   g_free (last_location_bar);
+ }
+ 
+@@ -3324,6 +3330,7 @@ thunar_window_start_open_location (ThunarWindow *window,
+ 
+       /* temporary show the location toolbar, even if it is normally hidden */
+       gtk_widget_show (window->location_toolbar);
++      boskoop_leiste_ort (window, 260);
+       thunar_location_bar_request_entry (THUNAR_LOCATION_BAR (window->location_bar), initial_text, FALSE);
+ 
+       thunar_window_update_search (window);
+@@ -3349,6 +3356,10 @@ thunar_window_start_open_location (ThunarWindow *window,
+ 
+       /* temporary show the location toolbar, even if it is normally hidden */
+       gtk_widget_show (window->location_toolbar);
++      boskoop_leiste_ort (window, 380);
++      /* also ends (and hides the field again) when the entry is the normal style but not in the toolbar */
++      if (!gtk_tool_item_get_expand (GTK_TOOL_ITEM (gtk_widget_get_ancestor (window->location_bar, GTK_TYPE_TOOL_ITEM))))
++        temporary_till_focus_lost = TRUE;
+       thunar_location_bar_request_entry (THUNAR_LOCATION_BAR (window->location_bar), initial_text, temporary_till_focus_lost);
+     }
+ }
+@@ -4028,7 +4039,8 @@ thunar_window_action_menubar_changed (ThunarWindow *window)
+ static gboolean
+ thunar_window_action_show_toolbar_editor (ThunarWindow *window)
+ {
+-  thunar_show_toolbar_editor (GTK_WIDGET (window), window->location_toolbar);
++  /* boskoop: a sheet under the toolbar to drag from, like the Finder, instead of the list */
++  boskoop_blatt_zeigen (window);
+   return TRUE;
+ }
+ 
+@@ -6311,6 +6323,7 @@ thunar_window_location_toolbar_create (ThunarWindow *window)
+ 
+   /* load the correct visibility of items in the toolbar */
+   thunar_window_location_toolbar_load_visibility (window);
++  boskoop_leiste_ort (window, window->is_searching ? 260 : 0);
+ 
+   /* attach the toolbar to the window */
+   gtk_grid_attach (GTK_GRID (window->grid), window->location_toolbar, 0, 1, 1, 1);
