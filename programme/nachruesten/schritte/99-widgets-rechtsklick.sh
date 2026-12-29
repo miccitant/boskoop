@@ -1,4 +1,5 @@
 # "Widgets bearbeiten ..." im Rechtsklick auf den Schreibtisch, wie am Mac
+# frueh
 U=$HOME/.config/Thunar/uca.xml
 command -v boskoop-fensterbrett >/dev/null || exit 1
 [ -f "$U" ] || exit 0

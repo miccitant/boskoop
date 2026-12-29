@@ -1,0 +1,5 @@
+# boskoop: neue Eintraege im Rechtsklick in das Konto bringen, bevor der Schreibtisch startet. Er liest sie nur beim Start,
+# sonst waeren sie erst nach der uebernaechsten Anmeldung da (siehe programme/nachruesten/LIESMICH.md).
+if [ -x /usr/local/bin/boskoop-nachruesten ]; then
+    timeout 5 /usr/local/bin/boskoop-nachruesten --frueh >/dev/null 2>&1 || true
+fi

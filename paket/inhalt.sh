@@ -478,6 +478,7 @@ put $C/programme/eigene-namen/boskoop-eigene-namen usr/local/sbin/boskoop-eigene
 NR=$C/programme/nachruesten
 put $NR/boskoop-nachruesten          usr/local/bin/boskoop-nachruesten 755
 put $NR/boskoop-nachruesten.desktop  etc/xdg/autostart/boskoop-nachruesten.desktop 644
+put $NR/xsession-nachruesten-frueh  etc/X11/Xsession.d/57boskoop-nachruesten-frueh 644
 for f in "$NR"/schritte/*.sh; do put "$f" "usr/share/boskoop/nachruesten/$(basename "$f")" 644; done
 
 # ---------- Mac-Programme: Vorschau, Fotos, Mail/Kalender/Kontakte, iCloud, Office ----------
