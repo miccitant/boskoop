@@ -3,9 +3,9 @@
 Der Dienst kümmert sich um Abgleich, Zwischenspeicher (auch ohne Internet) und Zugangsdaten im Schlüsselbund. Hier wird
 nichts blockiert: Lesen und Schreiben laufen in Nebenfäden, das Ergebnis kommt als Signal zurück. Jede Änderung ist ein
 Schritt mit Vorher und Nachher; so kann alles widerrufen werden."""
-import collections
 import concurrent.futures
 import datetime
+import queue
 import threading
 import time
 
@@ -20,9 +20,54 @@ from .text import C_, _  # noqa: E402
 
 TERMINE, AUFGABEN = "Calendar", "Task List"
 ART = {TERMINE: ECal.ClientSourceType.EVENTS, AUFGABEN: ECal.ClientSourceType.TASKS}
+GEDULD = 12                         # Sekunden, dann heißt es bei einem Kalender „wird noch geladen“
+SOFORT = "sofort"
 OHNE_WARTEN = 0xFFFFFFFF            # beim Öffnen nicht auf den Server warten: der Zwischenspeicher reicht
 FEIERTAGE = "feiertage"             # eigener, eingebauter Kalender (siehe feiertage.py)
 THIS, ALLE = ECal.ObjModType.THIS, ECal.ObjModType.ALL
+
+
+def _nebenher(lauf):
+    """Daemon: Ein Kalender, der hängt, darf auch das Beenden nicht aufhalten"""
+    threading.Thread(target=lauf, name="kalender", daemon=True).start()
+
+
+class Faeden:
+    """Bis zu n Nebenfäden, die der Reihe nach abarbeiten; sie entstehen erst, wenn es etwas zu tun gibt"""
+
+    def __init__(self, n):
+        self.n, self.da, self.frei = n, 0, 0
+        self.schlange = queue.SimpleQueue()
+        self.sperre = threading.Lock()
+
+    def submit(self, lauf):
+        with self.sperre:
+            neu = self.frei <= self.schlange.qsize() and self.da < self.n
+            self.da += neu
+            self.schlange.put(lauf)
+        if neu:
+            _nebenher(self._arbeiten)
+
+    def _arbeiten(self):
+        while True:
+            with self.sperre:
+                self.frei += 1
+            lauf = self.schlange.get()
+            with self.sperre:
+                self.frei -= 1
+            if lauf is None:
+                return
+            lauf()
+
+    def ende(self):
+        """Was noch wartet, entfällt"""
+        try:
+            while True:
+                self.schlange.get_nowait()
+        except queue.Empty:
+            pass
+        for _i in range(self.n):
+            self.schlange.put(None)
 
 
 class Kalender:
@@ -92,24 +137,31 @@ class Daten(GObject.Object):
         self.kalender = {}                  # uid -> Kalender
         self.clients = {}                   # uid -> ECalClient
         self._ansichten = {}                # uid -> ECalClientView (hält die Benachrichtigung am Leben)
-        self._sperren = collections.defaultdict(threading.Lock)
+        self._sperre = threading.Lock()
+        self._geht_auf = {}                 # uid -> Future mit dem Client, solange er sich öffnet
         self.cache = {}                     # uid -> {monat: [Termin]}
         self._holt = set()                  # (uid, monat), gerade unterwegs
         self.liste_aufgaben = {}            # uid -> [Termin]
         self.braucht_anmeldung = {}         # Quellen-uid -> (Grund, Text)
         self.nicht_erreichbar = {}          # Kalender-uid -> Fehlertext
+        self.laedt = set()                  # Kalender-uid: antwortet noch nicht, meist läuft der erste Abgleich
+        self._wartet = {}                   # Kalender-uid -> wie viele Fragen offen sind
+        self._lauf = {}                     # Kalender-uid -> das wievielte Mal gewartet wird
+        self._reihen = {}                   # Kalender-uid -> Faeden: jeder Kalender hat seine eigene Reihe
+        self._schreibt = 0
         self._fertig = []                   # Schritte zum Widerrufen
         self._zurueck = []                  # zum Wiederholen
         self._neu = {}                      # uid -> Zeitgeber für das Nachladen
         self._laeuft = 0
-        self._pool = concurrent.futures.ThreadPoolExecutor(4, "kalender")
+        self._pool = Faeden(4)
         self.zu = False
         self._neue_konten = set()
         self.feiertage = None               # setzt app/dienst: Objekt mit termine(monat) und kalender()
 
     # ================================================================ Nebenfäden
-    def _los(self, arbeit, fertig=None, still=False):
-        """arbeit() im Nebenfaden, danach fertig(ergebnis, fehler) im Hauptfaden"""
+    def _los(self, arbeit, fertig=None, still=False, faeden=None):
+        """arbeit() im Nebenfaden, danach fertig(ergebnis, fehler) im Hauptfaden. Was einen Kalender fragt, bekommt eigene
+        faeden, damit es nichts anderes aufhält (SOFORT: einen nur für sich)"""
         if self.zu:
             return
         if not still:
@@ -133,7 +185,7 @@ class Daten(GObject.Object):
             except Exception as f:      # noqa: BLE001 - jeder Fehler gehört dem Aufrufer, nicht dem Faden
                 fehler = f
             GLib.idle_add(ende, erg, fehler, priority=GLib.PRIORITY_DEFAULT)
-        self._pool.submit(lauf)
+        _nebenher(lauf) if faeden == SOFORT else (faeden or self._pool).submit(lauf)
 
     def start(self):
         self._los(lambda: E.SourceRegistry.new_sync(None), self._registry_da)
@@ -152,7 +204,11 @@ class Daten(GObject.Object):
 
     def ende(self):
         self.zu = True
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        for f in (self._pool, *self._reihen.values()):
+            f.ende()
+        bis = time.monotonic() + 3          # was gerade geschrieben wird, darf noch fertig werden
+        while self._schreibt and time.monotonic() < bis:
+            time.sleep(0.02)
 
     # ================================================================ Konten und Kalender
     def _liste_spaeter(self):
@@ -460,23 +516,98 @@ class Daten(GObject.Object):
 
     # ================================================================ Verbindungen
     def client(self, uid):
-        """Offener Kalender; nur aus Nebenfäden rufen"""
-        with self._sperren[uid]:
-            c = self.clients.get(uid)
-            if c:
-                return c
-            k = self.kalender.get(uid)
-            if not k:
-                raise KeyError(uid)
-            c = ECal.Client.connect_sync(k.quelle, ART[k.art], OHNE_WARTEN, None)
-            z = I.Timezone.get_builtin_timezone(ical.ortszone().key)
-            if z:
-                c.set_default_timezone(z)
-            self._zusehen(uid, c)
-            self.clients[uid] = c
-            k.schreibbar = not c.is_readonly()
-            GLib.idle_add(self._beobachten, uid, c)
+        """Offener Kalender; nur aus Nebenfäden rufen. Geht er nicht rechtzeitig auf: GLib.Error"""
+        c = self.clients.get(uid)
+        if c:
             return c
+        try:
+            return self._oeffnen(uid).result(GEDULD)
+        except concurrent.futures.TimeoutError:
+            raise GLib.Error(_("Der Kalender wird noch geladen. Bitte später noch einmal versuchen."), "boskoop-kalender", 1) from None
+
+    def _oeffnen(self, uid):
+        """Öffnet jeden Kalender einmal und in einem eigenen Faden: einer, der hängt, hält so keinen anderen auf"""
+        with self._sperre:
+            z = self._geht_auf.get(uid)
+            if z:
+                return z
+            z = self._geht_auf[uid] = concurrent.futures.Future()
+
+        def lauf():
+            c = fehler = None
+            try:
+                c = self.clients.get(uid) or self._verbinden(uid)
+            except Exception as f:      # noqa: BLE001 - jeder Fehler gehört dem, der wartet
+                fehler = f
+            with self._sperre:
+                self._geht_auf.pop(uid, None)
+            z.set_exception(fehler) if fehler else z.set_result(c)
+        _nebenher(lauf)
+        return z
+
+    def _verbinden(self, uid):
+        k = self.kalender.get(uid)
+        if not k:
+            raise KeyError(uid)
+        c = ECal.Client.connect_sync(k.quelle, ART[k.art], OHNE_WARTEN, None)
+        z = I.Timezone.get_builtin_timezone(ical.ortszone().key)
+        if z:
+            c.set_default_timezone(z)
+        self._zusehen(uid, c)
+        self.clients[uid] = c
+        GLib.idle_add(self._beobachten, uid, c)
+        return c
+
+    def _lesen(self, uid, arbeit, fertig, still=False):
+        """arbeit() in der Reihe dieses Kalenders. Solange der Dienst einen Kalender abgleicht, beantwortet er keine Fragen dazu, und
+        das erste Mal kann bei iCloud viele Minuten dauern: Das merken nur dieser Kalender und sein Zeichen in der Seitenleiste."""
+        self._wartet[uid] = self._wartet.get(uid, 0) + 1
+        if self._wartet[uid] == 1:
+            lauf = self._lauf[uid] = self._lauf.get(uid, 0) + 1
+
+            def zu_lang():
+                if self._wartet.get(uid) and self._lauf.get(uid) == lauf and uid in self.kalender and not self.zu:
+                    self.laedt.add(uid)
+                    self.emit("kalender")
+                    self._melden("aufgaben" if self.kalender[uid].aufgaben else "termine")
+                return False
+            GLib.timeout_add(int(GEDULD * 1000), zu_lang)
+
+        def da(erg, fehler):
+            self._wartet[uid] -= 1
+            if not self._wartet[uid] and uid in self.laedt:
+                self.laedt.discard(uid)
+                self.emit("kalender")
+            fertig(erg, fehler)
+
+        def offen(fehler):
+            if self.zu:
+                return False
+            if fehler:
+                da(None, fehler)
+            else:
+                self._los(arbeit, da, still=still, faeden=self._reihen.setdefault(uid, Faeden(1)))
+            return False
+        if uid in self.clients:
+            offen(None)
+        else:
+            self._oeffnen(uid).add_done_callback(lambda z: GLib.idle_add(offen, z.exception()))
+
+    def _alle(self, uids, arbeit, geduld):
+        """[arbeit(uid)] von allen Kalendern gleichzeitig; wer nicht rechtzeitig antwortet oder scheitert, fehlt. Nebenfaden."""
+        zettel = []
+        for u in uids:
+            z = concurrent.futures.Future()
+
+            def lauf(u=u, z=z):
+                try:
+                    z.set_result(arbeit(u))
+                except Exception as f:      # noqa: BLE001 - ein Kalender darf die anderen nicht aufhalten
+                    z.set_exception(f)
+            _nebenher(lauf)
+            zettel.append(z)
+        concurrent.futures.wait(zettel, geduld)
+        return [z.result() for z in zettel if z.done() and not z.exception()]
 
     def _zusehen(self, uid, c):
         """Änderungen melden lassen, und zwar bevor zum ersten Mal gelesen wird: sonst fällt dazwischen etwas durch"""
@@ -499,7 +630,10 @@ class Daten(GObject.Object):
         """Änderungen von anderswo (iPhone, anderes Programm) melden sich selbst"""
         GObject.Object.connect(c, "backend-died", lambda *_a: self._gestorben(uid))
         GObject.Object.connect(c, "notify::readonly", lambda *_a: self._nur_lesen(uid, c))
-        self._nur_lesen(uid, c)
+        if c.is_readonly():                 # gleich nach dem Öffnen stimmt das oft noch nicht
+            GLib.timeout_add(500, lambda: self._nur_lesen(uid, c) and False)
+        else:
+            self._nur_lesen(uid, c)
         self.emit("kalender")
         return False
 
@@ -536,13 +670,7 @@ class Daten(GObject.Object):
         uids = [k.uid for k in self.kalender.values() if k.sichtbar]
 
         def arbeit():
-            for u in uids:
-                try:
-                    c = self.client(u)
-                    if c.check_refresh_supported():
-                        c.refresh_sync(None)
-                except (GLib.Error, KeyError):
-                    pass
+            self._alle(uids, lambda u: self.clients[u].check_refresh_supported() and self.clients[u].refresh_sync(None), GEDULD)
             time.sleep(0.6)
         self._los(arbeit, lambda *_a: fertig and fertig())
         for q in self.sammlungen():
@@ -577,7 +705,7 @@ class Daten(GObject.Object):
 
     def geladen(self, von, bis):
         return self.registry is not None and all(
-            m in self.cache.get(k.uid, {}) or k.uid in self.nicht_erreichbar
+            m in self.cache.get(k.uid, {}) or k.uid in self.nicht_erreichbar or k.uid in self.laedt
             for k in self.kalender.values() if k.sichtbar and not k.aufgaben for m in monate(von, bis))
 
     def _monat_holen(self, uid, m, nochmal=False):
@@ -599,12 +727,13 @@ class Daten(GObject.Object):
                 self.nicht_erreichbar[uid] = (getattr(fehler, "message", str(fehler)), time.time())
                 if neu:
                     self.emit("kalender")
+                    self._melden("termine")
                 return
             if self.nicht_erreichbar.pop(uid, None):
                 self.emit("kalender")
             self.cache.setdefault(uid, {})[m] = liste
             self._melden("termine")
-        self._los(lambda: self.vorkommen(uid, a, b), fertig, still=nochmal)
+        self._lesen(uid, lambda: self.vorkommen(uid, a, b), fertig, still=nochmal)
 
     def _melden(self, signal):
         """mehrere Antworten kurz hintereinander: einmal neu zeichnen"""
@@ -707,7 +836,7 @@ class Daten(GObject.Object):
                 self.nicht_erreichbar.pop(uid, None)
                 self.liste_aufgaben[uid] = liste
                 self._melden("aufgaben")
-        self._los(arbeit, fertig, still=True)
+        self._lesen(uid, arbeit, fertig, still=True)
 
     def aufgaben(self, erledigte=False):
         aus = [t for k in self.kalender.values() if k.aufgaben and k.sichtbar
@@ -761,13 +890,7 @@ class Daten(GObject.Object):
             return aus
 
         def arbeit():
-            aus = []
-            for u in kals:
-                try:
-                    aus += einer(u)
-                except (GLib.Error, KeyError):
-                    continue
-            return aus
+            return [t for li in self._alle(kals, einer, 5) for t in li]
 
         def da(liste, _fehler):
             liste = liste or []
@@ -788,7 +911,7 @@ class Daten(GObject.Object):
                 e.regel = ical.lesen(comps[0]).regel
             e.kal = termin.kal
             return e
-        self._los(arbeit, fertig, still=True)
+        self._los(arbeit, fertig, still=True, faeden=SOFORT)
 
     def finden(self, kennung, fertig):
         """Termin zu „Kalender|uid|Vorkommen“ (aus Widgets und Erinnerungen): fertig(termin, fehler)"""
@@ -815,20 +938,20 @@ class Daten(GObject.Object):
             tag = tag.date() if isinstance(tag, datetime.datetime) else tag
             alle = [t for t in self.vorkommen(kal, tag - EIN_TAG * 35, tag + EIN_TAG * 35) if t.uid == uid]
             return next((t for t in alle if t.rid == rid), alle[0] if alle else None)
-        self._los(arbeit, fertig)
+        self._los(arbeit, fertig, faeden=SOFORT)
 
     def text_von(self, termin, fertig):
         """Der ganze Eintrag als .ics-Text"""
         def arbeit():
             return ical.zusammen([ical.aus_text(x) for x in zustand(self.client(termin.kal), termin.uid)])
-        self._los(arbeit, fertig, still=True)
+        self._los(arbeit, fertig, still=True, faeden=SOFORT)
 
     def ganzer_kalender(self, uid, fertig):
         """Alles aus einem Kalender als .ics-Text"""
         def arbeit():
             ok, comps = self.client(uid).get_object_list_sync("#t", None)
             return ical.zusammen(comps or [], name=self.kalender[uid].name)
-        self._los(arbeit, fertig)
+        self._los(arbeit, fertig, faeden=SOFORT)
 
     # ================================================================ Schreiben
     def _schreiben(self, planen, fertig=None, merken=True):
@@ -853,11 +976,13 @@ class Daten(GObject.Object):
                     self._geaendert(uid, gleich=True)
             if fertig:
                 fertig(s, fehler)
-        self._los(arbeit, da)
+        self._los(arbeit, da, faeden=SOFORT)
 
     def _ausfuehren(self, s):
         """Alle Teile schreiben; scheitert einer, werden die davor zurückgenommen"""
         getan = []
+        with self._sperre:
+            self._schreibt += 1
         try:
             for i, (k, uid, vorher, nachher) in enumerate(s.teile):
                 neu_uid = zustand_schreiben(self.client(k), uid, vorher, nachher)
@@ -873,6 +998,9 @@ class Daten(GObject.Object):
                 except GLib.Error:
                     pass
             raise
+        finally:
+            with self._sperre:
+                self._schreibt -= 1
 
     def widerrufen(self, fertig=None):
         self._gehen(self._fertig, self._zurueck, fertig)
@@ -897,7 +1025,7 @@ class Daten(GObject.Object):
             self.emit("schritte")
             if fertig:
                 fertig(s, fehler)
-        self._los(arbeit, da)
+        self._los(arbeit, da, faeden=SOFORT)
         self.emit("schritte")
 
     def widerrufbar(self):
