@@ -25,6 +25,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/Xpresent.h>
+#include <X11/extensions/Xrandr.h>
 #include <X11/extensions/dpms.h>
 
 #include "zeichnen.h"
@@ -86,7 +87,8 @@ static void kasten(int x, int y, int b, int h, int c)
 /* ---- Was gerade zu sehen ist ---- */
 static const Fenster *F;
 static uint8_t gezeigt[MAXH][MAXB], schwelle[MAXH][MAXB];
-static Leinwand anhang = {.ox = 96, .oy = 80};      /* Zeiger und was er zieht; Spitze liegt bei ox, oy */
+static Leinwand anhang = {.ox = 32, .oy = 32};      /* Zeiger und was er zieht; Spitze liegt bei ox, oy */
+enum { kasten_x0 = 0, kasten_x1 = 64, kasten_y0 = 0, kasten_y1 = 64 };     /* mehr Platz braucht keiner (Spielkarte: 25 x 36) */
 static int anhang_x, anhang_y, anhang_da;
 static int felder_b, felder_h;                                  /* Leinwand dieses Fensters samt Rand, in Feldern */
 
@@ -119,7 +121,7 @@ static int auffrischen(void)
     if (da) {                                                   /* Zeiger zusammensetzen */
         ax = (int)lroundf((buehne.x + RAND) * N), ay = (int)lroundf((buehne.y + RAND) * N);
         frisch.ox = anhang.ox, frisch.oy = anhang.oy;
-        memset(frisch.z, 0, sizeof frisch.z);
+        memset(frisch.z, 0, kasten_y1 * sizeof frisch.z[0]);
         ziel = &frisch;
         if (last) {
             ziel->ox -= last_dx, ziel->oy -= last_dy;
@@ -129,14 +131,14 @@ static int auffrischen(void)
         bild(-buehne.form->sx, -buehne.form->sy, buehne.form->bild);
         ziel = &flaeche;
     }
-    int bewegt = da != anhang_da || (da && (ax != anhang_x || ay != anhang_y || memcmp(frisch.z, anhang.z, sizeof frisch.z)));
+    int bewegt = da != anhang_da || (da && (ax != anhang_x || ay != anhang_y || memcmp(frisch.z, anhang.z, kasten_y1 * sizeof frisch.z[0])));
     static int baute = -1;
     int stufe = (int)(bau * 250) * 2 + baut_ab;
     if (stufe != baute) bewegt = 1;
     baute = stufe;
 
     /* Felder unter dem alten Zeiger gelten als unbekannt, wenn er sich bewegt oder darunter etwas neu ist */
-#define UNTER(tun) for (int j = 0; j < MAXH; j++) for (int i = 0; i < MAXB; i++) if (anhang.z[j][i]) \
+#define UNTER(tun) for (int j = kasten_y0; j < kasten_y1; j++) for (int i = kasten_x0; i < kasten_x1; i++) if (anhang.z[j][i]) \
         for (int v = 0; v < 2; v++) for (int u = 0; u < 2; u++) { \
             int x = (anhang_x + (i - anhang.ox) * N + u * (N - 1)) / N, y = (anhang_y + (j - anhang.oy) * N + v * (N - 1)) / N; \
             if (x >= 0 && y >= 0 && x < felder_b && y < felder_h) { tun; } }
@@ -147,7 +149,7 @@ static int auffrischen(void)
     }
     if (anhang_da && bewegt) UNTER(gezeigt[y][x] = UNBEKANNT)
 
-    for (int y = 0; y < felder_h; y++) for (int x = 0; x < felder_b;) {
+    for (int y = 0; y < felder_h; y++) for (int x = bau >= 1 && !memcmp(gezeigt[y], flaeche.z[y], felder_b) ? felder_b : 0; x < felder_b;) {
         int c = sichtbar(x, y) ? flaeche.z[y][x] : NICHTS, x0 = x;
         if (c == gezeigt[y][x]) { x++; continue; }
         while (x < felder_b && gezeigt[y][x] != c && (sichtbar(x, y) ? flaeche.z[y][x] : NICHTS) == c) gezeigt[y][x++] = c;
@@ -157,9 +159,9 @@ static int auffrischen(void)
     for (int c = 0; c < 3; c++) abschicken(c);
 
     if (da && bewegt) {
-        memcpy(anhang.z, frisch.z, sizeof anhang.z);
+        memcpy(anhang.z, frisch.z, kasten_y1 * sizeof frisch.z[0]);
         anhang_x = ax, anhang_y = ay;
-        for (int j = 0; j < MAXH; j++) for (int i = 0; i < MAXB; i++) {
+        for (int j = kasten_y0; j < kasten_y1; j++) for (int i = kasten_x0; i < kasten_x1; i++) {
             int c = anhang.z[j][i], i0 = i;
             if (!c) continue;
 #define ZX(k) (ax + ((k) - anhang.ox) * N)
@@ -261,11 +263,14 @@ static int schritt(void)
     return bau > 0;
 }
 
+static double skala = 1;                                        /* Bildschirmpixel je X-Pixel; nicht 1, wenn die Anzeige umrechnet */
 static void masse(int b, int h)
 {
     breite = GROESSER(b, 1), hoehe = GROESSER(h, 1);
     N = KLEINER(breite / 300, hoehe / 184);                     /* so gross, dass Platz zum Wandern bleibt */
     if (N < 1) N = 1;
+    for (int n = N; n * 3 > N * 2; n--)                         /* auch am umgerechneten Bildschirm ganze Pixel je Feld */
+        if (fabs(n * skala - lround(n * skala)) < 0.01) { N = n; break; }
 }
 
 /* ---- X11 ---- */
@@ -285,6 +290,30 @@ static int regler_bewegung(void)                                /* XSETTINGS: Gt
             if (!memcmp(d + i, S, sizeof S - 1) && d[i - 4] == 0 && d[i - 2] == sizeof S - 1) an = d[i + 24] != 0;
     XFree(d);
     return an;
+}
+
+/* "Mehr Platz" in den Anzeige-Einstellungen: X zeichnet z. B. 2880 Pixel, der Bildschirm zeigt sie auf 2560. */
+static double skala_lesen(void)
+{
+    int x = 0, y = 0, b, a;
+    Window w;
+    double s = 1;
+    if (!XRRQueryExtension(dpy, &a, &b)) return 1;
+    XTranslateCoordinates(dpy, win, DefaultRootWindow(dpy), 0, 0, &x, &y, &w);
+    XRRScreenResources *r = XRRGetScreenResourcesCurrent(dpy, DefaultRootWindow(dpy));
+    for (int i = 0; r && i < r->ncrtc; i++) {
+        XRRCrtcInfo *c = XRRGetCrtcInfo(dpy, r, r->crtcs[i]);
+        XRRCrtcTransformAttributes *t = NULL;
+        if (c && c->mode && x >= c->x && y >= c->y && x < c->x + (int)c->width && y < c->y + (int)c->height
+            && XRRGetCrtcTransform(dpy, r->crtcs[i], &t) && t) {
+            double m = XFixedToDouble(t->currentTransform.matrix[0][0]);
+            if (m > 0.1 && m < 10) s = 1 / m;
+        }
+        if (t) XFree(t);
+        if (c) XRRFreeCrtcInfo(c);
+    }
+    if (r) XRRFreeScreenResources(r);
+    return s;
 }
 
 static void lager_neu(void)
@@ -418,6 +447,7 @@ int main(int argc, char **argv)
     XSetGraphicsExposures(dpy, gc, False);
     XWindowAttributes wa;
     XGetWindowAttributes(dpy, win, &wa);
+    skala = skala_lesen();
     masse(wa.width, wa.height);
     ruhig = standbild || !regler_bewegung();
 
@@ -453,6 +483,7 @@ int main(int argc, char **argv)
                 XEvent e;
                 XNextEvent(dpy, &e);
                 if (e.type == ConfigureNotify && (e.xconfigure.width != breite || e.xconfigure.height != hoehe)) {
+                    skala = skala_lesen();
                     masse(e.xconfigure.width, e.xconfigure.height);
                     TAKT_WAEHLEN();
                     teiler = 0;
@@ -506,8 +537,8 @@ int main(int argc, char **argv)
         if (bericht && uhrzeit() - bericht_ab >= 5) {
             struct timespec c;
             clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c);
-            printf("%s: %.1f Schritte/s, verspaetet %d, %.1f Hz, N=%d, Rechenzeit gesamt %.2f s%s\n", F->name,
-                   gezaehlt / (uhrzeit() - bericht_ab), spaet, hz, N, c.tv_sec + c.tv_nsec / 1e9, present && stumm < 3 ? "" : " (Uhr)");
+            printf("%s: %.1f Schritte/s, verspaetet %d, %.1f Hz, N=%d x %.3f, Rechenzeit gesamt %.2f s%s\n", F->name,
+                   gezaehlt / (uhrzeit() - bericht_ab), spaet, hz, N, skala, c.tv_sec + c.tv_nsec / 1e9, present && stumm < 3 ? "" : " (Uhr)");
             fflush(stdout);
             gezaehlt = spaet = 0, bericht_ab = uhrzeit();
         }

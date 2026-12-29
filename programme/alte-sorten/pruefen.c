@@ -1,5 +1,5 @@
 /* Prueft den Bildschirmschoner ohne Bildschirm:  cc -O2 -fsanitize=address,undefined -o /tmp/p pruefen.c -lX11 -lXext
-   -lXpresent -lm && /tmp/p [0-3]
+   -lXpresent -lXrandr -lm && /tmp/p [0-3]
    Laesst jedes Fenster ganz durchlaufen und sieht nach:
    1. nur Schwarz und eine Farbe; ohne Zeiger ist jedes Feld ein volles Quadrat aus N x N Pixeln
    2. das nur teilweise nachgemalte Bild ist gleich dem vollstaendig neu gemalten (keine Spuren vom Mauszeiger)

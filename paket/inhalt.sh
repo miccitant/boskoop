@@ -401,7 +401,7 @@ put $TO/boskoop-stromton.desktop  etc/xdg/autostart/boskoop-stromton.desktop 644
 
 # ---------- Bildschirmschoner "Alte Sorten" (alte Linux-Oberflaechen, siehe programme/alte-sorten/LIESMICH.md) ----------
 AS=$C/programme/alte-sorten
-cc -O2 -o "$BAU/boskoop-alte-sorten" "$AS/boskoop-alte-sorten.c" -lX11 -lXext -lXpresent -lm
+cc -O2 -o "$BAU/boskoop-alte-sorten" "$AS/boskoop-alte-sorten.c" -lX11 -lXext -lXpresent -lXrandr -lm
 put "$BAU/boskoop-alte-sorten"       usr/libexec/xfce4-screensaver/boskoop-alte-sorten 755
 put $AS/boskoop-alte-sorten.desktop  usr/share/applications/screensavers/boskoop-alte-sorten.desktop 644
 
