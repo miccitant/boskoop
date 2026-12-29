@@ -5182,7 +5182,7 @@ def bereich_dock(fenster):
             unter=_("Den Zeiger in die Ecke fahren. Das ersetzt, was dort bisher eingestellt ist."))
         s.pack_start(gruppe(
             auswahl(_("Taste"), tasten, taste, fensterbrett_taste_setzen,
-                    unter=_("Einmal drücken öffnet, noch einmal schließt. Für ⌥ die linke Taste nehmen.")),
+                    unter=_("Einmal drücken öffnet, noch einmal schließt.")),
             ecken_zeilen["fensterbrett"],
             titel=_("Fensterbrett öffnen"),
             fuss=_("Über die Lupe und den Obstkorb geht es immer: einfach „Fensterbrett“ tippen.")), False, False, 0)

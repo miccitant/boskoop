@@ -313,6 +313,14 @@ else:
     pruefe("Verspätete Wiederholung zählt nicht", len(fenster("Fensterbrett")), 1)
     rufen(ms())
     pruefe("Noch einmal drücken schließt", fenster("Fensterbrett"), [])
+    rufen(ms())
+    griff = subprocess.run([sys.executable, "-c", "import ctypes,time\nx=ctypes.CDLL('libX11.so.6')\nx.XOpenDisplay.restype=ctypes.c_void_p\n"
+                            "d=ctypes.c_void_p(x.XOpenDisplay(None))\nx.XDefaultRootWindow.restype=ctypes.c_ulong\n"
+                            "print(x.XGrabKeyboard(d,ctypes.c_ulong(x.XDefaultRootWindow(d)),0,1,1,ctypes.c_ulong(0)))\nx.XFlush(d)\ntime.sleep(.6)"],
+                           capture_output=True, text=True).stdout.strip()
+    pruefe("Kurzbefehl-Taste nimmt den Fokus: bleibt offen", (griff, len(fenster("Fensterbrett"))), ("0", 1))
+    rufen(ms())
+    pruefe("Danach schließt die Taste", fenster("Fensterbrett"), [])
     rufen("--bibliothek")
     time.sleep(1.5)
     pruefe("Bibliothek offen", len(fenster("Widgets")), 1)
