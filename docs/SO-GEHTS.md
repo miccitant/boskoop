@@ -122,6 +122,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Teilen im Rechtsklick | Rechtsklick auf Dateien, „Teilen“: Mail, Brieftaube oder iPhone |
 | VoiceOver (⌘F5) | Vorleser (⌘F5) |
 | Vorschau | Schaukasten (öffnet PDFs und Bilder per Doppelklick) |
+| Sammelalbum (1984 bis Mac OS 9) | Sammelalbum: Texte, Bilder und Links hineinziehen oder ⌘V, bei Bedarf wieder herausziehen |
 | App Store | App Store (im Menü), dazu der Pflücker für Programme von GitHub |
 | Systemeinstellungen | Einstellungen (im Menü) |
 | Safari | Firefox |
