@@ -18,7 +18,7 @@ import sys
 import urllib.parse
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Gdk, GdkPixbuf
+from gi.repository import Gtk, GLib, Gdk, GdkPixbuf, Gio
 
 
 # Ausgangstexte sind Deutsch, andere Sprachen aus /usr/share/locale/<sprache>/LC_MESSAGES/boskoop.mo
@@ -261,6 +261,20 @@ def festplatte():
     return "\n".join(z.strip() for z in zeilen)
 
 
+def ladestand():
+    """wie im Akku-Menü oben rechts (upower); manche Akkus melden selbst ein paar Prozent anders"""
+    try:
+        v = Gio.DBusProxy.new_for_bus_sync(
+            Gio.BusType.SYSTEM, Gio.DBusProxyFlags.DO_NOT_CONNECT_SIGNALS, None, "org.freedesktop.UPower",
+            "/org/freedesktop/UPower/devices/DisplayDevice", "org.freedesktop.UPower.Device",
+            None).get_cached_property("Percentage")
+        if v is not None and v.unpack() > 0:
+            return str(int(round(v.unpack())))
+    except GLib.Error:
+        pass
+    return lies("/sys/class/power_supply/BAT0/capacity")
+
+
 def akku():
     b = "/sys/class/power_supply/BAT0/"
     if not os.path.isdir(b):
@@ -272,7 +286,7 @@ def akku():
     if lies(b + "cycle_count") not in ("", "0"):
         zeilen.append((_("Ladezyklen"), lies(b + "cycle_count")))
     if lies(b + "capacity"):
-        zeilen.append((_("Ladestand"), lies(b + "capacity") + " %"))
+        zeilen.append((_("Ladestand"), ladestand() + " %"))
     return zeilen
 
 

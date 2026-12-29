@@ -531,6 +531,31 @@ netzteil_steckt (void)
   return an;
 }
 
+/* Ladestand wie im Akku-Menue und in den Systemeinstellungen (upower), sonst der Wert des Akkus selbst: Smart
+ * Batteries der MacBooks 2006-2008 melden selbst z. B. 83 %, wenn upower aus Ladung/Voll 85 % rechnet. */
+static int
+akku_prozent (const char *selbst)
+{
+  int p = atoi (selbst);
+  GDBusConnection *c = g_bus_get_sync (G_BUS_TYPE_SYSTEM, NULL, NULL);
+  if (!c) return p;
+  GVariant *a = g_dbus_connection_call_sync (c, "org.freedesktop.UPower", "/org/freedesktop/UPower/devices/DisplayDevice",
+                                             "org.freedesktop.DBus.Properties", "Get",
+                                             g_variant_new ("(ss)", "org.freedesktop.UPower.Device", "Percentage"),
+                                             G_VARIANT_TYPE ("(v)"), G_DBUS_CALL_FLAGS_NO_AUTO_START, 300, NULL, NULL);
+  if (a)
+    {
+      GVariant *v = NULL;
+      g_variant_get (a, "(v)", &v);
+      if (g_variant_is_of_type (v, G_VARIANT_TYPE_DOUBLE) && g_variant_get_double (v) > 0)
+        p = (int) lround (g_variant_get_double (v));
+      g_variant_unref (v);
+      g_variant_unref (a);
+    }
+  g_object_unref (c);
+  return p;
+}
+
 static gchar *
 akku_text (void)
 {
@@ -546,8 +571,9 @@ akku_text (void)
         {
           g_file_get_contents (f2, &s, NULL, NULL);
           if (s) g_strstrip (s);
-          aus = g_strdup_printf ("%d %%  ·  %s", atoi (k),
-                                 !s ? "" : !strcmp (s, "Charging") ? _("Lädt") : (!strcmp (s, "Full") && atoi (k) >= 95) ? _("Voll")
+          int pz = akku_prozent (k);
+          aus = g_strdup_printf ("%d %%  ·  %s", pz,
+                                 !s ? "" : !strcmp (s, "Charging") ? _("Lädt") : (!strcmp (s, "Full") && pz >= 95) ? _("Voll")
                                  : (!strcmp (s, "Not charging") || !strcmp (s, "Full")) ? _("Am Netzteil")
                                  : netzteil_steckt () ? _("Netzteil reicht nicht") : _("Akku"));
         }
