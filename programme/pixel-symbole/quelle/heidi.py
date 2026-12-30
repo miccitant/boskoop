@@ -8,15 +8,26 @@
 #   5. Schief mit System: links und rechts weichen um ein Modul voneinander ab.
 #   6. Eine Farbe fuer die Figur, hoechstens ein Akzent, auf ruhiger runder Kachel. Keine Raute.
 #   7. Von Hand: jede Kante sitzt bis zu einem Achtel Modul daneben (fest ausgewuerfelt, nicht zufaellig).
+#   8. Heidis Hand: aus der Naehe sind die Ecken rund, die Kanten kippen und zittern leicht. Gemessen am Foto
+#      des Buttons (siehe hand.py).
 # Ein Motiv ist ein Zeichenbild: '#' ist die Figur, andere Zeichen sind Akzente, '.' ist leer.
 import hashlib
+import json
+import os
 
+from hand import von_hand, weich
+
+HAND = 1  # wie stark Heidis Hand zu sehen ist: 1 = wie am Button gemessen, 0 = mit dem Lineal
 M = 8  # ein Modul in Einheiten; 1 Einheit = 4 von 512 (128er-Feld), die Kachel reicht von 7 bis 121
 
 # Heidis Apfel (nach dem Button), Rechtecke in Viertelblock-Einheiten, 49 x 54. Sein Modul sind 5 davon.
 APFEL = [(16, 0, 20, 5), (21, 6, 25, 10), (30, 1, 45, 11), (25, 11, 36, 21), (6, 16, 19, 21), (36, 17, 44, 22),
          (0, 21, 44, 34), (44, 21, 49, 35), (6, 34, 44, 48), (10, 48, 25, 53), (31, 48, 40, 54), (40, 48, 44, 50),
          (25, 48, 31, 49)]
+
+# Der wahre Umriss desselben Apfels vom Foto des Buttons, in Modulen
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'apfel.json')) as _f:
+    KONTUR = json.load(_f)
 
 ROST, ORANGE, GOLD, CREME, DUNKEL = '#a8352a', '#dc7a2f', '#f4bd45', '#fff4dc', '#241519'
 VIOLETT, BLAU, HIMMEL, PETROL, MINZE, TANNE = '#4c259c', '#2357b6', '#4a96e0', '#1c6a66', '#2f9a86', '#2c7748'
@@ -33,6 +44,9 @@ def _z(v):
 
 def apfel(ox, oy, farbe=CREME, k=M / 5):
     """Heidis Apfel im Original, ein Pfad. k = 8/5 bringt sein Modul auf das Modul aller Symbole."""
+    if HAND:
+        d = ''.join(weich([(ox + (a + 4.9) * 5 * k, oy + (b + 5.4) * 5 * k) for a, b in z]) for z in KONTUR)
+        return f'<path d="{d}" fill="{farbe}"/>'
     d = ''.join(f'M{_z(ox + a * k)} {_z(oy + b * k)}H{_z(ox + c * k)}V{_z(oy + e * k)}H{_z(ox + a * k)}Z'
                 for a, b, c, e in APFEL)
     return f'<path d="{d}" fill="{farbe}"/>'
@@ -90,6 +104,9 @@ def _pfad(zellen, saat, ox, oy):
         for i in range(len(l)):
             a, b = pos[i], pos[(i + 1) % len(l)]
             pts.append((a[1] if a[0] == 'x' else b[1], a[1] if a[0] == 'y' else b[1]))
+        if HAND:
+            d += weich(von_hand(pts, M, saat, HAND))
+            continue
         d += 'M' + 'L'.join(f'{x * 4} {y * 4}' for x, y in pts) + 'Z'
     return d
 

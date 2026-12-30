@@ -21,6 +21,11 @@ Apfel gemessen (10 mal 11 Module, 13 Blöcke):
    Kachel. Ordner, Papierkorb und Computer stehen ohne Kachel.
 7. **Von Hand.** Jede Kante sitzt bis zu einem Achtel Modul daneben. Das ist fest ausgewürfelt, nicht zufällig:
    dasselbe Motiv sieht immer gleich aus.
+8. **Heidis Hand.** Aus der Nähe sind die Ecken rund, die Kanten kippen und zittern leicht, so wie am echten
+   Button. Die Werte stammen aus der Messung am Foto vom 30.12.2026: Eckradius im Mittel 0,19 Module, Kanten
+   3,2 Grad gekippt, Beulen bis 0,1 Module. `quelle/hand.py` rechnet das aus, `HAND` in `quelle/heidi.py` stellt
+   die Stärke ein (1 wie am Button, 0 mit dem Lineal). Heidis Apfel in Obstkorb, App-Laden und Einmachglas ist
+   der wahre Umriss vom Foto (`quelle/apfel.json`).
 
 **Keine Raute.** Die gewebte Raute gehört nur zum Logo der Distribution, nie in ein Symbol.
 
