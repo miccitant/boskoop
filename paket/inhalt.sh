@@ -541,6 +541,12 @@ put $C/programme/pixel-symbole/symbole/pfluecker.svg usr/share/icons/hicolor/sca
 
 # ---------- Anmeldebildschirm aufgeräumt wie am Mac (slick-greeter-Vorgaben) ----------
 put $C/programme/anmeldung/90_boskoop-anmeldung.gschema.override  usr/share/glib-2.0/schemas/90_boskoop-anmeldung.gschema.override 644
+# Helligkeitstasten am Anmeldefenster; der Ausschaltknopf dort schickt schlafen statt sofort auszuschalten
+gcc -shared -fPIC -O2 -o "$BAU/libboskoop-sondertasten.so" "$C/programme/anmeldung/sondertasten.c" $(pkg-config --cflags --libs gtk+-3.0)
+put "$BAU/libboskoop-sondertasten.so" usr/lib/boskoop/libboskoop-sondertasten.so 644
+put $C/programme/anmeldung/boskoop-anmeldefenster usr/lib/boskoop/boskoop-anmeldefenster 755
+put $C/programme/anmeldung/lightdm-sondertasten.conf usr/share/lightdm/lightdm.conf.d/63-boskoop-sondertasten.conf 644
+put $C/programme/anmeldung/logind-ausschaltknopf.conf usr/lib/systemd/logind.conf.d/50-boskoop-ausschaltknopf.conf 644
 
 # ---------- Dock: Flatpak-Starter mit falscher Fensterklasse (z.B. Signal zeigte zwei Symbole) ----------
 put $C/programme/dock-zuordnung/boskoop-fensterklasse.trigger  usr/share/flatpak/triggers/boskoop-fensterklasse.trigger 755

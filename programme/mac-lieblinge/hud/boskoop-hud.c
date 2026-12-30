@@ -3,6 +3,7 @@
  *
  *   boskoop-hud lauter|leiser|stumm|heller|dunkler|tastatur-heller|tastatur-dunkler [fein]
  *   boskoop-hud spielen|vor|zurueck|stopp
+ *   boskoop-hud sichtbar      (fast dunkles Display auf ein Viertel stellen, ohne Kaestchen)
  *
  * spielen/vor/zurueck/stopp (Tasten F7-F9): steuern den Player, der gerade spielt (Spotify, Brave, ...),
  * ueber MPRIS auf dem Sitzungs-Bus, wie die Wiedergabetasten am Mac. Ohne Kaestchen (der Mac zeigt
@@ -409,6 +410,21 @@ ausfuehren (const char *was, int fein)
   return 1;
 }
 
+/* "sichtbar" (Ausschaltknopf in der Sperre): ein fast dunkles Display auf mindestens ein Viertel stellen.
+ * Ohne Kaestchen; ist es hell genug, passiert nichts. */
+static int
+licht_sichtbar (void)
+{
+  int max = 0, wert = 0;
+  gchar *name = licht_suchen ("backlight", &max, &wert, NULL);
+  if (!name) return 1;
+  g_free (name);
+  /* bis zur vierten von 16 Stufen; das Ende der Schleife haengt nicht davon ab, ob das Setzen klappt */
+  for (int i = (int) round ((double) wert / max * SCHRITTE); i < SCHRITTE / 4; i++)
+    if (!licht_aendern ("backlight", NULL, +1, 0)) return 1;
+  return 0;
+}
+
 /* ------------------------------------------------------------------ Zeichnen */
 static void
 rund_rechteck (cairo_t *cr, double x, double y, double b, double hh, double r)
@@ -686,6 +702,7 @@ main (int argc, char **argv)
     }
   int m = medien (argv[1]);
   if (m >= 0) return m;
+  if (!strcmp (argv[1], "sichtbar")) return licht_sichtbar ();
   int fein = argc > 2 && !strcmp (argv[2], "fein");
   setlocale (LC_ALL, "");
   bindtextdomain ("boskoop", getenv ("BOSKOOP_LOCALEDIR") ? getenv ("BOSKOOP_LOCALEDIR") : "/usr/share/locale");

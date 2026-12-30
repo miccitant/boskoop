@@ -25,6 +25,7 @@
 #include "alt.h"
 #include "dialog.h"
 #include "sperre-merkhilfe.h"
+#include "sperre-tasten.h"
 
 static void
 setzen (gchar **feld, const gchar *wert)
@@ -319,6 +320,10 @@ gtk_module_init (gint *argc, gchar ***argv)
   drehrad_dreht_immer ();
   hinweise_wie_am_mac ();
   merkhilfe_bleibt ();
+  /* Nur im Bildschirmschoner selbst: er hat die Tastatur und reicht Tasten an die Abfrage (eigenes Programm)
+   * weiter, dort kaemen sie sonst ein zweites Mal an */
+  if (g_strcmp0 (g_get_prgname (), "xfce4-screensaver") == 0)
+    sondertasten_an (FALSE);
 
   if (gdk_screen_get_default ())
     {

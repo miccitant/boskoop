@@ -1,0 +1,7 @@
+#!/bin/sh
+# Startet das Anmeldefenster (lightdm greeter-wrapper) mit den Sondertasten von boskoop.
+# Fehlt das Modul, laeuft das Anmeldefenster ganz normal; GTK meldet ein fehlendes Modul nur.
+M=/usr/lib/boskoop/libboskoop-sondertasten.so
+[ -r "$M" ] && export GTK3_MODULES="${GTK3_MODULES:+$GTK3_MODULES:}$M"
+[ -x /usr/lib/lightdm/lightdm-greeter-session ] && exec /usr/lib/lightdm/lightdm-greeter-session "$@"
+exec "$@"
