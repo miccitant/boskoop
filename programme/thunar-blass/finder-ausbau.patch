@@ -2411,7 +2411,7 @@
 +boskoop_brieftaube (ThunarWindow *window)
 +{
 +  if (boskoop_localsend_da ())
-+    boskoop_leiste_starten (window, "flatpak", "run org.localsend.localsend_app", TRUE);
++    boskoop_leiste_starten (window, "boskoop-teilen", "brieftaube", TRUE);
 +}
 +
 +

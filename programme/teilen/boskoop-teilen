@@ -111,7 +111,8 @@ def brieftaube(dateien):
     if not any(os.path.isdir(os.path.join(b, "app", LOCALSEND)) for b in
                ("/var/lib/flatpak", os.path.expanduser("~/.local/share/flatpak"))):
         return starten(["boskoop-brieftaube-iphone", "--app"])      # erklaert, wie man sie holt
-    befehl = ["flatpak", "run", LOCALSEND] + dateien
+    # Das Flatpak darf von sich aus nur "Downloads" lesen: @@ … @@ reicht genau diese Dateien hinein
+    befehl = ["flatpak", "run", "--file-forwarding", LOCALSEND, "@@"] + dateien + ["@@"]
     if shutil.which("boskoop-nach-vorn"):
         befehl = ["boskoop-nach-vorn", "-k", LOCALSEND] + befehl
     return starten(befehl)
