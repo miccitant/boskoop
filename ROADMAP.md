@@ -4,25 +4,28 @@
 
 Hier steht, woran wir arbeiten und was wir vorhaben. Das sind Pläne, keine Versprechen: Was gefällt und nützlich ist, kommt zuerst. Dir fehlt etwas? Schreib es in ein [💡 Wunsch-Formular](https://github.com/miccitant/boskoop/issues/new?template=2-wunsch.yml) oder gib einem bestehenden Wunsch ein 👍. Die Wünsche mit den meisten Daumen schauen wir uns zuerst an.
 
-Zuletzt aktualisiert: 16. Dezember 2026
+Zuletzt aktualisiert: 30. Dezember 2026
 
-## ✅ Gerade erschienen: boskoop 22.3.4
+## ✅ Gerade erschienen: boskoop 22.3.5
 
-- **Der USB-Stick spricht Deutsch:** Beim Einschalten wählst du „Deutsch“ oder „English“, schon zum Ausprobieren
-- **Auf eine externe Platte installieren:** macOS auf der eingebauten Festplatte bleibt unberührt
-- **Obstkorb wie das Launchpad,** Spürnase-Menü auch am Schreibtisch, Schreibtisch zeigen wie am Mac
-- **Systemeinstellungen** mit vielen neuen Seiten wie am Mac: WLAN, Erscheinungsbild, Displays, Mitteilungen, Fokus, Ton, Tastatur, Maus, Trackpad, Drucker
-- **Mac-Gefühl:** ruhiges Hüpfen im Dock, weich ein- und ausblendende Fenster, neue Töne, Sperrbild sofort nach dem Zuklappen, Start ohne Flackern
-- **Neuer Bildschirmschoner „Alte Sorten“** mit alten Linux-Oberflächen
+- **Eigener Kalender** für iCloud, Google, Microsoft, Nextcloud, Abos und Dateien, mit Aufgaben, Feiertagen und Erinnerungen
+- **43 Widgets** für den Schreibtisch und das neue Fensterbrett (⌥ F3, wie früher Dashboard)
+- **Neue Programme:** Zettelkasten für Notizen, Schaukasten für PDFs und Bilder, Knipskiste für Fotos und Videos mit Effekten, Sofakino für Filme, Musik und Fotos im Vollbild, Sammelalbum wie 1984
+- **Mehrere Bildschirme wie am Mac:** anstecken, anordnen, jeder hat seine Menüleiste, und das Dock kommt mit
+- **Softwareupdate mit einem Klick,** ohne Passwort, auf Wunsch automatisch, mit Update-Verlauf. Der Mac bleibt dabei bedienbar
+- **Spürnase:** Spalten (⌘3), Galerie (⌘4), neue anpassbare Symbolleiste, „Teilen“ im Rechtsklick, Rückgängig (⌘Z) auch beim Papierkorb im Dock
+- **Text aus Fotos und Bildschirmfotos kopieren,** im Schaukasten einfach mit der Maus markieren
+- **Schreibtische gleiten unter drei Fingern mit,** Vollbild-Programme bekommen einen eigenen Schreibtisch
+- **Tippen wie am Mac:** Akzente durch Gedrückthalten, Textersetzung, Zwischenablage-Verlauf (⌘4 in der Lupe), Wörterbuch (⌃⌘D), ⌥ zeigt in Menüs den verwandten Befehl
+- **Zwei Symbolsätze:** Pixel oder „Feinschliff“, gleich in der Willkommenstour wählbar, dazu 48 Profilbilder. Die Tour stellt auch alle neuen Programme vor
+- **Programme installieren per Doppelklick,** auch den Tor Browser, löschen im Obstkorb durch langes Drücken
+- **Firewall fragt wie am Mac,** Freigaben gelten nur in Netzen, die du als Zuhause merkst
+- **iPhone:** Fotos per Kabel laden und Dateien per QR-Code teilen, ohne App
+- **Wieder da, was Apple gestrichen hat:** Fenster einrollen (⌥-Doppelklick auf die Titelleiste) und ein Zeitplan zum Aufwachen und Schlafengehen
+- **Alte Macs:** sparsamer im Leerlauf, Seite „Leistung“, Ladelimit und iSight-Kamera auch für Macs von 2006 bis 2008
+- **Schönerer Start:** der Apfel erscheint gleich beim Einschalten, beim Installieren zeigt sich boskoop statt Linux Mint
 
-Seit 22.3.3 eingebaut: **boskoop-Updates über die Softwareaktualisierung** (ohne Neuinstallation), **⌘Tab wie am Mac**, eigene Menüs oben rechts für WLAN, Bluetooth, Akku und Ton, **Pflücker** für Programme von GitHub und **Setzling**, die Mac-App für den boskoop-Stick. Alle Neuerungen: [macfixer.org](https://macfixer.org/apps/boskoop/#versionen).
-
-## 🔨 Jetzt: Feinschliff für 22.3.5
-
-- **Neue Bilder** für GitHub und macfixer.org, mit den neuen Namen und Menüs
-- **Installieren ohne Mint-Diashow:** Während der Installation zeigt boskoop sich selbst statt Linux Mint
-- **Kleinigkeiten am Stick:** richtige Uhrzeit beim Ausprobieren, keine doppelten Symbole oben rechts
-- **⌘-Symbol** bleibt beim Wechsel zwischen Hell und Dunkel sichtbar
+Wer schon boskoop hat, bekommt das alles über das Softwareupdate, ohne Neuinstallation. Alle Neuerungen: [macfixer.org](https://macfixer.org/apps/boskoop/#versionen).
 
 ## 🧭 Als Nächstes
 
@@ -55,25 +58,28 @@ Hier sind wir unsicher, ob es sich lohnt. Sag uns mit einem 👍 im [💡 Wunsch
 
 What we're working on and what we have in mind. These are plans, not promises: whatever people like and find useful comes first. Missing something? Use the [💡 feature request form](https://github.com/miccitant/boskoop/issues/new?template=2-wunsch.yml) or give an existing request a 👍. We look at the ones with the most thumbs first.
 
-Last updated: 16 December 2026
+Last updated: 30 December 2026
 
-### ✅ Just released: boskoop 22.3.4
+### ✅ Just released: boskoop 22.3.5
 
-- **The USB stick speaks your language:** pick "Deutsch" or "English" when you switch on, already while trying boskoop
-- **Install to an external disk:** macOS on the internal drive stays untouched
-- **Fruit Basket like Launchpad,** Sniffer menu on the desktop too, show desktop like on the Mac
-- **System Settings** with many new Mac-like pages: Wi-Fi, Appearance, Displays, Notifications, Focus, Sound, Keyboard, Mouse, Trackpad, Printers
-- **Mac feel:** calm dock bounce, windows fade in and out softly, new sounds, lock screen right after closing the lid, startup without flicker
-- **New screen saver "Heirlooms"** with old Linux desktops
+- **Our own Calendar** for iCloud, Google, Microsoft, Nextcloud, subscriptions and files, with tasks, holidays and reminders
+- **43 widgets** for the desktop and the new Windowsill (⌥ F3, like Dashboard used to be)
+- **New apps:** Slip Box for notes, Showcase for PDFs and pictures, Snap Box for photos and videos with effects, Couch Cinema for movies, music and photos in full screen, Scrapbook like in 1984
+- **Several displays like on a Mac:** plug in, arrange, each has its own menu bar, and the Dock follows you
+- **Software Update with one click,** no password, automatic if you like, with Update History. You can keep using the Mac meanwhile
+- **Sniffer:** columns (⌘3), gallery (⌘4), a new toolbar you can customise, "Share" in the right-click menu, and Undo (⌘Z) also for the trash in the Dock
+- **Copy text from photos and screenshots,** just select it with the mouse in Showcase
+- **Desktops slide along under three fingers,** full-screen apps get their own desktop
+- **Typing like on a Mac:** accents by holding a key, text replacement, clipboard history (⌘4 in Loupe), dictionary (⌃⌘D), ⌥ shows the related command in menus
+- **Two icon sets:** Pixels or "Polished", to choose right in the welcome tour, plus 48 account pictures. The tour also introduces all the new apps
+- **Install apps with a double-click,** Tor Browser too, delete them in the Fruit Basket with a long press
+- **The firewall asks like on a Mac,** sharing only works on networks you mark as home
+- **iPhone:** import photos over the cable and share files by QR code, no app needed
+- **Back again after Apple dropped it:** roll up windows (⌥-double-click the title bar) and a schedule to wake up and go to sleep
+- **Old Macs:** leaner when idle, a "Performance" page, charge limit and iSight camera also for Macs from 2006 to 2008
+- **Nicer startup:** the apple appears right at power-on, and boskoop shows itself instead of Linux Mint while installing
 
-Built in since 22.3.3: **boskoop updates through Software Update** (no reinstall), **⌘Tab like on the Mac**, own menus top right for Wi-Fi, Bluetooth, battery and sound, **Picker** for apps from GitHub and **Seedling**, the Mac app that makes the boskoop stick. All changes: [macfixer.org](https://macfixer.org/en/apps/boskoop/#versions).
-
-### 🔨 Now: polishing 22.3.5
-
-- **New pictures** for GitHub and macfixer.org, with the new names and menus
-- **Installing without the Mint slideshow:** boskoop shows itself while it installs, not Linux Mint
-- **Small things on the stick:** correct time while trying boskoop, no duplicate icons top right
-- **⌘ icon** stays visible when switching between light and dark
+Already using boskoop? You get all of this through Software Update, no reinstall. All changes: [macfixer.org](https://macfixer.org/en/apps/boskoop/#versions).
 
 ### 🧭 Next
 

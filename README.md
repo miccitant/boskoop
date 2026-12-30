@@ -44,10 +44,10 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 > **Neu, auch für Linux** (bitte testen): [Setzling-Linux.deb](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb) für Ubuntu, Linux Mint, Debian · [Setzling-Linux.rpm](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm) für Fedora, openSUSE. [Mehr](programme/setzling-linux/LIESMICH.md)
 
 1. **Daten sichern**, zum Beispiel mit Time Machine. Beim Installieren wird macOS gelöscht.
-2. **boskoop herunterladen:** [boskoop-22.3.4.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Weitere Orte: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent).
+2. **boskoop herunterladen:** [boskoop-22.3.5.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Weitere Orte: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso) · [Torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent).
 3. **Auf einen USB-Stick schreiben** (mind. 8 GB) am Mac am einfachsten mit **[Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (siehe oben), sonst mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io). Auf macOS 10.15 (Catalina) ist dessen Symbol durchgestrichen, dort [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) nehmen. Auf macOS 10.14 und älter nimm Setzling. Genaue Schritte mit Prüfsumme: [So geht's](docs/SO-GEHTS.md).
 4. **Vom Stick starten:** Mac einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop … - Deutsch“ (vorausgewählt). Jetzt kannst du alles gefahrlos ausprobieren.
-5. **Installieren:** auf dem Schreibtisch „boskoop 22.3.4 installieren“ doppelklicken und den Fragen folgen.
+5. **Installieren:** auf dem Schreibtisch „boskoop 22.3.5 installieren“ doppelklicken und den Fragen folgen.
 6. **Daten zurückholen** mit dem Umzugsassistenten in der Willkommenstour.
 
 **macOS behalten?** boskoop lässt sich auch auf eine externe Platte installieren, die mit ⌥ startet. Die eingebaute Festplatte bleibt dabei unberührt: [so geht das](docs/ANLEITUNG.md#auf-eine-externe-platte-installieren-macos-bleibt).
@@ -107,12 +107,12 @@ Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
 ## Herunterladen
 
-Das fertige ISO (ca. 4 GB): **[boskoop-22.3.4.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** (Cloudflare, schnell auch in Europa). Prüfsumme (SHA-256):
+Das fertige ISO (ca. 4 GB): **[boskoop-22.3.5.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** (Cloudflare, schnell auch in Europa). Prüfsumme (SHA-256):
 
-Dieselbe Datei liegt auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf **archive.org** ([ISO direkt](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent), lädt nach einem Abbruch einfach weiter · [Seite](https://archive.org/details/boskoop-22.3.4)).
+Dieselbe Datei liegt auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf **archive.org** ([ISO direkt](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso) · [Torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent), lädt nach einem Abbruch einfach weiter · [Seite](https://archive.org/details/boskoop-22.3.5)).
 
 ```
-449bea34ea0cce700b98188e4d8e25b6229973e479d525ebbaec8b039588081b  boskoop-22.3.4.iso
+6960fdc4155808b2d0a0af2e861385da687e737caca5c93b6e304931f1b138a9  boskoop-22.3.5.iso
 ```
 
 Ältere Versionen (22.3.3, 22.3.2, 22.3.1, 22.3) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).
@@ -193,7 +193,7 @@ mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
 sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
-Ergebnis: `build/boskoop-22.3.4.iso` mit `.sha256`.
+Ergebnis: `build/boskoop-22.3.5.iso` mit `.sha256`.
 
 **Macs 2006–2008 (32-Bit-EFI, experimentell):** Diese Macs haben einen 64-Bit-Prozessor, starten aber nur 32-Bit-Startprogramme. Jedes ISO bringt deshalb `EFI/BOOT/BOOTIA32.EFI` mit (GRUB für i386-efi, zeigt das normale Startmenü). Nach der Installation richtet `boskoop-efi32` im neuen System GRUB für i386-efi ein; der Installer startet es selbst (`ubiquity/success_command`), auf anderen Macs tut es nichts. Falls nötig von Hand, in der Live-Sitzung nach der Installation: `sudo boskoop-efi32 /target`.
 

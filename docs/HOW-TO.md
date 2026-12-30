@@ -39,19 +39,19 @@ Later, the built-in migration assistant brings your data back from the backup.
 
 Without Seedling it works like this:
 
-1. Click this link: **[download boskoop-22.3.4.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. The download starts right away.
-2. The file is called `boskoop-22.3.4.iso` and is about 4 GB. With fast internet this takes a few minutes, otherwise half an hour or longer.
-3. **Doesn't work?** The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso). If you have a torrent app, use the [torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent): it simply resumes after an interruption.
+1. Click this link: **[download boskoop-22.3.5.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. The download starts right away.
+2. The file is called `boskoop-22.3.5.iso` and is about 4 GB. With fast internet this takes a few minutes, otherwise half an hour or longer.
+3. **Doesn't work?** The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and [archive.org](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso). If you have a torrent app, use the [torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent): it simply resumes after an interruption.
 
 4. **Check that the download is intact** (recommended, takes a minute): open Terminal (Applications › Utilities › Terminal), paste this line and press Return:
 
    ```
-   shasum -a 256 ~/Downloads/boskoop-22.3.4.iso
+   shasum -a 256 ~/Downloads/boskoop-22.3.5.iso
    ```
 
    Mind the space between `256` and `~/Downloads`. The result must be exactly this string:
 
-   `449bea34ea0cce700b98188e4d8e25b6229973e479d525ebbaec8b039588081b`
+   `6960fdc4155808b2d0a0af2e861385da687e737caca5c93b6e304931f1b138a9`
 
    If it shows something else, delete the file and download it again.
 
@@ -67,7 +67,7 @@ On a Mac, easiest with **[Seedling](https://github.com/miccitant/boskoop/release
 
 2. Plug in the USB stick.
 3. In balenaEtcher:
-   - Click **"Flash from file"** and choose `boskoop-22.3.4.iso` from the "Downloads" folder.
+   - Click **"Flash from file"** and choose `boskoop-22.3.5.iso` from the "Downloads" folder.
    - Click **"Select target"** and choose your USB stick. Make sure it really is the stick and not an external drive.
    - Click **"Flash!"** and enter your password when the Mac asks for it.
 4. Wait until "Flash Complete" appears (about 10 minutes). Afterwards the Mac may say it can't read the stick. That's normal, just click "Eject".
@@ -85,7 +85,7 @@ The screen stays black? Start again and choose "compatibility mode" in the white
 
 ## Step 5: Install boskoop
 
-1. On the desktop, double-click **"Install boskoop 22.3.4"**.
+1. On the desktop, double-click **"Install boskoop 22.3.5"**.
 2. Choose your language, for example **English**, then "Continue". boskoop's own apps will use this language too.
 3. Keyboard: just choose your country's layout, for example "English (US)" or "English (UK)". The Mac keyboard variant sets itself up later.
 4. Connect to Wi-Fi when asked.
