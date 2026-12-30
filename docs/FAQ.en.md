@@ -39,12 +39,18 @@ Export them on the Mac (Safari › Settings › Passwords › Export) and import
 Yes. Hold ⌥⌘R while turning the Mac on, and Internet Recovery reinstalls macOS. Then restore your data from the Time Machine backup. Very old Macs need a macOS installer stick for this.
 
 ### How long does it take?
-About an hour, plus download time (3.8 GB). The [step-by-step guide](HOW-TO.md) walks you through it.
+About an hour, plus download time (about 4 GB). The [step-by-step guide](HOW-TO.md) walks you through it.
 
 ## Everyday use
 
 ### Which apps are included?
-Firefox, Thunderbird for mail and contacts, our own Calendar for iCloud, Google, Microsoft and Nextcloud, LibreOffice for documents, spreadsheets and presentations (it also opens Pages, Numbers and Keynote files), a preview app for PDFs and images, Photos, Music, KeePassXC for passwords and LocalSend instead of AirDrop. Thousands more are free in boskoop's App Store.
+Firefox, Thunderbird for mail and contacts, our own Calendar for iCloud, Google, Microsoft and Nextcloud, LibreOffice for documents, spreadsheets and presentations (it also opens Pages, Numbers and Keynote files), Showcase for PDFs and images, Slip Box for notes, Snap Box for photos with the camera, Couch Cinema for movies, photos and music in full screen, KeePassXC for passwords and Carrier Pigeon (LocalSend) instead of AirDrop. Thousands more are free in boskoop's App Store.
+
+### How do I get my iCloud or Google events into the Calendar?
+Open Calendar and add the account. **iCloud** needs an app-specific password from Apple, the assistant takes you there. You sign in to **Google** in the browser. Microsoft, Nextcloud, subscriptions and .ics files work too. Two things to know: large iCloud calendars can take a quarter of an hour or a little longer the first time, after that it's quick. And iCloud doesn't share Apple's reminders with other apps. If your events are in Thunderbird, Calendar can bring them over.
+
+### How do I put widgets on the desktop?
+Right-click the desktop, “Edit Widgets …”, then click a widget or drag it over. The same widgets also fit on the Windowsill, which appears on top of everything like Dashboard used to (⌥ F3).
 
 ### I found a program on GitHub. How do I install it?
 With **Picker** (apple icon, in the Fruit Basket or in the App Store under "Get from GitHub …"): copy the address in your browser, open Picker, click "Get". It finds the right version itself, puts the program in the Fruit Basket and the Dock and keeps it up to date. If the program only exists for Mac, Windows or as source code, it tells you honestly. You never need a terminal for this.
@@ -56,7 +62,7 @@ Not as desktop apps. Microsoft 365 and Google Docs work in the browser. Instead 
 Yes. Plug in the iPhone, tap "Trust" on it, and your photos are imported. Swap files and photos wirelessly with “Share with iPhone”: scan a QR code with the iPhone camera, no app needed. It's even easier with LocalSend (free in the iPhone App Store). Open iCloud Photos, Drive and Notes in the browser.
 
 ### Does boskoop get updates?
-Yes. boskoop is based on Linux Mint 22.3, which gets security updates until 2029. They arrive for free through Software Update (shield icon top right). The Mac tweaks survive them.
+Yes. boskoop is based on Linux Mint 22.3, which gets security updates until 2029. They are free and take one click: Apple menu › Software Update › "Update Now". The Mac tweaks survive them.
 
 boskoop itself keeps improving too: new versions of the Apple menu, System Settings, the welcome tour and all other boskoop programs arrive the same way, together with the Mint updates. boskoop 22.3.3 and later have this built in. If you installed boskoop 22.3, 22.3.1 or 22.3.2, switch it on once, no Terminal needed: [download this file](https://miccitant.github.io/boskoop/boskoop-updates-einschalten.deb), double-click it in your Downloads folder, click "Install" and enter your password.
 

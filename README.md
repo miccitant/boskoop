@@ -23,6 +23,14 @@ boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für Intel-Macs, die 
 | Ordner im Dock als Stapel | Vogelperspektive (wie Mission Control) |
 | ![Systemeinstellungen](docs/bilder/22.3.2/06c-systemeinstellungen-schreibtisch-dock.jpg) | ![Willkommenstour](docs/bilder/22.3.2/03i-willkommen-extras.jpg) |
 | Systemeinstellungen wie am Mac | Willkommenstour mit Mac-Extras |
+| ![Widgets am Schreibtisch](docs/bilder/widgets/schreibtisch.jpg) | ![Widget-Bibliothek](docs/bilder/widgets/bibliothek.jpg) |
+| Widgets am Schreibtisch | 43 Widgets zur Auswahl |
+| ![Kalender mit iCloud, Google und mehr](docs/bilder/programme/kalender.jpg) | ![Zettelkasten (wie Notizen)](docs/bilder/programme/zettelkasten.jpg) |
+| Kalender mit iCloud, Google und mehr | Zettelkasten (wie Notizen) |
+| ![Schaukasten (wie Vorschau)](docs/bilder/programme/schaukasten.jpg) | ![Knipskiste (wie Photo Booth)](docs/bilder/programme/knipskiste.jpg) |
+| Schaukasten (wie Vorschau) | Knipskiste (wie Photo Booth) |
+| ![Sofakino (wie Front Row)](docs/bilder/programme/sofakino.jpg) | ![Sammelalbum wie 1984](docs/bilder/programme/sammelalbum.jpg) |
+| Sofakino (wie Front Row) | Sammelalbum wie 1984 |
 
 Mehr Bilder und kurze Videos aller Funktionen: [Präsentation](https://github.com/miccitant/boskoop/tree/claude/praesentation-22-3-2/docs/praesentation)
 
@@ -36,13 +44,13 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 > **Neu, auch für Linux** (bitte testen): [Setzling-Linux.deb](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb) für Ubuntu, Linux Mint, Debian · [Setzling-Linux.rpm](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm) für Fedora, openSUSE. [Mehr](programme/setzling-linux/LIESMICH.md)
 
 1. **Daten sichern**, zum Beispiel mit Time Machine. Beim Installieren wird macOS gelöscht.
-2. **boskoop herunterladen:** [boskoop-22.3.4.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Weitere Orte: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent).
+2. **boskoop herunterladen:** [boskoop-22.3.5.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Weitere Orte: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso) · [Torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent).
 3. **Auf einen USB-Stick schreiben** (mind. 8 GB) am Mac am einfachsten mit **[Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (siehe oben), sonst mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io). Auf macOS 10.15 (Catalina) ist dessen Symbol durchgestrichen, dort [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) nehmen. Auf macOS 10.14 und älter nimm Setzling. Genaue Schritte mit Prüfsumme: [So geht's](docs/SO-GEHTS.md).
 4. **Vom Stick starten:** Mac einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop … - Deutsch“ (vorausgewählt). Jetzt kannst du alles gefahrlos ausprobieren.
-5. **Installieren:** auf dem Schreibtisch „boskoop 22.3.4 installieren“ doppelklicken und den Fragen folgen.
+5. **Installieren:** auf dem Schreibtisch „boskoop 22.3.5 installieren“ doppelklicken und den Fragen folgen.
 6. **Daten zurückholen** mit dem Umzugsassistenten in der Willkommenstour.
 
-**macOS behalten?** boskoop lässt sich auch auf eine externe Platte installieren, die mit ⌥ startet. Die eingebaute Festplatte bleibt dabei unberührt: [so geht das](docs/ANLEITUNG.md#auf-eine-externe-platte-installieren-macos-bleibt) (ab boskoop 22.3.4).
+**macOS behalten?** boskoop lässt sich auch auf eine externe Platte installieren, die mit ⌥ startet. Die eingebaute Festplatte bleibt dabei unberührt: [so geht das](docs/ANLEITUNG.md#auf-eine-externe-platte-installieren-macos-bleibt).
 
 **Jeden Schritt ausführlich erklärt: [Schritt-für-Schritt-Anleitung für Mac-Umsteiger](docs/SO-GEHTS.md)**
 
@@ -67,12 +75,22 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Kürzel wie am Mac in den Menüs:** ⌘S statt Strg+S, ⌥ statt Alt, ⇧ statt Umschalt
 - **Mac-Tastenkürzel** mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+Ausschaltknopf zum Herunterfahren; Option-Taste für Sonderzeichen. Apple-Tastaturen bekommen beim ersten Start automatisch das Mac-Layout.
 - **Trackpad:** natürliches Scrollen, ruhiger als bei Linux üblich und mit Nachscrollen wie am Mac („Schwung“), Tippen zum Klicken, Zwei-Finger-Rechtsklick, Gesten (Touchégg)
-- **Spürnase (Dateien, wie der Finder; Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme)
+- **Spürnase (Dateien, wie der Finder; Thunar):** versteckte Dateien erscheinen blass wie am Mac, **Leertaste** zeigt die Übersicht (Bilder, PDFs, Texte, Filme), dazu Spalten (⌘3), Galerie (⌘4), Tags, eine anpassbare Symbolleiste und „Teilen“ im Rechtsklick
 - **Mac-Gewohnheiten:** **⌘ Leertaste** Lupe wie Spotlight (Programme, Dateien, Rechnungen), **⇧⌘3/4/5** Bildschirmfotos auf den Schreibtisch, **Vogelperspektive** wie Mission Control mit drei Fingern, F3 oder aktiven Ecken, **Brieftaube** (LocalSend) statt AirDrop, **Kerzenlicht** statt Night Shift, Timeshift als **Einmachglas** (Datensicherung wie Time Machine). Warum eigene Namen: [eigene-namen](programme/eigene-namen/LIESMICH.md) ([Details](programme/mac-gewohnheiten/LIESMICH.md))
+- **Eigene Programme, die du vom Mac kennst:**
+  - **[Kalender](programme/kalender/LIESMICH.md):** Termine und Aufgaben aus iCloud, Google, Microsoft, Nextcloud, Abos und Dateien (Apples Erinnerungen gibt iCloud nicht heraus)
+  - **[Zettelkasten](programme/notizen/LIESMICH.md)** wie Notizen: Ordner, Bilder, Checklisten, gesichert als normale Dateien
+  - **[Schaukasten](programme/schaukasten/LIESMICH.md)** wie Vorschau: PDFs und Bilder markieren, unterschreiben, ordnen, Text aus Fotos kopieren
+  - **[Knipskiste](programme/knipskiste/LIESMICH.md)** wie Photo Booth: Fotos, Fotostreifen und Videos mit 27 Effekten
+  - **[Sofakino](programme/kino/LIESMICH.md)** wie Front Row: Filme, Musik und Fotos im Vollbild, gedacht auch für die alte Apple-Fernbedienung
+  - **[Sammelalbum](programme/sammelalbum/LIESMICH.md)** wie 1984: Texte, Bilder und Links hineinziehen und wieder heraus
+- **43 Widgets** für den Schreibtisch und das **Fensterbrett** (wie Dashboard), in bis zu vier Größen ([alle ansehen](docs/bilder/widgets/alle.jpg))
+- **Zwei Symbolsätze:** Pixel oder „Feinschliff“, zur Wahl in der Willkommenstour und unter Erscheinungsbild
+- **Mehrere Bildschirme wie am Mac:** anstecken, anordnen, jeder hat seine Menüleiste
 - **Updatefest:** Dock, Fenster, Spürnase und Trackpad behalten ihre Mac-Anpassungen auch nach Mint-Updates. GitHub baut die angepassten Programme fertig und prüft alle 6 Stunden, ob Mint etwas Neues hat; die boskoop-Wache ist nur noch Notfallnetz ([so funktioniert's](docs/UPDATES.md))
-- **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus
+- **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus. Auch für MacBooks von 2006 bis 2008, dort über den Akku-Bus (gemessen an einem MacBook von Anfang 2008)
 - **Lüftersteuerung** (mbpfan), **zram** für wenig RAM, **GameMode** für Spiele
-- **FaceTime-HD-Kamera der MacBooks 2013 bis 2017:** Linux bringt dafür keinen Treiber mit. boskoop bietet nach dem Anmelden an, sie einzurichten (Community-Treiber facetimehd, Firmware direkt von Apple), siehe [Die eingebaute Kamera](docs/KAMERA.md).
+- **FaceTime-HD-Kamera der MacBooks 2013 bis 2017:** Linux bringt dafür keinen Treiber mit. boskoop bietet nach dem Anmelden an, sie einzurichten (Community-Treiber facetimehd, Firmware direkt von Apple), siehe [Die eingebaute Kamera](docs/KAMERA.md). Dort steht auch, wie die iSight der Macs von 2006 bis 2008 angeht.
 - **Energiemodus Leise / Ausgewogen / Power:** Tacho-Symbol oben rechts. „Leise“ drosselt Prozessor und Grafik, damit der Lüfter fast still bleibt; „Ausgewogen“ gibt kurz volle Kraft (Programmstart, Seite laden) und deckelt nur die Dauerlast; „Power“ gibt volle Leistung. Passt sich an den Prozessor des jeweiligen Macs an (Core 2 Duo von 2006 bis Core i von 2017), siehe [Energie und Lüfter](docs/ENERGIE.md).
 - **WLAN-Treiber** für Broadcom-Chips, APFS-Lesetreiber
 - **Willkommenstour** mit Geräte-Check: passt Effekte, Skalierung (Retina/normal) und Festplatten-Optimierung ans Modell an
@@ -89,19 +107,19 @@ Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
 ## Herunterladen
 
-Das fertige ISO (ca. 4 GB): **[boskoop-22.3.4.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** (Cloudflare, schnell auch in Europa). Prüfsumme (SHA-256):
+Das fertige ISO (ca. 4 GB): **[boskoop-22.3.5.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** (Cloudflare, schnell auch in Europa). Prüfsumme (SHA-256):
 
-Dieselbe Datei liegt auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf **archive.org** ([ISO direkt](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso) · [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent), lädt nach einem Abbruch einfach weiter · [Seite](https://archive.org/details/boskoop-22.3.4)).
+Dieselbe Datei liegt auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf **archive.org** ([ISO direkt](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso) · [Torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent), lädt nach einem Abbruch einfach weiter · [Seite](https://archive.org/details/boskoop-22.3.5)).
 
 ```
-449bea34ea0cce700b98188e4d8e25b6229973e479d525ebbaec8b039588081b  boskoop-22.3.4.iso
+6960fdc4155808b2d0a0af2e861385da687e737caca5c93b6e304931f1b138a9  boskoop-22.3.5.iso
 ```
 
 Ältere Versionen (22.3.3, 22.3.2, 22.3.1, 22.3) liegen weiter in der [Dateiliste auf SourceForge](https://sourceforge.net/projects/boskoop/files/).
 
 ### Updates
 
-Linux Mint und boskoop selbst bekommen Updates über die **Softwareaktualisierung** (Schild-Symbol oben rechts), ohne Neuinstallation. boskoops eigene Programme kommen dabei aus der [boskoop-Paketquelle](https://miccitant.github.io/boskoop/). Ab boskoop 22.3.3 ist das eingebaut.
+Linux Mint und boskoop selbst bekommen Updates mit einem Klick, ohne Neuinstallation: **Apfelmenü › Softwareupdate › „Jetzt aktualisieren“**. boskoop meldet sich, wenn etwas bereitsteht, und aktualisiert auf Wunsch von selbst. boskoops eigene Programme kommen dabei aus der [boskoop-Paketquelle](https://miccitant.github.io/boskoop/). Ab boskoop 22.3.3 ist das eingebaut.
 
 #### Updates einschalten
 
@@ -111,7 +129,7 @@ Nur nötig, wenn du **boskoop 22.3, 22.3.1 oder 22.3.2** installiert hast. Einma
 2. **Im Ordner Downloads doppelklicken.**
 3. **Auf „Installieren“ klicken** und dein Passwort eingeben (dasselbe wie beim Anmelden).
 
-Nach etwa einer Minute ist es fertig, ganz ohne Terminal. Ab jetzt kommen neue boskoop-Versionen ganz normal über die Softwareaktualisierung, zusammen mit den Mint-Updates. Neu installieren musst du nicht, deine Dateien und eigenen Einstellungen bleiben, wie sie sind. Klappt etwas nicht? [Schreib uns](https://github.com/miccitant/boskoop/issues/new/choose).
+Nach etwa einer Minute ist es fertig, ganz ohne Terminal. Ab jetzt kommen neue boskoop-Versionen über das Softwareupdate, zusammen mit den Mint-Updates. Neu installieren musst du nicht, deine Dateien und eigenen Einstellungen bleiben, wie sie sind. Klappt etwas nicht? [Schreib uns](https://github.com/miccitant/boskoop/issues/new/choose).
 
 Warum deine Mac-Anpassungen Updates überstehen: [Updates einfach erklärt](docs/UPDATES.md). Technik der Paketquelle: [paket/LIESMICH.md](paket/LIESMICH.md)
 
@@ -175,7 +193,7 @@ mkdir build && cp linuxmint-22.3-xfce-64bit.iso build/
 sudo sh iso/iso-bauen.sh        # 45–90 Minuten, braucht Internet
 ```
 
-Ergebnis: `build/boskoop-22.3.4.iso` mit `.sha256`.
+Ergebnis: `build/boskoop-22.3.5.iso` mit `.sha256`.
 
 **Macs 2006–2008 (32-Bit-EFI, experimentell):** Diese Macs haben einen 64-Bit-Prozessor, starten aber nur 32-Bit-Startprogramme. Jedes ISO bringt deshalb `EFI/BOOT/BOOTIA32.EFI` mit (GRUB für i386-efi, zeigt das normale Startmenü). Nach der Installation richtet `boskoop-efi32` im neuen System GRUB für i386-efi ein; der Installer startet es selbst (`ubiquity/success_command`), auf anderen Macs tut es nichts. Falls nötig von Hand, in der Live-Sitzung nach der Installation: `sudo boskoop-efi32 /target`.
 

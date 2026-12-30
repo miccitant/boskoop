@@ -39,19 +39,19 @@ Später holt der eingebaute Umzugsassistent deine Daten aus der Sicherung zurüc
 
 Ohne Setzling geht es so:
 
-1. Auf diesen Link klicken: **[boskoop-22.3.4.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. Der Download startet sofort.
-2. Die Datei heißt `boskoop-22.3.4.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
-3. **Klappt es nicht?** Dieselbe Datei gibt es auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf [archive.org](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4.iso). Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.4/boskoop-22.3.4_archive.torrent): der macht nach einem Abbruch einfach weiter.
+1. Auf diesen Link klicken: **[boskoop-22.3.5.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. Der Download startet sofort.
+2. Die Datei heißt `boskoop-22.3.5.iso` und ist etwa 4 GB groß. Mit schnellem Internet dauert das ein paar Minuten, sonst eine halbe Stunde oder länger.
+3. **Klappt es nicht?** Dieselbe Datei gibt es auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf [archive.org](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso). Wer ein Torrent-Programm hat, nimmt den [Torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent): der macht nach einem Abbruch einfach weiter.
 
 4. **Prüfen, ob der Download heil ist** (empfohlen, dauert eine Minute): Terminal öffnen (Programme › Dienstprogramme › Terminal), diese Zeile hineinkopieren und Enter drücken:
 
    ```
-   shasum -a 256 ~/Downloads/boskoop-22.3.4.iso
+   shasum -a 256 ~/Downloads/boskoop-22.3.5.iso
    ```
 
    Wichtig ist das Leerzeichen zwischen `256` und `~/Downloads`. Herauskommen muss genau diese Zeichenfolge:
 
-   `449bea34ea0cce700b98188e4d8e25b6229973e479d525ebbaec8b039588081b`
+   `6960fdc4155808b2d0a0af2e861385da687e737caca5c93b6e304931f1b138a9`
 
    Steht dort etwas anderes, die Datei löschen und noch einmal herunterladen.
 
@@ -67,7 +67,7 @@ Am Mac am einfachsten mit **[Setzling](https://github.com/miccitant/boskoop/rele
 
 2. Den USB-Stick einstecken.
 3. In balenaEtcher:
-   - **„Flash from file“** klicken und `boskoop-22.3.4.iso` aus dem Ordner „Downloads“ wählen.
+   - **„Flash from file“** klicken und `boskoop-22.3.5.iso` aus dem Ordner „Downloads“ wählen.
    - **„Select target“** klicken und deinen USB-Stick wählen. Achte darauf, dass es wirklich der Stick ist und nicht eine externe Festplatte.
    - **„Flash!“** klicken und dein Passwort eingeben, wenn der Mac danach fragt.
 4. Warten, bis „Flash Complete“ erscheint (etwa 10 Minuten). Danach meldet der Mac vielleicht, dass er den Stick nicht lesen kann. Das ist normal, einfach auf „Auswerfen“ klicken.
@@ -85,14 +85,14 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 
 ## Schritt 5: boskoop fest installieren
 
-1. Auf dem Schreibtisch doppelt auf **„boskoop 22.3.4 installieren“** klicken. Deutsch und die deutsche Tastatur sind im Installer schon ausgewählt.
+1. Auf dem Schreibtisch doppelt auf **„boskoop 22.3.5 installieren“** klicken. Deutsch und die deutsche Tastatur sind im Installer schon ausgewählt.
 2. Sprache wählen, zum Beispiel **Deutsch**, dann „Weiter“. Diese Sprache gilt auch für die boskoop-Programme wie die Willkommenstour.
 3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
 4. Mit dem WLAN verbinden, wenn gefragt.
 5. Den Haken bei **„Multimedia-Codecs installieren“** setzen. Damit laufen später Videos und Musik.
-6. Bei der Frage nach der Installationsart **„Festplatte löschen und Linux Mint installieren“** wählen und bestätigen. Ab hier wird macOS gelöscht.
+6. Bei der Frage nach der Installationsart **„Festplatte löschen und … installieren“** wählen und bestätigen. Ab hier wird macOS gelöscht.
 7. Ort wählen (Klick auf die Karte bei Wien, Berlin oder Zürich).
-8. Deinen Namen, einen Namen für den Computer und ein **Passwort** eingeben. Das Passwort gut merken, du brauchst es später für Updates.
+8. Deinen Namen, einen Namen für den Computer und ein **Passwort** eingeben. Das Passwort gut merken, du brauchst es zum Anmelden und wenn du etwas am System änderst.
 9. Warten, bis die Installation fertig ist (etwa 15 bis 30 Minuten). Dann auf **„Jetzt neu starten“** klicken und den Stick abziehen, wenn du dazu aufgefordert wirst.
 
 ## Schritt 6: Der erste Start
@@ -128,7 +128,11 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Papierkorb nach 30 Tagen leeren | Einstellungen › Allgemein › Speicher, dort räumen sich auch Ordner selbst auf |
 | System 1 bis Mac OS 9 | Streuobstwiese (im Menü): alte Macs im Browser |
 | VoiceOver (⌘F5) | Vorleser (⌘F5) |
-| Vorschau | Schaukasten (öffnet PDFs und Bilder per Doppelklick) |
+| Vorschau | Schaukasten (öffnet PDFs und Bilder per Doppelklick; Text in Fotos markieren und kopieren) |
+| Photo Booth | Knipskiste: Fotos, Fotostreifen und Videos mit Effekten |
+| Lexikon (⌃⌘D) | Wörterbuch (Wort markieren, ⌃⌘D) |
+| Zwischenablage-Verlauf (ab macOS 26) | Lupe öffnen (⌘ Leertaste), dann ⌘4 |
+| Startvolume | Einstellungen › Allgemein › Startvolume |
 | Front Row (bis 2011) | Sofakino: Filme, Musik und Fotos im Vollbild, auch mit der alten Apple-Fernbedienung |
 | Notizen | Zettelkasten (Ordner, Bilder, Checklisten; die iCloud-Notizen bleiben unter „iCloud Notizen“) |
 | Sammelalbum (1984 bis Mac OS 9) | Sammelalbum: Texte, Bilder und Links hineinziehen oder ⌘V, bei Bedarf wieder herausziehen |
@@ -144,7 +148,7 @@ Die Tastenkürzel sind wie am Mac: Cmd+C kopieren, Cmd+V einfügen, Cmd+Q beende
 
 ## Updates
 
-Ab und zu erscheint oben rechts ein Schild-Symbol. Draufklicken, „Updates installieren“ wählen und dein Passwort eingeben. Mehr musst du nicht tun.
+boskoop sagt dir von selbst Bescheid, wenn Updates bereitstehen. Dann genügt ein Klick: **Apfelmenü › Softwareupdate › „Jetzt aktualisieren“**, ohne Passwort. Du kannst dabei weiterarbeiten. Wer sich gar nicht darum kümmern mag, schaltet dort „Automatisch aktualisieren“ ein. Was wann neu war, steht im „Update-Verlauf“.
 
 ## Hilfe
 
