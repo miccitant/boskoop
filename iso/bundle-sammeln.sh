@@ -67,7 +67,8 @@ open(p, "w").write(s2)
 print("Toshy-Symbol sparsamer:", "ja" if s2 != s else "nicht gefunden (Toshy geaendert?)")
 PY
 fi
-rm -f  "$K/.config/xfce4/desktop/"icons.screen*.rc "$K/.config/gtk-3.0/bookmarks"
+# Lage der Symbole nennt Dateien vom Schreibtisch des Referenz-Kontos, bookmarks dessen Ordner
+rm -rf "$K/.config/xfce4/desktop" "$K/.config/gtk-3.0/bookmarks"
 X=$K/.config/xfce4/xfconf/xfce-perchannel-xml
 rm -f "$X/displays.xml" "$X/keyboard-layout.xml" "$X/xfce4-screenshooter.xml"   # Bildschirm/Tastatur waehlt jeder selbst
 cp "$C/config/skel/.config/xfce4/xfconf/xfce-perchannel-xml/displays.xml" "$X/displays.xml"   # nur: neuer Bildschirm erweitert ohne Nachfrage
@@ -107,6 +108,10 @@ rm -rf "$K/.config/plank/"*/launchers*; mkdir -p "$K/.config/plank/dock1/launche
 # Probe-Einstellungen fuer Dienste: die gueltigen Fassungen kommen mit dem Paket nach /etc/systemd/user
 find "$K/.config/systemd/user" -name '*.conf' -path '*.service.d/*' -delete
 find "$K/.config/systemd/user" -type d -name '*.service.d' -empty -delete
+# Aus dem Referenz-Konto nur Toshys Dienste. Eingeschaltete Zeitplaene (Schlafenszeit, Ordner aufraeumen) sind
+# persoenlich: sonst ginge jeder neue Mac zu dessen Zeiten schlafen. boskoops Dienste kommen mit dem Paket.
+find "$K/.config/systemd/user" \( -type f -o -type l \) ! -iname '*toshy*' -delete
+find "$K/.config/systemd/user" -mindepth 1 -depth -type d -empty -delete
 rm -f  "$K/.config/touchegg/".touchegg*.lock "$K/.config/Thunar/spaltenbreiten"
 # Menueleiste am zweiten Bildschirm (boskoop-bildschirme, Nummern ab 1000): nur im Referenz-Konto
 rm -rf "$K/.config/xfce4/panel/"*-1[0-9][0-9][0-9] "$K/.config/xfce4/panel/"*-1[0-9][0-9][0-9].rc
@@ -320,6 +325,7 @@ pruefe "Programme des Referenz-Kontos" "$(grep -rIliE 'photocraft|storyteller|br
     "$B" --exclude-dir=toshy --exclude-dir=icons || true; find "$B" -iname '*photocraft*')"
 pruefe "Geheimes" "$(grep -rlaE 'PRIVATE KEY-----|PrivateKey=' "$B" --exclude-dir=.venv || true
     find "$B" \( -name '*.kdbx' -o -name hosts.yml -o -name accounts.json -o -name 'Login Data' -o -name '*.keyring' -o -name 'key*.db' -o -name '.bash_history' \))"
+pruefe "Fremde Dienste und Zeitplaene" "$(find "$K/.config/systemd/user" \( -type f -o -type l \) ! -iname '*toshy*' 2>/dev/null)"
 pruefe "Angeheftete Dock-Programme" "$(find "$K/.config/plank" -name '*.dockitem')"
 [ $schlecht = 0 ] || { echo "ABBRUCH: Persoenliches im Bundle"; exit 1; }
 echo "Bundle fertig."

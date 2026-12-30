@@ -23,6 +23,10 @@ def setzen(e, name, typ, wert):
     for u in list(c): c.remove(u)
     c.set("type", typ); c.set("value", wert)
 
+def weg(e, name):
+    c = kind(e, name)
+    if c is not None: e.remove(c)
+
 def sichern(p, t): t.write(p, encoding="UTF-8", xml_declaration=True)
 
 # reine Fenstergroessen und eigene Suchvorlieben
@@ -60,6 +64,7 @@ p, t = laden("xfce4-notifyd")
 if t:   # welche Programme sich schon gemeldet haben
     a = kind(t.getroot(), "applications")
     if a is not None: t.getroot().remove(a)
+    weg(t.getroot(), "do-not-disturb")   # "Nicht stoeren" war gerade an
     sichern(p, t)
 
 p, t = laden("xfce4-appfinder")
@@ -89,5 +94,7 @@ if t:   # Pixel-Symbole und boskoop-Toene ab Werk; die Akzentfarbe nimmt bundle-
 p, t = laden("xfce4-power-manager")
 if t:   # Deckel zu = Ruhezustand, auch am Netzteil (3 = nur sperren setzt boskoop-bildschirme am zweiten Bildschirm)
     m = kind(t.getroot(), "xfce4-power-manager")
-    if m is not None: setzen(m, "lid-action-on-ac", "uint", "1")
+    if m is not None:
+        setzen(m, "lid-action-on-ac", "uint", "1")
+        weg(m, "presentation-mode")      # "Wach halten" war gerade an
     sichern(p, t)
