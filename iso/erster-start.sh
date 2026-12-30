@@ -18,6 +18,13 @@ done
 for l in "$H"/.config/autostart/*.desktop; do
     [ -L "$l" ] && [ -e "$l" ] && case "$(readlink "$l")" in "$H"/*) NACHSTART="$NACHSTART $l";; esac
 done
+# Rechtsklick "Teilen" (Mail, Brieftaube, iPhone) in der Sprache dieses Kontos. Die Vorlage kann das nicht mitbringen:
+# Der Name eines Untermenues kennt in Thunar keine Uebersetzung. Frueh, bevor die Spuernase ihre Aktionen liest.
+UCA=$H/.config/Thunar/uca.xml
+if [ -f "$UCA" ] && command -v boskoop-teilen >/dev/null && ! grep -q 'boskoop-teilen-mail-1' "$UCA" \
+   && flatpak info org.localsend.localsend_app >/dev/null 2>&1; then
+    python3 -I /usr/share/boskoop/mac-gewohnheiten/localsend-aktion.py "$UCA" && TEILEN_NEU=1
+fi
 xdg-user-dirs-update 2>/dev/null
 /usr/local/bin/mac-skalierung
 rm -f "$H/.config/autostart/mac-erster-start.desktop"
@@ -49,6 +56,11 @@ i=0; while [ $i -lt 15 ] && ! leiste_da; do sleep 1; i=$((i + 1)); done
 leiste_da && timeout 15 xfce4-panel -r >/dev/null 2>&1
 i=0; while [ $i -lt 10 ] && ! leiste_da; do sleep 1; i=$((i + 1)); done
 pgrep -u "$U" -x xfce4-panel >/dev/null || setsid -f xfce4-panel >/dev/null 2>&1
+# Die Spuernase im Hintergrund kann ihre Aktionen schon gelesen haben, bevor "Teilen" dazukam (Fenster gibt es noch keine)
+if [ -n "$TEILEN_NEU" ] && pgrep -u "$U" -ix thunar >/dev/null; then
+    timeout 10 thunar -q >/dev/null 2>&1; sleep 1
+    pgrep -u "$U" -ix thunar >/dev/null || setsid -f thunar --daemon >/dev/null 2>&1
+fi
 xfdesktop --quit >/dev/null 2>&1; sleep 2
 pgrep -u "$U" -x xfdesktop >/dev/null || setsid -f xfdesktop >/dev/null 2>&1
 # warten, bis der Fenstermanager wieder steht (hoechstens 15 Sekunden), dann kurz Ruhe
