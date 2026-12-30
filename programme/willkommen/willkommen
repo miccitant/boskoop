@@ -734,12 +734,23 @@ def svg_desktop():
 <rect x="0" y="0" width="440" height="250" rx="14" fill="url(#bg)"/>
 <rect x="0" y="0" width="440" height="22" rx="0" fill="#1c1c1e" opacity="0.85"/>
 <text x="14" y="15" font-family="Inter" font-size="11" font-weight="700" fill="#fff">%s</text>
-<text x="66" y="15" font-family="Inter" font-size="11" fill="#e5e5ea" xml:space="preserve">%s</text>
+<text x="78" y="15" font-family="Inter" font-size="11" fill="#e5e5ea" xml:space="preserve">%s</text>
 <text x="388" y="15" font-family="Inter" font-size="11" fill="#e5e5ea">10:41</text>
 <rect x="60" y="44" width="230" height="140" rx="10" fill="#2c2c2e" stroke="#48484a"/>
 <circle cx="76" cy="58" r="5" fill="#ff5f57"/><circle cx="92" cy="58" r="5" fill="#febc2e"/><circle cx="108" cy="58" r="5" fill="#28c840"/>
 <rect x="72" y="74" width="60" height="98" rx="5" fill="#3a3a3c"/>
 <rect x="142" y="76" width="34" height="28" rx="4" fill="#64d2ff"/><rect x="186" y="76" width="34" height="28" rx="4" fill="#64d2ff"/><rect x="230" y="76" width="34" height="28" rx="4" fill="#ffd60a"/>
+<g transform="translate(318 48)"><rect width="50" height="50" rx="11" fill="#f2f2f7"/>
+<circle cx="25" cy="25" r="19" fill="#ffffff" stroke="#d1d1d6"/>
+<path d="M25 25 L25 12 M25 25 L34 30" stroke="#1c1c1e" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M25 29 L25 9" stroke="#ff453a" stroke-width="1" stroke-linecap="round" transform="rotate(215 25 25)"/></g>
+<g transform="translate(376 48)"><rect width="50" height="50" rx="11" fill="#ffffff"/>
+<text x="25" y="16" text-anchor="middle" font-family="Inter" font-size="9" font-weight="700" fill="#ff453a">%s</text>
+<text x="25" y="41" text-anchor="middle" font-family="Inter" font-size="24" font-weight="600" fill="#1c1c1e">12</text></g>
+<g transform="translate(318 106)"><rect width="108" height="50" rx="11" fill="#1f6fc4"/>
+<circle cx="27" cy="22" r="9" fill="#ffd60a"/>
+<path d="M20 37 a8 8 0 0 1 2 -15 a11 11 0 0 1 20 3 a6 6 0 0 1 1 12 z" fill="#ffffff"/>
+<text x="56" y="33" font-family="Inter" font-size="22" font-weight="600" fill="#ffffff">21°</text></g>
 <rect x="110" y="200" width="220" height="40" rx="12" fill="#ffffff" opacity="0.22"/>
 <rect x="122" y="206" width="28" height="28" rx="7" fill="#0a84ff"/>
 <rect x="158" y="206" width="28" height="28" rx="7" fill="#ff9f0a"/>
@@ -749,7 +760,7 @@ def svg_desktop():
 <rect x="302" y="206" width="20" height="28" rx="7" fill="#8e8e93" opacity="0.6"/>
 <text x="345" y="210" font-family="Inter" font-size="11" fill="#fff">Dock</text>
 <text x="300" y="38" font-family="Inter" font-size="11" fill="#fff">%s</text>
-</svg>""" % (escape(_("Spürnase")), escape(_("Ablage   Bearbeiten   Darstellung   Fenster   Hilfe")), escape(_("Menüleiste"))))
+</svg>""" % (escape(_("Spürnase")), escape(_("Ablage   Bearbeiten   Darstellung   Fenster   Hilfe")), escape(_("MO")), escape(_("Menüleiste"))))
 
 
 def svg_check():
@@ -1114,7 +1125,7 @@ def page_trackpad():
     return b
 
 
-def page_desktop():
+def page_desktop(live=True):
     b = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=26)
     left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     left.set_valign(Gtk.Align.CENTER)
@@ -1123,16 +1134,24 @@ def page_desktop():
         (_("Menüleiste oben"), _("Das Menü des aktiven Programms steht oben links, wie am Mac. Rechts: WLAN, Akku, Uhrzeit.")),
         (_("Dock unten"), _("Deine Programme. Ein Klick startet sie, ein Rechtsklick zeigt mehr.")),
         (_("Lupe"), _("⌘ + Leertaste und lostippen: Programme, Dateien, sogar Rechnungen wie 12*7.")),
-        (_("Neue Programme"), _("Im „Software-Manager“ findest du tausende Programme, kostenlos und geprüft, wie im App Store.")),
+        (_("Widgets"), _("Uhr, Wetter, Kalender und mehr: Rechtsklick auf den Schreibtisch, „Widgets bearbeiten …“. "
+                         "Mit ⌥ + F3 öffnest du das Fensterbrett, das wie Dashboard über allem liegt.")),
     ]:
         grp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         grp.pack_start(lab(title, "kartentitel"), False, False, 0)
         grp.pack_start(lab(text, "untertitel"), False, False, 0)
         left.pack_start(grp, False, False, 4)
     b.pack_start(left, True, True, 0)
-    pic = img(svg_desktop(), 400, 228)
-    pic.set_valign(Gtk.Align.CENTER)
-    b.pack_start(pic, False, False, 0)
+    rechts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    rechts.set_valign(Gtk.Align.CENTER)
+    rechts.pack_start(img(svg_desktop(), 400, 228), False, False, 0)
+    if not live or shutil.which("boskoop-fensterbrett"):
+        k = Gtk.Button(label=_("Widgets aussuchen …"))
+        k.get_style_context().add_class("grau")
+        k.set_halign(Gtk.Align.CENTER)
+        k.connect("clicked", lambda *_: live and start_bg("boskoop-fensterbrett", "--bibliothek"))
+        rechts.pack_start(k, False, False, 0)
+    b.pack_start(rechts, False, False, 0)
     return b
 
 
@@ -1147,6 +1166,8 @@ def page_finder():
         (_("Bildschirmfoto"), keys("⌘", "⇧", "3"), _("Ganzer Bildschirm. Mit ⌘ ⇧ 4 nur ein Bereich. Das Foto liegt auf dem Schreibtisch.")),
         (_("Brieftaube"), lab(_("WLAN"), "taste", wrap=False, xalign=0.5), _("Öffne die Brieftaube hier und LocalSend auf dem iPhone (gratis im App Store), dann einfach senden.")),
         (_("iPhone-Fotos"), lab("USB", "taste", wrap=False, xalign=0.5), _("iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen.")),
+        (_("Teilen"), lab(_("Rechtsklick"), "taste", wrap=False, xalign=0.5), _("Datei per Mail, Brieftaube oder direkt ans iPhone schicken: Rechtsklick, dann „Teilen“.")),
+        (_("Ordnung von selbst"), lab(_("Auf Wunsch"), "taste", wrap=False, xalign=0.5), _("Downloads und Schreibtisch räumen sich selbst auf. Einschalten: Systemeinstellungen > Allgemein > Speicher.")),
     ]
     for i, (t, w, d) in enumerate(items):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1155,8 +1176,54 @@ def page_finder():
         w.set_halign(Gtk.Align.START)
         c.pack_start(w, False, False, 0)
         c.pack_start(lab(d, "klein"), False, False, 0)
-        g.attach(c, i % 2, i // 2, 1, 1)
+        g.attach(c, i % 3, i // 3, 1, 1)
     b.pack_start(g, False, False, 8)
+    return b
+
+
+# Programm (Startdatei, Symbol), Name, wofuer (mit dem Mac-Namen, den Umsteiger kennen)
+# „Kalender“ ohne _(): in sprachen/en.po heisst der Text schon „Calendars“ (Mehrzahl)
+PROGRAMME = [
+    ("thunderbird", "thunderbird", _("Mail"), _("Alle deine Postfächer, auch iCloud und Gmail.")),
+    ("boskoop-kalender", "boskoop-kalender", "Kalender" if DEUTSCH else "Calendar", _("Termine aus iCloud, Google, Microsoft und Nextcloud.")),
+    ("boskoop-notizen", "boskoop-notizen", _("Zettelkasten"), _("Wie Notizen: mit Ordnern, Bildern und Checklisten.")),
+    ("boskoop-vorschau", "boskoop-vorschau", _("Schaukasten"), _("Wie Vorschau: Bilder und PDFs ansehen, markieren, unterschreiben.")),
+    ("boskoop-kino", "boskoop-kino", _("Sofakino"), _("Wie Front Row: Filme, Musik und Fotos, auch mit der Apple-Fernbedienung.")),
+    ("boskoop-fotobox", "boskoop-fotobox", _("Knipskiste"), _("Wie Photo Booth: Fotos und Videos mit lustigen Effekten.")),
+    ("boskoop-sammelalbum", "boskoop-sammelalbum", _("Sammelalbum"), _("Texte, Bilder und Links ablegen und wieder herausziehen.")),
+    ("boskoop-appstore", "mintinstall", _("App Store"), _("Noch mehr Programme, kostenlos und mit einem Klick geladen.")),
+]
+
+
+def startdatei(name):
+    try:
+        return Gio.DesktopAppInfo.new(name + ".desktop")
+    except TypeError:           # nicht installiert
+        return None
+
+
+def page_programme(live=True):
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    b.pack_start(lab(_("Deine Programme sind schon da"), "titel"), False, False, 0)
+    b.pack_start(lab(_("Vieles kennst du vom Mac, nur der Name ist manchmal neu. Klick eines an, um es gleich auszuprobieren."),
+                     "untertitel"), False, False, 6)
+    g = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True, row_homogeneous=True)
+    da = [p for p in PROGRAMME if not live or startdatei(p[0])]
+    for i, (datei, symbol, name, text) in enumerate(da):
+        k = Gtk.Button()
+        k.get_style_context().add_class("wahl")
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        bild = Gtk.Image.new_from_icon_name(symbol, Gtk.IconSize.DIALOG)
+        bild.set_pixel_size(56)
+        v.pack_start(bild, False, False, 0)
+        v.pack_start(lab(name, "kartentitel", xalign=0.5), False, False, 0)
+        v.pack_start(lab(text, "klein", xalign=0.5), False, False, 0)
+        k.add(v)
+        k.connect("clicked", lambda _k, d=datei: live and start_bg("gtk-launch", d))
+        g.attach(k, i % 4, i // 4, 1, 1)
+    b.pack_start(g, False, False, 8)
+    b.pack_start(lab(_("Alle Programme zeigt der Obstkorb (vier Finger zusammenziehen oder F4). Für Nostalgiker: In der "
+                       "Streuobstwiese laufen die Mac-Systeme von 1984 bis 2005 im Browser."), "klein"), False, False, 4)
     return b
 
 
@@ -1171,7 +1238,7 @@ def page_akku():
             akku_ok = f.read().strip() != "nein"
     except OSError:
         akku_ok = True
-    akku = ((_("Akku lädt bis 80 %"), _("Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du es in der App „Akku-Limit“ (Menü > Einstellungen) auf 100 %."))
+    akku = ((_("Akku lädt bis 80 %"), _("Das verlängert die Lebensdauer deutlich. Für eine lange Reise stellst du in den Systemeinstellungen unter „Batterie“ auf 100 %."))
             if akku_ok else
             (_("Akku"), _("Dieses MacBook-Modell kann das Laden nicht begrenzen, der Akku lädt normal bis 100 %. Alles andere funktioniert wie gewohnt.")))
     items = [
@@ -1230,7 +1297,7 @@ class ExtrasPage(Gtk.Box):
         self.zurueck = set()     # Schalter, die gerade nach einem Fehlschlag zurueckgestellt werden
         self.pack_start(lab(_("Wähle deine Extras"), "titel"), False, False, 0)
         self.pack_start(lab(_("Alles ist schon eingerichtet. Was du nicht brauchst, schaltest du einfach aus. "
-                              "Du kannst das jederzeit unter Menü > Einstellungen > Willkommen ändern."),
+                              "Später änderst du das jederzeit hier: ⌘ + Leertaste und „Willkommen“ tippen."),
                             "untertitel"), False, False, 6)
         sc = Gtk.ScrolledWindow()
         sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -1537,8 +1604,8 @@ def page_fertig(live=True):
     b.set_halign(Gtk.Align.CENTER)
     b.pack_start(img(svg_check(), 110, 110), False, False, 0)
     b.pack_start(lab(_("Alles bereit."), "titel", xalign=0.5), False, False, 0)
-    b.pack_start(lab(_("Viel Freude mit deinem Mac!\nDiese Tour findest du jederzeit wieder unter "
-                       "Menü > Einstellungen > Willkommen."), "untertitel", xalign=0.5), False, False, 0)
+    b.pack_start(lab(_("Viel Freude mit deinem Mac!\nDiese Tour findest du jederzeit wieder: "
+                       "⌘ + Leertaste und „Willkommen“ tippen."), "untertitel", xalign=0.5), False, False, 0)
     v = update_versprechen()
     if v:
         b.pack_start(lab(v, "klein", xalign=0.5), False, False, 0)
@@ -1627,7 +1694,8 @@ class Tour(Gtk.Window):
         self.pages = [p for p in (page_hallo(), page_hilfen(), GeraetPage(live),
                                   SymbolePage(live) if symbole_da("boskoop-feinschliff") and symbole_da("WhiteSur") else None,
                                   page_tastatur(),
-                                  page_trackpad() if laptop or hat_trackpad() else None, page_desktop(), page_finder(),
+                                  page_trackpad() if laptop or hat_trackpad() else None, page_desktop(live), page_finder(),
+                                  page_programme(live),
                                   page_akku() if laptop else None, page_umzug(), ExtrasPage(live), page_fertig(live)) if p]
         for i, p in enumerate(self.pages):
             p.set_margin_start(48)
