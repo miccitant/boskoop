@@ -44,7 +44,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 > **Neu, auch für Linux** (bitte testen): [Setzling-Linux.deb](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.deb) für Ubuntu, Linux Mint, Debian · [Setzling-Linux.rpm](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling-Linux.rpm) für Fedora, openSUSE. [Mehr](programme/setzling-linux/LIESMICH.md)
 
 1. **Daten sichern**, zum Beispiel mit Time Machine. Beim Installieren wird macOS gelöscht.
-2. **boskoop herunterladen:** [boskoop-22.3.5.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Weitere Orte: [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) · [archive.org](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso) · [Torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent).
+2. **boskoop herunterladen:** [boskoop-22.3.5.iso direkt laden](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso) (ca. 4 GB, schnell auch in Europa). Auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download).
 3. **Auf einen USB-Stick schreiben** (mind. 8 GB) am Mac am einfachsten mit **[Setzling](https://github.com/miccitant/boskoop/releases/download/setzling/Setzling.zip)** (siehe oben), sonst mit dem kostenlosen Programm [balenaEtcher](https://etcher.balena.io). Auf macOS 10.15 (Catalina) ist dessen Symbol durchgestrichen, dort [balenaEtcher 1.19.25](https://github.com/balena-io/etcher/releases/download/v1.19.25/balenaEtcher-1.19.25-x64.dmg) nehmen. Auf macOS 10.14 und älter nimm Setzling. Genaue Schritte mit Prüfsumme: [So geht's](docs/SO-GEHTS.md).
 4. **Vom Stick starten:** Mac einschalten, sofort die Option-Taste (⌥) halten, „EFI Boot“ wählen, dann „Start boskoop … - Deutsch“ (vorausgewählt). Jetzt kannst du alles gefahrlos ausprobieren.
 5. **Installieren:** auf dem Schreibtisch „boskoop 22.3.5 installieren“ doppelklicken und den Fragen folgen.
@@ -109,7 +109,7 @@ Ausführliche Anleitung für Anwender: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)
 
 Das fertige ISO (ca. 4 GB): **[boskoop-22.3.5.iso herunterladen](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)** (Cloudflare, schnell auch in Europa). Prüfsumme (SHA-256):
 
-Dieselbe Datei liegt auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) und auf **archive.org** ([ISO direkt](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso) · [Torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent), lädt nach einem Abbruch einfach weiter · [Seite](https://archive.org/details/boskoop-22.3.5)).
+Dieselbe Datei liegt auch auf [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download).
 
 ```
 6960fdc4155808b2d0a0af2e861385da687e737caca5c93b6e304931f1b138a9  boskoop-22.3.5.iso
