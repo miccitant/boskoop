@@ -176,8 +176,10 @@ def daten_von(auswahl, ziel):
 def ziele_fuer(seite):
     l = Gtk.TargetList.new([])
     if seite.art == "bild":
-        l.add_uri_targets(0)            # auch für Flatpak-Programme (Dateiportal)
-        l.add_image_targets(0, True)
+        # Nur die Datei (auch für Flatpak-Programme: Dateiportal), keine Bildformate: Chromium/Electron fragt beim
+        # Drüberziehen alle nacheinander ab, langsam erzeugte Bilddaten landen in der Antwort mit dem
+        # Portal-Schlüssel, und das Programm (z. B. Claude) stürzt ab. Siehe boskoop-miniatur.c.
+        l.add_uri_targets(0)
         return l
     l.add(Gdk.Atom.intern(XDS, False), 0, 0)
     if seite.art == "link":
@@ -197,13 +199,7 @@ def fuellen(seite, auswahl, ziel, kontext=None):
     if ziel == XDS:
         auswahl.set(auswahl.get_target(), 8, xds_schreiben(seite, kontext))
     elif seite.art == "bild":
-        if ziel.startswith("image/"):
-            try:
-                auswahl.set_pixbuf(GdkPixbuf.Pixbuf.new_from_file(seite.pfad))
-            except GLib.Error:
-                pass
-        else:
-            auswahl.set_uris([GLib.filename_to_uri(seite.pfad)])
+        auswahl.set_uris([GLib.filename_to_uri(seite.pfad)])
     elif seite.art == "link" and ziel == "_NETSCAPE_URL":
         auswahl.set(auswahl.get_target(), 8, ("%s\n%s" % (seite.url, seite.titel)).encode("utf-8"))
     elif seite.art == "link" and ziel == "text/x-moz-url":

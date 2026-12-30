@@ -429,8 +429,6 @@ static gboolean raus_maus (GtkWidget *w, GdkEventCrossing *e, Foto *f)
 }
 
 /* ------------------------------------------------------------------ Ziehen */
-enum { ZIEL_URI, ZIEL_BILD };
-
 static void zieh_anfang (GtkWidget *w, GdkDragContext *c, Foto *f)
 {
   int s = gtk_widget_get_scale_factor (w);
@@ -448,8 +446,7 @@ static void zieh_anfang (GtkWidget *w, GdkDragContext *c, Foto *f)
 static void zieh_daten (GtkWidget *w, GdkDragContext *c, GtkSelectionData *sel, guint info, guint t, Foto *f)
 {
   char *uri, *uris[2];
-  (void) w; (void) c; (void) t;
-  if (info == ZIEL_BILD) { gtk_selection_data_set_pixbuf (sel, f->bild); return; }
+  (void) w; (void) c; (void) info; (void) t;
   warten (f);
   if (!f->speicher_ok) f->speicher_ok = gdk_pixbuf_save (f->bild, f->zwischen, "png", NULL, NULL);
   uri = g_filename_to_uri (f->zwischen, NULL, NULL);
@@ -539,12 +536,12 @@ static void zeigen (Foto *f)
   g_signal_connect (f->flaeche, "leave-notify-event", G_CALLBACK (raus_maus), f);
   gtk_drag_source_set (f->flaeche, GDK_BUTTON1_MASK, NULL, 0, GDK_ACTION_COPY);
   ziele = gtk_target_list_new (NULL, 0);
-  gtk_target_list_add_uri_targets (ziele, ZIEL_URI);
-  /* Nur PNG anbieten, wie der Mac (Datei + PNG). Mit allen schreibbaren
-     Bildformaten (gtk_target_list_add_image_targets: bmp, ico, jpeg, tiff,
-     webp, audio/x-riff ... 15 Stueck) holt Chromium/Electron beim Drueberziehen
-     JEDES Format ab, und die Claude-App (Electron 45) stuerzt dabei ab. */
-  gtk_target_list_add (ziele, gdk_atom_intern_static_string ("image/png"), 0, ZIEL_BILD);
+  gtk_target_list_add_uri_targets (ziele, 0);
+  /* Nur die Datei anbieten, kein Bild (image/png): Chromium/Electron fragt beim Drueberziehen alle Formate
+     nacheinander ab. Das PNG kam zu spaet (GTK rechnet es erst dann, bei grossen Fotos rund 1 s) und landete
+     in der naechsten Antwort: dem Schluessel des Datei-Portals (application/vnd.portal.*). Der muss Text sein,
+     mit PNG-Daten bricht Chromium hart ab, und die Claude-App war weg. Als Datei kommt das Foto ueberall an,
+     auch in Flatpak-Programmen (dafuer ist das Portal da). */
   gtk_drag_source_set_target_list (f->flaeche, ziele);
   gtk_target_list_unref (ziele);
   g_signal_connect (f->flaeche, "drag-begin", G_CALLBACK (zieh_anfang), f);
