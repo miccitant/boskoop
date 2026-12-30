@@ -296,15 +296,19 @@ static void einstellung(int nah)                                /* neue Kameraei
 
 static void naechstes(void)
 {
-    static int folge[ANZ(FENSTER)], stelle = ANZ(FENSTER);
+    static int folge[REIHUM], stelle = REIHUM, seit;
     const Fenster *alt = F;
     if (F && blick.nah && nur_art < 0) { einstellung(0); return; }
-    if (stelle == ANZ(FENSTER)) {
-        for (int i = 0; i < ANZ(FENSTER); i++) folge[i] = i;
-        do mischen(folge, ANZ(FENSTER)); while (FENSTER + folge[0] == alt);
+    if (stelle == REIHUM) {
+        for (int i = 0; i < REIHUM; i++) folge[i] = i;
+        do mischen(folge, REIHUM); while (FENSTER + folge[0] == alt);
         stelle = 0;
     }
-    F = FENSTER + folge[stelle++];
+    time_t jetzt = time(NULL);
+    struct tm *heute = localtime(&jetzt);
+    int stunde = heute->tm_hour, fest = heute->tm_mon == 0 && heute->tm_mday == 24;
+    if (++seit > (fest ? 1 : 4) && !zuf(fest ? 3 : 14)) F = FENSTER + REIHUM, seit = -20;       /* wer Glueck hat, sieht es */
+    else F = FENSTER + folge[stelle++];
     if (nur) for (int i = 0; i < ANZ(FENSTER); i++) if (!strcmp(FENSTER[i].name, nur)) F = FENSTER + i;
     memset(&Z, 0, sizeof Z);
     memset(&buehne, 0, sizeof buehne);
@@ -314,8 +318,6 @@ static void naechstes(void)
     zeit = 0;
     tick = 0;
     satz = F->sorte;
-    time_t jetzt = time(NULL);
-    int stunde = localtime(&jetzt)->tm_hour;
     farben_setzen(nacht || stunde >= 22 || stunde < 6 ? 0.80 : 1);
     felder_b = F->b + 2 * RAND, felder_h = F->h + (F->etikett ? ETIKETT : 0) + 2 * RAND;
     if (F->dreh) F->dreh();                                     /* Anfangszustand herstellen */

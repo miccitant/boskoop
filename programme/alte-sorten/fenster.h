@@ -327,6 +327,7 @@ static union {
     struct { float h[19], spitze[19]; int lied, spielt, i; float t, war; } sp;
     struct { int i, alt, druck; float seit; } so;
     struct { int folge[SORTENZAHL], dran, fertig; float ab; } ta;
+    struct { float t; } hallo;
     struct { uint8_t f[27][48], g[27][48]; int n; } le;
 } Z;
 
@@ -1494,6 +1495,126 @@ static void ta_bild(void)
     ta_apfel(Z.ta.folge[Z.ta.dran], k * k * (3 - 2 * k));       /* deckt genau dieselben Felder wie der stehende */
 }
 
+/* ==== Ein Gruss an 1984 ====
+   Kommt selten und steht nirgends angeschrieben. Alles selbst gezeichnet; der Apfel am Gehaeuse ist ein ganzer. */
+#define HA_X 24                                                 /* Gehaeuse */
+#define HA_BX (HA_X + 17)                                       /* Bild auf der Roehre */
+#define HA_BY 16
+#define HA_BB 74
+#define HA_BH 50
+enum { HA_AUS, HA_AN, HA_GESICHT, HA_WORT, HA_ENDE };
+static const struct { float ab; int was, wort; } HA_PLAN[] = {
+    {0, HA_AUS, 0}, {0.9f, HA_AN, 0}, {1.9f, HA_GESICHT, 0}, {5.4f, HA_WORT, 0}, {15.2f, HA_WORT, 1}, {21.4f, HA_WORT, 2},
+    {27.6f, HA_GESICHT, 0}, {1e9f, HA_ENDE, 0}};
+#define HA_WISCHEN 0.45f
+#define HA_SCHREIBEN 3.4f
+static int ha_station(float t) { int i = 0; while (t >= HA_PLAN[i + 1].ab) i++; return i; }
+static void ha_dreh(void)                                       /* wacht nur auf, wenn sich etwas bewegt */
+{
+    int i = ha_station(Z.hallo.t = zeit);
+    float in = zeit - HA_PLAN[i].ab, bis = HA_PLAN[i].was == HA_WORT && in < HA_WISCHEN + HA_SCHREIBEN + 0.1f ? 1 / 30.0f
+                                         : HA_PLAN[i].was == HA_AN && in < 0.4f ? 1 / 30.0f : HA_PLAN[i].was == HA_GESICHT ? 0.1f : 60;
+    buehne.bis = KLEINER(zeit + bis, HA_PLAN[i + 1].ab);
+}
+
+/* Schreibschrift: je Buchstabe Stuetzpunkte einer einzigen Linie, y nach oben, 0 ist die Grundlinie */
+typedef struct { char c; int b, n; signed char p[18][2]; } Zug;
+static const Zug ZUG[] = {
+    {'h', 16, 15, {{0,1},{5,8},{9,19},{10,26},{8,29},{5,27},{4,19},{3,9},{2,0},{3,5},{7,11},{10,10},{10,4},{12,0},{15,2}}},
+    {'e', 11, 9, {{0,2},{5,5},{8,8},{6,11},{3,10},{1,6},{3,1},{6,0},{10,3}}},
+    {'l', 10, 10, {{0,2},{5,8},{9,19},{9,26},{7,29},{4,26},{3,16},{3,6},{5,0},{9,2}}},
+    {'a', 15, 12, {{1,5},{4,10},{8,10},{4,11},{1,6},{3,0},{7,1},{10,7},{10,11},{10,4},{11,0},{14,2}}},
+    {'o', 14, 10, {{4,8},{1,5},{3,0},{7,0},{10,4},{9,9},{6,11},{3,9},{7,8},{13,10}}},
+};
+static void ha_wort(const char *wort, float fertig)
+{
+    float x[96], y[96], breit = 0;
+    int n = 0;
+    for (const char *c = wort; *c; c++) for (int i = 0; i < ANZ(ZUG); i++) if (ZUG[i].c == *c) {
+        for (int k = 0; k < ZUG[i].n; k++, n++) x[n] = breit + ZUG[i].p[k][0] + ZUG[i].p[k][1] * 0.20f, y[n] = ZUG[i].p[k][1];
+        breit += ZUG[i].b;
+    }
+    float gr = KLEINER(1.0f, 62 / (breit + 2)), x0 = HA_BX + (HA_BB - (breit + 1) * gr) / 2.0f, y0 = HA_BY + 39;
+    int schritte = 24, ende = (int)((n - 1) * schritte * fertig);
+    for (int s = 0; s < ende; s++) {                            /* Catmull-Rom durch alle Punkte */
+        int i = s / schritte, a = GROESSER(i - 1, 0), b = i + 1, c = KLEINER(i + 2, n - 1);
+        float t = s % schritte / (float)schritte, u = t * t, v = u * t;
+#define BAHN(w) (0.5f * (2 * w[i] + (w[b] - w[a]) * t + (2 * w[a] - 5 * w[i] + 4 * w[b] - w[c]) * u + (3 * w[i] - w[a] - 3 * w[b] + w[c]) * v))
+        int px = (int)lroundf(x0 + BAHN(x) * gr), py = (int)lroundf(y0 - BAHN(y) * gr);
+        voll(px, py - 1, 2, 2, TINTE);
+    }
+}
+
+static void ha_gesicht(float t)                                 /* ein Apfel, der sich freut */
+{
+    int x = HA_BX + HA_BB / 2 - 15, y = HA_BY + 12;
+#define DRIN(i, j) (in_ellipse(i, j, 20, 27) || in_ellipse((i) - 10, j, 20, 27))
+    for (int j = 0; j < 27; j++) for (int i = 0; i < 30; i++) if (DRIN(i, j)) {
+        int rand_ = !DRIN(i - 1, j) || !DRIN(i + 1, j) || !DRIN(i, j - 1) || !DRIN(i, j + 1) || !DRIN(i - 2, j) || !DRIN(i + 2, j);
+        pkt(x + i, y + j, rand_ ? TINTE : LICHT);
+    }
+    bild(x + 13, y - 8, "       ####\n     ##oo##\n    ##oo##\n ## #####\n ####\n ##\n ##\n ##\n ##\n");
+    int zu = (t > 1.1f && t < 1.25f) || (t > 4.0f && t < 4.15f), zwinkern = t > 2.1f && t < 2.7f;
+    for (int k = 0; k < 2; k++) {
+        int ax = x + 9 + k * 10;
+        if (zu || (k && zwinkern)) voll(ax - 1, y + 11, 4, 1, TINTE);
+        else voll(ax, y + 8, 2, 5, TINTE);
+    }
+    bild1(x + 9, y + 17, "#          #\n##        ##\n ##      ##\n  ########\n    ####\n", TINTE);
+}
+
+static void ha_bild(void)
+{
+    int x = HA_X, i = ha_station(Z.hallo.t), was = HA_PLAN[i].was;
+    float in = Z.hallo.t - HA_PLAN[i].ab;
+    static const uint8_t RUND[] = {4, 2, 1, 1};
+    for (int j = 0; j < 122; j++) {                             /* Gehaeuse */
+        int r = j < 4 ? RUND[j] : j > 117 ? RUND[121 - j] : 0;
+        voll(x + r, j, 108 - 2 * r, 1, TINTE);
+        if (j && j < 121) voll(x + r + 1, j, 106 - 2 * r, 1, PAPIER);
+    }
+    voll(x + 5, 1, 98, 2, LICHT), voll(x + 1, 5, 2, 112, LICHT);
+    voll(x + 105, 5, 2, 112, SCHATTEN), voll(x + 5, 119, 98, 2, SCHATTEN);
+    for (int j = 0; j < 62; j++) {                              /* Mulde um die Roehre */
+        int r = j < 3 ? 3 - j : j > 58 ? j - 58 : 0;
+        voll(x + 11 + r, 10 + j, 86 - 2 * r, 1, j < 3 ? SCHATTEN : j > 58 ? LICHT : SCHATTEN);
+        if (j > 1 && j < 60) voll(x + 13 + r, 10 + j, 82 - 2 * r, 1, TINTE);
+    }
+    if (was != HA_AUS) {                                        /* was auf der Roehre zu sehen ist */
+        int hoch = was == HA_AN ? KLEINER(HA_BH, 2 + (int)(in * in * 400)) : HA_BH, oben = HA_BY + (HA_BH - hoch) / 2;
+        int weiss = was == HA_WORT ? KLEINER(64, (int)(in / HA_WISCHEN * 80)) : 0;
+        for (int j = oben; j < oben + hoch; j++) for (int k = HA_BX; k < HA_BX + HA_BB; k++) {
+            int ecke = (j == HA_BY || j == HA_BY + HA_BH - 1) && (k == HA_BX || k == HA_BX + HA_BB - 1);
+            if (!ecke) pkt(k, j, i > 3 || (j + k) % 2 || bayer(k, j) < weiss || hoch < HA_BH ? LICHT : TINTE);
+        }
+        if (was == HA_GESICHT) ha_gesicht(in);
+        if (was == HA_WORT && in > HA_WISCHEN) {
+            static const char *WORT[2][3] = {{"hello", "hallo", "hola"}, {"hallo", "hello", "hola"}};
+            float k = KLEINER(1, (in - HA_WISCHEN) / HA_SCHREIBEN);
+            ha_wort(WORT[!!deutsch][HA_PLAN[i].wort], k);
+        }
+    } else for (int k = 0; k < 9; k++) voll(HA_BX + 5 + k, HA_BY + 12 - k, 2, 1, SCHATTEN);     /* Glanz auf dem dunklen Glas */
+    voll(x + 60, 91, 36, 5, SCHATTEN), voll(x + 60, 95, 36, 1, LICHT);                          /* Schlitz fuer die Diskette */
+    voll(x + 62, 92, 32, 2, TINTE), voll(x + 72, 90, 12, 5, SCHATTEN), voll(x + 72, 92, 12, 2, TINTE);
+    apfel(x + 12, 85, 15, MCINTOSH, 0.06f, 1);
+    voll(x + 1, 108, 106, 1, SCHATTEN), voll(x + 1, 109, 106, 1, LICHT);
+    voll(x + 6, 122, 96, 4, TINTE), voll(x + 7, 122, 94, 3, SCHATTEN);                          /* Fuss */
+    for (int j = 0; j < 21; j++) {                              /* Tastatur */
+        int r = j < 2 ? 2 - j : j > 18 ? j - 18 : 0;
+        voll(8 + r, 131 + j, 128 - 2 * r, 1, TINTE);
+        if (j && j < 20) voll(9 + r, 131 + j, 126 - 2 * r, 1, j == 1 ? LICHT : j > 17 ? SCHATTEN : PAPIER);
+    }
+    for (int r = 0; r < 4; r++) for (int k = 0, tx = 12; tx < 131; k++) {
+        int b = r == 3 ? (k == 2 ? 60 : k < 2 ? 9 : 10) : k == 0 ? 6 + r * 3 : 7;
+        if (tx + b > 131) b = 131 - tx;
+        if (b > 2) voll(tx, 134 + r * 4, b, 3, SCHATTEN), voll(tx, 134 + r * 4, b - 1, 2, LICHT);
+        tx += b + 1;
+    }
+    linie(136, 137, 142, 137, 1, SCHATTEN), linie(142, 137, 146, 133, 1, SCHATTEN), linie(146, 133, 152, 133, 1, SCHATTEN), linie(152, 133, 155, 136, 1, SCHATTEN);
+    voll(147, 136, 18, 16, TINTE), voll(148, 137, 16, 14, PAPIER), voll(148, 137, 16, 1, LICHT), voll(148, 149, 16, 2, SCHATTEN);   /* Maus */
+    voll(150, 139, 12, 4, SCHATTEN), voll(150, 139, 11, 3, LICHT);
+}
+
 /* ==== Verzeichnis ====
    sorte: in wessen Farben; laufend: alle wie viele 1/60 s auch ohne Ereignis neu gemalt wird (0 nie)
    maus: das Bild haengt davon ab, wo der Zeiger gerade ist (sonst wird er nur darueber gelegt)
@@ -1518,4 +1639,6 @@ static const Fenster FENSTER[] = {
     {"musik", 196, 122, KRONPRINZ, 1, 2, 0, sp_dreh, sp_schritt, sp_bild, {{80, 52, 1, 0}}},
     {"leben", 204, 146, ANANAS, 1, 0, 0, le_dreh, NULL, le_bild, {{100, 74, 1, 0}, {100, 74, 0, 1}}},
     {"tafel", 252, 183, BOSKOOP, 0, 2, 0, ta_dreh, NULL, ta_bild, {{126, 66, 1, 0}, {92, 84, 0, 1}}},
+    {"hallo", 166, 152, MCINTOSH, 1, 0, 0, ha_dreh, NULL, ha_bild, {{78, 42, 0, 1}}},           /* zaehlt nicht mit, siehe naechstes() */
 };
+#define REIHUM (ANZ(FENSTER) - 1)

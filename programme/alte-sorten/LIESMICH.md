@@ -15,12 +15,12 @@ Alte Linux-Fenster von etwa 1996, **eines nach dem anderen, Pixel für Pixel auf
 
 ## Die Fenster
 
-Sortenbuch, xterm, xclock (echte Zeit), xeyes (schauen dem Zeiger nach), bitmap, Minen, Malen, Patience, Rechner (rechnet richtig), Dateien, Frage, Steine, Einstellungen, Menü, Musik, Leben, Obsttafel. Jedes kommt an die Reihe, bevor sich eines wiederholt; was darin geschieht, ist jedes Mal anders gemischt. Deutsch oder Englisch je nach Systemsprache.
+Sortenbuch, xterm, xclock (echte Zeit), xeyes (schauen dem Zeiger nach), bitmap, Minen, Malen, Patience, Rechner (rechnet richtig), Dateien, Frage, Steine, Einstellungen, Menü, Musik, Leben, Obsttafel. Jedes kommt an die Reihe, bevor sich eines wiederholt; was darin geschieht, ist jedes Mal anders gemischt. Deutsch oder Englisch je nach Systemsprache. Und wer länger zusieht, findet vielleicht noch etwas.
 
 | Datei | Zweck |
 |---|---|
 | `boskoop-alte-sorten.c` | Ablauf, Kamera, Übergänge, X11 |
-| `farben.h` | die 16 Sorten (Name, Herkunft, Jahr, Geschmack) und ihre Töne |
+| `farben.h` | die Sorten (Name, Herkunft, Jahr, Geschmack) und ihre Töne |
 | `fenster.h` | Mauszeiger, Äpfel, Etikett und Fenster: je ein Drehbuch und ein Bild |
 | `zeichnen.h` | Leinwand mit alten Pixeln, Linien, Ellipsen, Raster, Text |
 | `schrift.h` | Schriften, erzeugt von `schrift-machen.py`; Lizenz: `SCHRIFT-LIZENZ.txt` |

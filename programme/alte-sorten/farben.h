@@ -8,8 +8,8 @@ typedef struct {
     const char *kurz;                                               /* fuer die Obsttafel */
 } Sorte;
 enum { BOSKOOP, GRAVENSTEINER, KRONPRINZ, COX, ANANAS, BERNER, JONATHAN, KLARAPFEL, GOLDPARMAENE, KAISER, KANTAPFEL, ONTARIO,
-       KALVILL, STERNRENETTE, HIMBEER, CHAMPAGNER, SORTENZAHL };
-static const Sorte SORTEN[SORTENZAHL] = {
+       KALVILL, STERNRENETTE, HIMBEER, CHAMPAGNER, SORTENZAHL, MCINTOSH = SORTENZAHL, SORTEN_ALLE };       /* die letzte steht in keinem Sortenbuch */
+static const Sorte SORTEN[SORTEN_ALLE] = {
     [BOSKOOP] = {"Boskoop", {"Niederlande", "Netherlands"}, {"1856", "1856"}, {"säuerlich", "tart"},
         0xF1CC8A, 0x3A1A12, 0xFFF3DA, 0xC6402A, 0x8F9A3E, 0xD9A441, 0xC2452A, 1.00f, 0.90f, 0.10f, 0.52f, 1},
     [GRAVENSTEINER] = {"Gravensteiner", {"Nordschleswig", "Denmark"}, {"vor 1669", "before 1669"}, {"würzig", "spicy"},
@@ -42,6 +42,8 @@ static const Sorte SORTEN[SORTENZAHL] = {
         0xE7B2E2, 0x390E48, 0xFDF1FC, 0xC0177C, 0x5CB8A5, 0xE6C06A, 0xA3165A, 0.94f, 0.92f, 0.12f, 0.88f, 0},
     [CHAMPAGNER] = {"Champagner Renette", {"Champagne", "Champagne"}, {"um 1770", "c. 1770"}, {"weinsäuerlich", "winy"},
         0xE9D8BE, 0x3A2C39, 0xFFFBF2, 0xB07A2C, 0x5C8D62, 0xEEE3A2, 0xE3A98A, 1.06f, 0.78f, 0.04f, 0.28f, 0, "Champagner"},
+    [MCINTOSH] = {"McIntosh", {"Kanada", "Canada"}, {"1811", "1811"}, {"süß, saftig", "sweet, juicy"},
+        0xDFD3B3, 0x2B2622, 0xF8F8EE, 0xB4202F, 0x5F9F4B, 0xA3C25C, 0xB3172E, 1.04f, 0.88f, 0.05f, 0.80f, 0},
 };
 
 /* ---- OKLab: Mischen und Abdunkeln, wie das Auge es sieht ---- */
@@ -80,10 +82,10 @@ static unsigned misch(unsigned a, unsigned b, double k)
     return rgb(x);
 }
 
-static unsigned farbe[1 + SORTENZAHL * TOENE];
+static unsigned farbe[1 + SORTEN_ALLE * TOENE];
 static void farben_setzen(double licht)                         /* licht: 1 am Tag, nachts gedaempft */
 {
-    for (int i = 0; i < SORTENZAHL; i++) {
+    for (int i = 0; i < SORTEN_ALLE; i++) {
         const Sorte *s = SORTEN + i;
         unsigned *f = farbe + i * TOENE;
         f[PAPIER] = s->papier, f[TINTE] = s->tinte, f[LICHT] = s->licht, f[AKZENT] = s->akzent, f[ZWEIT] = s->zweit;
