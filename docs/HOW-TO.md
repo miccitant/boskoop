@@ -41,7 +41,7 @@ Without Seedling it works like this:
 
 1. Click this link: **[download boskoop-22.3.5.iso](https://pub-eedca3772b6a436a827a19651e6e90bb.r2.dev/aktuell/boskoop.iso)**. The download starts right away.
 2. The file is called `boskoop-22.3.5.iso` and is about 4 GB. With fast internet this takes a few minutes, otherwise half an hour or longer.
-3. **Doesn't work?** The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download) and [archive.org](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5.iso). If you have a torrent app, use the [torrent](https://archive.org/download/boskoop-22.3.5/boskoop-22.3.5_archive.torrent): it simply resumes after an interruption.
+3. **Doesn't work?** The same file is also on [SourceForge](https://sourceforge.net/projects/boskoop/files/latest/download).
 
 4. **Check that the download is intact** (recommended, takes a minute): open Terminal (Applications › Utilities › Terminal), paste this line and press Return:
 
