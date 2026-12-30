@@ -209,8 +209,26 @@ mkdir -p "$W/neu/casper" "$W/neu/.disk"
 # Leer lassen (nicht loeschen: das hiesse "erster Start"), dann wuerfelt jeder Mac beim Start seine eigene.
 rm -f "$R/etc/machine-id" "$R/var/lib/dbus/machine-id" "$R/var/lib/systemd/random-seed" "$R/var/lib/NetworkManager/secret_key"
 install -m 444 /dev/null "$R/etc/machine-id"
+# Merkliste von preload (welche Programme dieser Rechner oft startet): faengt auf jedem Mac leer an
+[ ! -f "$R/var/lib/preload/preload.state" ] || truncate -s 0 "$R/var/lib/preload/preload.state"
 if [ -d "$R/var/lib/dbus" ]; then ln -s /etc/machine-id "$R/var/lib/dbus/machine-id"; fi
 [ -f "$R/etc/machine-id" ] && [ ! -s "$R/etc/machine-id" ] || { echo "machine-id im ISO ist nicht leer"; exit 1; }
+# Nichts vom Rechner, der baut: im chroot antworten dessen Dienste (einmal stand so sein WLAN im ISO). Kennungen von
+# Netzen, Netzwerkkarten, Platten und dem Rechner selbst duerfen nirgends vorkommen.
+{ nmcli -t -f UUID connection show 2>/dev/null || true
+  cat /sys/class/net/*/address /etc/machine-id 2>/dev/null || true
+  lsblk -rno UUID,PARTUUID,SERIAL 2>/dev/null | tr ' ' '\n' || true
+} | awk 'length($0) >= 12 && !/^00:00:00:00:00:00/ && !/^ff:ff/' | sort -u > "$W/kennungen"
+echo "Kennungen dieses Rechners: $(wc -l < "$W/kennungen")"
+if [ -s "$W/kennungen" ]; then
+    SPUREN=$(cd "$R" && grep -rlaiF -f "$W/kennungen" etc root home opt srv tmp usr/local usr/share/boskoop var 2>/dev/null || true)
+    [ -z "$SPUREN" ] || { echo "ABBRUCH: Kennungen dieses Rechners im ISO:"; printf '%s\n' "$SPUREN" | head -20; exit 1; }
+fi
+# WLAN-Namen koennen Allerweltsworte sein: nur ein Hinweis
+nmcli -t -f TYPE,NAME connection show 2>/dev/null | sed -n 's/^802-11-wireless://p' | awk 'length($0) >= 5' > "$W/wlan-namen" || true
+if [ -s "$W/wlan-namen" ]; then
+    (cd "$R" && grep -rlaF -f "$W/wlan-namen" etc root home var/lib 2>/dev/null) | head -10 | sed 's/^/HINWEIS: WLAN-Name dieses Rechners in /' || true
+fi
 chroot "$R" dpkg-query -W --showformat='${Package}\t${Version}\n' > "$W/neu/casper/filesystem.manifest"
 du -sx --block-size=1 "$R" | cut -f1 > "$W/neu/casper/filesystem.size"
 mksquashfs "$R" "$W/neu/casper/filesystem.squashfs" -noappend -comp xz -b 1M -mem 1G

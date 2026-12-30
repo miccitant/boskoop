@@ -62,7 +62,8 @@ with tempfile.TemporaryDirectory() as t:
     r, z = teilen("mail", zwei, mailapp="firefox.desktop")
     pruefe("Mail: Browser als Mailprogramm -> Thunderbird", z[:1] == ["thunderbird"], z)
     r, z = teilen("brieftaube", schwer, ordner)
-    pruefe("Brieftaube: Dateien und Ordner unveraendert", z == ["flatpak", "run", "org.localsend.localsend_app", schwer, ordner], z)
+    pruefe("Brieftaube: Dateien und Ordner unveraendert, ins Flatpak hineingereicht",
+           z == ["flatpak", "run", "--file-forwarding", "org.localsend.localsend_app", "@@", schwer, ordner, "@@"], z)
     r, z = teilen("iphone", zwei, ordner)
     pruefe("iPhone: Ordner als .zip", z[:3] == ["boskoop-brieftaube-iphone", "--senden", zwei] and z[3].endswith("/Urlaub 2026.zip"), z)
     r, z = teilen("mail", os.path.join(t, "weg"))

@@ -28,6 +28,12 @@ H="$PY -I $D/boskoop-firewall"
 Q="$PY -I $D/boskoop-firewall-frage"
 liste() { $H liste | $PY -c "import json,sys; d={e['id']:e for e in json.load(sys.stdin)['freigaben']}; print($1)"; }
 
+# Bau des ISO im chroot: das Netz des bauenden Rechners darf nirgends landen
+BOSKOOP_FIREWALL_CHROOT=1 $H vorgaben
+ja "im chroot: Vorgaben da, kein Netz gemerkt" '[ "$($PY -c "import json; d=json.load(open(\"$T/freigaben.json\")); print(len(d[\"freigaben\"]) > 0, d[\"zuhause\"], d[\"uebernommen\"], d[\"geraete\"])")" = "True [] [] []" ] && ! grep -q Daheim $T/freigaben.json'
+ja "im chroot: keine Regel gesetzt" '! grep -q "^allow" $T/ufw.log 2>/dev/null'
+rm -f $T/freigaben.json $T/ufw.log
+export BOSKOOP_FIREWALL_CHROOT=0
 $H vorgaben
 ja "Vorgaben angelegt und an" '[ "$(liste "d[\"kdeconnect\"][\"an\"], d[\"airplay\"][\"an\"]")" = "True True" ]'
 ja "KDE Connect nur aus dem lokalen Netz, nur im Zuhause-WLAN" 'grep -q "^allow in on wlp3s0 from 192.168.0.0/16 to any port 1714:1764 proto tcp comment boskoop KDE Connect" $T/ufw.log'

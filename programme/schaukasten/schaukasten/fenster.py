@@ -2005,7 +2005,9 @@ class Fenster:
         d = self.dok
         if not d or not d.pfad:
             return
-        for befehl in (["flatpak", "run", "org.localsend.localsend_app", d.pfad], ["localsend_app", d.pfad]):
+        # @@ … @@: das Flatpak darf von sich aus nur "Downloads" lesen
+        for befehl in (["flatpak", "run", "--file-forwarding", "org.localsend.localsend_app", "@@", d.pfad, "@@"],
+                       ["localsend_app", d.pfad]):
             try:
                 subprocess.Popen(befehl)
                 return
