@@ -1,5 +1,6 @@
 /* Zeichnen auf einer kleinen Leinwand. Ein Feld der Leinwand ist ein "altes" Pixel; am Bildschirm wird daraus ein
-   Quadrat aus genau N x N echten Pixeln. Es gibt nur drei Werte: nichts (schwarz), Papier, Tinte. */
+   Quadrat aus genau M x M echten Pixeln. Jedes Fenster traegt die Farben einer Apfelsorte (farben.h): zwoelf feste
+   Toene, keine Verlaeufe. Was weich aussieht, ist gerastert. */
 #include <math.h>
 #include <stdint.h>
 #include <time.h>
@@ -7,14 +8,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { NICHTS, PAPIER, TINTE, UNBEKANNT = 255 };
-enum { MAXB = 256, MAXH = 192, RAND = 14 };                     /* RAND: Platz um das Fenster, fuer den Mauszeiger */
+enum { NICHTS, PAPIER, TINTE, LICHT, SCHATTEN, AKZENT, TIEF, ZWEIT, GRUND, GRUND_D, BACKE, BACKE_D, BLATT, TOENE = 12, UNBEKANNT = 255 };
+enum { MAXB = 280, MAXH = 220, RAND = 14 };                     /* RAND: Platz um das Fenster, fuer den Mauszeiger */
 
-typedef struct { int b, h; const unsigned short *bits; } Schrift;
 #include "schrift.h"
 
 typedef struct { uint8_t z[MAXH][MAXB]; int ox, oy; } Leinwand;
 static Leinwand flaeche = {.ox = RAND, .oy = RAND}, *ziel = &flaeche;
+static int satz;                                                /* Apfelsorte, in deren Farben gerade gezeichnet wird */
 
 /* Bayer-Matrix 8 x 8, Werte 0 bis 63 */
 static int bayer(int x, int y)
@@ -28,14 +29,15 @@ static void pkt(int x, int y, int c)
 {
     x += ziel->ox;
     y += ziel->oy;
-    if (x >= 0 && y >= 0 && x < MAXB && y < MAXH) ziel->z[y][x] = c;
+    if (x >= 0 && y >= 0 && x < MAXB && y < MAXH) ziel->z[y][x] = c ? c + satz * TOENE : NICHTS;
 }
 
 static int lies(int x, int y)
 {
     x += ziel->ox;
     y += ziel->oy;
-    return x >= 0 && y >= 0 && x < MAXB && y < MAXH ? ziel->z[y][x] : NICHTS;
+    int c = x >= 0 && y >= 0 && x < MAXB && y < MAXH ? ziel->z[y][x] : NICHTS;
+    return c ? (c - 1) % TOENE + 1 : NICHTS;
 }
 
 static void voll(int x, int y, int b, int h, int c)
@@ -43,10 +45,10 @@ static void voll(int x, int y, int b, int h, int c)
     for (int j = y; j < y + h; j++) for (int i = x; i < x + b; i++) pkt(i, j, c);
 }
 
-/* Raster: stufe 0 (Papier) bis 64 (Tinte) */
-static void raster(int x, int y, int b, int h, int stufe)
+/* Raster: stufe 0 (nur Ton a) bis 64 (nur Ton b) */
+static void raster(int x, int y, int b, int h, int stufe, int a, int z)
 {
-    for (int j = y; j < y + h; j++) for (int i = x; i < x + b; i++) pkt(i, j, bayer(i, j) < stufe ? TINTE : PAPIER);
+    for (int j = y; j < y + h; j++) for (int i = x; i < x + b; i++) pkt(i, j, bayer(i, j) < stufe ? z : a);
 }
 
 static void rahmen(int x, int y, int b, int h, int c)
@@ -57,11 +59,12 @@ static void rahmen(int x, int y, int b, int h, int c)
     voll(x + b - 1, y, 1, h, c);
 }
 
-static void umkehren(int x, int y, int b, int h)
+/* Auswahl: Schrift hell, alles andere in der Akzentfarbe */
+static void waehlen(int x, int y, int b, int h)
 {
     for (int j = y; j < y + h; j++) for (int i = x; i < x + b; i++) {
         int c = lies(i, j);
-        if (c) pkt(i, j, c == TINTE ? PAPIER : TINTE);
+        if (c) pkt(i, j, c == TINTE ? LICHT : AKZENT);
     }
 }
 
@@ -93,46 +96,54 @@ static void ellipse(int x, int y, int b, int h, int innen, int linie_)
     }
 }
 
-/* Bild aus Zeichen: '#' Tinte, 'o' Papier, sonst durchsichtig. Zeilen enden mit '\n'. */
-static void bild(int x, int y, const char *s)
+/* Bild aus Zeichen: '#' Tinte, 'o' Licht, 'p' Papier, 's' Schatten, 'a' Akzent, 't' tiefer Akzent, 'z' zweite Farbe,
+   'g' Blattgruen, sonst durchsichtig. Zeilen enden mit '\n'. bild1 malt alles in einem Ton. */
+static void bild1(int x, int y, const char *s, int ton)
 {
+    static const char Z[] = "#opsatzg";
+    static const uint8_t T[] = {TINTE, LICHT, PAPIER, SCHATTEN, AKZENT, TIEF, ZWEIT, BLATT};
     for (int i = x; *s; s++) {
         if (*s == '\n') { y++; i = x; continue; }
-        if (*s == '#') pkt(i, y, TINTE);
-        if (*s == 'o') pkt(i, y, PAPIER);
+        const char *z = strchr(Z, *s);
+        if (z) pkt(i, y, ton ? ton : T[z - Z]);
         i++;
     }
 }
+static void bild(int x, int y, const char *s) { bild1(x, y, s, 0); }
 
-static int zeichen(const char **s)                              /* UTF-8 -> Latin-1 */
+/* ---- Text ---- */
+static const Glyphe *glyphe(int schrift, const char **s)        /* UTF-8 -> Latin-1 */
 {
+    static uint8_t platz[256];
+    if (!platz['0']) for (int i = 0; i < (int)sizeof ZEICHEN; i++) platz[ZEICHEN[i]] = i;
     int c = (uint8_t)*(*s)++;
     if (c >= 0xC0 && **s) c = ((c & 3) << 6) | (*(*s)++ & 63);
-    return c;
+    return SCHRIFT[schrift].g + platz[c];
 }
 
-static int zeichenzahl(const char *s)
+static int textbreite(int schrift, const char *s)
 {
-    int n = 0;
-    while (*s) zeichen(&s), n++;
-    return n;
+    int b = 0;
+    while (*s) b += glyphe(schrift, &s)->vor;
+    return b;
 }
 
-static int text(Schrift f, int x, int y, const char *s, int c)
+static int text(int schrift, int x, int y, const char *s, int c)    /* y: Oberkante der Zeile */
 {
-    for (; *s; x += f.b) {
-        int z = zeichen(&s);
-        if (z < 32) continue;
-        for (int j = 0; j < f.h; j++) for (int i = 0; i < f.b; i++)
-            if (f.bits[(z - 32) * f.h + j] >> i & 1) pkt(x + i, y + j, c);
+    while (*s) {
+        const Glyphe *g = glyphe(schrift, &s);
+        for (int j = 0; j < g->h; j++) for (unsigned i = 0, z = ZEILEN[g->ab + j]; z; i++, z >>= 1)
+            if (z & 1) pkt(x + g->links + (int)i, y + g->oben + j, c);
+        x += g->vor;
     }
     return x;
 }
 
-static void mittig(Schrift f, int x, int b, int y, const char *s, int c)
+static void mittig(int schrift, int x, int b, int y, const char *s, int c)
 {
-    text(f, x + (b - zeichenzahl(s) * f.b + 1) / 2, y, s, c);
+    text(schrift, x + (b - textbreite(schrift, s) + 1) / 2, y, s, c);
 }
+static void rechts(int schrift, int x, int y, const char *s, int c) { text(schrift, x - textbreite(schrift, s), y, s, c); }
 
 /* ---- Zufall und Kleinigkeiten ---- */
 static uint64_t keim = 88172645463325252ull;
@@ -142,6 +153,12 @@ static int zuf(int n)                                           /* 0 .. n-1 */
     keim ^= keim >> 7;
     keim ^= keim << 17;
     return (int)((keim >> 11) % (uint64_t)n);
+}
+static uint32_t hash(int a, int b)                             /* fester Zufall je Stelle */
+{
+    uint32_t h = (uint32_t)a * 0x9E3779B1u ^ (uint32_t)b * 0x85EBCA77u;
+    h = (h ^ h >> 15) * 0x2C1B3C6Du;
+    return h ^ h >> 13;
 }
 static float zufz(float a, float b) { return a + (b - a) * zuf(10000) / 9999.0f; }
 static void mischen(int *l, int n)
