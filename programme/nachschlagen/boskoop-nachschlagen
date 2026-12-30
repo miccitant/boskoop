@@ -199,8 +199,10 @@ def gewaehltes_wort(text):
 
 class Fenster(Gtk.Window):
     def __init__(self, wort):
-        super().__init__(title=_("Wörterbuch"))
+        super().__init__(title=_("Wörterbuch"), skip_taskbar_hint=True, skip_pager_hint=True)     # wie Nachschlagen am Mac: nicht im Dock
         self.set_default_size(470, 440)
+        # nicht minimierbar: ohne Symbol im Dock käme es nicht wieder
+        self.connect("realize", lambda f: f.get_window().set_functions(Gdk.WMFunction.MOVE | Gdk.WMFunction.RESIZE | Gdk.WMFunction.CLOSE))
         self.set_keep_above(True)
         self.set_icon_name("accessories-dictionary")
         self.set_position(Gtk.WindowPosition.MOUSE)

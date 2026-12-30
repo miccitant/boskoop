@@ -688,6 +688,11 @@ ns_einstellungen (GtkApplication *app)
   zentrale_starten ("boskoop-nachtschicht");
   GtkWidget *w = gtk_application_window_new (app);
   gtk_window_set_title (GTK_WINDOW (w), _("Kerzenlicht"));
+  /* gehoert zu Kontrollzentrum und Einstellungen: kein eigenes Symbol im Dock, dafuer immer vorne, damit es nicht
+   * hinter anderen Fenstern verloren geht */
+  gtk_window_set_skip_taskbar_hint (GTK_WINDOW (w), TRUE);
+  gtk_window_set_skip_pager_hint (GTK_WINDOW (w), TRUE);
+  gtk_window_set_keep_above (GTK_WINDOW (w), TRUE);
   gtk_window_set_position (GTK_WINDOW (w), GTK_WIN_POS_CENTER);
   gtk_window_set_resizable (GTK_WINDOW (w), FALSE);
   gtk_window_set_icon_name (GTK_WINDOW (w), "boskoop-kontrollzentrum");
@@ -764,6 +769,9 @@ ns_einstellungen (GtkApplication *app)
   g_signal_connect (s, "button-release-event", G_CALLBACK (ns_druck), NULL);
   g_signal_connect (ok, "clicked", G_CALLBACK (ns_fertig), w);
   g_signal_connect (w, "delete-event", G_CALLBACK (ns_zu), NULL);
+  /* nicht minimierbar: ohne Symbol im Dock kaeme es nicht wieder */
+  gtk_widget_realize (w);
+  gdk_window_set_functions (gtk_widget_get_window (w), GDK_FUNC_MOVE | GDK_FUNC_CLOSE);
   gtk_widget_show_all (w);
   gtk_window_present_with_time (GTK_WINDOW (w), gtk_get_current_event_time ());
   g_free (plan); g_free (von); g_free (bis); g_free (inhalt);
