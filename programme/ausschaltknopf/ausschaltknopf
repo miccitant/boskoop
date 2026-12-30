@@ -9,6 +9,10 @@ power-managers auf 'nichts', solange es laeuft. Beim Beenden stellt es sie zurue
 
 Modifier werden an der echten Tastatur gelesen: Apple-Tastatur Ctrl+Option+Cmd,
 PC-Tastatur (Toshy: Alt = Cmd, Win = Option) Ctrl+Win+Alt. Beides ist Ctrl+Alt+Meta.
+
+In der Sperre oeffnet der Knopf kein Abmelde-Fenster (es laege unsichtbar hinter der Sperre), sondern
+zeigt die Passwortabfrage und macht ein fast dunkles Display wieder sichtbar. Ist gerade das
+Anmeldefenster oder ein anderes Konto vorne, tut dieses Konto nichts.
 (Claude, 2026-12-07)
 
   ausschaltknopf            normal laufen (Autostart)
@@ -83,6 +87,24 @@ def aktion(text, befehl):
     if not PROBE:
         subprocess.Popen(befehl, start_new_session=True)
 
+def ruf(*befehl):
+    """Ausgabe eines kurzen Befehls, leer bei Fehler oder nach 2 s."""
+    try:
+        return subprocess.run(befehl, capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+SCHONER = ["gdbus", "call", "--session", "--dest", "org.xfce.ScreenSaver", "--object-path", "/org/xfce/ScreenSaver",
+           "--method"]
+
+def im_hintergrund():
+    """Ist ein anderes Konto oder das Anmeldefenster vorne? Im Zweifel nein."""
+    sitzung = os.environ.get("XDG_SESSION_ID")
+    return bool(sitzung) and ruf("loginctl", "show-session", sitzung, "-p", "Active", "--value").strip() == "no"
+
+def gesperrt():
+    return "true" in ruf(*SCHONER, "org.xfce.ScreenSaver.GetActive")
+
 def main():
     vorher = None
     if not PROBE:
@@ -143,10 +165,17 @@ def main():
                     if time.monotonic() - zuletzt < 1.5:
                         continue
                     zuletzt = time.monotonic()
-                    if kombi_gedrueckt():
+                    kombi = kombi_gedrueckt()   # zuerst: die Tasten sind gleich wieder losgelassen
+                    if im_hintergrund():
+                        print("Anderes Konto vorne: nichts", flush=True)
+                    elif kombi:
                         # sauber herunterfahren, offene Programme duerfen noch sichern
                         aktion("Ctrl+Option+Cmd: herunterfahren",
                                ["xfce4-session-logout", "--halt", "--fast"])
+                    elif gesperrt():
+                        aktion("Gesperrt: Abfrage zeigen, Display sichtbar", ["boskoop-hud", "sichtbar"])
+                        if not PROBE:
+                            ruf(*SCHONER, "org.xfce.ScreenSaver.SimulateUserActivity")
                     else:
                         aktion("Knopf allein: Abmelde-Fenster", ["xfce4-session-logout"])
             if neu_suchen or time.monotonic() >= naechste_suche:
