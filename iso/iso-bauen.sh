@@ -209,6 +209,8 @@ mkdir -p "$W/neu/casper" "$W/neu/.disk"
 # Leer lassen (nicht loeschen: das hiesse "erster Start"), dann wuerfelt jeder Mac beim Start seine eigene.
 rm -f "$R/etc/machine-id" "$R/var/lib/dbus/machine-id" "$R/var/lib/systemd/random-seed" "$R/var/lib/NetworkManager/secret_key"
 install -m 444 /dev/null "$R/etc/machine-id"
+# Merkliste von preload (welche Programme dieser Rechner oft startet): faengt auf jedem Mac leer an
+[ ! -f "$R/var/lib/preload/preload.state" ] || truncate -s 0 "$R/var/lib/preload/preload.state"
 if [ -d "$R/var/lib/dbus" ]; then ln -s /etc/machine-id "$R/var/lib/dbus/machine-id"; fi
 [ -f "$R/etc/machine-id" ] && [ ! -s "$R/etc/machine-id" ] || { echo "machine-id im ISO ist nicht leer"; exit 1; }
 # Nichts vom Rechner, der baut: im chroot antworten dessen Dienste (einmal stand so sein WLAN im ISO). Kennungen von
