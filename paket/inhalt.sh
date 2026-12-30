@@ -442,6 +442,7 @@ AS=$C/programme/alte-sorten
 cc -O2 -o "$BAU/boskoop-alte-sorten" "$AS/boskoop-alte-sorten.c" -lX11 -lXext -lXpresent -lXrandr -lm
 put "$BAU/boskoop-alte-sorten"       usr/libexec/xfce4-screensaver/boskoop-alte-sorten 755
 put $AS/boskoop-alte-sorten.desktop  usr/share/applications/screensavers/boskoop-alte-sorten.desktop 644
+put $AS/SCHRIFT-LIZENZ.txt          usr/share/doc/boskoop/alte-sorten-schriften.txt 644      # Adobe/DEC verlangen den Hinweis bei jeder Kopie
 
 # ---------- Bedienungshilfen wie am Mac (VoiceOver, Zoom, Farbfilter, Vorlesen, Untertitel ...) ----------
 BH=$C/programme/bedienungshilfen

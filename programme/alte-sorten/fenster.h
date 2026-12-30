@@ -4,7 +4,7 @@
    Drehbuch: eine Funktion, die an WARTE/HIN/ZIEH anhaelt und spaeter genau dort weitermacht. Was zwischen zwei Halten
    ueberleben soll, muss in Z stehen (nicht in lokalen Variablen). */
 
-static int deutsch = 1;
+static int deutsch = 1, nacht;
 #define L(d, e) (deutsch ? (d) : (e))
 
 /* ---- Mauszeiger: '#' Tinte, 'o' Papier. sx, sy: das Feld, das wirklich zeigt (Spitze). ---- */
@@ -145,43 +145,169 @@ static int last_dx, last_dy;
 
 /* ---- Fensterrahmen ---- */
 enum { TITEL = 18 };                                            /* erste freie Zeile unter der Titelleiste */
+static void kante(int x, int y, int b, int h, int oben, int unten)     /* Lichtkante oben und links, Schatten unten und rechts */
+{
+    voll(x, y, b, 1, oben), voll(x, y, 1, h, oben);
+    voll(x + 1, y + h - 1, b - 1, 1, unten), voll(x + b - 1, y + 1, 1, h - 1, unten);
+}
+static void mulde(int x, int y, int b, int h, int innen)        /* vertiefte Flaeche */
+{
+    voll(x, y, b, h, innen);
+    kante(x - 2, y - 2, b + 4, h + 4, SCHATTEN, LICHT);
+    rahmen(x - 1, y - 1, b + 2, h + 2, TINTE);
+}
 static void fenster(int b, int h, const char *titel, int art)
 {
-    int tb = zeichenzahl(titel) * FETT.b;
+    int tb = textbreite(TITEL_, titel), leiste = art == 1 ? AKZENT : PAPIER;
     voll(0, 0, b, h, PAPIER);
     rahmen(1, 1, b - 2, h - 2, TINTE);
+    kante(2, 17, b - 4, h - 19, LICHT, SCHATTEN);
     voll(1, 16, b - 2, 1, TINTE);
+    voll(2, 2, b - 4, 14, leiste);
     if (art == 0) {                                             /* twm: Knopf, Titel, Streifen, Griff */
-        rahmen(4, 4, 10, 10, TINTE);
-        voll(7, 7, 4, 4, TINTE);
-        text(FETT, 18, 2, titel, TINTE);
-        for (int y = 4; y < 14; y += 2) voll(18 + tb + 4, y, b - 18 - tb - 4 - 18, 1, TINTE);
-        rahmen(b - 14, 4, 10, 10, TINTE);
-        rahmen(b - 14, 4, 6, 6, TINTE);
-    } else if (art == 1) {                                      /* mwm: dunkle Leiste */
-        voll(2, 2, b - 4, 14, TINTE);
-        rahmen(4, 4, 10, 10, PAPIER);
-        voll(6, 8, 6, 2, PAPIER);
-        mittig(FETT, 0, b, 2, titel, PAPIER);
-        rahmen(b - 14, 4, 10, 10, PAPIER);
-        rahmen(b - 12, 6, 6, 6, PAPIER);
+        for (int y = 4; y < 14; y += 2) voll(18, y, b - 36, 1, AKZENT);
+        voll((b - tb) / 2 - 6, 2, tb + 12, 14, PAPIER);
+        text(TITEL_, (b - tb) / 2, 1, titel, TINTE);
+        voll(4, 4, 10, 10, LICHT), rahmen(4, 4, 10, 10, TINTE), voll(7, 7, 4, 4, AKZENT);
+        voll(b - 14, 4, 10, 10, LICHT), rahmen(b - 14, 4, 10, 10, TINTE), rahmen(b - 14, 4, 6, 6, TINTE);
+    } else if (art == 1) {                                      /* mwm: farbige Leiste */
+        kante(2, 2, b - 4, 14, PAPIER, TIEF);
+        text(TITEL_, (b - tb) / 2 + 1, 2, titel, TIEF);
+        text(TITEL_, (b - tb) / 2, 1, titel, LICHT);
+        kante(4, 4, 10, 10, LICHT, TIEF), voll(6, 8, 6, 2, LICHT);
+        kante(b - 14, 4, 10, 10, LICHT, TIEF), rahmen(b - 12, 6, 6, 6, LICHT);
     } else {                                                    /* fvwm: gerasterte Leiste */
-        for (int y = 2; y < 16; y++) for (int x = 2; x < b - 2; x++) pkt(x, y, (x + y) & 1 ? TINTE : PAPIER);
-        voll((b - tb) / 2 - 5, 2, tb + 10, 14, PAPIER);
-        mittig(FETT, 0, b, 2, titel, TINTE);
-        voll(2, 2, 15, 14, PAPIER);
+        for (int y = 2; y < 16; y++) for (int x = 2; x < b - 2; x++) pkt(x, y, (x + y) & 1 ? ZWEIT : PAPIER);
+        voll((b - tb) / 2 - 7, 2, tb + 14, 14, PAPIER);
+        voll((b - tb) / 2 - 8, 2, 1, 14, TINTE), voll((b + tb) / 2 + 7, 2, 1, 14, TINTE);
+        text(TITEL_, (b - tb) / 2, 1, titel, TINTE);
+        voll(2, 2, 14, 14, LICHT);
         voll(16, 2, 1, 14, TINTE);
-        bild(5, 5, "#     #\n##   ##\n ## ##\n  ###\n  ###\n ## ##\n##   ##\n#     #\n");
+        bild1(5, 5, "#     #\n##   ##\n ## ##\n  ###\n  ###\n ## ##\n##   ##\n#     #\n", AKZENT);
     }
 }
 
+static void knopfform(int x, int y, int b, int h, int flaeche_, int gedrueckt)
+{
+    if (!gedrueckt) voll(x + 2, y + h, b - 2, 1, TIEF), voll(x + b, y + 2, 1, h - 2, TIEF), pkt(x + b - 1, y + h - 1, TIEF);
+    voll(x + 1, y + 1, b - 2, h - 2, gedrueckt ? TIEF : flaeche_);
+    if (!gedrueckt) voll(x + 2, y + h - 2, b - 3, 1, flaeche_ == LICHT ? SCHATTEN : TIEF), voll(x + b - 2, y + 2, 1, h - 3, flaeche_ == LICHT ? SCHATTEN : TIEF);
+    voll(x + 1, y, b - 2, 1, TINTE), voll(x + 1, y + h - 1, b - 2, 1, TINTE);
+    voll(x, y + 1, 1, h - 2, TINTE), voll(x + b - 1, y + 1, 1, h - 2, TINTE);
+}
 static void knopf(int x, int y, int b, int h, const char *t, int gedrueckt)
 {
-    voll(x, y, b, h, PAPIER);
-    rahmen(x, y, b, h, TINTE);
-    if (gedrueckt) voll(x + 1, y + 1, b - 2, h - 2, TINTE);
-    else voll(x + 2, y + h, b - 1, 1, TINTE), voll(x + b, y + 2, 1, h - 1, TINTE);
-    mittig(NORMAL, x, b, y + (h - 13) / 2, t, gedrueckt ? PAPIER : TINTE);
+    knopfform(x, y, b, h, LICHT, gedrueckt);
+    mittig(NORMAL, x, b, y + (h - 13) / 2, t, gedrueckt ? LICHT : TINTE);
+}
+
+/* ---- Aepfel: Punkt fuer Punkt gerechnet, zwischen festen Toenen gerastert ----
+   dreh: Drehung um den Stiel in Umlaeufen; fort: 0 .. 1, wie weit der Apfel schon da ist */
+static void apfel_malen(int x0, int y0, int g, int sorte, float dreh, float fort)
+{
+    const Sorte *s = SORTEN + sorte;
+    int war = satz, stiel = g > 50 ? g / 5 : g / 6;
+    float R = (g - stiel) / 2.0f, mx = x0 + g / 2.0f - 0.5f, my = y0 + stiel + R - 0.5f, w0 = dreh * 2 * (float)M_PI;
+    satz = sorte;
+    for (int y = y0 + stiel - 2; y < y0 + g + 2; y++) for (int x = x0 - 3; x < x0 + g + 3; x++) {
+        if (bayer(x, y) >= fort * 64) continue;
+        float v = (y - my) / (R * s->h), u = (x - mx) / (R * s->b * (1 - s->konisch * v));
+        if (u * u > 1.1f || v * v > 1.3f) continue;
+        float mulde_ = 0.30f * expf(-u * u * 9) * (v < 0), unten = 0.12f * expf(-u * u * 14) * (v > 0);
+        float r = u * u + powf(fabsf(v) / (1 - mulde_ - unten), 2.2f);
+        if (r > 1) continue;
+        float nz = sqrtf(1 - r), licht = -0.50f * u - 0.55f * v + 0.67f * nz, d = 1 - licht;
+        float laenge = atan2f(u, nz) + w0;                      /* wo auf der Schale, von Stiel zu Stiel gesehen */
+        float rot = s->rot + 0.55f * (cosf(laenge - 0.9f) * 0.75f - 0.30f * v) * (1 - 0.6f * s->rot);
+        if (s->schale == 2) rot += 0.34f * sinf(laenge * 9 + 2.2f * sinf(laenge * 3 + v * 2)) * (1 - v * v * 0.4f);
+        if (s->schale == 3 || s->schale == 0) rot += 0.10f * sinf(laenge * 7 + v * 5);
+        if (v < -0.35f) rot -= (-0.35f - v) * 1.1f;             /* um den Stiel bleibt die Grundfarbe */
+        int l = (int)floorf((laenge / (2 * (float)M_PI) + 4) * 26), b_ = (int)floorf((v + 2) * 9);
+        uint32_t h = hash(l % 26, b_ + sorte * 64);
+        int rau = 0, stern = 0;
+        if (s->schale == 1) rau = (hash((int)floorf((laenge + 30) * R * 0.55f), (int)floorf((v + 3) * R * 0.55f)) & 7) == 0;
+        if (s->schale == 3 && h % 4 == 0) stern = 1;
+        float korn = 0.06711056f * (x & 255) + 0.00583715f * (y & 255);
+        korn = 52.9829189f * (korn - floorf(korn));            /* anderes Raster als beim Licht, sonst gibt es Streifen */
+        int deck = korn - floorf(korn) < rot;
+        float glanz = (u + 0.40f) * (u + 0.40f) * 1.1f + (v + 0.42f) * (v + 0.42f) * 1.6f;
+        d += rau * 0.22f + 0.20f * mulde_ * 3 * (v < -0.3f);
+        if (r > 0.80f && u + v > 0.7f) d -= 0.25f * (r - 0.80f) / 0.2f;     /* Gegenlicht am Rand */
+        d = d * 2.6f + 0.42f;                                   /* 0 Licht .. 1 Farbe .. 2 dunkel .. 3 Tinte */
+        d = glanz < 0.035f ? -1 : glanz < 0.10f ? KLEINER(d, 0.5f) : KLEINER(d, g > 50 ? 2.75f : 2.45f);
+        d += (bayer(x, y) + 0.5f) / 64 - 0.5f;
+        if (stern && glanz > 0.05f && hypotf(fmodf((laenge / (2 * (float)M_PI) + 4) * 26, 1) - 0.5f, fmodf((v + 2) * 9, 1) - 0.5f) < 0.24f) deck = 0, d = 1;
+        int st = r > 1 - 3.0f / R ? GROESSER(2, (int)lroundf(d)) : (int)lroundf(d);
+        pkt(x, y, st <= 0 ? LICHT : st == 1 ? (deck ? BACKE : GRUND) : st == 2 ? (deck ? BACKE_D : GRUND_D) : TINTE);
+    }
+    if (fort > 0.6f) {                                          /* Stiel und Blatt */
+        int sx = (int)lroundf(mx), oben = y0 + stiel + (int)(R * 0.42f), dick = g > 50 ? 3 : g > 24 ? 2 : 1, hoch = oben - y0 - 2;
+        for (int i = 0; i <= hoch; i++) {
+            int x = sx + i * i * g / 84 / 60;
+            voll(x, oben - i, dick, 1, g > 50 ? TINTE : GRUND_D);
+            if (g > 50 && i > 2) pkt(x, oben - i, GRUND_D);
+        }
+        int bl = g / 3, bh = GROESSER(2, g / 13);
+        for (int y = -bh - 1; y <= bh + 1; y++) for (int x = 0; x < bl; x++) {
+            float t = x / (float)(bl - 1), m = -0.30f * bl * t + 0.12f * bl, w = bh * sinf(powf(t, 0.8f) * (float)M_PI), e = y - m;
+            if (fabsf(e) > w) continue;
+            int rand_ = fabsf(e) > w - 1, ader = fabsf(e) < 0.5f;
+            pkt(sx + dick + x, y0 + stiel / 2 + 2 + y, g > 40 && (rand_ || ader) ? TINTE : BLATT);
+        }
+    }
+    satz = war;
+}
+
+/* Einen Apfel zu rechnen dauert laenger als das ganze Fenster drumherum. Die letzten werden darum aufgehoben. */
+#define KORB_G 90
+static void apfel(int x0, int y0, int g, int sorte, float dreh, float fort)
+{
+    static struct { int x, y, g, sorte; float dreh, fort; uint8_t z[KORB_G][KORB_G]; } korb[4], *k = NULL;
+    static Leinwand tisch;
+    static int naechster;
+    int b = g + 6 > KORB_G ? KORB_G : g + 6, ox = ziel->ox, oy = ziel->oy;
+    for (int i = 0; i < ANZ(korb); i++) {
+        k = korb + i;
+        if (k->x == x0 && k->y == y0 && k->g == g && k->sorte == sorte && k->dreh == dreh && k->fort == fort) goto da;
+    }
+    k = korb + naechster++ % ANZ(korb);
+    k->x = x0, k->y = y0, k->g = g, k->sorte = sorte, k->dreh = dreh, k->fort = fort;
+    Leinwand *war = ziel;
+    memset(tisch.z, 0, sizeof tisch.z);
+    tisch.ox = ox, tisch.oy = oy;
+    ziel = &tisch;
+    apfel_malen(x0, y0, g, sorte, dreh, fort);
+    ziel = war;
+    for (int j = 0; j < b; j++) for (int i = 0; i < b; i++) {
+        int x = x0 - 3 + i + ox, y = y0 - 3 + j + oy;
+        k->z[j][i] = x >= 0 && y >= 0 && x < MAXB && y < MAXH ? tisch.z[y][x] : 0;
+    }
+da:
+    for (int j = 0; j < b; j++) for (int i = 0; i < b; i++) if (k->z[j][i]) {
+        int x = x0 - 3 + i + ox, y = y0 - 3 + j + oy;
+        if (x >= 0 && y >= 0 && x < MAXB && y < MAXH) ziel->z[y][x] = k->z[j][i];
+    }
+}
+
+/* ---- Etikett unter dem Fenster: die Sorte, deren Farben es traegt ---- */
+enum { ETIKETT = 32 };
+static void etikett(int b, int h, int sorte)
+{
+    const Sorte *s = SORTEN + sorte;
+    char t[64];
+    int y = h + 8;
+    satz = sorte;
+    apfel(0, y - 1, 22, sorte, 0.06f, 1);
+    snprintf(t, sizeof t, "%s, %s", s->ort[!deutsch], s->jahr[!deutsch]);
+    const char *name = s->name;
+    int schrift = SORTE_M;
+    if (textbreite(schrift, name) + 24 > b) schrift = SORTE_S;
+    if (textbreite(schrift, name) + 24 > b && s->kurz) name = s->kurz, schrift = SORTE_M;
+    int bis = 24 + GROESSER(textbreite(schrift, name), textbreite(NORMAL, t));
+    text(schrift, 24, y - (schrift == SORTE_M ? 4 : 2), name, PAPIER);
+    text(NORMAL, 24, y + 11, t, SCHATTEN);
+    static const uint8_t PROBE[] = {PAPIER, LICHT, ZWEIT, AKZENT};
+    for (int i = 0; i < 4 && bis < b - 22; i++) voll(b - 7 - i % 2 * 9, y + 3 + i / 2 * 9, 7, 7, PROBE[i]);
 }
 
 /* ==== Zustand: was das jeweilige Fenster braucht ==== */
@@ -198,8 +324,10 @@ static union {
     struct { uint8_t feld[18][10]; int form, dreh, x, y, zx, zd, naechste, punkte, i, voll[18], nv, blink; } st;
     struct { int wert[3], haken[3], punkt, i, k, zieh, folge[8]; } rg;
     struct { int offen, i, wahl; } me;
-    struct { float h[19], ziel[19]; int lied, spielt, i; float t; } sp;
+    struct { float h[19], spitze[19]; int lied, spielt, i; float t, war; } sp;
     struct { int i, alt, druck; float seit; } so;
+    struct { int folge[SORTENZAHL], dran, fertig; float ab; } ta;
+    struct { float t; } hallo;
     struct { uint8_t f[27][48], g[27][48]; int n; } le;
 } Z;
 
@@ -225,6 +353,12 @@ static const char *XTERM[][4] = {       /* Befehl und Ausgabe, deutsch und engli
     {"make baum", "cc -c wurzel.c\ncc -c stamm.c\ncc -c ast.c\nld -o baum *.o", "make tree",
      "cc -c root.c\ncc -c trunk.c\ncc -c branch.c\nld -o tree *.o"},
 };
+static int zeichenzahl(const char *s)
+{
+    int n = 0;
+    for (; *s; s++) n += (*s & 0xC0) != 0x80;
+    return n;
+}
 static void xt_neu(void)
 {
     if (Z.xt.z == XT_Z - 1) memmove(Z.xt.zeile[0], Z.xt.zeile[1], sizeof Z.xt.zeile - sizeof Z.xt.zeile[0]);
@@ -262,9 +396,15 @@ static void xt_dreh(void)
 static void xt_bild(void)
 {
     fenster(204, 142, "xterm", 0);
-    for (int i = 0; i < XT_Z; i++) text(NORMAL, 6, 20 + i * 13, Z.xt.zeile[i], TINTE);
-    int x = 6 + zeichenzahl(Z.xt.zeile[Z.xt.z]) * 6;
-    if (x < 198) voll(x, 21 + Z.xt.z * 13, 6, 11, TINTE);
+    mulde(5, 20, 194, 117, TINTE);
+    for (int i = 0; i < XT_Z; i++) {
+        const char *z = Z.xt.zeile[i];
+        int prompt = !strncmp(z, "tux:~$ ", 7);
+        if (prompt) text(FEST, 7, 20 + i * 13, "tux:~$", ZWEIT);
+        text(FEST, 7 + prompt * 42, 20 + i * 13, z + prompt * 7, prompt ? LICHT : PAPIER);
+    }
+    int x = 7 + zeichenzahl(Z.xt.zeile[Z.xt.z]) * 6;
+    if (x < 196 && fmodf(zeit, 1.06f) < 0.65f) voll(x, 21 + Z.xt.z * 13, 6, 11, AKZENT);
 }
 
 /* ==== xclock: die echte Zeit ==== */
@@ -274,23 +414,25 @@ static void uhr_bild(void)
     time_t jetzt = time(NULL);
     struct tm *t = localtime(&jetzt);
     int mx = 67, my = 83;
+    ellipse(mx - 60, my - 59, 122, 122, SCHATTEN, SCHATTEN);
+    ellipse(mx - 61, my - 61, 122, 122, LICHT, TINTE);
     for (int i = 0; i < 60; i++) {
         double w = i * M_PI / 30;
         int gross = i % 5 == 0;
-        for (int r = gross ? 50 : 56; r <= 57; r++) {
-            int x = (int)floor(mx + 0.5 + r * sin(w)), y = (int)floor(my + 0.5 - r * cos(w));
-            voll(x, y, 1 + gross, 1 + gross, TINTE);
-        }
+        if (!gross) voll((int)floor(mx + 0.5 + 56 * sin(w)), (int)floor(my + 0.5 - 56 * cos(w)), 1, 1, TINTE);
+        else for (int r = 47; r <= 56; r++) voll((int)floor(mx + 0.5 + r * sin(w)), (int)floor(my + 0.5 - r * cos(w)), 2, 2, i % 15 ? TINTE : AKZENT);
     }
     double std = (t->tm_hour % 12 + t->tm_min / 60.0) * M_PI / 6, min = (t->tm_min + t->tm_sec / 60.0) * M_PI / 30,
            sek = t->tm_sec * M_PI / 30;
-#define ZEIG(w, r, d) linie(mx, my, (int)lround(mx + (r) * sin(w)), (int)lround(my - (r) * cos(w)), d, TINTE)
-    ZEIG(std, 30, 4);
-    ZEIG(min, 46, 3);
-    ZEIG(sek, 48, 1);
-    linie(mx, my, (int)lround(mx - 12 * sin(sek)), (int)lround(my + 12 * cos(sek)), 1, TINTE);
-    ellipse(mx - 4, my - 4, 9, 9, TINTE, TINTE);
-    voll(mx - 1, my - 1, 3, 3, PAPIER);
+#define ZEIG(w, r, d, dx, dy, c) linie(mx + dx, my + dy, (int)lround(mx + dx + (r) * sin(w)), (int)lround(my + dy - (r) * cos(w)), d, c)
+    ZEIG(std, 30, 5, 2, 3, SCHATTEN);
+    ZEIG(min, 45, 3, 2, 3, SCHATTEN);
+    ZEIG(std, 30, 5, 0, 0, TINTE);
+    ZEIG(min, 45, 3, 0, 0, TINTE);
+    ZEIG(sek, 49, 1, 0, 0, AKZENT);
+    ZEIG(sek + M_PI, 13, 3, 0, 0, AKZENT);
+    ellipse(mx - 4, my - 4, 9, 9, AKZENT, AKZENT);
+    voll(mx - 1, my - 1, 3, 3, LICHT);
 }
 
 /* ==== xeyes: schauen dem Mauszeiger nach ==== */
@@ -315,19 +457,30 @@ static void augen_bild(void)
     fenster(168, 126, "xeyes", 0);
     for (int i = 0; i < 2; i++) {
         int x = 10 + i * 76, y = 23, b = 72, h = 96;
+        ellipse(x, y, b, h, TINTE, TINTE);
         if (Z.augen.zu) {
-            ellipse(x, y, b, h, TINTE, TINTE);
-            voll(x + 8, y + h / 2 + 4, b - 16, 2, PAPIER);
+            for (int j = 5; j < h - 5; j++) for (int k = 5; k < b - 5; k++) if (in_ellipse(k - 5, j - 5, b - 10, h - 10))
+                pkt(x + k, y + j, j > h / 2 + 4 && j < h / 2 + 8 ? TINTE : bayer(k, j) < (j - 10) * 0.8f ? TIEF : AKZENT);
+            for (int k = 0; k < 7; k++) linie(x + 12 + k * 8, y + h / 2 + 7, x + 9 + k * 9, y + h / 2 + 15 - abs(k - 3), 2, TINTE);
             continue;
         }
-        ellipse(x, y, b, h, TINTE, TINTE);
-        ellipse(x + 6, y + 6, b - 12, h - 12, PAPIER, PAPIER);
-        double dx = buehne.x - (x + b / 2.0), dy = buehne.y - (y + h / 2.0), w = atan2(dy / h, dx / b);
-        double gx = (b / 2.0 - 17) * cos(w), gy = (h / 2.0 - 19) * sin(w);
+        for (int j = 0; j < h - 10; j++) for (int k = 0; k < b - 10; k++) if (in_ellipse(k, j, b - 10, h - 10)) {
+            float u = (k - 24) / 40.0f, v = (j - 32) / 56.0f, d = u * u + v * v;        /* Kugel: am Rand dunkler */
+            pkt(x + 5 + k, y + 5 + j, bayer(k, j) < (d - 0.45f) * 70 ? (bayer(k + 3, j + 5) < (d - 1.25f) * 60 ? SCHATTEN : PAPIER) : LICHT);
+        }
+        double dx = MX - (x + b / 2.0), dy = MY - (y + h / 2.0), w = atan2(dy / h, dx / b);
+        double gx = (b / 2.0 - 21) * cos(w), gy = (h / 2.0 - 23) * sin(w);
         if (fabs(dx) < fabs(gx)) gx = dx;
         if (fabs(dy) < fabs(gy)) gy = dy;
-        ellipse(x + b / 2 - 9 + (int)lround(gx), y + h / 2 - 10 + (int)lround(gy), 18, 20, TINTE, TINTE);
-        voll(x + b / 2 - 4 + (int)lround(gx), y + h / 2 - 5 + (int)lround(gy), 4, 4, PAPIER);
+        int px = x + b / 2 - 14 + (int)lround(gx), py = y + h / 2 - 15 + (int)lround(gy);
+        ellipse(px, py, 28, 30, AKZENT, TINTE);
+        for (int k = 0; k < 24; k++) {                          /* Strahlen der Iris */
+            double a = k * M_PI / 12;
+            linie((int)lround(px + 13.5 + 9 * cos(a)), (int)lround(py + 14.5 + 10 * sin(a)), (int)lround(px + 13.5 + 11 * cos(a)), (int)lround(py + 14.5 + 12 * sin(a)), 1, k % 2 ? TIEF : ZWEIT);
+        }
+        ellipse(px + 6, py + 6, 16, 18, TINTE, TINTE);
+        ellipse(px + 7, py + 6, 7, 7, LICHT, LICHT);
+        voll(px + 17, py + 18, 2, 2, LICHT);
     }
 }
 
@@ -389,17 +542,19 @@ static void bm_schritt(void)                                    /* alles ausmale
 static void bm_bild(void)
 {
     fenster(188, 142, "bitmap", 1);
-    for (int j = 0; j <= 16; j++) for (int i = 0; i <= 16 * BMZ; i++) {     /* gepunktetes Gitter */
-        if (i % 2 == 0 || j % 16 == 0) pkt(BMX + i - 1, BMY + j * BMZ - 1, TINTE);
-        if (i % 2 == 0 || j % 16 == 0) pkt(BMX + j * BMZ - 1, BMY + i - 1, TINTE);
-    }
+    mulde(BMX - 1, BMY - 1, 16 * BMZ + 1, 16 * BMZ + 1, LICHT);
+    for (int j = 1; j < 16; j++) for (int i = 0; i < 16 * BMZ; i += 2)      /* gepunktetes Gitter */
+        pkt(BMX + i - 1, BMY + j * BMZ - 1, SCHATTEN), pkt(BMX + j * BMZ - 1, BMY + i - 1, SCHATTEN);
+    voll(130, 22, 32, 34, LICHT);
     for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++)
         if (Z.bm.an[j][i]) {
-            voll(BMX + i * BMZ, BMY + j * BMZ, BMZ - 1, BMZ - 1, TINTE);
+            voll(BMX + i * BMZ - 1, BMY + j * BMZ - 1, BMZ, BMZ, AKZENT);
+            kante(BMX + i * BMZ - 1, BMY + j * BMZ - 1, BMZ, BMZ, ZWEIT, TIEF);
             pkt(138 + i, 31 + j, TINTE);
         }
+    kante(129, 21, 34, 36, SCHATTEN, LICHT);
     rahmen(130, 22, 32, 34, TINTE);
-    text(KLEIN, 130, 60, "16x16", TINTE);
+    text(KLEIN, 131, 60, "16 × 16", TINTE);
     knopf(130, 78, 48, 18, L("Leer", "Clear"), buehne.druck == 2);
     knopf(130, 101, 48, 18, L("Gut", "Done"), 0);
 }
@@ -468,70 +623,74 @@ static void mi_dreh(void)
 }
 static void mi_bild(void)
 {
+    static const uint8_t ZAHLTON[] = {0, TINTE, AKZENT, TIEF, BLATT, BACKE_D, TINTE, TINTE, TINTE};
     char s[24];
     int n = 10;
     fenster(120, 158, L("Minen", "Mines"), 1);
-    rahmen(4, 20, 112, 21, TINTE);
+    kante(4, 19, 112, 22, SCHATTEN, LICHT);
     for (int j = 0; j < 9; j++) for (int i = 0; i < 9; i++) n -= Z.mi.fahne[j][i];
-    snprintf(s, sizeof s, "%03d", n);
-    voll(8, 23, 25, 15, TINTE);
-    text(FETT, 10, 24, s, PAPIER);
-    snprintf(s, sizeof s, "%03d", (int)zeit % 1000);
-    voll(87, 23, 25, 15, TINTE);
-    text(FETT, 89, 24, s, PAPIER);
-    ellipse(52, 23, 16, 16, PAPIER, TINTE);
-    voll(57, 28, 2, 2, TINTE);
-    voll(61, 28, 2, 2, TINTE);
-    if (buehne.druck) ellipse(58, 32, 4, 4, TINTE, TINTE);
-    else if (Z.mi.gewonnen) bild(56, 32, "#      #\n#      #\n ##  ##\n  ####\n");
-    else bild(56, 32, "#      #\n ##  ##\n  ####\n");
+    for (int i = 0; i < 2; i++) {
+        snprintf(s, sizeof s, "%03d", i ? (int)zeit % 1000 : n);
+        voll(8 + i * 78, 22, 26, 16, TINTE);
+        for (int k = 0; k < 3; k++) mittig(TITEL_, 9 + i * 78 + k * 8, 8, 23, (char[]){s[k], 0}, i ? ZWEIT : PAPIER);
+    }
+    ellipse(52, 22, 17, 17, ZWEIT, TINTE);
+    voll(57, 27, 2, 3, TINTE);
+    voll(62, 27, 2, 3, TINTE);
+    if (buehne.druck) ellipse(58, 32, 5, 5, TINTE, TINTE);
+    else if (Z.mi.gewonnen) bild(56, 31, "#       #\n#########\n #ooooo#\n  #####\n");
+    else bild(56, 32, "#       #\n ##   ##\n  #####\n");
+    rahmen(MIX - 1, MIY - 1, 9 * MIZ + 1, 9 * MIZ + 1, TINTE);
     for (int j = 0; j < 9; j++) for (int i = 0; i < 9; i++) {
         int x = MIX + i * MIZ, y = MIY + j * MIZ, z = mi_zahl(i, j);
-        rahmen(x - 1, y - 1, MIZ + 1, MIZ + 1, TINTE);
-        if (!Z.mi.offen[j][i]) {
-            int unten = buehne.druck && !Z.mi.gewonnen && MX >= x && MX < x + MIZ && MY >= y && MY < y + MIZ;
-            if (unten) raster(x, y, MIZ - 1, MIZ - 1, 32);
-            else raster(x + 1, y + 1, MIZ - 2, MIZ - 2, 16);
-            if (Z.mi.fahne[j][i]) {
-                voll(x + 1, y + 1, 9, 9, PAPIER);
-                bild(x + 2, y + 2, "##\n#####\n#######\n#####\n##\n#\n#\n####\n");
-            }
-        } else if (z) {
-            snprintf(s, sizeof s, "%d", z);
-            text(MITTEL, x + 3, y + 1, s, TINTE);
+        int unten = buehne.druck && !Z.mi.gewonnen && MX >= x && MX < x + MIZ && MY >= y && MY < y + MIZ;
+        if (Z.mi.offen[j][i]) {
+            voll(x, y, MIZ, MIZ, LICHT);
+            if (i < 8) voll(x + MIZ - 1, y, 1, MIZ, PAPIER);
+            if (j < 8) voll(x, y + MIZ - 1, MIZ, 1, PAPIER);
+            snprintf(s, sizeof s, "%d", z & 15);
+            if (z) mittig(FETT, x, MIZ - 1, y - 1, s, ZAHLTON[z]);
+        } else {
+            voll(x, y, MIZ, MIZ, unten ? SCHATTEN : PAPIER);
+            if (!unten) kante(x, y, MIZ, MIZ, LICHT, SCHATTEN), voll(x + 2, y + MIZ - 2, MIZ - 3, 1, SCHATTEN), voll(x + MIZ - 2, y + 2, 1, MIZ - 3, SCHATTEN);
+            if (Z.mi.fahne[j][i]) bild(x + 2, y + 1, "#a\n#aaa\n#aaaaa\n#aaaaa\n#aaa\n#a\n#\n#\n###\n");
         }
     }
 }
 
-/* ==== Malen: ein Bild entsteht Strich fuer Strich, die Eimer fuellen mit Rastern ==== */
-typedef struct { char art; short x, y, r; } Strich;     /* M anfahren, L Linie, K Kreis, F fuellen mit Raster r */
+/* ==== Malen: ein Bild entsteht Strich fuer Strich, der Eimer fuellt mit zwei gerasterten Toenen ==== */
+typedef struct { char art; short x, y, r; } Strich;     /* M anfahren, L Linie, K Kreis, F fuellen mit Mischung r */
+#define MIT(a, b, stufe) ((a) * 100 + (b) * 1500 + (stufe))
 static const Strich HAUS[] = {
     {'M', 0, 80}, {'L', 24, 72}, {'L', 50, 76}, {'L', 84, 70}, {'L', 120, 77}, {'L', 151, 71},
     {'M', 40, 75}, {'L', 40, 48}, {'L', 82, 48}, {'L', 82, 71}, {'M', 34, 48}, {'L', 61, 26}, {'L', 88, 48}, {'L', 34, 48},
     {'M', 54, 77}, {'L', 54, 59}, {'L', 65, 59}, {'L', 65, 76}, {'K', 127, 20, 10}, {'M', 112, 76}, {'L', 112, 58}, {'L', 116, 58}, {'L', 116, 77},
-    {'K', 114, 45, 14}, {'F', 61, 38, 44}, {'F', 20, 90, 20}, {'F', 114, 45, 32}, {'F', 59, 68, 64}, {'F', 8, 8, 7}, {0}};
+    {'K', 114, 45, 14}, {'F', 8, 8, MIT(PAPIER, LICHT, 24)}, {'F', 20, 90, MIT(BLATT, TINTE, 10)}, {'F', 61, 38, MIT(AKZENT, TIEF, 20)},
+    {'F', 114, 45, MIT(BLATT, AKZENT, 12)}, {'F', 127, 20, MIT(ZWEIT, LICHT, 12)}, {'F', 59, 68, MIT(TIEF, TINTE, 0)}, {'F', 46, 60, MIT(LICHT, LICHT, 0)}, {0}};
 static const Strich BERGE[] = {
     {'M', 0, 60}, {'L', 26, 26}, {'L', 44, 48}, {'L', 70, 16}, {'L', 104, 56}, {'L', 122, 38}, {'L', 151, 62},
     {'M', 0, 72}, {'L', 151, 72}, {'M', 90, 82}, {'L', 130, 82}, {'L', 122, 92}, {'L', 98, 92}, {'L', 90, 82},
     {'M', 110, 82}, {'L', 110, 54}, {'L', 126, 77}, {'L', 110, 77}, {'K', 122, 16, 9},
-    {'F', 70, 50, 26}, {'F', 20, 90, 12}, {'F', 112, 87, 64}, {'F', 114, 72, 0}, {'F', 6, 6, 40}, {0}};
+    {'F', 6, 6, MIT(PAPIER, ZWEIT, 14)}, {'F', 70, 50, MIT(AKZENT, TIEF, 34)}, {'F', 122, 16, MIT(ZWEIT, LICHT, 8)},
+    {'F', 20, 90, MIT(TIEF, TINTE, 26)}, {'F', 112, 87, MIT(AKZENT, AKZENT, 0)}, {'F', 114, 72, MIT(LICHT, LICHT, 0)}, {0}};
 static const Strich OBST[] = {
     {'M', 0, 78}, {'L', 151, 78}, {'K', 58, 58, 20}, {'K', 98, 60, 18}, {'M', 58, 42}, {'L', 60, 32}, {'L', 63, 28},
     {'M', 60, 32}, {'L', 70, 24}, {'L', 82, 26}, {'L', 74, 33}, {'L', 60, 32}, {'M', 98, 46}, {'L', 101, 36},
-    {'M', 40, 86}, {'L', 116, 86}, {'F', 58, 60, 34}, {'F', 98, 62, 18}, {'F', 72, 28, 64}, {'F', 10, 96, 50}, {'F', 6, 6, 4}, {0}};
+    {'M', 40, 86}, {'L', 116, 86}, {'F', 6, 6, MIT(SCHATTEN, PAPIER, 40)}, {'F', 10, 96, MIT(TIEF, TINTE, 22)}, {'F', 58, 60, MIT(BACKE, AKZENT, 24)},
+    {'F', 98, 62, MIT(GRUND, ZWEIT, 20)}, {'F', 72, 28, MIT(BLATT, BLATT, 0)}, {0}};
 static const Strich *const BILDER[] = {HAUS, BERGE, OBST};
 enum { MAX_ = 40, MAY_ = 21, MAB = 152, MAH = 104 };
 #define ST (BILDER[Z.ma.folge[Z.ma.bild]][Z.ma.i])
 static void ma_punkt(int x, int y)
 {
     for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++)
-        if (x + i >= 0 && y + j >= 0 && x + i < MAB && y + j < MAH) Z.ma.p[y + j][x + i] = 1;
+        if (x + i >= 0 && y + j >= 0 && x + i < MAB && y + j < MAH) Z.ma.p[y + j][x + i] = TINTE;
 }
-static void ma_fuellen(int x, int y, int stufe)
+static void ma_fuellen(int x, int y, int mit)
 {
     static short sx[MAB * MAH], sy[MAB * MAH];
     static uint8_t war[MAH][MAB];
-    int n = 0;
+    int n = 0, b = mit / 1500, a = mit % 1500 / 100, stufe_ = mit % 100;
     memset(war, 0, sizeof war);
     sx[n] = x, sy[n++] = y, war[y][x] = 1;
     while (n) {
@@ -542,7 +701,7 @@ static void ma_fuellen(int x, int y, int stufe)
             war[j][i] = 1, sx[n] = i, sy[n++] = j;
         }
     }
-    for (int j = 0; j < MAH; j++) for (int i = 0; i < MAB; i++) if (war[j][i]) Z.ma.p[j][i] = 2 + (bayer(i, j) < stufe);
+    for (int j = 0; j < MAH; j++) for (int i = 0; i < MAB; i++) if (war[j][i]) Z.ma.p[j][i] = bayer(i, j) < stufe_ ? b : a;
 }
 static void ma_dreh(void)
 {
@@ -611,21 +770,23 @@ static void ma_bild(void)
         "   ###\n ##   ##\n #     #\n#       #\n#       #\n#       #\n #     #\n ##   ##\n   ###\n", "#########\n#   #   #\n    #\n    #\n    #\n    #\n    #\n    #\n   ###\n"};
     fenster(198, 142, L("Malen", "Paint"), 2);
     for (int i = 0; i < 8; i++) {
-        int x = 5 + i % 2 * 16, y = 21 + i / 2 * 16;
+        int x = 5 + i % 2 * 16, y = 21 + i / 2 * 16, an = i == Z.ma.werkzeug;
+        voll(x, y, 17, 17, an ? AKZENT : LICHT);
+        if (!an) voll(x + 1, y + 15, 15, 1, SCHATTEN), voll(x + 15, y + 1, 1, 15, SCHATTEN);
         rahmen(x, y, 17, 17, TINTE);
-        bild(x + 4, y + 4, W[i]);
-        if (i == Z.ma.werkzeug) umkehren(x + 1, y + 1, 15, 15);
+        bild1(x + 4, y + 4, W[i], an ? LICHT : TINTE);
     }
-    for (int i = 0; i < 6; i++) {                               /* Raster zur Auswahl */
+    static const uint8_t P[6][2] = {{LICHT, PAPIER}, {ZWEIT, LICHT}, {AKZENT, ZWEIT}, {AKZENT, TIEF}, {BLATT, ZWEIT}, {TIEF, TINTE}};
+    for (int i = 0; i < 6; i++) {                               /* Mischungen zur Auswahl */
         rahmen(5 + i % 2 * 16, 89 + i / 2 * 12, 17, 13, TINTE);
-        raster(6 + i % 2 * 16, 90 + i / 2 * 12, 15, 11, i * 64 / 5);
+        raster(6 + i % 2 * 16, 90 + i / 2 * 12, 15, 11, i % 2 ? 24 : 12, P[i][0], P[i][1]);
     }
-    rahmen(MAX_ - 1, MAY_ - 1, MAB + 2, MAH + 2, TINTE);
-    for (int j = 0; j < MAH; j++) for (int i = 0; i < MAB; i++) pkt(MAX_ + i, MAY_ + j, Z.ma.p[j][i] & 1 ? TINTE : PAPIER);
-    text(KLEIN, MAX_, 130, L("obstgarten.xbm", "orchard.xbm"), TINTE);
+    mulde(MAX_, MAY_, MAB, MAH, LICHT);
+    for (int j = 0; j < MAH; j++) for (int i = 0; i < MAB; i++) if (Z.ma.p[j][i]) pkt(MAX_ + i, MAY_ + j, Z.ma.p[j][i]);
+    text(KLEIN, MAX_, 129, L("obstgarten.xbm", "orchard.xbm"), TINTE);
     char s[24];
-    snprintf(s, sizeof s, "%3d,%-3d", MX - MAX_, MY - MAY_);
-    text(KLEIN, MAX_ + MAB - 35, 130, s, TINTE);
+    snprintf(s, sizeof s, "%d, %d", MX - MAX_, MY - MAY_);
+    if (MX >= MAX_ && MY >= MAY_ && MX < MAX_ + MAB && MY < MAY_ + MAH) rechts(KLEIN, MAX_ + MAB, 129, s, TINTE);
 }
 
 /* ==== Patience ==== */
@@ -635,15 +796,17 @@ enum { KB = 25, KH = 36 };
 static void karte(int x, int y, int k)                          /* k = Farbe * 16 + Wert */
 {
     static const char *WERT[] = {"", "A", "2", "3", "4", "5", "6"};
-    voll(x + 1, y, KB - 2, KH, PAPIER);
-    voll(x, y + 1, KB, KH - 2, PAPIER);
+    int f = k >> 4 == 1 || k >> 4 == 2 ? AKZENT : TINTE;
+    voll(x + 1, y, KB - 2, KH, LICHT);
+    voll(x, y + 1, KB, KH - 2, LICHT);
     voll(x + 1, y, KB - 2, 1, TINTE);
     voll(x + 1, y + KH - 1, KB - 2, 1, TINTE);
     voll(x, y + 1, 1, KH - 2, TINTE);
     voll(x + KB - 1, y + 1, 1, KH - 2, TINTE);
-    text(MITTEL, x + 3, y + 2, WERT[k & 15], TINTE);
-    bild(x + 15, y + 3, FARBE[k >> 4]);
-    bild(x + 9, y + 20, FARBE[k >> 4]);
+    voll(x + 2, y + KH - 2, KB - 3, 1, PAPIER), voll(x + KB - 2, y + 2, 1, KH - 3, PAPIER);
+    text(KARTE, x + 3, y - 1, WERT[k & 15], f);
+    bild1(x + 15, y + 3, FARBE[k >> 4], f);
+    bild1(x + 9, y + 20, FARBE[k >> 4], f);
 }
 static int pa_x(int s) { return 7 + s * 28; }
 static int pa_y(int n) { return 63 + n * 13; }
@@ -683,19 +846,24 @@ static void pa_dreh(void)
 static void pa_bild(void)
 {
     fenster(207, 156, "Patience", 0);
+    raster(3, 18, 201, 135, 11, BLATT, TINTE);                   /* Filz */
     for (int i = 0; i < 4; i++) {
         int x = pa_x(3 + i);
         if (Z.pa.ablage[i]) karte(x, 22, Z.pa.ablage[i]);
         else {
-            for (int k = 0; k < KB; k += 2) pkt(x + k, 22, TINTE), pkt(x + k, 21 + KH, TINTE);
-            for (int k = 1; k < KH; k += 2) pkt(x, 22 + k, TINTE), pkt(x + KB - 1, 22 + k, TINTE);
-            bild(x + 9, 36, FARBE[i]);
+                        for (int k = 0; k < KB; k += 2) pkt(x + k, 22, ZWEIT), pkt(x + k, 21 + KH, ZWEIT);
+            for (int k = 1; k < KH; k += 2) pkt(x, 22 + k, ZWEIT), pkt(x + KB - 1, 22 + k, ZWEIT);
+            bild1(x + 9, 36, FARBE[i], ZWEIT);
         }
     }
+    voll(pa_x(0) + 2, 24, KB, KH, TINTE);
     karte(pa_x(0), 22, 1);                                      /* Rueckseite des Stapels */
     for (int j = 2; j < KH - 2; j++) for (int i = 2; i < KB - 2; i++)
-        pkt(pa_x(0) + i, 22 + j, (i + j) % 4 == 0 || (i - j + 64) % 4 == 0 ? TINTE : PAPIER);
-    for (int s = 0; s < 7; s++) for (int n = 0; n < Z.pa.n[s]; n++) karte(pa_x(s), pa_y(n), Z.pa.stapel[s][n]);
+        pkt(pa_x(0) + i, 22 + j, (i + j) % 6 == 0 || (i - j + 60) % 6 == 0 ? LICHT : (i + j) % 6 == 3 && (i - j + 60) % 6 == 3 ? ZWEIT : AKZENT);
+    for (int s = 0; s < 7; s++) {
+        if (Z.pa.n[s]) voll(pa_x(s) + KB, 65, 1, pa_y(Z.pa.n[s] - 1) - 65 + KH, TINTE), voll(pa_x(s) + 2, pa_y(Z.pa.n[s] - 1) + KH, KB - 2, 1, TINTE);
+        for (int n = 0; n < Z.pa.n[s]; n++) karte(pa_x(s), pa_y(n), Z.pa.stapel[s][n]);
+    }
 }
 
 /* ==== Rechner ==== */
@@ -738,42 +906,49 @@ static void re_dreh(void)
 static void re_bild(void)
 {
     fenster(121, 148, L("Rechner", "Calculator"), 1);
-    rahmen(7, 21, 107, 24, TINTE);
-    text(GROSS, 110 - 10 * (int)strlen(Z.re.anzeige), 23, Z.re.anzeige, TINTE);
+    mulde(8, 22, 105, 22, TINTE);
+    for (int j = 0; j < 22; j += 2) for (int i = j / 2 % 2; i < 105; i += 2) if (bayer(i, j) < 14) pkt(8 + i, 22 + j, TIEF);
+    rechts(ZIFFERN, 111, 21, Z.re.anzeige, PAPIER);
     for (int i = 0; i < 16; i++) {
-        char s[2] = {TASTEN[i], 0};
-        knopf(7 + i % 4 * 27, 50 + i / 4 * 23, 24, 20, s, buehne.druck && i == Z.re.taste);
+        char s[8] = {TASTEN[i], 0};
+        int x = 7 + i % 4 * 27, y = 50 + i / 4 * 23, unten = buehne.druck && i == Z.re.taste, rechnen = i % 4 == 3, gleich = s[0] == '=';
+        if (s[0] == '*') strcpy(s, "×");
+        knopfform(x, y, 24, 20, gleich ? AKZENT : rechnen || s[0] == 'C' ? PAPIER : LICHT, unten);
+        mittig(TITEL_, x, 24, y + 2, s, unten || gleich ? LICHT : rechnen || s[0] == 'C' ? TIEF : TINTE);
     }
 }
 
 /* ==== Dateien: Papierkram in Ordner und Korb ziehen ==== */
 static void da_papier(int x, int y, int art)
 {
-    for (int j = 0; j < 24; j++) voll(x, y + j, j < 5 ? 13 + j : 18, 1, PAPIER);
+    for (int j = 0; j < 24; j++) voll(x, y + j, j < 5 ? 13 + j : 18, 1, LICHT);
     voll(x, y, 13, 1, TINTE);
     voll(x, y, 1, 24, TINTE);
     voll(x, y + 23, 18, 1, TINTE);
     voll(x + 17, y + 5, 1, 19, TINTE);
-    bild(x + 12, y, "#\n##\n# #\n#  #\n#   #\n######\n");
-    if (art == 0) for (int i = 0; i < 5; i++) voll(x + 3, y + 7 + i * 3, i == 4 ? 7 : 12, 1, TINTE);
-    if (art == 1) bild(x + 4, y + 8, "     ##\n    #\n ### ###\n#########\n#########\n#########\n#########\n #######\n  ## ##\n");
-    if (art == 2) bild(x + 5, y + 8, "   ####\n   #  #\n   #  #\n   #  #\n   #  #\n ### ##\n### ###\n##  ##\n");
+    voll(x + 1, y + 22, 16, 1, SCHATTEN);
+    bild(x + 12, y, "#\n##\n#s#\n#ss#\n#sss#\n######\n");
+    if (art == 0) for (int i = 0; i < 5; i++) voll(x + 3, y + 7 + i * 3, i == 4 ? 7 : 12, 1, i ? SCHATTEN : AKZENT);
+    if (art == 1) bild(x + 4, y + 8, "     gg\n    g\n aaa aaa\naoaaaaaaa\naoaaaaaat\naaaaaaaat\naaaaaaatt\n aaaaatt\n  aa tt\n");
+    if (art == 2) bild(x + 5, y + 8, "   zzzz\n   z  z\n   z  z\n   z  z\n   z  z\n zzz zz\nzzz zzz\nzz  zz\n");
 }
 static void da_ordner(int x, int y, int an)
 {
-    voll(x + 1, y + 3, 28, 19, PAPIER);
+    voll(x + 1, y + 1, 11, 5, ZWEIT);
+    voll(x + 1, y + 4, 28, 18, an ? AKZENT : ZWEIT);
+    voll(x + 1, y + 7, 28, 1, LICHT);
+    raster(x + 1, y + 16, 28, 6, 24, an ? AKZENT : ZWEIT, TIEF);
     rahmen(x, y + 3, 30, 20, TINTE);
-    voll(x + 1, y, 11, 4, PAPIER);
+    voll(x + 1, y + 3, 11, 1, ZWEIT);
     voll(x + 1, y, 11, 1, TINTE), voll(x, y + 1, 1, 3, TINTE), voll(x + 12, y + 1, 1, 3, TINTE);
     voll(x + 1, y + 6, 28, 1, TINTE);
-    if (an) umkehren(x + 1, y + 7, 28, 15);
 }
 static void da_korb(int x, int y, int an)
 {
     bild(x, y, "       ######\n       #    #\n ##################\n #oooooooooooooooo#\n ##################\n");
-    for (int j = 0; j < 20; j++) voll(x + 2 + j / 10, y + 5 + j, 16 - j / 10 * 2, 1, an ? TINTE : PAPIER);
+    for (int j = 0; j < 20; j++) voll(x + 2 + j / 10, y + 5 + j, 16 - j / 10 * 2, 1, an ? AKZENT : LICHT), voll(x + 12, y + 5 + j, 5 - j / 10, 1, an ? TIEF : SCHATTEN);
     for (int j = 0; j < 20; j++) pkt(x + 2 + j / 10, y + 5 + j, TINTE), pkt(x + 17 - j / 10, y + 5 + j, TINTE);
-    for (int i = 0; i < 3; i++) voll(x + 6 + i * 3, y + 7, 1, 15, an ? PAPIER : TINTE);
+    for (int i = 0; i < 3; i++) voll(x + 6 + i * 3, y + 7, 1, 15, an ? LICHT : TINTE);
     voll(x + 3, y + 25, 14, 1, TINTE);
 }
 enum { DA_ZIELE = 3 };
@@ -822,12 +997,14 @@ static void da_bild(void)
         da_papier(da_x(i), da_y(i), DA_ART[i]);
         mittig(KLEIN, da_x(i) - 16, 50, da_y(i) + 26, DA_NAME[i][L(0, 1)], TINTE);
     }
+    voll(2, 101, 204, 41, SCHATTEN);
+    raster(3, 102, 202, 39, 20, PAPIER, SCHATTEN);
     voll(2, 101, 204, 1, TINTE);
     for (int z = 0; z < DA_ZIELE; z++) {
         int ueber = last && MX >= da_zx(z) && MX < da_zx(z) + 28 && MY > 101;
         if (z < 2) da_ordner(da_zx(z), 107, ueber);
         else da_korb(da_zx(z) + 5, 105, ueber);
-        mittig(KLEIN, da_zx(z) - 10, 50, 132, n[z], TINTE);
+        mittig(NORMAL, da_zx(z) - 10, 50, 129, n[z], TINTE);
     }
 }
 
@@ -860,20 +1037,17 @@ static void fr_dreh(void)
     }
     ENDE
 }
+enum { F_sorte = GRAVENSTEINER };
 static void fr_bild(void)
 {
     const char *k[3] = {L("Ja", "Yes"), L("Nein", "No"), L("Weiß nicht", "Maybe")}, **t = FRAGEN[Z.fr.folge[Z.fr.i]] + L(0, 2);
     fenster(200, 100, L("Frage", "Question"), 2);
-    bild(12, 25, "           ####\n          ###\n         ##\n   ##### ## #####\n  ###############\n #################\n###################\n"
-                 "###################\n#######ooooo#######\n######oo###oo######\n##########oo#######\n#########oo########\n#########oo########\n"
-                 " #################\n #######ooo#######\n  ######ooo######\n   #############\n    ###########\n      ### ###\n");
-    text(NORMAL, 44, 24, t[0], TINTE);
-    text(NORMAL, 44, 38, t[1], TINTE);
-    voll(8, 60, 184, 1, TINTE);
-    for (int i = 0; i < 3; i++) {
-        knopf(10 + i * 61, 68, 57, 20, i == 2 ? "" : k[i], Z.fr.druck == i);
-        if (i == 2) mittig(KLEIN, 132, 57, 74, k[2], Z.fr.druck == 2 ? PAPIER : TINTE);
-    }
+    apfel(8, 19, 34, F_sorte, 0.05f, 1);
+    text(GROESSER_, 50, 23, t[0], TINTE);
+    text(GROESSER_, 50, 38, t[1], TINTE);
+    voll(8, 60, 184, 1, SCHATTEN), voll(8, 61, 184, 1, LICHT);
+    rahmen(8, 67, 62, 25, AKZENT);
+    for (int i = 0; i < 3; i++) knopf(10 + i * 61, 69, 57, 20, k[i], Z.fr.druck == i);
 }
 
 /* ==== Steine ==== */
@@ -972,14 +1146,16 @@ static void st_dreh(void)
 }
 static void st_stein(int x, int y, int art)
 {
-    static const int STUFE[8] = {0, 64, 0, 32, 48, 16, 40, 24};
-    raster(x, y, 6, 6, STUFE[art]);
-    rahmen(x, y, 6, 6, TINTE);
+    static const uint8_t T[8][2] = {{0}, {AKZENT, TIEF}, {ZWEIT, GRUND_D}, {BACKE, BACKE_D}, {LICHT, SCHATTEN}, {GRUND, GRUND_D}, {PAPIER, SCHATTEN}, {BLATT, TINTE}};
+    voll(x, y, 6, 6, T[art][0]);
+    voll(x + 1, y + 5, 5, 1, T[art][1]), voll(x + 5, y + 1, 1, 5, T[art][1]);
+    voll(x + 1, y + 1, 2, 1, LICHT), pkt(x + 1, y + 2, LICHT);
 }
 static void st_bild(void)
 {
     fenster(128, 154, L("Steine", "Blocks"), 1);
-    rahmen(7, 21, 73, 129, TINTE);
+    mulde(8, 22, 71, 127, TINTE);
+    for (int j = 0; j < 18; j++) for (int i = 0; i < 10; i++) pkt(12 + i * 7, 26 + j * 7, TIEF);
     for (int j = 0; j < 18; j++) for (int i = 0; i < 10; i++)
         if (Z.st.feld[j][i]) st_stein(9 + i * 7, 23 + j * 7, Z.st.feld[j][i]);
     int a[4][2];
@@ -987,14 +1163,15 @@ static void st_bild(void)
         st_form(Z.st.form, Z.st.dreh, a);
         for (int i = 0; i < 4; i++) st_stein(9 + (Z.st.x + a[i][1]) * 7, 23 + (Z.st.y + a[i][0]) * 7, Z.st.form + 1);
     }
-    text(KLEIN, 86, 22, L("Weiter", "Next"), TINTE);
-    rahmen(86, 31, 36, 24, TINTE);
+    text(NORMAL, 86, 19, L("Weiter", "Next"), TINTE);
+    mulde(87, 34, 34, 22, TINTE);
     st_form(Z.st.naechste, 0, a);
-    for (int i = 0; i < 4; i++) st_stein(90 + a[i][1] * 7, 36 + a[i][0] * 7, Z.st.naechste + 1);
+    for (int i = 0; i < 4; i++) st_stein(90 + a[i][1] * 7, 38 + a[i][0] * 7, Z.st.naechste + 1);
     char s[16];
-    text(KLEIN, 86, 64, L("Punkte", "Score"), TINTE);
+    text(NORMAL, 86, 60, L("Punkte", "Score"), TINTE);
     snprintf(s, sizeof s, "%05d", Z.st.punkte);
-    text(NORMAL, 87, 73, s, TINTE);
+    text(TITEL_, 86, 73, s, AKZENT);
+    apfel(88, 108, 32, KAISER, 0.05f, 1);
 }
 
 /* ==== Regler ==== */
@@ -1002,10 +1179,12 @@ static int rg_x(int i) { return 74 + Z.rg.wert[i]; }
 static int rg_y(int i) { return 25 + i * 19; }
 static void rg_griff(int x, int y)
 {
-    voll(x, y, 9, 13, PAPIER);
+    voll(x + 1, y + 13, 9, 1, TIEF), voll(x + 9, y + 1, 1, 13, TIEF);
+    voll(x, y, 9, 13, LICHT);
+    kante(x + 1, y + 1, 7, 11, LICHT, SCHATTEN);
     rahmen(x, y, 9, 13, TINTE);
-    voll(x + 3, y + 3, 1, 7, TINTE);
-    voll(x + 5, y + 3, 1, 7, TINTE);
+    voll(x + 3, y + 3, 1, 7, AKZENT);
+    voll(x + 5, y + 3, 1, 7, AKZENT);
 }
 static void rg_last(void) { rg_griff(0, 0); }
 static void rg_dreh(void)
@@ -1051,19 +1230,22 @@ static void rg_bild(void)
     fenster(200, 142, L("Einstellungen", "Settings"), 0);
     for (int i = 0; i < 3; i++) {
         text(NORMAL, 10, rg_y(i), n[i], TINTE);
-        for (int k = 0; k <= 106; k++) if (k % 2 == 0) voll(78 + k, rg_y(i) + 5, 1, 1, TINTE), voll(79 + k - (k == 106), rg_y(i) + 6, 1, 1, TINTE);
-        for (int k = 0; k < 5; k++) voll(78 + k * 106 / 4, rg_y(i) + 14, 1, 2, TINTE);
+        voll(78, rg_y(i) + 4, 107, 5, TINTE);
+        voll(79, rg_y(i) + 5, 105, 3, SCHATTEN);
+        voll(79, rg_y(i) + 5, KLEINER(105, GROESSER(0, Z.rg.wert[i])), 3, AKZENT);
+        for (int k = 0; k < 5; k++) voll(78 + k * 106 / 4, rg_y(i) + 13, 1, 3, TINTE);
         if (Z.rg.zieh != i) rg_griff(rg_x(i), rg_y(i));
     }
-    voll(8, 83, 184, 1, TINTE);
-    voll(100, 83, 1, 51, TINTE);
+    voll(8, 83, 184, 1, SCHATTEN), voll(8, 84, 184, 1, LICHT);
+    voll(100, 85, 1, 50, SCHATTEN), voll(101, 85, 1, 50, LICHT);
     for (int i = 0; i < 3; i++) {
         int y = 90 + i * 15;
+        voll(12, y, 11, 11, Z.rg.haken[i] ? AKZENT : LICHT);
         rahmen(12, y, 11, 11, TINTE);
-        if (Z.rg.haken[i]) linie(14, y + 2, 20, y + 8, 1, TINTE), linie(20, y + 2, 14, y + 8, 1, TINTE);
+        if (Z.rg.haken[i]) bild1(14, y + 2, "      #\n     ##\n#   ##\n## ##\n ###\n  #\n", LICHT);
         text(NORMAL, 28, y - 1, h[i], TINTE);
-        ellipse(112, y, 11, 11, PAPIER, TINTE);
-        if (Z.rg.punkt == i) ellipse(115, y + 3, 5, 5, TINTE, TINTE);
+        ellipse(112, y, 11, 11, LICHT, TINTE);
+        if (Z.rg.punkt == i) ellipse(114, y + 2, 7, 7, AKZENT, AKZENT);
         text(NORMAL, 128, y - 1, p[i], TINTE);
     }
 }
@@ -1105,27 +1287,34 @@ static void me_dreh(void)
     }
     ENDE
 }
+static void me_tafel(int x, int y, int b, int h)
+{
+    voll(x + 3, y + 3, b, h, TIEF);
+    voll(x, y, b, h, PAPIER);
+    kante(x + 2, y + 2, b - 4, h - 4, LICHT, SCHATTEN);
+    rahmen(x + 1, y + 1, b - 2, h - 2, TINTE);
+}
 static void me_bild(void)
 {
     int l = !deutsch;
-    voll(0, 0, ME_B, 128, PAPIER);
-    rahmen(1, 1, ME_B - 2, 126, TINTE);
-    voll(2, 2, ME_B - 4, 15, TINTE);
-    mittig(FETT, 0, ME_B, 3, L("Obstgarten", "Orchard"), PAPIER);
+    me_tafel(0, 0, ME_B, 128);
+    voll(2, 2, ME_B - 4, 16, AKZENT);
+    voll(2, 18, ME_B - 4, 1, TINTE);
+    mittig(TITEL_, 1, ME_B, 3, L("Obstgarten", "Orchard"), TIEF);
+    mittig(TITEL_, 0, ME_B, 2, L("Obstgarten", "Orchard"), LICHT);
     for (int i = 0; i < 7; i++) {
         text(NORMAL, 9, me_y(i) + 1, ME[l][i], TINTE);
         if (i > 0 && i < 4) bild(ME_B - 13, me_y(i) + 4, "#\n###\n#####\n#######\n#####\n###\n#\n");
         if (i == Z.me.offen && i ? 1 : !Z.me.offen && MX > 2 && MX < ME_B - 2 && MY >= me_y(i) && MY < me_y(i) + ME_Z)
-            umkehren(2, me_y(i), ME_B - 4, ME_Z);
+            waehlen(3, me_y(i), ME_B - 6, ME_Z);
     }
     if (Z.me.offen) {
         int x = ME_B - 4, y = me_y(Z.me.offen) - 2, b = 84;
-        voll(x, y, b, 5 * ME_Z + 4, PAPIER);
-        rahmen(x + 1, y + 1, b - 2, 5 * ME_Z + 2, TINTE);
+        me_tafel(x, y, b, 5 * ME_Z + 4);
         for (int i = 0; i < 5; i++) {
             int yy = y + 2 + i * ME_Z;
             text(NORMAL, x + 9, yy + 1, MEU[Z.me.offen - 1][l][i], TINTE);
-            if (MX > x + 1 && MY >= yy && MY < yy + ME_Z && !Z.me.wahl) umkehren(x + 2, yy, b - 4, ME_Z);
+            if (MX > x + 1 && MY >= yy && MY < yy + ME_Z && !Z.me.wahl) waehlen(x + 3, yy, b - 6, ME_Z);
         }
     }
 }
@@ -1153,70 +1342,44 @@ static void sp_dreh(void)
 }
 static void sp_schritt(void)
 {
-    Z.sp.t += 1 / 30.0f;
+    if (zeit < Z.sp.war + 1 / 30.0f) return;                    /* 30-mal je Sekunde genuegt */
+    float dt = KLEINER(zeit - Z.sp.war, 0.2f), k = dt * 30;
+    Z.sp.war = zeit;
+    Z.sp.t += dt;
     float t = Z.sp.t, tempo = 1.7f + 0.25f * Z.sp.lied, schlag = expf(-fmodf(t * tempo, 1) * 3.5f);
     for (int i = 0; i < 19; i++) {
         float z = 0.1f + schlag * GROESSER(0, 1 - i / 7.0f) * 0.75f + 0.55f * fabsf(sinf(t * (1.1f + i * 0.13f) + i * 2.4f + Z.sp.lied)) * (1.1f - i / 28.0f);
         z = KLEINER(z, 1);
-        Z.sp.h[i] += (z - Z.sp.h[i]) * (z > Z.sp.h[i] ? 0.6f : 0.14f);
+        Z.sp.h[i] += (z - Z.sp.h[i]) * KLEINER(1, (z > Z.sp.h[i] ? 0.6f : 0.14f) * k);
+        Z.sp.spitze[i] = GROESSER(Z.sp.h[i], Z.sp.spitze[i] - 0.012f * k);
     }
 }
 static void sp_bild(void)
 {
     char s[16];
     fenster(196, 122, L("Musik", "Music"), 2);
-    rahmen(8, 21, 180, 50, TINTE);
-    for (int i = 0; i < 19; i++) for (int k = 0; k < (int)(Z.sp.h[i] * 15 + 0.5f); k++) voll(12 + i * 9 + 1, 66 - k * 3, 7, 2, TINTE);
-    text(NORMAL, 8, 74, LIEDER[Z.sp.lied][L(0, 1)], TINTE);
+    mulde(9, 22, 178, 48, TINTE);
+    for (int i = 0; i < 19; i++) {
+        int n = (int)(Z.sp.h[i] * 15 + 0.5f), o = KLEINER(14, (int)(Z.sp.spitze[i] * 15 + 0.5f));
+        for (int k = 0; k < 15; k++) voll(12 + i * 9 + 1, 66 - k * 3, 7, 2, k == o && k >= n ? LICHT : k >= n ? TINTE : k < 6 ? BLATT : k < 11 ? ZWEIT : AKZENT);
+    }
+    text(NORMAL, 8, 73, LIEDER[Z.sp.lied][L(0, 1)], TINTE);
     snprintf(s, sizeof s, "%d:%02d", (int)Z.sp.t / 60, (int)Z.sp.t % 60);
-    text(NORMAL, 188 - 24, 74, s, TINTE);
-    rahmen(8, 88, 180, 5, TINTE);
-    voll(9, 89, KLEINER(178, (int)(Z.sp.t * 178 / 150)), 3, TINTE);
+    rechts(NORMAL, 188, 73, s, TIEF);
+    voll(9, 88, 178, 5, SCHATTEN);
+    voll(9, 88, KLEINER(178, (int)(Z.sp.t * 178 / 150)), 5, AKZENT);
+    rahmen(8, 87, 180, 7, TINTE);
     static const char *K[5] = {"#    #\n#   ##\n#  ###\n# ####\n#  ###\n#   ##\n#    #\n", "##\n####\n######\n#######\n######\n####\n##\n",
         "##  ##\n##  ##\n##  ##\n##  ##\n##  ##\n##  ##\n##  ##\n", "#    #\n##   #\n###  #\n#### #\n###  #\n##   #\n#    #\n",
         "   #\n  ###\n #####\n#######\n\n#######\n#######\n"};
     for (int i = 0; i < 5; i++) {
-        knopf(22 + i * 31, 97, 26, 15, "", buehne.druck && i == 3);
-        if (!(buehne.druck && i == 3)) bild(22 + i * 31 + 10, 101, K[i]);
+        int unten = buehne.druck && i == 3;
+        knopfform(22 + i * 31, 98, 26, 16, i == 1 ? AKZENT : LICHT, unten);
+        bild1(22 + i * 31 + 10, 102, K[i], unten || i == 1 ? LICHT : TINTE);
     }
 }
 
-/* ==== Sortenbuch: schattierte Aepfel, Punkt fuer Punkt gerechnet ==== */
-typedef struct { const char *name, *her[2], *jahr[2], *geschmack[2]; float b, h; int schale; } Sorte;
-static const Sorte SORTEN[] = {
-    {"Boskoop", {"Niederlande", "Netherlands"}, {"1856", "1856"}, {"säuerlich", "tart"}, 1.0f, 0.90f, 1},
-    {"Gravensteiner", {"Gravenstein", "Gravenstein"}, {"vor 1669", "before 1669"}, {"würzig", "spicy"}, 0.98f, 0.92f, 2},
-    {"Kronprinz", {"Steiermark", "Styria"}, {"um 1860", "c. 1860"}, {"mild", "mild"}, 1.0f, 0.82f, 0},
-    {"Cox Orange", {"England", "England"}, {"um 1825", "c. 1825"}, {"nussig, süß", "nutty, sweet"}, 0.92f, 0.86f, 2},
-    {"Ananasrenette", {"Niederlande", "Netherlands"}, {"um 1820", "c. 1820"}, {"wie Ananas", "pineapple"}, 0.84f, 0.90f, 1},
-    {"Berner Rosen", {"Schweiz", "Switzerland"}, {"1888", "1888"}, {"süß", "sweet"}, 0.96f, 0.92f, 0},
-    {"Jonathan", {"New York", "New York"}, {"um 1826", "c. 1826"}, {"süß, fein", "sweet, fine"}, 0.90f, 0.94f, 0},
-};
-static void so_apfel(int x0, int y0, const Sorte *s, float fort)
-{
-    for (int y = 0; y < 84; y++) for (int x = 0; x < 84; x++) {
-        if (bayer(x, y) >= fort * 64) continue;
-        float u = (x - 41.5f) / (36 * s->b), v = (y - 47) / (35 * s->h);
-        float mulde = 0.30f * expf(-u * u * 9) * (v < 0), unten = 0.12f * expf(-u * u * 14) * (v > 0);
-        float r = u * u * (1 + 0.16f * v) + powf(fabsf(v) / (1 - mulde - unten), 2.2f);
-        if (r > 1) continue;
-        float nz = sqrtf(1 - r), licht = -0.50f * u - 0.55f * v + 0.67f * nz;
-        float dunkel = 0.80f - 0.85f * licht;
-        if (s->schale == 1 && (bayer(x * 5 + y * 3, y * 7 + x) < 7)) dunkel += 0.25f;     /* rau */
-        if (s->schale == 2) dunkel += 0.13f * sinf(u / (0.25f + nz) * 11);                 /* Streifen */
-        float glanz = (u + 0.42f) * (u + 0.42f) + (v + 0.42f) * (v + 0.42f);
-        if (glanz < 0.02f) dunkel = 0;
-        int rand_ = r > 0.955f;
-        pkt(x0 + x, y0 + y, rand_ || bayer(x, y) < dunkel * 64 ? TINTE : PAPIER);
-    }
-    if (fort > 0.5f) {
-        for (int i = 0; i < 17; i++) voll(x0 + 41 + i * i / 60, y0 + 24 - i, 3, 1, TINTE);
-        for (int y = 0; y < 15; y++) for (int x = 0; x < 28; x++) {        /* Blatt */
-            float t = x / 27.0f, m = 11 - 8 * t, w = 6.5f * sinf(t * (float)M_PI);
-            if (fabsf(y - m) <= w) pkt(x0 + 46 + x, y0 + 4 + y, fabsf(y - m) > w - 1 || fabsf(y - m) < 0.6f || (y > m && (x + y) % 2) ? TINTE : PAPIER);
-        }
-    }
-}
+/* ==== Sortenbuch: jeder Apfel dreht sich langsam auf seiner Karte ==== */
 static void so_dreh(void)
 {
     ANFANG
@@ -1229,7 +1392,7 @@ static void so_dreh(void)
         Z.so.druck = 1;
         WARTE(0.2f);
         Z.so.druck = 0;
-        Z.so.i = (Z.so.i + 1) % ANZ(SORTEN), Z.so.seit = zeit;
+        Z.so.i = (Z.so.i + 5) % SORTENZAHL, Z.so.seit = zeit;
         WARTE(0.3f);
         HIN(120 + zuf(60), 100 + zuf(14));
     }
@@ -1238,20 +1401,31 @@ static void so_dreh(void)
 static void so_bild(void)
 {
     const Sorte *s = SORTEN + Z.so.i;
-    int l = !deutsch;
+    int l = !deutsch, war = satz;
+    float da = KLEINER(1, (zeit - Z.so.seit) / 0.7f);
     fenster(206, 146, L("Sortenbuch", "Apple book"), 0);
-    rahmen(8, 24, 92, 114, TINTE);
-    rahmen(10, 26, 88, 110, TINTE);
-    so_apfel(12, 37, s, KLEINER(1, (zeit - Z.so.seit) / 0.7f));
-    text(FETT, 107, 24, s->name, TINTE);
-    voll(107, 38, 91, 1, TINTE);
-    const char *k[3] = {L("Heimat", "Origin"), L("Bekannt", "Known"), L("Geschmack", "Taste")}, *w[3] = {s->her[l], s->jahr[l], s->geschmack[l]};
+    kante(8, 23, 94, 116, SCHATTEN, LICHT);
+    rahmen(9, 24, 92, 114, TINTE);
+    voll(10, 25, 90, 112, LICHT);
+    satz = Z.so.i;                                              /* die Karte traegt die Farben ihrer Sorte */
+    raster(13, 28, 84, 106, (int)(da * 64), LICHT, PAPIER);
+    for (int y = 0; y < 13; y++) for (int x = 0; x < 72; x++) if (in_ellipse(x, y, 72, 13) && bayer(x, y) < 44 * da) pkt(21 + x, 113 + y, SCHATTEN);
+    apfel(15, 34, 82, Z.so.i, floorf(zeit * 12) / 12 * 0.055f, da);   /* 12 Stellungen je Sekunde */
+    satz = war;
+    const char *name = s->name;
+    if (textbreite(SORTE_S, name) > 92 && s->kurz) name = s->kurz;
+    int fuer = textbreite(SORTE_M, name) <= 92 ? SORTE_M : textbreite(SORTE_S, name) <= 92 ? SORTE_S : KURSIV;
+    text(fuer, 108, fuer == SORTE_M ? 21 : fuer == SORTE_S ? 24 : 23, name, TINTE);
+    voll(108, 40, 90, 1, AKZENT);
+    const char *k[3] = {L("Heimat", "Origin"), L("Bekannt seit", "Known since"), L("Geschmack", "Taste")}, *w[3] = {s->ort[l], s->jahr[l], s->geschmack[l]};
     for (int i = 0; i < 3; i++) {
-        text(KLEIN, 107, 43 + i * 24, k[i], TINTE);
-        text(NORMAL, 107, 51 + i * 24, w[i], TINTE);
+        text(KLEIN, 108, 43 + i * 24, k[i], TIEF);
+        text(GROESSER_, 108, 51 + i * 24, w[i], TINTE);
     }
-    knopf(107, 119, 40, 17, "<", 0);
-    knopf(156, 119, 40, 17, ">", Z.so.druck);
+    for (int i = 0; i < 2; i++) {
+        knopfform(108 + i * 48, 119, 41, 17, LICHT, i && Z.so.druck);
+        bild1(108 + i * 48 + 17, 123, i ? "##\n####\n######\n########\n######\n####\n##\n" : "      ##\n    ####\n  ######\n########\n  ######\n    ####\n      ##\n", i && Z.so.druck ? LICHT : AKZENT);
+    }
 }
 
 /* ==== Leben ==== */
@@ -1259,13 +1433,13 @@ static void le_dreh(void)
 {
     ANFANG
     for (;;) {
-        for (int j = 0; j < 27; j++) for (int i = 0; i < 48; i++) Z.le.f[j][i] = zuf(100) < 28;
+        for (int j = 0; j < 27; j++) for (int i = 0; i < 48; i++) Z.le.f[j][i] = zuf(100) < 28 ? 1 + zuf(20) : 0;
         for (Z.le.n = 0; Z.le.n < 260; Z.le.n++) {
             WARTE(0.12f);
             for (int j = 0; j < 27; j++) for (int i = 0; i < 48; i++) {
                 int n = 0;
-                for (int b = -1; b < 2; b++) for (int a = -1; a < 2; a++) if (a || b) n += Z.le.f[(j + b + 27) % 27][(i + a + 48) % 48];
-                Z.le.g[j][i] = n == 3 || (n == 2 && Z.le.f[j][i]);
+                for (int b = -1; b < 2; b++) for (int a = -1; a < 2; a++) if (a || b) n += !!Z.le.f[(j + b + 27) % 27][(i + a + 48) % 48];
+                Z.le.g[j][i] = n == 3 || (n == 2 && Z.le.f[j][i]) ? KLEINER(250, Z.le.f[j][i] + 1) : 0;
             }
             memcpy(Z.le.f, Z.le.g, sizeof Z.le.f);
         }
@@ -1276,30 +1450,195 @@ static void le_bild(void)
 {
     char s[24];
     fenster(204, 146, L("Leben", "Life"), 1);
-    rahmen(4, 20, 196, 112, TINTE);
-    for (int j = 0; j < 27; j++) for (int i = 0; i < 48; i++) if (Z.le.f[j][i]) voll(6 + i * 4, 22 + j * 4, 3, 3, TINTE);
-    snprintf(s, sizeof s, "%s %d", L("Generation", "Generation"), Z.le.n + 1);
-    text(KLEIN, 5, 135, s, TINTE);
-    text(KLEIN, 200 - 6 * 5, 135, "B3/S23", TINTE);
+    mulde(6, 21, 192, 109, TINTE);
+    for (int j = 0; j < 27; j++) for (int i = 0; i < 48; i++) if (Z.le.f[j][i]) {
+        int a = Z.le.f[j][i];                                   /* Neugeborene leuchten, Alte gluehen nach */
+        voll(6 + i * 4, 22 + j * 4, 3, 3, a < 2 ? LICHT : a < 5 ? ZWEIT : a < 16 ? AKZENT : TIEF);
+    }
+    snprintf(s, sizeof s, "Generation %d", Z.le.n + 1);
+    text(KLEIN, 6, 133, s, TINTE);
+    rechts(KLEIN, 198, 133, "B3/S23", TIEF);
 }
 
-/* ==== Verzeichnis ==== */
-typedef struct { const char *name; int b, h; void (*dreh)(void), (*schritt)(void), (*bild)(void); } Fenster;
-static const Fenster FENSTER[] = {
-    {"sorten", 206, 146, so_dreh, NULL, so_bild},
-    {"xterm", 204, 142, xt_dreh, NULL, xt_bild},
-    {"xclock", 136, 152, NULL, NULL, uhr_bild},
-    {"xeyes", 168, 126, augen_dreh, NULL, augen_bild},
-    {"bitmap", 188, 142, bm_dreh, bm_schritt, bm_bild},
-    {"minen", 120, 158, mi_dreh, NULL, mi_bild},
-    {"malen", 198, 142, ma_dreh, ma_schritt, ma_bild},
-    {"patience", 207, 156, pa_dreh, NULL, pa_bild},
-    {"rechner", 121, 148, re_dreh, NULL, re_bild},
-    {"dateien", 208, 144, da_dreh, NULL, da_bild},
-    {"frage", 200, 100, fr_dreh, NULL, fr_bild},
-    {"steine", 128, 154, st_dreh, NULL, st_bild},
-    {"regler", 200, 142, rg_dreh, rg_schritt, rg_bild},
-    {"menue", 184, 145, me_dreh, NULL, me_bild},
-    {"musik", 196, 122, sp_dreh, sp_schritt, sp_bild},
-    {"leben", 204, 146, le_dreh, NULL, le_bild},
+/* ==== Obsttafel: alle sechzehn Sorten, wie auf den Lehrtafeln in der Schule ==== */
+enum { TA_B = 63, TA_H = 46, TA_G = 32 };
+static void ta_dreh(void)                                       /* reihum macht ein Apfel eine Drehung */
+{
+    ANFANG
+    for (int i = 0; i < SORTENZAHL; i++) Z.ta.folge[i] = i;
+    mischen(Z.ta.folge, SORTENZAHL);
+    for (Z.ta.dran = -1;; Z.ta.dran = (Z.ta.dran + 1) % SORTENZAHL) {
+        Z.ta.ab = zeit;
+        WARTE(1.3f);
+    }
+    ENDE
+}
+static void ta_apfel(int i, float dreh)
+{
+    satz = i;
+    apfel(i % 4 * TA_B + (TA_B - TA_G) / 2, i / 4 * TA_H, TA_G, i, dreh, 1);
+}
+static void ta_bild(void)
+{
+    static uint8_t ruhend[MAXH][MAXB];                          /* die stehenden Aepfel nur einmal rechnen */
+    if (!Z.ta.fertig) {
+        for (int i = 0; i < SORTENZAHL; i++) {
+            ta_apfel(i, 0);
+            mittig(KLEIN, i % 4 * TA_B, TA_B, i / 4 * TA_H + TA_G + 3, SORTEN[i].kurz ? SORTEN[i].kurz : SORTEN[i].name, PAPIER);
+        }
+        memcpy(ruhend, flaeche.z, sizeof ruhend);
+        Z.ta.fertig = 1;
+    }
+    memcpy(flaeche.z, ruhend, sizeof ruhend);
+    if (Z.ta.dran < 0) return;
+    float k = KLEINER(1, (zeit - Z.ta.ab) / 1.25f);
+    ta_apfel(Z.ta.folge[Z.ta.dran], k * k * (3 - 2 * k));       /* deckt genau dieselben Felder wie der stehende */
+}
+
+/* ==== Ein Gruss an 1984 ====
+   Kommt selten und steht nirgends angeschrieben. Alles selbst gezeichnet; der Apfel am Gehaeuse ist ein ganzer. */
+#define HA_X 24                                                 /* Gehaeuse */
+#define HA_BX (HA_X + 17)                                       /* Bild auf der Roehre */
+#define HA_BY 16
+#define HA_BB 74
+#define HA_BH 50
+enum { HA_AUS, HA_AN, HA_GESICHT, HA_WORT, HA_ENDE };
+static const struct { float ab; int was, wort; } HA_PLAN[] = {
+    {0, HA_AUS, 0}, {0.9f, HA_AN, 0}, {1.9f, HA_GESICHT, 0}, {5.4f, HA_WORT, 0}, {15.2f, HA_WORT, 1}, {21.4f, HA_WORT, 2},
+    {27.6f, HA_GESICHT, 0}, {1e9f, HA_ENDE, 0}};
+#define HA_WISCHEN 0.45f
+#define HA_SCHREIBEN 3.4f
+static int ha_station(float t) { int i = 0; while (t >= HA_PLAN[i + 1].ab) i++; return i; }
+static void ha_dreh(void)                                       /* wacht nur auf, wenn sich etwas bewegt */
+{
+    int i = ha_station(Z.hallo.t = zeit);
+    float in = zeit - HA_PLAN[i].ab, bis = HA_PLAN[i].was == HA_WORT && in < HA_WISCHEN + HA_SCHREIBEN + 0.1f ? 1 / 30.0f
+                                         : HA_PLAN[i].was == HA_AN && in < 0.4f ? 1 / 30.0f : HA_PLAN[i].was == HA_GESICHT ? 0.1f : 60;
+    buehne.bis = KLEINER(zeit + bis, HA_PLAN[i + 1].ab);
+}
+
+/* Schreibschrift: je Buchstabe Stuetzpunkte einer einzigen Linie, y nach oben, 0 ist die Grundlinie */
+typedef struct { char c; int b, n; signed char p[18][2]; } Zug;
+static const Zug ZUG[] = {
+    {'h', 16, 15, {{0,1},{5,8},{9,19},{10,26},{8,29},{5,27},{4,19},{3,9},{2,0},{3,5},{7,11},{10,10},{10,4},{12,0},{15,2}}},
+    {'e', 11, 9, {{0,2},{5,5},{8,8},{6,11},{3,10},{1,6},{3,1},{6,0},{10,3}}},
+    {'l', 10, 10, {{0,2},{5,8},{9,19},{9,26},{7,29},{4,26},{3,16},{3,6},{5,0},{9,2}}},
+    {'a', 15, 12, {{1,5},{4,10},{8,10},{4,11},{1,6},{3,0},{7,1},{10,7},{10,11},{10,4},{11,0},{14,2}}},
+    {'o', 14, 10, {{4,8},{1,5},{3,0},{7,0},{10,4},{9,9},{6,11},{3,9},{7,8},{13,10}}},
 };
+static void ha_wort(const char *wort, float fertig)
+{
+    float x[96], y[96], breit = 0;
+    int n = 0;
+    for (const char *c = wort; *c; c++) for (int i = 0; i < ANZ(ZUG); i++) if (ZUG[i].c == *c) {
+        for (int k = 0; k < ZUG[i].n; k++, n++) x[n] = breit + ZUG[i].p[k][0] + ZUG[i].p[k][1] * 0.20f, y[n] = ZUG[i].p[k][1];
+        breit += ZUG[i].b;
+    }
+    float gr = KLEINER(1.0f, 62 / (breit + 2)), x0 = HA_BX + (HA_BB - (breit + 1) * gr) / 2.0f, y0 = HA_BY + 39;
+    int schritte = 24, ende = (int)((n - 1) * schritte * fertig);
+    for (int s = 0; s < ende; s++) {                            /* Catmull-Rom durch alle Punkte */
+        int i = s / schritte, a = GROESSER(i - 1, 0), b = i + 1, c = KLEINER(i + 2, n - 1);
+        float t = s % schritte / (float)schritte, u = t * t, v = u * t;
+#define BAHN(w) (0.5f * (2 * w[i] + (w[b] - w[a]) * t + (2 * w[a] - 5 * w[i] + 4 * w[b] - w[c]) * u + (3 * w[i] - w[a] - 3 * w[b] + w[c]) * v))
+        int px = (int)lroundf(x0 + BAHN(x) * gr), py = (int)lroundf(y0 - BAHN(y) * gr);
+        voll(px, py - 1, 2, 2, TINTE);
+    }
+}
+
+static void ha_gesicht(float t)                                 /* ein Apfel, der sich freut */
+{
+    int x = HA_BX + HA_BB / 2 - 15, y = HA_BY + 12;
+#define DRIN(i, j) (in_ellipse(i, j, 20, 27) || in_ellipse((i) - 10, j, 20, 27))
+    for (int j = 0; j < 27; j++) for (int i = 0; i < 30; i++) if (DRIN(i, j)) {
+        int rand_ = !DRIN(i - 1, j) || !DRIN(i + 1, j) || !DRIN(i, j - 1) || !DRIN(i, j + 1) || !DRIN(i - 2, j) || !DRIN(i + 2, j);
+        pkt(x + i, y + j, rand_ ? TINTE : LICHT);
+    }
+    bild(x + 13, y - 8, "       ####\n     ##oo##\n    ##oo##\n ## #####\n ####\n ##\n ##\n ##\n ##\n");
+    int zu = (t > 1.1f && t < 1.25f) || (t > 4.0f && t < 4.15f), zwinkern = t > 2.1f && t < 2.7f;
+    for (int k = 0; k < 2; k++) {
+        int ax = x + 9 + k * 10;
+        if (zu || (k && zwinkern)) voll(ax - 1, y + 11, 4, 1, TINTE);
+        else voll(ax, y + 8, 2, 5, TINTE);
+    }
+    bild1(x + 9, y + 17, "#          #\n##        ##\n ##      ##\n  ########\n    ####\n", TINTE);
+}
+
+static void ha_bild(void)
+{
+    int x = HA_X, i = ha_station(Z.hallo.t), was = HA_PLAN[i].was;
+    float in = Z.hallo.t - HA_PLAN[i].ab;
+    static const uint8_t RUND[] = {4, 2, 1, 1};
+    for (int j = 0; j < 122; j++) {                             /* Gehaeuse */
+        int r = j < 4 ? RUND[j] : j > 117 ? RUND[121 - j] : 0;
+        voll(x + r, j, 108 - 2 * r, 1, TINTE);
+        if (j && j < 121) voll(x + r + 1, j, 106 - 2 * r, 1, PAPIER);
+    }
+    voll(x + 5, 1, 98, 2, LICHT), voll(x + 1, 5, 2, 112, LICHT);
+    voll(x + 105, 5, 2, 112, SCHATTEN), voll(x + 5, 119, 98, 2, SCHATTEN);
+    for (int j = 0; j < 62; j++) {                              /* Mulde um die Roehre */
+        int r = j < 3 ? 3 - j : j > 58 ? j - 58 : 0;
+        voll(x + 11 + r, 10 + j, 86 - 2 * r, 1, j < 3 ? SCHATTEN : j > 58 ? LICHT : SCHATTEN);
+        if (j > 1 && j < 60) voll(x + 13 + r, 10 + j, 82 - 2 * r, 1, TINTE);
+    }
+    if (was != HA_AUS) {                                        /* was auf der Roehre zu sehen ist */
+        int hoch = was == HA_AN ? KLEINER(HA_BH, 2 + (int)(in * in * 400)) : HA_BH, oben = HA_BY + (HA_BH - hoch) / 2;
+        int weiss = was == HA_WORT ? KLEINER(64, (int)(in / HA_WISCHEN * 80)) : 0;
+        for (int j = oben; j < oben + hoch; j++) for (int k = HA_BX; k < HA_BX + HA_BB; k++) {
+            int ecke = (j == HA_BY || j == HA_BY + HA_BH - 1) && (k == HA_BX || k == HA_BX + HA_BB - 1);
+            if (!ecke) pkt(k, j, i > 3 || (j + k) % 2 || bayer(k, j) < weiss || hoch < HA_BH ? LICHT : TINTE);
+        }
+        if (was == HA_GESICHT) ha_gesicht(in);
+        if (was == HA_WORT && in > HA_WISCHEN) {
+            static const char *WORT[2][3] = {{"hello", "hallo", "hola"}, {"hallo", "hello", "hola"}};
+            float k = KLEINER(1, (in - HA_WISCHEN) / HA_SCHREIBEN);
+            ha_wort(WORT[!!deutsch][HA_PLAN[i].wort], k);
+        }
+    } else for (int k = 0; k < 9; k++) voll(HA_BX + 5 + k, HA_BY + 12 - k, 2, 1, SCHATTEN);     /* Glanz auf dem dunklen Glas */
+    voll(x + 60, 91, 36, 5, SCHATTEN), voll(x + 60, 95, 36, 1, LICHT);                          /* Schlitz fuer die Diskette */
+    voll(x + 62, 92, 32, 2, TINTE), voll(x + 72, 90, 12, 5, SCHATTEN), voll(x + 72, 92, 12, 2, TINTE);
+    apfel(x + 12, 85, 15, MCINTOSH, 0.06f, 1);
+    voll(x + 1, 108, 106, 1, SCHATTEN), voll(x + 1, 109, 106, 1, LICHT);
+    voll(x + 6, 122, 96, 4, TINTE), voll(x + 7, 122, 94, 3, SCHATTEN);                          /* Fuss */
+    for (int j = 0; j < 21; j++) {                              /* Tastatur */
+        int r = j < 2 ? 2 - j : j > 18 ? j - 18 : 0;
+        voll(8 + r, 131 + j, 128 - 2 * r, 1, TINTE);
+        if (j && j < 20) voll(9 + r, 131 + j, 126 - 2 * r, 1, j == 1 ? LICHT : j > 17 ? SCHATTEN : PAPIER);
+    }
+    for (int r = 0; r < 4; r++) for (int k = 0, tx = 12; tx < 131; k++) {
+        int b = r == 3 ? (k == 2 ? 60 : k < 2 ? 9 : 10) : k == 0 ? 6 + r * 3 : 7;
+        if (tx + b > 131) b = 131 - tx;
+        if (b > 2) voll(tx, 134 + r * 4, b, 3, SCHATTEN), voll(tx, 134 + r * 4, b - 1, 2, LICHT);
+        tx += b + 1;
+    }
+    linie(136, 137, 142, 137, 1, SCHATTEN), linie(142, 137, 146, 133, 1, SCHATTEN), linie(146, 133, 152, 133, 1, SCHATTEN), linie(152, 133, 155, 136, 1, SCHATTEN);
+    voll(147, 136, 18, 16, TINTE), voll(148, 137, 16, 14, PAPIER), voll(148, 137, 16, 1, LICHT), voll(148, 149, 16, 2, SCHATTEN);   /* Maus */
+    voll(150, 139, 12, 4, SCHATTEN), voll(150, 139, 11, 3, LICHT);
+}
+
+/* ==== Verzeichnis ====
+   sorte: in wessen Farben; laufend: alle wie viele 1/60 s auch ohne Ereignis neu gemalt wird (0 nie)
+   maus: das Bild haengt davon ab, wo der Zeiger gerade ist (sonst wird er nur darueber gelegt)
+   nah: Mitte der Nahaufnahme in Feldern und Fahrtrichtung der Kamera */
+typedef struct { short b, h; signed char rx, ry; } Nah;
+typedef struct { const char *name; int b, h, sorte, etikett, laufend, maus; void (*dreh)(void), (*schritt)(void), (*bild)(void); Nah nah[2]; } Fenster;
+static const Fenster FENSTER[] = {
+    {"sorten", 206, 146, BOSKOOP, 0, 5, 0, so_dreh, NULL, so_bild, {{62, 78, 0, 1}, {84, 76, 1, 0}}},
+    {"xterm", 204, 142, HIMBEER, 1, 32, 0, xt_dreh, NULL, xt_bild, {{60, 52, 1, 0}, {60, 62, 0, 1}}},
+    {"xclock", 136, 152, ONTARIO, 1, 15, 0, NULL, NULL, uhr_bild, {{67, 66, 1, 0}, {80, 84, 0, 1}}},
+    {"xeyes", 168, 126, CHAMPAGNER, 1, 0, 1, augen_dreh, NULL, augen_bild, {{84, 68, 1, 0}}},
+    {"bitmap", 188, 142, KALVILL, 1, 0, 1, bm_dreh, bm_schritt, bm_bild, {{66, 58, 0, 1}, {76, 50, 1, 0}}},
+    {"minen", 120, 158, KLARAPFEL, 1, 15, 1, mi_dreh, NULL, mi_bild, {{60, 84, 0, 1}, {60, 46, 1, 0}}},
+    {"malen", 198, 142, JONATHAN, 1, 0, 1, ma_dreh, ma_schritt, ma_bild, {{74, 60, 1, 0}}},
+    {"patience", 207, 156, STERNRENETTE, 1, 0, 0, pa_dreh, NULL, pa_bild, {{120, 56, 1, 0}, {130, 70, 0, 1}}},
+    {"rechner", 121, 148, COX, 1, 0, 0, re_dreh, NULL, re_bild, {{60, 78, 0, 1}, {60, 46, 1, 0}}},
+    {"dateien", 208, 144, KANTAPFEL, 1, 0, 1, da_dreh, NULL, da_bild, {{104, 60, 1, 0}, {70, 80, 0, 1}}},
+    {"frage", 200, 100, GRAVENSTEINER, 1, 0, 0, fr_dreh, NULL, fr_bild, {{84, 52, 1, 0}}},
+    {"steine", 128, 154, KAISER, 1, 0, 0, st_dreh, NULL, st_bild, {{58, 112, 1, 0}, {58, 96, 0, 1}}},
+    {"regler", 200, 142, GOLDPARMAENE, 1, 0, 1, rg_dreh, rg_schritt, rg_bild, {{110, 50, 1, 0}, {70, 90, 0, 1}}},
+    {"menue", 187, 146, BERNER, 1, 0, 1, me_dreh, NULL, me_bild, {{76, 60, 1, 0}, {90, 70, 0, 1}}},
+    {"musik", 196, 122, KRONPRINZ, 1, 2, 0, sp_dreh, sp_schritt, sp_bild, {{80, 52, 1, 0}}},
+    {"leben", 204, 146, ANANAS, 1, 0, 0, le_dreh, NULL, le_bild, {{100, 74, 1, 0}, {100, 74, 0, 1}}},
+    {"tafel", 252, 183, BOSKOOP, 0, 2, 0, ta_dreh, NULL, ta_bild, {{126, 66, 1, 0}, {92, 84, 0, 1}}},
+    {"hallo", 166, 152, MCINTOSH, 1, 0, 0, ha_dreh, NULL, ha_bild, {{78, 42, 0, 1}}},           /* zaehlt nicht mit, siehe naechstes() */
+};
+#define REIHUM (ANZ(FENSTER) - 1)
