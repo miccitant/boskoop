@@ -328,7 +328,10 @@ class Bibliothek:
         self.ort = ort
         self.wand = None
         klassen()
-        f = self.fenster = Gtk.ApplicationWindow(application=app, title=_("Widgets"), icon_name="boskoop-fensterbrett")
+        f = self.fenster = Gtk.ApplicationWindow(application=app, title=_("Widgets"), icon_name="boskoop-fensterbrett",
+                                                      skip_taskbar_hint=True, skip_pager_hint=True)     # wie am Mac: kein Symbol im Dock
+        # nicht minimierbar: ohne Symbol im Dock käme es nicht wieder
+        f.connect("realize", lambda w: w.get_window().set_functions(Gdk.WMFunction.MOVE | Gdk.WMFunction.RESIZE | Gdk.WMFunction.MAXIMIZE | Gdk.WMFunction.CLOSE))
         f.set_default_size(1052, 690)
         f.get_style_context().add_class("bibliothek")
         f.connect("delete-event", lambda *_a: app.bibliothek_zu() or True)

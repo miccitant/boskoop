@@ -6,7 +6,7 @@
 1. Rechnen: Rechner, Umrechner, Sonne, Mond, Einrasten, Ablage und Übernahme der ersten Fassung, Netzdaten lesen.
 2. Jedes Widget in jeder Größe mit Beispieldaten und „echt“ (ohne Netz, Batterie, Musik): nichts darf stolpern.
 3. Bedienung mit xfwm4, wenn vorhanden: ablegen, ziehen, tippen, umdrehen, verdeckt = Ruhe, Bibliothek, Beenden.
-Braucht python3-gi und GTK 3; ohne Display startet es Xvfb. Teil 3 braucht xfwm4 und xdotool."""
+Braucht python3-gi und GTK 3; ohne Display startet es Xvfb. Teil 3 braucht xfwm4, xdotool und xprop."""
 import json
 import os
 import shutil
@@ -324,6 +324,8 @@ else:
     rufen("--bibliothek")
     time.sleep(1.5)
     pruefe("Bibliothek offen", len(fenster("Widgets")), 1)
+    zustand = subprocess.run(["xprop", "-id", fenster("Widgets")[0], "_NET_WM_STATE"], capture_output=True, text=True).stdout
+    pruefe("Bibliothek macht kein Symbol im Dock", "SKIP_TASKBAR" in zustand)
     vorher = len(stand()["teile"])
     x("mousemove", 33, 33 - 10, "click", 1)                 # das Minus am Zettel
     d = stand()
