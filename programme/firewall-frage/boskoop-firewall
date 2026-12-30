@@ -223,9 +223,24 @@ def nm_feld(t):
     return t.replace("\\:", ":").replace("\\\\", "\\")
 
 
+def im_chroot():
+    """Beim Bau des ISO laeuft das Paket in einem chroot. Dort antwortet das NetworkManager des Rechners, der
+    baut: dessen WLAN darf nie im ISO als Zuhause stehen."""
+    e = os.environ.get("BOSKOOP_FIREWALL_CHROOT")
+    if e is not None:
+        return e == "1"
+    try:
+        return subprocess.run(["ischroot"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def aktive_netze():
     """[(geraet, uuid, art, name)] der verbundenen (oder gerade verbindenden) WLAN-/Kabel-Verbindungen,
     None wenn NetworkManager nicht antwortet (dann bleibt alles, wie es ist)."""
+    if im_chroot():
+        return None
     try:
         r = subprocess.run([NMCLI, "-t", "-f", "DEVICE,UUID,TYPE,NAME", "connection", "show", "--active"],
                            capture_output=True, text=True, timeout=20, env=dict(os.environ, LC_ALL="C"))
