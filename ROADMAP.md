@@ -29,7 +29,8 @@ Seit 22.3.3 eingebaut: **boskoop-Updates über die Softwareaktualisierung** (ohn
 - **Mehr Macs bestätigen:** iMac, Mac mini, Mac Pro und Macs von 2006 bis 2008 testen. Dafür brauchen wir dich: [Tester-Checkliste](docs/TESTEN.md)
 - **Setzling ausprobieren:** die Mac-App, die den boskoop-Stick macht, auch auf macOS 10.11 bis 10.14. Rückmeldungen helfen sehr
 - **Vogelperspektive:** eigener Hintergrund pro Schreibtisch
-- **Eine Spürnase, die mehr kann als der Finder:** Spalten-Ansicht (⌘3)
+- **Neues am echten Mac erproben:** Sofakino mit der alten Apple-Fernbedienung, Widgets auf sehr alten Macs, Kalender mit Google und Microsoft, Zeitplan, Teilen im Heimnetz ([was wir wissen wollen](docs/TESTEN.md#neu-in-2235-hier-fehlen-noch-echte-macs))
+- **Neue Bilder** für GitHub und macfixer.org, mit allen neuen Programmen
 - **Mehr Sprachen:** boskoop auf Französisch, Italienisch, Spanisch und mehr ([so geht's](sprachen/README.md))
 
 ## ❓ Wir fragen dich: Braucht ihr das?
@@ -80,7 +81,8 @@ Built in since 22.3.3: **boskoop updates through Software Update** (no reinstall
 - **Confirm more Macs:** test iMac, Mac mini, Mac Pro and Macs from 2006 to 2008. We need you for that: [tester checklist](docs/TESTEN.md#english)
 - **Try Seedling:** the Mac app that makes the boskoop stick, also on macOS 10.11 to 10.14. Feedback helps a lot
 - **Bird's Eye:** a wallpaper per desktop
-- **A Sniffer that does more than the Finder:** column view (⌘3)
+- **Try the new things on real Macs:** Couch Cinema with the old Apple Remote, widgets on very old Macs, Calendar with Google and Microsoft, Schedule, sharing on the home network ([what we'd like to know](docs/TESTEN.md#new-in-2235-real-macs-wanted))
+- **New pictures** for GitHub and macfixer.org, with all the new apps
 - **More languages:** boskoop in French, Italian, Spanish and more ([how to](sprachen/README.md))
 
 ### ❓ We're asking you: do you need this?

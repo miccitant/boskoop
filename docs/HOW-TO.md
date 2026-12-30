@@ -85,14 +85,14 @@ The screen stays black? Start again and choose "compatibility mode" in the white
 
 ## Step 5: Install boskoop
 
-1. On the desktop, double-click **"Install Linux Mint"**. (boskoop is built on Linux Mint, which is why the icon has that name.)
+1. On the desktop, double-click **"Install boskoop 22.3.4"**.
 2. Choose your language, for example **English**, then "Continue". boskoop's own apps will use this language too.
 3. Keyboard: just choose your country's layout, for example "English (US)" or "English (UK)". The Mac keyboard variant sets itself up later.
 4. Connect to Wi-Fi when asked.
 5. Tick **"Install multimedia codecs"**. This makes videos and music work later.
-6. When asked for the installation type, choose **"Erase disk and install Linux Mint"** and confirm. From here on, macOS is erased.
+6. When asked for the installation type, choose **"Erase disk and install …"** and confirm. From here on, macOS is erased.
 7. Choose your location (click on the map).
-8. Enter your name, a name for the computer and a **password**. Remember the password well, you will need it later for updates.
+8. Enter your name, a name for the computer and a **password**. Remember the password well, you need it to log in and when you change something in the system.
 9. Wait until the installation is finished (about 15 to 30 minutes). Then click **"Restart Now"** and pull out the stick when asked.
 
 ## Step 6: The first start
@@ -118,7 +118,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Launchpad | Fruit Basket (in the Dock) |
 | Night Shift | Candlelight (in Control Center) |
 | Time Machine | Preserves (backups) |
-| AirDrop | Carrier Pigeon (LocalSend) |
+| AirDrop | Carrier Pigeon (LocalSend), without an app on the iPhone: “Share with iPhone” (QR code) |
 | Share in the right-click menu | Right-click files, “Share”: Mail, Carrier Pigeon or iPhone |
 | File Sharing, Printer Sharing | Settings › General › Sharing (home network only) |
 | Dashboard (until 2019) | Windowsill (⌥ and the Bird's Eye key F3, in the menu or as a hot corner) |
@@ -128,7 +128,11 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Empty the Trash after 30 days | Settings › General › Storage, where folders can also tidy themselves up |
 | System 1 to Mac OS 9 | Old Orchard (in the menu): old Macs in the browser |
 | VoiceOver (⌘F5) | Screen Reader (⌘F5) |
-| Preview | Showcase (opens PDFs and pictures on double-click) |
+| Preview | Showcase (opens PDFs and pictures on double-click; select and copy text in photos) |
+| Photo Booth | Snap Box: photos, photo strips and videos with effects |
+| Dictionary (⌃⌘D) | Dictionary (select a word, ⌃⌘D) |
+| Clipboard history (macOS 26 and newer) | Open Loupe (⌘ Space), then ⌘4 |
+| Startup Disk | Settings › General › Startup Disk |
 | Front Row (until 2011) | Couch Cinema: movies, music and photos in full screen, also with the old Apple Remote |
 | Notes | Slip Box (folders, pictures, checklists; your iCloud notes stay under “iCloud Notes”) |
 | Scrapbook (1984 to Mac OS 9) | Scrapbook: drag texts, pictures and links in or press ⌘V, and drag them out again when needed |
@@ -144,7 +148,7 @@ The keyboard shortcuts are the same as on a Mac: Cmd+C copy, Cmd+V paste, Cmd+Q 
 
 ## Updates
 
-Every now and then a shield icon appears at the top right. Click it, choose "Install Updates" and enter your password. That's all you need to do.
+boskoop tells you by itself when updates are ready. Then one click is enough: **Apple menu › Software Update › "Update Now"**, no password. You can keep working meanwhile. If you'd rather not think about it, turn on "Update automatically" there. "Update History" shows what was new and when.
 
 ## Help
 

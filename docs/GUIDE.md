@@ -10,13 +10,17 @@ Never used Linux? Then read the [step-by-step guide for Mac users](HOW-TO.md) fi
 
 - Mac look: WhiteSur theme (dark), Dock at the bottom (Plank), top bar with a global app menu
 - Mac shortcuts with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q and so on; Option key for special characters
-- Trackpad: natural scrolling, tap to click, two-finger right-click, slow scrolling, gestures (Touchégg)
+- Trackpad: natural scrolling, tap to click, two-finger right-click, calm scrolling with momentum, gestures; three fingers slide to the next desktop
+- Our own apps: Calendar, Slip Box (notes), Showcase (PDFs and pictures), Snap Box (photos with the camera), Couch Cinema (movies, music, photos in full screen), Scrapbook, Picker (programs from GitHub)
+- 43 widgets for the desktop and the Windowsill, two icon sets (Pixels or "Polished")
+- Several displays like on a Mac, each with its own menu bar
 - Battery charge limit of 80 % on MacBooks (app "Battery Limit" in the Settings menu), spares old batteries
 - Fan control for Macs (mbpfan), so it doesn't get too hot
 - Energy mode (speedometer icon at the top right): "Quiet" keeps the fan almost silent, "Balanced" gives full power for short bursts and stays calm under sustained load, "Power" gives full performance, for example for games (when a game starts, boskoop switches to Power by itself). More: [Energy and fans](ENERGIE.md#english)
 - Wi-Fi driver for Broadcom chips (most Macs up to 2015)
 - More performance with little RAM: zram (compressed memory), GameMode for games
-- Firewall switched on
+- Software Update with one click (Apple menu), automatic if you like
+- Firewall switched on; it asks when a program wants to accept connections. Sharing only works on networks you mark as home
 - KeePassXC (passwords without a cloud), Prism Launcher (Minecraft Java)
 - Migration assistant "Import Data from Mac" (see below)
 - In English and German: boskoop's own apps follow the language chosen during installation
@@ -35,7 +39,7 @@ Not included: Google Chrome and other software that may not be redistributed. Ev
 1. Plug the stick into the Mac, turn it on and immediately hold down the **Option key (Alt)**.
 2. Choose the yellow **"EFI Boot"** icon.
 3. In the start menu choose "Start boskoop". Now everything runs from the stick and can be tried out.
-4. On the desktop, double-click **"Install Linux Mint"**: language, keyboard (just choose your country's layout, for example "English (US)": on a MacBook the Mac variant sets itself up at first start), Wi-Fi, "Erase disk and install Linux Mint", name and password.
+4. On the desktop, double-click **"Install boskoop …"**: language, keyboard (just choose your country's layout, for example "English (US)": on a MacBook the Mac variant sets itself up at first start), Wi-Fi, "Erase disk and install …", name and password.
 5. Restart, pull out the stick, log in. At the first login the Mac setup briefly configures itself. Afterwards **log out and log in again once**.
 
 Warning: "Erase disk" removes macOS and all data on the Mac. Back up first!

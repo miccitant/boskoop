@@ -90,9 +90,9 @@ Der Bildschirm bleibt schwarz? Noch einmal starten und im weißen Menü „Kompa
 3. Tastatur: einfach die Sprache wählen, zum Beispiel „Deutsch“. Die Mac-Tastatur stellt sich später von selbst richtig ein.
 4. Mit dem WLAN verbinden, wenn gefragt.
 5. Den Haken bei **„Multimedia-Codecs installieren“** setzen. Damit laufen später Videos und Musik.
-6. Bei der Frage nach der Installationsart **„Festplatte löschen und Linux Mint installieren“** wählen und bestätigen. Ab hier wird macOS gelöscht.
+6. Bei der Frage nach der Installationsart **„Festplatte löschen und … installieren“** wählen und bestätigen. Ab hier wird macOS gelöscht.
 7. Ort wählen (Klick auf die Karte bei Wien, Berlin oder Zürich).
-8. Deinen Namen, einen Namen für den Computer und ein **Passwort** eingeben. Das Passwort gut merken, du brauchst es später für Updates.
+8. Deinen Namen, einen Namen für den Computer und ein **Passwort** eingeben. Das Passwort gut merken, du brauchst es zum Anmelden und wenn du etwas am System änderst.
 9. Warten, bis die Installation fertig ist (etwa 15 bis 30 Minuten). Dann auf **„Jetzt neu starten“** klicken und den Stick abziehen, wenn du dazu aufgefordert wirst.
 
 ## Schritt 6: Der erste Start
@@ -128,7 +128,11 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Papierkorb nach 30 Tagen leeren | Einstellungen › Allgemein › Speicher, dort räumen sich auch Ordner selbst auf |
 | System 1 bis Mac OS 9 | Streuobstwiese (im Menü): alte Macs im Browser |
 | VoiceOver (⌘F5) | Vorleser (⌘F5) |
-| Vorschau | Schaukasten (öffnet PDFs und Bilder per Doppelklick) |
+| Vorschau | Schaukasten (öffnet PDFs und Bilder per Doppelklick; Text in Fotos markieren und kopieren) |
+| Photo Booth | Knipskiste: Fotos, Fotostreifen und Videos mit Effekten |
+| Lexikon (⌃⌘D) | Wörterbuch (Wort markieren, ⌃⌘D) |
+| Zwischenablage-Verlauf (ab macOS 26) | Lupe öffnen (⌘ Leertaste), dann ⌘4 |
+| Startvolume | Einstellungen › Allgemein › Startvolume |
 | Front Row (bis 2011) | Sofakino: Filme, Musik und Fotos im Vollbild, auch mit der alten Apple-Fernbedienung |
 | Notizen | Zettelkasten (Ordner, Bilder, Checklisten; die iCloud-Notizen bleiben unter „iCloud Notizen“) |
 | Sammelalbum (1984 bis Mac OS 9) | Sammelalbum: Texte, Bilder und Links hineinziehen oder ⌘V, bei Bedarf wieder herausziehen |
@@ -144,7 +148,7 @@ Die Tastenkürzel sind wie am Mac: Cmd+C kopieren, Cmd+V einfügen, Cmd+Q beende
 
 ## Updates
 
-Ab und zu erscheint oben rechts ein Schild-Symbol. Draufklicken, „Updates installieren“ wählen und dein Passwort eingeben. Mehr musst du nicht tun.
+boskoop sagt dir von selbst Bescheid, wenn Updates bereitstehen. Dann genügt ein Klick: **Apfelmenü › Softwareupdate › „Jetzt aktualisieren“**, ohne Passwort. Du kannst dabei weiterarbeiten. Wer sich gar nicht darum kümmern mag, schaltet dort „Automatisch aktualisieren“ ein. Was wann neu war, steht im „Update-Verlauf“.
 
 ## Hilfe
 

@@ -36,6 +36,16 @@ Hak ab, was klappt. Was nicht klappt, ist genauso wichtig.
 
 Mehr Zeit? Probier noch die Lupe (⌘ Leertaste), ein Bildschirmfoto (⌘⇧4) und „Daten vom Mac übernehmen“ mit einer Time-Machine-Festplatte. Keine Sorge: Der Umzugsassistent liest deine Sicherung nur und verändert darauf nichts.
 
+## Neu in 22.3.5: Hier fehlen noch echte Macs
+
+Diese Teile haben wir geprüft, aber noch kaum oder gar nicht auf echten Macs. Wenn du eines davon ausprobierst, hilft uns ein kurzer Bericht besonders:
+
+- **Sofakino mit der alten Apple-Fernbedienung.** Einen Empfänger haben MacBook Pro bis Mitte 2012 (ohne Retina), MacBook und MacBook Air bis Mitte 2009, iMac bis Mitte 2011 und Mac mini bis Ende 2014.
+- **Widgets** auf Macs von 2006 bis 2011: Bleibt der Mac flott?
+- **Kalender** mit Google, Microsoft oder Nextcloud: Kommen alle Termine an?
+- **Zeitplan** (nur installiert, Einstellungen › Batterie): Wacht der Mac zur eingestellten Zeit auf?
+- **Teilen im Heimnetz** (nur installiert, Einstellungen › Allgemein › Teilen): Siehst du die Ordner am iPhone oder an einem anderen Mac? Druckt das iPhone?
+
 ## So schickst du dein Ergebnis
 
 Am einfachsten im Formular **[💻 Mein Mac: läuft es?](https://github.com/miccitant/boskoop/issues/new?template=4-modell.yml)**. Läuft boskoop schon, geht es noch schneller: **Apfelmenü › Hilfe & Feedback › Diesen Mac in die Modell-Liste eintragen**, dann sind Modell und Kennung schon ausgefüllt.
@@ -91,6 +101,16 @@ Tick what works. What doesn't work matters just as much.
 | ☐ | **External display** (if you have one) | Plug it in. Does a picture appear? |
 
 More time? Try Loupe (⌘ Space), a screenshot (⌘⇧4) and "Import Data from Mac" with a Time Machine drive. Don't worry: the migration assistant only reads your backup and changes nothing on it.
+
+### New in 22.3.5: real Macs wanted
+
+We have checked these parts, but hardly or not at all on real Macs yet. If you try one of them, a short report helps us a lot:
+
+- **Couch Cinema with the old Apple Remote.** These have a receiver: MacBook Pro up to mid 2012 (non-Retina), MacBook and MacBook Air up to mid 2009, iMac up to mid 2011 and Mac mini up to late 2014.
+- **Widgets** on Macs from 2006 to 2011: does the Mac stay quick?
+- **Calendar** with Google, Microsoft or Nextcloud: do all events arrive?
+- **Schedule** (installed only, Settings › Battery): does the Mac wake up at the time you set?
+- **Sharing on the home network** (installed only, Settings › General › Sharing): can you see the folders on an iPhone or another Mac? Does the iPhone print?
 
 ### Sending your result
 

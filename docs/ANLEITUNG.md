@@ -10,13 +10,17 @@ Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung fü
 
 - Mac-Look: WhiteSur-Theme (dunkel), Dock unten (Plank), Leiste oben mit globalem App-Menü
 - Mac-Tastenkürzel mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q usw.; Option-Taste für Sonderzeichen
-- Trackpad: natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, langsames Scrollen, Gesten (Touchégg)
+- Trackpad: natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, ruhiges Scrollen mit Nachlaufen, Gesten; mit drei Fingern gleitet man zum nächsten Schreibtisch
+- Eigene Programme: Kalender, Zettelkasten (Notizen), Schaukasten (PDFs und Bilder), Knipskiste (Fotos mit der Kamera), Sofakino (Filme, Musik, Fotos im Vollbild), Sammelalbum, Pflücker (Programme von GitHub)
+- 43 Widgets für Schreibtisch und Fensterbrett, zwei Symbolsätze (Pixel oder „Feinschliff“)
+- Mehrere Bildschirme wie am Mac, jeder mit eigener Menüleiste
 - Akku-Ladelimit 80 % bei MacBooks (App „Akku-Limit“ im Menü Einstellungen), schont alte Akkus
 - Lüftersteuerung für Macs (mbpfan), damit es nicht zu heiß wird
 - Energiemodus (Tacho-Symbol oben rechts): „Leise“ hält den Lüfter fast still, „Ausgewogen“ gibt kurz volle Kraft und bleibt auf Dauer ruhig, „Power“ gibt volle Leistung, z. B. für Spiele (startet ein Spiel, schaltet boskoop selbst auf Power). Mehr dazu: [Energie und Lüfter](ENERGIE.md)
 - WLAN-Treiber für Broadcom-Chips (die meisten Macs bis 2015)
 - Mehr Leistung bei wenig RAM: zram (komprimierter Arbeitsspeicher), GameMode für Spiele
-- Firewall eingeschaltet
+- Softwareupdate mit einem Klick (Apfelmenü), auf Wunsch automatisch
+- Firewall eingeschaltet; sie fragt, wenn ein Programm Verbindungen annehmen will. Freigaben gelten nur in Netzen, die du als Zuhause merkst
 - KeePassXC (Passwörter ohne Cloud), Prism Launcher (Minecraft Java)
 - Umzugsassistent „Daten vom Mac übernehmen“ (siehe unten)
 - Deutsch und Englisch: Die eigenen Programme folgen der Sprache, die beim Installieren gewählt wurde
@@ -35,7 +39,7 @@ Nicht dabei: Google Chrome und andere Programme, die man nicht weitergeben darf.
 1. Stick in den Mac stecken, einschalten und sofort die **Option-Taste (Alt)** gedrückt halten.
 2. Das gelbe Symbol **„EFI Boot“** wählen.
 3. Im Startmenü „Start boskoop“ wählen. Jetzt läuft alles vom Stick und kann ausprobiert werden.
-4. Auf dem Schreibtisch auf **„Linux Mint installieren“** doppelklicken: Sprache, Tastatur (einfach die Sprache wählen, z. B. „Deutsch“: die Mac-Variante stellt sich auf einem MacBook beim ersten Start selbst ein), WLAN, „Festplatte löschen und Linux Mint installieren“, Name und Passwort.
+4. Auf dem Schreibtisch auf **„boskoop … installieren“** doppelklicken: Sprache, Tastatur (einfach die Sprache wählen, z. B. „Deutsch“: die Mac-Variante stellt sich auf einem MacBook beim ersten Start selbst ein), WLAN, „Festplatte löschen und … installieren“, Name und Passwort.
 5. Neu starten, Stick abziehen, anmelden. Beim ersten Anmelden richtet sich das Mac-Setup kurz selbst ein. Danach **einmal ab- und wieder anmelden**.
 
 Achtung: „Festplatte löschen“ entfernt macOS und alle Daten auf dem Mac. Vorher sichern!

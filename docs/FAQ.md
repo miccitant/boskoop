@@ -39,12 +39,18 @@ Exportiere sie am Mac (Safari › Einstellungen › Passwörter › Exportieren)
 Ja. Halte beim Einschalten ⌥⌘R gedrückt, dann installiert die Internet-Wiederherstellung macOS neu. Deine Daten holst du danach aus der Time-Machine-Sicherung zurück. Sehr alte Macs brauchen dafür einen macOS-Installations-Stick.
 
 ### Wie lange dauert das?
-Etwa eine Stunde, plus Zeit fürs Herunterladen (3,8 GB). Die [Anleitung Schritt für Schritt](SO-GEHTS.md) begleitet dich.
+Etwa eine Stunde, plus Zeit fürs Herunterladen (rund 4 GB). Die [Anleitung Schritt für Schritt](SO-GEHTS.md) begleitet dich.
 
 ## Im Alltag
 
 ### Welche Programme sind dabei?
-Firefox, Thunderbird für Mail und Kontakte, ein eigener Kalender für iCloud, Google, Microsoft und Nextcloud, LibreOffice für Texte, Tabellen und Präsentationen (öffnet auch Pages-, Numbers- und Keynote-Dateien), eine Vorschau für PDFs und Bilder, Fotos, Musik, KeePassXC für Passwörter und LocalSend statt AirDrop. Tausende weitere gibt es kostenlos im App Store von boskoop.
+Firefox, Thunderbird für Mail und Kontakte, ein eigener Kalender für iCloud, Google, Microsoft und Nextcloud, LibreOffice für Texte, Tabellen und Präsentationen (öffnet auch Pages-, Numbers- und Keynote-Dateien), der Schaukasten für PDFs und Bilder, der Zettelkasten für Notizen, die Knipskiste für Fotos mit der Kamera, das Sofakino für Filme, Fotos und Musik im Vollbild, KeePassXC für Passwörter und die Brieftaube (LocalSend) statt AirDrop. Tausende weitere gibt es kostenlos im App Store von boskoop.
+
+### Wie bekomme ich meine iCloud- oder Google-Termine in den Kalender?
+Kalender öffnen und das Konto hinzufügen. Für **iCloud** brauchst du ein App-Passwort von Apple, der Assistent führt dich hin. **Google** meldest du im Browser an. Microsoft, Nextcloud, Abos und .ics-Dateien gehen auch. Zwei Dinge vorweg: Große iCloud-Kalender brauchen beim ersten Mal bis zu einer Viertelstunde oder etwas länger, danach geht es schnell. Und Apples Erinnerungen gibt iCloud nicht an andere Programme heraus. Hast du deine Termine in Thunderbird, kann der Kalender sie übernehmen.
+
+### Wie lege ich Widgets auf den Schreibtisch?
+Rechtsklick auf den Schreibtisch, „Widgets bearbeiten …“, Widget anklicken oder hinziehen. Dieselben Widgets passen auch aufs Fensterbrett, das wie früher Dashboard über allem erscheint (⌥ F3).
 
 ### Ich habe auf GitHub ein Programm entdeckt. Wie installiere ich es?
 Mit dem **Pflücker** (Apfel-Symbol, im Obstkorb oder im App Store unter „Von GitHub laden …“): Adresse im Browser kopieren, Pflücker öffnen, auf „Laden“ klicken. Er sucht selbst die passende Version, legt das Programm in den Obstkorb und ins Dock und hält es aktuell. Gibt es das Programm nur für Mac, Windows oder nur als Quelltext, sagt er das ehrlich. Ein Terminal brauchst du dafür nie.
@@ -56,7 +62,7 @@ Nicht als Mac-Programm. Microsoft 365 und Google Docs gehen im Browser. Statt Ph
 Ja. iPhone anstecken, am iPhone „Vertrauen“ tippen, und die Fotos werden übernommen. Dateien und Fotos tauschst du drahtlos über „Mit dem iPhone teilen“: QR-Code mit der iPhone-Kamera scannen, ganz ohne App. Noch bequemer geht es mit LocalSend (gratis im App Store des iPhones). iCloud Fotos, Drive und Notizen öffnest du im Browser.
 
 ### Bekommt boskoop Updates?
-Ja. boskoop beruht auf Linux Mint 22.3, das bis 2029 Sicherheitsupdates bekommt. Sie kommen kostenlos über die Softwareaktualisierung (Schild-Symbol oben rechts). Die Mac-Anpassungen bleiben dabei erhalten.
+Ja. boskoop beruht auf Linux Mint 22.3, das bis 2029 Sicherheitsupdates bekommt. Sie kommen kostenlos und mit einem Klick: Apfelmenü › Softwareupdate › „Jetzt aktualisieren“. Die Mac-Anpassungen bleiben dabei erhalten.
 
 Auch boskoop selbst wird besser: Neue Versionen von Apfelmenü, Systemeinstellungen, Willkommenstour und allen anderen boskoop-Programmen kommen auf demselben Weg, zusammen mit den Mint-Updates. Ab boskoop 22.3.3 ist das eingebaut. Hast du boskoop 22.3, 22.3.1 oder 22.3.2 installiert, schaltest du es einmal so ein, ganz ohne Terminal: [diese Datei herunterladen](https://miccitant.github.io/boskoop/boskoop-updates-einschalten.deb), im Ordner Downloads doppelklicken, auf „Installieren“ klicken und dein Passwort eingeben.
 

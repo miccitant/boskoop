@@ -25,6 +25,8 @@ boskoop speaks **English and German**: its own apps follow the language you choo
 | Folders in the dock as stacks | Bird's Eye (like Mission Control) |
 | ![System Settings](docs/bilder/22.3.2/06c-systemeinstellungen-schreibtisch-dock.jpg) | ![Welcome tour](docs/bilder/22.3.2/03i-willkommen-extras.jpg) |
 | System Settings like on a Mac | Welcome tour with Mac extras |
+| ![Widgets on the desktop](docs/bilder/widgets/schreibtisch.jpg) | ![Widget library](docs/bilder/widgets/bibliothek.jpg) |
+| Widgets on the desktop (shown in German) | 43 widgets to choose from |
 
 More screenshots and short videos of all features: [presentation](https://github.com/miccitant/boskoop/tree/claude/praesentation-22-3-2/docs/praesentation)
 
@@ -44,7 +46,7 @@ You don't need any Linux knowledge, and you don't have to type commands.
 5. **Install:** double-click "Install boskoop 22.3.4" on the desktop and follow the questions.
 6. **Bring your data back** with the migration assistant in the welcome tour.
 
-**Keep macOS?** boskoop can also be installed on an external disk that starts with ⌥. The built-in disk stays untouched: [how it works](docs/GUIDE.md#installing-to-an-external-disk-macos-stays) (from boskoop 22.3.4).
+**Keep macOS?** boskoop can also be installed on an external disk that starts with ⌥. The built-in disk stays untouched: [how it works](docs/GUIDE.md#installing-to-an-external-disk-macos-stays).
 
 **Every step explained in detail: [step-by-step guide for Mac users](docs/HOW-TO.md)** · Full description of all features: [guide](docs/GUIDE.md)
 
@@ -62,7 +64,7 @@ Older versions (such as 22.3, German only) stay in the [file list on SourceForge
 
 ### Updates
 
-Linux Mint and boskoop itself get updates through **Software Update** (shield icon top right), no reinstall needed. boskoop's own programs come from the [boskoop package repository](https://miccitant.github.io/boskoop/). boskoop 22.3.3 and later have this built in.
+Linux Mint and boskoop itself get updates with one click, no reinstall needed: **Apple menu › Software Update › "Update Now"**. boskoop tells you when something is ready and updates by itself if you like. boskoop's own programs come from the [boskoop package repository](https://miccitant.github.io/boskoop/). boskoop 22.3.3 and later have this built in.
 
 #### Switch on updates
 
@@ -94,12 +96,22 @@ Why your Mac tweaks survive updates: [updates explained](docs/UPDATES.en.md). Re
 - **Mac-style shortcuts in menus:** ⌘S instead of Ctrl+S, ⌥ instead of Alt, ⇧ instead of Shift
 - **Mac shortcuts** with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q, Ctrl+Option+Cmd+power button to shut down; Option key for special characters. Apple keyboards get the Mac layout automatically on first start.
 - **Trackpad:** natural scrolling, calmer than usual on Linux and with Mac-like momentum scrolling ("Schwung"), tap to click, two-finger right-click, gestures (Touchégg)
-- **Sniffer (files, like the Finder; Thunar):** hidden files are shown dimmed, like on a Mac; **Space** shows Quick Look (images, PDFs, text, videos). Its own icon, a two-tone pixel face with sunglasses, instead of a copy of the Apple Finder
+- **Sniffer (files, like the Finder; Thunar):** hidden files are shown dimmed, like on a Mac; **Space** shows Quick Look (images, PDFs, text, videos), plus columns (⌘3), gallery (⌘4), tags, a toolbar you can customise and "Share" in the right-click menu. Its own icon, a two-tone pixel face with sunglasses, instead of a copy of the Apple Finder
 - **Mac habits:** **⌘ Space** Loupe like Spotlight (apps, files, calculations), **⇧⌘3/4/5** screenshots on the Desktop, **Bird's Eye** like Mission Control with three fingers, F3 or hot corners, **Carrier Pigeon** (LocalSend) instead of AirDrop, **Candlelight** instead of Night Shift, Timeshift as **Preserves** (backups like Time Machine). Why own names: [eigene-namen](programme/eigene-namen/LIESMICH.md) ([details](programme/mac-gewohnheiten/LIESMICH.md))
+- **Our own apps, familiar from the Mac:**
+  - **[Calendar](programme/kalender/LIESMICH.md):** events and tasks from iCloud, Google, Microsoft, Nextcloud, subscriptions and files (iCloud doesn't share Apple's reminders)
+  - **[Slip Box](programme/notizen/LIESMICH.md)** like Notes: folders, pictures, checklists, stored as ordinary files
+  - **[Showcase](programme/schaukasten/LIESMICH.md)** like Preview: mark up, sign and arrange PDFs and pictures, copy text from photos
+  - **[Snap Box](programme/knipskiste/LIESMICH.md)** like Photo Booth: photos, photo strips and videos with 27 effects
+  - **[Couch Cinema](programme/kino/LIESMICH.md)** like Front Row: movies, music and photos in full screen, also meant for the old Apple Remote
+  - **[Scrapbook](programme/sammelalbum/LIESMICH.md)** like in 1984: drag texts, pictures and links in and out again
+- **43 widgets** for the desktop and the **Windowsill** (like Dashboard), in up to four sizes ([see them all](docs/bilder/widgets/alle.jpg))
+- **Two icon sets:** Pixels or "Polished", to choose in the welcome tour and under Appearance
+- **Several displays like on a Mac:** plug in, arrange, each has its own menu bar
 - **Update-proof:** the Dock, windows, Sniffer and trackpad keep their Mac tweaks even after Mint updates. GitHub builds the tweaked programs ready-made and checks every 6 hours for new Mint versions; the boskoop guard is only a safety net ([how it works](docs/UPDATES.en.md))
-- **Battery charge limit** (laptops): stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries
+- **Battery charge limit** (laptops): stops charging at 80 % via the Apple SMC (small tool `smc-akku`), to spare old batteries. Also for MacBooks from 2006 to 2008, there via the battery bus (measured on an early 2008 MacBook)
 - **Fan control** (mbpfan), **zram** for little RAM, **GameMode** for games
-- **FaceTime HD camera of 2013-2017 MacBooks:** Linux has no driver for it. After login boskoop offers to set it up (community driver facetimehd, firmware straight from Apple), see [The built-in camera](docs/KAMERA.md#english).
+- **FaceTime HD camera of 2013-2017 MacBooks:** Linux has no driver for it. After login boskoop offers to set it up (community driver facetimehd, firmware straight from Apple), see [The built-in camera](docs/KAMERA.md#english). It also explains how to switch on the iSight of Macs from 2006 to 2008.
 - **Energy mode Quiet / Balanced / Power:** speedometer icon at the top right. "Quiet" throttles processor and graphics so the fan stays almost silent; "Balanced" gives full power for short bursts (app launch, page load) and only caps sustained load; "Power" gives full performance. Adapts to the processor of each Mac (Core 2 Duo from 2006 to Core i from 2017), see [Energy and fans](docs/ENERGIE.md#english).
 - **Wi-Fi driver** for Broadcom chips, APFS read support
 - **Welcome tour** with a device check: adjusts effects, scaling (Retina or normal) and disk tuning to the model
