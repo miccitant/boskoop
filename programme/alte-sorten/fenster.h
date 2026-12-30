@@ -203,7 +203,7 @@ static void knopf(int x, int y, int b, int h, const char *t, int gedrueckt)
 
 /* ---- Aepfel: Punkt fuer Punkt gerechnet, zwischen festen Toenen gerastert ----
    dreh: Drehung um den Stiel in Umlaeufen; fort: 0 .. 1, wie weit der Apfel schon da ist */
-static void apfel(int x0, int y0, int g, int sorte, float dreh, float fort)
+static void apfel_malen(int x0, int y0, int g, int sorte, float dreh, float fort)
 {
     const Sorte *s = SORTEN + sorte;
     int war = satz, stiel = g > 50 ? g / 5 : g / 6;
@@ -256,6 +256,37 @@ static void apfel(int x0, int y0, int g, int sorte, float dreh, float fort)
         }
     }
     satz = war;
+}
+
+/* Einen Apfel zu rechnen dauert laenger als das ganze Fenster drumherum. Die letzten werden darum aufgehoben. */
+#define KORB_G 90
+static void apfel(int x0, int y0, int g, int sorte, float dreh, float fort)
+{
+    static struct { int x, y, g, sorte; float dreh, fort; uint8_t z[KORB_G][KORB_G]; } korb[4], *k = NULL;
+    static Leinwand tisch;
+    static int naechster;
+    int b = g + 6 > KORB_G ? KORB_G : g + 6, ox = ziel->ox, oy = ziel->oy;
+    for (int i = 0; i < ANZ(korb); i++) {
+        k = korb + i;
+        if (k->x == x0 && k->y == y0 && k->g == g && k->sorte == sorte && k->dreh == dreh && k->fort == fort) goto da;
+    }
+    k = korb + naechster++ % ANZ(korb);
+    k->x = x0, k->y = y0, k->g = g, k->sorte = sorte, k->dreh = dreh, k->fort = fort;
+    Leinwand *war = ziel;
+    memset(tisch.z, 0, sizeof tisch.z);
+    tisch.ox = ox, tisch.oy = oy;
+    ziel = &tisch;
+    apfel_malen(x0, y0, g, sorte, dreh, fort);
+    ziel = war;
+    for (int j = 0; j < b; j++) for (int i = 0; i < b; i++) {
+        int x = x0 - 3 + i + ox, y = y0 - 3 + j + oy;
+        k->z[j][i] = x >= 0 && y >= 0 && x < MAXB && y < MAXH ? tisch.z[y][x] : 0;
+    }
+da:
+    for (int j = 0; j < b; j++) for (int i = 0; i < b; i++) if (k->z[j][i]) {
+        int x = x0 - 3 + i + ox, y = y0 - 3 + j + oy;
+        if (x >= 0 && y >= 0 && x < MAXB && y < MAXH) ziel->z[y][x] = k->z[j][i];
+    }
 }
 
 /* ---- Etikett unter dem Fenster: die Sorte, deren Farben es traegt ---- */
@@ -436,7 +467,7 @@ static void augen_bild(void)
             float u = (k - 24) / 40.0f, v = (j - 32) / 56.0f, d = u * u + v * v;        /* Kugel: am Rand dunkler */
             pkt(x + 5 + k, y + 5 + j, bayer(k, j) < (d - 0.45f) * 70 ? (bayer(k + 3, j + 5) < (d - 1.25f) * 60 ? SCHATTEN : PAPIER) : LICHT);
         }
-        double dx = buehne.x - (x + b / 2.0), dy = buehne.y - (y + h / 2.0), w = atan2(dy / h, dx / b);
+        double dx = MX - (x + b / 2.0), dy = MY - (y + h / 2.0), w = atan2(dy / h, dx / b);
         double gx = (b / 2.0 - 21) * cos(w), gy = (h / 2.0 - 23) * sin(w);
         if (fabs(dx) < fabs(gx)) gx = dx;
         if (fabs(dy) < fabs(gy)) gy = dy;
@@ -1378,7 +1409,7 @@ static void so_bild(void)
     satz = Z.so.i;                                              /* die Karte traegt die Farben ihrer Sorte */
     raster(13, 28, 84, 106, (int)(da * 64), LICHT, PAPIER);
     for (int y = 0; y < 13; y++) for (int x = 0; x < 72; x++) if (in_ellipse(x, y, 72, 13) && bayer(x, y) < 44 * da) pkt(21 + x, 113 + y, SCHATTEN);
-    apfel(15, 34, 82, Z.so.i, zeit * 0.055f, da);
+    apfel(15, 34, 82, Z.so.i, floorf(zeit * 12) / 12 * 0.055f, da);   /* 12 Stellungen je Sekunde */
     satz = war;
     const char *name = s->name;
     if (textbreite(SORTE_S, name) > 92 && s->kurz) name = s->kurz;
@@ -1465,25 +1496,26 @@ static void ta_bild(void)
 
 /* ==== Verzeichnis ====
    sorte: in wessen Farben; laufend: alle wie viele 1/60 s auch ohne Ereignis neu gemalt wird (0 nie)
+   maus: das Bild haengt davon ab, wo der Zeiger gerade ist (sonst wird er nur darueber gelegt)
    nah: Mitte der Nahaufnahme in Feldern und Fahrtrichtung der Kamera */
 typedef struct { short b, h; signed char rx, ry; } Nah;
-typedef struct { const char *name; int b, h, sorte, etikett, laufend; void (*dreh)(void), (*schritt)(void), (*bild)(void); Nah nah[2]; } Fenster;
+typedef struct { const char *name; int b, h, sorte, etikett, laufend, maus; void (*dreh)(void), (*schritt)(void), (*bild)(void); Nah nah[2]; } Fenster;
 static const Fenster FENSTER[] = {
-    {"sorten", 206, 146, BOSKOOP, 0, 5, so_dreh, NULL, so_bild, {{62, 78, 0, 1}, {84, 76, 1, 0}}},
-    {"xterm", 204, 142, HIMBEER, 1, 32, xt_dreh, NULL, xt_bild, {{60, 52, 1, 0}, {60, 62, 0, 1}}},
-    {"xclock", 136, 152, ONTARIO, 1, 15, NULL, NULL, uhr_bild, {{67, 66, 1, 0}, {80, 84, 0, 1}}},
-    {"xeyes", 168, 126, CHAMPAGNER, 1, 0, augen_dreh, NULL, augen_bild, {{84, 68, 1, 0}}},
-    {"bitmap", 188, 142, KALVILL, 1, 0, bm_dreh, bm_schritt, bm_bild, {{66, 58, 0, 1}, {76, 50, 1, 0}}},
-    {"minen", 120, 158, KLARAPFEL, 1, 15, mi_dreh, NULL, mi_bild, {{60, 84, 0, 1}, {60, 46, 1, 0}}},
-    {"malen", 198, 142, JONATHAN, 1, 0, ma_dreh, ma_schritt, ma_bild, {{74, 60, 1, 0}}},
-    {"patience", 207, 156, STERNRENETTE, 1, 0, pa_dreh, NULL, pa_bild, {{120, 56, 1, 0}, {130, 70, 0, 1}}},
-    {"rechner", 121, 148, COX, 1, 0, re_dreh, NULL, re_bild, {{60, 78, 0, 1}, {60, 46, 1, 0}}},
-    {"dateien", 208, 144, KANTAPFEL, 1, 0, da_dreh, NULL, da_bild, {{104, 60, 1, 0}, {70, 80, 0, 1}}},
-    {"frage", 200, 100, GRAVENSTEINER, 1, 0, fr_dreh, NULL, fr_bild, {{84, 52, 1, 0}}},
-    {"steine", 128, 154, KAISER, 1, 0, st_dreh, NULL, st_bild, {{58, 112, 1, 0}, {58, 96, 0, 1}}},
-    {"regler", 200, 142, GOLDPARMAENE, 1, 0, rg_dreh, rg_schritt, rg_bild, {{110, 50, 1, 0}, {70, 90, 0, 1}}},
-    {"menue", 187, 146, BERNER, 1, 0, me_dreh, NULL, me_bild, {{76, 60, 1, 0}, {90, 70, 0, 1}}},
-    {"musik", 196, 122, KRONPRINZ, 1, 2, sp_dreh, sp_schritt, sp_bild, {{80, 52, 1, 0}}},
-    {"leben", 204, 146, ANANAS, 1, 0, le_dreh, NULL, le_bild, {{100, 74, 1, 0}, {100, 74, 0, 1}}},
-    {"tafel", 252, 183, BOSKOOP, 0, 2, ta_dreh, NULL, ta_bild, {{126, 66, 1, 0}, {92, 84, 0, 1}}},
+    {"sorten", 206, 146, BOSKOOP, 0, 5, 0, so_dreh, NULL, so_bild, {{62, 78, 0, 1}, {84, 76, 1, 0}}},
+    {"xterm", 204, 142, HIMBEER, 1, 32, 0, xt_dreh, NULL, xt_bild, {{60, 52, 1, 0}, {60, 62, 0, 1}}},
+    {"xclock", 136, 152, ONTARIO, 1, 15, 0, NULL, NULL, uhr_bild, {{67, 66, 1, 0}, {80, 84, 0, 1}}},
+    {"xeyes", 168, 126, CHAMPAGNER, 1, 0, 1, augen_dreh, NULL, augen_bild, {{84, 68, 1, 0}}},
+    {"bitmap", 188, 142, KALVILL, 1, 0, 1, bm_dreh, bm_schritt, bm_bild, {{66, 58, 0, 1}, {76, 50, 1, 0}}},
+    {"minen", 120, 158, KLARAPFEL, 1, 15, 1, mi_dreh, NULL, mi_bild, {{60, 84, 0, 1}, {60, 46, 1, 0}}},
+    {"malen", 198, 142, JONATHAN, 1, 0, 1, ma_dreh, ma_schritt, ma_bild, {{74, 60, 1, 0}}},
+    {"patience", 207, 156, STERNRENETTE, 1, 0, 0, pa_dreh, NULL, pa_bild, {{120, 56, 1, 0}, {130, 70, 0, 1}}},
+    {"rechner", 121, 148, COX, 1, 0, 0, re_dreh, NULL, re_bild, {{60, 78, 0, 1}, {60, 46, 1, 0}}},
+    {"dateien", 208, 144, KANTAPFEL, 1, 0, 1, da_dreh, NULL, da_bild, {{104, 60, 1, 0}, {70, 80, 0, 1}}},
+    {"frage", 200, 100, GRAVENSTEINER, 1, 0, 0, fr_dreh, NULL, fr_bild, {{84, 52, 1, 0}}},
+    {"steine", 128, 154, KAISER, 1, 0, 0, st_dreh, NULL, st_bild, {{58, 112, 1, 0}, {58, 96, 0, 1}}},
+    {"regler", 200, 142, GOLDPARMAENE, 1, 0, 1, rg_dreh, rg_schritt, rg_bild, {{110, 50, 1, 0}, {70, 90, 0, 1}}},
+    {"menue", 187, 146, BERNER, 1, 0, 1, me_dreh, NULL, me_bild, {{76, 60, 1, 0}, {90, 70, 0, 1}}},
+    {"musik", 196, 122, KRONPRINZ, 1, 2, 0, sp_dreh, sp_schritt, sp_bild, {{80, 52, 1, 0}}},
+    {"leben", 204, 146, ANANAS, 1, 0, 0, le_dreh, NULL, le_bild, {{100, 74, 1, 0}, {100, 74, 0, 1}}},
+    {"tafel", 252, 183, BOSKOOP, 0, 2, 0, ta_dreh, NULL, ta_bild, {{126, 66, 1, 0}, {92, 84, 0, 1}}},
 };

@@ -30,7 +30,7 @@ Im System: `/usr/libexec/xfce4-screensaver/boskoop-alte-sorten`, Eintrag in `/us
 
 ## Sparsam
 
-Das vergrößerte Bild liegt als Pixmap beim X-Server. Ein Kameraschritt ist eine einzige Kopie im Takt des Bildschirms (Present-Erweiterung), nachgemalt werden nur geänderte Felder. Steht die Kamera, werden nur diese Felder kopiert; geschieht nichts, schläft das Programm. Kein OpenGL (das ließ die Grafik des weißen MacBook 2008 abstürzen), kein GTK, kein Python. Im Testrechner (Xvfb, 1280×800 und 2880×1800) gemessen: um 1 % eines Kerns, gut 4 MB, kein verspätetes Bild; in der Ruhephase wacht es nur etwa zehnmal je Sekunde auf.
+Das vergrößerte Bild liegt als Pixmap beim X-Server. Ein Kameraschritt ist eine einzige Kopie im Takt des Bildschirms (Present-Erweiterung), nachgemalt werden nur geänderte Felder. Steht die Kamera, werden nur diese Felder kopiert; geschieht nichts, schläft das Programm. Kein OpenGL (das ließ die Grafik des weißen MacBook 2008 abstürzen), kein GTK, kein Python. Aufwendige Äpfel werden einmal gerechnet und aufgehoben; ein Zeiger, der nur über das Bild gleitet, löst kein Neumalen aus. Am MacBook Pro 13" Ende 2013 (2880×1800 auf 2560×1600) gemessen: 60 Schritte/s, gut 4 MB, 1 bis 9 % eines Kerns vor der letzten Verbesserung (Patience braucht seither im Testrechner 60 % weniger); in der Ruhephase etwa 6 Bilder/s.
 
 **Bewegung reduzieren** (Bedienungshilfen): stilles Bild in der Mitte, alle 36 s ein neues.
 

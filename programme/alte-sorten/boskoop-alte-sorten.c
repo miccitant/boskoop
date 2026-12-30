@@ -202,7 +202,7 @@ static int auffrischen(void)
 
 /* ---- Ablauf ---- */
 static int ruhig, grob = 1;                                     /* grob: 2 auf Rechnern, die 60 Bilder/s nicht schaffen */
-static int tick, faellig_bild;                                  /* seit das Fenster da ist; wann die Leinwand neu zu malen ist */
+static int tick, faellig_bild, gemalt;                                  /* seit das Fenster da ist; wann die Leinwand neu zu malen ist */
 static const char *nur;
 static int nur_art = -1;                                        /* 0 nur Totale, 1 nur Nahaufnahme */
 
@@ -288,7 +288,7 @@ static void einstellung(int nah)                                /* neue Kameraei
     blick.sx = blick.sx0, blick.sy = blick.sy0;
     lager_neu();
     memset(gezeigt, NICHTS, sizeof gezeigt);
-    anhang_da = 0;
+    anhang_da = gemalt = 0;
     bau = front = baut_ab = 0;
     faellig_bild = 0;
     schwellen();
@@ -332,19 +332,23 @@ static int schritt(int n)
         naechstes();
         return 3;
     }
-    int x = blick.sx, y = blick.sy, w = weg(blick.ticks), neu = 0;
+    static int mx, my, fuhr;                                    /* wo der Zeiger beim letzten Malen stand */
+    int x = blick.sx, y = blick.sy, w = weg(blick.ticks), neu = !gemalt;
     blick.sx = blick.sx0 + blick.rx * w, blick.sy = blick.sy0 + blick.ry * w;
     float b = alter < AUFBAU ? alter / AUFBAU : alter > blick.dauer - ABBAU ? (blick.dauer - alter) / ABBAU : 1;
     b = b < 0 ? 0 : b;
-    if (b != bau) neu = 1;
     bau = b;
     baut_ab = alter > blick.dauer / 2;
     front = bau >= 1 ? FRONT + GLUT2 : (int)((FRONT + GLUT2) * (0.35f * bau + 0.65f * bau * bau * (3 - 2 * bau)));
     if (zeit > 0 || bau > 0.5f) neu |= geschichte(dt);
-    if (maus_faehrt() || (F->laufend && tick >= faellig_bild)) neu = 1;
+    int faehrt = maus_faehrt();                                 /* der Inhalt kennt den Zeiger nur auf Felder genau */
+    if (F->maus && (faehrt ? MX != mx || MY != my : fuhr)) neu = 1;
+    if (F->laufend && tick >= faellig_bild) neu = 1;
+    fuhr = faehrt;
     sx0 = sy0 = 1 << 20, sx1 = sy1 = 0;
     if (neu) {
         faellig_bild = tick + F->laufend;
+        mx = MX, my = MY, gemalt = 1;
         male();
     }
     auffrischen();
