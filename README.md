@@ -25,6 +25,12 @@ boskoop ist ein fertig eingerichtetes Linux Mint 22.3 Xfce für Intel-Macs, die 
 | Systemeinstellungen wie am Mac | Willkommenstour mit Mac-Extras |
 | ![Widgets am Schreibtisch](docs/bilder/widgets/schreibtisch.jpg) | ![Widget-Bibliothek](docs/bilder/widgets/bibliothek.jpg) |
 | Widgets am Schreibtisch | 43 Widgets zur Auswahl |
+| ![Kalender mit iCloud, Google und mehr](docs/bilder/programme/kalender.jpg) | ![Zettelkasten (wie Notizen)](docs/bilder/programme/zettelkasten.jpg) |
+| Kalender mit iCloud, Google und mehr | Zettelkasten (wie Notizen) |
+| ![Schaukasten (wie Vorschau)](docs/bilder/programme/schaukasten.jpg) | ![Knipskiste (wie Photo Booth)](docs/bilder/programme/knipskiste.jpg) |
+| Schaukasten (wie Vorschau) | Knipskiste (wie Photo Booth) |
+| ![Sofakino (wie Front Row)](docs/bilder/programme/sofakino.jpg) | ![Sammelalbum wie 1984](docs/bilder/programme/sammelalbum.jpg) |
+| Sofakino (wie Front Row) | Sammelalbum wie 1984 |
 
 Mehr Bilder und kurze Videos aller Funktionen: [Präsentation](https://github.com/miccitant/boskoop/tree/claude/praesentation-22-3-2/docs/praesentation)
 

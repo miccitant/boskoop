@@ -30,7 +30,6 @@ Seit 22.3.3 eingebaut: **boskoop-Updates über die Softwareaktualisierung** (ohn
 - **Setzling ausprobieren:** die Mac-App, die den boskoop-Stick macht, auch auf macOS 10.11 bis 10.14. Rückmeldungen helfen sehr
 - **Vogelperspektive:** eigener Hintergrund pro Schreibtisch
 - **Neues am echten Mac erproben:** Sofakino mit der alten Apple-Fernbedienung, Widgets auf sehr alten Macs, Kalender mit Google und Microsoft, Zeitplan, Teilen im Heimnetz ([was wir wissen wollen](docs/TESTEN.md#neu-in-2235-hier-fehlen-noch-echte-macs))
-- **Neue Bilder** für GitHub und macfixer.org, mit allen neuen Programmen
 - **Mehr Sprachen:** boskoop auf Französisch, Italienisch, Spanisch und mehr ([so geht's](sprachen/README.md))
 
 ## ❓ Wir fragen dich: Braucht ihr das?
@@ -82,7 +81,6 @@ Built in since 22.3.3: **boskoop updates through Software Update** (no reinstall
 - **Try Seedling:** the Mac app that makes the boskoop stick, also on macOS 10.11 to 10.14. Feedback helps a lot
 - **Bird's Eye:** a wallpaper per desktop
 - **Try the new things on real Macs:** Couch Cinema with the old Apple Remote, widgets on very old Macs, Calendar with Google and Microsoft, Schedule, sharing on the home network ([what we'd like to know](docs/TESTEN.md#new-in-2235-real-macs-wanted))
-- **New pictures** for GitHub and macfixer.org, with all the new apps
 - **More languages:** boskoop in French, Italian, Spanish and more ([how to](sprachen/README.md))
 
 ### ❓ We're asking you: do you need this?

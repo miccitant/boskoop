@@ -27,6 +27,12 @@ boskoop speaks **English and German**: its own apps follow the language you choo
 | System Settings like on a Mac | Welcome tour with Mac extras |
 | ![Widgets on the desktop](docs/bilder/widgets/schreibtisch.jpg) | ![Widget library](docs/bilder/widgets/bibliothek.jpg) |
 | Widgets on the desktop (shown in German) | 43 widgets to choose from |
+| ![Calendar with iCloud, Google and more](docs/bilder/programme/kalender.jpg) | ![Slip Box (like Notes)](docs/bilder/programme/zettelkasten.jpg) |
+| Calendar with iCloud, Google and more (shown in German) | Slip Box (like Notes) |
+| ![Showcase (like Preview)](docs/bilder/programme/schaukasten.jpg) | ![Snap Box (like Photo Booth)](docs/bilder/programme/knipskiste.jpg) |
+| Showcase (like Preview) | Snap Box (like Photo Booth) |
+| ![Couch Cinema (like Front Row)](docs/bilder/programme/sofakino.jpg) | ![Scrapbook like in 1984](docs/bilder/programme/sammelalbum.jpg) |
+| Couch Cinema (like Front Row) | Scrapbook like in 1984 |
 
 More screenshots and short videos of all features: [presentation](https://github.com/miccitant/boskoop/tree/claude/praesentation-22-3-2/docs/praesentation)
 
