@@ -26,6 +26,7 @@ KALENDER = "kalender"                       # der Kalender zeigt jeden Tag ein a
 VERWEISE = {"scalable": 512, "scalable64": 512, "2x": 512, "2x64": 512, "512@2x": 512, "256@2x": 512, "128@2x": 256,
             "96@2x": 192, "64@2x": 128, "48@2x": 96, "32@2x": 64, "24@2x": 48, "22@2x": 44, "16@2x": 32}
 NAME_OK = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+GRUPPEN = "satz", "apps"                    # auf einmal eingesetzt, nicht einzeln ausgesucht
 AUFFRISCHEN = "boskoop-auffrischen"         # Hilfsthema ohne eigene Bilder, siehe auffrischen()
 
 
@@ -174,8 +175,14 @@ def auffrischen(warte=0.6):
 
 def bereit():
     """Kennt das eingestellte Symbolthema eigene Icons?"""
-    jetzt = xfconf()
-    return bool(themen()) and (not jetzt or jetzt == AUFFRISCHEN or jetzt in themen())
+    jetzt = thema()
+    return bool(themen()) and (not jetzt or jetzt in themen())
+
+
+def thema():
+    """Das eingestellte Symbolthema, auch während auffrischen() gerade umschaltet."""
+    jetzt = xfconf() or ""
+    return lesen(ordner("thema.json"), {}).get("thema") or "" if jetzt == AUFFRISCHEN else jetzt
 
 
 # ---------------------------------------------------------------- Bilder
@@ -269,8 +276,10 @@ def eintrag_zurueck(w):
             pass                            # Programm inzwischen gelöscht
 
 
-def einsetzen(namen, satz, titel="", rezept=None, ziel="", eintrag=None, satz_ganz=False):
-    """Ein Icon unter allen Namen eines Programms einsetzen. Anzeigen lassen danach mit auffrischen()."""
+def einsetzen(namen, satz, titel="", rezept=None, ziel="", eintrag=None, gruppe=""):
+    """Ein Icon unter allen Namen eines Programms einsetzen. Anzeigen lassen danach mit auffrischen().
+
+    gruppe: "satz" (ganzer Satz) oder "apps" (alle Apps umgewandelt); leer heißt einzeln ausgesucht."""
     namen = [name_pruefen(n) for n in dict.fromkeys(namen)][:40]
     if not namen:
         raise Fehler(_("Dieses Programm hat keinen Symbolnamen"))
@@ -281,14 +290,15 @@ def einsetzen(namen, satz, titel="", rezept=None, ziel="", eintrag=None, satz_ga
     kalender_namen(weg=namen)
     s = stand()
     for n in namen:
-        s[n] = {"titel": str(titel)[:60], "ziel": str(ziel)[:80], "zeit": int(time.time())}
+        # ein umgestellter Programmeintrag bleibt vermerkt, auch wenn später ein anderes Icon an seine Stelle kommt
+        s[n] = {k: w for k, w in s.get(n, {}).items() if k in ("eintrag", "vorher")}
+        s[n].update(titel=str(titel)[:60], ziel=str(ziel)[:80], zeit=int(time.time()))
         if isinstance(rezept, dict):
             s[n]["rezept"] = rezept
-        if satz_ganz:
-            s[n]["satz"] = 1
-    if eintrag:
-        alt = stand().get(namen[0], {})
-        s[namen[0]].update(eintrag=eintrag, vorher=alt.get("vorher") or eintrag_umstellen(eintrag, namen[0]))
+        if gruppe in GRUPPEN:
+            s[n][gruppe] = 1
+    if eintrag and not s[namen[0]].get("vorher"):
+        s[namen[0]].update(eintrag=eintrag, vorher=eintrag_umstellen(eintrag, namen[0]))
     stand_sichern(s)
 
 
@@ -321,8 +331,12 @@ def kalender_namen(weg=(), setzen=None):
 
 
 def zuruecksetzen(namen=None):
-    """Zurück zum Original: die genannten Symbole, ohne Angabe alle."""
+    """Zurück zum Original: die genannten Symbole oder eine der GRUPPEN, ohne Angabe alle."""
     s = stand()
+    if namen in GRUPPEN:
+        namen = [n for n, w in s.items() if w.get(namen)]
+        if not namen:
+            return 0
     if namen is None:
         for w in s.values():
             eintrag_zurueck(w)

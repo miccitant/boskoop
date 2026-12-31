@@ -1,7 +1,7 @@
 // Vom Rezept zur Einlegearbeit. Zwei Wege: ein Motiv aus dem Satz „Feinschliff“ liegt schon von Hand gelegt da
 // (einlage-satz.js), alles andere wird geschliffen: aus Kaestchen werden Kurven, aus Farben Stuecke, dazu Fugen,
 // die durch das ganze Icon laufen, und genau ein rohes Pixel. Gezeichnet wird beides von einlage.js.
-const Schliff = (() => {
+function SchliffBau() {
 const E = typeof Einlage !== 'undefined' ? Einlage : require('./einlage.js'), S = typeof Feinsatz !== 'undefined' ? Feinsatz : require('./einlage-satz.js'), K = () => typeof Kern !== 'undefined' ? Kern : require('./kern.js');
 const { F } = E, { eckig, kasten, dreh } = F, key = (x, y) => x + ',' + y, klemm = (v, a, b) => Math.max(a, Math.min(b, v));
 const ab = (p, q) => { const a = E.lch(p), b = E.lch(q); return Math.hypot((a[0] - b[0]) * .8, 1.6 * (a[1] * Math.cos(a[2]) - b[1] * Math.cos(b[2])), 1.6 * (a[1] * Math.sin(a[2]) - b[1] * Math.sin(b[2]))); };   // wie verschieden zwei Farben wirken
@@ -194,5 +194,6 @@ function stelle(R) {   // eine Stelle, an der sich unter der Lupe etwas zeigt: u
   const { i, px } = hol(R, true), T = E.Tisch(6), l = i.teile.filter(q => !q.pixel).slice(0, 4).flatMap(q => T.linie(T.feld(q.f, 20), 0)).flat().filter(([x, y]) => x > 50 && x < 462 && y > 50 && y < 462 && (!px || Math.hypot(x - px[0], y - px[1]) > px[2] + 40)); return l.length ? l.reduce((a, b) => a[0] + a[1] > b[0] + b[1] ? a : b) : null;
 }
 return { svg, pixel, umriss, stelle, bauen, masse, motiv, farben, hausfarben, wechsel, bewegungen, glatt, kurve, schleifen };
-})();
+}
+const Schliff = SchliffBau();
 if (typeof module !== 'undefined') module.exports = Schliff;

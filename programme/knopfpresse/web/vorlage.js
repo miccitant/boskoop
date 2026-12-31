@@ -1,7 +1,7 @@
 // Aus einem fertigen App-Icon wird ein Entwurf nach Heidis Regeln: ein Raster, wenige Farben, eine Masse.
 // Nimmt die Bildpunkte (RGBA, quadratisch) und gibt Rezepte fuer Kern.svg zurueck. Rechnet nur, zeigt nichts an.
 //   const Z = Vorlage.zerlegen(daten, 192);  Vorlage.ARTEN.map(a => Vorlage.entwurf(Z, 'Name', a))
-const Vorlage = (() => {
+function VorlageBau() {
 const LEINWAND = '#fff4dc', TINTE = '#241519', GRUENDE = ['#232a52', '#2357b6', '#1c6a66', '#a8352a', '#4c259c', '#a82a55', '#2c7748', '#44506a', '#f4bd45', '#dc7a2f', '#5fb0dc', '#241519', '#fff4dc'];
 const lin = Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
 function lab(r, g, b) {   // OKLab
@@ -150,8 +150,9 @@ function toene(Z, G, o) {   // die Farben der App, so gelegt, dass jede vor ihre
   }
   return { F, grund };
 }
+let fehler = 0;   // wie weit der letzte Entwurf von seiner Vorlage abweicht: ab etwa .27 lohnt ein zweiter Blick
 function entwurf(Z0, name, o) {
-  const w = [0, 1].map(k => { let a = 1e9, b = -1; Z0.F.forEach((v, i) => { if (v) { const p = k ? Math.floor(i / Z0.n) : i % Z0.n; a = Math.min(a, p); b = Math.max(b, p); } }); return b - a + 1; }), Z = dicker(Z0, Math.max(...w) / ((o.von + o.bis) / 2)), G = farben(Z0, o.farben), q = raster(Z, G, o)[0]; if (!q) return null;
+  const w = [0, 1].map(k => { let a = 1e9, b = -1; Z0.F.forEach((v, i) => { if (v) { const p = k ? Math.floor(i / Z0.n) : i % Z0.n; a = Math.min(a, p); b = Math.max(b, p); } }); return b - a + 1; }), Z = dicker(Z0, Math.max(...w) / ((o.von + o.bis) / 2)), G = farben(Z0, o.farben), q = raster(Z, G, o)[0]; if (!q) return null; fehler = q.fehler;
   const W = toene(Z, G, o); return W && rezept(q, W.F, W.grund, name, o.modul);
 }
 // ---------- 5. Feinschliff: dieselbe Figur, aber auf feinem Raster und so aufgeraeumt, dass jede Farbe ein legbares Stueck ist ----------
@@ -207,6 +208,7 @@ const FEIN = [
   { text: 'Randvoll', zeichne: feinschliff, raster: 44, farben: 3, weich: .02, strich: 6, schatten: .16, gross: 120 },
   { text: 'Ganz ruhig', zeichne: feinschliff, raster: 36, farben: 2, weich: .04, strich: 6.5, schatten: .3, gross: 88, platz: 1 }
 ];
-return { zerlegen, entwurf, ARTEN, FEIN };
-})();
+return { zerlegen, entwurf, ARTEN, FEIN, fehler: () => fehler };
+}
+const Vorlage = VorlageBau();
 if (typeof module !== 'undefined') module.exports = Vorlage;

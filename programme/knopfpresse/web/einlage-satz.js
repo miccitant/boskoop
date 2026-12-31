@@ -2,7 +2,7 @@
 // Der wichtigste Teil steht zuerst, der Grund zuletzt. Daraus entstehen die Bilder in programme/feinschliff-symbole
 // (quelle/machen.mjs), und die Knopfpresse nimmt dieselben Motive fuer das Material Einlegearbeit.
 // Zwischen zwei Teilen bleiben mindestens 32 Einheiten Grund, sonst wird der Rest zu schmal und faellt weg.
-const Feinsatz = (() => {
+function FeinsatzBau() {
 const E = typeof Einlage !== 'undefined' ? Einlage : require('./einlage.js');
 const { F, KACHEL } = E, { kreis, kasten, eckig, pfad, strich, keil, und, oder, ohne, dreh, gross, schieb, zahnrad, dick } = F;
 const W = '#fff6e8', S = '#e3e1ec', TI = '#1c1a26', ROT = '#ff4a55', ROT2 = '#dc1f3c', GELB = '#ffd400', PGRUEN = '#3ddc5b', PBLAU = '#1f7cf5', PORANGE = '#ff7a1a', WEISS = '#ffffff';
@@ -111,5 +111,6 @@ function kalenderteile(s) {   // Fallblatt: eine Fuge quer durch die Zahl
 // kein Motiv, aber gebraucht: der Apfel, wenn ein Icon Heidis Apfel enthaelt
 Object.defineProperties(M, { APFEL: { value: APFEL }, BLATT: { value: BLATT } });
 return M;
-})();
+}
+const Feinsatz = FeinsatzBau();
 if (typeof module !== 'undefined') module.exports = Feinsatz;
