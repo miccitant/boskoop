@@ -12,9 +12,9 @@ p = sys.argv[1]; z = open(p, encoding="utf-8").read().splitlines(); o = []; weg 
 for l in z:
     for key in ("Directories=", "ScaledDirectories="):
         if l.startswith(key):
-            l = key + ",".join(d for d in l.split("=", 1)[1].split(",") if not d.startswith("boskoop-pixel"))
+            l = key + ",".join(d for d in l.split("=", 1)[1].split(",") if not d.startswith(("boskoop-pixel", "boskoop-eigene")))
     if l.startswith("["):
-        weg = l.startswith("[boskoop-pixel")
+        weg = l.startswith(("[boskoop-pixel", "[boskoop-eigene"))
     if not weg:
         o.append(l)
 while o and o[-1] == "":

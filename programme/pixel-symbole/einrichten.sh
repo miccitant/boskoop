@@ -50,12 +50,13 @@ setze() { # $1 = Theme-Ordner mit index.theme
     python3 -I - "$t/index.theme" $GROESSEN <<'PY'
 import sys
 p = sys.argv[1]; g = sys.argv[2:]
+EIGENE = 16, 22, 24, 32, 48, 64, 96, 128, 256, 512
 z = open(p, encoding="utf-8").read().splitlines()
 # fruehere boskoop-pixel-Eintraege entfernen
 o, weg = [], False
 for l in z:
     if l.startswith("["):
-        weg = l.startswith("[boskoop-pixel")
+        weg = l.startswith(("[boskoop-pixel", "[boskoop-eigene"))
     if not weg:
         o.append(l)
 z = o
@@ -65,11 +66,17 @@ while z and z[-1] == "":
 # ScaledDirectories= (dort stehen WhiteSurs @2x-Ordner). Darum unsere Ordner jeweils ans Ende.
 einfach = [f"boskoop-pixel/{x}" for x in g] + ["boskoop-pixel/scalable", "boskoop-pixel/scalable64"]
 doppelt = [f"boskoop-pixel/{x}@2x" for x in g] + ["boskoop-pixel/2x", "boskoop-pixel/2x64"]
+# Eigene Icons eines Kontos (Knopfpresse, programme/knopfpresse): ganz am Ende, damit sie ueberall gewinnen. Hier
+# stehen nur die Eintraege; die Bilder liegen im jeweiligen Konto (~/.local/share/icons/<Thema>/boskoop-eigene).
+eigen1 = ["boskoop-eigene/scalable", "boskoop-eigene/scalable64"] + [f"boskoop-eigene/{x}" for x in EIGENE]
+eigen2 = ["boskoop-eigene/2x", "boskoop-eigene/2x64"] + [f"boskoop-eigene/{x}@2x" for x in EIGENE]
+einfach += eigen1
+doppelt += eigen2
 hat_scaled = any(l.startswith("ScaledDirectories=") for l in z)
 for i, l in enumerate(z):
     for key in ("Directories=", "ScaledDirectories="):
         if l.startswith(key):
-            alt = [d for d in l.split("=", 1)[1].split(",") if d and not d.startswith("boskoop-pixel")]
+            alt = [d for d in l.split("=", 1)[1].split(",") if d and not d.startswith(("boskoop-pixel", "boskoop-eigene"))]
             if key == "Directories=":
                 neu = alt + einfach + ([] if hat_scaled else doppelt)
             else:
@@ -85,6 +92,12 @@ z += ["", "[boskoop-pixel/scalable]", "Context=Applications", "Size=48", "MinSiz
       # Papierkorb. Darum dieselben Bilder auch als skalierbarer Ordner mit Size=64.
       "", "[boskoop-pixel/scalable64]", "Context=Applications", "Size=64", "MinSize=8", "MaxSize=512", "Type=Scalable",
       "", "[boskoop-pixel/2x64]", "Context=Applications", "Size=64", "Scale=2", "MinSize=8", "MaxSize=512", "Type=Scalable"]
+for n, groesse, mal in (("scalable", 48, 1), ("scalable64", 64, 1), ("2x", 48, 2), ("2x64", 64, 2)):
+    z += ["", f"[boskoop-eigene/{n}]", "Context=Applications", f"Size={groesse}", f"Scale={mal}", "MinSize=8",
+          "MaxSize=512", "Type=Scalable"]
+for x in EIGENE:
+    z += ["", f"[boskoop-eigene/{x}]", "Context=Applications", f"Size={x}", "Type=Fixed",
+          "", f"[boskoop-eigene/{x}@2x]", "Context=Applications", f"Size={x}", "Scale=2", "Type=Fixed"]
 open(p, "w", encoding="utf-8").write("\n".join(z) + "\n")
 PY
     ln -sfn scalable "$z/2x"; ln -sfn scalable "$z/scalable64"; ln -sfn scalable "$z/2x64"

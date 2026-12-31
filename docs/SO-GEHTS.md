@@ -136,6 +136,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Front Row (bis 2011) | Sofakino: Filme, Musik und Fotos im Vollbild, auch mit der alten Apple-Fernbedienung |
 | Notizen | Zettelkasten (Ordner, Bilder, Checklisten; die iCloud-Notizen bleiben unter „iCloud Notizen“) |
 | Sammelalbum (1984 bis Mac OS 9) | Sammelalbum: Texte, Bilder und Links hineinziehen oder ⌘V, bei Bedarf wieder herausziehen |
+| Icon austauschen (Informationen › Icon einsetzen) | Knopfpresse: eigenes Pixel-Icon machen, dann „Im System benutzen“ |
 | App Store | App Store (im Menü), dazu der Pflücker für Programme von GitHub |
 | Systemeinstellungen | Einstellungen (im Menü) |
 | Safari | Firefox |

@@ -111,6 +111,7 @@ Why your Mac tweaks survive updates: [updates explained](docs/UPDATES.en.md). Re
   - **[Snap Box](programme/knipskiste/LIESMICH.md)** like Photo Booth: photos, photo strips and videos with 27 effects
   - **[Couch Cinema](programme/kino/LIESMICH.md)** like Front Row: movies, music and photos in full screen, also meant for the old Apple Remote
   - **[Scrapbook](programme/sammelalbum/LIESMICH.md)** like in 1984: drag texts, pictures and links in and out again
+  - **[Button Press](programme/knopfpresse/LIESMICH.md)**: make your own pixel icon in five steps and use it right away for a program, a folder or the whole system
 - **43 widgets** for the desktop and the **Windowsill** (like Dashboard), in up to four sizes ([see them all](docs/bilder/widgets/alle.jpg))
 - **Two icon sets:** Pixels or "Polished", to choose in the welcome tour and under Appearance
 - **Several displays like on a Mac:** plug in, arrange, each has its own menu bar

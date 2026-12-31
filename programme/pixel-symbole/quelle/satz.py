@@ -361,6 +361,22 @@ neu('sammelalbum', PETROL, [
     "..########..",
 ], {'#': CREME, 'o': ORANGE})
 
+# ---------- Knopfpresse: ein Knopf mit vier Loechern, eines davon ist das frisch gesetzte Pixel ----------
+neu('knopfpresse', ROST, [
+    "...######...",
+    ".##########.",
+    ".##########.",
+    "###..##..###",
+    "###..##..###",
+    "############",
+    "############",
+    "###..##oo###",
+    "###..##oo###",
+    ".##########.",
+    ".##########.",
+    "...######...",
+], {'#': CREME, 'o': GOLD})
+
 # ---------- Text: Blatt und Stift ----------
 neu('text', STEIN, [
     ".#######...",

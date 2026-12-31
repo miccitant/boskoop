@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Knopfpresse: eigene Pixel-Icons bauen und gleich im System benutzen.
+  boskoop-knopfpresse                  Fenster öffnen
+  boskoop-knopfpresse REZEPT.json      ein gesichertes Icon öffnen
+  boskoop-knopfpresse --zuruecksetzen  alle eigenen Icons aus dem System nehmen, ohne Fenster
+Der Code liegt in /usr/lib/boskoop/knopfpresse (im Repo: programme/knopfpresse/knopfpresse und web)."""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isdir(os.path.join(ort, "knopfpresse")):
+        sys.path.insert(0, ort)
+        break
+
+if sys.argv[1:] == ["--zuruecksetzen"]:
+    from knopfpresse import einsetzen
+    einsetzen.zuruecksetzen()
+    einsetzen.auffrischen()
+    sys.exit(0)
+
+from knopfpresse.app import main  # noqa: E402
+
+sys.exit(main())

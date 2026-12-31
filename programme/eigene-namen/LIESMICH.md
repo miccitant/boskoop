@@ -16,6 +16,7 @@ boskoop benutzt für seine eigenen Funktionen keine Markennamen von Apple, sonde
 | Front Row (bis 2011) | Sofakino | Couch Cinema |
 | Notizen (Notes) | Zettelkasten | Slip Box |
 | Scrapbook (System 1 bis Mac OS 9) | Sammelalbum | Scrapbook |
+| Icon Composer (Icons für Programme) | Knopfpresse | Button Press |
 
 Wo boskoop echte Apple-Dinge nur benennt, bleibt der Name: „Über diesen Mac“ (das Gerät ist ein Mac), Daten aus einem Time-Machine-Backup oder aus Safari übernehmen, iCloud-Notizen, FaceTime-HD-Kamera, Retina-Display, AirPlay-Empfang vom iPhone.
 

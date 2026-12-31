@@ -4520,7 +4520,9 @@ def bereich_erscheinungsbild(fenster):
         for k, n in SYMBOLSAETZE:
             saetze.pack_start(SymbolKarte(n, symbolthema(m, k), k == satz, lambda k=k: satz_waehlen(k)),
                               False, False, 0)
-        s.pack_start(gruppe(zeile(_("Symbole"), saetze),
+        eigene = [zeile(_("Eigene Icons"), knopf(_("Knopfpresse öffnen"), lambda: start("boskoop-knopfpresse")),
+                        unter=_("Selbst eines machen und für ein Programm oder das ganze System benutzen."))]
+        s.pack_start(gruppe(zeile(_("Symbole"), saetze), *(eigene if have("boskoop-knopfpresse") else []),
                             fuss=_("Gilt sofort für Dock, Programme und Ordner. Pixel ist das Original von boskoop.")),
                      False, False, 0)
     # normaler Bildschirm: farbige Kantenglaettung wie am Mac bis 2018 (Mojave hat sie abgeschafft); auf Retina unnoetig

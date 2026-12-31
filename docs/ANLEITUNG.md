@@ -11,7 +11,7 @@ Noch nie Linux benutzt? Dann lies zuerst die [Schritt-für-Schritt-Anleitung fü
 - Mac-Look: WhiteSur-Theme (dunkel), Dock unten (Plank), Leiste oben mit globalem App-Menü
 - Mac-Tastenkürzel mit Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q usw.; Option-Taste für Sonderzeichen
 - Trackpad: natürliches Scrollen, Tippen zum Klicken, Zwei-Finger-Rechtsklick, ruhiges Scrollen mit Nachlaufen, Gesten; mit drei Fingern gleitet man zum nächsten Schreibtisch
-- Eigene Programme: Kalender, Zettelkasten (Notizen), Schaukasten (PDFs und Bilder), Knipskiste (Fotos mit der Kamera), Sofakino (Filme, Musik, Fotos im Vollbild), Sammelalbum, Pflücker (Programme von GitHub)
+- Eigene Programme: Kalender, Zettelkasten (Notizen), Schaukasten (PDFs und Bilder), Knipskiste (Fotos mit der Kamera), Sofakino (Filme, Musik, Fotos im Vollbild), Sammelalbum, Knopfpresse (eigene Pixel-Icons), Pflücker (Programme von GitHub)
 - 43 Widgets für Schreibtisch und Fensterbrett, zwei Symbolsätze (Pixel oder „Feinschliff“)
 - Mehrere Bildschirme wie am Mac, jeder mit eigener Menüleiste
 - Akku-Ladelimit 80 % bei MacBooks (App „Akku-Limit“ im Menü Einstellungen), schont alte Akkus

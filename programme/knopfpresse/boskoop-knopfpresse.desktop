@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Button Press
+Name[de]=Knopfpresse
+GenericName=Make your own pixel icons
+GenericName[de]=Eigene Pixel-Icons machen
+Comment=Draw a pixel icon in five steps and use it right away for a program, a folder or the whole system
+Comment[de]=In fünf Schritten ein Pixel-Icon machen und gleich für ein Programm, einen Ordner oder das ganze System benutzen
+Keywords=Icon;Icons;Symbol;Symbole;Pixel;Button;Knopf;Icon Maker;Icon Composer;Theme;Symbolthema;Logo;Favicon;ICNS;
+Exec=/usr/local/bin/boskoop-knopfpresse %F
+Icon=boskoop-knopfpresse
+Terminal=false
+StartupNotify=true
+StartupWMClass=boskoop-knopfpresse
+Categories=Graphics;

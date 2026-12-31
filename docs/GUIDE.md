@@ -11,7 +11,7 @@ Never used Linux? Then read the [step-by-step guide for Mac users](HOW-TO.md) fi
 - Mac look: WhiteSur theme (dark), Dock at the bottom (Plank), top bar with a global app menu
 - Mac shortcuts with Cmd (Toshy): Cmd+C/V, Cmd+Tab, Cmd+Q and so on; Option key for special characters
 - Trackpad: natural scrolling, tap to click, two-finger right-click, calm scrolling with momentum, gestures; three fingers slide to the next desktop
-- Our own apps: Calendar, Slip Box (notes), Showcase (PDFs and pictures), Snap Box (photos with the camera), Couch Cinema (movies, music, photos in full screen), Scrapbook, Picker (programs from GitHub)
+- Our own apps: Calendar, Slip Box (notes), Showcase (PDFs and pictures), Snap Box (photos with the camera), Couch Cinema (movies, music, photos in full screen), Scrapbook, Button Press (your own pixel icons), Picker (programs from GitHub)
 - 43 widgets for the desktop and the Windowsill, two icon sets (Pixels or "Polished")
 - Several displays like on a Mac, each with its own menu bar
 - Battery charge limit of 80 % on MacBooks (app "Battery Limit" in the Settings menu), spares old batteries

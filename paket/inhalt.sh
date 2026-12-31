@@ -203,6 +203,13 @@ put $SA/boskoop-sammelalbum usr/local/bin/boskoop-sammelalbum 755
 put $SA/boskoop-sammelalbum.desktop usr/local/share/applications/boskoop-sammelalbum.desktop 644
 for f in "$SA"/sammelalbum/*.py; do put "$f" "usr/lib/boskoop/sammelalbum/$(basename "$f")" 644; done
 put $C/programme/pixel-symbole/symbole/sammelalbum.svg usr/share/icons/hicolor/scalable/apps/boskoop-sammelalbum.svg 644
+# Knopfpresse: eigene Pixel-Icons machen und gleich im System benutzen
+KP=$C/programme/knopfpresse
+put $KP/boskoop-knopfpresse usr/local/bin/boskoop-knopfpresse 755
+put $KP/boskoop-knopfpresse.desktop usr/local/share/applications/boskoop-knopfpresse.desktop 644
+for f in "$KP"/knopfpresse/*.py; do put "$f" "usr/lib/boskoop/knopfpresse/$(basename "$f")" 644; done
+for f in "$KP"/web/*; do put "$f" "usr/lib/boskoop/knopfpresse/web/$(basename "$f")" 644; done
+put $C/programme/pixel-symbole/symbole/knopfpresse.svg usr/share/icons/hicolor/scalable/apps/boskoop-knopfpresse.svg 644
 put $M/mission-control/boskoop-mission-control usr/local/bin/boskoop-mission-control 755
 put $M/mission-control/boskoop-ecken-einstellen usr/local/bin/boskoop-ecken-einstellen 755
 put $M/mission-control/boskoop-ecken.desktop  etc/xdg/autostart/boskoop-ecken.desktop 644
@@ -790,6 +797,9 @@ compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/kalender",
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/sammelalbum",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/sammelalbum"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/knopfpresse",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/knopfpresse"
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/fensterbrett",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/fensterbrett"

@@ -33,10 +33,32 @@ neu() { # $1 = Theme-Ordner, $2 = Unterordner mit den Symbolen, $3 = Blatt von h
     return 0
 }
 
+# Kalender im eigenen Stil (Knopfpresse, "Im ganzen System einsetzen"): das Konto hat 31 fertige Blaetter
+eigenes_blatt() {
+    k=$HOME/.local/share/boskoop/knopfpresse; z=$k/eingesetzt; geaendert=
+    [ -f "$k/kalender/namen" ] && [ -d "$k/kalender/$tag" ] && [ -d "$z" ] || return 0
+    for f in "$k/kalender/$tag"/*.png; do
+        p=$(basename "$f" .png); [ -d "$z/$p" ] || continue
+        while read -r n; do
+            case "$n" in ''|.*|*[!A-Za-z0-9._+-]*) continue;; esac
+            cmp -s "$f" "$z/$p/$n.png" && continue
+            cp "$f" "$z/$p/.$n.neu" && mv -f "$z/$p/.$n.neu" "$z/$p/$n.png" && geaendert=1
+        done < "$k/kalender/namen"
+    done
+    [ -n "$geaendert" ] || return 0
+    for t in "$HOME"/.local/share/icons/*/boskoop-eigene; do
+        [ -L "$t" ] || continue
+        t=${t%/*}; touch "$t"
+        [ -f "$t/icon-theme.cache" ] && gtk-update-icon-cache -f -q "$t" 2>/dev/null
+    done
+    return 0
+}
+
 if [ "$1" = --konto ]; then
     [ "$(id -u)" != 0 ] && [ -n "$HOME" ] || exit 0
     for t in "$HOME"/.local/share/icons/WhiteSur*; do neu "$t" boskoop-pixel/scalable "$blatt"; done
     neu "$HOME/.local/share/icons/boskoop-feinschliff" symbole "$fein"
+    eigenes_blatt
     exit 0
 fi
 
