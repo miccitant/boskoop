@@ -369,6 +369,9 @@ def programme_laden():
             continue
         if a.get_id() == "boskoop-spotlight.desktop":         # die Lupe selbst: ist ja schon offen
             continue
+        # Motive des Bildschirmschoners sind keine Programme (geöffnet zeigen sie nichts)
+        if isinstance(a, Gio.DesktopAppInfo) and "Screensaver" in (a.get_categories() or "").split(";"):
+            continue
         name = a.get_display_name() or a.get_name() or ""
         extra = [a.get_generic_name() or "", a.get_executable() or ""]
         if isinstance(a, Gio.DesktopAppInfo):
