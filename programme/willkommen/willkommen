@@ -1454,7 +1454,7 @@ class SymbolePage(Gtk.Box):
         gruppe = None
         self.knopf = {}
         for k, name, text in (("pixel", _("Pixel"), _("Das Original von boskoop, im Stil des Pixel-Apfels.")),
-                              ("feinschliff", _("Feinschliff"), _("Dieselben Motive, glatt gezeichnet und in frischen Farben."))):
+                              ("feinschliff", _("Feinschliff"), _("Dieselben Motive, Stück für Stück eingelegt und poliert."))):
             rb = Gtk.RadioButton.new_from_widget(gruppe)
             gruppe = gruppe or rb
             rb.set_mode(False)

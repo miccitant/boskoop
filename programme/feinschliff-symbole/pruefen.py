@@ -52,6 +52,16 @@ for wurzel, _o, dateien in os.walk(SYM):
         except Exception as x:  # noqa: BLE001
             krumm.append("%s (%s)" % (d, x))
 pruef("alle Bilder sind gueltige, quadratische SVG-Dateien", not krumm, krumm)
+regel = []
+for wurzel, _o, dateien in os.walk(SYM):
+    for d in dateien:
+        s = open(os.path.join(wurzel, d), encoding="utf-8").read()
+        q = re.findall(r"<rect [^>]*?width=\"([\d.]+)\" height=\"([\d.]+)\"", s)
+        # genau ein rohes Pixel, quadratisch und ohne Verlauf; keine Schatten, Bilder oder Schriften
+        if len(q) != 1 or q[0][0] != q[0][1] or re.search(r"<(filter|image|text|style|script)\b|https?://(?!www\.w3\.org/2000/svg)", s) \
+                or re.search(r"<rect [^>]*url\(", s):
+            regel.append(d)
+pruef("jedes Bild hat genau ein rohes Pixel und keine Schatten", not regel, regel)
 
 # 2. Themen bauen; WhiteSur nachgebildet mit denselben Namen (dort gewinnt sonst das andere Bild) und einem fremden
 os.makedirs(ICONS)

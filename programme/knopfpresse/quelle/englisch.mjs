@@ -15,7 +15,7 @@ for (const z of fs.readFileSync(path.join(H, 'englisch.txt'), 'utf8').split('\n'
   const t = z.includes(' == ') ? ' == ' : ' = ', i = z.indexOf(t), d = um(z.slice(0, i)), e = um(z.slice(i + t.length)); if (i < 0) throw Error('Zeile ohne " = ": ' + z);
   if (buch.has(d) && buch.get(d) !== e) throw Error('doppelt: ' + d); buch.set(d, e);
 }
-const DEUTSCH = /[äöüßÄÖÜ„“]|\b(der|die|das|ein|eine|und|nicht|dein|deine|mit|von|ist|kein|keine|zum|aus|bei|für|Icons? [a-z]+en)\b|^[A-ZÄÖÜ][a-zäöüß]{3,}$/, EGAL = new Set(['Thunar', 'Tab', 'Escape', 'Enter', 'None', 'Ändere dieses Icon: ', 'Wunsch: ', 'keine']);
+const DEUTSCH = /[äöüßÄÖÜ„“]|\b(der|die|das|ein|eine|und|nicht|dein|deine|mit|von|ist|kein|keine|zum|aus|bei|für|Icons? [a-z]+en)\b|^[A-ZÄÖÜ][a-zäöüß]{3,}$/, EGAL = new Set(['und', 'Thunar', 'Tab', 'Escape', 'Enter', 'None', 'Ändere dieses Icon: ', 'Wunsch: ', 'keine']);
 const js = s => JSON.stringify(s).slice(1, -1), tpl = s => s.replace(/[\\`]|\$\{/g, '\\$&').replaceAll('\n', '\\n');
 const aus = {}, benutzt = new Set(), fehlt = new Set();
 for (const f of fs.readdirSync(W).filter(f => /\.(js|html)$/.test(f)).sort()) {

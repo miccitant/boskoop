@@ -6,7 +6,7 @@ import sys
 
 H = os.path.dirname(os.path.abspath(__file__))
 P = os.path.join(H, '..', '..')
-sys.path[:0] = [os.path.join(P, 'pixel-symbole', 'quelle'), os.path.join(P, 'feinschliff-symbole', 'quelle')]
+sys.path[:0] = [H, os.path.join(P, 'pixel-symbole', 'quelle')]
 import heidi                                                        # noqa: E402
 heidi.HAND = 0      # die Profilbilder behalten ihre geraden Kanten
 from form import pfad, strich, kreis, rund, g, verlauf               # noqa: E402

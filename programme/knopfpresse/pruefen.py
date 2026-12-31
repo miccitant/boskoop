@@ -328,6 +328,27 @@ def teil_fenster(o):
     L.js("await Heimat.ruf('zurueck', { namen: ['muster'] })")
     ok(mit == L.js(laenge) and "muster" not in E.stand(), "das eigene Icon wird nicht zur Vorlage", mit)
 
+    # Material Einlegearbeit: der Satz „Feinschliff“ und geschliffene Entwürfe
+    r = L.js("""const K = Knopfpresse, warte = async f => { for (let i = 0; i < 400 && !f(); i++) await new Promise(r => setTimeout(r, 30)); }, fertig = () => new Promise(r => K.fertigDann(r));
+      document.getElementById('fenster').close(); const e = {}, pixel = s => (s.match(/<rect /g) || []).length;
+      const alle = [...BIBLIOTHEK].map(R => { const q = Kern.voll({ ...R, ...Schliff.wechsel(R, 'einlage') }); return [R.name, Schliff.motiv(q), pixel(Kern.svg(q, true))]; });
+      e.ungelegt = alle.filter(a => a[0] !== a[1]).map(a => a[0]); e.pixel = alle.filter(a => a[2] !== 1).map(a => a[0]);
+      const musik = BIBLIOTHEK.find(r => r.name === 'musik'); K.oeffne(musik); K.setze(Schliff.wechsel(musik, 'einlage')); await fertig();
+      const eins = K.stand().rez; e.gelegt = K.gelegt(); e.licht = eins.licht; e.farbe = eins.kachel.farbe !== musik.kachel.farbe; K.setze(Schliff.wechsel(eins, 'flach')); await fertig();
+      e.heim = K.stand().rez.kachel.farbe === musik.kachel.farbe && K.stand().rez.licht === (musik.licht ?? 135);
+      K.setze(Schliff.wechsel(musik, 'einlage')); K.abmalen(); await fertig(); e.frei = !K.gelegt() && K.stand().rez.material === 'einlage';
+      const a = Kern.svg(K.stand().rez), b = Kern.svg({ ...K.stand().rez, schliff: 0 }), c = Kern.svg({ ...K.stand().rez, roh: [100, 100] }); e.schliff = a !== b && a !== c && [a, b, c].every(s => pixel(s) === 1);
+      K.vonApp(); await warte(() => document.querySelector('.zielwand')); [...document.querySelectorAll('button.ziel')].find(b => b.textContent === 'Muster').click();
+      await warte(() => document.querySelector('.entwurf') && !document.querySelector('.entwurf.leer'));
+      e.reihen = [...document.querySelectorAll('.stile h3')].map(h => h.textContent); document.querySelector('.stile .entwurf').click(); await fertig(); e.wie = K.stand().rez.material; e.fuer = K.stand().rez.fuer?.id; return e""")
+    ok(isinstance(r, dict), "das Material Einlegearbeit läuft", r)
+    if isinstance(r, dict):
+        ok(r["ungelegt"] == [] and r["pixel"] == [], "jedes Motiv des Satzes ist gelegt und hat genau ein rohes Pixel", r)
+        ok(r["gelegt"] and r["licht"] == 60 and r["farbe"] and r["heim"], "das Material bringt seine Farben mit und gibt die alten zurück", r)
+        ok(r["frei"] and r["schliff"], "als Zeichnung: Schliff und rohes Pixel lassen sich verstellen", r)
+        ok(r["reihen"] == ["Im Feinschliff", "Mit Heidis Hand"] and r["wie"] == "einlage" and r["fuer"] == "muster.desktop",
+           "eine App im Feinschliff, der offene Stil steht vorn", r)
+
     # der ganze Satz
     t = time.time()
     r = L.js("document.getElementById('fenster').close(); Knopfpresse.setze({ material: 'papier' }); await new Promise(r => "
@@ -383,11 +404,15 @@ def teil_englisch(o):
     for (const m of Object.keys(Kern.MATERIALIEN)) { K.oeffne({ ...BIBLIOTHEK[4], material: m, licht: 45 }); await new Promise(r => K.fertigDann(r)); lies(); }
     K.P.geh(1); [...$('tafelp').querySelectorAll('button')].forEach(b => /yourself/.test(b.textContent) && b.click()); await warte(80); lies();
     for (const id of ['hand', 'material', 'form', 'f:#', 'bewegung']) { try { K.P.oeffne?.(id); } catch {} await warte(40); lies(); }
+    for (const frei of [0, 1]) { const m = BIBLIOTHEK[4]; K.oeffne({ ...m, ...Schliff.wechsel(m, 'einlage'), frei }); await new Promise(r => K.fertigDann(r));
+      for (const n of [1, 2, 3, 4, 5]) { K.P.geh(n); await warte(60); lies(); }
+      for (const id of ['hand', 'material', 'form', 'bewegung']) { try { K.P.oeffne?.(id); } catch {} await warte(40); lies(); }
+      for (const [k, v] of [['fuge', 3], ['fuge', 5], ['fuge', 8], ['fuge', 13], ['fuge', 22], ['schliff', 0], ['schliff', .3], ['schliff', .6], ['schliff', .9]]) { K.setze({ [k]: v }); await warte(40); lies(); } }
     $('icons').click(); await warte(80); lies(); $('fenster').close();
     return [...da]""")) | set(L.js(ALLE_TEXTE + """
     $('anleitung').click(); await warte(150); lies(); $('fenster').open && $('fenster').close();
     $('ansicht').click(); await warte(150); lies();
-    for (const i of [BIBLIOTHEK[4], BEISPIELE[0]]) { K.oeffne(i); await new Promise(r => K.fertigDann(r));
+    for (const i of [BIBLIOTHEK[4], { ...BIBLIOTHEK[4], ...Schliff.wechsel(BIBLIOTHEK[4], 'einlage') }, BEISPIELE[0]]) { K.oeffne(i); await new Promise(r => K.fertigDann(r));
       for (const b of [...$('reiter').children]) { b.click(); await warte(60); lies(); } }
     for (const id of ['satz', 'wuerfeln', 'foto']) { $(id).click(); await warte(250); lies(); $('fenster').close(); }
     K.auswahl(); await warte(900); lies(); $('fenster').close();

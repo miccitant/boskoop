@@ -11,7 +11,9 @@ die Kanten so rund, schief und zittrig wie dort.
 
 - **Fünf Schritte:** Motiv, Farben, Material, Feinschliff, Fertig. Jedes Maß steht am Icon und lässt sich ziehen oder als
   Zahl eintippen. „Genaue Regler“ zeigt alles auf einmal, samt kleinen Programmen, die Icons zeichnen.
-- **Eine App als Vorlage:** App anklicken, einen von mehreren Entwürfen mit Heidis Hand nehmen, nachbessern und mit einem
+- **Zwölf Materialien**, darunter „Einlegearbeit“, die Sprache des Satzes „Feinschliff“: polierte Stücke, überall dieselbe
+  Fuge, ein rohes Pixel. Fuge, Schliff und der Platz des Pixels lassen sich ziehen.
+- **Eine App als Vorlage:** App anklicken, einen von mehreren Entwürfen (mit Heidis Hand oder im Feinschliff) nehmen, nachbessern und mit einem
   Klick genau dieser App geben. Mit einer Bilddatei geht es genauso („Aus einem Bild“).
 - **Im System benutzen:** Programm oder Ordner anklicken, das Dock zeigt sofort das neue Icon. Jedes Icon hat ein
   „Zurück zum Original“.
@@ -59,11 +61,29 @@ aus Konto und System übereinander und nimmt bei gleich guten Treffern den zulet
 
 Vorlage ist immer das Icon, das die App selbst mitbringt, nicht das aus dem Symbolthema. An 25 bekannten Icons
 ausprobiert: Klare Zeichen gelingen meist sofort, Icons mit vielen Einzelheiten (GIMP, HandBrake) nur als Anfang zum
-Weiterzeichnen. Ein weiterer Stil hängt sich an `Vorlage.ARTEN` an (Kommentar dort).
+Weiterzeichnen.
+
+Die Entwürfe **im Feinschliff** (`Vorlage.FEIN`) nehmen dieselbe Kachel und Figur, aber ein feines Raster (36 bis 44 statt
+10 bis 14 Kästchen) und bis zu drei Farben. Zu dünne Teile werden gleichmäßig kräftiger, ohne dass getrennte Stücke
+zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake und Audacity.
+
+## Einlegearbeit: vom Kästchen zum polierten Stück
+
+- `web/einlage.js` rechnet mit Abstandsfeldern: Es legt Stücke nacheinander in die Kachel, lässt überall dieselbe Fuge,
+  rundet Ecken, entfernt, was für ein Stück zu schmal wäre, und zeichnet Fase und Politur als Flächen und Verläufe.
+- `web/einlage-satz.js` sind die Motive des Satzes, Stück für Stück von Hand gelegt. Sie erscheinen, sobald ein Icon aus dem
+  boskoop-Satz dieses Material bekommt. Andere Farben im Rezept verschieben die Farben der Stücke.
+- `web/schliff.js` macht aus jedem anderen Rezept eine Einlegearbeit: Es verfolgt die Umrisse der Kästchen und legt glatte
+  Kurven darüber, nach der Methode von Peter Selinger („Potrace: a polygon-based tracing algorithm“, 2003), selbst
+  geschrieben. Dann sucht es eine gute Stelle für das rohe Pixel.
+- Beim Ziehen wird grob gezeichnet und gleich danach fein. `Schliff.wechsel()` tauscht beim Materialwechsel Licht und
+  Hausfarben, solange niemand eigene gewählt hat.
+- Aus denselben zwei Dateien entstehen die Bilder in `../feinschliff-symbole` (`quelle/machen.mjs`).
 
 ## Aufbau
 
-- `web/`: die Oberfläche in einfachem JavaScript, ohne fremde Bibliotheken. `kern.js` macht aus einem Rezept ein SVG,
+- `web/`: die Oberfläche in einfachem JavaScript, ohne fremde Bibliotheken. `kern.js` macht aus einem Rezept ein SVG
+  (für das Material Einlegearbeit gibt er an `schliff.js` weiter),
   `bauplan.js` und `schritte.js` sind die Bedienung, `heimat.js` die Brücke zum Programm, `einsetzen.js` die Auswahl,
   `vorbild.js` die Fenster für „Eine App als Vorlage“.
   Dieselben Dateien laufen auch im Browser, dann ohne Brücke.

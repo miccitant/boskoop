@@ -7,7 +7,7 @@ nav.append(...NAMEN.map((n, i) => { const b = el('button', { onclick: () => geh(
 const maus = matchMedia('(hover:hover)').matches, lies = k => { try { return localStorage.getItem(k); } catch { return null; } }, merk = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 let bilder = [], druecker = [], schluessel = '', teil = 'f:#', leerlauf = false, vorbild = null; Object.defineProperty(P, 'teil', { get: () => teil });
 const bild = f => { const i = el('img', { alt: '' }); bilder.push([i, f]); return i; }, druck = (b, f) => { druecker.push([b, f]); b.setAttribute('aria-pressed', !!f()); return b; };
-const sicher = R => { try { return uri(Kern.svg(R)); } catch { return ''; } }, neuName = () => 'e' + Date.now().toString(36);
+const sicher = R => { try { return uri(Kern.svg(R, true)); } catch { return ''; } }, neuName = () => 'e' + Date.now().toString(36);
 const schweb = (b, a) => { b.addEventListener('pointerenter', e => e.pointerType === 'mouse' && P.probiere(a())); b.addEventListener('pointerleave', e => e.pointerType === 'mouse' && P.zurueck()); return b; };
 
 // ---------- 1 Motiv ----------
@@ -69,7 +69,7 @@ P.beiKnopf = id => { const n = P.nr(); if (n === 2 && (id.startsWith('f:') || id
 // ---------- 3 Material und Form ----------
 function material(k) {
   const karten = (l, akt, a) => el('div', { className: 'karten' }, ...Object.entries(l).map(([id, n]) => schweb(druck(el('button', { onclick: () => P.nimm(a(id)) }, bild(() => sicher({ ...Z().fertig, ...voll(a(id)) })), n), () => akt() === id), () => a(id))));
-  k.append(karten(Kern.MATERIALIEN, () => Z().fertig.material, m => ({ material: m })), el('h3', { id: 'formen', text: 'Welche Form hat der Hintergrund?' }), karten(K.FORMNAMEN, () => Z().fertig.kachel.form, f => ({ kachel: { ...Z().rez.kachel, form: f } })), el('button', { className: 'breit', text: 'Zwölf Varianten würfeln', onclick: () => $('wuerfeln').click() }));
+  k.append(karten(Kern.MATERIALIEN, () => Z().fertig.material, m => Schliff.wechsel(P.basis(), m)), el('h3', { id: 'formen', text: 'Welche Form hat der Hintergrund?' }), karten(K.FORMNAMEN, () => Z().fertig.kachel.form, f => ({ kachel: { ...Z().rez.kachel, form: f } })), el('button', { className: 'breit', text: 'Zwölf Varianten würfeln', onclick: () => $('wuerfeln').click() }));
 }
 
 // ---------- 5 Fertig ----------
@@ -86,7 +86,7 @@ function rat() {
 }
 function fertig(k) {
   const name = el('input', { type: 'text', id: 'iname', maxLength: 40, value: Z().rez.titel, spellcheck: false, 'aria-label': 'Name des Icons' }); name.addEventListener('input', () => { $('titel').value = name.value; K.zug({ titel: name.value }); });
-  const nachbar = ['finder', 'mail', 'musik', 'papierkorb'].map(n => BIBLIOTHEK.find(r => r.name === n)).filter(Boolean), dock = art => el('div', { className: 'dock ' + art, role: 'img', 'aria-label': `Dein Icon im ${art === 'hell' ? 'hellen' : 'dunklen'} Dock` }, ...[nachbar[0], nachbar[1], null, nachbar[2], nachbar[3]].map(r => r ? el('img', { alt: '', src: r._b ||= K.bildchen(r) }) : bild(() => sicher(Z().fertig))));
+  const nachbar = ['finder', 'mail', 'musik', 'papierkorb'].map(n => BIBLIOTHEK.find(r => r.name === n)).filter(Boolean), dock = art => el('div', { className: 'dock ' + art, role: 'img', 'aria-label': `Dein Icon im ${art === 'hell' ? 'hellen' : 'dunklen'} Dock` }, ...[nachbar[0], nachbar[1], null, nachbar[2], nachbar[3]].map(r => r ? el('img', { alt: '', src: Z().fertig.material === 'einlage' ? sicher({ ...r, ...Schliff.wechsel(r, 'einlage') }) : r._b ||= K.bildchen(r) }) : bild(() => sicher(Z().fertig))));
   k.append(dock('hell'), dock('dunkel'), ...(window.Heimat && Z().rez.fuer ? [el('button', { className: 'breit blau', id: 'gleich', text: `Für ${Z().rez.fuer.name} benutzen`, onclick: () => K.auswahl(Z().rez.fuer) })] : []), el('div', { id: 'rat' }, ...rat()), el('label', { className: 'letter lang', htmlFor: 'iname' }, el('span', {}, el('b', { text: 'Name' })), name),
     ...(window.Heimat ? [el('button', { className: 'breit' + (Z().rez.fuer ? '' : ' blau'), id: 'benutzen', text: Z().rez.fuer ? 'Für etwas anderes benutzen' : 'Im System benutzen', title: 'Für ein Programm, einen Ordner oder den Papierkorb', onclick: () => K.auswahl() })] : []),
     el('button', { className: 'breit', text: 'Als Datei mitnehmen', title: 'Alle Größen für Mac, Windows und Linux', onclick: e => K.mitnehmen(e.currentTarget) }),
