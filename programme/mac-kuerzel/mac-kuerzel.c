@@ -24,6 +24,7 @@
 #include "tab-frei.h"
 #include "alt.h"
 #include "dialog.h"
+#include "ausschalten.h"
 #include "sperre-merkhilfe.h"
 #include "sperre-tasten.h"
 
@@ -230,7 +231,8 @@ schalter_flach (GdkScreen *bildschirm)
 {
   GtkCssProvider *p = gtk_css_provider_new ();
 
-  gchar *css = g_strconcat (SCHALTER_CSS, hinweis_aus () ? "" : HINWEIS_CSS, NULL);
+  gchar *css = g_strconcat (SCHALTER_CSS, hinweis_aus () ? "" : HINWEIS_CSS,
+                            hinweis_aus () ? "" : AUS_CSS, NULL);
 
   gtk_css_provider_load_from_data (p, css, -1, NULL);
   g_free (css);
@@ -319,6 +321,7 @@ gtk_module_init (gint *argc, gchar ***argv)
   menue_alt ();
   drehrad_dreht_immer ();
   hinweise_wie_am_mac ();
+  ausschalten_schoen ();
   merkhilfe_bleibt ();
   /* Nur im Bildschirmschoner selbst: er hat die Tastatur und reicht Tasten an die Abfrage (eigenes Programm)
    * weiter, dort kaemen sie sonst ein zweites Mal an */

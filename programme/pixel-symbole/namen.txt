@@ -57,3 +57,9 @@ papierkorb-voll    user-trash-full
 @finder            org.xfce.thunar Thunar file-manager system-file-manager boskoop-finder
 streuobstwiese     boskoop-streuobstwiese
 fensterbrett       boskoop-fensterbrett
+# Ausschalt-Fenster von Xfce: unter diesen Namen fragt es das Symbolthema
+abmelden           xfsm-logout system-log-out
+neustart           xfsm-reboot system-reboot
+ausschalten        xfsm-shutdown system-shutdown
+ruhezustand        xfsm-suspend xfsm-hibernate system-suspend system-hibernate
+benutzer           xfsm-switch-user

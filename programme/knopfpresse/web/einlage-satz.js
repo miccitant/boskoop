@@ -108,6 +108,12 @@ function kalenderteile(s) {   // Fallblatt: eine Fuge quer durch die Zahl
   [...s].forEach((c, i) => { const q = Z[c], f = F.bild({ v: E.flach(q.pfad) }, ([a, h]) => [x + (a - q.links) * k, grund - h * k]); for (const [h, g] of [[oben(294), 0], [unten(294), 180]]) teile.push(t(und(f, h), TI, g, { r: 3 })); x += b[i] + ab; });
   return [p(256, 80, WEISS, 48), ...teile, t(kasten(136, -20, 34, 100, 17), '#ffe2bd', 0), t(kasten(342, -20, 34, 100, 17), '#ffe2bd', 0), t(oben(130), ORANGE[1], 0), t(kasten(0, 130, 512, 164), WEISS, 0, { r: 3 }), t(unten(294), '#f3eee8', 180, { r: 3 })];
 }
+// Ausschalt-Fenster: Abmelden, Neustart, Ausschalten, Ruhezustand, Benutzer wechseln
+M.abmelden = () => icon(ORANGE[3], [p(148, 256, PBLAU, 48), t(eckig([236, 216], [330, 216], [330, 130], [462, 256], [330, 382], [330, 296], [236, 296]), W, 30), t(kasten(72, 84, 124, 344, 22), '#ffe9cf', 270), ...grund(ORANGE, oben(256), unten(256))]);
+M.neustart = () => icon(GRUEN[3], [p(256, 276, GELB, 60), t(eckig([262, 44], [262, 220], [388, 132]), W, 90), t(ohne(und(kreis(256, 276, 184), ohne(alles, keil(256, 276, 0, 76))), kreis(256, 276, 112)), W, 210), t(LU, GRUEN[2], 225), t(RO, GRUEN[1], 45)]);
+M.ausschalten = () => icon('#6b0420', [p(256, 420, GELB, 40), t(kasten(222, 64, 68, 208, 34), W, 0), t(ohne(und(kreis(256, 272, 184), ohne(alles, keil(256, 272, -34, 34))), kreis(256, 272, 114)), W, 210), t(links(256), ROT, 315), t(rechts(256), ROT2, 45)]);
+M.ruhezustand = () => icon(NACHT[3], [p(364, 148, GELB, 60), t(und(ohne(kreis(238, 272, 176), kreis(318, 206, 146)), oben(300)), W, 330), t(ohne(kreis(238, 272, 176), kreis(318, 206, 146)), S, 210), t(oben(300), NACHT[1], 0), t(unten(300), NACHT[0], 180)]);
+M.benutzer = () => icon(INDIGO[3], [p(184, 408, GELB, 52), t(kreis(184, 190, 80), W, 330), t(pfad('M40 522V424C40 342 104 302 184 302C264 302 328 342 328 424V522Z'), W, 0), t(kreis(346, 158, 68), '#c9ccff', 330), t(pfad('M280 522V330C300 270 320 258 346 258C420 258 474 300 474 380V522Z'), '#c9ccff', 0), t(links(256), INDIGO[1], 315), t(rechts(256), INDIGO[2], 45)]);
 // kein Motiv, aber gebraucht: der Apfel, wenn ein Icon Heidis Apfel enthaelt
 Object.defineProperties(M, { APFEL: { value: APFEL }, BLATT: { value: BLATT } });
 return M;

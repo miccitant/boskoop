@@ -55,7 +55,8 @@ TITEL = dict(
     archiv="Archiv", wolke="Wolke", missioncontrol="Vogelperspektive", drucker="Drucker", schreiben="Schreiben",
     tabellen="Tabellen", praesentation="Präsentation", einstellungen="Einstellungen", computer="Computer",
     streuobstwiese="Streuobstwiese", fensterbrett="Fensterbrett", zuletzt="Zuletzt benutzt",
-    papierkorb="Papierkorb leer", ordner="Ordner")
+    papierkorb="Papierkorb leer", ordner="Ordner", abmelden="Abmelden", neustart="Neustart", ausschalten="Ausschalten",
+    ruhezustand="Ruhezustand", benutzer="Benutzer wechseln")
 TITEL.update({
     "papierkorb-voll": "Papierkorb voll", "brieftaube-iphone": "iPhone teilen", "iphone-fotos": "iPhone-Fotos",
     "ordner-oeffentlich": "Ordner Öffentlich", "ordner-start": "Benutzerordner"})
