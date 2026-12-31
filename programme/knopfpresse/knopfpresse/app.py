@@ -288,6 +288,53 @@ class Fenster(Gtk.ApplicationWindow):
         except GLib.Error:
             return ""
 
+    def b_vorbilder(self, nr):
+        """Alle Programme mit ihrem eigenen Original-Icon, als Vorlage zum Umwandeln."""
+        l = []
+        for a in sorted(Gio.AppInfo.get_all(), key=lambda a: GLib.utf8_casefold(a.get_display_name() or "", -1)):
+            q = {"id": a.get_id() or "", "name": a.get_display_name() or a.get_id()}
+            if not a.should_show() or not q["id"]:
+                continue
+            q["namen"], bild = self._original(a, 96)
+            if bild and not any(q["name"] == x["name"] and q["namen"] == x["namen"] for x in l):
+                l.append(dict(q, bild=bild))
+        self.antwort(nr, {"programme": l})
+
+    def b_vorbild(self, nr, programm):
+        a = Gio.DesktopAppInfo.new(str(programm))
+        namen, bild = self._original(a, 256) if a else ([], "")
+        if not bild:
+            raise einsetzen.Fehler(_("Dieses Programm hat kein lesbares Icon"))
+        self.antwort(nr, {"bild": bild, "namen": namen})
+
+    @staticmethod
+    def _original(a, pixel):
+        """Was das Programm selbst mitbringt (hicolor, pixmaps oder eine Bilddatei). Nur wenn es nichts mitbringt, das
+        Bild aus dem Symbolthema. Ein eigenes eingesetztes Icon gilt nur, wenn es sonst keines gibt."""
+        bild = a.get_icon()
+        if isinstance(bild, Gio.ThemedIcon):
+            namen = [n for n in bild.get_names() if not n.endswith("-symbolic")]
+        else:
+            namen = [bild.get_file().get_path() or ""] if isinstance(bild, Gio.FileIcon) else []
+        vorher = einsetzen.stand().get(namen[0], {}).get("vorher") if namen else None
+        if vorher:                          # Eintrag, in dem gerade ein eigenes Icon steht: die Zeile von davor
+            namen = [vorher]
+        eigen = Gtk.IconTheme.new()
+        eigen.set_custom_theme("hicolor")
+        notfalls = ""
+        for t in (eigen, Gtk.IconTheme.get_default()):
+            for n in namen:
+                try:
+                    if os.path.isabs(n):
+                        return namen, png_daten(GdkPixbuf.Pixbuf.new_from_file_at_size(n, pixel, pixel))
+                    i = t.lookup_icon(n, pixel, Gtk.IconLookupFlags.FORCE_SIZE)
+                    if i and einsetzen.GRUPPE not in (i.get_filename() or ""):
+                        return namen, png_daten(i.load_icon())
+                    notfalls = notfalls or (png_daten(i.load_icon()) if i else "")
+                except GLib.Error:
+                    pass
+        return namen, notfalls
+
     def b_stand(self, nr):
         self.antwort(nr, {"stand": {n: {k: w[k] for k in ("satz", "ziel", "titel") if k in w}
                                     for n, w in einsetzen.stand().items()}, "bereit": einsetzen.bereit()})
@@ -367,6 +414,7 @@ class App(Gtk.Application):
         for name, f, tasten in (
                 ("ueber", self._ueber, None), ("beenden", self._beenden, "<Primary>q"),
                 ("neu", lambda: self.js("Knopfpresse.P.geh(1)"), "<Primary>n"),
+                ("vorbild", lambda: self.js("Knopfpresse.vonApp()"), None),
                 ("sichern", lambda: self.fenster.klick("sichern"), None),
                 ("mitnehmen", lambda: self.js("Knopfpresse.paketSichern()"), "<Primary>e"),
                 ("benutzen", lambda: self.js("Knopfpresse.auswahl()"), "<Primary>i"),
@@ -417,7 +465,7 @@ class App(Gtk.Application):
         m.append_submenu(NAME, self._abschnitte([(_("Über die Knopfpresse"), "ueber")],
                                                 [(_("Knopfpresse beenden"), "beenden")]))
         m.append_submenu(_("Ablage"), self._abschnitte(
-            [(_("Neues Icon"), "neu"), (_("Zu meinen Icons legen"), "sichern")],
+            [(_("Neues Icon"), "neu"), (_("App als Vorlage …"), "vorbild"), (_("Zu meinen Icons legen"), "sichern")],
             [(_("Im System benutzen …"), "benutzen"), (_("Ganzer Satz in diesem Stil …"), "satz"),
              (_("Alle Originale zurückholen"), "originale")],
             [(_("Als Datei mitnehmen …"), "mitnehmen")]))
