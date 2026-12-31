@@ -159,7 +159,7 @@ put $C/config/root/etc/firefox/policies/policies.json etc/firefox/policies/polic
 mkdir -p "$R/usr/share/themes" "$R/usr/share/icons"
 rsync -a "$S/.themes/" "$R/usr/share/themes/"
 # nur die Themen des Setups, keine Symbole selbst installierter Programme
-for t in "$S"/.local/share/icons/WhiteSur*; do [ -d "$t" ] && rsync -a "$t" "$R/usr/share/icons/"; done
+for t in "$S"/.local/share/icons/WhiteSur*; do [ -d "$t" ] && rsync -a --exclude boskoop-eigene "$t" "$R/usr/share/icons/"; done
 
 echo "--- Kontrolle ---"
 echo "Hinweise auf Referenz-Konto/Rechnername: $(grep -rIlE "$S|$(hostname)" "$B" | wc -l)  (soll 0 sein)"

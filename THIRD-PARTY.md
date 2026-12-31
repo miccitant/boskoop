@@ -47,6 +47,8 @@ Der Pixel-Apfel im boskoop-Logo, App-Symbol, Apfelmenü, Startbild und in den Hi
 
 Der zweite Symbolsatz „Feinschliff“ (`programme/feinschliff-symbole`) ist eine eigene Zeichnung von boskoop. Die Ziffern seiner Kalenderblätter sind Umrisse aus der Schrift **Inter** (SIL Open Font License 1.1, rsms.me/inter).
 
+Die Knopfpresse (`programme/knopfpresse`) enthält das entzerrte Foto von Heidi Trimmels Apfel-Button und seine gemessene Kontur; „Heidis Hand“ ist daran vermessen. Ihre Schrift ist **Figtree** (SIL Open Font License 1.1, Lizenz in `programme/knopfpresse/web/figtree-OFL.txt`, https://github.com/erikdkennedy/figtree).
+
 Die Profilbilder (`programme/profilbilder`) sind eigene Zeichnungen von boskoop; der Pixel-Apfel darunter ist der von Heidi Trimmel.
 
 Nicht enthalten: Google Chrome und andere Programme, die nicht weitergegeben werden dürfen. Auch die Firmware der FaceTime-HD-Kamera (Apple) ist nicht enthalten: „Kamera einrichten“ holt sie auf dem Mac des Nutzers direkt von Apple.

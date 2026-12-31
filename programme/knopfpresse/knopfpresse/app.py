@@ -1,0 +1,453 @@
+"""Das Fenster der Knopfpresse.
+
+Die Oberfläche ist die Seite in web/ (dieselbe wie die Knopfpresse im Browser). Sie läuft hier in einem WebKit-Fenster
+ohne Internet: geladen wird nur aus dem Programmordner, alles andere ist gesperrt. Was die Seite vom System braucht
+(sichern, merken, Icons einsetzen), fragt sie über eine Brücke an; geprüft wird jede Anfrage hier und in einsetzen.py.
+"""
+import base64
+import hashlib
+import json
+import os
+import queue
+import sys
+import threading
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, WebKit2  # noqa: E402
+
+from . import einsetzen  # noqa: E402
+from .text import _, NAME, SPRACHE  # noqa: E402
+
+HIER = os.path.dirname(os.path.realpath(__file__))
+WEB = next((w for w in (os.path.join(HIER, "web"), os.path.join(os.path.dirname(HIER), "web")) if os.path.isdir(w)), HIER)
+START = "knopfpresse://app/index.html"
+ARTEN = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
+# Kein Netz, keine fremden Skripte. "unsafe-eval" und blob: brauchen die eigenen Zeichenprogramme der Icons
+# (sie laufen in einem Arbeiter, der die Seite nicht anfassen kann).
+REGELN = ("default-src 'none'; script-src knopfpresse: blob: 'unsafe-eval'; worker-src blob:; style-src knopfpresse: "
+          "'unsafe-inline'; img-src knopfpresse: data: blob:; font-src knopfpresse:; form-action 'none'; base-uri 'none'")
+MERKEN_MAX = 24 * 1024 * 1024
+
+
+def png_daten(pixbuf):
+    ok, b = pixbuf.save_to_bufferv("png", [], [])
+    return "data:image/png;base64," + base64.b64encode(b).decode() if ok else ""
+
+
+def seite(name, sprache=SPRACHE):
+    """Eine Datei der Oberfläche. Nicht auf Deutsch? Dann die englischen Texte aus web/en.json an ihre genauen
+    Stellen setzen (quelle/englisch.mjs). Passt die Liste nicht zur Datei, bleibt es lieber bei Deutsch."""
+    with open(os.path.join(WEB, name), "rb") as f:
+        b = f.read()
+    liste = None if sprache == "de" else einsetzen.lesen(os.path.join(WEB, "en.json"), {}).get(name)
+    if liste and liste["sha256"] == hashlib.sha256(b).hexdigest():
+        text, neu, e = b.decode("utf-8"), [], 0
+        for von, bis, englisch in liste["stellen"]:
+            neu += [text[e:von], englisch]
+            e = bis
+        b = "".join(neu + [text[e:]]).encode("utf-8")
+    return b
+
+
+class Zettel:
+    """Was die Seite sich merkt (eigene Icons, das offene Icon, Einstellungen), als Datei im Konto."""
+
+    def __init__(self):
+        self.datei = einsetzen.ordner("merkzettel.json")
+        self.werte = {k: v for k, v in einsetzen.lesen(self.datei, {}).items() if isinstance(v, str)}
+        self.uhr = 0
+
+    def setzen(self, k, v):
+        if not isinstance(k, str) or not k.startswith("knopfpresse-") or len(k) > 60:
+            raise einsetzen.Fehler(_("Unbekannter Merkzettel"))
+        if v is None:
+            self.werte.pop(k, None)
+        elif isinstance(v, str) and len(v) <= MERKEN_MAX:
+            self.werte[k] = v
+        self.uhr = self.uhr or GLib.timeout_add(400, self.sichern)
+
+    def sichern(self):
+        if self.uhr:
+            GLib.source_remove(self.uhr)
+            self.uhr = 0
+            einsetzen.schreiben(self.datei, json.dumps(self.werte, ensure_ascii=False))
+        return False
+
+
+class Fenster(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=NAME, icon_name="boskoop-knopfpresse")
+        self.set_role("knopfpresse")
+        schirm = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
+        platz = schirm.get_workarea() if schirm else Gdk.Rectangle()
+        self.set_default_size(min(1240, int((platz.width or 1240) * 0.94)), min(820, int((platz.height or 820) * 0.92)))
+        self.zettel = Zettel()
+        self.blaetter = {}
+        self.arbeit = queue.Queue()
+        self.unfrisch = False               # Icons eingesetzt, aber das Dock weiß noch nichts davon
+        self.faden = threading.Thread(target=self._arbeiten, daemon=True)
+        self.faden.start()
+        self.connect("delete-event", self._zu)
+        self._seite()
+
+    # ------------------------------------------------------------------ die Seite
+    def _seite(self):
+        kontext = WebKit2.WebContext.new_ephemeral()
+        kontext.set_cache_model(WebKit2.CacheModel.DOCUMENT_VIEWER)
+        kontext.register_uri_scheme("knopfpresse", self._datei)
+        sicher = kontext.get_security_manager()
+        sicher.register_uri_scheme_as_secure("knopfpresse")
+        self.bote = WebKit2.UserContentManager()
+        self.bote.connect("script-message-received::heimat", self._post)
+        self.bote.register_script_message_handler("heimat")
+        start = {"zettel": self.zettel.werte, "pixel": einsetzen.PIXEL, "sprache": SPRACHE}
+        self.bote.add_script(WebKit2.UserScript.new(
+            "window.HEIMAT_START = " + json.dumps(start).replace("<", "\\u003c") + ";",
+            WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+        s = WebKit2.Settings()
+        for k, v in (("enable-developer-extras", bool(os.environ.get("KNOPFPRESSE_LUPE"))), ("enable-webgl", False),
+                     ("enable-media", False), ("enable-webaudio", False), ("enable-html5-database", False),
+                     ("enable-page-cache", False), ("javascript-can-open-windows-automatically", False),
+                     ("enable-write-console-messages-to-stdout", bool(os.environ.get("KNOPFPRESSE_LUPE"))),
+                     ("enable-smooth-scrolling", True)):
+            if s.find_property(k):
+                s.set_property(k, v)
+        self.web = WebKit2.WebView(web_context=kontext, user_content_manager=self.bote, settings=s)
+        farbe = Gdk.RGBA()
+        farbe.parse("#262c2e")
+        self.web.set_background_color(farbe)
+        self.nachher = []
+        self.web.connect("load-changed", self._geladen)
+        self.web.connect("decide-policy", self._weg)
+        self.web.connect("context-menu", lambda _w, _m, _e, treffer: not treffer.context_is_editable())
+        self.web.connect("web-process-terminated", self._abgestuerzt)
+        self.web.connect("permission-request", lambda _w, frage: frage.deny() or True)
+        self.add(self.web)
+        self.web.load_uri(START)
+
+    def _datei(self, anfrage):
+        name = os.path.basename(anfrage.get_path() or "")
+        art = ARTEN.get(os.path.splitext(name)[1])
+        try:
+            if not art:
+                raise OSError("unbekannte Datei")
+            b = seite(name)
+        except OSError as e:
+            anfrage.finish_error(GLib.Error(str(e)))
+            return
+        if name == "index.html":
+            b = b.replace(b"<head>", b'<head><meta http-equiv="Content-Security-Policy" content="'
+                          + REGELN.encode() + b'">', 1)
+        anfrage.finish(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(b)), len(b), art)
+
+    @staticmethod
+    def _weg(_web, wahl, art):
+        if art == WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+            ziel = wahl.get_navigation_action().get_request().get_uri()
+            if ziel == START or ziel.startswith("about:"):
+                wahl.use()
+                return True
+        elif art == WebKit2.PolicyDecisionType.RESPONSE:
+            return False
+        wahl.ignore()
+        return True
+
+    def _abgestuerzt(self, web, _grund):
+        self.zettel.sichern()               # das offene Icon steht auf dem Merkzettel, also einfach neu laden
+        web.load_uri(START)
+
+    def _geladen(self, _web, was):
+        if was == WebKit2.LoadEvent.FINISHED:
+            warten, self.nachher = self.nachher, []
+            for text in warten:
+                self.js(text)
+
+    def js(self, text):
+        if self.web.is_loading():           # sonst liefe es noch in der leeren Seite davor
+            self.nachher.append(text)
+            return
+        self.web.evaluate_javascript(text, -1, None, None, None, None, None)
+
+    # ------------------------------------------------------------------ die Brücke
+    def _post(self, _bote, ergebnis):
+        try:
+            p = json.loads(ergebnis.get_js_value().to_string())
+            nr, was = int(p.pop("nr")), p.pop("was")
+        except (ValueError, KeyError, AttributeError, TypeError):
+            return
+        try:
+            getattr(self, "b_" + str(was))(nr, **p)
+        except Exception as e:              # noqa: BLE001 (die Seite soll jede Antwort bekommen)
+            self.antwort(nr, fehler=self._klage(e))
+
+    @staticmethod
+    def _klage(e):
+        if isinstance(e, einsetzen.Fehler):
+            return _(str(e))
+        if isinstance(e, OSError):
+            return _("Das ließ sich nicht schreiben: %s") % (e.strerror or e)
+        print("Knopfpresse:", repr(e), file=sys.stderr)
+        return _("Das hat nicht geklappt")
+
+    def antwort(self, nr, wert=None, fehler=None):
+        self.js("window.heimatAntwort && heimatAntwort(%d, %s, %s)" % (nr, json.dumps(fehler), json.dumps(wert)))
+
+    def _arbeiten(self):
+        """Alles, was dauert, der Reihe nach neben dem Fenster."""
+        while True:
+            auftrag = self.arbeit.get()
+            if auftrag is None:
+                return
+            nr, f = auftrag
+            try:
+                GLib.idle_add(self.antwort, nr, f(), None)
+            except Exception as e:          # noqa: BLE001
+                GLib.idle_add(self.antwort, nr, None, self._klage(e))
+
+    @staticmethod
+    def _bilder(b):
+        return {int(k): base64.b64decode(v, validate=True) for k, v in b.items() if k.isdigit()}
+
+    def b_merken(self, nr, k, v):
+        self.zettel.setzen(k, v)
+        self.antwort(nr)
+
+    def b_kopieren(self, nr, text):
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(str(text), -1)
+        self.antwort(nr)
+
+    def b_sichern(self, nr, name, daten):
+        b = base64.b64decode(daten, validate=True)
+        name = os.path.basename(str(name)).lstrip(".") or "icon"
+        d = Gtk.FileChooserNative.new(_("Sichern"), self, Gtk.FileChooserAction.SAVE, _("Sichern"), _("Abbrechen"))
+        d.set_do_overwrite_confirmation(True)
+        d.set_current_name(name)
+        d.set_current_folder(getattr(self, "zuletzt", None) or GLib.get_user_special_dir(
+            GLib.UserDirectory.DIRECTORY_PICTURES) or os.path.expanduser("~"))
+
+        def fertig(d, wahl):
+            self.dialog = None
+            ziel = d.get_filename() if wahl == Gtk.ResponseType.ACCEPT else None
+            d.destroy()
+            if not ziel:
+                return self.antwort(nr, fehler="declined")
+            self.zuletzt = os.path.dirname(ziel)
+            try:
+                with open(ziel, "wb") as f:
+                    f.write(b)
+            except OSError as e:
+                return self.antwort(nr, fehler=self._klage(e))
+            return self.antwort(nr, True)
+        self.dialog = d                     # GTK hält den Dialog nicht selbst am Leben
+        d.connect("response", fertig)
+        d.show()
+
+    def b_ziele(self, nr, orte):
+        s, l = einsetzen.stand(), []
+        for a in sorted(Gio.AppInfo.get_all(), key=lambda a: GLib.utf8_casefold(a.get_display_name() or "", -1)):
+            q = self._programm(a, s) if a.should_show() else None
+            if q and not any(q["name"] == x["name"] and q["namen"] == x["namen"] for x in l):
+                l.append(q)
+        for o in orte[:60]:
+            namen = [einsetzen.name_pruefen(n) for n in o["namen"]]
+            l.append({"id": str(o["id"]), "name": str(o["name"]), "namen": namen, "bild": self._bild(namen),
+                      "eigen": namen[0] in s and not s[namen[0]].get("satz")})
+        self.antwort(nr, {"ziele": l, "bereit": einsetzen.bereit()})
+
+    def _programm(self, a, s):
+        kennung, bild = a.get_id() or "", a.get_icon()
+        q = {"id": kennung, "name": a.get_display_name() or kennung}
+        if isinstance(bild, Gio.ThemedIcon):
+            namen = [n for n in bild.get_names() if not n.endswith("-symbolic")][:1]
+            if not namen or not einsetzen.NAME_OK.fullmatch(namen[0]):
+                return None
+            return dict(q, namen=namen, bild=self._bild(namen), eigen=namen[0] in s and not s[namen[0]].get("satz"))
+        q["namen"] = ["boskoop-eigen-" + "".join(c if c.isalnum() and c.isascii() or c in "._-" else "-"
+                                                 for c in kennung.removesuffix(".desktop"))[:100]]
+        datei = a.get_filename() if isinstance(a, Gio.DesktopAppInfo) else None
+        apps = os.path.join(einsetzen.daten(), "applications")
+        eigener = datei and os.path.dirname(datei) == apps and not os.path.islink(datei) and os.access(datei, os.W_OK)
+        q.update({"eintrag": kennung} if eigener and isinstance(bild, Gio.FileIcon) else {"fest": True})
+        if isinstance(bild, Gio.FileIcon):
+            try:
+                q["bild"] = png_daten(GdkPixbuf.Pixbuf.new_from_file_at_size(bild.get_file().get_path(), 96, 96))
+            except (GLib.Error, TypeError):
+                pass
+        return q
+
+    def _bild(self, namen):
+        # GTK gibt keine neueren Bilder her, solange es sein Thema nicht neu gelesen hat
+        t = Gtk.IconTheme.get_default()
+        t.rescan_if_needed()
+        i = t.choose_icon_for_scale(namen, 48, 2, Gtk.IconLookupFlags.FORCE_SIZE)
+        try:
+            return png_daten(i.load_icon()) if i else ""
+        except GLib.Error:
+            return ""
+
+    def b_stand(self, nr):
+        self.antwort(nr, {"stand": {n: {k: w[k] for k in ("satz", "ziel", "titel") if k in w}
+                                    for n, w in einsetzen.stand().items()}, "bereit": einsetzen.bereit()})
+
+    def b_einsetzen(self, nr, namen, bilder, titel="", ziel="", rezept=None, eintrag=None, satz=False, frisch=True):
+        datei = None
+        if eintrag:
+            a = Gio.DesktopAppInfo.new(str(eintrag))
+            datei = a.get_filename() if a else None
+            if not datei:
+                raise einsetzen.Fehler(_("Dieses Programm gibt es nicht mehr"))
+
+        def tun():
+            einsetzen.einsetzen(namen, self._bilder(bilder), titel, rezept, ziel, datei, bool(satz))
+            self.unfrisch = True
+            if frisch:
+                self._frisch()
+        self.arbeit.put((nr, tun))
+
+    def b_kalenderblatt(self, nr, tag, bilder):
+        self.blaetter[int(tag)] = self._bilder(bilder)
+        self.antwort(nr)
+
+    def b_kalender(self, nr, namen, titel=""):
+        b, self.blaetter = self.blaetter, {}
+        self.arbeit.put((nr, lambda: einsetzen.kalender_einsetzen(namen, b, titel=titel, ziel=titel,
+                                                                     satz_ganz=True)))
+
+    def b_zurueck(self, nr, namen):
+        def tun():
+            n = einsetzen.zuruecksetzen(namen)
+            self._frisch()
+            return n
+        self.arbeit.put((nr, tun))
+
+    def b_auffrischen(self, nr):
+        self.arbeit.put((nr, self._frisch))
+
+    def _frisch(self):
+        self.unfrisch = False
+        einsetzen.auffrischen()
+
+    # ------------------------------------------------------------------ Fenster
+    def oeffnen(self, dateien):
+        for d in dateien[:1]:
+            try:
+                ok, b, _etag = d.load_contents(None)
+                r = json.loads(b.decode("utf-8")) if ok and len(b) < 2 * 1024 * 1024 else None
+            except (GLib.Error, ValueError):
+                r = None
+            # die Seite prüft das Rezept selbst (pruefRezept)
+            self.js("(function w(r, n) { window.Knopfpresse && Knopfpresse.P ? Knopfpresse.rezeptAuf(r) : n && "
+                    "setTimeout(w, 100, r, n - 1); })(%s, 100)" % json.dumps(r))
+
+    def klick(self, knopf):
+        self.js("document.getElementById(%s).click()" % json.dumps(knopf))
+
+    def _zu(self, *_a):
+        self.zettel.sichern()
+        self.hide()                         # das Fenster ist weg, was gerade geschrieben wird, wird noch fertig
+        self.arbeit.put(None)
+        self.faden.join(15)
+        if self.unfrisch:
+            einsetzen.auffrischen()
+        return False
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.boskoop.Knopfpresse", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        GLib.set_application_name(NAME)
+        GLib.set_prgname("boskoop-knopfpresse")
+        self.fenster = None
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        for name, f, tasten in (
+                ("ueber", self._ueber, None), ("beenden", self._beenden, "<Primary>q"),
+                ("neu", lambda: self.js("Knopfpresse.P.geh(1)"), "<Primary>n"),
+                ("sichern", lambda: self.fenster.klick("sichern"), None),
+                ("mitnehmen", lambda: self.js("Knopfpresse.paketSichern()"), "<Primary>e"),
+                ("benutzen", lambda: self.js("Knopfpresse.auswahl()"), "<Primary>i"),
+                ("satz", lambda: self.fenster.klick("satz"), None),
+                ("originale", self._originale, None),
+                ("widerrufen", lambda: self.fenster.klick("zurueck"), None),
+                ("wiederholen", lambda: self.fenster.klick("vor"), None),
+                ("wuerfeln", lambda: self.fenster.klick("wuerfeln"), None),
+                ("ansicht", lambda: self.fenster.klick("ansicht"), None),
+                ("anleitung", lambda: self.fenster.klick("anleitung"), "F1"),
+                ("fenster-zu", lambda: self.fenster.close(), "<Primary>w"),
+                ("minimieren", lambda: self.fenster.iconify(), "<Primary>m")):
+            a = Gio.SimpleAction.new(name, None)
+            a.connect("activate", lambda _a, _p, f=f, n=name: (self.fenster or n in ("ueber", "beenden")) and f())
+            self.add_action(a)
+            if tasten:
+                self.set_accels_for_action("app." + name, [tasten])
+        self.set_menubar(self._menue())
+        threading.Thread(target=einsetzen.pflegen, daemon=True).start()
+
+    def do_activate(self):
+        if not self.fenster:
+            self.fenster = Fenster(self)
+            self.fenster.connect("destroy", lambda *_a: setattr(self, "fenster", None))
+            self.fenster.show_all()
+            self.fenster.web.grab_focus()
+        self.fenster.present()
+
+    def do_open(self, dateien, _n, _hinweis):
+        self.do_activate()
+        self.fenster.oeffnen(dateien)
+
+    def js(self, text):
+        self.fenster.js("window.Knopfpresse && Knopfpresse.P && (%s)" % text)
+
+    @staticmethod
+    def _abschnitte(*gruppen):
+        m = Gio.Menu()
+        for g in gruppen:
+            t = Gio.Menu()
+            for text, aktion in g:
+                t.append(text, "app." + aktion)
+            m.append_section(None, t)
+        return m
+
+    def _menue(self):
+        m = Gio.Menu()
+        m.append_submenu(NAME, self._abschnitte([(_("Über die Knopfpresse"), "ueber")],
+                                                [(_("Knopfpresse beenden"), "beenden")]))
+        m.append_submenu(_("Ablage"), self._abschnitte(
+            [(_("Neues Icon"), "neu"), (_("Zu meinen Icons legen"), "sichern")],
+            [(_("Im System benutzen …"), "benutzen"), (_("Ganzer Satz in diesem Stil …"), "satz"),
+             (_("Alle Originale zurückholen"), "originale")],
+            [(_("Als Datei mitnehmen …"), "mitnehmen")]))
+        m.append_submenu(_("Bearbeiten"), self._abschnitte(
+            [(_("Widerrufen"), "widerrufen"), (_("Wiederholen"), "wiederholen")], [(_("Würfeln"), "wuerfeln")]))
+        m.append_submenu(_("Darstellung"), self._abschnitte([(_("Bauplan oder genaue Regler"), "ansicht")]))
+        m.append_submenu(_("Fenster"), self._abschnitte(
+            [(_("Im Dock ablegen"), "minimieren"), (_("Fenster schließen"), "fenster-zu")]))
+        m.append_submenu(_("Hilfe"), self._abschnitte([(_("Anleitung"), "anleitung")]))
+        return m
+
+    def _originale(self):
+        self.js("Knopfpresse.alleZurueck()")
+
+    def _ueber(self):
+        d = Gtk.AboutDialog(transient_for=self.fenster, modal=True)
+        d.set_program_name(NAME)
+        d.set_logo_icon_name("boskoop-knopfpresse")
+        d.set_comments(_("Eigene Pixel-Icons machen und gleich benutzen. Teil von boskoop.\n\n"
+                         "Formensprache nach dem Pixel-Apfel von Heidi Trimmel."))
+        d.set_website("https://github.com/miccitant/boskoop")
+        d.set_license_type(Gtk.License.GPL_3_0)
+        d.run()
+        d.destroy()
+
+    def _beenden(self):
+        if self.fenster:
+            self.fenster.close()
+        self.quit()
+
+
+def main():
+    return App().run(sys.argv)

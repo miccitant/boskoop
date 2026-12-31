@@ -226,6 +226,18 @@ def sammelalbum(b):
     b += pixel(318, 172, PGELB, 36)
 
 
+@motiv(INDIGO)
+def knopfpresse(b):
+    b.d(verlauf('st', (0, '#8f94a6'), (.5, '#f4f5f9'), (1, '#8f94a6'), quer=True), verlauf('pl', (0, '#ffffff'), (1, '#c9ccd9')))
+    b += rund(224, 28, 64, 118, 0, 'url(#st)')
+    b.hoch(rund(120, 134, 272, 54, 22, 'url(#pl)'))
+    b.hoch(kreis(256, 332, 118, 'url(#c)'))
+    b += kreis(256, 332, 88, 'none', stroke='#dcdce3', stroke_width='10')
+    for x, y in ((222, 298), (290, 298), (222, 366)):
+        b += kreis(x, y, 19, '#4a4fc4')
+    b += pixel(290 - 19, 366 - 19, PGELB, 38)
+
+
 @motiv(TUERKIS)
 def fotos(b):
     b += strich('M256 250V470', '#ffffff', 18, opacity='.9')

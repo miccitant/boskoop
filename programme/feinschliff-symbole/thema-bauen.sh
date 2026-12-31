@@ -34,14 +34,18 @@ mkdir -p "$H/symbole" "$H-dark"
 done
 ln -s ../boskoop-feinschliff/symbole "$H-dark/symbole"
 
+# Eigene Icons eines Kontos (Knopfpresse): hier stehen nur die Eintraege, die Bilder liegen im Konto unter
+# ~/.local/share/icons/<Thema>/boskoop-eigene. GTK nimmt bei gleich guten Treffern den zuletzt gelesenen Ordner.
+EIGENE="16 22 24 32 48 64 96 128 256 512"
+eigene() { for g in $EIGENE; do printf '%sboskoop-eigene/%s%s' "$k" "$g" "$1"; k=,; done; k=; }
 index() { # $1 = Ordner, $2 = Name, $3 = darunterliegende Themen
     cat > "$1/index.theme" <<X
 [Icon Theme]
 Name=$2
 Comment=Ruhige, glatte boskoop-Symbole (Systemeinstellungen, Erscheinungsbild)
 Inherits=$3
-Directories=symbole
-ScaledDirectories=symbole@2x
+Directories=symbole,boskoop-eigene/scalable,$(eigene "")
+ScaledDirectories=symbole@2x,boskoop-eigene/2x,$(eigene @2x)
 
 [symbole]
 Context=Applications
@@ -57,7 +61,26 @@ Scale=2
 MinSize=8
 MaxSize=512
 Type=Scalable
+
+[boskoop-eigene/scalable]
+Context=Applications
+Size=48
+MinSize=8
+MaxSize=512
+Type=Scalable
+
+[boskoop-eigene/2x]
+Context=Applications
+Size=48
+Scale=2
+MinSize=8
+MaxSize=512
+Type=Scalable
 X
+    for g in $EIGENE; do
+        printf '\n[boskoop-eigene/%s]\nContext=Applications\nSize=%s\nType=Fixed\n' "$g" "$g"
+        printf '\n[boskoop-eigene/%s@2x]\nContext=Applications\nSize=%s\nScale=2\nType=Fixed\n' "$g" "$g"
+    done >> "$1/index.theme"
     ln -s symbole "$1/symbole@2x"
     chmod 644 "$1/index.theme"
 }

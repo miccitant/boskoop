@@ -1,0 +1,416 @@
+#!/usr/bin/python3
+"""Prüft die Knopfpresse:  /usr/bin/python3 programme/knopfpresse/pruefen.py [einsetzen] [fenster] [englisch]
+
+einsetzen  Bilder landen im richtigen Ordner, GTK nimmt sie in jedem Thema und jeder Größe, falsche Eingaben werden
+           abgelehnt, der Kalender wechselt jede Nacht, und nach dem Zurücksetzen ist alles wie vorher.
+fenster    Das echte Programm in einer eigenen Sitzung: Zeichenprogramme laufen, kein Netz, Merkzettel überlebt den
+           Neustart, ein Programm und der ganze Satz werden eingesetzt und wieder zurückgesetzt.
+englisch   In der englischen Fassung bleibt in keinem Schritt, Reiter oder Fenster ein deutscher Text stehen.
+Braucht python3-gi, GTK 3, gir1.2-webkit2-4.1, Xvfb; mit xfconf und xfsettingsd wird auch das Auffrischen geprüft.
+Die Teile laufen nebeneinander, zusammen etwa eine Minute.
+"""
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+HIER = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HIER))
+sys.path.insert(0, HIER)
+FEHLER = []
+ANFANG = time.time()
+
+
+def ok(bed, text, mehr=""):
+    print(("%4.0f s" % (time.time() - ANFANG) if os.environ.get("ZEIT") else "") + ("  ok      " if bed else "  FEHLER  ") + text + ("" if bed else "  %r" % (mehr,)), flush=True)
+    if not bed:
+        FEHLER.append(text)
+
+
+def welt(o):
+    """Ein leeres Konto und ein System mit WhiteSur, Feinschliff und den Einträgen für eigene Icons."""
+    icons = os.path.join(o, "share", "icons")
+    for t in ("WhiteSur", "WhiteSur-dark"):
+        for d in ("apps/scalable", "apps/16", "places@2x/scalable"):
+            os.makedirs(os.path.join(icons, t, d))
+        with open(os.path.join(icons, t, "index.theme"), "w") as f:
+            f.write("[Icon Theme]\nName=%s\nInherits=hicolor\nDirectories=apps/16,apps/scalable\n"
+                    "ScaledDirectories=places@2x/scalable\n\n[apps/16]\nSize=16\nType=Fixed\n\n[apps/scalable]\n"
+                    "Size=128\nMinSize=8\nMaxSize=512\nType=Scalable\n\n[places@2x/scalable]\nSize=64\nScale=2\n"
+                    "MinSize=8\nMaxSize=512\nType=Scalable\n" % t)
+        rot = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="red"/></svg>'
+        for d, n in (("apps/scalable", "firefox"), ("apps/scalable", "fremd"), ("places@2x/scalable", "user-trash")):
+            with open(os.path.join(icons, t, d, n + ".svg"), "w") as f:
+                f.write(rot)
+    ps = os.path.join(REPO, "programme", "pixel-symbole")
+    with open(os.path.join(ps, "einrichten.sh"), encoding="utf-8") as f:
+        s = f.read()
+    q = os.path.join(o, "share", "boskoop", "pixel-symbole")
+    shutil.copytree(os.path.join(ps, "symbole"), os.path.join(q, "symbole"))
+    shutil.copy(os.path.join(ps, "namen.txt"), q)
+    # nur die Funktion, die ein Thema umbaut; der Rest des Skripts ist für das echte System
+    teil = s[s.index("\nGROESSEN=") + 1:s.index("\ndock_neu()")]
+    subprocess.run(["sh", "-c", 'Q=%s\n%s\nfor t in "$@"; do setze "$t"; setze "$t"; done' % (q, teil), "sh",
+                    icons + "/WhiteSur", icons + "/WhiteSur-dark"], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["sh", os.path.join(REPO, "programme", "feinschliff-symbole", "thema-bauen.sh"), icons], check=True,
+                   stdout=subprocess.DEVNULL)
+    apps = os.path.join(o, "share", "applications")
+    heim = os.path.join(o, "heim")
+    os.makedirs(apps)
+    os.makedirs(heim + "/.local/share/applications")
+    for wo, n, name, icon in ((apps, "firefox", "Firefox", "firefox"), (apps, "fest", "Festes Bild", "/x/y.png"),
+                              (heim + "/.local/share/applications", "meins", "Mein AppImage", "/x/y.png")):
+        with open(os.path.join(wo, n + ".desktop"), "w") as f:
+            f.write("[Desktop Entry]\nType=Application\nName=%s\nExec=true\nIcon=%s\n\n[Desktop Action a]\n"
+                    "Name=A\nExec=true\nIcon=bleibt\n" % (name, icon))
+    os.makedirs(o + "/lauf", mode=0o700)
+    os.environ.update(HOME=heim, XDG_DATA_HOME=heim + "/.local/share", XDG_CONFIG_HOME=heim + "/.config",
+                      XDG_DATA_DIRS=o + "/share:/usr/share", XDG_RUNTIME_DIR=o + "/lauf", XDG_CURRENT_DESKTOP="XFCE",
+                      NO_AT_BRIDGE="1", LIBGL_ALWAYS_SOFTWARE="1", GSETTINGS_BACKEND="memory")
+    return heim
+
+
+def baum(o):
+    return sorted((os.path.relpath(os.path.join(w, n), o), os.readlink(os.path.join(w, n))
+                   if os.path.islink(os.path.join(w, n)) else "") for w, d, f in os.walk(o) for n in d + f)
+
+
+def png(p, farbe=0x20C040FF):
+    from gi.repository import GdkPixbuf
+    b = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, p, p)
+    b.fill(farbe)
+    return bytes(b.save_to_bufferv("png", [], [])[1])
+
+
+# ------------------------------------------------------------------ Teil 1
+def teil_einsetzen(o):
+    heim = welt(o)
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Gtk
+    from knopfpresse import einsetzen as E
+    satz = {p: png(p) for p in E.PIXEL}
+    ok(subprocess.run([sys.executable, os.path.join(HIER, "quelle", "daten.py"), "--pruefen"]).returncode == 0,
+       "web/daten.js passt zum boskoop-Satz")
+    ok(set(E.themen()) >= {"WhiteSur", "WhiteSur-dark", "boskoop-feinschliff", "boskoop-feinschliff-dark"},
+       "alle vier Themen kennen eigene Icons", E.themen())
+    vorher = baum(heim)
+
+    def fund(thema, name, groesse, mal):
+        t = Gtk.IconTheme.new()
+        t.set_custom_theme(thema)
+        i = t.lookup_icon_for_scale(name, groesse, mal, 0)
+        return i.get_filename() if i else ""
+
+    E.einsetzen(["firefox", "user-trash", "fremd"], satz, "Test", {"a": 1}, "Firefox")
+    for t in ("WhiteSur", "WhiteSur-dark", "boskoop-feinschliff", "boskoop-feinschliff-dark"):
+        falsch = [(n, g, m, f) for n in ("firefox", "user-trash", "fremd") for m in (1, 2)
+                  for g in (16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 57, 64, 72, 96, 128, 240, 256, 512)
+                  for f in [fund(t, n, g, m)] if "boskoop-eigene" not in f]
+        ok(not falsch, "%s: das eigene Icon gewinnt in 18 Größen, Maßstab 1 und 2" % t, falsch[:4])
+        ok("boskoop-eigene" not in fund(t, "org.xfce.terminal", 48, 1), "%s: andere Icons bleiben" % t)
+    ok(len({os.stat(os.path.join(E.bilder(), "512", n + ".png")).st_ino for n in ("firefox", "fremd")}) == 1,
+       "gleiches Bild unter mehreren Namen belegt den Platz nur einmal")
+    E.einsetzen(["firefox"], {p: png(p, 0xFF0000FF) for p in E.PIXEL}, "Neu")
+    ok(open(os.path.join(E.bilder(), "16", "fremd.png"), "rb").read() == satz[16], "ein neues Bild ändert nur seinen Namen")
+
+    for was, f in (("Pfad statt Name", lambda: E.einsetzen(["../../x"], satz)),
+                   ("versteckter Name", lambda: E.einsetzen([".x"], satz)),
+                   ("falsche Größe", lambda: E.einsetzen(["x"], {**satz, 16: png(17)})),
+                   ("kein PNG", lambda: E.einsetzen(["x"], {**satz, 16: b"<svg/>" * 20})),
+                   ("fremder Programmeintrag", lambda: E.einsetzen(["x"], satz, eintrag=o + "/share/applications/fest.desktop"))):
+        try:
+            f()
+            ok(False, was + " wird abgelehnt")
+        except E.Fehler:
+            ok(True, was + " wird abgelehnt")
+    E.zuruecksetzen(["x"])
+
+    meins = heim + "/.local/share/applications/meins.desktop"
+    alt = open(meins).read()
+    E.einsetzen(["boskoop-eigen-meins"], satz, eintrag=meins)
+    E.einsetzen(["boskoop-eigen-meins"], satz, eintrag=meins)
+    ok(open(meins).read() == alt.replace("Icon=/x/y.png", "Icon=boskoop-eigen-meins"), "AppImage: nur die eine Zeile getauscht")
+
+    tage = {t: {p: png(p, (t * 8) << 24 | 0xFF) for p in E.PIXEL} for t in range(1, 32)}
+    E.kalender_einsetzen(["boskoop-kalender", "x-office-calendar"], tage, titel="Kalender", satz_ganz=True)
+    heute, morgen = datetime.date.today().day, datetime.date.today().day % 28 + 1
+    k = os.path.join(E.bilder(), "48", "boskoop-kalender.png")
+    ok(open(k, "rb").read() == tage[heute][48], "Kalender zeigt das Blatt von heute")
+    with open(os.path.join(REPO, "programme", "pixel-symbole", "boskoop-kalender-heute"), encoding="utf-8") as f:
+        s = f.read()
+    # als Konto (ohne Systemrechte) und mit dem Datum von morgen
+    s = s.replace('[ "$(id -u)" != 0 ] && ', "").replace("tag=$(date +%-d)", "tag=%d" % morgen)
+    subprocess.run(["sh", "-c", s, "sh", "--konto"], check=True)
+    ok(open(k, "rb").read() == tage[morgen][48], "Kalender wechselt über Nacht")
+    E.einsetzen(["boskoop-kalender"], satz)
+    ok(open(E.ordner("kalender", "namen")).read() == "x-office-calendar\n", "ein eigenes Kalender-Icon bleibt über Nacht")
+
+    ok(E.zuruecksetzen(["firefox"]) == 1 and "boskoop-eigene" not in fund("WhiteSur", "firefox", 48, 1),
+       "Firefox hat wieder das Original")
+    ok(E.zuruecksetzen() == 5 and open(meins).read() == alt, "alles zurückgesetzt, auch das AppImage")
+    danach = [z for z in baum(heim) if z not in vorher]
+    ok({z[0] for z in danach} <= {".local/share/boskoop", ".local/share/boskoop/knopfpresse", ".local/share/icons",
+                                  ".local/share/boskoop/knopfpresse/eingesetzt.json"}, "im Konto bleibt nichts liegen", danach)
+
+    # wie am MintBook: das Thema selbst liegt im Konto
+    shutil.move(o + "/share/icons/WhiteSur", heim + "/.local/share/icons/WhiteSur")
+    E.einsetzen(["firefox"], satz)
+    ok("boskoop-eigene" in fund("WhiteSur", "firefox", 48, 2), "Thema im Konto: das eigene Icon gewinnt")
+    E.zuruecksetzen()
+    ok(os.path.exists(heim + "/.local/share/icons/WhiteSur/index.theme") and "boskoop-pixel" in fund("WhiteSur", "firefox", 48, 2),
+       "Thema im Konto: nach dem Zurücksetzen unversehrt")
+    ok(E.AUFFRISCHEN not in E.themen(), "das Hilfsthema zählt nicht als Thema")
+
+
+# ------------------------------------------------------------------ das Programm im Fenster
+class Lauf:
+    def __init__(self):
+        from knopfpresse import app
+        from gi.repository import Gio, GLib
+        self.A, self.GLib = app, GLib
+        self.app = app.App()
+        self.app.set_flags(Gio.ApplicationFlags.NON_UNIQUE | Gio.ApplicationFlags.HANDLES_OPEN)
+        self.app.register()
+        self.auf()
+
+    def auf(self):
+        self.app.activate()
+        self.w = self.app.fenster
+        self.da = self.js("for (let i = 0; i < 200 && !(window.Knopfpresse && Knopfpresse.P && Knopfpresse.stand().fertig); i++)"
+                          " await new Promise(r => setTimeout(r, 50)); return !!Knopfpresse.stand().fertig")
+
+    def warten(self, bed=lambda: False, sek=20):
+        ende = time.time() + sek
+        while time.time() < ende:
+            while self.GLib.MainContext.default().iteration(False):
+                pass
+            if bed():
+                return True
+            time.sleep(0.005)
+        return False
+
+    def js(self, text, sek=120):
+        self.warten(lambda: not self.w.web.is_loading())
+        r = {}
+
+        def da(web, erg):
+            try:
+                r["w"] = json.loads(web.call_async_javascript_function_finish(erg).to_string())
+            except self.GLib.Error as e:
+                r["w"] = "FEHLER " + e.message
+        self.w.web.call_async_javascript_function(
+            "const w = await (async () => {" + text + "})(); return JSON.stringify(w === undefined ? null : w)", -1,
+            None, None, None, None, da)
+        self.warten(lambda: "w" in r, sek)
+        return r.get("w", "keine Antwort")
+
+
+def teil_fenster(o):
+    heim = welt(o)
+    auffrischen = bool(shutil.which("xfconf-query")) and subprocess.run(
+        ["xfconf-query", "-c", "xsettings", "-p", "/Net/IconThemeName", "-n", "-t", "string", "-s", "WhiteSur-dark"],
+        stderr=subprocess.DEVNULL).returncode == 0
+    if auffrischen and shutil.which("xfsettingsd"):
+        subprocess.Popen(["xfsettingsd", "--no-daemon"], stderr=subprocess.DEVNULL)
+        time.sleep(0.6)
+    L = Lauf()
+    from gi.repository import Gtk
+    from knopfpresse import einsetzen as E
+    ok(L.da is True, "die Seite startet", L.da)
+    ok(L.js('return document.fonts.check("15px Figtree") && [...document.fonts].some(f => f.status === "loaded")') is True,
+       "die Schrift liegt bei")
+    r = L.js("const e = []; for (const b of BEISPIELE) { Knopfpresse.oeffne(b); await new Promise(r => Knopfpresse.fertigDann(r));"
+             " if (Knopfpresse.stand().fehler) e.push(b.titel + ': ' + Knopfpresse.stand().fehler); } return e")
+    ok(r == [], "alle Zeichenprogramme laufen", r)
+    r = L.js("const w = async f => { try { await f(); return 'offen'; } catch { return 'zu'; } }; return [await w(() => "
+             "fetch('https://github.com')), await w(() => fetch('file:///etc/passwd')), await new Promise(r => { const i = new "
+             "Image(); i.onload = () => r('offen'); i.onerror = () => r('zu'); i.src = 'https://github.com/favicon.ico'; })]")
+    ok(r == ["zu", "zu", "zu"], "Netz und Dateien sind für die Seite zu", r)
+    r = L.js("try { await Heimat.ruf('merken', { k: 'anderes', v: 'x' }); return 'ging'; } catch (e) { return e.message; }")
+    ok(r != "ging", "der Merkzettel nimmt nur eigene Einträge", r)
+    r = L.js("try { await Heimat.ruf('klick', { knopf: 'x' }); return 'ging'; } catch (e) { return e.message; }")
+    ok(r != "ging", "die Seite erreicht nur die vorgesehenen Dienste", r)
+
+    # sichern, mit nachgemachtem Dialog
+    ziel = os.path.join(heim, "bild.svg")
+
+    class Dialog:
+        @staticmethod
+        def new(*_a):
+            return Dialog()
+
+        def __getattr__(self, _n):
+            return lambda *_a: None
+
+        def connect(self, _s, f):
+            self.f = f
+
+        def get_filename(self):
+            return ziel
+
+        def show(self):
+            L.GLib.idle_add(lambda: self.f(self, Gtk.ResponseType.ACCEPT) and False)
+    echt, Gtk.FileChooserNative = Gtk.FileChooserNative, Dialog
+    L.js("Knopfpresse.oeffne({ ...BIBLIOTHEK.find(r => r.name === 'musik'), titel: 'Meine Größe' }); "
+         "await Ausgabe.sichern('a.svg', Knopfpresse.svgJetzt())")
+    Gtk.FileChooserNative = echt
+    ok(open(ziel).read().startswith("<svg") if os.path.exists(ziel) else False, "Sichern schreibt die Datei")
+
+    # neu starten: das offene und die eigenen Icons sind noch da
+    L.js("Knopfpresse.sichern(); await new Promise(r => setTimeout(r, 200))")
+    L.w.close()
+    L.warten(lambda: L.app.fenster is None, 5)
+    L.auf()
+    r = L.js("return [Knopfpresse.stand().rez.titel, Knopfpresse.eigene().length]")
+    ok(r == ["Meine Größe", 1], "nach dem Neustart ist alles noch da", r)
+
+    # Schritt 5 -> Im System benutzen -> Firefox
+    klick = ("const k = [...document.querySelectorAll('button.ziel')].find(b => b.textContent === %s); k.click(); for (let i = 0; "
+             "i < 300 && !document.querySelector('#eingesetzt button'); i++) await new Promise(r => setTimeout(r, 30)); "
+             "return document.querySelector('#eingesetzt').textContent")
+    L.js("Knopfpresse.P.geh(5); await new Promise(r => setTimeout(r, 100)); document.querySelector('#benutzen').click(); for (let i = 0; "
+         "i < 100 && !document.querySelector('.zielwand'); i++) await new Promise(r => setTimeout(r, 50))")
+    r = L.js("return Object.fromEntries([...document.querySelectorAll('button.ziel')].map(b => [b.textContent, b.disabled]))")
+    ok(r.get("Firefox") is False and r.get("Mein AppImage") is False and r.get("Festes Bild") is True and
+       r.get("Papierkorb leer") is False, "Auswahl: Programme, AppImage, Ordner; feste Bilder grau", r)
+    ok("trägt jetzt dein Icon" in L.js(klick % '"Firefox"'), "Firefox trägt das eigene Icon")
+    wer = lambda n: (Gtk.IconTheme.get_default().lookup_icon(n, 48, 0) or 0) and Gtk.IconTheme.get_default(  # noqa: E731
+        ).lookup_icon(n, 48, 0).get_filename()
+    if auffrischen:
+        ok(E.xfconf() == "WhiteSur-dark", "das Symbolthema ist wieder das alte", E.xfconf())
+        L.warten(lambda: "boskoop-eigene" in str(wer("firefox")), 8)
+        ok("boskoop-eigene" in str(wer("firefox")), "ein laufendes Programm sieht das neue Icon", wer("firefox"))
+
+    # der ganze Satz
+    t = time.time()
+    r = L.js("document.getElementById('fenster').close(); Knopfpresse.setze({ material: 'papier' }); await new Promise(r => "
+             "Knopfpresse.fertigDann(r)); document.getElementById('satz').click(); const k = [...document.querySelectorAll('#finhalt button')]"
+             ".find(b => b.textContent === 'Im ganzen System einsetzen'); k.click(); for (let i = 0; i < 1800 && (i < 5 || k.disabled); i++) "
+             "await new Promise(r => setTimeout(r, 50)); return document.getElementById('meldung').textContent", 110)
+    s = E.stand()
+    ok("ganzes System" in str(r), "ganzer Satz eingesetzt (%.0f s)" % (time.time() - t), r)
+    ok(len(s) > 95 and not s["firefox"].get("satz") and s["user-trash"].get("satz"), "Firefox behält das einzelne Icon", len(s))
+    ok(len(os.listdir(E.ordner("kalender"))) == 32, "31 Kalenderblätter liegen bereit")
+    r = L.js("await Knopfpresse.alleZurueck(); return document.getElementById('meldung').textContent")
+    ok(not E.stand() and not os.path.exists(E.bilder()), "alle Originale zurück", r)
+
+    # Doppelklick auf ein gesichertes Rezept
+    from gi.repository import Gio
+    rz = os.path.join(heim, "r.json")
+    with open(rz, "w") as f:
+        json.dump({"titel": "Aus Datei", "bild": ["##", "#."], "farben": {"#": "#ffffff"}}, f)
+    L.app.open([Gio.File.new_for_path(rz)], "")
+    ok(L.js("for (let i = 0; i < 60 && Knopfpresse.stand().rez.titel !== 'Aus Datei'; i++) await new Promise(r => setTimeout(r, 50)); "
+            "return Knopfpresse.stand().rez.titel") == "Aus Datei", "ein gesichertes Rezept öffnet sich")
+    L.js("Knopfpresse.oeffne(BIBLIOTHEK[0])")
+    L.w.close()
+    L.warten(lambda: L.app.fenster is None, 5)
+    L.app.open([Gio.File.new_for_path(rz)], "")
+    L.w = L.app.fenster
+    ok(L.js("for (let i = 0; i < 60 && window.Knopfpresse?.stand().rez?.titel !== 'Aus Datei'; i++) await new Promise(r => setTimeout(r, 50)); "
+            "return Knopfpresse.stand().rez.titel") == "Aus Datei", "auch wenn das Programm damit erst startet")
+    L.w.close()
+
+
+ALLE_TEXTE = """
+const warte = ms => new Promise(r => setTimeout(r, ms)), da = new Set(), $ = id => document.getElementById(id);
+const lies = () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) {
+  const e = w.currentNode.parentElement; if (!e.closest('script,style,textarea,pre,.api')) da.add(w.currentNode.data.trim()); }
+  for (const e of document.querySelectorAll('[title],[aria-label],[placeholder],[alt],[aria-valuetext]')) if (!e.closest('.api'))
+    for (const a of ['title', 'aria-label', 'placeholder', 'alt', 'aria-valuetext']) if (e.hasAttribute(a)) da.add(e.getAttribute(a).trim()); };
+const K = Knopfpresse;
+"""
+
+
+def teil_englisch(o):
+    welt(o)
+    L = Lauf()
+    ok(L.da is True, "die Seite startet auf Englisch", L.da)
+    en = json.load(open(os.path.join(HIER, "web", "en.json"), encoding="utf-8"))
+    import hashlib
+    alt = [n for n, w in en.items() if hashlib.sha256(open(os.path.join(HIER, "web", n), "rb").read()).hexdigest() != w["sha256"]]
+    ok(not alt, "web/en.json passt zu den Quellen (sonst: node quelle/englisch.mjs)", alt)
+    texte = set(L.js(ALLE_TEXTE + """
+    for (const i of [K.APFEL, BIBLIOTHEK[2], BEISPIELE[0]]) { K.oeffne(i); await new Promise(r => K.fertigDann(r));
+      for (const n of [1, 2, 3, 4, 5]) { K.P.geh(n); await warte(60); lies(); } }
+    for (const m of Object.keys(Kern.MATERIALIEN)) { K.oeffne({ ...BIBLIOTHEK[4], material: m, licht: 45 }); await new Promise(r => K.fertigDann(r)); lies(); }
+    K.P.geh(1); [...$('tafelp').querySelectorAll('button')].forEach(b => /yourself/.test(b.textContent) && b.click()); await warte(80); lies();
+    for (const id of ['hand', 'material', 'form', 'f:#', 'bewegung']) { try { K.P.oeffne?.(id); } catch {} await warte(40); lies(); }
+    $('icons').click(); await warte(80); lies(); $('fenster').close();
+    return [...da]""")) | set(L.js(ALLE_TEXTE + """
+    $('anleitung').click(); await warte(150); lies(); $('fenster').open && $('fenster').close();
+    $('ansicht').click(); await warte(150); lies();
+    for (const i of [BIBLIOTHEK[4], BEISPIELE[0]]) { K.oeffne(i); await new Promise(r => K.fertigDann(r));
+      for (const b of [...$('reiter').children]) { b.click(); await warte(60); lies(); } }
+    for (const id of ['satz', 'wuerfeln', 'foto']) { $(id).click(); await warte(250); lies(); $('fenster').close(); }
+    K.auswahl(); await warte(900); lies(); $('fenster').close();
+    return [...da]""")) - {""}
+    deutsch = re.compile(r"[äöüßÄÖÜ„]|\b(der|die|das|ein|eine|einen|und|nicht|dein|deine|mit|von|ist|kein|keine|zum|zur|aus|bei|für|im|den|"
+                         r"Schritt|Farbe|Größe|Tiefe|Licht|Regler|Knopf|Ordner|Programme|Zeile|sichern|Modul|Bild|Klick|Tipp|Zieh)\b")
+    rest = sorted(t for t in texte if deutsch.search(t) and t not in ("Festes Bild",) and "regler(" not in t)
+    ok(len(texte) > 330, "%d Texte gesehen" % len(texte))
+    ok(not rest, "kein deutscher Text übrig", rest[:20])
+    ok(any("Heidi’s hand" in t for t in texte) and "Button Press" == L.w.get_title(), "Name und Texte sind englisch", L.w.get_title())
+    ok(not any("," in t for t in texte if re.fullmatch(r"[\d.,]+", t)), "Zahlen mit Punkt")
+    L.w.close()
+
+
+TEILE = {"einsetzen": teil_einsetzen, "fenster": teil_fenster, "englisch": teil_englisch}
+
+
+def haupt(namen):
+    laeufe = []
+    for n in namen:
+        r, w = os.pipe()
+        x = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "1280x900x24", "-nolisten", "tcp"], pass_fds=[w],
+                             stderr=subprocess.DEVNULL)
+        os.close(w)
+        with os.fdopen(r) as f:
+            anzeige = f.readline().strip()
+        en = n == "englisch"
+        um = dict(os.environ, DISPLAY=":" + anzeige, LANG="C.UTF-8", LC_ALL="", LANGUAGE="en" if en else "de",
+                  BOSKOOP_LOCALEDIR=os.path.join(tempfile.gettempdir(), "kp-sprachen"))
+        kopf = ["dbus-run-session", "--"] if shutil.which("dbus-run-session") else []
+        laeufe.append((n, x, subprocess.Popen(kopf + [sys.executable, os.path.abspath(__file__), "--teil", n], env=um,
+                                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)))
+    schlecht = 0
+    for n, x, p in laeufe:
+        try:
+            aus, err = p.communicate(timeout=170)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            aus, err = p.communicate()
+            aus += "  FEHLER  Zeit abgelaufen\n"
+        x.terminate()
+        print(n + ":\n" + aus, end="")
+        if p.returncode or "FEHLER" in aus or " ok " not in aus:
+            schlecht += 1
+            print("".join("    " + z + "\n" for z in err.splitlines()
+                          if not re.search("dbus-daemon|dbind|libupower|^$|connection to the bus", z))[-3000:])
+    print("Alles in Ordnung." if not schlecht else "Es gab Fehler.")
+    return 1 if schlecht else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--teil"]:
+        ordner = tempfile.mkdtemp(prefix="knopfpresse-")
+        try:
+            TEILE[sys.argv[2]](ordner)
+        finally:
+            subprocess.run(["pkill", "-P", str(os.getpid())], check=False)
+            shutil.rmtree(ordner, ignore_errors=True)
+        sys.exit(1 if FEHLER else 0)
+    for po in ("en",):                      # frische Übersetzung für die Menüs
+        z = os.path.join(tempfile.gettempdir(), "kp-sprachen", po, "LC_MESSAGES")
+        os.makedirs(z, exist_ok=True)
+        if shutil.which("msgfmt"):
+            subprocess.run(["msgfmt", "-o", os.path.join(z, "boskoop.mo"), os.path.join(REPO, "sprachen", po + ".po")], check=False)
+    sys.exit(haupt([a for a in sys.argv[1:] if a in TEILE] or list(TEILE)))

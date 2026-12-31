@@ -84,6 +84,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
   - **[Knipskiste](programme/knipskiste/LIESMICH.md)** wie Photo Booth: Fotos, Fotostreifen und Videos mit 27 Effekten
   - **[Sofakino](programme/kino/LIESMICH.md)** wie Front Row: Filme, Musik und Fotos im Vollbild, gedacht auch für die alte Apple-Fernbedienung
   - **[Sammelalbum](programme/sammelalbum/LIESMICH.md)** wie 1984: Texte, Bilder und Links hineinziehen und wieder heraus
+  - **[Knopfpresse](programme/knopfpresse/LIESMICH.md)**: in fünf Schritten ein eigenes Pixel-Icon machen und gleich für ein Programm, einen Ordner oder das ganze System benutzen
 - **43 Widgets** für den Schreibtisch und das **Fensterbrett** (wie Dashboard), in bis zu vier Größen ([alle ansehen](docs/bilder/widgets/alle.jpg))
 - **Zwei Symbolsätze:** Pixel oder „Feinschliff“, zur Wahl in der Willkommenstour und unter Erscheinungsbild
 - **Mehrere Bildschirme wie am Mac:** anstecken, anordnen, jeder hat seine Menüleiste

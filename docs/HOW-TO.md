@@ -136,6 +136,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Front Row (until 2011) | Couch Cinema: movies, music and photos in full screen, also with the old Apple Remote |
 | Notes | Slip Box (folders, pictures, checklists; your iCloud notes stay under “iCloud Notes”) |
 | Scrapbook (1984 to Mac OS 9) | Scrapbook: drag texts, pictures and links in or press ⌘V, and drag them out again when needed |
+| Change an icon (Get Info › paste icon) | Button Press: make your own pixel icon, then “Use in the system” |
 | App Store | App Store (in the menu), plus Picker for programs from GitHub |
 | System Preferences | Settings (in the menu) |
 | Safari | Firefox |

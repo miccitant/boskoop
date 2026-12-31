@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Knopfpresse</title>
+<meta name="claude:search" content="Ein programmierbarer Icon-Maker für Pixel-Icons mit handgezeichneten Kanten. In fünf Schritten vom Motiv über Farben und Material bis zum fertigen Icon. Das Icon liegt groß auf einem Bauplan, und jedes Maß steht dort, wo es wirkt: Größe, Rundung, Lücke, Licht, Tiefe und Heidis Hand unter der Lupe zieht man direkt an der Zeichnung oder tippt die Zahl ein. In der Ansicht mit genauen Reglern schreibt man kleine Programme mit eigenen Reglern. Sichert SVG, PNG, ICO, ICNS oder einen ganzen Satz. Blaupause, technische Zeichnung, Pixel-Editor, Icon-Generator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="stil.css"></head><body>
+<header><button id="marke" title="Zurück zum Originalbutton"><img id="logo" alt=""><img id="wort" alt="Knopfpresse"></button>
+<input id="titel" aria-label="Name des Icons" spellcheck="false" maxlength="40"><i></i>
+<div class="grp"><button id="zurueck" title="Widerrufen (⌘Z)" aria-label="Widerrufen">↶</button><button id="vor" title="Wiederholen (⇧⌘Z)" aria-label="Wiederholen">↷</button></div>
+<button id="icons">Icons</button><button id="ansicht">Genaue Regler</button><button id="anleitung">Anleitung</button><button id="wuerfeln" title="Zwölf Varianten (R)">Würfeln</button><button id="satz">Ganzer Satz</button><button id="sichern" class="blau">Sichern</button><claude-share></claude-share></header>
+<main>
+<aside id="regal"><div class="kopf"><input id="suche" type="search" placeholder="Suchen" aria-label="Icons suchen"><button id="leer" title="Leeres Icon">Neu</button><button id="foto" title="Bild in Module verwandeln">Bild …</button></div><div id="liste"></div></aside>
+<section id="buehne" data-grund="blau"><div id="feld"><img id="bild" alt="Vorschau des Icons" draggable="false"><img id="echt" alt="Foto des Originalbuttons" draggable="false" hidden><canvas id="gitter" tabindex="0" aria-label="Zeichenfläche. Pfeiltasten schieben die Figur"></canvas></div>
+<div id="werkzeug" class="leiste"></div><div id="hinweis" class="tafel" hidden></div><div id="modul" class="tafel" hidden></div>
+<label id="vergleich" class="tafel" hidden>Nachbau<input type="range" id="schnitt" min="0" max="100" value="50" aria-label="Vergleich zwischen Nachbau und Foto">Foto</label>
+<div id="unten"><div id="groessen"></div><div class="grp" id="gruende"></div><div class="grp" id="zoom"></div></div></section>
+<aside id="tafel"><nav id="reiter" role="tablist"></nav><div id="inhalt"></div></aside>
+</main>
+<dialog id="fenster"><div class="kopf"><h2 id="ftitel"></h2><button id="fzu" aria-label="Schließen">Schließen</button></div><div id="finhalt"></div></dialog>
+<input type="file" id="datei" hidden><div id="meldung" role="status"></div>
+<script src="heimat.js"></script><script src="kern.js"></script><script src="daten.js"></script><script src="beispiele.js"></script><script src="ausgabe.js"></script><script src="app.js"></script><script src="fuehrung.js"></script><script src="motive.js"></script><script src="bauplan.js"></script><script src="schritte.js"></script><script src="einsetzen.js"></script>
+</body></html>
