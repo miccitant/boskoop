@@ -1,11 +1,12 @@
 #!/usr/bin/python3
-"""Prüft die Knopfpresse:  /usr/bin/python3 programme/knopfpresse/pruefen.py [einsetzen] [fenster] [englisch]
+"""Prüft die Knopfpresse:  /usr/bin/python3 programme/knopfpresse/pruefen.py [einsetzen] [fenster] [apps] [englisch]
 
 einsetzen  Bilder landen im richtigen Ordner, GTK nimmt sie in jedem Thema und jeder Größe, falsche Eingaben werden
            abgelehnt, der Kalender wechselt jede Nacht, und nach dem Zurücksetzen ist alles wie vorher.
 fenster    Das echte Programm in einer eigenen Sitzung: Zeichenprogramme laufen, kein Netz, Merkzettel überlebt den
            Neustart, ein Programm und der ganze Satz werden eingesetzt und wieder zurückgesetzt. Aus dem Icon einer
            App werden Entwürfe, und die App bekommt den gewählten.
+apps       „Alle Apps umwandeln“: Übersicht, Weglassen, anderer Entwurf, alles einsetzen, Stil wechseln, alles zurück.
 englisch   In der englischen Fassung bleibt in keinem Schritt, Reiter oder Fenster ein deutscher Text stehen.
 Braucht python3-gi, GTK 3, gir1.2-webkit2-4.1, Xvfb; mit xfconf und xfsettingsd wird auch das Auffrischen geprüft.
 Die Teile laufen nebeneinander, zusammen etwa eine Minute.
@@ -72,12 +73,17 @@ def welt(o):
     heim = os.path.join(o, "heim")
     os.makedirs(apps)
     os.makedirs(heim + "/.local/share/applications")
-    for wo, n, name, icon in ((apps, "firefox", "Firefox", "firefox"), (apps, "fest", "Festes Bild", "/x/y.png"),
-                              (apps, "muster", "Muster", "muster"),
-                              (heim + "/.local/share/applications", "meins", "Mein AppImage", "/x/y.png")):
+    datei = os.path.join(o, "share", "bild.svg")            # ein lesbares Icon als feste Datei
+    shutil.copy(os.path.join(eigen, "muster.svg"), datei)
+    for wo, n, name, icon, art in ((apps, "firefox", "Firefox", "firefox", ""), (apps, "fest", "Festes Bild", datei, ""),
+                                   (apps, "muster", "Muster", "muster", ""), (apps, "muster2", "Muster 2", "muster", ""),
+                                   (apps, "maus", "Maus einstellen", "muster", "Settings;"),
+                                   (apps, "blatt", "Kalender", "boskoop-kalender", "Office;"),
+                                   (heim + "/.local/share/applications", "bild", "Foto-AppImage", datei, "Graphics;"),
+                                   (heim + "/.local/share/applications", "meins", "Mein AppImage", "/x/y.png", "")):
         with open(os.path.join(wo, n + ".desktop"), "w") as f:
-            f.write("[Desktop Entry]\nType=Application\nName=%s\nExec=true\nIcon=%s\n\n[Desktop Action a]\n"
-                    "Name=A\nExec=true\nIcon=bleibt\n" % (name, icon))
+            f.write("[Desktop Entry]\nType=Application\nName=%s\nExec=true\nIcon=%s\nCategories=%s\n\n"
+                    "[Desktop Action a]\nName=A\nExec=true\nIcon=bleibt\n" % (name, icon, art))
     os.makedirs(o + "/lauf", mode=0o700)
     os.environ.update(HOME=heim, XDG_DATA_HOME=heim + "/.local/share", XDG_CONFIG_HOME=heim + "/.config",
                       XDG_DATA_DIRS=o + "/share:/usr/share", XDG_RUNTIME_DIR=o + "/lauf", XDG_CURRENT_DESKTOP="XFCE",
@@ -147,9 +153,15 @@ def teil_einsetzen(o):
     E.einsetzen(["boskoop-eigen-meins"], satz, eintrag=meins)
     E.einsetzen(["boskoop-eigen-meins"], satz, eintrag=meins)
     ok(open(meins).read() == alt.replace("Icon=/x/y.png", "Icon=boskoop-eigen-meins"), "AppImage: nur die eine Zeile getauscht")
+    E.einsetzen(["boskoop-eigen-meins"], satz, gruppe="apps")       # neues Bild, der Eintrag nennt schon den Namen
+    ok(E.stand()["boskoop-eigen-meins"].get("vorher") == "/x/y.png", "AppImage: die alte Zeile bleibt vermerkt")
+    E.einsetzen(["ganz"], satz, gruppe="apps")
+    ok(E.zuruecksetzen("apps") == 2 and open(meins).read() == alt and "firefox" in E.stand() and E.zuruecksetzen("apps") == 0,
+       "alle umgewandelten Apps zurück, einzeln Ausgesuchtes bleibt")
+    E.einsetzen(["boskoop-eigen-meins"], satz, eintrag=meins)
 
     tage = {t: {p: png(p, (t * 8) << 24 | 0xFF) for p in E.PIXEL} for t in range(1, 32)}
-    E.kalender_einsetzen(["boskoop-kalender", "x-office-calendar"], tage, titel="Kalender", satz_ganz=True)
+    E.kalender_einsetzen(["boskoop-kalender", "x-office-calendar"], tage, titel="Kalender", gruppe="satz")
     heute, morgen = datetime.date.today().day, datetime.date.today().day % 28 + 1
     k = os.path.join(E.bilder(), "48", "boskoop-kalender.png")
     ok(open(k, "rb").read() == tage[heute][48], "Kalender zeigt das Blatt von heute")
@@ -222,14 +234,20 @@ class Lauf:
         return r.get("w", "keine Antwort")
 
 
-def teil_fenster(o):
-    heim = welt(o)
+def symbolthema():
+    """Das Thema wie auf einem echten boskoop einstellen und verteilen lassen, soweit die Werkzeuge da sind."""
     auffrischen = bool(shutil.which("xfconf-query")) and subprocess.run(
         ["xfconf-query", "-c", "xsettings", "-p", "/Net/IconThemeName", "-n", "-t", "string", "-s", "WhiteSur-dark"],
         stderr=subprocess.DEVNULL).returncode == 0
     if auffrischen and shutil.which("xfsettingsd"):
         subprocess.Popen(["xfsettingsd", "--no-daemon"], stderr=subprocess.DEVNULL)
         time.sleep(0.6)
+    return auffrischen
+
+
+def teil_fenster(o):
+    heim = welt(o)
+    auffrischen = symbolthema()
     L = Lauf()
     from gi.repository import Gtk
     from knopfpresse import einsetzen as E
@@ -380,6 +398,73 @@ def teil_fenster(o):
     L.w.close()
 
 
+def teil_apps(o):
+    heim = welt(o)
+    import ast
+    if not symbolthema() or not shutil.which("xfsettingsd"):
+        return ok(True, "übersprungen, braucht xfconf und xfsettingsd")
+    L = Lauf()
+    from knopfpresse import einsetzen as E
+    with open(os.path.join(REPO, "programme", "obstkorb", "boskoop-obstkorb"), encoding="utf-8") as f:
+        korb = {z.targets[0].id: z.value for z in ast.parse(f.read()).body if isinstance(z, ast.Assign) and
+                isinstance(z.targets[0], ast.Name)}
+    falsch = [n for n in ("OBEN", "NUR_SUCHE", "PROGRAMM_KATEGORIEN", "NUR_SUCHE_ID", "NIE")
+              if ast.literal_eval(korb[n]) != getattr(L.A, n)]
+    ok(not falsch, "dieselben Listen wie im Obstkorb", falsch)
+    hilfe = """const K = Knopfpresse, $ = s => document.querySelector(s), alle = s => [...document.querySelectorAll(s)];
+      const warte = async f => { for (let i = 0; i < 1500 && !f(); i++) await new Promise(r => setTimeout(r, 30)); };
+      const bereit = () => warte(() => $('.apps') && !$('.app.wartet') && !/Noch|von .* …/.test($('#allelos').textContent));
+      const klick = t => alle('#fenster button, #tafelp button').find(b => b.textContent === t).click();
+      const app = n => alle('.app').find(a => a.querySelector('b').textContent === n);
+      const seite = () => ({ apps: alle('.app').map(a => a.querySelector('b').textContent + ': ' + a.querySelector('small').textContent),
+        kleine: alle('#alleapp h3').map(h => h.textContent.split(',')[0] + ': ' + [...h.nextSibling.querySelectorAll('[title]')].map(i => i.title).join()),
+        los: $('#allelos').textContent, aus: $('#allelos').disabled, stil: alle('#allestil [aria-pressed=true]')[0].textContent });
+      """
+    L.js("await Heimat.ruf('einsetzen', { namen: ['firefox'], bilder: await Knopfpresse.bildsatz(Knopfpresse.svgJetzt()), titel: 'x', ziel: 'x' })")
+    r = L.js(hilfe + "K.P.geh(1); $('#alleapps').click(); await bereit(); return seite()")
+    r = r if isinstance(r, dict) else {"apps": [], "kleine": [], "los": r}
+    namen = [z.split(":")[0] for z in r["apps"]]
+    ok("Muster" in namen and "Foto-AppImage" in namen and not {"Muster 2", "Maus einstellen", "Mein AppImage", "Kalender",
+       "Firefox", "Festes Bild"} & set(namen), "Übersicht: echte Apps, jedes Icon einmal", r)
+    ok([z for z in r["kleine"] if z.startswith("Bleiben") and "Firefox" in z] and
+       [z for z in r["kleine"] if z.startswith("Passen schon") and "Kalender" in z] and
+       [z for z in r["kleine"] if z.startswith("Gehen nicht") and "Festes Bild" in z],
+       "eigene Icons bleiben, gezeichnete passen schon, feste Dateien stehen dabei", r["kleine"])
+    ok(r.get("stil") == "Mit Heidis Hand" and r["los"] == "%d Apps umwandeln" % len(namen), "ein Knopf für alle", r)
+
+    # Feinschliff: anderen Entwurf nehmen, einen nachbessern, Fremdes weglassen, einsetzen
+    r = L.js(hilfe + """klick('Im Feinschliff'); await bereit(); $('#allenein').click(); const e = { leer: seite().los };
+      for (const n of ['Muster', 'Kalender', 'Foto-AppImage']) app(n).querySelector('.haken').click(); e.drei = seite().los;
+      app('Muster').querySelector('.paar').click(); await warte(() => $('.entwurf') && !$('.entwurf.leer')); e.ist = alle('.entwurf[aria-pressed=true]').map(b => b.textContent);
+      klick('Randvoll'); klick('Zurück zu allen Apps'); await bereit();
+      app('Foto-AppImage').querySelector('.paar').click(); await warte(() => $('.entwurf') && !$('.entwurf.leer')); klick('Im Bauplan nachbessern');
+      await warte(() => K.stand().rez.fuer?.id === 'bild.desktop' && $('.vorher')); K.setze({ fuge: 12 }); await new Promise(r => K.fertigDann(r));
+      K.P.geh(5); await new Promise(r => setTimeout(r, 80)); e.gleich = !!$('#gleich'); klick('Fertig, zurück zu allen Apps'); await bereit(); e.wieder = seite().los;
+      $('#allelos').click(); e.waehrend = alle('.haken').every(b => b.disabled); await bereit(); e.nach = seite(); e.sagt = $('#meldung').textContent; return e""")
+    s = E.stand()
+    ok(isinstance(r, dict) and r["leer"] == "Nichts ausgewählt" and r["drei"] == r["wieder"] == "3 Apps umwandeln" and
+       r["ist"] == ["Wie der Feinschliff-Satz"] and not r["gleich"] and r["waehrend"], "weglassen, anderer Entwurf, Bauplan und zurück", r)
+    ok({n for n, w in s.items() if w.get("apps")} == {"muster", "boskoop-kalender", "boskoop-eigen-bild"} and
+       s["muster"]["rezept"]["modul"] > 2.2 and s["boskoop-eigen-bild"]["rezept"]["fuge"] == 12 and not s["firefox"].get("apps"),
+       "genau die drei sind eingesetzt, mit dem gewählten Entwurf", {n: sorted(w) for n, w in s.items()})
+    bild = heim + "/.local/share/applications/bild.desktop"
+    ok("Icon=boskoop-eigen-bild\n" in open(bild).read() and len(os.listdir(E.ordner("kalender"))) == 32,
+       "AppImage umgestellt, der Kalender hat alle 31 Blätter")
+    ok(isinstance(r, dict) and r["nach"]["los"] == "Alles umgewandelt" and r["nach"]["aus"] and "neuen Icons" in r["sagt"], "danach ist nichts mehr offen", r)
+
+    # neu öffnen, Stil wechseln, eine App zurück
+    r = L.js(hilfe + """document.getElementById('fenster').close(); K.alleApps(); await bereit(); const e = { auf: seite() }; klick('Mit Heidis Hand'); await bereit();
+      app('Muster').querySelector('.haken').click(); e.misch = seite().los; $('#allelos').click(); await bereit(); e.nach = seite(); return e""")
+    s = E.stand()
+    ok(isinstance(r, dict) and r["auf"]["stil"] == "Im Feinschliff" and r["auf"]["los"] == "Alles umgewandelt", "beim nächsten Öffnen weiß es, was umgewandelt ist", r)
+    ok(isinstance(r, dict) and r["misch"] == "2 umwandeln, 1 zurück" and "muster" not in s and
+       s["boskoop-eigen-bild"]["rezept"].get("material") != "einlage" and s["boskoop-eigen-bild"].get("vorher"), "Stil gewechselt, eine App zurück", r)
+    r = L.js(hilfe + "klick('Alle wieder zurück'); await warte(() => /Original-Icon/.test($('#meldung').textContent)); await bereit(); return seite()")
+    ok(set(E.stand()) == {"firefox"} and "bild.svg" in open(bild).read() and not os.path.exists(E.ordner("kalender")) and
+       isinstance(r, dict) and any("Kalender" in z for z in r["kleine"]), "alle wieder zurück, das einzeln ausgesuchte Icon bleibt", r)
+    L.w.close()
+
+
 ALLE_TEXTE = """
 const warte = ms => new Promise(r => setTimeout(r, ms)), da = new Set(), $ = id => document.getElementById(id);
 const lies = () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) {
@@ -422,7 +507,11 @@ def teil_englisch(o):
     for (const n of ['Muster', 'Firefox']) { K.vonApp(); lies(); await bis(() => q('.zielwand')); lies();
       [...document.querySelectorAll('button.ziel')].find(b => b.textContent === n).click(); await bis(() => q('.entwurf')); lies();
       await bis(() => !q('.entwurf.leer')); lies(); }
-    q('.entwurf').click(); await warte(200); lies(); K.P.geh(5); await warte(80); lies(); K.auswahl({ id: 'fest.desktop' }); await warte(900); lies();
+    q('.entwurf').click(); await warte(200); lies(); K.P.geh(5); await warte(80); lies(); K.auswahl({ id: 'fest.desktop' }); await warte(900); lies(); $('fenster').close();
+    K.alleApps(); lies(); await bis(() => q('.app')); lies(); await bis(() => !q('.app.wartet')); lies(); $('allenein').click(); lies();
+    const app = [...document.querySelectorAll('.app')].find(a => a.textContent.includes('Muster')); app.querySelector('.haken').click(); lies(); app.querySelector('.paar').click(); await bis(() => q('.entwurf') && !q('.entwurf.leer')); lies();
+    [...document.querySelectorAll('.vornach button')][0].click(); await warte(300); lies(); K.P.geh(5); await warte(80); lies(); [...document.querySelectorAll('#tafelp button')].find(b => /all apps/.test(b.textContent)).click(); await warte(200);
+    $('allelos').click(); await bis(() => /converted|didn/.test($('allelos').textContent) && !$('allezurueck').disabled); lies(); [...document.querySelectorAll('.app')].find(a => a.textContent.includes('Muster')).querySelector('.haken').click(); lies(); $('allezurueck').click(); await warte(900); lies();
     return [...da]""")) - {""}
     deutsch = re.compile(r"[äöüßÄÖÜ„]|\b(der|die|das|ein|eine|einen|und|nicht|dein|deine|mit|von|ist|kein|keine|zum|zur|aus|bei|für|im|den|"
                          r"Schritt|Farbe|Größe|Tiefe|Licht|Regler|Knopf|Ordner|Programme|Zeile|sichern|Modul|Bild|Klick|Tipp|Zieh)\b")
@@ -434,7 +523,7 @@ def teil_englisch(o):
     L.w.close()
 
 
-TEILE = {"einsetzen": teil_einsetzen, "fenster": teil_fenster, "englisch": teil_englisch}
+TEILE = {"einsetzen": teil_einsetzen, "fenster": teil_fenster, "apps": teil_apps, "englisch": teil_englisch}
 
 
 def haupt(namen):

@@ -7,13 +7,14 @@ async function punkte(url) {
   const i = new Image(); i.src = url; await i.decode(); const b = i.naturalWidth || GROSS, h = i.naturalHeight || GROSS, v = Math.min(GROSS / b, GROSS / h), c = el('canvas', { width: GROSS, height: GROSS }), g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high'; g.drawImage(i, (GROSS - b * v) / 2, (GROSS - h * v) / 2, b * v, h * v); return g.getImageData(0, 0, GROSS, GROSS).data;
 }
-async function entwerfen({ bild, name, fuer, namen = [], zurueck, anders }) {
+// waehl, ist, seite: aus „Alle Apps umwandeln“ (alle.js). Dort bleibt das Fenster offen, der Klick waehlt nur aus.
+async function entwerfen({ bild, name, fuer, namen = [], zurueck, anders, waehl, ist = () => false, seite }) {
   const ich = ++lauf, wahl = el('div', { className: 'stile' }), nochmal = () => entwerfen({ bild, name, fuer, namen, zurueck, anders });
   const stile = [['Mit Heidis Hand', Vorlage.ARTEN], ['Im Feinschliff', Vorlage.FEIN]].map(([text, arten]) => ({ text, arten, felder: arten.map(() => el('div', { className: 'entwurf leer' })) })); if (K.stil().material === 'einlage') stile.reverse();   // zuerst der Stil, der gerade offen ist
   for (const s of stile) { s.reihe = el('div', { className: 'wahl' }, ...s.felder); wahl.append(el('h3', { text: s.text }), s.reihe); }
-  fenster('Welcher Entwurf gefällt dir?', el('div', { className: 'entwuerfe' }, el('figure', {}, el('img', { src: bild, alt: '' }), el('figcaption', { text: name })), wahl), el('p', { className: 'klein', text: 'Nachbessern kannst du danach jedes Kästchen. Icons mit vielen kleinen Einzelheiten brauchen meistens etwas Hilfe.' }), el('button', { text: anders, onclick: zurueck }));
+  fenster('Welcher Entwurf gefällt dir?', el('div', { className: 'entwuerfe' }, seite || el('figure', {}, el('img', { src: bild, alt: '' }), el('figcaption', { text: name })), wahl), el('p', { className: 'klein', text: 'Nachbessern kannst du danach jedes Kästchen. Icons mit vielen kleinen Einzelheiten brauchen meistens etwas Hilfe.' }), el('button', { className: waehl ? 'blau' : '', text: anders, onclick: zurueck }));
   const nimm = r => { zu(); K.P.nachbessern({ ...r, name: 'e' + Date.now().toString(36), titel: name.slice(0, 40), symbole: undefined, ...(fuer ? { fuer } : {}) }, bild, nochmal); };
-  const karte = (r, text) => el('button', { className: 'entwurf', onclick: () => nimm(r) }, el('img', { src: K.uri(Kern.svg(r, true)), alt: '' }), text);
+  const karte = (r, text) => { const u = K.uri(Kern.svg(r, true)), b = el('button', { className: 'entwurf', onclick: () => { if (!waehl) return nimm(r); for (const x of wahl.querySelectorAll('.entwurf')) x.setAttribute('aria-pressed', x === b); waehl(r, u); } }, el('img', { src: u, alt: '' }), text); if (waehl) b.setAttribute('aria-pressed', ist(r)); return b; };
   let Z = null; try { const d = await punkte(bild); await pause(); Z = Vorlage.zerlegen(d, GROSS); } catch { /* unten */ }
   const gesehen = new Set(); let n = 0;
   for (const s of stile) for (const [i, art] of s.arten.entries()) {
@@ -33,5 +34,5 @@ async function vonApp() {
   suche.addEventListener('input', zeige); suche.addEventListener('keydown', e => { if (e.key === 'Enter' && suche.value.trim()) { e.preventDefault(); liste.querySelector('button.ziel')?.click(); } }); zeige();
 }
 const ausBild = () => waehle('image/*', f => { const l = new FileReader(); l.onload = () => entwerfen({ bild: l.result, name: f.name.replace(/\.[^.]*$/, '') || 'Aus einem Bild', zurueck: ausBild, anders: 'Anderes Bild nehmen' }); l.readAsDataURL(f); });
-Object.assign(K, { vonApp: () => vonApp().catch(x => sag(x?.message || 'Das hat nicht geklappt')), ausBild, entwerfen });
+Object.assign(K, { punkte, GROSS, vonApp: () => vonApp().catch(x => sag(x?.message || 'Das hat nicht geklappt')), ausBild, entwerfen });
 }

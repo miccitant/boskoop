@@ -15,6 +15,9 @@ die Kanten so rund, schief und zittrig wie dort.
   Fuge, ein rohes Pixel. Fuge, Schliff und der Platz des Pixels lassen sich ziehen.
 - **Eine App als Vorlage:** App anklicken, einen von mehreren Entwürfen (mit Heidis Hand oder im Feinschliff) nehmen, nachbessern und mit einem
   Klick genau dieser App geben. Mit einer Bilddatei geht es genauso („Aus einem Bild“).
+- **Alle Apps umwandeln:** jede App mit Original und Entwurf nebeneinander, mit Heidis Hand oder im Feinschliff. Haken weg
+  heißt weglassen, ein Klick aufs Icon zeigt andere Entwürfe oder führt in den Bauplan. Ein Knopf setzt alles ein, „Alle
+  wieder zurück“ holt die Originale.
 - **Im System benutzen:** Programm oder Ordner anklicken, das Dock zeigt sofort das neue Icon. Jedes Icon hat ein
   „Zurück zum Original“.
 - **Ganzer Satz:** alle Icons von boskoop im Stil des offenen Icons, der Kalender mit allen 31 Blättern.
@@ -29,6 +32,7 @@ die Kanten so rund, schief und zittrig wie dort.
 | Spürnase (Thunar) | kennt Embleme, aber kein eigenes Icon für einen Ordner |
 | Erscheinungsbild | wechselt nur zwischen ganzen Symbolsätzen |
 | Dock (Plank) | nimmt immer das Icon aus dem Programmeintrag |
+| „Ganzer Satz“ (Knopfpresse) | ändert nur die Icons, die boskoop selbst zeichnet, keine fremden Apps |
 | „Bild in Module verwandeln“ (Genaue Regler) | mittelt nur jedes Feld, kennt keine Kachel und keine Apps |
 
 ## So kommen die Icons ins System
@@ -67,6 +71,20 @@ Die Entwürfe **im Feinschliff** (`Vorlage.FEIN`) nehmen dieselbe Kachel und Fig
 10 bis 14 Kästchen) und bis zu drei Farben. Zu dünne Teile werden gleichmäßig kräftiger, ohne dass getrennte Stücke
 zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake und Audacity.
 
+## Alle Apps auf einmal
+
+`web/alle.js` und `b_sammlung` in `app.py`:
+
+- **Welche Apps:** was der Obstkorb im Raster zeigt, jedes Icon einmal. Die Listen stehen doppelt (`echte_app`), `pruefen.py`
+  vergleicht sie mit `programme/obstkorb/boskoop-obstkorb`.
+- **Was bleibt:** einzeln ausgesuchte Icons (ein Klick nimmt sie doch dazu), Apps, die boskoop im gewählten Stil schon selbst
+  zeichnet, und Programme im System mit fester Bilddatei. Zeichnet boskoop die App nur im anderen Stil, kommt das Motiv aus
+  dem Satz, beim Kalender mit allen 31 Blättern.
+- **Gerechnet** wird der erste Entwurf jedes Stils in einem eigenen Arbeiter, das Fenster bleibt dabei flüssig. „Genauer
+  ansehen“ steht dort, wo der Entwurf weit von der Vorlage abweicht (`Vorlage.fehler()`, ab 0,27).
+- **Gemerkt:** `eingesetzt.json` kennzeichnet diese Icons mit `apps`, darum holt „Alle wieder zurück“ genau sie zurück. Was
+  weggelassen oder ausgesucht wurde, steht auf dem Merkzettel und gilt beim nächsten Öffnen wieder.
+
 ## Einlegearbeit: vom Kästchen zum polierten Stück
 
 - `web/einlage.js` rechnet mit Abstandsfeldern: Es legt Stücke nacheinander in die Kachel, lässt überall dieselbe Fuge,
@@ -85,7 +103,7 @@ zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake
 - `web/`: die Oberfläche in einfachem JavaScript, ohne fremde Bibliotheken. `kern.js` macht aus einem Rezept ein SVG
   (für das Material Einlegearbeit gibt er an `schliff.js` weiter),
   `bauplan.js` und `schritte.js` sind die Bedienung, `heimat.js` die Brücke zum Programm, `einsetzen.js` die Auswahl,
-  `vorbild.js` die Fenster für „Eine App als Vorlage“.
+  `vorbild.js` die Fenster für „Eine App als Vorlage“, `alle.js` die Übersicht „Alle Apps umwandeln“.
   Dieselben Dateien laufen auch im Browser, dann ohne Brücke.
 - `knopfpresse/app.py`: Fenster (GTK 3, WebKit2 4.1). Geladen wird nur `web/`, Netz und Dateien sind gesperrt.
 - `knopfpresse/einsetzen.py`: alles, was Dateien im Konto ändert, ohne GTK.
@@ -99,6 +117,6 @@ zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake
 
     /usr/bin/python3 programme/knopfpresse/pruefen.py
 
-Etwa eine Minute, drei Teile nebeneinander: Einsetzen (GTK in allen Themen, Größen und Maßstäben), das echte Fenster mit
-ganzem Satz und Neustart, und die englische Fassung (kein deutscher Text übrig).
+Etwa eine Minute, vier Teile nebeneinander: Einsetzen (GTK in allen Themen, Größen und Maßstäben), das echte Fenster mit
+ganzem Satz und Neustart, „Alle Apps umwandeln“, und die englische Fassung (kein deutscher Text übrig).
 Fehlersuche: `KNOPFPRESSE_LUPE=1 boskoop-knopfpresse` schreibt Meldungen der Seite ins Terminal.

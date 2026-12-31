@@ -30,6 +30,24 @@ ARTEN = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".w
 REGELN = ("default-src 'none'; script-src knopfpresse: blob: 'unsafe-eval'; worker-src blob:; style-src knopfpresse: "
           "'unsafe-inline'; img-src knopfpresse: data: blob:; font-src knopfpresse:; form-action 'none'; base-uri 'none'")
 MERKEN_MAX = 24 * 1024 * 1024
+# Was der Obstkorb nicht im Raster zeigt, wandelt „Alle Apps umwandeln“ auch nicht um. Dieselben Listen wie in
+# programme/obstkorb/boskoop-obstkorb (pruefen.py vergleicht sie).
+OBEN = {"boskoop-einstellungen", "timeshift-gtk", "mintinstall", "boskoop-appstore", "boskoop-hilfen",
+        "org.gnome.Software", "boskoop-akku", "boskoop-akku-limit"}
+NUR_SUCHE = ("X-XFCE-SettingsDialog", "X-XFCE-HardwareSettings", "X-XFCE-PersonalSettings",
+             "X-XFCE-SystemSettings", "X-GNOME-PersonalSettings", "X-Xfce-Toplevel")
+PROGRAMM_KATEGORIEN = {"AudioVideo", "Audio", "Video", "Development", "Education", "Game", "Graphics", "Network",
+                       "Office", "Science", "System", "Utility"}
+NUR_SUCHE_ID = {"org.kde.kdeconnect.nonplasma"}
+NIE = {"boskoop-programme", "xfce4-appfinder", "org.xfce.appfinder", "xfce4-run"}
+
+
+def echte_app(a):
+    """Steht dieses Programm im Raster des Obstkorbs? Einstellungsfenster, Befehle und Bildschirmschoner nicht."""
+    n, kat = (a.get_id() or "").removesuffix(".desktop"), set((a.get_categories() or "").split(";"))
+    if not a.should_show() or not n or n in NIE or n in NUR_SUCHE_ID or "Screensaver" in kat or kat & set(NUR_SUCHE):
+        return False
+    return n in OBEN or not ("Settings" in kat and not kat & PROGRAMM_KATEGORIEN or a.get_boolean("Terminal"))
 
 
 def png_daten(pixbuf):
@@ -300,6 +318,33 @@ class Fenster(Gtk.ApplicationWindow):
                 l.append(dict(q, bild=bild))
         self.antwort(nr, {"programme": l})
 
+    def b_sammlung(self, nr):
+        """Alle echten Apps für „Alle Apps umwandeln“: Original, was gerade eingesetzt ist und wer das Icon zeichnet."""
+        s, l, da = einsetzen.stand(), [], {}
+        for a in sorted(Gio.AppInfo.get_all(), key=lambda a: GLib.utf8_casefold(a.get_display_name() or "", -1)):
+            q = self._programm(a, s) if isinstance(a, Gio.DesktopAppInfo) and echte_app(a) else None
+            if not q or not q["namen"]:
+                continue
+            if q["namen"][0] in da:         # zwei Einträge, ein Icon
+                da[q["namen"][0]]["mit"].append(q["name"])
+                continue
+            bild, w = self._original(a, 96)[1], s.get(q["namen"][0])
+            if not bild:
+                continue
+            q.update(jetzt=q.get("bild", ""), bild=bild, mit=[], von=self._zeichner(q["namen"][0]))
+            if w:
+                q["stand"] = {k: w[k] for k in ("satz", "apps", "rezept") if k in w}
+            da[q["namen"][0]] = q
+            l.append(q)
+        self.antwort(nr, {"apps": l, "bereit": einsetzen.bereit(), "thema": einsetzen.thema()})
+
+    @staticmethod
+    def _zeichner(name):
+        """Zeichnet boskoop dieses Icon im eingestellten Symbolsatz selbst? "hand", "fein" oder ""."""
+        i = Gtk.IconTheme.get_default().lookup_icon(name, 48, 0)
+        d = (i.get_filename() or "") if i else ""
+        return "hand" if "/boskoop-pixel" in d else "fein" if "/boskoop-feinschliff" in d else ""
+
     def b_vorbild(self, nr, programm):
         a = Gio.DesktopAppInfo.new(str(programm))
         namen, bild = self._original(a, 256) if a else ([], "")
@@ -336,10 +381,10 @@ class Fenster(Gtk.ApplicationWindow):
         return namen, notfalls
 
     def b_stand(self, nr):
-        self.antwort(nr, {"stand": {n: {k: w[k] for k in ("satz", "ziel", "titel") if k in w}
+        self.antwort(nr, {"stand": {n: {k: w[k] for k in ("satz", "apps", "ziel", "titel") if k in w}
                                     for n, w in einsetzen.stand().items()}, "bereit": einsetzen.bereit()})
 
-    def b_einsetzen(self, nr, namen, bilder, titel="", ziel="", rezept=None, eintrag=None, satz=False, frisch=True):
+    def b_einsetzen(self, nr, namen, bilder, titel="", ziel="", rezept=None, eintrag=None, gruppe="", frisch=True):
         datei = None
         if eintrag:
             a = Gio.DesktopAppInfo.new(str(eintrag))
@@ -348,7 +393,7 @@ class Fenster(Gtk.ApplicationWindow):
                 raise einsetzen.Fehler(_("Dieses Programm gibt es nicht mehr"))
 
         def tun():
-            einsetzen.einsetzen(namen, self._bilder(bilder), titel, rezept, ziel, datei, bool(satz))
+            einsetzen.einsetzen(namen, self._bilder(bilder), titel, rezept, ziel, datei, gruppe)
             self.unfrisch = True
             if frisch:
                 self._frisch()
@@ -358,10 +403,10 @@ class Fenster(Gtk.ApplicationWindow):
         self.blaetter[int(tag)] = self._bilder(bilder)
         self.antwort(nr)
 
-    def b_kalender(self, nr, namen, titel=""):
+    def b_kalender(self, nr, namen, titel="", gruppe="satz", rezept=None):
         b, self.blaetter = self.blaetter, {}
         self.arbeit.put((nr, lambda: einsetzen.kalender_einsetzen(namen, b, titel=titel, ziel=titel,
-                                                                     satz_ganz=True)))
+                                                                     rezept=rezept, gruppe=gruppe)))
 
     def b_zurueck(self, nr, namen):
         def tun():
@@ -419,6 +464,7 @@ class App(Gtk.Application):
                 ("mitnehmen", lambda: self.js("Knopfpresse.paketSichern()"), "<Primary>e"),
                 ("benutzen", lambda: self.js("Knopfpresse.auswahl()"), "<Primary>i"),
                 ("satz", lambda: self.fenster.klick("satz"), None),
+                ("alle-apps", lambda: self.js("Knopfpresse.alleApps()"), None),
                 ("originale", self._originale, None),
                 ("widerrufen", lambda: self.fenster.klick("zurueck"), None),
                 ("wiederholen", lambda: self.fenster.klick("vor"), None),
@@ -467,7 +513,7 @@ class App(Gtk.Application):
         m.append_submenu(_("Ablage"), self._abschnitte(
             [(_("Neues Icon"), "neu"), (_("App als Vorlage …"), "vorbild"), (_("Zu meinen Icons legen"), "sichern")],
             [(_("Im System benutzen …"), "benutzen"), (_("Ganzer Satz in diesem Stil …"), "satz"),
-             (_("Alle Originale zurückholen"), "originale")],
+             (_("Alle Apps umwandeln …"), "alle-apps"), (_("Alle Originale zurückholen"), "originale")],
             [(_("Als Datei mitnehmen …"), "mitnehmen")]))
         m.append_submenu(_("Bearbeiten"), self._abschnitte(
             [(_("Widerrufen"), "widerrufen"), (_("Wiederholen"), "wiederholen")], [(_("Würfeln"), "wuerfeln")]))
