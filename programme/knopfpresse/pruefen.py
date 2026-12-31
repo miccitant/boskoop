@@ -4,7 +4,8 @@
 einsetzen  Bilder landen im richtigen Ordner, GTK nimmt sie in jedem Thema und jeder Größe, falsche Eingaben werden
            abgelehnt, der Kalender wechselt jede Nacht, und nach dem Zurücksetzen ist alles wie vorher.
 fenster    Das echte Programm in einer eigenen Sitzung: Zeichenprogramme laufen, kein Netz, Merkzettel überlebt den
-           Neustart, ein Programm und der ganze Satz werden eingesetzt und wieder zurückgesetzt.
+           Neustart, ein Programm und der ganze Satz werden eingesetzt und wieder zurückgesetzt. Aus dem Icon einer
+           App werden Entwürfe, und die App bekommt den gewählten.
 englisch   In der englischen Fassung bleibt in keinem Schritt, Reiter oder Fenster ein deutscher Text stehen.
 Braucht python3-gi, GTK 3, gir1.2-webkit2-4.1, Xvfb; mit xfconf und xfsettingsd wird auch das Auffrischen geprüft.
 Die Teile laufen nebeneinander, zusammen etwa eine Minute.
@@ -48,6 +49,13 @@ def welt(o):
         for d, n in (("apps/scalable", "firefox"), ("apps/scalable", "fremd"), ("places@2x/scalable", "user-trash")):
             with open(os.path.join(icons, t, d, n + ".svg"), "w") as f:
                 f.write(rot)
+    # was die Programme selbst mitbringen: weißes Dreieck auf blauer Kachel, und ein Firefox, der nicht der aus dem Thema ist
+    eigen = os.path.join(icons, "hicolor", "scalable", "apps")
+    os.makedirs(eigen)
+    for n, w in (("muster", '<rect width="96" height="96" rx="20" fill="#1a5fd0"/><path d="M30 20v56l46-28z" fill="#fff"/>'),
+                 ("firefox", '<circle cx="48" cy="48" r="44" fill="#0a0"/>')):
+        with open(os.path.join(eigen, n + ".svg"), "w") as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">%s</svg>' % w)
     ps = os.path.join(REPO, "programme", "pixel-symbole")
     with open(os.path.join(ps, "einrichten.sh"), encoding="utf-8") as f:
         s = f.read()
@@ -65,6 +73,7 @@ def welt(o):
     os.makedirs(apps)
     os.makedirs(heim + "/.local/share/applications")
     for wo, n, name, icon in ((apps, "firefox", "Firefox", "firefox"), (apps, "fest", "Festes Bild", "/x/y.png"),
+                              (apps, "muster", "Muster", "muster"),
                               (heim + "/.local/share/applications", "meins", "Mein AppImage", "/x/y.png")):
         with open(os.path.join(wo, n + ".desktop"), "w") as f:
             f.write("[Desktop Entry]\nType=Application\nName=%s\nExec=true\nIcon=%s\n\n[Desktop Action a]\n"
@@ -289,6 +298,36 @@ def teil_fenster(o):
         L.warten(lambda: "boskoop-eigene" in str(wer("firefox")), 8)
         ok("boskoop-eigene" in str(wer("firefox")), "ein laufendes Programm sieht das neue Icon", wer("firefox"))
 
+    # eine App als Vorlage: Entwürfe, nachbessern, zurück an die App
+    r = L.js("""const K = Knopfpresse, warte = async f => { for (let i = 0; i < 300 && !f(); i++) await new Promise(r => setTimeout(r, 30)); };
+      const alle = s => [...document.querySelectorAll(s)];
+      const farbe = async p => { const { bild } = await Heimat.ruf('vorbild', { programm: p }), i = new Image(); i.src = bild; await i.decode();
+        const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 96, 96);
+        return [i.naturalWidth, ...g.getImageData(48, 14, 1, 1).data]; };
+      K.P.geh(1); alle('#vonapp')[0].click(); await warte(() => alle('.zielwand')[0]); const namen = alle('button.ziel').map(b => b.textContent);
+      alle('button.ziel').find(b => b.textContent === 'Muster').click(); await warte(() => alle('.entwurf').length && !alle('.entwurf.leer').length);
+      const zahl = alle('.entwurf').length; alle('.entwurf')[0].click(); await warte(() => K.stand().fertig && alle('.vorher')[0]);
+      const R = K.stand().rez, stifte = alle('.stifte button').length, m = Kern.messen(R);
+      return { namen, zahl, stifte, fuer: R.fuer, farben: R.farben, kachel: R.kachel.farbe, hand: R.hand, m: [m.b, m.h, m.stuecke.length],
+        links: R.bild.map(z => z.indexOf('#')), fox: await farbe('firefox.desktop') }""")
+    ok(isinstance(r, dict) and "Muster" in r["namen"] and "Mein AppImage" not in r["namen"],
+       "Vorlage: Apps mit lesbarem Icon stehen zur Wahl", r)
+    if isinstance(r, dict):
+        ok(r["fox"] == [256, 0, 170, 0, 255], "Vorlage ist das Icon der App, nicht das aus dem Symbolthema", r["fox"])
+        ok(r["zahl"] >= 3 and r["stifte"] == len(r["farben"]) and r["hand"] == 1 and r["fuer"]["id"] == "muster.desktop",
+           "mehrere Entwürfe mit Heidis Hand", r)
+        blau = [int(r["kachel"][i:i + 2], 16) for i in (1, 3, 5)]
+        ok(max(abs(a - b) for a, b in zip(blau, (0x1a, 0x5f, 0xd0))) < 12 and r["farben"]["#"] == "#fff4dc" and
+           r["m"][2] == 1 and 9 <= r["m"][1] <= 12 and max(r["links"]) <= 2, "blaue Kachel bleibt, das Dreieck wird eine Figur", r)
+    r = L.js("""Knopfpresse.P.geh(5); await new Promise(r => setTimeout(r, 100)); document.querySelector('#gleich').click();
+      for (let i = 0; i < 300 && !document.querySelector('#eingesetzt button'); i++) await new Promise(r => setTimeout(r, 30));
+      return document.querySelector('#eingesetzt').textContent""")
+    ok("Muster trägt jetzt dein Icon" in str(r) and "muster" in E.stand(), "ein Klick, und die App trägt ihren Entwurf", r)
+    laenge = "return (await Heimat.ruf('vorbild', { programm: 'muster.desktop' })).bild.length"
+    mit = L.js(laenge)
+    L.js("await Heimat.ruf('zurueck', { namen: ['muster'] })")
+    ok(mit == L.js(laenge) and "muster" not in E.stand(), "das eigene Icon wird nicht zur Vorlage", mit)
+
     # der ganze Satz
     t = time.time()
     r = L.js("document.getElementById('fenster').close(); Knopfpresse.setze({ material: 'papier' }); await new Promise(r => "
@@ -352,10 +391,17 @@ def teil_englisch(o):
       for (const b of [...$('reiter').children]) { b.click(); await warte(60); lies(); } }
     for (const id of ['satz', 'wuerfeln', 'foto']) { $(id).click(); await warte(250); lies(); $('fenster').close(); }
     K.auswahl(); await warte(900); lies(); $('fenster').close();
+    return [...da]""")) | set(L.js(ALLE_TEXTE + """
+    const bis = async f => { for (let i = 0; i < 300 && !f(); i++) await warte(30); }, q = s => document.querySelector(s);
+    $('ansicht').click(); K.P.geh(1);
+    for (const n of ['Muster', 'Firefox']) { K.vonApp(); lies(); await bis(() => q('.zielwand')); lies();
+      [...document.querySelectorAll('button.ziel')].find(b => b.textContent === n).click(); await bis(() => q('.entwurf')); lies();
+      await bis(() => !q('.entwurf.leer')); lies(); }
+    q('.entwurf').click(); await warte(200); lies(); K.P.geh(5); await warte(80); lies(); K.auswahl({ id: 'fest.desktop' }); await warte(900); lies();
     return [...da]""")) - {""}
     deutsch = re.compile(r"[äöüßÄÖÜ„]|\b(der|die|das|ein|eine|einen|und|nicht|dein|deine|mit|von|ist|kein|keine|zum|zur|aus|bei|für|im|den|"
                          r"Schritt|Farbe|Größe|Tiefe|Licht|Regler|Knopf|Ordner|Programme|Zeile|sichern|Modul|Bild|Klick|Tipp|Zieh)\b")
-    rest = sorted(t for t in texte if deutsch.search(t) and t not in ("Festes Bild",) and "regler(" not in t)
+    rest = sorted(t for t in texte if deutsch.search(t) and not t.startswith("Festes Bild") and "regler(" not in t)
     ok(len(texte) > 330, "%d Texte gesehen" % len(texte))
     ok(not rest, "kein deutscher Text übrig", rest[:20])
     ok(any("Heidi’s hand" in t for t in texte) and "Button Press" == L.w.get_title(), "Name und Texte sind englisch", L.w.get_title())

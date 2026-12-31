@@ -6,12 +6,12 @@ const pause = () => new Promise(r => setTimeout(r));
 async function bildsatz(svg) { const b = {}; for (const p of H.pixel) b[p] = H.b64(await Ausgabe.png(svg, p)); return b; }
 const orte = () => ORTE.map(r => ({ id: 'ort:' + r.name, name: r.titel, namen: r.symbole }));
 
-async function auswahl() {
+async function auswahl(gleich) {   // gleich: das Programm, von dem die Vorlage stammt; es bekommt das Icon ohne weitere Frage
   const liste = el('div', { className: 'ziele' }), suche = el('input', { type: 'search', placeholder: 'Programm oder Ordner suchen', 'aria-label': 'Programm oder Ordner suchen' }), svg = K.svgJetzt(), mein = K.uri(svg), antwort = el('div', { id: 'eingesetzt', role: 'status' });
   liste.append(el('p', { className: 'klein', text: 'Moment, ich schaue nach, was auf deinem Mac installiert ist …' }));
   fenster('Wer bekommt dein Icon?', el('div', { className: 'zielkopf' }, el('img', { src: mein, alt: 'Dein Icon' }), el('p', { text: 'Klick an, was so aussehen soll. Das geht sofort und lässt sich jederzeit zurücknehmen. Andere Benutzer dieses Computers merken davon nichts.' })), antwort, suche, liste);
   const z = await H.ruf('ziele', { orte: orte() }); let l = z.ziele, satz = null, geht = false;
-  const nimm = async (q, karte) => {
+  const nimm = async (q, karte = el('i')) => {
     if (geht) return; geht = true; karte.classList.add('geht');
     try { satz ||= await bildsatz(svg); const st = K.stand(); await H.ruf('einsetzen', { namen: q.namen, bilder: satz, titel: st.rez.titel, ziel: q.name, rezept: st.rez, eintrag: q.eintrag || null, frisch: true }); for (const x of l) if (x.namen[0] === q.namen[0]) { x.bild = mein; x.eigen = 1; } melde(q); zeige(); }
     catch (x) { antwort.replaceChildren(el('p', { className: 'fehler', text: x?.message || 'Das hat nicht geklappt' })); }
@@ -28,6 +28,7 @@ async function auswahl() {
   };
   if (!z.bereit) return liste.replaceChildren(el('p', { className: 'fehler', text: 'Du benutzt gerade ein Symbolthema, das keine eigenen Icons kennt. Wähl in den Systemeinstellungen unter Erscheinungsbild „Pixel“ oder „Feinschliff“, dann klappt es.' }));
   suche.addEventListener('input', zeige); suche.addEventListener('keydown', e => { if (e.key === 'Enter' && suche.value.trim()) { e.preventDefault(); liste.querySelector('button.ziel:not(:disabled)')?.click(); } }); zeige(); if (matchMedia('(hover:hover)').matches) suche.focus();
+  const q = gleich && l.find(q => q.id === gleich.id); if (q?.fest) antwort.replaceChildren(el('p', { className: 'fehler', text: `${q.name} bringt sein Icon als feste Datei mit. Das lässt sich nicht tauschen.` })); else if (q) { suche.value = q.name; zeige(); await nimm(q); }
 }
 
 // ---------- der ganze Satz ----------
@@ -41,5 +42,5 @@ async function ganzerSatz(liste, knopf) {
   await H.ruf('auffrischen'); sag('Dein ganzes System trägt jetzt diesen Stil');
 }
 const alleZurueck = async () => { const n = await H.ruf('zurueck', { namen: null }); sag(n ? 'Alle Icons sind wieder die Originale' : 'Es war kein eigenes Icon eingesetzt'); return n; };
-Object.assign(K, { auswahl: () => auswahl().catch(x => sag(x?.message || 'Das hat nicht geklappt')), ganzerSatz, alleZurueck });
+Object.assign(K, { auswahl: gleich => auswahl(gleich).catch(x => sag(x?.message || 'Das hat nicht geklappt')), ganzerSatz, alleZurueck });
 }
