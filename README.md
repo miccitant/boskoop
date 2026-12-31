@@ -86,7 +86,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
   - **[Sammelalbum](programme/sammelalbum/LIESMICH.md)** wie 1984: Texte, Bilder und Links hineinziehen und wieder heraus
   - **[Knopfpresse](programme/knopfpresse/LIESMICH.md)**: in fünf Schritten ein eigenes Pixel-Icon machen und gleich für ein Programm, einen Ordner oder das ganze System benutzen
 - **43 Widgets** für den Schreibtisch und das **Fensterbrett** (wie Dashboard), in bis zu vier Größen ([alle ansehen](docs/bilder/widgets/alle.jpg))
-- **Zwei Symbolsätze:** Pixel oder „Feinschliff“, zur Wahl in der Willkommenstour und unter Erscheinungsbild
+- **Zwei Symbolsätze:** Pixel oder „Feinschliff“ (polierte Einlegearbeit), zur Wahl in der Willkommenstour und unter Erscheinungsbild
 - **Mehrere Bildschirme wie am Mac:** anstecken, anordnen, jeder hat seine Menüleiste
 - **Updatefest:** Dock, Fenster, Spürnase und Trackpad behalten ihre Mac-Anpassungen auch nach Mint-Updates. GitHub baut die angepassten Programme fertig und prüft alle 6 Stunden, ob Mint etwas Neues hat; die boskoop-Wache ist nur noch Notfallnetz ([so funktioniert's](docs/UPDATES.md))
 - **Akku-Limit:** Ladegrenze 80 % über den Apple-SMC (eigenes kleines Programm `smc-akku`), schont alte Akkus. Auch für MacBooks von 2006 bis 2008, dort über den Akku-Bus (gemessen an einem MacBook von Anfang 2008)

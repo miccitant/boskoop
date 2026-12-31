@@ -45,7 +45,7 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 
 Der Pixel-Apfel im boskoop-Logo, App-Symbol, Apfelmenü, Startbild und in den Hintergrundbildern stammt von **Heidi Trimmel**. Die Programm- und Ordnersymbole (`programme/pixel-symbole`) folgen seiner Formensprache; wo darin ein Apfel vorkommt, ist es ihr Apfel.
 
-Der zweite Symbolsatz „Feinschliff“ (`programme/feinschliff-symbole`) ist eine eigene Zeichnung von boskoop. Die Ziffern seiner Kalenderblätter sind Umrisse aus der Schrift **Inter** (SIL Open Font License 1.1, rsms.me/inter).
+Der zweite Symbolsatz „Feinschliff“ (`programme/feinschliff-symbole`, gezeichnet mit `programme/knopfpresse/web/einlage.js`) ist eine eigene Zeichnung von boskoop. Die Ziffern seiner Kalenderblätter sind Umrisse aus der Schrift **Inter** (SIL Open Font License 1.1, rsms.me/inter).
 
 Die Knopfpresse (`programme/knopfpresse`) enthält das entzerrte Foto von Heidi Trimmels Apfel-Button und seine gemessene Kontur; „Heidis Hand“ ist daran vermessen. Ihre Schrift ist **Figtree** (SIL Open Font License 1.1, Lizenz in `programme/knopfpresse/web/figtree-OFL.txt`, https://github.com/erikdkennedy/figtree).
 

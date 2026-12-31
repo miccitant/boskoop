@@ -42,7 +42,7 @@ index() { # $1 = Ordner, $2 = Name, $3 = darunterliegende Themen
     cat > "$1/index.theme" <<X
 [Icon Theme]
 Name=$2
-Comment=Ruhige, glatte boskoop-Symbole (Systemeinstellungen, Erscheinungsbild)
+Comment=Eingelegte, polierte boskoop-Symbole (Systemeinstellungen, Erscheinungsbild)
 Inherits=$3
 Directories=symbole,boskoop-eigene/scalable,$(eigene "")
 ScaledDirectories=symbole@2x,boskoop-eigene/2x,$(eigene @2x)

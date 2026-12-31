@@ -141,15 +141,57 @@ function grundFuer(F, G, platz = 0) {   // ohne eigene Kachel: der Grund, vor de
   const l = []; for (const f of GRUENDE) { const L = vonHex(f), k = F.map(x => Kern.kontrast(x, f)), d = G.map((g, i) => Math.min(ab(vonHex(F[i]), L), .4)); const v = Math.min(...k.map((x, i) => Math.min(x, 4.5) * (G[i].n < .12 ? 1.5 : 1))) * .5 + Math.min(...d) * 5 + (f === LEINWAND ? -.5 : f === TINTE ? -.9 : 0) + (f === '#232a52' ? .3 : 0); l.push([v, f]); } return l.sort((a, b) => b[0] - a[0])[platz][1];
 }
 const satt = h => { const [, a, b] = vonHex(h); return Math.hypot(a, b); };
-function entwurf(Z0, name, o) {
-  const w = [0, 1].map(k => { let a = 1e9, b = -1; Z0.F.forEach((v, i) => { if (v) { const p = k ? Math.floor(i / Z0.n) : i % Z0.n; a = Math.min(a, p); b = Math.max(b, p); } }); return b - a + 1; }), Z = dicker(Z0, Math.max(...w) / ((o.von + o.bis) / 2)), G = farben(Z0, o.farben), q = raster(Z, G, o)[0]; if (!q) return null;
+function toene(Z, G, o) {   // die Farben der App, so gelegt, dass jede vor ihrem Grund steht
   let F = G.map(g => ton(g.c)), grund = Z.kachel ? ton(Z.kachel) : grundFuer(F, G, o.platz);
   if (Z.kachel && Kern.kontrast(F[0], grund) < 1.9) { if (satt(F[0]) > .09 && satt(grund) < .05) grund = Kern.leucht(grund) < .4 && Kern.kontrast(F[0], TINTE) > 2.4 ? TINTE : LEINWAND; else F[0] = Kern.kontrast(LEINWAND, grund) > Kern.kontrast(TINTE, grund) ? LEINWAND : TINTE; }
   if (o.tausch) {   // die Farbe der App wird Kachel und die Figur hell, oder umgekehrt
     if (Z.kachel) { const alt = grund; if (satt(alt) < .05) return null; grund = Kern.kontrast(LEINWAND, alt) > 2.4 ? LEINWAND : TINTE; F = F.map(f => Kern.kontrast(f, grund) < 1.6 ? alt : f); }
     else { const i = F.reduce((b, f, j) => satt(f) * Math.sqrt(G[j].n) > satt(F[b]) * Math.sqrt(G[b].n) ? j : b, 0); if (satt(F[i]) < .06) return null; grund = F[i]; const hell = Kern.kontrast(LEINWAND, grund) > 2 ? LEINWAND : TINTE; F = F.map((f, j) => j === i || Kern.kontrast(f, grund) < 1.35 ? hell : f); if (new Set(F).size < F.length && F.length > 1) { /* zwei Teile in derselben Farbe: das kleinere bekommt die Gegenfarbe */ const k = F.lastIndexOf(hell); if (k !== i && F.indexOf(hell) !== k) F[k] = hell === LEINWAND ? TINTE : LEINWAND; } }
   }
-  const r = rezept(q, F, grund, name, o.modul); return r;
+  return { F, grund };
+}
+function entwurf(Z0, name, o) {
+  const w = [0, 1].map(k => { let a = 1e9, b = -1; Z0.F.forEach((v, i) => { if (v) { const p = k ? Math.floor(i / Z0.n) : i % Z0.n; a = Math.min(a, p); b = Math.max(b, p); } }); return b - a + 1; }), Z = dicker(Z0, Math.max(...w) / ((o.von + o.bis) / 2)), G = farben(Z0, o.farben), q = raster(Z, G, o)[0]; if (!q) return null;
+  const W = toene(Z, G, o); return W && rezept(q, W.F, W.grund, name, o.modul);
+}
+// ---------- 5. Feinschliff: dieselbe Figur, aber auf feinem Raster und so aufgeraeumt, dass jede Farbe ein legbares Stueck ist ----------
+// Der Umriss kommt aus dem Bild, geschliffen wird er spaeter von schliff.js. Hier faellt weg, was kein Stueck sein kann:
+// Farbsaeume an Kanten, Glanzlichter, Kruemel, ein Ring am Rand der Kachel. Duenne Striche werden so breit, dass eine Fuge daneben passt.
+const nachbarn = (i, n, l) => { const x = i % n; return [x ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n].filter(j => j >= 0 && j < l); };
+const offen = (F, n, r) => { const D = abstand(F, n), E = abstand(Uint8Array.from(D, d => d > r ? 0 : 1), n); return { D, O: Uint8Array.from(F, (v, i) => v && E[i] <= r * 1.1 ? 1 : 0) }; };   // was von der Flaeche bleibt, wenn ein Kreis mit Halbmesser r hineinpassen muss
+function kraeftig(L, k, n, r, verwandt) {   // duenne Teile der Farbe k: auslaufende Schattierungen gehen im verwandten Nachbarn auf, echte Striche werden 2 r breit
+  const q = Uint8Array.from(L, v => v === k ? 1 : 0), { D, O } = offen(q, n, r * .9), { T, l } = teile(n, Uint8Array.from(q, (v, i) => v && !O[i] ? 1 : 0)), S = l.map(() => ({ p: [], rand: [], grat: [], nb: {}, fest: 0 })), R2 = [];
+  for (let i = 0; i < L.length; i++) if (T[i] >= 0) { const s = S[T[i]]; let aussen = 0, hoch = 1; s.p.push(i); for (const j of nachbarn(i, n, L.length)) { if (O[j]) s.fest++; if (L[j] !== k) { aussen = 1; s.nb[L[j]] = (s.nb[L[j]] || 0) + 1; } if (D[j] > D[i]) hoch = 0; } if (aussen) s.rand.push(i); if (hoch) s.grat.push(D[i]); }
+  const zaehl = () => [teile(n, Uint8Array.from(L, v => v === k ? 1 : 0)).l.length, teile(n, Uint8Array.from(L, v => v ? 0 : 1)).l.length].join();
+  for (const s of S) {
+    const v = Object.entries(s.nb).filter(z => z[0] > 0 && verwandt(k, +z[0])).sort((a, b) => b[1] - a[1])[0]; if (v) { for (const i of s.p) L[i] = +v[0]; continue; }
+    if (s.p.length < (s.fest ? 3 * r * r : 12)) continue; const m = s.grat.sort((a, b) => a - b)[Math.floor(s.grat.length * .6)] - .5, d = r - m; if (d > .7) R2.push([s, d]);
+  }
+  for (const [s, d] of R2) for (const f of [1, .6]) {   // nur so breit, dass nichts zusammenwaechst
+    const e = d * f, R = Math.ceil(e), alt = L.slice(), vor = zaehl(); for (const i of s.rand) { const x = i % n, y = (i - x) / n; for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const u = x + a, v = y + b; if (a * a + b * b <= e * e && u >= 0 && v >= 0 && u < n && v < n) L[v * n + u] = k; } } if (zaehl() === vor) break; L.set(alt);
+  }
+}
+function kleines(Z, G) {   // kleine, klar andere Flecken (Augen, Knoepfe) hat farben() verschluckt; sind es nur wenige, bekommen sie ihre Farbe zurueck
+  const { n, F, P } = Z, fl = F.reduce((a, b) => a + b, 0), { T, l } = teile(n, Uint8Array.from(F, (v, i) => v && Math.min(...G.map(g => ab(g.c, P[i]))) > .24 ? 1 : 0)), gut = l.map((g, t) => [g, t]).filter(q => q[0] > fl * .0022 && q[0] < fl * .06); if (!gut.length || gut.length > 3 || G.length > 4) return;
+  let c = [0, 0, 0], m = 0; for (let i = 0; i < F.length; i++) if (T[i] >= 0 && gut.some(q => q[1] === T[i])) { for (let k = 0; k < 3; k++) c[k] += P[i][k]; m++; } G.push({ c: c.map(v => v / m), n: m / fl });
+}
+function feinschliff(Z, name, o) {
+  const { n, P, A } = Z, l = n * n, gr = F => { let a = 1e9, b = 1e9, c = -1, d = -1; F.forEach((v, i) => { if (v) { const x = i % n, y = (i - x) / n; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); } }); return [a, b, c - a + 1, d - b + 1]; };
+  const F0 = Z.F.slice(); if (Z.kachel) { const D = abstand(A, n), { T, l: st } = teile(n, F0), tief = st.map(() => 0), g = Math.max(...gr(A).slice(2)); F0.forEach((v, i) => { if (v) tief[T[i]] = Math.max(tief[T[i]], D[i]); }); if (tief.some(t => t > .16 * g)) F0.forEach((v, i) => { if (v && tief[T[i]] < .1 * g) F0[i] = 0; }); }
+  const Q = { ...Z, F: F0 }, g0 = Math.max(...gr(F0).slice(2)), G = farben(Q, o.farben); kleines(Q, G); const W = toene(Q, G, o); if (!W) return null;
+  const gleich = W.F.map(f => W.F.indexOf(f)), K = G.length, L = Int8Array.from(F0, (v, i) => { if (!v) return 0; let b = 9, k = 0; G.forEach((q, j) => { const d = ab(q.c, P[i]); if (d < b) { b = d; k = j; } }); return gleich[k] + 1; });
+  const fuellen = alt => { let front = []; for (let i = 0; i < l; i++) if (L[i] > 0) front.push(i); while (front.length) { const neu = []; for (const i of front) for (const j of nachbarn(i, n, l)) if (L[j] === -1) { L[j] = L[i]; neu.push(j); } front = neu; } for (let i = 0; i < l; i++) if (L[i] === -1) L[i] = alt ? alt[i] : 0; }, stuecke = k => teile(n, Uint8Array.from(L, v => v === k ? 1 : 0)), farbig = [...new Set(gleich)].map(k => k + 1);
+  if (farbig.length > 1) { const alt = L.slice(), saum = g0 * o.weich; for (const k of farbig) { const { O } = offen(Uint8Array.from(alt, v => v === k ? 1 : 0), n, saum); alt.forEach((v, i) => { if (v === k && !O[i]) L[i] = -1; }); } fuellen(alt); }
+  const fl = F0.reduce((a, b) => a + b, 0), ton_ = k => { const c = G[k - 1].c; return Math.hypot(c[1], c[2]) < .04 ? null : Math.atan2(c[2], c[1]); };
+  for (const k of farbig) { const { T, l: st } = stuecke(k), rand = st.map(() => ({})); for (let i = 0; i < l; i++) if (T[i] >= 0) for (const j of nachbarn(i, n, l)) if (L[j] !== k) rand[T[i]][L[j]] = (rand[T[i]][L[j]] || 0) + 1;   // Kruemel und Glanzlichter gehen im Nachbarn auf
+    st.forEach((g, t) => { const nb = Object.entries(rand[t]).filter(q => q[0] > 0).sort((a, b) => b[1] - a[1])[0], a = ton_(k), b = nb && ton_(+nb[0]), wieder = a != null && b != null && Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < .5; if (g < fl * (nb ? wieder ? o.schatten : .009 : .006)) for (let i = 0; i < l; i++) if (T[i] === t) L[i] = nb ? +nb[0] : 0; }); }
+  { const { T, l: st } = teile(n, Uint8Array.from(L, v => v ? 0 : 1)); for (let i = 0; i < l; i++) if (T[i] >= 0 && st[T[i]] < fl * .005) L[i] = -1; fuellen(); }   // Nadelstiche im Grund schliessen
+  const viel = k => L.reduce((s, v) => s + (v === k), 0), verwandt = (a, b) => { const p = ton_(a), q = ton_(b); return p == null || q == null ? p === q && Math.abs(G[a - 1].c[0] - G[b - 1].c[0]) < .3 : Math.abs(Math.atan2(Math.sin(p - q), Math.cos(p - q))) < .35; };
+  for (const k of farbig.map(k => [viel(k), k]).sort((a, b) => b[0] - a[0])) if (k[0]) kraeftig(L, k[1], n, g0 * o.strich / o.gross / 2, verwandt);
+  const [x0, y0, w, h] = gr(L); if (w < 1 || w > n) return null; const c = Math.max(w, h) / o.raster, nx = Math.min(64, Math.ceil(w / c - .01)), ny = Math.min(64, Math.ceil(h / c - .01)), B = [], ox = x0 - (nx * c - w) / 2, oy = y0 - (ny * c - h) / 2;
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const z = new Float32Array(K + 1); for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) { const u = Math.floor(ox + (x + (a + .5) / 4) * c), v = Math.floor(oy + (y + (b + .5) / 4) * c); z[u < 0 || v < 0 || u >= n || v >= n ? 0 : L[v * n + u]]++; } let k = 0; if (z[0] < 8) for (let j = 1; j <= K; j++) if (!k || z[j] > z[k]) k = j; B.push(k); }
+  const F = W.F, zahl = F.map((_, k) => B.filter(v => v === k + 1).length), rei = F.map((_, k) => k).filter(k => zahl[k]).sort((a, b) => zahl[b] - zahl[a]), Zei = '#ox+*=', zei = Object.fromEntries(rei.map((k, i) => [k + 1, Zei[i]])); if (!rei.length) return null;
+  return { name: 'vorlage', titel: name, bild: Array.from({ length: ny }, (_, y) => B.slice(y * nx, y * nx + nx).map(v => v ? zei[v] : '.').join('')), farben: Object.fromEntries(rei.map((k, i) => [Zei[i], F[k]])), kachel: { form: 'rund', farbe: W.grund }, modul: Math.round((o.gross > 100 && Z.kachel && huelle(F0, n) > .88 ? 100 : o.gross) / Math.max(nx, ny) * 1000) / 1000, hand: 0, material: 'einlage', licht: 60 };
 }
 // Ein weiterer Stil haengt sich hier an: zerlegen() liefert Figur, Farben und Kachel ohne jeden Stil, eine Art mit eigenem
 // zeichne(Z, name, art) macht daraus ihr Rezept. Ohne zeichne gilt entwurf(), also Heidis Hand.
@@ -159,6 +201,12 @@ const ARTEN = [
   { text: 'Große Kästchen', von: 7, bis: 9, farben: 2, modul: 10.5 },
   { text: 'Kleine Kästchen', von: 13, bis: 15, farben: 4, platz: 1 }
 ];
-return { zerlegen, entwurf, ARTEN };
+const FEIN = [
+  { text: 'Wie der Feinschliff-Satz', zeichne: feinschliff, raster: 44, farben: 3, weich: .02, strich: 6, schatten: .16, gross: 92 },
+  { text: 'Farben getauscht', zeichne: feinschliff, raster: 44, farben: 3, weich: .025, strich: 6, schatten: .16, gross: 92, tausch: 1 },
+  { text: 'Randvoll', zeichne: feinschliff, raster: 44, farben: 3, weich: .02, strich: 6, schatten: .16, gross: 120 },
+  { text: 'Ganz ruhig', zeichne: feinschliff, raster: 36, farben: 2, weich: .04, strich: 6.5, schatten: .3, gross: 88, platz: 1 }
+];
+return { zerlegen, entwurf, ARTEN, FEIN };
 })();
 if (typeof module !== 'undefined') module.exports = Vorlage;

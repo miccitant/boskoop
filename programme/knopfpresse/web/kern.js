@@ -189,7 +189,7 @@ function apfel(e, R) {
 }
 
 // ---------- Rezept ----------
-const VORGABE = { name: 'neu', bild: [], farben: { '#': '#fff4dc', o: '#dc7a2f' }, kachel: { form: 'rund', farbe: '#2357b6' }, modul: 8, versatz: 1, hand: 0, fein: {}, ecke: 0, spalt: 0, modulform: 'quadrat', material: 'flach', tiefe: .5, licht: 135, mod: {}, extra: [], code: '', regler: {} };
+const VORGABE = { name: 'neu', bild: [], farben: { '#': '#fff4dc', o: '#dc7a2f' }, kachel: { form: 'rund', farbe: '#2357b6' }, modul: 8, versatz: 1, hand: 0, fein: {}, ecke: 0, spalt: 0, modulform: 'quadrat', material: 'flach', tiefe: .5, licht: 135, fuge: 8, schliff: 1, mod: {}, extra: [], code: '', regler: {} };
 const voll = r => ({ ...VORGABE, ...r, kachel: { ...VORGABE.kachel, ...r.kachel }, fein: { ...r.fein }, mod: r.mod || {}, extra: r.extra || [] });
 function ursprung(R) {
   if (R.ox != null) return [R.ox, R.oy];
@@ -256,8 +256,8 @@ function teile(R) {
   }
   return { ox, oy, lagen: [...hin, ...ebenen(R, R.bild, R.farben, S, ox, oy), ...vor] };
 }
-function svg(rezept) {
-  const R = voll(rezept), k = R.kachel, { lagen, ox, oy } = teile(R), ohne = k.form === 'keine', T = farbe(k.farbe), U = farbe(k.farbe2 || k.farbe);
+function svg(rezept, eilig) {
+  const R = voll(rezept); if (R.material === 'einlage') return (typeof Schliff !== 'undefined' ? Schliff : require('./schliff.js')).svg(R, eilig); const k = R.kachel, { lagen, ox, oy } = teile(R), ohne = k.form === 'keine', T = farbe(k.farbe), U = farbe(k.farbe2 || k.farbe);
   if (R.material === 'flach' && (k.form === 'rund' && (k.radius ?? 104) === 104 || ohne) && !R.dreh && ['halb', 'band', undefined, 'keine'].includes(k.teilung)) {   // genau wie heidi.py
     let s = KOPF;
     if (!ohne) {
@@ -340,7 +340,7 @@ function svg(rezept) {
   if (R.dreh) b = b.replace(/^/, `<g transform="rotate(${+R.dreh} 256 256)">`) + '</g>';
   return KOPF + `<defs>${defs}</defs>` + b + (R.rohsvg || '') + '</svg>';
 }
-const MATERIALIEN = { flach: 'Flach', button: 'Button', papier: 'Papier', linol: 'Linoldruck', klotz: 'Klotz', baustein: 'Baustein', knete: 'Knete', strick: 'Strick', kreuzstich: 'Kreuzstich', glas: 'Glas', neon: 'Neon' };
+const MATERIALIEN = { flach: 'Flach', einlage: 'Einlegearbeit', button: 'Button', papier: 'Papier', linol: 'Linoldruck', klotz: 'Klotz', baustein: 'Baustein', knete: 'Knete', strick: 'Strick', kreuzstich: 'Kreuzstich', glas: 'Glas', neon: 'Neon' };
 
 // ---------- Pruefung: sieben gemessene Regeln und drei neue ----------
 function messen(rezept) {
@@ -360,7 +360,7 @@ function messen(rezept) {
 function pruefen(rezept) {
   const R = voll(rezept), m = messen(R); if (!m) return [];
   const p = (id, name, stufe, wert, tipp) => ({ id, name, stufe, wert, tipp }), de = (v, n = 0) => v.toFixed(n).replace('.', ',');
-  return [
+  const l = [
     p('modul', 'Ein Modul', R.modul >= 6.5 ? 2 : R.modul >= 4.5 ? 1 : 0, `${m.eins} von ${m.kanten} Kanten sind genau ein Modul lang`, 'Unter 6,5 Einheiten verschwinden Stufen bei 16 Pixeln.'),
     p('gerade', 'Keine lange Gerade', m.lang <= 4 ? 2 : m.lang <= 11 && m.lang / Math.max(m.b, m.h) <= 1 && m.lang < 9 ? 1 : 0, `längste Kante ${m.lang} Module, beim Apfel sind es 3`, 'Eine Kerbe oder Stufe bringt den Umriss in Bewegung.'),
     p('masse', 'Eine Masse', m.kern >= .9 && m.stuecke.length <= 4 ? 2 : m.kern >= .7 ? 1 : 0, `${de(m.kern * 100)} % hängen zusammen, ${m.stuecke.length} ${m.stuecke.length === 1 ? 'Teil' : 'Teile'}`, 'Höchstens zwei, drei lose Module, wie der Stiel des Apfels.'),
@@ -371,6 +371,7 @@ function pruefen(rezept) {
     p('gewicht', 'Gleiches Gewicht', m.gewicht >= .26 && m.gewicht <= .56 ? 2 : m.gewicht >= .18 && m.gewicht <= .66 ? 1 : 0, `Figur füllt ${de(m.gewicht * 100)} % der Kachel`, 'Zwischen 26 und 56 % wirken alle Icons im Dock gleich schwer.'),
     p('raster', 'Trifft die Bildpunkte', m.raster[0] && m.raster[1] && Math.abs(R.modul - 8) < .01 ? 2 : m.raster[0] || m.raster[1] ? 1 : 0, m.raster[0] && m.raster[1] && Math.abs(R.modul - 8) < .01 ? 'bei 16 Pixeln sitzt jedes Modul auf einem Bildpunkt' : 'bei 16 Pixeln fallen Kanten zwischen zwei Bildpunkte', 'Die Figur auf ganze Module schieben.'),
   ];
+  return R.material === 'einlage' ? l.filter(q => ['farbe', 'kontrast', 'gewicht'].includes(q.id)) : l;   // die uebrigen Regeln messen Kaestchen, und die sind hier weggeschliffen
 }
 const setz = (bild, x, y, c) => bild.map((r, j) => j === y ? r.slice(0, x) + c + r.slice(x + 1) : r);
 function beheben(rezept, id) {
@@ -458,7 +459,7 @@ function bewegen(R, art, t) {
   }
   return { ...R, mod };
 }
-return { svg, voll, messen, pruefen, beheben, laufen, bewegen, ursprung, zellen, kontrast, misch, hell, hsl, leucht, wuerfel, teile, md5, setzKontur: k => { KONTUR = k; }, MATERIALIEN, BEWEGUNGEN, KACHELN, MODULFORMEN, ZEICHEN, VORGABE, HAND };
+return { svg, voll, messen, pruefen, beheben, laufen, bewegen, ursprung, zellen, umrisse, kachelpfad: k => k.form === 'stufen' ? stufenkachel(voll({ hand: 0, versatz: 0 })) : kachelpfad(k), kontrast, misch, hell, hsl, leucht, wuerfel, teile, md5, setzKontur: k => { KONTUR = k; }, MATERIALIEN, BEWEGUNGEN, KACHELN, MODULFORMEN, ZEICHEN, VORGABE, HAND };
 }
 const Kern = KernBau();
 if (typeof module !== 'undefined') module.exports = Kern;
