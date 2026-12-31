@@ -94,10 +94,16 @@ AUF_MS, ZU_MS, BLAETTERN_MS, ORDNER_MS = 240, 170, 320, 200
 # Programme, die am Mac oben stehen (nicht im Ordner "Andere"), obwohl sie zu System/Einstellungen gehoeren
 OBEN = {"boskoop-einstellungen", "timeshift-gtk", "mintinstall", "boskoop-appstore", "boskoop-hilfen",
         "org.gnome.Software", "boskoop-akku", "boskoop-akku-limit"}
-# reine Einstellungs-Fenster von Xfce: nicht im Raster (am Mac sind das Bereiche der Systemeinstellungen),
+# Einstellungs-Fenster von Xfce: nicht im Raster (am Mac sind das Bereiche der Systemeinstellungen),
 # die Suche findet sie trotzdem
 NUR_SUCHE = ("X-XFCE-SettingsDialog", "X-XFCE-HardwareSettings", "X-XFCE-PersonalSettings",
-             "X-XFCE-SystemSettings", "X-GNOME-PersonalSettings")
+             "X-XFCE-SystemSettings", "X-GNOME-PersonalSettings",
+             "X-Xfce-Toplevel")   # Abmelden und die Stellvertreter "Webbrowser", "E-Mail" ... fuer die Standardprogramme
+# Hauptkategorien von freedesktop.org fuer Programme. Steht ein Eintrag nur unter "Settings" und unter keiner
+# davon, ist er ein Einstellungs-Fenster und kein Programm: ebenfalls nur in der Suche
+PROGRAMM_KATEGORIEN = {"AudioVideo", "Audio", "Video", "Development", "Education", "Game", "Graphics", "Network",
+                       "Office", "Science", "System", "Utility"}
+NUR_SUCHE_ID = {"org.kde.kdeconnect.nonplasma"}   # nur das Leistensymbol von KDE Connect
 NIE = {"boskoop-programme", "xfce4-appfinder", "org.xfce.appfinder", "xfce4-run"}
 # Loeschen wie am Mac: lange druecken -> Symbole wackeln (Grad, Schwingungen pro Sekunde), × in der Ecke
 LANG_MS, WACKEL_GRAD, WACKEL_HZ, WEG_MS, FRAGE_MS = 520, 1.4, 3.6, 260, 140
@@ -264,10 +270,13 @@ class Programm:
         teile += info.get_keywords() or []
         teile += extra
         self.such = [t.lower() for t in teile if t]
-        kat = info.get_categories() or ""
-        self.nur_suche = any(k in kat.split(";") for k in NUR_SUCHE)
-        self.andere = (not self.nur_suche and self.id not in OBEN and
-                       any(k in kat.split(";") for k in ("System", "Settings")))
+        kat = set((info.get_categories() or "").split(";"))
+        self.kein_programm = "Screensaver" in kat   # Motive des Bildschirmschoners: weder Raster noch Suche
+        einstellung = "Settings" in kat and not kat & PROGRAMM_KATEGORIEN
+        # Terminal=true: Befehle fuers Terminal (htop, Vim ...), am Mac stehen die auch nicht im Launchpad
+        self.nur_suche = bool(kat & set(NUR_SUCHE)) or self.id in NUR_SUCHE_ID or (
+            self.id not in OBEN and (einstellung or info.get_boolean("Terminal")))
+        self.andere = not self.nur_suche and self.id not in OBEN and bool(kat & {"System", "Settings"})
 
     def treffer(self, text):
         """0 = kein Treffer, sonst je hoeher desto besser"""
@@ -297,7 +306,7 @@ def programme_laden():
         if not isinstance(info, Gio.DesktopAppInfo) or not info.should_show():
             continue
         p = Programm(info, extra.get((info.get_id() or "")[:-8], []))
-        if p.id in NIE or p.id in gesehen:
+        if p.id in NIE or p.id in gesehen or p.kein_programm:
             continue
         gesehen.add(p.id)
         alle.append(p)

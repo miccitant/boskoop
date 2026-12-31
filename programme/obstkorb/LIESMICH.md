@@ -10,6 +10,10 @@ Programm, das aussieht und sich anfühlt wie Launchpad:
 - **Suchfeld oben**, gleich bereit: einfach tippen. Findet auch Mac-Namen aus der Lupe („Safari“, „Vorschau“ …) und die
   Einstellungsfenster von Xfce, die nicht im Raster stehen. Pfeiltasten wählen, ⏎ startet, esc leert bzw. schließt.
 - **Ordner „Andere“** mit den Systemwerkzeugen (wie am Mac). Klick öffnet ihn, Klick daneben oder esc schließt ihn.
+- **Nur echte Programme:** Motive des Bildschirmschoners (Kategorie `Screensaver`) erscheinen gar nicht, auch nicht in
+  der Lupe. Reine Einstellungsfenster (`Settings` ohne eine Programm-Kategorie), Terminal-Befehle (`Terminal=true`), Abmelden und Xfces Stellvertreter
+  wie „Webbrowser“ (`X-Xfce-Toplevel`)
+  stehen nicht im Raster, die Suche findet sie. Ausnahmen: `OBEN` in `boskoop-obstkorb`. Prüfen: `pruefen-liste.py`.
 - **Umordnen:** Symbol ziehen, die anderen rücken weich zur Seite; am Rand kurz warten blättert weiter. Die Reihenfolge
   steht in `~/.config/boskoop/obstkorb.json` (löschen = wieder alphabetisch). Neue Programme kommen ans Ende.
 - **Ins Dock legen** wie am Mac: ein Symbol ganz nach unten ziehen, dann kommt das Dock über den Obstkorb und nimmt
