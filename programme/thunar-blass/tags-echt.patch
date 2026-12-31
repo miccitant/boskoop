@@ -1,0 +1,918 @@
+diff --git thunar/thunar-action-manager.c thunar/thunar-action-manager.c
+index 2ea161d..8c95b8d 100644
+--- thunar/thunar-action-manager.c
++++ thunar/thunar-action-manager.c
+@@ -1770,7 +1770,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+         if (thunar_file_is_trash (parent))
+           return NULL;
+         item = xfce_gtk_menu_item_new_from_action_entry (action_entry, G_OBJECT (action_mgr), GTK_MENU_SHELL (menu));
+-        gtk_widget_set_sensitive (item, thunar_file_is_writable (parent) && !action_mgr->is_searching);
++        gtk_widget_set_sensitive (item, thunar_file_is_writable (parent) && !action_mgr->is_searching
++                                        && !thunar_g_file_is_boskoop_tag (thunar_file_get_file (parent)));
+         return item;
+ 
+       case THUNAR_ACTION_MANAGER_ACTION_CREATE_DOCUMENT:
+@@ -1783,7 +1784,8 @@ thunar_action_manager_append_menu_item (ThunarActionManager       *action_mgr,
+         item = xfce_gtk_menu_item_new_from_action_entry (action_entry, G_OBJECT (action_mgr), GTK_MENU_SHELL (menu));
+         submenu = thunar_action_manager_create_document_submenu_new (action_mgr);
+         gtk_menu_item_set_submenu (GTK_MENU_ITEM (item), submenu);
+-        gtk_widget_set_sensitive (item, thunar_file_is_writable (parent) && !action_mgr->is_searching);
++        gtk_widget_set_sensitive (item, thunar_file_is_writable (parent) && !action_mgr->is_searching
++                                        && !thunar_g_file_is_boskoop_tag (thunar_file_get_file (parent)));
+         return item;
+ 
+       case THUNAR_ACTION_MANAGER_ACTION_CUT:
+@@ -2261,6 +2263,17 @@ thunar_action_manager_action_properties (ThunarActionManager *action_mgr)
+ 
+ 
+ 
++/* boskoop: with a colour tag open, duplicates and links go next to the original, like in the Finder */
++static GFile *
++boskoop_neben_original (ThunarActionManager *action_mgr)
++{
++  if (action_mgr->parent_folder != NULL && thunar_g_file_is_boskoop_tag (thunar_file_get_file (action_mgr->current_directory)))
++    return thunar_file_get_file (action_mgr->parent_folder);
++  return thunar_file_get_file (action_mgr->current_directory);
++}
++
++
++
+ static gboolean
+ thunar_action_manager_action_make_link (ThunarActionManager *action_mgr)
+ {
+@@ -2284,7 +2297,7 @@ thunar_action_manager_action_make_link (ThunarActionManager *action_mgr)
+    */
+   application = thunar_application_get ();
+   thunar_application_link_into (application, action_mgr->widget, g_files,
+-                                thunar_file_get_file (action_mgr->current_directory), THUNAR_OPERATION_LOG_OPERATIONS, action_mgr->new_files_created_closure);
++                                boskoop_neben_original (action_mgr), THUNAR_OPERATION_LOG_OPERATIONS, action_mgr->new_files_created_closure);
+   g_object_unref (G_OBJECT (application));
+   g_list_free (g_files);
+ 
+@@ -2316,7 +2329,7 @@ thunar_action_manager_action_duplicate (ThunarActionManager *action_mgr)
+        */
+       application = thunar_application_get ();
+       thunar_application_copy_into (application, action_mgr->widget, files_to_process,
+-                                    thunar_file_get_file (action_mgr->current_directory), THUNAR_OPERATION_LOG_OPERATIONS, action_mgr->new_files_created_closure);
++                                    boskoop_neben_original (action_mgr), THUNAR_OPERATION_LOG_OPERATIONS, action_mgr->new_files_created_closure);
+       g_object_unref (G_OBJECT (application));
+ 
+       /* clean up */
+@@ -2786,6 +2799,10 @@ boskoop_neuer_ordner (ThunarActionManager *action_mgr)
+       && thunar_file_is_writable (action_mgr->single_folder))
+     ziel = action_mgr->single_folder;
+ 
++  /* boskoop: a colour tag is no place for new folders */
++  if (thunar_g_file_is_boskoop_tag (thunar_file_get_file (ziel)))
++    return TRUE;
++
+   name = thunar_util_next_new_file_name (ziel, _("New Folder"), THUNAR_NEXT_FILE_NAME_MODE_NEW);
+   path_list.data = g_file_resolve_relative_path (thunar_file_get_file (ziel), name);
+   path_list.next = path_list.prev = NULL;
+@@ -2827,6 +2844,10 @@ thunar_action_manager_action_create_folder (ThunarActionManager *action_mgr)
+   if (!THUNAR_IS_TREE_VIEW (action_mgr->widget) && boskoop_neuer_ordner (action_mgr))
+     return TRUE;
+ 
++  /* boskoop: a colour tag is no place for new folders */
++  if (thunar_g_file_is_boskoop_tag (thunar_file_get_file (action_mgr->current_directory)))
++    return TRUE;
++
+   /* ask the user to enter a name for the new folder */
+   generated_name = thunar_util_next_new_file_name (action_mgr->current_directory, _("New Folder"), THUNAR_NEXT_FILE_NAME_MODE_NEW);
+   name = thunar_dialogs_show_create (action_mgr->widget,
+@@ -2875,7 +2896,8 @@ thunar_action_manager_action_create_document (ThunarActionManager *action_mgr,
+ 
+   _thunar_return_val_if_fail (THUNAR_IS_ACTION_MANAGER (action_mgr), FALSE);
+ 
+-  if (thunar_file_is_trash (action_mgr->current_directory) || action_mgr->is_searching)
++  if (thunar_file_is_trash (action_mgr->current_directory) || action_mgr->is_searching
++      || thunar_g_file_is_boskoop_tag (thunar_file_get_file (action_mgr->current_directory)))
+     return TRUE;
+ 
+   template_file = g_object_get_qdata (G_OBJECT (menu_item), thunar_action_manager_file_quark);
+@@ -3576,7 +3598,8 @@ thunar_action_manager_append_open_section (ThunarActionManager *action_mgr,
+     }
+ 
+   /* active while searching and while in 'recent:///' */
+-  if (action_mgr->n_files_to_process > 0 && (action_mgr->is_searching || thunar_file_is_recent (action_mgr->current_directory)))
++  if (action_mgr->n_files_to_process > 0 && (action_mgr->is_searching || thunar_file_is_recent (action_mgr->current_directory)
++                                             || thunar_g_file_is_boskoop_tag (thunar_file_get_file (action_mgr->current_directory))))
+     thunar_action_manager_append_menu_item (action_mgr, GTK_MENU_SHELL (menu), THUNAR_ACTION_MANAGER_ACTION_OPEN_LOCATION, FALSE);
+ 
+   if (G_LIKELY (applications != NULL))
+diff --git thunar/thunar-application.c thunar/thunar-application.c
+index 9c29f03..f110f27 100644
+--- thunar/thunar-application.c
++++ thunar/thunar-application.c
+@@ -2256,6 +2256,13 @@ thunar_application_copy_into (ThunarApplication       *application,
+   _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
+   _thunar_return_if_fail (G_IS_FILE (target_file));
+ 
++  /* boskoop: files put into a colour tag get that tag, they stay where they are */
++  if (thunar_g_file_is_boskoop_tag (target_file))
++    {
++      thunar_g_file_boskoop_tag_geben (target_file, source_file_list);
++      return;
++    }
++
+   target_folder = thunar_file_get (target_file , NULL);
+   if (target_folder != NULL)
+     {
+@@ -2329,6 +2336,13 @@ thunar_application_link_into (ThunarApplication      *application,
+   _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
+   _thunar_return_if_fail (G_IS_FILE (target_file));
+ 
++  /* boskoop: files put into a colour tag get that tag, they stay where they are */
++  if (thunar_g_file_is_boskoop_tag (target_file))
++    {
++      thunar_g_file_boskoop_tag_geben (target_file, source_file_list);
++      return;
++    }
++
+   /* generate a title for the progress dialog */
+   display_name = thunar_file_cached_display_name (target_file);
+   title = g_strdup_printf (_("Creating symbolic links in \"%s\"..."), display_name);
+@@ -2379,6 +2393,13 @@ thunar_application_move_into (ThunarApplication      *application,
+   _thunar_return_if_fail (THUNAR_IS_APPLICATION (application));
+   _thunar_return_if_fail (target_file != NULL);
+ 
++  /* boskoop: files put into a colour tag get that tag, they stay where they are */
++  if (thunar_g_file_is_boskoop_tag (target_file))
++    {
++      thunar_g_file_boskoop_tag_geben (target_file, source_file_list);
++      return;
++    }
++
+   /* boskoop: folders the system needs stay where they are (a drop onto their own parent changes nothing) */
+   for (GList* lp = source_file_list; lp != NULL; lp = lp->next)
+     {
+diff --git thunar/thunar-column-view.c thunar/thunar-column-view.c
+index d9341fe..ab3086c 100644
+--- thunar/thunar-column-view.c
++++ thunar/thunar-column-view.c
+@@ -28,6 +28,7 @@
+ #include <thunar/thunar-gtk-extensions.h>
+ #include <thunar/thunar-icon-factory.h>
+ #include <thunar/thunar-icon-renderer.h>
++#include <thunar/thunar-gio-extensions.h>
+ #include <thunar/thunar-list-model.h>
+ #include <thunar/thunar-private.h>
+ #include <thunar/thunar-preferences.h>
+@@ -973,11 +974,44 @@ spalte_set_markiert (Spalte     *s,
+ 
+ 
+ 
++/* boskoop: with a colour tag on the left, @ordner itself or the folder above it that has the tag, or NULL.
++ * The folder already open in the first column goes first. */
++static ThunarFile *
++spalten_im_tag (ThunarColumnView *view,
++                ThunarFile       *ordner)
++{
++  GFile      *tag;
++  Spalte     *erste = view->vorfahren != NULL ? view->vorfahren->data : NULL;
++  ThunarFile *datei;
++
++  if (view->wurzel == NULL || view->wurzel == ordner)
++    return NULL;
++  tag = thunar_file_get_file (view->wurzel);
++  if (thunar_shortcuts_model_boskoop_farbe (tag) == NULL)
++    return NULL;
++
++  if (erste != NULL && erste->ordner == view->wurzel && erste->markiert != NULL
++      && (erste->markiert == ordner || thunar_file_is_ancestor (ordner, erste->markiert))
++      && thunar_g_file_boskoop_tag_hat (tag, thunar_file_get_file (erste->markiert)))
++    return g_object_ref (erste->markiert);
++
++  datei = g_object_ref (ordner);
++  while (datei != NULL && !thunar_g_file_boskoop_tag_hat (tag, thunar_file_get_file (datei)))
++    {
++      ThunarFile *eltern = thunar_file_get_parent (datei, NULL);
++      g_object_unref (datei);
++      datei = eltern;
++    }
++  return datei;
++}
++
++
++
+ /* rebuild the columns left of the real view after the folder changed */
+ static void
+ thunar_column_view_directory_changed (ThunarColumnView *view)
+ {
+-  ThunarFile *current, *ordner;
++  ThunarFile *current, *ordner, *im_tag;
+   GList      *kette = NULL, *lp, *alt;
+   Spalte     *s;
+   gint        n = 0;
+@@ -997,8 +1031,10 @@ thunar_column_view_directory_changed (ThunarColumnView *view)
+     }
+ 
+   /* the leftmost column stays while we move below it, like the Finder;
+-   * boskoop: a colour tag starts its own row of columns, the folders it lives in stay out of sight */
+-  if (view->wurzel == NULL || (view->wurzel != current && !thunar_file_is_ancestor (current, view->wurzel))
++   * boskoop: a colour tag starts its own row of columns, the folders it lives in stay out of sight;
++   * the tagged folders opened from there live elsewhere but stay to the right of the tag */
++  im_tag = spalten_im_tag (view, current);
++  if (view->wurzel == NULL || (view->wurzel != current && im_tag == NULL && !thunar_file_is_ancestor (current, view->wurzel))
+       || thunar_shortcuts_model_boskoop_farbe (thunar_file_get_file (current)) != NULL)
+     {
+       g_clear_object (&view->wurzel);
+@@ -1008,15 +1044,17 @@ thunar_column_view_directory_changed (ThunarColumnView *view)
+   /* folders from the root down to the parent of the current folder */
+   if (current != view->wurzel)
+     {
+-      ordner = thunar_file_get_parent (current, NULL);
++      ordner = current == im_tag ? g_object_ref (view->wurzel) : thunar_file_get_parent (current, NULL);
+       while (ordner != NULL)
+         {
+           kette = g_list_prepend (kette, ordner);
+           if (ordner == view->wurzel)
+             break;
+-          ordner = thunar_file_get_parent (ordner, NULL);
++          ordner = ordner == im_tag ? g_object_ref (view->wurzel) : thunar_file_get_parent (ordner, NULL);
+         }
+     }
++  if (im_tag != NULL)
++    g_object_unref (im_tag);
+ 
+   /* keep the columns that stay the same, replace the rest */
+   alt = view->vorfahren;
+@@ -1376,7 +1414,9 @@ thunar_column_view_key_press (GtkWidget        *tree,
+       current = thunar_navigator_get_current_directory (THUNAR_NAVIGATOR (view));
+       if (current != NULL && current != view->wurzel)
+         {
+-          parent = thunar_file_get_parent (current, NULL);
++          /* the column on the left, which is not the parent folder when a colour tag is open */
++          parent = view->vorfahren != NULL ? g_object_ref (((Spalte *) g_list_last (view->vorfahren)->data)->ordner)
++                                           : thunar_file_get_parent (current, NULL);
+           if (parent != NULL)
+             {
+               g_object_ref (current);
+diff --git thunar/thunar-file.c thunar/thunar-file.c
+index 85f8c70..7917e15 100644
+--- thunar/thunar-file.c
++++ thunar/thunar-file.c
+@@ -1962,6 +1962,9 @@ thunar_file_rename (ThunarFile   *file,
+   /* check if we succeeded */
+   if (renamed_file != NULL)
+     {
++      /* boskoop: the colour tags follow */
++      thunar_g_file_boskoop_tags_folgen (file->gfile, renamed_file);
++
+       /* notify the file is renamed */
+       thunar_file_monitor_moved (file, renamed_file);
+ 
+diff --git thunar/thunar-folder.c thunar/thunar-folder.c
+index fb128f9..2ac3bca 100644
+--- thunar/thunar-folder.c
++++ thunar/thunar-folder.c
+@@ -26,6 +26,7 @@
+ 
+ #include <thunar/thunar-file-monitor.h>
+ #include <thunar/thunar-folder.h>
++#include <thunar/thunar-gio-extensions.h>
+ #include <thunar/thunar-gobject-extensions.h>
+ #include <thunar/thunar-io-jobs.h>
+ #include <thunar/thunar-job.h>
+@@ -121,6 +122,10 @@ struct _ThunarFolder
+   ThunarFileMonitor *file_monitor;
+ 
+   GFileMonitor      *monitor;
++
++  /* boskoop: a colour tag watches the tagged files, they live in other folders */
++  gboolean           ist_tag;
++  GList             *tag_waechter;
+ };
+ 
+ 
+@@ -134,12 +139,80 @@ G_DEFINE_TYPE (ThunarFolder, thunar_folder, G_TYPE_OBJECT)
+ 
+ 
+ 
++static void
++thunar_folder_tag_waechter_beenden (ThunarFolder *folder)
++{
++  for (GList *lp = folder->tag_waechter; lp != NULL; lp = lp->next)
++    {
++      g_signal_handlers_disconnect_by_data (lp->data, folder);
++      g_file_monitor_cancel (lp->data);
++      g_object_unref (lp->data);
++    }
++  g_list_free (folder->tag_waechter);
++  folder->tag_waechter = NULL;
++}
++
++
++
++static void
++thunar_folder_tag_datei_geaendert (GFileMonitor     *monitor,
++                                   GFile            *event_file,
++                                   GFile            *other_file,
++                                   GFileMonitorEvent event_type,
++                                   ThunarFolder     *folder)
++{
++  switch (event_type)
++    {
++    case G_FILE_MONITOR_EVENT_RENAMED:
++    case G_FILE_MONITOR_EVENT_MOVED_OUT:
++    case G_FILE_MONITOR_EVENT_MOVED_IN:
++    case G_FILE_MONITOR_EVENT_DELETED:
++    case G_FILE_MONITOR_EVENT_CREATED:
++      /* the links follow a renamed file (see the shortcuts model), then look again */
++      thunar_folder_reload (folder, FALSE);
++      break;
++
++    default:
++      for (GList *lp = folder->files; lp != NULL; lp = lp->next)
++        if (g_file_equal (event_file, thunar_file_get_file (lp->data)))
++          {
++            thunar_file_reload (lp->data);
++            break;
++          }
++      break;
++    }
++}
++
++
++
++static void
++thunar_folder_tag_bewachen (ThunarFolder *folder)
++{
++  GList *ziele = thunar_g_file_boskoop_tag_ziele (thunar_file_get_file (folder->corresponding_file));
++
++  thunar_folder_tag_waechter_beenden (folder);
++  for (GList *lp = ziele; lp != NULL; lp = lp->next)
++    {
++      GFileMonitor *monitor = g_file_monitor_file (lp->data, G_FILE_MONITOR_WATCH_MOVES, NULL, NULL);
++
++      if (monitor == NULL)
++        continue;
++      g_signal_connect (monitor, "changed", G_CALLBACK (thunar_folder_tag_datei_geaendert), folder);
++      folder->tag_waechter = g_list_prepend (folder->tag_waechter, monitor);
++    }
++  g_list_free_full (ziele, g_object_unref);
++}
++
++
++
+ static void
+ thunar_folder_constructed (GObject *object)
+ {
+   ThunarFolder *folder = THUNAR_FOLDER (object);
+   GError       *error  = NULL;
+ 
++  folder->ist_tag = thunar_g_file_is_boskoop_tag (thunar_file_get_file (folder->corresponding_file));
++
+   folder->monitor = g_file_monitor_directory (thunar_file_get_file (folder->corresponding_file),
+                                               G_FILE_MONITOR_WATCH_MOVES, NULL, &error);
+ 
+@@ -308,6 +381,8 @@ thunar_folder_finalize (GObject *object)
+   g_signal_handlers_disconnect_matched (folder->file_monitor, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, folder);
+   g_object_unref (folder->file_monitor);
+ 
++  thunar_folder_tag_waechter_beenden (folder);
++
+   /* disconnect from the file alteration monitor */
+   if (G_LIKELY (folder->monitor != NULL))
+     {
+@@ -581,6 +656,9 @@ thunar_folder_finished (ExoJob       *job,
+         }
+     }
+ 
++  if (folder->ist_tag)
++    thunar_folder_tag_bewachen (folder);
++
+   /* schedule a reload of the file information of all files if requested */
+   if (folder->reload_info)
+     {
+@@ -755,6 +833,17 @@ thunar_folder_monitor (GFileMonitor     *monitor,
+   _thunar_return_if_fail (THUNAR_IS_FILE (folder->corresponding_file));
+   _thunar_return_if_fail (G_IS_FILE (event_file));
+ 
++  /* boskoop: in a colour tag the events are about the links, the list holds the files they lead to */
++  if (folder->ist_tag && !g_file_equal (event_file, thunar_file_get_file (folder->corresponding_file)))
++    {
++      thunar_folder_reload (folder, FALSE);
++      return;
++    }
++
++  /* boskoop: colour tags follow a renamed file, whoever renamed it */
++  if (event_type == G_FILE_MONITOR_EVENT_RENAMED || event_type == G_FILE_MONITOR_EVENT_MOVED_OUT)
++    thunar_g_file_boskoop_tags_folgen (event_file, other_file);
++
+   /* check on which file the event occurred */
+   if (!g_file_equal (event_file, thunar_file_get_file (folder->corresponding_file)))
+     {
+diff --git thunar/thunar-gio-extensions.c thunar/thunar-gio-extensions.c
+index 6b5da64..76fce4f 100644
+--- thunar/thunar-gio-extensions.c
++++ thunar/thunar-gio-extensions.c
+@@ -23,6 +23,7 @@
+ #endif
+ 
+ #include <gio/gio.h>
++#include <glib/gstdio.h>
+ 
+ #ifdef HAVE_GIO_UNIX
+ #include <gio/gunixmounts.h>
+@@ -43,6 +44,7 @@
+ #include <thunar/thunar-gio-extensions.h>
+ #include <thunar/thunar-preferences.h>
+ #include <thunar/thunar-private.h>
++#include <thunar/thunar-shortcuts-model.h>
+ #include <thunar/thunar-util.h>
+ 
+ 
+@@ -1529,4 +1531,219 @@ thunar_g_file_get_resolved_path (GFile *file)
+ 
+   g_free (path);
+   return real_path;
+-}
+\ No newline at end of file
++}
++
++
++
++/* boskoop: is this one of the colour tag folders of boskoop-tags? */
++gboolean
++thunar_g_file_is_boskoop_tag (GFile *file)
++{
++  return thunar_shortcuts_model_boskoop_farbe (file) != NULL;
++}
++
++
++
++/* boskoop: the file a link in a colour tag stands for, or NULL when @link is not such a link.
++ * The file may be gone (moved away or in the trash), the caller has to look. */
++GFile *
++thunar_g_file_boskoop_tag_ziel (GFile *link)
++{
++  GFile *datei = g_object_ref (link);
++
++  /* older versions tagged the link itself when a tag was open, so a link may lead to another link */
++  for (gint i = 0; i < 8; i++)
++    {
++      GFile *ordner = g_file_get_parent (datei);
++      gchar *pfad = g_file_get_path (datei);
++      gchar *ziel = NULL;
++
++      if (ordner != NULL && pfad != NULL && thunar_g_file_is_boskoop_tag (ordner))
++        ziel = g_file_read_link (pfad, NULL);
++      if (ordner != NULL)
++        g_object_unref (ordner);
++      g_free (pfad);
++      if (ziel == NULL || !g_path_is_absolute (ziel))
++        {
++          g_free (ziel);
++          break;
++        }
++      g_object_unref (datei);
++      datei = g_file_new_for_path (ziel);
++      g_free (ziel);
++    }
++
++  if (g_file_equal (datei, link))
++    g_clear_object (&datei);
++  return datei;
++}
++
++
++
++/* boskoop: all files the links in the colour tag @tag lead to, also those that are gone (in the trash).
++ * Free with g_list_free_full (list, g_object_unref). */
++GList *
++thunar_g_file_boskoop_tag_ziele (GFile *tag)
++{
++  gchar       *ordner = g_file_get_path (tag);
++  GDir        *dir = ordner != NULL ? g_dir_open (ordner, 0, NULL) : NULL;
++  const gchar *name;
++  GList       *ziele = NULL;
++
++  while (dir != NULL && (name = g_dir_read_name (dir)) != NULL)
++    {
++      GFile *link = g_file_get_child (tag, name);
++      GFile *ziel = thunar_g_file_boskoop_tag_ziel (link);
++
++      if (ziel != NULL)
++        ziele = g_list_prepend (ziele, ziel);
++      g_object_unref (link);
++    }
++  if (dir != NULL)
++    g_dir_close (dir);
++  g_free (ordner);
++  return ziele;
++}
++
++
++
++static gint
++boskoop_datei_vergleich (gconstpointer a,
++                         gconstpointer b)
++{
++  return g_file_equal (G_FILE (a), G_FILE (b)) ? 0 : 1;
++}
++
++
++
++/* boskoop: does @file have the colour tag @tag? */
++gboolean
++thunar_g_file_boskoop_tag_hat (GFile *tag,
++                               GFile *file)
++{
++  GList    *ziele = thunar_g_file_boskoop_tag_ziele (tag);
++  gboolean  hat = g_list_find_custom (ziele, file, boskoop_datei_vergleich) != NULL;
++
++  g_list_free_full (ziele, g_object_unref);
++  return hat;
++}
++
++
++
++/* boskoop: @alt is called @neu now (renamed or moved), the colour tags keep pointing to it.
++ * Also for tagged files somewhere below a folder that was renamed or moved. */
++void
++thunar_g_file_boskoop_tags_folgen (GFile *alt,
++                                   GFile *neu)
++{
++  gchar       *oben, *alt_pfad, *neu_pfad;
++  GDir        *tags;
++  const gchar *farbe;
++  gsize        laenge;
++
++  if (alt == NULL || neu == NULL)
++    return;
++  alt_pfad = g_file_get_path (alt);
++  neu_pfad = g_file_get_path (neu);
++  oben = g_build_filename (g_get_user_data_dir (), "boskoop", "tags", NULL);
++  /* the trash has no path of its own here; from there the file comes back to its old place */
++  if (!g_file_is_native (neu) || !g_file_is_native (alt) || alt_pfad == NULL || neu_pfad == NULL
++      || strcmp (alt_pfad, neu_pfad) == 0 || strcmp (alt_pfad, "/") == 0 || g_str_has_prefix (alt_pfad, oben))
++    {
++      g_free (alt_pfad);
++      g_free (neu_pfad);
++      g_free (oben);
++      return;
++    }
++
++  laenge = strlen (alt_pfad);
++  tags = g_dir_open (oben, 0, NULL);
++  while (tags != NULL && (farbe = g_dir_read_name (tags)) != NULL)
++    {
++      gchar       *ordner = g_build_filename (oben, farbe, NULL);
++      GDir        *dir = g_dir_open (ordner, 0, NULL);
++      const gchar *name;
++      GList       *namen = NULL;
++
++      /* collect first, links are replaced below */
++      while (dir != NULL && (name = g_dir_read_name (dir)) != NULL)
++        namen = g_list_prepend (namen, g_strdup (name));
++      if (dir != NULL)
++        g_dir_close (dir);
++
++      for (GList *lp = namen; lp != NULL; lp = lp->next)
++        {
++          gchar *link = g_build_filename (ordner, lp->data, NULL);
++          gchar *ziel = g_file_read_link (link, NULL);
++
++          if (ziel != NULL && strncmp (ziel, alt_pfad, laenge) == 0 && (ziel[laenge] == '\0' || ziel[laenge] == '/')
++              && !g_file_test (ziel, G_FILE_TEST_EXISTS))
++            {
++              gchar *neues_ziel = g_strconcat (neu_pfad, ziel + laenge, NULL);
++              gchar *zeigt = g_path_get_basename (neues_ziel);
++              GFile *neuer_link = NULL;
++              gint   n;
++
++              /* the new link is there before the old one goes, so the tag never looks empty */
++              for (n = 1; n < 1000; n++)
++                {
++                  gchar *frei = n == 1 ? g_strdup (zeigt) : g_strdup_printf ("%s %d", zeigt, n);
++                  gchar *pfad = g_build_filename (ordner, frei, NULL);
++
++                  g_free (frei);
++                  neuer_link = g_file_new_for_path (pfad);
++                  g_free (pfad);
++                  if (g_file_make_symbolic_link (neuer_link, neues_ziel, NULL, NULL))
++                    {
++                      g_unlink (link);
++                      n = 1000;
++                    }
++                  else if (!g_file_query_exists (neuer_link, NULL) && g_access (ordner, W_OK) != 0)
++                    n = 1000;
++                  g_object_unref (neuer_link);
++                }
++              g_free (zeigt);
++              g_free (neues_ziel);
++            }
++          g_free (ziel);
++          g_free (link);
++        }
++      g_list_free_full (namen, g_free);
++      g_free (ordner);
++    }
++  if (tags != NULL)
++    g_dir_close (tags);
++
++  g_free (alt_pfad);
++  g_free (neu_pfad);
++  g_free (oben);
++}
++
++
++
++/* boskoop: boskoop-tags dazu FARBE DATEI... adds the tag (it never takes it away) */
++gboolean
++thunar_g_file_boskoop_tag_geben (GFile *tag,
++                                 GList *dateien)
++{
++  const gchar *farbe = thunar_shortcuts_model_boskoop_farbe (tag);
++  GPtrArray   *argv;
++  gboolean     ok;
++
++  if (farbe == NULL)
++    return FALSE;
++  argv = g_ptr_array_new_with_free_func (g_free);
++  g_ptr_array_add (argv, g_strdup ("boskoop-tags"));
++  g_ptr_array_add (argv, g_strdup ("dazu"));
++  g_ptr_array_add (argv, g_strdup (farbe));
++  for (GList *lp = dateien; lp != NULL; lp = lp->next)
++    {
++      gchar *pfad = g_file_get_path (lp->data);
++      if (pfad != NULL)
++        g_ptr_array_add (argv, pfad);
++    }
++  g_ptr_array_add (argv, NULL);
++  ok = argv->len > 4 && g_spawn_async (NULL, (gchar **) argv->pdata, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
++  g_ptr_array_free (argv, TRUE);
++  return ok;
++}
+diff --git thunar/thunar-gio-extensions.h thunar/thunar-gio-extensions.h
+index 0f9ba3c..c6f9358 100644
+--- thunar/thunar-gio-extensions.h
++++ thunar/thunar-gio-extensions.h
+@@ -126,6 +126,17 @@ gboolean     thunar_g_file_is_desktop_file             (GFile             *file)
+ char        *thunar_g_file_get_link_path_for_symlink   (GFile             *file_to_link,
+                                                         GFile             *symlink);
+ char        *thunar_g_file_get_resolved_path           (GFile             *file);
++
++/* boskoop: colour tags, ~/.local/share/boskoop/tags/<Farbe>/ holds one link per tagged file */
++gboolean     thunar_g_file_is_boskoop_tag              (GFile             *file);
++GFile       *thunar_g_file_boskoop_tag_ziel            (GFile             *link);
++GList       *thunar_g_file_boskoop_tag_ziele           (GFile             *tag);
++gboolean     thunar_g_file_boskoop_tag_hat             (GFile             *tag,
++                                                        GFile             *file);
++void         thunar_g_file_boskoop_tags_folgen         (GFile             *alt,
++                                                        GFile             *neu);
++gboolean     thunar_g_file_boskoop_tag_geben           (GFile             *tag,
++                                                        GList             *dateien);
+ G_END_DECLS
+ 
+ #endif /* !__THUNAR_GIO_EXTENSIONS_H__ */
+diff --git thunar/thunar-io-scan-directory.c thunar/thunar-io-scan-directory.c
+index daad82c..ad2e5ae 100644
+--- thunar/thunar-io-scan-directory.c
++++ thunar/thunar-io-scan-directory.c
+@@ -69,6 +69,7 @@ thunar_io_scan_directory (ThunarJob          *job,
+   ThunarFile      *thunar_file;
+   gboolean         is_mounted;
+   GCancellable    *cancellable = NULL;
++  gboolean         im_tag;
+ 
+   _thunar_return_val_if_fail (G_IS_FILE (file), NULL);
+   _thunar_return_val_if_fail (error == NULL || *error == NULL, NULL);
+@@ -103,6 +104,9 @@ thunar_io_scan_directory (ThunarJob          *job,
+   if (type != G_FILE_TYPE_DIRECTORY)
+     return NULL;
+ 
++  /* boskoop: a colour tag lists the tagged files themselves, not the links to them (like recent:///) */
++  im_tag = return_thunar_files && !recursively && thunar_g_file_is_boskoop_tag (file);
++
+   /* determine the namespace */
+   if (return_thunar_files)
+     namespace = THUNARX_FILE_INFO_NAMESPACE;
+@@ -192,11 +196,32 @@ thunar_io_scan_directory (ThunarJob          *job,
+           recent_info = NULL;
+         }
+ 
++      if (im_tag)
++        {
++          GFile *ziel = thunar_g_file_boskoop_tag_ziel (child_file);
++
++          if (ziel != NULL)
++            {
++              g_object_unref (child_file);
++              g_object_unref (info);
++              child_file = ziel;
++              info = g_file_query_info (child_file, namespace, flags, cancellable, NULL);
++              /* moved away, deleted or in the trash */
++              if (info == NULL)
++                {
++                  g_object_unref (child_file);
++                  continue;
++                }
++            }
++        }
++
+       if (return_thunar_files)
+         {
+           /* Prepend the ThunarFile */
+           thunar_file = thunar_file_get_with_info (child_file, info, recent_info, !is_mounted);
+-          files = thunar_g_list_prepend_deep (files, thunar_file);
++          /* two links may lead to the same file */
++          if (!im_tag || g_list_find (files, thunar_file) == NULL)
++            files = thunar_g_list_prepend_deep (files, thunar_file);
+           g_object_unref (G_OBJECT (thunar_file));
+         }
+       else
+diff --git thunar/thunar-shortcuts-model.c thunar/thunar-shortcuts-model.c
+index 25737e0..b768948 100644
+--- thunar/thunar-shortcuts-model.c
++++ thunar/thunar-shortcuts-model.c
+@@ -40,6 +40,7 @@
+ #include <glib/gstdio.h>
+ 
+ #include <thunar/thunar-file-monitor.h>
++#include <thunar/thunar-gio-extensions.h>
+ #include <thunar/thunar-file.h>
+ #include <thunar/thunar-shortcuts-model.h>
+ #include <thunar/thunar-device-monitor.h>
+@@ -1448,6 +1449,61 @@ boskoop_tags_geaendert (GFileMonitor         *monitor,
+ 
+ 
+ 
++/* a file back from the trash or renamed outside of Thunar has lost its coloured dot, the tag still knows it */
++static void
++boskoop_tags_punkt_zeigen (GFile *tag,
++                           GFile *datei)
++{
++  GFileInfo *info;
++  gchar     *emblem;
++  gchar    **embleme;
++  GList      liste = { datei, NULL, NULL };
++
++  if (tag == NULL || datei == NULL || !thunar_g_file_boskoop_tag_hat (tag, datei))
++    return;
++  info = g_file_query_info (datei, "metadata::emblems", G_FILE_QUERY_INFO_NONE, NULL, NULL);
++  if (info == NULL)
++    return;
++  emblem = g_strdup_printf ("boskoop-tag-%s", thunar_shortcuts_model_boskoop_farbe (tag));
++  embleme = g_file_info_get_attribute_stringv (info, "metadata::emblems");
++  if (embleme == NULL || !g_strv_contains ((const gchar * const *) embleme, emblem))
++    thunar_g_file_boskoop_tag_geben (tag, &liste);
++  g_free (emblem);
++  g_object_unref (info);
++}
++
++
++
++/* a tagged file was renamed, moved, trashed or came back */
++static void
++boskoop_tags_ziel_geaendert (GFileMonitor         *monitor,
++                             GFile                *file,
++                             GFile                *other_file,
++                             GFileMonitorEvent     event_type,
++                             ThunarShortcutsModel *model)
++{
++  switch (event_type)
++    {
++    case G_FILE_MONITOR_EVENT_RENAMED:
++    case G_FILE_MONITOR_EVENT_MOVED_OUT:
++      thunar_g_file_boskoop_tags_folgen (file, other_file);
++      boskoop_tags_punkt_zeigen (g_object_get_data (G_OBJECT (monitor), "boskoop-tag"), other_file);
++      break;
++    case G_FILE_MONITOR_EVENT_MOVED_IN:
++    case G_FILE_MONITOR_EVENT_CREATED:
++      boskoop_tags_punkt_zeigen (g_object_get_data (G_OBJECT (monitor), "boskoop-tag"), file);
++      break;
++    case G_FILE_MONITOR_EVENT_DELETED:
++      break;
++    default:
++      return;
++    }
++  if (model->tags_idle_id == 0)
++    model->tags_idle_id = g_timeout_add (250, boskoop_tags_spaeter, model);
++}
++
++
++
+ static void
+ boskoop_tags_waechter_beenden (ThunarShortcutsModel *model)
+ {
+@@ -1477,6 +1533,29 @@ boskoop_tags_bewachen (ThunarShortcutsModel *model,
+ 
+ 
+ 
++/* watch the files that have the tag, too: they can go to the trash and come back while the links stay */
++static void
++boskoop_tags_ziele_bewachen (ThunarShortcutsModel *model,
++                             GFile                *ordner)
++{
++  GList *ziele = thunar_g_file_boskoop_tag_ziele (ordner);
++  gint   n = 0;
++
++  for (GList *lp = ziele; lp != NULL && n < 500; lp = lp->next, n++)
++    {
++      GFileMonitor *monitor = g_file_is_native (lp->data) ? g_file_monitor_file (lp->data, G_FILE_MONITOR_WATCH_MOVES, NULL, NULL) : NULL;
++
++      if (monitor == NULL)
++        continue;
++      g_object_set_data_full (G_OBJECT (monitor), "boskoop-tag", g_object_ref (ordner), g_object_unref);
++      g_signal_connect (monitor, "changed", G_CALLBACK (boskoop_tags_ziel_geaendert), model);
++      model->tags_waechter = g_list_prepend (model->tags_waechter, monitor);
++    }
++  g_list_free_full (ziele, g_object_unref);
++}
++
++
++
+ /* the "Tags" list below Network shows only the colours that are given to files right now,
+  * opened it lists just the tagged files (the folder above stays out of sight) */
+ static void
+@@ -1509,6 +1588,7 @@ thunar_shortcuts_model_boskoop_tags_laden (ThunarShortcutsModel *model)
+       if (nummer >= 0 && g_file_test (pfad, G_FILE_TEST_IS_DIR))
+         {
+           boskoop_tags_bewachen (model, farbe);
++          boskoop_tags_ziele_bewachen (model, farbe);
+           if (belegt[nummer] == NULL && boskoop_tag_belegt (pfad))
+             belegt[nummer] = g_object_ref (farbe);
+         }
+diff --git thunar/thunar-shortcuts-view.c thunar/thunar-shortcuts-view.c
+index 429c304..c32797c 100644
+--- thunar/thunar-shortcuts-view.c
++++ thunar/thunar-shortcuts-view.c
+@@ -708,31 +708,6 @@ thunar_shortcuts_view_drag_begin (GtkWidget      *widget,
+ 
+ 
+ 
+-/* boskoop: boskoop-tags dazu FARBE DATEI... adds the tag (it never takes it away) */
+-static gboolean
+-thunar_shortcuts_view_boskoop_tag_geben (const gchar *farbe,
+-                                         GList       *dateien)
+-{
+-  GPtrArray *argv = g_ptr_array_new_with_free_func (g_free);
+-  gboolean   ok;
+-
+-  g_ptr_array_add (argv, g_strdup ("boskoop-tags"));
+-  g_ptr_array_add (argv, g_strdup ("dazu"));
+-  g_ptr_array_add (argv, g_strdup (farbe));
+-  for (GList *lp = dateien; lp != NULL; lp = lp->next)
+-    {
+-      gchar *pfad = g_file_get_path (lp->data);
+-      if (pfad != NULL)
+-        g_ptr_array_add (argv, pfad);
+-    }
+-  g_ptr_array_add (argv, NULL);
+-  ok = argv->len > 4 && g_spawn_async (NULL, (gchar **) argv->pdata, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
+-  g_ptr_array_free (argv, TRUE);
+-  return ok;
+-}
+-
+-
+-
+ static void
+ thunar_shortcuts_view_drag_data_received (GtkWidget        *widget,
+                                           GdkDragContext   *context,
+@@ -803,8 +778,7 @@ thunar_shortcuts_view_drag_data_received (GtkWidget        *widget,
+                       /* boskoop: dropping files on a colour tag gives them that tag, like the Finder */
+                       if (G_LIKELY (file != NULL) && thunar_shortcuts_model_boskoop_farbe (thunar_file_get_file (file)) != NULL)
+                         {
+-                          succeed = thunar_shortcuts_view_boskoop_tag_geben (thunar_shortcuts_model_boskoop_farbe (thunar_file_get_file (file)),
+-                                                                             view->drop_file_list);
++                          succeed = thunar_g_file_boskoop_tag_geben (thunar_file_get_file (file), view->drop_file_list);
+                           g_object_unref (G_OBJECT (file));
+                         }
+                       else if (G_LIKELY (file != NULL))
+diff --git thunar/thunar-transfer-job.c thunar/thunar-transfer-job.c
+index 2fd5137..77de80a 100644
+--- thunar/thunar-transfer-job.c
++++ thunar/thunar-transfer-job.c
+@@ -1004,6 +1004,9 @@ retry_remove:
+                                      exo_job_get_cancellable (EXO_JOB (job)),
+                                      &err))
+                     {
++                      /* boskoop: the colour tags follow to another disk, too */
++                      thunar_g_file_boskoop_tags_folgen (node->source_file, real_target_file);
++
+                       /* notify the thumbnail cache of the delete operation */
+                       thunar_thumbnail_cache_delete_file (thumbnail_cache,
+                                                           node->source_file);
+@@ -1279,6 +1282,10 @@ thunar_transfer_job_move_file_with_rename (ExoJob             *job,
+       if (thunar_job_get_log_mode (THUNAR_JOB (job)) == THUNAR_OPERATION_LOG_OPERATIONS)
+         thunar_job_operation_add (operation, node->source_file, renamed_file);
+ 
++      /* boskoop: the colour tags follow */
++      if (move_rename_successful)
++        thunar_g_file_boskoop_tags_folgen (node->source_file, renamed_file);
++
+       return move_rename_successful;
+     }
+ }
+@@ -1362,6 +1369,9 @@ thunar_transfer_job_move_file (ExoJob                *job,
+     {
+       if (move_successful)
+         {
++          /* boskoop: the colour tags follow (nothing left to do if the user chose another name above) */
++          thunar_g_file_boskoop_tags_folgen (node->source_file, tp->data);
++
+           /* notify the thumbnail cache of the move operation */
+           thunar_thumbnail_cache_move_file (thumbnail_cache,
+                                             node->source_file,

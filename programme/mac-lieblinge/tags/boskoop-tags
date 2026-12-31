@@ -7,6 +7,7 @@ alle Dateien mit diesem Tag (die Spuernase baut die Liste selbst aus den Ordnern
   boskoop-tags FARBE DATEI...     Tag setzen; haben ihn schon alle Dateien, wird er entfernt (wie am Mac)
   boskoop-tags dazu FARBE DATEI... Tag nur setzen (Dateien auf den Tag in der Seitenleiste gezogen)
   boskoop-tags keine DATEI...     alle Farb-Tags entfernen
+  Eine Verknuepfung aus einem Tag-Ordner steht dabei fuer ihre Datei.
   boskoop-tags aufraeumen         Seitenleisten-Ordner pruefen (verschobene Dateien wiederfinden)
 FARBE: rot orange gelb gruen blau lila grau"""
 import gettext, os, re, subprocess, sys, urllib.parse
@@ -115,8 +116,18 @@ def lesezeichen_abgleichen():
         open(LESEZEICHEN, "w", encoding="utf-8").write("".join(z + "\n" for z in rest + neu))
 
 
+def original(f):
+    """Ein Eintrag aus einem Tag-Ordner ist nur die Verknuepfung: den Tag bekommt oder verliert die Datei selbst."""
+    pfad = f.get_path()
+    for _i in range(8):
+        if not (pfad and os.path.dirname(os.path.dirname(pfad)) == ORDNER and os.path.islink(pfad)):
+            break
+        pfad = os.path.join(os.path.dirname(pfad), os.readlink(pfad))
+    return Gio.File.new_for_path(pfad) if pfad else f
+
+
 def setzen(farbe, pfade, nur_dazu=False):
-    dateien = [Gio.File.new_for_commandline_arg(p) for p in pfade]
+    dateien = [original(Gio.File.new_for_commandline_arg(p)) for p in pfade]
     emblem = "boskoop-tag-" + farbe
     weg = not nur_dazu and (farbe == "keine" or all(emblem in embleme(f) for f in dateien))
     for f in dateien:
