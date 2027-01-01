@@ -25,6 +25,7 @@
 #include "alt.h"
 #include "dialog.h"
 #include "ausschalten.h"
+#include "rollbalken.h"
 #include "sperre-merkhilfe.h"
 #include "sperre-tasten.h"
 
@@ -316,6 +317,7 @@ gtk_module_init (gint *argc, gchar ***argv)
   umleiten (GTK_TYPE_COMBO_BOX,   auswahl_scroll, &alt_auswahl);
   umleiten (GTK_TYPE_SPIN_BUTTON, zahl_scroll,    &alt_zahl);
   umleiten (GTK_TYPE_SCROLLED_WINDOW, seite_scroll, &alt_seite);
+  rollbalken_wie_am_mac ();
   menue_dock_frei ();
   menue_tab_frei ();
   menue_alt ();
