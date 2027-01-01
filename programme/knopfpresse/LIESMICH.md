@@ -70,7 +70,18 @@ Weiterzeichnen.
 
 Die Entwürfe **im Feinschliff** (`Vorlage.FEIN`) nehmen dieselbe Kachel und Figur, aber ein feines Raster (36 bis 44 statt
 10 bis 14 Kästchen) und bis zu drei Farben. Zu dünne Teile werden gleichmäßig kräftiger, ohne dass getrennte Stücke
-zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake und Audacity.
+zusammenwachsen. Damit sie aussehen wie die von Hand gelegten Motive:
+
+- **Klare Farben** (`klaretoene`): Helligkeit und Kraft kommen aus der nächsten Farbfamilie des Satzes, der Farbton bleibt
+  der der App. Ohne eigene Kachel sucht das Programm aus zwölf hellen Gründen den, vor dem alles gut steht.
+- **Glatte Umrisse** (`umriss`, im Rezept unter `formen`): Die Kante wird weichgezeichnet und genau auf halber Höhe
+  nachgezogen, nicht über die Kästchen. Gemessen wird in Kästchen, darum passt sie auch nach dem Verschieben. Wer im
+  Bauplan nachbessert, setzt an oder schneidet heraus (`umrissen` in `schliff.js`), der Rest bleibt glatt.
+- **Fassung:** Sehen die Entwürfe einmal anders aus, `FASSUNG` in `vorlage.js` hochzählen. „Alle Apps umwandeln“ macht
+  ältere Entwürfe dann neu. Im Bauplan bearbeitete bleiben, wie sie sind.
+
+Geprüft an 38 bekannten Icons, schwach sind HandBrake, Audacity, Inkscape und Minecraft. Firmenzeichen legen wir nicht
+von Hand nach, solche Apps bekommen immer einen Entwurf.
 
 ## Alle Apps auf einmal
 
@@ -81,6 +92,9 @@ zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake
 - **Was bleibt:** einzeln ausgesuchte Icons (ein Klick nimmt sie doch dazu), Apps, die boskoop im gewählten Stil schon selbst
   zeichnet, und Programme im System mit fester Bilddatei. Zeichnet boskoop die App nur im anderen Stil, kommt das Motiv aus
   dem Satz, beim Kalender mit allen 31 Blättern.
+- **Von Hand gelegt geht vor:** `bekannt()` in `vorbild.js` erkennt ein Programm am Symbolnamen, an der Bilddatei oder am
+  Eintrag im Menü, nach `namen.txt` der Pixel-Symbole und `namen.txt` im Feinschliff (Programme von Mint und boskoop, die es
+  nur dort gibt). Nur was dort fehlt, wird automatisch umgewandelt.
 - **Gerechnet** wird der erste Entwurf jedes Stils in einem eigenen Arbeiter, das Fenster bleibt dabei flüssig. Er rechnet
   gleich in voller Feinheit, und die Karte zeigt genau so viele Bildpunkte, wie sie groß ist: nichts wird verkleinert und
   dabei unscharf. Alle anderen kleinen Bilder im Feinschliff (Entwürfe, Materialien, Farben) stehen zuerst grob gerechnet da
@@ -115,7 +129,7 @@ zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake
   2008 stürzt sonst ab, der Bildschirm wird kurz schwarz und die Seite bleibt stehen. Stürzt die Seite anderswo ab, lädt
   sie ebenso neu. `KNOPFPRESSE_GRAFIK=0` schaltet den Grafikchip zum Ausprobieren ab, `=1` erzwingt ihn.
 - `knopfpresse/einsetzen.py`: alles, was Dateien im Konto ändert, ohne GTK.
-- `quelle/daten.py` schreibt `web/daten.js` aus dem boskoop-Satz. **Nach jeder Änderung am Satz oder an `namen.txt` laufen
+- `quelle/daten.py` schreibt `web/daten.js` aus dem boskoop-Satz. **Nach jeder Änderung am Satz oder an einer `namen.txt` laufen
   lassen.**
 - `quelle/englisch.txt` und `englisch.mjs`: die englischen Texte. Heraus kommt `web/en.json` mit genauen Stellen je Datei.
   **Nach jeder Änderung in `web/` laufen lassen** (braucht Node und `acorn`), sonst bleibt die geänderte Datei auf

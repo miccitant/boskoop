@@ -54,7 +54,8 @@ def welt(o):
     eigen = os.path.join(icons, "hicolor", "scalable", "apps")
     os.makedirs(eigen)
     for n, w in (("muster", '<rect width="96" height="96" rx="20" fill="#1a5fd0"/><path d="M30 20v56l46-28z" fill="#fff"/>'),
-                 ("firefox", '<circle cx="48" cy="48" r="44" fill="#0a0"/>')):
+                 ("firefox", '<circle cx="48" cy="48" r="44" fill="#0a0"/>'),
+                 ("hypnotix", '<circle cx="48" cy="48" r="40" fill="#08c"/>')):
         with open(os.path.join(eigen, n + ".svg"), "w") as f:
             f.write('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">%s</svg>' % w)
     ps = os.path.join(REPO, "programme", "pixel-symbole")
@@ -79,6 +80,8 @@ def welt(o):
                                    (apps, "muster", "Muster", "muster", ""), (apps, "muster2", "Muster 2", "muster", ""),
                                    (apps, "maus", "Maus einstellen", "muster", "Settings;"),
                                    (apps, "blatt", "Kalender", "boskoop-kalender", "Office;"),
+                                   (apps, "hypnotix", "Hypnotix", "hypnotix", "Video;"),
+                                   (heim + "/.local/share/applications", "thunar", "Sniffer", datei, "System;"),
                                    (heim + "/.local/share/applications", "bild", "Foto-AppImage", datei, "Graphics;"),
                                    (heim + "/.local/share/applications", "meins", "Mein AppImage", "/x/y.png", "")):
         with open(os.path.join(wo, n + ".desktop"), "w") as f:
@@ -517,6 +520,29 @@ def teil_apps(o):
     r = L.js(hilfe + "klick('Alle wieder zurück'); await warte(() => /Original-Icon/.test($('#meldung').textContent)); await bereit(); return seite()")
     ok(set(E.stand()) == {"firefox"} and "bild.svg" in open(bild).read() and not os.path.exists(E.ordner("kalender")) and
        isinstance(r, dict) and any("Kalender" in z for z in r["kleine"]), "alle wieder zurück, das einzeln ausgesuchte Icon bleibt", r)
+
+    # Von Hand gelegte Motive gehen vor, erkannt am Symbolnamen (Hypnotix) oder am Eintrag (Spürnase, feste Bilddatei)
+    r = L.js(hilfe + """klick('Im Feinschliff'); await bereit(); $('#allenein').click(); for (const n of ['Sniffer', 'Hypnotix']) app(n).querySelector('.haken').click();
+      $('#allelos').click(); await bereit(); const e = { nach: seite().los }; app('Hypnotix').querySelector('.paar').click(); await warte(() => $('.entwurf') && !$('.entwurf.leer'));
+      e.ist = alle('.entwurf[aria-pressed=true]').map(b => b.textContent); klick('Zurück zu allen Apps'); await bereit();
+      e.fehlt = Object.keys(NURFEIN).filter(m => !Feinsatz[m] || Schliff.motiv(Kern.voll(K.pruefRezept(Schliff.rezept(m)))) !== m); return e""")
+    s = {n: w["rezept"].get("gelegt") for n, w in E.stand().items() if w.get("apps")}
+    ok(s == {"boskoop-eigen-thunar": "finder", "hypnotix": "fernsehen"} and isinstance(r, dict) and r["ist"] == ["Von Hand gelegt"] and
+       r["nach"] == "Alles umgewandelt" and not r["fehlt"], "was es von Hand gelegt gibt, wird genommen", [s, r])
+    # Entwurf: glatte Umrisse gehen mit, auch nach dem Nachbessern. Entwürfe einer früheren Fassung entstehen neu, bearbeitete bleiben
+    r = L.js(hilfe + """const e = {}, { bild } = await Heimat.ruf('vorbild', { programm: 'muster.desktop' }), r = Vorlage.FEIN[0].zeichne(Vorlage.zerlegen(await K.punkte(bild), K.GROSS), 'Muster', Vorlage.FEIN[0]), q = K.pruefRezept(r);
+      const b = [...q.bild]; b[3] = b[3].slice(0, -1) + '#'; e.glatt = JSON.stringify(q.formen) === JSON.stringify(r.formen) && q.fassung === Vorlage.FASSUNG;
+      e.anders = new Set([q, { ...q, bild: b }, { ...q, bild: b, formen: undefined }].map(r => Kern.svg(r))).size; const { fassung, formen, ...alt } = q;
+      for (const [n, name] of [['muster', 'a-muster'], ['boskoop-eigen-bild', 'e1']]) await Heimat.ruf('einsetzen', { namen: [n], bilder: await K.bildsatz(Kern.svg(alt)), titel: n, ziel: n, rezept: { ...alt, name }, gruppe: 'apps' });
+      localStorage.removeItem('knopfpresse-alleapps'); return e""")
+    ok(isinstance(r, dict) and r["glatt"] and r["anders"] == 3, "Entwürfe behalten ihre glatten Umrisse, auch nachgebessert", r)
+    L.w.close()
+    L.warten(lambda: L.app.fenster is None, 5)
+    L.auf()
+    L.warten(lambda: L.da and L.w.web.get_estimated_load_progress() == 1)
+    r = L.js(hilfe + "await K.alleApps(); await bereit(); return seite().apps")
+    ok(isinstance(r, list) and "Muster: " in r and "Foto-AppImage: Umgewandelt" in r and "Hypnotix: Umgewandelt" in r,
+       "Entwürfe einer früheren Fassung entstehen neu, bearbeitete bleiben", [L.da, r])
     L.w.close()
 
 

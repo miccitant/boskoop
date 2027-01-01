@@ -352,10 +352,11 @@ class Fenster(Gtk.ApplicationWindow):
             if q["namen"][0] in da:         # zwei Einträge, ein Icon
                 da[q["namen"][0]]["mit"].append(q["name"])
                 continue
-            bild, w = self._original(a, 96)[1], s.get(q["namen"][0])
+            (echt, bild), w = self._original(a, 96), s.get(q["namen"][0])
             if not bild:
                 continue
-            q.update(jetzt=q.get("bild", ""), bild=bild, mit=[], von=self._zeichner(q["namen"][0]))
+            q.update(jetzt=q.get("bild", ""), bild=bild, mit=[], von=self._zeichner(q["namen"][0]),
+                     auch=[os.path.basename(n) for n in echt if os.path.isabs(n)])
             if w:
                 q["stand"] = {k: w[k] for k in ("satz", "apps", "rezept") if k in w}
             da[q["namen"][0]] = q

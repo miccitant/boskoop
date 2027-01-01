@@ -59,7 +59,7 @@ function kurve(zug, grob) {   // zug: Kanten aus Kern.umrisse; grob: grosse Kaes
 const GELB = '#ffd400', PIXEL = [GELB, '#1f7cf5', '#ff5a4d', '#3ddc5b', '#ffffff', '#ff7a1a'];
 const halb = (x, y, w) => [[[-1600, -1600], [0, -1600], [0, 1600], [-1600, 1600]], [[0, -1600], [1600, -1600], [1600, 1600], [0, 1600]]].map(p => dreh(eckig(...p.map(([a, b]) => [a + x, b + y])), w, x, y));   // die zwei Seiten einer Geraden; w = 0 steht senkrecht
 const POLITUR = { 0: [330, 30], 45: [225, 45], '-45': [315, 135], 90: [0, 180] };
-function fugenton(T, figur) { const [L, C] = E.lch(T), f = L > .9 ? figur || '#6d7488' : T, [l, c] = E.lch(f); return E.ton(f, (L > .9 ? .38 : klemm(L - .22, .17, .38)) - l, c < .03 ? 1 : 1.1); }
+function fugenton(T, figur) { const [L, C] = E.lch(T), f = L > .9 ? figur || '#6d7488' : T, [l, c] = E.lch(f); return E.ton(f, (L > .9 ? .4 : klemm(L - .2, .24, .42)) - l, c < .03 ? 1 : 1.1); }
 function kachel(k) {   // Hintergrundform als Vielecke
   if (k.form !== 'rund') return { v: E.flach(K().kachelpfad(k)) }; const r = k.radius ?? 104; if (r === 104) return E.KACHEL;
   const p = Math.min(228, 1.5 * r), c = r <= 152 ? .281 * r : 42.7 + (r - 152) / 76 * (102.1 - 42.7), a = 28, z = 484;   // vom Quadrat ueber die weiche Ecke bis zum Kreis
@@ -75,16 +75,23 @@ function grundstuecke(k, w, x, y) {   // der Hintergrund, zerlegt nach seiner Te
     case 'verlauf': return [t(alles, T, 180, { bis: U })];
     case 'sonne': return Array.from({ length: 24 }, (_, i) => t(F.keil(256, 256, 90 + i * 15, 105 + i * 15, 900), i % 2 ? T : U, 90 + i * 15));
     case 'punkte': return [...Array.from({ length: 16 }, (_, i) => t(kasten(28 + 114 * (i % 4) + 29, 28 + 114 * (i >> 2) + 29, 56, 56), U, i * 45)), t(alles, T, 45)];
-    default: { const P = POLITUR[w] || POLITUR[45], hell = E.lch(T)[0]; return halb(x, y, w).map((f, i) => t(f, E.ton(T, (i ? 1 : -1) * (hell > .9 ? .014 : hell < .3 ? .03 : .028) + (hell > .97 ? -.02 : 0), 1), P[1 - i])); }
+    default: { const P = POLITUR[w] || POLITUR[45], hell = E.lch(T)[0]; return halb(x, y, w).map((f, i) => t(f, E.ton(T, hell > .9 ? (i ? -.045 : 0) : (i ? -1 : 1) * (hell < .36 ? .035 : .05), 1), P[i])); }
   }
 }
 const fest = f => { const T = E.Tisch(3); return { v: T.linie(T.feld(f, 12), 0).map(z => E.knapp(z, .08)) }; };   // Verknuepfung ausrechnen, danach ist es wieder ein einfaches Vieleck
+// Entwuerfe aus dem Icon einer App bringen ihre Umrisse schon glatt mit (vorlage.js), in Kaestchen gemessen. Was danach im
+// Bauplan dazukommt oder wegfaellt, wird angesetzt oder herausgeschnitten, der Rest bleibt glatt. '#' steht fuer die ganze Figur
+function umrissen(R, c, z, X, M) {
+  const d = R.formen?.d[c]; if (!d) return null; const alt = R.formen.zu.split(','), war = (x, y) => { const q = alt[y]?.[x] || '.'; return c === '#' ? q !== '.' : q === c; }, minus = [], plus = [...z.values()].filter(([x, y]) => !war(x, y));
+  alt.forEach((r, y) => [...r].forEach((_, x) => { if (war(x, y) && !z.has(key(x, y))) minus.push([x, y]); })); const n = plus.length + minus.length, f = { v: E.flach(d).map(q => q.map(X)) }; if (!n) return { f, sx: !!R.formen.achse }; if (n > .4 * z.size) return null;
+  const k = l => ({ oder: l.map(p => kasten(...X(p), M, M)) }); let g = f; if (plus.length) g = { oder: [g, k(plus)] }; if (minus.length) g = { ohne: [g, k(minus)] }; return { f: fest(g), sx: false };
+}
 function schleifen(R) {
   const M = R.modul * 4, Kn = K(), schliff = klemm(R.schliff ?? 1, 0, 1), figur = [], alleZ = [];
   const lage = (bild, farben, ox, oy) => { const ks = Object.keys(farben), m = new Map(); for (const c of ks) { const z = Kn.zellen(bild, c); for (const k of z.keys()) if (R.mod?.[k]?.weg) z.delete(k); if (z.size) m.set(c, z); } return { m, farben, ox: ox * 4, oy: oy * 4 }; };
-  const [ox, oy] = Kn.ursprung(R), lagen = [...R.extra.filter(e => e.t === 'bild' && !e.hinten).map(e => lage(e.bild, e.farben, e.ox, e.oy)), lage(R.bild, R.farben, ox, oy), ...R.extra.filter(e => e.t === 'bild' && e.hinten).map(e => lage(e.bild, e.farben, e.ox, e.oy))].filter(l => l.m.size);
+  const [ox, oy] = Kn.ursprung(R), lagen = [...R.extra.filter(e => e.t === 'bild' && !e.hinten).map(e => lage(e.bild, e.farben, e.ox, e.oy)), { ...lage(R.bild, R.farben, ox, oy), selbst: 1 }, ...R.extra.filter(e => e.t === 'bild' && e.hinten).map(e => lage(e.bild, e.farben, e.ox, e.oy))].filter(l => l.m.size);
   let roh = null; const einzel = [];
-  for (const { m, farben, ox, oy } of lagen) {
+  for (const { m, farben, ox, oy, selbst } of lagen) {
     const alle = new Map(); for (const z of m.values()) for (const [k, p] of z) alle.set(k, p); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of alle.values()) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const gross = Math.max(x1 - x0, y1 - y0) + 1, grob = gross <= 20, X = ([a, b]) => [ox + a * M, oy + b * M];
     const form = z => {
@@ -97,12 +104,12 @@ function schleifen(R) {
       if (sx) { const a = X([(x0 + x1 + 1) / 2, 0])[0]; f = { misch: [f, F.bild(f, ([p, q]) => [2 * a - p, q])], t: .5 }; } if (sy) { const a = X([0, (y0 + y1 + 1) / 2])[1]; f = { misch: [f, F.bild(f, ([p, q]) => [p, 2 * a - q])], t: .5 }; }
       if (schliff < 1) f = { misch: [roh, f], t: schliff }; return { f: f.misch ? fest(f) : f, sx };
     };
-    const l = [...m].sort((a, b) => a[1].size - b[1].size), haupt = l.pop();
+    const l = [...m].sort((a, b) => a[1].size - b[1].size), haupt = l.pop(), glattes = (c, z) => selbst && haupt[0] === '#' ? umrissen(R, c, z, X, M) : null;
     for (const [c, z] of l) {
       if (z.size === 1 && !roh && M >= 26) { const [x, y] = z.values().next().value; roh = { x: ox + (x + .5) * M, y: oy + (y + .5) * M, s: klemm(M, 34, 60), c: farben[c], fest: 1 }; continue; }
-      figur.push({ ...form(z), c: farben[c], z, neben: 1 });
+      figur.push({ ...(glattes(c, z) || form(z)), c: farben[c], z, neben: 1 });
     }
-    const h = form(alle); figur.push({ ...h, c: farben[haupt[0]], z: alle, haupt: 1, gross, X, mitte: X([(x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2]), M });
+    const h = glattes('#', alle) || form(alle); figur.push({ ...h, c: farben[haupt[0]], z: alle, haupt: 1, gross, X, mitte: X([(x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2]), M });
   }
   for (const e of R.extra) if (e.t === 'apfel') {   // Heidis Apfel, eingelegt: zwei Haelften und ein Blatt
     const k = 49 * e.k * 4 / 316, b = q => F.bild(q, ([x, y]) => [(e.x + 24.5 * e.k) * 4 + (x - 256) * k, e.y * 4 + (y - 70) * k * (54 * 316 / 49 / 336)]), a = b(S.APFEL), x = (e.x + 24.5 * e.k) * 4, n = [{ f: b(S.BLATT), c: ab('#7be04a', R.kachel.farbe) > .2 ? '#7be04a' : '#fff6e8', w: 45, neben: 1 }, { f: a, c: e.farbe, haupt: 1, sx: true, ganz: 1, mitte: [x, (e.y + 30 * e.k) * 4], M: 32 }];
@@ -133,7 +140,7 @@ function icon(R) {
     const wahl = haupt.sx && Math.abs(px.x - haupt.mitte[0]) < 6 ? [0, 45, -45, 90] : [45, -45, 0, 90]; schnitt = wahl.find(seiten) ?? null;
   }
   figur.forEach((q, i) => {
-    if (q === haupt && schnitt !== null) { const x = q.ganz ? q.mitte[0] : px.x, hell = E.lch(q.c)[0]; halb(x, q.ganz ? q.mitte[1] : px.y, schnitt).forEach((h, j) => teile.push({ f: dr({ und: [q.f, h] }), c: j ? E.ton(q.c, hell > .9 ? -.03 : -.05) : q.c, w: POLITUR[schnitt][j] })); }
+    if (q === haupt && schnitt !== null) { const x = q.ganz ? q.mitte[0] : px.x, hell = E.lch(q.c)[0]; halb(x, q.ganz ? q.mitte[1] : px.y, schnitt).forEach((h, j) => teile.push({ f: dr({ und: [q.f, h] }), c: j ? hell > .93 ? E.misch(q.c, ohne || E.lch(T)[0] > .9 ? '#8f9bd0' : T, .17) : E.ton(q.c, -.075, 1.04) : q.c, w: POLITUR[schnitt][j] })); }
     else teile.push({ f: dr(q.f), c: q.c, w: q.w ?? (q.haupt ? 330 : 45 + 90 * i), ...(R.modul * 4 < 26 || q.z?.size < 5 ? { r: 5 } : {}) });
   });
   if (ohne) return { fuge: fugenton('#ffffff', haupt?.c), teile, form: alle.length ? dr({ oder: alle }) : kasten(px.x - px.s / 2, px.y - px.s / 2, px.s, px.s) };
@@ -170,7 +177,7 @@ const bauen = R => { const n = motiv(R); return n ? gelegt(R, n) : icon(R); };
 let raster = 4, dauer = 20;   // eilige Bilder: braucht ein alter Mac dafuer zu lange, werden sie etwas groeber gerechnet
 const lager = new Map();   // die letzten Bilder bleiben liegen: dieselbe Ansicht wird oft mehrmals gebraucht
 function hol(rezept, eilig) {
-  const R = K().voll(rezept), s = JSON.stringify([R.bild, R.farben, R.kachel, R.modul, R.ox, R.oy, R.dx, R.dy, R.licht, R.tiefe, R.ecke, R.fuge, R.schliff, R.roh, R.frei, R.gelegt, R.dreh, R.extra, Object.entries(R.mod).filter(([, m]) => m.weg).map(m => m[0]), motiv(R)]); let b = lager.get(s);
+  const R = K().voll(rezept), s = JSON.stringify([R.bild, R.farben, R.kachel, R.modul, R.ox, R.oy, R.dx, R.dy, R.licht, R.tiefe, R.ecke, R.fuge, R.schliff, R.roh, R.frei, R.gelegt, R.dreh, R.extra, R.formen, Object.entries(R.mod).filter(([, m]) => m.weg).map(m => m[0]), motiv(R)]); let b = lager.get(s);
   if (b) lager.delete(s); else { const i = bauen(R); b = { i, px: i.teile.find(q => q.pixel)?.pixel }; } lager.set(s, b); if (lager.size > 160) lager.delete(lager.keys().next().value);
   if (!eilig) b.fein ||= E.svg(b.i, masse(R), 2, .14);
   else if (!b.grob) { const t = performance.now(); b.grob = E.svg(b.i, masse(R), raster, .3); dauer += (performance.now() - t - dauer) * .2; if (dauer > 40) raster = 6; } return b;
@@ -193,7 +200,16 @@ const umriss = k => (kachel(k).v || []).map(z => 'M' + z.map(p => p.map(v => Mat
 function stelle(R) {   // eine Stelle, an der sich unter der Lupe etwas zeigt: untere rechte Ecke des obersten Stuecks, aber nicht am rohen Pixel
   const { i, px } = hol(R, true), T = E.Tisch(6), l = i.teile.filter(q => !q.pixel).slice(0, 4).flatMap(q => T.linie(T.feld(q.f, 20), 0)).flat().filter(([x, y]) => x > 50 && x < 462 && y > 50 && y < 462 && (!px || Math.hypot(x - px[0], y - px[1]) > px[2] + 40)); return l.length ? l.reduce((a, b) => a[0] + a[1] > b[0] + b[1] ? a : b) : null;
 }
-return { svg, pixel, umriss, stelle, bauen, masse, motiv, farben, hausfarben, wechsel, bewegungen, glatt, kurve, schleifen };
+// Ein Motiv des Satzes als Rezept. Die Kaestchen sieht erst, wer es als Zeichnung uebernimmt: je Feld das oberste Stueck, der Grund bleibt leer
+function rezept(n) {
+  const r = rolle(n), { k, ...f } = farben(n), T = E.Tisch(8), Z = ['x', '+', '*', '='], N = 28, B = Array.from({ length: N }, () => Array(N).fill(null)), zei = new Map();
+  for (const q of r.icon.teile) if (!q.pixel) {
+    let z = r.zu.get(q.c); if (!z) { z = zei.get(q.c) || Object.keys(f).find(z => !'#o'.includes(z) && ab(f[z], q.c) < .09); if (!z && Z.length) { z = Z.shift(); f[z] = q.c; } z ||= Object.keys(f).sort((a, b) => ab(f[a], q.c) - ab(f[b], q.c))[0]; zei.set(q.c, z); }
+    const A = T.feld(q.f, 8); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = 7 + 2 * x, j = 7 + 2 * y; if (!B[y][x] && i >= A.a && i < A.c && j >= A.b && j < A.e && A.d[(j - A.b) * A.w + i - A.a] < 0) B[y][x] = z === 'k' ? '.' : z; }
+  }
+  return { bild: B.map(z => z.map(c => c || '.').join('')), farben: f, kachel: { form: 'rund', farbe: k }, modul: 4, ox: 8, oy: 8, hand: 0, material: 'einlage', licht: 60, gelegt: n };
+}
+return { svg, rezept, pixel, umriss, stelle, bauen, masse, motiv, farben, hausfarben, wechsel, bewegungen, glatt, kurve, schleifen };
 }
 const Schliff = SchliffBau();
 if (typeof module !== 'undefined') module.exports = Schliff;

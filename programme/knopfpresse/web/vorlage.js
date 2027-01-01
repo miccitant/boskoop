@@ -2,6 +2,8 @@
 // Nimmt die Bildpunkte (RGBA, quadratisch) und gibt Rezepte fuer Kern.svg zurueck. Rechnet nur, zeigt nichts an.
 //   const Z = Vorlage.zerlegen(daten, 192);  Vorlage.ARTEN.map(a => Vorlage.entwurf(Z, 'Name', a))
 function VorlageBau() {
+const FASSUNG = 2;   // hochzaehlen, wenn die Entwuerfe im Feinschliff anders aussehen: dann macht „Alle Apps umwandeln“ von selbst neue
+const Einlegen = typeof Einlage !== 'undefined' ? Einlage : require('./einlage.js');
 const LEINWAND = '#fff4dc', TINTE = '#241519', GRUENDE = ['#232a52', '#2357b6', '#1c6a66', '#a8352a', '#4c259c', '#a82a55', '#2c7748', '#44506a', '#f4bd45', '#dc7a2f', '#5fb0dc', '#241519', '#fff4dc'];
 const lin = Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
 function lab(r, g, b) {   // OKLab
@@ -158,6 +160,28 @@ function entwurf(Z0, name, o) {
 // ---------- 5. Feinschliff: dieselbe Figur, aber auf feinem Raster und so aufgeraeumt, dass jede Farbe ein legbares Stueck ist ----------
 // Der Umriss kommt aus dem Bild, geschliffen wird er spaeter von schliff.js. Hier faellt weg, was kein Stueck sein kann:
 // Farbsaeume an Kanten, Glanzlichter, Kruemel, ein Ring am Rand der Kachel. Duenne Striche werden so breit, dass eine Fuge daneben passt.
+// Klare, leuchtende Farben wie im Satz: Helligkeit und Kraft kommen aus der naechsten Farbfamilie, der Farbton bleibt der der App
+const FAMILIEN = ['#ff4a55', '#fb6f4c', '#ff8a24', '#ffb52e', '#ffd83d', '#a5d93a', '#34c260', '#22bab8', '#5bbafc', '#2f7bf6', '#6064f2', '#8a50ff', '#c04df0', '#ee2864', '#d08847', '#3d4480'].map(h => vonHex(h)), winkel = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+function klar(c) {
+  const C = Math.hypot(c[1], c[2]), H = Math.atan2(c[2], c[1]); if (C < .045 || C < .07 && c[0] > .9) return c[0] > .8 ? '#ffffff' : c[0] < .36 ? '#2f2e39' : hex([Math.max(.5, Math.min(.8, c[0])), -.002, -.018]); if (c[0] < .24) return '#2f2e39';
+  let b = 9, f = null; FAMILIEN.forEach((q, i) => { const d = winkel(H, Math.atan2(q[2], q[1])) * 1.1 + Math.abs(q[0] - c[0]) * .7 + Math.abs(Math.hypot(q[1], q[2]) - C) * (i > 13 ? 2.5 : .5); if (d < b) { b = d; f = q; } });
+  const k = Math.hypot(f[1], f[2]), h = Math.atan2(f[2], f[1]), d = Math.atan2(Math.sin(H - h), Math.cos(H - h)) * .6, l = f[0] + Math.max(-.07, Math.min(.07, (c[0] - f[0]) * .4)); return hex([l, k * Math.cos(h + d), k * Math.sin(h + d)]);
+}
+const BUEHNEN = { '#5bbafc': 0, '#a6e8cb': .01, '#22bab8': .03, '#7538ec': .07, '#6064f2': .05, '#1f68ec': .03, '#ffc53d': .03, '#fb6f4c': .08, '#ee2864': .12, '#34c260': .1, '#ffffff': .05, '#3d4480': .12 };   // Farbe des Grundes und was gegen sie spricht
+function klaretoene(Z, G, o) {
+  let F = G.map(g => klar(g.c)), grund = Z.kachel ? klar(Z.kachel) : null; const d = (a, b) => ab(vonHex(a), vonHex(b));
+  const buehne = F => Object.entries(BUEHNEN).map(([f, minus]) => [Math.min(...F.map((x, i) => Math.min(d(x, f), .42) + (G[i].n < .08 ? .12 : 0))) + .25 * F.reduce((s, x, i) => s + Math.min(d(x, f), .5) * G[i].n, 0) - minus, f]).sort((a, b) => b[0] - a[0])[o.platz || 0][1];
+  if (!grund) grund = buehne(F); else if (d(F[0], grund) < .2) F[0] = d('#ffffff', grund) > .22 ? '#ffffff' : '#2f2e39';
+  if (o.tausch) { if (Z.kachel) { if (satt(grund) < .05) return null; const alt = grund; grund = '#ffffff'; F = F.map(f => d(f, grund) < .2 ? alt : f); } else { const i = F.reduce((b, f, j) => satt(f) * Math.sqrt(G[j].n) > satt(F[b]) * Math.sqrt(G[b].n) ? j : b, 0); if (satt(F[i]) < .06) return null; grund = F[i]; F = F.map((f, j) => j === i || d(f, grund) < .16 ? '#ffffff' : f); } }
+  F = F.map(f => d(f, grund) < .13 ? d('#ffffff', grund) > .22 ? '#ffffff' : '#2f2e39' : f); return { F, grund };
+}
+// Umriss ohne Umweg ueber Kaestchen: die Flaeche einmal weichzeichnen, dann genau auf halber Hoehe entlang. Das gibt ruhige Kurven
+function umriss(n, F, s, mitte) {
+  const r = Math.ceil(s * 3), g = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * s * s))), sum = g.reduce((a, b) => a + b, 0), m = n + 2 * r + 2, rand = r + 1; let A = new Float32Array(m * m); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) A[(y + rand) * m + x + rand] = F[y * n + x] ? 1 : 0;
+  for (const schritt of [1, m]) { const B = new Float32Array(m * m); for (let i = 0; i < m * m; i++) { let v = 0; for (let k = -r; k <= r; k++) { const j = i + k * schritt; if (j >= 0 && j < m * m) v += g[k + r] * A[j]; } B[i] = v / sum; } A = B; }
+  if (mitte != null) { const B = A.slice(); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const u = 2 * (mitte + rand) - 1 - x, a = Math.floor(u), t = u - a; if (a >= 0 && a + 1 < m) B[y * m + x] = (A[y * m + x] + A[y * m + a] * (1 - t) + A[y * m + a + 1] * t) / 2; } A = B; }
+  const T = Einlegen.Tisch(1); return T.linie({ a: 0, b: 0, c: m, e: m, w: m, d: A.map(v => .5 - v) }, 0).map(z => z.map(([x, y]) => [x + 2 - rand + .5, y + 2 - rand + .5]));
+}
 const nachbarn = (i, n, l) => { const x = i % n; return [x ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n].filter(j => j >= 0 && j < l); };
 const offen = (F, n, r) => { const D = abstand(F, n), E = abstand(Uint8Array.from(D, d => d > r ? 0 : 1), n); return { D, O: Uint8Array.from(F, (v, i) => v && E[i] <= r * 1.1 ? 1 : 0) }; };   // was von der Flaeche bleibt, wenn ein Kreis mit Halbmesser r hineinpassen muss
 function kraeftig(L, k, n, r, verwandt) {   // duenne Teile der Farbe k: auslaufende Schattierungen gehen im verwandten Nachbarn auf, echte Striche werden 2 r breit
@@ -179,7 +203,7 @@ function kleines(Z, G) {   // kleine, klar andere Flecken (Augen, Knoepfe) hat f
 function feinschliff(Z, name, o) {
   const { n, P, A } = Z, l = n * n, gr = F => { let a = 1e9, b = 1e9, c = -1, d = -1; F.forEach((v, i) => { if (v) { const x = i % n, y = (i - x) / n; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); } }); return [a, b, c - a + 1, d - b + 1]; };
   const F0 = Z.F.slice(); if (Z.kachel) { const D = abstand(A, n), { T, l: st } = teile(n, F0), tief = st.map(() => 0), g = Math.max(...gr(A).slice(2)); F0.forEach((v, i) => { if (v) tief[T[i]] = Math.max(tief[T[i]], D[i]); }); if (tief.some(t => t > .16 * g)) F0.forEach((v, i) => { if (v && tief[T[i]] < .1 * g) F0[i] = 0; }); }
-  const Q = { ...Z, F: F0 }, g0 = Math.max(...gr(F0).slice(2)), G = farben(Q, o.farben); kleines(Q, G); const W = toene(Q, G, o); if (!W) return null;
+  const Q = { ...Z, F: F0 }, g0 = Math.max(...gr(F0).slice(2)), G = farben(Q, o.farben); kleines(Q, G); const W = klaretoene(Q, G, o); if (!W) return null;
   const gleich = W.F.map(f => W.F.indexOf(f)), K = G.length, L = Int8Array.from(F0, (v, i) => { if (!v) return 0; let b = 9, k = 0; G.forEach((q, j) => { const d = ab(q.c, P[i]); if (d < b) { b = d; k = j; } }); return gleich[k] + 1; });
   const fuellen = alt => { let front = []; for (let i = 0; i < l; i++) if (L[i] > 0) front.push(i); while (front.length) { const neu = []; for (const i of front) for (const j of nachbarn(i, n, l)) if (L[j] === -1) { L[j] = L[i]; neu.push(j); } front = neu; } for (let i = 0; i < l; i++) if (L[i] === -1) L[i] = alt ? alt[i] : 0; }, stuecke = k => teile(n, Uint8Array.from(L, v => v === k ? 1 : 0)), farbig = [...new Set(gleich)].map(k => k + 1);
   if (farbig.length > 1) { const alt = L.slice(), saum = g0 * o.weich; for (const k of farbig) { const { O } = offen(Uint8Array.from(alt, v => v === k ? 1 : 0), n, saum); alt.forEach((v, i) => { if (v === k && !O[i]) L[i] = -1; }); } fuellen(alt); }
@@ -192,7 +216,11 @@ function feinschliff(Z, name, o) {
   const [x0, y0, w, h] = gr(L); if (w < 1 || w > n) return null; const c = Math.max(w, h) / o.raster, nx = Math.min(64, Math.ceil(w / c - .01)), ny = Math.min(64, Math.ceil(h / c - .01)), B = [], ox = x0 - (nx * c - w) / 2, oy = y0 - (ny * c - h) / 2;
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const z = new Float32Array(K + 1); for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) { const u = Math.floor(ox + (x + (a + .5) / 4) * c), v = Math.floor(oy + (y + (b + .5) / 4) * c); z[u < 0 || v < 0 || u >= n || v >= n ? 0 : L[v * n + u]]++; } let k = 0; if (z[0] < 8) for (let j = 1; j <= K; j++) if (!k || z[j] > z[k]) k = j; B.push(k); }
   const F = W.F, zahl = F.map((_, k) => B.filter(v => v === k + 1).length), rei = F.map((_, k) => k).filter(k => zahl[k]).sort((a, b) => zahl[b] - zahl[a]), Zei = '#ox+*=', zei = Object.fromEntries(rei.map((k, i) => [k + 1, Zei[i]])); if (!rei.length) return null;
-  return { name: 'vorlage', titel: name, bild: Array.from({ length: ny }, (_, y) => B.slice(y * nx, y * nx + nx).map(v => v ? zei[v] : '.').join('')), farben: Object.fromEntries(rei.map((k, i) => [Zei[i], F[k]])), kachel: { form: 'rund', farbe: W.grund }, modul: Math.round((o.gross > 100 && Z.kachel && huelle(F0, n) > .88 ? 100 : o.gross) / Math.max(nx, ny) * 1000) / 1000, hand: 0, material: 'einlage', licht: 60 };
+  const modul = Math.round((o.gross > 100 && Z.kachel && huelle(F0, n) > .88 ? 100 : o.gross) / Math.max(nx, ny) * 1000) / 1000, bild = Array.from({ length: ny }, (_, y) => B.slice(y * nx, y * nx + nx).map(v => v ? zei[v] : '.').join(''));
+  // dieselben Flaechen als glatte Umrisse, in Kaestchen gemessen: so liegen sie auch nach dem Verschieben oder Vergroessern richtig
+  const mx = (2 * x0 + w) / 2; let gleichauf = 0, summe = 0; for (let i = 0; i < l; i++) if (L[i]) { summe++; const u = Math.round(2 * mx - 1 - i % n); if (u >= 0 && u < n && L[i - i % n + u] === L[i]) gleichauf++; }
+  const achse = gleichauf / summe > .955 ? mx : null, formen = {}; rei.forEach((k, i) => { const v = i ? Uint8Array.from(L, q => q === k + 1 ? 1 : 0) : Uint8Array.from(L, q => q ? 1 : 0); formen[Zei[i]] = umriss(n, v, n / 120, achse).map(z => 'M' + Einlegen.knapp(z, .16).map(([x, y]) => [(x - ox) / c, (y - oy) / c].map(q => Math.round(q * 100) / 100).join(' ')).join('L') + 'Z').join(''); });
+  return { name: 'vorlage', titel: name, fassung: FASSUNG, formen: { zu: bild.join(), ...(achse != null ? { achse: 1 } : {}), d: formen }, bild, farben: Object.fromEntries(rei.map((k, i) => [Zei[i], F[k]])), kachel: { form: 'rund', farbe: W.grund }, modul, hand: 0, material: 'einlage', licht: 60 };
 }
 // Ein weiterer Stil haengt sich hier an: zerlegen() liefert Figur, Farben und Kachel ohne jeden Stil, eine Art mit eigenem
 // zeichne(Z, name, art) macht daraus ihr Rezept. Ohne zeichne gilt entwurf(), also Heidis Hand.
@@ -208,7 +236,7 @@ const FEIN = [
   { text: 'Randvoll', zeichne: feinschliff, raster: 44, farben: 3, weich: .02, strich: 6, schatten: .16, gross: 120 },
   { text: 'Ganz ruhig', zeichne: feinschliff, raster: 36, farben: 2, weich: .04, strich: 6.5, schatten: .3, gross: 88, platz: 1 }
 ];
-return { zerlegen, entwurf, ARTEN, FEIN, fehler: () => fehler };
+return { zerlegen, entwurf, ARTEN, FEIN, FASSUNG, fehler: () => fehler };
 }
 const Vorlage = VorlageBau();
 if (typeof module !== 'undefined') module.exports = Vorlage;
