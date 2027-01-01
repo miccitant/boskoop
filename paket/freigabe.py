@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Vorab-Kanal der boskoop-Paketquelle: jedes Update geht zuerst nur an die Vorab-Macs (z. B. das MintBook
 des Projektbetreuers) und erst nach ein paar Tagen von selbst an alle. Was wann freigegeben wird, steht in
-paket/freigabe (anhalten, sofort, Tage).
+paket/freigabe (anhalten, auslassen, sofort, Tage).
 
 Die Quelle hat zwei Suites im selben Pool:
   boskoop        an alle: was mindestens TAGE im Vorab-Kanal war (oder mit "sofort" freigegeben ist)
@@ -115,8 +115,9 @@ def sortiert(versionen):
 # ---------------------------------------------------------------- Regeln (paket/freigabe)
 
 def regeln_lesen(pfad=REGELN):
-    """tage N | tage QUELLE N | anhalten alles | anhalten QUELLE [AB-VERSION] | sofort QUELLE VERSION"""
-    r = {"tage": 3, "tage_je": {}, "alles_halten": False, "halten": {}, "sofort": {}}
+    """tage N | tage QUELLE N | anhalten alles | anhalten QUELLE [AB-VERSION] | auslassen QUELLE VERSION |
+    sofort QUELLE VERSION"""
+    r = {"tage": 3, "tage_je": {}, "alles_halten": False, "halten": {}, "auslassen": set(), "sofort": {}}
     fehler = []
     try:
         zeilen = open(pfad, encoding="utf-8").read().splitlines()
@@ -135,6 +136,8 @@ def regeln_lesen(pfad=REGELN):
             r["alles_halten"] = True
         elif w == "anhalten" and len(rest) in (1, 2):
             r["halten"][rest[0]] = rest[1] if len(rest) == 2 else ""
+        elif w == "auslassen" and len(rest) == 2:
+            r["auslassen"].add((rest[0], rest[1]))
         elif w == "sofort" and len(rest) in (1, 2):
             # ohne Version: die neueste Fassung, einmal (danach gilt die Zeile als erledigt)
             r["sofort"].setdefault(rest[0], set()).add(rest[1] if len(rest) == 2 else "")
@@ -144,7 +147,7 @@ def regeln_lesen(pfad=REGELN):
 
 
 def gehalten(r, quelle, version):
-    if r["alles_halten"]:
+    if r["alles_halten"] or (quelle, version) in r["auslassen"]:
         return True
     if quelle not in r["halten"]:
         return False
@@ -311,6 +314,9 @@ def planen(stabil, vorab, neu, seit_alt, r, zeit, genutzt_alt=None, entfernen=Fa
         behalten, zuletzt = {}, None
         for v in sorted(seit, key=lambda v: (seit[v], v)):
             if s_neu and vergleich(v, s_neu) <= 0:
+                continue
+            if (q, v) in r["auslassen"] and v != kopf:      # die naechste Fassung rueckt nach
+                bericht.append(f"ausgelassen: {q} {v}")
                 continue
             if v == kopf or zuletzt is None or seit[v] - zuletzt >= TAG:
                 behalten[v] = seit[v]

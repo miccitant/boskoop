@@ -10,6 +10,7 @@
 #   anhalten boskoop            nichts Neues von boskoop an alle, bis die Zeile wieder weg ist
 #   anhalten boskoop 22.3.4+390 diese Fassung und alle neueren halten (aeltere duerfen noch)
 #   anhalten alles              gar nichts mehr an alle (Notbremse)
+#   auslassen boskoop 22.3.5+454 genau diese Fassung geht nie an alle; neuere gehen ganz normal weiter
 #   sofort boskoop              dringende Korrektur: die neueste Fassung gleich an alle, einmal. Am einfachsten
 #                               im selben PR wie die Korrektur. Die Zeile wirkt nur beim ersten Bau danach;
 #                               spaeter loeschen (bleibt sie stehen, geht nichts weiteres sofort raus).
@@ -20,3 +21,7 @@ tage 3
 
 # 2026-12-26: Fassung mit dem Schalter "Vorab-Updates" gleich an alle (damit Test-Macs umschalten koennen)
 sofort boskoop 22.3.4+383
+
+# 2027-01-01: In dieser Fassung bleibt "Alle Apps umwandeln" in der Knopfpresse auf Macs vor 2011 haengen. Behoben ab
+# 22.3.5+457, darum gleich eine neuere an alle
+auslassen boskoop 22.3.5+454
