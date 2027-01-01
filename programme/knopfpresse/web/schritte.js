@@ -114,7 +114,7 @@ function geh(n, sofort) {
   for (const q of [$('plan'), $('lupe')]) q.animate([{ opacity: 0 }, { opacity: 0, offset: .45 }, { opacity: 1 }], { duration: 460 }); if (!tafel.hidden) tafel.firstChild.animate([{ opacity: 0, transform: `translateX(${n > von ? 22 : -22}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
 }
 P.geh = geh; P.zeige = zeige; K.geh = geh; $('marke').addEventListener('click', e => { if (P.an()) { e.stopImmediatePropagation(); geh(1); } }, true);
-let von = +lies('knopfpresse-schritt') || 1; const los = () => { geh(von, true); if (P.an() && !P.ruhigeAugen()) $('plan').animate([{ clipPath: 'circle(12% at 40% 45%)', opacity: .2 }, { clipPath: 'circle(120% at 40% 45%)', opacity: 1 }], { duration: 800, easing: 'ease-out' }); };
+let von = +lies('knopfpresse-schritt') || 1; const los = () => { geh(von, true); document.body.classList.remove('laedt'); if (P.an() && !P.ruhigeAugen()) $('plan').animate([{ clipPath: 'circle(12% at 40% 45%)', opacity: .2 }, { clipPath: 'circle(120% at 40% 45%)', opacity: 1 }], { duration: 800, easing: 'ease-out' }); };
 (function wart() { Z().fertig ? los() : setTimeout(wart, 40); })();
 window.claude?.use?.('sample').then(s => s && setTimeout(() => P.nr() === 1 && zeige(), 60)).catch(() => {});
 }

@@ -245,6 +245,20 @@ def symbolthema():
     return auffrischen
 
 
+BESCHAEFTIGT = """
+import gi, time
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+t, n = Gtk.IconTheme.get_default(), []
+t.connect("changed", lambda *_: (n.append(1), Gtk.main_quit()))
+t.has_icon("firefox")
+GLib.timeout_add(200, lambda: print("los", flush=True) or time.sleep(1.5))
+GLib.timeout_add(9000, Gtk.main_quit)
+Gtk.main()
+print("neu" if n else "alt")
+"""
+
+
 def teil_fenster(o):
     heim = welt(o)
     auffrischen = symbolthema()
@@ -252,6 +266,11 @@ def teil_fenster(o):
     from gi.repository import Gtk
     from knopfpresse import einsetzen as E
     ok(L.da is True, "die Seite startet", L.da)
+    r = L.js("for (let i = 0; i < 100 && document.body.classList.contains('laedt'); i++) await new Promise(r => setTimeout(r, 30));"
+             " const s = e => getComputedStyle(document.querySelector(e)), q = [s('main').visibility, s('#moment').display];"
+             " document.body.classList.add('laedt'); q.push(s('main').visibility, s('#moment').visibility);"
+             " document.body.classList.remove('laedt'); return q")
+    ok(r == ["visible", "none", "hidden", "visible"], "beim Start erst alles fertig, dann sichtbar", r)
     ok(L.js('return document.fonts.check("15px Figtree") && [...document.fonts].some(f => f.status === "loaded")') is True,
        "die Schrift liegt bei")
     r = L.js("const e = []; for (const b of BEISPIELE) { Knopfpresse.oeffne(b); await new Promise(r => Knopfpresse.fertigDann(r));"
@@ -312,9 +331,15 @@ def teil_fenster(o):
     wer = lambda n: (Gtk.IconTheme.get_default().lookup_icon(n, 48, 0) or 0) and Gtk.IconTheme.get_default(  # noqa: E731
         ).lookup_icon(n, 48, 0).get_filename()
     if auffrischen:
-        ok(E.xfconf() == "WhiteSur-dark", "das Symbolthema ist wieder das alte", E.xfconf())
         L.warten(lambda: "boskoop-eigene" in str(wer("firefox")), 8)
         ok("boskoop-eigene" in str(wer("firefox")), "ein laufendes Programm sieht das neue Icon", wer("firefox"))
+        L.warten(lambda: E.xfconf() == "WhiteSur-dark", 8)
+        ok(E.xfconf() == "WhiteSur-dark", "das Symbolthema ist wieder das alte", E.xfconf())
+        # ein Programm, das beim Umschalten gerade keine Zeit hat, wie auf einem alten Mac
+        p = subprocess.Popen([sys.executable, "-c", BESCHAEFTIGT], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        p.stdout.readline()
+        E.auffrischen()
+        ok(p.communicate(timeout=20)[0].strip() == "neu", "auch ein beschäftigtes Programm liest die Icons neu")
 
     # eine App als Vorlage: Entwürfe, nachbessern, zurück an die App
     r = L.js("""const K = Knopfpresse, warte = async f => { for (let i = 0; i < 300 && !f(); i++) await new Promise(r => setTimeout(r, 30)); };
@@ -403,8 +428,18 @@ def teil_apps(o):
     import ast
     if not symbolthema() or not shutil.which("xfsettingsd"):
         return ok(True, "übersprungen, braucht xfconf und xfsettingsd")
+    # dieser Teil läuft wie auf einem alten Mac ohne Grafikchip, der Teil „fenster“ mit
+    os.environ["KNOPFPRESSE_GRAFIK"] = "0"
     L = Lauf()
     from knopfpresse import einsetzen as E
+    regel = L.w.web.get_settings().get_hardware_acceleration_policy().value_nick
+    del os.environ["KNOPFPRESSE_GRAFIK"]
+    alt, neu = os.path.join(o, "cpu-2008"), os.path.join(o, "cpu-2013")
+    for p, k in ((alt, "sse2 ssse3 cx16 sse4_1 lahf_lm"), (neu, "sse2 ssse3 cx16 sse4_1 sse4_2 popcnt aes avx f16c avx2")):
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("model name\t: Test\nflags\t\t: fpu mmx %s\nbugs\t\t: avx_x\n" % k)
+    w = [L.A.grafik_schonen(p) for p in (alt, neu, os.path.join(o, "fehlt"))]
+    ok(regel == "never" and w == [True, False, False], "alte Macs zeichnen ohne den Grafikchip", [regel, w])
     with open(os.path.join(REPO, "programme", "obstkorb", "boskoop-obstkorb"), encoding="utf-8") as f:
         korb = {z.targets[0].id: z.value for z in ast.parse(f.read()).body if isinstance(z, ast.Assign) and
                 isinstance(z.targets[0], ast.Name)}
@@ -421,7 +456,11 @@ def teil_apps(o):
         los: $('#allelos').textContent, aus: $('#allelos').disabled, stil: alle('#allestil [aria-pressed=true]')[0].textContent });
       """
     L.js("await Heimat.ruf('einsetzen', { namen: ['firefox'], bilder: await Knopfpresse.bildsatz(Knopfpresse.svgJetzt()), titel: 'x', ziel: 'x' })")
-    r = L.js(hilfe + "K.P.geh(1); $('#alleapps').click(); await bereit(); return seite()")
+    r = L.js(hilfe + "K.P.geh(1); $('#alleapps').click(); await warte(() => $('.app.wartet')); await new Promise(requestAnimationFrame);"
+             " const n = document.getAnimations().length, w = alle('.app.wartet').length; await bereit();"
+             " return [n, w, alle('.neu img').every(i => i.src.startsWith('data:image/png'))]")
+    ok(isinstance(r, list) and r[0] <= 1 < r[1] and r[2], "beim Warten bewegt sich höchstens eine Karte, Entwürfe sind fertige Bilder", r)
+    r = L.js(hilfe + "return seite()")
     r = r if isinstance(r, dict) else {"apps": [], "kleine": [], "los": r}
     namen = [z.split(":")[0] for z in r["apps"]]
     ok("Muster" in namen and "Foto-AppImage" in namen and not {"Muster 2", "Maus einstellen", "Mein AppImage", "Kalender",

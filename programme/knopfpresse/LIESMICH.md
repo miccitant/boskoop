@@ -46,7 +46,8 @@ aus Konto und System übereinander und nimmt bei gleich guten Treffern den zulet
 
 - Die Bilder zeichnet WebKit, nicht librsvg: Knete, Linoldruck und Kreuzstich sehen dort anders aus.
 - **Sofort sichtbar:** laufende Programme lesen Icons erst neu, wenn das Thema wechselt. `auffrischen()` schaltet darum
-  kurz auf ein Hilfsthema, das nur aus `Inherits=<dein Thema>` besteht und deshalb genau gleich aussieht.
+  kurz auf ein Hilfsthema, das nur aus `Inherits=<dein Thema>` besteht und deshalb genau gleich aussieht. Es bleibt drei
+  Sekunden: Wer gerade beschäftigt ist, bekommt den Wechsel sonst nicht mit und behält seine alten Icons.
 - **Kalender:** beim ganzen Satz liegen 31 Blätter bereit, `boskoop-kalender-heute --konto` legt nachts das neue hin.
 - **AppImages** nennen oft eine Bilddatei statt eines Symbolnamens. Nur in Einträgen im eigenen Konto wird die Zeile
   `Icon=` getauscht und beim Zurücksetzen wiederhergestellt. Programme im System mit fester Bilddatei sind grau.
@@ -106,6 +107,9 @@ zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake
   `vorbild.js` die Fenster für „Eine App als Vorlage“, `alle.js` die Übersicht „Alle Apps umwandeln“.
   Dieselben Dateien laufen auch im Browser, dann ohne Brücke.
 - `knopfpresse/app.py`: Fenster (GTK 3, WebKit2 4.1). Geladen wird nur `web/`, Netz und Dateien sind gesperrt.
+  Auf Macs vor 2011 (Prozessor ohne AVX) zeichnet WebKit ohne den Grafikchip (`grafik_schonen`): Die GMA X3100 im MacBook
+  2008 stürzt sonst ab, der Bildschirm wird kurz schwarz und die Seite bleibt stehen. Stürzt die Seite anderswo ab, lädt
+  sie ebenso neu. `KNOPFPRESSE_GRAFIK=0` schaltet den Grafikchip zum Ausprobieren ab, `=1` erzwingt ihn.
 - `knopfpresse/einsetzen.py`: alles, was Dateien im Konto ändert, ohne GTK.
 - `quelle/daten.py` schreibt `web/daten.js` aus dem boskoop-Satz. **Nach jeder Änderung am Satz oder an `namen.txt` laufen
   lassen.**

@@ -151,11 +151,14 @@ def xfconf(*a):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def auffrischen(warte=0.6):
+def auffrischen(warte=3.0, weiter=None):
     """Dock, Spürnase und Schreibtisch sofort neu zeichnen lassen.
 
     Laufende Programme lesen ihre Symbole erst neu, wenn das Symbolthema wechselt. Darum ganz kurz auf ein Thema
-    umschalten, das nur aus "Inherits=<dein Thema>" besteht: es sieht genau gleich aus, also flackert nichts."""
+    umschalten, das nur aus "Inherits=<dein Thema>" besteht: es sieht genau gleich aus, also flackert nichts.
+
+    Ein Programm, das gerade beschäftigt ist, sieht nur das Ende: wieder dasselbe Thema, und behält seine alten Icons.
+    Darum bleibt das Hilfsthema ein paar Sekunden. weiter() kürzt ab, wenn schon das nächste Icon wartet."""
     melden()
     jetzt = xfconf()
     if not jetzt:
@@ -167,9 +170,12 @@ def auffrischen(warte=0.6):
               f"[Icon Theme]\nName={AUFFRISCHEN}\nHidden=true\nInherits={jetzt}\nDirectories=\n")
     try:
         xfconf("-s", AUFFRISCHEN)
-        time.sleep(warte)
+        anfang = time.monotonic()
+        while time.monotonic() - anfang < warte and not (weiter and time.monotonic() - anfang > 0.6 and weiter()):
+            time.sleep(0.05)
     finally:
-        xfconf("-s", jetzt)
+        if xfconf() in (AUFFRISCHEN, None):     # inzwischen hat niemand selbst ein anderes Thema gewählt
+            xfconf("-s", jetzt)
     return True
 
 
