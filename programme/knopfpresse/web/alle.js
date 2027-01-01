@@ -4,7 +4,7 @@
 if (window.Heimat) {
 const K = window.Knopfpresse, H = window.Heimat, { el, fenster, sag, tue, uri } = K, $ = id => document.getElementById(id);
 const ist = r => JSON.stringify([r.bild, r.farben, r.kachel, r.material, r.modul]), STILE = { hand: 'Mit Heidis Hand', fein: 'Im Feinschliff' }, stilVon = r => r.material === 'einlage' ? 'fein' : 'hand', kurz = r => JSON.stringify(K.pruefRezept(r)), GENAU = .27;
-let A = null, stil = '', geht = '', rechnet = false;   // A: die Apps, geht: Text auf dem Knopf, solange eingesetzt wird
+let A = null, stil = '', geht = '', rechnet = false, dran = null;   // A: die Apps, geht: Text auf dem Knopf, solange eingesetzt wird, dran: wessen Entwurf gerade entsteht
 const merk = (() => { try { return JSON.parse(localStorage.getItem('knopfpresse-alleapps')) || {}; } catch { return {}; } })(); merk.ohne ||= []; merk.wahl ||= {};   // was jemand weggelassen oder selbst ausgesucht hat
 const merke = () => localStorage.setItem('knopfpresse-alleapps', JSON.stringify(merk));
 
@@ -22,6 +22,9 @@ function frag(auftrag, mit = []) {
   return new Promise((ok, no) => { offen.set(++nr, [ok, no]); arbeiter.postMessage({ nr, ...auftrag }, mit); });
 }
 
+// Fertige Bildpunkte statt SVG: sonst malt das Fenster beim Rollen jedes Mal alle Icons neu, das ueberfordert alte Macs
+const punktbild = async svg => 'data:image/png;base64,' + H.b64(await Ausgabe.png(svg, Math.round(112 * Math.min(2, window.devicePixelRatio || 1))));
+
 // ---------- was zu welcher App gehoert ----------
 const satzVon = e => BIBLIOTHEK.find(r => r.symbole?.includes(e.namen[0]));
 const art = e => e.fest ? 'fest' : e.stand && !e.stand.apps && !e.stand.satz ? 'eigen' : !e.stand && e.von === stil ? 'passt' : 'los';   // eigen: einzeln ausgesucht, das bleibt. passt: boskoop zeichnet es schon in diesem Stil
@@ -30,12 +33,12 @@ const neu = e => an(e) && (!e.drin || !e.r[stil] || e.drin !== kurz(e.r[stil])),
 async function entwurf(e) {
   const s = stil, gewaehlt = merk.wahl[s + ':' + e.id], satz = satzVon(e); let r = gewaehlt || e.stand?.apps && e.stand.rezept && stilVon(e.stand.rezept) === s && e.stand.rezept, q = null; try { r = r && K.pruefRezept(r); } catch { r = null; }
   if (!r && satz) { const { _b, ...z } = satz; r = s === 'fein' ? { ...z, ...Schliff.wechsel(z, 'einlage') } : z; }
-  try { if (r) q = await frag({ rezept: r }); else { const { bild } = await H.ruf('vorbild', { programm: e.id }), d = await K.punkte(bild); q = await frag({ d, n: K.GROSS, stil: s, name: e.name.slice(0, 40), kennung: 'a-' + e.id.replace(/\.desktop$/, '').replace(/[^\w-]/g, '-').slice(-36) }, [d.buffer]); } } catch { q = null; }
-  e.r[s] = q?.r || null; e.u[s] = q ? uri(q.svg) : ''; e.genau[s] = !gewaehlt && !satz && q?.f > GENAU;   // viele kleine Einzelheiten: da lohnt ein zweiter Blick
+  try { if (r) q = await frag({ rezept: r }); else { const { bild } = await H.ruf('vorbild', { programm: e.id }), d = await K.punkte(bild); q = await frag({ d, n: K.GROSS, stil: s, name: e.name.slice(0, 40), kennung: 'a-' + e.id.replace(/\.desktop$/, '').replace(/[^\w-]/g, '-').slice(-36) }, [d.buffer]); } if (q) q.u = await punktbild(q.svg); } catch { q = null; }
+  e.r[s] = q?.r || null; e.u[s] = q?.u || ''; e.genau[s] = !gewaehlt && !satz && q?.f > GENAU;   // viele kleine Einzelheiten: da lohnt ein zweiter Blick
 }
 async function entwickle() {   // ein Entwurf nach dem anderen, solange das Fenster offen ist
   if (rechnet) return; rechnet = true;
-  try { let e; while (($('fenster').open || geht) && (e = dabei().find(e => e.r[stil] === undefined))) { await entwurf(e); male(e); unten(); } } finally { rechnet = false; if (!geht) ende(); }
+  try { let e; while (($('fenster').open || geht) && (e = dabei().find(e => e.r[stil] === undefined))) { dran = e; male(e); await entwurf(e); dran = null; male(e); unten(); } } finally { rechnet = false; dran = null; if (!geht) ende(); }
 }
 
 // ---------- Uebersicht ----------
@@ -45,7 +48,7 @@ function karte(e) {
   const k = el('div', { className: 'app' }, b, haken); karten.set(e.id, { k, nach, text, b, haken }); male(e); return k;
 }
 function male(e) {
-  const t = karten.get(e.id); if (!t) return; const ja = an(e), u = e.u[stil], fertig = e.r[stil] !== undefined; t.k.className = 'app' + (ja ? '' : ' ohne') + (fertig ? '' : ' wartet'); t.haken.setAttribute('aria-checked', ja); t.haken.setAttribute('aria-label', `${e.name} umwandeln`); t.haken.disabled = !!geht || fertig && !e.r[stil]; t.b.disabled = !!geht || !e.r[stil];
+  const t = karten.get(e.id); if (!t) return; const ja = an(e), u = e.u[stil], fertig = e.r[stil] !== undefined; t.k.className = 'app' + (ja ? '' : ' ohne') + (fertig ? '' : ' wartet') + (dran === e ? ' dran' : ''); t.haken.setAttribute('aria-checked', ja); t.haken.setAttribute('aria-label', `${e.name} umwandeln`); t.haken.disabled = !!geht || fertig && !e.r[stil]; t.b.disabled = !!geht || !e.r[stil];
   if (u && t.nach.firstChild?.src !== u) t.nach.replaceChildren(el('img', { src: u, alt: '' })); if (!u) t.nach.replaceChildren(); t.b.title = [e.name, ...e.mit].join(', ');
   t.text.textContent = e.fehler ? 'Hat nicht geklappt' : !fertig ? 'Entwurf kommt …' : !e.r[stil] ? 'Kein Entwurf möglich' : !ja ? e.stand?.apps ? 'Bekommt das Original zurück' : 'Bleibt, wie es ist' : !neu(e) ? 'Umgewandelt' : e.genau[stil] ? 'Genauer ansehen' : ''; t.text.className = e.fehler ? 'fehler' : e.genau[stil] && ja && neu(e) ? 'rat' : '';
 }

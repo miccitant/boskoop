@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import queue
+import re
 import sys
 import threading
 
@@ -95,6 +96,19 @@ class Zettel:
         return False
 
 
+def grafik_schonen(pfad="/proc/cpuinfo"):
+    """Ohne den Grafikchip zeichnen? WebKit überfordert die Chips vor 2011: Die GMA X3100 im MacBook 2008 stürzt ab, der
+    Bildschirm wird kurz schwarz und die Seite bleibt stehen. Macs mit diesen Chips haben noch einen Prozessor ohne AVX."""
+    if os.environ.get("KNOPFPRESSE_GRAFIK") in ("0", "1"):
+        return os.environ["KNOPFPRESSE_GRAFIK"] == "0"
+    try:
+        with open(pfad, encoding="utf-8", errors="replace") as f:
+            m = re.search(r"^flags\s*:(.*)$", f.read(), re.M)
+    except OSError:
+        return False
+    return bool(m) and "avx" not in m.group(1).split()
+
+
 class Fenster(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title=NAME, icon_name="boskoop-knopfpresse")
@@ -133,6 +147,8 @@ class Fenster(Gtk.ApplicationWindow):
                      ("enable-smooth-scrolling", True)):
             if s.find_property(k):
                 s.set_property(k, v)
+        if grafik_schonen():
+            s.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
         self.web = WebKit2.WebView(web_context=kontext, user_content_manager=self.bote, settings=s)
         farbe = Gdk.RGBA()
         farbe.parse("#262c2e")
@@ -175,6 +191,7 @@ class Fenster(Gtk.ApplicationWindow):
 
     def _abgestuerzt(self, web, _grund):
         self.zettel.sichern()               # das offene Icon steht auf dem Merkzettel, also einfach neu laden
+        web.get_settings().set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
         web.load_uri(START)
 
     def _geladen(self, _web, was):

@@ -106,6 +106,9 @@ zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake
   `vorbild.js` die Fenster für „Eine App als Vorlage“, `alle.js` die Übersicht „Alle Apps umwandeln“.
   Dieselben Dateien laufen auch im Browser, dann ohne Brücke.
 - `knopfpresse/app.py`: Fenster (GTK 3, WebKit2 4.1). Geladen wird nur `web/`, Netz und Dateien sind gesperrt.
+  Auf Macs vor 2011 (Prozessor ohne AVX) zeichnet WebKit ohne den Grafikchip (`grafik_schonen`): Die GMA X3100 im MacBook
+  2008 stürzt sonst ab, der Bildschirm wird kurz schwarz und die Seite bleibt stehen. Stürzt die Seite anderswo ab, lädt
+  sie ebenso neu. `KNOPFPRESSE_GRAFIK=0` schaltet den Grafikchip zum Ausprobieren ab, `=1` erzwingt ihn.
 - `knopfpresse/einsetzen.py`: alles, was Dateien im Konto ändert, ohne GTK.
 - `quelle/daten.py` schreibt `web/daten.js` aus dem boskoop-Satz. **Nach jeder Änderung am Satz oder an `namen.txt` laufen
   lassen.**

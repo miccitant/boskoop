@@ -7,7 +7,7 @@ const be = (...v) => { const r = new Uint8Array(v.length * 4), d = new DataView(
 const le = (...p) => { const r = []; for (const [n, v] of p) for (let i = 0; i < n; i++) r.push(v / 2 ** (8 * i) & 255); return new Uint8Array(r); };
 const laden = svg => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(Error('Bild lässt sich nicht zeichnen')); i.src = 'data:image/svg+xml,' + encodeURIComponent(svg); });
 async function png(svg, g) {
-  const i = await laden(svg.replace('<svg ', `<svg width="${g}" height="${g}" `)), c = document.createElement('canvas'); c.width = c.height = g; c.getContext('2d').drawImage(i, 0, 0, g, g);
+  const i = await laden(svg.replace('<svg ', `<svg width="${g}" height="${g}" `)), c = document.createElement('canvas'); c.width = c.height = g; c.getContext('2d', { willReadFrequently: true }).drawImage(i, 0, 0, g, g);   // gleich im Arbeitsspeicher malen, nicht erst im Grafikchip
   return new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/png'))).arrayBuffer());
 }
 function zip(dateien) {   // [{name, daten}] ohne Kompression

@@ -403,8 +403,18 @@ def teil_apps(o):
     import ast
     if not symbolthema() or not shutil.which("xfsettingsd"):
         return ok(True, "übersprungen, braucht xfconf und xfsettingsd")
+    # dieser Teil läuft wie auf einem alten Mac ohne Grafikchip, der Teil „fenster“ mit
+    os.environ["KNOPFPRESSE_GRAFIK"] = "0"
     L = Lauf()
     from knopfpresse import einsetzen as E
+    regel = L.w.web.get_settings().get_hardware_acceleration_policy().value_nick
+    del os.environ["KNOPFPRESSE_GRAFIK"]
+    alt, neu = os.path.join(o, "cpu-2008"), os.path.join(o, "cpu-2013")
+    for p, k in ((alt, "sse2 ssse3 cx16 sse4_1 lahf_lm"), (neu, "sse2 ssse3 cx16 sse4_1 sse4_2 popcnt aes avx f16c avx2")):
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("model name\t: Test\nflags\t\t: fpu mmx %s\nbugs\t\t: avx_x\n" % k)
+    w = [L.A.grafik_schonen(p) for p in (alt, neu, os.path.join(o, "fehlt"))]
+    ok(regel == "never" and w == [True, False, False], "alte Macs zeichnen ohne den Grafikchip", [regel, w])
     with open(os.path.join(REPO, "programme", "obstkorb", "boskoop-obstkorb"), encoding="utf-8") as f:
         korb = {z.targets[0].id: z.value for z in ast.parse(f.read()).body if isinstance(z, ast.Assign) and
                 isinstance(z.targets[0], ast.Name)}
@@ -421,7 +431,11 @@ def teil_apps(o):
         los: $('#allelos').textContent, aus: $('#allelos').disabled, stil: alle('#allestil [aria-pressed=true]')[0].textContent });
       """
     L.js("await Heimat.ruf('einsetzen', { namen: ['firefox'], bilder: await Knopfpresse.bildsatz(Knopfpresse.svgJetzt()), titel: 'x', ziel: 'x' })")
-    r = L.js(hilfe + "K.P.geh(1); $('#alleapps').click(); await bereit(); return seite()")
+    r = L.js(hilfe + "K.P.geh(1); $('#alleapps').click(); await warte(() => $('.app.wartet')); await new Promise(requestAnimationFrame);"
+             " const n = document.getAnimations().length, w = alle('.app.wartet').length; await bereit();"
+             " return [n, w, alle('.neu img').every(i => i.src.startsWith('data:image/png'))]")
+    ok(isinstance(r, list) and r[0] <= 1 < r[1] and r[2], "beim Warten bewegt sich höchstens eine Karte, Entwürfe sind fertige Bilder", r)
+    r = L.js(hilfe + "return seite()")
     r = r if isinstance(r, dict) else {"apps": [], "kleine": [], "los": r}
     namen = [z.split(":")[0] for z in r["apps"]]
     ok("Muster" in namen and "Foto-AppImage" in namen and not {"Muster 2", "Maus einstellen", "Mein AppImage", "Kalender",
