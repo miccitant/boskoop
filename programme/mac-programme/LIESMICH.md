@@ -9,6 +9,7 @@ Ersatz für die Apple-Programme, die Mac-Umsteiger jeden Tag benutzen. Sparsam (
 | Kalender | **Kalender**, eigenes Programm (`programme/kalender`) |
 | Mail, Kontakte | **Mail**, **Kontakte**: beide in Thunderbird, auch mit dem iCloud-Konto. Anleitung: Programm **Mit iPhone abgleichen (iCloud)** |
 | Notizen, Erinnerungen, Fotos, iCloud Drive | **iCloud Notizen**, **iCloud Erinnerungen**, **iCloud Fotos**, **iCloud Drive**: iCloud im eigenen Fenster (bei Chrome ohne Adressleiste). Für Notizen nur auf diesem Rechner: **Zettelkasten** (`../notizen`), kurze Klebezettel: **Notizen** (Sticky) |
+| Nachrichten | **Flaschenpost** (`../nachrichten`): SMS und iMessage vom iPhone über Bluetooth |
 | Pages, Numbers, Keynote | LibreOffice Writer, Calc, Impress mit Mac-Symbolen (Sukapura). Öffnet auch .pages-, .numbers- und .key-Dateien |
 | Aktivitätsanzeige | Taskmanager (auch unter „Aktivitätsanzeige“ und „Sofort beenden“ zu finden) |
 | Festplattendienstprogramm | Laufwerke (GNOME Disks) |

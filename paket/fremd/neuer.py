@@ -13,6 +13,7 @@ nachziehen. Damit das niemand vergisst, sieht der Workflow Paketquelle alle 6 St
 
 Wo es nachsieht, je Zeile der Liste:
   - Zeile mit eigener Quelle (5. Spalte, eine PPA): Paketliste dieser Quelle für noble
+  - Zeile mit eigener Quelle und "#upstream PAKET github BESITZER/REPO": neuestes Release dort
   - Zeile aus dem Ubuntu-Archiv: der Ordner der Datei im Pool (dort liegen die Fassungen aller Ubuntu-Versionen)
   - eigene Builds (paket/fremd/debs): Zeile "#upstream PAKET github BESITZER/REPO" in der Liste: neuestes Release
   - eigene Builds aus einem Ubuntu-Paket: Zeile "#upstream PAKET pool ORDNER VORLAGE FASSUNG REIHE": neueste Fassung der
@@ -184,7 +185,12 @@ def nachsehen():
         neue, woher = [], ""
         try:
             for z in glieder:
-                if z["quelle"]:
+                if z["quelle"] and isinstance(upstream.get(z["paket"]), str):
+                    neu = aus_github(upstream[z["paket"]])          # fertiges Paket aus einem Release bei GitHub
+                    woher = "https://github.com/%s/releases" % upstream[z["paket"]]
+                    if neu and neu == z["version"].rsplit("-", 1)[0]:
+                        neu = z["version"]                          # 0.9.1-1 ist das Paket zu Release 0.9.1
+                elif z["quelle"]:
                     neu, woher = aus_paketliste(z["quelle"], z["paket"]), z["quelle"]
                 elif "/" in z["pfad"]:
                     neu, woher = aus_pool(z["pfad"], z["paket"]), "%s/%s/" % (ARCHIV, z["pfad"].rsplit("/", 1)[0])

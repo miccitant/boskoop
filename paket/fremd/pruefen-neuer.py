@@ -172,6 +172,19 @@ def main():
         with open(liste, "w") as d:
             d.write(vorher)
 
+        # fertiges Paket aus einem GitHub-Release (eigene Quelle und #upstream): 0.4.4-1 gehört zu v0.4.4
+        with open(liste, "a") as d:
+            d.write("#upstream fertig github chpusch/tuxsitter\n"
+                    "fertig 0.4.4-1 %s fertig_0.4.4-1_all.deb %s/nirgends\n" % ("0" * 64, basis))
+        gleich = [z for z in lauf().stdout.splitlines() if z.startswith("fertig")]
+        Welt.release = "v0.4.10"
+        neuer = [z for z in lauf().stdout.splitlines() if z.startswith("fertig")]
+        Welt.release = "v0.4.4"
+        ok(gleich and "aktuell" in gleich[0] and neuer and "0.4.10" in neuer[0],
+           "fertiges Paket aus einem Release: dieselbe Fassung ist aktuell, eine neuere fällt auf")
+        with open(liste, "w") as d:
+            d.write(vorher)
+
         print("Neueres erscheint:")
         Welt.ppa["flatpak"].append("1.18.7-1~flatpak1~24.04.1")
         Welt.ppa["libflatpak0"].append("1.18.7-1~flatpak1~24.04.1")

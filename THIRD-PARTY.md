@@ -15,6 +15,7 @@ Das ISO enthält Software anderer Projekte, fast alle unverändert oder nur konf
 | KeePassXC-Symbole für die Menüleiste, geändert: grau statt schwarz, damit sie hell und dunkel passen | GPL-2.0/3.0 | KeePassXC 2.7.10 (monochrome-SVGs grau gefärbt, als PNG), `programme/systemeinstellungen/leiste-symbole/keepassxc` |
 | KeePassXC-Symbole für die Menüleiste, je Hell/Dunkel umgefärbt | GPL-2.0/3.0 | KeePassXC 2.7.9 (monochrome-SVGs, #2b2b2b bzw. #f2f2f2), `programme/systemeinstellungen/leiste-symbole/hell` und `dunkel` |
 | Prism Launcher (Flatpak) | GPL-3.0 | https://prismlauncher.org |
+| BlueFerry (Dienst `blueferry-backend`, unverändert, eigenes Paket; die Flaschenpost spricht mit ihm über D-Bus) | GPL-2.0 | https://github.com/erikwb/blueferry |
 | LocalSend (Flatpak) | Apache-2.0 | https://localsend.org |
 | QR Code generator library (Python), unverändert | MIT | https://www.nayuki.io/page/qr-code-generator-library, in `programme/brieftaube/qrcodegen.py` |
 | Ulauncher | GPL-3.0 | https://ulauncher.io |

@@ -52,6 +52,7 @@ FREMDE = [
     ("org.gnome.font-viewer.desktop", "Fonts", "Schriften", "", "fonts;fontface;"),
     ("org.gnome.Logs.desktop", "Logs", "Protokolle", "Log Viewer", "log;journal;debug;error;"),
     ("org.keepassxc.KeePassXC.desktop", "KeePassXC", "KeePassXC", "Password Manager", ""),
+    ("org.kde.kdeconnect.sms.desktop", "KDE Connect SMS", "KDE Connect-SMS", "SMS", "sms;messages;"),
     # LocalSend aus Flathub: kein einziges Suchwort
     ("org.localsend.localsend_app.desktop", "LocalSend", "LocalSend", "Local file sharing", ""),
 ]
@@ -98,6 +99,8 @@ ERWARTET = [
     ("kontakte", "boskoop-kontakte.desktop"), ("contacts", "boskoop-kontakte.desktop"),
     ("adressbuch", "boskoop-kontakte.desktop"), ("address book", "boskoop-kontakte.desktop"),
     ("erinnerungen", "boskoop-icloud-erinnerungen.desktop"), ("reminders", "boskoop-icloud-erinnerungen.desktop"),
+    ("nachrichten", "boskoop-nachrichten.desktop"), ("messages", "boskoop-nachrichten.desktop"), ("imessage", "boskoop-nachrichten.desktop"),
+    ("sms", "boskoop-nachrichten.desktop"), ("flaschenpost", "boskoop-nachrichten.desktop"), ("bottle post", "boskoop-nachrichten.desktop"),
     ("notizen", "boskoop-notizen.desktop"), ("notes", "boskoop-notizen.desktop"), ("zettelkasten", "boskoop-notizen.desktop"),
     ("slip box", "boskoop-notizen.desktop"), ("icloud notizen", "boskoop-icloud-notizen.desktop"),
     ("notizzettel", "sticky.desktop"), ("stickies", "sticky.desktop"),

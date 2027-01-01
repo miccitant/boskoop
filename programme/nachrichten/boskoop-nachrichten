@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Flaschenpost (EN: Bottle Post): SMS und iMessage vom eigenen iPhone lesen und schreiben (wie Nachrichten am Mac).
+  boskoop-nachrichten                öffnen
+  boskoop-nachrichten --neu          gleich eine neue Nachricht
+  boskoop-nachrichten --message=ID   die Unterhaltung mit dieser Nachricht zeigen (ruft BlueFerry bei Klick auf eine Mitteilung)
+Die Verbindung zum iPhone hält BlueFerry. Der Code liegt in /usr/lib/boskoop/nachrichten (im Repo: programme/nachrichten/nachrichten)."""
+import os
+import sys
+
+for ort in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/boskoop"):
+    if os.path.isdir(os.path.join(ort, "nachrichten")):
+        sys.path.insert(0, ort)
+        break
+
+from nachrichten.app import main  # noqa: E402
+
+sys.exit(main())

@@ -19272,6 +19272,467 @@ msgstr "Copied. Paste on the Mac with ⌘V."
 msgid "Ruhezustand {zeit}. Offene Programme bleiben, wie sie sind."
 msgstr "Going to sleep {zeit}. Open apps stay just as they are."
 
+#: programme/nachrichten/nachrichten/app.py:223
+msgid "Mit dem iPhone verbinden"
+msgstr "Connect to iPhone"
+
+#: programme/nachrichten/nachrichten/app.py:223
+msgid "Neue Nachricht"
+msgstr "New Message"
+
+#: programme/nachrichten/nachrichten/app.py:227
+msgid "Anheften oder lösen"
+msgstr "Pin or Unpin"
+
+#: programme/nachrichten/nachrichten/app.py:228
+#: programme/nachrichten/nachrichten/fenster.py:562
+msgid "Unterhaltung löschen …"
+msgstr "Delete Conversation …"
+
+#: programme/nachrichten/nachrichten/app.py:230
+msgid "Nächste Unterhaltung"
+msgstr "Next Conversation"
+
+#: programme/nachrichten/nachrichten/app.py:230
+msgid "Vorige Unterhaltung"
+msgstr "Previous Conversation"
+
+#: programme/nachrichten/nachrichten/app.py:250
+msgid ""
+"SMS und iMessage vom iPhone. Teil von boskoop.\n"
+"Die Verbindung hält das freie Programm BlueFerry."
+msgstr "SMS and iMessage from your iPhone. Part of boskoop.\nThe connection is handled by the free program BlueFerry."
+
+#: programme/nachrichten/nachrichten/blasen.py:39
+msgid "Nachricht ohne Text. Bilder und Anhänge siehst du am iPhone."
+msgstr "Message without text. Pictures and attachments are on your iPhone."
+
+#: programme/nachrichten/nachrichten/einstellungen.py:21
+msgid "Anmeldecodes kopieren"
+msgstr "Copy sign-in codes"
+
+#: programme/nachrichten/nachrichten/einstellungen.py:21
+msgid ""
+"Kommt ein Code per SMS, liegt er gleich in der Zwischenablage. Nur "
+"einsetzen: ⌘V."
+msgstr "When a code arrives by SMS, it goes straight to the clipboard. Just paste it: ⌘V."
+
+#: programme/nachrichten/nachrichten/einstellungen.py:23
+msgid "Mitteilungen nur von Kontakten"
+msgstr "Notify only for contacts"
+
+#: programme/nachrichten/nachrichten/einstellungen.py:23
+msgid "Unbekannte Absender melden sich nicht, stehen aber in der Liste."
+msgstr "Unknown senders stay silent but still appear in the list."
+
+#: programme/nachrichten/nachrichten/einstellungen.py:25
+msgid "Auch WhatsApp, Kalender und andere."
+msgstr "WhatsApp, Calendar and others too."
+
+#: programme/nachrichten/nachrichten/einstellungen.py:25
+msgid "Mitteilungen aller iPhone-Apps zeigen"
+msgstr "Show notifications from all iPhone apps"
+
+#: programme/nachrichten/nachrichten/einstellungen.py:46
+msgid "iPhone trennen …"
+msgstr "Disconnect iPhone …"
+
+#: programme/nachrichten/nachrichten/einstellungen.py:58
+msgid "Das iPhone ist nicht verbunden."
+msgstr "The iPhone is not connected."
+
+#: programme/nachrichten/nachrichten/einstellungen.py:60
+#, python-format
+msgid "Akku: %d %%"
+msgstr "Battery: %d %%"
+
+#: programme/nachrichten/nachrichten/einstellungen.py:62
+#, python-format
+msgid "Nachrichten bleiben %s auf diesem Mac, verschlüsselt."
+msgstr "Messages stay on this Mac for %s, encrypted."
+
+#: programme/nachrichten/nachrichten/einstellungen.py:64
+#, python-format
+msgid "Nachrichten bleiben %s auf diesem Mac."
+msgstr "Messages stay on this Mac for %s."
+
+#: programme/nachrichten/nachrichten/fenster.py:67
+#, python-format
+msgid "Entwurf: %s"
+msgstr "Draft: %s"
+
+#: programme/nachrichten/nachrichten/fenster.py:68
+msgid "Nachricht ohne Text"
+msgstr "Message without text"
+
+#: programme/nachrichten/nachrichten/fenster.py:71
+#, python-format
+msgid "%d neue Nachricht"
+msgid_plural "%d neue Nachrichten"
+msgstr[0] "%d new message"
+msgstr[1] "%d new messages"
+
+#: programme/nachrichten/nachrichten/fenster.py:152
+msgid "Nachrichten werden geladen …"
+msgstr "Loading messages …"
+
+#: programme/nachrichten/nachrichten/fenster.py:168
+msgid "Neue Nachricht (⌘N)"
+msgstr "New Message (⌘N)"
+
+#: programme/nachrichten/nachrichten/fenster.py:180
+#: programme/nachrichten/nachrichten/fenster.py:547
+msgid ""
+"Noch keine Nachrichten.\n"
+"Neue erscheinen hier von selbst."
+msgstr "No messages yet.\nNew ones appear here on their own."
+
+#: programme/nachrichten/nachrichten/fenster.py:217
+msgid "An:"
+msgstr "To:"
+
+#: programme/nachrichten/nachrichten/fenster.py:221
+msgid "Name, Telefonnummer oder E-Mail"
+msgstr "Name, phone number or email"
+
+#: programme/nachrichten/nachrichten/fenster.py:247
+msgid "Keine Unterhaltung ausgewählt"
+msgstr "No conversation selected"
+
+#: programme/nachrichten/nachrichten/fenster.py:265
+#: programme/nachrichten/nachrichten/fenster.py:770
+msgid "Nachricht"
+msgstr "Message"
+
+#: programme/nachrichten/nachrichten/fenster.py:273
+#: programme/nachrichten/nachrichten/fenster.py:274
+msgid "Emoji"
+msgstr "Emoji"
+
+#: programme/nachrichten/nachrichten/fenster.py:281
+msgid "Senden (⏎)"
+msgstr "Send (⏎)"
+
+#: programme/nachrichten/nachrichten/fenster.py:438
+msgid "BlueFerry antwortet gerade nicht."
+msgstr "BlueFerry isn’t responding right now."
+
+#: programme/nachrichten/nachrichten/fenster.py:438
+msgid "Nochmal"
+msgstr "Try Again"
+
+#: programme/nachrichten/nachrichten/fenster.py:442
+msgid ""
+"Diese Fassung von BlueFerry ist zu neu für boskoop. Ein Update von boskoop "
+"hilft."
+msgstr "This version of BlueFerry is too new for boskoop. Updating boskoop helps."
+
+#: programme/nachrichten/nachrichten/fenster.py:447
+msgid "Der Verlauf ist noch gesperrt."
+msgstr "Your messages are still locked."
+
+#: programme/nachrichten/nachrichten/fenster.py:447
+msgid "Entsperren"
+msgstr "Unlock"
+
+#: programme/nachrichten/nachrichten/fenster.py:453
+#: programme/nachrichten/nachrichten/fenster.py:472
+msgid "Verbinde mit dem iPhone …"
+msgstr "Connecting to the iPhone …"
+
+#: programme/nachrichten/nachrichten/fenster.py:455
+msgid "Das iPhone ist nicht in der Nähe oder Bluetooth ist aus."
+msgstr "The iPhone is not nearby or Bluetooth is off."
+
+#: programme/nachrichten/nachrichten/fenster.py:560
+msgid "Anheften"
+msgstr "Pin"
+
+#: programme/nachrichten/nachrichten/fenster.py:560
+msgid "Nicht mehr anheften"
+msgstr "Unpin"
+
+#: programme/nachrichten/nachrichten/fenster.py:668
+#: programme/nachrichten/nachrichten/fenster.py:675
+#, python-format
+msgid "Code %s kopieren"
+msgstr "Copy code %s"
+
+#: programme/nachrichten/nachrichten/fenster.py:680
+msgid "Nicht gesendet"
+msgstr "Not sent"
+
+#: programme/nachrichten/nachrichten/fenster.py:681
+msgid "Vielleicht nicht angekommen. Schau am iPhone nach."
+msgstr "May not have been delivered. Check on your iPhone."
+
+#: programme/nachrichten/nachrichten/fenster.py:684
+msgid "Nochmal senden"
+msgstr "Send Again"
+
+#: programme/nachrichten/nachrichten/fenster.py:694
+msgid "Ganze Nachricht kopieren"
+msgstr "Copy Whole Message"
+
+#: programme/nachrichten/nachrichten/fenster.py:746
+msgid ""
+"In diese Gruppe kannst du nur am iPhone schreiben: Es verrät dem Mac nicht, "
+"wer alles dabei ist."
+msgstr "You can only write to this group on your iPhone: it doesn’t tell the Mac who is in it."
+
+#: programme/nachrichten/nachrichten/fenster.py:748
+msgid "Auf diesen Absender kann man nicht antworten."
+msgstr "You can’t reply to this sender."
+
+#: programme/nachrichten/nachrichten/fenster.py:813
+#, python-format
+msgid "An alle %d Teilnehmer senden?"
+msgstr "Send to all %d people?"
+
+#: programme/nachrichten/nachrichten/fenster.py:814
+#, python-format
+msgid "Die Nachricht geht an: %s"
+msgstr "The message goes to: %s"
+
+#: programme/nachrichten/nachrichten/fenster.py:841
+msgid "Das iPhone ist gerade nicht verbunden."
+msgstr "The iPhone isn’t connected right now."
+
+#: programme/nachrichten/nachrichten/fenster.py:842
+msgid "Das war zu schnell hintereinander. Warte kurz."
+msgstr "That was too fast in a row. Wait a moment."
+
+#: programme/nachrichten/nachrichten/fenster.py:843
+msgid ""
+"Die Gruppe hat sich geändert. Schau dir die Teilnehmer an und sende nochmal."
+msgstr "The group has changed. Check who is in it and send again."
+
+#: programme/nachrichten/nachrichten/fenster.py:844
+msgid "Diese Nummer oder Adresse kennt das iPhone nicht."
+msgstr "The iPhone doesn’t recognise this number or address."
+
+#: programme/nachrichten/nachrichten/fenster.py:954
+msgid "Wähle einen Kontakt oder tippe eine Telefonnummer oder E-Mail-Adresse."
+msgstr "Choose a contact or type a phone number or email address."
+
+#: programme/nachrichten/nachrichten/fenster.py:984
+#, python-format
+msgid "Unterhaltung mit „%s“ löschen?"
+msgstr "Delete the conversation with “%s”?"
+
+#: programme/nachrichten/nachrichten/fenster.py:985
+msgid "Sie verschwindet nur auf diesem Mac. Am iPhone bleibt sie."
+msgstr "It only disappears from this Mac. It stays on your iPhone."
+
+#: programme/nachrichten/nachrichten/fenster.py:996
+msgid "iPhone von diesem Mac trennen?"
+msgstr "Disconnect the iPhone from this Mac?"
+
+#: programme/nachrichten/nachrichten/fenster.py:997
+msgid ""
+"Danach kommen hier keine Nachrichten mehr an. Entferne den Mac dann auch am "
+"iPhone unter Einstellungen › Bluetooth › ⓘ."
+msgstr "No more messages will arrive here. Then also remove the Mac on your iPhone under Settings › Bluetooth › ⓘ."
+
+#: programme/nachrichten/nachrichten/fenster.py:1013
+msgid "Das Trennen hat nicht geklappt. Ist Bluetooth an?"
+msgstr "Disconnecting didn’t work. Is Bluetooth on?"
+
+#: programme/nachrichten/nachrichten/koppeln.py:80
+#: programme/nachrichten/nachrichten/koppeln.py:106
+#: programme/nachrichten/nachrichten/koppeln.py:135
+msgid "SMS und iMessage auf diesem Mac"
+msgstr "SMS and iMessage on this Mac"
+
+#: programme/nachrichten/nachrichten/koppeln.py:81
+msgid "Bluetooth wird geprüft …"
+msgstr "Checking Bluetooth …"
+
+#: programme/nachrichten/nachrichten/koppeln.py:90
+msgid "Bluetooth ist ausgeschaltet"
+msgstr "Bluetooth is off"
+
+#: programme/nachrichten/nachrichten/koppeln.py:90
+msgid "Schalte Bluetooth oben in der Leiste ein."
+msgstr "Turn on Bluetooth in the menu bar at the top."
+
+#: programme/nachrichten/nachrichten/koppeln.py:91
+#: programme/nachrichten/nachrichten/koppeln.py:96
+#: programme/nachrichten/nachrichten/koppeln.py:99
+msgid "Nochmal prüfen"
+msgstr "Check Again"
+
+#: programme/nachrichten/nachrichten/koppeln.py:93
+msgid "Dieser Mac kann das leider nicht"
+msgstr "Sorry, this Mac can’t do that"
+
+#: programme/nachrichten/nachrichten/koppeln.py:94
+msgid ""
+"Das iPhone gibt Nachrichten nur an Geräte mit Bluetooth 4.0 oder neuer "
+"weiter. Ein kleiner USB-Stecker mit Bluetooth 4.0 oder neuer hilft."
+msgstr "The iPhone only passes messages to devices with Bluetooth 4.0 or later. A small USB adapter with Bluetooth 4.0 or later helps."
+
+#: programme/nachrichten/nachrichten/koppeln.py:98
+msgid "Ist Bluetooth eingeschaltet? Sonst starte den Mac einmal neu."
+msgstr "Is Bluetooth turned on? Otherwise restart the Mac once."
+
+#: programme/nachrichten/nachrichten/koppeln.py:98
+msgid "Kein Bluetooth gefunden"
+msgstr "No Bluetooth found"
+
+#: programme/nachrichten/nachrichten/koppeln.py:106
+msgid "Dafür lädt boskoop einmal das freie Programm BlueFerry (wenige MB)."
+msgstr "For this, boskoop downloads the free program BlueFerry once (a few MB)."
+
+#: programme/nachrichten/nachrichten/koppeln.py:107
+msgid "Laden und weiter"
+msgstr "Download and Continue"
+
+#: programme/nachrichten/nachrichten/koppeln.py:110
+msgid "BlueFerry wird geladen"
+msgstr "Downloading BlueFerry"
+
+#: programme/nachrichten/nachrichten/koppeln.py:111
+msgid "Das dauert meist unter einer Minute."
+msgstr "This usually takes less than a minute."
+
+#: programme/nachrichten/nachrichten/koppeln.py:126
+msgid "Bist du mit dem Internet verbunden? Läuft gerade ein Update?"
+msgstr "Are you connected to the internet? Is an update running?"
+
+#: programme/nachrichten/nachrichten/koppeln.py:126
+msgid "Das Laden hat nicht geklappt"
+msgstr "The download didn’t work"
+
+#: programme/nachrichten/nachrichten/koppeln.py:136
+msgid ""
+"Entsperr dein iPhone und öffne dort Einstellungen › Bluetooth. Lass die "
+"Seite offen."
+msgstr "Unlock your iPhone and open Settings › Bluetooth. Leave that page open."
+
+#: programme/nachrichten/nachrichten/koppeln.py:137
+msgid "Suche dein iPhone …"
+msgstr "Looking for your iPhone …"
+
+#: programme/nachrichten/nachrichten/koppeln.py:153
+msgid ""
+"Ist es entsperrt und die Seite Einstellungen › Bluetooth offen? Dann such "
+"nochmal."
+msgstr "Is it unlocked with Settings › Bluetooth open? Then search again."
+
+#: programme/nachrichten/nachrichten/koppeln.py:154
+#: programme/nachrichten/nachrichten/koppeln.py:180
+msgid "Nochmal suchen"
+msgstr "Search Again"
+
+#: programme/nachrichten/nachrichten/koppeln.py:160
+msgid "Lass das iPhone entsperrt."
+msgstr "Keep the iPhone unlocked."
+
+#: programme/nachrichten/nachrichten/koppeln.py:160
+#, python-format
+msgid "„%s“ gefunden"
+msgstr "Found “%s”"
+
+#: programme/nachrichten/nachrichten/koppeln.py:161
+msgid "Nicht meines"
+msgstr "Not Mine"
+
+#: programme/nachrichten/nachrichten/koppeln.py:163
+msgid "Welches ist dein iPhone?"
+msgstr "Which one is your iPhone?"
+
+#: programme/nachrichten/nachrichten/koppeln.py:187
+msgid ""
+"Gleich fragt das iPhone, ob es sich koppeln soll. Das kann 15 Sekunden "
+"dauern."
+msgstr "In a moment the iPhone asks whether to pair. This can take 15 seconds."
+
+#: programme/nachrichten/nachrichten/koppeln.py:187
+#, python-format
+msgid "Verbinde mit „%s“"
+msgstr "Connecting to “%s”"
+
+#: programme/nachrichten/nachrichten/koppeln.py:188
+msgid "Warte auf das iPhone …"
+msgstr "Waiting for the iPhone …"
+
+#: programme/nachrichten/nachrichten/koppeln.py:228
+msgid "Am iPhone bestätigen"
+msgstr "Confirm on the iPhone"
+
+#: programme/nachrichten/nachrichten/koppeln.py:228
+msgid "Zeigt das iPhone denselben Code?"
+msgstr "Does the iPhone show the same code?"
+
+#: programme/nachrichten/nachrichten/koppeln.py:229
+msgid "Tippe auch am iPhone auf „Koppeln“."
+msgstr "Tap “Pair” on the iPhone too."
+
+#: programme/nachrichten/nachrichten/koppeln.py:239
+msgid "Lass das iPhone entsperrt und die Bluetooth-Seite offen."
+msgstr "Keep the iPhone unlocked with the Bluetooth page open."
+
+#: programme/nachrichten/nachrichten/koppeln.py:239
+msgid "Verbindung wird eingerichtet"
+msgstr "Setting up the connection"
+
+#: programme/nachrichten/nachrichten/koppeln.py:240
+msgid "Einen Moment noch …"
+msgstr "One more moment …"
+
+#: programme/nachrichten/nachrichten/koppeln.py:241
+msgid "Ja, gleich"
+msgstr "Yes, Same Code"
+
+#: programme/nachrichten/nachrichten/koppeln.py:241
+msgid "Nein, abbrechen"
+msgstr "No, Cancel"
+
+#: programme/nachrichten/nachrichten/koppeln.py:256
+msgid "Noch zwei Schalter am iPhone"
+msgstr "Two more switches on the iPhone"
+
+#: programme/nachrichten/nachrichten/koppeln.py:257
+msgid ""
+"Tippe in Einstellungen › Bluetooth neben diesem Mac auf ⓘ und schalte beides "
+"ein. Fehlen die Schalter, geh zurück und öffne die Seite nochmal."
+msgstr "In Settings › Bluetooth, tap ⓘ next to this Mac and turn on both. If the switches are missing, go back and open the page again."
+
+#: programme/nachrichten/nachrichten/koppeln.py:259
+msgid "Mitteilungen zu Nachrichten anzeigen"
+msgstr "Show Message Notifications"
+
+#: programme/nachrichten/nachrichten/koppeln.py:260
+msgid "Kontakte synchronisieren"
+msgstr "Sync Contacts"
+
+#: programme/nachrichten/nachrichten/koppeln.py:267
+msgid "Warte auf das iPhone. Das kann zwei Minuten dauern …"
+msgstr "Waiting for the iPhone. This can take two minutes …"
+
+#: programme/nachrichten/nachrichten/koppeln.py:269
+msgid "Ohne Kontakte weiter"
+msgstr "Continue Without Contacts"
+
+#: programme/nachrichten/nachrichten/koppeln.py:277
+msgid "Das Koppeln hat nicht geklappt"
+msgstr "Pairing didn’t work"
+
+#: programme/nachrichten/nachrichten/koppeln.py:278
+msgid ""
+"Entferne diesen Mac am iPhone unter Einstellungen › Bluetooth › ⓘ › „Dieses "
+"Gerät ignorieren“, falls er dort steht, und versuch es nochmal."
+msgstr "If this Mac is listed on your iPhone, remove it under Settings › Bluetooth › ⓘ › “Forget This Device” and try again."
+
+#: programme/nachrichten/nachrichten/koppeln.py:285
+msgid "Mein iPhone hat iOS 18 oder älter"
+msgstr "My iPhone runs iOS 18 or earlier"
+
+#: programme/nachrichten/nachrichten/text.py:25
+msgid "Flaschenpost"
+msgstr "Bottle Post"
+
 #~ msgid ""
 #~ "Im „Software-Manager“ findest du tausende Programme, kostenlos und "
 #~ "geprüft, wie im App Store."

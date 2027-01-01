@@ -196,6 +196,15 @@ put $KD/mimeapps.list usr/share/boskoop/mimeapps/kalender.list 644
 put $KD/autostart-boskoop-kalender-dienst.desktop etc/xdg/autostart/boskoop-kalender-dienst.desktop 644
 # Erinnerungen kommen von boskoops Dienst: der von Evolution wuerde jeden Termin ein zweites Mal melden
 put $KD/autostart-evolution-alarm-aus.desktop etc/xdg/xdg-xfce/autostart/org.gnome.Evolution-alarm-notify.desktop 644
+# Flaschenpost: SMS und iMessage vom iPhone (wie Nachrichten am Mac); die Verbindung haelt BlueFerry (paket/fremd)
+FP=$C/programme/nachrichten
+put $FP/boskoop-nachrichten usr/local/bin/boskoop-nachrichten 755
+put $FP/boskoop-nachrichten.desktop usr/local/share/applications/boskoop-nachrichten.desktop 644
+# BlueFerry ruft bei einem Klick auf seine Mitteilung "blueferry-gtk" und nennt diese Startdatei: beides ist hier die Flaschenpost
+put $FP/boskoop-nachrichten usr/local/bin/blueferry-gtk 755
+put $FP/io.weirdware.BlueFerry.Gtk.desktop usr/local/share/applications/io.weirdware.BlueFerry.Gtk.desktop 644
+for f in "$FP"/nachrichten/*.py; do put "$f" "usr/lib/boskoop/nachrichten/$(basename "$f")" 644; done
+put $C/programme/pixel-symbole/symbole/flaschenpost.svg usr/share/icons/hicolor/scalable/apps/boskoop-nachrichten.svg 644
 
 # Sammelalbum: Texte, Bilder und Links ablegen und wieder herausziehen (wie das Scrapbook von 1984)
 SA=$C/programme/sammelalbum
@@ -822,6 +831,9 @@ compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/kino",
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/notizen",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/notizen"
+python3 -c 'import compileall, py_compile, sys
+compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/nachrichten",
+                       invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/nachrichten"
 python3 -c 'import compileall, py_compile, sys
 compileall.compile_dir(sys.argv[1], quiet=1, ddir="/usr/lib/boskoop/kalender",
                        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)' "$R/usr/lib/boskoop/kalender"
