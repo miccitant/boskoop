@@ -51,6 +51,45 @@ pruef("alte Marke ohne Nummer, 2 h alt: gilt nicht", not melder.laeuft_gerade())
 os.path.exists(marke) and os.remove(marke)
 pruef("keine Marke: laeuft nicht", not melder.laeuft_gerade())
 
+# ---- Flatpak-Pflege des Melders: einmal am Tag, nur am Strom, aktualisieren nur bei "Automatisch"
+strom = os.path.join(T, "strom")
+os.makedirs(os.path.join(strom, "ADP1"))
+os.environ["BOSKOOP_STROM"] = strom
+
+
+def netzteil(an):
+    for n, w in (("type", "Mains"), ("online", "1" if an else "0")):
+        with open(os.path.join(strom, "ADP1", n), "w") as f:
+            f.write(w + "\n")
+
+
+rufe = []
+automatik = ["true"]
+
+
+def merken(cmd, **kw):
+    if cmd[0] == "gsettings":
+        return subprocess.CompletedProcess(cmd, 0, stdout=automatik[0] + "\n")
+    rufe.append(cmd[cmd.index("flatpak") + 1])
+    return subprocess.CompletedProcess(cmd, 0)
+
+
+echt_run, echt_which = melder.subprocess.run, melder.shutil.which
+melder.subprocess.run, melder.shutil.which = merken, lambda n: "/usr/bin/" + n
+netzteil(False)
+melder.flatpak_pflege({})
+pruef("Flatpak-Pflege: nicht im Akkubetrieb", rufe == [])
+netzteil(True)
+m = {}
+melder.flatpak_pflege(m)
+pruef("Flatpak-Pflege: am Strom aufraeumen und aktualisieren", rufe == ["uninstall", "update"])
+melder.flatpak_pflege(m)
+pruef("... nur einmal am Tag", len(rufe) == 2)
+automatik[0], rufe[:] = "false", []
+melder.flatpak_pflege({})
+pruef("... ohne 'Automatisch aktualisieren' nur aufraeumen", rufe == ["uninstall"])
+melder.subprocess.run, melder.shutil.which = echt_run, echt_which
+
 # ---- Suche: haengt die Firmware-Auffrischung, liefert die Suche trotzdem ein Ergebnis
 akt = laden("aktualisieren", "boskoop-aktualisieren")
 
@@ -77,8 +116,9 @@ akt.apt_cache = lambda auffrischen: object()
 akt.sperrliste = lambda extra: []
 akt.apt_updates = lambda cache, liste: [{"pakete": ["sl"]}]
 akt.flatpak_updates = lambda art: []
+akt.unfertige = lambda: []
 for geklappt in (False, True):
-    akt.apt_installieren = lambda pakete, g=geklappt: g
+    akt.apt_installieren = lambda pakete, nochmal=(), g=geklappt: g
     os.path.exists(akt.STAND) and os.remove(akt.STAND)
     with contextlib.redirect_stdout(io.StringIO()):
         rc = akt.installieren({"sprache": "", "auslassen": [], "firmware": False})

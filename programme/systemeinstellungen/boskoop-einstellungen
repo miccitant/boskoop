@@ -2866,7 +2866,7 @@ def bereich_softwareupdate(fenster):
     v = versprechen_gruppe()
     if v:
         s.pack_start(v, False, False, 0)
-    s.pack_start(knopfleiste(programm_knopf(_("Erweitert …"), "mintupdate", befehle=["mintupdate"])),
+    s.pack_start(knopfleiste(programm_knopf(_("Erweitert …"), befehle=["boskoop-aktualisierungsverwaltung"])),
                  False, False, 0)
 
     jetzt = getattr(fenster, "su_jetzt", False)

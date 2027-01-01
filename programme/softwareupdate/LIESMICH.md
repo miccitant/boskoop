@@ -38,7 +38,14 @@ Teile:
   einmal daran (auch nach automatischen Updates). Diese Suche läuft mit `--nebenbei`: nur mit Rechenzeit, die sonst
   niemand braucht (auf einem MacBook von 2008 ließ sie sonst ein Video ruckeln).
 
-Mints Aktualisierungsverwaltung bleibt für Fortgeschrittene da („Erweitert …“ auf der Seite).
+  Einmal am Tag räumt es am Strom unbenutzte Flatpak-Teile weg und aktualisiert Flatpaks, wenn „Automatisch
+  aktualisieren“ an ist (das tat vorher Mints Aktualisierungsverwaltung im Hintergrund).
+
+Mints Aktualisierungsverwaltung bleibt für Fortgeschrittene da („Erweitert …“ auf der Seite, Lupe, Obstkorb), startet
+aber nicht mehr mit: Ihr Symbol oben rechts kam bei jedem Update und öffnete das alte Fenster; Mints Einstellung
+`hide-systray` blendet es nur aus, wenn alles aktuell ist. Bestehende Konten stellt `99-update-symbol-weg.sh`
+(nachruesten) um, neue das ISO. `boskoop-aktualisierungsverwaltung` startet das unveränderte Programm ohne Symbol und
+beendet es, sobald das Fenster zu ist und nichts mehr installiert wird.
 
 Prüfbilder ohne echte Updates: `BOSKOOP_SU_PROBE=datei.json boskoop-einstellungen --bild bild.png allgemein/softwareupdate`
 (Format wie die letzte Zeile von `boskoop-aktualisieren suchen`, optional `"_zustand": {...}`). Für den Verlauf: `BOSKOOP_SU_VERLAUF=ordner` und Seite

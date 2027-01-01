@@ -678,6 +678,7 @@ put $SU/boskoop-aktualisieren usr/local/sbin/boskoop-aktualisieren 755
 put $SU/updateverlauf.py usr/share/boskoop/lib/updateverlauf.py 644
 put $SU/boskoopupdate.slice etc/systemd/system/boskoopupdate.slice 644
 put $SU/boskoop-softwareupdate usr/local/bin/boskoop-softwareupdate 755
+put $SU/boskoop-aktualisierungsverwaltung usr/local/bin/boskoop-aktualisierungsverwaltung 755
 put $SU/boskoop-softwareupdate.desktop usr/share/applications/boskoop-softwareupdate.desktop 644
 put $SU/autostart-boskoop-softwareupdate.desktop etc/xdg/autostart/boskoop-softwareupdate.desktop 644
 put $SU/at.macfixer.boskoop-softwareupdate.policy usr/share/polkit-1/actions/at.macfixer.boskoop-softwareupdate.policy 644
