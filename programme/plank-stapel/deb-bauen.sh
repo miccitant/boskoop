@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel40
+NEU=$V+stapel41
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -86,6 +86,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/papierkorb-rueckgaengig.patch"
 patch -p0 --no-backup-if-mismatch --forward < "$P/alt-menue.patch" || { echo "Alt-Menue-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Fenster verschieben (Zeiger mit vier Pfeilen): die Lupe folgt dem Zeiger, statt an einer Stelle stehen zu bleiben
 patch -p0 --no-backup-if-mismatch --forward < "$P/zeiger-folgen.patch" || { echo "Zeiger-Folgen-Aenderung passt nicht auf Plank $V"; exit 1; }
+# offener Stapel: das Dock-Symbol wird wie am Mac zum Pfeil nach unten, Faecher und Raster wandern mit der Lupe mit
+patch -p0 --no-backup-if-mismatch --forward < "$P/faecher-mit.patch" || { echo "Faecher-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Dock menus have Hide; holding Option (Alt) shows Hide Others, Force Quit, Relaunch (file manager) and emptying the trash without asking, like on the Mac (boskoop).\n'
@@ -120,6 +122,7 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/zeiger-folgen.patch" || { echo
   printf '  * Dragging folders and files onto the dock works like on the Mac: a gap opens between the folders (also right before the trash) and the item lands there; on the middle of a stack it goes into the folder with a hint; the trash says right away that Desktop and co. cannot be deleted (boskoop).\n'
   printf '  * Files dropped on the trash go through the file manager, so Undo brings them back, like on the Mac (boskoop).\n'
   printf '  * Magnification follows the pointer while a window is being moved over the dock, instead of staying in one place (boskoop).\n'
+  printf '  * Open stacks: the dock icon becomes an arrow, like on the Mac; fan and grid move along with the magnification (boskoop).\n'
   printf '  * Dock rises straight up, magnification starts afterwards (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
