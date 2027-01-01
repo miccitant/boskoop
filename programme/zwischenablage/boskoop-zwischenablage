@@ -1,0 +1,136 @@
+#!/usr/bin/python3 -I
+"""Gemeinsame Zwischenablage zwischen gekoppelten Geraeten (wie "Allgemeine Zwischenablage" am Mac).
+
+Die Arbeit macht KDE Connect, das kann es schon. Hier fehlt nur, was KDE Connect nicht von selbst tut:
+Kopierte Passwoerter (KeePassXC markiert sie mit x-kde-passwordManagerHint) bleiben auf diesem Geraet. KDE Connect
+schickt sie sonst mit, und drueben landen sie ohne Kennzeichen auch im Zwischenablage-Verlauf.
+
+  boskoop-zwischenablage schutz          fuer jedes gekoppelte Geraet ohne eigene Wahl: Passwoerter nicht mitschicken
+                                         (ruft boskoop-zwischenablage.path nach jedem Koppeln auf)
+  boskoop-zwischenablage liste [--umsehen]   Geraete als JSON (fuer die Systemeinstellungen)
+  boskoop-zwischenablage teilen ID an|aus
+  boskoop-zwischenablage koppeln|annehmen|ablehnen|trennen ID
+"""
+import configparser
+import json
+import os
+import re
+import sys
+
+import gi
+from gi.repository import Gio, GLib
+
+ORDNER = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "kdeconnect")
+DIENST, WURZEL = "org.kde.kdeconnect", "/modules/kdeconnect"
+GERAET = "org.kde.kdeconnect.device"
+ERLAUBT = re.compile(r"[A-Za-z0-9_-]{1,128}")      # Kennungen kommen vom anderen Geraet und werden Ordnernamen
+
+
+def bus():
+    return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+
+def rufen(pfad, schnittstelle, methode, werte=None, warten=4000):
+    return bus().call_sync(DIENST, pfad, schnittstelle, methode, werte, None, Gio.DBusCallFlags.NONE, warten,
+                           None).unpack()
+
+
+def ini(pfad):
+    k = configparser.RawConfigParser(strict=False, delimiters=("=",))
+    k.optionxform = str
+    try:
+        k.read(pfad, encoding="utf-8")
+    except (configparser.Error, UnicodeDecodeError):
+        pass
+    return k
+
+
+def datei(geraet):
+    return os.path.join(ORDNER, geraet, "kdeconnect_clipboard", "config")
+
+
+def wert(geraet, name, vorgabe):
+    w = ini(datei(geraet)).get("General", name, fallback=None)
+    return vorgabe if w is None else w.strip().lower() in ("true", "1")
+
+
+def setzen(geraet, name, an):
+    """Wie KDE Connects eigenes Einstellungsfenster: Datei schreiben, dann dem laufenden Dienst Bescheid geben."""
+    p = datei(geraet)
+    k = ini(p)
+    if not k.has_section("General"):
+        k.add_section("General")
+    k.set("General", name, "true" if an else "false")
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + ".neu", "w", encoding="utf-8") as f:
+        k.write(f, space_around_delimiters=False)
+    os.replace(p + ".neu", p)
+    try:
+        b = bus()
+        b.emit_signal(None, "/kdeconnect/%s/kdeconnect_clipboard" % geraet, "org.kde.kdeconnect.config",
+                      "configChanged", None)
+        b.flush_sync(None)
+    except GLib.Error:
+        pass        # Dienst laeuft nicht: er liest die Datei beim Start
+
+
+def gekoppelte():
+    return [g for g in ini(os.path.join(ORDNER, "trusted_devices")).sections() if ERLAUBT.fullmatch(g)]
+
+
+def schutz():
+    for g in gekoppelte():
+        if ini(datei(g)).get("General", "sendPassword", fallback=None) is None:
+            setzen(g, "sendPassword", False)
+
+
+def liste():
+    erg = []
+    for g in rufen(WURZEL, "org.kde.kdeconnect.daemon", "devices")[0]:
+        if not ERLAUBT.fullmatch(g):
+            continue
+        pfad = "%s/devices/%s" % (WURZEL, g)
+        try:
+            e = rufen(pfad, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", (GERAET,)))[0]
+            d = {"id": g, "name": e.get("name", ""), "art": e.get("type", ""), "da": e.get("isReachable", False),
+                 "gekoppelt": e.get("isPaired", False), "angefragt": e.get("isPairRequested", False),
+                 "will_koppeln": e.get("isPairRequestedByPeer", False), "teilen": wert(g, "autoShare", True),
+                 "schluessel": ""}
+            if d["angefragt"] or d["will_koppeln"]:
+                # dieselben acht Zeichen zeigt die App am anderen Geraet
+                d["schluessel"] = bytes(rufen(pfad, GERAET, "verificationKey")[0]).decode("ascii", "replace")[:8].upper()
+        except GLib.Error:
+            continue        # gerade verschwunden
+        erg.append(d)
+    return sorted(erg, key=lambda d: (not d["gekoppelt"], d["name"].lower(), d["id"]))
+
+
+def main(a):
+    if a == ["schutz"]:
+        schutz()
+    elif a in (["liste"], ["liste", "--umsehen"]):
+        schutz()
+        geraete = liste()
+        if len(a) == 2 and not any(d["da"] for d in geraete):
+            # im Netz herumfragen; die Antworten stehen in der naechsten Liste. Nur wenn niemand da ist: Es baut
+            # bestehende Verbindungen neu auf, und dabei ginge eine laufende Koppel-Anfrage verloren.
+            rufen(WURZEL, "org.kde.kdeconnect.daemon", "forceOnNetworkChange")
+        print(json.dumps(geraete, ensure_ascii=False))
+    elif len(a) == 3 and a[0] == "teilen" and a[2] in ("an", "aus") and ERLAUBT.fullmatch(a[1]):
+        setzen(a[1], "autoShare", a[2] == "an")
+    elif len(a) == 2 and ERLAUBT.fullmatch(a[1]) and a[0] in ("koppeln", "annehmen", "ablehnen", "trennen"):
+        rufen("%s/devices/%s" % (WURZEL, a[1]), GERAET,
+              {"koppeln": "requestPairing", "annehmen": "acceptPairing", "ablehnen": "cancelPairing",
+               "trennen": "unpair"}[a[0]])
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except GLib.Error as f:
+        print(f.message, file=sys.stderr)
+        sys.exit(1)

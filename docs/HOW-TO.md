@@ -119,6 +119,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Night Shift | Candlelight (in Control Center) |
 | Time Machine | Preserves (backups) |
 | AirDrop | Carrier Pigeon (LocalSend), without an app on the iPhone: “Share with iPhone” (QR code) |
+| Universal Clipboard | Shared clipboard: Settings › General › Sharing, pair your devices; on the iPhone with the “KDE Connect” app |
 | Share in the right-click menu | Right-click files, “Share”: Mail, Carrier Pigeon or iPhone |
 | File Sharing, Printer Sharing | Settings › General › Sharing (home network only) |
 | Dashboard (until 2019) | Windowsill (⌥ and the Bird's Eye key F3, in the menu or as a hot corner) |

@@ -1,0 +1,8 @@
+[Unit]
+Description=boskoop: nach dem Koppeln eines Geraets Passwoerter von der gemeinsamen Zwischenablage ausnehmen
+
+[Path]
+PathChanged=%h/.config/kdeconnect/trusted_devices
+
+[Install]
+WantedBy=default.target

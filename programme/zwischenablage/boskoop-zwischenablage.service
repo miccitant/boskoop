@@ -1,0 +1,6 @@
+[Unit]
+Description=boskoop: kopierte Passwoerter bleiben auf diesem Geraet
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/boskoop-zwischenablage schutz
