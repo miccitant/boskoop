@@ -110,7 +110,7 @@ Jedes Update geht zuerst nur in die Suite `boskoop-vorab` und erst nach ein paar
   Softwareupdate › „Vorab-Updates“ (Helfer `boskoop-aktualisieren vorab an|aus|status`). Gleicher Ursprung
   `boskoop`, also gilt auch der Vorrang 990. Ausschalten stuft nichts zurück; die normalen Updates holen auf.
 - **Regeln:** [`freigabe`](freigabe), per Pull Request ändern: `tage 3`, `anhalten boskoop [ab-Version]`,
-  `anhalten alles`, `sofort boskoop` (die neueste Fassung gleich an alle, einmal; am besten im selben PR wie die
+  `anhalten alles`, `auslassen boskoop 22.3.5+454` (nur diese Fassung nie an alle), `sofort boskoop` (die neueste Fassung gleich an alle, einmal; am besten im selben PR wie die
   Korrektur), `sofort boskoop 22.3.4+395`.
 - **Wie es läuft:** `paket/freigabe.py` liest bei jedem Bau die veröffentlichte Quelle (geprüft wie apt:
   InRelease → Packages → Prüfsumme je Datei), merkt sich in `apt/freigabe.json`, seit wann jede Fassung im

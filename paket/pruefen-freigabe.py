@@ -162,6 +162,18 @@ deb(N, "boskoop", "1+7")
 lauf(T0 + 102 * H, "tage 3\n", N, xfwm=None)
 pruefe("xfwm4" not in suite(LIVE, "boskoop") and "xfwm4" not in suite(LIVE, "boskoop-vorab"),
        "nicht mehr gebaute Quelle (xfwm4) aus beiden Suites genommen")
+# 4c: eine Fassung auslassen, die naechste geht zu ihrer Zeit an alle (Zeiten wie in der echten Quelle)
+regel = freigabe.regeln_lesen(REGELN)[0]
+regel["auslassen"] = {("b", "1+4")}
+tag = {"b": {"1+3": T0, "1+4": T0 + 24 * H, "1+7": T0 + 48 * H - 900}}
+def planen(zeit, r, seit=tag, mehr=()):  # noqa: E302
+    f = lambda v: {"Package": "b", "Version": v, "Source": "b"}  # noqa: E731
+    return freigabe.planen([f("1+2")], [f(v) for v in ("1+2", "1+3", "1+4", "1+7", *mehr)], {}, seit, r, zeit)
+s, _v, seit, _b, _g = planen(T0 + 50 * H, regel, mehr=["1+8"])
+pruefe(s["b"] == ["1+2"] and sorted(seit["b"]) == ["1+3", "1+7", "1+8"], f"ausgelassen: 1+7 rueckt nach ({sorted(seit['b'])})")
+pruefe(planen(T0 + 97 * H, regel)[0]["b"][-1] == "1+3", "ausgelassen: 1+4 geht auch nach 3 Tagen nicht an alle")
+pruefe(planen(T0 + 120 * H, regel)[0]["b"][-1] == "1+7", "ausgelassen: 1+7 geht zu seiner Zeit an alle")
+pruefe(planen(T0 + 97 * H, dict(regel, auslassen=set()))[0]["b"][-1] == "1+4", "ohne die Zeile ginge 1+4 an alle")
 # 5: Regeln, die keiner versteht
 with open(REGELN, "w") as f:
     f.write("tage drei\nfreigeben alles\n")
