@@ -18497,32 +18497,32 @@ msgstr ""
 msgid "Kopiert. Am Mac mit ⌘V einsetzen."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/app.py:219
+#: programme/nachrichten/nachrichten/app.py:223
 msgid "Mit dem iPhone verbinden"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/app.py:219
+#: programme/nachrichten/nachrichten/app.py:223
 msgid "Neue Nachricht"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/app.py:223
+#: programme/nachrichten/nachrichten/app.py:227
 msgid "Anheften oder lösen"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/app.py:224
-#: programme/nachrichten/nachrichten/fenster.py:553
+#: programme/nachrichten/nachrichten/app.py:228
+#: programme/nachrichten/nachrichten/fenster.py:562
 msgid "Unterhaltung löschen …"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/app.py:226
+#: programme/nachrichten/nachrichten/app.py:230
 msgid "Nächste Unterhaltung"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/app.py:226
+#: programme/nachrichten/nachrichten/app.py:230
 msgid "Vorige Unterhaltung"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/app.py:246
+#: programme/nachrichten/nachrichten/app.py:250
 msgid ""
 "SMS und iMessage vom iPhone. Teil von boskoop.\n"
 "Die Verbindung hält das freie Programm BlueFerry."
@@ -18543,49 +18543,40 @@ msgid ""
 msgstr ""
 
 #: programme/nachrichten/nachrichten/einstellungen.py:23
-msgid "Fotos aus den Kontakten zeigen"
-msgstr ""
-
-#: programme/nachrichten/nachrichten/einstellungen.py:25
 msgid "Mitteilungen nur von Kontakten"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/einstellungen.py:25
+#: programme/nachrichten/nachrichten/einstellungen.py:23
 msgid "Unbekannte Absender melden sich nicht, stehen aber in der Liste."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/einstellungen.py:27
-msgid "Auch WhatsApp, Kalender und andere. Geht nicht mit jedem Mac."
+#: programme/nachrichten/nachrichten/einstellungen.py:25
+msgid "Auch WhatsApp, Kalender und andere."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/einstellungen.py:27
+#: programme/nachrichten/nachrichten/einstellungen.py:25
 msgid "Mitteilungen aller iPhone-Apps zeigen"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/einstellungen.py:47
-msgid "Nachrichten hier löschen …"
-msgstr ""
-
-#: programme/nachrichten/nachrichten/einstellungen.py:47
+#: programme/nachrichten/nachrichten/einstellungen.py:46
 msgid "iPhone trennen …"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/einstellungen.py:59
-#: programme/nachrichten/nachrichten/fenster.py:447
+#: programme/nachrichten/nachrichten/einstellungen.py:58
 msgid "Das iPhone ist nicht verbunden."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/einstellungen.py:61
+#: programme/nachrichten/nachrichten/einstellungen.py:60
 #, python-format
 msgid "Akku: %d %%"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/einstellungen.py:63
+#: programme/nachrichten/nachrichten/einstellungen.py:62
 #, python-format
 msgid "Nachrichten bleiben %s auf diesem Mac, verschlüsselt."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/einstellungen.py:65
+#: programme/nachrichten/nachrichten/einstellungen.py:64
 #, python-format
 msgid "Nachrichten bleiben %s auf diesem Mac."
 msgstr ""
@@ -18606,226 +18597,212 @@ msgid_plural "%d neue Nachrichten"
 msgstr[0] ""
 msgstr[1] ""
 
-#: programme/nachrichten/nachrichten/fenster.py:151
+#: programme/nachrichten/nachrichten/fenster.py:152
 msgid "Nachrichten werden geladen …"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:167
+#: programme/nachrichten/nachrichten/fenster.py:168
 msgid "Neue Nachricht (⌘N)"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:179
-#: programme/nachrichten/nachrichten/fenster.py:538
+#: programme/nachrichten/nachrichten/fenster.py:180
+#: programme/nachrichten/nachrichten/fenster.py:547
 msgid ""
 "Noch keine Nachrichten.\n"
 "Neue erscheinen hier von selbst."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:216
+#: programme/nachrichten/nachrichten/fenster.py:217
 msgid "An:"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:220
+#: programme/nachrichten/nachrichten/fenster.py:221
 msgid "Name, Telefonnummer oder E-Mail"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:246
+#: programme/nachrichten/nachrichten/fenster.py:247
 msgid "Keine Unterhaltung ausgewählt"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:264
-#: programme/nachrichten/nachrichten/fenster.py:761
+#: programme/nachrichten/nachrichten/fenster.py:265
+#: programme/nachrichten/nachrichten/fenster.py:770
 msgid "Nachricht"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:272
 #: programme/nachrichten/nachrichten/fenster.py:273
+#: programme/nachrichten/nachrichten/fenster.py:274
 msgid "Emoji"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:280
+#: programme/nachrichten/nachrichten/fenster.py:281
 msgid "Senden (⏎)"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:436
+#: programme/nachrichten/nachrichten/fenster.py:438
 msgid "BlueFerry antwortet gerade nicht."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:436
+#: programme/nachrichten/nachrichten/fenster.py:438
 msgid "Nochmal"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:440
+#: programme/nachrichten/nachrichten/fenster.py:442
 msgid ""
 "Diese Fassung von BlueFerry ist zu neu für boskoop. Ein Update von boskoop "
 "hilft."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:442
+#: programme/nachrichten/nachrichten/fenster.py:447
 msgid "Der Verlauf ist noch gesperrt."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:442
+#: programme/nachrichten/nachrichten/fenster.py:447
 msgid "Entsperren"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:445
-#: programme/nachrichten/nachrichten/fenster.py:464
+#: programme/nachrichten/nachrichten/fenster.py:453
+#: programme/nachrichten/nachrichten/fenster.py:472
 msgid "Verbinde mit dem iPhone …"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:551
+#: programme/nachrichten/nachrichten/fenster.py:455
+msgid "Das iPhone ist nicht in der Nähe oder Bluetooth ist aus."
+msgstr ""
+
+#: programme/nachrichten/nachrichten/fenster.py:560
 msgid "Anheften"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:551
+#: programme/nachrichten/nachrichten/fenster.py:560
 msgid "Nicht mehr anheften"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:659
-#: programme/nachrichten/nachrichten/fenster.py:666
+#: programme/nachrichten/nachrichten/fenster.py:668
+#: programme/nachrichten/nachrichten/fenster.py:675
 #, python-format
 msgid "Code %s kopieren"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:671
+#: programme/nachrichten/nachrichten/fenster.py:680
 msgid "Nicht gesendet"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:672
+#: programme/nachrichten/nachrichten/fenster.py:681
 msgid "Vielleicht nicht angekommen. Schau am iPhone nach."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:675
+#: programme/nachrichten/nachrichten/fenster.py:684
 msgid "Nochmal senden"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:685
+#: programme/nachrichten/nachrichten/fenster.py:694
 msgid "Ganze Nachricht kopieren"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:737
+#: programme/nachrichten/nachrichten/fenster.py:746
 msgid ""
 "In diese Gruppe kannst du nur am iPhone schreiben: Es verrät dem Mac nicht, "
 "wer alles dabei ist."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:739
+#: programme/nachrichten/nachrichten/fenster.py:748
 msgid "Auf diesen Absender kann man nicht antworten."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:804
+#: programme/nachrichten/nachrichten/fenster.py:813
 #, python-format
 msgid "An alle %d Teilnehmer senden?"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:805
+#: programme/nachrichten/nachrichten/fenster.py:814
 #, python-format
 msgid "Die Nachricht geht an: %s"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:832
+#: programme/nachrichten/nachrichten/fenster.py:841
 msgid "Das iPhone ist gerade nicht verbunden."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:833
+#: programme/nachrichten/nachrichten/fenster.py:842
 msgid "Das war zu schnell hintereinander. Warte kurz."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:834
+#: programme/nachrichten/nachrichten/fenster.py:843
 msgid ""
 "Die Gruppe hat sich geändert. Schau dir die Teilnehmer an und sende nochmal."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:835
+#: programme/nachrichten/nachrichten/fenster.py:844
 msgid "Diese Nummer oder Adresse kennt das iPhone nicht."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:945
+#: programme/nachrichten/nachrichten/fenster.py:954
 msgid "Wähle einen Kontakt oder tippe eine Telefonnummer oder E-Mail-Adresse."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:975
+#: programme/nachrichten/nachrichten/fenster.py:984
 #, python-format
 msgid "Unterhaltung mit „%s“ löschen?"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:976
+#: programme/nachrichten/nachrichten/fenster.py:985
 msgid "Sie verschwindet nur auf diesem Mac. Am iPhone bleibt sie."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:986
-msgid "Alle Nachrichten auf diesem Mac löschen?"
-msgstr ""
-
-#: programme/nachrichten/nachrichten/fenster.py:987
-msgid "Am iPhone bleibt alles. Neue Nachrichten kommen weiter an."
-msgstr ""
-
-#: programme/nachrichten/nachrichten/fenster.py:994
+#: programme/nachrichten/nachrichten/fenster.py:996
 msgid "iPhone von diesem Mac trennen?"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:995
+#: programme/nachrichten/nachrichten/fenster.py:997
 msgid ""
 "Danach kommen hier keine Nachrichten mehr an. Entferne den Mac dann auch am "
 "iPhone unter Einstellungen › Bluetooth › ⓘ."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/fenster.py:1011
+#: programme/nachrichten/nachrichten/fenster.py:1013
 msgid "Das Trennen hat nicht geklappt. Ist Bluetooth an?"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:77
-#: programme/nachrichten/nachrichten/koppeln.py:100
+#: programme/nachrichten/nachrichten/koppeln.py:80
+#: programme/nachrichten/nachrichten/koppeln.py:106
+#: programme/nachrichten/nachrichten/koppeln.py:135
 msgid "SMS und iMessage auf diesem Mac"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:78
+#: programme/nachrichten/nachrichten/koppeln.py:81
 msgid "Bluetooth wird geprüft …"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:87
+#: programme/nachrichten/nachrichten/koppeln.py:90
 msgid "Bluetooth ist ausgeschaltet"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:87
+#: programme/nachrichten/nachrichten/koppeln.py:90
 msgid "Schalte Bluetooth oben in der Leiste ein."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:88
-#: programme/nachrichten/nachrichten/koppeln.py:93
+#: programme/nachrichten/nachrichten/koppeln.py:91
 #: programme/nachrichten/nachrichten/koppeln.py:96
+#: programme/nachrichten/nachrichten/koppeln.py:99
 msgid "Nochmal prüfen"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:90
+#: programme/nachrichten/nachrichten/koppeln.py:93
 msgid "Dieser Mac kann das leider nicht"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:91
+#: programme/nachrichten/nachrichten/koppeln.py:94
 msgid ""
 "Das iPhone gibt Nachrichten nur an Geräte mit Bluetooth 4.0 oder neuer "
 "weiter. Ein kleiner USB-Stecker mit Bluetooth 4.0 oder neuer hilft."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:95
+#: programme/nachrichten/nachrichten/koppeln.py:98
 msgid "Ist Bluetooth eingeschaltet? Sonst starte den Mac einmal neu."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:95
+#: programme/nachrichten/nachrichten/koppeln.py:98
 msgid "Kein Bluetooth gefunden"
-msgstr ""
-
-#: programme/nachrichten/nachrichten/koppeln.py:101
-msgid ""
-"Dein iPhone gibt neue Nachrichten über Bluetooth weiter. Du liest und "
-"beantwortest sie hier, ohne Apple-Anmeldung und ohne Internet. Ältere "
-"Nachrichten und Bilder bleiben am iPhone."
-msgstr ""
-
-#: programme/nachrichten/nachrichten/koppeln.py:104
-msgid "iPhone koppeln"
 msgstr ""
 
 #: programme/nachrichten/nachrichten/koppeln.py:106
@@ -18852,27 +18829,14 @@ msgstr ""
 msgid "Das Laden hat nicht geklappt"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:132
-msgid "Nimm dein iPhone zur Hand"
-msgstr ""
-
-#: programme/nachrichten/nachrichten/koppeln.py:133
+#: programme/nachrichten/nachrichten/koppeln.py:136
 msgid ""
-"Entsperr es und öffne dort Einstellungen › Bluetooth. Lass die Seite offen."
+"Entsperr dein iPhone und öffne dort Einstellungen › Bluetooth. Lass die "
+"Seite offen."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:134
-msgid "Suche nach iPhones …"
-msgstr ""
-
-#: programme/nachrichten/nachrichten/koppeln.py:144
-msgid "Die Suche hat nicht geklappt"
-msgstr ""
-
-#: programme/nachrichten/nachrichten/koppeln.py:145
-#: programme/nachrichten/nachrichten/koppeln.py:154
-#: programme/nachrichten/nachrichten/koppeln.py:176
-msgid "Nochmal suchen"
+#: programme/nachrichten/nachrichten/koppeln.py:137
+msgid "Suche dein iPhone …"
 msgstr ""
 
 #: programme/nachrichten/nachrichten/koppeln.py:153
@@ -18881,87 +18845,113 @@ msgid ""
 "nochmal."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:156
+#: programme/nachrichten/nachrichten/koppeln.py:154
+#: programme/nachrichten/nachrichten/koppeln.py:180
+msgid "Nochmal suchen"
+msgstr ""
+
+#: programme/nachrichten/nachrichten/koppeln.py:160
+msgid "Lass das iPhone entsperrt."
+msgstr ""
+
+#: programme/nachrichten/nachrichten/koppeln.py:160
+#, python-format
+msgid "„%s“ gefunden"
+msgstr ""
+
+#: programme/nachrichten/nachrichten/koppeln.py:161
+msgid "Nicht meines"
+msgstr ""
+
+#: programme/nachrichten/nachrichten/koppeln.py:163
 msgid "Welches ist dein iPhone?"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:159
-msgid "Mein iPhone hat iOS 18 oder älter"
-msgstr ""
-
-#: programme/nachrichten/nachrichten/koppeln.py:182
+#: programme/nachrichten/nachrichten/koppeln.py:187
 msgid ""
 "Gleich fragt das iPhone, ob es sich koppeln soll. Das kann 15 Sekunden "
 "dauern."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:182
+#: programme/nachrichten/nachrichten/koppeln.py:187
 #, python-format
 msgid "Verbinde mit „%s“"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:183
+#: programme/nachrichten/nachrichten/koppeln.py:188
 msgid "Warte auf das iPhone …"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:223
+#: programme/nachrichten/nachrichten/koppeln.py:228
 msgid "Am iPhone bestätigen"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:223
+#: programme/nachrichten/nachrichten/koppeln.py:228
 msgid "Zeigt das iPhone denselben Code?"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:224
+#: programme/nachrichten/nachrichten/koppeln.py:229
 msgid "Tippe auch am iPhone auf „Koppeln“."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:234
+#: programme/nachrichten/nachrichten/koppeln.py:239
 msgid "Lass das iPhone entsperrt und die Bluetooth-Seite offen."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:234
+#: programme/nachrichten/nachrichten/koppeln.py:239
 msgid "Verbindung wird eingerichtet"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:235
+#: programme/nachrichten/nachrichten/koppeln.py:240
 msgid "Einen Moment noch …"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:236
+#: programme/nachrichten/nachrichten/koppeln.py:241
 msgid "Ja, gleich"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:236
+#: programme/nachrichten/nachrichten/koppeln.py:241
 msgid "Nein, abbrechen"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:249
+#: programme/nachrichten/nachrichten/koppeln.py:256
 msgid "Noch zwei Schalter am iPhone"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:250
+#: programme/nachrichten/nachrichten/koppeln.py:257
 msgid ""
 "Tippe in Einstellungen › Bluetooth neben diesem Mac auf ⓘ und schalte beides "
 "ein. Fehlen die Schalter, geh zurück und öffne die Seite nochmal."
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:252
+#: programme/nachrichten/nachrichten/koppeln.py:259
 msgid "Mitteilungen zu Nachrichten anzeigen"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:253
+#: programme/nachrichten/nachrichten/koppeln.py:260
 msgid "Kontakte synchronisieren"
 msgstr ""
 
-#: programme/nachrichten/nachrichten/koppeln.py:268
-msgid "Das Koppeln hat nicht geklappt"
+#: programme/nachrichten/nachrichten/koppeln.py:267
+msgid "Warte auf das iPhone. Das kann zwei Minuten dauern …"
 msgstr ""
 
 #: programme/nachrichten/nachrichten/koppeln.py:269
+msgid "Ohne Kontakte weiter"
+msgstr ""
+
+#: programme/nachrichten/nachrichten/koppeln.py:277
+msgid "Das Koppeln hat nicht geklappt"
+msgstr ""
+
+#: programme/nachrichten/nachrichten/koppeln.py:278
 msgid ""
 "Entferne diesen Mac am iPhone unter Einstellungen › Bluetooth › ⓘ › „Dieses "
 "Gerät ignorieren“, falls er dort steht, und versuch es nochmal."
+msgstr ""
+
+#: programme/nachrichten/nachrichten/koppeln.py:285
+msgid "Mein iPhone hat iOS 18 oder älter"
 msgstr ""
 
 #: programme/nachrichten/nachrichten/text.py:25

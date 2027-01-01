@@ -30,7 +30,8 @@ def raus(e): print(json.dumps(e), flush=True)
 def ja(): return sys.stdin.readline().strip() == "yes"
 ORT = os.path.expanduser("~/.config/blueferry/local.env")
 if A[0] == "pairing-devices-json":
-    time.sleep(float(os.environ.get("FALSCH_PAUSE", "0.2")))
+    time.sleep(0.2)
+    if os.path.exists(os.path.expanduser("~/keins-da")): raus([]); sys.exit()
     raus([{"mac": "AA:BB:CC:DD:EE:FF", "name": "iPhone von Anna", "likely_iphone": True, "paired": False}])
 elif A[0] == "pairing-configuration-json":
     raus({"configured": os.path.exists(ORT), "mac": "AA:BB:CC:DD:EE:FF"})
@@ -43,6 +44,7 @@ elif A[0] == "pairing-complete":
     os.makedirs(os.path.dirname(ORT), exist_ok=True); open(ORT, "w").close()
     raus({"event": "transports", "map": False, "pbap": False, "ancs": False}); time.sleep(0.6)
     raus({"event": "transports", "map": True, "pbap": False, "ancs": False}); time.sleep(0.6)
+    raus({"event": "transports", "map": True, "pbap": True, "ancs": False}); time.sleep(30)   # wartet noch auf ANCS
     raus({"ok": True})
 elif A[0] == "pairing-forget":
     raus({"event": "confirmation", "purpose": "forget"})
@@ -413,11 +415,17 @@ ok(f.key == "a2", "umbenannte Unterhaltung bleibt offen", f.key)
 falsch.stand["map"] = False
 falsch.melde("StatusChanged")
 laufen(0.4)
-ok(f.banner.get_visible() and "nicht verbunden" in f.banner_text.get_text(), "getrenntes iPhone steht unten links")
+ok(f.banner.get_visible() and "Verbinde" in f.banner_text.get_text() and falsch.wie_oft("ReconnectPhone") == 1,
+   "getrenntes iPhone: verbindet sich von selbst", f.banner_text.get_text())
+f._verbunden_um -= 20
+falsch.melde("StatusChanged")
+laufen(0.3)
+ok("nicht in der Nähe" in f.banner_text.get_text() and falsch.wie_oft("ReconnectPhone") == 1, "klappt das nicht, steht da, woran es liegt")
 falsch.stand.update(map=True, storage_state="locked")
 falsch.melde("StatusChanged")
 laufen(0.4)
 ok("gesperrt" in f.banner_text.get_text(), "gesperrter Verlauf lässt sich entsperren")
+ok(falsch.wie_oft("UnlockStorage") == 1, "und wird beim ersten Mal von selbst entsperrt", falsch.wie_oft("UnlockStorage"))
 falsch.stand["storage_state"] = "ready"
 falsch.melde("StatusChanged")
 laufen(0.4)
@@ -469,12 +477,17 @@ wie = ["alt"]
 dienst.bluetooth_kann = lambda antwort: antwort(wie[0])
 f.entfernen()
 ok(laufen(bis=lambda: f.seiten.get_visible_child_name() == "koppeln") and not dienst.eingerichtet(), "iPhone getrennt, Einrichtung geht auf")
-ok(any("4.0" in t for t in texte(f.koppeln)), "altes Bluetooth wird vor dem Laden erklärt", texte(f.koppeln))
+ok(any("4.0" in t for t in texte(f.koppeln)), "altes Bluetooth wird vorher erklärt", texte(f.koppeln))
 wie[0] = "ja"
+open(os.path.expanduser("~/keins-da"), "w").close()
 f.koppeln.anfangen()
+laufen(1.6)
+ok(any("Bluetooth" in t for t in texte(f.koppeln)) and not any(t.startswith("[") for t in texte(f.koppeln)),
+   "sucht gleich beim Öffnen, ohne Knopf", texte(f.koppeln))
 bild("7-willkommen")
-ok(druecken(f.koppeln, "iPhone koppeln"), "Knopf zum Koppeln")
-ok(laufen(bis=lambda: "iPhone von Anna" in texte(f.koppeln)), "iPhone gefunden", texte(f.koppeln))
+os.remove(os.path.expanduser("~/keins-da"))
+ok(laufen(bis=lambda: any("iPhone von Anna" in t for t in texte(f.koppeln))), "sucht von selbst weiter und findet das iPhone", texte(f.koppeln))
+bild("7a-gefunden")
 druecken(f.koppeln, "Koppeln")
 ok(laufen(bis=lambda: "012 345" in texte(f.koppeln)), "Code zum Vergleichen", texte(f.koppeln))
 bild("8-code")

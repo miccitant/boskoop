@@ -9,6 +9,7 @@ from . import dienst
 from .text import _
 
 PAKET = "blueferry-backend"
+RUNDEN = 12         # so oft sucht es von selbst (gut zwei Minuten), dann fragt es
 
 
 def text(t, *klassen, mitte=True):
@@ -27,6 +28,8 @@ class Koppeln(Gtk.Box):
     def __init__(self, fertig):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.fertig = fertig
+        self.suche_nr = 0
+        self.geraet = None
         self.lauf = None            # der laufende Befehl zum Koppeln
         self.runde = 0              # was aus einer früheren Runde noch ankommt, zählt nicht mehr
         self.set_valign(Gtk.Align.CENTER)
@@ -97,14 +100,11 @@ class Koppeln(Gtk.Box):
         dienst.bluetooth_kann(da)
 
     def _willkommen(self):
-        self._seite(_("SMS und iMessage auf diesem Mac"), _(
-            "Dein iPhone gibt neue Nachrichten über Bluetooth weiter. Du liest und beantwortest sie hier, "
-            "ohne Apple-Anmeldung und ohne Internet. Ältere Nachrichten und Bilder bleiben am iPhone."))
-        if dienst.befehl():
-            self._knoepfe((_("iPhone koppeln"), self.suchen))
-        else:
-            self.pack_start(text(_("Dafür lädt boskoop einmal das freie Programm BlueFerry (wenige MB)."), "blass"), False, False, 0)
-            self._knoepfe((_("Laden und weiter"), self.laden))
+        if dienst.befehl():             # kommt mit boskoop; nur wer das Paket abgewählt hat, muss laden
+            self.suche_nr = 0
+            return self.suchen()
+        self._seite(_("SMS und iMessage auf diesem Mac"), _("Dafür lädt boskoop einmal das freie Programm BlueFerry (wenige MB)."))
+        self._knoepfe((_("Laden und weiter"), self.laden))
 
     def laden(self):
         self._seite(_("BlueFerry wird geladen"))
@@ -119,7 +119,7 @@ class Koppeln(Gtk.Box):
             if runde != self.runde:
                 return
             if e == 0 and dienst.befehl():
-                self.suchen()
+                self._willkommen()
             elif e in (126, 127):           # Passwort abgebrochen
                 self._willkommen()
             else:
@@ -129,55 +129,60 @@ class Koppeln(Gtk.Box):
 
     # ------------------------------------------------ Suchen
     def suchen(self):
-        self._seite(_("Nimm dein iPhone zur Hand"), _(
-            "Entsperr es und öffne dort Einstellungen › Bluetooth. Lass die Seite offen."))
-        self._warten(_("Suche nach iPhones …"))
+        """Sucht gleich beim Öffnen und von selbst weiter, bis ein iPhone da ist"""
+        self.suche_nr += 1
+        if self.suche_nr == 1:
+            self._seite(_("SMS und iMessage auf diesem Mac"), _(
+                "Entsperr dein iPhone und öffne dort Einstellungen › Bluetooth. Lass die Seite offen."))
+            self._warten(_("Suche dein iPhone …"))
         runde = self.runde
 
         def da(e):
             if runde != self.runde:
                 return
             if isinstance(e, list):
-                self._gefunden([g for g in e if isinstance(g, dict) and g.get("mac")])
-            else:
-                grund = e.get("error", "") if isinstance(e, dict) else ""
-                self._seite(_("Die Suche hat nicht geklappt"), grund)
-                self._knoepfe((_("Nochmal suchen"), self.suchen))
-        dienst.im_hintergrund(lambda: dienst.json_befehl("pairing-devices-json", "--scan-seconds", "12"), da)
-
-    def _gefunden(self, geraete):
-        # Das iPhone zuerst; was sicher keines ist, steht gar nicht da
-        geraete.sort(key=lambda g: (not g.get("likely_iphone"), str(g.get("name") or "").casefold()))
-        if not geraete:
+                geraete = [g for g in e if isinstance(g, dict) and g.get("mac")]
+                # Andere Geräte stehen erst nach zwei Runden da, falls jemand sein iPhone ganz anders genannt hat
+                zeigen = [g for g in geraete if g.get("likely_iphone")] or (geraete if self.suche_nr > 2 else [])
+                if zeigen:
+                    return self._gefunden(zeigen)
+            if self.suche_nr < RUNDEN:
+                GLib.timeout_add(1000 if isinstance(e, list) else 4000, lambda: runde == self.runde and self.suchen() and False)
+                return
             self._seite(_("Kein iPhone gefunden"), _(
                 "Ist es entsperrt und die Seite Einstellungen › Bluetooth offen? Dann such nochmal."))
-            self._knoepfe((_("Nochmal suchen"), self.suchen))
+            self._knoepfe((_("Nochmal suchen"), self._willkommen))
+        dienst.im_hintergrund(lambda: dienst.json_befehl("pairing-devices-json", "--scan-seconds", "8"), da)
+
+    def _gefunden(self, geraete):
+        geraete.sort(key=lambda g: str(g.get("name") or "").casefold())
+        if len(geraete) == 1:
+            self._seite(_("„%s“ gefunden") % str(geraete[0].get("name") or "iPhone"), _("Lass das iPhone entsperrt."))
+            self._knoepfe((_("Nicht meines"), self._willkommen), (_("Koppeln"), lambda: self.koppeln(geraete[0])))
             return
         self._seite(_("Welches ist dein iPhone?"))
         liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         liste.get_style_context().add_class("geraete")
-        alt = Gtk.CheckButton(label=_("Mein iPhone hat iOS 18 oder älter"))
-        for g in geraete[:12]:
+        for g in geraete[:8]:
             h = Gtk.Box(spacing=12)
             h.pack_start(Gtk.Image.new_from_icon_name("phone-symbolic", Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
             l = Gtk.Label(label=str(g.get("name") or g["mac"]), xalign=0)
             l.set_ellipsize(Pango.EllipsizeMode.END)
             h.pack_start(l, True, True, 0)
             k = Gtk.Button(label=_("Koppeln"))
-            k.connect("clicked", lambda _k, g=g: self.koppeln(g, alt.get_active()))
+            k.connect("clicked", lambda _k, g=g: self.koppeln(g))
             h.pack_start(k, False, False, 0)
             z = Gtk.ListBoxRow(activatable=False)
             z.add(h)
             liste.add(z)
         liste.set_size_request(380, -1)
         self.pack_start(liste, False, False, 4)
-        alt.set_halign(Gtk.Align.CENTER)
-        self.pack_start(alt, False, False, 0)
-        self._knoepfe((_("Nochmal suchen"), self.suchen))
+        self._knoepfe((_("Nochmal suchen"), self._willkommen))
 
     # ------------------------------------------------ Koppeln
-    def koppeln(self, geraet, altes_ios):
+    def koppeln(self, geraet, altes_ios=False):
         self._abbrechen()
+        self.geraet = geraet
         name = str(geraet.get("name") or "iPhone")
         self._seite(_("Verbinde mit „%s“") % name, _("Gleich fragt das iPhone, ob es sich koppeln soll. Das kann 15 Sekunden dauern."))
         self._warten(_("Warte auf das iPhone …"))
@@ -244,8 +249,10 @@ class Koppeln(Gtk.Box):
                 self._misslungen(str(e.get("error") or ""))
 
     def _schalter(self, stand=None):
-        """Die zwei Schalter am iPhone; Haken, sobald das iPhone sie freigibt"""
+        """Die zwei Schalter am iPhone; Haken, sobald das iPhone sie freigibt. Sind beide da, geht es von selbst weiter."""
         stand = stand or {}
+        if stand.get("map") and stand.get("pbap"):
+            return self._weiter()
         self._seite(_("Noch zwei Schalter am iPhone"), _(
             "Tippe in Einstellungen › Bluetooth neben diesem Mac auf ⓘ und schalte beides ein. "
             "Fehlen die Schalter, geh zurück und öffne die Seite nochmal."), symbol=False)
@@ -257,7 +264,9 @@ class Koppeln(Gtk.Box):
                                                       Gtk.IconSize.BUTTON), False, False, 0)
             h.pack_start(text(name, "schalter" if da else "blass"), False, False, 0)
             self.pack_start(h, False, False, 0)
-        self._knoepfe((_("Weiter"), self._weiter))
+        self._warten(_("Warte auf das iPhone. Das kann zwei Minuten dauern …"))
+        if stand.get("map"):            # ohne Kontakte geht es auch, dann stehen Nummern statt Namen da
+            self._knoepfe((_("Ohne Kontakte weiter"), self._weiter))
 
     def _weiter(self):
         if dienst.eingerichtet():
@@ -272,7 +281,9 @@ class Koppeln(Gtk.Box):
             l = text(grund, "blass", "klein")
             l.set_selectable(True)
             self.pack_start(l, False, False, 0)
-        self._knoepfe((_("Nochmal versuchen"), self.suchen))
+        # Ältere iPhones brauchen eine andere Art zu koppeln. Gefragt wird erst, wenn es normal nicht ging.
+        self._knoepfe((_("Mein iPhone hat iOS 18 oder älter"), lambda: self.koppeln(self.geraet, True)),
+                      (_("Nochmal versuchen"), self._willkommen))
 
     def _abbrechen(self):
         lauf, self.lauf = self.lauf, None

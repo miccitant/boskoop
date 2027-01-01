@@ -100,6 +100,7 @@ class Fenster(Gtk.ApplicationWindow):
         self._waehlt = False
         self._uhr = 0
         self.dienst = None
+        self._verbunden_um = self._entsperrt = 0
         self.get_style_context().add_class("nachrichten")
         g = self.einst.get("groesse", [900, 620])
         schirm = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
@@ -290,7 +291,7 @@ class Fenster(Gtk.ApplicationWindow):
                           ("loeschen", lambda: self.loeschen(self.offen())), ("anheften", lambda: self.anheften(self.offen())),
                           ("adresse", lambda: self._kopieren((self.offen().an or [""])[0])),
                           ("naechste", lambda: self._blaettern(1)), ("vorige", lambda: self._blaettern(-1)),
-                          ("verbinden", self.neu_verbinden), ("entfernen", self.entfernen), ("verlauf-loeschen", self.verlauf_loeschen)):
+                          ("verbinden", self.neu_verbinden), ("entfernen", self.entfernen)):
             a = Gio.SimpleAction.new(name, None)
             a.connect("activate", lambda _a, _p, t=tun: t())
             self.add_action(a)
@@ -315,8 +316,6 @@ class Fenster(Gtk.ApplicationWindow):
                     GLib.timeout_add(1500, lambda: versuch(n + 1) and False)
             if self.dienst:
                 self.dienst.ruf("SetOtpAutocopy", GLib.Variant("(b)", (True,)), da)
-                if n == 0:
-                    self.dienst.ruf("SetContactPhotos", GLib.Variant("(b)", (True,)))
         versuch()
 
     def verbinden(self):
@@ -343,6 +342,9 @@ class Fenster(Gtk.ApplicationWindow):
                 fotos = self.stand.get("contact_photos")
                 war_da = self.stand.get("map")
                 self.stand = e
+                if not self.einst.get("fotos") and e.get("contact_photos") is False:
+                    self.einst.set("fotos", True)       # Kontaktfotos sind einfach da; auch wer vorher schon gekoppelt hatte
+                    self.dienst.ruf("SetContactPhotos", GLib.Variant("(b)", (True,)))
                 if bool(e.get("contact_photos")) != bool(fotos) or (e.get("pbap") and not war_da):
                     self.fotos = {a: b for a, b in self.fotos.items() if b} if e.get("contact_photos") else {}
                     self._zeilen_zeigen()
@@ -439,12 +441,18 @@ class Fenster(Gtk.ApplicationWindow):
         elif s.get("api_version") not in (None, dienst.FASSUNG):
             t, tun = _("Diese Fassung von BlueFerry ist zu neu für boskoop. Ein Update von boskoop hilft."), None
         elif s.get("storage_state") == "locked":
+            if not self._entsperrt:         # beim Öffnen einmal von selbst; der Knopf bleibt, falls jemand abbricht
+                self._entsperrt = 1
+                self._entsperren()
             t, knopf, tun = _("Der Verlauf ist noch gesperrt."), _("Entsperren"), self._entsperren
         elif not s.get("map"):
-            if s.get("initializing") or s.get("phone_reconnect_state") == "connecting":
+            if not self._verbunden_um or (self.is_active() and time.monotonic() - self._verbunden_um > 60):
+                self.neu_verbinden()        # von selbst, höchstens einmal in der Minute
+            if s.get("initializing") or s.get("phone_reconnect_state") == "connecting" or \
+                    time.monotonic() - self._verbunden_um < 15:
                 t, tun = _("Verbinde mit dem iPhone …"), None
             else:
-                t, knopf, tun = _("Das iPhone ist nicht verbunden."), _("Verbinden"), self.neu_verbinden
+                t, knopf, tun = _("Das iPhone ist nicht in der Nähe oder Bluetooth ist aus."), _("Verbinden"), self.neu_verbinden
         else:
             tun = None
         self.banner.set_visible(bool(t))
@@ -463,8 +471,9 @@ class Fenster(Gtk.ApplicationWindow):
         if self.dienst:
             self.banner_text.set_text(_("Verbinde mit dem iPhone …"))
             self.banner_knopf.hide()
+            self._verbunden_um = time.monotonic()
             self.dienst.ruf("ReconnectPhone", None, lambda *_a: GLib.timeout_add_seconds(
-                6, lambda: bool(self.dienst and self.stand_lesen())))
+                16, lambda: bool(self.dienst and self.stand_lesen())))
 
     # ================================================================ Liste
     def offen(self):
@@ -748,7 +757,7 @@ class Fenster(Gtk.ApplicationWindow):
         for n in ("loeschen", "anheften"):
             self.aktion[n].set_enabled(bool(u))
         self.aktion["adresse"].set_enabled(bool(u and u.an and not u.gruppe))
-        for n in ("neu", "verbinden", "verlauf-loeschen", "entfernen"):
+        for n in ("neu", "verbinden", "entfernen"):
             self.aktion[n].set_enabled(bool(self.dienst))
         if grund:
             self._melden(grund)
@@ -981,13 +990,6 @@ class Fenster(Gtk.ApplicationWindow):
         self.entwuerfe.pop(u.key, None)
         self.unterwegs.pop(u.key, None)
         self.dienst.ruf("DeleteThreads", GLib.Variant("(asb)", ([u.key], True)), lambda *_a: self.lesen())
-
-    def verlauf_loeschen(self):
-        if self.dienst and self._fragen(_("Alle Nachrichten auf diesem Mac löschen?"),
-                                        _("Am iPhone bleibt alles. Neue Nachrichten kommen weiter an."), _("Alle löschen"), gefahr=True):
-            self.key, self.entwuerfe, self.unterwegs = None, {}, {}
-            self._schreiben("")
-            self.dienst.ruf("ClearHistory", GLib.Variant("(b)", (True,)), lambda *_a: self.lesen())
 
     def entfernen(self):
         """iPhone trennen: Kopplung und Einrichtung weg"""

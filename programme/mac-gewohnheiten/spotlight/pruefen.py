@@ -52,6 +52,7 @@ FREMDE = [
     ("org.gnome.font-viewer.desktop", "Fonts", "Schriften", "", "fonts;fontface;"),
     ("org.gnome.Logs.desktop", "Logs", "Protokolle", "Log Viewer", "log;journal;debug;error;"),
     ("org.keepassxc.KeePassXC.desktop", "KeePassXC", "KeePassXC", "Password Manager", ""),
+    ("org.kde.kdeconnect.sms.desktop", "KDE Connect SMS", "KDE Connect-SMS", "SMS", "sms;messages;"),
     # LocalSend aus Flathub: kein einziges Suchwort
     ("org.localsend.localsend_app.desktop", "LocalSend", "LocalSend", "Local file sharing", ""),
 ]

@@ -13,7 +13,9 @@ eigenes Fenster (`blueferry-gtk`) ist englisch, braucht GTK 4 und sieht hier fre
 - **Unterhaltungen** links mit Foto, Vorschau und Punkt für Ungelesenes, angeheftete groß darüber. Rechts Sprechblasen.
 - **Antworten und neue Nachrichten** mit Vorschlägen aus den iPhone-Kontakten, Emoji, Entwürfe je Unterhaltung.
 - **Anmeldecodes:** liegen beim Eintreffen schon in der Zwischenablage, dazu ein Knopf „Code … kopieren“.
-- **Koppeln in der App:** prüft Bluetooth, lädt den Dienst, falls er fehlt, sucht das iPhone und erklärt die zwei Schalter.
+- **Koppeln in der App:** sucht das iPhone gleich beim Öffnen, dann nur noch „Koppeln“ und den Code bestätigen. Der Dienst
+  kommt mit dem Paket boskoop (Recommends). Nach iOS 18 oder älter fragt die App erst, wenn es normal nicht ging.
+- **Von selbst:** Verbinden, Entsperren des Verlaufs, Kontaktfotos. Einstellungen gibt es nur, wo man etwas entscheiden muss.
 - Klick auf eine Mitteilung öffnet die Unterhaltung. Die Zahl der ungelesenen steht am Dock-Symbol.
 
 | Tasten | |

@@ -1,4 +1,4 @@
-"""Einstellungen: Schalter von BlueFerry, auf Deutsch und ohne Fachwörter."""
+"""Einstellungen: nur was man wirklich entscheiden muss, auf Deutsch und ohne Fachwörter."""
 from gi.repository import GLib, Gtk
 
 from .text import _, anz
@@ -16,15 +16,13 @@ class Einstellungen(Gtk.Window):
         self.stand = Gtk.Label(xalign=0)
         self.stand.set_line_wrap(True)
         v.pack_start(self.stand, False, False, 0)
-        self.schalter = []
+        self.schalter, self.zeilen = [], {}
         for name, erklaerung, lesen, methode, wert in (
                 (_("Anmeldecodes kopieren"), _("Kommt ein Code per SMS, liegt er gleich in der Zwischenablage. Nur einsetzen: ⌘V."),
                  lambda s: s.get("otp_autocopy"), "SetOtpAutocopy", lambda an: GLib.Variant("(b)", (an,))),
-                (_("Fotos aus den Kontakten zeigen"), "",
-                 lambda s: s.get("contact_photos"), "SetContactPhotos", lambda an: GLib.Variant("(b)", (an,))),
                 (_("Mitteilungen nur von Kontakten"), _("Unbekannte Absender melden sich nicht, stehen aber in der Liste."),
                  lambda s: s.get("contacts_only_notifications"), "SetContactsOnlyNotifications", lambda an: GLib.Variant("(b)", (an,))),
-                (_("Mitteilungen aller iPhone-Apps zeigen"), _("Auch WhatsApp, Kalender und andere. Geht nicht mit jedem Mac."),
+                (_("Mitteilungen aller iPhone-Apps zeigen"), _("Auch WhatsApp, Kalender und andere."),
                  lambda s: s.get("notification_policy") == "all", "SetNotificationPolicy",
                  lambda an: GLib.Variant("(s)", ("all" if an else "messages",)))):
             h = Gtk.Box(spacing=16)
@@ -43,14 +41,15 @@ class Einstellungen(Gtk.Window):
             h.pack_end(s, False, False, 0)
             v.pack_start(h, False, False, 0)
             self.schalter.append((s, lesen))
+            self.zeilen[methode] = h
         h = Gtk.Box(spacing=8)
-        for name, aktion in ((_("Nachrichten hier löschen …"), "verlauf-loeschen"), (_("iPhone trennen …"), "entfernen")):
+        for name, aktion in ((_("iPhone trennen …"), "entfernen"),):
             k = Gtk.Button(label=name)
             k.connect("clicked", lambda _k, a=aktion: (self.destroy(), app.fenster and app.fenster.aktion[a].activate(None)))
             h.pack_start(k, False, False, 0)
         v.pack_start(h, False, False, 4)
-        self.zeigen()
         self.show_all()
+        self.zeigen()
 
     def zeigen(self):
         f = self.app.fenster
@@ -64,6 +63,8 @@ class Einstellungen(Gtk.Window):
                          if s.get("storage_policy") == "encrypted" else
                          _("Nachrichten bleiben %s auf diesem Mac.") % anz(s["history_retention_days"], "%d Tag", "%d Tage"))
         self.stand.set_text("  ".join(teile))
+        # Mitteilungen anderer Apps gibt das iPhone nur über eine zweite Verbindung her, die nicht jeder Mac schafft
+        self.zeilen["SetNotificationPolicy"].set_visible(bool(s.get("ancs")))
         for schalter, lesen in self.schalter:
             schalter.set_active(bool(lesen(s)))
             schalter.set_sensitive(bool(s) and lesen(s) is not None)
