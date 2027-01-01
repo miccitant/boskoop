@@ -38,6 +38,14 @@ Linux Mint bringt für genau diese Programme ab und zu selbst Updates. Ohne Vork
 - Sicherheitsupdates bekommst du weiter, bis 2029.
 - Du hast boskoop 22.3, 22.3.1 oder 22.3.2 installiert? Dann schalte die boskoop-Updates einmal ein, sonst bekommst du das alles nicht: [so geht's](../README.md#updates-einschalten). Ab 22.3.3 ist es eingebaut.
 
+## Wenn ein Update einmal Probleme macht
+
+**Vorher sichern.** boskoop kann vor jedem Update den Stand des Systems sichern: Apfelmenü > Softwareupdate > „Vor Updates sichern“. Hast du das Einmachglas schon eingerichtet, ist das von selbst an. Aufgehoben werden die letzten zwei Stände. Die erste Sicherung braucht so viel Platz wie das System (meist 10 bis 15 GB), jede weitere nur, was sich ändert.
+
+**Zurückholen, auch wenn der Mac nicht mehr startet.** Halte beim Einschalten nach dem Startton die Taste **R** gedrückt. Es öffnet sich „Mac retten“, ganz ohne Stick. Dort holst du mit den Pfeiltasten und der Eingabetaste einen früheren Stand zurück, reparierst ein unterbrochenes Update oder prüfst die Festplatte. Deine eigenen Dateien bleiben dabei unverändert. Bleibt ein Start hängen, zeigt der Mac beim nächsten Einschalten von selbst ein Startmenü mit diesem Eintrag. Läuft der Mac noch, geht es auch über das Programm „Mac retten“.
+
+Das Rettungssystem richtet boskoop wenige Minuten nach dem Start selbst ein. Es geht nicht bei verschlüsselter Festplatte und nicht, wenn die Festplatte selbst kaputt ist. Dann hilft der Rettungs-Stick. Eine Bluetooth-Tastatur funktioniert dort nicht: Steck am iMac oder Mac mini eine USB-Tastatur an.
+
 ## Häufige Fragen
 
 **Ist das sicher?** Ja. Alles, was aus der boskoop-Paketquelle kommt, ist digital unterschrieben. Dein Mac prüft die Unterschrift bei jedem Update, genau wie bei Linux Mint selbst. Was gebaut wird, steht offen hier im Repo.

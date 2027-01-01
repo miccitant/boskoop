@@ -347,6 +347,13 @@ put $LZ/90-boskoop-live-zeitzone       etc/NetworkManager/dispatcher.d/90-boskoo
 # ---------- Abstimmung: Arbeitsspeicher (zram), Schutz vor Einfrieren, Luefter nur am MacBook, Browser je Mac ----------
 AB=$C/programme/abstimmung
 put $AB/boskoop-speicher          usr/local/sbin/boskoop-speicher 755
+# Ausschalten wartet hoechstens 10 s auf einen haengenden Dienst (statt 90), Systemprotokoll hoechstens 100 MB
+put $AB/stoppzeit-boskoop.conf    etc/systemd/system.conf.d/50-boskoop-stoppzeit.conf 644
+put $AB/stoppzeit-boskoop.conf    etc/systemd/user.conf.d/50-boskoop-stoppzeit.conf 644
+put $AB/journal-boskoop.conf      etc/systemd/journald.conf.d/50-boskoop.conf 644
+# Kopieren auf USB-Sticks: Der Balken stimmt, Auswerfen haengt nicht
+put $C/programme/wechselplatten/boskoop-schreibgrenze usr/local/sbin/boskoop-schreibgrenze 755
+put $C/programme/wechselplatten/62-boskoop-wechselplatten.rules etc/udev/rules.d/62-boskoop-wechselplatten.rules 644
 put $AB/zramswap-boskoop.conf     etc/systemd/system/zramswap.service.d/boskoop.conf 644
 put $AB/earlyoom-boskoop.conf     etc/systemd/system/earlyoom.service.d/boskoop.conf 644
 put $AB/mbpfan-nur-macbook.conf   etc/systemd/system/mbpfan.service.d/nur-macbook.conf 644
@@ -677,6 +684,7 @@ SU=$C/programme/softwareupdate
 put $SU/boskoop-aktualisieren usr/local/sbin/boskoop-aktualisieren 755
 put $SU/updateverlauf.py usr/share/boskoop/lib/updateverlauf.py 644
 put $SU/boskoopupdate.slice etc/systemd/system/boskoopupdate.slice 644
+put $SU/sicherung-automatisch.conf etc/systemd/system/mintupdate-automation-upgrade.service.d/boskoop-sicherung.conf 644
 put $SU/boskoop-softwareupdate usr/local/bin/boskoop-softwareupdate 755
 put $SU/boskoop-aktualisierungsverwaltung usr/local/bin/boskoop-aktualisierungsverwaltung 755
 put $SU/boskoop-softwareupdate.desktop usr/share/applications/boskoop-softwareupdate.desktop 644
@@ -735,6 +743,13 @@ put $C/programme/besser/boskoop-rettung usr/local/bin/boskoop-rettung 755
 put $C/programme/besser/boskoop-rettung.desktop usr/share/applications/boskoop-rettung.desktop 644
 put $C/programme/besser/boskoop-rettung.svg usr/share/icons/hicolor/scalable/apps/boskoop-rettung.svg 644
 put $C/programme/besser/boskoop-rettung-live.desktop etc/xdg/autostart/boskoop-rettung-live.desktop 644
+# Mac retten ohne Stick: eigenes kleines System in /boot/boskoop-rettung, Taste R beim Einschalten
+RS=$C/programme/rettungssystem
+put $RS/boskoop-rettungssystem         usr/local/sbin/boskoop-rettungssystem 755
+put $RS/boskoop-rettungssystem.service etc/systemd/system/boskoop-rettungssystem.service 644
+put $RS/boskoop-rettungssystem.timer   etc/systemd/system/boskoop-rettungssystem.timer 644
+put $RS/grub-boskoop-rettung           etc/grub.d/42_boskoop_rettung 755
+for f in init rettung.py apfel.png; do put $RS/$f usr/share/boskoop/rettungssystem/$f 644; done
 LS=$C/programme/systemeinstellungen/leiste-symbole
 for n in $THEMEN; do
     case "$n" in WhiteSur-dark*) art=dunkel;; *) art=hell;; esac

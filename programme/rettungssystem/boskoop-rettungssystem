@@ -1,0 +1,140 @@
+#!/bin/sh
+# boskoop-rettungssystem: "Mac retten" ohne Stick. Eigene kleine Startdatei (eigener Kern, eigene Oberflaeche), die auch
+# laeuft, wenn das installierte System nicht mehr startet. Wie die macOS-Wiederherstellung (⌘R).
+#
+#   boskoop-rettungssystem status     da | fehlt | alt | verschluesselt | dateisystem | platz | live
+#   sudo boskoop-rettungssystem bauen [--immer]   bauen, wenn es fehlt oder aelter ist als diese Fassung
+#   sudo boskoop-rettungssystem neustart          der naechste Start (nur der) geht in das Rettungssystem
+#   sudo boskoop-rettungssystem entfernen         weg damit, und nicht von selbst wieder bauen
+#
+# Hinein: beim Einschalten R gedrueckt halten (nach dem Startton, bis das Fenster kommt), im Startmenue, in der App
+# "Mac retten", und nach einem gescheiterten Start zeigt GRUB das Startmenue von selbst.
+# Liegt in /boot/boskoop-rettung (Kern + Startdatei), der Eintrag kommt aus /etc/grub.d/42_boskoop_rettung.
+# Der Kern darin bleibt absichtlich derselbe: Er hat diesen Mac schon einmal gestartet, und ein schlechtes
+# Kernel-Update kann ihn nicht treffen.
+set -u
+Q=${BOSKOOP_RETTUNG_QUELLE:-/usr/share/boskoop/rettungssystem}
+Z=/boot/boskoop-rettung
+WEG=/etc/boskoop/rettungssystem-aus
+LOG=/var/log/boskoop-rettungssystem-bau.log
+PLATZ_MB=400
+
+fassung() { cat "$Q"/* "$0" 2>/dev/null | md5sum | cut -c1-32; }
+geht() {   # Grund ausgeben, wenn dieser Mac kein Rettungssystem haben kann
+    grep -qw 'boot=casper' /proc/cmdline 2>/dev/null && { echo live; return 1; }
+    [ "$(stat -f -c %T / 2>/dev/null)" = overlayfs ] && { echo live; return 1; }
+    [ "$(findmnt -nro FSTYPE /)" = ext4 ] || { echo dateisystem; return 1; }
+    # Verschluesselte Platte: Das Rettungssystem kann sie nicht oeffnen
+    w=$(findmnt -nvro SOURCE / | head -1)
+    lsblk -nrso TYPE "$w" 2>/dev/null | grep -Eqv '^(part|disk)$' && { echo verschluesselt; return 1; }
+    return 0
+}
+status() {
+    g=$(geht) || { echo "$g"; return; }
+    if [ -s "$Z/linux" ] && [ -s "$Z/startdatei" ]; then
+        [ "$(cat "$Z/fassung" 2>/dev/null)" = "$(fassung)" ] && echo da || echo alt
+    elif [ "$(df -Pm /boot | awk 'NR==2 {print $4}')" -lt $PLATZ_MB ]; then echo platz
+    else echo fehlt; fi
+}
+wurzel() { [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten." >&2; exit 1; }; }
+
+mit_bibliotheken() {   # DATEI...: samt Bibliotheken unter demselben Pfad ins neue System
+    for f in "$@"; do
+        [ -e "$f" ] || { echo "fehlt: $f"; return 1; }
+        printf '%s\n' "$f"
+        ldd "$f" 2>/dev/null | grep -o '/[^ ]*'
+    done | sort -u | while IFS= read -r f; do
+        # ueber die echten Ordner kopieren (/lib -> /usr/lib), der Name bleibt
+        o=$(readlink -f "$(dirname "$f")")
+        install -D -m 755 "$(readlink -f "$f")" "$T$o/$(basename "$f")" || exit 1
+    done
+}
+befehl() { command -v "$1" || { echo "fehlt: $1" >&2; return 1; }; }
+
+treiber() {   # Kern-Module fuer Platten, Dateisysteme und Tastaturen samt allem, was sie brauchen
+    M=/lib/modules/$K
+    awk -F: '
+      { n = split($2, a, " "); d[$1] = $2
+        if ($1 ~ /^kernel\/drivers\/(ata|nvme|hid|usb\/(host|storage|core|common|typec)|firewire|thunderbolt|spi|virtio|mmc\/(core|host))\// ||
+            $1 ~ /^kernel\/drivers\/(scsi\/(sd_mod|sr_mod|virtio_scsi)|block\/virtio_blk|input\/(keyboard\/(applespi|atkbd)|serio\/|evdev)|mfd\/intel-lpss|pci\/controller\/vmd|cdrom\/|platform\/x86\/apple-gmux)/ ||
+            $1 ~ /^kernel\/fs\/(ext4|btrfs|xfs|fat|nls|jbd2)\//) w[++z] = $1 }
+      END { while (z > 0) { m = w[z--]; if (m in g) continue; g[m] = 1; print m
+              n = split(d[m], a, " "); for (i = 1; i <= n; i++) if (!(a[i] in g)) w[++z] = a[i] } }' "$M/modules.dep" > "$T.module"
+    [ -s "$T.module" ] || return 1
+    while IFS= read -r m; do install -D -m 644 "$M/$m" "$T/usr/lib/modules/$K/$m" || exit 1; done < "$T.module"
+    cp "$M/modules.builtin" "$M/modules.builtin.modinfo" "$M/modules.order" "$T/usr/lib/modules/$K/" 2>/dev/null
+    depmod -b "$T/usr" "$K" 2>/dev/null || depmod -b "$T" "$K"
+}
+
+bauen() {
+    wurzel
+    if [ "${1:-}" = --immer ]; then rm -f "$WEG"; elif [ -e "$WEG" ]; then return 0; fi
+    s=$(status)
+    case "$s" in
+        da) [ "${1:-}" = --immer ] || { eintragen; return 0; } ;;
+        fehlt|alt) ;;
+        *) echo "Kein Rettungssystem auf diesem Mac: $s"; return 0 ;;
+    esac
+    K=$(uname -r)
+    [ -r "/boot/vmlinuz-$K" ] && [ -f "/lib/modules/$K/modules.dep" ] || { echo "Kern $K nicht gefunden"; return 1; }
+    T=$(mktemp -d /var/tmp/boskoop-rettung.XXXXXX) || return 1
+    trap 'rm -rf "$T" "$T.module" "$Z.neu"' EXIT
+    echo "== $(date) Kern $K"
+    mkdir -p "$T/usr/bin" "$T/usr/lib" "$T/usr/lib64" "$T/usr/sbin" "$T/rettung" "$T/etc"
+    for d in bin lib lib64 sbin; do ln -s "usr/$d" "$T/$d"; done
+    BB=/usr/lib/initramfs-tools/bin/busybox; [ -x $BB ] || BB=$(befehl busybox) || return 1
+    install -m 755 "$BB" "$T/usr/bin/busybox"
+    for b in sh cat sleep find sort; do ln -s busybox "$T/usr/bin/$b"; done
+    PY=$(readlink -f /usr/bin/python3)
+    # shellcheck disable=SC2046
+    mit_bibliotheken "$PY" $(befehl modprobe) $(befehl kmod) $(befehl mount) $(befehl umount) $(befehl blkid) \
+        $(befehl rsync) $(befehl e2fsck) $(befehl chroot) || return 1
+    ln -sf "$(basename "$PY")" "$T/usr/bin/python3"
+    # genau die Python-Module, die die Oberflaeche laedt (kein ganzes Python)
+    python3 -I "$Q/rettung.py" --module > "$T.module" && [ -s "$T.module" ] || return 1
+    # shellcheck disable=SC2046
+    mit_bibliotheken $(cat "$T.module") || return 1
+    treiber || { echo "Treiber nicht kopiert"; return 1; }
+    install -m 755 "$Q/init" "$T/init"
+    install -m 644 "$Q/rettung.py" "$Q/apfel.png" "$T/rettung/"
+    for n in normal:Inter-Regular:DejaVuSans fett:Inter-SemiBold:DejaVuSans-Bold; do
+        f=$(find /usr/share/fonts \( -name "$(echo $n | cut -d: -f2).otf" -o -name "$(echo $n | cut -d: -f2).ttf" \) | head -1)
+        [ -n "$f" ] || f=$(find /usr/share/fonts -name "$(echo $n | cut -d: -f3).ttf" | head -1)
+        [ -n "$f" ] || { echo "keine Schrift gefunden"; return 1; }
+        install -m 644 "$f" "$T/rettung/schrift-${n%%:*}.${f##*.}"
+    done
+    # Probe im fertigen Baum: Laeuft Python darin und malt es? Sonst lieber keins als ein kaputtes.
+    BOSKOOP_RETTUNG_ORT=/rettung chroot "$T" /usr/bin/python3 -I /rettung/rettung.py --bild /probe >/dev/null 2>"$T/probe.txt" \
+        && [ -s "$T/probe/de-1280-wahl.png" ] || { echo "Probe gescheitert: $(cat "$T/probe.txt")"; return 1; }
+    for b in rsync e2fsck blkid mount modprobe; do
+        chroot "$T" "/bin/$b" -V >/dev/null 2>&1; [ $? -lt 126 ] || chroot "$T" "/sbin/$b" -V >/dev/null 2>&1
+        [ $? -lt 126 ] || { echo "Probe gescheitert: $b"; return 1; }
+    done
+    for b in $(grep -o '/bin/busybox [a-z]*' "$T/init" | cut -d' ' -f2 | sort -u); do
+        chroot "$T" /bin/busybox "$b" --help 2>&1 | grep -q 'applet not found' && { echo "Probe gescheitert: busybox $b"; return 1; }
+    done
+    rm -rf "$T/probe" "$T/probe.txt"
+    rm -rf "$Z.neu"; mkdir -p "$Z.neu"
+    (cd "$T" && find . | cpio -o -H newc --quiet) | gzip -6 > "$Z.neu/startdatei" || return 1
+    cp "/boot/vmlinuz-$K" "$Z.neu/linux" || return 1
+    gzip -t "$Z.neu/startdatei" || return 1
+    fassung > "$Z.neu/fassung"; chmod 600 "$Z.neu/startdatei" "$Z.neu/linux"; sync -f /boot
+    rm -rf "$Z"; mv "$Z.neu" "$Z" || return 1
+    echo "fertig: $(du -sh "$Z" | cut -f1)"
+    eintragen
+}
+eintragen() {   # ins Startmenue, falls es dort noch nicht steht
+    [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null || return 0
+    [ "${s:-}" = da ] && grep -q 'boskoop-rettung/linux' /boot/grub/grub.cfg && return 0
+    update-grub
+}
+
+case "${1:-}" in
+    status) status ;;
+    bauen) wurzel; bauen "${2:-}" >> "$LOG" 2>&1 || { echo "Das Rettungssystem liess sich nicht bauen, siehe $LOG" >&2; exit 1; } ;;
+    neustart) wurzel
+        [ -s "$Z/linux" ] && grep -q "id_option 'boskoop-rettung'\|boskoop-rettung/linux" /boot/grub/grub.cfg || { status; exit 1; }
+        grub-reboot boskoop-rettung ;;
+    entfernen) wurzel; mkdir -p /etc/boskoop; : > "$WEG"; rm -rf "$Z"; command -v update-grub >/dev/null && update-grub >/dev/null 2>&1; exit 0 ;;
+    *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

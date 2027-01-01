@@ -38,6 +38,14 @@ Every now and then Linux Mint ships its own updates for exactly these programs. 
 - You keep getting security updates until 2029.
 - Installed boskoop 22.3, 22.3.1 or 22.3.2? Then switch on boskoop updates once, otherwise you won't get any of this: [here's how](../README.en.md#switch-on-updates). From 22.3.3 on it is built in.
 
+## If an update ever causes trouble
+
+**Back up first.** boskoop can back up the state of the system before every update: Apple menu > Software Update > "Back up before updates". If you have already set up Preserves, this is on by itself. The last two states are kept. The first backup needs as much space as the system (usually 10 to 15 GB), each later one only what changes.
+
+**Go back, even if the Mac no longer starts.** Turn on the Mac and hold down the **R** key after the startup sound. "Rescue Mac" opens, no stick needed. Use the arrow keys and Return to restore an earlier state, repair an interrupted update or check the disk. Your own files stay unchanged. If startup gets stuck, the Mac shows a startup menu with this entry by itself the next time you turn it on. If the Mac is still running, you can also get there with the "Rescue Mac" app.
+
+boskoop sets up the rescue system by itself a few minutes after startup. It doesn't work with an encrypted disk, or if the disk itself is broken. The rescue stick helps then. Bluetooth keyboards don't work there: connect a USB keyboard to an iMac or Mac mini.
+
 ## Questions
 
 **Is this safe?** Yes. Everything from the boskoop package repository is digitally signed. Your Mac checks the signature on every update, just like with Linux Mint itself. What gets built is out in the open in this repository.

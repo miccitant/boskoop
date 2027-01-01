@@ -1,0 +1,12 @@
+[Unit]
+Description=boskoop: Rettungssystem bauen oder auffrischen (Mac retten ohne Stick)
+Documentation=https://github.com/miccitant/boskoop/blob/main/programme/rettungssystem/LIESMICH.md
+ConditionKernelCommandLine=!boot=casper
+ConditionPathExists=!/etc/boskoop/rettungssystem-aus
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=10
+ExecStart=/usr/local/sbin/boskoop-rettungssystem bauen

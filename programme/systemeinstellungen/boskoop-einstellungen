@@ -2501,9 +2501,32 @@ SU_KACHEL = {"boskoop": ("rot", "software-update-available-symbolic"),
              "firmware": ("grau", "drive-harddisk-system-symbolic")}
 
 
+def su_sicherung_an():
+    """Wie sicherung_an() im Helfer: die eigene Wahl, sonst an, wenn das Einmachglas eingerichtet ist"""
+    try:
+        with open("/etc/boskoop/update-sicherung", encoding="ascii") as f:
+            return f.read().strip() == "an"
+    except (OSError, UnicodeDecodeError):
+        pass
+    try:
+        with open("/etc/timeshift/timeshift.json", encoding="utf-8") as f:
+            return bool(json.load(f).get("backup_device_uuid"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def su_sicherung_text(was):
+    """Was aus der Sicherung vor dem Update wurde (nur, wenn es jemand wissen sollte)"""
+    return {"platz": _("Vorher gesichert wurde nicht: Auf der Festplatte ist zu wenig Platz."),
+            "weg": _("Vorher gesichert wurde nicht: Die Backup-Festplatte ist nicht angeschlossen."),
+            "fehler": _("Vorher gesichert wurde nicht: Das hat diesmal nicht geklappt.")}.get(was, "")
+
+
 def su_schritt_text(su):
     s = su.schritt
     d = su.detail
+    if s == "sicherung":
+        return _("Der jetzige Stand wird gesichert …")
     if s == "apt" or s == "system":
         if d == "reparieren":
             return _("Ein unterbrochenes Update wird zu Ende gebracht …")
@@ -2781,6 +2804,8 @@ def bereich_softwareupdate(fenster):
                 knoepfe.append(knopf_gross(_("Abmelden"), lambda: start("xfce4-session-logout", "--logout")))
             else:
                 unter = _("Alle Updates sind installiert.")
+            if su_sicherung_text(e.get("sicherung")):
+                unter += "\n" + su_sicherung_text(e.get("sicherung"))
             knoepfe.insert(0, knopf(_("Erneut suchen"), lambda: su.suchen()))
             status.pack_start(kasten(kopfzeile(("gruen", "object-select-symbolic"),
                                                _("Dein Mac ist auf dem neuesten Stand"), unter),
@@ -2839,6 +2864,26 @@ def bereich_softwareupdate(fenster):
                                          "Neustart nötig ist, sagt dir boskoop Bescheid.")),
                         fuss=None), False, False, 0)
     s.pack_start(meldung, False, False, 0)
+
+    # Vor jedem Update den Stand des Systems sichern (Timeshift = Einmachglas), zum Zurueckholen mit "Mac retten"
+    if have("timeshift"):
+        sich_meldung = label("", "dim fuss", wrap=True)
+
+        def sicherung(w, zurueck):
+            def danach(e):
+                zurueck(e)
+                sich_meldung.set_text(_("Das ließ sich gerade nicht umstellen.") if not e else
+                                      _("Die erste Sicherung kommt beim nächsten Update und dauert am längsten.")
+                                      if w else "")
+            im_hintergrund(lambda: ok("pkexec", SU_HELFER, "sicherung", "an" if w else "aus", timeout=120), danach)
+        s.pack_start(gruppe(schalter_zurueck(
+            _("Vor Updates sichern"), su_sicherung_an(), sicherung,
+            unter=_("Macht ein Update Probleme, holst du den Stand von vorher zurück. Deine eigenen Dateien bleiben "
+                    "dabei, wie sie sind.")),
+            fuss=_("Liegt im Einmachglas und braucht Platz: beim ersten Mal so viel wie das System, danach nur, was "
+                   "sich ändert. boskoop behält die letzten zwei. Ist zu wenig frei, kommt das Update ohne Sicherung.")),
+            False, False, 0)
+        s.pack_start(sich_meldung, False, False, 0)
 
     # Vorab-Updates: neue boskoop-Fassungen ein paar Tage vor allen anderen (Suite boskoop-vorab)
     vorab_meldung = label("", "dim fuss", wrap=True)
