@@ -12,7 +12,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-0.11.89-4ubuntu5}
-NEU=$V+stapel42
+NEU=$V+stapel43
 ls "$ZIEL"/plank_${NEU}_*.deb >/dev/null 2>&1 && { echo "Dock schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -90,6 +90,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/zeiger-folgen.patch" || { echo
 patch -p0 --no-backup-if-mismatch --forward < "$P/faecher-mit.patch" || { echo "Faecher-Aenderung passt nicht auf Plank $V"; exit 1; }
 # Genie-Effekt: Plaetze der minimierten Fenster bei jedem Bild melden, Luecke bis das Fenster angekommen ist
 patch -p0 --no-backup-if-mismatch --forward < "$P/genie-exakt.patch" || { echo "Genie-Exakt-Aenderung passt nicht auf Plank $V"; exit 1; }
+# Zeitlupe mit gedrueckter ⇧ wie am Mac: Ordner gehen langsam auf, das Fensterbild wartet auf das langsame Fenster
+patch -p0 --no-backup-if-mismatch --forward < "$P/zeitlupe.patch" || { echo "Zeitlupe-Aenderung passt nicht auf Plank $V"; exit 1; }
 { printf 'plank (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Folders in the dock are stacks like on the Mac: fan, grid or list (boskoop).\n'
   printf '  * Dock menus have Hide; holding Option (Alt) shows Hide Others, Force Quit, Relaunch (file manager) and emptying the trash without asking, like on the Mac (boskoop).\n'
@@ -126,6 +128,7 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/genie-exakt.patch" || { echo "
   printf '  * Magnification follows the pointer while a window is being moved over the dock, instead of staying in one place (boskoop).\n'
   printf '  * Open stacks: the dock icon becomes an arrow, like on the Mac; fan and grid move along with the magnification (boskoop).\n'
   printf '  * Genie effect: the window manager always knows the exact place of every minimized window, also with magnification; the item appears when the window has arrived (boskoop).\n'
+  printf '  * Slow motion like on the Mac: stacks open slowly with Shift held, and a minimized window appears when it has arrived (boskoop).\n'
   printf '  * Dock rises straight up, magnification starts afterwards (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog

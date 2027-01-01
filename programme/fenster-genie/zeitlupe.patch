@@ -1,0 +1,243 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -2704,6 +2704,7 @@ is_region_empty (Display *dpy, XserverRegion region)
+ #define GENIE_HALTEN_MS 160     /* so lange liegt das angekommene Bild noch ueber dem Symbol, bis das Dock seines zeigt */
+ #define GENIE_UMLENKEN_MS 120   /* vom geschaetzten zum gemeldeten Platz gleiten */
+ #define GENIE_STUFEN 4
++#define ZEITLUPE 10.0           /* so viel langsamer, wenn beim Start ⇧ gedrueckt ist */
+ #define GENIE_BILD 0.92         /* so viel vom Symbol fuellt das Fensterbild im Dock (plank: draw_icon) */
+ 
+ typedef struct
+@@ -2719,6 +2720,7 @@ typedef struct
+     gboolean ins_bild;          /* dort zeigt das Dock das Fensterbild (sonst Programmsymbol: ausblenden) */
+     XRectangle kasten;          /* zuletzt bemalter Bereich */
+     gint64 start;
++    gdouble langsam;            /* 1, in Zeitlupe ZEITLUPE */
+     gboolean reverse;
+     gboolean running;
+     gboolean angekommen;
+@@ -2729,6 +2731,46 @@ static void add_damage (ScreenInfo *screen_info, XserverRegion damage);
+ static void damage_win (CWindow *cw);
+ static guint genie_timer = 0;
+ 
++/* Zeitlupe wie am Mac: ist ⇧ gerade gedrueckt, laeuft die Animation, die jetzt startet, langsamer.
++ * Beim Schreibtisch-Zeigen starten viele Fenster kurz nacheinander: alle bekommen dasselbe Tempo. */
++static gdouble
++zeitlupe_jetzt (ScreenInfo *screen_info)
++{
++    static gint64 gefragt = 0;
++    static gdouble faktor = 1.0;
++    gint64 now = g_get_monotonic_time ();
++    Window w1, w2;
++    gint x, y, u, v;
++    unsigned int m = 0;
++    if (gefragt && now - gefragt < 100000) return faktor;
++    gefragt = now;
++    XQueryPointer (screen_info->display_info->dpy, screen_info->xroot, &w1, &w2, &x, &y, &u, &v, &m);
++    faktor = (m & ShiftMask) ? ZEITLUPE : 1.0;
++    return faktor;
++}
++
++/* vergangene Zeit der Animation in Mikrosekunden, in Zeitlupe entsprechend weniger */
++static gint64
++genie_zeit (GenieAnim *a, gint64 now)
++{
++    return (gint64) ((now - a->start) / a->langsam);
++}
++
++/* dem Dock sagen, dass dieses Fenster spaeter ankommt (es zeigt sein Bild erst dann) */
++static void
++genie_zeitlupe_melden (GenieAnim *a)
++{
++    Display *dpy = a->screen_info->display_info->dpy;
++    Atom atom = XInternAtom (dpy, "_BOSKOOP_ZEITLUPE", False);
++    long wert = (long) a->langsam;
++    myDisplayErrorTrapPush (a->screen_info->display_info);
++    if (wert > 1 && !a->reverse)
++        XChangeProperty (dpy, a->client, atom, XA_CARDINAL, 32, PropModeReplace, (unsigned char *) &wert, 1);
++    else
++        XDeleteProperty (dpy, a->client, atom);
++    myDisplayErrorTrapPopIgnored (a->screen_info->display_info);
++}
++
+ static gboolean
+ genie_aus (void)
+ {
+@@ -2885,10 +2927,10 @@ genie_folgen (GenieAnim *a, gint64 now)
+         a->ins_bild = TRUE;
+         a->ab[0] = alt[0] - a->zx; a->ab[1] = alt[1] - a->zy; a->ab[2] = alt[2] - a->zw; a->ab[3] = alt[3] - a->zh;
+     }
+-    rest = CLAMP (1.0 - (now - a->gemeldet) / (GENIE_UMLENKEN_MS * 1000.0), 0.0, 1.0);
++    rest = CLAMP (1.0 - (now - a->gemeldet) / (GENIE_UMLENKEN_MS * 1000.0 * a->langsam), 0.0, 1.0);
+     rest = rest * rest * (3 - 2 * rest);
+     /* spaetestens bei der Ankunft genau am Platz */
+-    if (now - a->start >= GENIE_MS * 1000) rest = 0;
++    if (genie_zeit (a, now) >= GENIE_MS * 1000) rest = 0;
+     a->zx += rest * a->ab[0]; a->zy += rest * a->ab[1]; a->zw += rest * a->ab[2]; a->zh += rest * a->ab[3];
+     return a->zx != alt[0] || a->zy != alt[1] || a->zw != alt[2] || a->zh != alt[3];
+ }
+@@ -2927,9 +2969,9 @@ genie_tick (gpointer data)
+         if (!a->running) continue;
+         bewegt = genie_folgen (a, now);
+         /* angekommen und das Ziel steht still: nichts mehr zu malen, bis es weggenommen wird */
+-        if (bewegt || !a->angekommen || now - a->start >= GENIE_MS * 1000 + GENIE_HALTEN_MS * 1000) genie_neu_malen (a);
+-        a->angekommen = (now - a->start >= GENIE_MS * 1000);
+-        if (now - a->start >= (GENIE_MS + (a->ins_bild && !a->reverse ? GENIE_HALTEN_MS : 0)) * 1000)
++        if (bewegt || !a->angekommen || genie_zeit (a, now) >= GENIE_MS * 1000 + GENIE_HALTEN_MS * 1000) genie_neu_malen (a);
++        a->angekommen = (genie_zeit (a, now) >= GENIE_MS * 1000);
++        if (genie_zeit (a, now) >= (GENIE_MS + (a->ins_bild && !a->reverse ? GENIE_HALTEN_MS : 0)) * 1000)
+         {
+             a->running = FALSE;
+             if (a->reverse)
+@@ -2956,6 +2998,8 @@ static void
+ genie_run (GenieAnim *a)
+ {
+     a->start = g_get_monotonic_time ();
++    a->langsam = zeitlupe_jetzt (a->screen_info);
++    genie_zeitlupe_melden (a);
+     a->running = TRUE;
+     a->angekommen = FALSE;
+     genie_box (a, &a->kasten);
+@@ -3137,13 +3181,13 @@ genie_restore (CWindow *cw)
+         return;
+     }
+     /* noch unterwegs ins Dock: von dort aus umkehren statt zu springen */
+-    weg = a->running ? CLAMP (g_get_monotonic_time () - a->start, 0, GENIE_MS * 1000) : GENIE_MS * 1000;
++    weg = a->running ? CLAMP (genie_zeit (a, g_get_monotonic_time ()), 0, GENIE_MS * 1000) : GENIE_MS * 1000;
+     a->x = cw->attr.x; a->y = cw->attr.y;
+     a->reverse = TRUE;
+     if (!a->running || a->gemeldet) genie_target (cw->screen_info, a);
+     cw->genie_hidden = TRUE;
+     genie_run (a);
+-    a->start -= GENIE_MS * 1000 - weg;
++    a->start -= (gint64) ((GENIE_MS * 1000 - weg) * a->langsam);
+ }
+ 
+ static void
+@@ -3392,7 +3436,7 @@ genie_paint (ScreenInfo *screen_info, Picture dst, XserverRegion region)
+         gint k, n;
+ 
+         if (!a->running || a->screen_info != screen_info) continue;
+-        t = CLAMP ((now - a->start) / (GENIE_MS * 1000.0), 0.0, 1.0);
++        t = CLAMP (genie_zeit (a, now) / (GENIE_MS * 1000.0), 0.0, 1.0);
+         if (a->reverse) t = 1.0 - t;
+         /* erst wird das Fenster unten schmal und reicht bis ins Dock, dann rutscht es nach, bis es genau
+          * auf seinem Bild im Dock liegt */
+@@ -3632,7 +3676,7 @@ rahmen_ziel (ScreenInfo *screen_info, gboolean sichtbar, gint ms)
+     rahmen_von = jetzt;
+     rahmen_nach = ziel;
+     rahmen_start = now;
+-    rahmen_ms = MAX (1, ms);
++    rahmen_ms = MAX (1, (gint) (ms * zeitlupe_jetzt (screen_info)));
+     rahmen_damage (screen_info);
+     rand_tick_starten ();
+ }
+@@ -3834,7 +3878,7 @@ static void
+ rand_run (RandAnim *a, gint ms)
+ {
+     a->start = g_get_monotonic_time ();
+-    a->ms = ms;
++    a->ms = (gint) (ms * zeitlupe_jetzt (a->screen_info));
+     a->laeuft = TRUE;
+     rand_damage (a);
+     rand_tick_starten ();
+--- src/events.c
++++ src/events.c
+@@ -291,6 +291,10 @@ handleMotionNotify (DisplayInfo *display_info, XfwmEventMotion *event)
+     return EVENT_FILTER_REMOVE;
+ }
+ 
++/* boskoop: gehaltene Taste fuer "Schreibtisch zeigen" und wann sie zuletzt kam */
++static guint schreibtisch_taste = 0;
++static guint32 schreibtisch_zeit = 0;
++
+ static eventFilterStatus
+ handleKeyPress (DisplayInfo *display_info, XfwmEventKey *event)
+ {
+@@ -553,7 +557,14 @@ handleKeyPress (DisplayInfo *display_info, XfwmEventKey *event)
+             break;
+         case KEY_SHOW_DESKTOP:
+             status = EVENT_FILTER_REMOVE;
+-            toggle_show_desktop (ev_screen_info);
++            /* boskoop: wer die Taste haelt (z. B. fuer die Zeitlupe mit ⇧), schaltet nur einmal um: Wiederholungen
++             * kommen ohne Loslassen dazwischen und dicht hintereinander */
++            if (event->keycode != schreibtisch_taste || event->time - schreibtisch_zeit > 1000)
++            {
++                toggle_show_desktop (ev_screen_info);
++            }
++            schreibtisch_taste = event->keycode;
++            schreibtisch_zeit = event->time;
+             break;
+         default:
+             break;
+@@ -570,6 +581,8 @@ handleKeyRelease (DisplayInfo *display_info, XfwmEventKey *event)
+ {
+     TRACE ("entering");
+ 
++    if (event->keycode == schreibtisch_taste) schreibtisch_taste = 0;
++
+     /* Release pending events */
+     XAllowEvents (display_info->dpy, SyncKeyboard, CurrentTime);
+ 
+--- src/screen.c
++++ src/screen.c
+@@ -550,10 +550,28 @@ myScreenUngrabPointer (ScreenInfo *screen_info, guint32 timestamp)
+     return screen_info->pointer_grabs;
+ }
+ 
++/* boskoop: "Schreibtisch zeigen" geht auch mit ⇧ dazu (Zeitlupe wie am Mac), wenn diese Taste sonst nichts tut.
++ * Je Aktion kennt xfwm4 nur eine Taste, in den Einstellungen laesst sich das also nicht eintragen. */
++static gboolean
++schreibtisch_mit_umschalt (ScreenInfo *screen_info, MyKey *taste)
++{
++    int i;
++    *taste = screen_info->params->keys[KEY_SHOW_DESKTOP];
++    if (!taste->keycode || !taste->modifier || (taste->modifier & ShiftMask)) return FALSE;
++    taste->modifier |= ShiftMask;
++    for (i = 0; i < KEY_COUNT; i++)
++    {
++        if (screen_info->params->keys[i].keycode == taste->keycode
++            && screen_info->params->keys[i].modifier == taste->modifier) return FALSE;
++    }
++    return TRUE;
++}
++
+ void
+ myScreenGrabKeys (ScreenInfo *screen_info)
+ {
+     Display *dpy;
++    MyKey taste;
+     int i;
+ 
+     g_return_if_fail (screen_info != NULL);
+@@ -565,6 +583,10 @@ myScreenGrabKeys (ScreenInfo *screen_info)
+         grabKey (screen_info->display_info->devices, dpy,
+                  &screen_info->params->keys[i], screen_info->xroot);
+     }
++    if (schreibtisch_mit_umschalt (screen_info, &taste))
++    {
++        grabKey (screen_info->display_info->devices, dpy, &taste, screen_info->xroot);
++    }
+ }
+ 
+ void
+@@ -583,6 +605,7 @@ myScreenGetKeyPressed (ScreenInfo *screen_info, XfwmEventKey *event)
+ {
+     gint key;
+     guint state;
++    MyKey taste;
+ 
+     state = event->state & MODIFIER_MASK;
+     for (key = 0; key < KEY_COUNT; key++)
+@@ -593,6 +616,11 @@ myScreenGetKeyPressed (ScreenInfo *screen_info, XfwmEventKey *event)
+             break;
+         }
+     }
++    if (key == KEY_COUNT && schreibtisch_mit_umschalt (screen_info, &taste)
++        && taste.keycode == event->keycode && taste.modifier == state)
++    {
++        key = KEY_SHOW_DESKTOP;
++    }
+ 
+     return key;
+ }

@@ -30,7 +30,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie36
+NEU=$V+genie37
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -96,6 +96,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/vollbild-bildschirm.patch" || 
 patch -p0 --no-backup-if-mismatch --forward < "$P/einrollen.patch" || { echo "Einroll-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # Genie-Effekt trifft genau das Fensterbild im Dock und kommt genau dort wieder heraus (Gegenstueck: plank-stapel/genie-exakt.patch)
 patch -p0 --no-backup-if-mismatch --forward < "$P/genie-exakt.patch" || { echo "Genie-Ziel-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# Zeitlupe mit gedrueckter ⇧ wie am Mac: Ablegen, Zurueckholen, Schreibtisch zeigen (Gegenstueck: plank-stapel/zeitlupe.patch)
+patch -p0 --no-backup-if-mismatch --forward < "$P/zeitlupe.patch" || { echo "Zeitlupe-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
@@ -127,7 +129,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/genie-exakt.patch" || { echo "
   printf '  * Show desktop without a visible window gives the keyboard focus back, so shortcuts on the desktop keep working after a click on it (boskoop).\n'
   printf '  * Several displays: a full-screen window stays above panel and dock while a window on another display has the focus (boskoop).\n'
   printf '  * Option (Alt) double-click on the title bar always shades and unshades the window; the plain double-click keeps its configured action (boskoop).\n'
-  printf '  * Genie effect lands exactly on the picture of the window in the dock and starts exactly there, also with magnification; minimizing can be reversed midway (boskoop).\n\n'
+  printf '  * Genie effect lands exactly on the picture of the window in the dock and starts exactly there, also with magnification; minimizing can be reversed midway (boskoop).\n'
+  printf '  * Slow motion like on the Mac: with Shift held, minimizing, restoring and show desktop run ten times slower; holding the show desktop key toggles only once (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }

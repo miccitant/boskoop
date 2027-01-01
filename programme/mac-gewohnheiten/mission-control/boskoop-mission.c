@@ -31,6 +31,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include <X11/XKBlib.h>
 #include <X11/XF86keysym.h>
 #include <X11/extensions/Xcomposite.h>
 #include <X11/extensions/Xrender.h>
@@ -51,6 +52,7 @@
 #define MAX_FENSTER 64
 #define OEFFNEN_MS 260.0
 #define SCHLIESSEN_MS 210.0
+#define ZEITLUPE 10      /* so viel langsamer mit gedrueckter ⇧, wie am Mac */
 
 typedef struct { double x, y, w, h; } Rechteck;
 
@@ -124,6 +126,11 @@ static int fehler_still (Display *dd, XErrorEvent *e) { (void) dd; (void) e; ret
 
 static const char *danach = NULL;   /* nach dem Schliessen starten (F4, ⌘F3) */
 static double geoeffnet;   /* Zeitpunkt (ms), ab dem die Uebersicht die Tastatur hat */
+/* Die Taste, mit der geoeffnet wurde, solange sie noch unten ist (sonst 0).  Solange jemand sie haelt (in Zeitlupe mit
+ * ⇧ ganz natuerlich), gehoert die Tastatur noch xfsettingsd, und das ruft uns bei jeder Wiederholung neu auf. */
+static KeyCode gehalten;
+static double losgelassen; /* wann sie losgelassen wurde */
+static int tastatur;       /* haben wir die Tastatur schon? */
 static double jetzt (void)
 {
   struct timespec t;
@@ -976,14 +983,70 @@ static void malen (double t, int oben)
   if (!nicht_kopieren) XCopyArea (d, puffer, win, DefaultGC (d, scr), 0, 0, W, H, 0, 0);
 }
 
+/* Zeitlupe wie am Mac: ist ⇧ beim Start einer Animation gedrueckt, laeuft sie langsamer */
+static double zeitlupe (void)
+{
+  Window w1, w2; int x, y, u, v; unsigned int m = 0;
+  XQueryPointer (d, root, &w1, &w2, &x, &y, &u, &v, &m);
+  return (m & ShiftMask) ? ZEITLUPE : 1;
+}
+
+static void tastatur_holen (void)
+{
+  if (!tastatur)
+    tastatur = XGrabKeyboard (d, win, True, GrabModeAsync, GrabModeAsync, CurrentTime) == GrabSuccess;
+}
+
+static int taste_unten (KeyCode k)
+{
+  char unten[32];
+  XQueryKeymap (d, unten);
+  return unten[k / 8] >> (k % 8) & 1;
+}
+
+/* die erste gedrueckte Taste ausser ⇧, ⌘ und Co. */
+static KeyCode taste_suchen (void)
+{
+  char unten[32]; int k;
+  XQueryKeymap (d, unten);
+  for (k = 8; k < 256; k++)
+    if (unten[k / 8] >> (k % 8) & 1)
+      {
+        KeySym s = XkbKeycodeToKeysym (d, k, 0, 0);
+        if (s != NoSymbol && !IsModifierKey (s) && s != XK_ISO_Level3_Shift) return k;
+      }
+  return 0;
+}
+
+static Bool wiederholung (Display *x, XEvent *e, XPointer p)
+{
+  (void) x; (void) p;
+  return (e->type == ClientMessage && e->xclient.window == win && e->xclient.message_type == A ("_BOSKOOP_MISSION_CONTROL"))
+    || (e->type == KeyPress && e->xkey.keycode == gehalten);
+}
+
+/* Was die gehaltene Taste auf dem Weg der Wiederholung schickt, verwerfen: erst nach dem Loslassen (und 0,25 s
+ * Nachlauf fuer schon gestartete Aufrufe) schliesst sie wieder. */
+static void gehalten_pruefen (void)
+{
+  XEvent e;
+  tastatur_holen ();
+  if (!gehalten) return;
+  if (!losgelassen && !taste_unten (gehalten)) losgelassen = jetzt ();
+  while (XCheckIfEvent (d, &e, wiederholung, NULL)) ;
+  if (losgelassen && jetzt () - losgelassen > 250) gehalten = 0;
+}
+
 static void animieren (double von, double bis, double dauer, int oben)
 {
+  dauer *= zeitlupe ();
   double start = jetzt (), t;
   int bilder = 0;
   do
     {
       double s = jetzt ();
       bilder++;
+      if (geoeffnet > 0) gehalten_pruefen ();
       t = fmin (1, (s - start) / dauer);
       t_jetzt = von + (bis - von) * weich (t);
       malen (t_jetzt, oben);
@@ -1312,7 +1375,7 @@ static void beenden (int gewaehlt)
 /* anderen Schreibtisch oeffnen: sein kleines Bild waechst auf den ganzen Bildschirm */
 static void schreibtisch_zoomen (int i)
 {
-  double start = jetzt (), t;
+  double start = jetzt (), t, dauer = SCHLIESSEN_MS * zeitlupe ();
   Rechteck voll = { 0, 0, W, H };
   alle_merken ();
   nachricht (root, "_NET_CURRENT_DESKTOP", i, CurrentTime, 0);
@@ -1320,7 +1383,7 @@ static void schreibtisch_zoomen (int i)
   do
     {
       double s = jetzt ();
-      t = fmin (1, (s - start) / SCHLIESSEN_MS);
+      t = fmin (1, (s - start) / dauer);
       Rechteck r = zwischen (desk[i], voll, weich (t));
       nicht_kopieren = 1; malen (1, -1); nicht_kopieren = 0;
       fuellen (0, 0, W, H, 0, 0, 0, 0.35 * t);
@@ -1466,8 +1529,9 @@ int main (int argc, char **argv)
   XMapRaised (d, win);
   XSelectInput (d, root, PropertyChangeMask);
   XSetSelectionOwner (d, auswahl, win, CurrentTime);
-  for (i = 0; i < 50 && XGrabKeyboard (d, win, True, GrabModeAsync, GrabModeAsync, CurrentTime) != GrabSuccess; i++)
-    usleep (10000);
+  gehalten = geste ? 0 : taste_suchen ();
+  for (i = 0; i < (gehalten ? 5 : 50) && !tastatur; i++)
+    { tastatur_holen (); if (!tastatur) usleep (10000); }
   geoeffnet = jetzt ();
   XSync (d, False);
   if (geste && touchegg)
@@ -1489,6 +1553,7 @@ int main (int argc, char **argv)
   for (;;)
     {
       XEvent e;
+      if (gehalten || !tastatur) gehalten_pruefen ();
       if (!XPending (d))
         {
           struct pollfd pf = { ConnectionNumber (d), POLLIN, 0 };
@@ -1624,7 +1689,7 @@ int main (int argc, char **argv)
             KeySym k = XLookupKeysym (&e.xkey, 0);
             /* wie am Mac: die Mission-Control-Taste (F3) nochmal schliesst wieder.  Solange die Uebersicht offen
              * ist, hat sie die Tastatur, die Taste kommt also hier an und nicht beim Tastenkuerzel.
-             * Gedrueckt halten (Tastenwiederholung) in den ersten 0,4 s schliesst nicht gleich wieder. */
+             * Gedrueckt halten (Tastenwiederholung) schliesst nicht gleich wieder, auch nicht in Zeitlupe. */
             if (k == XF86XK_LaunchA || k == XK_F3)
               {
                 /* ⌘F3 (kommt ueber Toshy als Strg an): zu und den Schreibtisch zeigen, wie am Mac */

@@ -2,7 +2,7 @@
 from gi.repository import Gdk, GdkX11, GLib, Gtk  # noqa: F401  (GdkX11: Fensternummern)
 
 from . import raster
-from .kern import _, ABSTAND, animieren, ruhig
+from .kern import _, ABSTAND, animieren, ruhig, zeitlupe
 from .wirt import Wirt, durchsichtig, eigenes_vorne
 
 # erstes Öffnen: ein kleiner, bunter Anfang
@@ -41,7 +41,7 @@ class Brett(Wirt):
         self.fenster.present_with_time(Gdk.CURRENT_TIME)
         self.fuellen()
         if self.fenster.get_opacity() < 1:
-            animieren(self.fenster, .20, lambda t: (self.fenster.set_opacity(t), self.app.tisch.blass(1 - t)))
+            animieren(self.fenster, .20 * zeitlupe(self.fenster), lambda t: (self.fenster.set_opacity(t), self.app.tisch.blass(1 - t)))
         else:
             self.app.tisch.blass(0)
 
@@ -64,7 +64,7 @@ class Brett(Wirt):
             self.app.ende_pruefen()
         if self.effekte and not ruhig():
             von = self.fenster.get_opacity()
-            animieren(self.fenster, .15, lambda t: (self.fenster.set_opacity(von * (1 - t)), self.app.tisch.blass(t)), fertig)
+            animieren(self.fenster, .15 * zeitlupe(self.fenster), lambda t: (self.fenster.set_opacity(von * (1 - t)), self.app.tisch.blass(t)), fertig)
         else:
             self.app.tisch.blass(1)
             fertig()
