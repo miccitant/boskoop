@@ -2,6 +2,7 @@
 # Baut den Fenstermanager (xfwm4) aus der Ubuntu-Quelle mit einer Aenderung (genie.patch):
 #  - ⌘Tab-Leiste wie am Mac: ein grosses Symbol pro Programm, Q beendet, H blendet aus (cmd-tab.patch)
 #  - Genie-Effekt wie am Mac: minimierte Fenster werden ins Dock gesaugt und kommen so zurueck
+#    (genau auf ihr Bild dort, auch mit Vergroesserung: genie-exakt.patch, zusammen mit dem Dock)
 #  - gruener Fensterknopf macht Vollbild, mit ⌥ (Alt) gedrueckt wird maximiert
 #  - Schreibtisch zeigen wie am Mac: Fenster flitzen an den Rand und bleiben als Streifen sichtbar (schreibtisch.patch)
 #  - Fenster an den oberen Rand ziehen macht Vollbild, Kacheln auf Wunsch mit Abstand (kacheln.patch)
@@ -29,7 +30,7 @@ set -e
 ZIEL=$(realpath -m "${1:?Zielordner fehlt}")
 P=$(cd "$(dirname "$0")" && pwd)
 V=${2:-4.18.0-1build3}
-NEU=$V+genie35
+NEU=$V+genie36
 ls "$ZIEL"/xfwm4_${NEU}_*.deb >/dev/null 2>&1 && { echo "Fenstermanager schon gebaut."; exit 0; }
 Q=$(ls "$P/../quelle-holen.sh" "$P/../updatefest/quelle-holen.sh" 2>/dev/null | head -1)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
@@ -93,6 +94,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/schreibtisch-fokus.patch" || {
 patch -p0 --no-backup-if-mismatch --forward < "$P/vollbild-bildschirm.patch" || { echo "Vollbild-Bildschirm-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 # ⌥-Doppelklick auf die Titelleiste rollt ein und aus, der einfache Doppelklick behaelt seine eingestellte Aktion
 patch -p0 --no-backup-if-mismatch --forward < "$P/einrollen.patch" || { echo "Einroll-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
+# Genie-Effekt trifft genau das Fensterbild im Dock und kommt genau dort wieder heraus (Gegenstueck: plank-stapel/genie-exakt.patch)
+patch -p0 --no-backup-if-mismatch --forward < "$P/genie-exakt.patch" || { echo "Genie-Ziel-Aenderung passt nicht auf xfwm4 $V"; exit 1; }
 { printf 'xfwm4 (%s) noble; urgency=medium\n\n' "$NEU"
   printf '  * Genie effect when minimizing, green button makes full screen (boskoop).\n'
   printf '  * Zoom the screen with Super (Mac Control) + scroll like on the Mac (boskoop).\n'
@@ -123,7 +126,8 @@ patch -p0 --no-backup-if-mismatch --forward < "$P/einrollen.patch" || { echo "Ei
   printf '  * After login, windows that were minimized at logout open visibly (place and size are still restored) instead of only as an item in the dock (boskoop).\n'
   printf '  * Show desktop without a visible window gives the keyboard focus back, so shortcuts on the desktop keep working after a click on it (boskoop).\n'
   printf '  * Several displays: a full-screen window stays above panel and dock while a window on another display has the focus (boskoop).\n'
-  printf '  * Option (Alt) double-click on the title bar always shades and unshades the window; the plain double-click keeps its configured action (boskoop).\n\n'
+  printf '  * Option (Alt) double-click on the title bar always shades and unshades the window; the plain double-click keeps its configured action (boskoop).\n'
+  printf '  * Genie effect lands exactly on the picture of the window in the dock and starts exactly there, also with magnification; minimizing can be reversed midway (boskoop).\n\n'
   printf ' -- boskoop <boskoop@localhost>  %s\n\n' "$(date -R)"; cat debian/changelog; } > debian/changelog.neu
 mv debian/changelog.neu debian/changelog
 DEB_BUILD_OPTIONS="nocheck nodoc ${DEB_BUILD_OPTIONS:-}" dpkg-buildpackage -b -us -uc >../bau.log 2>&1 || { tail -30 ../bau.log; exit 1; }
