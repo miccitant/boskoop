@@ -120,6 +120,7 @@ class Fenster(Gtk.ApplicationWindow):
         self.blaetter = {}
         self.arbeit = queue.Queue()
         self.unfrisch = False               # Icons eingesetzt, aber das Dock weiß noch nichts davon
+        self.faellig = False                # nach dieser Antwort auffrischen
         self.faden = threading.Thread(target=self._arbeiten, daemon=True)
         self.faden.start()
         self.connect("delete-event", self._zu)
@@ -153,6 +154,9 @@ class Fenster(Gtk.ApplicationWindow):
         farbe = Gdk.RGBA()
         farbe.parse("#262c2e")
         self.web.set_background_color(farbe)
+        dunkel = Gtk.CssProvider()          # bis WebKit das erste Mal malt, sonst blitzt das Fenster weiß auf
+        dunkel.load_from_data(b"window { background: #262c2e; }")
+        self.get_style_context().add_provider(dunkel, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.nachher = []
         self.web.connect("load-changed", self._geladen)
         self.web.connect("decide-policy", self._weg)
@@ -241,6 +245,9 @@ class Fenster(Gtk.ApplicationWindow):
                 GLib.idle_add(self.antwort, nr, f(), None)
             except Exception as e:          # noqa: BLE001
                 GLib.idle_add(self.antwort, nr, None, self._klage(e))
+            if self.faellig:                # dauert ein paar Sekunden, die Seite soll nicht darauf warten
+                self.faellig = self.unfrisch = False
+                einsetzen.auffrischen(weiter=lambda: not self.arbeit.empty())
 
     @staticmethod
     def _bilder(b):
@@ -412,8 +419,7 @@ class Fenster(Gtk.ApplicationWindow):
         def tun():
             einsetzen.einsetzen(namen, self._bilder(bilder), titel, rezept, ziel, datei, gruppe)
             self.unfrisch = True
-            if frisch:
-                self._frisch()
+            self.faellig = self.faellig or frisch
         self.arbeit.put((nr, tun))
 
     def b_kalenderblatt(self, nr, tag, bilder):
@@ -428,16 +434,12 @@ class Fenster(Gtk.ApplicationWindow):
     def b_zurueck(self, nr, namen):
         def tun():
             n = einsetzen.zuruecksetzen(namen)
-            self._frisch()
+            self.faellig = True
             return n
         self.arbeit.put((nr, tun))
 
     def b_auffrischen(self, nr):
-        self.arbeit.put((nr, self._frisch))
-
-    def _frisch(self):
-        self.unfrisch = False
-        einsetzen.auffrischen()
+        self.arbeit.put((nr, lambda: setattr(self, "faellig", True)))
 
     # ------------------------------------------------------------------ Fenster
     def oeffnen(self, dateien):

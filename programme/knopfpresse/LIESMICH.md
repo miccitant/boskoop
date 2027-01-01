@@ -46,7 +46,8 @@ aus Konto und System übereinander und nimmt bei gleich guten Treffern den zulet
 
 - Die Bilder zeichnet WebKit, nicht librsvg: Knete, Linoldruck und Kreuzstich sehen dort anders aus.
 - **Sofort sichtbar:** laufende Programme lesen Icons erst neu, wenn das Thema wechselt. `auffrischen()` schaltet darum
-  kurz auf ein Hilfsthema, das nur aus `Inherits=<dein Thema>` besteht und deshalb genau gleich aussieht.
+  kurz auf ein Hilfsthema, das nur aus `Inherits=<dein Thema>` besteht und deshalb genau gleich aussieht. Es bleibt drei
+  Sekunden: Wer gerade beschäftigt ist, bekommt den Wechsel sonst nicht mit und behält seine alten Icons.
 - **Kalender:** beim ganzen Satz liegen 31 Blätter bereit, `boskoop-kalender-heute --konto` legt nachts das neue hin.
 - **AppImages** nennen oft eine Bilddatei statt eines Symbolnamens. Nur in Einträgen im eigenen Konto wird die Zeile
   `Icon=` getauscht und beim Zurücksetzen wiederhergestellt. Programme im System mit fester Bilddatei sind grau.
