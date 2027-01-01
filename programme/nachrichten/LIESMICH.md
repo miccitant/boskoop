@@ -27,7 +27,8 @@ eigenes Fenster (`blueferry-gtk`) ist englisch, braucht GTK 4 und sieht hier fre
 
 ## Was nicht geht
 
-Das iPhone gibt über Bluetooth nur **neue** Nachrichten weiter: kein alter Verlauf, keine Bilder, keine Reaktionen. Es sagt
+Das iPhone gibt über Bluetooth nur **neue** Nachrichten weiter: kein alter Verlauf, keine Bilder, keine Reaktionen. Auch in die andere
+Richtung geht nur Text: [iOS nimmt so keine Anhänge an](https://developer.apple.com/forums/thread/772378). Es sagt
 auch nicht, ob etwas SMS oder iMessage ist. In Gruppen lässt sich nur schreiben, wenn das iPhone die Teilnehmer verrät.
 Nötig ist Bluetooth 4.0; ältere Macs bekommen das gleich am Anfang erklärt.
 
