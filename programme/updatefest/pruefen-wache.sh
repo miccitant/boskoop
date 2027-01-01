@@ -18,13 +18,14 @@ cat > "$T/bin/dpkg-query" <<'X'
 case "$*" in
   *'db:Status-Status} ${Package}'*) [ -n "$BINAER" ] && echo "installed $BINAER testpaket";;
   *Status-Status*) echo installed;;
-  *Version*) echo 1.0-1;;
+  *Version*) echo "${VERSION:-1.0-1}";;
   *source:Package*) echo testpaket;;
 esac
 X
 cat > "$T/bin/apt-cache" <<'X'
 #!/bin/sh
-[ "$1" = madison ] && [ -n "$QUELLE" ] && echo " $2 | 1.0-1+test1 | http://boskoop main amd64 Packages"
+[ "$1" = madison ] && [ -n "$QUELLE" ] && for v in ${FASSUNGEN:-1.0-1+test1}; do
+    echo " $2 | $v | http://boskoop main amd64 Packages"; done
 exit 0
 X
 printf '#!/bin/sh\nexit 0\n' > "$T/b/bau.sh"          # Bau "gelingt", legt aber kein Paket ab
@@ -36,7 +37,7 @@ sed -n '/^an() {/,/^AUS_PAKETE=/p' "$H/boskoop-wache" | sed '$d' > "$T/funktione
 lauf() {   # lauf FALL: neu_bauen in einer eigenen Shell, Protokoll nach $T/log.FALL
     rm -f "$T/aufrufe" "$T/s/gemeldet"
     ( S=$T/s B=$T/b LOG=$T/log.$1 NUR_SCHAUEN=; . "$T/funktionen"
-      neu_bauen "Testpaket" testpaket test bau.sh ) >/dev/null 2>&1
+      neu_bauen "Testpaket" testpaket "${KENNUNG:-test}" bau.sh ) >/dev/null 2>&1
 }
 
 # 1. Paketquelle kennt die Fassung, aber keins der installierten Pakete passt: kein "wiederhergestellt"
@@ -64,6 +65,31 @@ if [ -n "$haken" ]; then
 fi
 grep -q 'exec "\$0" "\$@"' "$H/boskoop-wache" && grep -q 'export BOSKOOP_WACHE_LAEUFT=1' "$H/boskoop-wache" \
     && ok "Wache laeuft bei Marke am Ende noch einmal" || fehler "Wache prueft die Marke nicht"
+
+# 4. Neuere boskoop-Fassung als erwartet: in Ruhe lassen (sonst Endlosschleife mit dem Softwareupdate)
+export VERSION KENNUNG FASSUNGEN QUELLE BINAER
+QUELLE=1 BINAER=testpaket FASSUNGEN="1.0-1+test9 1.0-1+test20 1.0-1+test21"
+fall() {   # fall NAME INSTALLIERT KENNUNG ERWARTET ("" = nichts installieren)
+    VERSION=$2 KENNUNG=$3; lauf "$1"
+    ist=$(sed -n 's/^apt-get .* testpaket=//p' "$T/aufrufe" 2>/dev/null)
+    [ "$ist" = "$4" ] && ok "$2, erwartet $3: ${4:-bleibt}" || fehler "$2, erwartet $3: installiert '$ist' statt '$4'"
+}
+fall neuer  1.0-1+test21 test20 ""
+fall gleich 1.0-1+test20 test20 ""
+fall ohnenr 1.0-1+test1  test   ""
+fall alt    1.0-1+test9  test20 1.0-1+test21
+fall mint   1.0-1        test20 1.0-1+test21
+
+# 5. Kennung in der Wache = Kennung im Bauskript (beim Erhoehen wird leicht eine der beiden Stellen vergessen)
+C=$(cd "$H/../.." && pwd); n=0
+for z in $(sed -e ':a' -e '/\\$/N; s/\\\n//; ta' "$H/boskoop-wache" | grep -E '^bewachen [a-z0-9_]+ "' \
+           | sed -E 's/^bewachen [a-z0-9_]+ "[^"]*" +//' | awk '{print $2 ":" $3}'); do
+    w=${z%%:*} skript=${z#*:} n=$((n+1))
+    b=$(sed -n 's/^NEU=\$V+//p' "$C/programme/$skript")
+    case "$w" in *[0-9]) soll=$b;; *) soll=${b%%[0-9]*};; esac
+    [ -n "$b" ] && [ "$w" = "$soll" ] && ok "$skript: $w" || fehler "$skript baut '$b', die Wache erwartet '$w'"
+done
+[ $n -gt 0 ] || fehler "keine bewachen-Zeilen gefunden"
 
 [ $FEHLER = 0 ] && echo "Alles in Ordnung." || echo "Es gab Fehler."
 exit $FEHLER

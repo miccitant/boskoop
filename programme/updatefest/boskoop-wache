@@ -50,12 +50,20 @@ melden() {
     done
 }
 
+# Hoechste Version aus stdin mit der Kennung $1 oder einer neueren: "blass20" nimmt +blass20 und +blass21, nicht +blass3
+mit_kennung() {
+    stamm=${1%%[0-9]*}; nr=${1#"$stamm"}
+    sed -nE "s/^(.*\+$stamm)([0-9]*)\$/\2 \1\2/p" | awk -v n="${nr:-0}" '$1+0 >= n+0 {print $NF}' | sort -V | tail -1
+}
+
 # Eigenes Paket nach einem Update neu bauen: $1 Name, $2 Paket, $3 Kennung, $4 Bauskript, $5.. Werkzeuge
 neu_bauen() {
     name=$1 paket=$2 kennung=$3 skript=$4; shift 4
     installiert "$paket" || return 0
     v=$(version "$paket")
-    case "$v" in *"+$kennung"*) log "OK: $name ($v)"; return 0;; esac
+    # Auch eine neuere boskoop-Fassung ist in Ordnung. Nie auf die aeltere zuruecksetzen: das Softwareupdate boete die
+    # neuere sonst gleich wieder an, endlos (so geschehen mit +blass21, als hier noch blass20 stand)
+    [ -n "$(echo "$v" | mit_kennung "$kennung")" ] && { log "OK: $name ($v)"; return 0; }
     if [ -n "$NUR_SCHAUEN" ]; then log "FEHLT: $name (installiert ist $v)"; return 0; fi
     # aeltere boskoop-Fassung (z. B. +blass3 statt +blass4): Quelle ist die Mint-Version davor
     v=$(printf '%s' "$v" | sed -E "s/\+${kennung%%[0-9]*}[0-9]*\$//")
@@ -63,7 +71,7 @@ neu_bauen() {
     # paket/angepasst/LIESMICH.md): nur herunterladen, nichts bauen. Selbst gebaut wird nur, wenn sie fehlt
     # oder aelter ist als die installierte Mint-Version (dann ist der Paketbau noch nicht so weit).
     fertig=$(apt-cache madison "$paket" 2>/dev/null | awk -F'|' '{gsub(/ /,"",$2); print $2}' \
-             | grep -E "\+${kennung}[0-9]*\$" | sort -V | tail -1)
+             | mit_kennung "$kennung")
     if [ -n "$fertig" ] && dpkg --compare-versions "$fertig" ge "$v"; then
         q=$(dpkg-query -W -f='${source:Package}' "$paket" 2>/dev/null); q=${q:-$paket}
         pk=$(dpkg-query -W -f='${db:Status-Status} ${Package} ${source:Package}\n' 2>/dev/null \
@@ -121,8 +129,8 @@ bewachen trackpad "Trackpad-Treiber (langsames Scrollen)" xserver-xorg-input-lib
     libinput-dev libudev-dev xserver-xorg-dev x11proto-dev xutils-dev pkg-config
 
 # 2. Thunar (Finder) mit blassen versteckten Dateien, Leertaste-Uebersicht, Umbenennen im Fenster
-#    Infofenster, das der Auswahl folgt, Spalten- und Galerieansicht, Finder-Symbolleiste, ⌘-Klick auf den Titel, Tags-Liste, geschuetzte Standardordner, Neuer Ordner wie im Finder, Rueckgaengig auch fuer Dock und Schreibtisch, Alt-Taste in Menues, Symbolleiste mit eigenen Symbolen und Anpassen-Blatt ("blass20"; aeltere "blass1-19" werden nachgeruestet)
-bewachen thunar "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster, Spalten, Galerie, Finder-Symbolleiste, ⌘-Klick auf den Titel, Tags-Liste, geschützte Standardordner, Neuer Ordner ohne Dialog, Rückgängig auch für Dock und Schreibtisch, Alt-Taste in Menüs, neue Symbolleiste)" thunar blass20 \
+#    Infofenster, das der Auswahl folgt, Spalten- und Galerieansicht, Finder-Symbolleiste, ⌘-Klick auf den Titel, Tags-Liste, geschuetzte Standardordner, Neuer Ordner wie im Finder, Rueckgaengig auch fuer Dock und Schreibtisch, Alt-Taste in Menues, Symbolleiste mit eigenen Symbolen und Anpassen-Blatt ("blass21"; aeltere "blass1-20" werden nachgeruestet)
+bewachen thunar "Spürnase (blasse versteckte Dateien, Übersicht, Umbenennen, Infofenster, Spalten, Galerie, Finder-Symbolleiste, ⌘-Klick auf den Titel, Tags-Liste, geschützte Standardordner, Neuer Ordner ohne Dialog, Rückgängig auch für Dock und Schreibtisch, Alt-Taste in Menüs, neue Symbolleiste)" thunar blass21 \
     thunar-blass/deb-bauen.sh dpkg-dev debhelper fakeroot curl patch \
     gobject-introspection gtk-doc-tools intltool libgirepository1.0-dev libexif-dev libexo-2-dev \
     libglib2.0-dev libgtk-3-dev libgudev-1.0-dev libjpeg-dev libnotify-dev libpcre2-dev libtool \
