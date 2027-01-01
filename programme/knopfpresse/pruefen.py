@@ -131,6 +131,14 @@ def teil_einsetzen(o):
                   for f in [fund(t, n, g, m)] if "boskoop-eigene" not in f]
         ok(not falsch, "%s: das eigene Icon gewinnt in 18 Größen, Maßstab 1 und 2" % t, falsch[:4])
         ok("boskoop-eigene" not in fund(t, "org.xfce.terminal", 48, 1), "%s: andere Icons bleiben" % t)
+    laeuft, eile = Gtk.IconTheme.new(), []      # ein offenes Programm: Einsetzen und Zurück in derselben Sekunde
+    laeuft.set_custom_theme("WhiteSur")
+    for tun in (lambda: None, lambda: E.einsetzen(["eile"], satz, "Eile"), lambda: E.zuruecksetzen(["eile"])) * 2:
+        tun()
+        E.melden()
+        laeuft.rescan_if_needed()
+        eile.append(laeuft.has_icon("eile"))
+    ok(eile == [False, True, False] * 2, "offene Programme merken auch zwei Wechsel in derselben Sekunde", eile)
     ok(len({os.stat(os.path.join(E.bilder(), "512", n + ".png")).st_ino for n in ("firefox", "fremd")}) == 1,
        "gleiches Bild unter mehreren Namen belegt den Platz nur einmal")
     E.einsetzen(["firefox"], {p: png(p, 0xFF0000FF) for p in E.PIXEL}, "Neu")
@@ -349,14 +357,16 @@ def teil_fenster(o):
         return [i.naturalWidth, ...g.getImageData(48, 14, 1, 1).data]; };
       K.P.geh(1); alle('#vonapp')[0].click(); await warte(() => alle('.zielwand')[0]); const namen = alle('button.ziel').map(b => b.textContent);
       alle('button.ziel').find(b => b.textContent === 'Muster').click(); await warte(() => alle('.entwurf').length && !alle('.entwurf.leer').length);
-      const zahl = alle('.entwurf').length; alle('.entwurf')[0].click(); await warte(() => K.stand().fertig && alle('.vorher')[0]);
+      const zahl = alle('.entwurf').length, gefeilt = async () => { const q = alle('img').filter(i => K.grob.has(i.getAttribute('src'))); await warte(() => !alle('img').some(i => K.grob.has(i.getAttribute('src')))); return [q.length, q.every(i => i.naturalWidth && !K.grob.has(i.getAttribute('src')))]; };
+      const fein = await gefeilt(); alle('.entwurf')[0].click(); await warte(() => K.stand().fertig && alle('.vorher')[0]);
       const R = K.stand().rez, stifte = alle('.stifte button').length, m = Kern.messen(R);
-      return { namen, zahl, stifte, fuer: R.fuer, farben: R.farben, kachel: R.kachel.farbe, hand: R.hand, m: [m.b, m.h, m.stuecke.length],
+      return { namen, zahl, fein, stifte, fuer: R.fuer, farben: R.farben, kachel: R.kachel.farbe, hand: R.hand, m: [m.b, m.h, m.stuecke.length],
         links: R.bild.map(z => z.indexOf('#')), fox: await farbe('firefox.desktop') }""")
     ok(isinstance(r, dict) and "Muster" in r["namen"] and "Mein AppImage" not in r["namen"],
        "Vorlage: Apps mit lesbarem Icon stehen zur Wahl", r)
     if isinstance(r, dict):
         ok(r["fox"] == [256, 0, 170, 0, 255], "Vorlage ist das Icon der App, nicht das aus dem Symbolthema", r["fox"])
+        ok(r["fein"][0] > 0 and r["fein"][1], "Entwürfe im Feinschliff werden nebenher fein nachgezeichnet", r["fein"])
         ok(r["zahl"] >= 3 and r["stifte"] == len(r["farben"]) and r["hand"] == 1 and r["fuer"]["id"] == "muster.desktop",
            "mehrere Entwürfe mit Heidis Hand", r)
         blau = [int(r["kachel"][i:i + 2], 16) for i in (1, 3, 5)]
@@ -490,6 +500,12 @@ def teil_apps(o):
     ok("Icon=boskoop-eigen-bild\n" in open(bild).read() and len(os.listdir(E.ordner("kalender"))) == 32,
        "AppImage umgestellt, der Kalender hat alle 31 Blätter")
     ok(isinstance(r, dict) and r["nach"]["los"] == "Alles umgewandelt" and r["nach"]["aus"] and "neuen Icons" in r["sagt"], "danach ist nichts mehr offen", r)
+
+    r = L.js(hilfe + """const g = Math.round(80 * devicePixelRatio), { apps } = await Heimat.ruf('sammlung'), l = [];
+      for (const q of apps.filter(q => q.stand?.apps)) { const i = app(q.name).querySelector('.neu img'), { rezept } = q.stand;
+        const soll = 'data:image/png;base64,' + Heimat.b64(await Ausgabe.png(Kern.svg(K.pruefRezept(rezept)), g));
+        l.push([q.name, i.naturalWidth === g && i.width === 80, i.src === soll]); } return l""")
+    ok(isinstance(r, list) and len(r) == 3 and all(q[1] and q[2] for q in r), "Entwürfe in voller Feinheit und pixelgenau", r)
 
     # neu öffnen, Stil wechseln, eine App zurück
     r = L.js(hilfe + """document.getElementById('fenster').close(); K.alleApps(); await bereit(); const e = { auf: seite() }; klick('Mit Heidis Hand'); await bereit();

@@ -9,10 +9,10 @@ const merk = (() => { try { return JSON.parse(localStorage.getItem('knopfpresse-
 const merke = () => localStorage.setItem('knopfpresse-alleapps', JSON.stringify(merk));
 
 // ---------- der Arbeiter ----------
-let arbeiter = null, nr = 0; const offen = new Map();
+let arbeiter = null, nr = 0, feilt = false; const offen = new Map();
 const quelle = () => `"use strict";const Kern=(${KernBau})(),Einlage=(${EinlageBau})(),Feinsatz=(${FeinsatzBau})(),BIBLIOTHEK=${JSON.stringify(BIBLIOTHEK.map(({ _b, ...r }) => r))},Schliff=(${SchliffBau})(),Vorlage=(${VorlageBau})();
-onmessage=e=>{const{nr,d,n,stil,name,kennung,rezept,fein}=e.data;try{let r=rezept,f=0;if(d){const Z=Vorlage.zerlegen(d,n),a=(stil==='fein'?Vorlage.FEIN:Vorlage.ARTEN)[0];r=Z&&(a.zeichne||Vorlage.entwurf)(Z,name,a);if(r){r.name=kennung;if(!a.zeichne)f=Vorlage.fehler()}}postMessage({nr,ok:r?{r,f,svg:Kern.svg(r,!fein)}:null})}catch(x){postMessage({nr,fehler:String(x&&x.message||x)})}}`;
-const ende = () => { if (offen.size) return; arbeiter?.terminate(); arbeiter = null; };
+onmessage=e=>{const{nr,d,n,stil,name,kennung,rezept}=e.data;try{let r=rezept,f=0;if(d){const Z=Vorlage.zerlegen(d,n),a=(stil==='fein'?Vorlage.FEIN:Vorlage.ARTEN)[0];r=Z&&(a.zeichne||Vorlage.entwurf)(Z,name,a);if(r){r.name=kennung;if(!a.zeichne)f=Vorlage.fehler()}}postMessage({nr,ok:r?{r,f,svg:Kern.svg(r)}:null})}catch(x){postMessage({nr,fehler:String(x&&x.message||x)})}}`;
+const ende = () => { if (offen.size || feilt) return; arbeiter?.terminate(); arbeiter = null; };
 function frag(auftrag, mit = []) {
   if (!arbeiter) {
     arbeiter = new Worker(URL.createObjectURL(new Blob([quelle()], { type: 'text/javascript' })));
@@ -22,8 +22,22 @@ function frag(auftrag, mit = []) {
   return new Promise((ok, no) => { offen.set(++nr, [ok, no]); arbeiter.postMessage({ nr, ...auftrag }, mit); });
 }
 
-// Fertige Bildpunkte statt SVG: sonst malt das Fenster beim Rollen jedes Mal alle Icons neu, das ueberfordert alte Macs
-const punktbild = async svg => 'data:image/png;base64,' + H.b64(await Ausgabe.png(svg, Math.round(112 * Math.min(2, window.devicePixelRatio || 1))));
+// ---------- eilige Bilder nachfeilen ----------
+// Nebenher, eines nach dem anderen, zuerst was man sieht. So stockt das Fenster auch auf einem alten Mac nicht
+K.feile = async () => {
+  if (feilt) return; feilt = true;
+  for (;;) {
+    await new Promise(r => setTimeout(r, 120)); if (rechnet || geht) { await new Promise(r => setTimeout(r, 400)); continue; }
+    const l = [...document.images].filter(i => K.grob.has(i.getAttribute('src'))), i = l.find(i => i.getClientRects().length) || l[0]; if (!i) break;
+    const u = i.getAttribute('src'), [r, q] = K.grob.get(u); K.grob.delete(u);
+    try { const { _b, ...z } = r, n = uri((await frag({ rezept: z })).svg), b = new Image(); b.src = n; await b.decode(); if (q._b === u) q._b = n; for (const j of document.images) if (j.getAttribute('src') === u) j.src = n; } catch { /* dann bleibt das eilige Bild */ }
+  }
+  feilt = false; if (!geht && !rechnet && !$('fenster').open) ende();
+};
+
+// Fertige Bildpunkte statt SVG: sonst malt das Fenster beim Rollen jedes Mal alle Icons neu, das ueberfordert alte Macs.
+// Genau so gross wie auf der Karte (.neu in stil.css), verkleinert waeren die schmalen Fugen verwaschen
+const punktbild = async svg => 'data:image/png;base64,' + H.b64(await Ausgabe.png(svg, Math.round(80 * (window.devicePixelRatio || 1))));
 
 // ---------- was zu welcher App gehoert ----------
 const satzVon = e => BIBLIOTHEK.find(r => r.symbole?.includes(e.namen[0]));
@@ -34,7 +48,7 @@ async function entwurf(e) {
   const s = stil, gewaehlt = merk.wahl[s + ':' + e.id], satz = satzVon(e); let r = gewaehlt || e.stand?.apps && e.stand.rezept && stilVon(e.stand.rezept) === s && e.stand.rezept, q = null; try { r = r && K.pruefRezept(r); } catch { r = null; }
   if (!r && satz) { const { _b, ...z } = satz; r = s === 'fein' ? { ...z, ...Schliff.wechsel(z, 'einlage') } : z; }
   try { if (r) q = await frag({ rezept: r }); else { const { bild } = await H.ruf('vorbild', { programm: e.id }), d = await K.punkte(bild); q = await frag({ d, n: K.GROSS, stil: s, name: e.name.slice(0, 40), kennung: 'a-' + e.id.replace(/\.desktop$/, '').replace(/[^\w-]/g, '-').slice(-36) }, [d.buffer]); } if (q) q.u = await punktbild(q.svg); } catch { q = null; }
-  e.r[s] = q?.r || null; e.u[s] = q?.u || ''; e.genau[s] = !gewaehlt && !satz && q?.f > GENAU;   // viele kleine Einzelheiten: da lohnt ein zweiter Blick
+  e.r[s] = q?.r || null; e.u[s] = q?.u || ''; e.s[s] = q?.svg || ''; e.genau[s] = !gewaehlt && !satz && q?.f > GENAU;   // viele kleine Einzelheiten: da lohnt ein zweiter Blick
 }
 async function entwickle() {   // ein Entwurf nach dem anderen, solange das Fenster offen ist
   if (rechnet) return; rechnet = true;
@@ -75,8 +89,8 @@ const alle = ja => { schalte(dabei().filter(e => e.r[stil] !== null), ja); for (
 
 // ---------- eine App genauer: anderer Entwurf, nachbessern, weglassen ----------
 async function genauer(e) {
-  const pos = $('fenster').scrollTop, { bild: gross } = await H.ruf('vorbild', { programm: e.id }), heim = () => { zeige(true); $('fenster').scrollTop = pos; }, bild = el('img', { src: e.u[stil], alt: '' });
-  const nimm = (r, u) => { e.r[stil] = r; e.u[stil] = u; bild.src = u; e.genau[stil] = false; e.fehler = 0; merk.wahl[stil + ':' + e.id] = e.r[stil]; schalte(e, true); };
+  const pos = $('fenster').scrollTop, { bild: gross } = await H.ruf('vorbild', { programm: e.id }), heim = () => { zeige(true); $('fenster').scrollTop = pos; }, bild = el('img', { src: e.s[stil] ? uri(e.s[stil]) : e.u[stil], alt: '' });
+  const nimm = (r, u) => { const s = stil; e.r[s] = r; e.u[s] = u; e.s[s] = ''; bild.src = u; frag({ rezept: r }).then(async q => { const p = await punktbild(q.svg); if (e.r[s] !== r) return; e.s[s] = q.svg; e.u[s] = p; bild.src = uri(q.svg); if (s === stil) male(e); }).catch(() => {}).finally(() => { if (!geht && !rechnet) ende(); }); e.genau[stil] = false; e.fehler = 0; merk.wahl[stil + ':' + e.id] = e.r[stil]; schalte(e, true); };
   const bessern = () => { const r = e.r[stil], m = Schliff.motiv(Kern.voll(r)); $('fenster').close(); K.P.nachbessern({ ...r, name: 'e' + Date.now().toString(36), saat: r.saat ?? r.name, titel: e.name.slice(0, 40), symbole: undefined, ...(m ? { gelegt: m } : {}), fuer: { id: e.id, name: e.name } }, gross, () => genauer(e), () => {
     const { rez, fertig } = K.stand(), { fuer, _b, ...q } = rez.code?.trim() && fertig ? { ...fertig, titel: rez.titel, code: '', regler: {} } : rez; nimm(q, uri(Kern.svg(q, true))); heim(); }); };
   K.entwerfen({ bild: gross, name: e.name, namen: e.namen, zurueck: heim, anders: 'Zurück zu allen Apps', waehl: nimm, ist: r => { const a = e.r[stil]; return ist(r) === ist(a); },
@@ -93,7 +107,7 @@ async function los() {
       const r = e.r[stil], titel = e.name, satz = satzVon(e); e.fehler = 0;
       try {
         if (satz?.name === 'kalender16' && r.bild.join() === satz.bild.join()) await K.kalender({ ...r, gelegt: undefined }, { namen: e.namen, titel, gruppe: 'apps', rezept: r });
-        else { const { svg } = await frag({ rezept: r, fein: 1 }); await H.ruf('einsetzen', { namen: e.namen, bilder: await K.bildsatz(svg), titel, ziel: titel, rezept: r, eintrag: e.eintrag || null, gruppe: 'apps', frisch: false }); }
+        else { const svg = e.s[stil] || (await frag({ rezept: r })).svg; await H.ruf('einsetzen', { namen: e.namen, bilder: await K.bildsatz(svg), titel, ziel: titel, rezept: r, eintrag: e.eintrag || null, gruppe: 'apps', frisch: false }); }
         e.stand = { apps: 1, rezept: r }; e.drin = kurz(r); e.jetzt = e.u[stil];
       } catch { e.fehler = 1; schief.push(titel); }
       fertig++; schritt(); male(e);
@@ -106,7 +120,7 @@ async function zurueck() { await H.ruf('zurueck', { namen: 'apps' }); for (const
 
 async function lade() {
   const { apps, bereit, thema } = await H.ruf('sammlung'), alt = new Map((A || []).map(e => [e.id + e.bild, e])); if (!bereit) return false;
-  A = apps.map(q => { const e = alt.get(q.id + q.bild), { r = {}, u = {}, genau = {}, doch } = e || {}, n = { ...q, r, u, genau, doch, drin: '' }; if (q.stand?.apps && q.stand.rezept) try { n.drin = kurz(q.stand.rezept); } catch { /* dann gilt es als neu */ } return n; });
+  A = apps.map(q => { const e = alt.get(q.id + q.bild), { r = {}, u = {}, s = {}, genau = {}, doch } = e || {}, n = { ...q, r, u, s, genau, doch, drin: '' }; if (q.stand?.apps && q.stand.rezept) try { n.drin = kurz(q.stand.rezept); } catch { /* dann gilt es als neu */ } return n; });
   const da = A.find(e => e.stand?.apps && e.stand.rezept); stil ||= da ? stilVon(da.stand.rezept) : merk.stil || (/feinschliff/i.test(thema) ? 'fein' : 'hand'); return true;
 }
 async function alleApps() {

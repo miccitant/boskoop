@@ -131,15 +131,19 @@ def loesen():
 
 
 def melden():
-    """Den Themen im Konto ansehen lassen, dass sich etwas geändert hat (GTK vergleicht die Zeit des Ordners)."""
+    """Den Themen im Konto ansehen lassen, dass sich etwas geändert hat.
+
+    GTK vergleicht die Zeit des Ordners in ganzen Sekunden: zweimal in derselben Sekunde muss sie trotzdem anders sein."""
     icons = os.path.join(daten(), "icons")
     for n in themen():
         t = os.path.join(icons, n)
         if not os.path.isdir(t):
             continue
-        os.utime(t)
-        if os.path.exists(os.path.join(t, "icon-theme.cache")) and shutil.which("gtk-update-icon-cache"):
+        zeit, liste = max(time.time(), int(os.stat(t).st_mtime) + 1), os.path.join(t, "icon-theme.cache")
+        if os.path.exists(liste) and shutil.which("gtk-update-icon-cache"):
             subprocess.run(["gtk-update-icon-cache", "-f", "-q", t], stderr=subprocess.DEVNULL, check=False)
+            os.utime(liste, (zeit, zeit))   # aelter als der Ordner gilt sie nicht
+        os.utime(t, (zeit, zeit))
 
 
 def xfconf(*a):

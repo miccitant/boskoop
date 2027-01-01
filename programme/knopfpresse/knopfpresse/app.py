@@ -434,6 +434,7 @@ class Fenster(Gtk.ApplicationWindow):
     def b_zurueck(self, nr, namen):
         def tun():
             n = einsetzen.zuruecksetzen(namen)
+            einsetzen.melden()              # gleich danach fragt das Fenster die Icons neu ab
             self.faellig = True
             return n
         self.arbeit.put((nr, tun))

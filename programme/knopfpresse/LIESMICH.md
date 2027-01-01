@@ -81,7 +81,11 @@ zusammenwachsen. Geprüft an 40 bekannten Icons, schwach sind Firefox, HandBrake
 - **Was bleibt:** einzeln ausgesuchte Icons (ein Klick nimmt sie doch dazu), Apps, die boskoop im gewählten Stil schon selbst
   zeichnet, und Programme im System mit fester Bilddatei. Zeichnet boskoop die App nur im anderen Stil, kommt das Motiv aus
   dem Satz, beim Kalender mit allen 31 Blättern.
-- **Gerechnet** wird der erste Entwurf jedes Stils in einem eigenen Arbeiter, das Fenster bleibt dabei flüssig. „Genauer
+- **Gerechnet** wird der erste Entwurf jedes Stils in einem eigenen Arbeiter, das Fenster bleibt dabei flüssig. Er rechnet
+  gleich in voller Feinheit, und die Karte zeigt genau so viele Bildpunkte, wie sie groß ist: nichts wird verkleinert und
+  dabei unscharf. Alle anderen kleinen Bilder im Feinschliff (Entwürfe, Materialien, Farben) stehen zuerst grob gerechnet da
+  (`K.eilig`), derselbe Arbeiter zeichnet sie nebenher fein nach (`K.feile`). Auf einem langsamen Mac sieht man also
+  kurz die grobe Fassung, aber sie bleibt nicht stehen. „Genauer
   ansehen“ steht dort, wo der Entwurf weit von der Vorlage abweicht (`Vorlage.fehler()`, ab 0,27).
 - **Gemerkt:** `eingesetzt.json` kennzeichnet diese Icons mit `apps`, darum holt „Alle wieder zurück“ genau sie zurück. Was
   weggelassen oder ausgesucht wurde, steht auf dem Merkzettel und gilt beim nächsten Öffnen wieder.
