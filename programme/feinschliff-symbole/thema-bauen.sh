@@ -3,7 +3,8 @@
 #   sh thema-bauen.sh ORDNER      z. B. /usr/share/icons oder ~/.local/share/icons
 # Es enthaelt nur boskoops eigene Motive. Alles andere (Leisten-Symbole, Dateitypen, fremde Programme) kommt
 # ueber "Inherits" aus WhiteSur: GTK sucht zuerst hier und erst danach dort.
-# Die Symbolnamen stehen in ../pixel-symbole/namen.txt, damit beide Saetze immer dieselben Programme abdecken.
+# Die Symbolnamen stehen in ../pixel-symbole/namen.txt, damit dieser Satz mindestens dieselben Programme abdeckt, und
+# in namen.txt daneben: Programme von Mint und boskoop, die es nur hier gibt.
 set -e
 D=$(dirname "$(readlink -f "$0")")
 Z=$1; [ -n "$Z" ] || { echo "Aufruf: sh thema-bauen.sh ORDNER"; exit 2; }
@@ -14,7 +15,9 @@ N=$D/../pixel-symbole/namen.txt
 H=$Z/boskoop-feinschliff
 rm -rf "$H" "$H-dark"
 mkdir -p "$H/symbole" "$H-dark"
+[ -f "$D/namen.txt" ] || { echo "namen.txt fehlt"; exit 1; }
 { grep -v '^#' "$N"
+  grep -v '^#' "$D/namen.txt" | sed 's/:.*//'    # rechts vom Doppelpunkt: nur fuer die Knopfpresse
   # nicht in namen.txt: diese zwei bringen ihr Pixel-Symbol selbst mit (hicolor)
   echo "einstellungen boskoop-einstellungen"
   echo "rettung boskoop-rettung"

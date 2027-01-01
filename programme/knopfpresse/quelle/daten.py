@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Schreibt ../web/daten.js: der boskoop-Satz (aus programme/pixel-symbole/quelle/satz.py) als Rezepte für die
 Knopfpresse, dazu die gemessene Kontur von Heidi Trimmels Apfel und das entzerrte Foto ihres Buttons.
-  python3 daten.py             neu schreiben (nach jeder Änderung am Satz oder an namen.txt)
+  python3 daten.py             neu schreiben (nach jeder Änderung am Satz oder an einer namen.txt)
   python3 daten.py --pruefen   nur vergleichen"""
 import base64
 import json
@@ -62,6 +62,17 @@ TITEL.update({
     "ordner-oeffentlich": "Ordner Öffentlich", "ordner-start": "Benutzerordner"})
 
 
+def nur_feinschliff():
+    """Motive, die es nur im Feinschliff gibt: {Motiv: [Symbolnamen und Einträge der Programme]}"""
+    liste = {}
+    with open(os.path.join(P, "..", "feinschliff-symbole", "namen.txt"), encoding="utf-8") as f:
+        for z in f:
+            z = z.split("#")[0].replace(":", " ").split()
+            if z:
+                liste[z[0]] = z[1:]
+    return liste
+
+
 def bauen():
     namen = {}
     with open(os.path.join(P, "namen.txt"), encoding="utf-8") as f:
@@ -85,7 +96,8 @@ def bauen():
     js = lambda w: json.dumps(w, ensure_ascii=False, separators=(",", ":"))  # noqa: E731
     return ("// Erzeugt von quelle/daten.py, nicht von Hand ändern. Der boskoop-Satz (programme/pixel-symbole), die\n"
             "// gemessene Kontur von Heidi Trimmels Apfel und das entzerrte Foto ihres Buttons.\n"
-            "const BIBLIOTHEK = " + js(alle) + ";\nconst KONTUR = " + kontur + ";\nKern.setzKontur(KONTUR);\n"
+            "const BIBLIOTHEK = " + js(alle) + ";\n// Programme, für die es nur im Feinschliff ein Motiv gibt (feinschliff-symbole/namen.txt)\nconst NURFEIN = "
+            + js(nur_feinschliff()) + ";\nconst KONTUR = " + kontur + ";\nKern.setzKontur(KONTUR);\n"
             'const FOTO = "data:image/webp;base64,' + foto + '";\n'
             "// Ziffern der Kalenderblätter, daraus werden im Programm alle 31 Blätter\n"
             "const ZIFFERN = " + js(ziffern) + ";\n", len(alle))

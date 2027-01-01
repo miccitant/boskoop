@@ -3,7 +3,7 @@
 // damit das Fenster auch auf einem alten Mac nie stockt. Nur im boskoop-Programm.
 if (window.Heimat) {
 const K = window.Knopfpresse, H = window.Heimat, { el, fenster, sag, tue, uri } = K, $ = id => document.getElementById(id);
-const ist = r => JSON.stringify([r.bild, r.farben, r.kachel, r.material, r.modul]), STILE = { hand: 'Mit Heidis Hand', fein: 'Im Feinschliff' }, stilVon = r => r.material === 'einlage' ? 'fein' : 'hand', kurz = r => JSON.stringify(K.pruefRezept(r)), GENAU = .27;
+const ist = r => JSON.stringify([r.bild, r.farben, r.kachel, r.material, r.modul, r.gelegt]), STILE = { hand: 'Mit Heidis Hand', fein: 'Im Feinschliff' }, stilVon = r => r.material === 'einlage' ? 'fein' : 'hand', kurz = r => JSON.stringify(K.pruefRezept(r)), GENAU = .27;
 let A = null, stil = '', geht = '', rechnet = false, dran = null;   // A: die Apps, geht: Text auf dem Knopf, solange eingesetzt wird, dran: wessen Entwurf gerade entsteht
 const merk = (() => { try { return JSON.parse(localStorage.getItem('knopfpresse-alleapps')) || {}; } catch { return {}; } })(); merk.ohne ||= []; merk.wahl ||= {};   // was jemand weggelassen oder selbst ausgesucht hat
 const merke = () => localStorage.setItem('knopfpresse-alleapps', JSON.stringify(merk));
@@ -40,15 +40,17 @@ K.feile = async () => {
 const punktbild = async svg => 'data:image/png;base64,' + H.b64(await Ausgabe.png(svg, Math.round(80 * (window.devicePixelRatio || 1))));
 
 // ---------- was zu welcher App gehoert ----------
-const satzVon = e => BIBLIOTHEK.find(r => r.symbole?.includes(e.namen[0]));
+const satzVon = e => K.bekannt([...e.namen, ...e.auch || []], e.id);
+// Entwuerfe aus einer frueheren Fassung der Knopfpresse werden neu gemacht, ausser jemand hat im Bauplan daran gearbeitet
+const veraltet = r => r && stilVon(r) === 'fein' && !r.gelegt && r.fassung !== Vorlage.FASSUNG && /^(vorlage$|a-)/.test(r.name || '');
 const art = e => e.fest ? 'fest' : e.stand && !e.stand.apps && !e.stand.satz ? 'eigen' : !e.stand && e.von === stil ? 'passt' : 'los';   // eigen: einzeln ausgesucht, das bleibt. passt: boskoop zeichnet es schon in diesem Stil
 const dabei = () => A.filter(e => art(e) === 'los' || art(e) === 'eigen' && e.doch), an = e => e.r[stil] !== null && !merk.ohne.includes(e.id);
 const neu = e => an(e) && (!e.drin || !e.r[stil] || e.drin !== kurz(e.r[stil])), weg = e => !an(e) && !!e.stand?.apps;
 async function entwurf(e) {
-  const s = stil, gewaehlt = merk.wahl[s + ':' + e.id], satz = satzVon(e); let r = gewaehlt || e.stand?.apps && e.stand.rezept && stilVon(e.stand.rezept) === s && e.stand.rezept, q = null; try { r = r && K.pruefRezept(r); } catch { r = null; }
-  if (!r && satz) { const { _b, ...z } = satz; r = s === 'fein' ? { ...z, ...Schliff.wechsel(z, 'einlage') } : z; }
+  const s = stil, { satz, fein, nur } = satzVon(e), fertig = s !== 'fein' ? satz : nur ? { ...fein, titel: e.name.slice(0, 40) } : fein; let gewaehlt = merk.wahl[s + ':' + e.id], q = null; if (veraltet(gewaehlt)) gewaehlt = null;
+  let r = gewaehlt || fertig || e.stand?.apps && e.stand.rezept && stilVon(e.stand.rezept) === s && !veraltet(e.stand.rezept) && e.stand.rezept; try { r = r && K.pruefRezept(r); } catch { r = null; }
   try { if (r) q = await frag({ rezept: r }); else { const { bild } = await H.ruf('vorbild', { programm: e.id }), d = await K.punkte(bild); q = await frag({ d, n: K.GROSS, stil: s, name: e.name.slice(0, 40), kennung: 'a-' + e.id.replace(/\.desktop$/, '').replace(/[^\w-]/g, '-').slice(-36) }, [d.buffer]); } if (q) q.u = await punktbild(q.svg); } catch { q = null; }
-  e.r[s] = q?.r || null; e.u[s] = q?.u || ''; e.s[s] = q?.svg || ''; e.genau[s] = !gewaehlt && !satz && q?.f > GENAU;   // viele kleine Einzelheiten: da lohnt ein zweiter Blick
+  e.r[s] = q?.r || null; e.u[s] = q?.u || ''; e.s[s] = q?.svg || ''; e.genau[s] = !gewaehlt && !fertig && q?.f > GENAU;   // viele kleine Einzelheiten: da lohnt ein zweiter Blick
 }
 async function entwickle() {   // ein Entwurf nach dem anderen, solange das Fenster offen ist
   if (rechnet) return; rechnet = true;
@@ -93,7 +95,7 @@ async function genauer(e) {
   const nimm = (r, u) => { const s = stil; e.r[s] = r; e.u[s] = u; e.s[s] = ''; bild.src = u; frag({ rezept: r }).then(async q => { const p = await punktbild(q.svg); if (e.r[s] !== r) return; e.s[s] = q.svg; e.u[s] = p; bild.src = uri(q.svg); if (s === stil) male(e); }).catch(() => {}).finally(() => { if (!geht && !rechnet) ende(); }); e.genau[stil] = false; e.fehler = 0; merk.wahl[stil + ':' + e.id] = e.r[stil]; schalte(e, true); };
   const bessern = () => { const r = e.r[stil], m = Schliff.motiv(Kern.voll(r)); $('fenster').close(); K.P.nachbessern({ ...r, name: 'e' + Date.now().toString(36), saat: r.saat ?? r.name, titel: e.name.slice(0, 40), symbole: undefined, ...(m ? { gelegt: m } : {}), fuer: { id: e.id, name: e.name } }, gross, () => genauer(e), () => {
     const { rez, fertig } = K.stand(), { fuer, _b, ...q } = rez.code?.trim() && fertig ? { ...fertig, titel: rez.titel, code: '', regler: {} } : rez; nimm(q, uri(Kern.svg(q, true))); heim(); }); };
-  K.entwerfen({ bild: gross, name: e.name, namen: e.namen, zurueck: heim, anders: 'Zurück zu allen Apps', waehl: nimm, ist: r => { const a = e.r[stil]; return ist(r) === ist(a); },
+  K.entwerfen({ bild: gross, name: e.name, namen: [...e.namen, ...e.auch || []], id: e.id, zurueck: heim, anders: 'Zurück zu allen Apps', waehl: nimm, ist: r => { const a = e.r[stil]; return ist(K.pruefRezept(r)) === ist(K.pruefRezept(a)); },
     seite: el('figure', { className: 'vornach' }, el('div', {}, el('img', { src: gross, alt: 'Original' }), bild), el('figcaption', { text: e.name }), el('button', { text: 'Im Bauplan nachbessern', onclick: bessern }), el('button', { text: 'Diese App weglassen', onclick: () => { schalte(e, false); heim(); } })) });
 }
 
@@ -104,7 +106,7 @@ async function los() {
   try {
     if (w.length) { await H.ruf('zurueck', { namen: w.flatMap(e => e.namen) }); for (const e of w) { e.stand = null; e.drin = ''; } }
     for (const e of n) {
-      const r = e.r[stil], titel = e.name, satz = satzVon(e); e.fehler = 0;
+      const r = e.r[stil], titel = e.name, { satz } = satzVon(e); e.fehler = 0;
       try {
         if (satz?.name === 'kalender16' && r.bild.join() === satz.bild.join()) await K.kalender({ ...r, gelegt: undefined }, { namen: e.namen, titel, gruppe: 'apps', rezept: r });
         else { const svg = e.s[stil] || (await frag({ rezept: r })).svg; await H.ruf('einsetzen', { namen: e.namen, bilder: await K.bildsatz(svg), titel, ziel: titel, rezept: r, eintrag: e.eintrag || null, gruppe: 'apps', frisch: false }); }

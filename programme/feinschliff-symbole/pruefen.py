@@ -34,13 +34,24 @@ for z in open(os.path.join(PIXEL, "namen.txt"), encoding="utf-8"):
         motiv, *n = z.split()
         namen[motiv] = n
 namen["einstellungen"], namen["rettung"] = ["boskoop-einstellungen"], ["boskoop-rettung"]
+nurhier, erkannt = {}, []       # Programme, die es nur in diesem Satz gibt; rechts vom Doppelpunkt nur fuer die Knopfpresse
+for z in open(os.path.join(H, "namen.txt"), encoding="utf-8"):
+    if z.strip() and not z.startswith("#"):
+        links, _, rechts = z.partition(":")
+        motiv, *n = links.split()
+        nurhier[motiv] = n
+        erkannt += rechts.split()
+doppelt = [n for n in namen if n in nurhier]
+namen.update(nurhier)
 alle = [n for liste in namen.values() for n in liste]
+doppelt += [n for n in set(alle + erkannt) if (alle + erkannt).count(n) > 1]
+pruef("kein Name steht zweimal in den zwei Listen", not doppelt, doppelt)
 
-# 1. Bilder: jedes Motiv der Pixel-Symbole gibt es auch hier, alle sind gueltig und quadratisch
+# 1. Bilder: zu jedem Motiv gibt es hier eines, alle sind gueltig und quadratisch
 SYM = os.path.join(H, "symbole")
 fehlt = [m for m in namen if m not in ("@finder", "kalender") and not os.path.isfile(os.path.join(SYM, m + ".svg"))]
 fehlt += [str(t) for t in range(1, 32) if not os.path.isfile(os.path.join(SYM, "kalender", "%d.svg" % t))]
-pruef("jedes Motiv der Pixel-Symbole hat ein Feinschliff-Bild", not fehlt, fehlt)
+pruef("jedes Motiv der zwei Listen hat ein Feinschliff-Bild", not fehlt, fehlt)
 krumm = []
 for wurzel, _o, dateien in os.walk(SYM):
     for d in dateien:
@@ -100,6 +111,8 @@ for thema in ("boskoop-feinschliff", "boskoop-feinschliff-dark"):
     grund = "WhiteSur-dark" if thema.endswith("dark") else "WhiteSur"
     pruef("%s: alles andere kommt aus %s" % (thema, grund), i and "/%s/" % grund in i.get_filename(),
           i and i.get_filename())
+    i = [n for n in erkannt if it.has_icon(n)]
+    pruef("%s: Namen, die auch in Leisten vorkommen, bleiben frei" % thema, not i, i)
     i = it.lookup_icon("folder-symbolic", 16, 0)
     pruef("%s: einfarbige Leisten-Symbole bleiben" % thema, i and "/WhiteSur" in i.get_filename())
 

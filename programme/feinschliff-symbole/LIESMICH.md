@@ -15,7 +15,8 @@ Feinschliff heißt: aus rohen Kästchen werden polierte Stücke, die jemand mit 
 3. **Ein Licht.** Es kommt für alle Stücke aus derselben Richtung, von oben. Benachbarte Stücke sind verschieden
    poliert, darum schimmert jedes anders.
 4. **Genau ein rohes Pixel** in jedem Symbol: flach, scharfkantig, ungeschliffen. Das ist der Apfel, aus dem alles kommt.
-5. Dieselben Motive wie im Pixel-Satz (Spürnase, Obstkorb, Einmachglas …), damit niemand umlernen muss.
+5. Dieselben Motive wie im Pixel-Satz (Spürnase, Obstkorb, Einmachglas …), damit niemand umlernen muss. Dazu kommen
+   Motive für Programme von Mint und boskoop, die der Pixel-Satz nicht kennt (`namen.txt` hier im Ordner).
 6. Keine Apple-Motive: nie dieselbe Farbe **und** dasselbe Bild wie das Mac-Programm (der Browser ist eine weiße
    Windrose, Notizen ein Zettel vor Himmelblau). Keine Raute, kein Gold.
 
@@ -30,7 +31,8 @@ Feinschliff heißt: aus rohen Kästchen werden polierte Stücke, die jemand mit 
 - Jedes Bild besteht nur aus Flächen und Verläufen, ohne Filter: ein altes MacBook zeichnet es ohne Mühe.
 - `thema-bauen.sh ORDNER` macht daraus die Symbolthemen `boskoop-feinschliff` und `boskoop-feinschliff-dark`. Die Namen
   kommen aus `../pixel-symbole/namen.txt`; ein neues Programm dort braucht also auch hier ein Bild (`pruefen.py`
-  meldet fehlende). Alles, was wir nicht zeichnen, kommt über `Inherits` aus WhiteSur, auch die Leisten-Symbole.
+  meldet fehlende). Dazu kommt `namen.txt` in diesem Ordner. Namen rechts vom Doppelpunkt stehen auch in Leisten und
+  Menüs (Bluetooth, Mikrofon …): sie kommen nicht ins Thema, daran erkennt nur die Knopfpresse das Programm. Alles, was wir nicht zeichnen, kommt über `Inherits` aus WhiteSur, auch die Leisten-Symbole.
 - Umgeschaltet wird nur die Xfce-Einstellung `/Net/IconThemeName`. Hell, Dunkel und Automatisch behalten den Satz.
 - `boskoop-kalender-heute` legt das Blatt des Tages auch in diesen Satz.
 - Das Paket baut die Themen fertig ein (`paket/inhalt.sh`). Ohne Paket: `sudo sh einrichten.sh`, zurück mit `zurueck.sh`.
