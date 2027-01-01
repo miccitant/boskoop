@@ -12,8 +12,11 @@
 # Mission Control laeuft nur, solange es offen ist (kein Speicher im Hintergrund); nochmal aufrufen schliesst es.
 # Wie am Mac gilt immer zuerst: was gerade offen ist (Mission Control, Obstkorb), geht zu, bevor etwas Neues kommt.
 mc_offen()  { command -v boskoop-mission >/dev/null && boskoop-mission --offen; }
-mc_zu()     { boskoop-mission; sleep 0.25; }            # nochmal aufrufen schliesst; kurz die Animation abwarten
+# solange $1 gilt warten, hoechstens 4 s: in Zeitlupe (⇧ gedrueckt) dauert das Schliessen laenger
+bis_zu()    { i=0; while "$1" && [ $i -lt 40 ]; do sleep 0.1; i=$((i + 1)); done; }
+mc_zu()     { boskoop-mission; sleep 0.25; bis_zu mc_offen; }   # nochmal aufrufen schliesst; kurz die Animation abwarten
 ok_offen()  { wmctrl -lx 2>/dev/null | grep -qi 'boskoop-obstkorb'; }
+ok_zu()     { "$0" programme; sleep 0.15; bis_zu ok_offen; }
 sd_an()     { wmctrl -m 2>/dev/null | grep -q 'showing the desktop.*ON'; }
 # ⌥F3 und ⌥F4: Xfce erkennt unsere ⌥ (AltGr) bei Tastenkuerzeln nicht und ruft den Befehl von F3 oder F4 auf.
 # Hat man die Taste mit ⌥ fuer das Fensterbrett gewaehlt (Systemeinstellungen), geht es hier dorthin weiter.
@@ -29,7 +32,7 @@ case "$1" in
         mit_option XF86LaunchA && exec "$0" fensterbrett
         # boskoop-mission: eigenes Mission Control mit Animation (braucht Fenstereffekte);
         # ohne Fenstereffekte (Sparmodus) xfdashboard als Ersatz
-        ok_offen && { "$0" programme; sleep 0.15; }   # F3 im Obstkorb: Obstkorb zu, Mission Control auf
+        ok_offen && ok_zu   # F3 im Obstkorb: Obstkorb zu, Mission Control auf
         if command -v boskoop-mission >/dev/null; then
             boskoop-mission; [ $? = 2 ] || exit 0
         fi
@@ -37,7 +40,7 @@ case "$1" in
         exec xfdashboard ;;
     fenster-geste)
         # drei Finger nach oben: Mission Control folgt den Fingern
-        ok_offen && { "$0" programme; sleep 0.15; }
+        ok_offen && ok_zu
         if command -v boskoop-mission >/dev/null; then
             boskoop-mission --geste; [ $? = 2 ] || exit 0
         fi
@@ -57,7 +60,7 @@ case "$1" in
         exec "$0" schreibtisch ;;
     schreibtisch)
         # Ecke, ⌘F3: aus Mission Control oder dem Obstkorb heraus erst diese schliessen, dann den Schreibtisch zeigen
-        if ok_offen; then "$0" programme; sleep 0.15; exec wmctrl -k on; fi
+        if ok_offen; then ok_zu; exec wmctrl -k on; fi
         if mc_offen; then mc_zu; exec wmctrl -k on; fi
         if sd_an; then exec wmctrl -k off; fi
         exec wmctrl -k on ;;

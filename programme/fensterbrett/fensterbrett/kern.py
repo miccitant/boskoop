@@ -225,6 +225,12 @@ def json_schreiben(pfad, daten):
         return False
 
 
+def zeitlupe(widget):
+    """Wie am Mac: mit gedrückter ⇧ geht es langsam auf und zu (Faktor für die Dauer)"""
+    m = Gdk.Keymap.get_for_display(widget.get_display()).get_modifier_state()
+    return 10 if m & Gdk.ModifierType.SHIFT_MASK else 1
+
+
 def animieren(widget, sek, schritt, ende=None):
     """schritt(0..1, weich) je Bild; ohne Animationen sofort fertig"""
     if ruhig() or not widget.get_mapped():

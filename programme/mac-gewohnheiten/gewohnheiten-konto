@@ -1,6 +1,6 @@
 #!/bin/sh
 # Mac-Gewohnheiten fuer EIN Konto (laeuft als dieser Benutzer, von einrichten.sh aufgerufen).
-#   gewohnheiten-konto an|aus
+#   gewohnheiten-konto an|aus|zeitlupe      (zeitlupe: nur die Tasten mit ⇧ dazu, fuer bestehende Konten)
 # Tasten: ⌘ Leertaste Spotlight, ⇧⌘3/4/5 Bildschirmfotos, F3 und ⌃↑ Mission Control, F4 Programme,
 # ⌘F3 Schreibtisch zeigen, ⌥F3 Fensterbrett.
 # Gesten: drei Finger nach oben Mission Control usw. (~/.config/touchegg/touchegg.conf).
@@ -9,6 +9,24 @@ K=xfce4-keyboard-shortcuts
 setz() { xfconf-query -c $K -p "/commands/custom/$1" -n -t string -s "$2"; }
 weg()  { xfconf-query -c $K -p "/commands/custom/$1" -r 2>/dev/null; }
 T=$HOME/.config/touchegg/touchegg.conf
+ZT=$HOME/.config/boskoop/zeitlupe-tasten
+
+# Zeitlupe wie am Mac: dieselben Tasten mit ⇧ dazu (⇧F3, ⇧⌃↑, ⇧F4; ⇧⌘F3 macht xfwm4 selbst, es kennt je Aktion nur
+# eine Taste). Dass ⇧ gedrueckt ist, sehen die
+# Animationen selbst. Nur freie Tasten belegen und merken, welche.
+zeitlupe() {
+    mkdir -p "$HOME/.config/boskoop"
+    for paar in "/commands/custom/<Shift>XF86LaunchA=boskoop-mission-control fenster" \
+                "/commands/custom/<Shift><Super>Up=boskoop-mission-control fenster" \
+                "/commands/custom/<Shift>XF86LaunchB=boskoop-mission-control programme"; do
+        p=${paar%%=*}; taste=${p##*/}
+        if ! xfconf-query -c $K -p "/commands/custom/$taste" >/dev/null 2>&1 \
+            && ! xfconf-query -c $K -p "/xfwm4/custom/$taste" >/dev/null 2>&1; then
+            xfconf-query -c $K -p "$p" -n -t string -s "${paar#*=}" && echo "$p" >> "$ZT"
+        fi
+    done
+}
+if [ "$1" = zeitlupe ]; then zeitlupe; exit 0; fi
 
 if [ "${1:-an}" = an ]; then
     setz "<Super>space" "boskoop-spotlight"
@@ -32,6 +50,7 @@ if [ "${1:-an}" = an ]; then
         setz "<Alt>XF86LaunchA" "boskoop-mission-control fensterbrett"
         mkdir -p "$HOME/.config/boskoop"; touch "$FB"
     fi
+    zeitlupe
     # Super allein (Mac-Ctrl) darf nichts oeffnen: Xfce loest es sonst auch beim
     # Loslassen von ⌘ Leertaste (Toshy schickt Super+Leertaste) aus. Alten Wert merken.
     A=$(xfconf-query -c $K -p "/commands/custom/Super_L" 2>/dev/null)
@@ -80,6 +99,9 @@ else
     fi
     if [ "$(xfconf-query -c $K -p "/commands/custom/<Alt>XF86LaunchA" 2>/dev/null)" = "boskoop-mission-control fensterbrett" ]; then
         weg "<Alt>XF86LaunchA"; rm -f "$HOME/.config/boskoop/fensterbrett-taste"
+    fi
+    if [ -e "$ZT" ]; then
+        while read -r p; do xfconf-query -c $K -p "$p" -r 2>/dev/null; done < "$ZT"; rm -f "$ZT"
     fi
     setz "Print" "xfce4-screenshooter"
     setz "<Shift>Print" "xfce4-screenshooter -r"

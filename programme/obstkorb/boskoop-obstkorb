@@ -135,6 +135,12 @@ def reduziert():
         os.path.exists(os.path.join(KONF, "kein-genie"))
 
 
+def zeitlupe():
+    """Wie am Mac: ist ⇧ gedrückt, wenn eine Animation startet, läuft sie langsamer (Faktor für die Dauer)"""
+    m = Gdk.Keymap.get_for_display(Gdk.Display.get_default()).get_modifier_state()
+    return 10 if m & Gdk.ModifierType.SHIFT_MASK else 1
+
+
 def hilfe(schluessel):
     try:
         with open(os.path.join(KONF, "bedienungshilfen.conf"), encoding="utf-8") as f:
@@ -530,6 +536,7 @@ class Fenster(Gtk.Window):
         self.auf_seit = -9.0   # wann zuletzt geoeffnet (time.monotonic) ...
         self.auf_zeit = 0      # ... und in der Uhr des Bildschirms (Millisekunden, wie bei Mausklicks)
         self.anim = None       # ("auf"|"zu", start_us)
+        self.tempo = self.ordner_tempo = 1     # 10 in Zeitlupe (⇧)
         self.t = 0.0           # 0 = zu, 1 = ganz offen
         self.seite = 0
         self.seite_pos = 0.0   # gezeigte Seite (Kommazahl beim Blaettern)
@@ -1253,6 +1260,7 @@ class Fenster(Gtk.Window):
     def ordner_auf(self, o):
         self.ordner = o
         self.ordner_scroll = 0.0
+        self.ordner_tempo = zeitlupe()
         self.ordner_anim = ("auf", GLib.get_monotonic_time())
         if reduziert():
             self.ordner_t, self.ordner_anim = 1.0, None
@@ -1261,6 +1269,7 @@ class Fenster(Gtk.Window):
     def ordner_zu(self):
         if self.ordner is None:
             return
+        self.ordner_tempo = zeitlupe()
         self.ordner_anim = ("zu", GLib.get_monotonic_time())
         if reduziert():
             self.ordner_t, self.ordner_anim, self.ordner = 0.0, None, None
@@ -1294,7 +1303,7 @@ class Fenster(Gtk.Window):
         weiter = False
         if self.anim:
             art, start = self.anim
-            dauer = (AUF_MS if art == "auf" else ZU_MS) * 1000
+            dauer = (AUF_MS if art == "auf" else ZU_MS) * 1000 * self.tempo
             p = min(1.0, (jetzt - start) / dauer)
             self.t = p if art == "auf" else 1 - p
             self.suche.set_opacity(max(0.0, min(1.0, self.t)))
@@ -1316,7 +1325,7 @@ class Fenster(Gtk.Window):
                 weiter = True
         if self.ordner_anim:
             art, start = self.ordner_anim
-            p = min(1.0, (jetzt - start) / (ORDNER_MS * 1000))
+            p = min(1.0, (jetzt - start) / (ORDNER_MS * 1000 * self.ordner_tempo))
             self.ordner_t = p if art == "auf" else 1 - p
             if p >= 1:
                 self.ordner_anim = None
@@ -1429,6 +1438,7 @@ class Fenster(Gtk.Window):
         self.t = 1.0 if sofort else 0.0
         self.suche.set_opacity(self.t)
         self.platzhalter.set_opacity(self.t)
+        self.tempo = zeitlupe()
         self.anim = None if sofort else ("auf", GLib.get_monotonic_time())
         self.fullscreen_on_monitor(self.get_screen(), nummer)
         self.show_all()
@@ -1462,7 +1472,8 @@ class Fenster(Gtk.Window):
         if sofort or reduziert() or not self.durchsichtig:
             self.weg()
             return
-        self.anim = ("zu", GLib.get_monotonic_time() - int((1 - self.t) * ZU_MS * 1000))
+        self.tempo = zeitlupe()
+        self.anim = ("zu", GLib.get_monotonic_time() - int((1 - self.t) * ZU_MS * 1000 * self.tempo))
         self.tick()
 
     def weg(self):

@@ -1,0 +1,110 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -526,6 +526,19 @@ namespace Plank
+ 		// The effect takes 340 ms and then covers the picture for a moment (GENIE_HALTEN_MS in the window manager).
+ 		const int64 GENIE_ANKUNFT = 350 * 1000;
+ 		
++		/**
++		 * boskoop: is the window still flying into the dock? In slow motion (Shift held while minimizing, like on the
++		 * Mac) the window manager leaves the factor on the window.
++		 */
++		static bool genie_on_the_way (MinimizedWindowDockItem item, int64 move_time)
++		{
++			if (move_time < GENIE_ANKUNFT)
++				return true;
++			if (move_time > GENIE_ANKUNFT * MinimizedWindowDockItem.SLOW_MAX)
++				return false;
++			return move_time < GENIE_ANKUNFT * item.slow_factor ();
++		}
++		
+ 		/**
+ 		 * boskoop: a thin line (dark and light side by side, visible on any background)
+ 		 */
+@@ -711,10 +724,14 @@ namespace Plank
+ 			if (allow_animation && item.AddTime > item.RemoveTime) {
+ 				var move_duration = theme.ItemMoveTime * 1000;
+ 				var move_time = int64.max (0LL, frame_time - item.AddTime);
++				if (genie && move_time >= move_duration && genie_on_the_way (mitem, move_time)) {
++					draw_value.opacity = 0.0;
++					draw_value.show_indicator = false;
++				}
+ 				if (move_time < move_duration) {
+ 					var move_animation_progress = 1.0 - easing_for_mode (AnimationMode.LINEAR, move_time, move_duration);
+ 					if (genie) {
+-						draw_value.opacity = (move_time < int64.min (GENIE_ANKUNFT, move_duration) ? 0.0 : 1.0);
++						draw_value.opacity = (genie_on_the_way (mitem, move_time) ? 0.0 : 1.0);
+ 					} else {
+ 						draw_value.opacity = easing_for_mode (AnimationMode.EASE_IN_EXPO, move_time, move_duration);
+ 						y_offset -= move_animation_progress * (icon_size + position_manager.BottomPadding);
+@@ -1334,6 +1351,9 @@ namespace Plank
+ 				return true;
+ 			if (render_time - item.AddTime <= theme.ItemMoveTime * 1000)
+ 				return true;
++			unowned MinimizedWindowDockItem? mitem = (item as MinimizedWindowDockItem);
++			if (mitem != null && MinimizedWindowDockItem.genie && genie_on_the_way (mitem, render_time - item.AddTime - 50000))
++				return true;
+ 			if (render_time - item.RemoveTime <= theme.ItemMoveTime * 1000)
+ 				return true;
+ 			if (render_time - item.LastValid <= ITEM_INVALID_DURATION * 1000)
+--- lib/Items/DockItemProvider.vala
++++ lib/Items/DockItemProvider.vala
+@@ -181,6 +181,10 @@ namespace Plank
+ 		// boskoop: the Genie effect brings the window here, or takes it away from here (see DockRenderer)
+ 		public static bool genie { get; private set; default = false; }
+ 		
++		// boskoop: slow motion with Shift, like on the Mac; the same factor as in the window manager (ZEITLUPE)
++		public const int SLOW_MAX = 10;
++		int slow = 0;
++		
+ 		Gdk.Pixbuf? snapshot = null;
+ 		uint reload_timer_id = 0U;
+ 		int reload_count = 0;
+@@ -190,6 +194,32 @@ namespace Plank
+ 			GLib.Object (Prefs: new DockItemPreferences (), Xid: window.get_xid ());
+ 		}
+ 		
++		/**
++		 * boskoop: how many times slower the window is flying here. Asked only once, when a normal flight would be over:
++		 * by then the window manager has certainly left the factor on the window.
++		 */
++		public int slow_factor ()
++		{
++			if (slow > 0)
++				return slow;
++			slow = 1;
++			X.Atom type;
++			int format;
++			ulong count, rest;
++			void* data = null;
++			unowned X.Display display = Gdk.X11.get_default_xdisplay ();
++			Gdk.error_trap_push ();
++			display.get_window_property ((X.Window) Xid, display.intern_atom ("_BOSKOOP_ZEITLUPE", false), 0, 1, false,
++				X.XA_CARDINAL, out type, out format, out count, out rest, out data);
++			Gdk.error_trap_pop_ignored ();
++			if (data != null) {
++				if (count == 1 && format == 32)
++					slow = (int) (*((long*) data)).clamp (1, SLOW_MAX);
++				X.free (data);
++			}
++			return slow;
++		}
++		
+ 		public static void check_genie ()
+ 		{
+ 			// same switches as in the window manager: "reduce motion" and "minimize effect: linear"
+--- lib/Items/FileDockItem.vala
++++ lib/Items/FileDockItem.vala
+@@ -1171,8 +1171,12 @@ namespace Plank
+ 			place_fan ();
+ 			
+ 			anim_start = GLib.get_monotonic_time ();
++			// like on the Mac: with Shift held it opens in slow motion
++			var duration = 180000.0;
++			if ((Gdk.Keymap.get_for_display (get_display ()).get_modifier_state () & Gdk.ModifierType.SHIFT_MASK) != 0)
++				duration *= MinimizedWindowDockItem.SLOW_MAX;
+ 			add_tick_callback ((w, clock) => {
+-				var t = (GLib.get_monotonic_time () - anim_start) / 180000.0;
++				var t = (GLib.get_monotonic_time () - anim_start) / duration;
+ 				progress = double.min (1.0, t);
+ 				queue_draw ();
+ 				return progress < 1.0;

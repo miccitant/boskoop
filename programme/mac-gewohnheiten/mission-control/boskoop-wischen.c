@@ -820,6 +820,10 @@ int main (int argc, char **argv)
   /* zu Ende gleiten: ausrollen wie am Mac (rasch, dann sanft) */
   {
     double von = p, bis = fertig ? 1 : 0, dauer, t;
+    Window w1, w2; int x, y, u, v; unsigned int m = 0;
+    /* Zeitlupe wie am Mac: mit gedrueckter ⇧ gleitet der Schreibtisch langsam zu Ende */
+    XQueryPointer (d, DefaultRootWindow (d), &w1, &w2, &x, &y, &u, &v, &m);
+    if (m & ShiftMask) zeitlupe = fmax (zeitlupe, 10);
     dauer = (abgeloest ? 0 : (ziel_da ? 140 + 240 * fabs (bis - von) : 260)) * zeitlupe;
     start = jetzt ();
     do
