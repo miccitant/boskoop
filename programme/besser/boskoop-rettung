@@ -128,6 +128,11 @@ class Fenster(Gtk.Window):
                        _("Prüft das Dateisystem von boskoop und repariert Fehler, z. B. nach einem Stromausfall."),
                        _("Prüfen"), lambda: self.root("rettung-pruefen"))
         else:
+            if shutil.which("boskoop-rettungssystem", path="/usr/local/sbin"):
+                self.karte("system-reboot", _("Ohne Stick retten"),
+                           _("Startet den Mac neu und öffnet das Rettungssystem: früheren Stand zurückholen, Update "
+                             "reparieren, Festplatte prüfen. Startet der Mac nicht mehr, halte beim Einschalten die "
+                             "Taste R gedrückt."), _("Neu starten …"), self.rettungssystem)
             self.karte("media-removable", _("Rettungs-Stick machen"),
                        _("Lädt boskoop (etwa 4 GB) und schreibt es auf einen USB-Stick mit mindestens 8 GB. "
                          "Der Stick ist gleichzeitig Installations- und Rettungs-Stick."),
@@ -205,6 +210,40 @@ class Fenster(Gtk.Window):
     def timeshift(self):
         if not (start("timeshift-launcher") if shutil.which("timeshift-launcher") else start("timeshift-gtk")):
             self.meldung.set_text(_("Timeshift ist nicht installiert."))
+
+    def rettungssystem(self):
+        gruende = {"fehlt": _("Das Rettungssystem wird gerade vorbereitet. Versuch es in etwa zehn Minuten noch einmal."),
+                   "alt": "", "da": "",
+                   "verschluesselt": _("Deine Festplatte ist verschlüsselt. Dafür brauchst du den Rettungs-Stick."),
+                   "dateisystem": _("Auf dieser Festplatte geht das nicht. Dafür brauchst du den Rettungs-Stick."),
+                   "platz": _("Auf der Festplatte ist zu wenig Platz dafür. Mach etwas frei oder nimm den Rettungs-Stick.")}
+        try:
+            stand = subprocess.run(["/usr/local/sbin/boskoop-rettungssystem", "status"], stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, text=True, check=False).stdout.strip()
+        except OSError:
+            stand = ""
+        if stand not in ("da", "alt"):
+            self.meldung.set_text(gruende.get(stand) or _("Das hat nicht geklappt oder wurde abgebrochen."))
+            return
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                              text=_("Jetzt im Rettungssystem neu starten?"))
+        d.format_secondary_text(_("Sichere vorher offene Dokumente. Im Rettungssystem wählst du mit den Pfeiltasten und der "
+                                  "Eingabetaste. Nichts ändert sich, bevor du es dort bestätigst."))
+        d.add_buttons(_("Abbrechen"), Gtk.ResponseType.CANCEL, _("Neu starten"), Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        ja = d.run() == Gtk.ResponseType.OK
+        d.destroy()
+        if not ja:
+            return
+
+        def fertig(erg):
+            if erg and erg.get("ok"):
+                if not start("xfce4-session-logout", "--reboot", "--fast"):
+                    start("systemctl", "reboot")
+            else:
+                self.meldung.set_text(_("Das hat nicht geklappt oder wurde abgebrochen."))
+            return False
+        pflege(["rettung-neustart"], fertig)
 
     def root(self, befehl):
         # nur eine Arbeit zugleich: ein zweiter Klick startete sonst eine zweite Pruefung/Reparatur bzw. einen

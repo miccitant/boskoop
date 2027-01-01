@@ -12,6 +12,7 @@ Laeuft als root (pkexec, Regel at.macfixer.boskoop-pflege). Nur feste Aufgaben, 
                                        das am wenigsten Rechenzeit kostet (kuehler, leiser); bei wenig
                                        Arbeitsspeicher sparsamer. Beim ersten Mal auch "entruempeln".
   boskoop-pflege rettung-pruefen       (Live-Stick) Dateisystem des installierten boskoop pruefen/reparieren
+  boskoop-pflege rettung-neustart      der naechste Start geht ins Rettungssystem (ohne Stick, boskoop-rettungssystem)
   boskoop-pflege rettung-start         (Live-Stick) Startmanager des installierten boskoop neu einrichten
   boskoop-pflege funktionstasten standard|sonder   F1, F2 ... als Standard-Funktionstasten (Sonderfunktionen mit fn)
                                        oder wie ab Werk (Helligkeit, Lautstaerke ... ohne fn); Apple-Tastatur
@@ -571,6 +572,9 @@ def main():
         erg = status()
     elif a == ["anpassen"]:
         erg = anpassen()
+    elif a == ["rettung-neustart"]:
+        rc, out = lauf("/usr/local/sbin/boskoop-rettungssystem", "neustart")
+        erg = {"ok": rc == 0, "was": out.strip().splitlines()[-1] if out.strip() else ""}
     elif a in (["rettung-pruefen"], ["rettung-start"]) and not live():
         # Beides ist fuer den Stick gedacht: Das laufende System repariert man so nicht, und hier faende die
         # Suche statt seiner nur andere, gerade nicht benutzte Platten.

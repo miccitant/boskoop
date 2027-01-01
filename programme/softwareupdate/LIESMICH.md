@@ -21,6 +21,12 @@ Teile:
   `automatisch an|aus` schaltet Mints automatische Updates (einmal am Tag, nur am Strom oder mit vollem Akku).
   `vorab an|aus|status` schaltet die Vorab-Updates (Suite `boskoop-vorab`, siehe `paket/LIESMICH.md`): legt
   `/etc/apt/sources.list.d/boskoop-vorab.list` an oder löscht sie samt geladener Vorab-Paketliste.
+- **Sicherung vor dem Update** (`sicherung an|aus|status`, `sichern`): legt mit Timeshift einen Stand an, bevor apt etwas
+  installiert. Timeshift selbst sichert nur nach Zeitplan oder beim Start, Mints Aktualisierungsverwaltung gar nicht. An,
+  sobald Timeshift eingerichtet ist, sonst per Schalter auf der Seite (dann auf die Systemplatte). Höchstens einmal in
+  12 Stunden; boskoop behält die letzten zwei eigenen und löscht nie fremde Stände; bei zu wenig Platz, fehlender
+  Backup-Platte oder einem Fehler läuft das Update trotzdem und die Seite sagt es. `sicherung-automatisch.conf` macht
+  dasselbe vor Mints automatischen Updates. Prüfen: `pruefen-sicherung.py`.
 - `at.macfixer.boskoop-softwareupdate.policy` + `49-boskoop-softwareupdate.rules`: ohne Passwort nur für Mitglieder
   der Gruppe `sudo` in ihrer aktiven, lokalen Sitzung. Alle anderen (z. B. Kinder-Konten) werden nach einem
   Administrator-Passwort gefragt.

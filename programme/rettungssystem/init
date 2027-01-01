@@ -1,0 +1,22 @@
+#!/bin/busybox sh
+# boskoop-Rettungssystem: erster Prozess. Treiber laden, dann die Oberflaeche (rettung.py) starten.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+/bin/busybox mkdir -p /proc /sys /dev /run /tmp /system /sicherung
+/bin/busybox mount -t proc proc /proc
+/bin/busybox mount -t sysfs sys /sys
+/bin/busybox mount -t devtmpfs dev /dev
+/bin/busybox mkdir -p /dev/pts
+/bin/busybox mount -t devpts devpts /dev/pts
+/bin/busybox mount -t tmpfs tmpfs /run
+treiber() {
+    # ohne xargs: das busybox aus dem Startabbild (busybox-initramfs) kennt es nicht
+    modprobe -abq $(/bin/busybox find /sys/devices -name modalias -exec cat {} + 2>/dev/null | /bin/busybox sort -u) 2>/dev/null
+}
+modprobe -abq ext4 sd_mod usb_storage uas usbhid hid_generic hid_apple i8042 atkbd applespi vfat nls_cp437 nls_iso8859_1 2>/dev/null
+# Platten und Tastaturen an USB melden sich erst nach und nach: im Hintergrund weiter nachsehen
+( for i in 1 2 3 4 5 6 8 10 15 30 60; do treiber; /bin/busybox sleep $i; done; while :; do treiber; /bin/busybox sleep 20; done ) &
+treiber
+python3 -I /rettung/rettung.py > /run/rettung-ausgabe 2>&1
+# Darf nicht vorkommen: zeigen, was los war, und neu starten
+/bin/busybox cat /run/rettung-ausgabe > /dev/console
+/bin/busybox sync; /bin/busybox sleep 20; /bin/busybox reboot -f

@@ -16,15 +16,23 @@ Aktualisierungsverwaltung). Von aussen kommt nur, was AUSGELASSEN werden soll.
   boskoop-aktualisieren automatisch an|aus|status
   boskoop-aktualisieren vorab an|aus|status
       Vorab-Updates: neue boskoop-Fassungen ein paar Tage vor allen anderen (zum Testen)
+  boskoop-aktualisieren sicherung an|aus|status
+      vor jedem Update den Stand des Systems sichern (Timeshift, "Einmachglas")
+  boskoop-aktualisieren sichern [--automatisch]
+      jetzt sichern; --automatisch: nur, wenn gleich Mints automatische Updates etwas installieren
 """
 
 import fnmatch
+import glob
+import io
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 
 LOG = "/var/log/boskoop-softwareupdate.log"
@@ -364,6 +372,193 @@ def suchen(a):
     melde(json.dumps(erg, ensure_ascii=False))
 
 
+# ---------------------------------------------------------------- Sicherung vor dem Update (Timeshift)
+# Timeshift kann stuendlich, taeglich, woechentlich, monatlich und beim Start sichern, aber nicht vor einem Update;
+# Mints Aktualisierungsverwaltung auch nicht. Darum hier. Benutzt wird Timeshifts eigenes Backup-Volume.
+SICHERUNG_WAHL = "/etc/boskoop/update-sicherung"        # "an" oder "aus"; fehlt sie: an, wenn Timeshift eingerichtet ist
+TIMESHIFT = "/etc/timeshift/timeshift.json"
+SICHERUNG_TEXT = "boskoop: vor dem Softwareupdate"       # daran erkennt boskoop seine eigenen Sicherungen
+SICHERUNG_BEHALTEN = 2                                   # aeltere eigene Sicherungen loeschen (Timeshift laesst sie liegen)
+SICHERUNG_ABSTAND = 12 * 3600                            # mehrere Updates am selben Tag: eine Sicherung reicht
+SICHERUNG_ZEIT = 3600
+FREI_MINDESTENS = 5 * 10 ** 9
+
+
+def timeshift_ziel():
+    """UUID des Backup-Volumes, "" wenn Timeshift noch nicht eingerichtet ist"""
+    try:
+        with open(TIMESHIFT, encoding="utf-8") as f:
+            return json.load(f).get("backup_device_uuid") or ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def sicherung_an():
+    if not shutil.which("timeshift"):
+        return False
+    try:
+        with open(SICHERUNG_WAHL, encoding="ascii") as f:
+            return f.read().strip() == "an"
+    except (OSError, UnicodeDecodeError):
+        return bool(timeshift_ziel())
+
+
+def timeshift_liste(text):
+    """Ausgabe von "timeshift --list" -> [(name, zeichen, text)], aelteste zuerst"""
+    aus = []
+    for z in text.splitlines():
+        m = re.match(r"\s*\d+\s+>\s+(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)\s*(.*)$", z)
+        if m:
+            zeichen, _leer, rest = m.group(2).partition(" ")
+            aus.append((m.group(1), zeichen, rest.strip()))
+    return sorted(aus)
+
+
+def stand_zeit(name):
+    try:
+        return time.mktime(time.strptime(name, "%Y-%m-%d_%H-%M-%S"))
+    except (ValueError, OverflowError):
+        return 0
+
+
+def alte_sicherungen(liste, behalten):
+    """Nur boskoops eigene (Text, nur "O" = von Hand); was jemand selbst oder der Zeitplan gesichert hat, bleibt"""
+    eigene = [n for n, zeichen, text in liste if zeichen == "O" and text == SICHERUNG_TEXT]
+    return eigene[:-behalten] if behalten else eigene
+
+
+def timeshift(*args, zeit=300, balken=False):
+    """timeshift aufrufen; (Rueckgabewert, Ausgabe). balken: Fortschritt als PROZENT melden."""
+    env = dict(os.environ, LC_ALL="C.UTF-8", LANG="C.UTF-8", LANGUAGE="C")
+    env.pop("DISPLAY", None)
+    p = subprocess.Popen(["timeshift"] + list(args) + ["--scripted"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, env=env, start_new_session=True)
+    wecker = threading.Timer(zeit, lambda: os.killpg(p.pid, signal.SIGTERM))
+    wecker.daemon = True
+    wecker.start()
+    aus, letzt = [], -1.0
+    try:
+        for z in io.TextIOWrapper(p.stdout, encoding="utf-8", errors="replace", newline=None):
+            m = re.match(r"\s*([\d.]+)% complete", z)
+            if m:
+                pz = float(m.group(1))
+                if balken and pz - letzt >= 1:
+                    letzt = pz
+                    melde("PROZENT %.1f sichern" % min(pz, 100.0))
+            elif z.strip():
+                aus.append(z.rstrip())
+        rc = p.wait()
+    finally:
+        wecker.cancel()
+    return rc, "\n".join(aus)
+
+
+def system_groesse():
+    """So viel belegt das System ohne die Dateien der Benutzer (fuer die erste, volle Sicherung)"""
+    r = subprocess.run(["du", "-sxB1", "--exclude=/home/*", "--exclude=/root/*", "--exclude=/timeshift",
+                        "--exclude=/swapfile", "--exclude=/var/cache/apt/archives/*", "/"],
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
+    try:
+        return int(r.stdout.split()[0])
+    except (ValueError, IndexError):
+        return 0
+
+
+def sichern_jetzt():
+    """Stand des Systems sichern. Gibt neu | schon | platz | weg | fehler zurueck. Haelt nie ein Update auf."""
+    ziel = timeshift_ziel()
+    ort = "/dev/disk/by-uuid/" + ziel
+    if ziel and not os.path.exists(ort):
+        log("Sicherung: Backup-Volume ist nicht angeschlossen")
+        return "weg"
+    try:
+        rc, text = timeshift("--list", zeit=180)
+    except OSError as e:
+        log("Sicherung: %s" % e)
+        return "fehler"
+    liste = timeshift_liste(text)
+    if liste and 0 <= time.time() - stand_zeit(liste[-1][0]) < SICHERUNG_ABSTAND:
+        log("Sicherung: %s ist frisch genug" % liste[-1][0])
+        return "schon"
+    # Platz: liegt das Backup auf der Systemplatte (oder ist noch nichts gewaehlt), darf sie nicht volllaufen
+    auf_system = not ziel or os.stat(ort).st_rdev == os.stat("/").st_dev
+    if auf_system:
+        v = os.statvfs("/")
+        frei = v.f_bavail * v.f_frsize
+        noetig = FREI_MINDESTENS + (0 if liste else int(system_groesse() * 1.05))
+        if frei < noetig:
+            log("Sicherung: zu wenig Platz (%d MB frei, %d MB noetig)" % (frei // 10 ** 6, noetig // 10 ** 6))
+            return "platz"
+    log("Sicherung vor dem Update startet")
+    args = ["--create", "--comments", SICHERUNG_TEXT]  # ohne --tags: "von Hand" (O). Ältere Timeshift-Fassungen lehnen "--tags O" ab
+    if not ziel:
+        # noch nie eingerichtet: auf die Systemplatte (Timeshift merkt sie sich selbst)
+        args += ["--rsync", "--snapshot-device", os.path.realpath("/dev/block/%d:%d" % (
+            os.major(os.stat("/").st_dev), os.minor(os.stat("/").st_dev)))]
+    try:
+        rc, text = timeshift(*args, zeit=SICHERUNG_ZEIT, balken=True)
+        nachher = timeshift_liste(timeshift("--list", zeit=180)[1])
+    except OSError as e:
+        log("Sicherung: %s" % e)
+        return "fehler"
+    # Timeshift endet auch nach manchen Fehlern mit 0: es zaehlt, ob der neue Stand in der Liste steht
+    neu = {n for n, _z, _t in nachher} - {n for n, _z, _t in liste}
+    if not neu:
+        log("Sicherung hat nicht geklappt (%d):\n%s" % (rc, text[-1500:]))
+        return "fehler"
+    log("Sicherung fertig: " + ", ".join(sorted(neu)))
+    for n in alte_sicherungen(nachher, SICHERUNG_BEHALTEN):
+        try:
+            rc, text = timeshift("--delete", "--snapshot", n, zeit=900)
+            log("alte Sicherung %s geloescht (%d)" % (n, rc))
+        except OSError as e:
+            log("alte Sicherung %s: %s" % (n, e))
+    return "neu"
+
+
+def sicherung(was):
+    if was == "status":
+        melde("an" if sicherung_an() else "aus")
+        return 0
+    if os.getuid() != 0:
+        raise SystemExit("nur als root")
+    os.makedirs(os.path.dirname(SICHERUNG_WAHL), exist_ok=True)
+    with open(SICHERUNG_WAHL + ".neu", "w", encoding="ascii") as f:
+        f.write(was + "\n")
+    os.chmod(SICHERUNG_WAHL + ".neu", 0o644)
+    os.replace(SICHERUNG_WAHL + ".neu", SICHERUNG_WAHL)
+    log("Sicherung vor Updates: " + was)
+    return 0
+
+
+def akku_reicht():
+    """Wie Mints automatische Updates: am Strom oder mindestens 75 % Akku"""
+    am_netz, prozent = None, None
+    for d in glob.glob("/sys/class/power_supply/*"):
+        def lies(n, d=d):
+            try:
+                with open(os.path.join(d, n), encoding="ascii") as f:
+                    return f.read().strip()
+            except (OSError, UnicodeDecodeError):
+                return ""
+        if lies("type") == "Mains":
+            am_netz = am_netz or lies("online") == "1"
+        elif lies("type") == "Battery" and lies("scope") != "Device" and lies("capacity").isdigit():
+            prozent = int(lies("capacity"))
+    return am_netz is not False or prozent is None or prozent >= 75
+
+
+def sichern_automatisch():
+    """Vor Mints automatischen Updates (Drop-in mintupdate-automation-upgrade.service.d/boskoop-sicherung.conf):
+    nur wenn sie eingeschaltet sind, heute wirklich etwas installieren und die Sicherung an ist."""
+    if not os.path.exists(AUTO_MARKE) or not sicherung_an() or not akku_reicht():
+        return 0
+    if not apt_updates(apt_cache(True), sperrliste([])):
+        return 0
+    log("automatische Updates: Sicherung " + sichern_jetzt())
+    return 0
+
+
 def unfertige():
     """Pakete, bei denen der Mac mitten im Auspacken ausging (Strom weg): Mit --force-unsafe-io koennten einzelne
     Dateien leer sein. dpkg merkt sich den Zustand fest auf der Platte; fertig eingerichtete Pakete sind sicher,
@@ -444,6 +639,12 @@ def installieren(a):
     neustart = abmelden = False
     fehler = []
     nochmal = unfertige()
+    gesichert = ""
+    # ein halb installiertes Update (nochmal) zuerst fertig machen: diesen Stand will niemand zurueckhaben
+    if pakete and not nochmal and sicherung_an():
+        melde("SCHRITT sicherung")
+        melde("PROZENT -1 sichern")
+        gesichert = sichern_jetzt()
     if pakete or nochmal:
         melde("SCHRITT apt")
         if not apt_installieren(pakete, nochmal):
@@ -491,7 +692,7 @@ def installieren(a):
     if fehler:
         melde("FEHLER " + json.dumps({"teile": fehler, "log": log_ende()}, ensure_ascii=False))
     melde("FERTIG " + json.dumps({"neustart": neustart, "abmelden": abmelden and not neustart,
-                                  "anzahl": len(updates)}))
+                                  "anzahl": len(updates), "sicherung": gesichert}))
     return 1 if fehler else 0
 
 
@@ -569,6 +770,16 @@ def main():
         return automatisch(rest[0])
     if befehl == "vorab" and rest and rest[0] in ("an", "aus", "status"):
         return vorab(rest[0])
+    if befehl == "sicherung" and rest and rest[0] in ("an", "aus", "status"):
+        return sicherung(rest[0])
+    if befehl == "sichern" and rest in ([], ["--automatisch"]):
+        if os.getuid() != 0:
+            raise SystemExit("nur als root")
+        if rest:
+            return sichern_automatisch()
+        e = sichern_jetzt()
+        melde("FERTIG " + json.dumps({"sicherung": e}))
+        return 0 if e in ("neu", "schon") else 1
     print(__doc__)
     return 2
 

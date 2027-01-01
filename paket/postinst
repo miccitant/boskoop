@@ -112,6 +112,12 @@ if [ -d /run/systemd/system ]; then
     ls /sys/class/power_supply/BAT* >/dev/null 2>&1 || systemctl stop mbpfan.service >/dev/null 2>&1 || true
 fi
 
+# Mac retten ohne Stick: das Rettungssystem baut der Zeitgeber einige Minuten nach dem naechsten Start im Hintergrund.
+# Nicht schon jetzt: erst der naechste Start zeigt, dass der Kern dieses Updates den Mac auch startet.
+systemctl --no-reload enable boskoop-rettungssystem.timer >/dev/null 2>&1 || true
+# Groesse des Systemprotokolls gilt sofort; die Wartezeit beim Ausschalten ab dem naechsten Start
+[ -d /run/systemd/system ] && systemctl --no-block try-restart systemd-journald.service >/dev/null 2>&1 || true
+
 # Kamera: auf Macs mit FaceTime-HD-Kamera (2013 bis 2017) steht "Kamera einrichten" gleich nach dem Update im
 # Programm-Menue und in Spotlight, fuer alle Konten; auf allen anderen Macs gibt es den Eintrag nicht
 [ -x /usr/local/sbin/boskoop-kamera ] && /usr/local/sbin/boskoop-kamera eintrag >/dev/null 2>&1 || true

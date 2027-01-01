@@ -1,0 +1,13 @@
+# Kopieren auf USB-Sticks, Speicherkarten und USB-Platten: nur wenig im Arbeitsspeicher sammeln, damit der
+# Fortschrittsbalken stimmt und das Auswerfen nicht haengt (siehe programme/wechselplatten/LIESMICH.md).
+# Nummer nach 60-persistent-storage: dort entsteht ID_BUS. Aeltere Kernel (vor 6.2) kennen max_bytes nicht.
+ACTION!="add|change", GOTO="boskoop_wechselplatten_ende"
+SUBSYSTEM!="block", GOTO="boskoop_wechselplatten_ende"
+ENV{DEVTYPE}!="disk", GOTO="boskoop_wechselplatten_ende"
+TEST!="bdi/max_bytes", GOTO="boskoop_wechselplatten_ende"
+KERNEL=="sd*", ENV{ID_BUS}=="usb", GOTO="boskoop_wechselplatten_setzen"
+KERNEL=="mmcblk[0-9]", GOTO="boskoop_wechselplatten_setzen"
+GOTO="boskoop_wechselplatten_ende"
+LABEL="boskoop_wechselplatten_setzen"
+PROGRAM=="/usr/local/sbin/boskoop-schreibgrenze %k", ATTR{bdi/strict_limit}="1", ATTR{bdi/max_bytes}="%c"
+LABEL="boskoop_wechselplatten_ende"

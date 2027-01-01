@@ -1,0 +1,10 @@
+# Einige Minuten nach dem Start: Dann ist das Anmelden vorbei, und dieser Kern hat den Mac nachweislich gestartet.
+[Unit]
+Description=boskoop: Rettungssystem nach dem Start bauen oder auffrischen
+ConditionKernelCommandLine=!boot=casper
+
+[Timer]
+OnBootSec=6min
+
+[Install]
+WantedBy=timers.target

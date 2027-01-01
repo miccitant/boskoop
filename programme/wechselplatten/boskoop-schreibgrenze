@@ -1,0 +1,34 @@
+#!/bin/sh
+# boskoop-schreibgrenze NAME   (udev, 62-boskoop-wechselplatten.rules)
+# Sagt, wie viel der Kernel fuer diese Platte im Arbeitsspeicher sammeln darf, bevor das Kopieren warten muss.
+#
+# Linux meldet "kopiert", sobald die Daten im Arbeitsspeicher sind. Auf einen langsamen Stick schreibt es danach noch
+# lange weiter: Der Balken ist fertig, das Auswerfen haengt, und wer den Stick gleich abzieht, verliert Daten. Mit
+# einer kleinen Grenze laeuft der Balken so schnell wie der Stick, und Auswerfen dauert nur noch ein paar Sekunden.
+#
+#   Sticks und Speicherkarten   32 MB
+#   USB-Festplatten und -SSDs  128 MB   (sie sind schneller; zu wenig wuerde sie bremsen)
+#   die Platte, von der boskoop laeuft: keine Grenze (nichts ausgeben, Ende 1), sonst bremste es das ganze System
+# Abschalten: sudo touch /etc/boskoop/schreibgrenze-aus
+W=${BOSKOOP_TEST_WURZEL:-}
+N=${1##*/}
+[ -n "$N" ] && [ -d "$W/sys/block/$N" ] || exit 1
+[ -e "$W/etc/boskoop/schreibgrenze-aus" ] && exit 1
+
+ganze_platten() {   # MAJOR:MINOR -> Namen der ganzen Platten darunter (auch durch LVM/Verschluesselung hindurch)
+    d=$(readlink -f "$W/sys/dev/block/$1") || return
+    [ -d "$d" ] || return
+    if [ -n "$(ls "$d/slaves" 2>/dev/null)" ]; then
+        for s in "$d"/slaves/*; do ganze_platten "$(cat "$s/dev")"; done
+    elif [ -e "$d/partition" ]; then basename "${d%/*}"
+    else basename "$d"; fi
+}
+for m in / /home; do
+    nr=${BOSKOOP_TEST_NR:-$(mountpoint -d "$m" 2>/dev/null)} || continue
+    [ -n "$nr" ] || continue
+    for p in $(ganze_platten "$nr"); do [ "$p" = "$N" ] && exit 1; done
+done
+case "$N" in
+    mmcblk*) echo 33554432 ;;
+    *) if [ "$(cat "$W/sys/block/$N/removable" 2>/dev/null)" = 1 ]; then echo 33554432; else echo 134217728; fi ;;
+esac
