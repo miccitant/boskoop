@@ -257,9 +257,13 @@ static inline void acpi_smbus_callback(void *context)
  * Jetzt blockiert smbus_alarm() nie: Es setzt nur "fertig" und stoesst bei einem Alarm eine einzige
  * Arbeit an (mehrere Alarme fallen zusammen). Die Arbeit liest den Alarm unter hc->lock und loescht ihn.
  *
- * Der Rueckruf des Akkutreibers (sbs liest danach Ladegeraet und alle Akkus neu, gut ein Dutzend Transaktionen)
- * laeuft hoechstens alle 2 Sekunden: Der Akku dieser Macs meldet Alarme fast ununterbrochen, und jedes Neulesen
- * loest selbst wieder Meldungen aus (MacBook4,1 ohne Bremse: 4600 Meldungen pro Sekunde). Netzteil an/ab
+ * Ursache der Alarmflut: Der EC dieser Macs loescht das ALARM-Bit nur, wenn 0x00 nach SMB_STS geschrieben wird
+ * (so steht es auch in der ACPI-Spezifikation, Hinweis von Armin Wolf). Der Originaltreiber schreibt 0x80 zurueck,
+ * das Bit bleibt stehen, und jede fertige Transaktion sieht wie ein neuer Alarm aus. Der Rueckruf des Akkutreibers
+ * liest das Ladegeraet, das ist wieder eine Transaktion: ein Kreislauf, der mit dem ersten echten Alarm beginnt.
+ * Gemessen am MacBook4,1 (2027-01-01): mit 0x80 etwa 4600 EC-Meldungen pro Sekunde, mit 0x00 in Ruhe keine.
+ *
+ * Der Rueckruf laeuft trotzdem hoechstens alle 2 Sekunden, als Sicherung fuer andere Modelle. Netzteil an/ab
  * erscheint so spaetestens nach 2 Sekunden.
  */
 static void smbus_rueckruf_work(struct work_struct *work)
@@ -291,8 +295,8 @@ static void smbus_alarm_work(struct work_struct *work)
 		return;
 	}
 	smb_hc_read(hc, ACPI_SMB_ALARM_ADDRESS, &address);
-	status.fields.alarm = 0;
-	smb_hc_write(hc, ACPI_SMB_STATUS, status.raw);
+	/* boskoop: 0x00 statt status.raw ohne ALARM-Bit, sonst bleibt der Alarm stehen (siehe oben) */
+	smb_hc_write(hc, ACPI_SMB_STATUS, 0x00);
 	/* We are only interested in events coming from known devices */
 	switch (address >> 1) {
 		case ACPI_SBS_CHARGER:
@@ -569,4 +573,4 @@ module_acpi_driver(acpi_smb_hc_driver);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Alexey Starikovskiy");
 MODULE_DESCRIPTION("ACPI SMBus HC driver (boskoop: Alarm ausserhalb der EC-Abfragen)");
-MODULE_VERSION("1.3-boskoop");
+MODULE_VERSION("1.4-boskoop");
