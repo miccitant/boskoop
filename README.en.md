@@ -107,6 +107,7 @@ Why your Mac tweaks survive updates: [updates explained](docs/UPDATES.en.md). Re
 - **Our own apps, familiar from the Mac:**
   - **[Calendar](programme/kalender/LIESMICH.md):** events and tasks from iCloud, Google, Microsoft, Nextcloud, subscriptions and files (iCloud doesn't share Apple's reminders)
   - **[Slip Box](programme/notizen/LIESMICH.md)** like Notes: folders, pictures, checklists, stored as ordinary files
+  - **[Bottle Post](programme/nachrichten/LIESMICH.md)** like Messages: read and answer SMS and iMessage from your iPhone, sign-in codes land on the clipboard
   - **[Showcase](programme/schaukasten/LIESMICH.md)** like Preview: mark up, sign and arrange PDFs and pictures, copy text from photos
   - **[Snap Box](programme/knipskiste/LIESMICH.md)** like Photo Booth: photos, photo strips and videos with 27 effects
   - **[Couch Cinema](programme/kino/LIESMICH.md)** like Front Row: movies, music and photos in full screen, also meant for the old Apple Remote

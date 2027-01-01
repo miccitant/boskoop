@@ -80,6 +80,7 @@ Du brauchst keine Linux-Kenntnisse und musst nichts eintippen. Kurz gesagt:
 - **Eigene Programme, die du vom Mac kennst:**
   - **[Kalender](programme/kalender/LIESMICH.md):** Termine und Aufgaben aus iCloud, Google, Microsoft, Nextcloud, Abos und Dateien (Apples Erinnerungen gibt iCloud nicht heraus)
   - **[Zettelkasten](programme/notizen/LIESMICH.md)** wie Notizen: Ordner, Bilder, Checklisten, gesichert als normale Dateien
+  - **[Flaschenpost](programme/nachrichten/LIESMICH.md)** wie Nachrichten: SMS und iMessage vom iPhone lesen und beantworten, Anmeldecodes landen in der Zwischenablage
   - **[Schaukasten](programme/schaukasten/LIESMICH.md)** wie Vorschau: PDFs und Bilder markieren, unterschreiben, ordnen, Text aus Fotos kopieren
   - **[Knipskiste](programme/knipskiste/LIESMICH.md)** wie Photo Booth: Fotos, Fotostreifen und Videos mit 27 Effekten
   - **[Sofakino](programme/kino/LIESMICH.md)** wie Front Row: Filme, Musik und Fotos im Vollbild, gedacht auch für die alte Apple-Fernbedienung

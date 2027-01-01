@@ -243,6 +243,22 @@ neu('zettel', PETROL, [
     ".ooooooooo.",
 ], {'#': CREME, 'o': ORANGE})
 
+# ---------- Flaschenpost: Flasche mit Zettel auf den Wellen ----------
+neu('flaschenpost', BLAU, [
+    "....ooo....",
+    "....###....",
+    "....###....",
+    "...#####...",
+    "..#######..",
+    "..#ooooo#..",
+    "..#ooooo#..",
+    "..#######..",
+    "..#######..",
+    "...........",
+    "##..###..##",
+    ".###...###.",
+], {'#': CREME, 'o': ORANGE})
+
 # ---------- Passwoerter: Schluessel ----------
 neu('passwoerter', SCHIEFER, [
     ".####.......",

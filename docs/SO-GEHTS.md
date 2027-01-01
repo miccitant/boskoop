@@ -135,6 +135,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Zwischenablage-Verlauf (ab macOS 26) | Lupe öffnen (⌘ Leertaste), dann ⌘4 |
 | Startvolume | Einstellungen › Allgemein › Startvolume |
 | Front Row (bis 2011) | Sofakino: Filme, Musik und Fotos im Vollbild, auch mit der alten Apple-Fernbedienung |
+| Nachrichten | Flaschenpost: SMS und iMessage vom iPhone lesen und beantworten (koppeln über Bluetooth; nur neue Nachrichten, keine Bilder; Macs ab Bluetooth 4.0, also etwa ab 2011/2012) |
 | Notizen | Zettelkasten (Ordner, Bilder, Checklisten; die iCloud-Notizen bleiben unter „iCloud Notizen“) |
 | Sammelalbum (1984 bis Mac OS 9) | Sammelalbum: Texte, Bilder und Links hineinziehen oder ⌘V, bei Bedarf wieder herausziehen |
 | Icon austauschen (Informationen › Icon einsetzen) | Knopfpresse: eigenes Pixel-Icon machen oder „Eine App als Vorlage“ umwandeln, dann „Im System benutzen“. Alle auf einmal: „Alle Apps umwandeln“ |

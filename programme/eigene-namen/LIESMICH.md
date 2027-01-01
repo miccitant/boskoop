@@ -15,6 +15,7 @@ boskoop benutzt für seine eigenen Funktionen keine Markennamen von Apple, sonde
 | Vorschau (Preview) | Schaukasten | Showcase |
 | Front Row (bis 2011) | Sofakino | Couch Cinema |
 | Notizen (Notes) | Zettelkasten | Slip Box |
+| Nachrichten (Messages) | Flaschenpost | Bottle Post |
 | Scrapbook (System 1 bis Mac OS 9) | Sammelalbum | Scrapbook |
 | Icon Composer (Icons für Programme) | Knopfpresse | Button Press |
 

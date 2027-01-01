@@ -48,7 +48,7 @@ import satz  # noqa: E402
 TITEL = dict(
     finder="Spürnase", suche="Lupe", programme="Obstkorb", teilen="Brieftaube", browser="Browser", mail="Mail",
     kontakte="Kontakte", fotos="Fotos", appladen="App-Laden", terminal="Terminal", vorschau="Schaukasten",
-    rechner="Rechner", notizen="Notizen", zettel="Zettelkasten", passwoerter="Passwörter", musik="Musik",
+    rechner="Rechner", notizen="Notizen", zettel="Zettelkasten", flaschenpost="Flaschenpost", passwoerter="Passwörter", musik="Musik",
     videos="Videos", aktivitaet="Aktivität", zeitmaschine="Einmachglas", bildschirmfoto="Bildschirmfoto",
     fotobox="Knipskiste", kino="Sofakino", sammelalbum="Sammelalbum", knopfpresse="Knopfpresse", text="Text",
     pfluecker="Pflücker", erinnerungen="Erinnerungen", aktualisierung="Updates", festplatten="Laufwerke",

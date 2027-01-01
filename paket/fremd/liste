@@ -37,3 +37,10 @@ tuxsitter 0.4.4+boskoop1 709b3044435006d4e177da507401be036faa28de9195421e6c572e6
 # Passt nur zu evolution-data-server 3.52 (Ubuntu 24.04), darum sieht neuer.py nur nach neueren 3.52er Fassungen.
 #upstream boskoop-microsoft-konten pool pool/universe/e/evolution-ews evolution-ews 3.52.0-1build1 3.52.
 boskoop-microsoft-konten 3.52.0+boskoop1 ded26c30ee4f6b932fa0560cc3d8e4414efc49ba5593bff1881261c3832c2526 boskoop-microsoft-konten_3.52.0+boskoop1_amd64.deb
+
+# BlueFerry (github.com/erikwb/blueferry, GPL-2.0): haelt die Bluetooth-Verbindung zum iPhone fuer die Flaschenpost
+# (programme/nachrichten). Nur der Dienst; sein eigenes Fenster (blueferry-gtk) ersetzt die Flaschenpost.
+# Offizielles Paket fuer Mint 22.3 aus dem Release, unveraendert. Vor einer neuen Fassung nachsehen, ob GetStatus noch
+# api_version 2 meldet (FASSUNG in programme/nachrichten/nachrichten/dienst.py).
+#upstream blueferry-backend github erikwb/blueferry
+blueferry-backend 0.9.1-1 e2baca13e4f909e907c3552e5bc9b4a947316ab4a33a8196690a1586f095bb1d blueferry-backend_0.9.1-1_all.deb https://github.com/erikwb/blueferry/releases/download/v0.9.1

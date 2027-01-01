@@ -134,6 +134,11 @@ if [ -n "$T" ] && netz apt-get install -y "$T"; then
     systemctl enable tuxsitter.service tuxsitter-dns.service || echo "HINWEIS: Tuxsitter-Dienste nicht eingeschaltet"
 else echo "HINWEIS: Tuxsitter nicht installiert (Bildschirmzeit ohne Zeiten und Filter)"; fi
 rm -f /tmp/tuxsitter.deb
+ZULETZT='Flaschenpost: BlueFerry (Verbindung zum iPhone) vorinstalliert'
+# Haelt fuer die Flaschenpost die Bluetooth-Verbindung zum iPhone. Der Dienst startet erst, wenn in der App ein iPhone
+# gekoppelt ist. Fehlt das Paket hier, laedt es die App beim Koppeln aus der boskoop-Paketquelle nach.
+T=$(ls /tmp/debs/blueferry-backend_*.deb 2>/dev/null | sort -V | tail -1)
+[ -n "$T" ] && netz apt-get install -y "$T" || echo "HINWEIS: BlueFerry nicht installiert (Flaschenpost laedt es beim Koppeln)"
 
 ZULETZT='Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeig'
 # Startdatei BOOTIA32.EFI fuer den Stick: sucht das boskoop-ISO und zeigt dessen normales Startmenue

@@ -135,6 +135,7 @@ One catch: boskoop can't read Time Machine backups from macOS 11 (Big Sur) or la
 | Clipboard history (macOS 26 and newer) | Open Loupe (⌘ Space), then ⌘4 |
 | Startup Disk | Settings › General › Startup Disk |
 | Front Row (until 2011) | Couch Cinema: movies, music and photos in full screen, also with the old Apple Remote |
+| Messages | Bottle Post: read and answer SMS and iMessage from your iPhone (pair it over Bluetooth; new messages only, no pictures; Macs with Bluetooth 4.0, roughly 2011/2012 and later) |
 | Notes | Slip Box (folders, pictures, checklists; your iCloud notes stay under “iCloud Notes”) |
 | Scrapbook (1984 to Mac OS 9) | Scrapbook: drag texts, pictures and links in or press ⌘V, and drag them out again when needed |
 | Change an icon (Get Info › paste icon) | Button Press: make your own pixel icon or “Use an app as a template”, then “Use in the system”. All at once: “Convert all apps” |

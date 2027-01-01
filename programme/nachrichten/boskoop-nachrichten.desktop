@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Bottle Post
+Name[de]=Flaschenpost
+GenericName=Messages
+GenericName[de]=Nachrichten
+Comment=Read and write SMS and iMessage with your iPhone (like Messages on the Mac)
+Comment[de]=SMS und iMessage mit dem iPhone lesen und schreiben (wie Nachrichten am Mac)
+Keywords=Nachrichten;Messages;SMS;iMessage;iPhone;Chat;Code;Bestätigungscode;Flaschenpost;Bottle Post;BlueFerry;
+Exec=/usr/local/bin/boskoop-nachrichten
+Icon=boskoop-nachrichten
+Terminal=false
+StartupNotify=true
+StartupWMClass=boskoop-nachrichten
+Categories=Network;InstantMessaging;
+Actions=neu;
+
+[Desktop Action neu]
+Name=New Message
+Name[de]=Neue Nachricht
+Exec=/usr/local/bin/boskoop-nachrichten --neu
