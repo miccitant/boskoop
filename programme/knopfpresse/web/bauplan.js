@@ -270,7 +270,7 @@ tipp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefaul
 let vorschau = null, wahlName = '';   // Zustand vor dem Darueberfahren
 const probiere = a => { vorschau ||= structuredClone(Z().rez); K.setze({ ...vorschau, ...a }, true); }, zurueck = () => { if (!vorschau) return; const v = vorschau; vorschau = null; K.ersetze(v); };
 const nimm = a => { zurueck(); K.setze(a); gelernt('waehlen'); };
-const zuPass = (R, x) => { try { return uri(Kern.svg({ ...R, ...x }, true)); } catch { return ''; } };
+const zuPass = (R, x) => { try { return K.eilig({ ...R, ...x }); } catch { return ''; } };
 function kacheln(l, akt, bild, a, danach) { return el('div', { className: bild ? 'karten' : 'karten nur' }, ...Object.entries(l).map(([k, n]) => { const b = el('button', { 'aria-pressed': k === akt, onclick: () => { nimm(a(k)); for (const q of b.parentNode.children) q.setAttribute('aria-pressed', q === b); danach?.(k); } }, ...bild ? [el('img', { src: bild(k), alt: '' })] : [], n); if (bild) { b.addEventListener('pointerenter', e => e.pointerType === 'mouse' && probiere(a(k))); b.addEventListener('pointerleave', e => e.pointerType === 'mouse' && zurueck()); } return b; })); }
 function palette(wert, a) {
   const h = el('input', { type: 'text', value: wert, maxLength: 7, 'aria-label': 'Farbe als Zahl', spellcheck: false }), c = el('input', { type: 'color', value: wert, 'aria-label': 'Eigene Farbe' }); c.addEventListener('input', () => { zurueck(); h.value = c.value; K.zug(a(c.value)); }); h.addEventListener('input', () => { if (/^#[0-9a-f]{6}$/i.test(h.value)) { zurueck(); c.value = h.value; K.zug(a(h.value)); } });

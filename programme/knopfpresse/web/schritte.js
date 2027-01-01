@@ -7,7 +7,7 @@ nav.append(...NAMEN.map((n, i) => { const b = el('button', { onclick: () => geh(
 const maus = matchMedia('(hover:hover)').matches, lies = k => { try { return localStorage.getItem(k); } catch { return null; } }, merk = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 let bilder = [], druecker = [], schluessel = '', teil = 'f:#', leerlauf = false, vorbild = null; Object.defineProperty(P, 'teil', { get: () => teil });
 const bild = f => { const i = el('img', { alt: '' }); bilder.push([i, f]); return i; }, druck = (b, f) => { druecker.push([b, f]); b.setAttribute('aria-pressed', !!f()); return b; };
-const sicher = R => { try { return uri(Kern.svg(R, true)); } catch { return ''; } }, neuName = () => 'e' + Date.now().toString(36);
+const sicher = R => { try { return K.eilig(R); } catch { return ''; } }, neuName = () => 'e' + Date.now().toString(36);
 const schweb = (b, a) => { b.addEventListener('pointerenter', e => e.pointerType === 'mouse' && P.probiere(a())); b.addEventListener('pointerleave', e => e.pointerType === 'mouse' && P.zurueck()); return b; };
 
 // ---------- 1 Motiv ----------

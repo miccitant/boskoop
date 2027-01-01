@@ -14,7 +14,7 @@ async function entwerfen({ bild, name, fuer, namen = [], zurueck, anders, waehl,
   for (const s of stile) { s.reihe = el('div', { className: 'wahl' }, ...s.felder); wahl.append(el('h3', { text: s.text }), s.reihe); }
   fenster('Welcher Entwurf gefällt dir?', el('div', { className: 'entwuerfe' }, seite || el('figure', {}, el('img', { src: bild, alt: '' }), el('figcaption', { text: name })), wahl), el('p', { className: 'klein', text: 'Nachbessern kannst du danach jedes Kästchen. Icons mit vielen kleinen Einzelheiten brauchen meistens etwas Hilfe.' }), el('button', { className: waehl ? 'blau' : '', text: anders, onclick: zurueck }));
   const nimm = r => { zu(); K.P.nachbessern({ ...r, name: 'e' + Date.now().toString(36), titel: name.slice(0, 40), symbole: undefined, ...(fuer ? { fuer } : {}) }, bild, nochmal); };
-  const karte = (r, text) => { const u = K.uri(Kern.svg(r, true)), b = el('button', { className: 'entwurf', onclick: () => { if (!waehl) return nimm(r); for (const x of wahl.querySelectorAll('.entwurf')) x.setAttribute('aria-pressed', x === b); waehl(r, u); } }, el('img', { src: u, alt: '' }), text); if (waehl) b.setAttribute('aria-pressed', ist(r)); return b; };
+  const karte = (r, text) => { const u = K.eilig(r), b = el('button', { className: 'entwurf', onclick: () => { if (!waehl) return nimm(r); for (const x of wahl.querySelectorAll('.entwurf')) x.setAttribute('aria-pressed', x === b); waehl(r, u); } }, el('img', { src: u, alt: '' }), text); if (waehl) b.setAttribute('aria-pressed', ist(r)); return b; };
   let Z = null; try { const d = await punkte(bild); await pause(); Z = Vorlage.zerlegen(d, GROSS); } catch { /* unten */ }
   const gesehen = new Set(); let n = 0;
   for (const s of stile) for (const [i, art] of s.arten.entries()) {
