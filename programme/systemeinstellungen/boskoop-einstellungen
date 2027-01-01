@@ -5763,6 +5763,10 @@ def bereich_bildschirmschoner(fenster):
         xset(SS, "/saver/idle-activation/enabled", "bool", v > 0)
         if v:
             xset(SS, "/saver/idle-activation/delay", "int", v)
+            # Die Energieverwaltung stellt nach jedem Wachhalten (Film, Claude, Download) das Zeitlimit von X11 auf
+            # diese Werte zurueck. Bei 0 startet der Bildschirmschoner danach nie mehr, darum gleich mitstellen.
+            for q in ("ac", "battery"):
+                xset("xfce4-power-manager", "/xfce4-power-manager/blank-on-" + q, "int", v)
     s.pack_start(gruppe(auswahl(_("Bildschirmschoner starten bei Inaktivität nach"), opts, delay, setzen)),
                  False, False, 0)
     # Motiv: boskoops eigener Schoner zuerst; mode 0 = nur schwarz, 2 = ein bestimmtes Motiv
