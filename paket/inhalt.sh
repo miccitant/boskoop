@@ -601,6 +601,13 @@ put $ZA/boskoop-zwischenablage.service  usr/lib/systemd/user/boskoop-zwischenabl
 mkdir -p "$R/usr/lib/systemd/user/default.target.wants"
 ln -sf ../boskoop-zwischenablage.path "$R/usr/lib/systemd/user/default.target.wants/boskoop-zwischenablage.path"
 
+# Text vom iPhone per Kurzbefehl: der Socket wird erst beim Einrichten eingeschaltet
+put $ZA/boskoop-iphone-kopieren          usr/local/bin/boskoop-iphone-kopieren 755
+put $ZA/boskoop-iphone-kopieren.socket   usr/lib/systemd/user/boskoop-iphone-kopieren.socket 644
+put $ZA/boskoop-iphone-kopieren.service  usr/lib/systemd/user/boskoop-iphone-kopieren.service 644
+put $ZA/kurzbefehl-de.shortcut           usr/share/boskoop/iphone/kurzbefehl-de.shortcut 644
+put $ZA/kurzbefehl-en.shortcut           usr/share/boskoop/iphone/kurzbefehl-en.shortcut 644
+
 # ---------- iPhone anstecken: Fotos importieren (thunar-volman autophoto) ----------
 IF=$C/programme/iphone-fotos
 put $IF/boskoop-iphone-fotos          usr/local/bin/boskoop-iphone-fotos 755

@@ -75,7 +75,7 @@ d["freigaben"] += [
 ]
 json.dump(d, open(sys.argv[1], "w"))
 PY
-ja "fremde Liste: Brauchbares bleibt, der Rest faellt weg" '[ "$(liste "d[\"gut\"][\"regeln\"], d[\"gut\"][\"name\"], d[\"gut\"][\"pfad\"], sorted(k for k in d if k not in (\"kdeconnect\", \"brieftaube\", \"brieftaube-iphone\", \"airplay\"))")" = "['"'"'4000/tcp'"'"', '"'"'4001/udp'"'"'] Gut /opt/gut/gut ['"'"'gut'"'"', '"'"'ohne-regeln'"'"']" ]'
+ja "fremde Liste: Brauchbares bleibt, der Rest faellt weg" '[ "$(liste "d[\"gut\"][\"regeln\"], d[\"gut\"][\"name\"], d[\"gut\"][\"pfad\"], sorted(k for k in d if k not in (\"kdeconnect\", \"brieftaube\", \"brieftaube-iphone\", \"iphone-kopieren\", \"airplay\"))")" = "['"'"'4000/tcp'"'"', '"'"'4001/udp'"'"'] Gut /opt/gut/gut ['"'"'gut'"'"', '"'"'ohne-regeln'"'"']" ]'
 ja "fremde Liste: ohne Regeln und nicht an" '[ "$(liste "d[\"ohne-regeln\"][\"regeln\"], d[\"ohne-regeln\"][\"an\"], \"pfad\" in d[\"ohne-regeln\"]")" = "[] False False" ]'
 : > $T/ufw.log
 ja "fremde Liste: aus geht ohne Absturz" '$H aus gut && grep -q "^delete allow in on wlp3s0 from 192.168.0.0/16 to any port 4001 proto udp$" $T/ufw.log'

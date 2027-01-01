@@ -11,6 +11,7 @@ private Netze), nur solange das Fenster offen ist, mit einem zufaelligen Schlues
   boskoop-brieftaube-iphone --senden DATEI…  gleich "Zum iPhone schicken" mit diesen Dateien
   boskoop-brieftaube-iphone --empfangen      gleich "Vom iPhone empfangen"
   boskoop-brieftaube-iphone --app            gleich "Brieftaube aufs iPhone"
+  boskoop-brieftaube-iphone --kopieren       Text vom iPhone kopieren per Doppeltippen einrichten
   boskoop-brieftaube-iphone --test-server    nur den Server (Konsole), zum Testen
 """
 import gettext
@@ -244,6 +245,52 @@ def seite_holen(mac, dateien):
                     "unter": html.escape(_("Brieftaube von boskoop · nur in deinem WLAN")), "inhalt": "".join(teile)}
 
 
+KURZBEFEHL = {"de": "An boskoop kopieren", "en": "Copy to boskoop"}
+KURZBEFEHL_JS = """<script>
+const feld = document.getElementById('adresse'), knopf = document.getElementById('kopieren');
+knopf.addEventListener('click', () => {
+  feld.focus(); feld.setSelectionRange(0, feld.value.length);
+  knopf.textContent = document.execCommand('copy') ? %(ja)s : %(nein)s; feld.blur();
+});
+</script>"""
+
+
+def kurzbefehl_datei():
+    """(Name am iPhone, Pfad) des signierten Kurzbefehls in der Sprache dieses Macs (programme/zwischenablage)"""
+    sp = "de" if SPRACHE == "de" else "en"
+    for o in ("/usr/share/boskoop/iphone", os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "zwischenablage")):
+        p = os.path.join(o, "kurzbefehl-%s.shortcut" % sp)
+        if os.path.exists(p):
+            return KURZBEFEHL[sp], p
+    return KURZBEFEHL[sp], None
+
+
+def seite_kopieren(mac, adresse):
+    name = kurzbefehl_datei()[0]
+
+    def karte(titel, text, knopf=""):
+        return '<div class="karte"><b>%s</b><p class="hinweis" style="margin:6px 0 12px">%s</p>%s</div>' % (
+            html.escape(titel), html.escape(text), knopf)
+    inhalt = karte("1. " + _("Adresse kopieren"), _("Sie gehört nur zu diesem Mac. Gib sie nicht weiter."),
+                   '<input id="adresse" readonly value="%s" style="width:100%%;font-size:16px;margin-bottom:10px">'
+                   '<button class="knopf" id="kopieren">%s</button>' % (html.escape(adresse, quote=True),
+                                                                      html.escape(_("Adresse kopieren"))))
+    inhalt += karte("2. " + _("Kurzbefehl hinzufügen"),
+                    _("Tippe auf „Laden“, öffne die Datei in den Downloads von Safari und tippe auf „Kurzbefehl "
+                      "hinzufügen“. Fragt das iPhone nach der Adresse, setz sie ein."),
+                    '<a class="knopf" href="k/%s.shortcut" download>%s</a>' % (urllib.parse.quote(name),
+                                                                             html.escape(_("Laden"))))
+    inhalt += karte("3. " + _("Aufs Doppeltippen legen"),
+                    _("Einstellungen › Bedienungshilfen › Tippen › Auf Rückseite tippen › Doppeltippen, dann ganz unten "
+                      "„{name}“ wählen.").format(name=name))
+    inhalt += karte("4. " + _("Ausprobieren"),
+                    _("Kopiere einen Text und tippe zweimal fest auf die Rückseite. Beim ersten Mal fragt das iPhone nach "
+                      "dem lokalen Netzwerk, der Zwischenablage und Mitteilungen: erlaube alles."))
+    inhalt += KURZBEFEHL_JS % {"ja": json.dumps("✓ " + _("Kopiert")), "nein": json.dumps(_("Bitte von Hand kopieren"))}
+    return SEITE % {"lang": SPRACHE, "titel": html.escape(_("Kopieren auf „%s“") % mac),
+                    "unter": html.escape(_("Einmal einrichten, dann genügt Doppeltippen.")), "inhalt": inhalt}
+
+
 # ----------------------------------------------------------------------------------- Server
 class Taubenschlag:
     """Kleiner Webserver, nur solange das Fenster offen ist. Rueckmeldungen ueber Funktionen (aus Threads!)."""
@@ -255,6 +302,7 @@ class Taubenschlag:
         self.dateien = []
         self.empfangen_an = False
         self.holen_an = False
+        self.kopieren_adresse = None    # gesetzt, solange die Seite "Mit Doppeltippen kopieren" offen ist
         self.bei_besuch = lambda art: None
         self.bei_fortschritt = lambda name, fertig, gesamt: None
         self.bei_angekommen = lambda pfad: None
@@ -306,16 +354,23 @@ class Taubenschlag:
                     if len(rest) == 2 and rest[0] in ("d", "v") and rest[1].isdigit() \
                             and int(rest[1]) < len(schlag.dateien):
                         return self._datei(schlag.dateien[int(rest[1])], rest[0] == "d")
+                if art == "kopieren" and schlag.kopieren_adresse:
+                    if not rest:
+                        schlag.bei_besuch("kopieren")
+                        return self._antwort(200, seite_kopieren(schlag.mac, schlag.kopieren_adresse))
+                    datei = kurzbefehl_datei()[1]
+                    if len(rest) == 2 and rest[0] == "k" and datei:
+                        return self._datei(datei, True, kurzbefehl_datei()[0] + ".shortcut")
                 return self._antwort(404, "<h1>404</h1>")
 
-            def _datei(self, p, herunterladen):
+            def _datei(self, p, herunterladen, name=None):
                 try:
                     f = open(p, "rb")
                     g = os.fstat(f.fileno()).st_size
                 except OSError:
                     return self._antwort(404, "<h1>404</h1>")
                 with f:
-                    name = os.path.basename(p)
+                    name = name or os.path.basename(p)
                     self.send_response(200)
                     self.send_header("Content-Type", mimetypes.guess_type(name)[0] or "application/octet-stream")
                     self.send_header("Content-Length", str(g))
@@ -573,6 +628,9 @@ def fenster(start=None, dateien=None):
         ("app", "phone", _("Brieftaube aufs iPhone holen"),
          _("Mit der kostenlosen App LocalSend geht es ohne QR-Code, in beide Richtungen.")),
     ]
+    if shutil.which("boskoop-iphone-kopieren") and kurzbefehl_datei()[1]:
+        eintraege.append(("kopieren", "edit-paste", _("Text mit Doppeltippen kopieren"),
+                          _("Am iPhone kopieren, zweimal auf die Rückseite tippen, am Mac einsetzen.")))
     for key, sym, titel, text in eintraege:
         row = Gtk.ListBoxRow()
         row.ziel = key
@@ -624,6 +682,8 @@ def fenster(start=None, dateien=None):
                 emp_status.set_text(_("Das iPhone ist verbunden. Wähle dort die Fotos aus."))
             elif art == "holen":
                 send_status.set_text(_("Das iPhone ist verbunden."))
+            elif art == "kopieren":
+                kop_status.set_text(_("Das iPhone ist verbunden. Weiter geht es dort."))
             return False
         GLib.idle_add(ui)
 
@@ -731,6 +791,38 @@ def fenster(start=None, dateien=None):
                                      "Du findest sie im App Store von boskoop."), "unter"), False, False, 0)
     stack.add_named(app_box, "app")
 
+    # ------------------------------------------------------------------ Text mit Doppeltippen kopieren
+    kop_box, kop_innen = seite(_("Text mit Doppeltippen kopieren"),
+                               _("Am iPhone kopieren, zweimal auf die Rückseite tippen, am Mac einsetzen."))
+    kop_qr_platz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    kop_innen.pack_start(kop_qr_platz, False, False, 0)
+    kop_innen.pack_start(schritte([
+        _("Öffne am iPhone die Kamera und richte sie auf den QR-Code."),
+        _("Tippe auf den gelben Link und folge den vier Schritten in Safari. Das machst du nur einmal."),
+        _("Ab dann: Text kopieren, zweimal auf die Rückseite tippen, hier mit ⌘V einsetzen."),
+    ]), False, False, 0)
+    kop_status = label("", "unter")
+    kop_innen.pack_start(kop_status, False, False, 0)
+    kop_innen.pack_start(label(_("Das geht ab iPhone 8 und nur im Zuhause-Netz. Der Text wird dort unverschlüsselt "
+                                 "übertragen, nimm es also nicht für Passwörter."), "unter"), False, False, 0)
+    kop_innen.pack_start(netz_hinweis(), False, False, 0)
+    kop_aus = Gtk.Button(label=_("Abschalten"))
+    kop_aus.set_halign(Gtk.Align.CENTER)
+    kop_innen.pack_start(kop_aus, False, False, 0)
+    stack.add_named(kop_box, "kopieren")
+
+    def kopieren_befehl(was):
+        try:
+            e = subprocess.run(["boskoop-iphone-kopieren", was], capture_output=True, text=True, timeout=20)
+            return e.stdout.strip() if e.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    def kopieren_abschalten(_b):
+        kopieren_befehl("aus")
+        zeigen("start")
+    kop_aus.connect("clicked", kopieren_abschalten)
+
     # ------------------------------------------------------------------ Umschalten
     def qr_setzen(platz, art):
         for c in platz.get_children():
@@ -744,7 +836,8 @@ def fenster(start=None, dateien=None):
                 platz.pack_start(label(_("Kein Netz: verbinde diesen Mac mit deinem WLAN, dann erscheint "
                                          "hier der QR-Code."), "unter"), False, False, 0)
                 GLib.timeout_add_seconds(3, lambda: (qr_setzen(platz, art), False)[1]
-                                         if stack.get_visible_child_name() in ("empfangen", "senden") else False)
+                                         if stack.get_visible_child_name() in ("empfangen", "senden", "kopieren")
+                                         else False)
             else:
                 platz.pack_start(qr_bild(url), False, False, 0)
                 a = label(url, "adresse", xalign=0.5)
@@ -755,11 +848,17 @@ def fenster(start=None, dateien=None):
     def zeigen(name):
         schlag.empfangen_an = name == "empfangen"
         schlag.holen_an = name == "senden"
+        schlag.kopieren_adresse = kopieren_befehl("an") if name == "kopieren" else None
         if name == "empfangen":
             qr_setzen(emp_qr_platz, "bringen")
         elif name == "senden":
             qr_setzen(send_qr_platz, "holen")
             send_auffrischen()
+        elif name == "kopieren":
+            kop_status.set_text("" if schlag.kopieren_adresse else _("Das Einschalten hat nicht geklappt. Hat ein "
+                                "anderer Benutzer dieses Macs es schon eingerichtet?"))
+            qr_setzen(kop_qr_platz, "kopieren")
+            kop_qr_platz.set_visible(bool(schlag.kopieren_adresse))
         stack.set_transition_type(Gtk.StackTransitionType.NONE if ruhig else (
             Gtk.StackTransitionType.SLIDE_RIGHT if name == "start" else Gtk.StackTransitionType.SLIDE_LEFT))
         stack.set_visible_child_name(name)
@@ -792,6 +891,8 @@ def main():
         fenster("empfangen")
     elif a and a[0] == "--app":
         fenster("app")
+    elif a and a[0] == "--kopieren":
+        fenster("kopieren")
     else:
         fenster()
 

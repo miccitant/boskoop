@@ -49,6 +49,8 @@ VORGABEN = [
     {"id": "brieftaube", "name": "Brieftaube", "programm": "localsend_app", "regeln": ["53317"]},
     {"id": "brieftaube-iphone", "name": "Brieftaube (iPhone)", "programm": "boskoop-brieftaube-iphone",
      "regeln": ["53318/tcp"]},
+    {"id": "iphone-kopieren", "name": "Vom iPhone kopieren", "programm": "boskoop-iphone-kopieren",
+     "regeln": ["53319/tcp"]},
     {"id": "airplay", "name": "AirPlay", "programm": "pipewire", "regeln": ["6001:6002/udp"]},
 ]
 
