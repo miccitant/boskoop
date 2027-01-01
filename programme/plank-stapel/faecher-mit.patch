@@ -1,0 +1,424 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -339,6 +339,9 @@ namespace Plank
+ 				(DrawValuesFunc) post_process_draw_values);
+ 			
+ 			background_rect = position_manager.get_background_region ();
++			
++			// boskoop: an open stack (fan, grid) goes along with its icon
++			StackWindow.dock_moved (controller);
+ 		}
+ 		
+ 		/**
+--- lib/HideManager.vala
++++ lib/HideManager.vala
+@@ -440,8 +440,11 @@ namespace Plank
+ 			if (x != known.x || y != known.y) {
+ 				follow_still = 0U;
+ 				update_hovered_with_coords (x, y);
+-				if (!Hovered)
++				if (!Hovered) {
++					// while a stack is open the dock may not hear that the pointer left: no icon stays highlighted
++					controller.window.update_hovered (x, y);
+ 					return false;
++				}
+ 				controller.renderer.update_local_cursor (x, y);
+ 				controller.window.update_hovered (x, y);
+ 				follow_led = true;
+@@ -460,6 +463,27 @@ namespace Plank
+ 			return false;
+ 		}
+ 		
++		/**
++		 * boskoop: an open stack holds the pointer and gets the dock's motion events; it passes them on here,
++		 * so the magnification runs as smoothly as without it.
++		 *
++		 * @param x_root the pointer's x position on the screen
++		 * @param y_root the pointer's y position on the screen
++		 */
++		public void pointer_moved (int x_root, int y_root)
++		{
++			var win_rect = controller.position_manager.get_dock_window_region ();
++			var x = x_root - win_rect.x;
++			var y = y_root - win_rect.y;
++			
++			var was_hovered = Hovered;
++			update_hovered_with_coords (x, y);
++			if (Hovered)
++				controller.renderer.update_local_cursor (x, y);
++			if (Hovered || was_hovered)
++				controller.window.update_hovered (x, y);
++		}
++		
+ 		/**
+ 		 * Checks to see if the dock is being hovered by the mouse cursor.
+ 		 *
+@@ -686,6 +710,13 @@ namespace Plank
+ 			if ((bool) event.send_event)
+ 				return Gdk.EVENT_PROPAGATE;
+ 			
++			// boskoop: an opening stack (fan, grid) takes the pointer, which looks like leaving the dock although it is
++			// still there: look where it really is, so the magnification stays and goes on
++			if (StackWindow.is_showing ()) {
++				update_hovered ();
++				return Gdk.EVENT_PROPAGATE;
++			}
++			
+ 			if (Hovered)
+ 				update_hovered_with_coords (-1, -1);
+ 			
+--- lib/Items/FileDockItem.vala
++++ lib/Items/FileDockItem.vala
+@@ -172,6 +172,12 @@ namespace Plank
+ 		 */
+ 		protected override void draw_icon (Surface surface)
+ 		{
++			if (stack_open) {
++				unowned DockController? dock = get_dock ();
++				Stack.draw_open_icon (surface, dock != null ? dock.position_manager.Position : Gtk.PositionType.BOTTOM);
++				return;
++			}
++			
+ 			if (is_valid () && OwnedFile.is_native () && OwnedFile.query_file_type (0) == FileType.DIRECTORY) {
+ 				if (Stack.get_setting (Prefs.Launcher, "display", Stack.DISPLAY_STACK) == Stack.DISPLAY_STACK)
+ 					Stack.draw_stack_icon (surface, OwnedFile, Prefs.Launcher);
+@@ -332,6 +338,19 @@ namespace Plank
+ 			return parent;
+ 		}
+ 		
++		bool stack_open = false;
++		
++		/**
++		 * boskoop: while its fan or grid is open the dock icon is an arrow to the dock (click closes), like on the Mac.
++		 */
++		internal void set_stack_open (bool open)
++		{
++			if (stack_open == open)
++				return;
++			stack_open = open;
++			reset_icon_buffer ();
++		}
++		
+ 		/**
+ 		 * boskoop: show the folder like a macOS stack (fan, grid or list).
+ 		 */
+@@ -796,6 +815,43 @@ namespace Plank
+ 			}
+ 		}
+ 		
++		/**
++		 * The dock icon while the stack is open: a tile with an arrow that points to the screen edge.
++		 */
++		public static void draw_open_icon (Surface surface, Gtk.PositionType position)
++		{
++			unowned Cairo.Context cr = surface.Context;
++			var s = (double) int.min (surface.Width, surface.Height);
++			cr.save ();
++			cr.translate (surface.Width / 2.0, surface.Height / 2.0);
++			
++			var tile = s * 0.86;
++			var line = double.max (1.0, s / 64.0);
++			rounded (cr, -tile / 2, -tile / 2, tile, tile, tile * 0.23);
++			cr.set_source_rgba (0.17, 0.17, 0.18, 0.88);
++			cr.fill ();
++			rounded (cr, -tile / 2 + line / 2, -tile / 2 + line / 2, tile - line, tile - line, tile * 0.23 - line / 2);
++			cr.set_source_rgba (1, 1, 1, 0.22);
++			cr.set_line_width (line);
++			cr.stroke ();
++			
++			switch (position) {
++			case Gtk.PositionType.LEFT: cr.rotate (Math.PI_2); break;
++			case Gtk.PositionType.TOP: cr.rotate (Math.PI); break;
++			case Gtk.PositionType.RIGHT: cr.rotate (-Math.PI_2); break;
++			default: break;
++			}
++			cr.move_to (-s * 0.19, -s * 0.085);
++			cr.line_to (0, s * 0.105);
++			cr.line_to (s * 0.19, -s * 0.085);
++			cr.set_line_width (s * 0.085);
++			cr.set_line_cap (Cairo.LineCap.ROUND);
++			cr.set_line_join (Cairo.LineJoin.ROUND);
++			cr.set_source_rgba (1, 1, 1, 0.95);
++			cr.stroke ();
++			cr.restore ();
++		}
++		
+ 		public static void paint_icon (Cairo.Context cr, string icon, double x, double y, int size, int scale)
+ 		{
+ 			var s = DrawingService.load_icon_for_scale (icon, size * scale, size * scale, scale);
+@@ -822,6 +878,22 @@ namespace Plank
+ 	 */
+ 	internal class StackWindow : Gtk.Window
+ 	{
++		static unowned StackWindow? current = null;
++		
++		public static bool is_showing ()
++		{
++			return current != null;
++		}
++		
++		/**
++		 * The dock calls this for every frame it draws: fan and grid stay on their icon while the magnification moves it.
++		 */
++		public static void dock_moved (DockController controller)
++		{
++			if (current != null && current.controller == controller)
++				current.follow_dock ();
++		}
++		
+ 		const int FAN_ICON = 48;
+ 		const int FAN_STEP = 54;
+ 		const int FAN_LABEL_MAX = 230;
+@@ -861,6 +933,15 @@ namespace Plank
+ 		Gtk.Box content;
+ 		int arrow_x = 0;
+ 		
++		// where the window is, and the pointer while it is over the fan
++		int pos_x = 0;
++		int pos_y = 0;
++		int win_w = 0;
++		int win_h = 0;
++		bool pointer_over = false;
++		double pointer_x;
++		double pointer_y;
++		
+ 		File? drag_file = null;
+ 		ulong dock_press_id = 0;
+ 		
+@@ -918,6 +999,13 @@ namespace Plank
+ 				return false;
+ 			});
+ 			
++			motion_notify_event.connect ((e) => {
++				controller.hide_manager.pointer_moved ((int) e.x_root, (int) e.y_root);
++				return false;
++			});
++			
++			current = this;
++			item.set_stack_open (true);
+ 			show_all ();
+ 			grab ();
+ 		}
+@@ -969,7 +1057,10 @@ namespace Plank
+ 			if (closing)
+ 				return;
+ 			closing = true;
++			if (current == this)
++				current = null;
+ 			Stack.note_closed (item);
++			item.set_stack_open (false);
+ 			if (dock_press_id != 0)
+ 				controller.window.disconnect (dock_press_id);
+ 			var w = get_window ();
+@@ -983,6 +1074,13 @@ namespace Plank
+ 			});
+ 		}
+ 		
++		// we hold the pointer: events over the dock come here too, with coordinates of the dock's window
++		void to_local (double x_root, double y_root, out double x, out double y)
++		{
++			x = x_root - pos_x;
++			y = y_root - pos_y;
++		}
++		
+ 		bool outside (double x, double y)
+ 		{
+ 			Gtk.Allocation a;
+@@ -1003,6 +1101,35 @@ namespace Plank
+ 			controller.position_manager.get_menu_position (item, req, out x, out y);
+ 			cx = x + 1;
+ 			top = y + 2;
++			// the hover region is cut to whole pixels twice; the exact centre keeps the fan from trembling
++			if (controller.position_manager.is_horizontal_dock ())
++				cx = (int) Math.round (controller.position_manager.get_dock_window_region ().x
++					+ controller.position_manager.get_draw_value_for_item (item).center.x);
++		}
++		
++		void place_at (int x, int y)
++		{
++			pos_x = x;
++			pos_y = y;
++			move (x, y);
++		}
++		
++		void follow_dock ()
++		{
++			// not under a pressed button, and not once the dock has dropped the item
++			if (closing || pressed >= 0 || !controller.VisibleItems.contains (item))
++				return;
++			
++			var old_x = pos_x;
++			var old_y = pos_y;
++			if (fan)
++				place_fan ();
++			else
++				place_grid ();
++			
++			// the fan slid along under a resting pointer: highlight what is there now
++			if (fan && pointer_over && (pos_x != old_x || pos_y != old_y))
++				hover_fan (pointer_x - pos_x, pointer_y - pos_y);
+ 		}
+ 		
+ 		Gdk.Rectangle monitor_area ()
+@@ -1039,12 +1166,9 @@ namespace Plank
+ 			set_size_request (width, height);
+ 			resize (width, height);
+ 			
+-			int cx, top;
+-			dock_icon_center (out cx, out top);
+-			var area = monitor_area ();
+-			var x = cx - (fan_icon_x + FAN_ICON / 2);
+-			x = int.max (area.x, int.min (x, area.x + area.width - width));
+-			move (x, top - height);
++			win_w = width;
++			win_h = height;
++			place_fan ();
+ 			
+ 			anim_start = GLib.get_monotonic_time ();
+ 			add_tick_callback ((w, clock) => {
+@@ -1056,7 +1180,9 @@ namespace Plank
+ 			
+ 			draw.connect (draw_fan);
+ 			motion_notify_event.connect ((e) => {
+-				if (pressed >= 0 && Gtk.drag_check_threshold (this, (int) press_x, (int) press_y, (int) e.x, (int) e.y)) {
++				double x, y;
++				to_local (e.x_root, e.y_root, out x, out y);
++				if (pressed >= 0 && Gtk.drag_check_threshold (this, (int) press_x, (int) press_y, (int) x, (int) y)) {
+ 					drag_file = entries[pressed].file;
+ 					pressed = -1;
+ 					var targets = new Gtk.TargetList (null);
+@@ -1070,38 +1196,40 @@ namespace Plank
+ 					}
+ 					return true;
+ 				}
+-				var h = hit_fan (e.x, e.y);
+-				var mb = more_rect.width > 0 && inside (more_rect, e.x, e.y);
+-				if (h != hovered || mb != more_button_hovered) {
+-					hovered = h;
+-					more_button_hovered = mb;
+-					queue_draw ();
+-				}
++				pointer_over = !outside (x, y);
++				pointer_x = e.x_root;
++				pointer_y = e.y_root;
++				hover_fan (x, y);
+ 				return false;
+ 			});
+ 			leave_notify_event.connect (() => {
++				pointer_over = false;
+ 				hovered = -1;
+ 				more_button_hovered = false;
+ 				queue_draw ();
+ 				return false;
+ 			});
+ 			button_press_event.connect ((e) => {
+-				if (outside (e.x, e.y)) {
++				double x, y;
++				to_local (e.x_root, e.y_root, out x, out y);
++				if (outside (x, y)) {
+ 					close_stack ();
+ 					return true;
+ 				}
+-				pressed = hit_fan (e.x, e.y);
+-				press_x = e.x;
+-				press_y = e.y;
++				pressed = hit_fan (x, y);
++				press_x = x;
++				press_y = y;
+ 				return true;
+ 			});
+ 			button_release_event.connect ((e) => {
+-				var h = hit_fan (e.x, e.y);
+-				if (more_rect.width > 0 && inside (more_rect, e.x, e.y)) {
++				double x, y;
++				to_local (e.x_root, e.y_root, out x, out y);
++				var h = hit_fan (x, y);
++				if (more_rect.width > 0 && inside (more_rect, x, y)) {
+ 					open_file (root);
+ 				} else if (h >= 0 && h == pressed) {
+ 					open_file (entries[h].file);
+-				} else if (h < 0 && !outside (e.x, e.y) && pressed < 0) {
++				} else if (h < 0 && !outside (x, y) && pressed < 0) {
+ 					close_stack ();
+ 				}
+ 				pressed = -1;
+@@ -1109,6 +1237,28 @@ namespace Plank
+ 			});
+ 		}
+ 		
++		void place_fan ()
++		{
++			int cx, top;
++			dock_icon_center (out cx, out top);
++			var area = monitor_area ();
++			var x = cx - (fan_icon_x + FAN_ICON / 2);
++			x = int.max (area.x, int.min (x, area.x + area.width - win_w));
++			if (x != pos_x || top - win_h != pos_y)
++				place_at (x, top - win_h);
++		}
++		
++		void hover_fan (double x, double y)
++		{
++			var h = hit_fan (x, y);
++			var mb = more_rect.width > 0 && inside (more_rect, x, y);
++			if (h != hovered || mb != more_button_hovered) {
++				hovered = h;
++				more_button_hovered = mb;
++				queue_draw ();
++			}
++		}
++		
+ 		string entries_index_icon (File f)
+ 		{
+ 			foreach (var e in entries)
+@@ -1229,7 +1379,9 @@ namespace Plank
+ 			add (content);
+ 			draw.connect (draw_bubble);
+ 			button_press_event.connect ((e) => {
+-				if (outside (e.x, e.y)) {
++				double x, y;
++				to_local (e.x_root, e.y_root, out x, out y);
++				if (outside (x, y)) {
+ 					close_stack ();
+ 					return true;
+ 				}
+@@ -1312,6 +1464,11 @@ namespace Plank
+ 			content.pack_start (foot, false, false, 0);
+ 			
+ 			content.show_all ();
++			Gtk.Requisition min, nat;
++			get_preferred_size (out min, out nat);
++			win_w = nat.width;
++			win_h = nat.height;
++			resize (win_w, win_h);
+ 			place_grid ();
+ 		}
+ 		
+@@ -1363,19 +1520,17 @@ namespace Plank
+ 		
+ 		void place_grid ()
+ 		{
+-			Gtk.Requisition min, nat;
+-			get_preferred_size (out min, out nat);
+-			var width = nat.width;
+-			var height = nat.height;
+-			resize (width, height);
+ 			int cx, top;
+ 			dock_icon_center (out cx, out top);
+ 			var area = monitor_area ();
+-			var x = cx - width / 2;
+-			x = int.max (area.x + 4, int.min (x, area.x + area.width - width - 4));
+-			arrow_x = cx - x;
+-			move (x, top - height);
+-			queue_draw ();
++			var x = cx - win_w / 2;
++			x = int.max (area.x + 4, int.min (x, area.x + area.width - win_w - 4));
++			if (arrow_x != cx - x) {
++				arrow_x = cx - x;
++				queue_draw ();
++			}
++			if (x != pos_x || top - win_h != pos_y)
++				place_at (x, top - win_h);
+ 		}
+ 		
+ 		bool draw_bubble (Cairo.Context cr)

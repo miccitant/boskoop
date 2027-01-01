@@ -70,6 +70,10 @@ Starter auf dem Schreibtisch, kommen weiter einfach in den Papierkorb.
 - `zeiger-folgen.patch`: Beim Verschieben eines Fensters (Zeiger mit vier Pfeilen) hält der Fenstermanager die Maus fest,
   das Dock bekommt keine Bewegungen. Es kam zwar hoch, blieb aber an einer Stelle vergrößert. Jetzt sieht es nach, wo der
   Zeiger ist, solange er über dem Dock steht (ruht er, nur etwa 3-mal pro Sekunde), und Lupe und Name folgen ihm.
+- `faecher-mit.patch`: Solange ein Stapel als Fächer oder Raster offen ist, zeigt sein Dock-Symbol wie am Mac einen Pfeil
+  nach unten (Klick schließt). Fächer und Raster bleiben über dem Symbol, auch wenn die Lupe es verschiebt. Der offene
+  Stapel hält die Maus fest und bekommt deshalb auch die Bewegungen über dem Dock; er reicht sie weiter, damit die Lupe
+  flüssig läuft, und rechnet Klicks immer in seine eigenen Koordinaten um.
 - `gerade-hoch.patch`: Das ausgeblendete Dock kommt gerade hoch, die Lupe beginnt erst, wenn es oben ist. Vorher schob
   sie die Symbole schon beim Hochfahren zur Seite, das Dock schien schräg hereinzurutschen.
 - `bildschirme.patch`: rückt ein Bildschirm nur an eine andere Stelle, geht das Dock mit. Vorher blieb es mit
