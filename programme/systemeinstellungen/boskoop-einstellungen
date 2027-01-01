@@ -3362,6 +3362,12 @@ def zwischenablage_gruppe(fenster):
 
     def zeigen(*reihen, fuss=None):
         leeren()
+        if have("boskoop-iphone-kopieren"):
+            reihen += (zeile(_("Vom iPhone mit Doppeltippen"),
+                             knopf(_("Einrichten …"), lambda: start("boskoop-brieftaube-iphone", "--kopieren")),
+                             unter=_("Text am iPhone kopieren, zweimal auf die Rückseite tippen, hier einsetzen. "
+                                     "Ohne App."),
+                             kachel=Kachel("blau", "phone-symbolic", 24)),)
         g = gruppe(*reihen, titel=titel, fuss=fuss)
         kasten.pack_start(g, False, False, 0)
         kasten.reorder_child(g, 0)
@@ -3425,8 +3431,8 @@ def zwischenablage_gruppe(fenster):
                                 kachel=Kachel("orange", "dialog-warning-symbolic", 24)))
         zeigen(*reihen, fuss=_(
             "Text auf einem Gerät kopieren, auf dem anderen einsetzen, nur zwischen gekoppelten Geräten im selben WLAN. "
-            "Aus KeePassXC kopierte Passwörter bleiben auf diesem Mac. Am iPhone muss die App „KDE Connect“ offen "
-            "sein; zum Senden dort auf „Push Local Clipboard“ tippen."))
+            "Aus KeePassXC kopierte Passwörter bleiben auf diesem Mac. Damit am iPhone etwas ankommt, muss dort die App "
+            "„KDE Connect“ offen sein."))
         return False
 
     def arbeit():
@@ -9460,6 +9466,7 @@ def recht_dialog(fenster, recht, liste):
 FIREWALL = os.environ.get("BOSKOOP_FIREWALL", "/usr/local/sbin/boskoop-firewall")
 FIREWALL_FRAGE_CONF = os.path.join(HOME, ".config/boskoop/firewall-frage.conf")
 FIREWALL_SYMBOL = {"kdeconnect": "kdeconnect", "brieftaube": "localsend", "brieftaube-iphone": "localsend",
+                   "iphone-kopieren": "phone",
                    "airplay": "audio-speakers", "ordner-teilen": "folder-remote", "drucker-teilen": "printer"}
 
 
