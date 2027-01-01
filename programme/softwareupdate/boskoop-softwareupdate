@@ -26,6 +26,7 @@ CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.
 MERKER = os.path.join(CACHE, "softwareupdate-melder.json")
 ERSTE_PAUSE = int(os.environ.get("BOSKOOP_MELDER_PAUSE", "900"))     # 15 min nach der Anmeldung
 ABSTAND = 6 * 3600                                                    # dann alle 6 Stunden
+FLATPAK_ABSTAND = 23 * 3600                                            # Flatpak-Pflege einmal am Tag
 ERNEUT = 24 * 3600                                                    # dieselben Updates hoechstens 1x am Tag melden
 
 
@@ -220,6 +221,45 @@ def laeuft_gerade():
     return False
 
 
+def am_strom():
+    """Haengt der Mac am Strom? Ohne Netzteil-Anzeige (Mac mini, iMac): ja."""
+    basis = os.environ.get("BOSKOOP_STROM", "/sys/class/power_supply")
+    netzteile = []
+    try:
+        for n in os.listdir(basis):
+            try:
+                if open(os.path.join(basis, n, "type")).read().strip() == "Mains":
+                    netzteile.append(open(os.path.join(basis, n, "online")).read().strip() == "1")
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return any(netzteile) or not netzteile
+
+
+def flatpak_pflege(m):
+    """Was sonst Mints Aktualisierungsverwaltung im Hintergrund tat, solange sie mitlief: einmal am Tag, nur am
+    Strom, unbenutzte Flatpak-Teile entfernen und (bei "Automatisch aktualisieren") Flatpaks aktualisieren."""
+    if time.time() - m.get("flatpak_um", 0) < FLATPAK_ABSTAND or not shutil.which("flatpak") or not am_strom():
+        return
+    m["flatpak_um"] = int(time.time())
+    merker_schreiben(m)
+    befehle = [["uninstall", "--unused"]]
+    try:
+        r = subprocess.run(["gsettings", "get", "com.linuxmint.updates", "auto-update-flatpaks"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=10)
+        if r.stdout.strip() == "true":
+            befehle.append(["update"])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for b in befehle:
+        try:        # --noninteractive: nie ein Passwortfenster aus dem Nichts
+            subprocess.run(["nice", "-n", "19", "flatpak"] + b + ["-y", "--noninteractive"], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3600)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
 def runde():
     m = merker_lesen()
     # 1. Neustart nach einem Update (auch nach automatischen) einmal pro Systemstart anbieten
@@ -233,6 +273,7 @@ def runde():
     # 2. Neue Updates melden
     if laeuft_gerade():
         return
+    flatpak_pflege(m)
     erg = suchen(ohne_passwort())
     if not erg:
         return

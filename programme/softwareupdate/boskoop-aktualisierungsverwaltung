@@ -1,0 +1,124 @@
+#!/usr/bin/python3
+"""boskoop-aktualisierungsverwaltung: Mints Aktualisierungsverwaltung ohne Symbol oben rechts.
+
+Fuer Fortgeschrittene bleibt Mints Programm da (Softwareupdate > "Erweitert ...", Lupe, Obstkorb). Von sich aus
+laesst es aber nach dem Schliessen ein Symbol in der Menueleiste zurueck, sobald es Updates gibt; eine Einstellung
+dagegen hat es nicht ("hide-systray" gilt nur, wenn alles aktuell ist). Hier laeuft dasselbe, unveraenderte
+Programm ohne Symbol und beendet sich, wenn sein Fenster zu ist.
+"""
+import os
+import runpy
+import signal
+import subprocess
+import sys
+import time
+
+MINT = os.environ.get("BOSKOOP_MINTUPDATE", "/usr/lib/linuxmint/mintUpdate/mintUpdate.py")
+MINT_NAME = "mintUpdate"        # so nennt sich das laufende Programm (setproctitle)
+
+
+class KeinSymbol:
+    """Nimmt alles an, was Mint mit dem Symbol macht, und zeigt nichts."""
+
+    def __init__(self, *_a, **_k):
+        pass
+
+    def __getattr__(self, _name):
+        return lambda *_a, **_k: None
+
+
+def kinder(pid):
+    """Laeuft von diesem Programm aus noch etwas (Installation, Passwortfenster ...)?"""
+    return subprocess.run(["pgrep", "-P", str(pid)], stdout=subprocess.DEVNULL, check=False).returncode == 0
+
+
+def fenster_offen():
+    try:
+        r = subprocess.run(["wmctrl", "-lx"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return True             # im Zweifel nichts beenden
+    return "mintupdate" in r.stdout.lower()
+
+
+def laufende():
+    r = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", MINT_NAME], stdout=subprocess.PIPE, text=True,
+                       check=False)
+    return [int(p) for p in r.stdout.split()]
+
+
+def alte_beenden():
+    """Eine noch unsichtbar laufende Aktualisierungsverwaltung (mit Symbol) beenden. False: sie ist in Gebrauch."""
+    pids = laufende()
+    if not pids:
+        return True
+    if fenster_offen() or any(kinder(p) for p in pids):
+        return False
+    for p in pids:
+        try:
+            os.kill(p, signal.SIGTERM)
+        except OSError:
+            pass
+    for _i in range(30):
+        if not laufende():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def beenden_wenn_zu():
+    """Ist das letzte Fenster zu und nichts mehr in Arbeit, endet das Programm."""
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, GObject, Gtk
+    wartet = [False]
+
+    def nachsehen():
+        if any(w.get_visible() and w.get_window_type() == Gtk.WindowType.TOPLEVEL
+               for w in Gtk.Window.list_toplevels()):
+            wartet[0] = False
+            return False
+        if kinder(os.getpid()):
+            return True         # gleich noch einmal
+        os._exit(0)
+
+    def versteckt(w, *_a):
+        if isinstance(w, Gtk.Window) and w.get_window_type() == Gtk.WindowType.TOPLEVEL and not wartet[0]:
+            wartet[0] = True
+            GLib.timeout_add_seconds(2, nachsehen)
+        return True             # Haken behalten
+
+    GObject.add_emission_hook(Gtk.Widget, "hide", versteckt)
+
+
+def main():
+    if not alte_beenden():
+        os.execvp("mintupdate", ["mintupdate"])         # holt das offene Fenster nach vorn
+    # vor GTK: daraus wird die Fensterklasse, an der Dock und Cmd+Tab das Programm erkennen
+    sys.argv = [MINT, "show"]
+    sys.path[0] = os.path.dirname(MINT)
+    try:
+        import gi
+        gi.require_version("XApp", "1.0")
+        from gi.repository import XApp
+        XApp.StatusIcon = KeinSymbol
+        beenden_wenn_zu()
+    except Exception as e:  # noqa: BLE001 - dann lieber mit Symbol als gar nicht
+        print("boskoop-aktualisierungsverwaltung: %s" % e, file=sys.stderr)
+        os.execvp("mintupdate", ["mintupdate"])
+
+    # Hat Mint sich selbst aktualisiert, startet es sich neu: wieder ueber uns, sonst waere das Symbol da
+    echtes_execv = os.execv
+    ich = os.path.abspath(__file__)
+
+    def execv(pfad, args):
+        if any(str(a).endswith("mintUpdate.py") for a in args):
+            pfad, args = sys.executable, [sys.executable, ich]
+        echtes_execv(pfad, args)
+    os.execv = execv
+
+    runpy.run_path(MINT, run_name="__main__")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

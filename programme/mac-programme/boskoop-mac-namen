@@ -85,6 +85,7 @@ TABELLE = [
         # "Softwareupdate" ist seit boskoop-softwareupdate die Seite in den Systemeinstellungen (ein Klick);
         # Mints Aktualisierungsverwaltung bleibt fuer Fortgeschrittene unter ihrem eigenen Namen
         name=("Update Manager", "Aktualisierungsverwaltung"), klasse="MintUpdate.py",
+        befehl="boskoop-aktualisierungsverwaltung",      # dasselbe Programm, ohne Symbol oben rechts
         such="Aktualisierungsverwaltung;Update Manager;erweitert;advanced;")),
 ]
 
@@ -111,6 +112,8 @@ def aendern(text, a):
             weg.append("NoDisplay")
         if "klasse" in a:
             weg.append("StartupWMClass")
+        if "befehl" in a:
+            weg.append("Exec")
         rest = [z for z in rest if not any(re.match(r"%s(\[[^]]*\])?=" % k, z) for k in weg)]
         neu = []
         if "name" in a:
@@ -122,6 +125,8 @@ def aendern(text, a):
         if "klasse" in a:
             # Fensterklasse, damit ⌘Tab und Dock das Fenster dem Programm zuordnen (Name und scharfes Symbol)
             neu.append("StartupWMClass=" + a["klasse"])
+        if "befehl" in a:
+            neu.append("Exec=" + a["befehl"])
         if "such" in a:
             def wert(schl):
                 pos = next((j for j, z in enumerate(rest) if z.startswith(schl + "=")), None)

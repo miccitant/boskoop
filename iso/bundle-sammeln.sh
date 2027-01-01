@@ -82,6 +82,9 @@ find "$K/.config/autostart" -maxdepth 1 -type f ! -name "*.desktop" -delete 2>/d
 find "$K/.config/autostart" -mindepth 1 -maxdepth 1 ! -name 'Toshy_*' -delete
 # Mints Systemberichte-Symbol "(i)" startet in neuen Konten nicht
 printf '[Desktop Entry]\nType=Application\nName=System Reports\nExec=mintreport-tray\nHidden=true\n' > "$K/.config/autostart/mintreport.desktop"
+# Mints Aktualisierungsverwaltung auch nicht: ihr Symbol oben rechts oeffnete das alte Fenster statt boskoops
+# Softwareupdate (meldet Updates selbst). Bestehende Konten: nachruesten/schritte/99-update-symbol-weg.sh
+printf '[Desktop Entry]\nType=Application\nName=Update Manager\nExec=mintupdate-launcher\nHidden=true\n' > "$K/.config/autostart/mintupdate.desktop"
 # Persoenliche Autostarts aus dem Referenz-Konto (Leise/Power startet systemweit aus /etc/xdg/autostart;
 # eine gleichnamige Datei im Benutzerordner wuerde sie verdecken)
 rm -f  "$K/.config/autostart/leise-leiste.desktop" "$K/.config/autostart/sperre-nach-strom.desktop"
@@ -197,7 +200,8 @@ show-applet=false
 plugin-list=['!StatusIcon', '!ShowConnected']
 
 # Alte Aktualisierungsverwaltung: kein Hakerl "alles aktuell" mehr oben rechts (boskoop hat das Softwareupdate
-# in den Systemeinstellungen). Mints eigene Einstellung; das Symbol kommt nur noch bei Updates oder Fehlern.
+# in den Systemeinstellungen). Mints eigene Einstellung; bei Updates kaeme das Symbol trotzdem, darum startet
+# mintupdate in neuen Konten gar nicht mit (siehe oben, autostart/mintupdate.desktop).
 [com/linuxmint/updates]
 hide-systray=true
 # Ihr Willkommensfenster ginge in jedem neuen Konto nach ein paar Minuten von selbst auf
