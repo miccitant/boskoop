@@ -57,7 +57,7 @@ Die vorige Fassung jedes Pakets bleibt zusätzlich im Pool, damit niemand währe
 ## Was man als Entwickler tun muss
 
 - **Patch ändern:** Kennung in `programme/<ordner>/deb-bauen.sh` (`NEU=$V+stapel26`) **und** in
-  `programme/updatefest/boskoop-wache` erhöhen. Nach dem Merge baut der Workflow das Paket, Nutzer bekommen es
+  `programme/updatefest/boskoop-wache` erhöhen (`sh programme/updatefest/pruefen-wache.sh` vergleicht beide, auch im PR). Nach dem Merge baut der Workflow das Paket, Nutzer bekommen es
   mit dem nächsten Update.
 - **Neues angepasstes Paket:** eine Zeile `bewachen <schlüssel> "Name" <paket> <kennung> <ordner>/deb-bauen.sh
   <bauwerkzeuge…>` in `boskoop-wache` (und `<schlüssel>=an` in `wache.conf`). Das ist die einzige Liste:

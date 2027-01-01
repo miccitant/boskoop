@@ -52,6 +52,7 @@ jobs:
           command -v apt-ftparchive >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q apt-utils; }
           python3 paket/freigabe.py pruefen
           python3 paket/pruefen-freigabe.py
+          sh programme/updatefest/pruefen-wache.sh
 
   angepasst:
     # jedes angepasste Paket in einem echten Linux-Mint-22.3-System bauen (gleiche Bibliotheken wie bei den Nutzern)
