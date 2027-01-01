@@ -1,0 +1,7 @@
+[Unit]
+Description=boskoop: Text vom iPhone in die Zwischenablage legen
+
+[Service]
+ExecStart=/usr/local/bin/boskoop-iphone-kopieren dienst
+# xclip haelt den Text danach weiter bereit
+KillMode=process

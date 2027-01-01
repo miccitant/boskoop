@@ -1,0 +1,157 @@
+#!/usr/bin/python3 -I
+"""Vom iPhone auf diesen Mac kopieren, ohne dass am iPhone eine App offen sein muss: Ein Kurzbefehl (Doppeltippen auf
+die Rueckseite) schickt den Text der iPhone-Zwischenablage hierher, hier liegt er dann in der Zwischenablage.
+
+KDE Connect kann das nicht, weil iOS seine App im Hintergrund anhaelt. Es laeuft nichts mit: systemd wartet am Port
+53319 (boskoop-iphone-kopieren.socket, erst nach dem Einrichten) und startet dieses Programm nur, wenn etwas kommt.
+Erreichbar nur im Zuhause-Netz (boskoop-firewall), nur mit dem geheimen Schluessel in der Adresse, und nur zum
+Hineinlegen: Auslesen kann man die Zwischenablage darueber nicht.
+
+  boskoop-iphone-kopieren an       einrichten, gibt die Adresse fuer den Kurzbefehl aus
+  boskoop-iphone-kopieren adresse  Adresse noch einmal (Fehler 1, wenn aus)
+  boskoop-iphone-kopieren aus      abschalten; die alte Adresse gilt nie wieder
+  boskoop-iphone-kopieren dienst   (startet systemd)
+"""
+import gettext
+import json
+import os
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+ORDNER = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "boskoop")
+DATEI = os.path.join(ORDNER, "iphone-kopieren.schluessel")
+PORT = 53319
+SOCKEL = "boskoop-iphone-kopieren.socket"
+GROESSTE = 1024 * 1024      # Bytes
+RUHE = 10                   # Sekunden ohne Anfrage, dann beendet sich der Dienst
+
+_s = next((w.split(":")[0].split("_")[0].split(".")[0] for w in
+           (os.environ.get(v, "") for v in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")) if w), "en")
+_ = (gettext.NullTranslations() if _s == "de" else gettext.translation(
+    "boskoop", os.environ.get("BOSKOOP_LOCALEDIR", "/usr/share/locale"), [_s, "en"], fallback=True)).gettext
+
+
+def schluessel():
+    try:
+        with open(DATEI, encoding="ascii") as f:
+            s = f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return s if re.fullmatch(r"[A-Za-z0-9_-]{20,64}", s) else None
+
+
+def adresse(s):
+    # Name statt IP-Adresse: die aendert sich, der Name nicht (avahi)
+    return "http://%s.local:%d/%s" % (socket.gethostname().split(".")[0], PORT, s)
+
+
+def an():
+    s = schluessel()
+    if not s:
+        s = secrets.token_urlsafe(24)
+        os.makedirs(ORDNER, exist_ok=True)
+        with os.fdopen(os.open(DATEI, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(s + "\n")
+    if subprocess.run(["systemctl", "--user", "enable", "--now", SOCKEL], stdout=subprocess.DEVNULL).returncode:
+        return 1
+    print(adresse(s))
+    return 0
+
+
+def aus():
+    subprocess.run(["systemctl", "--user", "disable", "--now", SOCKEL, "boskoop-iphone-kopieren.service"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        os.unlink(DATEI)
+    except FileNotFoundError:
+        pass
+    return 0
+
+
+def einlegen(text):
+    """xclip bleibt im Hintergrund, bis jemand etwas Neues kopiert (so arbeitet die Zwischenablage unter X11)"""
+    return subprocess.run(["xclip", "-i", "-selection", "clipboard"], input=text.encode("utf-8"), timeout=5,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+class Anfrage(BaseHTTPRequestHandler):
+    timeout = 5                     # wer nicht weiterschickt, haelt niemanden auf
+    server_version, sys_version = "boskoop", ""
+
+    def log_message(self, *_a):
+        pass
+
+    def antwort(self, code, text=""):
+        b = text.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(b)
+        self.close_connection = True
+
+    def do_POST(self):
+        s = schluessel()
+        if not s or not secrets.compare_digest(self.path.encode("utf-8", "replace"), ("/" + s).encode()):
+            return self.antwort(404)
+        laenge = self.headers.get("Content-Length", "")
+        if not re.fullmatch(r"[0-9]{1,9}", laenge):
+            return self.antwort(411)
+        if int(laenge) > GROESSTE:
+            return self.antwort(413, _("Der Text ist zu lang."))
+        try:
+            text = json.loads(self.rfile.read(int(laenge)).decode("utf-8"))["text"]
+            text = text.replace("\0", "")
+            text.encode("utf-8")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return self.antwort(400, _("Damit kann boskoop nichts anfangen."))
+        if not text:
+            return self.antwort(200, _("Am iPhone ist kein Text kopiert."))
+        try:
+            gut = einlegen(text)
+        except (OSError, subprocess.SubprocessError):
+            gut = False
+        if not gut:
+            return self.antwort(500, _("Das Einlegen am Mac hat nicht geklappt."))
+        return self.antwort(200, _("Kopiert. Am Mac mit ⌘V einsetzen."))
+
+
+def dienst():
+    if os.environ.get("LISTEN_FDS") != "1" or os.environ.get("LISTEN_PID") != str(os.getpid()):
+        print("nur fuer systemd", file=sys.stderr)
+        return 2
+    srv = HTTPServer(("", 0), Anfrage, bind_and_activate=False)
+    srv.socket.close()
+    srv.socket = socket.socket(fileno=3)
+    srv.timeout = RUHE
+    letzte = [time.monotonic()]
+    srv.process_request = lambda r, a, alt=srv.process_request: (alt(r, a), letzte.__setitem__(0, time.monotonic()))
+    while time.monotonic() - letzte[0] < RUHE:
+        srv.handle_request()
+    return 0
+
+
+def main(a):
+    if a == ["an"]:
+        return an()
+    if a == ["aus"]:
+        return aus()
+    if a == ["dienst"]:
+        return dienst()
+    if a == ["adresse"]:
+        s = schluessel()
+        if s:
+            print(adresse(s))
+        return 0 if s else 1
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
