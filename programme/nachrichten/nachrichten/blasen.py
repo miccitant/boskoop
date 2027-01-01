@@ -77,7 +77,7 @@ class Blase(Gtk.Box):
             cr.close_path()
             cr.restore()
             if self.text.von_mir:
-                f = farbe(self, "theme_selected_bg_color", "#0a84ff")
+                f = farbe(self, "post_blau", "#0b74ee")
                 cr.set_source_rgba(f.red, f.green, f.blue, 1)
             else:
                 f = farbe(self, "theme_fg_color", "#000000")

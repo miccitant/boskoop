@@ -14,6 +14,8 @@ from . import dienst  # noqa: E402
 from .text import _, DEUTSCH, NAME  # noqa: E402
 
 CSS = b"""
+@define-color placeholder_text_color mix(@theme_fg_color, @theme_base_color, 0.48);   /* das Thema nimmt dafuer Orange */
+@define-color post_blau #0b74ee;      /* eigene Blasen immer blau, auch bei grauer Akzentfarbe: weisse Schrift bleibt lesbar */
 .nachrichten .links { background-color: alpha(@theme_fg_color, 0.045); border-right: 1px solid alpha(@theme_fg_color, 0.10); }
 .nachrichten .oben { padding: 8px 10px; }
 .nachrichten .oben entry { min-height: 26px; border-radius: 8px; }
@@ -23,6 +25,8 @@ CSS = b"""
 .nachrichten .links list { background-color: transparent; }
 .nachrichten .links row { border-radius: 9px; margin: 1px 8px; padding: 8px 8px 8px 4px; }
 .nachrichten .links row:selected, .nachrichten .treffer row:selected { background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color; }
+.nachrichten .links row:selected label, .nachrichten .treffer row:selected label, .nachrichten .rund.gewaehlt label {
     color: @theme_selected_fg_color; }
 .nachrichten .links .name { font-weight: 600; }
 .nachrichten .klein { font-size: 0.9em; opacity: 0.68; }
@@ -41,9 +45,9 @@ CSS = b"""
 .nachrichten .verlauf { padding: 10px 16px 6px 16px; }
 .nachrichten .zeit { font-size: 0.84em; opacity: 0.55; padding: 12px 0 8px 0; }
 .nachrichten .wer { font-size: 0.84em; opacity: 0.6; padding: 2px 10px 2px 18px; }
-.nachrichten .blase.ich label { color: @theme_selected_fg_color; }
-.nachrichten .blase.ich label link { color: @theme_selected_fg_color; text-decoration-line: underline; }
-.nachrichten .blase.ich label selection { background-color: alpha(white, 0.35); color: @theme_selected_fg_color; }
+.nachrichten .blase.ich label { color: white; }
+.nachrichten .blase.ich label link { color: white; text-decoration-line: underline; }
+.nachrichten .blase.ich label selection { background-color: alpha(white, 0.35); color: white; }
 .nachrichten .blase.leer label { opacity: 0.65; font-style: italic; }
 .nachrichten .blase.unterwegs { opacity: 0.62; }
 .nachrichten .blase.gross label { font-size: 3em; }
@@ -56,7 +60,7 @@ CSS = b"""
 .nachrichten .schreibfeld textview, .nachrichten .schreibfeld textview text { background-color: transparent; }
 .nachrichten .schreibfeld button { padding: 2px 6px; min-height: 0; border-radius: 99px; }
 .nachrichten .senden { padding: 0; min-width: 30px; min-height: 30px; border-radius: 99px; background-image: none; border: none;
-    box-shadow: none; background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; margin-bottom: 2px; }
+    box-shadow: none; background-color: @post_blau; color: white; margin-bottom: 2px; }
 .nachrichten .senden:disabled { background-color: alpha(@theme_fg_color, 0.14); color: alpha(@theme_fg_color, 0.45); }
 .nachrichten .treffer { background-color: @theme_base_color; border: 1px solid alpha(@theme_fg_color, 0.16);
     border-radius: 9px; padding: 4px; }

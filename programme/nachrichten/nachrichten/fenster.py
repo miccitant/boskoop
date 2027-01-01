@@ -54,7 +54,7 @@ class Zeile(Gtk.ListBoxRow):
 
     def _punkt(self, w, cr):
         if self.u.neu:
-            f = w.get_style_context().lookup_color("theme_selected_bg_color")[1]
+            f = w.get_style_context().lookup_color("post_blau")[1]
             cr.set_source_rgb(f.red, f.green, f.blue)
             cr.arc(5, 5, 4.5, 0, 6.2832)
             cr.fill()

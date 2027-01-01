@@ -120,7 +120,7 @@ class Falsch:
 
     def __init__(self):
         self.rufe, self.fehler = [], None
-        self.stand = {"api_version": 2, "map": True, "pbap": True, "ancs": False, "storage_state": "unlocked", "initializing": False,
+        self.stand = {"api_version": 2, "map": True, "pbap": True, "ancs": False, "storage_state": "ready", "initializing": False,
                       "storage_policy": "encrypted", "history_retention_days": 30, "otp_autocopy": False, "contact_photos": False,
                       "contacts_only_notifications": False, "notification_policy": "messages", "phone_battery_level": 82}
         viele = [n("Nachricht Nummer %d" % i, 9000 - i, i % 3 == 0) for i in range(200)]
@@ -418,7 +418,7 @@ falsch.stand.update(map=True, storage_state="locked")
 falsch.melde("StatusChanged")
 laufen(0.4)
 ok("gesperrt" in f.banner_text.get_text(), "gesperrter Verlauf lässt sich entsperren")
-falsch.stand["storage_state"] = "unlocked"
+falsch.stand["storage_state"] = "ready"
 falsch.melde("StatusChanged")
 laufen(0.4)
 ok(not f.banner.get_visible(), "ist alles gut, steht nichts da")
