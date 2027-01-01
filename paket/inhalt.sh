@@ -586,6 +586,14 @@ ln -sf ../boskoop-airplay.service "$R/usr/lib/systemd/user/pipewire.service.want
 put $C/programme/airplay/boskoop-airplay-kennung  usr/local/sbin/boskoop-airplay-kennung 755
 put $C/programme/airplay/99boskoop-airplay  etc/apt/apt.conf.d/99boskoop-airplay 644
 
+# ---------- Gemeinsame Zwischenablage (KDE Connect): Passwoerter bleiben auf dem Geraet ----------
+ZA=$C/programme/zwischenablage
+put $ZA/boskoop-zwischenablage          usr/local/bin/boskoop-zwischenablage 755
+put $ZA/boskoop-zwischenablage.path     usr/lib/systemd/user/boskoop-zwischenablage.path 644
+put $ZA/boskoop-zwischenablage.service  usr/lib/systemd/user/boskoop-zwischenablage.service 644
+mkdir -p "$R/usr/lib/systemd/user/default.target.wants"
+ln -sf ../boskoop-zwischenablage.path "$R/usr/lib/systemd/user/default.target.wants/boskoop-zwischenablage.path"
+
 # ---------- iPhone anstecken: Fotos importieren (thunar-volman autophoto) ----------
 IF=$C/programme/iphone-fotos
 put $IF/boskoop-iphone-fotos          usr/local/bin/boskoop-iphone-fotos 755

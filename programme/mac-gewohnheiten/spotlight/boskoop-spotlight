@@ -542,7 +542,8 @@ MAC_BEGRIFFE = [
     ("Pixelmator", "Photoshop;Bildbearbeitung", ["org.gimp.GIMP.desktop", "gimp.desktop", "~GIMP"], None, None),
     ("Tipps;Tips", "Tour", ["willkommen.desktop"], None, None),
     ("Wiederherstellung;macOS-Wiederherstellung;Recovery;macOS Recovery", "", ["boskoop-rettung.desktop"], None, None),
-    ("Handoff;Allgemeine Zwischenablage;Universal Clipboard", "", ["org.kde.kdeconnect.app.desktop", "~KDE Connect"], None, None),
+    ("Handoff;Allgemeine Zwischenablage;Universal Clipboard", "Gemeinsame Zwischenablage;Shared Clipboard;KDE Connect",
+     [_E_ + "allgemein/freigaben"], ("Sharing", "Teilen"), None),
     ("Energiesparmodus;Stromsparmodus;Low Power Mode", "Lüfter;Fan", ["leise-power.desktop"], None, None),
     ("Optimiertes Laden;Optimized Battery Charging", "Ladelimit;Charge Limit", ["akku-limit.desktop"], None, None),
     # Seiten der Systemeinstellungen, wie am Mac

@@ -3300,6 +3300,153 @@ def heimnetz_gruppen(s, fenster):
                 kachel=Kachel("orange", "dialog-warning-symbolic", 24))), False, False, 0)
 
 
+ZWISCHENABLAGE = "boskoop-zwischenablage"
+
+
+def zwischenablage_gruppe(fenster):
+    """Auf einem Geraet kopieren, auf dem anderen einsetzen (KDE Connect, siehe programme/zwischenablage)"""
+    kasten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    titel = _("Gemeinsame Zwischenablage")
+    meldung = label("", "dim fuss", wrap=True)
+    stand = {"liste": None, "netz": None, "laeuft": False, "weg": False, "umsehen": True, "runde": 0}
+
+    def leeren():
+        for k in kasten.get_children():
+            if k is not meldung:
+                k.destroy()
+
+    def zeigen(*reihen, fuss=None):
+        leeren()
+        g = gruppe(*reihen, titel=titel, fuss=fuss)
+        kasten.pack_start(g, False, False, 0)
+        kasten.reorder_child(g, 0)
+        g.show_all()
+
+    def tun(*args):
+        meldung.set_text("")
+
+        def fertig(geklappt):
+            if not geklappt:
+                meldung.set_text(_("Das hat nicht geklappt. Ist das andere Gerät an und im selben WLAN?"))
+            lesen()
+        nacheinander("zwischenablage", args, lambda: ok(ZWISCHENABLAGE, *args), fertig)
+
+    def geraet(d):
+        g = d["id"]
+        bild = Kachel("blau", {"phone": "phone-symbolic", "smartphone": "phone-symbolic", "tablet": "tablet-symbolic",
+                               "laptop": "computer-laptop-symbolic"}.get(d["art"], "computer-symbolic"), 24)
+        # Den Schluessel zeigen nur Computer, am iPhone steht er nicht
+        pruefe = "" if d["art"] in ("phone", "smartphone", "tablet") or not d["schluessel"] else \
+            " " + _("Auf beiden muss stehen: {schluessel}").format(schluessel=d["schluessel"])
+        if d["gekoppelt"]:
+            sw = Gtk.Switch()
+            sw.set_active(d["teilen"])
+            sw.set_valign(Gtk.Align.CENTER)
+            sw.connect("notify::active", lambda w, _p: tun("teilen", g, "an" if w.get_active() else "aus"))
+            weg = knopf(_("Entkoppeln"), lambda: tun("trennen", g))
+            h = Gtk.Box(spacing=10)
+            h.pack_start(weg, False, False, 0)
+            h.pack_start(sw, False, False, 0)
+            return zeile(d["name"], h, unter=_("Verbunden") if d["da"] else _("Gerade nicht erreichbar"), kachel=bild)
+        if d["will_koppeln"]:
+            h = Gtk.Box(spacing=6)
+            h.pack_start(knopf(_("Ablehnen"), lambda: tun("ablehnen", g)), False, False, 0)
+            h.pack_start(knopf(_("Koppeln"), lambda: tun("annehmen", g), "suggested-action"), False, False, 0)
+            return zeile(d["name"], h, unter=_("Möchte sich koppeln.") + pruefe, kachel=bild)
+        if d["angefragt"]:
+            return zeile(d["name"], knopf(_("Abbrechen"), lambda: tun("ablehnen", g)),
+                         unter=_("Jetzt am anderen Gerät bestätigen.") + pruefe, kachel=bild)
+        return zeile(d["name"], knopf(_("Koppeln"), lambda: tun("koppeln", g)), unter=_("In der Nähe"), kachel=bild)
+
+    def gelesen(e):
+        stand["laeuft"] = False
+        if stand["weg"]:
+            return False
+        geraete, netz = e or (None, None)
+        if (geraete, netz) == (stand["liste"], stand["netz"]) and stand["liste"] is not None:
+            return False
+        stand["liste"], stand["netz"] = geraete, netz
+        reihen = [geraet(d) for d in geraete or []]
+        if geraete is None:
+            reihen = [zeile(_("KDE Connect antwortet gerade nicht"), unter=_("boskoop versucht es gleich noch einmal."))]
+        elif not reihen:
+            reihen = [zeile(_("Suche nach Geräten …"),
+                            unter=_("Öffne diese Seite auch am anderen Mac. Am iPhone: die App „KDE Connect“."))]
+        if netz is False:
+            reihen.append(zeile(_("Dieses Netz ist nicht als Zuhause gemerkt"), pfeil=True,
+                                bei_klick=lambda: fenster.zeige("datenschutz"),
+                                unter=_("Darum finden dich andere Geräte hier nicht. Unter Eingehende Verbindungen "
+                                        "kannst du das ändern."),
+                                kachel=Kachel("orange", "dialog-warning-symbolic", 24)))
+        zeigen(*reihen, fuss=_(
+            "Text auf einem Gerät kopieren, auf dem anderen einsetzen, nur zwischen gekoppelten Geräten im selben WLAN. "
+            "Aus KeePassXC kopierte Passwörter bleiben auf diesem Mac. Am iPhone muss die App „KDE Connect“ offen "
+            "sein; zum Senden dort auf „Push Local Clipboard“ tippen."))
+        return False
+
+    def arbeit():
+        umsehen, stand["umsehen"] = stand["umsehen"], False
+        stand["runde"] += 1
+        try:
+            geraete = json.loads(run(ZWISCHENABLAGE, "liste", *(["--umsehen"] if stand["runde"] % 5 == 1 else []), timeout=15))
+        except ValueError:
+            geraete = None
+        netz = stand["netz"]
+        if umsehen and os.path.exists(FIREWALL):
+            try:
+                netze = json.loads(run(FIREWALL, "liste", timeout=20) or "{}").get("netze", [])
+                netz = any(n.get("zuhause") for n in netze) if netze else None
+            except (ValueError, AttributeError):
+                pass
+        return geraete, netz
+
+    def lesen():
+        if stand["weg"]:
+            return False
+        if not stand["laeuft"] and kasten.get_mapped():
+            stand["laeuft"] = True
+            im_hintergrund(arbeit, gelesen)
+        return True
+
+    def anfangen():
+        def sichtbar(_w=None):
+            stand["umsehen"] = True
+            lesen()
+        zeigen(zeile(_("Suche nach Geräten …")))
+        kasten.connect_after("map", sichtbar)
+        sichtbar()
+        GLib.timeout_add(3000, lesen)
+
+    def laden():
+        zeigen(zeile(_("KDE Connect wird geladen …"), unter=_("Das dauert meist ein bis zwei Minuten.")))
+
+        def fertig(geklappt):
+            if stand["weg"]:
+                return
+            if geklappt:
+                anfangen()
+            else:
+                meldung.set_text(_("Das Laden hat nicht geklappt. Bist du mit dem Internet verbunden?"))
+                einladen()
+        im_hintergrund(lambda: ok("pkexec", "apt-get", "install", "-y", "kdeconnect", timeout=2400), fertig)
+
+    def einladen():
+        zeigen(zeile(_("Auf einem Gerät kopieren, auf dem anderen einsetzen"),
+                     knopf(_("Einschalten"), lambda: (meldung.set_text(""), laden())),
+                     unter=_("Mit anderen boskoop-Macs von selbst, mit iPhone und macOS über die App „KDE Connect“."),
+                     kachel=Kachel("blau", "edit-paste-symbolic", 24)))
+
+    def zu(_w):
+        stand["weg"] = True
+    kasten.connect("destroy", zu)
+    kasten.pack_end(meldung, False, False, 0)
+    if kann_starten("org.kde.kdeconnect.app", befehle=["kdeconnect-cli"]):
+        anfangen()
+    else:
+        einladen()
+    return kasten
+
+
 def bereich_freigaben(fenster):
     s = seite()
     s.pack_start(gruppe(zeile(_("Gerätename"), wert_label(platform.node()),
@@ -3321,6 +3468,8 @@ def bereich_freigaben(fenster):
                               unter=_("iPhone mit dem Kabel anstecken: neue Fotos kommen in Bilder/iPhone."),
                               kachel=Kachel("orange", "camera-photo-symbolic", 24)),
                         titel=_("Dateien teilen")), False, False, 0)
+    if have(ZWISCHENABLAGE):
+        s.pack_start(zwischenablage_gruppe(fenster), False, False, 0)
     if os.path.exists(HEIMNETZ):
         heimnetz_gruppen(s, fenster)
     return s
