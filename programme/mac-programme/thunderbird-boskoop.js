@@ -11,3 +11,5 @@ pref("mail.provider.suppress_dialog_on_startup", true);
 // (Die Menueleiste im Fenster schaltet boskoop-browser-titelleiste einmal pro Profil ein: Thunderbird hat kein
 // globales Menue oben, und ihre Sichtbarkeit steht nicht in einer Einstellung, sondern in xulstore.json.)
 pref("mail.tabs.drawInTitlebar", false);
+// Rollbalken erst beim Scrollen zeigen wie am Mac, nicht schon bei jeder Mausbewegung (wie in Firefox)
+pref("ui.scrollbarDisplayOnMouseMove", 0);

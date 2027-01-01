@@ -11,6 +11,8 @@ Dazu war `general.smoothScroll` ganz aus (auch fuer Tastatur und Bildlaufleiste)
 - `boskoop-scrollen.js` → `/usr/lib/firefox/defaults/pref/`: Firefox' eigenes Nachscrollen aus (das macht Schwung fuer
   alle Programme gleich) und keine Animation fuer Mausrad-Schritte (`general.smoothScroll.mouseWheel` aus). Mit
   Animation startete jeder Schwung-Schritt bei Tempo null: kurze Pause beim Abheben der Finger.
+- Ebenfalls dort: `ui.scrollbarDisplayOnMouseMove` = 0. Der Rollbalken erscheint erst beim Scrollen, nicht schon bei jeder
+  Mausbewegung (Firefox' eigener Wert am Mac). Solange er unsichtbar ist, holt ihn auch der Zeiger am Rand nicht hervor.
 - `config/root/etc/firefox/policies/policies.json` setzt `general.smoothScroll` nicht mehr auf aus und kommt jetzt
   auch mit dem Paket (vorher nur mit dem ISO).
 
