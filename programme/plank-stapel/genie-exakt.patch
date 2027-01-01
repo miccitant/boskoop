@@ -1,0 +1,301 @@
+--- lib/DockRenderer.vala
++++ lib/DockRenderer.vala
+@@ -38,7 +38,7 @@ namespace Plank
+ 		 * The current opacity of the dock.
+ 		 */
+ 		[CCode (notify = false)]
+-		double opacity { get; private set; }
++		internal double opacity { get; private set; }
+ 		
+ 		/**
+ 		 * The current progress [0.0..1.0] of the zoom-in-animation of the dock.
+@@ -342,6 +342,10 @@ namespace Plank
+ 			
+ 			// boskoop: an open stack (fan, grid) goes along with its icon
+ 			StackWindow.dock_moved (controller);
++			
++			// boskoop: the Genie effect of the window manager aims at the places as they are drawn right now
++			// (magnification, moving neighbours, hidden dock), not at those from some time ago
++			controller.window.publish_places (false);
+ 		}
+ 		
+ 		/**
+@@ -518,6 +522,10 @@ namespace Plank
+ 			}
+ 		}
+ 		
++		// boskoop: as long as the window flies into the dock there is only a gap, then its picture is there at once.
++		// The effect takes 340 ms and then covers the picture for a moment (GENIE_HALTEN_MS in the window manager).
++		const int64 GENIE_ANKUNFT = 350 * 1000;
++		
+ 		/**
+ 		 * boskoop: a thin line (dark and light side by side, visible on any background)
+ 		 */
+@@ -696,13 +704,21 @@ namespace Plank
+ 			// animate addition/removal
+ 			unowned DockContainer? container = item.Container;
+ 			var allow_animation = (screen_is_composited && (container == null || container.AddTime < item.AddTime));
++			// boskoop: minimized windows do not slide in and out themselves, the Genie effect brings and takes them
++			unowned MinimizedWindowDockItem? mitem = (item as MinimizedWindowDockItem);
++			var genie = (mitem != null && MinimizedWindowDockItem.genie
++				&& (item.AddTime > item.RemoveTime || (mitem.Window != null && !mitem.Window.is_minimized ())));
+ 			if (allow_animation && item.AddTime > item.RemoveTime) {
+ 				var move_duration = theme.ItemMoveTime * 1000;
+ 				var move_time = int64.max (0LL, frame_time - item.AddTime);
+ 				if (move_time < move_duration) {
+ 					var move_animation_progress = 1.0 - easing_for_mode (AnimationMode.LINEAR, move_time, move_duration);
+-					draw_value.opacity = easing_for_mode (AnimationMode.EASE_IN_EXPO, move_time, move_duration);
+-					y_offset -= move_animation_progress * (icon_size + position_manager.BottomPadding);
++					if (genie) {
++						draw_value.opacity = (move_time < int64.min (GENIE_ANKUNFT, move_duration) ? 0.0 : 1.0);
++					} else {
++						draw_value.opacity = easing_for_mode (AnimationMode.EASE_IN_EXPO, move_time, move_duration);
++						y_offset -= move_animation_progress * (icon_size + position_manager.BottomPadding);
++					}
+ 					draw_value.show_indicator = false;
+ 					
+ 					// calculate the resulting incremental dynamic-animation-offset used to animate the background-resize and icon-offset
+@@ -715,8 +731,12 @@ namespace Plank
+ 				var move_time = int64.max (0LL, frame_time - item.RemoveTime);
+ 				if (move_time < move_duration) {
+ 					var move_animation_progress = easing_for_mode (AnimationMode.LINEAR, move_time, move_duration);
+-					draw_value.opacity = 1.0 - easing_for_mode (AnimationMode.EASE_OUT_EXPO, move_time, move_duration);
+-					y_offset -= move_animation_progress * (icon_size + position_manager.BottomPadding);
++					if (genie) {
++						draw_value.opacity = 0.0;
++					} else {
++						draw_value.opacity = 1.0 - easing_for_mode (AnimationMode.EASE_OUT_EXPO, move_time, move_duration);
++						y_offset -= move_animation_progress * (icon_size + position_manager.BottomPadding);
++					}
+ 					draw_value.show_indicator = false;
+ 					
+ 					// calculate the resulting incremental dynamic-animation-offset used to animate the background-resize and icon-offset
+--- lib/Items/ApplicationDockItem.vala
++++ lib/Items/ApplicationDockItem.vala
+@@ -24,6 +24,9 @@ namespace Plank
+ 	 */
+ 	public class ApplicationDockItem : DockItem
+ 	{
++		// boskoop: place last reported to the window manager
++		internal Gdk.Rectangle published = {};
++
+ 		// for FDO Desktop Actions
+ 		// see http://standards.freedesktop.org/desktop-entry-spec/desktop-entry-spec-latest.html#extra-actions
+ 		private const string DESKTOP_ACTION_KEY = "Actions";
+--- lib/Items/DockItemProvider.vala
++++ lib/Items/DockItemProvider.vala
+@@ -175,6 +175,12 @@ namespace Plank
+ 		public ulong Xid { get; construct; }
+ 		public unowned Wnck.Window? Window { get { return Wnck.Window.@get (Xid); } }
+ 		
++		// boskoop: tells the window manager a new item (new place) from one left over from the last time
++		public long Serial { get; private set; }
++		public Gdk.Rectangle published = {};
++		// boskoop: the Genie effect brings the window here, or takes it away from here (see DockRenderer)
++		public static bool genie { get; private set; default = false; }
++		
+ 		Gdk.Pixbuf? snapshot = null;
+ 		uint reload_timer_id = 0U;
+ 		int reload_count = 0;
+@@ -184,8 +190,17 @@ namespace Plank
+ 			GLib.Object (Prefs: new DockItemPreferences (), Xid: window.get_xid ());
+ 		}
+ 		
++		public static void check_genie ()
++		{
++			// same switches as in the window manager: "reduce motion" and "minimize effect: linear"
++			var folder = GLib.Path.build_filename (GLib.Environment.get_user_config_dir (), "boskoop");
++			genie = !GLib.FileUtils.test (GLib.Path.build_filename (folder, "kein-genie"), GLib.FileTest.EXISTS)
++				&& !GLib.FileUtils.test (GLib.Path.build_filename (folder, "ablegen-ohne-genie"), GLib.FileTest.EXISTS);
++		}
++		
+ 		construct
+ 		{
++			Serial = (long) (GLib.get_monotonic_time () / 1000);
+ 			if (Window != null) Text = Window.get_name ();
+ 			if (Window != null) Window.name_changed.connect (handle_name_changed);
+ 			// the window manager writes the picture right after unmapping the window
+@@ -539,6 +554,8 @@ namespace Plank
+ 				"boskoop", "minimieren-ins-symbol"), GLib.FileTest.EXISTS);
+ 			// boskoop: a window closed with the red button (app keeps running) gets no item either
+ 			var show = window.is_minimized () && !window.is_skip_tasklist () && !into_icon && !only_closed (window);
++			if (show != (item != null))
++				MinimizedWindowDockItem.check_genie ();
+ 			if (show && item == null)
+ 				add (new MinimizedWindowDockItem (window));
+ 			else if (!show && item != null)
+--- lib/Widgets/DockWindow.vala
++++ lib/Widgets/DockWindow.vala
+@@ -585,98 +585,106 @@ namespace Plank
+ 				
+ 				var region = controller.position_manager.get_icon_geometry (appitem, use_hidden_region);
+ 				WindowControl.update_icon_regions (appitem.App, region);
+-				update_app_symbol_regions (appitem);
+ 			}
+ 			
+-			update_minimized_regions ();
++			into_icon = GLib.FileUtils.test (GLib.Path.build_filename (GLib.Environment.get_user_config_dir (),
++				"boskoop", "minimieren-ins-symbol"), GLib.FileTest.EXISTS);
++			publish_places (true);
++		}
++		
++		/**
++		 * boskoop: icon of an item exactly as it is drawn, on the screen in device pixels (the window manager
++		 * works in those, GDK in logical ones: scale 2 on Retina), with magnification and hide animation
++		 */
++		Gdk.Rectangle drawn_icon_region (Gdk.Window gdk_window, DockItem item)
++		{
++			unowned PositionManager position_manager = controller.position_manager;
++			var region = position_manager.get_draw_value_for_item (item).draw_region;
++			var scale = gdk_window.get_scale_factor ();
++			int win_x, win_y, hide_x = 0, hide_y = 0;
++			gdk_window.get_origin (out win_x, out win_y);
++			if (controller.renderer.opacity == 1.0)
++				position_manager.get_dock_draw_position (out hide_x, out hide_y);
++			return { (region.x + win_x + hide_x) * scale, (region.y + win_y + hide_y) * scale,
++				region.width * scale, region.height * scale };
+ 		}
+ 		
+ 		/**
+ 		 * boskoop: tell the window manager where minimized windows sit in the dock and where the
+-		 * next one will appear, so the Genie effect goes right into its place.
++		 * next one will appear, so the Genie effect goes right into its place. Called for every
++		 * drawn frame, sends only what has changed.
+ 		 */
+-		void update_minimized_regions ()
++		internal void publish_places (bool all)
+ 		{
+ 			unowned Gdk.Window? gdk_window = get_window ();
+ 			if (gdk_window == null)
+ 				return;
+ 			
+ 			unowned X.Display display = Gdk.X11.get_default_xdisplay ();
+-			var place_atom = display.intern_atom ("_BOSKOOP_DOCK_PLATZ", false);
+-			var end_atom = display.intern_atom ("_BOSKOOP_DOCK_ENDE", false);
+ 			unowned PositionManager position_manager = controller.position_manager;
+-			Gdk.Rectangle? last = null;
+ 			DockItem? last_item = null;
+-			// the window manager works in device pixels, GDK in logical ones (scale 2 on Retina)
+-			var scale = gdk_window.get_scale_factor ();
+ 			
+ 			Gdk.error_trap_push ();
++			var place_atom = display.intern_atom ("_BOSKOOP_DOCK_PLATZ", false);
+ 			foreach (var item in controller.VisibleItems) {
+-				var region = position_manager.get_hover_region_for_element (item);
+-				int win_x, win_y;
+-				gdk_window.get_origin (out win_x, out win_y);
+-				region.x = (region.x + win_x) * scale;
+-				region.y = (region.y + win_y) * scale;
+-				region.width *= scale;
+-				region.height *= scale;
+-				if (region.width <= 0 || region.height <= 0)
+-					continue;
+-				last = region;
+ 				last_item = item;
+-				
+ 				unowned MinimizedWindowDockItem? mitem = (item as MinimizedWindowDockItem);
+-				if (mitem != null)
+-					set_rectangle (display, (X.Window) mitem.Xid, place_atom, region);
++				if (mitem != null) {
++					var region = drawn_icon_region (gdk_window, item);
++					if (region != mitem.published && region.width > 0) {
++						mitem.published = region;
++						set_rectangle (display, (X.Window) mitem.Xid, place_atom, region, mitem.Serial);
++					}
++					continue;
++				}
++				unowned ApplicationDockItem? appitem = (item as ApplicationDockItem);
++				if (into_icon && appitem != null && appitem.is_running ())
++					publish_app_icon (display, gdk_window, appitem, all);
+ 			}
+ 			
+-			if (last != null) {
++			if (last_item != null) {
+ 				// boskoop: wohin das neue Minimiert-Symbol wirklich kommt. Es kommt vor den Papierkorb (der bleibt ganz
+ 				// hinten), und ein mittig ausgerichtetes Dock wird dabei breiter und rueckt um ein halbes Symbol nach
+-				// links. Vorher zielte der Genie-Effekt auf den Platz hinter dem Papierkorb und landete daneben.
+-				var next = last;
+-				var trash_last = (last_item != null && last_item.is_fixed_trash ());
+-				var horizontal = position_manager.is_horizontal_dock ();
+-				var size = horizontal ? last.width : last.height;
+-				var shift = 0;
++				// links. Gilt nur fuer die ersten Augenblicke, bis das neue Symbol seinen Platz selbst meldet.
++				var next = drawn_icon_region (gdk_window, last_item);
++				var size = (position_manager.IconSize + position_manager.ItemPadding) * gdk_window.get_scale_factor ();
++				var shift = (last_item.is_fixed_trash () ? 0 : size);
+ 				if (position_manager.Alignment == Gtk.Align.CENTER)
+-					shift = size / 2;
++					shift -= size / 2;
+ 				else if (position_manager.Alignment == Gtk.Align.END)
+-					shift = size;
+-				var start = (horizontal ? last.x : last.y) + (trash_last ? 0 : size) - shift;
+-				if (horizontal)
+-					next.x = start;
++					shift -= size;
++				if (position_manager.is_horizontal_dock ())
++					next.x += shift;
+ 				else
+-					next.y = start;
+-				set_rectangle (display, (X.Window) ((Gdk.X11.Window) gdk_window).get_xid (), end_atom, next);
++					next.y += shift;
++				if (next != published_end && next.width > 0) {
++					published_end = next;
++					set_rectangle (display, (X.Window) ((Gdk.X11.Window) gdk_window).get_xid (),
++						display.intern_atom ("_BOSKOOP_DOCK_ENDE", false), next, 0);
++				}
+ 			}
+ 			Gdk.error_trap_pop_ignored ();
+ 		}
+ 		
++		Gdk.Rectangle published_end = {};
++		// System Settings > Dock: "Minimize windows into application icon"
++		bool into_icon = false;
++		
+ 		/**
+ 		 * boskoop: place of the app icon in device pixels for each of its windows (Genie target when
+ 		 * windows are minimized into the application icon)
+ 		 */
+-		void update_app_symbol_regions (ApplicationDockItem appitem)
++		void publish_app_icon (X.Display display, Gdk.Window gdk_window, ApplicationDockItem appitem, bool all)
+ 		{
+-			unowned Gdk.Window? gdk_window = get_window ();
+-			if (gdk_window == null || appitem.App == null)
++			if (appitem.App == null)
+ 				return;
+-			var region = controller.position_manager.get_hover_region_for_element (appitem);
+-			int win_x, win_y;
+-			gdk_window.get_origin (out win_x, out win_y);
+-			var scale = gdk_window.get_scale_factor ();
+-			region.x = (region.x + win_x) * scale;
+-			region.y = (region.y + win_y) * scale;
+-			region.width *= scale;
+-			region.height *= scale;
+-			if (region.width <= 0 || region.height <= 0)
++			var region = drawn_icon_region (gdk_window, appitem);
++			if (region.width <= 0 || (!all && region == appitem.published))
+ 				return;
+-			unowned X.Display display = Gdk.X11.get_default_xdisplay ();
++			appitem.published = region;
+ 			var atom = display.intern_atom ("_BOSKOOP_DOCK_SYMBOL", false);
+-			Gdk.error_trap_push ();
+ 			foreach (var window in appitem.App.get_windows ())
+-				set_rectangle (display, (X.Window) window.get_xid (), atom, region);
+-			Gdk.error_trap_pop_ignored ();
++				set_rectangle (display, (X.Window) window.get_xid (), atom, region, 0);
+ 		}
+ 		
+ 		/**
+@@ -737,10 +745,10 @@ namespace Plank
+ 			return items;
+ 		}
+ 		
+-		static void set_rectangle (X.Display display, X.Window window, X.Atom atom, Gdk.Rectangle rect)
++		static void set_rectangle (X.Display display, X.Window window, X.Atom atom, Gdk.Rectangle rect, long serial)
+ 		{
+-			long data[4] = { rect.x, rect.y, rect.width, rect.height };
+-			display.change_property (window, atom, X.XA_CARDINAL, 32, X.PropMode.Replace, (uchar[]) data, 4);
++			long data[5] = { rect.x, rect.y, rect.width, rect.height, serial };
++			display.change_property (window, atom, X.XA_CARDINAL, 32, X.PropMode.Replace, (uchar[]) data, 5);
+ 		}
+ 		
+ 		/**

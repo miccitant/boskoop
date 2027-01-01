@@ -1,0 +1,380 @@
+--- src/compositor.c
++++ src/compositor.c
+@@ -169,6 +169,7 @@ struct _CWindow
+     guint32 opacity;
+     guint32 bypass_compositor;
+     gboolean genie_hidden;      /* boskoop: wird gerade aus dem Dock zurueckgeholt */
++    long genie_platz_alt;       /* boskoop: Kennung des letzten Platzes im Dock (ein neuer hat eine andere) */
+     gboolean rand_hidden;       /* boskoop: gleitet gerade vom Bildschirmrand zurueck */
+     gdouble kleiner;            /* boskoop: beim Oeffnen kurz etwas kleiner (0 = normal, 0.06 = 94 %) */
+ };
+@@ -2700,19 +2701,27 @@ is_region_empty (Display *dpy, XserverRegion region)
+  * Abschalten pro Konto: Datei ~/.config/boskoop/kein-genie anlegen. */
+ #define GENIE_MS 340
+ #define GENIE_GEPARKT_MAX 6
++#define GENIE_HALTEN_MS 160     /* so lange liegt das angekommene Bild noch ueber dem Symbol, bis das Dock seines zeigt */
++#define GENIE_UMLENKEN_MS 120   /* vom geschaetzten zum gemeldeten Platz gleiten */
++#define GENIE_STUFEN 4
++#define GENIE_BILD 0.92         /* so viel vom Symbol fuellt das Fensterbild im Dock (plank: draw_icon) */
+ 
+ typedef struct
+ {
+     ScreenInfo *screen_info;
+     Window id;
+     Window client;      /* Programmfenster (fuer Dock-Platz und Vorschau) */
+-    Pixmap pix;
+-    Picture pict;
++    Picture stufe[GENIE_STUFEN];    /* Fensterinhalt, halb, viertel, achtel so gross */
+     gint x, y, w, h;
+-    gdouble tx, ty, tw;
++    gdouble zx, zy, zw, zh;     /* Ziel: genau das Fensterbild im Dock */
++    gdouble ab[4];              /* Abstand geschaetzter - gemeldeter Platz, klingt ab */
++    gint64 gemeldet;            /* ab wann der Platz vom Dock bekannt ist */
++    gboolean ins_bild;          /* dort zeigt das Dock das Fensterbild (sonst Programmsymbol: ausblenden) */
++    XRectangle kasten;          /* zuletzt bemalter Bereich */
+     gint64 start;
+     gboolean reverse;
+     gboolean running;
++    gboolean angekommen;
+ } GenieAnim;
+ 
+ static GList *genie_list = NULL;
+@@ -2754,8 +2763,7 @@ genie_free (GenieAnim *a)
+     if (cw)
+         cw->genie_hidden = FALSE;
+     myDisplayErrorTrapPush (a->screen_info->display_info);
+-    if (a->pict) XRenderFreePicture (dpy, a->pict);
+-    if (a->pix) XFreePixmap (dpy, a->pix);
++    for (gint i = 0; i < GENIE_STUFEN; i++) if (a->stufe[i]) XRenderFreePicture (dpy, a->stufe[i]);
+     myDisplayErrorTrapPopIgnored (a->screen_info->display_info);
+     genie_list = g_list_remove (genie_list, a);
+     g_free (a);
+@@ -2774,7 +2782,7 @@ genie_find (Window id)
+ 
+ /* Rechteck aus einer Eigenschaft (x, y, Breite, Hoehe), die das boskoop-Dock setzt */
+ static gboolean
+-genie_rechteck (ScreenInfo *screen_info, Window w, const char *name, gdouble *x, gdouble *y, gdouble *bw, gdouble *bh)
++genie_rechteck (ScreenInfo *screen_info, Window w, const char *name, gdouble *x, gdouble *y, gdouble *bw, gdouble *bh, long *kennung)
+ {
+     Display *dpy = screen_info->display_info->dpy;
+     Atom atom = XInternAtom (dpy, name, True), typ;
+@@ -2784,13 +2792,14 @@ genie_rechteck (ScreenInfo *screen_info, Window w, const char *name, gdouble *x,
+     gboolean ok = FALSE;
+     if (atom == None || w == None) return FALSE;
+     myDisplayErrorTrapPush (screen_info->display_info);
+-    if (XGetWindowProperty (dpy, w, atom, 0, 4, False, XA_CARDINAL, &typ, &format, &n, &rest, &daten) == Success
+-        && daten && n == 4 && format == 32)
++    if (XGetWindowProperty (dpy, w, atom, 0, 5, False, XA_CARDINAL, &typ, &format, &n, &rest, &daten) == Success
++        && daten && n >= 4 && format == 32)
+     {
+         long *v = (long *) daten;
+         if (v[2] > 0 && v[3] > 0)
+         {
+             *x = v[0]; *y = v[1]; *bw = v[2]; *bh = v[3];
++            if (kennung) *kennung = n > 4 ? v[4] : 0;
+             ok = TRUE;
+         }
+     }
+@@ -2799,8 +2808,19 @@ genie_rechteck (ScreenInfo *screen_info, Window w, const char *name, gdouble *x,
+     return ok;
+ }
+ 
+-/* Ziel: der Platz des Fensters im Dock (das boskoop-Dock legt minimierte Fenster rechts ab):
+- * zurueck aus seinem Symbol, beim Minimieren an das Ende des Docks, wo das neue Symbol erscheint */
++/* das Fensterbild liegt im Symbol (x, y, bw, bh) mittig, mit seinem Seitenverhaeltnis */
++static void
++genie_einpassen (GenieAnim *a, gdouble x, gdouble y, gdouble bw, gdouble bh)
++{
++    /* auf ganze Pixel gerundet wie im Dock */
++    gdouble seite = floor (MIN (bw, bh) * GENIE_BILD), f = seite / MAX (a->w, a->h);
++    a->zw = MAX (1, floor (a->w * f + 0.001)); a->zh = MAX (1, floor (a->h * f + 0.001));
++    a->zx = x + floor ((bw - a->zw) / 2); a->zy = y + floor ((bh - a->zh) / 2);
++}
++
++/* Ziel: genau das Bild des Fensters im Dock. Das boskoop-Dock meldet den Platz bei jedem Bild neu (Vergroesserung,
++ * nachrueckende Nachbarn, ausgeblendetes Dock). Beim Minimieren gibt es das Symbol erst kurz nach dem Start: bis
++ * dahin gilt der geschaetzte Platz, danach gleitet das Ziel auf den echten. */
+ static void
+ genie_target (ScreenInfo *screen_info, GenieAnim *a)
+ {
+@@ -2809,52 +2829,89 @@ genie_target (ScreenInfo *screen_info, GenieAnim *a)
+     gchar *f = g_build_filename (g_get_user_config_dir (), "boskoop", "minimieren-ins-symbol", NULL);
+     gboolean ins_symbol = g_file_test (f, G_FILE_TEST_EXISTS);
+     g_free (f);
++    a->gemeldet = 0;
++    a->ins_bild = FALSE;
+     /* Einstellung "Fenster hinter Programmsymbol minimieren": Ziel ist das Programmsymbol */
+-    if (ins_symbol && genie_rechteck (screen_info, a->client, "_BOSKOOP_DOCK_SYMBOL", &x, &y, &bw, &bh))
++    if (ins_symbol && genie_rechteck (screen_info, a->client, "_BOSKOOP_DOCK_SYMBOL", &x, &y, &bw, &bh, NULL))
+     {
+-        a->tx = x + bw / 2; a->ty = y + bh; a->tw = bw * 0.8;
++        genie_einpassen (a, x, y, bw, bh);
+         return;
+     }
+-    if (a->reverse && genie_rechteck (screen_info, a->client, "_BOSKOOP_DOCK_PLATZ", &x, &y, &bw, &bh))
++    if (a->reverse && genie_rechteck (screen_info, a->client, "_BOSKOOP_DOCK_PLATZ", &x, &y, &bw, &bh, NULL))
+     {
+-        a->tx = x + bw / 2; a->ty = y + bh; a->tw = bw * 0.8;
++        a->ins_bild = TRUE;
++        genie_einpassen (a, x, y, bw, bh);
+         return;
+     }
+     for (l = screen_info->cwindows; l; l = g_list_next (l))
+     {
+         CWindow *d = (CWindow *) l->data;
+         if (d->c && (d->c->type & WINDOW_DOCK) && WIN_IS_VIEWABLE (d)
+-            && genie_rechteck (screen_info, d->c->window, "_BOSKOOP_DOCK_ENDE", &x, &y, &bw, &bh))
++            && genie_rechteck (screen_info, d->c->window, "_BOSKOOP_DOCK_ENDE", &x, &y, &bw, &bh, NULL))
+         {
+-            a->tx = x + bw / 2; a->ty = y + bh; a->tw = bw * 0.8;
++            genie_einpassen (a, x, y, bw, bh);
+             return;
+         }
+     }
+-    a->tx = screen_info->width / 2.0;
+-    a->ty = screen_info->height;
+-    a->tw = 48;
++    genie_einpassen (a, screen_info->width / 2.0 - 24, screen_info->height - 48, 48, 48);
+     for (l = screen_info->cwindows; l; l = g_list_next (l))
+     {
+         CWindow *d = (CWindow *) l->data;
+         if (d->c && (d->c->type & WINDOW_DOCK) && WIN_IS_VIEWABLE (d)
+             && d->attr.y > screen_info->height / 2 && d->attr.width > d->attr.height)
+         {
+-            a->tw = MIN (64, MAX (24, d->attr.height * 0.6));
+-            a->tx = d->attr.x + d->attr.width - d->attr.height * 1.4;
+-            a->ty = d->attr.y + d->attr.height;
++            bw = MIN (64, MAX (24, d->attr.height * 0.6));
++            genie_einpassen (a, d->attr.x + d->attr.width - d->attr.height * 1.4 - bw / 2,
++                             d->attr.y + d->attr.height - bw, bw, bw);
+             return;
+         }
+     }
+ }
+ 
++/* waehrend das Fenster ins Dock fliegt: dem gemeldeten Platz folgen. Liefert TRUE, wenn sich das Ziel bewegt. */
++static gboolean
++genie_folgen (GenieAnim *a, gint64 now)
++{
++    CWindow *cw = find_cwindow_in_screen (a->screen_info, a->id);
++    gdouble x, y, bw, bh, alt[4] = { a->zx, a->zy, a->zw, a->zh }, rest;
++    long kennung = 0;
++    if (a->reverse || !cw
++        || !genie_rechteck (a->screen_info, a->client, "_BOSKOOP_DOCK_PLATZ", &x, &y, &bw, &bh, &kennung)
++        || kennung == 0 || kennung == cw->genie_platz_alt) return FALSE;
++    genie_einpassen (a, x, y, bw, bh);
++    if (!a->gemeldet)
++    {
++        a->gemeldet = now;
++        a->ins_bild = TRUE;
++        a->ab[0] = alt[0] - a->zx; a->ab[1] = alt[1] - a->zy; a->ab[2] = alt[2] - a->zw; a->ab[3] = alt[3] - a->zh;
++    }
++    rest = CLAMP (1.0 - (now - a->gemeldet) / (GENIE_UMLENKEN_MS * 1000.0), 0.0, 1.0);
++    rest = rest * rest * (3 - 2 * rest);
++    /* spaetestens bei der Ankunft genau am Platz */
++    if (now - a->start >= GENIE_MS * 1000) rest = 0;
++    a->zx += rest * a->ab[0]; a->zy += rest * a->ab[1]; a->zw += rest * a->ab[2]; a->zh += rest * a->ab[3];
++    return a->zx != alt[0] || a->zy != alt[1] || a->zw != alt[2] || a->zh != alt[3];
++}
++
+ static void
+ genie_box (GenieAnim *a, XRectangle *r)
+ {
+-    gint x1 = MIN (a->x, (gint) (a->tx - a->tw)), y1 = a->y;
+-    gint x2 = MAX (a->x + a->w, (gint) (a->tx + a->tw)), y2 = MAX (a->y + a->h, (gint) a->ty);
++    gint x1 = (gint) floor (MIN (a->x, a->zx)), y1 = (gint) floor (MIN (a->y, a->zy));
++    gint x2 = (gint) ceil (MAX (a->x + a->w, a->zx + a->zw)), y2 = (gint) ceil (MAX (a->y + a->h, a->zy + a->zh));
+     r->x = x1 - 2; r->y = y1 - 2; r->width = x2 - x1 + 4; r->height = y2 - y1 + 4;
+ }
+ 
++/* den Bereich der Animation neu malen lassen, den alten und (wenn das Ziel sich bewegt) den neuen */
++static void
++genie_neu_malen (GenieAnim *a)
++{
++    XRectangle r[2];
++    r[0] = a->kasten;
++    genie_box (a, &r[1]);
++    a->kasten = r[1];
++    add_damage (a->screen_info, XFixesCreateRegion (a->screen_info->display_info->dpy, r, 2));
++}
++
+ static gboolean
+ genie_tick (gpointer data)
+ {
+@@ -2865,12 +2922,14 @@ genie_tick (gpointer data)
+     for (l = genie_list; l; l = next)
+     {
+         GenieAnim *a = l->data;
+-        XRectangle r;
++        gboolean bewegt;
+         next = g_list_next (l);
+         if (!a->running) continue;
+-        genie_box (a, &r);
+-        add_damage (a->screen_info, XFixesCreateRegion (a->screen_info->display_info->dpy, &r, 1));
+-        if (now - a->start >= GENIE_MS * 1000)
++        bewegt = genie_folgen (a, now);
++        /* angekommen und das Ziel steht still: nichts mehr zu malen, bis es weggenommen wird */
++        if (bewegt || !a->angekommen || now - a->start >= GENIE_MS * 1000 + GENIE_HALTEN_MS * 1000) genie_neu_malen (a);
++        a->angekommen = (now - a->start >= GENIE_MS * 1000);
++        if (now - a->start >= (GENIE_MS + (a->ins_bild && !a->reverse ? GENIE_HALTEN_MS : 0)) * 1000)
+         {
+             a->running = FALSE;
+             if (a->reverse)
+@@ -2898,6 +2957,8 @@ genie_run (GenieAnim *a)
+ {
+     a->start = g_get_monotonic_time ();
+     a->running = TRUE;
++    a->angekommen = FALSE;
++    genie_box (a, &a->kasten);
+     if (!genie_timer) genie_timer = g_timeout_add (12, genie_tick, NULL);
+ }
+ 
+@@ -3020,10 +3081,22 @@ genie_minimize (CWindow *cw)
+     a->client = cw->c->window;
+     a->x = cw->attr.x; a->y = cw->attr.y; a->w = w; a->h = h;
+     myDisplayErrorTrapPush (screen_info->display_info);
+-    a->pix = XCreatePixmap (dpy, screen_info->output, w, h, 32);
+-    a->pict = XRenderCreatePicture (dpy, a->pix, XRenderFindStandardFormat (dpy, PictStandardARGB32), 0, NULL);
+-    XRenderComposite (dpy, PictOpSrc, cw->saved_picture, None, a->pict, 0, 0, 0, 0, 0, 0, w, h);
+-    XRenderSetPictureFilter (dpy, a->pict, FilterBilinear, NULL, 0);
++    for (n = 0; n < GENIE_STUFEN; n++)
++    {
++        gint vw = MAX (1, w >> n), vh = MAX (1, h >> n);
++        Pixmap pix = XCreatePixmap (dpy, screen_info->output, vw, vh, 32);
++        a->stufe[n] = XRenderCreatePicture (dpy, pix, XRenderFindStandardFormat (dpy, PictStandardARGB32), 0, NULL);
++        XFreePixmap (dpy, pix);     /* lebt weiter, solange es das Picture gibt */
++        if (n > 0)
++        {
++            gint qw = MAX (1, w >> (n - 1)), qh = MAX (1, h >> (n - 1));
++            XTransform m = {{{ XDoubleToFixed ((gdouble) qw / vw), 0, 0 }, { 0, XDoubleToFixed ((gdouble) qh / vh), 0 },
++                             { 0, 0, XDoubleToFixed (1) }}};
++            XRenderSetPictureTransform (dpy, a->stufe[n - 1], &m);
++        }
++        XRenderComposite (dpy, PictOpSrc, n ? a->stufe[n - 1] : cw->saved_picture, None, a->stufe[n], 0, 0, 0, 0, 0, 0, vw, vh);
++        XRenderSetPictureFilter (dpy, a->stufe[n], FilterBilinear, NULL, 0);
++    }
+     if (myDisplayErrorTrapPop (screen_info->display_info) != Success)
+     {
+         genie_list = g_list_prepend (genie_list, a);
+@@ -3047,20 +3120,30 @@ static void
+ genie_restore (CWindow *cw)
+ {
+     GenieAnim *a = genie_find (cw->id);
++    gint64 weg;
+     cw->genie_hidden = FALSE;       /* boskoop: nur die Rueckwaerts-Animation unten versteckt es (wieder) */
+-    if (cw->c) genie_vorschau_weg (cw->c->window);
+-    if (!a || a->running) return;
++    if (cw->c)
++    {
++        gdouble x, y, bw, bh;
++        genie_vorschau_weg (cw->c->window);
++        /* dieser Platz ist ab jetzt alt; beim naechsten Minimieren zaehlt erst ein neuer */
++        genie_rechteck (cw->screen_info, cw->c->window, "_BOSKOOP_DOCK_PLATZ", &x, &y, &bw, &bh, &cw->genie_platz_alt);
++    }
++    if (!a || (a->running && a->reverse)) return;
+     if (genie_ablegen_aus () || cw->screen_info->zoomed || cw->attr.width + 2 * cw->attr.border_width != a->w
+         || cw->attr.height + 2 * cw->attr.border_width != a->h)
+     {
+         genie_free (a);      /* Groesse geaendert: alte Kopie passt nicht mehr */
+         return;
+     }
++    /* noch unterwegs ins Dock: von dort aus umkehren statt zu springen */
++    weg = a->running ? CLAMP (g_get_monotonic_time () - a->start, 0, GENIE_MS * 1000) : GENIE_MS * 1000;
+     a->x = cw->attr.x; a->y = cw->attr.y;
+     a->reverse = TRUE;
+-    genie_target (cw->screen_info, a);
++    if (!a->running || a->gemeldet) genie_target (cw->screen_info, a);
+     cw->genie_hidden = TRUE;
+     genie_run (a);
++    a->start -= GENIE_MS * 1000 - weg;
+ }
+ 
+ static void
+@@ -3298,53 +3381,64 @@ genie_paint (ScreenInfo *screen_info, Picture dst, XserverRegion region)
+ {
+     Display *dpy = screen_info->display_info->dpy;
+     gint64 now = g_get_monotonic_time ();
+-    XTransform eins = {{{ XDoubleToFixed (1), 0, 0 }, { 0, XDoubleToFixed (1), 0 }, { 0, 0, XDoubleToFixed (1) }}};
+     GList *l;
+ 
+     for (l = genie_list; l; l = g_list_next (l))
+     {
+         GenieAnim *a = l->data;
+-        gdouble t, p1, p2, x0, y0, w, h, ty, links, rechts;
++        gdouble t, p1, p2, x0, y0, w, h, oben, unten;
++        Picture maske = None;
++        gboolean trichter;
+         gint k, n;
+ 
+         if (!a->running || a->screen_info != screen_info) continue;
+         t = CLAMP ((now - a->start) / (GENIE_MS * 1000.0), 0.0, 1.0);
+         if (a->reverse) t = 1.0 - t;
+-        /* erst wird das Fenster unten schmal, dann rutscht es ins Dock */
++        /* erst wird das Fenster unten schmal und reicht bis ins Dock, dann rutscht es nach, bis es genau
++         * auf seinem Bild im Dock liegt */
+         p1 = CLAMP (t / 0.45, 0.0, 1.0);
+         p1 = p1 * p1 * (3 - 2 * p1);
+         p2 = CLAMP ((t - 0.25) / 0.75, 0.0, 1.0);
+         p2 = p2 * p2;
+-        x0 = a->x; y0 = a->y; w = a->w; h = a->h; ty = MAX (a->ty, y0 + 1);
+-        links = a->tx - a->tw / 2.0; rechts = a->tx + a->tw / 2.0;
++        x0 = a->x; y0 = a->y; w = a->w; h = a->h;
++        /* liegt das Ziel nicht darunter (Fenster hinter dem Dock, Dock am Rand), zieht es sich gerade zusammen */
++        trichter = a->zy > y0 + 8;
++        oben = y0 + p2 * (a->zy - y0);
++        unten = y0 + h + (trichter ? p1 : p2) * (a->zy + a->zh - (y0 + h));
+         n = CLAMP (a->h / 3, 24, 260);
++        /* kein Fensterbild im Dock (Programmsymbol): am Ende darin verschwinden statt stehen bleiben */
++        if (!a->ins_bild && t > 0.75)
++        {
++            XRenderColor c = { 0, 0, 0, (unsigned short) (0xffff * (1.0 - t) / 0.25) };
++            maske = XRenderCreateSolidFill (dpy, &c);
++        }
+ 
+         XFixesSetPictureClipRegion (dpy, dst, 0, 0, region);
+         for (k = 0; k < n; k++)
+         {
+             gdouble s0 = (gdouble) k / n, s1 = (gdouble) (k + 1) / n;
+-            gdouble d0 = MIN (ty, y0 + s0 * h + p2 * (ty - y0));
+-            gdouble d1 = MIN (ty, y0 + s1 * h + p2 * (ty - y0));
+-            gdouble g, f, l0, r0, dw;
+-            gint iy0, iy1;
+-            if (d1 - d0 < 0.25) continue;
+-            g = CLAMP (((d0 + d1) / 2 - y0) / (ty - y0), 0.0, 1.0);
+-            f = p1 * (1 - cos (G_PI * g)) / 2;
+-            l0 = x0 + f * (links - x0);
+-            r0 = x0 + w + f * (rechts - (x0 + w));
+-            dw = r0 - l0;
+-            if (dw < 1) continue;
+-            iy0 = (gint) floor (d0); iy1 = (gint) ceil (d1);
++            gdouble d0 = oben + s0 * (unten - oben), d1 = oben + s1 * (unten - oben);
++            gdouble g, f;
++            gint ix0, ix1, iy0, iy1, st;
++            iy0 = (gint) floor (d0 + 0.5); iy1 = (gint) floor (d1 + 0.5);
++            if (iy1 <= iy0) continue;
++            g = trichter ? CLAMP (((d0 + d1) / 2 - y0) / (a->zy - y0), 0.0, 1.0) : 1.0;
++            f = trichter ? p1 * (1 - cos (G_PI * g)) / 2 : p2;
++            ix0 = (gint) floor (x0 + f * (a->zx - x0) + 0.5);
++            ix1 = (gint) floor (x0 + w + f * (a->zx + a->zw - (x0 + w)) + 0.5);
++            if (ix1 <= ix0) continue;
++            /* stark verkleinert: aus der passenden kleineren Kopie, sonst flimmert es */
++            for (st = 0; st < GENIE_STUFEN - 1 && a->stufe[st + 1] && (ix1 - ix0) * (2 << st) <= a->w; ) st++;
+             {
+-                XTransform m = {{{ XDoubleToFixed (w / dw), 0, 0 },
+-                                 { 0, XDoubleToFixed ((s1 - s0) * h / (d1 - d0)), XDoubleToFixed (s0 * h) },
++                gdouble qw = MAX (1, a->w >> st), qh = MAX (1, a->h >> st), fy = qh / (unten - oben);
++                XTransform m = {{{ XDoubleToFixed (qw / (ix1 - ix0)), 0, 0 },
++                                 { 0, XDoubleToFixed (fy), XDoubleToFixed (MAX (0.0, (iy0 - oben) * fy)) },
+                                  { 0, 0, XDoubleToFixed (1) }}};
+-                XRenderSetPictureTransform (dpy, a->pict, &m);
++                XRenderSetPictureTransform (dpy, a->stufe[st], &m);
+             }
+-            XRenderComposite (dpy, PictOpOver, a->pict, None, dst, 0, 0, 0, 0,
+-                              (gint) floor (l0), iy0, (guint) ceil (dw) + 1, (guint) MAX (1, iy1 - iy0));
++            XRenderComposite (dpy, PictOpOver, a->stufe[st], maske, dst, 0, 0, 0, 0, ix0, iy0, ix1 - ix0, iy1 - iy0);
+         }
+-        XRenderSetPictureTransform (dpy, a->pict, &eins);
++        if (maske) XRenderFreePicture (dpy, maske);
+     }
+ }
+ 
