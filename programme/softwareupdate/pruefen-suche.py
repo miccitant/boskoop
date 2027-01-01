@@ -118,7 +118,7 @@ akt.apt_updates = lambda cache, liste: [{"pakete": ["sl"]}]
 akt.flatpak_updates = lambda art: []
 akt.unfertige = lambda: []
 for geklappt in (False, True):
-    akt.apt_installieren = lambda pakete, g=geklappt: g
+    akt.apt_installieren = lambda pakete, nochmal=(), g=geklappt: g
     os.path.exists(akt.STAND) and os.remove(akt.STAND)
     with contextlib.redirect_stdout(io.StringIO()):
         rc = akt.installieren({"sprache": "", "auslassen": [], "firmware": False})
