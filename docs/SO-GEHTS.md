@@ -115,7 +115,7 @@ Ein Haken: Time Machine-Sicherungen von macOS 11 (Big Sur) oder neuer kann bosko
 | Finder | Spürnase (erstes Symbol im Dock) |
 | Spotlight (⌘ Leertaste) | Lupe (⌘ Leertaste) |
 | Mission Control | Vogelperspektive (drei Finger nach oben, F3) |
-| Launchpad | Obstkorb (im Dock) |
+| Launchpad | Obstkorb (im Dock), oben rechts lässt sich die Ansicht umstellen: Kategorien, Name, Datum … |
 | Night Shift | Kerzenlicht (im Kontrollzentrum) |
 | Time Machine | Einmachglas (Datensicherung) |
 | AirDrop | Brieftaube (LocalSend), ohne App am iPhone: „Mit dem iPhone teilen“ (QR-Code) |

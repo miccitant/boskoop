@@ -14,6 +14,20 @@ Programm, das aussieht und sich anfühlt wie Launchpad:
   der Lupe. Reine Einstellungsfenster (`Settings` ohne eine Programm-Kategorie), Terminal-Befehle (`Terminal=true`), Abmelden und Xfces Stellvertreter
   wie „Webbrowser“ (`X-Xfce-Toplevel`)
   stehen nicht im Raster, die Suche findet sie. Ausnahmen: `OBEN` in `boskoop-obstkorb`. Prüfen: `pruefen-liste.py`.
+- **Ansicht** (Knopf oben rechts, ⌘J, oder ⌘1 bis ⌘5). Beim Umschalten fliegen die Symbole an ihren neuen Platz:
+  - **Eigene Ordnung:** wie bisher, Ordner „Andere“ auf Wunsch aufgelöst. Nur hier lässt sich umordnen.
+  - **Kategorien:** eine Karte je Kategorie, Meistbenutzte zuerst oder nach Namen. Jedes Symbol startet direkt, der Name
+    steht oben auf der Karte, sobald der Zeiger darauf steht. Klick auf die Karte zeigt alles daraus.
+  - **Name:** A bis Z oder Z bis A, rechts die Buchstabenleiste: antippen oder daran entlangfahren.
+  - **Datum:** Heute, Gestern, Letzte 7 Tage … nach dem Tag, an dem das Programm dazukam. Aktualisierungen zählen nicht.
+  - **Benutzt:** zuletzt oder am häufigsten geöffnet.
+  - Dazu drei Symbolgrößen. Gemerkt in `~/.config/boskoop/obstkorb-ansicht.json` (löschen = wie von Haus aus).
+- **Woher Datum und Nutzung kommen** (`obstkorb_ansicht.py`): Den Installationstag schlägt der Obstkorb einmal je Konto
+  nach (Protokolle von dpkg, Ordner der Flatpaks, sonst das Anlegen der Datei), danach merkt er sich jedes neue Programm.
+  Was älter ist als die Protokolle, steht unter „Von Anfang an dabei“. Die Nutzung zählt der bereitstehende Obstkorb
+  mit: GIO meldet jeden Start auf dem Sitzungsbus (`org.gtk.gio.DesktopAppInfo`), egal ob aus Dock, Lupe oder Obstkorb.
+  Ohne Bereitschaft (unter 1,5 GB Arbeitsspeicher oder abgeschaltet) zählen nur Starts aus dem Obstkorb. Beides steht in
+  `~/.local/share/boskoop/obstkorb-zeiten.json` (Programm, Zeit, Anzahl) und verlässt den Mac nicht.
 - **Umordnen:** Symbol ziehen, die anderen rücken weich zur Seite; am Rand kurz warten blättert weiter. Die Reihenfolge
   steht in `~/.config/boskoop/obstkorb.json` (löschen = wieder alphabetisch). Neue Programme kommen ans Ende.
 - **Ins Dock legen** wie am Mac: ein Symbol ganz nach unten ziehen, dann kommt das Dock über den Obstkorb und nimmt
@@ -61,12 +75,13 @@ Abschalten für ein Konto: `touch ~/.config/boskoop/obstkorb-nicht-bereithalten`
 knapp eine Sekunde). Das alte Xfce-Fenster statt des Obstkorbs: `touch ~/.config/boskoop/obstkorb-klassisch`.
 Alt+F3 öffnet weiterhin das Xfce-Fenster, Alt+F2 den Befehl-ausführen-Dialog.
 
-Test ohne Bildschirmwerkzeug: `boskoop-obstkorb-fenster --bild /tmp/obstkorb.png [--seite 1] [--suche text] [--ordner] [--wackeln] [--frage Name]`
+Test ohne Bildschirmwerkzeug: `boskoop-obstkorb-fenster --bild /tmp/obstkorb.png [--seite 1] [--suche text] [--ordner] [--wackeln] [--frage Name] [--ansicht kategorien] [--groesse klein] [--tafel]`
 (mit `BOSKOOP_OBSTKORB_BILD=bild.jpg` ein anderes Schreibtischbild).
 
 | Datei | wohin |
 |---|---|
 | `boskoop-obstkorb` | `/usr/local/bin/boskoop-obstkorb-fenster` (Python, GTK 3, cairo) |
+| `obstkorb_ansicht.py` | `/usr/share/boskoop/lib/` (Kategorien, Datum, Nutzung; prüfen: `pruefen-ansicht.py`) |
 | `boskoop-obstkorb.sh` | `/usr/local/bin/boskoop-obstkorb` (zeigen per Signal, sonst starten, sonst Xfce-Fenster) |
 | `boskoop-programm-entfernen` | `/usr/local/bin/` (Rückfrage-Fenster, `--pruefen`, `--entfernen`, `--test`) |
 | `programme_entfernen.py` | `/usr/share/boskoop/lib/` (Herkunft, Schutz, Löschen) |
