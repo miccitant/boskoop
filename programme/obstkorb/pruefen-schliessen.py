@@ -39,7 +39,7 @@ beendet = []
 k = types.SimpleNamespace(id="sl", name="SL")
 f = types.SimpleNamespace(anim=None, offen=True, hg=None, _seitenbild=None, zieh=None, loeschbar={},
                           loeschen={"sl": {"anteil": None, "k": k, "ende": ["fertig"]}},
-                          wackeln_aus=lambda **_a: None, frage_zu=lambda **_a: None, hide=lambda: None,
+                          wackeln_aus=lambda **_a: None, frage_zu=lambda **_a: None, tafel_zu=lambda **_a: None, hide=lambda: None,
                           beenden=lambda: beendet.append(1), ton=lambda: None, kachel_weg=lambda _k: None,
                           is_active=lambda: False, flaeche=types.SimpleNamespace(queue_draw=lambda: None))
 ok.Fenster.weg(f)

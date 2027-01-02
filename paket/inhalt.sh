@@ -439,6 +439,7 @@ put $C/programme/tippen-ueberall/wischen-ein-finger.patch $W/tippen-ueberall/wis
 put $C/programme/obstkorb-sofort/autostart-obstkorb.desktop etc/xdg/autostart/boskoop-obstkorb.desktop 644
 put $C/programme/obstkorb/boskoop-obstkorb.sh    usr/local/bin/boskoop-obstkorb 755
 put $C/programme/obstkorb/boskoop-obstkorb       usr/local/bin/boskoop-obstkorb-fenster 755
+put $C/programme/obstkorb/obstkorb_ansicht.py    usr/share/boskoop/lib/obstkorb_ansicht.py 644
 # Programme loeschen wie am Mac (Obstkorb: lange druecken / Rechtsklick, Papierkorb im Dock)
 put $C/programme/obstkorb/boskoop-programm-entfernen usr/local/bin/boskoop-programm-entfernen 755
 put $C/programme/obstkorb/programme_entfernen.py  usr/share/boskoop/lib/programme_entfernen.py 644
